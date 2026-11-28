@@ -269,7 +269,8 @@ carried into every related record and history. The edit routes take one optional
 through `CorrectionConfirmation.save(send, correctable, returnFocusTo)`
 (`ui/correction-confirmation/`): it sends the edit without the flag; on a `record-has-dependents`
 refusal, **only** when the role passes `canCorrectRecordsInUse` and `correctable` is true (the
-dialog's own judgement: a product's composition, an activity's specialty unchanged), it opens
+dialog's own judgement: a product's composition removing nothing, an activity's specialty
+unchanged), it opens
 `CorrectionConfirmationDialog` — stacked over the edit dialog, titled «اعمال در اطلاعات و سوابق
 مرتبط», worded by `correctionConfirmationMessage()` (the same "where it is used" clause as the
 refusal, plus that the change reaches every related record and history), «انصراف» / «تایید». «تایید»
@@ -279,10 +280,38 @@ refusal of the re-send, e.g. `material-code-taken`) is rethrown to the dialog's 
 roles see exactly the refusal above. `returnFocusTo` is a field of the edit dialog, since its submit
 button is disabled while the save is pending. Retired equipment nothing references answers
 `equipment-retired` instead, so `EquipmentFormDialog` re-sends a System Admin's rename with the flag
-directly — there is nothing related to confirm. Specs drive it with
+directly — there is nothing related to confirm. `save` takes an optional fourth argument,
+`{ beforeConfirming }`: a step of the edit dialog's own, run only once a correction is offered and
+before the confirmation (`false` declines — nothing more asked or sent); whatever it gathers, the
+dialog's `send(true)` closure reads (issue #136, below). Specs drive it with
 `answerCorrectionConfirmation(answer)` / `askedToConfirm(spy)` from
 `ui/correction-confirmation/testing/`, after `signInAs(role, httpMock)`
 (`core/identity/testing/sign-in-as.ts`).
+
+**A product's composition in use** (issue #136) is the one correction beyond a name: the System
+Admin may add components and materials, and replace a component or a material, never remove one.
+`ProductFormDialog`'s edit body comes from `features/products/composition-edit.ts`: every row keeps
+the id it opened with, so a row whose picker still names what it opened with is sent with its `id`,
+one whose picker now names something else is a **replacement** — no `id`, `replacesId` = the id it
+opened with, the new `name` (a replaced component's material rows keep their own `id`s) — and a row
+with no id is an addition. `correctable` is `removesNothing` (every component and material it
+opened with is still on a row, by id; removed and added back by name is still a removal). When the
+edit adds materials (an added component's included), `beforeConfirming` reads the product's
+standard BOMs (`StandardBomsGateway.listOfProduct`, `GET /standard-boms` narrowed by `productId`,
+inactive ones included) and opens **`StandardWeightsDialog`** stacked over the edit dialog; its
+answer rides on the confirmed re-send as each added material's `standardWeights:
+[{ standardBomId, weight }]` (`withStandardWeights`). A product with no standard BOM skips it.
+The dialog's markup is the acceptance suite's contract: titled «وزن استاندارد مواد اولیه تازه»
+(`app-dialog-head`, so that is its name); one outline `mat-form-field` per added material × standard
+BOM, materials' order then standard BOMs', its `mat-label` exactly «وزن استاندارد {material} جز
+{component} آنالیز استاندارد {miCode}» (`<label for>`; the unit «گرم» is a `matTextSuffix`, outside
+the label); `type="text"` `inputmode="decimal"`, Persian digits and «٫» read
+(`parseStandardWeight`); required and positive, a wrong field's `mat-error` «وزن استاندارد را وارد
+کنید.» on submit, «ادامه» never disabled; footer «انصراف» (closes with nothing) / «ادامه» (closes
+with `result[i]` = the `i`-th added material's weights). `server-errors.ts` words
+`standard-weight-required` (the MI codes of `missing`, each once), `product-composition-duplicate-entry`
+and, as "reopen the form", `product-composition-entry-claimed-twice` / `-entry-not-found` at the
+form root.
 
 **Authentication is not generated.** The `bearer` scheme is `accessTokenInterceptor`, registered via
 `provideHttpClient(withInterceptors([...]))` in `app.config.ts` — see [Authentication](#authentication).
@@ -1323,6 +1352,22 @@ show the result.
   مواد اولیه {material}». Entries from before the review keep reading: `ApprovalRevoked` «لغو تایید»,
   field `approvedBy` as «تایید/رد کننده», status `unapproved` as «در انتظار تایید».
 
+## Unmeasured daily-BOM lines
+
+The System Admin's correction of a product in use (issue #136) adds its new materials to every
+daily BOM of the product **unmeasured**: `weight: null` on `GET /boms/:id` and `GET /boms`
+materials, `actualWeight` and `difference` `null` on the weight-difference and dashboard lines. The
+`App*` types carry it as `number | null` (`measuredOrNull` in `core/boms/unmeasured-weight.ts`:
+absent still reads `0`, `null` stays `null`).
+
+- Wherever a weight is shown — the report's detail, the post-registration preview, the dashboard
+  card — it reads `UNMEASURED_WEIGHT` «ثبت نشده», and the line has **no difference pill**.
+- The `/boms` edit form opens such a line's weight **empty** (`NaN`) and required like any other:
+  that form saves measurements only. The dashboard's inline edit opens it empty too, and
+  `materialWeightEdit` sends every **other** unmeasured line back as `weight: null`
+  (`UpdateBomMaterialDto`), which the API keeps unmeasured.
+- The edit details (`editHistory` changes) are API text, shown as is.
+
 ## Daily-BOM edit details
 
 Every edit of a daily BOM carries a reason (issue #73). `PATCH /boms/:id` takes `editReason` and
@@ -1401,7 +1446,9 @@ for exactly this. This proves each page's _markup_, not any real payload; a form
 not reachable by `goto`** and is left to the manual pass — unless a click-reached audit drives it
 there (`auditRoute`'s `reachState`). Those exist for the dashboard's open panel, its rejection
 dialog submitted empty, its edit-reason dialog refused (a test-local `PATCH /api/boms/*` stub
-answering `edit-reason-required`), the `/boms` preview, the `/boms` edit-details dialog, `/orders`' details panel (desktop and
+answering `edit-reason-required`), `/products`' `StandardWeightsDialog` refused empty (issue
+#136: a test-local `PATCH /api/products/1` stub answering `record-has-dependents`, a second
+material stubbed for the picker), the `/boms` preview, the `/boms` edit-details dialog, `/orders`' details panel (desktop and
 phone) and its «افزودن کد MI» autocomplete, and
 `/pm-schedule/overview`'s table view, occurrence details dialog and busy-day list, and the QC
 pages' define dialog refusing a blank title, a record's details dialog, the scan dialog, the

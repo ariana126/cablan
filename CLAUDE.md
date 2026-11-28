@@ -73,7 +73,12 @@ under it; reactivating retired equipment; and (issue #126, design
 `docs/superpowers/specs/2026-11-19-system-admin-standard-bom-correction-design.md`) correcting a
 standard BOM in use — its weights, brand, standard length, description and active flag, never its
 MI code or composition pairs — saved without confirmation, its brand and standard length carried
-into its daily BOMs while their review, weights and history stay. Anything else — Technical Manager included — still
+into its daily BOMs while their review, weights and history stay; and (issue #136, design
+`docs/superpowers/specs/2026-11-28-system-admin-product-composition-correction-design.md`) adding
+components or materials to, or replacing one of, a product in use — never removing one —
+confirmed with `applyToRelatedRecords`, an added material taking a standard weight per standard BOM
+and appearing unmeasured (weight `null`) in the existing daily BOMs, replacements keeping every
+weight, review and history. Anything else — Technical Manager included — still
 gets the 409. **A new feature gets no exception by default**: ask the product owner which System
 Admin exceptions, if any, apply, and until one is approved the System Admin follows the rule too.
 A new feature holding a snapshot of a correctable record (a name or code copied at write time)

@@ -66,6 +66,7 @@ mutating event across the five source modules maps to exactly one `(recordType, 
 | `MaterialRegistered` / `MaterialDeleted` | Material | Registered / Deleted | `name`, `code` |
 | `Product/ComponentRenamed` | Product/Component | Edited | one `name` line (never emitted when the name is unchanged) |
 | `ProductComponentsReordered` | Product | Edited | one `componentOrder` line: the component names before and after, joined by `، ` (`هادی، عایق، روکش` → `روکش، هادی، عایق`) (issue #122). The standard and daily BOMs re-laid in the same edit record none |
+| `ProductCompositionCorrected` | Product | Edited | the System Admin's correction of a product's composition in use (issue #136): a `name` line first when the same edit corrected the name, then the `component` lines of `compositionReplacementChanges()` (e.g. `مغزی: مسی` → `مغزی: آلومینیوم`, an added component `''` → its line). **One** entry for the edit — the rename rides in the event, so no separate `ProductRenamed` entry; the standard and daily BOMs it was carried into record none |
 | `MaterialEdited` | Material | Edited | the event's own `changes` — a `name` and/or `code` line, one per field that really changed |
 | `ManufacturingInstructionRegistered` / `ManufacturingInstructionDeleted` | StandardBom | Registered / Deleted | `miCode`, `productName`, `brand`, `standardLength`, `active`, `description`, then one `component` line per component |
 | `BomRegistered` / `BomDeleted` | Bom | Registered / Deleted | `orderNumber`, `trackingNumber`, `miCode` (its standard BOM's), `productName`, `brand`, `standardLength`, `description`, `registeredBy`, then one `component` line per component |
@@ -178,7 +179,8 @@ order:
 ```
 
 e.g. `Core: Copper (12.5 گرم)، PVC (3 گرم)` — materials joined by the Persian comma `، `, weights in
-grams with the Persian unit. Every component line has at least one material (each module's
+grams with the Persian unit. A daily-BOM line never weighed (`weightInGrams: null`, issue #136)
+reads `قلع (ثبت نشده)`, and as `''` in a `materialWeight:` line. Every component line has at least one material (each module's
 component-line value object enforces it), so a line is never a bare name.
 
 **An edit that replaces a composition.** `ManufacturingInstructionEdited`/`BomEdited` carry

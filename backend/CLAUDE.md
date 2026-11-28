@@ -319,6 +319,7 @@ Each is documented in `src/framework/CLAUDE.md`; this is the index.
 - **`DependentsProbe`** / **`RecordDependencies`** / **`RecordDependenciesModule`** — issue #94's lock: a record another record directly references can be neither edited nor deleted (409 `record-has-dependents`). Each module holding references registers a probe answering from its own tables; the guarded delete handlers call `assertNoDependents()`. It is how an upstream module learns about its consumers without importing them.
 - **`CorrectionPropagator`** / **`RecordDependencies.editRecordInUse()`** / **`ApplyToRelatedRecords`** / **`ApplyToRelatedRecordsResolver`** — issue #110's one way past that lock: the System Admin's correction of a record's name (and a material's code), confirmed with `applyToRelatedRecords`, carried into every snapshot of it by each snapshot-holding module's propagator, in the edit's transaction. The seven guarded edit handlers (an order's number since issue #101, a standard BOM since issue #126) go through `editRecordInUse()` (guard, write, propagate in one call); the controllers resolve the flag against the caller's current role with `ApplyToRelatedRecordsResolver`. Issue #126's standard BOM is the one without the flag: its controller passes the caller's current role, and the System Admin's correction of its weights, brand, standard length, description and active flag — never its MI code or composition pairs — needs no confirmation; the brand and standard length are carried into its daily BOMs.
 - **`CompositionOrderPropagator`** — issue #122's exemption from that lock: reordering a product's components is allowed while it is in use (to whoever may edit it), and `editRecordInUse()` hands the new order to each composition-holding module's propagator (standard and daily BOMs), in the edit's transaction.
+- **`CompositionChangePropagator`** / **`planCompositionChange`** — issue #136's System Admin exception: components or materials added to, or replaced in, a product in use (never removed), confirmed with `applyToRelatedRecords` and carried into its standard BOMs (each added line with its own standard weight, checked there — 400 `standard-weight-required`) and daily BOMs (added lines **unmeasured**, `bom_material.weight` `NULL`), in the edit's transaction.
 - **`EmailSender`** / **`InMemoryEmailOutbox`**, **`HealthModule`**, **`TestingModule`**, the spreadsheet helpers and the Swagger error schemas.
 
 `src/configure-app.ts` is the single wiring point for the global prefix, `helmet`, the validation
@@ -466,6 +467,13 @@ cases build a Nest testing module from the real modules (no HTTP), set the actor
   its standard and daily BOMs (a line the product no longer has kept last), their weights, review,
   edit history and `updated_at` untouched, with one `componentOrder` audit entry on the product
   and none on the BOMs; and a reordering that also adds a component refused, changing nothing.
+- `product-composition-correction.int-spec.ts` — issue #136 across the real module graph: the
+  System Admin's correction of a product in use with two standard BOMs and an approved daily BOM —
+  a material added carried into each standard BOM with its own weight and into the daily BOM
+  unmeasured (`weight` `NULL`), a material and a component replaced in place with their weights
+  kept, the standard and daily BOMs' `updated_at`, review, edit history, registrar and
+  `created_at` untouched, one product `Edited` audit entry and none on the BOMs; a removal refused
+  and a missing standard weight rolling everything back, the product included.
 - `system-admin-exceptions.int-spec.ts` — issue #110 across the real module graph: a material's
   corrected name and code carried into the product, standard BOM and daily BOM snapshots with the
   daily BOM's weights, review, edit history and `updated_at` untouched; a taken code changing

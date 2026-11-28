@@ -73,7 +73,8 @@ DTO schemas appear in `docs/openapi.json`, the same order the first three had as
 - **A referenced record is locked (issue #94).** A material or component that a product, a standard
   BOM or a daily BOM uses can be neither edited nor deleted, and a product a standard BOM references
   neither edited (name **or** composition — all but a reordering of its components, issue #122,
-  below) nor deleted — 409 `record-has-dependents`, System Admin included. Each handler calls the framework's `RecordDependencies.assertNoDependents()` right after
+  and the System Admin's corrections, issues #110 and #136, below) nor deleted — 409
+  `record-has-dependents`, System Admin included. Each handler calls the framework's `RecordDependencies.assertNoDependents()` right after
   loading the record (see `src/framework/CLAUDE.md`). `PrismaProductsDependentsProbe`
   (`infrastructure/persistence/products-dependents.probe.ts`) answers for the references this module
   holds: products' compositions → Material, Component. Deleting a product deletes nothing but its
@@ -96,6 +97,63 @@ DTO schemas appear in `docs/openapi.json`, the same order the first three had as
   snapshots: `product_component.name` and `product_material.name`. No snapshot anywhere keeps a
   material's code, so a code correction changes only the material. The audit entry is the record's
   ordinary `MaterialEdited`/`ComponentRenamed`/`ProductRenamed`.
+
+## The System Admin's correction of a composition in use (issue #136)
+
+Design: `docs/superpowers/specs/2026-11-28-system-admin-product-composition-correction-design.md`.
+No new route: `PATCH /products/:id` with `applyToRelatedRecords: true`, and two optional fields on
+the composition entries (`UpdateProductDto`): `replacesId` (uuid, on a component or material entry,
+never with `id` — the entry is resolved by name and replaces that current line in place; a replaced
+component's material entries refer to *its* materials) and `standardWeights:
+[{ standardBomId (uuid), weight (> 0) }]` (on an **added** material only — the DTO refuses it on an
+entry with `id` or `replacesId`, a 400 `validation-error`). A material of an added component is an
+added material too.
+
+- **The factory tells origins apart.** `ProductCompositionFactory.reviseComponentLines` returns
+  `RevisedComponentLine`/`RevisedMaterialLine`s (`domain/value/revised-component-line.vo.ts`): each
+  line kept (`id`), replacing (`replacesId`) or added. A line replacing itself is kept. An unknown
+  `replacesId` is `ProductCompositionEntryNotFound`. `reconcileComponentLines` is its lines, origins
+  set aside.
+- **The aggregate decides.** `Product.compositionCorrectionBy(revised)` answers the correction as
+  data (`ProductCompositionCorrection`, `domain/value/product-composition-correction.ts`: added lines
+  with positions, replaced components, replaced materials, the final composition) or `null` when the
+  edit removes anything — a current component neither kept nor replaced, or a current material of a
+  kept or replaced component neither kept nor replaced there; judged **by id**, so a line removed and
+  added again by name is still a removal — or adds and replaces nothing (unchanged, or a pure
+  reordering). `Product.correctComposition(name, revised)` applies it — kept lines keep the names
+  they recorded — and records **one** `ProductCompositionCorrected(productId, previous, current,
+  previousName, newName)`. **Deliberate:** a name corrected in the same edit rides in that event
+  (`previousName`/`newName`, equal when unchanged) instead of a separate `ProductRenamed`, so the
+  edit is one audit entry; no `ProductComponentsReordered`/`ProductComponentsUpdated` either. It
+  refuses, changing nothing, a current line two entries stand for (kept and replaced, or replaced
+  twice — `ProductCompositionEntryClaimedTwice`, 400 `product-composition-entry-claimed-twice`,
+  `entryId`) and a duplicate (below).
+- **`EditProductHandler`.** With a granted flag it resolves the composition strictly first, so an
+  unknown `replacesId` or an unregistered name is its 400 rather than the 409; otherwise it resolves
+  leniently as before. A correction goes to `editRecordInUse()` as `compositionChange` (each added
+  line with the `standardWeights` of the request entry at its position); the framework lets it past
+  the lock only as a granted correction, then hands it to every `CompositionChangePropagator`
+  (`manufacturing-instructions`, `boms`) in the same transaction. Without the flag, or for anyone
+  but the System Admin, an edit of a product in use is the ordinary 409; any removal is the 409 for
+  the System Admin too. A granted correction of a product **not** in use is recorded and propagated
+  the same way (there is nothing to carry it into); without the flag it is an ordinary edit.
+- **Standard weights are checked downstream, after the product is written.** `products` may not
+  read standard BOMs, so the `manufacturing-instructions` propagator checks them — it runs after
+  `write` has saved the product (and its audit entry), before it writes any standard BOM row — and
+  its 400 `standard-weight-required` relies on the edit's one transaction (the handler's
+  `UnitOfWork`) rolling the product back with everything else. See that module's `CLAUDE.md`. Two
+  entries for one standard BOM in `standardWeights` are a 400 `validation-error`.
+- **Known race, not locked.** The propagators read the product's standard BOMs (and their daily
+  BOMs) when they run. A standard BOM registered concurrently, committing after that read, is
+  missed: it keeps the composition it cloned, and so do its daily BOMs. Nothing locks the product's
+  standard BOMs during a correction today — the same check-then-act the dependents guard accepts.
+- `test/integration/product-composition-correction.int-spec.ts` pins it against Postgres.
+
+**No entry twice** — no component twice in a product, no material twice in one component — is the
+aggregate's invariant: `register`, `updateComponents` (after the "same lines" case, so a product
+stored with a duplicate before can still be resaved as it is) and `correctComposition` throw
+`ProductCompositionDuplicateEntry` (400 `product-composition-duplicate-entry`, `componentName` and,
+for a material, `materialName`). One material in two components is fine.
 
 ## Component order (issue #122)
 
@@ -253,6 +311,11 @@ module's exceptions. Their Problem Details are pinned by `exception.mapper.spec.
   something that does.
 - `ProductCompositionEntryNotFound` — see "Editing a product's composition" below. `400 Bad
   Request`.
+- `ProductCompositionDuplicateEntry` / `ProductCompositionEntryClaimedTwice` (issue #136, domain
+  exceptions in `domain/exceptions/`) — `400 Bad Request`, see the correction section above.
+  `standard-weight-required` also answers `PATCH /products/:id`, but is `manufacturing-instructions`'
+  exception and mapper. The route documents every 400 in one `oneOf`, since stacked
+  `@ApiBadRequestResponse`s keep only one in the generated spec.
 - The material import's seven (see its section above): `MaterialImportFileUnreadable`,
   `MaterialImportHasInvalidRows` (`rows`) and `MaterialImportEmpty` are 400s;
   `MaterialImportNotFound` a 404; `MaterialImportNotLatest`, `MaterialImportAlreadyReverted` and
@@ -281,6 +344,10 @@ entry:
   **within that component's** current materials), or the whole edit is
   `ProductCompositionEntryNotFound` (400) before any name resolution. A match reuses the existing
   line verbatim, never re-resolved by name.
+
+- **A `replacesId`** (issue #136) — must match the current component (or a material of the
+  entry's component — for a replacing component, of the one it replaces), else
+  `ProductCompositionEntryNotFound`; the entry is resolved by name and replaces that line.
 
 That is what lets a client resend an unchanged component to keep it, or add a material to an
 existing one. **Renaming through a product edit is out of scope**: a reused entry keeps its recorded

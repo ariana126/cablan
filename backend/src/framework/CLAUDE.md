@@ -10,8 +10,10 @@ Reusable base classes and ports for DDD + CQRS. Import via path aliases:
   (+ `DomainEventHandlerOf`), `EmailSender`/`EmailMessage`, `UnitOfWork`, and the dependents port
   `DependentsProbe` with `RecordDependencies`/`RecordHasDependents` and their types, plus issue
   #110's `CorrectionPropagator`, `ApplyToRelatedRecords` and `RecordCorrection`/`CorrectableFields`/
-  `EditOfRecordInUse`, and issue #122's `CompositionOrderPropagator` with `orderedByComponentIds`/
-  `repositionedComponentLines`/`StoredComponentLine`
+  `EditOfRecordInUse`, issue #122's `CompositionOrderPropagator` with `orderedByComponentIds`/
+  `repositionedComponentLines`/`StoredComponentLine`, and issue #136's
+  `CompositionChangePropagator` with `CompositionChange` (and its line types) and
+  `planCompositionChange`/`StoredSnapshotComponent`
 - `@framework/infrastructure` — the global modules (and `RecordDependenciesModule` with
   `ApplyToRelatedRecordsResolver`), the Prisma repository base, the HTTP pipeline
   (filter, mappers, guards, `@Roles`, `@CurrentUser`, `ActorContextMiddleware`), clock and email
@@ -301,12 +303,43 @@ composition follows.
 - `StubCompositionOrderPropagator` (`application/support/`) notes each order it was handed:
   `new RecordDependencies([probe], [propagator], [orderPropagator])`.
 
+**A correction of a composition (issue #136).** Design
+`docs/superpowers/specs/2026-11-28-system-admin-product-composition-correction-design.md`. The
+System Admin may add to, and replace in, the composition of a product in use — never remove — and
+every snapshot of it follows.
+
+- `EditOfRecordInUse.compositionChange?: CompositionChange` — what the edit adds and replaces,
+  given only when it removes nothing; like a reordering, `changesOnlyCorrectableFields` answers for
+  the rest of the edit. It passes the lock **only as a granted correction**; otherwise
+  `assertNoDependents()`. After `write` it goes to every `CompositionChangePropagator`, after the
+  correction and order propagators; a propagator that throws fails the edit — the record is already
+  written by then, so the refusal relies on the caller's unit of work rolling the write back.
+  Propagators read the snapshots they hold when they run; one created concurrently and committed
+  after that read is missed (no lock).
+- `CompositionChange` / `CompositionChangePropagator`
+  (`dependents/composition-change-propagator.ts`, the port) — `propagate(reference, change)`, the
+  change as data: `added` lines (component and material id/name, positions in the changed
+  composition, and the editor's `standardWeights: [{ standardBomId, weight }]`),
+  `replacedComponents`, `replacedMaterials` (`componentId` after any replacement) and the
+  `finalComposition`. **Deliberate:** the standard weights ride through the framework port as
+  given, unchecked — the owner of the corrected record (`products`) may not read the standard BOMs
+  they are for, so the propagator holding those snapshots (`manufacturing-instructions`) checks
+  them and may refuse; every other propagator ignores them.
+- `planCompositionChange(storedRows, change)` (`dependents/composition-change-plan.ts`, pure) —
+  what one snapshot must do to follow: rows swapped in place, rows inserted (into the snapshot's
+  row of the component, or a new component row), rows moved to the corrected order (rows the change
+  does not name kept after, in their stored order); a line already held is not added again, nothing
+  is removed. Both propagators apply it, so standard and daily BOMs lay out alike.
+- `StubCompositionChangePropagator` (`application/support/`) notes each change:
+  `new RecordDependencies([probe], [propagator], [orderPropagator], [changePropagator])`.
+
 **Registration.** `RecordDependenciesModule` (`infrastructure/dependents/`, not global) provides
-`RecordDependencies` over `DiscoveredDependentsProbes`, `DiscoveredCorrectionPropagators` and
-`DiscoveredCompositionOrderPropagators` (issue #122), all `DiscoveredProviders`
+`RecordDependencies` over `DiscoveredDependentsProbes`, `DiscoveredCorrectionPropagators`,
+`DiscoveredCompositionOrderPropagators` (issue #122) and `DiscoveredCompositionChangePropagators`
+(issue #136), all `DiscoveredProviders`
 (`discovered-providers.ts`), which on module init uses Nest's
 `DiscoveryService` to collect **every provider whose class extends the port** (`DependentsProbe`,
-`CorrectionPropagator`, `CompositionOrderPropagator`) — listing a probe or propagator in its module's `providers` is the whole
+`CorrectionPropagator`, `CompositionOrderPropagator`, `CompositionChangePropagator`) — listing a probe or propagator in its module's `providers` is the whole
 registration, so `framework/` never names a module
 and no dependency-cruiser carve-out is needed. Each guarding module imports the module (Nest shares
 one instance). Each probe class counts once — bound again with `useExisting`, or provided by two
@@ -548,7 +581,7 @@ What every `.xlsx` download is built from. A feature module shapes its rows into
   other caller share one constant.
 - `buildComponentMaterialColumns` — the «جز n»/«مواد اولیه n»/«وزن n» slot triples (one per
   material line, n in Persian digits, as many slots as the longest exported BOM, `-` in a slot a
-  BOM lacks) both BOM exports use for their one-row-per-BOM layout. A date-time cell is rendered
+  BOM lacks, an empty weight cell for a daily-BOM line never weighed — issue #136) both BOM exports use for their one-row-per-BOM layout. A date-time cell is rendered
   with `formatJalaliDateTime` from `@framework/domain` (above), not from here.
 
 These are presentation, so they are infrastructure: a controller calls them on its query's read

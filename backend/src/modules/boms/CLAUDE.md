@@ -95,7 +95,8 @@ fails outright with a 404 (see below).
 ## Field validation
 
 `OrderNumber`/`TrackingNumber` are required, non-empty value objects of this module's own, and
-material weights are required and non-zero; the value objects throw plain `Error`s. None of these
+material weights are required and non-zero — but for a line left unmeasured by a product's
+composition correction (issue #136, below); the value objects throw plain `Error`s. None of these
 is an `ApplicationException`: the DTOs' `class-validator` rules turn an empty or missing value into
 an ordinary 400 before a value object is built from untrusted input.
 
@@ -217,8 +218,8 @@ a 200 with `items: []`, not a 404.
 **Two consequences of how this is built.**
 - `PrismaBomDashboardRepository` queries `prisma.manufacturingInstruction` — another module's
   table — to map standard BOMs to products. ADR 0004 says only the owning module reads its tables;
-  this is one of the places that don't hold (the others are the correction and composition order
-  propagators, below), and dependency-cruiser cannot see any of them (no TypeScript import is
+  this is one of the places that don't hold (the others are the correction, composition order and
+  composition change propagators, below), and dependency-cruiser cannot see any of them (no TypeScript import is
   involved). Daily BOMs whose standard BOM has been deleted drop out of both endpoints.
 - `GetManufacturingInstructionDetailQuery` throws `EntityNotFound` for an MI code that no longer
   exists, and the handler doesn't catch it — so one daily BOM whose standard BOM's code was renamed
@@ -255,6 +256,43 @@ whose stored change lines are history and keep the names they were written with.
   dependency-cruiser. A standard BOM a daily BOM references cannot be deleted (issue #94), so none
   is missed.
 
+## Unmeasured lines: a product's composition correction (issue #136)
+
+When the System Admin adds to or replaces in the composition of a product in use (see
+`products/CLAUDE.md`), `PrismaBomsCompositionChangePropagator`
+(`infrastructure/persistence/boms-composition-change.propagator.ts`), a
+`CompositionChangePropagator`, brings every daily BOM of every standard BOM of the product along,
+in the edit's transaction, with the framework's `planCompositionChange` — the same plan the standard
+BOMs follow, computed from the change itself, so it neither depends on `manufacturing-instructions`'
+propagator nor on its order. Added lines go in **unmeasured** (`bom_material.weight` `NULL`, a
+component the daily BOM lacks as a new row), replaced ids and names are swapped in place (weights
+kept), lines are laid out in the corrected order. Only `bom_component`/`bom_material` rows are
+written: `bom.updated_at`, the review (a reviewed BOM is **not** returned to pending),
+`edit_history`, `registered_by`/`created_at` stay; no event, no audit entry; nothing is deleted. It
+finds the product's daily BOMs through `standard_bom.product_id`, another read invisible to
+dependency-cruiser.
+
+**An unmeasured line** is `BomMaterialLine.weight()` `null` (`grams()` likewise).
+
+- **Writing.** Migration `20261128142339_bom_material_weight_unmeasured` makes `bom_material.weight`
+  nullable (Prisma's draft, a bare `DROP NOT NULL`, kept as drafted). `Bom.register()` — so
+  registration and re-sampling — refuses any unmeasured line, and `Bom.edit()` refuses one that is
+  not stored unmeasured: `MaterialWeightRequired` (`domain/exceptions/`) → **400
+  `material-weight-required`** (`componentId`, `componentName`, `materialId`, `materialName`),
+  nothing changed. `RegisterBomDto`/`ResampleBomDto` still require a positive weight;
+  `UpdateBomDto`'s components are `UpdateBomComponentDto`/`UpdateBomMaterialDto`, whose `weight` may
+  be `null` (the domain decides). A line kept unmeasured is no change; measuring one reads
+  `وزن جز … از - به 20 تغییر کرد`; the event snapshots carry `weightInGrams: null`.
+- **Reading.** `GET /boms/:id`, `GET /boms`, the report detail and the dashboard rows carry `weight`
+  / `actualWeight` `null` for it, and `MaterialWeightDifference.difference` `null`;
+  `StandardWeightTable.differenceOf` gives both for an unmeasured line. `totalWeight`, the export's
+  `weightPerMeter` and the dashboard's `score` leave it out. The export's `differenceFromStandard`
+  compares like with like: the standard total leaves out the pairs the daily BOM holds unmeasured
+  (`StandardWeightTable.totalWeightWithout`, from the pair ids `BomExportRecord` now carries), so a
+  line added since registration weighs on neither side, while a line it never had still counts as
+  lighter. The export's weight cell for it is empty (both formats).
+- `test/integration/product-composition-correction.int-spec.ts` pins it against Postgres.
+
 ## The post-registration preview ("پیش‌نمایش آنالیز روزانه")
 
 `GET /boms/:id/weight-differences` answers `{ lines: MaterialWeightDifference[] }` for one daily
@@ -282,7 +320,8 @@ The order is a clone too: editing the standard BOM later does not reorder a regi
 BOM. The migration that introduced `position` backfilled daily BOMs from their standard BOM's
 positions, with lines no longer on the standard BOM last, in insertion order.
 
-**The one exception: a product's reordering (issue #122).** When a product's components are
+**The exceptions: a product's reordering (issue #122), and its composition correction (issue
+#136, above), which follows the same corrected order.** When a product's components are
 reordered (see `products/CLAUDE.md`), `PrismaBomsCompositionOrderPropagator`
 (`infrastructure/persistence/boms-composition-order.propagator.ts`), a `CompositionOrderPropagator`,
 rewrites in the edit's transaction the `bom_component.position` of every daily BOM of every

@@ -218,8 +218,34 @@ insertion order (`ctid`).
 of every standard BOM of that product, matched by `component_id`; a line whose component the product
 no longer has keeps its relative place after the others. Only the rows that move are updated;
 materials, weights, the MI code, the active flag and `standard_bom.updated_at` stay. No event and no
-audit entry of a standard BOM's. This is the one way a standard BOM's order changes other than its
-own edit.
+audit entry of a standard BOM's. This and a product's composition correction (below) are the only
+ways a standard BOM's composition changes other than its own edit.
+
+**A product's composition correction is carried in (issue #136).** When the System Admin adds to
+or replaces in the composition of a product in use (see `products/CLAUDE.md`),
+`PrismaManufacturingInstructionsCompositionChangePropagator`
+(`infrastructure/persistence/manufacturing-instructions-composition-change.propagator.ts`), a
+`CompositionChangePropagator`, brings every standard BOM of the product along, in the edit's
+transaction:
+
+- **Weights first.** `AddedLineWeights.of(change, standardBoms)`
+  (`application/service/added-line-weights.ts`, pure) checks, before this propagator writes any
+  standard BOM row — the product itself is already saved by then, in the same transaction — that each
+  added line carries a positive standard weight for **every** standard BOM of the product and none
+  for a standard BOM not of it. Otherwise `StandardWeightRequired` (`application/exceptions/`) →
+  **400 `standard-weight-required`** with `missing: [{ miCode, componentName, materialName }]`
+  (standard BOM by standard BOM in MI-code order, line by line) and, only when there are some,
+  `unknownStandardBomIds`; the whole edit — the product included — rolls back, which relies on the
+  product handler's one transaction. It answers `PATCH /products/:id`, which documents it.
+- **Known race, not locked:** a standard BOM of the product registered concurrently and committing
+  after this propagator's read misses the correction, and so do its daily BOMs (see
+  `products/CLAUDE.md`).
+- **Then the plan**, the framework's `planCompositionChange` per standard BOM: added lines inserted
+  with *that* standard BOM's weight (a component it lacks as a new component row), replaced
+  components' and materials' ids and names swapped in place (weights kept), every line laid out in
+  the corrected order. Only `standard_bom_component`/`standard_bom_material` rows are written, so
+  `standard_bom.updated_at` stays; no event, no audit entry of a standard BOM's. It reads only this
+  module's tables, so `boms`' propagator neither depends on it nor on running after it.
 
 ## The Excel export is rendered here, not by the client
 
