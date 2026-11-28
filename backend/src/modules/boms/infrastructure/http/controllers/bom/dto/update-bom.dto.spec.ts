@@ -9,6 +9,15 @@ function validationErrors(
   return validate(plainToInstance(UpdateBomDto, body));
 }
 
+function withWeight(weight: unknown): Promise<ValidationError[]> {
+  return validationErrors({
+    standardBomMiCode: '1001',
+    components: [
+      { componentId: 'c', materials: [{ materialId: 'm', weight }] },
+    ],
+  });
+}
+
 describe('UpdateBomDto', () => {
   // A cleared text input reports an empty value as `null` on the wire — a
   // legitimate "clear this field" gesture for `description`, but not for
@@ -110,5 +119,22 @@ describe('UpdateBomDto', () => {
     const errors = await validationErrors({ editSource: 'preview' });
 
     expect(errors.some((error) => error.property === 'editSource')).toBe(true);
+  });
+
+  // Issue #136: a line stored unmeasured is sent back with `weight: null`;
+  // whether it may stay so is the daily BOM's to decide.
+  describe('a material line’s weight', () => {
+    it('may be null', async () => {
+      expect(await withWeight(null)).toHaveLength(0);
+    });
+
+    it.each([
+      ['missing', undefined],
+      ['zero', 0],
+      ['negative', -1],
+      ['text', '5'],
+    ])('is refused when %s', async (_label, weight) => {
+      expect(await withWeight(weight)).not.toHaveLength(0);
+    });
   });
 });

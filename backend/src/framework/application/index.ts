@@ -1,5 +1,21 @@
 export { ApplicationException } from './application.exception';
 export { ApplyToRelatedRecords } from './dependents/apply-to-related-records';
+export type {
+  CompositionChangePlan,
+  PlannedMaterial,
+  StoredSnapshotComponent,
+  StoredSnapshotMaterial,
+} from './dependents/composition-change-plan';
+export { planCompositionChange } from './dependents/composition-change-plan';
+export type {
+  AddedCompositionLine,
+  CompositionChange,
+  CompositionComponentLayout,
+  ReplacedCompositionComponent,
+  ReplacedCompositionMaterial,
+  StandardWeight,
+} from './dependents/composition-change-propagator';
+export { CompositionChangePropagator } from './dependents/composition-change-propagator';
 export type { StoredComponentLine } from './dependents/composition-order';
 export {
   orderedByComponentIds,

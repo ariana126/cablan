@@ -2413,44 +2413,208 @@
             "description": "Product updated successfully"
           },
           "400": {
-            "description": "",
+            "description": "The body is malformed, or its composition is: an unregistered name, an entry not of this product, and — issue #136 — a duplicate entry, a current line claimed twice, or a standard weight missing",
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "type": {
-                      "type": "string",
-                      "example": "https://my-api-doc.dev/problems/validation-error"
-                    },
-                    "title": {
-                      "type": "string",
-                      "example": "Validation Error"
-                    },
-                    "status": {
-                      "type": "number",
-                      "example": 400
-                    },
-                    "detail": {
-                      "type": "string",
-                      "example": "One or more fields failed validation."
-                    },
-                    "errors": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "field": {
-                            "type": "string",
-                            "example": "email"
-                          },
-                          "message": {
-                            "type": "string",
-                            "example": "email must be an email"
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/validation-error"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Validation Error"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "One or more fields failed validation."
+                        },
+                        "errors": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "field": {
+                                "type": "string",
+                                "example": "email"
+                              },
+                              "message": {
+                                "type": "string",
+                                "example": "email must be an email"
+                              }
+                            }
                           }
                         }
                       }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/product-composition-entry-not-found"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Product Composition Entry Not Found"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "No component with id 550e8400-e29b-41d4-a716-446655440001 exists in this product's current composition"
+                        },
+                        "entryId": {
+                          "type": "string",
+                          "example": "550e8400-e29b-41d4-a716-446655440001"
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/component-not-registered"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Component Not Registered"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "No component named \"Bolt\" is registered"
+                        },
+                        "componentName": {
+                          "type": "string",
+                          "example": "Bolt"
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/material-not-registered"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Material Not Registered"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "No material named \"Steel Rod\" is registered"
+                        },
+                        "materialName": {
+                          "type": "string",
+                          "example": "Steel Rod"
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/product-composition-duplicate-entry"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Product Composition Duplicate Entry"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "Material مس would be in component مغزی twice"
+                        },
+                        "componentName": {
+                          "type": "string",
+                          "example": "مغزی"
+                        },
+                        "materialName": {
+                          "type": "string",
+                          "example": "مس"
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/product-composition-entry-claimed-twice"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Product Composition Entry Claimed Twice"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "Material 550e8400-e29b-41d4-a716-446655440002 of a component is kept or replaced by more than one entry"
+                        },
+                        "entryId": {
+                          "type": "string",
+                          "example": "550e8400-e29b-41d4-a716-446655440002"
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/standard-weight-required"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Standard Weight Required"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "Standard weights are required: standard BOM MI-200 has no standard weight for material قلع of component مغزی"
+                        },
+                        "missing": {
+                          "type": "array",
+                          "example": [
+                            {
+                              "miCode": "MI-200",
+                              "componentName": "مغزی",
+                              "materialName": "قلع"
+                            }
+                          ]
+                        },
+                        "unknownStandardBomIds": {
+                          "type": "array",
+                          "example": [
+                            "550e8400-e29b-41d4-a716-446655440010"
+                          ]
+                        }
+                      }
                     }
-                  }
+                  ]
                 }
               }
             }
@@ -4672,7 +4836,9 @@
                                 },
                                 "weight": {
                                   "type": "number",
-                                  "example": 150
+                                  "nullable": true,
+                                  "example": 150,
+                                  "description": "Weight in grams; `null` for a line never weighed (issue #136: one the System Admin’s correction of the product added)"
                                 }
                               }
                             }
@@ -4835,7 +5001,9 @@
                                   },
                                   "weight": {
                                     "type": "number",
-                                    "example": 150
+                                    "nullable": true,
+                                    "example": 150,
+                                    "description": "Weight in grams; `null` for a line never weighed (issue #136: one the System Admin’s correction of the product added)"
                                   }
                                 }
                               }
@@ -4916,28 +5084,248 @@
             "description": "BOM updated successfully"
           },
           "400": {
-            "description": "",
+            "description": "The edit lacks a reason, a weight (issue #136: only a line stored unmeasured may stay `null`), or is malformed or names what the daily BOM, its standard BOM or its order does not allow",
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "type": {
-                      "type": "string",
-                      "example": "https://my-api-doc.dev/problems/edit-reason-required"
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/edit-reason-required"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Edit Reason Required"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "A daily BOM cannot be edited without a reason"
+                        }
+                      }
                     },
-                    "title": {
-                      "type": "string",
-                      "example": "Edit Reason Required"
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/material-weight-required"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Material Weight Required"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "Material مس of component مغزی needs a weight"
+                        },
+                        "componentId": {
+                          "type": "string",
+                          "example": "550e8400-e29b-41d4-a716-446655440001"
+                        },
+                        "componentName": {
+                          "type": "string",
+                          "example": "مغزی"
+                        },
+                        "materialId": {
+                          "type": "string",
+                          "example": "550e8400-e29b-41d4-a716-446655440002"
+                        },
+                        "materialName": {
+                          "type": "string",
+                          "example": "مس"
+                        }
+                      }
                     },
-                    "status": {
-                      "type": "number",
-                      "example": 400
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/validation-error"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Validation Error"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "One or more fields failed validation."
+                        },
+                        "errors": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "field": {
+                                "type": "string",
+                                "example": "email"
+                              },
+                              "message": {
+                                "type": "string",
+                                "example": "email must be an email"
+                              }
+                            }
+                          }
+                        }
+                      }
                     },
-                    "detail": {
-                      "type": "string",
-                      "example": "A daily BOM cannot be edited without a reason"
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/bom-must-have-at-least-one-component"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "BOM Must Have At Least One Component"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "A BOM must have at least one component"
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/bom-component-must-have-at-least-one-material"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "BOM Component Must Have At Least One Material"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "Component 550e8400-e29b-41d4-a716-446655440001 must have at least one material"
+                        },
+                        "componentId": {
+                          "type": "string",
+                          "example": "550e8400-e29b-41d4-a716-446655440001"
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/bom-standard-bom-not-found"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "BOM Standard BOM Not Found"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "No standard BOM exists with MI code 0001"
+                        },
+                        "standardBomMiCode": {
+                          "type": "string",
+                          "example": "0001"
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/bom-composition-entry-not-found"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "BOM Composition Entry Not Found"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "No component with id 550e8400-e29b-41d4-a716-446655440001 exists in the referenced standard BOM's current composition"
+                        },
+                        "entryId": {
+                          "type": "string",
+                          "example": "550e8400-e29b-41d4-a716-446655440001"
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/bom-order-not-defined"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "BOM Order Not Defined"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "No order is defined with number ORD-6001"
+                        },
+                        "orderNumber": {
+                          "type": "string",
+                          "example": "ORD-6001"
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/bom-mi-code-not-in-order"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "BOM MI Code Not In Order"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "MI code 0003 is not one of order ORD-5001's MI codes of the daily BOM's product"
+                        },
+                        "orderNumber": {
+                          "type": "string",
+                          "example": "ORD-5001"
+                        },
+                        "standardBomMiCode": {
+                          "type": "string",
+                          "example": "0003"
+                        }
+                      }
                     }
-                  }
+                  ]
                 }
               }
             }
@@ -5375,7 +5763,9 @@
                                 },
                                 "weight": {
                                   "type": "number",
-                                  "example": 150
+                                  "nullable": true,
+                                  "example": 150,
+                                  "description": "Weight in grams; `null` for a line never weighed (issue #136: one the System Admin’s correction of the product added)"
                                 }
                               }
                             }
@@ -6472,7 +6862,9 @@
                           },
                           "actualWeight": {
                             "type": "number",
-                            "example": 12
+                            "nullable": true,
+                            "example": 12,
+                            "description": "The weight recorded on the daily BOM; `null` for a line never weighed (issue #136)"
                           },
                           "standardWeight": {
                             "type": "number",
@@ -6481,8 +6873,9 @@
                           },
                           "difference": {
                             "type": "number",
+                            "nullable": true,
                             "example": 2,
-                            "description": "|actualWeight - standardWeight|, the absolute deviation from the standard weight (above and below count alike), rounded to 6 decimal places"
+                            "description": "|actualWeight - standardWeight|, the absolute deviation from the standard weight (above and below count alike), rounded to 6 decimal places; `null` for an unmeasured line, which also adds nothing to the score"
                           }
                         }
                       }
@@ -6809,7 +7202,9 @@
                                 },
                                 "actualWeight": {
                                   "type": "number",
-                                  "example": 12
+                                  "nullable": true,
+                                  "example": 12,
+                                  "description": "The weight recorded on the daily BOM; `null` for a line never weighed (issue #136)"
                                 },
                                 "standardWeight": {
                                   "type": "number",
@@ -6818,8 +7213,9 @@
                                 },
                                 "difference": {
                                   "type": "number",
+                                  "nullable": true,
                                   "example": 2,
-                                  "description": "|actualWeight - standardWeight|, the absolute deviation from the standard weight (above and below count alike), rounded to 6 decimal places"
+                                  "description": "|actualWeight - standardWeight|, the absolute deviation from the standard weight (above and below count alike), rounded to 6 decimal places; `null` for an unmeasured line, which also adds nothing to the score"
                                 }
                               }
                             }
@@ -16458,12 +16854,46 @@
           "components"
         ]
       },
+      "ProductMaterialStandardWeightDto": {
+        "type": "object",
+        "properties": {
+          "standardBomId": {
+            "type": "string",
+            "format": "uuid",
+            "example": "550e8400-e29b-41d4-a716-446655440010"
+          },
+          "weight": {
+            "type": "number",
+            "minimum": 0,
+            "example": 20,
+            "exclusiveMinimum": true,
+            "description": "Standard weight in grams, more than zero"
+          }
+        },
+        "required": [
+          "standardBomId",
+          "weight"
+        ]
+      },
       "EditProductMaterialDto": {
         "type": "object",
         "properties": {
           "id": {
             "type": "string",
             "example": "550e8400-e29b-41d4-a716-446655440002"
+          },
+          "replacesId": {
+            "type": "string",
+            "format": "uuid",
+            "example": "550e8400-e29b-41d4-a716-446655440003",
+            "description": "Issue #136: the id of the current material of this component this entry replaces in place, resolved by `name` like a new one. Never with `id`. An unknown id is a 400 `product-composition-entry-not-found`."
+          },
+          "standardWeights": {
+            "description": "Issue #136: for an added material (neither `id` nor `replacesId`) of a product in use, its standard weight for each of the product's standard BOMs, carried into them by the System Admin's correction. One missing (or naming a standard BOM not of the product) is a 400 `standard-weight-required`.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductMaterialStandardWeightDto"
+            }
           },
           "name": {
             "type": "string",
@@ -16480,6 +16910,12 @@
           "id": {
             "type": "string",
             "example": "550e8400-e29b-41d4-a716-446655440001"
+          },
+          "replacesId": {
+            "type": "string",
+            "format": "uuid",
+            "example": "550e8400-e29b-41d4-a716-446655440004",
+            "description": "Issue #136: the id of the product's current component this entry replaces in place, resolved by `name` like a new one; its material entries' `id`s refer to the replaced component's materials. Never with `id`. An unknown id is a 400 `product-composition-entry-not-found`."
           },
           "name": {
             "type": "string",
@@ -16512,7 +16948,7 @@
           },
           "applyToRelatedRecords": {
             "type": "boolean",
-            "description": "System Admin only: apply the correction of its name to every related record and history. Ignored for other roles.",
+            "description": "System Admin only: apply the correction of its name, and of its composition (components or materials added or replaced, never removed), to every related record and history. Ignored for other roles.",
             "example": true
           }
         }
@@ -16991,6 +17427,45 @@
           "components"
         ]
       },
+      "UpdateBomMaterialDto": {
+        "type": "object",
+        "properties": {
+          "materialId": {
+            "type": "string",
+            "example": "550e8400-e29b-41d4-a716-446655440002"
+          },
+          "weight": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "example": 150,
+            "description": "Weight in grams; `null` only for a line stored unmeasured, which then stays so (any other `null` is a 400 `material-weight-required`)."
+          }
+        },
+        "required": [
+          "materialId",
+          "weight"
+        ]
+      },
+      "UpdateBomComponentDto": {
+        "type": "object",
+        "properties": {
+          "componentId": {
+            "type": "string",
+            "example": "550e8400-e29b-41d4-a716-446655440001"
+          },
+          "materials": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UpdateBomMaterialDto"
+            }
+          }
+        },
+        "required": [
+          "componentId",
+          "materials"
+        ]
+      },
       "BomEditSource": {
         "type": "string",
         "enum": [
@@ -17023,7 +17498,7 @@
           "components": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/RegisterBomComponentDto"
+              "$ref": "#/components/schemas/UpdateBomComponentDto"
             }
           },
           "editReason": {

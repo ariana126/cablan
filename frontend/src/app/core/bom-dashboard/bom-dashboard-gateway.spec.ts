@@ -304,6 +304,21 @@ describe('BomDashboardGateway', () => {
       });
     });
 
+    it('keeps an unmeasured line unmeasured: no actual weight, no difference (issue #136)', () => {
+      let result: { items: { lines: unknown[] }[] } | undefined;
+      gateway.dailyBoms('p1').subscribe((value) => (result = value));
+
+      httpMock.expectOne({ method: 'POST', url: '/api/boms/dashboard/p1/daily-boms' }).flush({
+        items: [{ lines: [{ actualWeight: null, standardWeight: 20, difference: null }] }],
+      });
+
+      expect(result?.items[0]?.lines[0]).toMatchObject({
+        actualWeight: null,
+        standardWeight: 20,
+        difference: null,
+      });
+    });
+
     it('defaults a line missing its ids, names and weights', () => {
       let result: { items: { lines: unknown[] }[] } | undefined;
       gateway.dailyBoms('p1').subscribe((value) => (result = value));

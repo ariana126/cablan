@@ -56,7 +56,8 @@ export interface ProductDailyBomMaterialRecord {
   readonly componentName: string;
   readonly materialId: string;
   readonly materialName: string;
-  readonly actualWeight: number;
+  /** `null` for a line never weighed (issue #136). */
+  readonly actualWeight: number | null;
 }
 
 export interface ProductDailyBomRecord {

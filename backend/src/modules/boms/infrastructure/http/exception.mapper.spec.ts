@@ -14,6 +14,7 @@ import { BomMiCodeNotInOrder } from '@boms/domain/exceptions/bom-mi-code-not-in-
 import { BomMiCodeRequired } from '@boms/domain/exceptions/bom-mi-code-required.exception';
 import { BomNotResamplable } from '@boms/domain/exceptions/bom-not-resamplable.exception';
 import { EditReasonRequired } from '@boms/domain/exceptions/edit-reason-required.exception';
+import { MaterialWeightRequired } from '@boms/domain/exceptions/material-weight-required.exception';
 import { OrderMiCodeAlreadyAssigned } from '@boms/domain/exceptions/order-mi-code-already-assigned.exception';
 import { RejectionReasonRequired } from '@boms/domain/exceptions/rejection-reason-required.exception';
 import { ApprovalStatus } from '@boms/domain/value/approval-status';
@@ -122,6 +123,18 @@ describe('Problem Details for orders and the daily BOMs registered for them', ()
   const ORD_5001 = OrderNumber.fromString('ORD-5001');
 
   it.each([
+    // Issue #136: a weight left out where one is required.
+    [
+      MaterialWeightRequired.forLine('core', 'مغزی', 'tin', 'قلع'),
+      'material-weight-required',
+      HttpStatus.BAD_REQUEST,
+      {
+        componentId: 'core',
+        componentName: 'مغزی',
+        materialId: 'tin',
+        materialName: 'قلع',
+      },
+    ],
     [
       OrderNumberTaken.withOrderNumber(ORD_5001),
       'order-number-taken',

@@ -25,6 +25,7 @@ import { RouterLink } from '@angular/router';
 
 import { BomReportGateway } from '../../core/boms/bom-report-gateway';
 import { AppBomWeightDifference, BomsGateway } from '../../core/boms/boms-gateway';
+import { UNMEASURED_WEIGHT } from '../../core/boms/unmeasured-weight';
 import { CurrentUserStore } from '../../core/identity/current-user-store';
 import { canReach } from '../../core/identity/navigation';
 import { DialogHead } from '../../ui/dialog-head/dialog-head';
@@ -146,7 +147,9 @@ export type BomPreviewDialogResult = 'edit';
                 <span class="cell-end">وزن مواد اولیه</span>
               </th>
               <td mat-cell *matCellDef="let line">
-                <span class="cell-end">{{ line.actualWeight | persianNumber }}</span>
+                <span class="cell-end">{{
+                  line.actualWeight === null ? unmeasured : (line.actualWeight | persianNumber)
+                }}</span>
               </td>
             </ng-container>
 
@@ -154,9 +157,9 @@ export type BomPreviewDialogResult = 'edit';
               <th mat-header-cell *matHeaderCellDef>
                 <span class="cell-end">اختلاف وزن</span>
               </th>
-              <!-- A line on its standard has nothing to flag, so its cell stays empty. -->
+              <!-- A line on its standard, or never weighed, has nothing to flag: its cell stays empty. -->
               <td mat-cell *matCellDef="let line">
-                @if (line.difference !== 0) {
+                @if (line.difference !== null && line.difference !== 0) {
                   <span class="cell-end">
                     <app-weight-difference
                       [direction]="deviationOf(line)"
@@ -191,6 +194,7 @@ export class BomPreviewDialog {
   private readonly reportGateway = inject(BomReportGateway);
   private readonly currentUser = inject(CurrentUserStore);
   protected readonly columns = COLUMNS;
+  protected readonly unmeasured = UNMEASURED_WEIGHT;
 
   /** The dashboard link only for a role that may open it — not the QC inspector (issue #130). */
   protected readonly canOpenDashboard = computed(() =>
@@ -208,9 +212,10 @@ export class BomPreviewDialog {
     stream: ({ params }) => this.reportGateway.get(params.id),
   });
 
-  /** Only asked of a line with a non-zero difference; an exact match renders no pill at all. */
+  /** Only asked of a measured line with a non-zero difference; an exact match — or a line never
+   * weighed (issue #136) — renders no pill at all. */
   protected deviationOf(line: AppBomWeightDifference): 'above' | 'below' {
-    return line.actualWeight > line.standardWeight ? 'above' : 'below';
+    return (line.actualWeight ?? 0) > line.standardWeight ? 'above' : 'below';
   }
 
   protected onClose(): void {

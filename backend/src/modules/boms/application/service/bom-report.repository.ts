@@ -78,10 +78,11 @@ export interface BomFilterOptionsRecord {
   readonly reviewers: string[];
 }
 
+// A material line's `weight` is `null` when it was never weighed (issue #136).
 export interface BomDetailMaterialRecord {
   readonly id: string;
   readonly name: string;
-  readonly weight: number;
+  readonly weight: number | null;
 }
 
 export interface BomDetailComponentRecord {
@@ -119,12 +120,17 @@ export interface BomDetailRecord {
 // filtered daily BOM, unpaginated, with its full composition — but no `id`/
 // `standardBomId`, since nothing downstream (the spreadsheet shaping in
 // `infrastructure/spreadsheet/`) needs either. See src/modules/boms/CLAUDE.md.
+// The cloned `materialId`/`componentId` pair is carried so the export can
+// leave an unmeasured line's standard weight out of the comparison (issue
+// #136); neither reaches the spreadsheet.
 export interface BomExportMaterialRecord {
+  readonly materialId: string;
   readonly name: string;
-  readonly weight: number;
+  readonly weight: number | null;
 }
 
 export interface BomExportComponentRecord {
+  readonly componentId: string;
   readonly name: string;
   readonly materials: BomExportMaterialRecord[];
 }

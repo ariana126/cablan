@@ -1,11 +1,12 @@
 import { BomEditRecordItem } from '@boms/application/queries/bom-edit-record.read-model';
 import { ApprovalStatus } from '@boms/domain/value/approval-status';
 
+// `weight` is `null` for a line never weighed (issue #136).
 export class BomDetailMaterialItem {
   constructor(
     public readonly id: string,
     public readonly name: string,
-    public readonly weight: number,
+    public readonly weight: number | null,
   ) {}
 }
 

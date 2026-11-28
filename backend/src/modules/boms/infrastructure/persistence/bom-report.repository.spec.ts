@@ -73,11 +73,27 @@ describe('toExportRecord', () => {
       managementNote: 'وزن مس اصلاح شد',
       components: [
         {
+          componentId: 'component-1',
           name: 'Bolt',
-          materials: [{ name: 'Steel Rod', weight: 150 }],
+          materials: [
+            { materialId: 'material-1', name: 'Steel Rod', weight: 150 },
+          ],
         },
       ],
     });
+  });
+
+  it('carries an unmeasured line’s weight as null (issue #136)', () => {
+    const [row] = bomWithComposition().components;
+    const result = toExportRecord(
+      bomWithComposition({
+        components: [
+          { ...row, materials: [{ ...row.materials[0], weight: null }] },
+        ],
+      }),
+    );
+
+    expect(result.components[0].materials[0].weight).toBeNull();
   });
 
   it('carries a null description through unchanged', () => {

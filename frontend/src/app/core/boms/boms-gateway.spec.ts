@@ -227,6 +227,28 @@ describe('BomsGateway', () => {
     ]);
   });
 
+  it('keeps an unmeasured line unmeasured: no actual weight, no difference (issue #136)', () => {
+    let lines: { actualWeight: number | null; difference: number | null }[] | undefined;
+    gateway.weightDifferences('1').subscribe((value) => (lines = value));
+
+    httpMock
+      .expectOne('/api/boms/1/weight-differences')
+      .flush({ lines: [{ actualWeight: null, standardWeight: 10, difference: null }] });
+
+    expect(lines?.[0]).toMatchObject({ actualWeight: null, standardWeight: 10, difference: null });
+  });
+
+  it('keeps an unmeasured material of a listed daily BOM unmeasured (issue #136)', () => {
+    let boms: { components: { materials: { weight: number | null }[] }[] }[] | undefined;
+    gateway.list().subscribe((value) => (boms = value));
+
+    httpMock
+      .expectOne('/api/boms')
+      .flush([{ components: [{ materials: [{ id: 'm', name: 'قلع', weight: null }] }] }]);
+
+    expect(boms?.[0].components[0].materials[0].weight).toBeNull();
+  });
+
   it('defaults missing fields on a weight-difference line, and a missing list to none', () => {
     let lines: unknown;
     let none: unknown;

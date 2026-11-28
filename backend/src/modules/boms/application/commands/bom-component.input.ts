@@ -7,9 +7,11 @@
 // `BomCompositionFactory`), so there is no id-optional "new vs reused"
 // distinction, and registering and editing a BOM's composition validate and
 // clone the same way.
+// `weight` is `null` for a line left unmeasured (issue #136) — which only an
+// edit may send, for a line stored unmeasured; the `Bom` refuses the rest.
 export interface BomMaterialInput {
   readonly materialId: string;
-  readonly weight: number;
+  readonly weight: number | null;
 }
 
 export interface BomComponentInput {

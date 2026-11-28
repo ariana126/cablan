@@ -40,7 +40,8 @@ export class GetBomHandler implements IQueryHandler<GetBomQuery> {
       (sum, component) =>
         sum +
         component.materials.reduce(
-          (componentSum, material) => componentSum + material.weight,
+          // An unmeasured line (issue #136) weighs nothing in the total.
+          (componentSum, material) => componentSum + (material.weight ?? 0),
           0,
         ),
       0,

@@ -72,9 +72,24 @@ describe('BomCompositionFactory', () => {
       result.componentLines[0].materials()[0].materialId().asString(),
     ).toBe('material-1');
     expect(result.componentLines[0].materials()[0].name()).toBe('Steel Rod');
-    expect(result.componentLines[0].materials()[0].weight().asGrams()).toBe(
-      200,
+    expect(result.componentLines[0].materials()[0].grams()).toBe(200);
+  });
+
+  it('clones a line given no weight as unmeasured, for the daily BOM to judge (issue #136)', async () => {
+    const { sut, queryBus } = makeSut();
+    queryBus.respondTo(
+      GetManufacturingInstructionByMiCodeQuery.name,
+      standardBomWith(Identity.new().asString(), 'component-1', 'material-1'),
     );
+
+    const result = await sut.buildComposition('1234', [
+      {
+        componentId: 'component-1',
+        materials: [{ materialId: 'material-1', weight: null }],
+      },
+    ]);
+
+    expect(result.componentLines[0].materials()[0].weight()).toBeNull();
   });
 
   it('dispatches a GetManufacturingInstructionByMiCodeQuery for the given MI code', async () => {

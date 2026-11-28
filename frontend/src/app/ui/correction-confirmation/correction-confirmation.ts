@@ -38,12 +38,17 @@ export class CorrectionConfirmation {
    * @param correctable whether the edit changed nothing but the record's correctable fields.
    * @param returnFocusTo where focus goes once the confirmation closes — a field of the edit
    *   dialog. Its submit button is disabled while the save is pending, so it cannot take focus back.
+   * @param options.beforeConfirming a step of the edit dialog's own between the refusal and the
+   *   confirmation (issue #136: the standard weights of the materials a product correction adds).
+   *   Run only once a correction is offered; `false` declines, and nothing more is asked or sent.
+   *   Whatever it gathers, `send(true)` reads — it is the edit dialog's closure.
    * @throws whatever refused the edit, when no correction was offered or the corrected one failed.
    */
   async save(
     send: (applyToRelatedRecords: boolean) => Observable<unknown>,
     correctable: boolean,
     returnFocusTo?: HTMLElement | null,
+    options: { readonly beforeConfirming?: () => Promise<boolean> } = {},
   ): Promise<CorrectionOutcome> {
     try {
       await firstValueFrom(send(false));
@@ -56,6 +61,9 @@ export class CorrectionConfirmation {
         !canCorrectRecordsInUse(this.currentUser.role())
       ) {
         throw error;
+      }
+      if (options.beforeConfirming && !(await options.beforeConfirming())) {
+        return 'declined';
       }
       const confirmed = await firstValueFrom(
         this.dialog

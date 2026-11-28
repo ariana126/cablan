@@ -5,10 +5,11 @@ import { ApprovalStatus } from '@boms/domain/value/approval-status';
 // narrower than `BomDetail` — no `id`/`standardBomId`, since it only becomes
 // spreadsheet rows (`infrastructure/spreadsheet/bom-export-grid.ts`) and never
 // links back to a single BOM. See src/modules/boms/CLAUDE.md.
+// `weight` is `null` for a line never weighed (issue #136).
 export class BomExportMaterial {
   constructor(
     public readonly name: string,
-    public readonly weight: number,
+    public readonly weight: number | null,
   ) {}
 }
 

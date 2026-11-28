@@ -1,4 +1,4 @@
-import { Given, When, Then } from '@cucumber/cucumber';
+import { Before, BeforeStep, Given, When, Then } from '@cucumber/cucumber';
 import { Actor, actorInTheSpotlight, Task } from '@serenity-js/core';
 import {
   freshComponentInProduct,
@@ -121,6 +121,34 @@ import {
   OpenTheSimilarProductFormOf,
   RegisterSimilarProduct,
 } from '../../screenplay/bom-registration/similar-product';
+import {
+  AddedMaterialWeight,
+  AttemptTheCompositionChange,
+  AttemptToAddMaterialWithSomeStandardWeights,
+  CorrectProductComposition,
+  DraftTheCompositionChange,
+  EnsureComponentOfProductIsMadeOf,
+  EnsureDailyBomIsUnchanged,
+  EnsureDailyBomLineIsUnmeasured,
+  EnsureDailyBomWeightIs,
+  EnsureNoEditWasLoggedFor,
+  EnsureStandardWeightIs,
+  EnsureTheCompositionCorrectionWasLogged,
+  EnsureTheStandardWeightErrorIsShownFor,
+  forgetTheLastStandardWeightsAttempt,
+  forgetTheNotedDailyBomDetails,
+  NoteEveryDailyBom,
+  RegisterDailyBomWeighing,
+  RegisterProductOfComponents,
+  RegisterStandardBomWeighing,
+  weightsOfAddedMaterial,
+} from '../../screenplay/bom-registration/product-composition-correction';
+import {
+  EnsureTheNotedDailyBomsAreStillRegistered,
+  EnsureTheRegistrationsAndMeasuredWeightsOfTheNotedDailyBomsAreUnchanged,
+  NoteTheAuditLogBeforeTheCorrection,
+} from '../../screenplay/bom-registration/standard-bom-correction-effects';
+import { NoteTheStandardBom } from '../../screenplay/bom-registration/record-dependencies';
 
 // سناریو: ثبت محصول جدید
 
@@ -416,7 +444,9 @@ Then('محصول جدیدی با نام {string} در سیستم ثبت شده �
   actorInTheSpotlight().attemptsTo(EnsureProductWasStoredWithName(name)),
 );
 
-// قانون: محصولی که آنالیز استاندارد دارد قابل حذف یا ویرایش نیست و ترکیب آن قفل است (issue #94)
+// قانون: محصولی که آنالیز استاندارد دارد، جز اصلاح هایی که مدیر سیستم مجاز به آن است، قابل حذف یا
+// ویرایش نیست و ترکیب آن قفل است (issue #94; renamed by issue #136, whose composition outline now
+// lists مصطفی and کامرانی — the same `{actor}` steps below, after «<کاربر> وارد سیستم شده باشد»)
 //
 // The deletion, the rename and the three composition changes drive `/products` (a refusal leaves
 // the dialog open, its alert saying where the product is used); preconditions and facts go through
@@ -974,4 +1004,427 @@ When(
 
 When('بدون ذخیره از فرم ثبت محصول انصراف می دهد', () =>
   actorInTheSpotlight().attemptsTo(CancelTheProductForm()),
+);
+
+// Issue #136 — the System Admin's correction of the composition of a product in use: additions and
+// replacements carried into every standard and daily BOM, removals refused (for him too).
+//
+// **UI** for every «یاشار …» action and attempt (`/products`' edit dialog, the standard weights
+// dialog, the correction confirmation — `product-composition-correction.ts`); **API** for every
+// precondition and fact, as یاشار (`performAsTheSystemAdmin`) — the attempts are judged in his
+// browser, so his API responses are free to be overwritten. Reused, not redefined: «آنالیز استاندارد
+// … برای محصول … ثبت شده باشد», «آنالیز روزانه … بر اساس آنالیز استاندارد … ثبت شده باشد», «ترکیب
+// محصول … تغییر نکرده باشد» and «ترتیب اجزای محصول … … باشد» (above); «به او گفته شود که … در N
+// آنالیز استاندارد … استفاده شده است» (./common.steps.ts); «آنالیز استاندارد … ویرایش نشده باشد»,
+// «رویدادهای قبلی تغییر نکرده باشند», «آنالیز های روزانه زیر با کد MI … ثبت شده باشند:» and «وضعیت
+// تایید، تایید/رد کننده و توضیحات مدیریت هر سه آنالیز روزانه …» (registring-standard-bom.steps.ts,
+// issue #126).
+
+Before(() => {
+  forgetTheLastStandardWeightsAttempt();
+  forgetTheNotedDailyBomDetails();
+});
+
+let theStepStatesAnOutcome = false;
+
+BeforeStep(({ pickleStep }) => {
+  theStepStatesAnOutcome = String(pickleStep.type) === 'Outcome';
+});
+
+/** Every confirmed correction notes the audit log first: «رویدادهای قبلی …» and the correction's
+ * own entry are told apart by it. */
+const correctsTheComposition = async (actor: Actor, correction: Task) => {
+  await performAsTheSystemAdmin(NoteTheAuditLogBeforeTheCorrection());
+  return actor.attemptsTo(correction);
+};
+
+const weightsFor = (...pairs: Array<[string, string]>): AddedMaterialWeight[] =>
+  pairs.map(([weight, miCode]) => ({ miCode, weight: Number(weight) }));
+
+Given(
+  'آنالیز روزانه {string} بر اساس آنالیز استاندارد {string} با وزن مواد اولیه {string} جز {string} برابر {string} ثبت شده باشد',
+  (
+    orderNumber: string,
+    miCode: string,
+    materialName: string,
+    componentName: string,
+    weight: string,
+  ) =>
+    performAsTheSystemAdmin(
+      RegisterDailyBomWeighing(orderNumber, miCode, {
+        componentName,
+        materialName,
+        weight: Number(weight),
+      }),
+    ),
+);
+
+When(
+  '{actor} مواد اولیه {string} را با وزن استاندارد {string} برای آنالیز استاندارد {string} به جز {string} محصول {string} اضافه می کند و اعمال آن در اطلاعات و سوابق مرتبط را تایید می کند',
+  (
+    actor: Actor,
+    materialName: string,
+    weight: string,
+    miCode: string,
+    componentName: string,
+    productName: string,
+  ) =>
+    correctsTheComposition(
+      actor,
+      CorrectProductComposition.confirming(
+        DraftTheCompositionChange.addingMaterialToComponent(
+          productName,
+          componentName,
+          materialName,
+        ),
+        weightsOfAddedMaterial(
+          componentName,
+          materialName,
+          weightsFor([weight, miCode]),
+        ),
+      ),
+    ),
+);
+
+When(
+  '{actor} مواد اولیه {string} را با وزن استاندارد {string} برای آنالیز استاندارد {string} و {string} برای آنالیز استاندارد {string} به جز {string} محصول {string} اضافه می کند و اعمال آن در اطلاعات و سوابق مرتبط را تایید می کند',
+  (
+    actor: Actor,
+    materialName: string,
+    firstWeight: string,
+    firstMiCode: string,
+    secondWeight: string,
+    secondMiCode: string,
+    componentName: string,
+    productName: string,
+  ) =>
+    correctsTheComposition(
+      actor,
+      CorrectProductComposition.confirming(
+        DraftTheCompositionChange.addingMaterialToComponent(
+          productName,
+          componentName,
+          materialName,
+        ),
+        weightsOfAddedMaterial(
+          componentName,
+          materialName,
+          weightsFor([firstWeight, firstMiCode], [secondWeight, secondMiCode]),
+        ),
+      ),
+    ),
+);
+
+When(
+  '{actor} جز {string} از مواد اولیه {string} را با وزن استاندارد {string} برای آنالیز استاندارد {string} به محصول {string} اضافه می کند و اعمال آن در اطلاعات و سوابق مرتبط را تایید می کند',
+  (
+    actor: Actor,
+    componentName: string,
+    materialName: string,
+    weight: string,
+    miCode: string,
+    productName: string,
+  ) =>
+    correctsTheComposition(
+      actor,
+      CorrectProductComposition.confirming(
+        DraftTheCompositionChange.addingComponent(productName, {
+          name: componentName,
+          materials: [freshMaterialInComponent({ name: materialName })],
+        }),
+        weightsOfAddedMaterial(
+          componentName,
+          materialName,
+          weightsFor([weight, miCode]),
+        ),
+      ),
+    ),
+);
+
+When(
+  '{actor} تلاش می کند مواد اولیه {string} را فقط با وزن استاندارد {string} برای آنالیز استاندارد {string} به جز {string} محصول {string} اضافه کند',
+  async (
+    actor: Actor,
+    materialName: string,
+    weight: string,
+    miCode: string,
+    componentName: string,
+    productName: string,
+  ) => {
+    await performAsTheSystemAdmin(NoteTheCompositionOfProduct(productName));
+    return actor.attemptsTo(
+      AttemptToAddMaterialWithSomeStandardWeights(
+        productName,
+        componentName,
+        materialName,
+        weightsFor([weight, miCode]),
+      ),
+    );
+  },
+);
+
+Then(
+  'پیغام خطای وزن استاندارد برای آنالیز استاندارد {string} نشان داده شود',
+  (miCode: string) =>
+    actorInTheSpotlight().attemptsTo(
+      EnsureTheStandardWeightErrorIsShownFor(miCode),
+    ),
+);
+
+Then(
+  'جز {string} محصول {string} از مواد اولیه {string} و {string} باشد',
+  (
+    componentName: string,
+    productName: string,
+    firstMaterial: string,
+    secondMaterial: string,
+  ) =>
+    performAsTheSystemAdmin(
+      EnsureComponentOfProductIsMadeOf(productName, componentName, [
+        firstMaterial,
+        secondMaterial,
+      ]),
+    ),
+);
+
+Then(
+  'جز {string} محصول {string} از مواد اولیه {string} باشد',
+  (componentName: string, productName: string, materialName: string) =>
+    performAsTheSystemAdmin(
+      EnsureComponentOfProductIsMadeOf(productName, componentName, [
+        materialName,
+      ]),
+    ),
+);
+
+// Said as a precondition (a `Given`'s «و», the replacement examples: the standard BOM registered
+// for the scenario's product with that weight) and as an outcome (after «انتظار می رود»: read back)
+// — told apart by the keyword, as quality-control's «… تخصیص داده شده باشد» is.
+Then(
+  'وزن استاندارد مواد اولیه {string} جز {string} آنالیز استاندارد {string} برابر {string} باشد',
+  (
+    materialName: string,
+    componentName: string,
+    miCode: string,
+    weight: string,
+  ) =>
+    performAsTheSystemAdmin(
+      theStepStatesAnOutcome
+        ? EnsureStandardWeightIs(
+            miCode,
+            componentName,
+            materialName,
+            Number(weight),
+          )
+        : RegisterStandardBomWeighing(miCode, {
+            componentName,
+            materialName,
+            weight: Number(weight),
+          }),
+    ),
+);
+
+Then(
+  'مواد اولیه {string} جز {string} آنالیز روزانه {string} بدون وزن اندازه گیری شده باشد',
+  (materialName: string, componentName: string, orderNumber: string) =>
+    performAsTheSystemAdmin(
+      EnsureDailyBomLineIsUnmeasured(orderNumber, componentName, materialName),
+    ),
+);
+
+const dailyBomWeightIs = (
+  materialName: string,
+  componentName: string,
+  orderNumber: string,
+  weight: string,
+) =>
+  performAsTheSystemAdmin(
+    EnsureDailyBomWeightIs(
+      orderNumber,
+      componentName,
+      materialName,
+      Number(weight),
+    ),
+  );
+
+Then(
+  'وزن مواد اولیه {string} جز {string} آنالیز روزانه {string} همچنان {string} باشد',
+  dailyBomWeightIs,
+);
+
+Then(
+  'وزن مواد اولیه {string} جز {string} آنالیز روزانه {string} برابر {string} باشد',
+  dailyBomWeightIs,
+);
+
+When(
+  '{actor} مواد اولیه {string} را در جز {string} محصول {string} با {string} جایگزین می کند و اعمال آن در اطلاعات و سوابق مرتبط را تایید می کند',
+  (
+    actor: Actor,
+    materialName: string,
+    componentName: string,
+    productName: string,
+    replacementName: string,
+  ) =>
+    correctsTheComposition(
+      actor,
+      CorrectProductComposition.confirming(
+        DraftTheCompositionChange.replacingMaterial(
+          productName,
+          componentName,
+          materialName,
+          replacementName,
+        ),
+      ),
+    ),
+);
+
+When(
+  '{actor} جز {string} محصول {string} را با جز {string} جایگزین می کند و اعمال آن در اطلاعات و سوابق مرتبط را تایید می کند',
+  (
+    actor: Actor,
+    componentName: string,
+    productName: string,
+    replacementName: string,
+  ) =>
+    correctsTheComposition(
+      actor,
+      CorrectProductComposition.confirming(
+        DraftTheCompositionChange.replacingComponent(
+          productName,
+          componentName,
+          replacementName,
+        ),
+      ),
+    ),
+);
+
+// قانون: مدیر سیستم هم جز یا مواد اولیه محصولی را که آنالیز استاندارد دارد حذف نمی کند
+
+Given(
+  'اینکه محصول {string} با جز {string} از مواد اولیه {string} و {string} و جز {string} از مواد اولیه {string} در سیستم ثبت شده باشد',
+  (
+    productName: string,
+    firstComponent: string,
+    firstMaterial: string,
+    secondMaterial: string,
+    secondComponent: string,
+    thirdMaterial: string,
+  ) =>
+    performAsTheSystemAdmin(
+      RegisterProductOfComponents(productName, [
+        { name: firstComponent, materials: [firstMaterial, secondMaterial] },
+        { name: secondComponent, materials: [thirdMaterial] },
+      ]),
+    ),
+);
+
+When(
+  '{actor} تلاش می کند مواد اولیه {string} را از جز {string} محصول {string} حذف کند',
+  (
+    actor: Actor,
+    materialName: string,
+    componentName: string,
+    productName: string,
+  ) =>
+    triesToChangeTheComposition(
+      actor,
+      productName,
+      AttemptTheCompositionChange(
+        DraftTheCompositionChange.removingMaterial(
+          productName,
+          componentName,
+          materialName,
+        ),
+      ),
+    ),
+);
+
+When(
+  '{actor} تلاش می کند جز {string} را از محصول {string} حذف کند',
+  (actor: Actor, componentName: string, productName: string) =>
+    triesToChangeTheComposition(
+      actor,
+      productName,
+      AttemptTheCompositionChange(
+        DraftTheCompositionChange.removingComponent(productName, componentName),
+      ),
+    ),
+);
+
+// قانون: تغییر ترکیب … فقط پس از تایید مدیر سیستم برای اعمال در اطلاعات و سوابق مرتبط ذخیره می شود
+
+When(
+  '{actor} مواد اولیه {string} را با وزن استاندارد {string} برای آنالیز استاندارد {string} به جز {string} محصول {string} اضافه می کند اما اعمال آن در اطلاعات و سوابق مرتبط را تایید نمی کند',
+  async (
+    actor: Actor,
+    materialName: string,
+    weight: string,
+    miCode: string,
+    componentName: string,
+    productName: string,
+  ) => {
+    await performAsTheSystemAdmin(
+      NoteTheCompositionOfProduct(productName),
+      NoteTheStandardBom(miCode),
+      NoteEveryDailyBom(),
+    );
+    return actor.attemptsTo(
+      CorrectProductComposition.withoutConfirming(
+        DraftTheCompositionChange.addingMaterialToComponent(
+          productName,
+          componentName,
+          materialName,
+        ),
+        weightsOfAddedMaterial(
+          componentName,
+          materialName,
+          weightsFor([weight, miCode]),
+        ),
+      ),
+    );
+  },
+);
+
+Then('آنالیز روزانه {string} ویرایش نشده باشد', (orderNumber: string) =>
+  performAsTheSystemAdmin(EnsureDailyBomIsUnchanged(orderNumber)),
+);
+
+// قانون: تغییر ترکیب محصول توسط مدیر سیستم، تصمیم ها و اطلاعات ثبت شده آنالیزهای روزانه قبلی را
+// تغییر نمی دهد و سابقه ای را حذف نمی کند — its daily BOMs are issue #126's noted ones.
+
+Then(
+  'تاریخ ثبت، ثبت کننده و وزن های اندازه گیری شده هر سه آنالیز روزانه تغییر نکرده باشد',
+  () =>
+    performAsTheSystemAdmin(
+      EnsureTheRegistrationsAndMeasuredWeightsOfTheNotedDailyBomsAreUnchanged(),
+    ),
+);
+
+Then('هر سه آنالیز روزانه همچنان در سیستم ثبت شده باشند', () =>
+  performAsTheSystemAdmin(EnsureTheNotedDailyBomsAreStillRegistered()),
+);
+
+// قانون: تغییر ترکیب محصول توسط مدیر سیستم با ترکیب قبل و بعد در یک رویداد ویرایش محصول ثبت می شود
+
+Then(
+  'رویداد ویرایش محصول {string} توسط {actorName} با ترکیب قبلی {string} و ترکیب جدید {string} ثبت شده باشد',
+  (
+    productName: string,
+    personaName: string,
+    previous: string,
+    current: string,
+  ) =>
+    performAsTheSystemAdmin(
+      EnsureTheCompositionCorrectionWasLogged(productName, personaName, {
+        previous,
+        current,
+      }),
+    ),
+);
+
+Then(
+  'هیچ رویداد ویرایشی برای آنالیز استاندارد {string} و آنالیز روزانه {string} ثبت نشده باشد',
+  (miCode: string, orderNumber: string) =>
+    performAsTheSystemAdmin(EnsureNoEditWasLoggedFor(miCode, orderNumber)),
 );

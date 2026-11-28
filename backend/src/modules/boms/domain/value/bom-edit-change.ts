@@ -35,6 +35,11 @@ export interface FieldEditChange {
   readonly newValue: string;
 }
 
+// A line's weight as a change reads it: grams, or `UNMEASURED` for a line
+// never weighed (issue #136).
+export const UNMEASURED = 'unmeasured';
+export type LineWeight = number | typeof UNMEASURED;
+
 // A material line's weight move, keyed by its (component, material) pair.
 // `null` on one side means the line did not exist there — it was added
 // (`previousWeight: null`) or removed (`newWeight: null`).
@@ -44,15 +49,15 @@ export interface MaterialEditChange {
   readonly componentName: string;
   readonly materialId: string;
   readonly materialName: string;
-  readonly previousWeight: number | null;
-  readonly newWeight: number | null;
+  readonly previousWeight: LineWeight | null;
+  readonly newWeight: LineWeight | null;
 }
 
 export type BomEditChange = FieldEditChange | MaterialEditChange;
 
 /**
  * The change as one Persian line. Weights in their canonical number form
- * (`3`, not `3.0`); an empty value reads `-`.
+ * (`3`, not `3.0`); an empty value — an unmeasured weight too — reads `-`.
  */
 export function changeLineOf(change: BomEditChange): string {
   if (change.kind === 'field') {
@@ -60,10 +65,14 @@ export function changeLineOf(change: BomEditChange): string {
   }
   const { componentName, materialName, previousWeight, newWeight } = change;
   if (previousWeight === null) {
-    return `مواد اولیه ${materialName} با وزن ${String(newWeight)} به جز ${componentName} اضافه شد`;
+    return `مواد اولیه ${materialName} با وزن ${weightText(newWeight)} به جز ${componentName} اضافه شد`;
   }
   if (newWeight === null) {
-    return `مواد اولیه ${materialName} با وزن ${String(previousWeight)} از جز ${componentName} حذف شد`;
+    return `مواد اولیه ${materialName} با وزن ${weightText(previousWeight)} از جز ${componentName} حذف شد`;
   }
-  return `وزن جز ${componentName} مواد اولیه ${materialName} از ${String(previousWeight)} به ${String(newWeight)} تغییر کرد`;
+  return `وزن جز ${componentName} مواد اولیه ${materialName} از ${weightText(previousWeight)} به ${weightText(newWeight)} تغییر کرد`;
+}
+
+function weightText(weight: LineWeight | null): string {
+  return weight === null || weight === UNMEASURED ? '-' : String(weight);
 }

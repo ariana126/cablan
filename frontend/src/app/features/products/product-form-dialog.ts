@@ -13,6 +13,7 @@ import { applyEach, form, FormField, required, submit, validate } from '@angular
 import { MatButton, MatIconButton } from '@angular/material/button';
 import {
   MAT_DIALOG_DATA,
+  MatDialog,
   MatDialogActions,
   MatDialogClose,
   MatDialogContent,
@@ -29,10 +30,23 @@ import {
   withCorrection,
 } from '../../ui/correction-confirmation/correction-confirmation';
 
-import { UpdateProductDto } from '../../api/model';
+import { ProductMaterialStandardWeightDto } from '../../api/model';
 import { AppComponent as AppComponentRecord } from '../../core/components/components-gateway';
 import { AppMaterial } from '../../core/materials/materials-gateway';
 import { AppProduct, ProductsGateway } from '../../core/products/products-gateway';
+import { StandardBomsGateway } from '../../core/standard-boms/standard-boms-gateway';
+import {
+  AddedMaterial,
+  addedMaterials,
+  removesNothing,
+  toUpdateProductDto,
+  withStandardWeights,
+} from './composition-edit';
+import {
+  StandardWeightsDialog,
+  StandardWeightsDialogData,
+  StandardWeightsDialogResult,
+} from './standard-weights-dialog';
 import { DialogHead } from '../../ui/dialog-head/dialog-head';
 import { ErrorBanner } from '../../ui/error-banner/error-banner';
 import { RevealFormErrors } from '../../ui/reveal-form-errors/reveal-form-errors';
@@ -256,6 +270,8 @@ export class ProductFormDialog {
   private readonly productsGateway = inject(ProductsGateway);
   private readonly injector = inject(Injector);
   private readonly correction = inject(CorrectionConfirmation);
+  private readonly standardBomsGateway = inject(StandardBomsGateway);
+  private readonly dialog = inject(MatDialog);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   /**
@@ -458,15 +474,30 @@ export class ProductFormDialog {
           this.dialogRef.close(registered);
           return undefined;
         } else {
-          // Only the name is correctable (issue #110): a changed composition stays refused. A
+          // The System Admin corrects a product in use (issues #110, #136): its name, and its
+          // composition by additions and replacements — never a removal, which stays refused. A
           // reorder alone is no change to refuse (issue #122) and rides along with a correction.
           const { id } = this.data.product;
-          const changes = toUpdateProductDto(this.model());
+          const changes = toUpdateProductDto(this.model(), this.initialModel);
+          const returnFocusTo = this.host.nativeElement.querySelector('input');
+          let weights: readonly ProductMaterialStandardWeightDto[][] = [];
           const outcome = await this.correction.save(
             (applyToRelatedRecords) =>
-              this.productsGateway.update(id, withCorrection(changes, applyToRelatedRecords)),
-            sameComposition(changes, toUpdateProductDto(this.initialModel)),
-            this.host.nativeElement.querySelector('input'),
+              this.productsGateway.update(
+                id,
+                applyToRelatedRecords
+                  ? withCorrection(withStandardWeights(changes, weights), true)
+                  : changes,
+              ),
+            removesNothing(this.model(), this.initialModel),
+            returnFocusTo,
+            {
+              beforeConfirming: async () => {
+                const asked = await this.askStandardWeights(addedMaterials(changes), returnFocusTo);
+                weights = asked ?? [];
+                return asked !== undefined;
+              },
+            },
           );
           if (outcome === 'declined') {
             return undefined;
@@ -479,6 +510,40 @@ export class ProductFormDialog {
         return mapProductFormError(error, this.productForm);
       }
     });
+  }
+
+  /**
+   * The standard weights of the materials a correction adds, one per standard BOM of the product
+   * (issue #136), from `StandardWeightsDialog` stacked over this one: `[]` when nothing is added
+   * (or the product has no standard BOM), `undefined` when the System Admin declined.
+   */
+  private async askStandardWeights(
+    materials: readonly AddedMaterial[],
+    returnFocusTo: HTMLElement | null,
+  ): Promise<StandardWeightsDialogResult> {
+    if (materials.length === 0 || this.data.mode !== 'edit') {
+      return [];
+    }
+    const standardBoms = await firstValueFrom(
+      this.standardBomsGateway.listOfProduct(this.data.product.id),
+    );
+    if (standardBoms.length === 0) {
+      return materials.map(() => []);
+    }
+    return firstValueFrom(
+      this.dialog
+        .open<StandardWeightsDialog, StandardWeightsDialogData, StandardWeightsDialogResult>(
+          StandardWeightsDialog,
+          {
+            data: {
+              standardBoms: standardBoms.map(({ id, miCode }) => ({ id, miCode })),
+              materials,
+            },
+            ...(returnFocusTo ? { restoreFocus: returnFocusTo } : {}),
+          },
+        )
+        .afterClosed(),
+    );
   }
 }
 
@@ -493,48 +558,6 @@ function toRegisterProductDto(model: ProductFormModel): ProductFormModel {
     components: model.components.map((component) => ({
       name: component.name,
       materials: component.materials.map((material) => ({ name: material.name })),
-    })),
-  };
-}
-
-/** Whether two edits name the same components with the same materials, in any component order —
- * i.e. only the product's name (and the order, which rides along with a correction, issue #122)
- * may differ. */
-function sameComposition(edited: UpdateProductDto, original: UpdateProductDto): boolean {
-  const lines = (dto: UpdateProductDto) =>
-    (dto.components ?? []).map((component) => JSON.stringify(component)).sort();
-  return JSON.stringify(lines(edited)) === JSON.stringify(lines(original));
-}
-
-/**
- * Builds the PATCH payload for an edit. Every component/material row from the form's current state
- * is sent, each carrying the `id` it was pre-filled with — from `this.data.product`, via the form
- * model — when it still corresponds to one of the product's existing rows, and none when the user
- * added it fresh in this session (`addComponent`/`addMaterial` start a new row with no `id`).
- *
- * This matters because registering *or editing* a product's composition would otherwise always
- * create brand-new `Component`/`Material` master rows for every entry it's given, colliding (409)
- * with the very row an existing, unchanged entry already is (see
- * `backend/src/modules/products/CLAUDE.md`). An `id` that matches the product's current composition
- * tells the backend to reuse that row as-is instead (see `EditProductComponentDto`/
- * `EditProductMaterialDto`), which is what makes resending an unchanged row — or changing a
- * *sibling* row, as when a new material is added next to ones that didn't change — safe.
- *
- * The `id` travels with each row in the form model itself (set once, when the model is built from
- * `this.initial`) rather than being reconciled against `this.data.product`'s arrays by index here —
- * `removeComponent`/`removeMaterial` splice by index, so a later row sliding into an earlier one's
- * position would otherwise inherit that position's id instead of its own.
- */
-function toUpdateProductDto(model: ProductFormModel): UpdateProductDto {
-  return {
-    name: model.name,
-    components: model.components.map((component) => ({
-      ...(component.id !== undefined ? { id: component.id } : {}),
-      name: component.name,
-      materials: component.materials.map((material) => ({
-        ...(material.id !== undefined ? { id: material.id } : {}),
-        name: material.name,
-      })),
     })),
   };
 }

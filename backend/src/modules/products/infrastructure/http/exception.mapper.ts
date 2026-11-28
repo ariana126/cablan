@@ -18,6 +18,8 @@ import {
 import { MaterialImportAlreadyReverted } from '@products/domain/exceptions/material-import-already-reverted.exception';
 import { MaterialImportNotLatest } from '@products/domain/exceptions/material-import-not-latest.exception';
 import { MaterialImportNotRevertible } from '@products/domain/exceptions/material-import-not-revertible.exception';
+import { ProductCompositionDuplicateEntry } from '@products/domain/exceptions/product-composition-duplicate-entry.exception';
+import { ProductCompositionEntryClaimedTwice } from '@products/domain/exceptions/product-composition-entry-claimed-twice.exception';
 
 // Maps the exceptions of all three concepts this module owns. A duplicate
 // material name or code, or a duplicate component name, is a 409: it conflicts with existing state. Every
@@ -44,7 +46,9 @@ export class ProductsExceptionMapper implements ExceptionMapper {
       exception instanceof MaterialImportNotFound ||
       exception instanceof MaterialImportNotLatest ||
       exception instanceof MaterialImportAlreadyReverted ||
-      exception instanceof MaterialImportNotRevertible
+      exception instanceof MaterialImportNotRevertible ||
+      exception instanceof ProductCompositionDuplicateEntry ||
+      exception instanceof ProductCompositionEntryClaimedTwice
     );
   }
 
@@ -210,6 +214,34 @@ export class ProductsExceptionMapper implements ExceptionMapper {
           exception.message,
           undefined,
           { importId: exception.importId, reason: exception.reason },
+        );
+      }
+
+      // Issue #136: the System Admin's correction of a product's composition.
+      case exception instanceof ProductCompositionDuplicateEntry: {
+        return new ProblemDetail(
+          'product-composition-duplicate-entry',
+          'Product Composition Duplicate Entry',
+          HttpStatus.BAD_REQUEST,
+          exception.message,
+          undefined,
+          {
+            componentName: exception.componentName,
+            ...(exception.materialName !== null && {
+              materialName: exception.materialName,
+            }),
+          },
+        );
+      }
+
+      case exception instanceof ProductCompositionEntryClaimedTwice: {
+        return new ProblemDetail(
+          'product-composition-entry-claimed-twice',
+          'Product Composition Entry Claimed Twice',
+          HttpStatus.BAD_REQUEST,
+          exception.message,
+          undefined,
+          { entryId: exception.entryId },
         );
       }
 

@@ -65,6 +65,19 @@ describe('StandardBomsGateway', () => {
     ]);
   });
 
+  it("lists one product's standard BOMs, inactive ones included, in the API's order", () => {
+    let standardBoms: { miCode: string }[] | undefined;
+    gateway.listOfProduct('product-1').subscribe((value) => (standardBoms = value));
+
+    httpMock.expectOne({ method: 'GET', url: '/api/standard-boms' }).flush([
+      { id: '1', miCode: 'MI-200', productId: 'product-1', active: true },
+      { id: '2', miCode: 'MI-300', productId: 'product-2', active: true },
+      { id: '3', miCode: 'MI-100', productId: 'product-1', active: false },
+    ]);
+
+    expect(standardBoms?.map((standardBom) => standardBom.miCode)).toEqual(['MI-200', 'MI-100']);
+  });
+
   it('defaults missing fields on a list item', () => {
     let standardBoms: unknown;
     gateway.list().subscribe((value) => (standardBoms = value));

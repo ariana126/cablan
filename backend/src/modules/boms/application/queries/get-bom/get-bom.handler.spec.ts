@@ -99,6 +99,49 @@ describe('GetBomHandler', () => {
     });
   });
 
+  it('leaves an unmeasured line out of the total weight, its weight none (issue #136)', async () => {
+    const bomReportRepository = new InMemoryBomReportRepository();
+    const bomId = Identity.new();
+    bomReportRepository.seedDetail({
+      id: bomId.asString(),
+      standardBomId: 'standard-bom-1',
+      standardBomMiCode: '1001',
+      brand: 'Legrand',
+      productName: 'Product 1',
+      standardLength: 305,
+      orderNumber: 'ORD-2001',
+      trackingNumber: 'TRK-3001',
+      registeredBy: 'Sina',
+      registeredAt: new Date('2026-06-22T04:00:00.000Z'),
+      description: null,
+      approvalStatus: ApprovalStatus.Pending,
+      reviewedBy: null,
+      managementNote: null,
+      editHistory: [],
+      isLatestOfTrackingNumber: true,
+      components: [
+        {
+          id: 'component-1',
+          name: 'Core',
+          materials: [
+            { id: 'material-1', name: 'Copper', weight: 10 },
+            { id: 'material-2', name: 'Tin', weight: null },
+          ],
+        },
+      ],
+    });
+    const sut = new GetBomHandler(bomReportRepository);
+
+    const result = await sut.execute(new GetBomQuery(bomId));
+
+    expect(result.totalWeight).toBe(10);
+    expect(result.components[0].materials[1]).toEqual({
+      id: 'material-2',
+      name: 'Tin',
+      weight: null,
+    });
+  });
+
   it('rejects getting a BOM that does not exist', async () => {
     const bomReportRepository = new InMemoryBomReportRepository();
     const sut = new GetBomHandler(bomReportRepository);

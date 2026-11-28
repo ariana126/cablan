@@ -24,6 +24,8 @@ import {
 import { MaterialImportAlreadyReverted } from '@products/domain/exceptions/material-import-already-reverted.exception';
 import { MaterialImportNotLatest } from '@products/domain/exceptions/material-import-not-latest.exception';
 import { MaterialImportNotRevertible } from '@products/domain/exceptions/material-import-not-revertible.exception';
+import { ProductCompositionDuplicateEntry } from '@products/domain/exceptions/product-composition-duplicate-entry.exception';
+import { ProductCompositionEntryClaimedTwice } from '@products/domain/exceptions/product-composition-entry-claimed-twice.exception';
 import { ComponentName } from '@products/domain/value/component-name.vo';
 import { MaterialCode } from '@products/domain/value/material-code.vo';
 import { MaterialName } from '@products/domain/value/material-name.vo';
@@ -286,6 +288,36 @@ describe('Problem Details for materials, components and products', () => {
         'Material import import-1 can no longer be reverted: a material it registered is used by a product',
       instance: undefined,
       extensionMembers: { importId: 'import-1', reason: 'material-in-use' },
+    });
+  });
+
+  // Issue #136.
+  it('maps a correction holding a material twice in a component to a 400 naming both', () => {
+    expect(
+      problemFor(ProductCompositionDuplicateEntry.forMaterial('مغزی', 'مس')),
+    ).toMatchObject({
+      typeUri: 'product-composition-duplicate-entry',
+      title: 'Product Composition Duplicate Entry',
+      status: HttpStatus.BAD_REQUEST,
+      extensionMembers: { componentName: 'مغزی', materialName: 'مس' },
+    });
+  });
+
+  it('maps a correction holding a component twice to a 400 naming it alone', () => {
+    expect(
+      problemFor(ProductCompositionDuplicateEntry.forComponent('مغزی'))
+        .extensionMembers,
+    ).toEqual({ componentName: 'مغزی' });
+  });
+
+  it('maps a correction claiming one current line twice to a 400 naming it', () => {
+    expect(
+      problemFor(ProductCompositionEntryClaimedTwice.forMaterial('copper-id')),
+    ).toMatchObject({
+      typeUri: 'product-composition-entry-claimed-twice',
+      title: 'Product Composition Entry Claimed Twice',
+      status: HttpStatus.BAD_REQUEST,
+      extensionMembers: { entryId: 'copper-id' },
     });
   });
 

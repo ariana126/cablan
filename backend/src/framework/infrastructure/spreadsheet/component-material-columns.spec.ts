@@ -1,6 +1,14 @@
 import { buildComponentMaterialColumns } from './component-material-columns';
 
 describe('buildComponentMaterialColumns', () => {
+  it('leaves the weight cell of an unmeasured line empty (issue #136)', () => {
+    const { rows } = buildComponentMaterialColumns([
+      [{ name: 'مغزی', materials: [{ name: 'قلع', weight: null }] }],
+    ]);
+
+    expect(rows).toEqual([['مغزی', 'قلع', '']]);
+  });
+
   it('gives each material line a (component, material, weight) slot, numbered in Persian digits', () => {
     const { headers, rows } = buildComponentMaterialColumns([
       [

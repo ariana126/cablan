@@ -12,6 +12,7 @@ import { BomMiCodeNotInOrder } from '@boms/domain/exceptions/bom-mi-code-not-in-
 import { BomMiCodeRequired } from '@boms/domain/exceptions/bom-mi-code-required.exception';
 import { BomNotResamplable } from '@boms/domain/exceptions/bom-not-resamplable.exception';
 import { EditReasonRequired } from '@boms/domain/exceptions/edit-reason-required.exception';
+import { MaterialWeightRequired } from '@boms/domain/exceptions/material-weight-required.exception';
 import { OrderMiCodeAlreadyAssigned } from '@boms/domain/exceptions/order-mi-code-already-assigned.exception';
 import { RejectionReasonRequired } from '@boms/domain/exceptions/rejection-reason-required.exception';
 import { ExceptionMapper, ProblemDetail } from '@framework/infrastructure';
@@ -34,7 +35,8 @@ export class BomsExceptionMapper implements ExceptionMapper {
       exception instanceof OrderMiCodeAlreadyAssigned ||
       exception instanceof BomOrderNotDefined ||
       exception instanceof BomMiCodeRequired ||
-      exception instanceof BomMiCodeNotInOrder
+      exception instanceof BomMiCodeNotInOrder ||
+      exception instanceof MaterialWeightRequired
     );
   }
 
@@ -200,6 +202,24 @@ export class BomsExceptionMapper implements ExceptionMapper {
           {
             orderNumber: exception.orderNumber,
             standardBomMiCode: exception.standardBomMiCode,
+          },
+        );
+      }
+
+      // Issue #136: a weight left out where one is required — only a line
+      // stored unmeasured may stay so.
+      case exception instanceof MaterialWeightRequired: {
+        return new ProblemDetail(
+          'material-weight-required',
+          'Material Weight Required',
+          HttpStatus.BAD_REQUEST,
+          exception.message,
+          undefined,
+          {
+            componentId: exception.componentId,
+            componentName: exception.componentName,
+            materialId: exception.materialId,
+            materialName: exception.materialName,
           },
         );
       }

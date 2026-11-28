@@ -183,6 +183,18 @@ describe('BomPreviewDialog', () => {
     expect(differenceCells[2]?.textContent?.trim()).toBe('');
   });
 
+  it('reads «ثبت نشده» for an unmeasured line, with no difference pill (issue #136)', async () => {
+    const { fixture, httpMock, root } = setUp();
+    expectWeightDifferences(httpMock).flush({
+      lines: [{ ...weightDifferences.lines[0], actualWeight: null, difference: null }],
+    });
+    await fixture.whenStable();
+
+    const [row] = Array.from(table(root)?.querySelectorAll('tbody tr') ?? []);
+    expect(cells(root)[0].slice(2)).toEqual(['ثبت نشده', '']);
+    expect(row.querySelector('app-weight-difference')).toBeNull();
+  });
+
   it('never shows the standard weight', async () => {
     const { fixture, httpMock, root } = setUp();
     expectWeightDifferences(httpMock).flush(weightDifferences);

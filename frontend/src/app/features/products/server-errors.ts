@@ -1,7 +1,12 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { FieldTree, ValidationError } from '@angular/forms/signals';
 
-import { FieldProblem, PROBLEM, toProblemDetails } from '../../core/http/problem-details';
+import {
+  FieldProblem,
+  MissingStandardWeightProblem,
+  PROBLEM,
+  toProblemDetails,
+} from '../../core/http/problem-details';
 import { recordHasDependentsMessage } from '../../core/http/record-has-dependents';
 
 export interface MaterialFormModel {
@@ -10,7 +15,8 @@ export interface MaterialFormModel {
    * The id of the `AppProductMaterial` this row started as, when editing — carried alongside the
    * row itself (not reconciled by position at submit time) precisely so removing an earlier row
    * can never shift this id onto the wrong one. Absent for a row the user added in this session,
-   * and always absent in `create` mode, which has no prior materials to reuse.
+   * and always absent in `create` mode, which has no prior materials to reuse. A row keeps it when
+   * its picker changes: the row is then that line's replacement (`composition-edit.ts`, issue #136).
    */
   readonly id?: string;
 }
@@ -140,7 +146,48 @@ export function mapProductFormError(
     return [rootError('این محصول دیگر وجود ندارد. فهرست را تازه‌سازی کنید.')];
   }
 
+  // Issue #136, the System Admin's composition correction. The weights dialog refuses an empty or
+  // non-positive weight first, so a missing one means the product's standard BOMs changed between
+  // asking and sending.
+  if (problem.type === PROBLEM.standardWeightRequired) {
+    return [rootError(standardWeightRequiredMessage(problem.missing ?? []))];
+  }
+
+  if (problem.type === PROBLEM.productCompositionDuplicateEntry) {
+    return [
+      rootError(
+        problem.materialName !== undefined
+          ? `مواد اولیه «${problem.materialName}» نمی‌تواند دو بار در جز «${problem.componentName ?? ''}» باشد.`
+          : `جز «${problem.componentName ?? ''}» نمی‌تواند دو بار در محصول باشد.`,
+      ),
+    ];
+  }
+
+  // Each row carries only the id it opened with, so neither is reachable from this form unless the
+  // product changed under it.
+  if (
+    problem.type === PROBLEM.productCompositionEntryClaimedTwice ||
+    problem.type === PROBLEM.productCompositionEntryNotFound
+  ) {
+    return [rootError(COMPOSITION_CHANGED)];
+  }
+
   return [rootError(GENERIC_MESSAGE)];
+}
+
+const COMPOSITION_CHANGED =
+  'ترکیب این محصول با آنچه فرم نشان می‌دهد یکی نیست. فرم را ببندید و دوباره باز کنید.';
+
+/** «… برای آنالیز استاندارد «MI-100»، «MI-200» وارد نشده است.» — each MI code once. */
+function standardWeightRequiredMessage(missing: readonly MissingStandardWeightProblem[]): string {
+  const miCodes = [
+    ...new Set(missing.map((entry) => entry.miCode).filter((code) => code !== undefined)),
+  ];
+  if (miCodes.length === 0) {
+    return 'آنالیزهای استاندارد این محصول در این فاصله تغییر کرده است. دوباره «ثبت محصول» را بزنید.';
+  }
+  const named = miCodes.map((code) => `«${code}»`).join('، ');
+  return `وزن استاندارد مواد اولیهٔ تازه برای آنالیز استاندارد ${named} وارد نشده است.`;
 }
 
 const FIELD_MESSAGES: Readonly<Record<string, string>> = {

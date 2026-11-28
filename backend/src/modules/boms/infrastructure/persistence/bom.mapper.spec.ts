@@ -50,6 +50,34 @@ describe('BomMapper', () => {
     expect(restored.resampledFromId()).toEqual(source.id);
   });
 
+  it('round-trips an unmeasured line as a null weight (issue #136)', () => {
+    const record = BomMapper.toPersistence(rejectedBom());
+    const unmeasured = {
+      ...record,
+      updatedAt: new Date(),
+      components: [
+        {
+          ...record.components[0],
+          materials: [
+            ...record.components[0].materials,
+            {
+              materialId: Identity.new().asString(),
+              name: 'قلع',
+              weight: null,
+            },
+          ],
+        },
+      ],
+    };
+
+    const restored = BomMapper.toDomain(unmeasured);
+
+    expect(restored.components()[0].materials()[1].weight()).toBeNull();
+    expect(
+      BomMapper.toPersistence(restored).components[0].materials[1].weight,
+    ).toBeNull();
+  });
+
   it('keeps an ordinary registration linked to no other daily BOM', () => {
     const record = BomMapper.toPersistence(rejectedBom());
     const restored = BomMapper.toDomain({ ...record, updatedAt: new Date() });

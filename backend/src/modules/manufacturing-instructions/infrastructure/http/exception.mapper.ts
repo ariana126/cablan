@@ -5,6 +5,7 @@ import {
   ManufacturingInstructionMiCodeAlreadyExists,
   ManufacturingInstructionMustHaveAtLeastOneComponent,
   ManufacturingInstructionProductNotFound,
+  StandardWeightRequired,
 } from '@manufacturing-instructions/application/exceptions';
 import { HttpStatus } from '@nestjs/common';
 import { RuntimeException } from '@nestjs/core/errors/exceptions';
@@ -18,7 +19,8 @@ export class ManufacturingInstructionsExceptionMapper implements ExceptionMapper
       exception instanceof
         ManufacturingInstructionComponentMustHaveAtLeastOneMaterial ||
       exception instanceof ManufacturingInstructionProductNotFound ||
-      exception instanceof ManufacturingInstructionCompositionEntryNotFound
+      exception instanceof ManufacturingInstructionCompositionEntryNotFound ||
+      exception instanceof StandardWeightRequired
     );
   }
 
@@ -77,6 +79,24 @@ export class ManufacturingInstructionsExceptionMapper implements ExceptionMapper
           exception.message,
           undefined,
           { entryId: exception.entryId },
+        );
+      }
+
+      // Issue #136: raised while the System Admin's correction of a product
+      // is carried into its standard BOMs, so it answers `PATCH /products/:id`.
+      case exception instanceof StandardWeightRequired: {
+        return new ProblemDetail(
+          'standard-weight-required',
+          'Standard Weight Required',
+          HttpStatus.BAD_REQUEST,
+          exception.message,
+          undefined,
+          {
+            missing: exception.missing,
+            ...(exception.unknownStandardBomIds.length > 0 && {
+              unknownStandardBomIds: exception.unknownStandardBomIds,
+            }),
+          },
         );
       }
 

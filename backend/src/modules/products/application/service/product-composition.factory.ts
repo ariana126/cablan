@@ -16,6 +16,10 @@ import { ComponentName } from '@products/domain/value/component-name.vo';
 import { MaterialName } from '@products/domain/value/material-name.vo';
 import { ProductComponentLine } from '@products/domain/value/product-component-line.vo';
 import { ProductMaterialLine } from '@products/domain/value/product-material-line.vo';
+import {
+  RevisedComponentLine,
+  RevisedMaterialLine,
+} from '@products/domain/value/revised-component-line.vo';
 
 /**
  * Builds a product's component composition. Two distinct operations, kept as
@@ -36,6 +40,12 @@ import { ProductMaterialLine } from '@products/domain/value/product-material-lin
  *   product edit is out of scope: a reused entry keeps its recorded name
  *   regardless of what the request's `name` field says, since no scenario
  *   needs a rename and this is the smaller, well-scoped behaviour.
+ * - `reviseComponentLines` (editing, issue #136): the same reconciliation,
+ *   each line told apart by its origin — kept (`id`), replacing the current
+ *   line with `replacesId` (resolved by name like a new one; a replaced
+ *   component's material entries refer to *its* materials), or added — so
+ *   that the product can tell a correction from a removal.
+ *   `reconcileComponentLines` is its lines, origins set aside.
  *
  * **Name resolution.** For every component/material name that isn't reused
  * verbatim from the product's own current composition (i.e. every entry
@@ -99,11 +109,20 @@ export class ProductCompositionFactory {
     existingComponents: ProductComponentLine[],
     components: EditProductComponentInput[],
   ): Promise<ProductComponentLine[]> {
-    const lines: ProductComponentLine[] = [];
+    const revised = await this.reviseComponentLines(
+      existingComponents,
+      components,
+    );
+    return revised.map((line) => line.line());
+  }
+
+  async reviseComponentLines(
+    existingComponents: ProductComponentLine[],
+    components: EditProductComponentInput[],
+  ): Promise<RevisedComponentLine[]> {
+    const lines: RevisedComponentLine[] = [];
     for (const component of components) {
-      lines.push(
-        await this.reconcileComponentLine(existingComponents, component),
-      );
+      lines.push(await this.reviseComponentLine(existingComponents, component));
     }
     return lines;
   }
@@ -166,64 +185,89 @@ export class ProductCompositionFactory {
     return line;
   }
 
-  private async reconcileComponentLine(
+  private async reviseComponentLine(
     existingComponents: ProductComponentLine[],
     component: EditProductComponentInput,
-  ): Promise<ProductComponentLine> {
-    const existingLine = ProductCompositionFactory.findExisting(
+  ): Promise<RevisedComponentLine> {
+    const keptLine = ProductCompositionFactory.findExisting(
       existingComponents,
       component.id,
       (line) => line.componentId(),
       (id) => ProductCompositionEntryNotFound.forComponent(id),
     );
+    const replacedLine =
+      keptLine === undefined
+        ? ProductCompositionFactory.findExisting(
+            existingComponents,
+            component.replacesId,
+            (line) => line.componentId(),
+            (id) => ProductCompositionEntryNotFound.forComponent(id),
+          )
+        : undefined;
 
-    const materialLines = await this.reconcileMaterialLines(
-      existingLine?.materials() ?? [],
+    const materialLines = await this.reviseMaterialLines(
+      (keptLine ?? replacedLine)?.materials() ?? [],
       component.materials,
     );
 
-    if (existingLine !== undefined) {
-      return ProductComponentLine.of(
-        existingLine.componentId(),
-        existingLine.name(),
+    if (keptLine !== undefined) {
+      return RevisedComponentLine.kept(
+        keptLine.componentId(),
+        keptLine.name(),
         materialLines,
       );
     }
 
     const componentName = ComponentName.fromString(component.name);
     const componentId = await this.resolveComponentId(componentName);
-    return ProductComponentLine.of(
-      componentId,
-      componentName.asString(),
-      materialLines,
-    );
+    return replacedLine === undefined
+      ? RevisedComponentLine.added(
+          componentId,
+          componentName.asString(),
+          materialLines,
+        )
+      : RevisedComponentLine.replacing(
+          replacedLine.componentId(),
+          componentId,
+          componentName.asString(),
+          materialLines,
+        );
   }
 
-  private async reconcileMaterialLines(
+  private async reviseMaterialLines(
     existingMaterials: ProductMaterialLine[],
     materials: EditProductMaterialInput[],
-  ): Promise<ProductMaterialLine[]> {
-    const lines: ProductMaterialLine[] = [];
+  ): Promise<RevisedMaterialLine[]> {
+    const lines: RevisedMaterialLine[] = [];
     for (const material of materials) {
-      lines.push(await this.reconcileMaterialLine(existingMaterials, material));
+      lines.push(await this.reviseMaterialLine(existingMaterials, material));
     }
     return lines;
   }
 
-  private async reconcileMaterialLine(
+  private async reviseMaterialLine(
     existingMaterials: ProductMaterialLine[],
     material: EditProductMaterialInput,
-  ): Promise<ProductMaterialLine> {
-    const existingLine = ProductCompositionFactory.findExisting(
+  ): Promise<RevisedMaterialLine> {
+    const keptLine = ProductCompositionFactory.findExisting(
       existingMaterials,
       material.id,
       (line) => line.materialId(),
       (id) => ProductCompositionEntryNotFound.forMaterial(id),
     );
-    if (existingLine !== undefined) {
-      return existingLine;
+    if (keptLine !== undefined) {
+      return RevisedMaterialLine.kept(keptLine);
     }
-    return this.createMaterialLine(material.name);
+    const replacedLine = ProductCompositionFactory.findExisting(
+      existingMaterials,
+      material.replacesId,
+      (line) => line.materialId(),
+      (id) => ProductCompositionEntryNotFound.forMaterial(id),
+    );
+    const line = await this.createMaterialLine(material.name);
+    return replacedLine === undefined
+      ? RevisedMaterialLine.added(line)
+      : RevisedMaterialLine.replacing(replacedLine.materialId(), line);
   }
 
   private async createMaterialLine(name: string): Promise<ProductMaterialLine> {

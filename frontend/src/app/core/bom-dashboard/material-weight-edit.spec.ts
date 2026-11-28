@@ -80,6 +80,23 @@ describe('materialWeightEdit', () => {
     ]);
   });
 
+  it('sends another unmeasured line back unmeasured, and the edited one with its weight (issue #136)', () => {
+    const withUnmeasured: AppBomDashboardDailyBom = {
+      ...dailyBom,
+      lines: [
+        { ...dailyBom.lines[0], actualWeight: null, difference: null },
+        { ...dailyBom.lines[1], actualWeight: null, difference: null },
+      ],
+    };
+
+    const edit = materialWeightEdit(withUnmeasured, { componentId: 'c2', materialId: 'm2' }, 4);
+
+    expect(edit.components).toEqual([
+      { componentId: 'c1', materials: [{ materialId: 'm1', weight: null }] },
+      { componentId: 'c2', materials: [{ materialId: 'm2', weight: 4 }] },
+    ]);
+  });
+
   it('sends nothing else — no order number, tracking number or description to overwrite', () => {
     const edit = materialWeightEdit(dailyBom, { componentId: 'c1', materialId: 'm1' }, 2);
 

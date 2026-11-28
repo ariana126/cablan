@@ -4,6 +4,7 @@ import {
   RecordHasDependents,
 } from '@framework/application';
 import { ImmediateUnitOfWork } from '@framework/application/support/immediate-unit-of-work';
+import { StubCompositionChangePropagator } from '@framework/application/support/stub-composition-change-propagator';
 import { StubCompositionOrderPropagator } from '@framework/application/support/stub-composition-order-propagator';
 import { StubCorrectionPropagator } from '@framework/application/support/stub-correction-propagator';
 import { StubDependentsProbe } from '@framework/application/support/stub-dependents-probe';
@@ -20,6 +21,8 @@ import { InMemoryComponentRepository } from '@products/application/support/in-me
 import { InMemoryMaterialRepository } from '@products/application/support/in-memory-material-repository';
 import { InMemoryProductRepository } from '@products/application/support/in-memory-product-repository';
 import { Component } from '@products/domain/component.aggregate';
+import { ProductCompositionCorrected } from '@products/domain/events/product-composition-corrected.event';
+import { ProductCompositionDuplicateEntry } from '@products/domain/exceptions/product-composition-duplicate-entry.exception';
 import { Material } from '@products/domain/material.aggregate';
 import { Product } from '@products/domain/product.aggregate';
 import { ComponentName } from '@products/domain/value/component-name.vo';
@@ -44,10 +47,16 @@ function makeSut() {
   const probe = new StubDependentsProbe();
   const propagator = new StubCorrectionPropagator();
   const orderPropagator = new StubCompositionOrderPropagator();
+  const changePropagator = new StubCompositionChangePropagator();
   const sut = new EditProductHandler(
     productRepository,
     compositionFactory,
-    new RecordDependencies([probe], [propagator], [orderPropagator]),
+    new RecordDependencies(
+      [probe],
+      [propagator],
+      [orderPropagator],
+      [changePropagator],
+    ),
     new ImmediateUnitOfWork(),
   );
   const registeredComponent = (name: string): Component =>
@@ -69,6 +78,7 @@ function makeSut() {
     probe,
     propagator,
     orderPropagator,
+    changePropagator,
   };
 }
 
@@ -134,6 +144,56 @@ function resent(line: ProductComponentLine): EditProductComponentInput {
 
 function namesOf(product: Product): string[] {
   return product.components().map((component) => component.name());
+}
+
+/** «کابل NYY»: مغزی (مس), روکش (PVC), all registered; MI-100 and MI-200 use it. */
+function nyyInUse() {
+  const world = makeSut();
+  const core = world.registeredComponent('مغزی');
+  const sheath = world.registeredComponent('روکش');
+  const copper = world.registeredMaterial('مس');
+  const pvc = world.registeredMaterial('PVC');
+  const product = world.productRepository.seed(
+    Product.register(ProductName.fromString('کابل NYY'), [
+      ProductComponentLine.of(core.id, 'مغزی', [
+        ProductMaterialLine.of(copper.id, 'مس'),
+      ]),
+      ProductComponentLine.of(sheath.id, 'روکش', [
+        ProductMaterialLine.of(pvc.id, 'PVC'),
+      ]),
+    ]),
+  );
+  const reference = {
+    type: 'Product' as const,
+    id: product.id.asString(),
+  };
+  world.probe.given(reference, [
+    { kind: 'standard-bom', name: 'MI-100' },
+    { kind: 'standard-bom', name: 'MI-200' },
+  ]);
+  const coreEntry = (
+    ...extra: EditProductComponentInput['materials']
+  ): EditProductComponentInput => ({
+    id: core.id.asString(),
+    name: 'مغزی',
+    materials: [{ id: copper.id.asString(), name: 'مس' }, ...extra],
+  });
+  const sheathEntry = (): EditProductComponentInput => ({
+    id: sheath.id.asString(),
+    name: 'روکش',
+    materials: [{ id: pvc.id.asString(), name: 'PVC' }],
+  });
+  return {
+    ...world,
+    product,
+    reference,
+    core,
+    sheath,
+    copper,
+    pvc,
+    coreEntry,
+    sheathEntry,
+  };
 }
 
 describe('EditProductHandler', () => {
@@ -677,6 +737,407 @@ describe('EditProductHandler', () => {
       expect(namesOf(saved)).toEqual(['روکش', 'هادی', 'عایق']);
       expect(propagator.propagated).toHaveLength(1);
       expect(orderPropagator.propagated).toHaveLength(1);
+    });
+  });
+
+  // Issue #136: the System Admin may add to, and replace in, the composition
+  // of a product in use — confirmed with `applyToRelatedRecords` — and the
+  // change is carried into its standard and daily BOMs; a removal stays
+  // refused for everyone.
+  describe('the System Admin’s correction of its composition (issue #136)', () => {
+    const admin = ApplyToRelatedRecords.askedBy(Role.SystemAdmin, true);
+
+    const weights = [
+      { standardBomId: 'mi-100', weight: 20 },
+      { standardBomId: 'mi-200', weight: 25 },
+    ];
+
+    it('adds a material to a component of a product in use, carrying it with its standard weights into the snapshots', async () => {
+      const {
+        sut,
+        productRepository,
+        changePropagator,
+        product,
+        reference,
+        core,
+        sheath,
+        copper,
+        pvc,
+        coreEntry,
+        sheathEntry,
+        registeredMaterial,
+      } = nyyInUse();
+      const tin = registeredMaterial('قلع');
+
+      await sut.execute(
+        new EditProductCommand(
+          product.id,
+          undefined,
+          [coreEntry({ name: 'قلع', standardWeights: weights }), sheathEntry()],
+          admin,
+        ),
+      );
+
+      const saved = await productRepository.get(product.id);
+      expect(
+        saved
+          .components()[0]
+          .materials()
+          .map((material) => material.name()),
+      ).toEqual(['مس', 'قلع']);
+      expect(changePropagator.propagated).toEqual([
+        {
+          reference,
+          change: {
+            added: [
+              {
+                componentId: core.id.asString(),
+                componentName: 'مغزی',
+                materialId: tin.id.asString(),
+                materialName: 'قلع',
+                componentPosition: 0,
+                materialPosition: 1,
+                standardWeights: weights,
+              },
+            ],
+            replacedComponents: [],
+            replacedMaterials: [],
+            finalComposition: [
+              {
+                componentId: core.id.asString(),
+                materialIds: [copper.id.asString(), tin.id.asString()],
+              },
+              {
+                componentId: sheath.id.asString(),
+                materialIds: [pvc.id.asString()],
+              },
+            ],
+          },
+        },
+      ]);
+    });
+
+    it('records one ProductCompositionCorrected for the edit', async () => {
+      const {
+        sut,
+        productRepository,
+        product,
+        coreEntry,
+        sheathEntry,
+        registeredMaterial,
+      } = nyyInUse();
+      registeredMaterial('قلع');
+
+      await sut.execute(
+        new EditProductCommand(
+          product.id,
+          undefined,
+          [coreEntry({ name: 'قلع', standardWeights: weights }), sheathEntry()],
+          admin,
+        ),
+      );
+
+      expect(productRepository.savedEvents).toEqual([
+        new ProductCompositionCorrected(
+          product.id.asString(),
+          [
+            { name: 'مغزی', materials: [{ name: 'مس' }] },
+            { name: 'روکش', materials: [{ name: 'PVC' }] },
+          ],
+          [
+            { name: 'مغزی', materials: [{ name: 'مس' }, { name: 'قلع' }] },
+            { name: 'روکش', materials: [{ name: 'PVC' }] },
+          ],
+          'کابل NYY',
+          'کابل NYY',
+        ),
+      ]);
+    });
+
+    it('adds a component, each of its materials with its standard weights', async () => {
+      const {
+        sut,
+        changePropagator,
+        product,
+        coreEntry,
+        sheathEntry,
+        registeredComponent,
+        registeredMaterial,
+      } = nyyInUse();
+      const armour = registeredComponent('زره');
+      const steel = registeredMaterial('فولاد');
+
+      await sut.execute(
+        new EditProductCommand(
+          product.id,
+          undefined,
+          [
+            coreEntry(),
+            sheathEntry(),
+            {
+              name: 'زره',
+              materials: [{ name: 'فولاد', standardWeights: weights }],
+            },
+          ],
+          admin,
+        ),
+      );
+
+      expect(changePropagator.propagated[0].change.added).toEqual([
+        {
+          componentId: armour.id.asString(),
+          componentName: 'زره',
+          materialId: steel.id.asString(),
+          materialName: 'فولاد',
+          componentPosition: 2,
+          materialPosition: 0,
+          standardWeights: weights,
+        },
+      ]);
+    });
+
+    it('replaces a material and a component, their ids and names carried into the snapshots', async () => {
+      const {
+        sut,
+        productRepository,
+        changePropagator,
+        product,
+        core,
+        sheath,
+        copper,
+        pvc,
+        registeredComponent,
+        registeredMaterial,
+      } = nyyInUse();
+      const conductor = registeredComponent('هادی');
+      const pe = registeredMaterial('PE');
+
+      await sut.execute(
+        new EditProductCommand(
+          product.id,
+          undefined,
+          [
+            {
+              replacesId: core.id.asString(),
+              name: 'هادی',
+              materials: [{ id: copper.id.asString(), name: 'مس' }],
+            },
+            {
+              id: sheath.id.asString(),
+              name: 'روکش',
+              materials: [{ replacesId: pvc.id.asString(), name: 'PE' }],
+            },
+          ],
+          admin,
+        ),
+      );
+
+      expect(namesOf(await productRepository.get(product.id))).toEqual([
+        'هادی',
+        'روکش',
+      ]);
+      const { change } = changePropagator.propagated[0];
+      expect(change.replacedComponents).toEqual([
+        {
+          previousComponentId: core.id.asString(),
+          componentId: conductor.id.asString(),
+          name: 'هادی',
+        },
+      ]);
+      expect(change.replacedMaterials).toEqual([
+        {
+          componentId: sheath.id.asString(),
+          previousMaterialId: pvc.id.asString(),
+          materialId: pe.id.asString(),
+          name: 'PE',
+        },
+      ]);
+      expect(change.added).toEqual([]);
+    });
+
+    it('corrects the name in the same edit, carried along, still one event', async () => {
+      const {
+        sut,
+        productRepository,
+        propagator,
+        changePropagator,
+        product,
+        reference,
+        coreEntry,
+        sheathEntry,
+        registeredMaterial,
+      } = nyyInUse();
+      registeredMaterial('قلع');
+
+      await sut.execute(
+        new EditProductCommand(
+          product.id,
+          ProductName.fromString('کابل NYY-2'),
+          [sheathEntry(), coreEntry({ name: 'قلع', standardWeights: weights })],
+          admin,
+        ),
+      );
+
+      const saved = await productRepository.get(product.id);
+      expect(saved.name().asString()).toBe('کابل NYY-2');
+      expect(namesOf(saved)).toEqual(['روکش', 'مغزی']);
+      expect(productRepository.savedEvents).toHaveLength(1);
+      expect(productRepository.savedEvents[0]).toBeInstanceOf(
+        ProductCompositionCorrected,
+      );
+      expect(propagator.propagated).toEqual([
+        { reference, correction: { name: 'کابل NYY-2' } },
+      ]);
+      expect(changePropagator.propagated).toHaveLength(1);
+    });
+
+    it.each([
+      [
+        'a component',
+        (world: ReturnType<typeof nyyInUse>) => [
+          world.coreEntry({ name: 'قلع', standardWeights: weights }),
+        ],
+      ],
+      [
+        'a material of a component it keeps',
+        (world: ReturnType<typeof nyyInUse>) => [
+          {
+            id: world.core.id.asString(),
+            name: 'مغزی',
+            materials: [{ name: 'قلع', standardWeights: weights }],
+          },
+          world.sheathEntry(),
+        ],
+      ],
+    ])(
+      'refuses removing %s, even with additions, writing and carrying nothing',
+      async (_label, composition) => {
+        const world = nyyInUse();
+        world.registeredMaterial('قلع');
+        const before = world.product.components();
+
+        await expect(
+          world.sut.execute(
+            new EditProductCommand(
+              world.product.id,
+              undefined,
+              composition(world),
+              admin,
+            ),
+          ),
+        ).rejects.toBeInstanceOf(RecordHasDependents);
+        const saved = await world.productRepository.get(world.product.id);
+        expect(saved.components()).toEqual(before);
+        expect(world.changePropagator.propagated).toEqual([]);
+      },
+    );
+
+    it('is the ordinary refusal for Management asking for it', async () => {
+      const {
+        sut,
+        changePropagator,
+        product,
+        coreEntry,
+        sheathEntry,
+        registeredMaterial,
+      } = nyyInUse();
+      registeredMaterial('قلع');
+
+      await expect(
+        sut.execute(
+          new EditProductCommand(
+            product.id,
+            undefined,
+            [
+              coreEntry({ name: 'قلع', standardWeights: weights }),
+              sheathEntry(),
+            ],
+            ApplyToRelatedRecords.askedBy(Role.Management, true),
+          ),
+        ),
+      ).rejects.toBeInstanceOf(RecordHasDependents);
+      expect(changePropagator.propagated).toEqual([]);
+    });
+
+    it('refuses an unknown replacesId as an entry not found', async () => {
+      const { sut, product, sheathEntry, registeredComponent } = nyyInUse();
+      registeredComponent('هادی');
+
+      await expect(
+        sut.execute(
+          new EditProductCommand(
+            product.id,
+            undefined,
+            [
+              {
+                replacesId: Identity.new().asString(),
+                name: 'هادی',
+                materials: [{ name: 'مس' }],
+              },
+              sheathEntry(),
+            ],
+            admin,
+          ),
+        ),
+      ).rejects.toBeInstanceOf(ProductCompositionEntryNotFound);
+    });
+
+    it('refuses adding a material that is not registered as such, not as a 409', async () => {
+      const { sut, product, coreEntry, sheathEntry } = nyyInUse();
+
+      await expect(
+        sut.execute(
+          new EditProductCommand(
+            product.id,
+            undefined,
+            [
+              coreEntry({ name: 'ثبت نشده', standardWeights: weights }),
+              sheathEntry(),
+            ],
+            admin,
+          ),
+        ),
+      ).rejects.toBeInstanceOf(MaterialNotRegistered);
+    });
+
+    it('refuses a material added twice to one component, carrying nothing', async () => {
+      const { sut, changePropagator, product, coreEntry, sheathEntry } =
+        nyyInUse();
+
+      await expect(
+        sut.execute(
+          new EditProductCommand(
+            product.id,
+            undefined,
+            [
+              coreEntry({ name: 'مس', standardWeights: weights }),
+              sheathEntry(),
+            ],
+            admin,
+          ),
+        ),
+      ).rejects.toBeInstanceOf(ProductCompositionDuplicateEntry);
+      expect(changePropagator.propagated).toEqual([]);
+    });
+
+    it('edits a product not in use the ordinary way without the flag, carrying nothing', async () => {
+      const world = nyyInUse();
+      world.probe.given(world.reference, []);
+      world.registeredMaterial('قلع');
+
+      await world.sut.execute(
+        new EditProductCommand(world.product.id, undefined, [
+          world.coreEntry({ name: 'قلع' }),
+          world.sheathEntry(),
+        ]),
+      );
+
+      const saved = await world.productRepository.get(world.product.id);
+      expect(saved.components()[0].materials()).toHaveLength(2);
+      expect(world.productRepository.savedEvents).not.toContainEqual(
+        expect.any(ProductCompositionCorrected),
+      );
+      expect(world.changePropagator.propagated).toEqual([]);
     });
   });
 });

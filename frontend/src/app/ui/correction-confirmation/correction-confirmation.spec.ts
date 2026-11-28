@@ -94,6 +94,59 @@ describe('CorrectionConfirmation', () => {
     },
   );
 
+  describe('a step before confirming (issue #136)', () => {
+    it('runs it once the System Admin may correct, then asks to confirm', async () => {
+      await signInAs(Role.system_admin, httpMock);
+      const open = answerTheDialog(true);
+      const asked: number[] = [];
+      const beforeConfirming = vi.fn(async () => {
+        asked.push(open.mock.calls.length);
+        return true;
+      });
+
+      const outcome = await confirmation.save(refusedUnlessApplied, true, undefined, {
+        beforeConfirming,
+      });
+
+      expect(outcome).toBe('saved');
+      expect(asked).toEqual([0]);
+      expect(open).toHaveBeenCalledTimes(1);
+      expect(sent).toEqual([false, true]);
+    });
+
+    it('declines, asking nothing and sending nothing more, when the step says no', async () => {
+      await signInAs(Role.system_admin, httpMock);
+      const open = answerTheDialog(true);
+
+      const outcome = await confirmation.save(refusedUnlessApplied, true, undefined, {
+        beforeConfirming: async () => false,
+      });
+
+      expect(outcome).toBe('declined');
+      expect(open).not.toHaveBeenCalled();
+      expect(sent).toEqual([false]);
+    });
+
+    it('never runs it when no correction is offered', async () => {
+      await signInAs(Role.management, httpMock);
+      const beforeConfirming = vi.fn(async () => true);
+
+      await expect(
+        confirmation.save(refusedUnlessApplied, true, undefined, { beforeConfirming }),
+      ).rejects.toBe(IN_USE);
+      expect(beforeConfirming).not.toHaveBeenCalled();
+    });
+
+    it('never runs it when the first save goes through', async () => {
+      await signInAs(Role.system_admin, httpMock);
+      const beforeConfirming = vi.fn(async () => true);
+
+      await confirmation.save(() => of(undefined), true, undefined, { beforeConfirming });
+
+      expect(beforeConfirming).not.toHaveBeenCalled();
+    });
+  });
+
   it('hands a refusal of the confirmed correction back to the caller', async () => {
     await signInAs(Role.system_admin, httpMock);
     answerTheDialog(true);

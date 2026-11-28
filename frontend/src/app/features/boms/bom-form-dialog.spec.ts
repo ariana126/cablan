@@ -500,6 +500,34 @@ describe('BomFormDialog', () => {
       ).toBe(`${standardBom.miCode} — ${standardBom.brand}`);
     });
 
+    it('shows a material never weighed with an empty weight, and refuses to save it so (issue #136)', async () => {
+      const unmeasured: AppBom = {
+        ...bom,
+        components: [
+          {
+            ...bom.components[0],
+            materials: [{ id: 'material-1', name: 'میلگرد فولادی', weight: null }],
+          },
+        ],
+      };
+      const { fixture, root, close, httpMock } = setUp({
+        mode: 'edit',
+        bom: unmeasured,
+        standardBoms: [standardBom],
+      });
+      await fixture.whenStable();
+
+      const weight = findByLabel(root, 'وزن «میلگرد فولادی» (گرم)') as HTMLInputElement;
+      expect(weight.value).toBe('');
+
+      await (fixture.componentInstance as unknown as Submittable).onSubmit();
+      await fixture.whenStable();
+
+      httpMock.expectNone({ method: 'PATCH', url: '/api/boms/bom-1' });
+      expect(close).not.toHaveBeenCalled();
+      expect(weight.closest('mat-form-field')?.querySelector('mat-error')).not.toBeNull();
+    });
+
     it('says before saving that an edit returns a reviewed analysis to «در انتظار تایید»', async () => {
       const { fixture, root } = setUp({
         mode: 'edit',

@@ -14,6 +14,7 @@ import { BomsService } from '../../api/boms/boms.service';
 import { DownloadedFile, toDownloadedFile } from '../files/downloaded-file';
 import { AppApprovalStatus } from '../i18n/approval-labels';
 import { AppBomEditRecord, toAppBomEditHistory } from './bom-edit-history';
+import { measuredOrNull } from './unmeasured-weight';
 
 /** What the export is saved as when the API's `Content-Disposition` names nothing. */
 export const BOM_EXPORT_FILE_NAME = 'گزارش-آنالیز-های-روزانه.xlsx';
@@ -81,7 +82,8 @@ export interface AppBomReportFilterOptions {
 export interface AppBomDetailMaterial {
   readonly id: string;
   readonly name: string;
-  readonly weight: number;
+  /** `null` for a line never weighed (issue #136, `UNMEASURED_WEIGHT`). */
+  readonly weight: number | null;
 }
 
 export interface AppBomDetailComponent {
@@ -211,7 +213,7 @@ function toAppBomDetailComponent(
     materials: (component.materials ?? []).map((material) => ({
       id: material.id ?? '',
       name: material.name ?? '',
-      weight: material.weight ?? 0,
+      weight: measuredOrNull(material.weight),
     })),
   };
 }

@@ -49,7 +49,13 @@ function exportRecord(
     reviewedBy: 'مصطفی',
     managementNote: 'وزن مس اصلاح شد',
     components: [
-      { name: 'Bolt', materials: [{ name: 'Steel Rod', weight: 0.4237 }] },
+      {
+        componentId: 'component-0',
+        name: 'Bolt',
+        materials: [
+          { materialId: 'material-0', name: 'Steel Rod', weight: 0.4237 },
+        ],
+      },
     ],
     ...overrides,
   };
@@ -139,13 +145,18 @@ describe('ExportBomsHandler', () => {
         standardLength: 100,
         components: [
           {
+            componentId: 'component-0',
             name: 'Core',
             materials: [
-              { name: 'Copper', weight: 0.1 },
-              { name: 'Aluminium', weight: 0.2 },
+              { materialId: 'material-0', name: 'Copper', weight: 0.1 },
+              { materialId: 'aluminium', name: 'Aluminium', weight: 0.2 },
             ],
           },
-          { name: 'Jacket', materials: [{ name: 'PVC', weight: 0.15 }] },
+          {
+            componentId: 'jacket',
+            name: 'Jacket',
+            materials: [{ materialId: 'pvc', name: 'PVC', weight: 0.15 }],
+          },
         ],
       }),
     ]);
@@ -158,6 +169,79 @@ describe('ExportBomsHandler', () => {
       weightPerMeter: 0.45,
       standardLengthWeight: 45,
       differenceFromStandard: 0,
+    });
+  });
+
+  it('weighs an unmeasured line in neither the daily BOM nor its standard, exporting its weight as none (issue #136)', async () => {
+    const bomReportRepository = new InMemoryBomReportRepository();
+    bomReportRepository.respondToExportWith([
+      exportRecord({
+        standardLength: 100,
+        components: [
+          {
+            componentId: 'component-0',
+            name: 'Core',
+            materials: [
+              { materialId: 'material-0', name: 'Copper', weight: 0.1 },
+            ],
+          },
+          {
+            componentId: 'component-1',
+            name: 'Coat',
+            materials: [
+              { materialId: 'material-1', name: 'Tin', weight: null },
+            ],
+          },
+        ],
+      }),
+    ]);
+    // The standard weighs Copper 0.1 and the newly added Tin 0.2.
+    const sut = handlerOver(
+      bomReportRepository,
+      standardBomsWeighing(0.1, 0.2),
+    );
+
+    const result = await sut.execute(new ExportBomsQuery({}));
+
+    expect(result.items[0]).toMatchObject({
+      weightPerMeter: 0.1,
+      standardLengthWeight: 10,
+      differenceFromStandard: 0,
+    });
+    expect(result.items[0].components[1].materials[0]).toEqual({
+      name: 'Tin',
+      weight: null,
+    });
+  });
+
+  it('weighs one metre without an unmeasured line (issue #136)', async () => {
+    const bomReportRepository = new InMemoryBomReportRepository();
+    bomReportRepository.respondToExportWith([
+      exportRecord({
+        standardLength: 100,
+        components: [
+          {
+            componentId: 'component-0',
+            name: 'Core',
+            materials: [
+              { materialId: 'material-0', name: 'Copper', weight: 0.1 },
+              { materialId: 'tin', name: 'Tin', weight: null },
+            ],
+          },
+        ],
+      }),
+    ]);
+    const sut = handlerOver(bomReportRepository, standardBomsWeighing(0.1));
+
+    const result = await sut.execute(new ExportBomsQuery({}));
+
+    expect(result.items[0]).toMatchObject({
+      weightPerMeter: 0.1,
+      standardLengthWeight: 10,
+    });
+    expect(result.items[0].components[0].materials[1]).toEqual({
+      name: 'Tin',
+      weight: null,
     });
   });
 

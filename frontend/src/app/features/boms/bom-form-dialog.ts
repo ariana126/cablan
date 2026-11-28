@@ -644,7 +644,8 @@ function keepingWeights(
 
 /** Edit mode never re-clones from the live standard BOM unless its own MI code is changed — see
  * the class doc — so this reads the daily BOM's own already-cloned composition, weights included,
- * rather than `AppStandardBom`. */
+ * rather than `AppStandardBom`. A line never weighed (issue #136) opens empty (`NaN`, as a
+ * re-sampling does) and is required like any other: this form saves measurements only. */
 function componentsFromBom(bom: AppBom): BomComponentLineFormModel[] {
   return bom.components.map((component) => ({
     componentId: component.id,
@@ -652,7 +653,7 @@ function componentsFromBom(bom: AppBom): BomComponentLineFormModel[] {
     materials: component.materials.map((material) => ({
       materialId: material.id,
       name: material.name,
-      weight: material.weight,
+      weight: material.weight ?? Number.NaN,
     })),
   }));
 }

@@ -8,6 +8,7 @@ import {
   ManufacturingInstructionMiCodeAlreadyExists,
   ManufacturingInstructionMustHaveAtLeastOneComponent,
   ManufacturingInstructionProductNotFound,
+  StandardWeightRequired,
 } from '@manufacturing-instructions/application/exceptions';
 import { MiCode } from '@manufacturing-instructions/domain/value/mi-code.vo';
 import { HttpStatus } from '@nestjs/common';
@@ -91,6 +92,42 @@ describe('ManufacturingInstructionsExceptionMapper', () => {
         "No material with id m-1 exists in the referenced component's current materials",
       extensionMembers: { entryId: 'm-1' },
     });
+  });
+
+  // Issue #136.
+  it('maps a missing standard weight to a 400 listing what is missing', () => {
+    const problem = mapper.toProblemDetail(
+      StandardWeightRequired.of(
+        [{ miCode: 'MI-200', componentName: 'مغزی', materialName: 'قلع' }],
+        [],
+      ),
+    );
+
+    expect(problem).toMatchObject({
+      typeUri: 'standard-weight-required',
+      title: 'Standard Weight Required',
+      status: HttpStatus.BAD_REQUEST,
+    });
+    expect(problem.extensionMembers).toEqual({
+      missing: [
+        { miCode: 'MI-200', componentName: 'مغزی', materialName: 'قلع' },
+      ],
+    });
+  });
+
+  it('adds the unknown standard BOMs to a missing standard weight only when there are some', () => {
+    const problem = mapper.toProblemDetail(
+      StandardWeightRequired.of([], ['mi-999']),
+    );
+
+    expect(problem.extensionMembers).toEqual({
+      missing: [],
+      unknownStandardBomIds: ['mi-999'],
+    });
+  });
+
+  it('claims a missing standard weight', () => {
+    expect(mapper.canMap(StandardWeightRequired.of([], ['mi-999']))).toBe(true);
   });
 
   it('claims exactly its own five exceptions', () => {

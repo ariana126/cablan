@@ -3,11 +3,21 @@ import { AggregateRoot, Identity } from '@framework/domain';
 import { ProductComponentSnapshot } from './events/product-component.snapshot';
 import { ProductComponentsReordered } from './events/product-components-reordered.event';
 import { ProductComponentsUpdated } from './events/product-components-updated.event';
+import { ProductCompositionCorrected } from './events/product-composition-corrected.event';
 import { ProductDeleted } from './events/product-deleted.event';
 import { ProductRegistered } from './events/product-registered.event';
 import { ProductRenamed } from './events/product-renamed.event';
+import { ProductCompositionDuplicateEntry } from './exceptions/product-composition-duplicate-entry.exception';
+import { ProductCompositionEntryClaimedTwice } from './exceptions/product-composition-entry-claimed-twice.exception';
 import { ProductComponentLine } from './value/product-component-line.vo';
+import {
+  AddedProductLine,
+  ProductCompositionCorrection,
+  ReplacedProductComponent,
+  ReplacedProductMaterial,
+} from './value/product-composition-correction';
 import { ProductName } from './value/product-name.vo';
+import { RevisedComponentLine } from './value/revised-component-line.vo';
 
 export class Product extends AggregateRoot {
   private constructor(
@@ -23,6 +33,7 @@ export class Product extends AggregateRoot {
     components: ProductComponentLine[],
   ): Product {
     Product.assertHasAtLeastOneComponent(components);
+    Product.assertNoDuplicateEntry(components);
     const product = new Product(Identity.new(), name, components);
     product.recordThat(
       new ProductRegistered(
@@ -83,6 +94,9 @@ export class Product extends AggregateRoot {
     if (this.changesOnlyCorrectableFields(components)) {
       return;
     }
+    // After the "same lines" case, so a product stored with a duplicate
+    // before the invariant can still be resaved as it is.
+    Product.assertNoDuplicateEntry(components);
     const reordered = this.ownLinesIn(components);
     if (reordered !== null) {
       const previous = this._components;
@@ -118,6 +132,116 @@ export class Product extends AggregateRoot {
     return (
       !this.changesOnlyCorrectableFields(components) &&
       this.ownLinesIn(components) !== null
+    );
+  }
+
+  /**
+   * What the edited composition `revised` corrects (issue #136), or `null`
+   * when it is no correction: a correction adds or replaces at least one
+   * line — a reordering may ride along — and removes none. A removal is a
+   * current component neither kept (by id) nor replaced, or a current
+   * material of a kept or replaced component neither kept nor replaced
+   * there; a line removed and added again by name is still one. Names are
+   * those the corrected composition stores (a kept line keeps the name it
+   * recorded); positions are 0-based in it.
+   */
+  public compositionCorrectionBy(
+    revised: readonly RevisedComponentLine[],
+  ): ProductCompositionCorrection | null {
+    if (this.removesAnyLine(revised)) {
+      return null;
+    }
+    const corrected = this.correctedLines(revised);
+    const added: AddedProductLine[] = [];
+    const replacedComponents: ReplacedProductComponent[] = [];
+    const replacedMaterials: ReplacedProductMaterial[] = [];
+    for (const [componentPosition, component] of revised.entries()) {
+      const line = corrected[componentPosition];
+      const componentId = line.componentId().asString();
+      const previousComponentId = component.replaces();
+      if (previousComponentId !== null) {
+        replacedComponents.push({
+          previousComponentId: previousComponentId.asString(),
+          componentId,
+          name: line.name(),
+        });
+      }
+      for (const [materialPosition, material] of component
+        .materials()
+        .entries()) {
+        const materialLine = line.materials()[materialPosition];
+        const previousMaterialId = material.replaces();
+        if (material.isAdded()) {
+          added.push({
+            componentId,
+            componentName: line.name(),
+            materialId: materialLine.materialId().asString(),
+            materialName: materialLine.name(),
+            componentPosition,
+            materialPosition,
+          });
+        } else if (previousMaterialId !== null) {
+          replacedMaterials.push({
+            componentId,
+            previousMaterialId: previousMaterialId.asString(),
+            materialId: materialLine.materialId().asString(),
+            name: materialLine.name(),
+          });
+        }
+      }
+    }
+    if (
+      added.length === 0 &&
+      replacedComponents.length === 0 &&
+      replacedMaterials.length === 0
+    ) {
+      return null;
+    }
+    return {
+      added,
+      replacedComponents,
+      replacedMaterials,
+      finalComposition: corrected.map((line) => ({
+        componentId: line.componentId().asString(),
+        materialIds: line
+          .materials()
+          .map((material) => material.materialId().asString()),
+      })),
+    };
+  }
+
+  /**
+   * The System Admin's correction of the product's composition (issue
+   * #136), with its name — corrected too, or as it is: the product takes the
+   * corrected composition (its kept lines keeping the names they recorded)
+   * and records one `ProductCompositionCorrected`, the name change included,
+   * so the edit reads as one audit entry. Refused when `revised` is no
+   * correction (`compositionCorrectionBy()`), and — as
+   * `ProductCompositionDuplicateEntry` — when it would hold a component
+   * twice, or a material twice in one component; nothing changes then.
+   */
+  public correctComposition(
+    name: ProductName,
+    revised: readonly RevisedComponentLine[],
+  ): void {
+    if (this.compositionCorrectionBy(revised) === null) {
+      throw new Error('The edited composition is no correction');
+    }
+    Product.assertEachLineStoodForOnce(revised);
+    const corrected = this.correctedLines(revised);
+    Product.assertNoDuplicateEntry(corrected);
+    const previousName = this._name;
+    const previous = this._components;
+    this._name = name;
+    this._components = corrected;
+    this.recordThat(
+      new ProductCompositionCorrected(
+        this.id.asString(),
+        Product.snapshotOf(previous),
+        Product.snapshotOf(corrected),
+        previousName.asString(),
+        name.asString(),
+      ),
     );
   }
 
@@ -203,6 +327,140 @@ export class Product extends AggregateRoot {
       ordered.push(...remaining.splice(index, 1));
     }
     return ordered;
+  }
+
+  /**
+   * Whether `revised` leaves out one of the product's current components,
+   * or a current material of a component it keeps or replaces.
+   */
+  private removesAnyLine(revised: readonly RevisedComponentLine[]): boolean {
+    return this._components.some((current) => {
+      const standingFor = revised.filter((line) =>
+        line.standsFor()?.equals(current.componentId()),
+      );
+      return (
+        standingFor.length === 0 ||
+        current
+          .materials()
+          .some(
+            (material) =>
+              !Product.anyStandsForMaterial(standingFor, material.materialId()),
+          )
+      );
+    });
+  }
+
+  /** Whether a material of one of `lines` stands for the material `materialId`. */
+  private static anyStandsForMaterial(
+    lines: readonly RevisedComponentLine[],
+    materialId: Identity,
+  ): boolean {
+    return lines
+      .flatMap((line) => line.materials())
+      .some((material) => material.standsFor()?.equals(materialId));
+  }
+
+  /**
+   * `revised` as the product would store it: a kept component, and a kept
+   * material, take the line the product recorded (its name included).
+   */
+  private correctedLines(
+    revised: readonly RevisedComponentLine[],
+  ): ProductComponentLine[] {
+    return revised.map((component) => {
+      const stoodFor = component.standsFor();
+      const current =
+        stoodFor === null
+          ? undefined
+          : this._components.find((line) =>
+              line.componentId().equals(stoodFor),
+            );
+      const keptComponent =
+        current !== undefined && component.replaces() === null;
+      const materials = component.materials().map((material) => {
+        const keptMaterial =
+          material.standsFor() !== null && material.replaces() === null;
+        const recorded = keptMaterial
+          ? current
+              ?.materials()
+              .find((line) =>
+                line.materialId().equals(material.line().materialId()),
+              )
+          : undefined;
+        return recorded ?? material.line();
+      });
+      return ProductComponentLine.of(
+        component.componentId(),
+        keptComponent ? current.name() : component.name(),
+        materials,
+      );
+    });
+  }
+
+  /**
+   * Refuses, as `ProductCompositionEntryClaimedTwice`, a current component —
+   * or a current material within one component — that more than one line of
+   * `revised` keeps or replaces: the correction would not say what became of
+   * it.
+   */
+  private static assertEachLineStoodForOnce(
+    revised: readonly RevisedComponentLine[],
+  ): void {
+    const claimedComponent = Product.firstRepeated(
+      revised.filter((line) => line.standsFor() !== null),
+      (line) => line.standsFor() as Identity,
+    );
+    if (claimedComponent !== undefined) {
+      throw ProductCompositionEntryClaimedTwice.forComponent(
+        (claimedComponent.standsFor() as Identity).asString(),
+      );
+    }
+    for (const component of revised) {
+      const claimedMaterial = Product.firstRepeated(
+        component.materials().filter((line) => line.standsFor() !== null),
+        (line) => line.standsFor() as Identity,
+      );
+      if (claimedMaterial !== undefined) {
+        throw ProductCompositionEntryClaimedTwice.forMaterial(
+          (claimedMaterial.standsFor() as Identity).asString(),
+        );
+      }
+    }
+  }
+
+  private static assertNoDuplicateEntry(
+    components: readonly ProductComponentLine[],
+  ): void {
+    const duplicateComponent = Product.firstRepeated(components, (line) =>
+      line.componentId(),
+    );
+    if (duplicateComponent !== undefined) {
+      throw ProductCompositionDuplicateEntry.forComponent(
+        duplicateComponent.name(),
+      );
+    }
+    for (const component of components) {
+      const duplicateMaterial = Product.firstRepeated(
+        component.materials(),
+        (line) => line.materialId(),
+      );
+      if (duplicateMaterial !== undefined) {
+        throw ProductCompositionDuplicateEntry.forMaterial(
+          component.name(),
+          duplicateMaterial.name(),
+        );
+      }
+    }
+  }
+
+  /** The first of `lines` whose id an earlier one already has. */
+  private static firstRepeated<Line>(
+    lines: readonly Line[],
+    idOf: (line: Line) => Identity,
+  ): Line | undefined {
+    return lines.find((line, index) =>
+      lines.slice(0, index).some((earlier) => idOf(earlier).equals(idOf(line))),
+    );
   }
 
   private static namesOf(components: readonly ProductComponentLine[]) {

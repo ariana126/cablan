@@ -44,6 +44,7 @@ import {
 } from '../../core/bom-dashboard/bom-dashboard-gateway';
 import { MaterialLineKey, materialWeightEdit } from '../../core/bom-dashboard/material-weight-edit';
 import { BomsGateway } from '../../core/boms/boms-gateway';
+import { UNMEASURED_WEIGHT } from '../../core/boms/unmeasured-weight';
 import { formatJalaliDateTime } from '../../core/date/jalali-datetime';
 import { positiveNumber } from '../../core/forms/positive-number';
 import { approvalStatusLabel, reviewerLabel } from '../../core/i18n/approval-labels';
@@ -203,6 +204,7 @@ export class DailyBomCard {
   protected readonly approvalStatusLabel = approvalStatusLabel;
   protected readonly reviewerLabel = reviewerLabel;
   protected readonly lineName = lineName;
+  protected readonly unmeasured = UNMEASURED_WEIGHT;
   /** Every card's review buttons read just «تایید» and «عدم تایید» (the names the acceptance suite
    * locates them by); their description, the card's order number, is what tells them apart. */
   protected readonly orderNumberId = `daily-bom-order-number-${nextCardId++}`;
@@ -241,9 +243,10 @@ export class DailyBomCard {
     return Number.isNaN(parsed.getTime()) ? '—' : formatJalaliDateTime(parsed);
   }
 
-  /** Only asked of a line with a non-zero difference; an exact match renders no pill at all. */
+  /** Only asked of a measured line with a non-zero difference; an exact match — or a line never
+   * weighed (issue #136) — renders no pill at all. */
   protected deviationOf(line: AppBomDashboardDailyBomLine): Deviation {
-    return line.actualWeight > line.standardWeight ? 'above' : 'below';
+    return (line.actualWeight ?? 0) > line.standardWeight ? 'above' : 'below';
   }
 
   protected isEditing(line: AppBomDashboardDailyBomLine): boolean {
@@ -303,7 +306,8 @@ export class DailyBomCard {
   }
 
   protected onEdit(line: AppBomDashboardDailyBomLine): void {
-    this.weightModel.set({ weight: line.actualWeight });
+    // `NaN` renders an empty field (a line never weighed, issue #136) that `positiveNumber` refuses.
+    this.weightModel.set({ weight: line.actualWeight ?? Number.NaN });
     this.weightForm().reset();
     this.editing.set({ componentId: line.componentId, materialId: line.materialId });
     this.focusAfterRender(`input[aria-label="${lineName(line)}"]`);

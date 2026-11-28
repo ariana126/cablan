@@ -3,7 +3,8 @@
 // removed without reaching into this module's value objects.
 export interface BomMaterialSnapshot {
   readonly name: string;
-  readonly weightInGrams: number;
+  /** `null` for a line never weighed (issue #136). */
+  readonly weightInGrams: number | null;
 }
 
 export interface BomComponentSnapshot {

@@ -1830,6 +1830,71 @@ for (const colourScheme of colourSchemes) {
 }
 
 /**
+ * The System Admin's correction of a product in use (issue #136): adding a material to its
+ * component and pressing «ثبت محصول» is refused as in use (a test-local `PATCH /api/products/1`
+ * stub answering `record-has-dependents`), and the stubbed standard BOM `1234` of product `1` makes
+ * `StandardWeightsDialog` ask its weight. «ادامه» pressed empty, so its field error is graded too.
+ * A second registered material is stubbed for the picker, the first already being in the component.
+ */
+async function stubProductInUse(page: Page): Promise<void> {
+  await page.route('**/api/materials', (route) =>
+    route.fulfill({
+      json: [
+        { id: '1', name: 'مادهٔ اولیهٔ نمونه', code: 'RM-001' },
+        { id: '2', name: 'مادهٔ اولیهٔ تازه', code: 'RM-002' },
+      ],
+    }),
+  );
+  await page.route('**/api/products/1', (route) =>
+    route.request().method() === 'PATCH'
+      ? route.fulfill({
+          status: 409,
+          contentType: 'application/problem+json',
+          json: {
+            type: 'https://my-api-doc.dev/problems/record-has-dependents',
+            title: 'Record has dependents',
+            status: 409,
+            recordType: 'Product',
+            dependents: [{ kind: 'standard-bom', count: 1, names: ['1234'] }],
+          },
+        })
+      : route.fallback(),
+  );
+}
+
+async function openStandardWeightsRefusedEmpty(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'ویرایش محصول نمونه', exact: true }).click();
+  const form = page.getByRole('dialog', { name: 'ویرایش محصول نمونه' });
+  await form.getByRole('button', { name: 'افزودن مواد اولیه', exact: true }).click();
+  // Wait for the added row before picking into it: `.last()` resolves at click time, and before
+  // Angular has rendered the new row it is the existing one — the pick then *replaces* the
+  // component's material, the new row stays empty and «ثبت محصول» is refused client-side.
+  const materialPickers = form.getByRole('combobox', { name: 'اسم مواد اولیه' });
+  await expect(materialPickers).toHaveCount(2);
+  await materialPickers.nth(1).click();
+  await page.getByRole('option', { name: 'مادهٔ اولیهٔ تازه' }).click();
+  await expect(materialPickers.nth(0)).toHaveValue('مادهٔ اولیهٔ نمونه');
+  await expect(materialPickers.nth(1)).toHaveValue('مادهٔ اولیهٔ تازه');
+  await form.getByRole('button', { name: 'ثبت محصول' }).click();
+  const weights = page.getByRole('dialog', { name: 'وزن استاندارد مواد اولیه تازه', exact: true });
+  await expect(
+    weights.getByLabel('وزن استاندارد مادهٔ اولیهٔ تازه جز جز نمونه آنالیز استاندارد 1234'),
+  ).toBeVisible();
+  await weights.getByRole('button', { name: 'ادامه', exact: true }).click();
+  await expect(weights.getByText('وزن استاندارد را وارد کنید.')).toBeVisible();
+}
+
+for (const colourScheme of colourSchemes) {
+  test(`/products' standard weights of a correction's added material, refused empty, has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
+    page,
+  }) => {
+    await seedAuthenticatedPage(page);
+    await stubProductInUse(page);
+    await auditRoute(page, '/products', colourScheme, openStandardWeightsRefusedEmpty);
+  });
+}
+
+/**
  * «تعریف محصول مشابه» / «تعریف آنالیز مشابه» (issue #133): a row menu's item opens the create form
  * pre-filled from the stubbed record — the only way its filled rows (components and materials, or
  * every standard weight) are on screen in a create form.

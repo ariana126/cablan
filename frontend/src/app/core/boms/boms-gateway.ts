@@ -9,12 +9,14 @@ import {
   UpdateBomDto,
 } from '../../api/model';
 import { BomsService } from '../../api/boms/boms.service';
+import { measuredOrNull } from './unmeasured-weight';
 
 /** The shape this app works with — every field always present, unlike the generated response item. */
 export interface AppBomMaterial {
   readonly id: string;
   readonly name: string;
-  readonly weight: number;
+  /** `null` for a line never weighed (issue #136, `UNMEASURED_WEIGHT`). */
+  readonly weight: number | null;
 }
 
 export interface AppBomComponent {
@@ -40,9 +42,10 @@ export interface AppBomWeightDifference {
   readonly componentName: string;
   readonly materialId: string;
   readonly materialName: string;
-  readonly actualWeight: number;
+  /** `null` for a line never weighed (issue #136); its `difference` is `null` too. */
+  readonly actualWeight: number | null;
   readonly standardWeight: number;
-  readonly difference: number;
+  readonly difference: number | null;
 }
 
 function toAppBomWeightDifference(
@@ -53,9 +56,9 @@ function toAppBomWeightDifference(
     componentName: line.componentName ?? '',
     materialId: line.materialId ?? '',
     materialName: line.materialName ?? '',
-    actualWeight: line.actualWeight ?? 0,
+    actualWeight: measuredOrNull(line.actualWeight),
     standardWeight: line.standardWeight ?? 0,
-    difference: line.difference ?? 0,
+    difference: measuredOrNull(line.difference),
   };
 }
 
@@ -72,7 +75,7 @@ function toAppBom(item: BomControllerList200Item): AppBom {
       materials: (component.materials ?? []).map((material) => ({
         id: material.id ?? '',
         name: material.name ?? '',
-        weight: material.weight ?? 0,
+        weight: measuredOrNull(material.weight),
       })),
     })),
   };

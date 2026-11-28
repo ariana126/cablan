@@ -1,4 +1,4 @@
-import { EntityNotFound, Identity } from '@framework/domain';
+import { DomainEvent, EntityNotFound, Identity } from '@framework/domain';
 import { Product } from '@products/domain/product.aggregate';
 import { ProductRepository } from '@products/domain/service/product.repository';
 
@@ -7,6 +7,8 @@ import { ProductRepository } from '@products/domain/service/product.repository';
 // simplified) implementation rather than asserting on calls made to it.
 export class InMemoryProductRepository extends ProductRepository {
   private readonly productsById = new Map<string, Product>();
+  /** Every event a save released, in order — what the write dispatched. */
+  readonly savedEvents: DomainEvent[] = [];
 
   find(id: Identity): Promise<Product | null> {
     return Promise.resolve(this.productsById.get(id.asString()) ?? null);
@@ -22,7 +24,7 @@ export class InMemoryProductRepository extends ProductRepository {
 
   save(entity: Product): Promise<void> {
     this.productsById.set(entity.id.asString(), entity);
-    entity.releaseEvents();
+    this.savedEvents.push(...entity.releaseEvents());
     return Promise.resolve();
   }
 

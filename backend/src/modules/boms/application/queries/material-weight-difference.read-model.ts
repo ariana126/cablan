@@ -8,14 +8,17 @@
 //
 // `componentId`/`materialId` are the cloned ids — what an inline weight edit
 // sends back through `PATCH /boms/:id` to rebuild the full composition.
+//
+// A line never weighed (issue #136: added by the System Admin's correction of
+// the product) has `actualWeight` and `difference` `null`.
 export class MaterialWeightDifference {
   constructor(
     public readonly componentId: string,
     public readonly componentName: string,
     public readonly materialId: string,
     public readonly materialName: string,
-    public readonly actualWeight: number,
+    public readonly actualWeight: number | null,
     public readonly standardWeight: number,
-    public readonly difference: number,
+    public readonly difference: number | null,
   ) {}
 }

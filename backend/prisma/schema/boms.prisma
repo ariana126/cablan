@@ -100,7 +100,10 @@ model BomMaterial {
   // a Prisma relation, for the same reason as `BomComponent.componentId`.
   materialId     String @map("material_id")
   name           String
-  weight         Float
+  // `null` for a line never weighed — unmeasured (issue #136): one the System
+  // Admin's correction of the product added to a daily BOM registered before
+  // it. Registration and re-sampling always weigh every line.
+  weight         Float?
   // Index of this material within its component, as the aggregate's array
   // order defined it — the order every read returns materials in.
   position       Int    @default(0)

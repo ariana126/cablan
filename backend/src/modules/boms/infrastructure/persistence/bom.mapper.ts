@@ -25,7 +25,8 @@ import {
 export interface BomMaterialRecord {
   materialId: string;
   name: string;
-  weight: number;
+  /** `null` for a line never weighed (issue #136). */
+  weight: number | null;
 }
 
 export interface BomComponentRecord {
@@ -84,7 +85,7 @@ export const BomMapper = {
             BomMaterialLine.of(
               Identity.fromString(material.materialId),
               material.name,
-              Weight.ofGrams(material.weight),
+              material.weight === null ? null : Weight.ofGrams(material.weight),
             ),
           ),
         ),
@@ -138,7 +139,7 @@ export const BomMapper = {
         materials: component.materials().map((material) => ({
           materialId: material.materialId().asString(),
           name: material.name(),
-          weight: material.weight().asGrams(),
+          weight: material.grams(),
         })),
       })),
     };

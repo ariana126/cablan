@@ -49,6 +49,9 @@ interface DailyBomPicture {
   managementNote: string | null;
   components: unknown;
   editHistory: unknown;
+  /** Issue #136 compares these too. */
+  registeredAt: string;
+  registeredBy: string;
 }
 
 const pictureOf = (body: DailyBomPicture): DailyBomPicture => ({
@@ -57,6 +60,8 @@ const pictureOf = (body: DailyBomPicture): DailyBomPicture => ({
   managementNote: body.managementNote ?? null,
   components: body.components,
   editHistory: body.editHistory,
+  registeredAt: body.registeredAt,
+  registeredBy: body.registeredBy,
 });
 
 let notedDailyBomIds: string[] = [];
@@ -157,6 +162,69 @@ export const EnsureTheWeightsAndEditDetailsOfTheNotedDailyBomsAreUnchanged =
       ['components', 'editHistory'],
     );
 
+/** A daily BOM's measured lines as `componentId/materialId=weight`, sorted — an unmeasured line
+ * (`weight: null`, issue #136's added materials) is not a measurement and is left out. */
+const measuredLinesOf = (components: unknown): string[] =>
+  (
+    components as Array<{
+      id: string;
+      materials: Array<{ id: string; weight: number | null }>;
+    }>
+  )
+    .flatMap((component) =>
+      component.materials
+        .filter((material) => material.weight !== null)
+        .map((material) => `${component.id}/${material.id}=${material.weight}`),
+    )
+    .sort();
+
+const registrationAndMeasurementsOf = (pictures: DailyBomPicture[]) =>
+  pictures.map((picture) => ({
+    registeredAt: picture.registeredAt,
+    registeredBy: picture.registeredBy,
+    measuredLines: measuredLinesOf(picture.components),
+  }));
+
+/** «تاریخ ثبت، ثبت کننده و وزن های اندازه گیری شده هر سه آنالیز روزانه تغییر نکرده باشد» (issue
+ * #136) — registration instant, registrar and every measured line (by ids, with its weight) as
+ * noted; the lines the product's correction added unmeasured are not measurements and are left
+ * out. */
+export const EnsureTheRegistrationsAndMeasuredWeightsOfTheNotedDailyBomsAreUnchanged =
+  (): Task =>
+    Task.where(
+      '#actor ensures the registration and measured weights of the noted daily BOMs are unchanged',
+      Ensure.that(
+        Question.about(
+          'the registration and measured weights of the noted daily BOMs',
+          async (actor) =>
+            registrationAndMeasurementsOf(
+              await actor.answer(TheNotedDailyBomsNow()),
+            ),
+        ),
+        equals(registrationAndMeasurementsOf(dailyBomsBeforeTheCorrection)),
+      ),
+    );
+
+/** «هر سه آنالیز روزانه همچنان در سیستم ثبت شده باشند» (issue #136) — each still read by its id. */
+export const EnsureTheNotedDailyBomsAreStillRegistered = (): Task =>
+  Task.where(
+    '#actor ensures the noted daily BOMs are still registered',
+    Ensure.that(
+      Question.about(
+        'the read statuses of the noted daily BOMs',
+        async (actor) => {
+          const statuses: number[] = [];
+          for (const id of notedDailyBomIds) {
+            await Send.a(GetRequest.to(`boms/${id}`)).performAs(actor);
+            statuses.push(await actor.answer(LastResponse.status()));
+          }
+          return statuses;
+        },
+      ),
+      equals(notedDailyBomIds.map(() => 200)),
+    ),
+  );
+
 /** How long an absent audit entry is watched for: projection is fire-and-forget
  * (`audit-logging/audit-log-details.ts#pollForANewAuditEventId`), so "none yet" right after the
  * correction would prove nothing. */
@@ -255,12 +323,18 @@ export const NoteTheAuditLogBeforeTheCorrection = (): Interaction =>
 const theAuditNotedBeforeTheCorrection = (): AuditEntryWithChanges[] => {
   if (!auditBeforeTheCorrection) {
     throw new Error(
-      'The audit log was not noted before the correction — expected a preceding «… آنالیز ' +
-        'استاندارد … را به … اصلاح می کند».',
+      "The audit log was not noted before the correction — expected the correction's own step " +
+        "(«… آنالیز استاندارد … را به … اصلاح می کند», or issue #136's product composition " +
+        'corrections) to note it first.',
     );
   }
   return auditBeforeTheCorrection;
 };
+
+/** The ids of the entries `NoteTheAuditLogBeforeTheCorrection` noted — what tells a correction's
+ * own entry from older ones (issue #136 reads the product's). */
+export const theAuditEntryIdsNotedBeforeTheCorrection = (): string[] =>
+  theAuditNotedBeforeTheCorrection().map(({ entry }) => entry.id);
 
 /**
  * The weight moves a change line tells, as `<old>→<new>`. A weight-only edit may be written one

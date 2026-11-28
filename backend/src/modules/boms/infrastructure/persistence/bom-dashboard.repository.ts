@@ -221,7 +221,8 @@ function toProductDailyBomRecord(
       materials: Array<{
         materialId: string;
         name: string;
-        weight: number;
+        // `null` for a line never weighed (issue #136).
+        weight: number | null;
       }>;
     }>;
   },

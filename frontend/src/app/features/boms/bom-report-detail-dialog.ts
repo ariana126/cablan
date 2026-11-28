@@ -25,6 +25,7 @@ import {
 
 import { EmptyState } from '../../ui/empty-state/empty-state';
 import { AppBomDetail, BomReportGateway } from '../../core/boms/bom-report-gateway';
+import { UNMEASURED_WEIGHT } from '../../core/boms/unmeasured-weight';
 import { formatJalaliDateTime } from '../../core/date/jalali-datetime';
 import {
   approvalStatusLabel,
@@ -63,7 +64,7 @@ export type BomReportDetailDialogResult =
 interface ComponentMaterialRow {
   readonly componentName: string;
   readonly materialName: string;
-  readonly weight: number;
+  readonly weight: number | null;
 }
 
 function toRows(detail: AppBomDetail): ComponentMaterialRow[] {
@@ -230,7 +231,9 @@ function toRows(detail: AppBomDetail): ComponentMaterialRow[] {
                   <span class="cell-end">وزن مواد اولیه (گرم)</span>
                 </th>
                 <td mat-cell *matCellDef="let row">
-                  <span class="cell-end">{{ row.weight | persianNumber }}</span>
+                  <span class="cell-end">{{
+                    row.weight === null ? unmeasured : (row.weight | persianNumber)
+                  }}</span>
                 </td>
               </ng-container>
 
@@ -303,6 +306,7 @@ export class BomReportDetailDialog {
     inject<MatDialogRef<BomReportDetailDialog, BomReportDetailDialogResult>>(MatDialogRef);
   private readonly gateway = inject(BomReportGateway);
   protected readonly compositionColumns = COMPOSITION_COLUMNS;
+  protected readonly unmeasured = UNMEASURED_WEIGHT;
   protected readonly approvalStatusLabel = approvalStatusLabel;
   protected readonly reviewerLabel = reviewerLabel;
   protected readonly NO_MANAGEMENT_NOTE = NO_MANAGEMENT_NOTE;

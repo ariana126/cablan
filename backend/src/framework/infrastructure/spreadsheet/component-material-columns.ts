@@ -5,7 +5,8 @@ export interface ComponentMaterials {
   readonly name: string;
   readonly materials: readonly {
     readonly name: string;
-    readonly weight: number;
+    /** `null` for a daily-BOM line never weighed (issue #136): an empty cell. */
+    readonly weight: number | null;
   }[];
 }
 
@@ -36,7 +37,7 @@ function materialLinesOf(
     component.materials.map((material) => [
       component.name,
       material.name,
-      material.weight,
+      material.weight ?? '',
     ]),
   );
 }

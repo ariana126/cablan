@@ -1,5 +1,7 @@
 import {
   ApplyToRelatedRecords,
+  CompositionChange,
+  CompositionChangePropagator,
   CompositionOrderPropagator,
   CorrectionPropagator,
   DependentRecord,
@@ -160,6 +162,57 @@ class RequestScopedOrderPropagator extends CompositionOrderPropagator {
   }
 }
 
+// Issue #136: a module holding snapshots of a composition registers a
+// composition change propagator the same way.
+const changed: string[] = [];
+
+@Injectable()
+class StandardBomChangePropagator extends CompositionChangePropagator {
+  propagate(
+    reference: RecordReference,
+    change: CompositionChange,
+  ): Promise<void> {
+    changed.push(`standard:${reference.id}:${change.added.length}`);
+    return Promise.resolve();
+  }
+}
+
+@Injectable()
+class DailyBomChangePropagator extends CompositionChangePropagator {
+  propagate(
+    reference: RecordReference,
+    change: CompositionChange,
+  ): Promise<void> {
+    changed.push(`daily:${reference.id}:${change.added.length}`);
+    return Promise.resolve();
+  }
+}
+
+@Module({
+  imports: [RecordDependenciesModule],
+  providers: [StandardBomChangePropagator],
+})
+class StandardBomChange {}
+
+@Module({
+  imports: [RecordDependenciesModule],
+  providers: [
+    DailyBomChangePropagator,
+    {
+      provide: 'DailyBomChangePropagatorAlias',
+      useExisting: DailyBomChangePropagator,
+    },
+  ],
+})
+class DailyBomChange {}
+
+@Injectable({ scope: Scope.REQUEST })
+class RequestScopedChangePropagator extends CompositionChangePropagator {
+  propagate(): Promise<void> {
+    return Promise.resolve();
+  }
+}
+
 // Two feature modules, each importing the framework module and registering
 // its own probe — the shape the app has.
 @Module({ imports: [RecordDependenciesModule], providers: [ProductsProbe] })
@@ -260,6 +313,60 @@ describe('RecordDependenciesModule', () => {
       'daily:product-1:sheath,conductor',
       'standard:product-1:sheath,conductor',
     ]);
+  });
+
+  it("hands a composition change to every module's composition change propagator, each once", async () => {
+    changed.length = 0;
+    moduleRef = await Test.createTestingModule({
+      imports: [Roles, StandardBomChange, DailyBomChange],
+    }).compile();
+    await moduleRef.init();
+
+    await moduleRef.get(RecordDependencies).editRecordInUse(
+      product,
+      {
+        applyToRelatedRecords: ApplyToRelatedRecords.askedBy(
+          Role.SystemAdmin,
+          true,
+        ),
+        changesOnlyCorrectableFields: true,
+        before: { name: 'کابل' },
+        after: { name: 'کابل' },
+        compositionChange: {
+          added: [
+            {
+              componentId: 'core',
+              componentName: 'مغزی',
+              materialId: 'tin',
+              materialName: 'قلع',
+              componentPosition: 0,
+              materialPosition: 0,
+              standardWeights: [],
+            },
+          ],
+          replacedComponents: [],
+          replacedMaterials: [],
+          finalComposition: [{ componentId: 'core', materialIds: ['tin'] }],
+        },
+      },
+      () => Promise.resolve(),
+    );
+
+    expect(changed.toSorted((a, b) => a.localeCompare(b))).toEqual([
+      'daily:product-1:1',
+      'standard:product-1:1',
+    ]);
+  });
+
+  it('fails module init on a composition change propagator that is not a singleton', async () => {
+    const compiled = await Test.createTestingModule({
+      imports: [Roles, RecordDependenciesModule],
+      providers: [RequestScopedChangePropagator],
+    }).compile();
+
+    await expect(compiled.init()).rejects.toThrow(
+      /RequestScopedChangePropagator .*not a static singleton/,
+    );
   });
 
   it('fails module init on a composition order propagator that is not a singleton', async () => {

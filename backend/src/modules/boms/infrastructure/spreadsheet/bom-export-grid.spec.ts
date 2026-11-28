@@ -331,6 +331,29 @@ describe('buildBomExportGrid', () => {
     expect(grid[1][2]).toBe('1403/04/01 12:00');
   });
 
+  it('leaves the weight cell of an unmeasured line empty in both formats (issue #136)', () => {
+    const unmeasured: BomExportItem = {
+      ...ord2002,
+      components: [
+        { name: 'روکش', materials: [{ name: 'قلع', weight: null }] },
+      ],
+    };
+
+    const perMaterial = buildBomExportGrid(
+      [unmeasured],
+      BomExportFormat.PerMaterial,
+      'UTC',
+    );
+    const perBom = buildBomExportGrid(
+      [unmeasured],
+      BomExportFormat.PerBom,
+      'UTC',
+    );
+
+    expect(perMaterial[1].at(-1)).toBe('');
+    expect(perBom[1].at(-1)).toBe('');
+  });
+
   it('produces only a header row when there is nothing to export', () => {
     expect(buildBomExportGrid([], BomExportFormat.PerMaterial, 'UTC')).toEqual([
       [

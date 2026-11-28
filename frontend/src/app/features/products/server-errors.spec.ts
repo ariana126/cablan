@@ -212,6 +212,80 @@ describe('mapProductFormError', () => {
     ]);
   });
 
+  describe("the System Admin's composition correction (issue #136)", () => {
+    const rootMessageOf = (body: unknown) =>
+      mapProductFormError(
+        problemResponse(400, body),
+        productForm({ name: 'ویجت', components: oneValidComponent }),
+      );
+
+    it('names the standard BOMs a standard weight is missing for, each once', () => {
+      expect(
+        rootMessageOf({
+          type: PROBLEM.standardWeightRequired,
+          missing: [
+            { miCode: 'MI-100', componentName: 'مغزی', materialName: 'قلع' },
+            { miCode: 'MI-200', componentName: 'مغزی', materialName: 'قلع' },
+            { miCode: 'MI-200', componentName: 'زره', materialName: 'فولاد' },
+          ],
+        }),
+      ).toEqual([
+        {
+          kind: 'server',
+          message:
+            'وزن استاندارد مواد اولیهٔ تازه برای آنالیز استاندارد «MI-100»، «MI-200» وارد نشده است.',
+        },
+      ]);
+    });
+
+    it('says the standard BOMs changed when a weight named one no longer of the product', () => {
+      expect(
+        rootMessageOf({
+          type: PROBLEM.standardWeightRequired,
+          missing: [],
+          unknownStandardBomIds: ['x'],
+        }),
+      ).toEqual([
+        {
+          kind: 'server',
+          message:
+            'آنالیزهای استاندارد این محصول در این فاصله تغییر کرده است. دوباره «ثبت محصول» را بزنید.',
+        },
+      ]);
+    });
+
+    it('names a material that would be in one component twice', () => {
+      expect(
+        rootMessageOf({
+          type: PROBLEM.productCompositionDuplicateEntry,
+          componentName: 'مغزی',
+          materialName: 'مسی',
+        }),
+      ).toEqual([
+        { kind: 'server', message: 'مواد اولیه «مسی» نمی‌تواند دو بار در جز «مغزی» باشد.' },
+      ]);
+    });
+
+    it('names a component that would be in the product twice', () => {
+      expect(
+        rootMessageOf({ type: PROBLEM.productCompositionDuplicateEntry, componentName: 'مغزی' }),
+      ).toEqual([{ kind: 'server', message: 'جز «مغزی» نمی‌تواند دو بار در محصول باشد.' }]);
+    });
+
+    it.each([PROBLEM.productCompositionEntryClaimedTwice, PROBLEM.productCompositionEntryNotFound])(
+      'asks to reopen the form when the composition it opened with no longer matches (%s)',
+      (type) => {
+        expect(rootMessageOf({ type, entryId: 'x' })).toEqual([
+          {
+            kind: 'server',
+            message:
+              'ترکیب این محصول با آنچه فرم نشان می‌دهد یکی نیست. فرم را ببندید و دوباره باز کنید.',
+          },
+        ]);
+      },
+    );
+  });
+
   it('reports a 403 as an access-denied message on the form root, whatever the body carries', () => {
     const formTree = productForm({ name: 'ویجت', components: oneValidComponent });
 

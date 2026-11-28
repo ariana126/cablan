@@ -1,10 +1,11 @@
 import { Bom } from '@boms/domain/bom.aggregate';
 
+// `weight` is `null` for a line never weighed (issue #136).
 export class BomMaterialItem {
   constructor(
     public readonly id: string,
     public readonly name: string,
-    public readonly weight: number,
+    public readonly weight: number | null,
   ) {}
 }
 
@@ -50,7 +51,7 @@ export class BomReadModel {
                   new BomMaterialItem(
                     material.materialId().asString(),
                     material.name(),
-                    material.weight().asGrams(),
+                    material.grams(),
                   ),
               ),
           ),

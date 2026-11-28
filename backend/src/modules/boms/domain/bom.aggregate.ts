@@ -13,6 +13,7 @@ import { BomRejected } from './events/bom-rejected.event';
 import { BomReturnedToPending } from './events/bom-returned-to-pending.event';
 import { BomAlreadyReviewed } from './exceptions/bom-already-reviewed.exception';
 import { BomNotResamplable } from './exceptions/bom-not-resamplable.exception';
+import { MaterialWeightRequired } from './exceptions/material-weight-required.exception';
 import { RejectionReasonRequired } from './exceptions/rejection-reason-required.exception';
 import { resamplingRefusal } from './service/resampling.policy';
 import { ApprovalStatus } from './value/approval-status';
@@ -21,10 +22,13 @@ import {
   BomEditChange,
   changeLineOf,
   EditedField,
+  LineWeight,
   MaterialEditChange,
+  UNMEASURED,
 } from './value/bom-edit-change';
 import { BomEditContext } from './value/bom-edit-context.vo';
 import { BomEditRecord } from './value/bom-edit-record.vo';
+import { BomMaterialLine } from './value/bom-material-line.vo';
 import { BomReview } from './value/bom-review.vo';
 import { OrderNumber } from './value/order-number.vo';
 import { PendingReviewEdits } from './value/pending-review-edits.vo';
@@ -40,7 +44,7 @@ type EditedFieldChange = BomFieldChange & { readonly field: EditedField };
 // them: what a change names it by, and its weight.
 interface MaterialLineEntry {
   readonly line: Omit<MaterialEditChange, 'previousWeight' | 'newWeight'>;
-  readonly weight: number;
+  readonly weight: LineWeight;
 }
 
 export class Bom extends AggregateRoot {
@@ -125,6 +129,8 @@ export class Bom extends AggregateRoot {
     resampledFromId: Identity | null,
   ): Bom {
     Bom.assertHasAtLeastOneComponent(components);
+    // A daily BOM is registered — or re-sampled — with every line weighed.
+    Bom.assertMeasured(components, new Set());
     const bom = new Bom(
       Identity.new(),
       standardBomId,
@@ -279,6 +285,8 @@ export class Bom extends AggregateRoot {
   ): void {
     if (components !== undefined) {
       Bom.assertHasAtLeastOneComponent(components);
+      // Only a line stored unmeasured may stay so (issue #136).
+      Bom.assertMeasured(components, Bom.unmeasuredLinesOf(this._components));
     }
     const description = Bom.normalisedDescription(typedDescription);
     const changes: EditedFieldChange[] = [];
@@ -622,7 +630,7 @@ export class Bom extends AggregateRoot {
       name: component.name(),
       materials: component.materials().map((material) => ({
         name: material.name(),
-        weightInGrams: material.weight().asGrams(),
+        weightInGrams: material.grams(),
       })),
     }));
   }
@@ -680,11 +688,58 @@ export class Bom extends AggregateRoot {
             materialId,
             materialName: material.name(),
           },
-          weight: material.weight().asGrams(),
+          weight: material.grams() ?? UNMEASURED,
         });
       }
     }
     return lines;
+  }
+
+  /** The `(component, material)` keys of the unmeasured lines of `components`. */
+  private static unmeasuredLinesOf(
+    components: BomComponentLine[],
+  ): Set<string> {
+    const keys = new Set<string>();
+    for (const component of components) {
+      for (const material of component.materials()) {
+        if (material.weight() === null) {
+          keys.add(Bom.lineKeyOf(component, material));
+        }
+      }
+    }
+    return keys;
+  }
+
+  /**
+   * Refuses, as `MaterialWeightRequired`, the first unmeasured line of
+   * `components` that is not one of the `mayStayUnmeasured` keys.
+   */
+  private static assertMeasured(
+    components: BomComponentLine[],
+    mayStayUnmeasured: ReadonlySet<string>,
+  ): void {
+    for (const component of components) {
+      for (const material of component.materials()) {
+        if (
+          material.weight() === null &&
+          !mayStayUnmeasured.has(Bom.lineKeyOf(component, material))
+        ) {
+          throw MaterialWeightRequired.forLine(
+            component.componentId().asString(),
+            component.name(),
+            material.materialId().asString(),
+            material.name(),
+          );
+        }
+      }
+    }
+  }
+
+  private static lineKeyOf(
+    component: BomComponentLine,
+    material: BomMaterialLine,
+  ): string {
+    return `${component.componentId().asString()}:${material.materialId().asString()}`;
   }
 
   /**

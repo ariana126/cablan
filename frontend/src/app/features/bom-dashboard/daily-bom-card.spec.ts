@@ -271,6 +271,35 @@ describe('DailyBomCard', () => {
     expect(cells![DIFFERENCE]!.querySelector('app-weight-difference')).toBeNull();
   });
 
+  describe('an unmeasured line (issue #136)', () => {
+    const withUnmeasured: AppBomDashboardDailyBom = {
+      ...pendingBom,
+      lines: [
+        { ...pendingBom.lines[0]!, actualWeight: null, difference: null },
+        pendingBom.lines[1]!,
+      ],
+    };
+
+    it('reads «ثبت نشده» for its registered weight, with no difference pill', () => {
+      const { root } = setUp(withUnmeasured, false);
+
+      const [cells] = lineRows(root);
+      expect(cells![STANDARD]!.textContent?.trim()).toBe('۲');
+      expect(cells![STANDARD + 1]!.textContent?.trim()).toBe('ثبت نشده');
+      expect(cells![DIFFERENCE]!.textContent?.trim()).toBe('');
+      expect(cells![DIFFERENCE]!.querySelector('app-weight-difference')).toBeNull();
+    });
+
+    it('opens its weight for editing empty', async () => {
+      const { root, fixture } = setUp(withUnmeasured, true);
+
+      buttonNamed(root, 'ویرایش وزن مواد اولیه مسی جز مغزی')?.dispatchEvent(new Event('click'));
+      await fixture.whenStable();
+
+      expect(weightInput(root)?.value).toBe('');
+    });
+  });
+
   it('offers neither approval nor weight edits to a role that may not approve', () => {
     const { root } = setUp(pendingBom, false);
 

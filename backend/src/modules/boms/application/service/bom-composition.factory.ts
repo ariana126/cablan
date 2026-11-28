@@ -151,7 +151,7 @@ export class BomCompositionFactory {
     return BomMaterialLine.of(
       Identity.fromString(existingMaterial.id),
       existingMaterial.name,
-      Weight.ofGrams(material.weight),
+      material.weight === null ? null : Weight.ofGrams(material.weight),
     );
   }
 }

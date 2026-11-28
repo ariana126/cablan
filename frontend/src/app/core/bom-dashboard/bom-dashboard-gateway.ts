@@ -3,6 +3,7 @@ import { map, Observable } from 'rxjs';
 
 import { BomsDashboardService } from '../../api/boms-dashboard/boms-dashboard.service';
 import { AppBomEditRecord, toAppBomEditHistory } from '../boms/bom-edit-history';
+import { measuredOrNull } from '../boms/unmeasured-weight';
 import { AppApprovalStatus } from '../i18n/approval-labels';
 import { toLatinDigits } from '../i18n/persian-numerals';
 import {
@@ -38,13 +39,14 @@ export interface AppBomDashboardDailyBomLine {
   readonly componentName: string;
   readonly materialId: string;
   readonly materialName: string;
-  readonly actualWeight: number;
+  /** `null` for a line never weighed (issue #136); its `difference` is `null` too. */
+  readonly actualWeight: number | null;
   /** The weight the related standard BOM gives the same material of the same component. */
   readonly standardWeight: number;
   /** `|actualWeight - standardWeight|` — the absolute deviation, never negative — as the API
    * computes it; the direction is the dashboard's to derive from the two weights. The score the
    * list is ordered by is the sum of these. */
-  readonly difference: number;
+  readonly difference: number | null;
 }
 
 /** One daily BOM of the per-product list, identified on screen by its order number, with its
@@ -165,9 +167,9 @@ function toAppBomDashboardDailyBomLine(
     componentName: line.componentName ?? '',
     materialId: line.materialId ?? '',
     materialName: line.materialName ?? '',
-    actualWeight: line.actualWeight ?? 0,
+    actualWeight: measuredOrNull(line.actualWeight),
     standardWeight: line.standardWeight ?? 0,
-    difference: line.difference ?? 0,
+    difference: measuredOrNull(line.difference),
   };
 }
 

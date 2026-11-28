@@ -1,4 +1,8 @@
 import { ApplyToRelatedRecords } from './apply-to-related-records';
+import {
+  CompositionChange,
+  CompositionChangePropagator,
+} from './composition-change-propagator';
 import { CompositionOrderPropagator } from './composition-order-propagator';
 import {
   CorrectableFields,
@@ -31,6 +35,15 @@ export interface EditOfRecordInUse {
    * the rest of the edit, the reordering set aside.
    */
   readonly reorderedComposition?: readonly string[];
+  /**
+   * Issue #136: when the edit adds to or replaces in the record's
+   * composition and removes nothing, what it changes; absent otherwise.
+   * Like a reordering, `changesOnlyCorrectableFields` must then answer for
+   * the rest of the edit, the composition change set aside. It passes only
+   * as a granted correction, and is carried into every related record by
+   * the `CompositionChangePropagator`s.
+   */
+  readonly compositionChange?: CompositionChange;
 }
 
 /**
@@ -60,6 +73,7 @@ export class RecordDependencies {
     private readonly probes: Iterable<DependentsProbe>,
     private readonly propagators: Iterable<CorrectionPropagator> = [],
     private readonly orderPropagators: Iterable<CompositionOrderPropagator> = [],
+    private readonly changePropagators: Iterable<CompositionChangePropagator> = [],
   ) {}
 
   /**
@@ -110,7 +124,11 @@ export class RecordDependencies {
    * riding along with a granted correction. Any other edit is held to
    * `assertNoDependents()` and writes nothing. After the write, a reordering
    * is carried into every snapshot of the composition by the
-   * `CompositionOrderPropagator`s. A `write` that throws propagates nothing.
+   * `CompositionOrderPropagator`s. A composition change (issue #136) passes
+   * only with a granted correction, and is then carried into every snapshot
+   * of the composition by the `CompositionChangePropagator`s, after the
+   * corrected name. A `write` that throws propagates nothing; a propagator
+   * that throws fails the edit (its unit of work rolls the write back).
    */
   async editRecordInUse(
     reference: RecordReference,
@@ -140,6 +158,11 @@ export class RecordDependencies {
     if (edit.reorderedComposition !== undefined) {
       for (const propagator of this.orderPropagators) {
         await propagator.propagate(reference, edit.reorderedComposition);
+      }
+    }
+    if (correcting && edit.compositionChange !== undefined) {
+      for (const propagator of this.changePropagators) {
+        await propagator.propagate(reference, edit.compositionChange);
       }
     }
   }

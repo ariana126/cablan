@@ -59,7 +59,8 @@ function buildProductDailyBom(
   const lines = record.materials.map((material) =>
     standardWeights.differenceOf(material),
   );
-  const score = lines.reduce((sum, line) => sum + line.difference, 0);
+  // An unmeasured line (issue #136) adds nothing to the score.
+  const score = lines.reduce((sum, line) => sum + (line.difference ?? 0), 0);
 
   return new ProductDailyBom(
     record.id,

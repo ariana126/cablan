@@ -1,17 +1,54 @@
 import { BomEditSource } from '@boms/domain/value/bom-edit-source';
-import { ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
   IsArray,
   IsEnum,
   IsNotEmpty,
+  IsNumber,
   IsOptional,
+  IsPositive,
   IsString,
   ValidateIf,
   ValidateNested,
 } from 'class-validator';
 
-import { RegisterBomComponentDto } from './register-bom.dto';
+// Issue #136: an edit's material line may send `weight: null`, for a line
+// stored unmeasured (one the System Admin's correction of the product added).
+// Whether it may stay so is the daily BOM's rule — any other `null` is a 400
+// `material-weight-required` from the domain. A missing, zero, negative or
+// non-numeric weight is still the ordinary 400 here.
+export class UpdateBomMaterialDto {
+  @IsString()
+  @IsNotEmpty()
+  @ApiProperty({ example: '550e8400-e29b-41d4-a716-446655440002' })
+  materialId: string;
+
+  @ValidateIf((dto: UpdateBomMaterialDto) => dto.weight !== null)
+  @IsNumber()
+  @IsPositive()
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    example: 150,
+    description:
+      'Weight in grams; `null` only for a line stored unmeasured, which then stays so (any other `null` is a 400 `material-weight-required`).',
+  })
+  weight: number | null;
+}
+
+export class UpdateBomComponentDto {
+  @IsString()
+  @IsNotEmpty()
+  @ApiProperty({ example: '550e8400-e29b-41d4-a716-446655440001' })
+  componentId: string;
+
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => UpdateBomMaterialDto)
+  @ApiProperty({ type: UpdateBomMaterialDto, isArray: true })
+  materials: UpdateBomMaterialDto[];
+}
 
 // A partial edit, mirroring `UpdateStandardBomDto`: every field is optional
 // and independently updatable (see `EditBomCommand`), but a field that *is*
@@ -83,12 +120,12 @@ export class UpdateBomDto {
   @IsOptional()
   @IsArray()
   @ValidateNested({ each: true })
-  @Type(() => RegisterBomComponentDto)
+  @Type(() => UpdateBomComponentDto)
   @ApiPropertyOptional({
-    type: RegisterBomComponentDto,
+    type: UpdateBomComponentDto,
     isArray: true,
   })
-  components?: RegisterBomComponentDto[];
+  components?: UpdateBomComponentDto[];
 
   @IsOptional()
   @IsString()

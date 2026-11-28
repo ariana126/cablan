@@ -109,6 +109,58 @@ const MaterialNotRegisteredResponse = {
 // product's *current* composition (see
 // `ProductCompositionFactory.reconcileComponentLines`); otherwise the edit
 // is rejected outright rather than silently registering it as new.
+// Issue #136: the System Admin's correction of a product's composition in use.
+const ProductCompositionDuplicateEntryResponse = {
+  schema: domainErrorSchema(
+    'product-composition-duplicate-entry',
+    'Product Composition Duplicate Entry',
+    400,
+    'Material مس would be in component مغزی twice',
+    {
+      componentName: { type: 'string', example: 'مغزی' },
+      materialName: { type: 'string', example: 'مس' },
+    },
+  ),
+};
+
+const ProductCompositionEntryClaimedTwiceResponse = {
+  schema: domainErrorSchema(
+    'product-composition-entry-claimed-twice',
+    'Product Composition Entry Claimed Twice',
+    400,
+    'Material 550e8400-e29b-41d4-a716-446655440002 of a component is kept or replaced by more than one entry',
+    {
+      entryId: {
+        type: 'string',
+        example: '550e8400-e29b-41d4-a716-446655440002',
+      },
+    },
+  ),
+};
+
+// Raised by `manufacturing-instructions` while the correction is carried
+// into the product's standard BOMs, so it answers this route.
+const StandardWeightRequiredResponse = {
+  schema: domainErrorSchema(
+    'standard-weight-required',
+    'Standard Weight Required',
+    400,
+    'Standard weights are required: standard BOM MI-200 has no standard weight for material قلع of component مغزی',
+    {
+      missing: {
+        type: 'array',
+        example: [
+          { miCode: 'MI-200', componentName: 'مغزی', materialName: 'قلع' },
+        ],
+      },
+      unknownStandardBomIds: {
+        type: 'array',
+        example: ['550e8400-e29b-41d4-a716-446655440010'],
+      },
+    },
+  ),
+};
+
 const ProductCompositionEntryNotFoundResponse = {
   schema: domainErrorSchema(
     'product-composition-entry-not-found',
@@ -179,10 +231,23 @@ export class ProductController {
       "Edit an existing product's name and/or composition, replacing its components wholesale",
   })
   @ApiNoContentResponse({ description: 'Product updated successfully' })
-  @ApiBadRequestResponse({ schema: ValidationErrorSchema })
-  @ApiBadRequestResponse(ProductCompositionEntryNotFoundResponse)
-  @ApiBadRequestResponse(ComponentNotRegisteredResponse)
-  @ApiBadRequestResponse(MaterialNotRegisteredResponse)
+  // One 400 response, every problem it may be: stacked decorators of one
+  // status keep only one of them in the generated spec.
+  @ApiBadRequestResponse({
+    description:
+      'The body is malformed, or its composition is: an unregistered name, an entry not of this product, and — issue #136 — a duplicate entry, a current line claimed twice, or a standard weight missing',
+    schema: {
+      oneOf: [
+        ValidationErrorSchema,
+        ProductCompositionEntryNotFoundResponse.schema,
+        ComponentNotRegisteredResponse.schema,
+        MaterialNotRegisteredResponse.schema,
+        ProductCompositionDuplicateEntryResponse.schema,
+        ProductCompositionEntryClaimedTwiceResponse.schema,
+        StandardWeightRequiredResponse.schema,
+      ],
+    },
+  })
   @ApiUnauthorizedResponse({ schema: JwtUnauthorizedSchema })
   @ApiForbiddenResponse(ForbiddenResponse)
   @ApiNotFoundResponse({ schema: EntityNotFoundSchema })

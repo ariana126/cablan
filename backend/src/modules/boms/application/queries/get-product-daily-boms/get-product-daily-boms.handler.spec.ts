@@ -94,7 +94,7 @@ function standardBomDetailFor(
 
 // One daily BOM against standard BOM 2002, a material line per entry.
 async function dailyBomWith(
-  lines: Array<{ actualWeight: number; standardWeight: number }>,
+  lines: Array<{ actualWeight: number | null; standardWeight: number }>,
 ) {
   const productId = Identity.new();
   const dashboardRepository = new InMemoryBomDashboardRepository();
@@ -485,6 +485,16 @@ describe('GetProductDailyBomsHandler', () => {
       ]);
 
       expect(JSON.stringify(bom.score)).toBe('0.3');
+    });
+
+    it('leaves an unmeasured line out of the score (issue #136)', async () => {
+      const bom = await dailyBomWith([
+        { actualWeight: 3, standardWeight: 5 },
+        { actualWeight: null, standardWeight: 20 },
+      ]);
+
+      expect(bom.lines[1].difference).toBeNull();
+      expect(bom.score).toBe(2);
     });
   });
 

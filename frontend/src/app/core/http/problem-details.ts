@@ -168,6 +168,22 @@ export const PROBLEM = {
   /** `POST /api/pm-plan-imports` — the file has errors, nothing was added; the `errors` extension
    * lists them in the preview's own shape (`PmPlanImportError`). */
   pmPlanImportHasErrors: 'https://my-api-doc.dev/problems/pm-plan-import-has-errors',
+  /** `PATCH /api/products/{id}` — an `id` or `replacesId` names no line of the product's current
+   * composition (`entryId`). */
+  productCompositionEntryNotFound:
+    'https://my-api-doc.dev/problems/product-composition-entry-not-found',
+  /** `PATCH /api/products/{id}` (issue #136) — a component would be in the product twice, or a
+   * material twice in one component (`componentName`, and `materialName` for a material). */
+  productCompositionDuplicateEntry:
+    'https://my-api-doc.dev/problems/product-composition-duplicate-entry',
+  /** `PATCH /api/products/{id}` (issue #136) — one current line is kept or replaced by more than
+   * one entry (`entryId`). */
+  productCompositionEntryClaimedTwice:
+    'https://my-api-doc.dev/problems/product-composition-entry-claimed-twice',
+  /** `PATCH /api/products/{id}` (issue #136) — the System Admin's correction adds a material
+   * without a positive standard weight for each of the product's standard BOMs (`missing`), or
+   * names a standard BOM not of the product (`unknownStandardBomIds`). */
+  standardWeightRequired: 'https://my-api-doc.dev/problems/standard-weight-required',
 } as const;
 
 /** One entry of a validation error's `errors` array. `field` matches the DTO property name. */
@@ -205,6 +221,17 @@ export interface ProblemDetails {
   readonly rows?: readonly InvalidImportRowProblem[];
   /** `record-has-dependents` only — which kinds of record reference the refused one. */
   readonly dependents?: readonly DependentsProblem[];
+  /** `standard-weight-required` only — each standard BOM an added material lacks a weight on. */
+  readonly missing?: readonly MissingStandardWeightProblem[];
+  /** `standard-weight-required` only — weights naming a standard BOM not of the product. */
+  readonly unknownStandardBomIds?: readonly string[];
+}
+
+/** One entry of `standard-weight-required`'s `missing`. */
+export interface MissingStandardWeightProblem {
+  readonly miCode?: string;
+  readonly componentName?: string;
+  readonly materialName?: string;
 }
 
 /** One entry of `record-has-dependents`'s `dependents`: a kind of referencing record, how many,

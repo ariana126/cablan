@@ -255,8 +255,10 @@ export function toExportRecord(record: BomWithComposition): BomExportRecord {
     reviewedBy: record.reviewedBy,
     managementNote: record.managementNote,
     components: record.components.map((component) => ({
+      componentId: component.componentId,
       name: component.name,
       materials: component.materials.map((material) => ({
+        materialId: material.materialId,
         name: material.name,
         weight: material.weight,
       })),

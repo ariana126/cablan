@@ -18,10 +18,14 @@ export type AuditFieldValue = string | number | boolean | null | undefined;
 
 // Structural on purpose: products' materials carry no weight, standard BOMs'
 // and BOMs' do, and each module's own snapshot type fits this one as is.
+// A daily BOM's `weightInGrams` is `null` for a line never weighed (issue
+// #136): «(ثبت نشده)» in a composition line, `''` in a weight line.
 export interface AuditCompositionMaterial {
   readonly name: string;
-  readonly weightInGrams?: number;
+  readonly weightInGrams?: number | null;
 }
+
+const UNMEASURED_TEXT = 'ثبت نشده';
 
 export interface AuditCompositionComponent {
   readonly name: string;
@@ -166,8 +170,8 @@ export function materialWeightChanges(
         : [
             {
               field: `materialWeight:${component.name}:${material.name}`,
-              previousValue: String(material.weightInGrams),
-              newValue: String(after.weightInGrams),
+              previousValue: weightValue(material.weightInGrams),
+              newValue: weightValue(after.weightInGrams),
             },
           ];
     }),
@@ -184,13 +188,23 @@ export function describeComponent(
   component: AuditCompositionComponent,
 ): string {
   const materials = component.materials
-    .map((material) =>
-      material.weightInGrams === undefined
-        ? material.name
-        : `${material.name} (${material.weightInGrams} گرم)`,
-    )
+    .map((material) => {
+      if (material.weightInGrams === undefined) {
+        return material.name;
+      }
+      return material.weightInGrams === null
+        ? `${material.name} (${UNMEASURED_TEXT})`
+        : `${material.name} (${material.weightInGrams} گرم)`;
+    })
     .join('، ');
   return `${component.name}: ${materials}`;
+}
+
+/** A weight as a line's value: its grams, or `''` for none recorded. */
+function weightValue(weightInGrams: number | null | undefined): string {
+  return weightInGrams === null || weightInGrams === undefined
+    ? ''
+    : String(weightInGrams);
 }
 
 function describedComponent(component: AuditCompositionComponent): {

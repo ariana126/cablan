@@ -94,6 +94,33 @@ describe('BomReportDetailDialog', () => {
     ]);
   });
 
+  it('reads «ثبت نشده» for a material never weighed (issue #136)', async () => {
+    const { fixture, httpMock, root } = setUp({
+      orderNumber: 'ORD-2001',
+      id: '1',
+      canManage: true,
+    });
+    httpMock.expectOne({ method: 'GET', url: '/api/boms/1' }).flush({
+      ...detailResponse,
+      components: [
+        {
+          id: 'c1',
+          name: 'مغزی',
+          materials: [
+            { id: 'm1', name: 'مسی', weight: 10 },
+            { id: 'm4', name: 'قلع', weight: null },
+          ],
+        },
+      ],
+    });
+    await fixture.whenStable();
+
+    const weights = Array.from(
+      root.querySelectorAll('[aria-label="اجزا و مواد اولیه"] tbody tr td:last-child'),
+    ).map((cell) => cell.textContent?.trim());
+    expect(weights).toEqual(['۱۰', 'ثبت نشده']);
+  });
+
   it('shows the standard length, description and total weight', async () => {
     const { fixture, httpMock, root } = setUp({
       orderNumber: 'ORD-2001',

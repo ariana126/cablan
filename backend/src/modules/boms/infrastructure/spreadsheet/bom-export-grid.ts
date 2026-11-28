@@ -136,7 +136,8 @@ function buildOneRowPerMaterialGrid(
         ...leading,
         component.name,
         material.name,
-        material.weight,
+        // An unmeasured line (issue #136) leaves its weight cell empty.
+        material.weight ?? '',
       ]),
     );
   });

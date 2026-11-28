@@ -10,7 +10,8 @@ export interface ActualMaterialWeight {
   readonly componentName: string;
   readonly materialId: string;
   readonly materialName: string;
-  readonly actualWeight: number;
+  /** `null` for a line never weighed (issue #136). */
+  readonly actualWeight: number | null;
 }
 
 // Weights are IEEE-754 doubles, so a bare subtraction leaks float noise onto
@@ -55,6 +56,22 @@ export class StandardWeightTable {
     return this.total;
   }
 
+  /**
+   * The total without the standard weights of `pairs` — the lines a daily BOM
+   * holds unmeasured (issue #136), so that a line the System Admin's
+   * correction added since it was registered weighs on neither side.
+   */
+  totalWeightWithout(
+    pairs: readonly { componentId: string; materialId: string }[],
+  ): number {
+    const leftOut = pairs.reduce(
+      (sum, { componentId, materialId }) =>
+        sum + (this.weightsByPair.get(pairKey(componentId, materialId)) ?? 0),
+      0,
+    );
+    return roundWeight(this.total - leftOut);
+  }
+
   differenceOf(material: ActualMaterialWeight): MaterialWeightDifference {
     const standardWeight =
       this.weightsByPair.get(
@@ -67,7 +84,10 @@ export class StandardWeightTable {
       material.materialName,
       material.actualWeight,
       standardWeight,
-      roundWeight(Math.abs(material.actualWeight - standardWeight)),
+      // An unmeasured line deviates by nothing anyone measured.
+      material.actualWeight === null
+        ? null
+        : roundWeight(Math.abs(material.actualWeight - standardWeight)),
     );
   }
 }

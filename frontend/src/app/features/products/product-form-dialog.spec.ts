@@ -3,7 +3,8 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
 import { TestBed } from '@angular/core/testing';
 import { MatAutocompleteHarness } from '@angular/material/autocomplete/testing';
-import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
+import { MAT_DIALOG_DATA, MatDialog, MatDialogRef } from '@angular/material/dialog';
+import { of } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { PROBLEM } from '../../core/http/problem-details';
@@ -19,7 +20,9 @@ import {
   answerCorrectionConfirmation,
   askedToConfirm,
 } from '../../ui/correction-confirmation/testing/answer-correction-confirmation';
+import { CorrectionConfirmationDialog } from '../../ui/correction-confirmation/correction-confirmation-dialog';
 import { ProductFormDialog, ProductFormDialogData } from './product-form-dialog';
+import { StandardWeightsDialog } from './standard-weights-dialog';
 
 /** The subset of the submit pipeline a spec needs to await directly. */
 interface Submittable {
@@ -715,15 +718,14 @@ describe('ProductFormDialog', () => {
       expect(close).toHaveBeenCalledWith(true);
     });
 
-    it('still refuses, without asking, an edit that changes the composition too', async () => {
+    it('still refuses, without asking, an edit that removes from the composition', async () => {
       const { fixture, root, close, httpMock, open } = await editAsSystemAdmin(true);
-      setValue(findByLabel(root, 'اسم محصول'), 'کابل NYY-J');
       const [row] = componentRows(root);
-      Array.from(row.querySelectorAll('button'))
-        .find((button) => button.textContent?.trim() === 'افزودن مواد اولیه')
-        ?.dispatchEvent(new Event('click'));
+      buttonWithText(row, 'افزودن مواد اولیه')?.dispatchEvent(new Event('click'));
       await fixture.whenStable();
       (fixture.componentInstance as unknown as Selectable).onMaterialNameChange(0, 1, 'روکش رنگ');
+      await fixture.whenStable();
+      buttonWithText(materialRows(row)[0], 'حذف مواد اولیه')?.dispatchEvent(new Event('click'));
       await fixture.whenStable();
 
       const submitted = (fixture.componentInstance as unknown as Submittable).onSubmit();
@@ -736,6 +738,186 @@ describe('ProductFormDialog', () => {
       expect(root.querySelector('[role="alert"]')?.textContent).toContain(
         'امکان ویرایش این اطلاعات وجود ندارد',
       );
+    });
+  });
+
+  describe("the System Admin's correction of a product's composition in use (issue #136)", () => {
+    const product = {
+      id: 'product-1',
+      name: 'کابل NYY',
+      components: [
+        {
+          id: 'component-1',
+          name: 'جز یک',
+          materials: [{ id: 'material-1', name: 'مواد یک' }],
+        },
+      ],
+    };
+    const PATCH = { method: 'PATCH', url: '/api/products/product-1' };
+    const STANDARD_BOMS = { method: 'GET', url: '/api/standard-boms' };
+    const IN_USE = recordHasDependentsBody(
+      [{ kind: 'standard-bom', count: 2, names: ['MI-100', 'MI-200'] }],
+      'Product',
+    );
+    const OF_THE_PRODUCT = [
+      { id: 'mi-100', miCode: 'MI-100', productId: 'product-1', components: [] },
+      { id: 'other', miCode: 'MI-900', productId: 'product-2', components: [] },
+      { id: 'mi-200', miCode: 'MI-200', productId: 'product-1', components: [] },
+    ];
+    const WEIGHTS = [
+      { standardBomId: 'mi-100', weight: 20 },
+      { standardBomId: 'mi-200', weight: 25 },
+    ];
+
+    /** The answers the stacked dialogs give: the weights dialog's (`undefined` = «انصراف»), then
+     * the correction confirmation's. Returns the `MatDialog.open` spy. */
+    async function editAsSystemAdmin(answers: { weights?: unknown; confirm: boolean }) {
+      localStorage.clear();
+      const context = setUp({ mode: 'edit', product });
+      const dialog = TestBed.inject(MatDialog);
+      const open = vi.spyOn(dialog, 'open').mockImplementation(((component: unknown) => ({
+        afterClosed: () =>
+          of(component === StandardWeightsDialog ? answers.weights : answers.confirm),
+      })) as unknown as typeof dialog.open);
+      await signInAs(Role.system_admin, context.httpMock);
+      await context.fixture.whenStable();
+      return { ...context, open };
+    }
+
+    type OpenSpy = Awaited<ReturnType<typeof editAsSystemAdmin>>['open'];
+    const openedWith = (open: OpenSpy, component: unknown) =>
+      open.mock.calls.find(([opened]) => opened === component)?.[1] as
+        { data?: unknown } | undefined;
+
+    async function addMaterial(
+      fixture: { whenStable(): Promise<unknown>; componentInstance: unknown },
+      root: HTMLElement,
+    ) {
+      buttonWithText(componentRows(root)[0], 'افزودن مواد اولیه')?.dispatchEvent(
+        new Event('click'),
+      );
+      await fixture.whenStable();
+      (fixture.componentInstance as Selectable).onMaterialNameChange(0, 1, 'مواد دو');
+      await fixture.whenStable();
+    }
+
+    it('sends a changed material picker as a replacement and re-sends it once confirmed', async () => {
+      const { fixture, close, httpMock, open } = await editAsSystemAdmin({ confirm: true });
+      (fixture.componentInstance as unknown as Selectable).onMaterialNameChange(0, 0, 'مواد دو');
+      await fixture.whenStable();
+
+      const submitted = (fixture.componentInstance as unknown as Submittable).onSubmit();
+      const first = httpMock.expectOne(PATCH);
+      expect(first.request.body.components).toEqual([
+        {
+          id: 'component-1',
+          name: 'جز یک',
+          materials: [{ replacesId: 'material-1', name: 'مواد دو' }],
+        },
+      ]);
+      first.flush(IN_USE, CONFLICT);
+      const corrected = await vi.waitFor(() => httpMock.expectOne(PATCH));
+      expect(corrected.request.body).toEqual({
+        ...first.request.body,
+        applyToRelatedRecords: true,
+      });
+      corrected.flush(null, { status: 204, statusText: 'No Content' });
+      await submitted;
+
+      expect(openedWith(open, StandardWeightsDialog)).toBeUndefined();
+      expect(openedWith(open, CorrectionConfirmationDialog)).toBeDefined();
+      expect(close).toHaveBeenCalledWith(true);
+    });
+
+    it('asks the standard weights of an added material on every standard BOM of the product, then re-sends them', async () => {
+      const { fixture, root, close, httpMock, open } = await editAsSystemAdmin({
+        weights: [WEIGHTS],
+        confirm: true,
+      });
+      await addMaterial(fixture, root);
+
+      const submitted = (fixture.componentInstance as unknown as Submittable).onSubmit();
+      const first = httpMock.expectOne(PATCH);
+      expect(first.request.body.components[0].materials).toEqual([
+        { id: 'material-1', name: 'مواد یک' },
+        { name: 'مواد دو' },
+      ]);
+      first.flush(IN_USE, CONFLICT);
+      (await vi.waitFor(() => httpMock.expectOne(STANDARD_BOMS))).flush(OF_THE_PRODUCT);
+      const corrected = await vi.waitFor(() => httpMock.expectOne(PATCH));
+      expect(corrected.request.body).toEqual({
+        name: 'کابل NYY',
+        components: [
+          {
+            id: 'component-1',
+            name: 'جز یک',
+            materials: [
+              { id: 'material-1', name: 'مواد یک' },
+              { name: 'مواد دو', standardWeights: WEIGHTS },
+            ],
+          },
+        ],
+        applyToRelatedRecords: true,
+      });
+      corrected.flush(null, { status: 204, statusText: 'No Content' });
+      await submitted;
+
+      expect(openedWith(open, StandardWeightsDialog)?.data).toEqual({
+        standardBoms: [
+          { id: 'mi-100', miCode: 'MI-100' },
+          { id: 'mi-200', miCode: 'MI-200' },
+        ],
+        materials: [{ componentName: 'جز یک', materialName: 'مواد دو' }],
+      });
+      const order = open.mock.calls.map(([component]) => component);
+      expect(order).toEqual([StandardWeightsDialog, CorrectionConfirmationDialog]);
+      expect(close).toHaveBeenCalledWith(true);
+    });
+
+    it.each([
+      ['the standard weights', { weights: undefined, confirm: true }],
+      ['the confirmation', { weights: [WEIGHTS], confirm: false }],
+    ])(
+      'sends nothing more and stays open, with no message, when %s is declined',
+      async (_, answers) => {
+        const { fixture, root, close, httpMock, open } = await editAsSystemAdmin(answers);
+        await addMaterial(fixture, root);
+
+        const submitted = (fixture.componentInstance as unknown as Submittable).onSubmit();
+        httpMock.expectOne(PATCH).flush(IN_USE, CONFLICT);
+        (await vi.waitFor(() => httpMock.expectOne(STANDARD_BOMS))).flush(OF_THE_PRODUCT);
+        await submitted;
+        await fixture.whenStable();
+
+        httpMock.expectNone(PATCH);
+        expect(askedToConfirm(open)).toBe(answers.weights !== undefined);
+        expect(close).not.toHaveBeenCalled();
+        expect(root.querySelector('[role="alert"]')).toBeNull();
+      },
+    );
+
+    it('shows a refusal of the corrected edit at the form root', async () => {
+      const { fixture, root, close, httpMock } = await editAsSystemAdmin({
+        weights: [WEIGHTS],
+        confirm: true,
+      });
+      await addMaterial(fixture, root);
+
+      const submitted = (fixture.componentInstance as unknown as Submittable).onSubmit();
+      httpMock.expectOne(PATCH).flush(IN_USE, CONFLICT);
+      (await vi.waitFor(() => httpMock.expectOne(STANDARD_BOMS))).flush(OF_THE_PRODUCT);
+      (await vi.waitFor(() => httpMock.expectOne(PATCH))).flush(
+        {
+          type: PROBLEM.standardWeightRequired,
+          missing: [{ miCode: 'MI-200', componentName: 'جز یک', materialName: 'مواد دو' }],
+        },
+        { status: 400, statusText: 'Bad Request' },
+      );
+      await submitted;
+      await fixture.whenStable();
+
+      expect(close).not.toHaveBeenCalled();
+      expect(root.querySelector('[role="alert"]')?.textContent).toContain('«MI-200»');
     });
   });
 

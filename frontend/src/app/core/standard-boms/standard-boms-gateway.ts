@@ -69,6 +69,17 @@ export class StandardBomsGateway {
     return this.api.standardBomControllerList().pipe(map((items) => items.map(toAppStandardBom)));
   }
 
+  /** Every standard BOM of one product, inactive ones included, in the API's order — what the
+   * System Admin's correction of that product's composition gives weights for (issue #136). The
+   * route has no product filter, so the list is narrowed here. */
+  listOfProduct(productId: string): Observable<AppStandardBom[]> {
+    return this.list().pipe(
+      map((standardBoms) =>
+        standardBoms.filter((standardBom) => standardBom.productId === productId),
+      ),
+    );
+  }
+
   register(standardBom: RegisterStandardBomDto): Observable<void> {
     return this.api.standardBomControllerRegister(standardBom).pipe(map(() => undefined));
   }

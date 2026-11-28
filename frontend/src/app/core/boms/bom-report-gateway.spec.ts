@@ -413,6 +413,17 @@ describe('BomReportGateway', () => {
       });
     });
 
+    it('keeps an unmeasured material unmeasured (issue #136)', () => {
+      let detail: { components: { materials: { weight: number | null }[] }[] } | undefined;
+      gateway.get('1').subscribe((value) => (detail = value));
+
+      httpMock
+        .expectOne({ method: 'GET', url: '/api/boms/1' })
+        .flush({ components: [{ id: 'c', name: 'مغزی', materials: [{ id: 'm', weight: null }] }] });
+
+      expect(detail?.components[0].materials[0].weight).toBeNull();
+    });
+
     it('defaults missing fields, including an empty composition', () => {
       let detail: unknown;
       gateway.get('1').subscribe((value) => (detail = value));

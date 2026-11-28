@@ -5,6 +5,7 @@ import {
 import {
   roundWeight,
   StandardBomWeights,
+  StandardWeightTable,
 } from '@boms/application/service/standard-bom-weights';
 import { EntityNotFound } from '@framework/domain';
 import { IQueryHandler, QueryHandler } from '@nestjs/cqrs';
@@ -33,25 +34,29 @@ export class ExportBomsHandler implements IQueryHandler<ExportBomsQuery> {
   async execute(query: ExportBomsQuery): Promise<BomExportResult> {
     const records = await this.bomReportRepository.exportRecords(query.filters);
 
-    const standardTotalsByMiCode = new Map<string, number | null>();
+    const tablesByMiCode = new Map<string, StandardWeightTable | null>();
     const items: BomExportItem[] = [];
     for (const record of records) {
-      let standardTotal = standardTotalsByMiCode.get(record.standardBomMiCode);
-      if (standardTotal === undefined) {
-        standardTotal = await this.standardTotalOf(record.standardBomMiCode);
-        standardTotalsByMiCode.set(record.standardBomMiCode, standardTotal);
+      let table = tablesByMiCode.get(record.standardBomMiCode);
+      if (table === undefined) {
+        table = await this.standardTableOf(record.standardBomMiCode);
+        tablesByMiCode.set(record.standardBomMiCode, table);
       }
-      items.push(toExportItem(record, standardTotal));
+      items.push(
+        toExportItem(
+          record,
+          table?.totalWeightWithout(unmeasuredPairsOf(record)) ?? null,
+        ),
+      );
     }
     return new BomExportResult(items);
   }
 
-  private async standardTotalOf(
+  private async standardTableOf(
     standardBomMiCode: string,
-  ): Promise<number | null> {
+  ): Promise<StandardWeightTable | null> {
     try {
-      const table = await this.standardBomWeights.ofMiCode(standardBomMiCode);
-      return table.totalWeight();
+      return await this.standardBomWeights.ofMiCode(standardBomMiCode);
     } catch (error) {
       if (error instanceof EntityNotFound) {
         return null;
@@ -61,6 +66,24 @@ export class ExportBomsHandler implements IQueryHandler<ExportBomsQuery> {
   }
 }
 
+/**
+ * The pairs a daily BOM holds unmeasured (issue #136) — left out of its
+ * standard's total too, so a line added since it was registered shows no
+ * deviation. A line it never had still counts as lighter.
+ */
+function unmeasuredPairsOf(
+  record: BomExportRecord,
+): { componentId: string; materialId: string }[] {
+  return record.components.flatMap((component) =>
+    component.materials
+      .filter((material) => material.weight === null)
+      .map((material) => ({
+        componentId: component.componentId,
+        materialId: material.materialId,
+      })),
+  );
+}
+
 function toExportItem(
   record: BomExportRecord,
   standardTotal: number | null,
@@ -68,7 +91,8 @@ function toExportItem(
   const weightPerMeter = roundWeight(
     record.components
       .flatMap((component) => component.materials)
-      .reduce((sum, material) => sum + material.weight, 0),
+      // An unmeasured line (issue #136) weighs nothing in the sum.
+      .reduce((sum, material) => sum + (material.weight ?? 0), 0),
   );
   const standardLengthWeight = weightPerMeter * record.standardLength;
   const differenceFromStandard =

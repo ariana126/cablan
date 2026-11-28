@@ -10,6 +10,10 @@ import { Weight } from './weight.vo';
  * re-clone with a renamed material, say) never retroactively change an
  * already-registered daily BOM: this is a real copy, not a reference.
  *
+ * `weight` is `null` for a line never weighed — **unmeasured** (issue
+ * #136): one the System Admin's correction of the product added to a daily
+ * BOM registered before. Which lines may be so is the `Bom`'s rule.
+ *
  * `name` is not re-validated here: it is always built from an
  * already-validated name read back from the standard BOM's current
  * composition, the same reasoning `ManufacturingInstructionMaterialLine` documents for its
@@ -19,7 +23,7 @@ export class BomMaterialLine extends ValueObject {
   private constructor(
     private readonly _materialId: Identity,
     private readonly _name: string,
-    private readonly _weight: Weight,
+    private readonly _weight: Weight | null,
   ) {
     super();
   }
@@ -27,7 +31,7 @@ export class BomMaterialLine extends ValueObject {
   static of(
     materialId: Identity,
     name: string,
-    weight: Weight,
+    weight: Weight | null,
   ): BomMaterialLine {
     return new BomMaterialLine(materialId, name, weight);
   }
@@ -40,7 +44,13 @@ export class BomMaterialLine extends ValueObject {
     return this._name;
   }
 
-  public weight(): Weight {
+  /** The weight measured, or `null` for an unmeasured line. */
+  public weight(): Weight | null {
     return this._weight;
+  }
+
+  /** The weight in grams, or `null` for an unmeasured line. */
+  public grams(): number | null {
+    return this._weight?.asGrams() ?? null;
   }
 }

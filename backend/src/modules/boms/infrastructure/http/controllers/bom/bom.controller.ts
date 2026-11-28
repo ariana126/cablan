@@ -105,7 +105,13 @@ const BomCompositionSchema = {
               example: '550e8400-e29b-41d4-a716-446655440002',
             },
             name: { type: 'string', example: 'Steel Rod' },
-            weight: { type: 'number', example: 150 },
+            weight: {
+              type: 'number',
+              nullable: true,
+              example: 150,
+              description:
+                'Weight in grams; `null` for a line never weighed (issue #136: one the System Admin’s correction of the product added)',
+            },
           },
         },
       },
@@ -419,6 +425,28 @@ const EditReasonRequiredResponse = {
   ),
 };
 
+// Issue #136: a weight left `null` on a line not stored unmeasured.
+const MaterialWeightRequiredResponse = {
+  schema: domainErrorSchema(
+    'material-weight-required',
+    'Material Weight Required',
+    400,
+    'Material مس of component مغزی needs a weight',
+    {
+      componentId: {
+        type: 'string',
+        example: '550e8400-e29b-41d4-a716-446655440001',
+      },
+      componentName: { type: 'string', example: 'مغزی' },
+      materialId: {
+        type: 'string',
+        example: '550e8400-e29b-41d4-a716-446655440002',
+      },
+      materialName: { type: 'string', example: 'مس' },
+    },
+  ),
+};
+
 const ApprovalForbiddenResponse = {
   description: 'Not a Management, Factory Manager or System Admin user',
   schema: { properties: { title: { type: 'string', example: 'Forbidden' } } },
@@ -507,14 +535,25 @@ export class BomController {
       "An edit that changes something needs a reason (`editReason`) and is recorded with it: a reviewer's edit from the dashboard (`editSource: 'dashboard'`) as a block of the management note the next approval records, every other edit as a record of the BOM's `editHistory`. A save that changes nothing needs no reason and records nothing.",
   })
   @ApiNoContentResponse({ description: 'BOM updated successfully' })
-  @ApiBadRequestResponse(EditReasonRequiredResponse)
-  @ApiBadRequestResponse({ schema: ValidationErrorSchema })
-  @ApiBadRequestResponse(BomMustHaveAtLeastOneComponentResponse)
-  @ApiBadRequestResponse(BomComponentMustHaveAtLeastOneMaterialResponse)
-  @ApiBadRequestResponse(BomStandardBomNotFoundResponse)
-  @ApiBadRequestResponse(BomCompositionEntryNotFoundResponse)
-  @ApiBadRequestResponse(BomOrderNotDefinedResponse)
-  @ApiBadRequestResponse(BomMiCodeNotInOrderResponse)
+  // One 400 response, every problem it may be: stacked decorators of one
+  // status keep only one of them in the generated spec.
+  @ApiBadRequestResponse({
+    description:
+      'The edit lacks a reason, a weight (issue #136: only a line stored unmeasured may stay `null`), or is malformed or names what the daily BOM, its standard BOM or its order does not allow',
+    schema: {
+      oneOf: [
+        EditReasonRequiredResponse.schema,
+        MaterialWeightRequiredResponse.schema,
+        ValidationErrorSchema,
+        BomMustHaveAtLeastOneComponentResponse.schema,
+        BomComponentMustHaveAtLeastOneMaterialResponse.schema,
+        BomStandardBomNotFoundResponse.schema,
+        BomCompositionEntryNotFoundResponse.schema,
+        BomOrderNotDefinedResponse.schema,
+        BomMiCodeNotInOrderResponse.schema,
+      ],
+    },
+  })
   @ApiUnauthorizedResponse({ schema: JwtUnauthorizedSchema })
   @ApiForbiddenResponse(ForbiddenResponse)
   @ApiNotFoundResponse({ schema: EntityNotFoundSchema })
