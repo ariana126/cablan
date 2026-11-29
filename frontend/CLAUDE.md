@@ -665,7 +665,8 @@ each role sees only its own shortcuts there.
   confirm a correction, above), `canDeleteMaintenanceRecords` (PM executions, deactivated plan rows,
   retired equipment) and `canReactivateEquipment`. Separate functions over one list, like the BOM
   pair. `canImportPmPlans` (issue #127, «بارگذاری از اکسل» on `/pm-plans`) is مدیر سیستم alone too,
-  on its own list — not one of issue #110's exceptions.
+  on its own list — not one of issue #110's exceptions. `canManageProductTree` (issue #137, the
+  product tree's folders and a product's move) is مدیر سیستم alone, on its own list too.
 
 A page computes `canManage()` and passes it to its detail dialog as data, so card and row hide the
 same buttons. **Dialogs still map a 403 to an access-denied message** — a role can change
@@ -1189,7 +1190,13 @@ snapshots, which now hold the full name.
   `[pageHeaderActions]` and renders nothing. Each node's «گزینه‌های <name>» menu: a folder's «پوشه
   جدید در اینجا», «محصول جدید در اینجا», «ویرایش», «انتقال», «حذف»; a product's «ویرایش», «انتقال»,
   «تعریف محصول مشابه», «کپی شناسه», «حذف». Every dialog opened from it gets that button as
-  `restoreFocus`.
+  `restoreFocus`. **The tree's structure is the System Admin's alone** (issue #137, design
+  `docs/superpowers/specs/2026-11-29-product-tree-system-admin-structure-design.md`;
+  `canManageProductTree`): «پوشه جدید», every folder action but «محصول جدید در اینجا», and a
+  product's «انتقال». Management and the Factory Manager keep the rest, so a folder's menu always
+  holds at least «محصول جدید در اینجا» and its button always renders. Their product edit opens
+  without «پوشه» (`ProductFormDialog`'s edit-mode `canMove`, unset = hidden), so it never sends a
+  `folderId`; registering — «تعریف محصول مشابه» included — still picks any existing folder.
 - **Dialogs.** `ProductFolderDialog` («پوشه جدید» / «ویرایش پوشه», «نام», «کد», «ثبت»; an edit saves
   through `CorrectionConfirmation`, always correctable). `MoveTreeNodeDialog` («انتقال <name>»,
   «مقصد» = «ریشه» plus every folder but the moved one and those below it). A product move is a

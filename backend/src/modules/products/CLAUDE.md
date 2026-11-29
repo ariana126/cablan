@@ -82,7 +82,8 @@ DTO schemas appear in `docs/openapi.json`, the same order the first three had as
   only the import **reversion** keeps its own rules.
 - **The System Admin's correction (issue #110).** `PATCH /materials/:id`, `/components/:id` and
   `/products/:id` take `applyToRelatedRecords?: boolean`. For a System Admin (the controller
-  resolves it per request with the framework's `ApplyToRelatedRecordsResolver`) whose edit changes
+  resolves it per request with the framework's `ApplyToRelatedRecordsResolver` — the product
+  controller instead builds it from the role it already looked up, issue #137) whose edit changes
   only correctable fields, the lock does not apply: a material's name **and** code, a component's
   name, a product's name — each aggregate answers `changesOnlyCorrectableFields(...)`, and for a
   product that means no composition given, or one with the same component and material **ids** in
@@ -172,6 +173,27 @@ uniqueness is indexed on them) and recomputed whenever a folder above changes
   `POST /products` takes a required `code` and `folderId?`; `PATCH /products/:id` a required `code`
   and `folderId?` (absent = unchanged, `null` = root, else a move). Every product read carries
   `code`, `folderId`, `fullName`, `fullCode`; `name` stays the own segment.
+- **Who may do what (issue #137,** design
+  `docs/superpowers/specs/2026-11-29-product-tree-system-admin-structure-design.md`**).** The
+  tree's structure is the System Admin's alone:
+
+  | Route | Roles |
+  |---|---|
+  | `GET /product-folders`, `GET /products` | `PRODUCTION_ROLES` |
+  | `POST /product-folders`, `PATCH /product-folders/:id`, `POST /product-folders/:id/move`, `GET /product-folders/:id/deletion`, `DELETE /product-folders/:id` | `Role.SystemAdmin` only |
+  | `POST /products` (into any existing folder), `DELETE /products/:id` | System Admin, Management, Factory Manager |
+  | `PATCH /products/:id` | the same three — but a **move** (a `folderId` other than its current folder, `null` = root) the System Admin only |
+
+  The move check is not a `@Roles` one: the controller looks the caller's current role up once
+  (`UserRoleProvider`, as `RolesGuard` reads it) and passes it both as
+  `EditProductCommand.editorRole` (required, second, as `EditBomCommand` takes it) and into
+  `ApplyToRelatedRecords.askedBy(role, flag)`. Right after loading the product,
+  `EditProductHandler` asks the aggregate `product.wouldMoveTo(folderId)` and, for anyone but the
+  System Admin, throws `ProductMoveNotPermitted` — **before** the destination is resolved, the
+  in-use 409 and any uniqueness check. `ProductsExceptionMapper` maps it to exactly the guard's 403 body
+  (`about:blank`, "You do not have permission to perform this action"). A `folderId` absent or
+  equal to the current folder is no move, so a non-admin client editing a product must resend its
+  current folder or none. `src/route-roles.spec.ts` pins the routes' roles.
 - **Rules, in check order:** sibling name → sibling code (folders and products share one namespace,
   `ProductTreePlacement.assertFree`) → product full name (`assertFullNameFree`, unique tree-wide).
   `ProductCannotHaveChildren`, `ProductFolderMoveIntoItself`, `ProductFolderNotFound` (404
@@ -213,7 +235,8 @@ uniqueness is indexed on them) and recomputed whenever a folder above changes
   each.
 - **System Admin exceptions.** Correcting the name/code of a folder in use (with
   `applyToRelatedRecords`) and correcting a product's name/code or **moving** a product in use. A
-  folder in use is never moved. A `Product` correction's `name`/`code` reaching the propagators are
+  folder in use is never moved, by anyone. (Since issue #137 nobody else moves a product or touches
+  a folder at all, in use or not — see the role table above.) A `Product` correction's `name`/`code` reaching the propagators are
   its **full** name and full code — `manufacturing-instructions` and `boms` write them into
   `product_name`/`product_code`. A folder correction fans out by one `editRecordInUse()` per product
   below, its write already done.
