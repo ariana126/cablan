@@ -1,5 +1,14 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  inject,
+  signal,
+  untracked,
+  viewChild,
+} from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { MatButton, MatIconButton } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
@@ -7,39 +16,60 @@ import { MatDivider } from '@angular/material/divider';
 import { MatIcon } from '@angular/material/icon';
 import { MatMenu, MatMenuContent, MatMenuItem, MatMenuTrigger } from '@angular/material/menu';
 import {
-  MatCell,
-  MatCellDef,
-  MatColumnDef,
-  MatHeaderCell,
-  MatHeaderCellDef,
-  MatHeaderRow,
-  MatHeaderRowDef,
-  MatRow,
-  MatRowDef,
-  MatTable,
-} from '@angular/material/table';
+  MatTree,
+  MatTreeNode,
+  MatTreeNodeDef,
+  MatTreeNodePadding,
+  MatTreeNodeToggle,
+} from '@angular/material/tree';
+import { Observable } from 'rxjs';
 
 import { ComponentsGateway } from '../../core/components/components-gateway';
 import { MaterialsGateway } from '../../core/materials/materials-gateway';
+import { CurrentUserStore } from '../../core/identity/current-user-store';
+import { canManageStandardBoms } from '../../core/identity/permissions';
+import {
+  AppProductFolder,
+  ProductFoldersGateway,
+} from '../../core/products/product-folders-gateway';
+import {
+  buildProductTree,
+  filterProductTree,
+  ProductTreeFolder,
+  ProductTreeNode,
+  ProductTreeProduct,
+  productTreeFolders,
+} from '../../core/products/product-tree';
 import { AppProduct, ProductsGateway } from '../../core/products/products-gateway';
-import { matchesSearch } from '../../core/i18n/search-normalizer';
 import { CopyId } from '../../ui/copy-id-button/copy-id';
 import { DataSheet } from '../../ui/data-sheet/data-sheet';
 import { EmptyState } from '../../ui/empty-state/empty-state';
 import { ErrorBanner } from '../../ui/error-banner/error-banner';
+import { Icon } from '../../ui/icon/icon';
 import { PageHeader } from '../../ui/page-header/page-header';
 import { TableSearch } from '../../ui/table-search/table-search';
-import { CurrentUserStore } from '../../core/identity/current-user-store';
-import { canManageStandardBoms } from '../../core/identity/permissions';
 import { StandardBomFormDialog } from '../standard-boms/standard-bom-form-dialog';
+import { ConfirmDeleteFolderDialog } from './confirm-delete-folder-dialog';
 import { ConfirmDeleteProductDialog } from './confirm-delete-product-dialog';
+import { MoveTreeNodeDialog } from './move-tree-node-dialog';
 import { OfferStandardBomDialog } from './offer-standard-bom-dialog';
+import { ProductFolderDialog, ProductFolderDialogData } from './product-folder-dialog';
 import { ProductFormDialog, ProductFormDialogResult } from './product-form-dialog';
-import { PersianNumberPipe } from '../../ui/persian-number/persian-number-pipe';
-import { Icon } from '../../ui/icon/icon';
 
-const DISPLAYED_COLUMNS = ['name', 'componentCount', 'actions'];
+/** What a tree node's template is handed — the two kinds told apart by `kind`. */
+const isFolder = (_index: number, node: ProductTreeNode): boolean => node.kind === 'folder';
 
+/**
+ * `/products`: the product tree (design `docs/superpowers/specs/2026-11-28-product-tree-design.md`).
+ * Folders and products sit side by side under any folder or the root; a product is always a leaf.
+ * A `mat-tree` (flat nodes, `childrenAccessor`), so only the open folders' contents are rendered,
+ * each `treeitem` named by its own name. The search box narrows it to the products whose full name
+ * or full code holds the term, with the folders above them opened (`filterProductTree`).
+ *
+ * Every write goes through a dialog that shows the server's refusal itself; the page only reloads
+ * the tree once one reports success. A dialog opened from a node's menu returns focus to that
+ * node's «گزینه‌های …» button, since the menu item is gone with the menu.
+ */
 @Component({
   selector: 'app-products-page',
   imports: [
@@ -48,25 +78,19 @@ const DISPLAYED_COLUMNS = ['name', 'componentCount', 'actions'];
     ErrorBanner,
     Icon,
     MatButton,
-    MatCell,
-    MatCellDef,
-    MatColumnDef,
     MatDivider,
-    MatHeaderCell,
-    MatHeaderCellDef,
-    MatHeaderRow,
-    MatHeaderRowDef,
     MatIcon,
     MatIconButton,
     MatMenu,
     MatMenuContent,
     MatMenuItem,
     MatMenuTrigger,
-    MatRow,
-    MatRowDef,
-    MatTable,
+    MatTree,
+    MatTreeNode,
+    MatTreeNodeDef,
+    MatTreeNodePadding,
+    MatTreeNodeToggle,
     PageHeader,
-    PersianNumberPipe,
     TableSearch,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -74,170 +98,192 @@ const DISPLAYED_COLUMNS = ['name', 'componentCount', 'actions'];
     <div class="page stack">
       <app-page-header
         heading="مدیریت محصولات"
-        description="هر محصول از چند جز ساخته می‌شود و هر جز از یک یا چند مواد اولیه"
+        description="محصولات در درختی از پوشه‌ها دسته‌بندی می‌شوند؛ نام و کد کامل هر محصول از مسیر آن ساخته می‌شود."
       >
         @if (!forbidden()) {
+          <button
+            pageHeaderActions
+            matButton="outlined"
+            type="button"
+            (click)="openFolderDialog({ mode: 'create', parent: null })"
+          >
+            <mat-icon appIcon="folder-add" />پوشه جدید
+          </button>
+        }
+        <!-- One element per block: a block with two roots is not projected into the header. -->
+        @if (!forbidden()) {
           <button pageHeaderActions matButton="filled" type="button" (click)="openCreateDialog()">
-            <mat-icon>
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              >
-                <path d="M12 5v14M5 12h14" />
-              </svg>
-            </mat-icon>
-            افزودن محصول
+            <mat-icon appIcon="add" />محصول جدید
           </button>
         }
       </app-page-header>
 
       <app-data-sheet
-        heading="فهرست محصولات"
-        [count]="
-          productsResource.isLoading() || productsResource.error() ? null : filteredRows().length
-        "
-        [loading]="productsResource.isLoading()"
-        loadingLabel="در حال بارگذاری فهرست محصولات"
+        heading="درخت محصولات"
+        [count]="firstLoad() || failed() ? null : shownProductCount()"
+        [loading]="loading()"
+        loadingLabel="در حال بارگذاری درخت محصولات"
       >
-        @if (rows().length > 0) {
-          <app-table-search sheetSearch label="جستجوی نام محصول" [(value)]="query" />
+        @if (tree().length > 0) {
+          <app-table-search sheetSearch label="جستجو در محصولات" type="text" [(value)]="query" />
         }
 
-        @if (productsResource.isLoading()) {
-          <!-- The sheet's progress bar says it; nothing to draw until the answer arrives. -->
+        @if (firstLoad()) {
+          <!-- The sheet's progress bar says it. A reload keeps the tree on screen, open folders
+               and focus included. -->
         } @else if (forbidden()) {
           <app-error-banner message="شما دسترسی لازم برای مشاهده این بخش را ندارید." />
-        } @else if (productsResource.error()) {
+        } @else if (failed()) {
           <app-error-banner
-            message="فهرست محصولات بارگذاری نشد."
+            message="درخت محصولات بارگذاری نشد."
             retryLabel="تلاش دوباره"
-            (retry)="productsResource.reload()"
+            (retry)="reload()"
           />
-        } @else if (rows().length === 0) {
-          <app-empty-state message="هیچ محصولی ثبت نشده است." />
-        } @else if (filteredRows().length === 0) {
+        } @else if (tree().length === 0) {
+          <app-empty-state message="هیچ پوشه یا محصولی ثبت نشده است." />
+        } @else if (shownTree().length === 0) {
           <app-empty-state
             message="موردی یافت نشد"
             actionLabel="پاک کردن جستجو"
             (action)="query.set('')"
           />
         } @else {
-          <table mat-table [dataSource]="filteredRows()">
-            <ng-container matColumnDef="name">
-              <th mat-header-cell *matHeaderCellDef>نام</th>
-              <td mat-cell *matCellDef="let product">{{ product.name }}</td>
-            </ng-container>
+          <mat-tree
+            #productTree
+            class="product-tree"
+            aria-label="درخت محصولات"
+            [dataSource]="shownTree()"
+            [childrenAccessor]="childrenOf"
+            [expansionKey]="keyOf"
+            [trackBy]="trackByKey"
+          >
+            <!-- A folder: open/close, its name and code, its menu. -->
+            <mat-tree-node
+              *matTreeNodeDef="let node; when: isFolder"
+              matTreeNodePadding
+              [matTreeNodePaddingIndent]="24"
+              class="tree-row"
+              [isExpandable]="node.children.length > 0"
+              [attr.aria-label]="node.name"
+            >
+              @if (node.children.length > 0) {
+                <button
+                  matIconButton
+                  matTreeNodeToggle
+                  class="icon-button--small"
+                  type="button"
+                  [attr.aria-label]="
+                    (productTree.isExpanded(node) ? 'بستن ' : 'باز کردن ') + node.name
+                  "
+                >
+                  <mat-icon [appIcon]="productTree.isExpanded(node) ? 'chevron-down' : 'next'" />
+                </button>
+              } @else {
+                <span class="tree-row__toggle-space" aria-hidden="true"></span>
+              }
+              <mat-icon class="tree-row__kind" appIcon="folder" />
+              <span class="tree-row__name">{{ node.name }}</span>
+              <bdi class="tree-row__code cell-id">{{ node.code }}</bdi>
+              <button
+                matIconButton
+                class="icon-button--small tree-row__menu"
+                type="button"
+                [attr.aria-label]="'گزینه‌های ' + node.name"
+                [matMenuTriggerFor]="folderMenu"
+                [matMenuTriggerData]="{ node }"
+                (click)="rememberMenuTrigger($event)"
+              >
+                <mat-icon appIcon="more" />
+              </button>
+            </mat-tree-node>
 
-            <ng-container matColumnDef="componentCount">
-              <th mat-header-cell *matHeaderCellDef>
-                <span class="cell-end">تعداد اجزا</span>
-              </th>
-              <td mat-cell *matCellDef="let product">
-                <span class="cell-end">{{ product.components.length | persianNumber }}</span>
-              </td>
-            </ng-container>
-
-            <!-- «ویرایش» is the row's most common action; copying the id and deleting are in the
-                 overflow menu — one menu for the table, filled with the row it was opened from. -->
-            <ng-container matColumnDef="actions">
-              <th mat-header-cell *matHeaderCellDef>
-                <span class="visually-hidden">عملیات</span>
-              </th>
-              <td mat-cell *matCellDef="let product">
-                <div class="cell-actions">
-                  <button
-                    matButton
-                    class="button--small"
-                    type="button"
-                    [attr.aria-label]="'ویرایش ' + product.name"
-                    (click)="openEditDialog(product)"
-                  >
-                    <mat-icon appIcon="edit" />
-                    ویرایش
-                  </button>
-                  <button
-                    matIconButton
-                    class="icon-button--small"
-                    type="button"
-                    [attr.aria-label]="'عملیات بیشتر برای ' + product.name"
-                    [matMenuTriggerFor]="rowMenu"
-                    [matMenuTriggerData]="{ product }"
-                    (click)="rememberMenuTrigger($event)"
-                  >
-                    <mat-icon>
-                      <svg
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                      >
-                        <circle cx="12" cy="5" r="1.2" />
-                        <circle cx="12" cy="12" r="1.2" />
-                        <circle cx="12" cy="19" r="1.2" />
-                      </svg>
-                    </mat-icon>
-                  </button>
-                </div>
-              </td>
-            </ng-container>
-
-            <tr mat-header-row *matHeaderRowDef="displayedColumns"></tr>
-            <tr mat-row *matRowDef="let row; columns: displayedColumns"></tr>
-          </table>
+            <!-- A product: its name, its own code and its full code, its menu. -->
+            <mat-tree-node
+              *matTreeNodeDef="let node"
+              matTreeNodePadding
+              [matTreeNodePaddingIndent]="24"
+              class="tree-row"
+              [attr.aria-label]="node.name"
+            >
+              <span class="tree-row__toggle-space" aria-hidden="true"></span>
+              <mat-icon class="tree-row__kind" appIcon="package" />
+              <span class="tree-row__name">{{ node.name }}</span>
+              <bdi class="tree-row__code cell-id">{{ node.code ?? '-' }}</bdi>
+              <span class="tree-row__full-code">
+                کد کامل <bdi class="cell-id">{{ node.product.fullCode ?? '-' }}</bdi>
+              </span>
+              <button
+                matIconButton
+                class="icon-button--small tree-row__menu"
+                type="button"
+                [attr.aria-label]="'گزینه‌های ' + node.name"
+                [matMenuTriggerFor]="productMenu"
+                [matMenuTriggerData]="{ node }"
+                (click)="rememberMenuTrigger($event)"
+              >
+                <mat-icon appIcon="more" />
+              </button>
+            </mat-tree-node>
+          </mat-tree>
         }
       </app-data-sheet>
 
-      <mat-menu #rowMenu="matMenu">
-        <ng-template matMenuContent let-product="product">
-          <button mat-menu-item type="button" (click)="copyId.copy(product.id)">
-            <mat-icon>
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              >
-                <rect x="9" y="9" width="12" height="12" rx="2" />
-                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-              </svg>
-            </mat-icon>
-            <span>کپی شناسه</span>
+      <mat-menu #folderMenu="matMenu">
+        <ng-template matMenuContent let-node="node">
+          <button
+            mat-menu-item
+            type="button"
+            (click)="openFolderDialog({ mode: 'create', parent: node.folder }, menuTrigger)"
+          >
+            <mat-icon appIcon="folder-add" /><span>پوشه جدید در اینجا</span>
           </button>
-          @if (!forbidden()) {
-            <button mat-menu-item type="button" (click)="openCreateDialog(product)">
-              <mat-icon appIcon="duplicate" />
-              <span>تعریف محصول مشابه</span>
-            </button>
-          }
+          <button mat-menu-item type="button" (click)="openCreateDialog(undefined, node.folder.id)">
+            <mat-icon appIcon="add" /><span>محصول جدید در اینجا</span>
+          </button>
+          <button
+            mat-menu-item
+            type="button"
+            (click)="openFolderDialog({ mode: 'edit', folder: node.folder }, menuTrigger)"
+          >
+            <mat-icon appIcon="edit" /><span>ویرایش</span>
+          </button>
+          <button mat-menu-item type="button" (click)="openMoveDialog(node)">
+            <mat-icon appIcon="move-to-folder" /><span>انتقال</span>
+          </button>
           <mat-divider />
           <button
             mat-menu-item
             class="menu-item--danger"
             type="button"
-            (click)="openDeleteDialog(product)"
+            (click)="openDeleteFolderDialog(node.folder)"
           >
-            <mat-icon>
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              >
-                <path d="M4 7h16M10 11v6M14 11v6" />
-                <path d="M6 7l1 13h10l1-13M9 7V4h6v3" />
-              </svg>
-            </mat-icon>
-            <span>حذف</span>
+            <mat-icon appIcon="delete" /><span>حذف</span>
+          </button>
+        </ng-template>
+      </mat-menu>
+
+      <mat-menu #productMenu="matMenu">
+        <ng-template matMenuContent let-node="node">
+          <button mat-menu-item type="button" (click)="openEditDialog(node.product)">
+            <mat-icon appIcon="edit" /><span>ویرایش</span>
+          </button>
+          <button mat-menu-item type="button" (click)="openMoveDialog(node)">
+            <mat-icon appIcon="move-to-folder" /><span>انتقال</span>
+          </button>
+          <button mat-menu-item type="button" (click)="openCreateDialog(node.product)">
+            <mat-icon appIcon="duplicate" /><span>تعریف محصول مشابه</span>
+          </button>
+          <button mat-menu-item type="button" (click)="copyId.copy(node.product.id)">
+            <mat-icon appIcon="document" /><span>کپی شناسه</span>
+          </button>
+          <mat-divider />
+          <button
+            mat-menu-item
+            class="menu-item--danger"
+            type="button"
+            (click)="openDeleteProductDialog(node.product)"
+          >
+            <mat-icon appIcon="delete" /><span>حذف</span>
           </button>
         </ng-template>
       </mat-menu>
@@ -247,99 +293,181 @@ const DISPLAYED_COLUMNS = ['name', 'componentCount', 'actions'];
 })
 export class ProductsPage {
   private readonly productsGateway = inject(ProductsGateway);
+  private readonly foldersGateway = inject(ProductFoldersGateway);
   private readonly componentsGateway = inject(ComponentsGateway);
   private readonly materialsGateway = inject(MaterialsGateway);
   private readonly dialog = inject(MatDialog);
   private readonly currentUser = inject(CurrentUserStore);
   protected readonly copyId = inject(CopyId);
 
-  protected readonly displayedColumns = DISPLAYED_COLUMNS;
+  protected readonly isFolder = isFolder;
+  protected readonly childrenOf = (node: ProductTreeNode): ProductTreeNode[] =>
+    node.kind === 'folder' ? node.children : [];
+  protected readonly keyOf = (node: ProductTreeNode): string => node.key;
+  protected readonly trackByKey = (_index: number, node: ProductTreeNode): string => node.key;
 
+  protected readonly foldersResource = rxResource({
+    stream: () => this.foldersGateway.list(),
+    defaultValue: [] as AppProductFolder[],
+  });
   protected readonly productsResource = rxResource({
     stream: () => this.productsGateway.list(),
     defaultValue: [] as AppProduct[],
   });
 
-  /**
-   * The already-registered `components`/`materials` lists the create/edit dialog's pickers are
-   * built from — a product's composition can only ever reference a name already registered on one
-   * of these (see `product-form-dialog.ts`'s class doc), so this page fetches both once, the same
-   * way `BomsPage` fetches `standardBomsResource` purely to feed its own form dialog.
-   */
-  protected readonly componentsResource = rxResource({
+  /** The registered components and materials the product form's pickers are built from. */
+  private readonly componentsResource = rxResource({
     stream: () => this.componentsGateway.list(),
     defaultValue: [],
   });
-  protected readonly materialsResource = rxResource({
+  private readonly materialsResource = rxResource({
     stream: () => this.materialsGateway.list(),
     defaultValue: [],
   });
 
-  /** Typed separately from `productsResource.value()` — the table's row context otherwise infers `any`. */
-  protected readonly rows = computed<AppProduct[]>(() =>
-    // `value()` throws while the resource is in an error state, and the template reads this before
-    // it decides which of loading / error / empty / table to draw.
+  private readonly folders = computed(() =>
+    this.foldersResource.hasValue() ? this.foldersResource.value() : [],
+  );
+  private readonly products = computed(() =>
     this.productsResource.hasValue() ? this.productsResource.value() : [],
   );
 
-  /** What the search box has typed; it narrows the loaded rows, which is all of them — this list is
-   * not paged, so there is no page for the search to miss. */
-  protected readonly query = signal('');
-
-  protected readonly filteredRows = computed<AppProduct[]>(() =>
-    this.rows().filter((product) => matchesSearch(product.name, this.query())),
+  protected readonly loading = computed(
+    () => this.foldersResource.isLoading() || this.productsResource.isLoading(),
+  );
+  /** Loading with nothing to show yet — not a reload after a write. */
+  protected readonly firstLoad = computed(
+    () =>
+      this.foldersResource.status() === 'loading' || this.productsResource.status() === 'loading',
+  );
+  protected readonly failed = computed(
+    () => !!this.foldersResource.error() || !!this.productsResource.error(),
+  );
+  protected readonly forbidden = computed(() =>
+    [this.foldersResource.error(), this.productsResource.error()].some(
+      (error) => error instanceof HttpErrorResponse && error.status === 403,
+    ),
   );
 
-  /**
-   * The API has no "who am I" endpoint, so the frontend cannot know the caller's role ahead of
-   * time — a 403 from the one call this page makes is what tells it access was denied, rather than
-   * a client-side role check with nothing server-side to back it.
-   */
-  protected readonly forbidden = computed(() => {
-    const error = this.productsResource.error();
-    return error instanceof HttpErrorResponse && error.status === 403;
-  });
+  protected readonly tree = computed(() => buildProductTree(this.folders(), this.products()));
 
-  /**
-   * The row's «عملیات بیشتر» button, kept from its click. A dialog opened from one of the menu's
-   * items would otherwise hand focus back to that item — gone with the menu — and so to <body>.
-   */
-  private menuTrigger: HTMLElement | undefined;
+  /** What the search box has typed. */
+  protected readonly query = signal('');
+
+  protected readonly shownTree = computed(() => filterProductTree(this.tree(), this.query()));
+
+  protected readonly shownProductCount = computed(() => countProducts(this.shownTree()));
+
+  private readonly productTree = viewChild<MatTree<ProductTreeNode>>('productTree');
+
+  /** Folders to open once the tree next renders: those around a search's matches, or the one a
+   * folder or product was just added to. */
+  private readonly toOpen = signal<readonly string[]>([]);
+
+  /** The node's «گزینه‌های …» button, kept from its click — where a dialog opened from its menu
+   * returns focus. */
+  protected menuTrigger: HTMLElement | undefined;
+
+  constructor() {
+    // A search shows its matches with every folder above them open.
+    effect(() => {
+      const searching = this.query().trim() !== '';
+      const shown = this.shownTree();
+      if (searching) {
+        untracked(() => this.toOpen.set(productTreeFolders(shown).map((folder) => folder.key)));
+      }
+    });
+    effect(() => {
+      const tree = this.productTree();
+      const keys = this.toOpen();
+      if (tree === undefined || keys.length === 0) {
+        return;
+      }
+      untracked(() => {
+        for (const key of keys) {
+          tree.expand({ key } as ProductTreeNode);
+        }
+      });
+    });
+  }
 
   protected rememberMenuTrigger(event: Event): void {
     this.menuTrigger = event.currentTarget as HTMLElement;
   }
 
+  protected reload(): void {
+    this.foldersResource.reload();
+    this.productsResource.reload();
+  }
+
+  /** A new folder (at the root, or in a folder) or an edited one. */
+  protected openFolderDialog(data: ProductFolderDialogData, restoreFocus?: HTMLElement): void {
+    this.dialog
+      .open(ProductFolderDialog, { data, ...(restoreFocus ? { restoreFocus } : {}) })
+      .afterClosed()
+      .subscribe((saved) => {
+        if (saved === true) {
+          if (data.mode === 'create' && data.parent !== null) {
+            this.toOpen.set([`folder:${data.parent.id}`]);
+          }
+          this.reload();
+        }
+      });
+  }
+
+  protected openMoveDialog(node: ProductTreeFolder | ProductTreeProduct): void {
+    const data =
+      node.kind === 'folder'
+        ? { kind: 'folder' as const, folder: node.folder, folders: this.folders() }
+        : { kind: 'product' as const, product: node.product, folders: this.folders() };
+    this.afterSaved(
+      this.dialog.open(MoveTreeNodeDialog, { data, restoreFocus: this.menuTrigger }).afterClosed(),
+    );
+  }
+
+  protected openDeleteFolderDialog(folder: AppProductFolder): void {
+    this.afterSaved(
+      this.dialog
+        .open(ConfirmDeleteFolderDialog, { data: { folder }, restoreFocus: this.menuTrigger })
+        .afterClosed(),
+    );
+  }
+
   /**
-   * «افزودن محصول», or — given the row's product — «تعریف محصول مشابه» (issue #133): the same
-   * registration, the form pre-filled from that product. The copy is a new record, so whatever
-   * holds the source (standard BOMs, daily BOMs) neither blocks it nor is touched; it is only read.
+   * «محصول جدید» (the root), a folder's «محصول جدید در اینجا» (`folderId`), or a product's «تعریف
+   * محصول مشابه» (`source`, issue #133): the same registration, pre-filled from the source — its
+   * folder included — and offering the new product's standard BOM afterwards (issue #128).
    */
-  protected openCreateDialog(source?: AppProduct): void {
+  protected openCreateDialog(source?: AppProduct, folderId?: string): void {
+    const fromMenu = source !== undefined || folderId !== undefined;
     this.dialog
       .open(ProductFormDialog, {
         data: {
           mode: 'create',
           ...(source !== undefined ? { source } : {}),
+          ...(folderId !== undefined ? { folderId } : {}),
           components: this.componentsResource.value(),
           materials: this.materialsResource.value(),
+          folders: this.folders(),
         },
-        ...(source !== undefined ? { restoreFocus: this.menuTrigger } : {}),
+        ...(fromMenu ? { restoreFocus: this.menuTrigger } : {}),
       })
       .afterClosed()
       .subscribe((registered: ProductFormDialogResult) => {
         if (registered === undefined || registered === true) {
           return;
         }
-        this.productsResource.reload();
+        if (registered.folderId !== null) {
+          this.toOpen.set([`folder:${registered.folderId}`]);
+        }
+        this.reload();
         if (canManageStandardBoms(this.currentUser.role())) {
           this.offerStandardBom(registered);
         }
       });
   }
 
-  /** Issue #128: define the product's standard BOM right away, the product already chosen. «خیر»,
-   * Escape and cancelling the form all leave the product as registered. */
+  /** Issue #128: define the product's standard BOM right away, the product already chosen. */
   private offerStandardBom(product: AppProduct): void {
     this.dialog
       .open(OfferStandardBomDialog)
@@ -354,31 +482,42 @@ export class ProductsPage {
   }
 
   protected openEditDialog(product: AppProduct): void {
-    this.dialog
-      .open(ProductFormDialog, {
-        data: {
-          mode: 'edit',
-          product,
-          components: this.componentsResource.value(),
-          materials: this.materialsResource.value(),
-        },
-      })
-      .afterClosed()
-      .subscribe((edited) => {
-        if (edited) {
-          this.productsResource.reload();
-        }
-      });
+    this.afterSaved(
+      this.dialog
+        .open(ProductFormDialog, {
+          data: {
+            mode: 'edit',
+            product,
+            components: this.componentsResource.value(),
+            materials: this.materialsResource.value(),
+            folders: this.folders(),
+          },
+          restoreFocus: this.menuTrigger,
+        })
+        .afterClosed(),
+    );
   }
 
-  protected openDeleteDialog(product: AppProduct): void {
-    this.dialog
-      .open(ConfirmDeleteProductDialog, { data: { product } })
-      .afterClosed()
-      .subscribe((deleted) => {
-        if (deleted) {
-          this.productsResource.reload();
-        }
-      });
+  protected openDeleteProductDialog(product: AppProduct): void {
+    this.afterSaved(
+      this.dialog
+        .open(ConfirmDeleteProductDialog, { data: { product }, restoreFocus: this.menuTrigger })
+        .afterClosed(),
+    );
   }
+
+  private afterSaved(closed: Observable<unknown>): void {
+    closed.subscribe((saved) => {
+      if (saved === true) {
+        this.reload();
+      }
+    });
+  }
+}
+
+function countProducts(nodes: readonly ProductTreeNode[]): number {
+  return nodes.reduce(
+    (total, node) => total + (node.kind === 'folder' ? countProducts(node.children) : 1),
+    0,
+  );
 }

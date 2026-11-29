@@ -7,6 +7,7 @@ import '@framework/infrastructure';
 import { Identity } from '@framework/domain';
 import { ExceptionMapper, ProblemDetail } from '@framework/infrastructure';
 import { HttpStatus } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import {
   ComponentNameAlreadyExists,
   ComponentNotRegistered,
@@ -19,13 +20,19 @@ import {
   MaterialNotRegistered,
   ProductComponentMustHaveAtLeastOneMaterial,
   ProductCompositionEntryNotFound,
+  ProductFolderNotFound,
   ProductMustHaveAtLeastOneComponent,
 } from '@products/application/exceptions';
 import { MaterialImportAlreadyReverted } from '@products/domain/exceptions/material-import-already-reverted.exception';
 import { MaterialImportNotLatest } from '@products/domain/exceptions/material-import-not-latest.exception';
 import { MaterialImportNotRevertible } from '@products/domain/exceptions/material-import-not-revertible.exception';
+import { ProductCannotHaveChildren } from '@products/domain/exceptions/product-cannot-have-children.exception';
 import { ProductCompositionDuplicateEntry } from '@products/domain/exceptions/product-composition-duplicate-entry.exception';
 import { ProductCompositionEntryClaimedTwice } from '@products/domain/exceptions/product-composition-entry-claimed-twice.exception';
+import { ProductFolderMoveIntoItself } from '@products/domain/exceptions/product-folder-move-into-itself.exception';
+import { ProductFullNameTaken } from '@products/domain/exceptions/product-full-name-taken.exception';
+import { ProductTreeCodeTaken } from '@products/domain/exceptions/product-tree-code-taken.exception';
+import { ProductTreeNameTaken } from '@products/domain/exceptions/product-tree-name-taken.exception';
 import { ComponentName } from '@products/domain/value/component-name.vo';
 import { MaterialCode } from '@products/domain/value/material-code.vo';
 import { MaterialName } from '@products/domain/value/material-name.vo';
@@ -318,6 +325,101 @@ describe('Problem Details for materials, components and products', () => {
       title: 'Product Composition Entry Claimed Twice',
       status: HttpStatus.BAD_REQUEST,
       extensionMembers: { entryId: 'copper-id' },
+    });
+  });
+
+  // The product tree.
+  it('maps an unknown folder to a 404 carrying its id', () => {
+    expect({
+      ...problemFor(ProductFolderNotFound.withId('f-1')),
+    }).toMatchObject({
+      typeUri: 'product-folder-not-found',
+      title: 'Product Folder Not Found',
+      status: HttpStatus.NOT_FOUND,
+      extensionMembers: { folderId: 'f-1' },
+    });
+  });
+
+  it.each([
+    [ProductTreeNameTaken.of('مس'), 'product-tree-name-taken', { name: 'مس' }],
+    [ProductTreeCodeTaken.of('4'), 'product-tree-code-taken', { code: '4' }],
+    [
+      ProductFullNameTaken.of('شبکه UTP مس'),
+      'product-full-name-taken',
+      { fullName: 'شبکه UTP مس' },
+    ],
+    [
+      ProductCannotHaveChildren.of('p-1'),
+      'product-cannot-have-children',
+      { productId: 'p-1' },
+    ],
+  ])('maps %s to a 409 %s', (exception, typeUri, extensionMembers) => {
+    expect(problemFor(exception)).toMatchObject({
+      typeUri,
+      status: HttpStatus.CONFLICT,
+      extensionMembers,
+    });
+  });
+
+  it('maps a move into the folder itself to a 409 with no extension members', () => {
+    const problem = problemFor(ProductFolderMoveIntoItself.of('f-1'));
+
+    expect(problem).toMatchObject({
+      typeUri: 'product-folder-move-into-itself',
+      title: 'Product Folder Move Into Itself',
+      status: HttpStatus.CONFLICT,
+    });
+    expect(problem.extensionMembers).toBeUndefined();
+  });
+
+  // The full-name uniques are deferred: Postgres refuses them at commit,
+  // outside any repository, so the clash reaches the mapper as it comes.
+  it('maps a commit-time clash on the full name, read from its detail, to the 409 product-full-name-taken', () => {
+    const atCommit = Object.assign(
+      new Error(
+        'duplicate key value violates unique constraint "product_full_name_key"',
+      ),
+      { detail: 'Key (full_name)=(شبکه UTP مس) already exists.' },
+    );
+
+    expect(problemFor(atCommit)).toMatchObject({
+      typeUri: 'product-full-name-taken',
+      status: HttpStatus.CONFLICT,
+      extensionMembers: { fullName: 'شبکه UTP مس' },
+    });
+  });
+
+  it('maps a P2002 naming the full-name column, its cause carrying the detail, the same way', () => {
+    const p2002 = new Prisma.PrismaClientKnownRequestError(
+      'Unique constraint failed',
+      {
+        code: 'P2002',
+        clientVersion: 'test',
+        meta: {
+          driverAdapterError: {
+            cause: { constraint: { fields: ['full_name'] } },
+          },
+        },
+      },
+    );
+    Object.assign(p2002, {
+      cause: { detail: 'Key (full_name)=(کابل NYY) already exists.' },
+    });
+
+    expect(problemFor(p2002)).toMatchObject({
+      typeUri: 'product-full-name-taken',
+      extensionMembers: { fullName: 'کابل NYY' },
+    });
+  });
+
+  it('maps a commit-time clash on the full code to the 409 product-tree-code-taken', () => {
+    const atCommit = new Error(
+      'duplicate key value violates unique constraint "product_full_code_key"',
+    );
+
+    expect(problemFor(atCommit)).toMatchObject({
+      typeUri: 'product-tree-code-taken',
+      status: HttpStatus.CONFLICT,
     });
   });
 

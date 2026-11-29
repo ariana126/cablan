@@ -88,6 +88,11 @@ const OrderSchema = {
             example: '550e8400-e29b-41d4-a716-446655440001',
           },
           productName: { type: 'string', example: 'کابل 2.5' },
+          productCode: {
+            type: 'string',
+            nullable: true,
+            example: '02/003/4/001/7',
+          },
         },
       },
     },

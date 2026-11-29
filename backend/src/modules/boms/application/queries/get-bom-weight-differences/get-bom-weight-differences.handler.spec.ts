@@ -57,6 +57,7 @@ function harness(
     standardBomMiCode: '1001',
     brand: 'Legrand',
     productName: 'Product 1',
+    productCode: 'P-1',
     standardLength: 305,
     orderNumber: 'ORD-1',
     trackingNumber: 'TRK-1',

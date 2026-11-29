@@ -10,6 +10,7 @@ export type ReferencedRecordType =
   | 'Material'
   | 'Component'
   | 'Product'
+  | 'ProductFolder'
   | 'StandardBom'
   | 'Bom'
   | 'Equipment'
@@ -25,7 +26,10 @@ export interface RecordReference {
 
 /**
  * What kind of record depends on another, in the order a refusal lists them:
- * - `product` — named by the product's name
+ * - `product` — named by the product's name (its full name, since the
+ *   product tree)
+ * - `product-in-use` — a product below a product-tree folder that is itself
+ *   in use, by its full name
  * - `standard-bom` — by its MI code
  * - `order` — an order assigning the record (a standard BOM), by its order
  *   number (issue #101)
@@ -42,6 +46,7 @@ export interface RecordReference {
  */
 export const DEPENDENT_KINDS = [
   'product',
+  'product-in-use',
   'standard-bom',
   'order',
   'daily-bom',

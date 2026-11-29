@@ -38,6 +38,7 @@ export interface BomComposition {
   readonly productId: string;
   readonly brand: string;
   readonly productName: string;
+  readonly productCode: string | null;
   readonly standardLength: number;
   readonly componentLines: BomComponentLine[];
 }
@@ -83,6 +84,7 @@ export class BomCompositionFactory {
       productId: standardBom.productId,
       brand: standardBom.brand,
       productName: standardBom.productName,
+      productCode: standardBom.productCode,
       standardLength: standardBom.standardLength,
       componentLines: inStandardOrder(
         standardBom.components,

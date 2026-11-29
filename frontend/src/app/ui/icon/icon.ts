@@ -58,6 +58,17 @@ const ICONS = {
   // Moving an item within an ordered list (a product's components): vertical, so the same both ways.
   'move-up': ['M12 19V5', 'M6 11l6-6 6 6'],
   'move-down': ['M12 5v14', 'M6 13l6 6 6-6'],
+  // The product tree: a folder opened (chevron down) or closed (chevron toward the end edge, left),
+  // a new folder (a folder with a plus), and «انتقال» (an arrow into a folder, pointing left).
+  'chevron-down': ['M6 9l6 6 6-6'],
+  'folder-add': [
+    'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
+    'M12 10v6M9 13h6',
+  ],
+  'move-to-folder': [
+    'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
+    'M15 13H9M11 11l-2 2 2 2',
+  ],
   home: ['M3 11l9-8 9 8', 'M5 10v10h14V10', 'M10 20v-6h4v6'],
   login: ['M9 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h4', 'M21 12H10', 'M14 8l-4 4 4 4'],
   details: ['M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z', circle(12, 12, 3)],

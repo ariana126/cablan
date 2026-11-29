@@ -4,6 +4,8 @@ import { Product } from '@products/domain/product.aggregate';
 import { ProductComponentLine } from '@products/domain/value/product-component-line.vo';
 import { ProductMaterialLine } from '@products/domain/value/product-material-line.vo';
 import { ProductName } from '@products/domain/value/product-name.vo';
+import { TreeNodeCode } from '@products/domain/value/tree-node-code.vo';
+import { TreePath } from '@products/domain/value/tree-path.vo';
 
 import { ListProductsHandler } from './list-products.handler';
 
@@ -12,11 +14,16 @@ describe('ListProductsHandler', () => {
     const productRepository = new InMemoryProductRepository();
     const sut = new ListProductsHandler(productRepository);
     productRepository.seed(
-      Product.register(ProductName.fromString('Widget'), [
-        ProductComponentLine.of(Identity.new(), 'Bolt', [
-          ProductMaterialLine.of(Identity.new(), 'Steel Rod'),
-        ]),
-      ]),
+      Product.register(
+        ProductName.fromString('Widget'),
+        TreeNodeCode.fromString('P-1'),
+        TreePath.root(),
+        [
+          ProductComponentLine.of(Identity.new(), 'Bolt', [
+            ProductMaterialLine.of(Identity.new(), 'Steel Rod'),
+          ]),
+        ],
+      ),
     );
 
     const result = await sut.execute();
@@ -24,6 +31,10 @@ describe('ListProductsHandler', () => {
     expect(result).toEqual([
       expect.objectContaining({
         name: 'Widget',
+        code: 'P-1',
+        folderId: null,
+        fullName: 'Widget',
+        fullCode: 'P-1',
         components: [
           expect.objectContaining({
             name: 'Bolt',

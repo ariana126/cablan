@@ -1,10 +1,20 @@
 import { Answerable, d, Interaction, notes, Task } from '@serenity-js/core';
+import { isPresent } from '@serenity-js/assertions';
 import { POLLING_INTERVAL_MS, WaitUntil } from '../common/polling';
-import { By, Click, isVisible, Navigate, PageElement } from '@serenity-js/web';
+import {
+  By,
+  Click,
+  Enter,
+  isVisible,
+  Navigate,
+  PageElement,
+} from '@serenity-js/web';
 import { ProductsPage } from '../ui/products-page';
+import { ProductTreePage } from '../ui/product-tree-page';
 import { AuthNotes, LogIn } from '../common/login';
 import { PersonaCredentialsNotes } from '../common/personas';
-import { ChooseRowAction } from '../common/row-actions';
+import { fullNameOf, ownNameOf, pathOf, segmentsOf } from './product-path';
+import { escapedForARegExp } from '../common/text-patterns';
 import {
   NewComponentInProduct,
   NewMaterialInComponent,
@@ -53,12 +63,103 @@ export const OpenNewProductForm = (): Task =>
     WaitUntil(ProductsPage.nameField(), isVisible()),
   );
 
+// ---------------------------------------------------------------------------------------------
+// The product tree (product-tree.feature): every node — folder or product — is reached in the tree,
+// and acted on through its menu.
+
+/**
+ * Brings the node at `path` («شبکه › UTP › LEGRAND», or a bare root name) into view on the open
+ * `/products` page. A root node is always shown. A deeper one is found the way a person finds it
+ * in a large tree, by searching for its full name. A product matches itself, and a folder shows as
+ * the ancestor of the products below it. The search opens every folder above a match
+ * (`filterProductTree`). A folder below the root with no product beneath it cannot be reached this
+ * way, and no scenario acts on one in the browser.
+ */
+export const RevealTheTreeNode = (path: string): Task =>
+  segmentsOf(path).length <= 1
+    ? Task.where(
+        d`#actor finds "${path}" at the root of the product tree`,
+        WaitUntil(ProductTreePage.node(ownNameOf(path)), isVisible()),
+      )
+    : Task.where(
+        d`#actor finds "${path}" in the product tree`,
+        // Present, not visible: the empty, unfocused search box's unfloated label lies over its
+        // centre, so `isVisible()`'s hit-test never finds the input (CLAUDE.md, "Waiting").
+        WaitUntil(ProductTreePage.searchBox(), isPresent()),
+        Enter.theValue(fullNameOf(path)).into(ProductTreePage.searchBox()),
+        WaitUntil(ProductTreePage.node(ownNameOf(path)), isVisible()),
+      );
+
+export type TreeNodeAction =
+  | 'new-folder-here'
+  | 'new-product-here'
+  | 'edit'
+  | 'move'
+  | 'create-similar-product'
+  | 'delete';
+
+const NODE_MENU_ITEMS: Record<TreeNodeAction, string> = {
+  'new-folder-here': 'پوشه جدید در اینجا',
+  'new-product-here': 'محصول جدید در اینجا',
+  edit: 'ویرایش',
+  move: 'انتقال',
+  'create-similar-product': 'تعریف محصول مشابه',
+  delete: 'حذف',
+};
+
+/** Finds the node at `path` on the open `/products` page and chooses `action` in its menu. */
+export const ChooseTreeNodeAction = (
+  path: string,
+  action: TreeNodeAction,
+): Task => {
+  const name = ownNameOf(path);
+  const item = ProductTreePage.nodeMenuItem(NODE_MENU_ITEMS[action]);
+  return Task.where(
+    d`#actor chooses ${action} in the menu of "${path}"`,
+    RevealTheTreeNode(path),
+    WaitUntil(ProductTreePage.nodeMenuButton(name), isVisible()),
+    Click.on(ProductTreePage.nodeMenuButton(name)),
+    WaitUntil(item, isVisible()),
+    Click.on(item),
+  );
+};
+
+/**
+ * The option of a folder picker that names the folder at `path`. The frontend writes it as the
+ * folder's full name («شبکه UTP مس», `folder-options.ts`). The pattern also accepts the path form
+ * and a trailing « — <full code>». Those two alternatives are harmless and match nothing today.
+ */
+export const folderOptionNamePattern = (path: string): RegExp =>
+  new RegExp(
+    `^(${escapedForARegExp(fullNameOf(path))}|${escapedForARegExp(
+      pathOf(segmentsOf(path)),
+    )})( — .+)?$`,
+  );
+
+/** Picks the folder at `path` in a folder picker (the product form's «پوشه», the move dialog's
+ * «مقصد»), searching it by the folder's full name. The empty path is «ریشه». */
+export const ChooseTheFolderIn = (
+  picker: Answerable<PageElement>,
+  path: string,
+): Task =>
+  segmentsOf(path).length === 0
+    ? ChooseFromSearchableSelect(
+        picker,
+        'ریشه',
+        ProductTreePage.option(/^ریشه$/),
+      )
+    : ChooseFromSearchableSelect(
+        picker,
+        fullNameOf(path),
+        ProductTreePage.option(folderOptionNamePattern(path)),
+      );
+
+/** The product at `path` (or a root product's bare name): its node's «ویرایش». */
 export const OpenEditProductForm = (currentName: string): Task =>
   Task.where(
     d`#actor opens the edit form for "${currentName}"`,
     LocateProductsPage(),
-    WaitUntil(ProductsPage.editButton(currentName), isVisible()),
-    Click.on(ProductsPage.editButton(currentName)),
+    ChooseTreeNodeAction(currentName, 'edit'),
     WaitUntil(ProductsPage.nameField(), isVisible()),
   );
 
@@ -66,7 +167,7 @@ export const OpenDeleteConfirmation = (name: string): Task =>
   Task.where(
     d`#actor opens the delete confirmation for "${name}"`,
     LocateProductsPage(),
-    ChooseRowAction(name, 'delete'),
+    ChooseTreeNodeAction(name, 'delete'),
     WaitUntil(ProductsPage.confirmDeleteButton(), isVisible()),
   );
 

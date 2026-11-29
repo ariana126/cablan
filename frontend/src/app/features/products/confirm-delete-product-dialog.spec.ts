@@ -10,7 +10,15 @@ import {
 } from '../../core/http/testing/record-has-dependents-problem';
 import { ConfirmDeleteProductDialog } from './confirm-delete-product-dialog';
 
-const product = { id: 'product-1', name: 'ویجت', components: [] };
+const product = {
+  id: 'product-1',
+  name: 'ویجت',
+  code: '7',
+  folderId: 'f1',
+  fullName: 'شبکه ویجت',
+  fullCode: '02/7',
+  components: [],
+};
 
 describe('ConfirmDeleteProductDialog', () => {
   let close: ReturnType<typeof vi.fn>;
@@ -52,8 +60,8 @@ describe('ConfirmDeleteProductDialog', () => {
     expect(root.textContent).toContain('این کار قابل بازگشت نیست');
   });
 
-  it('names the product being deleted', () => {
-    expect(root.textContent).toContain('ویجت');
+  it('names the product being deleted by its full name', () => {
+    expect(root.textContent).toContain('«شبکه ویجت»');
   });
 
   it('has a confirm button named «حذف محصول»', () => {

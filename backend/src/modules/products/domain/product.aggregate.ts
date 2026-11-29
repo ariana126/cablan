@@ -5,6 +5,8 @@ import { ProductComponentsReordered } from './events/product-components-reordere
 import { ProductComponentsUpdated } from './events/product-components-updated.event';
 import { ProductCompositionCorrected } from './events/product-composition-corrected.event';
 import { ProductDeleted } from './events/product-deleted.event';
+import { ProductFullNameChanged } from './events/product-full-name-changed.event';
+import { ProductMoved } from './events/product-moved.event';
 import { ProductRegistered } from './events/product-registered.event';
 import { ProductRenamed } from './events/product-renamed.event';
 import { ProductCompositionDuplicateEntry } from './exceptions/product-composition-duplicate-entry.exception';
@@ -18,28 +20,59 @@ import {
 } from './value/product-composition-correction';
 import { ProductName } from './value/product-name.vo';
 import { RevisedComponentLine } from './value/revised-component-line.vo';
+import { TreeNodeCode } from './value/tree-node-code.vo';
+import { TreePath } from './value/tree-path.vo';
+
+/**
+ * Where a stored product sits in the product tree: its folder (`null` for the
+ * root) and the full name and code stored for it — stored, not computed at
+ * read time, since other modules snapshot them and uniqueness is indexed on
+ * them.
+ */
+export interface StoredProductLocation {
+  readonly folderId: Identity | null;
+  readonly fullName: string;
+  /** `null` only for a product not yet carried over (see `code()`). */
+  readonly fullCode: string | null;
+}
 
 export class Product extends AggregateRoot {
   private constructor(
     id: Identity,
     private _name: ProductName,
+    // `null` only for a product stored before the product tree and not yet
+    // carried over (`product_tree_backfill`); see `code()`.
+    private _code: TreeNodeCode | null,
+    private _location: StoredProductLocation,
     private _components: ProductComponentLine[],
   ) {
     super(id);
   }
 
+  /**
+   * A new product, a leaf at the end of `location` (the root when it leads
+   * nowhere). Its place among its siblings and its full name's uniqueness
+   * are the handler's to check, under the parent's lock.
+   */
   public static register(
     name: ProductName,
+    code: TreeNodeCode,
+    location: TreePath,
     components: ProductComponentLine[],
   ): Product {
     Product.assertHasAtLeastOneComponent(components);
     Product.assertNoDuplicateEntry(components);
-    const product = new Product(Identity.new(), name, components);
+    const placed = Product.locationAt(location, name, code);
+    const product = new Product(Identity.new(), name, code, placed, components);
     product.recordThat(
       new ProductRegistered(
         product.id.asString(),
         name.asString(),
         Product.snapshotOf(components),
+        code.asString(),
+        placed.folderId?.asString() ?? null,
+        placed.fullName,
+        placed.fullCode,
       ),
     );
     return product;
@@ -53,24 +86,87 @@ export class Product extends AggregateRoot {
   public static fromPersistence(
     id: Identity,
     name: ProductName,
+    code: TreeNodeCode | null,
+    location: StoredProductLocation,
     components: ProductComponentLine[],
   ): Product {
-    return new Product(id, name, components);
+    return new Product(id, name, code, { ...location }, components);
   }
 
-  public rename(name: ProductName): void {
-    // Renaming to the current name is not a change: no event, so no audit
-    // entry showing a value "changed" to itself.
-    if (name.asString() === this._name.asString()) {
+  /**
+   * Gives the product its own name and code, at the end of `location` — its
+   * current folder's path, or another folder's for a move. A change of name
+   * or code is recorded as `ProductRenamed`, a change of folder as
+   * `ProductMoved`, the rename first; nothing changed records nothing.
+   */
+  public relocate(
+    name: ProductName,
+    code: TreeNodeCode,
+    location: TreePath,
+  ): void {
+    const previousName = this._name;
+    const previousCode = this._code;
+    const previous = this._location;
+    const next = Product.locationAt(location, name, code);
+    this._name = name;
+    this._code = code;
+    this._location = next;
+    if (
+      !name.equals(previousName) ||
+      previousCode === null ||
+      !code.equals(previousCode)
+    ) {
+      this.recordThat(
+        new ProductRenamed(
+          this.id.asString(),
+          previousName.asString(),
+          name.asString(),
+          previousCode?.asString() ?? '',
+          code.asString(),
+        ),
+      );
+    }
+    if (!Product.sameFolder(previous.folderId, next.folderId)) {
+      this.recordThat(
+        new ProductMoved(
+          this.id.asString(),
+          previous.folderId?.asString() ?? null,
+          next.folderId?.asString() ?? null,
+          previous.fullName,
+          next.fullName,
+          previous.fullCode ?? '',
+          next.fullCode,
+        ),
+      );
+    }
+  }
+
+  /**
+   * Takes the full name and code its folder's path now gives it, after the
+   * folder `causedByFolderId` above it was renamed, re-coded or moved, and
+   * records `ProductFullNameChanged` — its identity as people read it
+   * changed, though nobody edited it. The same full name and code record
+   * nothing.
+   */
+  public followLocation(location: TreePath, causedByFolderId: Identity): void {
+    this.assertSitsAtEndOf(location);
+    const previous = this._location;
+    const next = Product.locationAt(location, this._name, this.ownCode());
+    this._location = next;
+    if (
+      previous.fullName === next.fullName &&
+      previous.fullCode === next.fullCode
+    ) {
       return;
     }
-    const previousName = this._name;
-    this._name = name;
     this.recordThat(
-      new ProductRenamed(
+      new ProductFullNameChanged(
         this.id.asString(),
-        previousName.asString(),
-        name.asString(),
+        previous.fullName,
+        next.fullName,
+        previous.fullCode ?? '',
+        next.fullCode,
+        causedByFolderId.asString(),
       ),
     );
   }
@@ -215,7 +311,9 @@ export class Product extends AggregateRoot {
    * #136), with its name — corrected too, or as it is: the product takes the
    * corrected composition (its kept lines keeping the names they recorded)
    * and records one `ProductCompositionCorrected`, the name change included,
-   * so the edit reads as one audit entry. Refused when `revised` is no
+   * so the edit reads as one audit entry. `location` is the path to the
+   * folder it sits in, for the full name the corrected name gives it (a move
+   * in the same edit is `relocate()`'s). Refused when `revised` is no
    * correction (`compositionCorrectionBy()`), and — as
    * `ProductCompositionDuplicateEntry` — when it would hold a component
    * twice, or a material twice in one component; nothing changes then.
@@ -223,7 +321,9 @@ export class Product extends AggregateRoot {
   public correctComposition(
     name: ProductName,
     revised: readonly RevisedComponentLine[],
+    location: TreePath,
   ): void {
+    this.assertSitsAtEndOf(location);
     if (this.compositionCorrectionBy(revised) === null) {
       throw new Error('The edited composition is no correction');
     }
@@ -232,6 +332,7 @@ export class Product extends AggregateRoot {
     Product.assertNoDuplicateEntry(corrected);
     const previousName = this._name;
     const previous = this._components;
+    this._location = Product.locationAt(location, name, this.ownCode());
     this._name = name;
     this._components = corrected;
     this.recordThat(
@@ -259,12 +360,41 @@ export class Product extends AggregateRoot {
         this.id.asString(),
         this._name.asString(),
         Product.snapshotOf(this._components),
+        this._code?.asString() ?? null,
+        this._location.fullName,
+        this._location.fullCode,
       ),
     );
   }
 
   public name(): ProductName {
     return this._name;
+  }
+
+  /**
+   * Its own code — `null` only for a product stored before the product tree
+   * and not yet carried over: the `product_tree_backfill` migration gives
+   * every such row one, so in production none is left; only the test stack
+   * can still create one, to exercise that carry-over. Such a product sits
+   * at the root, its name its full name, its full code `null` too.
+   */
+  public code(): TreeNodeCode | null {
+    return this._code;
+  }
+
+  /** The folder the product sits in — `null` for the root. */
+  public folderId(): Identity | null {
+    return this._location.folderId;
+  }
+
+  /** Its path's names and its own, joined by one space. */
+  public fullName(): string {
+    return this._location.fullName;
+  }
+
+  /** Its path's codes and its own, joined by `/` (`null` as `code()` is). */
+  public fullCode(): string | null {
+    return this._location.fullCode;
   }
 
   /**
@@ -461,6 +591,44 @@ export class Product extends AggregateRoot {
     return lines.find((line, index) =>
       lines.slice(0, index).some((earlier) => idOf(earlier).equals(idOf(line))),
     );
+  }
+
+  private ownCode(): TreeNodeCode {
+    if (this._code === null) {
+      throw new Error(
+        `Product ${this.id.asString()} has not been carried over into the product tree yet`,
+      );
+    }
+    return this._code;
+  }
+
+  private assertSitsAtEndOf(location: TreePath): void {
+    if (!Product.sameFolder(location.folderId(), this._location.folderId)) {
+      throw new Error(
+        `Product ${this.id.asString()} does not sit in the folder that path leads to`,
+      );
+    }
+  }
+
+  private static locationAt(
+    location: TreePath,
+    name: ProductName,
+    code: TreeNodeCode,
+  ): StoredProductLocation & { readonly fullCode: string } {
+    return {
+      folderId: location.folderId(),
+      fullName: location.fullNameOf(name.asString()),
+      fullCode: location.fullCodeOf(code.asString()),
+    };
+  }
+
+  private static sameFolder(
+    left: Identity | null,
+    right: Identity | null,
+  ): boolean {
+    return left === null || right === null
+      ? left === right
+      : left.equals(right);
   }
 
   private static namesOf(components: readonly ProductComponentLine[]) {

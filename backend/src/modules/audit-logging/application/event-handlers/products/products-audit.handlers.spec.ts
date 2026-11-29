@@ -25,10 +25,18 @@ describe('products audit handlers', () => {
     );
 
     await sut.handle(
-      new ProductRegistered('product-1', 'Widget', [
-        { name: 'Core', materials: [{ name: 'Copper' }, { name: 'PVC' }] },
-        { name: 'Jacket', materials: [{ name: 'PE' }] },
-      ]),
+      new ProductRegistered(
+        'product-1',
+        'Widget',
+        [
+          { name: 'Core', materials: [{ name: 'Copper' }, { name: 'PVC' }] },
+          { name: 'Jacket', materials: [{ name: 'PE' }] },
+        ],
+        'P-1',
+        null,
+        'Widget',
+        'P-1',
+      ),
     );
 
     expect(projector.project).toHaveBeenCalledWith(
@@ -37,6 +45,9 @@ describe('products audit handlers', () => {
       AuditAction.Registered,
       [
         { field: 'name', previousValue: '', newValue: 'Widget' },
+        { field: 'code', previousValue: '', newValue: 'P-1' },
+        { field: 'fullName', previousValue: '', newValue: 'Widget' },
+        { field: 'fullCode', previousValue: '', newValue: 'P-1' },
         {
           field: 'component',
           previousValue: '',
@@ -53,7 +64,9 @@ describe('products audit handlers', () => {
       projector as unknown as AuditLogProjector,
     );
 
-    await sut.handle(new ProductRenamed('product-1', 'Widget', 'Gadget'));
+    await sut.handle(
+      new ProductRenamed('product-1', 'Widget', 'Gadget', 'P-1', 'P-1'),
+    );
 
     expect(projector.project).toHaveBeenCalledWith(
       AuditRecordType.Product,
@@ -99,9 +112,14 @@ describe('products audit handlers', () => {
     );
 
     await sut.handle(
-      new ProductDeleted('product-1', 'Widget', [
-        { name: 'Core', materials: [{ name: 'Copper' }] },
-      ]),
+      new ProductDeleted(
+        'product-1',
+        'Widget',
+        [{ name: 'Core', materials: [{ name: 'Copper' }] }],
+        'P-1',
+        'شبکه Widget',
+        '02/P-1',
+      ),
     );
 
     expect(projector.project).toHaveBeenCalledWith(
@@ -110,6 +128,9 @@ describe('products audit handlers', () => {
       AuditAction.Deleted,
       [
         { field: 'name', previousValue: 'Widget', newValue: '' },
+        { field: 'code', previousValue: 'P-1', newValue: '' },
+        { field: 'fullName', previousValue: 'شبکه Widget', newValue: '' },
+        { field: 'fullCode', previousValue: '02/P-1', newValue: '' },
         { field: 'component', previousValue: 'Core: Copper', newValue: '' },
       ],
     );

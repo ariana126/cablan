@@ -1,6 +1,8 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
 import { TestBed } from '@angular/core/testing';
+import { MatAutocompleteHarness } from '@angular/material/autocomplete/testing';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -53,7 +55,11 @@ function findSelectByLabel(root: HTMLElement, label: string): HTMLElement | null
 
 const product: AppProduct = {
   id: 'product-1',
-  name: 'کابل شبکه U/UTP 0.42 LEGRAND',
+  name: 'LEGRAND',
+  code: '7',
+  folderId: 'f1',
+  fullName: 'کابل شبکه U/UTP 0.42 LEGRAND',
+  fullCode: '02/003/7',
   components: [
     {
       id: 'component-1',
@@ -96,6 +102,26 @@ describe('StandardBomFormDialog', () => {
 
       expect(findByLabel(root, 'کد MI')).not.toBeNull();
       expect(root.querySelectorAll('fieldset.component-row')).toHaveLength(0);
+    });
+
+    it('offers each product as «<full name> — <full code>», found by either', async () => {
+      const { fixture } = setUp({ mode: 'create', products: [product] });
+      await fixture.whenStable();
+      const picker =
+        await TestbedHarnessEnvironment.loader(fixture).getHarness(MatAutocompleteHarness);
+
+      await picker.enterText('02/003');
+      const byCode = await picker.getOptions();
+      expect(await Promise.all(byCode.map((option) => option.getText()))).toEqual([
+        'کابل شبکه U/UTP 0.42 LEGRAND — 02/003/7',
+      ]);
+
+      await picker.clear();
+      await picker.enterText('U/UTP');
+      expect(await picker.getOptions()).toHaveLength(1);
+
+      await picker.selectOption({ text: 'کابل شبکه U/UTP 0.42 LEGRAND — 02/003/7' });
+      expect(await picker.getValue()).toBe('کابل شبکه U/UTP 0.42 LEGRAND');
     });
 
     it('shows the chosen product’s components and materials once selected', async () => {
@@ -384,6 +410,10 @@ describe('StandardBomFormDialog', () => {
     const otherProduct: AppProduct = {
       id: 'product-2',
       name: 'کابل دیگر',
+      code: null,
+      folderId: null,
+      fullName: 'کابل دیگر',
+      fullCode: null,
       components: [
         { id: 'component-9', name: 'جز دیگر', materials: [{ id: 'material-9', name: 'مس' }] },
       ],
@@ -420,7 +450,8 @@ describe('StandardBomFormDialog', () => {
       await fixture.whenStable();
 
       expect(root.querySelector('h2')?.textContent?.trim()).toBe('ثبت آنالیز استاندارد جدید');
-      expect(inputValue(root, 'محصول')).toBe(product.name);
+      // Listed with its full code, shown chosen by its full name alone.
+      expect(inputValue(root, 'محصول')).toBe('کابل شبکه U/UTP 0.42 LEGRAND');
       expect(inputValue(root, 'کد MI')).toBe('1234');
       expect(inputValue(root, 'برند')).toBe('Legrand');
       expect(inputValue(root, 'متراژ استاندارد')).toBe('305');

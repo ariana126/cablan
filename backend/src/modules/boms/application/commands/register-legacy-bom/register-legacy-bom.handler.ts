@@ -32,6 +32,7 @@ export class RegisterLegacyBomHandler implements ICommandHandler<
       composition.miCode,
       composition.brand,
       composition.productName,
+      composition.productCode,
       composition.standardLength,
       command.orderNumber,
       command.trackingNumber,

@@ -38,6 +38,7 @@ function standardBom(): ManufacturingInstructionReadModel {
         materials: [{ id: 'material-1', name: 'مس', weight: 150 }],
       },
     ],
+    'P-1',
   );
 }
 
@@ -68,6 +69,7 @@ function seedBom(
     '0001',
     'Legrand',
     'Product 1',
+    'P-1',
     305,
     OrderNumber.fromString('ORD-5002'),
     TrackingNumber.fromString(trackingNumber),

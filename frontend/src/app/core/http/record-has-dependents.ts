@@ -4,6 +4,8 @@ import { DependentsProblem, PROBLEM, toProblemDetails } from './problem-details'
 /** The kinds of referencing record the API names, in the order it lists them. */
 export type DependentKind =
   | 'product'
+  /** Product tree: a product with a standard BOM below a refused folder, named by its full name. */
+  | 'product-in-use'
   | 'standard-bom'
   | 'daily-bom'
   | 'resampled-daily-bom'
@@ -38,6 +40,7 @@ const COUNTED_PHRASES: Readonly<
   Record<Exclude<DependentKind, 'resampled-daily-bom'>, (count: string) => string>
 > = {
   product: (count) => `${count} محصول`,
+  'product-in-use': (count) => `${count} محصول زیر این پوشه`,
   'standard-bom': (count) => `${count} آنالیز استاندارد`,
   'daily-bom': (count) => `${count} آنالیز روزانه`,
   'equipment-pm-plan': (count) => `برنامه PM ${count} تجهیز`,

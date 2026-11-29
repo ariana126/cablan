@@ -13,8 +13,9 @@ function errorsFor(body: Record<string, unknown>): Promise<ValidationError[]> {
   });
 }
 
+// The product tree made `code` required on every edit.
 function withComponent(component: Record<string, unknown>) {
-  return errorsFor({ components: [{ name: 'مغزی', ...component }] });
+  return errorsFor({ code: '7', components: [{ name: 'مغزی', ...component }] });
 }
 
 function withMaterial(material: Record<string, unknown>) {
@@ -95,5 +96,34 @@ describe('UpdateProductDto — composition correction entries', () => {
     ],
   ])('refuses a material entry with %s', async (_label, entry) => {
     expect(await withMaterial(entry)).not.toHaveLength(0);
+  });
+});
+
+// The product tree: a product's own code and its folder.
+async function fieldsWithErrors(body: Record<string, unknown>) {
+  const errors = await errorsFor(body);
+  return errors.map((error) => error.property);
+}
+
+describe('UpdateProductDto — its place in the product tree', () => {
+  it('requires a code, refusing a blank one and one holding "/"', async () => {
+    expect(await fieldsWithErrors({})).toEqual(['code']);
+    expect(await fieldsWithErrors({ code: ' '.repeat(3) })).toEqual(['code']);
+    expect(await fieldsWithErrors({ code: '02/1' })).toEqual(['code']);
+  });
+
+  it('trims the code', () => {
+    expect(plainToInstance(UpdateProductDto, { code: ' 007 ' }).code).toBe(
+      '007',
+    );
+  });
+
+  it('accepts no folder, the root as null, and a folder id; refuses anything else', async () => {
+    expect(await fieldsWithErrors({ code: '7' })).toEqual([]);
+    expect(await fieldsWithErrors({ code: '7', folderId: null })).toEqual([]);
+    expect(await fieldsWithErrors({ code: '7', folderId: UUID })).toEqual([]);
+    expect(await fieldsWithErrors({ code: '7', folderId: 'root' })).toEqual([
+      'folderId',
+    ]);
   });
 });

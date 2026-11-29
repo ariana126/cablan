@@ -52,24 +52,16 @@ export class PrismaBomsCorrectionPropagator extends CorrectionPropagator {
       await this.propagateStandardBomCorrection(reference.id, correction);
       return;
     }
+    if (reference.type === 'Product') {
+      await this.propagateProductCorrection(reference.id, correction);
+      return;
+    }
     const { name } = correction;
     if (name === undefined) {
       return;
     }
     const db = this.txHost.tx;
     switch (reference.type) {
-      case 'Product': {
-        await db.$executeRaw`
-          UPDATE "bom" SET "product_name" = ${name}
-          WHERE "standard_bom_id" IN (
-            SELECT "id" FROM "standard_bom" WHERE "product_id" = ${reference.id}
-          )`;
-        await db.orderMiCode.updateMany({
-          where: { productId: reference.id },
-          data: { productName: name },
-        });
-        return;
-      }
       case 'Component': {
         await db.bomComponent.updateMany({
           where: { componentId: reference.id },
@@ -93,6 +85,41 @@ export class PrismaBomsCorrectionPropagator extends CorrectionPropagator {
       default: {
         return;
       }
+    }
+  }
+
+  /**
+   * A product's correction carries its full name and full code (the product
+   * tree): `name` the full name its daily BOMs and order MI codes show,
+   * `code` the full code — each only when it changed. Raw SQL on `bom`, so
+   * its `updated_at` keeps its value.
+   */
+  private async propagateProductCorrection(
+    productId: string,
+    { name, code }: RecordCorrection,
+  ): Promise<void> {
+    const db = this.txHost.tx;
+    if (name !== undefined) {
+      await db.$executeRaw`
+        UPDATE "bom" SET "product_name" = ${name}
+        WHERE "standard_bom_id" IN (
+          SELECT "id" FROM "standard_bom" WHERE "product_id" = ${productId}
+        )`;
+      await db.orderMiCode.updateMany({
+        where: { productId },
+        data: { productName: name },
+      });
+    }
+    if (code !== undefined) {
+      await db.$executeRaw`
+        UPDATE "bom" SET "product_code" = ${code}
+        WHERE "standard_bom_id" IN (
+          SELECT "id" FROM "standard_bom" WHERE "product_id" = ${productId}
+        )`;
+      await db.orderMiCode.updateMany({
+        where: { productId },
+        data: { productCode: code },
+      });
     }
   }
 

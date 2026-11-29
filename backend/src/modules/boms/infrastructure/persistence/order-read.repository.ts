@@ -80,6 +80,7 @@ export class PrismaOrderReadRepository extends OrderReadRepository {
         miCode: miCode.miCode,
         productId: miCode.productId,
         productName: miCode.productName,
+        productCode: miCode.productCode,
       })),
       dailyBomCount: counts.get(order.orderNumber) ?? 0,
     }));

@@ -9,6 +9,8 @@ import {
 } from '@framework/application';
 import { ProductRenamed } from '@products/domain/events/product-renamed.event';
 
+import { changedLines } from './product-tree-audit-lines';
+
 @DomainEventHandler(ProductRenamed)
 export class ProductRenamedAuditHandler implements DomainEventHandlerOf<ProductRenamed> {
   constructor(private readonly projector: AuditLogProjector) {}
@@ -18,13 +20,12 @@ export class ProductRenamedAuditHandler implements DomainEventHandlerOf<ProductR
       AuditRecordType.Product,
       event.productId,
       AuditAction.Edited,
-      [
-        {
-          field: 'name',
-          previousValue: event.previousName,
-          newValue: event.newName,
-        },
-      ],
+      // A name or code change (the product tree added the code): a line for
+      // each that changed.
+      changedLines([
+        ['name', event.previousName, event.newName],
+        ['code', event.previousCode, event.newCode],
+      ]),
     );
   }
 }

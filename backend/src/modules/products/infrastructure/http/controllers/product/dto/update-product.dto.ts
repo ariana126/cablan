@@ -1,14 +1,16 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   IsArray,
   IsBoolean,
+  IsDefined,
   IsNotEmpty,
   IsNumber,
   IsOptional,
   IsPositive,
   IsString,
   IsUUID,
+  Matches,
   Validate,
   ValidateNested,
   ValidationArguments,
@@ -165,6 +167,38 @@ export class UpdateProductDto {
   @ApiPropertyOptional({ example: 'Gadget' })
   name?: string;
 
+  /** Its own code in the product tree — required, like a material's. */
+  // Trimmed before validation, so a whitespace-only code is a 400 on `code`;
+  // free text, never "/" — the separator full codes are joined with.
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim() : value,
+  )
+  @IsDefined()
+  @IsString()
+  @IsNotEmpty()
+  @Matches(/^[^/]*$/, { message: 'code must not contain "/"' })
+  @ApiProperty({
+    example: '7',
+    description:
+      'Its own code in the product tree: free text without "/"; leading zeros kept, Persian digits stored as English ones',
+  })
+  code: string;
+
+  /**
+   * The folder of the product tree it goes to: absent leaves it where it
+   * is, `null` is the root, another folder is a move.
+   */
+  @IsOptional()
+  @IsUUID()
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description:
+      'The folder of the product tree it goes to: absent leaves it where it is, null is the root, another folder moves it',
+    example: '550e8400-e29b-41d4-a716-446655440000',
+  })
+  folderId?: string | null;
+
   @IsOptional()
   @IsArray()
   @ValidateNested({ each: true })
@@ -184,7 +218,7 @@ export class UpdateProductDto {
   @IsBoolean()
   @ApiPropertyOptional({
     description:
-      'System Admin only: apply the correction of its name, and of its composition (components or materials added or replaced, never removed), to every related record and history. Ignored for other roles.',
+      'System Admin only: apply the correction of its name, code or folder, and of its composition (components or materials added or replaced, never removed), to every related record and history. Ignored for other roles.',
     example: true,
   })
   applyToRelatedRecords?: boolean;

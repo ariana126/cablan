@@ -16,4 +16,5 @@ export const RECORD_TYPE_LABELS: Readonly<Record<AppRecordType, string>> = {
   MaintenanceExecution: 'انجام PM',
   QcActivity: 'فعالیت QC',
   QcExecution: 'انجام QC',
+  ProductFolder: 'پوشه محصولات',
 };

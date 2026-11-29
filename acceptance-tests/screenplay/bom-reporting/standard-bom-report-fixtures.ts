@@ -3,6 +3,7 @@ import { actorCalled } from '@serenity-js/core';
 import { GetRequest, LastResponse, PostRequest, Send } from '@serenity-js/rest';
 import {
   freshMaterialInComponent,
+  freshProductCode,
   RegisteredProduct,
 } from '../bom-registration/product-details';
 import { RegisterUnderlyingComponentsAndMaterials } from '../bom-registration/products-form';
@@ -245,6 +246,8 @@ export const registerStandardBomReportFixtures = async (
         Send.a(
           PostRequest.to('products').with({
             name: group.productName,
+            // Required since the product tree; the background names no code.
+            code: freshProductCode(),
             // A product references its materials by name only — a material's code is master
             // data, registered above, and not part of the product's request body.
             components: composition.map((component) => ({

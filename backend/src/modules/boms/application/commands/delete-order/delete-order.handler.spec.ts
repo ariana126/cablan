@@ -28,6 +28,7 @@ function dailyBom(orderNumber: string, trackingNumber: string): Bom {
     '1001',
     'Legrand',
     'کابل 2.5',
+    'P-1',
     305,
     OrderNumber.fromString(orderNumber),
     TrackingNumber.fromString(trackingNumber),
@@ -51,6 +52,7 @@ function makeSut() {
         '1001',
         Identity.fromString('product-cable-2.5'),
         'کابل 2.5',
+        'P-1',
       ),
     ]),
   );

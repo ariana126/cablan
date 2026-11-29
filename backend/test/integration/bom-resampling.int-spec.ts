@@ -54,6 +54,7 @@ describe('daily-BOM re-sampling: the latest daily BOM of a tracking number', () 
       '0001',
       'Legrand',
       'Integration product',
+      'P-1',
       305,
       OrderNumber.fromString('ORD-5002'),
       TrackingNumber.fromString(trackingNumber),

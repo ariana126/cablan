@@ -47,6 +47,22 @@ describe('recordHasDependentsMessage', () => {
     );
   });
 
+  // Product tree: a folder in use — a product below it holds a standard BOM — names that product by
+  // its full name, then the standard BOM by its MI code.
+  it('names the product in use below a refused folder, and its standard BOM', () => {
+    const message = recordHasDependentsMessage(
+      refusal([
+        { kind: 'product-in-use', count: 1, names: ['شبکه UTP مس LEGRAND'] },
+        { kind: 'standard-bom', count: 1, names: ['MI-100'] },
+      ]),
+      'edit',
+    );
+
+    expect(message).toBe(
+      'امکان ویرایش این اطلاعات وجود ندارد، زیرا در ۱ محصول زیر این پوشه («شبکه UTP مس LEGRAND») و ۱ آنالیز استاندارد («MI-100») استفاده شده است.',
+    );
+  });
+
   it('says ویرایش for a refused edit', () => {
     const message = recordHasDependentsMessage(
       refusal([{ kind: 'product', count: 1, names: ['کابل NYY'] }]),

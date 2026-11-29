@@ -37,6 +37,7 @@ export class StandardBomLookup {
           standardBom.miCode,
           Identity.fromString(standardBom.productId),
           standardBom.productName,
+          standardBom.productCode,
         ),
       );
     }

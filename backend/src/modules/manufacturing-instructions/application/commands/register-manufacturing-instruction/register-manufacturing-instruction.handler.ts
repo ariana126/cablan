@@ -1,3 +1,4 @@
+import { UnitOfWork } from '@framework/application';
 import { ManufacturingInstructionMiCodeAlreadyExists } from '@manufacturing-instructions/application/exceptions';
 import { ManufacturingInstructionReadModel } from '@manufacturing-instructions/application/queries/list-manufacturing-instructions/manufacturing-instruction.read-model';
 import { ManufacturingInstructionCompositionFactory } from '@manufacturing-instructions/application/service/manufacturing-instruction-composition.factory';
@@ -16,13 +17,21 @@ export class RegisterManufacturingInstructionHandler implements ICommandHandler<
   constructor(
     private readonly manufacturingInstructionRepository: ManufacturingInstructionRepository,
     private readonly compositionFactory: ManufacturingInstructionCompositionFactory,
+    private readonly unitOfWork: UnitOfWork,
   ) {}
 
   async execute(
     command: RegisterManufacturingInstructionCommand,
   ): Promise<ManufacturingInstructionReadModel> {
     assertCompositionInvariants(command.components);
+    // One transaction from reading the product to saving its snapshot: the
+    // product's row is held against an edit throughout (the product tree).
+    return this.unitOfWork.run(() => this.register(command));
+  }
 
+  private async register(
+    command: RegisterManufacturingInstructionCommand,
+  ): Promise<ManufacturingInstructionReadModel> {
     const existingManufacturingInstruction =
       await this.manufacturingInstructionRepository.findByMiCode(
         command.miCode,
@@ -33,7 +42,7 @@ export class RegisterManufacturingInstructionHandler implements ICommandHandler<
       );
     }
 
-    const { productName, componentLines } =
+    const { productName, productCode, componentLines } =
       await this.compositionFactory.buildComponentLines(
         command.productId,
         command.components,
@@ -46,6 +55,7 @@ export class RegisterManufacturingInstructionHandler implements ICommandHandler<
       command.description,
       command.productId,
       productName,
+      productCode,
       componentLines,
     );
     await this.manufacturingInstructionRepository.save(

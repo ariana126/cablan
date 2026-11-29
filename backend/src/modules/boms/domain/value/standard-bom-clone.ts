@@ -12,7 +12,10 @@ export interface StandardBomClone {
   readonly standardBomId: Identity;
   readonly miCode: string;
   readonly brand: string;
+  /** The product's full name (the product tree). */
   readonly productName: string;
+  /** Its full code — `null` only before the tree's carry-over. */
+  readonly productCode: string | null;
   readonly standardLength: number;
 }
 

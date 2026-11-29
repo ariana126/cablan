@@ -11,6 +11,8 @@ import { ProductFormModel } from './server-errors';
 /** The product as the edit dialog opened it: «مغزی» (مسی، قلع) and «روکش» (PVC). */
 const original: ProductFormModel = {
   name: 'کابل NYY',
+  code: '7',
+  folderId: 'f1',
   components: [
     {
       id: 'core',
@@ -36,6 +38,7 @@ describe('toUpdateProductDto', () => {
   it('sends every row it opened with by its own id', () => {
     expect(toUpdateProductDto(original, original)).toEqual({
       name: 'کابل NYY',
+      code: '7',
       components: [
         {
           id: 'core',
@@ -48,6 +51,17 @@ describe('toUpdateProductDto', () => {
         { id: 'sheath', name: 'روکش', materials: [{ id: 'pvc', name: 'PVC' }] },
       ],
     });
+  });
+
+  it('sends the folder only when it changed — a move, to the root as null', () => {
+    expect(toUpdateProductDto({ ...original, folderId: 'f2' }, original).folderId).toBe('f2');
+    expect(toUpdateProductDto({ ...original, folderId: 'root' }, original).folderId).toBeNull();
+    expect(toUpdateProductDto({ ...original, folderId: '' }, original).folderId).toBeNull();
+    expect('folderId' in toUpdateProductDto(original, original)).toBe(false);
+  });
+
+  it('sends the code as typed', () => {
+    expect(toUpdateProductDto({ ...original, code: '8' }, original).code).toBe('8');
   });
 
   it('sends a new row without an id', () => {
@@ -101,6 +115,7 @@ describe('toUpdateProductDto', () => {
 describe('removesNothing', () => {
   it('holds for the composition it opened with, reordered or renamed', () => {
     const reordered: ProductFormModel = {
+      ...original,
       name: 'کابل NYY-J',
       components: [original.components[1], original.components[0]],
     };

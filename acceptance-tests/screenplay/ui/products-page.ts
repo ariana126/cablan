@@ -44,11 +44,15 @@ export const ProductsPage = {
       .of(PageElement.located(By.role('dialog')))
       .describedAs('cancel product form button'),
 
-  /** ASSUMPTION: the button that opens the "new product" form/dialog. */
+  /**
+   * The toolbar's «محصول جدید» opens the new product form. The product goes to the root unless its
+   * «پوشه» says otherwise. It replaced the list's «افزودن محصول» when `/products` became a tree
+   * (product tree locator contract, confirmed against `products-page.ts` and a green suite run).
+   */
   addButton: () =>
     PageElement.located(
-      By.role('button', { name: 'افزودن محصول', exact: true }),
-    ).describedAs('add product button'),
+      By.role('button', { name: 'محصول جدید', exact: true }),
+    ).describedAs('new product button'),
 
   /**
    * The labelled name field inside whichever product form/dialog is currently open — the "new
@@ -62,6 +66,25 @@ export const ProductsPage = {
     PageElement.located(
       By.role('textbox', { name: 'اسم محصول', exact: true }),
     ).describedAs('product name field'),
+
+  /**
+   * Product tree: the product's own code, «کد» (a `mat-label`), scoped to the open dialog. It is
+   * required, and «تعریف محصول مشابه» copies it. Confirmed against `product-form-dialog.ts`.
+   */
+  codeField: () =>
+    PageElement.located(By.role('textbox', { name: 'کد', exact: true }))
+      .of(PageElement.located(By.role('dialog')))
+      .describedAs('product code field'),
+
+  /**
+   * Product tree: the folder the product is filed in, «پوشه». It is an `app-searchable-select`
+   * offering «ریشه», then each folder by its full name (`folder-options.ts`). «تعریف محصول مشابه»
+   * pre-selects the source's folder. Confirmed against `product-form-dialog.ts`.
+   */
+  folderField: () =>
+    PageElement.located(By.role('combobox', { name: 'پوشه', exact: true }))
+      .of(PageElement.located(By.role('dialog')))
+      .describedAs('product folder field'),
 
   /** ASSUMPTION: shared by the "new product" and "edit product" forms, mirroring "ثبت می کند". */
   submitButton: () =>
@@ -234,22 +257,15 @@ export const ProductsPage = {
       .describedAs('remove material row button'),
 
   /**
-   * ASSUMPTION: the products list renders each product's name as a table cell, mirroring
-   * `ComponentsPage.componentNamed()`/`MaterialsPage.materialNamed()`.
+   * A product as `/products` shows it: since the product tree, a node of the tree named by the
+   * product's own name (`product-tree-page.ts`; confirmed). Edit,
+   * delete and «تعریف محصول مشابه» are items of the node's menu (`products-form.ts
+   * #ChooseTreeNodeAction`); the list's direct «ویرایش <name>» button went with the list.
    */
   productNamed: (name: string) =>
-    PageElement.located(By.role('cell', { name, exact: true })).describedAs(
+    PageElement.located(By.role('treeitem', { name, exact: true })).describedAs(
       `product named "${name}"`,
     ),
-
-  /**
-   * A row's «ویرایش» is a direct button carrying the product's own name in its accessible name. Its
-   * delete sits in the row's overflow menu (`common/row-actions.ts`).
-   */
-  editButton: (name: string) =>
-    PageElement.located(
-      By.role('button', { name: `ویرایش ${name}`, exact: true }),
-    ).describedAs(`edit button for "${name}"`),
 
   /**
    * The delete confirmation dialog's one filled button, «حذف محصول», named for what it deletes and

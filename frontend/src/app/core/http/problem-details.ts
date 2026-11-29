@@ -184,6 +184,19 @@ export const PROBLEM = {
    * without a positive standard weight for each of the product's standard BOMs (`missing`), or
    * names a standard BOM not of the product (`unknownStandardBomIds`). */
   standardWeightRequired: 'https://my-api-doc.dev/problems/standard-weight-required',
+  /** Product tree: a `parentId` / `folderId` (or the path's id) names no folder (`folderId`). */
+  productFolderNotFound: 'https://my-api-doc.dev/problems/product-folder-not-found',
+  /** Product tree: a folder or product under the same parent already has the name (`name`) —
+   * folders and products share one namespace per parent. */
+  productTreeNameTaken: 'https://my-api-doc.dev/problems/product-tree-name-taken',
+  /** Product tree: a folder or product under the same parent already has the code (`code`). */
+  productTreeCodeTaken: 'https://my-api-doc.dev/problems/product-tree-code-taken',
+  /** Product tree: another product anywhere in the tree already has this full name (`fullName`). */
+  productFullNameTaken: 'https://my-api-doc.dev/problems/product-full-name-taken',
+  /** Product tree: a `parentId` / `folderId` names a product, which is always a leaf. */
+  productCannotHaveChildren: 'https://my-api-doc.dev/problems/product-cannot-have-children',
+  /** `POST /api/product-folders/{id}/move` — the destination is the folder or one below it. */
+  productFolderMoveIntoItself: 'https://my-api-doc.dev/problems/product-folder-move-into-itself',
 } as const;
 
 /** One entry of a validation error's `errors` array. `field` matches the DTO property name. */
@@ -210,8 +223,13 @@ export interface ProblemDetails {
   readonly errors?: readonly FieldProblem[];
   /** `user-already-exists` only. */
   readonly email?: string;
-  /** `component-name-already-exists`, `material-name-already-exists` only — the colliding name. */
+  /** `component-name-already-exists`, `material-name-already-exists`, `product-tree-name-taken` —
+   * the colliding name. */
   readonly name?: string;
+  /** `product-tree-code-taken` — the colliding code. */
+  readonly code?: string;
+  /** `product-full-name-taken` — the colliding full name. */
+  readonly fullName?: string;
   /** `product-component-must-have-at-least-one-material`, `component-not-registered` — the
    * offending/attempted component's name. */
   readonly componentName?: string;

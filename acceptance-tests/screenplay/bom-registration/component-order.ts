@@ -200,6 +200,7 @@ const ReorderOverTheApi = (productName: string, order: string[]) =>
       );
       await Send.a(
         PatchRequest.to(`products/${product.id}`).with({
+          code: product.code,
           components: componentsOf(product, order).map((component) => ({
             name: component.name,
             materials: component.materials.map(({ name }) => ({ name })),

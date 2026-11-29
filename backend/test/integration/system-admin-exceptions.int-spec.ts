@@ -47,6 +47,8 @@ import { MaterialName } from '@products/domain/value/material-name.vo';
 import { ProductName } from '@products/domain/value/product-name.vo';
 import { ProductsModule } from '@products/infrastructure/products.module';
 
+import { productRowAtRoot } from './support/product-tree-rows';
+
 // Issue #110 against Postgres, through the app's real module graph (no
 // HTTP): the System Admin's correction of a record in use carried by every
 // module's `CorrectionPropagator` into its own snapshots, in the edit's one
@@ -106,7 +108,7 @@ describe('the System Admin’s exceptions to the dependency rule', () => {
     });
     const product = await prisma.product.create({
       data: {
-        name: `کابل ${randomUUID()}`,
+        ...productRowAtRoot(`کابل ${randomUUID()}`),
         components: {
           create: [
             {

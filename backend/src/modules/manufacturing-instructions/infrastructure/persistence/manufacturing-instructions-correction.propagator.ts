@@ -29,19 +29,29 @@ export class PrismaManufacturingInstructionsCorrectionPropagator extends Correct
 
   async propagate(
     reference: RecordReference,
-    { name }: RecordCorrection,
+    { name, code }: RecordCorrection,
   ): Promise<void> {
-    if (name === undefined) {
-      return;
-    }
     const db = this.txHost.tx;
-    switch (reference.type) {
-      case 'Product': {
+    if (reference.type === 'Product') {
+      // A product's correction carries its full name and full code (the
+      // product tree): `name` is the full name its standard BOMs show,
+      // `code` the full code — each only when it changed.
+      if (name !== undefined) {
         await db.$executeRaw`
           UPDATE "standard_bom" SET "product_name" = ${name}
           WHERE "product_id" = ${reference.id}`;
-        return;
       }
+      if (code !== undefined) {
+        await db.$executeRaw`
+          UPDATE "standard_bom" SET "product_code" = ${code}
+          WHERE "product_id" = ${reference.id}`;
+      }
+      return;
+    }
+    if (name === undefined) {
+      return;
+    }
+    switch (reference.type) {
       case 'Component': {
         await db.manufacturingInstructionComponent.updateMany({
           where: { componentId: reference.id },

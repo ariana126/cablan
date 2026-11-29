@@ -1,6 +1,15 @@
-import { ApiProperty } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
-import { IsArray, IsNotEmpty, IsString, ValidateNested } from 'class-validator';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Transform, Type } from 'class-transformer';
+import {
+  IsArray,
+  IsDefined,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Matches,
+  ValidateNested,
+} from 'class-validator';
 
 // Nested component/material names are validated here the same way a
 // top-level `RegisterComponentDto`/`RegisterMaterialDto` name is — so an
@@ -39,6 +48,35 @@ export class RegisterProductDto {
   @IsNotEmpty()
   @ApiProperty({ example: 'Widget' })
   name: string;
+
+  /** Its own code in the product tree. */
+  // Trimmed before validation, so a whitespace-only code is a 400 on `code`;
+  // free text, never "/" — the separator full codes are joined with.
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim() : value,
+  )
+  @IsDefined()
+  @IsString()
+  @IsNotEmpty()
+  @Matches(/^[^/]*$/, { message: 'code must not contain "/"' })
+  @ApiProperty({
+    example: '7',
+    description:
+      'Its own code in the product tree: free text without "/"; leading zeros kept, Persian digits stored as English ones',
+  })
+  code: string;
+
+  /** The folder to register it in — absent or `null` for the root. */
+  @IsOptional()
+  @IsUUID()
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description:
+      'The folder of the product tree to register it in — absent or null for the root',
+    example: '550e8400-e29b-41d4-a716-446655440000',
+  })
+  folderId?: string | null;
 
   @IsArray()
   @ValidateNested({ each: true })

@@ -29,6 +29,8 @@ export enum AuditRecordType {
   // An assignment is audited as an edit of its equipment.
   QcActivity = 'QcActivity',
   QcExecution = 'QcExecution',
+  // A folder of the product tree.
+  ProductFolder = 'ProductFolder',
 }
 
 export enum AuditAction {
@@ -60,6 +62,10 @@ export enum AuditAction {
   // registration's (`name` `''` → name), plus one `firstDueDate:<activity>`
   // line per row given a new first due date.
   Reactivated = 'Reactivated',
+  // A product tree folder, or a product, moved to another folder. Its lines
+  // are the parent's (a folder's) or the full name and code's (a product's)
+  // before and after.
+  Moved = 'Moved',
 }
 
 // A single field-level line — the shape every `*Edited`/`*Renamed` domain

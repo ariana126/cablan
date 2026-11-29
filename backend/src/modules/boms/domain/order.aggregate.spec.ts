@@ -24,6 +24,7 @@ function miCode(
     code,
     product,
     productName,
+    'P-1',
   );
 }
 

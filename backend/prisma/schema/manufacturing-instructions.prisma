@@ -21,6 +21,10 @@ model ManufacturingInstruction {
   // component/material names cloned into `ManufacturingInstructionComponent`/
   // `ManufacturingInstructionMaterial` below (see the note atop this model).
   productName    String                              @map("product_name")
+  // The product's full code, cloned with `productName` (its full name, since
+  // the product tree). NULL only for a standard BOM of a product not yet
+  // carried over; the backfill fills it.
+  productCode    String?                             @map("product_code")
   createdAt      DateTime                            @default(now()) @map("created_at") @db.Timestamptz
   updatedAt      DateTime                            @updatedAt @map("updated_at") @db.Timestamptz
   components     ManufacturingInstructionComponent[]

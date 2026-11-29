@@ -46,6 +46,8 @@ export interface BomDashboardFilters extends Pick<
 export interface ProductDashboardSummaryRecord {
   readonly productId: string;
   readonly productName: string;
+  /** The product's full code — `null` only before the product tree's carry-over. */
+  readonly productCode: string | null;
   readonly dailyBomCount: number;
   /** The newest registration time among the product's daily BOMs in the range. */
   readonly lastRegisteredAt: Date;

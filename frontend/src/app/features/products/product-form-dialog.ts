@@ -9,7 +9,15 @@ import {
   signal,
   viewChildren,
 } from '@angular/core';
-import { applyEach, form, FormField, required, submit, validate } from '@angular/forms/signals';
+import {
+  applyEach,
+  form,
+  FormField,
+  pattern,
+  required,
+  submit,
+  validate,
+} from '@angular/forms/signals';
 import { MatButton, MatIconButton } from '@angular/material/button';
 import {
   MAT_DIALOG_DATA,
@@ -30,9 +38,10 @@ import {
   withCorrection,
 } from '../../ui/correction-confirmation/correction-confirmation';
 
-import { ProductMaterialStandardWeightDto } from '../../api/model';
+import { ProductMaterialStandardWeightDto, RegisterProductDto } from '../../api/model';
 import { AppComponent as AppComponentRecord } from '../../core/components/components-gateway';
 import { AppMaterial } from '../../core/materials/materials-gateway';
+import { AppProductFolder } from '../../core/products/product-folders-gateway';
 import { AppProduct, ProductsGateway } from '../../core/products/products-gateway';
 import { StandardBomsGateway } from '../../core/standard-boms/standard-boms-gateway';
 import {
@@ -57,15 +66,19 @@ import {
 import { mapProductFormError, ProductFormModel, validateProductComposition } from './server-errors';
 import { Icon } from '../../ui/icon/icon';
 import { toPersianDigits } from '../../core/i18n/persian-numerals';
+import { CODE_WITHOUT_SLASH, folderIdOf, folderOptions, folderValueOf } from './folder-options';
 
 type MoveDirection = 'up' | 'down';
 
 export type ProductFormDialogData = (
   | {
       readonly mode: 'create';
-      /** «تعریف محصول مشابه» (issue #133): the product the new one starts as a copy of — its name
-       * and composition pre-filled, nothing else carried over. Unset, the form opens empty. */
+      /** «تعریف محصول مشابه» (issue #133): the product the new one starts as a copy of — its name,
+       * code, folder and composition pre-filled. Unset, the form opens empty. */
       readonly source?: AppProduct;
+      /** «محصول جدید در اینجا»: the folder the form opens in. Unset (or `null`), the root — or
+       * the source's folder, for a copy. */
+      readonly folderId?: string | null;
     }
   | { readonly mode: 'edit'; readonly product: AppProduct }
 ) & {
@@ -73,6 +86,8 @@ export type ProductFormDialogData = (
    * from — fetched by whichever page opens it (`ProductsPage`), not by the dialog itself. */
   readonly components: readonly AppComponentRecord[];
   readonly materials: readonly AppMaterial[];
+  /** The product tree's folders, for «پوشه». */
+  readonly folders: readonly AppProductFolder[];
 };
 
 /** What the dialog closes with: the registered product in create mode (issue #128 offers its
@@ -118,7 +133,7 @@ export type ProductFormDialogResult = AppProduct | true | undefined;
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <app-dialog-head
-      [heading]="data.mode === 'create' ? 'افزودن محصول' : 'ویرایش ' + data.product.name"
+      [heading]="data.mode === 'create' ? 'افزودن محصول' : 'ویرایش ' + data.product.fullName"
       subtitle="فیلدهای ستاره‌دار الزامی است."
     />
 
@@ -148,6 +163,24 @@ export type ProductFormDialogResult = AppProduct | true | undefined;
             <mat-error>{{ productForm.name().errors()[0].message }}</mat-error>
           }
         </mat-form-field>
+
+        <!-- The product's own place in the tree: its code, one segment of the full code, and the
+             folder it is filed in («ریشه» for none). -->
+        <div class="placement">
+          <mat-form-field appearance="outline" class="placement__code">
+            <mat-label>کد</mat-label>
+            <input matInput [formField]="productForm.code" autocomplete="off" />
+            @if (productForm.code().touched() && productForm.code().errors().length) {
+              <mat-error>{{ productForm.code().errors()[0].message }}</mat-error>
+            }
+          </mat-form-field>
+          <app-searchable-select
+            class="placement__folder"
+            label="پوشه"
+            [field]="productForm.folderId"
+            [options]="folderOptions"
+          />
+        </div>
 
         <div class="components stack--tight">
           @for (component of productForm.components; track $index; let componentIndex = $index) {
@@ -308,13 +341,29 @@ export class ProductFormDialog {
     (material) => ({ value: material.name, label: material.name, searchTerms: [material.code] }),
   );
 
+  /** «پوشه»'s options: «ریشه» and every folder by its full name. */
+  protected readonly folderOptions: readonly SearchableSelectOption[] = folderOptions(
+    this.data.folders,
+  );
+
   /** What the form opens with: the product being edited, or the one a new product copies. Only the
    * edit's ids matter afterwards — a copy registers through `toRegisterProductDto`, which drops them. */
   private readonly initial = this.data.mode === 'edit' ? this.data.product : this.data.source;
 
+  /** Where the form opens: the edited product's folder, the folder «محصول جدید در اینجا» was
+   * chosen on, or the copied product's — a similar product starts beside its source (R12). */
+  private readonly initialFolderId =
+    this.data.mode === 'edit'
+      ? this.data.product.folderId
+      : this.data.folderId !== undefined
+        ? this.data.folderId
+        : (this.data.source?.folderId ?? null);
+
   /** The form as it opened — what an edit is compared with to tell a rename from a recomposition. */
   private readonly initialModel: ProductFormModel = {
     name: this.initial?.name ?? '',
+    code: this.initial?.code ?? '',
+    folderId: folderValueOf(this.initialFolderId),
     components: (this.initial?.components ?? []).map((component) => ({
       id: component.id,
       name: component.name,
@@ -326,6 +375,8 @@ export class ProductFormDialog {
 
   protected readonly productForm = form(this.model, (path) => {
     required(path.name, { message: 'نام محصول را وارد کنید.' });
+    required(path.code, { message: 'کد را وارد کنید.' });
+    pattern(path.code, CODE_WITHOUT_SLASH, { message: 'علامت «/» در کد مجاز نیست.' });
     validate(path, ({ value }) => validateProductComposition(value()));
 
     applyEach(path.components, (component) => {
@@ -552,9 +603,11 @@ export class ProductFormDialog {
  * tags each array item with its own bookkeeping identity, which `HttpTestingController` (and a
  * strict server) would otherwise see as extra, unrequested properties on the wire.
  */
-function toRegisterProductDto(model: ProductFormModel): ProductFormModel {
+function toRegisterProductDto(model: ProductFormModel): RegisterProductDto {
   return {
     name: model.name,
+    code: model.code,
+    folderId: folderIdOf(model.folderId),
     components: model.components.map((component) => ({
       name: component.name,
       materials: component.materials.map((material) => ({ name: material.name })),

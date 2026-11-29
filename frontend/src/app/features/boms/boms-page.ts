@@ -96,7 +96,7 @@ import { Icon } from '../../ui/icon/icon';
 import { ApprovalStatusBadge } from '../../ui/approval-status-badge/approval-status-badge';
 import { PersianNumberPipe } from '../../ui/persian-number/persian-number-pipe';
 
-/** The nine business columns in the order `reporting-bom.feature` lists them, then the actions. */
+/** The ten business columns in the order `reporting-bom.feature` lists them, then the actions. */
 const DISPLAYED_COLUMNS = [
   'orderNumber',
   'trackingNumber',
@@ -105,6 +105,7 @@ const DISPLAYED_COLUMNS = [
   'standardBomMiCode',
   'brand',
   'productName',
+  'productCode',
   'approvalStatus',
   'reviewedBy',
   'actions',
@@ -491,6 +492,20 @@ function toAppBom(detail: AppBomDetail): AppBom {
               <td mat-cell *matCellDef="let row">{{ row.productName }}</td>
             </ng-container>
 
+            <ng-container matColumnDef="productCode">
+              <th mat-header-cell *matHeaderCellDef>کد محصول</th>
+              <!-- A full code may break after each «/», never inside a segment — the column stays as
+                   narrow as the longest segment, so the list still fits a 1280px window. -->
+              <td mat-cell *matCellDef="let row">
+                <bdi>
+                  @for (segment of codeSegments(row.productCode); track $index) {
+                    <span class="product-code-segment">{{ segment }}</span
+                    ><wbr />
+                  }
+                </bdi>
+              </td>
+            </ng-container>
+
             <ng-container matColumnDef="approvalStatus">
               <th mat-header-cell *matHeaderCellDef>وضعیت تایید</th>
               <td mat-cell *matCellDef="let row">
@@ -687,6 +702,11 @@ export class BomsPage {
   private registerHandled = false;
 
   protected readonly displayedColumns = DISPLAYED_COLUMNS;
+
+  /** «02/003/7» as «02/», «003/», «7» — where the «کد محصول» cell may wrap; «-» for none. */
+  protected codeSegments(code: string | null): string[] {
+    return code === null ? ['-'] : code.split(/(?<=\/)/);
+  }
   protected readonly checkboxFilterFields = CHECKBOX_FILTER_FIELDS;
   protected readonly exportFormats = BOM_EXPORT_FORMATS;
   protected readonly exporting = signal(false);

@@ -1225,6 +1225,7 @@
                             "Material",
                             "Component",
                             "Product",
+                            "ProductFolder",
                             "StandardBom",
                             "Bom",
                             "Equipment",
@@ -1248,6 +1249,7 @@
                                 "type": "string",
                                 "enum": [
                                   "product",
+                                  "product-in-use",
                                   "standard-bom",
                                   "order",
                                   "daily-bom",
@@ -1407,6 +1409,7 @@
                         "Material",
                         "Component",
                         "Product",
+                        "ProductFolder",
                         "StandardBom",
                         "Bom",
                         "Equipment",
@@ -1430,6 +1433,7 @@
                             "type": "string",
                             "enum": [
                               "product",
+                              "product-in-use",
                               "standard-bom",
                               "order",
                               "daily-bom",
@@ -1885,6 +1889,7 @@
                             "Material",
                             "Component",
                             "Product",
+                            "ProductFolder",
                             "StandardBom",
                             "Bom",
                             "Equipment",
@@ -1908,6 +1913,7 @@
                                 "type": "string",
                                 "enum": [
                                   "product",
+                                  "product-in-use",
                                   "standard-bom",
                                   "order",
                                   "daily-bom",
@@ -2067,6 +2073,7 @@
                         "Material",
                         "Component",
                         "Product",
+                        "ProductFolder",
                         "StandardBom",
                         "Bom",
                         "Equipment",
@@ -2090,6 +2097,7 @@
                             "type": "string",
                             "enum": [
                               "product",
+                              "product-in-use",
                               "standard-bom",
                               "order",
                               "daily-bom",
@@ -2162,7 +2170,26 @@
                     },
                     "name": {
                       "type": "string",
-                      "example": "Widget"
+                      "example": "LEGRAND"
+                    },
+                    "code": {
+                      "type": "string",
+                      "nullable": true,
+                      "example": "7"
+                    },
+                    "folderId": {
+                      "type": "string",
+                      "nullable": true,
+                      "example": "550e8400-e29b-41d4-a716-446655440003"
+                    },
+                    "fullName": {
+                      "type": "string",
+                      "example": "شبکه UTP مس 0.42 LEGRAND"
+                    },
+                    "fullCode": {
+                      "type": "string",
+                      "nullable": true,
+                      "example": "02/003/4/001/7"
                     },
                     "components": {
                       "type": "array",
@@ -2279,6 +2306,144 @@
                 }
               }
             }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "https://my-api-doc.dev/problems/product-folder-not-found"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Product Folder Not Found"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 404
+                    },
+                    "detail": {
+                      "type": "string",
+                      "example": "No product folder has the id 550e8400-e29b-41d4-a716-446655440000"
+                    },
+                    "folderId": {
+                      "type": "string",
+                      "example": "550e8400-e29b-41d4-a716-446655440000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/product-tree-name-taken"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Product Tree Name Taken"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 409
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "Another folder or product here is already named \"مس\""
+                        },
+                        "name": {
+                          "type": "string",
+                          "example": "مس"
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/product-tree-code-taken"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Product Tree Code Taken"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 409
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "Another folder or product here already has the code \"4\""
+                        },
+                        "code": {
+                          "type": "string",
+                          "example": "4"
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/product-full-name-taken"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Product Full Name Taken"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 409
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "Another product's full name is already \"شبکه UTP مس\""
+                        },
+                        "fullName": {
+                          "type": "string",
+                          "example": "شبکه UTP مس"
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/product-cannot-have-children"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Product Cannot Have Children"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 409
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "Product 550e8400-e29b-41d4-a716-446655440000 is not a folder: nothing can be placed in it"
+                        },
+                        "productId": {
+                          "type": "string",
+                          "example": "550e8400-e29b-41d4-a716-446655440000"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
           }
         },
         "security": [
@@ -2309,7 +2474,26 @@
                       },
                       "name": {
                         "type": "string",
-                        "example": "Widget"
+                        "example": "LEGRAND"
+                      },
+                      "code": {
+                        "type": "string",
+                        "nullable": true,
+                        "example": "7"
+                      },
+                      "folderId": {
+                        "type": "string",
+                        "nullable": true,
+                        "example": "550e8400-e29b-41d4-a716-446655440003"
+                      },
+                      "fullName": {
+                        "type": "string",
+                        "example": "شبکه UTP مس 0.42 LEGRAND"
+                      },
+                      "fullCode": {
+                        "type": "string",
+                        "nullable": true,
+                        "example": "02/003/4/001/7"
                       },
                       "components": {
                         "type": "array",
@@ -2662,112 +2846,242 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "type": {
-                      "type": "string",
-                      "example": "https://my-api-doc.dev/problems/entity-not-found"
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/entity-not-found"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Entity not found"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 404
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "Entity not found with id 550e8400-e29b-41d4-a716-446655440000"
+                        },
+                        "entityId": {
+                          "type": "string",
+                          "example": "550e8400-e29b-41d4-a716-446655440000"
+                        }
+                      }
                     },
-                    "title": {
-                      "type": "string",
-                      "example": "Entity not found"
-                    },
-                    "status": {
-                      "type": "number",
-                      "example": 404
-                    },
-                    "detail": {
-                      "type": "string",
-                      "example": "Entity not found with id 550e8400-e29b-41d4-a716-446655440000"
-                    },
-                    "entityId": {
-                      "type": "string",
-                      "example": "550e8400-e29b-41d4-a716-446655440000"
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/product-folder-not-found"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Product Folder Not Found"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 404
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "No product folder has the id 550e8400-e29b-41d4-a716-446655440000"
+                        },
+                        "folderId": {
+                          "type": "string",
+                          "example": "550e8400-e29b-41d4-a716-446655440000"
+                        }
+                      }
                     }
-                  }
+                  ]
                 }
               }
             }
           },
           "409": {
-            "description": "A standard BOM references the product",
+            "description": "The name or code is taken beside it, its full name elsewhere, the folder is a product — or the product is in use",
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "type": {
-                      "type": "string",
-                      "example": "https://my-api-doc.dev/problems/record-has-dependents"
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/product-tree-name-taken"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Product Tree Name Taken"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 409
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "Another folder or product here is already named \"مس\""
+                        },
+                        "name": {
+                          "type": "string",
+                          "example": "مس"
+                        }
+                      }
                     },
-                    "title": {
-                      "type": "string",
-                      "example": "Record has dependents"
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/product-tree-code-taken"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Product Tree Code Taken"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 409
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "Another folder or product here already has the code \"4\""
+                        },
+                        "code": {
+                          "type": "string",
+                          "example": "4"
+                        }
+                      }
                     },
-                    "status": {
-                      "type": "number",
-                      "example": 409
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/product-full-name-taken"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Product Full Name Taken"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 409
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "Another product's full name is already \"شبکه UTP مس\""
+                        },
+                        "fullName": {
+                          "type": "string",
+                          "example": "شبکه UTP مس"
+                        }
+                      }
                     },
-                    "detail": {
-                      "type": "string",
-                      "example": "Material 550e8400-e29b-41d4-a716-446655440000 cannot be edited or deleted: it is referenced by 1 product, 1 standard-bom."
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/product-cannot-have-children"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Product Cannot Have Children"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 409
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "Product 550e8400-e29b-41d4-a716-446655440000 is not a folder: nothing can be placed in it"
+                        },
+                        "productId": {
+                          "type": "string",
+                          "example": "550e8400-e29b-41d4-a716-446655440000"
+                        }
+                      }
                     },
-                    "recordType": {
-                      "type": "string",
-                      "enum": [
-                        "Material",
-                        "Component",
-                        "Product",
-                        "StandardBom",
-                        "Bom",
-                        "Equipment",
-                        "MaintenanceActivity",
-                        "order",
-                        "qc-activity"
-                      ],
-                      "example": "Material"
-                    },
-                    "dependents": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "required": [
-                          "kind",
-                          "count",
-                          "names"
-                        ],
-                        "properties": {
-                          "kind": {
-                            "type": "string",
-                            "enum": [
-                              "product",
-                              "standard-bom",
-                              "order",
-                              "daily-bom",
-                              "resampled-daily-bom",
-                              "equipment-pm-plan",
-                              "qc-assigned-equipment",
-                              "qc-assigned-activity",
-                              "qc-activity-execution",
-                              "qc-equipment-execution"
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/record-has-dependents"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Record has dependents"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 409
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "Material 550e8400-e29b-41d4-a716-446655440000 cannot be edited or deleted: it is referenced by 1 product, 1 standard-bom."
+                        },
+                        "recordType": {
+                          "type": "string",
+                          "enum": [
+                            "Material",
+                            "Component",
+                            "Product",
+                            "ProductFolder",
+                            "StandardBom",
+                            "Bom",
+                            "Equipment",
+                            "MaintenanceActivity",
+                            "order",
+                            "qc-activity"
+                          ],
+                          "example": "Material"
+                        },
+                        "dependents": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "kind",
+                              "count",
+                              "names"
                             ],
-                            "example": "product"
-                          },
-                          "count": {
-                            "type": "number",
-                            "example": 1
-                          },
-                          "names": {
-                            "type": "array",
-                            "items": {
-                              "type": "string"
-                            },
-                            "example": [
-                              "کابل NYY"
-                            ]
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "product",
+                                  "product-in-use",
+                                  "standard-bom",
+                                  "order",
+                                  "daily-bom",
+                                  "resampled-daily-bom",
+                                  "equipment-pm-plan",
+                                  "qc-assigned-equipment",
+                                  "qc-assigned-activity",
+                                  "qc-activity-execution",
+                                  "qc-equipment-execution"
+                                ],
+                                "example": "product"
+                              },
+                              "count": {
+                                "type": "number",
+                                "example": 1
+                              },
+                              "names": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                },
+                                "example": [
+                                  "کابل NYY"
+                                ]
+                              }
+                            }
                           }
                         }
                       }
                     }
-                  }
+                  ]
                 }
               }
             }
@@ -2778,7 +3092,7 @@
             "bearer": []
           }
         ],
-        "summary": "Edit an existing product's name and/or composition, replacing its components wholesale",
+        "summary": "Edit an existing product's name, code, folder (a move) and/or composition, replacing its components wholesale",
         "tags": [
           "Products"
         ]
@@ -2896,6 +3210,7 @@
                         "Material",
                         "Component",
                         "Product",
+                        "ProductFolder",
                         "StandardBom",
                         "Bom",
                         "Equipment",
@@ -2919,6 +3234,7 @@
                             "type": "string",
                             "enum": [
                               "product",
+                              "product-in-use",
                               "standard-bom",
                               "order",
                               "daily-bom",
@@ -3484,6 +3800,1285 @@
         ]
       }
     },
+    "/api/product-folders": {
+      "get": {
+        "operationId": "ProductFolderController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "example": "550e8400-e29b-41d4-a716-446655440000"
+                      },
+                      "parentId": {
+                        "type": "string",
+                        "nullable": true,
+                        "example": null
+                      },
+                      "name": {
+                        "type": "string",
+                        "example": "UTP"
+                      },
+                      "code": {
+                        "type": "string",
+                        "example": "003"
+                      },
+                      "fullName": {
+                        "type": "string",
+                        "example": "شبکه UTP"
+                      },
+                      "fullCode": {
+                        "type": "string",
+                        "example": "02/003"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "about:blank"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Unauthorized"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 401
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not a production role"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List every folder of the product tree, flat, ordered by full name",
+        "tags": [
+          "product-folders"
+        ]
+      },
+      "post": {
+        "operationId": "ProductFolderController_register",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateProductFolderDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "example": "550e8400-e29b-41d4-a716-446655440000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "https://my-api-doc.dev/problems/validation-error"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Validation Error"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 400
+                    },
+                    "detail": {
+                      "type": "string",
+                      "example": "One or more fields failed validation."
+                    },
+                    "errors": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "field": {
+                            "type": "string",
+                            "example": "email"
+                          },
+                          "message": {
+                            "type": "string",
+                            "example": "email must be an email"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "about:blank"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Unauthorized"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 401
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not a System Admin, Management or Factory Manager user",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "title": {
+                      "type": "string",
+                      "example": "Forbidden"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "https://my-api-doc.dev/problems/product-folder-not-found"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Product Folder Not Found"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 404
+                    },
+                    "detail": {
+                      "type": "string",
+                      "example": "No product folder has the id 550e8400-e29b-41d4-a716-446655440000"
+                    },
+                    "folderId": {
+                      "type": "string",
+                      "example": "550e8400-e29b-41d4-a716-446655440000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/product-tree-name-taken"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Product Tree Name Taken"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 409
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "Another folder or product here is already named \"مس\""
+                        },
+                        "name": {
+                          "type": "string",
+                          "example": "مس"
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/product-tree-code-taken"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Product Tree Code Taken"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 409
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "Another folder or product here already has the code \"4\""
+                        },
+                        "code": {
+                          "type": "string",
+                          "example": "4"
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/product-cannot-have-children"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Product Cannot Have Children"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 409
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "Product 550e8400-e29b-41d4-a716-446655440000 is not a folder: nothing can be placed in it"
+                        },
+                        "productId": {
+                          "type": "string",
+                          "example": "550e8400-e29b-41d4-a716-446655440000"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Register a folder at the root or in another folder",
+        "tags": [
+          "product-folders"
+        ]
+      }
+    },
+    "/api/product-folders/{id}": {
+      "patch": {
+        "operationId": "ProductFolderController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateProductFolderDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Folder updated"
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "https://my-api-doc.dev/problems/validation-error"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Validation Error"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 400
+                    },
+                    "detail": {
+                      "type": "string",
+                      "example": "One or more fields failed validation."
+                    },
+                    "errors": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "field": {
+                            "type": "string",
+                            "example": "email"
+                          },
+                          "message": {
+                            "type": "string",
+                            "example": "email must be an email"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "about:blank"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Unauthorized"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 401
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not a System Admin, Management or Factory Manager user",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "title": {
+                      "type": "string",
+                      "example": "Forbidden"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "https://my-api-doc.dev/problems/product-folder-not-found"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Product Folder Not Found"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 404
+                    },
+                    "detail": {
+                      "type": "string",
+                      "example": "No product folder has the id 550e8400-e29b-41d4-a716-446655440000"
+                    },
+                    "folderId": {
+                      "type": "string",
+                      "example": "550e8400-e29b-41d4-a716-446655440000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A sibling or a product below clashes, or a product below is in use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/product-tree-name-taken"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Product Tree Name Taken"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 409
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "Another folder or product here is already named \"مس\""
+                        },
+                        "name": {
+                          "type": "string",
+                          "example": "مس"
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/product-tree-code-taken"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Product Tree Code Taken"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 409
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "Another folder or product here already has the code \"4\""
+                        },
+                        "code": {
+                          "type": "string",
+                          "example": "4"
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/product-full-name-taken"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Product Full Name Taken"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 409
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "Another product's full name is already \"شبکه UTP مس\""
+                        },
+                        "fullName": {
+                          "type": "string",
+                          "example": "شبکه UTP مس"
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/record-has-dependents"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Record has dependents"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 409
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "Material 550e8400-e29b-41d4-a716-446655440000 cannot be edited or deleted: it is referenced by 1 product, 1 standard-bom."
+                        },
+                        "recordType": {
+                          "type": "string",
+                          "enum": [
+                            "Material",
+                            "Component",
+                            "Product",
+                            "ProductFolder",
+                            "StandardBom",
+                            "Bom",
+                            "Equipment",
+                            "MaintenanceActivity",
+                            "order",
+                            "qc-activity"
+                          ],
+                          "example": "Material"
+                        },
+                        "dependents": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "kind",
+                              "count",
+                              "names"
+                            ],
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "product",
+                                  "product-in-use",
+                                  "standard-bom",
+                                  "order",
+                                  "daily-bom",
+                                  "resampled-daily-bom",
+                                  "equipment-pm-plan",
+                                  "qc-assigned-equipment",
+                                  "qc-assigned-activity",
+                                  "qc-activity-execution",
+                                  "qc-equipment-execution"
+                                ],
+                                "example": "product"
+                              },
+                              "count": {
+                                "type": "number",
+                                "example": 1
+                              },
+                              "names": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                },
+                                "example": [
+                                  "کابل NYY"
+                                ]
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Rename and/or re-code a folder; every product below takes its new full name and code",
+        "tags": [
+          "product-folders"
+        ]
+      },
+      "delete": {
+        "operationId": "ProductFolderController_delete",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Folder and its subfolders deleted"
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "about:blank"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Unauthorized"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 401
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not a System Admin, Management or Factory Manager user",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "title": {
+                      "type": "string",
+                      "example": "Forbidden"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "https://my-api-doc.dev/problems/product-folder-not-found"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Product Folder Not Found"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 404
+                    },
+                    "detail": {
+                      "type": "string",
+                      "example": "No product folder has the id 550e8400-e29b-41d4-a716-446655440000"
+                    },
+                    "folderId": {
+                      "type": "string",
+                      "example": "550e8400-e29b-41d4-a716-446655440000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A product sits below the folder",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "https://my-api-doc.dev/problems/record-has-dependents"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Record has dependents"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 409
+                    },
+                    "detail": {
+                      "type": "string",
+                      "example": "Material 550e8400-e29b-41d4-a716-446655440000 cannot be edited or deleted: it is referenced by 1 product, 1 standard-bom."
+                    },
+                    "recordType": {
+                      "type": "string",
+                      "enum": [
+                        "Material",
+                        "Component",
+                        "Product",
+                        "ProductFolder",
+                        "StandardBom",
+                        "Bom",
+                        "Equipment",
+                        "MaintenanceActivity",
+                        "order",
+                        "qc-activity"
+                      ],
+                      "example": "Material"
+                    },
+                    "dependents": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "kind",
+                          "count",
+                          "names"
+                        ],
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "product",
+                              "product-in-use",
+                              "standard-bom",
+                              "order",
+                              "daily-bom",
+                              "resampled-daily-bom",
+                              "equipment-pm-plan",
+                              "qc-assigned-equipment",
+                              "qc-assigned-activity",
+                              "qc-activity-execution",
+                              "qc-equipment-execution"
+                            ],
+                            "example": "product"
+                          },
+                          "count": {
+                            "type": "number",
+                            "example": 1
+                          },
+                          "names": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "example": [
+                              "کابل NYY"
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Delete a folder with every folder below it — refused while any product sits below",
+        "tags": [
+          "product-folders"
+        ]
+      }
+    },
+    "/api/product-folders/{id}/move": {
+      "post": {
+        "operationId": "ProductFolderController_move",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MoveProductFolderDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Folder moved"
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "https://my-api-doc.dev/problems/validation-error"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Validation Error"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 400
+                    },
+                    "detail": {
+                      "type": "string",
+                      "example": "One or more fields failed validation."
+                    },
+                    "errors": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "field": {
+                            "type": "string",
+                            "example": "email"
+                          },
+                          "message": {
+                            "type": "string",
+                            "example": "email must be an email"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "about:blank"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Unauthorized"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 401
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not a System Admin, Management or Factory Manager user",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "title": {
+                      "type": "string",
+                      "example": "Forbidden"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "https://my-api-doc.dev/problems/product-folder-not-found"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Product Folder Not Found"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 404
+                    },
+                    "detail": {
+                      "type": "string",
+                      "example": "No product folder has the id 550e8400-e29b-41d4-a716-446655440000"
+                    },
+                    "folderId": {
+                      "type": "string",
+                      "example": "550e8400-e29b-41d4-a716-446655440000"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/product-folder-move-into-itself"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Product Folder Move Into Itself"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 409
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "Folder 550e8400-e29b-41d4-a716-446655440000 cannot be moved into itself or a folder below it"
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/product-cannot-have-children"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Product Cannot Have Children"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 409
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "Product 550e8400-e29b-41d4-a716-446655440000 is not a folder: nothing can be placed in it"
+                        },
+                        "productId": {
+                          "type": "string",
+                          "example": "550e8400-e29b-41d4-a716-446655440000"
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/product-tree-name-taken"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Product Tree Name Taken"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 409
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "Another folder or product here is already named \"مس\""
+                        },
+                        "name": {
+                          "type": "string",
+                          "example": "مس"
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/product-tree-code-taken"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Product Tree Code Taken"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 409
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "Another folder or product here already has the code \"4\""
+                        },
+                        "code": {
+                          "type": "string",
+                          "example": "4"
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/product-full-name-taken"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Product Full Name Taken"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 409
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "Another product's full name is already \"شبکه UTP مس\""
+                        },
+                        "fullName": {
+                          "type": "string",
+                          "example": "شبکه UTP مس"
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/record-has-dependents"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Record has dependents"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 409
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "Material 550e8400-e29b-41d4-a716-446655440000 cannot be edited or deleted: it is referenced by 1 product, 1 standard-bom."
+                        },
+                        "recordType": {
+                          "type": "string",
+                          "enum": [
+                            "Material",
+                            "Component",
+                            "Product",
+                            "ProductFolder",
+                            "StandardBom",
+                            "Bom",
+                            "Equipment",
+                            "MaintenanceActivity",
+                            "order",
+                            "qc-activity"
+                          ],
+                          "example": "Material"
+                        },
+                        "dependents": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "kind",
+                              "count",
+                              "names"
+                            ],
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "product",
+                                  "product-in-use",
+                                  "standard-bom",
+                                  "order",
+                                  "daily-bom",
+                                  "resampled-daily-bom",
+                                  "equipment-pm-plan",
+                                  "qc-assigned-equipment",
+                                  "qc-assigned-activity",
+                                  "qc-activity-execution",
+                                  "qc-equipment-execution"
+                                ],
+                                "example": "product"
+                              },
+                              "count": {
+                                "type": "number",
+                                "example": 1
+                              },
+                              "names": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                },
+                                "example": [
+                                  "کابل NYY"
+                                ]
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Move a folder, with everything below it, into another folder or to the root",
+        "tags": [
+          "product-folders"
+        ]
+      }
+    },
+    "/api/product-folders/{id}/deletion": {
+      "get": {
+        "operationId": "ProductFolderController_deletion",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "folderCount": {
+                      "type": "number",
+                      "example": 3
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "about:blank"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Unauthorized"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 401
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not a System Admin, Management or Factory Manager user",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "title": {
+                      "type": "string",
+                      "example": "Forbidden"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "https://my-api-doc.dev/problems/product-folder-not-found"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Product Folder Not Found"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 404
+                    },
+                    "detail": {
+                      "type": "string",
+                      "example": "No product folder has the id 550e8400-e29b-41d4-a716-446655440000"
+                    },
+                    "folderId": {
+                      "type": "string",
+                      "example": "550e8400-e29b-41d4-a716-446655440000"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "How many folders deleting this one would delete: itself and every folder below it",
+        "tags": [
+          "product-folders"
+        ]
+      }
+    },
     "/api/standard-boms": {
       "post": {
         "operationId": "StandardBomController_register",
@@ -3532,6 +5127,15 @@
                     "productId": {
                       "type": "string",
                       "example": "550e8400-e29b-41d4-a716-446655440000"
+                    },
+                    "productName": {
+                      "type": "string",
+                      "example": "شبکه UTP مس 0.42 LEGRAND"
+                    },
+                    "productCode": {
+                      "type": "string",
+                      "nullable": true,
+                      "example": "02/003/4/001/7"
                     },
                     "components": {
                       "type": "array",
@@ -3734,6 +5338,15 @@
                       "productId": {
                         "type": "string",
                         "example": "550e8400-e29b-41d4-a716-446655440000"
+                      },
+                      "productName": {
+                        "type": "string",
+                        "example": "شبکه UTP مس 0.42 LEGRAND"
+                      },
+                      "productCode": {
+                        "type": "string",
+                        "nullable": true,
+                        "example": "02/003/4/001/7"
                       },
                       "components": {
                         "type": "array",
@@ -4006,6 +5619,7 @@
                             "Material",
                             "Component",
                             "Product",
+                            "ProductFolder",
                             "StandardBom",
                             "Bom",
                             "Equipment",
@@ -4029,6 +5643,7 @@
                                 "type": "string",
                                 "enum": [
                                   "product",
+                                  "product-in-use",
                                   "standard-bom",
                                   "order",
                                   "daily-bom",
@@ -4188,6 +5803,7 @@
                         "Material",
                         "Component",
                         "Product",
+                        "ProductFolder",
                         "StandardBom",
                         "Bom",
                         "Equipment",
@@ -4211,6 +5827,7 @@
                             "type": "string",
                             "enum": [
                               "product",
+                              "product-in-use",
                               "standard-bom",
                               "order",
                               "daily-bom",
@@ -5427,6 +7044,7 @@
                         "Material",
                         "Component",
                         "Product",
+                        "ProductFolder",
                         "StandardBom",
                         "Bom",
                         "Equipment",
@@ -5450,6 +7068,7 @@
                             "type": "string",
                             "enum": [
                               "product",
+                              "product-in-use",
                               "standard-bom",
                               "order",
                               "daily-bom",
@@ -5607,6 +7226,7 @@
                         "Material",
                         "Component",
                         "Product",
+                        "ProductFolder",
                         "StandardBom",
                         "Bom",
                         "Equipment",
@@ -5630,6 +7250,7 @@
                             "type": "string",
                             "enum": [
                               "product",
+                              "product-in-use",
                               "standard-bom",
                               "order",
                               "daily-bom",
@@ -5712,6 +7333,11 @@
                     "productName": {
                       "type": "string",
                       "example": "کابل شبکه U/UTP 0.42 LEGRAND"
+                    },
+                    "productCode": {
+                      "type": "string",
+                      "nullable": true,
+                      "example": "02/003/4/001/7"
                     },
                     "standardLength": {
                       "type": "number",
@@ -6434,6 +8060,11 @@
                             "type": "string",
                             "example": "کابل شبکه U/UTP 0.42 LEGRAND"
                           },
+                          "productCode": {
+                            "type": "string",
+                            "nullable": true,
+                            "example": "02/003/4/001/7"
+                          },
                           "approvalStatus": {
                             "type": "string",
                             "enum": [
@@ -6987,6 +8618,11 @@
                             "type": "string",
                             "example": "کابل شبکه U/UTP 0.42 LEGRAND"
                           },
+                          "productCode": {
+                            "type": "string",
+                            "nullable": true,
+                            "example": "02/003/4/001/7"
+                          },
                           "dailyBomCount": {
                             "type": "number",
                             "example": 4
@@ -7352,6 +8988,11 @@
                                 "productName": {
                                   "type": "string",
                                   "example": "کابل 2.5"
+                                },
+                                "productCode": {
+                                  "type": "string",
+                                  "nullable": true,
+                                  "example": "02/003/4/001/7"
                                 }
                               }
                             }
@@ -7648,6 +9289,11 @@
                           "productName": {
                             "type": "string",
                             "example": "کابل 2.5"
+                          },
+                          "productCode": {
+                            "type": "string",
+                            "nullable": true,
+                            "example": "02/003/4/001/7"
                           }
                         }
                       }
@@ -7791,6 +9437,11 @@
                           "productName": {
                             "type": "string",
                             "example": "کابل 2.5"
+                          },
+                          "productCode": {
+                            "type": "string",
+                            "nullable": true,
+                            "example": "02/003/4/001/7"
                           }
                         }
                       }
@@ -8053,6 +9704,7 @@
                             "Material",
                             "Component",
                             "Product",
+                            "ProductFolder",
                             "StandardBom",
                             "Bom",
                             "Equipment",
@@ -8076,6 +9728,7 @@
                                 "type": "string",
                                 "enum": [
                                   "product",
+                                  "product-in-use",
                                   "standard-bom",
                                   "order",
                                   "daily-bom",
@@ -8283,6 +9936,7 @@
                         "Material",
                         "Component",
                         "Product",
+                        "ProductFolder",
                         "StandardBom",
                         "Bom",
                         "Equipment",
@@ -8306,6 +9960,7 @@
                             "type": "string",
                             "enum": [
                               "product",
+                              "product-in-use",
                               "standard-bom",
                               "order",
                               "daily-bom",
@@ -8989,6 +10644,7 @@
                             "Material",
                             "Component",
                             "Product",
+                            "ProductFolder",
                             "StandardBom",
                             "Bom",
                             "Equipment",
@@ -9012,6 +10668,7 @@
                                 "type": "string",
                                 "enum": [
                                   "product",
+                                  "product-in-use",
                                   "standard-bom",
                                   "order",
                                   "daily-bom",
@@ -10411,6 +12068,7 @@
                             "Material",
                             "Component",
                             "Product",
+                            "ProductFolder",
                             "StandardBom",
                             "Bom",
                             "Equipment",
@@ -10434,6 +12092,7 @@
                                 "type": "string",
                                 "enum": [
                                   "product",
+                                  "product-in-use",
                                   "standard-bom",
                                   "order",
                                   "daily-bom",
@@ -13787,6 +15446,7 @@
                             "Material",
                             "Component",
                             "Product",
+                            "ProductFolder",
                             "StandardBom",
                             "Bom",
                             "Equipment",
@@ -13810,6 +15470,7 @@
                                 "type": "string",
                                 "enum": [
                                   "product",
+                                  "product-in-use",
                                   "standard-bom",
                                   "order",
                                   "daily-bom",
@@ -14013,6 +15674,7 @@
                         "Material",
                         "Component",
                         "Product",
+                        "ProductFolder",
                         "StandardBom",
                         "Bom",
                         "Equipment",
@@ -14036,6 +15698,7 @@
                             "type": "string",
                             "enum": [
                               "product",
+                              "product-in-use",
                               "standard-bom",
                               "order",
                               "daily-bom",
@@ -16236,7 +17899,8 @@
                               "PmPlanItem",
                               "MaintenanceExecution",
                               "QcActivity",
-                              "QcExecution"
+                              "QcExecution",
+                              "ProductFolder"
                             ],
                             "example": "StandardBom"
                           },
@@ -16258,7 +17922,8 @@
                               "Reverted",
                               "Retired",
                               "Deactivated",
-                              "Reactivated"
+                              "Reactivated",
+                              "Moved"
                             ],
                             "example": "Edited"
                           }
@@ -16405,7 +18070,8 @@
                           "PmPlanItem",
                           "MaintenanceExecution",
                           "QcActivity",
-                          "QcExecution"
+                          "QcExecution",
+                          "ProductFolder"
                         ]
                       },
                       "example": [
@@ -16429,7 +18095,8 @@
                           "Reverted",
                           "Retired",
                           "Deactivated",
-                          "Reactivated"
+                          "Reactivated",
+                          "Moved"
                         ]
                       },
                       "example": [
@@ -16842,6 +18509,19 @@
             "type": "string",
             "example": "Widget"
           },
+          "code": {
+            "type": "string",
+            "description": "Its own code in the product tree: free text without \"/\"; leading zeros kept, Persian digits stored as English ones",
+            "pattern": "^[^/]*$",
+            "example": "7"
+          },
+          "folderId": {
+            "type": "string",
+            "nullable": true,
+            "description": "The folder of the product tree to register it in — absent or null for the root",
+            "format": "uuid",
+            "example": "550e8400-e29b-41d4-a716-446655440000"
+          },
           "components": {
             "type": "array",
             "items": {
@@ -16851,6 +18531,7 @@
         },
         "required": [
           "name",
+          "code",
           "components"
         ]
       },
@@ -16940,6 +18621,19 @@
             "type": "string",
             "example": "Gadget"
           },
+          "code": {
+            "type": "string",
+            "description": "Its own code in the product tree: free text without \"/\"; leading zeros kept, Persian digits stored as English ones",
+            "pattern": "^[^/]*$",
+            "example": "7"
+          },
+          "folderId": {
+            "type": "string",
+            "nullable": true,
+            "description": "The folder of the product tree it goes to: absent leaves it where it is, null is the root, another folder moves it",
+            "format": "uuid",
+            "example": "550e8400-e29b-41d4-a716-446655440000"
+          },
           "components": {
             "type": "array",
             "items": {
@@ -16948,10 +18642,13 @@
           },
           "applyToRelatedRecords": {
             "type": "boolean",
-            "description": "System Admin only: apply the correction of its name, and of its composition (components or materials added or replaced, never removed), to every related record and history. Ignored for other roles.",
+            "description": "System Admin only: apply the correction of its name, code or folder, and of its composition (components or materials added or replaced, never removed), to every related record and history. Ignored for other roles.",
             "example": true
           }
-        }
+        },
+        "required": [
+          "code"
+        ]
       },
       "MaterialImportPreviewChange": {
         "type": "object",
@@ -17080,6 +18777,70 @@
         },
         "required": [
           "rows"
+        ]
+      },
+      "CreateProductFolderDto": {
+        "type": "object",
+        "properties": {
+          "parentId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid",
+            "description": "The folder to register it in — null for the root",
+            "example": null
+          },
+          "name": {
+            "type": "string",
+            "example": "شبکه"
+          },
+          "code": {
+            "type": "string",
+            "pattern": "^[^/]*$",
+            "example": "02"
+          }
+        },
+        "required": [
+          "parentId",
+          "name",
+          "code"
+        ]
+      },
+      "UpdateProductFolderDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "شبکه"
+          },
+          "code": {
+            "type": "string",
+            "pattern": "^[^/]*$",
+            "example": "02"
+          },
+          "applyToRelatedRecords": {
+            "type": "boolean",
+            "description": "System Admin only: correct the name and code of a folder in use, carried into the snapshots of every product below it. Ignored for other roles.",
+            "example": true
+          }
+        },
+        "required": [
+          "name",
+          "code"
+        ]
+      },
+      "MoveProductFolderDto": {
+        "type": "object",
+        "properties": {
+          "parentId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid",
+            "description": "The folder to move it into — null for the root",
+            "example": "550e8400-e29b-41d4-a716-446655440000"
+          }
+        },
+        "required": [
+          "parentId"
         ]
       },
       "RegisterStandardBomMaterialDto": {
@@ -18491,7 +20252,8 @@
                 "PmPlanItem",
                 "MaintenanceExecution",
                 "QcActivity",
-                "QcExecution"
+                "QcExecution",
+                "ProductFolder"
               ]
             },
             "example": [
@@ -18515,7 +20277,8 @@
                 "Reverted",
                 "Retired",
                 "Deactivated",
-                "Reactivated"
+                "Reactivated",
+                "Moved"
               ]
             },
             "example": [

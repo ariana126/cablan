@@ -13,13 +13,21 @@ import {
   MaterialNotRegistered,
   ProductComponentMustHaveAtLeastOneMaterial,
   ProductCompositionEntryNotFound,
+  ProductFolderNotFound,
   ProductMustHaveAtLeastOneComponent,
 } from '@products/application/exceptions';
 import { MaterialImportAlreadyReverted } from '@products/domain/exceptions/material-import-already-reverted.exception';
 import { MaterialImportNotLatest } from '@products/domain/exceptions/material-import-not-latest.exception';
 import { MaterialImportNotRevertible } from '@products/domain/exceptions/material-import-not-revertible.exception';
+import { ProductCannotHaveChildren } from '@products/domain/exceptions/product-cannot-have-children.exception';
 import { ProductCompositionDuplicateEntry } from '@products/domain/exceptions/product-composition-duplicate-entry.exception';
 import { ProductCompositionEntryClaimedTwice } from '@products/domain/exceptions/product-composition-entry-claimed-twice.exception';
+import { ProductFolderMoveIntoItself } from '@products/domain/exceptions/product-folder-move-into-itself.exception';
+import { ProductFullNameTaken } from '@products/domain/exceptions/product-full-name-taken.exception';
+import { ProductTreeCodeTaken } from '@products/domain/exceptions/product-tree-code-taken.exception';
+import { ProductTreeNameTaken } from '@products/domain/exceptions/product-tree-name-taken.exception';
+
+import { fullPathClashIn } from '../persistence/product-tree-unique-violation';
 
 // Maps the exceptions of all three concepts this module owns. A duplicate
 // material name or code, or a duplicate component name, is a 409: it conflicts with existing state. Every
@@ -48,11 +56,36 @@ export class ProductsExceptionMapper implements ExceptionMapper {
       exception instanceof MaterialImportAlreadyReverted ||
       exception instanceof MaterialImportNotRevertible ||
       exception instanceof ProductCompositionDuplicateEntry ||
-      exception instanceof ProductCompositionEntryClaimedTwice
+      exception instanceof ProductCompositionEntryClaimedTwice ||
+      exception instanceof ProductFolderNotFound ||
+      exception instanceof ProductTreeNameTaken ||
+      exception instanceof ProductTreeCodeTaken ||
+      exception instanceof ProductFullNameTaken ||
+      exception instanceof ProductCannotHaveChildren ||
+      exception instanceof ProductFolderMoveIntoItself ||
+      fullPathClashIn(exception) !== null
     );
   }
 
   toProblemDetail(exception: unknown): ProblemDetail {
+    // The product tree's full-name uniques are deferred: Postgres refuses a
+    // clash only when the unit of work commits, outside every repository,
+    // and it arrives here as the database's own error.
+    const clash = fullPathClashIn(exception);
+    if (clash !== null) {
+      const problem = ProductsExceptionMapper.productTreeProblem(
+        clash.column === 'full_name'
+          ? ProductFullNameTaken.of(clash.value)
+          : ProductTreeCodeTaken.of(clash.value),
+      );
+      if (problem !== null) {
+        return problem;
+      }
+    }
+    const tree = ProductsExceptionMapper.productTreeProblem(exception);
+    if (tree !== null) {
+      return tree;
+    }
     switch (true) {
       case exception instanceof MaterialNameAlreadyExists: {
         return new ProblemDetail(
@@ -249,6 +282,72 @@ export class ProductsExceptionMapper implements ExceptionMapper {
         throw new RuntimeException(
           `Unexpected exception type: ${String(exception)}`,
         );
+      }
+    }
+  }
+
+  private static productTreeProblem(exception: unknown): ProblemDetail | null {
+    switch (true) {
+      case exception instanceof ProductFolderNotFound: {
+        return new ProblemDetail(
+          'product-folder-not-found',
+          'Product Folder Not Found',
+          HttpStatus.NOT_FOUND,
+          exception.message,
+          undefined,
+          { folderId: exception.folderId },
+        );
+      }
+      case exception instanceof ProductTreeNameTaken: {
+        return new ProblemDetail(
+          'product-tree-name-taken',
+          'Product Tree Name Taken',
+          HttpStatus.CONFLICT,
+          exception.message,
+          undefined,
+          { name: exception.takenName },
+        );
+      }
+      case exception instanceof ProductTreeCodeTaken: {
+        return new ProblemDetail(
+          'product-tree-code-taken',
+          'Product Tree Code Taken',
+          HttpStatus.CONFLICT,
+          exception.message,
+          undefined,
+          { code: exception.code },
+        );
+      }
+      case exception instanceof ProductFullNameTaken: {
+        return new ProblemDetail(
+          'product-full-name-taken',
+          'Product Full Name Taken',
+          HttpStatus.CONFLICT,
+          exception.message,
+          undefined,
+          { fullName: exception.fullName },
+        );
+      }
+      case exception instanceof ProductCannotHaveChildren: {
+        return new ProblemDetail(
+          'product-cannot-have-children',
+          'Product Cannot Have Children',
+          HttpStatus.CONFLICT,
+          exception.message,
+          undefined,
+          { productId: exception.productId },
+        );
+      }
+      case exception instanceof ProductFolderMoveIntoItself: {
+        return new ProblemDetail(
+          'product-folder-move-into-itself',
+          'Product Folder Move Into Itself',
+          HttpStatus.CONFLICT,
+          exception.message,
+        );
+      }
+      default: {
+        return null;
       }
     }
   }

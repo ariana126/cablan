@@ -53,6 +53,9 @@ interface BackgroundBomGroup {
   brand: string;
   standardLength: string;
   productName: string;
+  /** Product tree: the product's code where the table has a «کد محصول» column (exporting-bom's
+   * background); absent, the product gets a fresh one. */
+  productCode?: string;
   description?: string;
   components: Array<{
     name: string;
@@ -68,6 +71,7 @@ const MI_CODE = 'کد MI';
 const BRAND = 'برند';
 const STANDARD_LENGTH = 'متراژ استاندارد';
 const PRODUCT_NAME = 'نام محصول';
+const PRODUCT_CODE = 'کد محصول';
 const DESCRIPTION = 'توضیحات';
 const COMPONENT_NAME = 'نام جز';
 const MATERIAL_NAME = 'نام مواد اولیه';
@@ -100,6 +104,7 @@ const groupBackgroundRows = (
         brand: row[BRAND],
         standardLength: row[STANDARD_LENGTH],
         productName: row[PRODUCT_NAME],
+        productCode: row[PRODUCT_CODE],
         description: description === '-' ? undefined : description,
         components: [],
       };
@@ -291,6 +296,9 @@ const registerTheRows = async (
         RegisterProductAndRememberIt(
           freshProductDetails({
             name: group.productName,
+            ...(group.productCode === undefined
+              ? {}
+              : { code: group.productCode }),
             components: componentUnionsByProductName
               .get(group.productName)!
               .map((component) => ({

@@ -66,6 +66,7 @@ export class GetBomHandler implements IQueryHandler<GetBomQuery> {
       record.managementNote,
       editHistoryItemsOf(record.editHistory),
       isResamplable(record.approvalStatus, record.isLatestOfTrackingNumber),
+      record.productCode,
     );
   }
 }

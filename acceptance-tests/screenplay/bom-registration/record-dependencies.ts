@@ -53,6 +53,7 @@ import {
   WaitForTheStandardBomFormToBeAnswered,
 } from './standard-bom-form';
 import { withLatinDigits } from '../common/persian-digits';
+import { isTheProductNamed } from './product-path';
 
 /**
  * Issue #94 in bom-registration: which records use which, set up over the API as preconditions,
@@ -200,7 +201,9 @@ const theProductNamed = (
   products: ProductSummary[],
   name: string,
 ): ProductSummary => {
-  const product = products.find((candidate) => candidate.name === name);
+  const product = products.find((candidate) =>
+    isTheProductNamed(candidate, name),
+  );
   if (!product) {
     throw new Error(`No product named "${name}" is registered.`);
   }
@@ -230,6 +233,7 @@ export const ReplaceMaterialInComponentOfProduct = (
         );
         await Send.a(
           PatchRequest.to(`products/${product.id}`).with({
+            code: product.code,
             components: compositionOf(product).map((component) => ({
               name: component.name,
               materials: component.materials.map((name) => ({
@@ -368,24 +372,29 @@ export const EnsureComponentIsGone = (name: string): Task =>
     ),
   );
 
+/** A product's name in these steps is its full path, or its bare name at the root
+ * (`product-path.ts#isTheProductNamed`). */
+const CountOfProductsNamed = (name: string) =>
+  Question.about(
+    d`the count of products named "${name}"`,
+    async (actor) =>
+      (await actor.answer(TheProductList())).filter((product) =>
+        isTheProductNamed(product, name),
+      ).length,
+  );
+
 export const EnsureProductIsRegistered = (name: string): Task =>
   Task.where(
     d`#actor ensures product "${name}" is registered`,
     ViewProductList(),
-    Ensure.that(
-      TheProductList(),
-      containAtLeastOneItemThat(property('name', equals(name))),
-    ),
+    Ensure.that(CountOfProductsNamed(name), equals(1)),
   );
 
 export const EnsureProductIsGone = (name: string): Task =>
   Task.where(
     d`#actor ensures product "${name}" is gone`,
     ViewProductList(),
-    Ensure.that(
-      TheProductList(),
-      not(containAtLeastOneItemThat(property('name', equals(name)))),
-    ),
+    Ensure.that(CountOfProductsNamed(name), equals(0)),
   );
 
 // ---------------------------------------------------------------------------------------------

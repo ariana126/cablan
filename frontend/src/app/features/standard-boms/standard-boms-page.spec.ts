@@ -30,7 +30,17 @@ const filterOptions = {
   miCodes: ['1001', '1002'],
 };
 
-const products = [{ id: 'product-1', name: 'کابل شبکه U/UTP 0.42 LEGRAND', components: [] }];
+const products = [
+  {
+    id: 'product-1',
+    name: 'LEGRAND',
+    code: '7',
+    folderId: 'f1',
+    fullName: 'کابل شبکه U/UTP 0.42 LEGRAND',
+    fullCode: '02/003/7',
+    components: [],
+  },
+];
 
 /** What `GET /standard-boms` answers for `row1` — the superset the edit form works from. A report
  * row carries neither `productId` nor the composition, so the form can only start from this. */

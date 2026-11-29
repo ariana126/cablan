@@ -19,6 +19,7 @@ const ORDER: OrderReadModel = {
       miCode: '1001',
       productId: 'product-cable-2.5',
       productName: 'کابل 2.5',
+      productCode: 'P-1',
     },
   ],
   dailyBomCount: 2,

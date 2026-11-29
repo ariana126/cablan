@@ -2,15 +2,18 @@ import { ComponentController } from '@products/infrastructure/http/controllers/c
 import { MaterialController } from '@products/infrastructure/http/controllers/material/material.controller';
 import { MaterialImportController } from '@products/infrastructure/http/controllers/material-import/material-import.controller';
 import { ProductController } from '@products/infrastructure/http/controllers/product/product.controller';
+import { ProductFolderController } from '@products/infrastructure/http/controllers/product-folder/product-folder.controller';
 
 // The order is load-bearing. Swagger emits routes, and the DTO schemas they
 // reference, in controller registration order. Materials, components, products
 // is the order they had as three modules, so keeping it keeps their part of
 // docs/openapi.json byte-identical; the material import (issue #74) came later
-// and goes last for the same reason.
+// and goes after them for the same reason, and the product tree's folders
+// last of all.
 export const Controllers = [
   MaterialController,
   ComponentController,
   ProductController,
   MaterialImportController,
+  ProductFolderController,
 ];

@@ -42,6 +42,8 @@ export class BomExportItem {
      * when heavier, negative when lighter; null when the standard BOM can no longer be found. */
     public readonly differenceFromStandard: number | null,
     public readonly components: BomExportComponent[],
+    /** The product's full code — `null` only before the product tree's carry-over. */
+    public readonly productCode: string | null,
   ) {}
 }
 

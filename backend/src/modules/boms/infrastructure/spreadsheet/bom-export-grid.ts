@@ -30,6 +30,8 @@ const PER_MATERIAL_LEADING_COLUMNS = [
   'برند',
   'متراژ استاندارد',
   'نام محصول',
+  // The product's full code (the product tree), right after its name.
+  'کد محصول',
   'توضیحات',
   'وضعیت تایید',
   'تایید/رد کننده',
@@ -43,6 +45,8 @@ const PER_BOM_LEADING_COLUMNS = [
   'کنترلگر',
   'کد MI',
   'نام محصول',
+  // The product's full code (the product tree), right after its name.
+  'کد محصول',
   'برند',
   'متراژ استاندارد',
   'وزن 1 متر',
@@ -96,6 +100,7 @@ function perMaterialLeadingCells(
     item.brand,
     item.standardLength,
     item.productName,
+    item.productCode ?? MISSING_VALUE,
     item.description ?? MISSING_VALUE,
     ...reviewCells(item),
   ];
@@ -112,6 +117,7 @@ function perBomLeadingCells(
     item.registeredBy,
     item.standardBomMiCode,
     item.productName,
+    item.productCode ?? MISSING_VALUE,
     item.brand,
     item.standardLength,
     computedWeightCell(item.weightPerMeter),

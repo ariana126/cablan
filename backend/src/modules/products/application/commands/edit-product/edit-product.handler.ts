@@ -6,6 +6,8 @@ import {
 } from '@framework/application';
 import { CommandHandler, ICommandHandler } from '@nestjs/cqrs';
 import { ProductCompositionFactory } from '@products/application/service/product-composition.factory';
+import { ProductTree } from '@products/application/service/product-tree';
+import { ProductTreeLock } from '@products/application/service/product-tree-lock';
 import { Product } from '@products/domain/product.aggregate';
 import { ProductRepository } from '@products/domain/service/product.repository';
 import { ProductCompositionCorrection } from '@products/domain/value/product-composition-correction';
@@ -20,13 +22,38 @@ export class EditProductHandler implements ICommandHandler<EditProductCommand> {
   constructor(
     private readonly productRepository: ProductRepository,
     private readonly compositionFactory: ProductCompositionFactory,
+    private readonly tree: ProductTree,
+    private readonly lock: ProductTreeLock,
     private readonly recordDependencies: RecordDependencies,
     private readonly unitOfWork: UnitOfWork,
   ) {}
 
   async execute(command: EditProductCommand): Promise<void> {
     await this.unitOfWork.run(async () => {
+      // Before reading anything: no folder above it is rewritten meanwhile.
+      await this.lock.lockStructureShared();
+      // Before anything asks what references it: a standard BOM taking its
+      // snapshot meanwhile either commits first or waits for this edit.
+      await this.productRepository.lockForEdit([command.productId]);
       const product = await this.productRepository.get(command.productId);
+      // Where the edit leaves it in the product tree: its folder, unless it
+      // is moved — locking the children of the folder it leaves and of the
+      // one it goes to, whose namespaces it is checked against.
+      const folderId =
+        command.folderId === undefined ? product.folderId() : command.folderId;
+      const location = await this.tree.locationIn(folderId);
+      await this.lock.lockParents([product.folderId(), folderId]);
+      const name = command.name ?? product.name();
+      const code = command.code ?? product.code();
+      if (code === null) {
+        // Only a product not yet carried over has none; the route always
+        // sends one.
+        throw new Error(
+          `Product ${product.id.asString()} needs a code to be edited`,
+        );
+      }
+      const fullName = location.fullNameOf(name.asString());
+      const fullCode = location.fullCodeOf(code.asString());
       const correctionGranted = command.applyToRelatedRecords.isGranted();
       // Whether the composition is left as it is, only reordered, or
       // corrected can only be told once the request's composition is
@@ -51,7 +78,10 @@ export class EditProductHandler implements ICommandHandler<EditProductCommand> {
       // removes nothing (issue #136).
       const correction =
         revised === undefined ? null : product.compositionCorrectionBy(revised);
-      const changesOnlyName =
+      // Its name, code and folder are correctable — they reach the snapshots
+      // as its full name and code; its composition only as a reordering or
+      // the corrections above.
+      const changesOnlyCorrectableFields =
         command.components === undefined ||
         (componentLines !== undefined &&
           (reorderedComposition !== undefined ||
@@ -68,11 +98,13 @@ export class EditProductHandler implements ICommandHandler<EditProductCommand> {
         { type: 'Product', id: product.id.asString() },
         {
           applyToRelatedRecords: command.applyToRelatedRecords,
-          changesOnlyCorrectableFields: changesOnlyName,
-          before: { name: product.name().asString() },
-          after: {
-            name: (command.name ?? product.name()).asString(),
+          changesOnlyCorrectableFields,
+          // Other modules snapshot the product's full name and code.
+          before: {
+            name: product.fullName(),
+            code: product.fullCode() ?? undefined,
           },
+          after: { name: fullName, code: fullCode },
           reorderedComposition,
           compositionChange:
             correction === null
@@ -83,13 +115,24 @@ export class EditProductHandler implements ICommandHandler<EditProductCommand> {
                 ),
         },
         async () => {
+          // Sibling name, then sibling code, then the full name.
+          await this.tree.assertFree(folderId, {
+            id: product.id.asString(),
+            name: name.asString(),
+            code: code.asString(),
+          });
+          await this.tree.assertFullNameFree(fullName, [product.id]);
           if (correction !== null && correctionGranted && revised) {
-            // One event for the edit, the name included (issue #136).
-            product.correctComposition(command.name ?? product.name(), revised);
+            // One event for the edit, the name included (issue #136); its
+            // code and folder after, the name already carried.
+            product.correctComposition(
+              name,
+              revised,
+              await this.tree.locationIn(product.folderId()),
+            );
+            product.relocate(name, code, location);
           } else {
-            if (command.name !== undefined) {
-              product.rename(command.name);
-            }
+            product.relocate(name, code, location);
             if (command.components !== undefined) {
               revised ??= await this.revisedComponentLinesOf(command, product);
               // An unchanged composition is left as it is.

@@ -41,6 +41,7 @@ export class RegisterBomHandler implements ICommandHandler<
       standardBomId,
       brand,
       productName,
+      productCode,
       standardLength,
       componentLines,
     } = await this.compositionFactory.buildComposition(
@@ -53,6 +54,7 @@ export class RegisterBomHandler implements ICommandHandler<
       miCode.miCode(),
       brand,
       productName,
+      productCode,
       standardLength,
       command.orderNumber,
       command.trackingNumber,

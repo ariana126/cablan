@@ -23,8 +23,12 @@ const FIELD_LABELS: Readonly<Record<string, string>> = {
   name: 'نام',
   username: 'نام کاربری',
   role: 'نقش',
-  // Material
+  // Material, and a product tree folder's or product's own code
   code: 'کد',
+  // The product tree: a folder's or product's path-built name and code, and a folder move's parent
+  fullName: 'نام کامل',
+  fullCode: 'کد کامل',
+  parent: 'پوشه والد',
   // StandardBom
   miCode: 'کد MI',
   brand: 'برند',

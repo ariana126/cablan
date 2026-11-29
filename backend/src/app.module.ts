@@ -23,6 +23,7 @@ import { APP_GUARD } from '@nestjs/core';
 import { CqrsModule } from '@nestjs/cqrs';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { ProductsModule } from '@products/infrastructure/products.module';
+import { ProductsTestingModule } from '@products/infrastructure/testing/products-testing.module';
 import { LoggerModule } from 'nestjs-pino';
 
 @Module({
@@ -84,7 +85,12 @@ import { LoggerModule } from 'nestjs-pino';
     // boms modules' own (framework names no feature module, so it cannot
     // mount them).
     ...(process.env.NODE_ENV === 'test'
-      ? [TestingModule, MaintenanceTestingModule, BomsTestingModule]
+      ? [
+          TestingModule,
+          MaintenanceTestingModule,
+          BomsTestingModule,
+          ProductsTestingModule,
+        ]
       : []),
   ],
   controllers: [],

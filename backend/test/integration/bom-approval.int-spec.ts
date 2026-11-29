@@ -124,6 +124,7 @@ describe('daily BOM review', () => {
       miCode,
       'Legrand',
       `Integration product ${randomUUID()}`,
+      'P-1',
       305,
       OrderNumber.fromString(`ORD-${randomUUID()}`),
       TrackingNumber.fromString(trackingNumber),

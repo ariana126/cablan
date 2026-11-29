@@ -262,3 +262,33 @@ export const EnsureExportedDailyBomCellsAre = (
       Object.values(cells),
     ]),
   );
+
+/**
+ * Product tree: the cells under `columns` of the exported row whose `keyColumn` holds `key` — e.g.
+ * «نام محصول» and «کد محصول» of the row of «شماره سفارش» ORD-5001. Exactly one such row must exist.
+ */
+export const TheExportedCellsOfTheRowWhere = (
+  keyColumn: string,
+  key: string,
+  columns: string[],
+): QuestionAdapter<string[]> =>
+  Question.about(
+    `the exported ${columns.join(', ')} of the row where ${keyColumn} is ${key}`,
+    async (actor) => {
+      const { header, dataRows } = await actor.answer(
+        TheExportedWorkbookGrid(),
+      );
+      const rows = dataRows.filter(
+        (row) => row[header.indexOf(keyColumn)] === key,
+      );
+      if (rows.length !== 1) {
+        throw new Error(
+          `Expected exactly one exported row where ${keyColumn} is ${key}, found ${rows.length}.`,
+        );
+      }
+      return columns.map((column) => {
+        const index = header.indexOf(column);
+        return index < 0 ? `(no column ${column})` : rows[0][index];
+      });
+    },
+  );

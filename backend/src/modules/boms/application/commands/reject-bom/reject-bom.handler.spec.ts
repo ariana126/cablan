@@ -20,6 +20,7 @@ function seedBom(bomRepository: InMemoryBomRepository): Bom {
       '1234',
       'Legrand',
       'Product 1',
+      'P-1',
       305,
       OrderNumber.fromString('ORD-5002'),
       TrackingNumber.fromString('TRK-5002'),

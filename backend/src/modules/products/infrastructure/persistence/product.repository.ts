@@ -9,6 +9,8 @@ import { Injectable } from '@nestjs/common';
 import { TransactionHost } from '@nestjs-cls/transactional';
 import { TransactionalAdapterPrisma } from '@nestjs-cls/transactional-adapter-prisma';
 import { Prisma } from '@prisma/client';
+import { ProductTreeCodeTaken } from '@products/domain/exceptions/product-tree-code-taken.exception';
+import { ProductTreeNameTaken } from '@products/domain/exceptions/product-tree-name-taken.exception';
 import { Product } from '@products/domain/product.aggregate';
 import { ProductRepository } from '@products/domain/service/product.repository';
 
@@ -17,6 +19,7 @@ import {
   ProductMapper,
   ProductRecord,
 } from './product.mapper';
+import { isUniqueViolationOn } from './product-tree-unique-violation';
 
 // The full row shape `product.findUnique`/`upsert`/`delete` return once
 // `components`/`materials` are included — used only inside this file to
@@ -40,6 +43,10 @@ function toRecord(record: ProductWithComposition): ProductRecord {
   return {
     id: record.id,
     name: record.name,
+    folderId: record.folderId,
+    code: record.code,
+    fullName: record.fullName,
+    fullCode: record.fullCode,
     components: record.components.map((component) => ({
       componentId: component.componentId,
       name: component.name,
@@ -112,10 +119,18 @@ class ProductDelegate implements ModelDelegate<ProductRecord> {
       create: {
         id: create.id,
         name: create.name,
+        folderId: create.folderId,
+        code: create.code,
+        fullName: create.fullName,
+        fullCode: create.fullCode,
         components: { create: toNestedCreate(create.components) },
       },
       update: {
         name: update.name,
+        folderId: update.folderId,
+        code: update.code,
+        fullName: update.fullName,
+        fullCode: update.fullCode,
         components: { create: toNestedCreate(update.components) },
       },
       include: COMPOSITION_INCLUDE,
@@ -148,6 +163,30 @@ export class PrismaProductRepository
     super(txHost, dispatcher);
   }
 
+  /**
+   * The handlers check the sibling namespace under the parent's lock; this
+   * is the backstop for a write that got past it. The partial unique
+   * indexes on (folder_id, name) and (folder_id, code) refuse it at once,
+   * and it surfaces as the same 409 the check gives. (A product's name or
+   * code clashing with a *folder's* has no index — only the lock holds it.)
+   * Full names and codes are unique too, but deferred to commit:
+   * `ProductsExceptionMapper` translates that refusal.
+   */
+  async save(entity: Product): Promise<void> {
+    try {
+      await super.save(entity);
+    } catch (error) {
+      if (isUniqueViolationOn(error, ['folder_id', 'name'])) {
+        throw ProductTreeNameTaken.of(entity.name().asString());
+      }
+      const code = entity.code();
+      if (code !== null && isUniqueViolationOn(error, ['folder_id', 'code'])) {
+        throw ProductTreeCodeTaken.of(code.asString());
+      }
+      throw error;
+    }
+  }
+
   protected delegate(): ModelDelegate<ProductRecord> {
     return new ProductDelegate(this.txHost.tx);
   }
@@ -172,5 +211,53 @@ export class PrismaProductRepository
       where: { materialId: { in: materialIds.map((id) => id.asString()) } },
     });
     return uses > 0;
+  }
+
+  async inFolder(folderId: Identity | null): Promise<Product[]> {
+    const records = await this.txHost.tx.product.findMany({
+      where: { folderId: folderId?.asString() ?? null },
+      include: COMPOSITION_INCLUDE,
+    });
+    return records.map((record) => this.toDomain(toRecord(record)));
+  }
+
+  async inFolders(folderIds: readonly Identity[]): Promise<Product[]> {
+    if (folderIds.length === 0) {
+      return [];
+    }
+    const records = await this.txHost.tx.product.findMany({
+      where: { folderId: { in: folderIds.map((id) => id.asString()) } },
+      include: COMPOSITION_INCLUDE,
+    });
+    return records.map((record) => this.toDomain(toRecord(record)));
+  }
+
+  async findByFullName(fullName: string): Promise<Product | null> {
+    // A row not yet carried over has no stored full name: its name is it,
+    // at the root.
+    const record = await this.txHost.tx.product.findFirst({
+      where: {
+        OR: [{ fullName }, { fullName: null, folderId: null, name: fullName }],
+      },
+      include: COMPOSITION_INCLUDE,
+    });
+    return record ? this.toDomain(toRecord(record)) : null;
+  }
+
+  async lockForEdit(productIds: readonly Identity[]): Promise<void> {
+    if (productIds.length === 0) {
+      return;
+    }
+    // In id order, so two editors locking overlapping sets never deadlock.
+    await this.txHost.tx.$queryRaw`
+      SELECT "id" FROM "product"
+       WHERE "id" IN (${Prisma.join(productIds.map((id) => id.asString()))})
+       ORDER BY "id"
+         FOR UPDATE`;
+  }
+
+  async lockForSnapshot(productId: Identity): Promise<void> {
+    await this.txHost.tx.$queryRaw`
+      SELECT "id" FROM "product" WHERE "id" = ${productId.asString()} FOR SHARE`;
   }
 }

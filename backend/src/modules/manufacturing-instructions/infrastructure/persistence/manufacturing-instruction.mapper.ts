@@ -35,6 +35,7 @@ export interface ManufacturingInstructionRecord {
   description: string | null;
   productId: string;
   productName: string;
+  productCode: string | null;
   components: ManufacturingInstructionComponentRecord[];
 }
 
@@ -49,6 +50,7 @@ export const ManufacturingInstructionMapper = {
       record.description ?? undefined,
       Identity.fromString(record.productId),
       record.productName,
+      record.productCode,
       record.components.map((component) =>
         ManufacturingInstructionComponentLine.of(
           Identity.fromString(component.componentId),
@@ -77,6 +79,7 @@ export const ManufacturingInstructionMapper = {
       description: entity.description() ?? null,
       productId: entity.productId().asString(),
       productName: entity.productName(),
+      productCode: entity.productCode(),
       components: entity.components().map((component) => ({
         componentId: component.componentId().asString(),
         name: component.name(),

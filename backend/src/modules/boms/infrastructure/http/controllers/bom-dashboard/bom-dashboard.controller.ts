@@ -79,6 +79,9 @@ const DashboardProductSchema = {
       type: 'string',
       example: 'کابل شبکه U/UTP 0.42 LEGRAND',
     },
+    // The product's full code (the product tree) — null only before its
+    // carry-over.
+    productCode: { type: 'string', nullable: true, example: '02/003/4/001/7' },
     dailyBomCount: { type: 'number', example: 4 },
     lastRegisteredAt: {
       type: 'string',

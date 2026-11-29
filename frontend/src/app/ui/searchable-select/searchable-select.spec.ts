@@ -204,6 +204,40 @@ describe('SearchableSelect', () => {
     });
   });
 
+  describe('with a shorter label for the chosen option', () => {
+    beforeEach(async () => {
+      fixture.componentInstance.options.set([
+        { value: 'p1', label: 'شبکه UTP LEGRAND — 02/003/7', chosenLabel: 'شبکه UTP LEGRAND' },
+        { value: 'p2', label: 'کواکسیال RG6 — 05/1', chosenLabel: 'کواکسیال RG6' },
+      ]);
+      await fixture.whenStable();
+    });
+
+    it('lists each option by its full label, found by any part of it', async () => {
+      const box = await autocomplete();
+      await box.enterText('05/1');
+
+      expect(await optionTexts()).toEqual(['کواکسیال RG6 — 05/1']);
+    });
+
+    it('shows the chosen label in the box once picked', async () => {
+      const box = await autocomplete();
+      await box.enterText('02/003');
+      await box.selectOption({ text: 'شبکه UTP LEGRAND — 02/003/7' });
+      await fixture.whenStable();
+
+      expect(fixture.componentInstance.model().productId).toBe('p1');
+      expect(textBox().value).toBe('شبکه UTP LEGRAND');
+    });
+
+    it('shows the chosen label for a value the field already holds', async () => {
+      fixture.componentInstance.model.set({ productId: 'p2' });
+      await fixture.whenStable();
+
+      expect(textBox().value).toBe('کواکسیال RG6');
+    });
+  });
+
   it('moves focus into its text box on focus()', () => {
     fixture.componentInstance.select().focus();
 

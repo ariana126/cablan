@@ -18,6 +18,7 @@ function standardBom(miCode: string): ManufacturingInstructionReadModel {
     'product-cable-2.5',
     'کابل 2.5',
     [],
+    'P-1',
   );
 }
 

@@ -55,6 +55,7 @@ const ACTED_LABELS: Readonly<Record<AppAuditAction, string>> = {
   Retired: 'کنار گذاشته‌شده',
   Deactivated: 'غیرفعال‌شده',
   Reactivated: 'دوباره فعال‌شده',
+  Moved: 'منتقل‌شده',
 };
 
 export interface AuditLogChangesDialogData {

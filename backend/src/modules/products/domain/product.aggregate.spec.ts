@@ -3,12 +3,16 @@ import { Identity } from '@framework/domain';
 import { ProductComponentsReordered } from './events/product-components-reordered.event';
 import { ProductComponentsUpdated } from './events/product-components-updated.event';
 import { ProductDeleted } from './events/product-deleted.event';
+import { ProductFullNameChanged } from './events/product-full-name-changed.event';
+import { ProductMoved } from './events/product-moved.event';
 import { ProductRegistered } from './events/product-registered.event';
 import { ProductRenamed } from './events/product-renamed.event';
 import { Product } from './product.aggregate';
 import { ProductComponentLine } from './value/product-component-line.vo';
 import { ProductMaterialLine } from './value/product-material-line.vo';
 import { ProductName } from './value/product-name.vo';
+import { TreeNodeCode } from './value/tree-node-code.vo';
+import { TreePath } from './value/tree-path.vo';
 
 function componentLine(
   componentId: Identity,
@@ -21,10 +25,29 @@ function componentLine(
   ]);
 }
 
+/** A folder on a path through the product tree. */
+function segment(name: string, code: string) {
+  return { id: Identity.new().asString(), name, code };
+}
+
+/** A product stored before the product tree, not yet carried over. */
+function preTree(): Product {
+  return Product.fromPersistence(
+    Identity.new(),
+    ProductName.fromString('کابل NYY'),
+    null,
+    { folderId: null, fullName: 'کابل NYY', fullCode: null },
+    [componentLine(Identity.new(), 'Bolt', Identity.new(), 'Steel Rod')],
+  );
+}
+
 function registerProduct(): Product {
-  return Product.register(ProductName.fromString('Widget'), [
-    componentLine(Identity.new(), 'Bolt', Identity.new(), 'Steel Rod'),
-  ]);
+  return Product.register(
+    ProductName.fromString('Widget'),
+    TreeNodeCode.fromString('P-1'),
+    TreePath.root(),
+    [componentLine(Identity.new(), 'Bolt', Identity.new(), 'Steel Rod')],
+  );
 }
 
 describe('Product', () => {
@@ -37,36 +60,45 @@ describe('Product', () => {
   });
 
   it('registering a product records a ProductRegistered event carrying its name and composition', () => {
-    const sut = Product.register(ProductName.fromString('Widget'), [
-      ProductComponentLine.of(Identity.new(), 'Bolt', [
-        ProductMaterialLine.of(Identity.new(), 'Steel Rod'),
-        ProductMaterialLine.of(Identity.new(), 'Zinc'),
-      ]),
-    ]);
+    const sut = Product.register(
+      ProductName.fromString('Widget'),
+      TreeNodeCode.fromString('P-1'),
+      TreePath.root(),
+      [
+        ProductComponentLine.of(Identity.new(), 'Bolt', [
+          ProductMaterialLine.of(Identity.new(), 'Steel Rod'),
+          ProductMaterialLine.of(Identity.new(), 'Zinc'),
+        ]),
+      ],
+    );
 
     expect(sut.releaseEvents()).toEqual([
-      new ProductRegistered(sut.id.asString(), 'Widget', [
-        { name: 'Bolt', materials: [{ name: 'Steel Rod' }, { name: 'Zinc' }] },
-      ]),
+      new ProductRegistered(
+        sut.id.asString(),
+        'Widget',
+        [
+          {
+            name: 'Bolt',
+            materials: [{ name: 'Steel Rod' }, { name: 'Zinc' }],
+          },
+        ],
+        'P-1',
+        null,
+        'Widget',
+        'P-1',
+      ),
     ]);
   });
 
   it('rejects registering a product with no components', () => {
     expect(() =>
-      Product.register(ProductName.fromString('Widget'), []),
+      Product.register(
+        ProductName.fromString('Widget'),
+        TreeNodeCode.fromString('P-1'),
+        TreePath.root(),
+        [],
+      ),
     ).toThrow();
-  });
-
-  it('renaming a product changes its name and records a ProductRenamed event', () => {
-    const sut = registerProduct();
-    sut.releaseEvents();
-
-    sut.rename(ProductName.fromString('Gadget'));
-
-    expect(sut.name().asString()).toBe('Gadget');
-    expect(sut.releaseEvents()).toEqual([
-      new ProductRenamed(sut.id.asString(), 'Widget', 'Gadget'),
-    ]);
   });
 
   it("updating a product's components replaces the previous list and records a ProductComponentsUpdated event", () => {
@@ -93,18 +125,13 @@ describe('Product', () => {
     expect(() => sut.updateComponents([])).toThrow();
   });
 
-  it('renaming a product to its current name records no event', () => {
-    const sut = registerProduct();
-    sut.releaseEvents();
-
-    sut.rename(ProductName.fromString('Widget'));
-
-    expect(sut.releaseEvents()).toEqual([]);
-  });
-
   it('deleting a product records a ProductDeleted event carrying its name and composition as they stood at deletion', () => {
     const sut = registerProduct();
-    sut.rename(ProductName.fromString('Gadget'));
+    sut.relocate(
+      ProductName.fromString('Gadget'),
+      TreeNodeCode.fromString('P-1'),
+      TreePath.root(),
+    );
     sut.updateComponents([
       componentLine(Identity.new(), 'Nut', Identity.new(), 'Copper Wire'),
     ]);
@@ -113,9 +140,14 @@ describe('Product', () => {
     sut.delete();
 
     expect(sut.releaseEvents()).toEqual([
-      new ProductDeleted(sut.id.asString(), 'Gadget', [
-        { name: 'Nut', materials: [{ name: 'Copper Wire' }] },
-      ]),
+      new ProductDeleted(
+        sut.id.asString(),
+        'Gadget',
+        [{ name: 'Nut', materials: [{ name: 'Copper Wire' }] }],
+        'P-1',
+        'Gadget',
+        'P-1',
+      ),
     ]);
   });
 
@@ -125,23 +157,280 @@ describe('Product', () => {
       componentLine(Identity.new(), 'Bolt', Identity.new(), 'Steel Rod'),
     ];
 
+    const folderId = Identity.new();
+
     const sut = Product.fromPersistence(
       id,
-      ProductName.fromString('Widget'),
+      ProductName.fromString('LEGRAND'),
+      TreeNodeCode.fromString('7'),
+      { folderId, fullName: 'شبکه LEGRAND', fullCode: '02/7' },
       components,
     );
 
     expect(sut.id.equals(id)).toBe(true);
-    expect(sut.name().asString()).toBe('Widget');
+    expect(sut.name().asString()).toBe('LEGRAND');
+    expect(sut.code()?.asString()).toBe('7');
+    expect(sut.folderId()?.equals(folderId)).toBe(true);
+    expect(sut.fullName()).toBe('شبکه LEGRAND');
+    expect(sut.fullCode()).toBe('02/7');
     expect(sut.releaseEvents()).toEqual([]);
+  });
+
+  // The product tree: a product is a leaf at the end of a path of folders,
+  // its full name and code built from the path and its own.
+  describe('in the product tree', () => {
+    const network = segment('شبکه', '02');
+    const utp = segment('UTP', '003');
+    const power = segment('قدرت', '01');
+    const inNetworkUtp = TreePath.of([network, utp]);
+    const inPower = TreePath.of([power]);
+    const placed = (
+      name = 'LEGRAND',
+      code = '7',
+      location: TreePath = inNetworkUtp,
+    ) => {
+      const product = Product.register(
+        ProductName.fromString(name),
+        TreeNodeCode.fromString(code),
+        location,
+        [componentLine(Identity.new(), 'Bolt', Identity.new(), 'Steel Rod')],
+      );
+      product.releaseEvents();
+      return product;
+    };
+
+    it('registering a product in a folder gives it the full name and code of its path', () => {
+      const sut = Product.register(
+        ProductName.fromString('LEGRAND'),
+        TreeNodeCode.fromString('7'),
+        inNetworkUtp,
+        [componentLine(Identity.new(), 'Bolt', Identity.new(), 'Steel Rod')],
+      );
+
+      expect(sut.folderId()?.asString()).toBe(utp.id);
+      expect(sut.code()?.asString()).toBe('7');
+      expect(sut.fullName()).toBe('شبکه UTP LEGRAND');
+      expect(sut.fullCode()).toBe('02/003/7');
+      expect(sut.releaseEvents()).toEqual([
+        new ProductRegistered(
+          sut.id.asString(),
+          'LEGRAND',
+          [{ name: 'Bolt', materials: [{ name: 'Steel Rod' }] }],
+          '7',
+          utp.id,
+          'شبکه UTP LEGRAND',
+          '02/003/7',
+        ),
+      ]);
+    });
+
+    it('a product registered at the root is its own full name and code', () => {
+      const sut = placed('کابل NYY', 'TMP-1', TreePath.root());
+
+      expect(sut.folderId()).toBeNull();
+      expect(sut.fullName()).toBe('کابل NYY');
+      expect(sut.fullCode()).toBe('TMP-1');
+    });
+
+    it('editing its name and code in place recomputes its full name and code and records a ProductRenamed with both', () => {
+      const sut = placed();
+
+      sut.relocate(
+        ProductName.fromString('NEXANS'),
+        TreeNodeCode.fromString('8'),
+        inNetworkUtp,
+      );
+
+      expect(sut.fullName()).toBe('شبکه UTP NEXANS');
+      expect(sut.fullCode()).toBe('02/003/8');
+      expect(sut.releaseEvents()).toEqual([
+        new ProductRenamed(sut.id.asString(), 'LEGRAND', 'NEXANS', '7', '8'),
+      ]);
+    });
+
+    it('a code change alone is recorded as a ProductRenamed keeping the name', () => {
+      const sut = placed();
+
+      sut.relocate(
+        ProductName.fromString('LEGRAND'),
+        TreeNodeCode.fromString('9'),
+        inNetworkUtp,
+      );
+
+      expect(sut.releaseEvents()).toEqual([
+        new ProductRenamed(sut.id.asString(), 'LEGRAND', 'LEGRAND', '7', '9'),
+      ]);
+    });
+
+    it('moving it to another folder records a ProductMoved with its full name and code before and after', () => {
+      const sut = placed();
+
+      sut.relocate(
+        ProductName.fromString('LEGRAND'),
+        TreeNodeCode.fromString('7'),
+        inPower,
+      );
+
+      expect(sut.folderId()?.asString()).toBe(power.id);
+      expect(sut.fullName()).toBe('قدرت LEGRAND');
+      expect(sut.fullCode()).toBe('01/7');
+      expect(sut.releaseEvents()).toEqual([
+        new ProductMoved(
+          sut.id.asString(),
+          utp.id,
+          power.id,
+          'شبکه UTP LEGRAND',
+          'قدرت LEGRAND',
+          '02/003/7',
+          '01/7',
+        ),
+      ]);
+    });
+
+    it('moving it to the root records the root as no folder', () => {
+      const sut = placed();
+
+      sut.relocate(
+        ProductName.fromString('LEGRAND'),
+        TreeNodeCode.fromString('7'),
+        TreePath.root(),
+      );
+
+      expect(sut.releaseEvents()).toEqual([
+        new ProductMoved(
+          sut.id.asString(),
+          utp.id,
+          null,
+          'شبکه UTP LEGRAND',
+          'LEGRAND',
+          '02/003/7',
+          '7',
+        ),
+      ]);
+    });
+
+    it('renamed and moved in one edit records both, the rename first', () => {
+      const sut = placed();
+
+      sut.relocate(
+        ProductName.fromString('NEXANS'),
+        TreeNodeCode.fromString('7'),
+        inPower,
+      );
+
+      expect(sut.releaseEvents()).toEqual([
+        new ProductRenamed(sut.id.asString(), 'LEGRAND', 'NEXANS', '7', '7'),
+        new ProductMoved(
+          sut.id.asString(),
+          utp.id,
+          power.id,
+          'شبکه UTP LEGRAND',
+          'قدرت NEXANS',
+          '02/003/7',
+          '01/7',
+        ),
+      ]);
+    });
+
+    it('relocating it to where it is, as it is, records nothing', () => {
+      const sut = placed();
+
+      sut.relocate(
+        ProductName.fromString('LEGRAND'),
+        TreeNodeCode.fromString('7'),
+        inNetworkUtp,
+      );
+
+      expect(sut.releaseEvents()).toEqual([]);
+    });
+
+    it('following a change of a folder above recomputes its full name and code and records ProductFullNameChanged, naming that folder', () => {
+      const sut = placed();
+      const renamedNetwork = { ...network, name: 'شبکه‌ها', code: '03' };
+
+      sut.followLocation(
+        TreePath.of([renamedNetwork, utp]),
+        Identity.fromString(network.id),
+      );
+
+      expect(sut.fullName()).toBe('شبکه‌ها UTP LEGRAND');
+      expect(sut.fullCode()).toBe('03/003/7');
+      expect(sut.folderId()?.asString()).toBe(utp.id);
+      expect(sut.releaseEvents()).toEqual([
+        new ProductFullNameChanged(
+          sut.id.asString(),
+          'شبکه UTP LEGRAND',
+          'شبکه‌ها UTP LEGRAND',
+          '02/003/7',
+          '03/003/7',
+          network.id,
+        ),
+      ]);
+    });
+
+    it('following a path that spells the same full name and code records nothing', () => {
+      const sut = placed();
+
+      sut.followLocation(inNetworkUtp, Identity.fromString(network.id));
+
+      expect(sut.releaseEvents()).toEqual([]);
+    });
+
+    it('refuses to follow the path of another folder', () => {
+      const sut = placed();
+
+      expect(() =>
+        sut.followLocation(inPower, Identity.fromString(power.id)),
+      ).toThrow();
+      expect(sut.fullName()).toBe('شبکه UTP LEGRAND');
+    });
+  });
+
+  // The product tree's carry-over: a row stored before the tree has no code
+  // until the backfill gives it one (only the test stack can still create
+  // one). It sits at the root, its name its full name.
+  describe('stored before the product tree, not yet carried over', () => {
+    it('has no code and no full code, and its name as its full name', () => {
+      const sut = preTree();
+
+      expect(sut.code()).toBeNull();
+      expect(sut.fullCode()).toBeNull();
+      expect(sut.fullName()).toBe('کابل NYY');
+    });
+
+    it('takes a code when edited with one, recorded with an empty previous code', () => {
+      const sut = preTree();
+
+      sut.relocate(
+        ProductName.fromString('کابل NYY'),
+        TreeNodeCode.fromString('TMP-1'),
+        TreePath.root(),
+      );
+
+      expect(sut.fullCode()).toBe('TMP-1');
+      expect(sut.releaseEvents()).toEqual([
+        new ProductRenamed(
+          sut.id.asString(),
+          'کابل NYY',
+          'کابل NYY',
+          '',
+          'TMP-1',
+        ),
+      ]);
+    });
   });
 
   it('a product uses a material that is in one of its components', () => {
     const steelRod = Identity.new();
-    const sut = Product.register(ProductName.fromString('Widget'), [
-      componentLine(Identity.new(), 'Bolt', Identity.new(), 'Copper'),
-      componentLine(Identity.new(), 'Nut', steelRod, 'Steel Rod'),
-    ]);
+    const sut = Product.register(
+      ProductName.fromString('Widget'),
+      TreeNodeCode.fromString('P-1'),
+      TreePath.root(),
+      [
+        componentLine(Identity.new(), 'Bolt', Identity.new(), 'Copper'),
+        componentLine(Identity.new(), 'Nut', steelRod, 'Steel Rod'),
+      ],
+    );
 
     expect(sut.usesMaterial(steelRod)).toBe(true);
   });
@@ -161,10 +450,15 @@ describe('Product', () => {
     const steel = Identity.new();
     const copper = Identity.new();
     const product = () =>
-      Product.register(ProductName.fromString('Widget'), [
-        componentLine(bolt, 'Bolt', steel, 'Steel Rod'),
-        componentLine(nut, 'Nut', copper, 'Copper'),
-      ]);
+      Product.register(
+        ProductName.fromString('Widget'),
+        TreeNodeCode.fromString('P-1'),
+        TreePath.root(),
+        [
+          componentLine(bolt, 'Bolt', steel, 'Steel Rod'),
+          componentLine(nut, 'Nut', copper, 'Copper'),
+        ],
+      );
 
     it('does, when it gives no composition', () => {
       expect(product().changesOnlyCorrectableFields()).toBe(true);
@@ -224,11 +518,12 @@ describe('Product', () => {
     const insulationLine = () => componentLine(insulation, 'عایق', pvc, 'PVC');
     const sheathLine = (name = 'روکش') => componentLine(sheath, name, pe, 'PE');
     const cable = () => {
-      const product = Product.register(ProductName.fromString('کابل'), [
-        conductorLine(),
-        insulationLine(),
-        sheathLine(),
-      ]);
+      const product = Product.register(
+        ProductName.fromString('کابل'),
+        TreeNodeCode.fromString('P-1'),
+        TreePath.root(),
+        [conductorLine(), insulationLine(), sheathLine()],
+      );
       product.releaseEvents();
       return product;
     };

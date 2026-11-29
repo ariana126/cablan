@@ -16,6 +16,7 @@ export const ACTION_LABELS: Readonly<Record<AppAuditAction, string>> = {
   Retired: 'کنار گذاشتن',
   Deactivated: 'غیرفعال‌سازی',
   Reactivated: 'فعال سازی دوباره',
+  Moved: 'انتقال',
 };
 
 /** The entries whose action reads better named for its record — the System Admin's maintenance

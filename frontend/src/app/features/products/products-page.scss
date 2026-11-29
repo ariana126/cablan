@@ -1,15 +1,69 @@
-/* The page column is the global `.page` (64rem for a list this narrow); `min-width: 0` lets the
-   grid shrink. */
+/* The page column is the home width — a tree runs narrower than a wide table; `min-width: 0` lets
+   the grid shrink. */
 .page {
   max-inline-size: var(--cablan-page-width-home);
   min-width: 0;
 }
 
-table {
-  inline-size: 100%;
+/* The tree lies on the sheet's own surface; `mat-tree` would paint its own. Its inline inset is
+   what keeps the 48px touch target of a row's 32px open/close and menu buttons inside the sheet:
+   flush with its edges, they overhung it by 8px and the sheet scrolled sideways on a phone. It sits
+   on the tree, not the rows, because `matTreeNodePadding` owns each row's start padding. */
+.product-tree {
+  padding-inline: var(--cablan-space-2);
+  background-color: transparent;
 }
 
-/* A row tints on hover; the attribute selector keeps this clear of Material's own class names. */
-tr[mat-row]:hover {
+/* One node: [open/close] [kind] name code (full code) … [menu]. `matTreeNodePadding` indents each
+   level from the start edge. The row wraps on a phone, the menu staying at the end. */
+.tree-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cablan-space-2);
+  min-block-size: var(--cablan-space-12);
+  padding-block: var(--cablan-space-1);
+  border-block-end: 1px solid var(--mat-sys-outline-variant);
+}
+
+.tree-row:hover {
   background-color: var(--mat-sys-surface-container-low);
+}
+
+.tree-row:last-child {
+  border-block-end: 0;
+}
+
+/* Where a folder's open/close button sits, so names line up whether a node has one or not. */
+.tree-row__toggle-space {
+  inline-size: var(--cablan-space-8);
+  flex: none;
+}
+
+.tree-row__kind {
+  flex: none;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.tree-row__name {
+  min-inline-size: 0;
+  font: var(--cablan-data);
+  overflow-wrap: anywhere;
+}
+
+.tree-row__code {
+  padding-inline: var(--cablan-space-2);
+  border-radius: var(--mat-sys-corner-extra-small);
+  background-color: var(--mat-sys-surface-container-high);
+  color: var(--mat-sys-on-surface);
+  font: var(--cablan-meta);
+}
+
+.tree-row__full-code {
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--cablan-meta);
+}
+
+.tree-row__menu {
+  margin-inline-start: auto;
 }

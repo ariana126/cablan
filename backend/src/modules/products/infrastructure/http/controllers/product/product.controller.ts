@@ -44,7 +44,15 @@ import { RegisterProductCommand } from '@products/application/commands/register-
 import { ListProductsQuery } from '@products/application/queries/list-products/list-products.query';
 import { ProductReadModel } from '@products/application/queries/list-products/product.read-model';
 import { ProductName } from '@products/domain/value/product-name.vo';
+import { TreeNodeCode } from '@products/domain/value/tree-node-code.vo';
 
+import {
+  ProductCannotHaveChildrenSchema,
+  ProductFolderNotFoundSchema,
+  ProductFullNameTakenSchema,
+  ProductTreeCodeTakenSchema,
+  ProductTreeNameTakenSchema,
+} from '../product-tree.problems';
 import { RegisterProductDto } from './dto/register-product.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
 
@@ -70,13 +78,24 @@ const ProductCompositionSchema = {
   },
 } as const;
 
+// `name` and `code` are the product's own segment of the product tree;
+// `fullName`/`fullCode` its whole path. `code`/`fullCode` are null only for
+// a product stored before the tree and not yet carried over (test stack).
 const ProductSchema = {
   properties: {
     id: {
       type: 'string',
       example: '550e8400-e29b-41d4-a716-446655440000',
     },
-    name: { type: 'string', example: 'Widget' },
+    name: { type: 'string', example: 'LEGRAND' },
+    code: { type: 'string', nullable: true, example: '7' },
+    folderId: {
+      type: 'string',
+      nullable: true,
+      example: '550e8400-e29b-41d4-a716-446655440003',
+    },
+    fullName: { type: 'string', example: 'شبکه UTP مس 0.42 LEGRAND' },
+    fullCode: { type: 'string', nullable: true, example: '02/003/4/001/7' },
     components: ProductCompositionSchema,
   },
 } as const;
@@ -181,6 +200,22 @@ const RecordHasDependentsResponse = {
   schema: RecordHasDependentsSchema,
 };
 
+// The product tree's conflicts of a product's place, and a refused edit of
+// one in use, are all 409s: one response, every problem it may be.
+const ProductPlacementConflictResponse = {
+  description:
+    'The name or code is taken beside it, its full name elsewhere, the folder is a product — or the product is in use',
+  schema: {
+    oneOf: [
+      ProductTreeNameTakenSchema,
+      ProductTreeCodeTakenSchema,
+      ProductFullNameTakenSchema,
+      ProductCannotHaveChildrenSchema,
+      RecordHasDependentsSchema,
+    ],
+  },
+};
+
 const ForbiddenResponse = {
   description: 'Not a System Admin, Management or Factory Manager user',
   schema: { properties: { title: { type: 'string', example: 'Forbidden' } } },
@@ -213,10 +248,25 @@ export class ProductController {
   @ApiBadRequestResponse(MaterialNotRegisteredResponse)
   @ApiUnauthorizedResponse({ schema: JwtUnauthorizedSchema })
   @ApiForbiddenResponse(ForbiddenResponse)
+  @ApiNotFoundResponse({ schema: ProductFolderNotFoundSchema })
+  @ApiConflictResponse({
+    schema: {
+      oneOf: [
+        ProductTreeNameTakenSchema,
+        ProductTreeCodeTakenSchema,
+        ProductFullNameTakenSchema,
+        ProductCannotHaveChildrenSchema,
+      ],
+    },
+  })
   async register(@Body() body: RegisterProductDto): Promise<ProductReadModel> {
     return this.commandBus.execute(
       new RegisterProductCommand(
         ProductName.fromString(body.name),
+        TreeNodeCode.fromString(body.code),
+        body.folderId === undefined || body.folderId === null
+          ? null
+          : Identity.fromString(body.folderId),
         body.components,
       ),
     );
@@ -228,7 +278,7 @@ export class ProductController {
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({
     summary:
-      "Edit an existing product's name and/or composition, replacing its components wholesale",
+      "Edit an existing product's name, code, folder (a move) and/or composition, replacing its components wholesale",
   })
   @ApiNoContentResponse({ description: 'Product updated successfully' })
   // One 400 response, every problem it may be: stacked decorators of one
@@ -250,8 +300,10 @@ export class ProductController {
   })
   @ApiUnauthorizedResponse({ schema: JwtUnauthorizedSchema })
   @ApiForbiddenResponse(ForbiddenResponse)
-  @ApiNotFoundResponse({ schema: EntityNotFoundSchema })
-  @ApiConflictResponse(RecordHasDependentsResponse)
+  @ApiNotFoundResponse({
+    schema: { oneOf: [EntityNotFoundSchema, ProductFolderNotFoundSchema] },
+  })
+  @ApiConflictResponse(ProductPlacementConflictResponse)
   async update(
     @Param('id') id: string,
     @Body() body: UpdateProductDto,
@@ -266,8 +318,20 @@ export class ProductController {
           user,
           body.applyToRelatedRecords,
         ),
+        TreeNodeCode.fromString(body.code),
+        ProductController.folderOf(body.folderId),
       ),
     );
+  }
+
+  /** Absent leaves the product where it is; `null` is the root. */
+  private static folderOf(
+    folderId: string | null | undefined,
+  ): Identity | null | undefined {
+    if (folderId === undefined) {
+      return undefined;
+    }
+    return folderId === null ? null : Identity.fromString(folderId);
   }
 
   @Delete(':id')

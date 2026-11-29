@@ -14,7 +14,7 @@ export function miCodeOptions(
   standardBoms: readonly AppStandardBom[],
   products: readonly AppProduct[],
 ): MiCodeOption[] {
-  const names = new Map(products.map((product) => [product.id, product.name]));
+  const names = new Map(products.map((product) => [product.id, product.fullName]));
   return standardBoms.map((standardBom) => ({
     miCode: standardBom.miCode,
     productName: names.get(standardBom.productId) ?? '',

@@ -37,6 +37,7 @@ function standardBomWith(
         materials: [{ id: materialId, name: 'Steel Rod', weight: 150 }],
       },
     ],
+    'P-1',
   );
 }
 
@@ -190,6 +191,7 @@ describe('BomCompositionFactory', () => {
             materials: [{ id: 'pvc', name: 'PVC', weight: 4 }],
           },
         ],
+        'P-1',
       ),
     );
 

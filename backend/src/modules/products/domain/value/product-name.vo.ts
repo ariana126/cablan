@@ -1,27 +1,31 @@
-import { toAsciiDigits, ValueObject } from '@framework/domain';
+import { ValueObject } from '@framework/domain';
 
+import { TreeNodeName } from './tree-node-name.vo';
+
+/**
+ * A product's own name: the name of its node in the product tree, where
+ * folders and products share one namespace — so it is a `TreeNodeName`,
+ * normalised the one way every node name is (trimmed, Persian/Arabic-Indic
+ * digits stored as English ones, case kept and compared exactly).
+ */
 export class ProductName extends ValueObject {
-  private constructor(private readonly value: string) {
+  private constructor(private readonly value: TreeNodeName) {
     super();
   }
 
-  // Deliberately no trimming or case normalisation, mirroring ComponentName
-  // and MaterialName: product names are compared case-sensitively.
-  // Digits typed on a Persian keyboard (Persian or Arabic-Indic) are stored
-  // as English ones, so «۱۲۳۴» and «1234» are one value — for equality,
-  // uniqueness and lookups alike. Nothing else about the text changes.
   static fromString(name: string): ProductName {
-    if (!name.trim()) {
-      throw new Error('Product name value must not be empty');
-    }
-    return new ProductName(toAsciiDigits(name));
+    return new ProductName(TreeNodeName.fromString(name));
+  }
+
+  public asTreeNodeName(): TreeNodeName {
+    return this.value;
   }
 
   public asString(): string {
-    return this.value;
+    return this.value.asString();
   }
 
   toString(): string {
-    return this.value;
+    return this.value.asString();
   }
 }

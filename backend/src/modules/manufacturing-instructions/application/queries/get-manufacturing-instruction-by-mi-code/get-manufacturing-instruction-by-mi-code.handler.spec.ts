@@ -27,6 +27,7 @@ describe('GetManufacturingInstructionByMiCodeHandler', () => {
         undefined,
         Identity.new(),
         'Product 1',
+        'P-1',
         [
           ManufacturingInstructionComponentLine.of(Identity.new(), 'Bolt', [
             ManufacturingInstructionMaterialLine.of(
@@ -72,6 +73,7 @@ describe('GetManufacturingInstructionByMiCodeHandler', () => {
         undefined,
         Identity.new(),
         'Product 1',
+        'P-1',
         [
           ManufacturingInstructionComponentLine.of(Identity.new(), 'Bolt', [
             ManufacturingInstructionMaterialLine.of(

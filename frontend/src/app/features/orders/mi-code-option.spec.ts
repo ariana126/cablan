@@ -5,8 +5,25 @@ import { MiCodeOption, miCodeOptionLabel, miCodeOptions, offeredMiCodes } from '
 import { standardBom } from './testing/orders-fixtures';
 
 const PRODUCTS: readonly AppProduct[] = [
-  { id: 'p1', name: 'کابل 2.5', components: [] },
-  { id: 'p2', name: 'کابل 4', components: [] },
+  // Named by the full name; the own name is only the last segment of it.
+  {
+    id: 'p1',
+    name: '2.5',
+    code: '1',
+    folderId: 'f',
+    fullName: 'کابل 2.5',
+    fullCode: '9/1',
+    components: [],
+  },
+  {
+    id: 'p2',
+    name: '4',
+    code: '2',
+    folderId: 'f',
+    fullName: 'کابل 4',
+    fullCode: '9/2',
+    components: [],
+  },
 ];
 
 const OPTIONS: readonly MiCodeOption[] = [

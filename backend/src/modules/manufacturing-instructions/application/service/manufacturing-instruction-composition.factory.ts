@@ -28,7 +28,10 @@ type ProductMaterial = ProductComponent['materials'][number];
  * `componentLines` from this, ignoring `productName`.
  */
 export interface ManufacturingInstructionComposition {
+  /** The product's full name (the product tree). */
   readonly productName: string;
+  /** Its full code — `null` only for a product not yet carried over. */
+  readonly productCode: string | null;
   readonly componentLines: ManufacturingInstructionComponentLine[];
 }
 
@@ -63,7 +66,8 @@ export class ManufacturingInstructionCompositionFactory {
   ): Promise<ManufacturingInstructionComposition> {
     const product = await this.fetchProduct(productId);
     return {
-      productName: product.name,
+      productName: product.fullName,
+      productCode: product.fullCode,
       componentLines: components.map((component) =>
         ManufacturingInstructionCompositionFactory.buildComponentLine(
           product,
@@ -75,8 +79,12 @@ export class ManufacturingInstructionCompositionFactory {
 
   private async fetchProduct(productId: Identity): Promise<ProductReadModel> {
     try {
+      // For a snapshot: the product's row is held against an edit until the
+      // caller's unit of work commits, so the full name, code and
+      // composition cloned here cannot go stale before then (the product
+      // tree). Callers run inside one.
       return await this.queryBus.execute<GetProductQuery, ProductReadModel>(
-        new GetProductQuery(productId),
+        new GetProductQuery(productId, true),
       );
     } catch (error) {
       if (error instanceof EntityNotFound) {

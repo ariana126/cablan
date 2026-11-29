@@ -20,6 +20,8 @@ import { MaterialName } from '../value/material-name.vo';
 import { ProductComponentLine } from '../value/product-component-line.vo';
 import { ProductMaterialLine } from '../value/product-material-line.vo';
 import { ProductName } from '../value/product-name.vo';
+import { TreeNodeCode } from '../value/tree-node-code.vo';
+import { TreePath } from '../value/tree-path.vo';
 import { MaterialImportReversion } from './material-import-reversion';
 
 const IMPORTED_AT = new Date('2026-10-29T08:00:00.000Z');
@@ -207,11 +209,16 @@ describe('MaterialImportReversion', () => {
     const context = makeSut();
     const { materialImport, aluminium } = afterAnImport(context);
     context.products.seed(
-      Product.register(ProductName.fromString('کابل'), [
-        ProductComponentLine.of(Identity.new(), 'هادی', [
-          ProductMaterialLine.of(aluminium.id, 'آلومینیوم'),
-        ]),
-      ]),
+      Product.register(
+        ProductName.fromString('کابل'),
+        TreeNodeCode.fromString('P-1'),
+        TreePath.root(),
+        [
+          ProductComponentLine.of(Identity.new(), 'هادی', [
+            ProductMaterialLine.of(aluminium.id, 'آلومینیوم'),
+          ]),
+        ],
+      ),
     );
 
     const reason = await refusalOf(context.sut.revert(materialImport, NOW));
@@ -225,11 +232,16 @@ describe('MaterialImportReversion', () => {
     const context = makeSut();
     const { materialImport, brass } = afterAnImport(context);
     context.products.seed(
-      Product.register(ProductName.fromString('کابل'), [
-        ProductComponentLine.of(Identity.new(), 'هادی', [
-          ProductMaterialLine.of(brass.id, 'برنج زرد'),
-        ]),
-      ]),
+      Product.register(
+        ProductName.fromString('کابل'),
+        TreeNodeCode.fromString('P-2'),
+        TreePath.root(),
+        [
+          ProductComponentLine.of(Identity.new(), 'هادی', [
+            ProductMaterialLine.of(brass.id, 'برنج زرد'),
+          ]),
+        ],
+      ),
     );
 
     await context.sut.revert(materialImport, NOW);

@@ -1,3 +1,4 @@
+import { isTheProductNamed } from './product-path';
 import {
   AnswersQuestions,
   CollectsArtifacts,
@@ -102,8 +103,8 @@ const theProductNamed = async (
   name: string,
 ): Promise<ProductSummary> =>
   theOne(
-    (await read<ProductSummary[]>(actor, 'products')).filter(
-      (product) => product.name === name,
+    (await read<ProductSummary[]>(actor, 'products')).filter((product) =>
+      isTheProductNamed(product, name),
     ),
     `product named "${name}"`,
   );

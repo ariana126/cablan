@@ -213,7 +213,11 @@ export class StandardBomFormDialog {
   private readonly standardBomsGateway = inject(StandardBomsGateway);
 
   protected readonly productOptions: readonly SearchableSelectOption[] = this.data.products.map(
-    (product) => ({ value: product.id, label: product.name }),
+    (product) => ({
+      value: product.id,
+      label: productOptionLabel(product),
+      chosenLabel: product.fullName,
+    }),
   );
 
   private readonly initial = this.data.mode === 'edit' ? this.data.standardBom : undefined;
@@ -233,7 +237,7 @@ export class StandardBomFormDialog {
   protected readonly productFixed = this.fixedProductId !== '';
 
   protected readonly productName =
-    this.data.products.find((product) => product.id === this.fixedProductId)?.name ?? '';
+    this.data.products.find((product) => product.id === this.fixedProductId)?.fullName ?? '';
 
   private readonly model = signal<StandardBomFormModel>({
     productId: this.fixedProductId || (this.prefill?.productId ?? ''),
@@ -378,4 +382,11 @@ function toUpdateStandardBomDto(model: StandardBomFormModel): UpdateStandardBomD
     ...(model.description !== '' ? { description: model.description } : {}),
     components: toComponentsDto(model.components),
   };
+}
+
+/** «<full name> — <full code>» (the product tree): the product picker's option, found by either;
+ * once chosen the box shows the full name alone (`chosenLabel`).
+ * A product the tree's carry-over has not reached yet has no code, and shows its name alone. */
+function productOptionLabel(product: AppProduct): string {
+  return product.fullCode === null ? product.fullName : `${product.fullName} — ${product.fullCode}`;
 }

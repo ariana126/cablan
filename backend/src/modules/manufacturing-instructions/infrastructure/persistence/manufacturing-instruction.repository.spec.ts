@@ -13,6 +13,7 @@ function manufacturingInstructionRecord(
     description: null,
     productId: 'product-1',
     productName: 'Product 1',
+    productCode: 'P-1',
     components: [
       {
         componentId: 'component-1',

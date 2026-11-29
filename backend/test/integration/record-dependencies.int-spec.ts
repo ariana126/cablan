@@ -59,6 +59,8 @@ import { MaterialCode } from '@products/domain/value/material-code.vo';
 import { MaterialName } from '@products/domain/value/material-name.vo';
 import { ProductsModule } from '@products/infrastructure/products.module';
 
+import { productRowAtRoot } from './support/product-tree-rows';
+
 // Issue #94 against Postgres: a record another record references can be
 // neither edited nor deleted, whichever module holds the reference. The
 // protected records live upstream of their referrers (`boms` →
@@ -90,6 +92,7 @@ function dailyBom(orderNumber: string, registeredBy = 'نیکروش'): Bom {
     'MI',
     'Legrand',
     'کابل',
+    'P-1',
     305,
     OrderNumber.fromString(orderNumber),
     TrackingNumber.fromString(`TRK-${randomUUID()}`),
@@ -155,7 +158,7 @@ describe('record dependencies: a referenced record is locked', () => {
   ): Promise<string> {
     const { id } = await prisma.product.create({
       data: {
-        name,
+        ...productRowAtRoot(name),
         components: {
           create: [
             {
@@ -528,6 +531,7 @@ describe('record dependencies: a referenced record is locked', () => {
         source.standardBomId(),
         'Legrand',
         'کابل',
+        'P-1',
         305,
         source.components(),
         undefined,

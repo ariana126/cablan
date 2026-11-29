@@ -22,8 +22,16 @@ export interface ComponentInProductSummary {
 
 export interface ProductSummary {
   id: string;
+  /** The product's own name — its last path segment (product tree). */
   name: string;
   components: ComponentInProductSummary[];
+  /** Product tree (`docs/superpowers/plans/2026-11-28-product-tree.md`, Contract): the own code,
+   * the folder (null at the root), and the full name and code built from the path. `code` and
+   * `fullCode` are null only for a product from before the tree, until the carry-over runs. */
+  code: string | null;
+  folderId: string | null;
+  fullName: string;
+  fullCode: string | null;
 }
 
 export const ViewProductList = (): Task =>

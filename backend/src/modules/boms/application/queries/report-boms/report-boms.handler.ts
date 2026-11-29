@@ -34,6 +34,7 @@ export class ReportBomsHandler implements IQueryHandler<ReportBomsQuery> {
             item.managementNote,
             editHistoryItemsOf(item.editHistory),
             isResamplable(item.approvalStatus, item.isLatestOfTrackingNumber),
+            item.productCode,
           ),
       ),
       result.total,

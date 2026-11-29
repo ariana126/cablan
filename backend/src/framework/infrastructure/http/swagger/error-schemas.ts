@@ -83,6 +83,7 @@ export const RecordHasDependentsSchema = {
         'Material',
         'Component',
         'Product',
+        'ProductFolder',
         'StandardBom',
         'Bom',
         'Equipment',

@@ -152,6 +152,24 @@ describe('RecordDependencies', () => {
     ]);
   });
 
+  // The product tree: a folder is in use while a product below it is — the
+  // products in use listed before their standard BOMs.
+  it('answers for a product folder, its products in use before their standard BOMs', async () => {
+    const folder: RecordReference = { type: 'ProductFolder', id: 'folder-1' };
+    const sut = new RecordDependencies([
+      new StubDependentsProbe().given(folder, [
+        { kind: 'standard-bom', name: 'MI-200' },
+        { kind: 'product-in-use', name: 'شبکه UTP LEGRAND' },
+        { kind: 'standard-bom', name: 'MI-100' },
+      ]),
+    ]);
+
+    expect(await sut.dependentsOf(folder)).toEqual([
+      { kind: 'product-in-use', count: 1, names: ['شبکه UTP LEGRAND'] },
+      { kind: 'standard-bom', count: 2, names: ['MI-100', 'MI-200'] },
+    ]);
+  });
+
   it('reads the probes registered after it was built', async () => {
     const probes: StubDependentsProbe[] = [];
     const sut = new RecordDependencies(probes);

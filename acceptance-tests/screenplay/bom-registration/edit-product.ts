@@ -1,4 +1,11 @@
-import { Check, d, Question, QuestionAdapter, Task } from '@serenity-js/core';
+import {
+  Check,
+  d,
+  Interaction,
+  Question,
+  QuestionAdapter,
+  Task,
+} from '@serenity-js/core';
 import { WaitUntil } from '../common/polling';
 import {
   and,
@@ -30,7 +37,12 @@ import {
   theLastRegisteredProduct,
 } from './product-details';
 import { theLastRegisteredComponent } from './component-details';
-import { TheProductList, ViewProductList } from './view-product-list';
+import {
+  ProductSummary,
+  TheProductList,
+  ViewProductList,
+} from './view-product-list';
+import { readAsTheSystemAdmin } from '../common/observer';
 
 const editRequestBody = (changes: Partial<NewProductDetails>) => {
   const body: Record<string, unknown> = {};
@@ -56,11 +68,30 @@ export const EditProduct = {
       WaitForTheProductFormToBeAnswered(),
     ),
 
-  /** The API door — used for the access-denied "تلاش می کند" rule. */
+  /**
+   * The API door — used for the access-denied "تلاش می کند" rule. `PATCH products/:id` requires
+   * `code` since the product tree, so the product's current code is sent along (read as یاشار:
+   * the refused roles may not read the products).
+   */
   viaApiUsing: (id: string, changes: Partial<NewProductDetails>): Task =>
     Task.where(
       d`#actor edits product ${id} (via API)`,
-      Send.a(PatchRequest.to(`products/${id}`).with(editRequestBody(changes))),
+      Interaction.where(
+        d`#actor sends the changes to product ${id}`,
+        async (actor) => {
+          const code =
+            changes.code ??
+            (await readAsTheSystemAdmin<ProductSummary[]>('products')).find(
+              (product) => product.id === id,
+            )?.code;
+          await Send.a(
+            PatchRequest.to(`products/${id}`).with({
+              ...editRequestBody(changes),
+              code,
+            }),
+          ).performAs(actor);
+        },
+      ),
     ),
 };
 

@@ -29,18 +29,26 @@ import { EditManufacturingInstructionCommand } from './edit-manufacturing-instru
 import { EditManufacturingInstructionHandler } from './edit-manufacturing-instruction.handler';
 
 function productReadModel(): ProductReadModel {
-  return new ProductReadModel('product-1', 'Widget', [
-    {
-      id: 'component-1',
-      name: 'Bolt',
-      materials: [{ id: 'material-1', name: 'Steel Rod' }],
-    },
-    {
-      id: 'component-2',
-      name: 'Nut',
-      materials: [{ id: 'material-2', name: 'Copper Wire' }],
-    },
-  ]);
+  return new ProductReadModel(
+    'product-1',
+    'Widget',
+    [
+      {
+        id: 'component-1',
+        name: 'Bolt',
+        materials: [{ id: 'material-1', name: 'Steel Rod' }],
+      },
+      {
+        id: 'component-2',
+        name: 'Nut',
+        materials: [{ id: 'material-2', name: 'Copper Wire' }],
+      },
+    ],
+    'P-1',
+    null,
+    'Widget',
+    'P-1',
+  );
 }
 
 function makeSut() {
@@ -76,6 +84,7 @@ function seedManufacturingInstruction(
       'Original description',
       productId,
       'Widget',
+      'P-1',
       [
         ManufacturingInstructionComponentLine.of(Identity.new(), 'Bolt', [
           ManufacturingInstructionMaterialLine.of(
@@ -103,6 +112,7 @@ function seedClonedManufacturingInstruction(
       'Original description',
       Identity.fromString('product-1'),
       'Widget',
+      'P-1',
       [
         ManufacturingInstructionComponentLine.of(
           Identity.fromString('component-1'),

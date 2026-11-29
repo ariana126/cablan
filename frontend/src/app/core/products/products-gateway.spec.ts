@@ -30,6 +30,10 @@ describe('ProductsGateway', () => {
       {
         id: '1',
         name: 'ویجت',
+        code: '7',
+        folderId: 'f1',
+        fullName: 'شبکه ویجت',
+        fullCode: '02/7',
         components: [
           {
             id: '2',
@@ -44,6 +48,10 @@ describe('ProductsGateway', () => {
       {
         id: '1',
         name: 'ویجت',
+        code: '7',
+        folderId: 'f1',
+        fullName: 'شبکه ویجت',
+        fullCode: '02/7',
         components: [
           {
             id: '2',
@@ -61,7 +69,38 @@ describe('ProductsGateway', () => {
 
     httpMock.expectOne({ method: 'GET', url: '/api/products' }).flush([{}]);
 
-    expect(products).toEqual([{ id: '', name: '', components: [] }]);
+    expect(products).toEqual([
+      {
+        id: '',
+        name: '',
+        code: null,
+        folderId: null,
+        fullName: '',
+        fullCode: null,
+        components: [],
+      },
+    ]);
+  });
+
+  it('keeps a product from before the tree, with no code yet, findable by its own name', () => {
+    let products: unknown;
+    gateway.list().subscribe((value) => (products = value));
+
+    httpMock
+      .expectOne('/api/products')
+      .flush([{ id: '1', name: 'کابل NYY', code: null, fullCode: null, components: [] }]);
+
+    expect(products).toEqual([
+      {
+        id: '1',
+        name: 'کابل NYY',
+        code: null,
+        folderId: null,
+        fullName: 'کابل NYY',
+        fullCode: null,
+        components: [],
+      },
+    ]);
   });
 
   it('registers a new product with its components and materials, answering the registered product', () => {
@@ -69,6 +108,8 @@ describe('ProductsGateway', () => {
     gateway
       .register({
         name: 'ویجت',
+        code: '7',
+        folderId: 'f1',
         components: [{ name: 'پیچ شش‌گوش', materials: [{ name: 'میلگرد فولادی' }] }],
       })
       .subscribe((value) => (registered = value));
@@ -76,12 +117,18 @@ describe('ProductsGateway', () => {
     const request = httpMock.expectOne({ method: 'POST', url: '/api/products' });
     expect(request.request.body).toEqual({
       name: 'ویجت',
+      code: '7',
+      folderId: 'f1',
       components: [{ name: 'پیچ شش‌گوش', materials: [{ name: 'میلگرد فولادی' }] }],
     });
     request.flush(
       {
         id: '1',
         name: 'ویجت',
+        code: '7',
+        folderId: 'f1',
+        fullName: 'شبکه ویجت',
+        fullCode: '02/7',
         components: [
           { id: '2', name: 'پیچ شش‌گوش', materials: [{ id: '3', name: 'میلگرد فولادی' }] },
         ],
@@ -92,6 +139,10 @@ describe('ProductsGateway', () => {
     expect(registered).toEqual({
       id: '1',
       name: 'ویجت',
+      code: '7',
+      folderId: 'f1',
+      fullName: 'شبکه ویجت',
+      fullCode: '02/7',
       components: [
         { id: '2', name: 'پیچ شش‌گوش', materials: [{ id: '3', name: 'میلگرد فولادی' }] },
       ],
@@ -103,6 +154,8 @@ describe('ProductsGateway', () => {
     gateway
       .update('1', {
         name: 'ویجت جدید',
+        code: '8',
+        folderId: null,
         components: [{ name: 'مهرهٔ فلزی', materials: [{ name: 'فولاد ضدزنگ' }] }],
       })
       .subscribe(() => (completed = true));
@@ -110,6 +163,8 @@ describe('ProductsGateway', () => {
     const request = httpMock.expectOne({ method: 'PATCH', url: '/api/products/1' });
     expect(request.request.body).toEqual({
       name: 'ویجت جدید',
+      code: '8',
+      folderId: null,
       components: [{ name: 'مهرهٔ فلزی', materials: [{ name: 'فولاد ضدزنگ' }] }],
     });
     request.flush(null, { status: 204, statusText: 'No Content' });

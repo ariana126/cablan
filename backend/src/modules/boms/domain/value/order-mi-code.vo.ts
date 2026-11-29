@@ -14,6 +14,7 @@ export class OrderMiCode extends ValueObject {
     private readonly _miCode: string,
     private readonly _productId: Identity,
     private readonly _productName: string,
+    private readonly _productCode: string | null,
   ) {
     super();
   }
@@ -23,8 +24,15 @@ export class OrderMiCode extends ValueObject {
     miCode: string,
     productId: Identity,
     productName: string,
+    productCode: string | null,
   ): OrderMiCode {
-    return new OrderMiCode(standardBomId, miCode, productId, productName);
+    return new OrderMiCode(
+      standardBomId,
+      miCode,
+      productId,
+      productName,
+      productCode,
+    );
   }
 
   public standardBomId(): Identity {
@@ -39,8 +47,14 @@ export class OrderMiCode extends ValueObject {
     return this._productId;
   }
 
+  /** The product's full name (the product tree). */
   public productName(): string {
     return this._productName;
+  }
+
+  /** Its full code — `null` only before the tree's carry-over. */
+  public productCode(): string | null {
+    return this._productCode;
   }
 
   public isOfStandardBom(standardBomId: Identity): boolean {

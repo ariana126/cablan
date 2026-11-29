@@ -5,9 +5,11 @@ import {
   FieldProblem,
   MissingStandardWeightProblem,
   PROBLEM,
+  ProblemDetails,
   toProblemDetails,
 } from '../../core/http/problem-details';
 import { recordHasDependentsMessage } from '../../core/http/record-has-dependents';
+import { formatPersianNumber } from '../../core/i18n/persian-numerals';
 
 export interface MaterialFormModel {
   readonly name: string;
@@ -29,8 +31,56 @@ export interface ComponentFormModel {
 }
 
 export interface ProductFormModel {
+  /** Its own segment of the product tree — the full name is the server's. */
   readonly name: string;
+  readonly code: string;
+  /** The «پوشه» picker's value: a folder id, or `ROOT_FOLDER` (`''` once cleared) for the root. */
+  readonly folderId: string;
   readonly components: ComponentFormModel[];
+}
+
+/** The folder dialog's model. */
+export interface FolderFormModel {
+  readonly name: string;
+  readonly code: string;
+}
+
+/** The move dialog's model: the «مقصد» picker's value (a folder id or `ROOT_FOLDER`), and a code. */
+export interface MoveFormModel {
+  readonly destination: string;
+  /** Asked only of a product with no code yet (from before the tree); otherwise unused. */
+  readonly code: string;
+}
+
+const FORBIDDEN = 'شما اجازهٔ انجام این عملیات را ندارید.';
+const UNREACHABLE = 'خطایی در برقراری ارتباط با سرور رخ داد. دوباره تلاش کنید.';
+const NAME_TAKEN = 'این نام در همین پوشه برای پوشه یا محصول دیگری ثبت شده است.';
+const CODE_TAKEN = 'این کد در همین پوشه برای پوشه یا محصول دیگری ثبت شده است.';
+const CODE_REFUSED = 'کد را وارد کنید؛ علامت «/» در کد مجاز نیست.';
+const FOLDER_GONE = 'این پوشه دیگر وجود ندارد. صفحه را تازه‌سازی کنید.';
+const UNDER_A_PRODUCT = 'زیر یک محصول نمی‌توان پوشه یا محصولی ثبت کرد.';
+
+/** The words of a product tree refusal shared by the product form and the folder dialog, or
+ * `undefined` for anything else. */
+function productTreeRefusal(problem: ProblemDetails): string | undefined {
+  switch (problem.type) {
+    case PROBLEM.productTreeNameTaken:
+      return NAME_TAKEN;
+    case PROBLEM.productTreeCodeTaken:
+      return CODE_TAKEN;
+    case PROBLEM.productFullNameTaken:
+      return fullNameTakenMessage(problem.fullName);
+    case PROBLEM.productCannotHaveChildren:
+      return UNDER_A_PRODUCT;
+    case PROBLEM.productFolderNotFound:
+      return FOLDER_GONE;
+  }
+  return undefined;
+}
+
+/** «نام کامل «شبکه UTP مس» قبلاً برای محصول دیگری ثبت شده است.» */
+function fullNameTakenMessage(fullName: string | undefined): string {
+  return `نام کامل «${fullName ?? ''}» قبلاً برای محصول دیگری ثبت شده است.`;
 }
 
 const GENERIC_MESSAGE = 'خطایی غیرمنتظره رخ داد. دوباره تلاش کنید.';
@@ -73,12 +123,12 @@ export function mapProductFormError(
   // member at all. Any 403 here means the caller's permissions changed mid-session; the backend is
   // what actually enforced it.
   if (error instanceof HttpErrorResponse && error.status === 403) {
-    return [rootError('شما اجازهٔ انجام این عملیات را ندارید.')];
+    return [rootError(FORBIDDEN)];
   }
 
   const problem = toProblemDetails(error);
   if (problem === undefined) {
-    return [rootError('خطایی در برقراری ارتباط با سرور رخ داد. دوباره تلاش کنید.')];
+    return [rootError(UNREACHABLE)];
   }
 
   // Another record references this one (issue #94): say where, so the visitor knows why.
@@ -89,6 +139,15 @@ export function mapProductFormError(
 
   if (problem.type === PROBLEM.validationError) {
     return (problem.errors ?? []).map((fieldError) => toFieldError(fieldError, form));
+  }
+
+  // The product tree: the server checks the name under the folder, then the code, then the full
+  // name across the tree — and owns each rule. Every refusal is said at the form root, the form's
+  // one `role="alert"` banner, like this form's other refusals: a `mat-error` under a field is no
+  // alert, so a refused save would look unanswered.
+  const treeRefusal = productTreeRefusal(problem);
+  if (treeRefusal !== undefined) {
+    return [rootError(treeRefusal)];
   }
 
   // The client-side schema already blocks a submit that would violate either invariant — see
@@ -205,6 +264,8 @@ function toFieldError(
   switch (fieldError.field) {
     case 'name':
       return { fieldTree: form.name, kind: 'server', message };
+    case 'code':
+      return { fieldTree: form.code, kind: 'server', message: CODE_REFUSED };
     default:
       // Nested component/material names are also validated server-side, but the client-side
       // `required()` rules on every row already block a submit carrying an empty one — see
@@ -263,7 +324,7 @@ function rootError(message: string): ValidationError.WithOptionalFieldTree {
 /** Turns whatever `ProductsGateway.delete` threw into the message the delete-confirmation dialog shows. */
 export function mapDeleteError(error: unknown): string {
   if (error instanceof HttpErrorResponse && error.status === 403) {
-    return 'شما اجازهٔ انجام این عملیات را ندارید.';
+    return FORBIDDEN;
   }
 
   const usedElsewhere = recordHasDependentsMessage(error, 'delete');
@@ -277,4 +338,100 @@ export function mapDeleteError(error: unknown): string {
   }
 
   return 'حذف محصول ممکن نشد. دوباره تلاش کنید.';
+}
+
+/**
+ * The folder dialog's refusals — registering a folder, or renaming / re-coding one. A folder in use
+ * (a product below it has a standard BOM) is refused through `recordHasDependentsMessage`; the
+ * System Admin's correction of it is `CorrectionConfirmation`'s, before this is reached.
+ */
+export function mapFolderFormError(
+  error: unknown,
+  form: FieldTree<FolderFormModel>,
+): readonly ValidationError.WithOptionalFieldTree[] {
+  if (error instanceof HttpErrorResponse && error.status === 403) {
+    return [rootError(FORBIDDEN)];
+  }
+  const problem = toProblemDetails(error);
+  if (problem === undefined) {
+    return [rootError(UNREACHABLE)];
+  }
+  const usedElsewhere = recordHasDependentsMessage(error, 'edit');
+  if (usedElsewhere !== undefined) {
+    return [rootError(usedElsewhere)];
+  }
+  if (problem.type === PROBLEM.validationError) {
+    return (problem.errors ?? []).map((fieldError): ValidationError.WithOptionalFieldTree => {
+      if (fieldError.field === 'name') {
+        return { fieldTree: form.name, kind: 'server', message: 'نام را وارد کنید.' };
+      }
+      if (fieldError.field === 'code') {
+        return { fieldTree: form.code, kind: 'server', message: CODE_REFUSED };
+      }
+      return rootError(GENERIC_MESSAGE);
+    });
+  }
+  // Said in the dialog's alert, as in the product form.
+  return [rootError(productTreeRefusal(problem) ?? GENERIC_MESSAGE)];
+}
+
+/** The move dialog's refusals, for a folder or a product — all said in the dialog's alert. */
+export function mapMoveError(error: unknown): readonly ValidationError.WithOptionalFieldTree[] {
+  if (error instanceof HttpErrorResponse && error.status === 403) {
+    return [rootError(FORBIDDEN)];
+  }
+  const problem = toProblemDetails(error);
+  if (problem === undefined) {
+    return [rootError(UNREACHABLE)];
+  }
+  const usedElsewhere = recordHasDependentsMessage(error, 'edit');
+  if (usedElsewhere !== undefined) {
+    return [rootError(usedElsewhere)];
+  }
+  // Said in the dialog's alert, not under «مقصد»: a field error is no alert.
+  const atDestination = (message: string): ValidationError.WithOptionalFieldTree[] => [
+    rootError(message),
+  ];
+  switch (problem.type) {
+    case PROBLEM.productFolderMoveIntoItself:
+      return atDestination('پوشه را نمی‌توان به خودش یا یکی از زیرپوشه‌هایش منتقل کرد.');
+    case PROBLEM.productTreeNameTaken:
+      return atDestination('در پوشهٔ مقصد، پوشه یا محصولی با همین نام وجود دارد.');
+    case PROBLEM.productTreeCodeTaken:
+      return atDestination('در پوشهٔ مقصد، پوشه یا محصولی با همین کد وجود دارد.');
+    case PROBLEM.productFullNameTaken:
+      return atDestination(fullNameTakenMessage(problem.fullName));
+    case PROBLEM.productCannotHaveChildren:
+      return atDestination(UNDER_A_PRODUCT);
+    case PROBLEM.productFolderNotFound:
+      return atDestination(FOLDER_GONE);
+    case PROBLEM.entityNotFound:
+      return [rootError('این محصول دیگر وجود ندارد. صفحه را تازه‌سازی کنید.')];
+  }
+  return [rootError(GENERIC_MESSAGE)];
+}
+
+/**
+ * The folder delete confirmation's refusals. A folder with any product below it is refused (kind
+ * `product`), worded for a folder — the products are filed under it, not using it.
+ */
+export function mapFolderDeleteError(error: unknown): string {
+  if (error instanceof HttpErrorResponse && error.status === 403) {
+    return FORBIDDEN;
+  }
+  const problem = toProblemDetails(error);
+  if (problem?.type === PROBLEM.recordHasDependents) {
+    const products = (problem.dependents ?? []).find((entry) => entry.kind === 'product');
+    if (products !== undefined) {
+      const names = products.names ?? [];
+      const count = formatPersianNumber(products.count ?? names.length);
+      const named = names.length > 0 ? ` («${names.join('، ')}»)` : '';
+      return `امکان حذف این پوشه وجود ندارد، زیرا ${count} محصول${named} زیر آن ثبت شده است.`;
+    }
+    return recordHasDependentsMessage(error, 'delete') ?? GENERIC_MESSAGE;
+  }
+  if (problem?.type === PROBLEM.productFolderNotFound) {
+    return 'این پوشه پیش‌تر حذف شده است. صفحه را تازه‌سازی کنید.';
+  }
+  return 'حذف پوشه ممکن نشد. دوباره تلاش کنید.';
 }

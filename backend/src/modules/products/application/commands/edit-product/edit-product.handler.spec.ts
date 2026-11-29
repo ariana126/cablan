@@ -14,15 +14,27 @@ import {
   MaterialNotRegistered,
   ProductComponentMustHaveAtLeastOneMaterial,
   ProductCompositionEntryNotFound,
+  ProductFolderNotFound,
   ProductMustHaveAtLeastOneComponent,
 } from '@products/application/exceptions';
 import { ProductCompositionFactory } from '@products/application/service/product-composition.factory';
+import { ProductTree } from '@products/application/service/product-tree';
 import { InMemoryComponentRepository } from '@products/application/support/in-memory-component-repository';
 import { InMemoryMaterialRepository } from '@products/application/support/in-memory-material-repository';
+import { InMemoryProductFolderRepository } from '@products/application/support/in-memory-product-folder-repository';
 import { InMemoryProductRepository } from '@products/application/support/in-memory-product-repository';
+import { LockObservingProbe } from '@products/application/support/lock-observing-probe';
+import { productAt } from '@products/application/support/product-tree-fixtures';
+import { RecordingProductTreeLock } from '@products/application/support/recording-product-tree-lock';
 import { Component } from '@products/domain/component.aggregate';
 import { ProductCompositionCorrected } from '@products/domain/events/product-composition-corrected.event';
+import { ProductMoved } from '@products/domain/events/product-moved.event';
+import { ProductRenamed } from '@products/domain/events/product-renamed.event';
+import { ProductCannotHaveChildren } from '@products/domain/exceptions/product-cannot-have-children.exception';
 import { ProductCompositionDuplicateEntry } from '@products/domain/exceptions/product-composition-duplicate-entry.exception';
+import { ProductFullNameTaken } from '@products/domain/exceptions/product-full-name-taken.exception';
+import { ProductTreeCodeTaken } from '@products/domain/exceptions/product-tree-code-taken.exception';
+import { ProductTreeNameTaken } from '@products/domain/exceptions/product-tree-name-taken.exception';
 import { Material } from '@products/domain/material.aggregate';
 import { Product } from '@products/domain/product.aggregate';
 import { ComponentName } from '@products/domain/value/component-name.vo';
@@ -31,6 +43,8 @@ import { MaterialName } from '@products/domain/value/material-name.vo';
 import { ProductComponentLine } from '@products/domain/value/product-component-line.vo';
 import { ProductMaterialLine } from '@products/domain/value/product-material-line.vo';
 import { ProductName } from '@products/domain/value/product-name.vo';
+import { TreeNodeCode } from '@products/domain/value/tree-node-code.vo';
+import { TreePath } from '@products/domain/value/tree-path.vo';
 
 import { EditProductComponentInput } from '../product-component.input';
 import { EditProductCommand } from './edit-product.command';
@@ -38,6 +52,8 @@ import { EditProductHandler } from './edit-product.handler';
 
 function makeSut() {
   const productRepository = new InMemoryProductRepository();
+  const folders = new InMemoryProductFolderRepository();
+  const lock = new RecordingProductTreeLock();
   const componentRepository = new InMemoryComponentRepository();
   const materialRepository = new InMemoryMaterialRepository();
   const compositionFactory = new ProductCompositionFactory(
@@ -45,14 +61,17 @@ function makeSut() {
     materialRepository,
   );
   const probe = new StubDependentsProbe();
+  const lockObserver = new LockObservingProbe(productRepository);
   const propagator = new StubCorrectionPropagator();
   const orderPropagator = new StubCompositionOrderPropagator();
   const changePropagator = new StubCompositionChangePropagator();
   const sut = new EditProductHandler(
     productRepository,
     compositionFactory,
+    new ProductTree(folders, productRepository),
+    lock,
     new RecordDependencies(
-      [probe],
+      [probe, lockObserver],
       [propagator],
       [orderPropagator],
       [changePropagator],
@@ -73,6 +92,9 @@ function makeSut() {
   return {
     sut,
     productRepository,
+    folders,
+    lock,
+    lockObserver,
     registeredComponent,
     registeredMaterial,
     probe,
@@ -90,11 +112,16 @@ function seedProduct(
   name: string,
 ): Product {
   return productRepository.seed(
-    Product.register(ProductName.fromString(name), [
-      ProductComponentLine.of(Identity.new(), 'Bolt', [
-        ProductMaterialLine.of(Identity.new(), 'Steel Rod'),
-      ]),
-    ]),
+    Product.register(
+      ProductName.fromString(name),
+      TreeNodeCode.fromString(`P-${name}`),
+      TreePath.root(),
+      [
+        ProductComponentLine.of(Identity.new(), 'Bolt', [
+          ProductMaterialLine.of(Identity.new(), 'Steel Rod'),
+        ]),
+      ],
+    ),
   );
 }
 
@@ -111,17 +138,22 @@ function referenced() {
 function cableInUse() {
   const world = makeSut();
   const product = world.productRepository.seed(
-    Product.register(ProductName.fromString('کابل'), [
-      ProductComponentLine.of(Identity.new(), 'هادی', [
-        ProductMaterialLine.of(Identity.new(), 'مس'),
-      ]),
-      ProductComponentLine.of(Identity.new(), 'عایق', [
-        ProductMaterialLine.of(Identity.new(), 'PVC'),
-      ]),
-      ProductComponentLine.of(Identity.new(), 'روکش', [
-        ProductMaterialLine.of(Identity.new(), 'PE'),
-      ]),
-    ]),
+    Product.register(
+      ProductName.fromString('کابل'),
+      TreeNodeCode.fromString('P-1'),
+      TreePath.root(),
+      [
+        ProductComponentLine.of(Identity.new(), 'هادی', [
+          ProductMaterialLine.of(Identity.new(), 'مس'),
+        ]),
+        ProductComponentLine.of(Identity.new(), 'عایق', [
+          ProductMaterialLine.of(Identity.new(), 'PVC'),
+        ]),
+        ProductComponentLine.of(Identity.new(), 'روکش', [
+          ProductMaterialLine.of(Identity.new(), 'PE'),
+        ]),
+      ],
+    ),
   );
   world.probe.given({ type: 'Product', id: product.id.asString() }, [
     { kind: 'standard-bom', name: 'MI-100' },
@@ -154,14 +186,19 @@ function nyyInUse() {
   const copper = world.registeredMaterial('مس');
   const pvc = world.registeredMaterial('PVC');
   const product = world.productRepository.seed(
-    Product.register(ProductName.fromString('کابل NYY'), [
-      ProductComponentLine.of(core.id, 'مغزی', [
-        ProductMaterialLine.of(copper.id, 'مس'),
-      ]),
-      ProductComponentLine.of(sheath.id, 'روکش', [
-        ProductMaterialLine.of(pvc.id, 'PVC'),
-      ]),
-    ]),
+    Product.register(
+      ProductName.fromString('کابل NYY'),
+      TreeNodeCode.fromString('P-1'),
+      TreePath.root(),
+      [
+        ProductComponentLine.of(core.id, 'مغزی', [
+          ProductMaterialLine.of(copper.id, 'مس'),
+        ]),
+        ProductComponentLine.of(sheath.id, 'روکش', [
+          ProductMaterialLine.of(pvc.id, 'PVC'),
+        ]),
+      ],
+    ),
   );
   const reference = {
     type: 'Product' as const,
@@ -195,6 +232,46 @@ function nyyInUse() {
     sheathEntry,
   };
 }
+
+// The product tree's cases.
+/** «شبکه › UTP › LEGRAND» (code 7) and an empty «قدرت». */
+function placed() {
+  const world = makeSut();
+  const network = world.folders.seedUnder(null, 'شبکه', '02');
+  const utp = world.folders.seedUnder(network, 'UTP', '003');
+  const power = world.folders.seedUnder(null, 'قدرت', '01');
+  const product = world.productRepository.seed(
+    productAt(world.folders.locationIn(utp), 'LEGRAND', '7'),
+  );
+  const inUse = () =>
+    world.probe.given({ type: 'Product', id: product.id.asString() }, [
+      { kind: 'standard-bom', name: 'MI-100' },
+    ]);
+  return { ...world, network, utp, power, product, inUse };
+}
+const treeEdit = (
+  product: Product,
+  changes: {
+    name?: string;
+    code?: string;
+    folderId?: Identity | null;
+    applyToRelatedRecords?: ApplyToRelatedRecords;
+  },
+) =>
+  new EditProductCommand(
+    product.id,
+    changes.name === undefined
+      ? undefined
+      : ProductName.fromString(changes.name),
+    undefined,
+    changes.applyToRelatedRecords,
+    changes.code === undefined
+      ? undefined
+      : TreeNodeCode.fromString(changes.code),
+    changes.folderId,
+  );
+const systemAdminsTreeCorrection = () =>
+  ApplyToRelatedRecords.askedBy(Role.SystemAdmin, true);
 
 describe('EditProductHandler', () => {
   it('refuses renaming a product a standard BOM references, leaving it unchanged', async () => {
@@ -597,14 +674,19 @@ describe('EditProductHandler', () => {
       const copper = registeredMaterial('مس');
       const pvc = registeredMaterial('PVC');
       const product = productRepository.seed(
-        Product.register(ProductName.fromString('کابل'), [
-          ProductComponentLine.of(conductor.id, 'هادی', [
-            ProductMaterialLine.of(copper.id, 'مس'),
-          ]),
-          ProductComponentLine.of(insulation.id, 'عایق', [
-            ProductMaterialLine.of(pvc.id, 'PVC'),
-          ]),
-        ]),
+        Product.register(
+          ProductName.fromString('کابل'),
+          TreeNodeCode.fromString('P-1'),
+          TreePath.root(),
+          [
+            ProductComponentLine.of(conductor.id, 'هادی', [
+              ProductMaterialLine.of(copper.id, 'مس'),
+            ]),
+            ProductComponentLine.of(insulation.id, 'عایق', [
+              ProductMaterialLine.of(pvc.id, 'PVC'),
+            ]),
+          ],
+        ),
       );
       probe.given({ type: 'Product', id: product.id.asString() }, [
         { kind: 'standard-bom', name: 'MI-100' },
@@ -1138,6 +1220,259 @@ describe('EditProductHandler', () => {
         expect.any(ProductCompositionCorrected),
       );
       expect(world.changePropagator.propagated).toEqual([]);
+    });
+  });
+  // The product tree: a product's own code and its folder are edited with
+  // its name — a change of folder is a move — and a product in use keeps all
+  // three but for the System Admin's confirmed correction.
+  describe('in the product tree', () => {
+    it('edits its own code, recomputing its full code', async () => {
+      const { sut, product, productRepository } = placed();
+
+      await sut.execute(treeEdit(product, { code: '8' }));
+
+      expect(product.fullCode()).toBe('02/003/8');
+      expect(productRepository.savedEvents).toEqual([
+        new ProductRenamed(
+          product.id.asString(),
+          'LEGRAND',
+          'LEGRAND',
+          '7',
+          '8',
+        ),
+      ]);
+    });
+
+    it('edits its own name, recomputing its full name', async () => {
+      const { sut, product } = placed();
+
+      await sut.execute(treeEdit(product, { name: 'NEXANS' }));
+
+      expect(product.fullName()).toBe('شبکه UTP NEXANS');
+    });
+
+    it('records a rename before a new composition given in the same edit', async () => {
+      const {
+        sut,
+        product,
+        productRepository,
+        registeredComponent,
+        registeredMaterial,
+      } = placed();
+      registeredComponent('عایق');
+      registeredMaterial('PVC');
+
+      await sut.execute(
+        new EditProductCommand(product.id, ProductName.fromString('NEXANS'), [
+          { name: 'عایق', materials: [{ name: 'PVC' }] },
+        ]),
+      );
+
+      expect(
+        productRepository.savedEvents.map((event) => event.constructor.name),
+      ).toEqual(['ProductRenamed', 'ProductComponentsUpdated']);
+    });
+
+    it('moves it to another folder', async () => {
+      const { sut, product, productRepository, utp, power } = placed();
+
+      await sut.execute(treeEdit(product, { folderId: power.id }));
+
+      expect(product.folderId()).toEqual(power.id);
+      expect(product.fullName()).toBe('قدرت LEGRAND');
+      expect(productRepository.savedEvents).toEqual([
+        new ProductMoved(
+          product.id.asString(),
+          utp.id.asString(),
+          power.id.asString(),
+          'شبکه UTP LEGRAND',
+          'قدرت LEGRAND',
+          '02/003/7',
+          '01/7',
+        ),
+      ]);
+    });
+
+    it('moves it to the root for no folder, and keeps its folder when none is given', async () => {
+      const { sut, product, utp } = placed();
+
+      await sut.execute(treeEdit(product, { name: 'LEGRAND' }));
+      expect(product.folderId()).toEqual(utp.id);
+
+      await sut.execute(treeEdit(product, { folderId: null }));
+      expect(product.folderId()).toBeNull();
+      expect(product.fullCode()).toBe('7');
+    });
+
+    it('locks the children of the folder it leaves and of the one it goes to', async () => {
+      const { sut, lock, product, utp, power } = placed();
+
+      await sut.execute(treeEdit(product, { folderId: power.id }));
+
+      expect(lock.taken).toEqual([
+        'structure:shared',
+        `parent:${utp.id.asString()}`,
+        `parent:${power.id.asString()}`,
+      ]);
+    });
+
+    // A standard BOM registered while the edit decides would keep the old
+    // full name or code: the product is locked against a snapshot first.
+    it('locks the product against snapshots before it asks what references it', async () => {
+      const { sut, lockObserver, product } = placed();
+
+      await sut.execute(treeEdit(product, { code: '8' }));
+
+      expect(lockObserver.lockedWhenFirstAsked).toEqual([product.id]);
+    });
+
+    it('takes the tree-wide structure lock before reading anything', async () => {
+      const { sut, lock } = placed();
+      lock.refuseStructure();
+
+      await expect(
+        sut.execute(new EditProductCommand(Identity.new())),
+      ).rejects.toThrow(RecordingProductTreeLock.REFUSED);
+    });
+
+    // Review Focus 2.
+    it('refuses a move to where a folder has its name, changing nothing', async () => {
+      const { sut, folders, product, power, productRepository } = placed();
+      folders.seedUnder(power, 'LEGRAND', '9');
+
+      await expect(
+        sut.execute(treeEdit(product, { folderId: power.id })),
+      ).rejects.toThrow(ProductTreeNameTaken.of('LEGRAND'));
+      expect(product.fullName()).toBe('شبکه UTP LEGRAND');
+      expect(productRepository.savedEvents).toEqual([]);
+    });
+
+    it('refuses a code a folder beside it has', async () => {
+      const { sut, folders, product, utp } = placed();
+      folders.seedUnder(utp, 'مس', '4');
+
+      await expect(
+        sut.execute(treeEdit(product, { code: '4' })),
+      ).rejects.toThrow(ProductTreeCodeTaken.of('4'));
+    });
+
+    it('accepts keeping its own name and code beside its siblings', async () => {
+      const { sut, folders, product, productRepository, utp } = placed();
+      productRepository.seed(productAt(folders.locationIn(utp), 'NEXANS', '8'));
+
+      await expect(
+        sut.execute(treeEdit(product, { name: 'LEGRAND', code: '7' })),
+      ).resolves.toBeUndefined();
+    });
+
+    it('refuses the full name of a product along another path', async () => {
+      const { sut, folders, productRepository, product } = placed();
+      const other = folders.seedUnder(null, 'شبکه UTP', '05');
+      productRepository.seed(
+        productAt(folders.locationIn(other), 'NEXANS', '1'),
+      );
+
+      await expect(
+        sut.execute(treeEdit(product, { name: 'NEXANS' })),
+      ).rejects.toThrow(ProductFullNameTaken.of('شبکه UTP NEXANS'));
+      expect(product.name().asString()).toBe('LEGRAND');
+    });
+
+    it('refuses an unknown folder, and a product as the folder', async () => {
+      const { sut, productRepository, product } = placed();
+      const unknown = Identity.new();
+      const other = productRepository.seed(
+        productAt(TreePath.root(), 'کابل NYY', 'TMP-1'),
+      );
+
+      await expect(
+        sut.execute(treeEdit(product, { folderId: unknown })),
+      ).rejects.toThrow(ProductFolderNotFound.withId(unknown.asString()));
+      await expect(
+        sut.execute(treeEdit(product, { folderId: other.id })),
+      ).rejects.toThrow(ProductCannotHaveChildren.of(other.id.asString()));
+    });
+
+    describe('while it is in use', () => {
+      it("refuses Management's change of its code, and of its folder, changing nothing", async () => {
+        const { sut, product, power, inUse, propagator } = placed();
+        inUse();
+
+        await expect(
+          sut.execute(treeEdit(product, { code: '8' })),
+        ).rejects.toBeInstanceOf(RecordHasDependents);
+        await expect(
+          sut.execute(
+            treeEdit(product, {
+              folderId: power.id,
+              applyToRelatedRecords: ApplyToRelatedRecords.askedBy(
+                Role.Management,
+                true,
+              ),
+            }),
+          ),
+        ).rejects.toBeInstanceOf(RecordHasDependents);
+        expect(product.fullCode()).toBe('02/003/7');
+        expect(propagator.propagated).toEqual([]);
+      });
+
+      it("carries the System Admin's corrected code into its snapshots as its new full code", async () => {
+        const { sut, product, inUse, propagator } = placed();
+        inUse();
+
+        await sut.execute(
+          treeEdit(product, {
+            code: '8',
+            applyToRelatedRecords: systemAdminsTreeCorrection(),
+          }),
+        );
+
+        expect(propagator.propagated).toEqual([
+          {
+            reference: { type: 'Product', id: product.id.asString() },
+            correction: { code: '02/003/8' },
+          },
+        ]);
+      });
+
+      it("carries the System Admin's confirmed move into its snapshots as its new full name and code", async () => {
+        const { sut, product, power, inUse, propagator } = placed();
+        inUse();
+
+        await sut.execute(
+          treeEdit(product, {
+            folderId: power.id,
+            applyToRelatedRecords: systemAdminsTreeCorrection(),
+          }),
+        );
+
+        expect(product.folderId()).toEqual(power.id);
+        expect(propagator.propagated).toEqual([
+          {
+            reference: { type: 'Product', id: product.id.asString() },
+            correction: { name: 'قدرت LEGRAND', code: '01/7' },
+          },
+        ]);
+        expect(propagator.previousFields).toEqual([
+          { name: 'شبکه UTP LEGRAND', code: '02/003/7' },
+        ]);
+      });
+
+      it("still holds the System Admin's move to the destination's namespace", async () => {
+        const { sut, folders, product, power, inUse, propagator } = placed();
+        inUse();
+        folders.seedUnder(power, 'LEGRAND', '9');
+
+        await expect(
+          sut.execute(
+            treeEdit(product, {
+              folderId: power.id,
+              applyToRelatedRecords: systemAdminsTreeCorrection(),
+            }),
+          ),
+        ).rejects.toBeInstanceOf(ProductTreeNameTaken);
+        expect(propagator.propagated).toEqual([]);
+      });
     });
   });
 });

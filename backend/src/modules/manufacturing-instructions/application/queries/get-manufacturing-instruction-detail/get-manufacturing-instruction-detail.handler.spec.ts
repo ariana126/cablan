@@ -108,6 +108,7 @@ function makeManufacturingInstruction(params: {
     params.description ?? undefined,
     Identity.fromString('product-id'),
     params.productName,
+    'P-1',
     params.components.map((component) =>
       ManufacturingInstructionComponentLine.of(
         Identity.fromString(component.componentId),

@@ -28,7 +28,11 @@ export interface AppBomReportRow {
   readonly registeredBy: string;
   readonly standardBomMiCode: string;
   readonly brand: string;
+  /** The product's full name, as the daily BOM recorded it. */
   readonly productName: string;
+  /** «کد محصول» — the product's full code; `null` for a product the tree's carry-over has not
+   * reached yet. */
+  readonly productCode: string | null;
   readonly approvalStatus: AppApprovalStatus;
   /** Whoever approved or rejected it («تایید/رد کننده»); `null` while pending. */
   readonly reviewedBy: string | null;
@@ -174,6 +178,7 @@ function toAppBomReportRow(item: BomControllerReport200ItemsItem): AppBomReportR
     standardBomMiCode: item.standardBomMiCode ?? '',
     brand: item.brand ?? '',
     productName: item.productName ?? '',
+    productCode: item.productCode ?? null,
     approvalStatus: item.approvalStatus ?? 'pending',
     reviewedBy: item.reviewedBy ?? null,
     editHistory: toAppBomEditHistory(item.editHistory),

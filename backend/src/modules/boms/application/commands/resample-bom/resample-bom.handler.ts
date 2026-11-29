@@ -32,6 +32,7 @@ export class ResampleBomHandler implements ICommandHandler<
       standardBomId,
       brand,
       productName,
+      productCode,
       standardLength,
       componentLines,
     } = await this.compositionFactory.buildComposition(
@@ -44,6 +45,7 @@ export class ResampleBomHandler implements ICommandHandler<
       standardBomId,
       brand,
       productName,
+      productCode,
       standardLength,
       componentLines,
       command.description,

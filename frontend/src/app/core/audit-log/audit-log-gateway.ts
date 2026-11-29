@@ -31,7 +31,9 @@ export type AppRecordType =
   | 'MaintenanceExecution'
   /** Issue #119: the QC catalog's activities, and the records of their execution. */
   | 'QcActivity'
-  | 'QcExecution';
+  | 'QcExecution'
+  /** The product tree's folders (product tree design). */
+  | 'ProductFolder';
 
 /** The kinds of event the audit log records: the three mutations every record type has, a daily
  * BOM's review — approved, rejected, or sent back to pending by an edit — and a bulk material
@@ -49,7 +51,9 @@ export type AppAuditAction =
   | 'Reverted'
   | 'Retired'
   | 'Deactivated'
-  | 'Reactivated';
+  | 'Reactivated'
+  /** A folder or product moved to another place in the product tree. */
+  | 'Moved';
 
 /** One row of the audit log — every field always present, unlike the generated response item. */
 export interface AppAuditLogEntry {

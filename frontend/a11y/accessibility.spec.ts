@@ -244,12 +244,45 @@ async function seedAuthenticatedPage(page: Page): Promise<void> {
   await page.route('**/api/components', (route) =>
     route.fulfill({ json: [{ id: '1', name: 'جز نمونه' }] }),
   );
+  // The product tree (product-tree design): one folder at the root holding a folder holding a
+  // product, beside a product at the root — so `/products` has a folder, a product and, searched,
+  // an opened path to grade.
+  await page.route('**/api/product-folders', (route) =>
+    route.fulfill({
+      json: [
+        { id: 'f1', parentId: null, name: 'شبکه', code: '02', fullName: 'شبکه', fullCode: '02' },
+        {
+          id: 'f2',
+          parentId: 'f1',
+          name: 'UTP',
+          code: '003',
+          fullName: 'شبکه UTP',
+          fullCode: '02/003',
+        },
+      ],
+    }),
+  );
   await page.route('**/api/products', (route) =>
     route.fulfill({
       json: [
         {
+          id: '2',
+          name: 'LEGRAND',
+          code: '7',
+          folderId: 'f2',
+          fullName: 'شبکه UTP LEGRAND',
+          fullCode: '02/003/7',
+          components: [
+            { id: '1', name: 'جز نمونه', materials: [{ id: '1', name: 'مادهٔ اولیهٔ نمونه' }] },
+          ],
+        },
+        {
           id: '1',
           name: 'محصول نمونه',
+          code: 'TMP-1',
+          folderId: null,
+          fullName: 'محصول نمونه',
+          fullCode: 'TMP-1',
           components: [
             {
               id: '1',
@@ -1778,8 +1811,12 @@ async function stubProductRegistration(page: Page): Promise<void> {
       ? route.fulfill({
           status: 201,
           json: {
-            id: '2',
+            id: '3',
             name: 'محصول تازه',
+            code: '9',
+            folderId: null,
+            fullName: 'محصول تازه',
+            fullCode: '9',
             components: [
               { id: '1', name: 'جز نمونه', materials: [{ id: '1', name: 'مادهٔ اولیهٔ نمونه' }] },
             ],
@@ -1790,9 +1827,10 @@ async function stubProductRegistration(page: Page): Promise<void> {
 }
 
 async function openStandardBomOffer(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'افزودن محصول' }).click();
+  await page.getByRole('button', { name: 'محصول جدید', exact: true }).click();
   const form = page.getByRole('dialog', { name: 'افزودن محصول' });
   await form.getByLabel('اسم محصول').fill('محصول تازه');
+  await form.getByRole('textbox', { name: 'کد', exact: true }).fill('9');
   await form.getByRole('button', { name: 'افزودن جز', exact: true }).click();
   await form.getByRole('combobox', { name: 'اسم جز' }).click();
   await page.getByRole('option', { name: 'جز نمونه' }).click();
@@ -1863,7 +1901,8 @@ async function stubProductInUse(page: Page): Promise<void> {
 }
 
 async function openStandardWeightsRefusedEmpty(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'ویرایش محصول نمونه', exact: true }).click();
+  await page.getByRole('button', { name: 'گزینه‌های محصول نمونه', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'ویرایش', exact: true }).click();
   const form = page.getByRole('dialog', { name: 'ویرایش محصول نمونه' });
   await form.getByRole('button', { name: 'افزودن مواد اولیه', exact: true }).click();
   // Wait for the added row before picking into it: `.last()` resolves at click time, and before
@@ -1916,7 +1955,9 @@ for (const colourScheme of colourSchemes) {
   }) => {
     await seedAuthenticatedPage(page);
     await auditRoute(page, '/products', colourScheme, async (opened) => {
-      await openSimilarFromRowMenu(opened, 'محصول نمونه', 'تعریف محصول مشابه', 'افزودن محصول');
+      await opened.getByRole('button', { name: 'گزینه‌های محصول نمونه', exact: true }).click();
+      await opened.getByRole('menuitem', { name: 'تعریف محصول مشابه', exact: true }).click();
+      await expect(opened.getByRole('dialog', { name: 'افزودن محصول' })).toBeVisible();
       await expect(opened.getByRole('combobox', { name: 'اسم مواد اولیه' })).toHaveValue(
         'مادهٔ اولیهٔ نمونه',
       );
@@ -2492,3 +2533,101 @@ test.describe('on a phone, portrait', () => {
     });
   }
 });
+
+/**
+ * The product tree (product-tree design, issue-less): `/products` searched — a product two folders
+ * deep with both folders opened —, the folder dialog refused as in use (a test-local `PATCH
+ * /api/product-folders/f1` stub answering `record-has-dependents`), the move dialog with its
+ * «مقصد» options open, and the folder delete confirmation once its count arrived.
+ */
+async function openNodeMenuItem(page: Page, node: string, item: string): Promise<void> {
+  await page.getByRole('button', { name: `گزینه‌های ${node}`, exact: true }).click();
+  await page.getByRole('menuitem', { name: item, exact: true }).click();
+}
+
+for (const colourScheme of colourSchemes) {
+  test(`/products' tree searched to a product two folders deep has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
+    page,
+  }) => {
+    await seedAuthenticatedPage(page);
+    await auditRoute(page, '/products', colourScheme, async (opened) => {
+      await opened.getByRole('textbox', { name: 'جستجو در محصولات', exact: true }).fill('LEGRAND');
+      await expect(opened.getByRole('treeitem', { name: 'LEGRAND', exact: true })).toBeVisible();
+    });
+  });
+
+  test(`/products' folder dialog refused as in use has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
+    page,
+  }) => {
+    await seedAuthenticatedPage(page);
+    await page.route('**/api/product-folders/f1', (route) =>
+      route.request().method() === 'PATCH'
+        ? route.fulfill({
+            status: 409,
+            contentType: 'application/problem+json',
+            json: {
+              type: 'https://my-api-doc.dev/problems/record-has-dependents',
+              title: 'Record has dependents',
+              status: 409,
+              recordType: 'ProductFolder',
+              dependents: [
+                { kind: 'product-in-use', count: 1, names: ['شبکه UTP LEGRAND'] },
+                { kind: 'standard-bom', count: 1, names: ['1234'] },
+              ],
+            },
+          })
+        : route.fallback(),
+    );
+    // The stubbed user is the System Admin, whom a folder in use is offered as a correction; the
+    // refusal graded here is what every other writer sees, so the session is Management's.
+    await page.route('**/api/users/me', (route) =>
+      route.fulfill({
+        json: { id: '1', name: 'کاربر نمونه', username: 'sample.user', role: 'management' },
+      }),
+    );
+    await auditRoute(page, '/products', colourScheme, async (opened) => {
+      await openNodeMenuItem(opened, 'شبکه', 'ویرایش');
+      const dialog = opened.getByRole('dialog', { name: 'ویرایش پوشه', exact: true });
+      await dialog.getByRole('textbox', { name: 'نام', exact: true }).fill('Network');
+      await dialog.getByRole('button', { name: 'ثبت', exact: true }).click();
+      await expect(dialog.getByRole('alert')).toBeVisible();
+    });
+  });
+
+  test(`/products' move dialog with its destinations open has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
+    page,
+  }) => {
+    await seedAuthenticatedPage(page);
+    await auditRoute(page, '/products', colourScheme, async (opened) => {
+      await openNodeMenuItem(opened, 'محصول نمونه', 'انتقال');
+      const dialog = opened.getByRole('dialog', { name: 'انتقال محصول نمونه', exact: true });
+      await dialog.getByRole('combobox', { name: 'مقصد', exact: true }).click();
+      await expect(opened.getByRole('option', { name: 'ریشه', exact: true })).toBeVisible();
+    });
+  });
+
+  test(`/products' folder delete confirmation has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
+    page,
+  }) => {
+    await seedAuthenticatedPage(page);
+    await page.route('**/api/product-folders/f1/deletion', (route) =>
+      route.fulfill({ json: { folderCount: 2 } }),
+    );
+    await auditRoute(page, '/products', colourScheme, async (opened) => {
+      await openNodeMenuItem(opened, 'شبکه', 'حذف');
+      await expect(opened.getByRole('dialog').getByText('۲ پوشه حذف خواهند شد')).toBeVisible();
+    });
+  });
+
+  test(`/products' new folder dialog has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
+    page,
+  }) => {
+    await seedAuthenticatedPage(page);
+    await auditRoute(page, '/products', colourScheme, async (opened) => {
+      await opened.getByRole('button', { name: 'پوشه جدید', exact: true }).click();
+      await expect(
+        opened.getByRole('dialog', { name: 'پوشه جدید', exact: true }).getByLabel('کد'),
+      ).toBeVisible();
+    });
+  });
+}

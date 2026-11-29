@@ -36,6 +36,8 @@ import { MaterialName } from '@products/domain/value/material-name.vo';
 import { ProductComponentLine } from '@products/domain/value/product-component-line.vo';
 import { ProductMaterialLine } from '@products/domain/value/product-material-line.vo';
 import { ProductName } from '@products/domain/value/product-name.vo';
+import { TreeNodeCode } from '@products/domain/value/tree-node-code.vo';
+import { TreePath } from '@products/domain/value/tree-path.vo';
 import { ProductsModule } from '@products/infrastructure/products.module';
 import { Request, Response } from 'express';
 
@@ -183,6 +185,8 @@ describe('transactional audit trail', () => {
   async function savedProduct(): Promise<Product> {
     const product = Product.register(
       ProductName.fromString(`Integration product ${randomUUID()}`),
+      TreeNodeCode.fromString(`P-${randomUUID()}`),
+      TreePath.root(),
       [compositionLine('Core', 'Copper')],
     );
     createdProductIds.push(product.id.asString());

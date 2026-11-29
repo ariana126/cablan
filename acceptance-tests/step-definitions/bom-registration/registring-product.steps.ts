@@ -112,8 +112,10 @@ import {
   whatTheProductIsMeasuredAgainst,
 } from '../../screenplay/common/product-baseline-context';
 import {
+  AttemptToRegisterSimilarProductUnchanged,
   AttemptToRegisterSimilarProductWithoutComponents,
   CancelTheProductForm,
+  EnsureTheNewProductFormIsInFolder,
   EnsureProductIsUnchangedSinceNoted,
   EnsureTheNewProductFormIsOpenWithName,
   EnsureTheOpenProductFormIsComposedOf,
@@ -149,6 +151,16 @@ import {
   NoteTheAuditLogBeforeTheCorrection,
 } from '../../screenplay/bom-registration/standard-bom-correction-effects';
 import { NoteTheStandardBom } from '../../screenplay/bom-registration/record-dependencies';
+import { NoteTheTreeProduct } from '../../screenplay/bom-registration/product-tree';
+import { ownNameOf } from '../../screenplay/bom-registration/product-path';
+
+/** Whether the running step states an outcome (its keyword, or the one «و» continues, is «انتظار
+ * می رود») — for the sentences this feature writes both as a precondition and as an outcome. */
+let theStepStatesAnOutcome = false;
+
+BeforeStep(({ pickleStep }) => {
+  theStepStatesAnOutcome = String(pickleStep.type) === 'Outcome';
+});
 
 // سناریو: ثبت محصول جدید
 
@@ -486,9 +498,12 @@ Then('محصول {string} از سیستم حذف نشده باشد', (name: stri
   performAsTheSystemAdmin(EnsureProductIsRegistered(name)),
 );
 
+// Also product-tree.feature's in-use outline (the name named by its path): the product is noted
+// first, so its «محصول … تغییر نکرده باشد» compares with how it stood.
 When(
   '{actor} تلاش می کند نام محصول {string} را به {string} تغییر دهد',
-  (actor: Actor, name: string, newName: string) => {
+  async (actor: Actor, name: string, newName: string) => {
+    await performAsTheSystemAdmin(NoteTheTreeProduct(name));
     triedThrough('browser');
     return actor.attemptsTo(EditProduct.using(name, { name: newName }));
   },
@@ -604,8 +619,15 @@ When(
     actor.attemptsTo(CorrectProduct.using(currentName, newName)),
 );
 
+// An outcome after «انتظار می رود» (issue #110's correction, issue #133's similar product, the
+// product tree's similar product in a folder); a precondition after a `Given` (product-tree's
+// «و محصول "شبکه › UTP › NEXANS" در سیستم ثبت شده باشد») — told apart by the keyword.
 Then('محصول {string} در سیستم ثبت شده باشد', (name: string) =>
-  performAsTheSystemAdmin(EnsureProductIsRegistered(name)),
+  theStepStatesAnOutcome
+    ? performAsTheSystemAdmin(EnsureProductIsRegistered(name))
+    : performAsTheSystemAdmin(
+        RegisterProductUnlessRegistered(freshProductDetails({ name })),
+      ),
 );
 
 Then(
@@ -1002,6 +1024,41 @@ When(
     ),
 );
 
+// Product tree: the similar product opens in the source's folder, which may be changed (the last
+// rule). «… محصول مشابه … را با نام … ثبت می کند» and «محصول … بدون تغییر …» are issue #133's,
+// above; «پیغام خطای تکراری بودن نام …» is product-tree.steps.ts's, told the attempt went through the
+// browser.
+
+Then('پوشه فرم ثبت محصول جدید {string} باشد', (folderPath: string) =>
+  actorInTheSpotlight().attemptsTo(
+    EnsureTheNewProductFormIsInFolder(folderPath),
+  ),
+);
+
+When(
+  '{actor} محصول مشابه {string} را در پوشه {string} ثبت می کند',
+  (actor: Actor, sourceName: string, folderPath: string) =>
+    actsOnTheSimilarProductOf(
+      actor,
+      sourceName,
+      `${folderPath} › ${ownNameOf(sourceName)}`,
+      RegisterSimilarProduct.inFolder(sourceName, folderPath),
+    ),
+);
+
+When(
+  '{actor} تلاش می کند محصول مشابه {string} را بدون تغییر نام و پوشه ثبت کند',
+  (actor: Actor, sourceName: string) => {
+    triedThrough('browser');
+    return actsOnTheSimilarProductOf(
+      actor,
+      sourceName,
+      sourceName,
+      AttemptToRegisterSimilarProductUnchanged(sourceName),
+    );
+  },
+);
+
 When('بدون ذخیره از فرم ثبت محصول انصراف می دهد', () =>
   actorInTheSpotlight().attemptsTo(CancelTheProductForm()),
 );
@@ -1023,12 +1080,6 @@ When('بدون ذخیره از فرم ثبت محصول انصراف می دهد
 Before(() => {
   forgetTheLastStandardWeightsAttempt();
   forgetTheNotedDailyBomDetails();
-});
-
-let theStepStatesAnOutcome = false;
-
-BeforeStep(({ pickleStep }) => {
-  theStepStatesAnOutcome = String(pickleStep.type) === 'Outcome';
 });
 
 /** Every confirmed correction notes the audit log first: «رویدادهای قبلی …» and the correction's

@@ -32,6 +32,7 @@ function miCode(code: string): OrderMiCode {
     code,
     Identity.fromString('product-cable-2.5'),
     'کابل 2.5',
+    'P-1',
   );
 }
 

@@ -1,3 +1,4 @@
+import { escapedForARegExp } from '../common/text-patterns';
 import { Answerable, d, Interaction, notes, Task } from '@serenity-js/core';
 import { POLLING_INTERVAL_MS, WaitUntil } from '../common/polling';
 import { isGreaterThan } from '@serenity-js/assertions';
@@ -184,8 +185,18 @@ export const SearchAndSelectProduct = (
   ChooseFromSearchableSelect(
     comboBox,
     productName,
-    PageElement.located(By.role('option', { name: productName, exact: true })),
+    PageElement.located(
+      By.role('option', { name: productOptionNamePattern(productName) }),
+    ),
   );
+
+/**
+ * Since the product tree the picker writes each product as «<full name> — <full code>» (the plan's
+ * locator contract) — a product found by its full name, which at the root is its name. The bare
+ * name is still accepted, for a picker that shows no code.
+ */
+const productOptionNamePattern = (fullName: string): RegExp =>
+  new RegExp(`^${escapedForARegExp(fullName)}( — .+)?$`);
 
 /**
  * The same fill, for a product known only by its name — issue #128's standard BOM form, opened from

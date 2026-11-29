@@ -188,6 +188,22 @@ describe('AuditLogPage', () => {
     ]);
   });
 
+  it('names a product folder and a move, with an icon like any other entry (product tree)', async () => {
+    const { fixture, httpMock, root } = setUp();
+
+    flushInitial(httpMock, [
+      { ...registeredEntry, id: '7', recordType: 'ProductFolder', action: 'Moved' },
+    ]);
+    await fixture.whenStable();
+
+    const row = root.querySelector('tr[mat-row]');
+    expect(row?.textContent).toContain('پوشه محصولات');
+    const badge = row?.querySelector('app-status-badge');
+    expect(badge?.textContent?.trim()).toBe('انتقال');
+    // A move changes where a record sits, like an edit: the edit's pencil.
+    expect(badge?.querySelector('.status-badge--update')).not.toBeNull();
+  });
+
   it('shows exactly the five business columns plus the actions column, in order', async () => {
     const { fixture, httpMock, root } = setUp();
 

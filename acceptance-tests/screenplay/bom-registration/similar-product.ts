@@ -10,13 +10,16 @@ import { Ensure, equals, isGreaterThan } from '@serenity-js/assertions';
 import { Click, Enter, isVisible, Value } from '@serenity-js/web';
 import { WaitUntil } from '../common/polling';
 import { isGone } from '../common/is-gone';
-import { ChooseRowAction } from '../common/row-actions';
 import { ProductsPage } from '../ui/products-page';
 import {
+  ChooseTheFolderIn,
+  ChooseTreeNodeAction,
   LocateProductsPage,
   RemoveAllComponentRows,
   WaitForTheProductFormToBeAnswered,
 } from './products-form';
+import { freshProductCode } from './product-details';
+import { fullNameOf, isTheProductNamed, ownNameOf } from './product-path';
 import { DeclineTheStandardBomOffer } from './standard-bom-offer';
 import {
   ProductSummary,
@@ -87,7 +90,9 @@ const theProductNamed = (
   products: ProductSummary[],
   name: string,
 ): ProductSummary => {
-  const product = products.find((candidate) => candidate.name === name);
+  const product = products.find((candidate) =>
+    isTheProductNamed(candidate, name),
+  );
   if (!product) {
     throw new Error(`No product named "${name}" is registered.`);
   }
@@ -97,24 +102,40 @@ const theProductNamed = (
 // ---------------------------------------------------------------------------------------------
 // The form
 
-/** «… تعریف محصول مشابه «…» را انتخاب می کند» — the source row's menu item, then the new product
- * form it opens (waited for by its heading). */
+/** «… تعریف محصول مشابه «…» را انتخاب می کند» — the source node's menu item in the product tree
+ * (the source named by its path, or its bare name at the root), then the new product form it opens
+ * (waited for by its heading). */
 export const OpenTheSimilarProductFormOf = (sourceName: string): Task =>
   Task.where(
     d`#actor opens the similar product form of "${sourceName}"`,
     LocateProductsPage(),
-    ChooseRowAction(sourceName, 'create-similar-product'),
+    ChooseTreeNodeAction(sourceName, 'create-similar-product'),
     WaitUntil(ProductsPage.newProductFormHeading(), isVisible()),
   );
 
-/** The same, and then waits until the form holds the source — its name and at least one component
- * row — so what the actor changes next is not overwritten by the form filling itself in. */
+/** The same, and then waits until the form holds the source — its own name and at least one
+ * component row — so what the actor changes next is not overwritten by the form filling itself in. */
 const OpenTheFilledSimilarProductFormOf = (sourceName: string): Task =>
   Task.where(
     d`#actor opens the similar product form of "${sourceName}", filled in`,
     OpenTheSimilarProductFormOf(sourceName),
-    WaitUntil(Value.of(ProductsPage.nameField()), equals(sourceName)),
+    WaitUntil(
+      Value.of(ProductsPage.nameField()),
+      equals(ownNameOf(sourceName)),
+    ),
     WaitUntil(ProductsPage.componentRows().count(), isGreaterThan(0)),
+  );
+
+/**
+ * The form copies the source's folder **and** code (the product tree's design, "Calls made by the
+ * orchestrator"), so a copy saved beside the source under another name would clash on the code. The
+ * steps renaming a copy name no code, so it gets a fresh one, as every product a step registers
+ * without naming its code does.
+ */
+const GiveTheCopyAFreshCode = (): Task =>
+  Task.where(
+    '#actor gives the copy a code of its own',
+    Enter.theValue(freshProductCode()).into(ProductsPage.codeField()),
   );
 
 /** The open product form's components, top to bottom, each with its materials as their pickers
@@ -193,6 +214,17 @@ export const RegisterSimilarProduct = {
       d`#actor registers a product similar to "${sourceName}" named "${newName}"`,
       OpenTheFilledSimilarProductFormOf(sourceName),
       Enter.theValue(newName).into(ProductsPage.nameField()),
+      GiveTheCopyAFreshCode(),
+      SaveTheProductForm(),
+    ),
+
+  /** «… محصول مشابه «…» را در پوشه «…» ثبت می کند» — the same name and code, another folder
+   * chosen in the form's «پوشه». */
+  inFolder: (sourceName: string, folderPath: string): Task =>
+    Task.where(
+      d`#actor registers a product similar to "${sourceName}" in folder "${folderPath}"`,
+      OpenTheFilledSimilarProductFormOf(sourceName),
+      ChooseTheFolderIn(ProductsPage.folderField(), folderPath),
       SaveTheProductForm(),
     ),
 
@@ -207,6 +239,7 @@ export const RegisterSimilarProduct = {
       d`#actor registers a product similar to "${sourceName}" named "${newName}" without "${componentName}"`,
       OpenTheFilledSimilarProductFormOf(sourceName),
       Enter.theValue(newName).into(ProductsPage.nameField()),
+      GiveTheCopyAFreshCode(),
       Click.on(
         ProductsPage.removeComponentButton(
           ProductsPage.componentRowNamed(componentName),
@@ -229,6 +262,34 @@ export const AttemptToRegisterSimilarProductWithoutComponents = (
     WaitUntil(ProductsPage.componentRows().count(), equals(0)),
     Click.on(ProductsPage.submitButton()),
     WaitForTheProductFormToBeAnswered(),
+  );
+
+/** «… تلاش می کند محصول مشابه «…» را بدون تغییر نام و پوشه ثبت کند» — the filled form saved as it
+ * opened: same name, same folder, same code. The form is expected to refuse it. */
+export const AttemptToRegisterSimilarProductUnchanged = (
+  sourceName: string,
+): Task =>
+  Task.where(
+    d`#actor attempts to register a product similar to "${sourceName}" without changing its name or folder`,
+    OpenTheFilledSimilarProductFormOf(sourceName),
+    Click.on(ProductsPage.submitButton()),
+    WaitForTheProductFormToBeAnswered(),
+  );
+
+/** The open product form's «پوشه» as the full name it shows («شبکه UTP مس»); the picker may write
+ * a path with «›» instead, which reads the same once joined by spaces. */
+const TheFolderOfTheOpenProductForm = (): QuestionAdapter<string> =>
+  Question.about("the open product form's folder", async (actor) =>
+    fullNameOf(await actor.answer(Value.of(ProductsPage.folderField()))),
+  );
+
+/** «پوشه فرم ثبت محصول جدید «…» باشد» — the new product form (not the edit one), its folder
+ * pre-selected as that path. */
+export const EnsureTheNewProductFormIsInFolder = (folderPath: string): Task =>
+  Task.where(
+    d`#actor ensures the new product form is in folder "${folderPath}"`,
+    WaitUntil(ProductsPage.newProductFormHeading(), isVisible()),
+    WaitUntil(TheFolderOfTheOpenProductForm(), equals(fullNameOf(folderPath))),
   );
 
 /** «… بدون ذخیره از فرم ثبت محصول انصراف می دهد» — «انصراف», then the form is gone. */

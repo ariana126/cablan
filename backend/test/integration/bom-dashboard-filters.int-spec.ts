@@ -87,6 +87,7 @@ describe('daily-BOM dashboard approval filters', () => {
       standardBom.miCode,
       'Legrand',
       standardBom.productName,
+      'P-1',
       305,
       OrderNumber.fromString(numbers?.orderNumber ?? `ORD-${randomUUID()}`),
       TrackingNumber.fromString(

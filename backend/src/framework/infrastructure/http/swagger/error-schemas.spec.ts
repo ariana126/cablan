@@ -11,4 +11,14 @@ describe('RecordHasDependentsSchema', () => {
 
     expect(dependents.items.properties.kind.enum).toEqual([...DEPENDENT_KINDS]);
   });
+
+  // Written out by hand, unlike the kinds: a record type missing here is one
+  // the frontend's types cannot name either.
+  it('documents the product tree folder as a record type', () => {
+    const { recordType } = RecordHasDependentsSchema.properties as unknown as {
+      recordType: { enum: string[] };
+    };
+
+    expect(recordType.enum).toContain('ProductFolder');
+  });
 });

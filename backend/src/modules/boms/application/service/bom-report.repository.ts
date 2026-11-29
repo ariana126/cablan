@@ -48,6 +48,8 @@ export interface BomReportItemRecord {
   readonly standardBomMiCode: string;
   readonly brand: string;
   readonly productName: string;
+  /** The product's full code — `null` only before the product tree's carry-over. */
+  readonly productCode: string | null;
   readonly approvalStatus: ApprovalStatus;
   readonly reviewedBy: string | null;
   readonly managementNote: string | null;
@@ -97,6 +99,8 @@ export interface BomDetailRecord {
   readonly standardBomMiCode: string;
   readonly brand: string;
   readonly productName: string;
+  /** The product's full code — `null` only before the product tree's carry-over. */
+  readonly productCode: string | null;
   readonly standardLength: number;
   readonly orderNumber: string;
   readonly trackingNumber: string;
@@ -144,6 +148,8 @@ export interface BomExportRecord {
   readonly brand: string;
   readonly standardLength: number;
   readonly productName: string;
+  /** The product's full code — `null` only before the product tree's carry-over. */
+  readonly productCode: string | null;
   readonly description: string | null;
   readonly approvalStatus: ApprovalStatus;
   readonly reviewedBy: string | null;

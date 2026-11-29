@@ -46,6 +46,12 @@ import { MaterialsImportedAuditHandler } from '@audit-logging/application/event-
 import { ProductComponentsReorderedAuditHandler } from '@audit-logging/application/event-handlers/products/product-components-reordered.handler';
 import { ProductCompositionCorrectedAuditHandler } from '@audit-logging/application/event-handlers/products/product-composition-corrected.handler';
 import { ProductDeletedAuditHandler } from '@audit-logging/application/event-handlers/products/product-deleted.handler';
+import { ProductFolderDeletedAuditHandler } from '@audit-logging/application/event-handlers/products/product-folder-deleted.handler';
+import { ProductFolderEditedAuditHandler } from '@audit-logging/application/event-handlers/products/product-folder-edited.handler';
+import { ProductFolderMovedAuditHandler } from '@audit-logging/application/event-handlers/products/product-folder-moved.handler';
+import { ProductFolderRegisteredAuditHandler } from '@audit-logging/application/event-handlers/products/product-folder-registered.handler';
+import { ProductFullNameChangedAuditHandler } from '@audit-logging/application/event-handlers/products/product-full-name-changed.handler';
+import { ProductMovedAuditHandler } from '@audit-logging/application/event-handlers/products/product-moved.handler';
 import { ProductRegisteredAuditHandler } from '@audit-logging/application/event-handlers/products/product-registered.handler';
 import { ProductRenamedAuditHandler } from '@audit-logging/application/event-handlers/products/product-renamed.handler';
 
@@ -65,6 +71,13 @@ export const EventHandlers = [
   ComponentDeletedAuditHandler,
   ProductRegisteredAuditHandler,
   ProductRenamedAuditHandler,
+  // products: the product tree
+  ProductMovedAuditHandler,
+  ProductFullNameChangedAuditHandler,
+  ProductFolderRegisteredAuditHandler,
+  ProductFolderEditedAuditHandler,
+  ProductFolderMovedAuditHandler,
+  ProductFolderDeletedAuditHandler,
   ProductComponentsReorderedAuditHandler,
   ProductCompositionCorrectedAuditHandler,
   ProductDeletedAuditHandler,

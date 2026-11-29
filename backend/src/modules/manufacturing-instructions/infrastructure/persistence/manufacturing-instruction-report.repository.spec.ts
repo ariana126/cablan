@@ -22,6 +22,7 @@ function manufacturingInstructionWithComposition(
     description: 'Quality check',
     productId: 'product-1',
     productName: 'Product 1',
+    productCode: 'P-1',
     createdAt: new Date('2026-06-22T04:00:00.000Z'),
     updatedAt: new Date('2026-06-22T04:00:00.000Z'),
     components: [

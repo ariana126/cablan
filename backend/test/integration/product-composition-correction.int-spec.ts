@@ -30,6 +30,8 @@ import { EditProductComponentInput } from '@products/application/commands/produc
 import { ProductsModule } from '@products/infrastructure/products.module';
 import { Request, Response } from 'express';
 
+import { productRowAtRoot } from './support/product-tree-rows';
+
 // Issue #136 against Postgres, through the app's real module graph (no HTTP):
 // the System Admin's correction of a product's composition in use — a
 // material added with a standard weight per standard BOM, a material or a
@@ -104,7 +106,7 @@ describe("the System Admin's correction of a product's composition in use", () =
     ];
     const product = await prisma.product.create({
       data: {
-        name: `کابل NYY ${randomUUID()}`,
+        ...productRowAtRoot(`کابل NYY ${randomUUID()}`),
         components: {
           create: lines.map(({ materials, ...line }, position) => ({
             ...line,

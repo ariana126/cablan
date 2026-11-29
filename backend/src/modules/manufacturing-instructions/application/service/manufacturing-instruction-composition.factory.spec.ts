@@ -22,13 +22,21 @@ function productWith(
   componentId: string,
   materialId: string,
 ): ProductReadModel {
-  return new ProductReadModel('product-1', 'Widget', [
-    {
-      id: componentId,
-      name: 'Bolt',
-      materials: [{ id: materialId, name: 'Steel Rod' }],
-    },
-  ]);
+  return new ProductReadModel(
+    'product-1',
+    'Widget',
+    [
+      {
+        id: componentId,
+        name: 'Bolt',
+        materials: [{ id: materialId, name: 'Steel Rod' }],
+      },
+    ],
+    'P-1',
+    null,
+    'Widget',
+    'P-1',
+  );
 }
 
 describe('ManufacturingInstructionCompositionFactory', () => {
@@ -77,7 +85,12 @@ describe('ManufacturingInstructionCompositionFactory', () => {
       },
     ]);
 
-    expect(queryBus.executedQueries).toEqual([new GetProductQuery(productId)]);
+    // For a snapshot (the product tree): the product is held against edits
+    // until the caller's unit of work commits, so what is cloned here cannot
+    // go stale before then.
+    expect(queryBus.executedQueries).toEqual([
+      new GetProductQuery(productId, true),
+    ]);
   });
 
   it('rejects a productId that does not resolve to an existing product', async () => {

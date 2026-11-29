@@ -7,5 +7,10 @@ export class ProductRegistered implements DomainEvent {
     public readonly productId: string,
     public readonly name: string,
     public readonly components: readonly ProductComponentSnapshot[],
+    public readonly code: string,
+    /** The folder it was registered in — `null` for the root. */
+    public readonly folderId: string | null,
+    public readonly fullName: string,
+    public readonly fullCode: string,
   ) {}
 }

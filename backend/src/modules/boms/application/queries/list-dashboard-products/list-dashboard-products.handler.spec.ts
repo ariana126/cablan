@@ -42,12 +42,14 @@ describe('ListDashboardProductsHandler', () => {
       {
         productId: 'product-1',
         productName: 'Alpha',
+        productCode: 'P-1',
         dailyBomCount: 4,
         lastRegisteredAt: new Date('2026-06-22T04:00:00.000Z'),
       },
       {
         productId: 'product-2',
         productName: 'Bravo',
+        productCode: 'P-1',
         dailyBomCount: 1,
         lastRegisteredAt: new Date('2026-06-21T04:00:00.000Z'),
       },
@@ -60,12 +62,14 @@ describe('ListDashboardProductsHandler', () => {
       {
         productId: 'product-1',
         productName: 'Alpha',
+        productCode: 'P-1',
         dailyBomCount: 4,
         lastRegisteredAt: new Date('2026-06-22T04:00:00.000Z'),
       },
       {
         productId: 'product-2',
         productName: 'Bravo',
+        productCode: 'P-1',
         dailyBomCount: 1,
         lastRegisteredAt: new Date('2026-06-21T04:00:00.000Z'),
       },

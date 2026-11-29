@@ -22,7 +22,11 @@ export class InMemoryProductRepository extends ProductRepository {
     return product;
   }
 
+  /** Every product saved, in order — whether or not it released an event. */
+  readonly saved: Identity[] = [];
+
   save(entity: Product): Promise<void> {
+    this.saved.push(entity.id);
     this.productsById.set(entity.id.asString(), entity);
     this.savedEvents.push(...entity.releaseEvents());
     return Promise.resolve();
@@ -44,6 +48,47 @@ export class InMemoryProductRepository extends ProductRepository {
         materialIds.some((id) => product.usesMaterial(id)),
       ),
     );
+  }
+
+  inFolder(folderId: Identity | null): Promise<Product[]> {
+    return Promise.resolve(
+      [...this.productsById.values()].filter((product) => {
+        const folder = product.folderId();
+        return folderId === null ? folder === null : folder?.equals(folderId);
+      }),
+    );
+  }
+
+  inFolders(folderIds: readonly Identity[]): Promise<Product[]> {
+    return Promise.resolve(
+      [...this.productsById.values()].filter((product) => {
+        const folder = product.folderId();
+        return folder !== null && folderIds.some((id) => id.equals(folder));
+      }),
+    );
+  }
+
+  findByFullName(fullName: string): Promise<Product | null> {
+    return Promise.resolve(
+      [...this.productsById.values()].find(
+        (product) => product.fullName() === fullName,
+      ) ?? null,
+    );
+  }
+
+  /** Every product locked against snapshots, in order (`lockForEdit`). */
+  readonly lockedForEdit: Identity[] = [];
+  /** Every product locked against edits, in order (`lockForSnapshot`). */
+  readonly lockedForSnapshot: Identity[] = [];
+
+  lockForEdit(productIds: readonly Identity[]): Promise<void> {
+    this.lockedForEdit.push(...productIds);
+    return Promise.resolve();
+  }
+
+  lockForSnapshot(productId: Identity): Promise<void> {
+    this.lockedForSnapshot.push(productId);
+    return Promise.resolve();
   }
 
   seed(product: Product): Product {

@@ -6,7 +6,11 @@ import { describe, expect, it } from 'vitest';
 
 import { PROBLEM } from '../../core/http/problem-details';
 import {
+  FolderFormModel,
   mapDeleteError,
+  mapFolderDeleteError,
+  mapFolderFormError,
+  mapMoveError,
   mapProductFormError,
   ProductFormModel,
   validateProductComposition,
@@ -25,12 +29,19 @@ const oneValidComponent = [{ name: 'پیچ شش‌گوش', materials: [{ name: '
 describe('validateProductComposition', () => {
   it('is satisfied when every component has at least one material', () => {
     expect(
-      validateProductComposition({ name: 'ویجت', components: oneValidComponent }),
+      validateProductComposition({
+        name: 'ویجت',
+        code: '7',
+        folderId: 'root',
+        components: oneValidComponent,
+      }),
     ).toBeUndefined();
   });
 
   it('reports a product with no components', () => {
-    expect(validateProductComposition({ name: 'ویجت', components: [] })).toEqual({
+    expect(
+      validateProductComposition({ name: 'ویجت', code: '7', folderId: 'root', components: [] }),
+    ).toEqual({
       kind: 'noComponents',
       message: 'هر محصول باید حداقل یک جز داشته باشد.',
     });
@@ -39,6 +50,8 @@ describe('validateProductComposition', () => {
   it('reports the first component with no materials', () => {
     const result = validateProductComposition({
       name: 'ویجت',
+      code: '7',
+      folderId: 'root',
       components: [{ name: 'پیچ شش‌گوش', materials: [] }],
     });
 
@@ -49,7 +62,7 @@ describe('validateProductComposition', () => {
 
 describe('mapProductFormError', () => {
   it('attaches a validation-error on the product name to the name field', () => {
-    const formTree = productForm({ name: '', components: [] });
+    const formTree = productForm({ name: '', code: '7', folderId: 'root', components: [] });
 
     const errors = mapProductFormError(
       problemResponse(400, {
@@ -65,7 +78,7 @@ describe('mapProductFormError', () => {
   });
 
   it('reports the at-least-one-component invariant on the form root', () => {
-    const formTree = productForm({ name: 'ویجت', components: [] });
+    const formTree = productForm({ name: 'ویجت', code: '7', folderId: 'root', components: [] });
 
     const errors = mapProductFormError(
       problemResponse(400, { type: PROBLEM.productMustHaveAtLeastOneComponent }),
@@ -78,6 +91,8 @@ describe('mapProductFormError', () => {
   it('reports the at-least-one-material invariant on the form root', () => {
     const formTree = productForm({
       name: 'ویجت',
+      code: '7',
+      folderId: 'root',
       components: [{ name: 'پیچ شش‌گوش', materials: [] }],
     });
 
@@ -97,6 +112,8 @@ describe('mapProductFormError', () => {
   it('targets the colliding component name field when it can find a match', () => {
     const formTree = productForm({
       name: 'ویجت',
+      code: '7',
+      folderId: 'root',
       components: [{ name: 'پیچ شش‌گوش', materials: [{ name: 'میلگرد فولادی' }] }],
     });
 
@@ -118,7 +135,12 @@ describe('mapProductFormError', () => {
   });
 
   it('falls back to the form root for a component-name conflict it cannot locate', () => {
-    const formTree = productForm({ name: 'ویجت', components: oneValidComponent });
+    const formTree = productForm({
+      name: 'ویجت',
+      code: '7',
+      folderId: 'root',
+      components: oneValidComponent,
+    });
 
     const errors = mapProductFormError(
       problemResponse(409, { type: PROBLEM.componentNameAlreadyExists, name: 'نام دیگر' }),
@@ -133,6 +155,8 @@ describe('mapProductFormError', () => {
   it('targets the colliding material name field when it can find a match', () => {
     const formTree = productForm({
       name: 'ویجت',
+      code: '7',
+      folderId: 'root',
       components: [{ name: 'پیچ شش‌گوش', materials: [{ name: 'میلگرد فولادی' }] }],
     });
 
@@ -156,6 +180,8 @@ describe('mapProductFormError', () => {
   it('targets the not-registered component field when it can find a match', () => {
     const formTree = productForm({
       name: 'ویجت',
+      code: '7',
+      folderId: 'root',
       components: [{ name: 'پیچ شش‌گوش', materials: [{ name: 'میلگرد فولادی' }] }],
     });
 
@@ -179,6 +205,8 @@ describe('mapProductFormError', () => {
   it('targets the not-registered material field when it can find a match', () => {
     const formTree = productForm({
       name: 'ویجت',
+      code: '7',
+      folderId: 'root',
       components: [{ name: 'پیچ شش‌گوش', materials: [{ name: 'میلگرد فولادی' }] }],
     });
 
@@ -200,7 +228,12 @@ describe('mapProductFormError', () => {
   });
 
   it('reports a since-deleted product on the form root', () => {
-    const formTree = productForm({ name: 'ویجت', components: oneValidComponent });
+    const formTree = productForm({
+      name: 'ویجت',
+      code: '7',
+      folderId: 'root',
+      components: oneValidComponent,
+    });
 
     const errors = mapProductFormError(
       problemResponse(404, { type: PROBLEM.entityNotFound }),
@@ -216,7 +249,7 @@ describe('mapProductFormError', () => {
     const rootMessageOf = (body: unknown) =>
       mapProductFormError(
         problemResponse(400, body),
-        productForm({ name: 'ویجت', components: oneValidComponent }),
+        productForm({ name: 'ویجت', code: '7', folderId: 'root', components: oneValidComponent }),
       );
 
     it('names the standard BOMs a standard weight is missing for, each once', () => {
@@ -287,7 +320,12 @@ describe('mapProductFormError', () => {
   });
 
   it('reports a 403 as an access-denied message on the form root, whatever the body carries', () => {
-    const formTree = productForm({ name: 'ویجت', components: oneValidComponent });
+    const formTree = productForm({
+      name: 'ویجت',
+      code: '7',
+      folderId: 'root',
+      components: oneValidComponent,
+    });
 
     const errors = mapProductFormError(problemResponse(403, { title: 'Forbidden' }), formTree);
 
@@ -295,7 +333,12 @@ describe('mapProductFormError', () => {
   });
 
   it('falls back to a root message for a network failure or anything unrecognised', () => {
-    const formTree = productForm({ name: 'ویجت', components: oneValidComponent });
+    const formTree = productForm({
+      name: 'ویجت',
+      code: '7',
+      folderId: 'root',
+      components: oneValidComponent,
+    });
 
     const errors = mapProductFormError(
       new HttpErrorResponse({ status: 0, error: new ProgressEvent('error'), url: '/api/products' }),
@@ -305,6 +348,286 @@ describe('mapProductFormError', () => {
     expect(errors).toEqual([
       { kind: 'server', message: 'خطایی در برقراری ارتباط با سرور رخ داد. دوباره تلاش کنید.' },
     ]);
+  });
+});
+
+describe('mapProductFormError in the product tree', () => {
+  const model: ProductFormModel = { name: 'مس', code: '5', folderId: 'f1', components: [] };
+
+  it("says a name taken under the same folder at the form root — the form's alert", () => {
+    const formTree = productForm(model);
+
+    expect(
+      mapProductFormError(
+        problemResponse(409, { type: PROBLEM.productTreeNameTaken, name: 'مس' }),
+        formTree,
+      ),
+    ).toEqual([
+      {
+        kind: 'server',
+        message: 'این نام در همین پوشه برای پوشه یا محصول دیگری ثبت شده است.',
+      },
+    ]);
+  });
+
+  it('says a code taken under the same folder at the form root', () => {
+    const formTree = productForm(model);
+
+    expect(
+      mapProductFormError(
+        problemResponse(409, { type: PROBLEM.productTreeCodeTaken, code: '5' }),
+        formTree,
+      ),
+    ).toEqual([
+      {
+        kind: 'server',
+        message: 'این کد در همین پوشه برای پوشه یا محصول دیگری ثبت شده است.',
+      },
+    ]);
+  });
+
+  it('names the full name another product already has, at the form root', () => {
+    const formTree = productForm(model);
+
+    expect(
+      mapProductFormError(
+        problemResponse(409, { type: PROBLEM.productFullNameTaken, fullName: 'شبکه UTP مس' }),
+        formTree,
+      ),
+    ).toEqual([
+      {
+        kind: 'server',
+        message: 'نام کامل «شبکه UTP مس» قبلاً برای محصول دیگری ثبت شده است.',
+      },
+    ]);
+  });
+
+  it('puts a refused code on the code field', () => {
+    const formTree = productForm(model);
+
+    expect(
+      mapProductFormError(
+        problemResponse(400, {
+          type: PROBLEM.validationError,
+          errors: [{ field: 'code', message: 'code must not contain /' }],
+        }),
+        formTree,
+      ),
+    ).toEqual([
+      {
+        fieldTree: formTree.code,
+        kind: 'server',
+        message: 'کد را وارد کنید؛ علامت «/» در کد مجاز نیست.',
+      },
+    ]);
+  });
+
+  it('says a folder that is gone, or is a product, at the form root', () => {
+    const formTree = productForm(model);
+
+    expect(
+      mapProductFormError(
+        problemResponse(404, { type: PROBLEM.productFolderNotFound, folderId: 'f1' }),
+        formTree,
+      ),
+    ).toEqual([
+      {
+        kind: 'server',
+        message: 'این پوشه دیگر وجود ندارد. صفحه را تازه‌سازی کنید.',
+      },
+    ]);
+    expect(
+      mapProductFormError(
+        problemResponse(409, { type: PROBLEM.productCannotHaveChildren, productId: 'p1' }),
+        formTree,
+      ),
+    ).toEqual([
+      {
+        kind: 'server',
+        message: 'زیر یک محصول نمی‌توان پوشه یا محصولی ثبت کرد.',
+      },
+    ]);
+  });
+});
+
+function folderForm(model: FolderFormModel) {
+  return TestBed.runInInjectionContext(() => form(signal<FolderFormModel>(model)));
+}
+
+describe('mapFolderFormError', () => {
+  const model: FolderFormModel = { name: 'مس', code: '4' };
+
+  it('says where a folder in use is used, at the form root', () => {
+    const formTree = folderForm(model);
+
+    expect(
+      mapFolderFormError(
+        problemResponse(409, {
+          type: PROBLEM.recordHasDependents,
+          recordType: 'ProductFolder',
+          dependents: [
+            { kind: 'product-in-use', count: 1, names: ['شبکه UTP مس LEGRAND'] },
+            { kind: 'standard-bom', count: 1, names: ['MI-100'] },
+          ],
+        }),
+        formTree,
+      ),
+    ).toEqual([
+      {
+        kind: 'server',
+        message:
+          'امکان ویرایش این اطلاعات وجود ندارد، زیرا در ۱ محصول زیر این پوشه («شبکه UTP مس LEGRAND») و ۱ آنالیز استاندارد («MI-100») استفاده شده است.',
+      },
+    ]);
+  });
+
+  it("says a taken name and a taken code at the root, the dialog's alert", () => {
+    const formTree = folderForm(model);
+
+    expect(
+      mapFolderFormError(problemResponse(409, { type: PROBLEM.productTreeNameTaken }), formTree),
+    ).toEqual([
+      {
+        kind: 'server',
+        message: 'این نام در همین پوشه برای پوشه یا محصول دیگری ثبت شده است.',
+      },
+    ]);
+    expect(
+      mapFolderFormError(problemResponse(409, { type: PROBLEM.productTreeCodeTaken }), formTree),
+    ).toEqual([
+      {
+        kind: 'server',
+        message: 'این کد در همین پوشه برای پوشه یا محصول دیگری ثبت شده است.',
+      },
+    ]);
+  });
+
+  it('names a full name a product below would clash on', () => {
+    const formTree = folderForm(model);
+
+    expect(
+      mapFolderFormError(
+        problemResponse(409, { type: PROBLEM.productFullNameTaken, fullName: 'شبکه مس LEGRAND' }),
+        formTree,
+      ),
+    ).toEqual([
+      {
+        kind: 'server',
+        message: 'نام کامل «شبکه مس LEGRAND» قبلاً برای محصول دیگری ثبت شده است.',
+      },
+    ]);
+  });
+
+  it('refuses a folder under a product, and a parent that is gone, at the root', () => {
+    const formTree = folderForm(model);
+
+    expect(
+      mapFolderFormError(
+        problemResponse(409, { type: PROBLEM.productCannotHaveChildren }),
+        formTree,
+      ),
+    ).toEqual([{ kind: 'server', message: 'زیر یک محصول نمی‌توان پوشه یا محصولی ثبت کرد.' }]);
+    expect(
+      mapFolderFormError(problemResponse(404, { type: PROBLEM.productFolderNotFound }), formTree),
+    ).toEqual([{ kind: 'server', message: 'این پوشه دیگر وجود ندارد. صفحه را تازه‌سازی کنید.' }]);
+  });
+
+  it('puts a refused name or code on its field', () => {
+    const formTree = folderForm(model);
+
+    expect(
+      mapFolderFormError(
+        problemResponse(400, {
+          type: PROBLEM.validationError,
+          errors: [{ field: 'name' }, { field: 'code' }],
+        }),
+        formTree,
+      ),
+    ).toEqual([
+      { fieldTree: formTree.name, kind: 'server', message: 'نام را وارد کنید.' },
+      {
+        fieldTree: formTree.code,
+        kind: 'server',
+        message: 'کد را وارد کنید؛ علامت «/» در کد مجاز نیست.',
+      },
+    ]);
+  });
+
+  it('reports a 403 at the root', () => {
+    expect(mapFolderFormError(new HttpErrorResponse({ status: 403 }), folderForm(model))).toEqual([
+      { kind: 'server', message: 'شما اجازهٔ انجام این عملیات را ندارید.' },
+    ]);
+  });
+});
+
+describe('mapMoveError', () => {
+  it('refuses a move into the folder itself or below it, at the root', () => {
+    expect(
+      mapMoveError(problemResponse(409, { type: PROBLEM.productFolderMoveIntoItself })),
+    ).toEqual([
+      {
+        kind: 'server',
+        message: 'پوشه را نمی‌توان به خودش یا یکی از زیرپوشه‌هایش منتقل کرد.',
+      },
+    ]);
+  });
+
+  it('says the destination already holds the name or the code', () => {
+    expect(mapMoveError(problemResponse(409, { type: PROBLEM.productTreeNameTaken }))).toEqual([
+      {
+        kind: 'server',
+        message: 'در پوشهٔ مقصد، پوشه یا محصولی با همین نام وجود دارد.',
+      },
+    ]);
+    expect(mapMoveError(problemResponse(409, { type: PROBLEM.productTreeCodeTaken }))).toEqual([
+      {
+        kind: 'server',
+        message: 'در پوشهٔ مقصد، پوشه یا محصولی با همین کد وجود دارد.',
+      },
+    ]);
+  });
+
+  it('says where a record in use is used, at the root', () => {
+    expect(
+      mapMoveError(
+        problemResponse(409, {
+          type: PROBLEM.recordHasDependents,
+          dependents: [{ kind: 'standard-bom', count: 1, names: ['MI-100'] }],
+        }),
+      ),
+    ).toEqual([
+      {
+        kind: 'server',
+        message:
+          'امکان ویرایش این اطلاعات وجود ندارد، زیرا در ۱ آنالیز استاندارد («MI-100») استفاده شده است.',
+      },
+    ]);
+  });
+});
+
+describe('mapFolderDeleteError', () => {
+  it('names the products below a folder that refuse its delete', () => {
+    expect(
+      mapFolderDeleteError(
+        problemResponse(409, {
+          type: PROBLEM.recordHasDependents,
+          recordType: 'ProductFolder',
+          dependents: [{ kind: 'product', count: 1, names: ['شبکه UTP مس LEGRAND'] }],
+        }),
+      ),
+    ).toBe(
+      'امکان حذف این پوشه وجود ندارد، زیرا ۱ محصول («شبکه UTP مس LEGRAND») زیر آن ثبت شده است.',
+    );
+  });
+
+  it('reports a 403, a folder already gone and anything else', () => {
+    expect(mapFolderDeleteError(new HttpErrorResponse({ status: 403 }))).toBe(
+      'شما اجازهٔ انجام این عملیات را ندارید.',
+    );
+    expect(
+      mapFolderDeleteError(problemResponse(404, { type: PROBLEM.productFolderNotFound })),
+    ).toBe('این پوشه پیش‌تر حذف شده است. صفحه را تازه‌سازی کنید.');
+    expect(mapFolderDeleteError(new Error('boom'))).toBe('حذف پوشه ممکن نشد. دوباره تلاش کنید.');
   });
 });
 

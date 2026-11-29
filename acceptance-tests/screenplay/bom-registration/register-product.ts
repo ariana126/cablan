@@ -19,15 +19,25 @@ import { Click, Enter, isVisible, Key, Press, Text } from '@serenity-js/web';
 import { ProductsPage } from '../ui/products-page';
 import {
   AddComponentWithMaterials,
+  ChooseTheFolderIn,
   OpenNewProductForm,
   RegisterUnderlyingComponentsAndMaterials,
   WaitForTheProductFormToBeAnswered,
 } from './products-form';
 import {
+  freshProductCode,
   NewProductDetails,
   rememberRegisteredProduct,
   theAttempt,
 } from './product-details';
+import {
+  isTheProductNamed,
+  ownNameOf,
+  parentPathOf,
+  pathOf,
+  segmentsOf,
+} from './product-path';
+import { ensureFolderPath } from './product-folder-records';
 import { rememberRegisteredComponent } from './component-details';
 import { DeclineTheStandardBomOffer } from './standard-bom-offer';
 import { TheProductList, ViewProductList } from './view-product-list';
@@ -36,8 +46,35 @@ import {
   ProblemDetailBody,
 } from '../common/problem-detail';
 
-const registerRequestBody = (details: NewProductDetails) => ({
-  name: details.name,
+/**
+ * Where `details` puts the product in the product tree: its own name and its folder's path. A
+ * `folder` given explicitly wins; otherwise a `name` written as a path («شبکه › UTP › LEGRAND»)
+ * carries both. Every product outside product-tree.feature is a bare name at the root.
+ */
+export const placementOf = (
+  details: Pick<NewProductDetails, 'name' | 'folder'>,
+): { name: string; folder: string } =>
+  details.folder !== undefined
+    ? { name: details.name, folder: details.folder }
+    : { name: ownNameOf(details.name), folder: parentPathOf(details.name) };
+
+/** The full path `details` names the product by — the key it is remembered under. At the root,
+ * the bare name. */
+export const productPathOf = (
+  details: Pick<NewProductDetails, 'name' | 'folder'>,
+): string => {
+  const { name, folder } = placementOf(details);
+  return pathOf([...segmentsOf(folder), name]);
+};
+
+const registerRequestBody = (
+  details: NewProductDetails,
+  folderId: string | null = null,
+) => ({
+  name: placementOf(details).name,
+  // Required since the product tree; a step that names no code gets a fresh one.
+  code: details.code ?? freshProductCode(),
+  ...(folderId === null ? {} : { folderId }),
   components: details.components.map((component) => ({
     name: component.name,
     materials: component.materials.map((material) => ({
@@ -75,7 +112,18 @@ export const RegisterProduct = {
       // #RegisterUnderlyingComponentsAndMaterials`'s own comment for why.
       RegisterUnderlyingComponentsAndMaterials(details.components),
       OpenNewProductForm(),
-      Enter.theValue(details.name).into(ProductsPage.nameField()),
+      Enter.theValue(placementOf(details).name).into(ProductsPage.nameField()),
+      Enter.theValue(details.code ?? freshProductCode()).into(
+        ProductsPage.codeField(),
+      ),
+      ...(placementOf(details).folder === ''
+        ? []
+        : [
+            ChooseTheFolderIn(
+              ProductsPage.folderField(),
+              placementOf(details).folder,
+            ),
+          ]),
       ...details.components.map((component) =>
         AddComponentWithMaterials(component),
       ),
@@ -95,9 +143,27 @@ export const RegisterProduct = {
     Task.where(
       d`#actor registers a new product "${details.name}" (via API)`,
       RegisterUnderlyingComponentsAndMaterials(details.components),
-      Send.a(PostRequest.to('products').with(registerRequestBody(details))),
+      placementOf(details).folder === ''
+        ? Send.a(PostRequest.to('products').with(registerRequestBody(details)))
+        : PostTheProductIntoItsFolder(details),
     ),
 };
+
+/** A product filed in a folder: the folder path made true first (as the actor), then posted with
+ * its `folderId`. */
+const PostTheProductIntoItsFolder = (details: NewProductDetails): Interaction =>
+  Interaction.where(
+    d`#actor registers "${details.name}" in its folder (via API)`,
+    async (actor) => {
+      const folderId = await ensureFolderPath(
+        actor,
+        segmentsOf(placementOf(details).folder),
+      );
+      await Send.a(
+        PostRequest.to('products').with(registerRequestBody(details, folderId)),
+      ).performAs(actor);
+    },
+  );
 
 /**
  * The two "اجزا و مواد اولیه استفاده‌شده در محصول باید از قبل در سیستم ثبت شده باشند" examples'
@@ -240,7 +306,7 @@ const RememberTheRegisteredProductAndItsComponents = (
       const body = await actor.answer(
         LastResponse.body<RegisteredProductResponseBody>(),
       );
-      rememberRegisteredProduct({ id: body.id, name: details.name });
+      rememberRegisteredProduct({ id: body.id, name: productPathOf(details) });
       body.components.forEach((component, index) => {
         const attempted = details.components[index];
         if (attempted) {
@@ -282,8 +348,11 @@ export const RegisterProductUnlessRegistered = (
   Task.where(
     d`#actor makes sure product "${details.name}" is registered`,
     ViewProductList(),
-    Check.whether(CountOfProductsNamed(details.name), isGreaterThan(0))
-      .andIfSo(RememberTheRegisteredProductNamed(details.name))
+    Check.whether(
+      CountOfProductsNamed(productPathOf(details)),
+      isGreaterThan(0),
+    )
+      .andIfSo(RememberTheRegisteredProductNamed(productPathOf(details)))
       .otherwise(RegisterProductAndRememberIt(details)),
   );
 
@@ -292,8 +361,8 @@ const RememberTheRegisteredProductNamed = (name: string): Interaction =>
   Interaction.where(
     d`#actor remembers the already registered product "${name}"`,
     async (actor) => {
-      const product = (await actor.answer(TheProductList())).find(
-        (candidate) => candidate.name === name,
+      const product = (await actor.answer(TheProductList())).find((candidate) =>
+        isTheProductNamed(candidate, name),
       )!;
       rememberRegisteredProduct({ id: product.id, name });
     },
@@ -321,7 +390,8 @@ export const EnsureProductWasRegistered = (details: NewProductDetails): Task =>
 const CountOfProductsNamed = (name: string): QuestionAdapter<number> =>
   Question.about(`the count of products named "${name}"`, async (actor) => {
     const products = await actor.answer(TheProductList());
-    return products.filter((product) => product.name === name).length;
+    return products.filter((product) => isTheProductNamed(product, name))
+      .length;
   });
 
 /**
@@ -360,6 +430,9 @@ export const EnterNewProductDetails = (details: NewProductDetails): Task =>
     '#actor enters new product details, without registering any components yet',
     OpenNewProductForm(),
     Enter.theValue(details.name).into(ProductsPage.nameField()),
+    Enter.theValue(details.code ?? freshProductCode()).into(
+      ProductsPage.codeField(),
+    ),
   );
 
 /** The "اما هیچ جزئی برای محصول ثبت نمی کند" step: submits the already-open, component-less form. */

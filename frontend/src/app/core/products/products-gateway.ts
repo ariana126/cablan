@@ -20,9 +20,20 @@ export interface AppProductComponent {
   readonly materials: AppProductMaterial[];
 }
 
+/**
+ * A product, a leaf of the product tree. `name` and `code` are its **own** segment; `fullName`
+ * (its folders' names and its own, joined by a space) and `fullCode` (the codes joined by «/») are
+ * the server's, and the full name is what every other page shows. `code`/`fullCode` are `null` only
+ * for a product from before the tree that the carry-over has not reached yet.
+ */
 export interface AppProduct {
   readonly id: string;
   readonly name: string;
+  readonly code: string | null;
+  /** The folder it is filed in — `null` at the root. */
+  readonly folderId: string | null;
+  readonly fullName: string;
+  readonly fullCode: string | null;
   readonly components: AppProductComponent[];
 }
 
@@ -30,6 +41,10 @@ function toAppProduct(item: ProductControllerList200Item): AppProduct {
   return {
     id: item.id ?? '',
     name: item.name ?? '',
+    code: item.code ?? null,
+    folderId: item.folderId ?? null,
+    fullName: item.fullName ?? item.name ?? '',
+    fullCode: item.fullCode ?? null,
     components: (item.components ?? []).map((component) => ({
       id: component.id ?? '',
       name: component.name ?? '',
@@ -42,7 +57,8 @@ function toAppProduct(item: ProductControllerList200Item): AppProduct {
 }
 
 /**
- * Management- and System-Admin-only access to the product directory. Every writing method here
+ * The products of the product tree — Management, the Factory Manager and the System Admin write,
+ * every production role reads. Every writing method here
  * 401s or 403s for anyone else — see `features/products` for how the UI turns that into an
  * access-denied state. Registering or editing a product always creates its components and their
  * materials inline; there is no endpoint to attach an existing master `Component`/`Material` row.

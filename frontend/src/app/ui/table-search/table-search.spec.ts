@@ -29,6 +29,21 @@ describe('TableSearch', () => {
     expect(input.getAttribute('type')).toBe('search');
   });
 
+  it('can be a plain text box, for a page whose locators name it a textbox', async () => {
+    @Component({
+      imports: [TableSearch],
+      template: `<app-table-search label="جستجو در محصولات" type="text" />`,
+    })
+    class TextHost {}
+
+    const fixture = TestBed.createComponent(TextHost);
+    await fixture.whenStable();
+
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector('input')?.getAttribute('type'),
+    ).toBe('text');
+  });
+
   it('writes what is typed back to the bound value, as you type', async () => {
     const { fixture, input } = await render();
 

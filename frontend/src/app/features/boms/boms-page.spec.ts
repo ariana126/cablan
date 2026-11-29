@@ -51,7 +51,17 @@ const standardBoms = [
   },
 ];
 
-const products = [{ id: 'product-1', name: 'کابل شبکه U/UTP 0.42 LEGRAND', components: [] }];
+const products = [
+  {
+    id: 'product-1',
+    name: 'LEGRAND',
+    code: '7',
+    folderId: 'f1',
+    fullName: 'کابل شبکه U/UTP 0.42 LEGRAND',
+    fullCode: '02/003/7',
+    components: [],
+  },
+];
 
 /** What `GET /boms/:id` answers for `row1` — the superset the edit form is projected out of. */
 const bom1Detail = {
@@ -93,6 +103,7 @@ const row1 = {
   standardBomMiCode: '1001',
   brand: 'لگراند',
   productName: 'کابل شبکه U/UTP 0.42 LEGRAND',
+  productCode: '02/003/7' as string | null,
   approvalStatus: 'approved',
   reviewedBy: 'مصطفی' as string | null,
 };
@@ -296,6 +307,7 @@ describe('BomsPage', () => {
       'کد MI',
       'برند',
       'نام محصول',
+      'کد محصول',
       'وضعیت تایید',
       'تایید/رد کننده',
       'عملیات',
@@ -318,6 +330,18 @@ describe('BomsPage', () => {
     expect(
       Array.from(root.querySelectorAll('td.mat-column-approvalStatus app-approval-status-badge')),
     ).toHaveLength(3);
+  });
+
+  it("shows each row's product code beside its product name, or a plain hyphen for none", async () => {
+    const { fixture, httpMock, root } = await setUp();
+
+    flushInitial(httpMock, [row1, { ...row2, productCode: null }], 2);
+    await fixture.whenStable();
+
+    const codes = Array.from(root.querySelectorAll('td.mat-column-productCode')).map((td) =>
+      td.textContent?.trim(),
+    );
+    expect(codes).toEqual(['02/003/7', '-']);
   });
 
   it('says what an export will hold: every analysis the filters and range let through', async () => {

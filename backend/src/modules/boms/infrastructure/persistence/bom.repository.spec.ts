@@ -8,6 +8,7 @@ function bomRecord(overrides: Partial<BomRecord> = {}): BomRecord {
     standardBomMiCode: '1234',
     brand: 'Legrand',
     productName: 'Product 1',
+    productCode: 'P-1',
     standardLength: 305,
     orderNumber: 'SO-1234',
     trackingNumber: 'TN-5678',

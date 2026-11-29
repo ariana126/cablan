@@ -31,7 +31,7 @@ export interface ConfirmDeleteProductDialogData {
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <app-confirm-head heading="حذف محصول">
-      محصول «{{ data.product.name }}» حذف می‌شود. این کار قابل بازگشت نیست.
+      محصول «{{ data.product.fullName }}» حذف می‌شود. این کار قابل بازگشت نیست.
     </app-confirm-head>
 
     @if (error()) {

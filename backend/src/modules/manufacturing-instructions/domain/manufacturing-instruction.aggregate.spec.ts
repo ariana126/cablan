@@ -37,6 +37,7 @@ function registerManufacturingInstruction(
     'Standard for network cables',
     productId,
     'Widget',
+    'P-1',
     [componentLine(Identity.new(), 'Bolt', Identity.new(), 'Steel Rod')],
   );
 }
@@ -67,6 +68,7 @@ describe('ManufacturingInstruction', () => {
       undefined,
       productId,
       'Widget',
+      'P-1',
       [
         ManufacturingInstructionComponentLine.of(Identity.new(), 'Bolt', [
           ManufacturingInstructionMaterialLine.of(
@@ -115,6 +117,7 @@ describe('ManufacturingInstruction', () => {
         undefined,
         Identity.new(),
         'Widget',
+        'P-1',
         [],
       ),
     ).toThrow();
@@ -352,6 +355,7 @@ describe('ManufacturingInstruction', () => {
         undefined,
         Identity.new(),
         'Widget',
+        'P-1',
         [
           ManufacturingInstructionComponentLine.of(core, 'Core', [
             ManufacturingInstructionMaterialLine.of(
@@ -454,6 +458,7 @@ describe('ManufacturingInstruction', () => {
       undefined,
       productId,
       'Widget',
+      'P-1',
       components,
     );
 

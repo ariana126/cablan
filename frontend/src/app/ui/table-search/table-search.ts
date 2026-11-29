@@ -31,7 +31,7 @@ import { MatInput } from '@angular/material/input';
       </mat-icon>
       <input
         matInput
-        type="search"
+        [type]="type()"
         autocomplete="off"
         [value]="value()"
         (input)="value.set($any($event.target).value)"
@@ -44,4 +44,7 @@ export class TableSearch {
   /** The visible label, which is also the field's accessible name. */
   readonly label = input.required<string>();
   readonly value = model('');
+  /** `search` (a searchbox) by default; `text` where the page's contract names it a textbox — the
+   * product tree's «جستجو در محصولات». */
+  readonly type = input<'search' | 'text'>('search');
 }

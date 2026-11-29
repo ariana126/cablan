@@ -388,7 +388,7 @@ export class BomFormDialog {
     const productId = this.data.standardBoms.find(
       (standardBom) => standardBom.miCode === miCode,
     )?.productId;
-    return this.data.products.find((product) => product.id === productId)?.name ?? '';
+    return this.data.products.find((product) => product.id === productId)?.fullName ?? '';
   });
 
   /** Rebuilds the composition from the newly chosen standard BOM's *current* components and

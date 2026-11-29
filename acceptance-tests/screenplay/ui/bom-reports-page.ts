@@ -1,4 +1,5 @@
-import { By, PageElement, PageElements } from '@serenity-js/web';
+import { equals } from '@serenity-js/assertions';
+import { By, PageElement, PageElements, Text } from '@serenity-js/web';
 import { JalaliDateTimeField } from './jalali-datetime-field';
 
 /**
@@ -156,6 +157,33 @@ export const BomReportsPage = {
         'th[role="columnheader"]:not(.mat-column-actions):not(.mat-column-copyId)',
       ),
     ).describedAs('report list column headers'),
+
+  /**
+   * Product tree: the row of the daily BOM with `orderNumber` — found by its «شماره سفارش» cell —
+   * and its «نام محصول» (the product's full name) and «کد محصول» (its full code) cells. Structural
+   * anchors, **not protected by the accessibility gate**: `.mat-column-productName` after the wire
+   * field `productName` and `.mat-column-productCode` after `productCode` (`boms-page.ts`'s
+   * `matColumnDef="productCode"`, header «کد محصول»). A renamed column def fails nothing before
+   * the suite does.
+   */
+  rowOfOrderNumber: (orderNumber: string) =>
+    PageElements.located(By.css('.mat-mdc-row'))
+      .where(
+        Text.of(PageElement.located(By.css('td.mat-column-orderNumber'))),
+        equals(orderNumber),
+      )
+      .first()
+      .describedAs(`row of daily BOM "${orderNumber}"`),
+
+  productNameCellOf: (orderNumber: string) =>
+    PageElement.located(By.css('td.mat-column-productName'))
+      .of(BomReportsPage.rowOfOrderNumber(orderNumber))
+      .describedAs(`product name of daily BOM "${orderNumber}"`),
+
+  productCodeCellOf: (orderNumber: string) =>
+    PageElement.located(By.css('td.mat-column-productCode'))
+      .of(BomReportsPage.rowOfOrderNumber(orderNumber))
+      .describedAs(`product code of daily BOM "${orderNumber}"`),
 
   /**
    * "شماره سفارش" has no stable per-row identity to hang a role-based lookup off, so its cell falls

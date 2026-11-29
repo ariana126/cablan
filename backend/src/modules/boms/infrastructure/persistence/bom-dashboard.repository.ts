@@ -81,17 +81,23 @@ export class PrismaBomDashboardRepository implements BomDashboardRepository {
     const standardBomIds = rows.map((row) => row.standardBomId);
     const standardBoms = await this.prisma.manufacturingInstruction.findMany({
       where: { id: { in: standardBomIds } },
-      select: { id: true, productId: true, productName: true },
+      select: {
+        id: true,
+        productId: true,
+        productName: true,
+        productCode: true,
+      },
     });
 
     const productByStandardBomId = new Map<
       string,
-      { productId: string; productName: string }
+      { productId: string; productName: string; productCode: string | null }
     >();
     for (const standardBom of standardBoms) {
       productByStandardBomId.set(standardBom.id, {
         productId: standardBom.productId,
         productName: standardBom.productName,
+        productCode: standardBom.productCode,
       });
     }
 
@@ -100,6 +106,7 @@ export class PrismaBomDashboardRepository implements BomDashboardRepository {
       {
         productId: string;
         productName: string;
+        productCode: string | null;
         dailyBomCount: number;
         lastRegisteredAt: Date;
       }
@@ -122,6 +129,7 @@ export class PrismaBomDashboardRepository implements BomDashboardRepository {
         grouped.set(key, {
           productId: product.productId,
           productName: product.productName,
+          productCode: product.productCode,
           dailyBomCount: row._count._all,
           lastRegisteredAt,
         });

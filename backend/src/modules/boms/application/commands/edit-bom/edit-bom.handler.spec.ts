@@ -74,6 +74,7 @@ function assigned(miCode: string, productId = 'product-1'): OrderMiCode {
     miCode,
     Identity.fromString(productId),
     productId === 'product-1' ? 'Product 1' : 'Product 2',
+    'P-1',
   );
 }
 
@@ -124,6 +125,7 @@ function seedBom(bomRepository: InMemoryBomRepository): Bom {
       '1234',
       'Legrand',
       'Product 1',
+      'P-1',
       305,
       OrderNumber.fromString('SO-1234'),
       TrackingNumber.fromString('TN-5678'),

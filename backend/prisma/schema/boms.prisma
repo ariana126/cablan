@@ -21,6 +21,9 @@ model Bom {
   standardBomMiCode String @map("standard_bom_mi_code")
   brand             String
   productName       String @map("product_name")
+  // Copied with `productName` from the standard BOM: the product's full
+  // code. NULL only before the product tree's backfill.
+  productCode       String? @map("product_code")
   standardLength    Float  @map("standard_length")
   orderNumber     String   @map("order_number")
   trackingNumber  String   @map("tracking_number")
@@ -141,6 +144,7 @@ model OrderMiCode {
   miCode        String @map("mi_code")
   productId     String @map("product_id")
   productName   String @map("product_name")
+  productCode   String? @map("product_code")
   position      Int    @default(0)
 
   order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)

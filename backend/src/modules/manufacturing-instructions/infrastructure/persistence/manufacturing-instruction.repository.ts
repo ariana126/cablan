@@ -50,6 +50,7 @@ function toRecord(
     description: record.description,
     productId: record.productId,
     productName: record.productName,
+    productCode: record.productCode,
     components: record.components.map((component) => ({
       componentId: component.componentId,
       name: component.name,
@@ -101,6 +102,7 @@ export function toCreateInput(
     description: record.description,
     productId: record.productId,
     productName: record.productName,
+    productCode: record.productCode,
     createdAt,
     components: { create: toNestedCreate(record.components) },
   };
@@ -157,6 +159,7 @@ class ManufacturingInstructionDelegate implements ModelDelegate<ManufacturingIns
         description: update.description,
         productId: update.productId,
         productName: update.productName,
+        productCode: update.productCode,
         components: { create: toNestedCreate(update.components) },
       },
       include: COMPOSITION_INCLUDE,

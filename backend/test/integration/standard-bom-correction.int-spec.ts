@@ -27,6 +27,8 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { ProductsModule } from '@products/infrastructure/products.module';
 import { Request, Response } from 'express';
 
+import { productRowAtRoot } from './support/product-tree-rows';
+
 // Issue #126 against Postgres, through the app's real module graph (no HTTP):
 // the System Admin's correction of a standard BOM in use — its weights,
 // brand, standard length, description and active flag — saved with its one
@@ -76,7 +78,7 @@ describe("the System Admin's correction of a standard BOM in use", () => {
   async function standardBom() {
     const product = await prisma.product.create({
       data: {
-        name: `کابل ${randomUUID()}`,
+        ...productRowAtRoot(`کابل ${randomUUID()}`),
         components: {
           create: [
             { ...core, position: 0, materials: { create: [{ ...copper }] } },

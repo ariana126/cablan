@@ -53,6 +53,7 @@ function assigned(miCode: string): OrderMiCode {
     miCode,
     Identity.fromString('product-1'),
     'Product 1',
+    'P-1',
   );
 }
 

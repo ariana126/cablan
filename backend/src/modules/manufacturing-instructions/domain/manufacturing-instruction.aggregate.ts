@@ -37,6 +37,9 @@ export class ManufacturingInstruction extends AggregateRoot {
     // comment). Lets a client show "نام محصول" without a live join back into
     // `products` on every read.
     private readonly _productName: string,
+    // The product's full code, cloned with its full name (the product tree)
+    // — `null` only for a product not yet carried over into the tree.
+    private readonly _productCode: string | null,
     private _components: ManufacturingInstructionComponentLine[],
   ) {
     super(id);
@@ -50,6 +53,7 @@ export class ManufacturingInstruction extends AggregateRoot {
     description: string | undefined,
     productId: Identity,
     productName: string,
+    productCode: string | null,
     components: ManufacturingInstructionComponentLine[],
   ): ManufacturingInstruction {
     ManufacturingInstruction.assertHasAtLeastOneComponent(components);
@@ -62,6 +66,7 @@ export class ManufacturingInstruction extends AggregateRoot {
       description,
       productId,
       productName,
+      productCode,
       components,
     );
     manufacturingInstruction.recordThat(
@@ -88,6 +93,7 @@ export class ManufacturingInstruction extends AggregateRoot {
     description: string | undefined,
     productId: Identity,
     productName: string,
+    productCode: string | null,
     components: ManufacturingInstructionComponentLine[],
   ): ManufacturingInstruction {
     return new ManufacturingInstruction(
@@ -99,6 +105,7 @@ export class ManufacturingInstruction extends AggregateRoot {
       description,
       productId,
       productName,
+      productCode,
       components,
     );
   }
@@ -253,8 +260,14 @@ export class ManufacturingInstruction extends AggregateRoot {
     return this._productId;
   }
 
+  /** The product's full name, cloned at registration. */
   public productName(): string {
     return this._productName;
+  }
+
+  /** The product's full code, cloned with its full name. */
+  public productCode(): string | null {
+    return this._productCode;
   }
 
   public components(): ManufacturingInstructionComponentLine[] {

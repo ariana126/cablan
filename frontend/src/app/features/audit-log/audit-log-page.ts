@@ -124,6 +124,8 @@ const ACTION_KINDS: Readonly<Record<AppAuditAction, 'create' | 'update' | 'delet
   Deactivated: 'delete',
   // Retired equipment back in service changes its state, like a review.
   Reactivated: 'update',
+  // A folder or product moved in the product tree: where it sits changed, like an edit.
+  Moved: 'update',
 };
 
 /**

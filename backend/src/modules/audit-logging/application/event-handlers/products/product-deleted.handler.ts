@@ -19,7 +19,17 @@ export class ProductDeletedAuditHandler implements DomainEventHandlerOf<ProductD
       AuditRecordType.Product,
       event.productId,
       AuditAction.Deleted,
-      AuditSnapshot.of({ name: event.name }, event.components).asDeletion(),
+      // Its place in the product tree too; a code a product not yet carried
+      // over lacks is left out.
+      AuditSnapshot.of(
+        {
+          name: event.name,
+          code: event.code,
+          fullName: event.fullName,
+          fullCode: event.fullCode,
+        },
+        event.components,
+      ).asDeletion(),
     );
   }
 }

@@ -34,6 +34,9 @@ import { lastRefusalDoor } from './refusal-door-context';
 
 export type DependentKind =
   | 'product'
+  /** Product tree: a product in use (one with a standard BOM) below a folder — named by its full
+   * name. Read over the API only. */
+  | 'product-in-use'
   | 'standard-bom'
   | 'daily-bom'
   | 'resampled-daily-bom'
@@ -75,6 +78,7 @@ export interface ExpectedDependents {
  */
 const PERSIAN_LABELS: Record<DependentKind, string> = {
   product: 'محصول',
+  'product-in-use': 'محصول',
   'standard-bom': 'آنالیز استاندارد',
   'daily-bom': 'آنالیز روزانه',
   'resampled-daily-bom': 'از این آنالیز روزانه نمونه گیری مجدد شده است',

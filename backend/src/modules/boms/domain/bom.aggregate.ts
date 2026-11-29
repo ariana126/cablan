@@ -60,6 +60,9 @@ export class Bom extends AggregateRoot {
     private _standardBomMiCode: string,
     private _brand: string,
     private _productName: string,
+    // The product's full code, copied from the standard BOM with its full
+    // name (the product tree) — `null` only before the tree's carry-over.
+    private _productCode: string | null,
     private _standardLength: number,
     private _orderNumber: OrderNumber,
     private _trackingNumber: TrackingNumber,
@@ -93,6 +96,7 @@ export class Bom extends AggregateRoot {
     standardBomMiCode: string,
     brand: string,
     productName: string,
+    productCode: string | null,
     standardLength: number,
     orderNumber: OrderNumber,
     trackingNumber: TrackingNumber,
@@ -105,6 +109,7 @@ export class Bom extends AggregateRoot {
       standardBomMiCode,
       brand,
       productName,
+      productCode,
       standardLength,
       orderNumber,
       trackingNumber,
@@ -120,6 +125,7 @@ export class Bom extends AggregateRoot {
     standardBomMiCode: string,
     brand: string,
     productName: string,
+    productCode: string | null,
     standardLength: number,
     orderNumber: OrderNumber,
     trackingNumber: TrackingNumber,
@@ -137,6 +143,7 @@ export class Bom extends AggregateRoot {
       standardBomMiCode,
       brand,
       productName,
+      productCode,
       standardLength,
       orderNumber,
       trackingNumber,
@@ -163,6 +170,7 @@ export class Bom extends AggregateRoot {
     standardBomMiCode: string,
     brand: string,
     productName: string,
+    productCode: string | null,
     standardLength: number,
     orderNumber: OrderNumber,
     trackingNumber: TrackingNumber,
@@ -188,6 +196,7 @@ export class Bom extends AggregateRoot {
       standardBomMiCode,
       brand,
       productName,
+      productCode,
       standardLength,
       orderNumber,
       trackingNumber,
@@ -448,6 +457,7 @@ export class Bom extends AggregateRoot {
     standardBomId: Identity,
     brand: string,
     productName: string,
+    productCode: string | null,
     standardLength: number,
     components: BomComponentLine[],
     description: string | undefined,
@@ -469,6 +479,7 @@ export class Bom extends AggregateRoot {
       this._standardBomMiCode,
       brand,
       productName,
+      productCode,
       standardLength,
       this._orderNumber,
       this._trackingNumber,
@@ -502,6 +513,11 @@ export class Bom extends AggregateRoot {
 
   public productName(): string {
     return this._productName;
+  }
+
+  /** The product's full code, copied with its full name. */
+  public productCode(): string | null {
+    return this._productCode;
   }
 
   public standardLength(): number {
@@ -553,6 +569,7 @@ export class Bom extends AggregateRoot {
     this._standardBomMiCode = standardBom.miCode;
     this._brand = standardBom.brand;
     this._productName = standardBom.productName;
+    this._productCode = standardBom.productCode;
     this._standardLength = standardBom.standardLength;
   }
 

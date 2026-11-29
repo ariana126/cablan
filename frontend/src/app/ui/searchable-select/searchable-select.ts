@@ -34,6 +34,9 @@ export interface SearchableSelectOption {
   readonly value: string;
   readonly label: string;
   readonly searchTerms?: readonly string[];
+  /** What the box shows once this option is chosen, when that is shorter than the label the list
+   * shows — the standard BOM form lists «<full name> — <full code>» and shows the full name. */
+  readonly chosenLabel?: string;
 }
 
 /**
@@ -234,6 +237,7 @@ export class SearchableSelect {
     if (value === '') {
       return '';
     }
-    return this.options().find((option) => option.value === value)?.label ?? value;
+    const option = this.options().find((candidate) => candidate.value === value);
+    return option?.chosenLabel ?? option?.label ?? value;
   }
 }

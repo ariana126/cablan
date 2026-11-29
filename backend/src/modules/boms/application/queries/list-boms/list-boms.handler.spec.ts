@@ -19,6 +19,7 @@ describe('ListBomsHandler', () => {
         '1234',
         'Legrand',
         'Product 1',
+        'P-1',
         305,
         OrderNumber.fromString('SO-1234'),
         TrackingNumber.fromString('TN-5678'),

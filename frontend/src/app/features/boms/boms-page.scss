@@ -32,9 +32,34 @@ td[mat-cell]:last-child {
   padding-inline-end: var(--cablan-space-4);
 }
 
+/* The product tree's «کد محصول» made the row ~2rem wider than a 1280px sheet with the drawer open
+   whenever a row offers «نمونه گیری مجدد». Just above the width where secondary columns step aside,
+   the cells condense once more, the outer edges keeping the sheet's own 16px. */
+@container stacked-table (58rem <= width < 64rem) {
+  th[mat-header-cell],
+  td[mat-cell] {
+    padding-inline: var(--cablan-space-1);
+  }
+
+  th[mat-header-cell]:first-child,
+  td[mat-cell]:first-child {
+    padding-inline-start: var(--cablan-space-4);
+  }
+
+  th[mat-header-cell]:last-child,
+  td[mat-cell]:last-child {
+    padding-inline-end: var(--cablan-space-4);
+  }
+}
+
 /* An identifier («ORD-2001», «TRK-3001», an MI code) is read whole: a hyphen is a line-break
    opportunity, so without this a squeezed column splits it across two lines. */
 .cell-id {
+  white-space: nowrap;
+}
+
+/* «کد محصول»: each segment of a full code whole — the `<wbr>`s after its «/»s are the only breaks. */
+.product-code-segment {
   white-space: nowrap;
 }
 

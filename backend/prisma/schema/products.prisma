@@ -32,13 +32,69 @@ model Component {
 // `component`/`material`. Those rows (the two models above) outlive the
 // product that once composed them (see `Product.delete()`'s doc comment and
 // `src/modules/products/CLAUDE.md`).
+// The product tree: a folder sits under another folder or at the root
+// (`parent_id` NULL). Folders and products under one parent share one
+// namespace, names and codes each unique in it — a rule spanning two tables,
+// checked by the handlers under the parent's lock. The two composite uniques
+// in the `product_tree` migration (here and on `product`) are the per-table
+// backstops, `NULLS NOT DISTINCT` so two root nodes named alike clash too. A folder's full name and code are
+// not stored: they follow from its path.
+model ProductFolder {
+  id        String   @id @default(uuid())
+  // No cascade: a folder is deleted with its subtree only by the handler,
+  // deepest first, and never while a product sits below it.
+  parentId  String?  @map("parent_id")
+  name      String
+  code      String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  parent   ProductFolder?  @relation("ProductFolderTree", fields: [parentId], references: [id], onDelete: Restrict)
+  children ProductFolder[] @relation("ProductFolderTree")
+  products Product[]
+
+  // Both are NULLS NOT DISTINCT in the database — amended by hand in the
+  // `product_tree` migration, since Prisma's DSL can't express it. They lead
+  // with `parent_id`, so they serve the lookups of a folder's children too.
+  @@unique([parentId, name])
+  @@unique([parentId, code])
+  @@map("product_folder")
+}
+
 model Product {
   id         String   @id @default(uuid())
+  // The product's own segment of the product tree; `full_name`/`full_code`
+  // are its whole path, stored — what other modules snapshot, what search
+  // matches, and what the uniques below hold.
   name       String
+  folderId   String?  @map("folder_id")
+  // `code`, `full_name` and `full_code` are NULL only for a row created
+  // before the product tree and not yet carried over: the
+  // `product_tree_backfill` migration gives every such row one, and only the
+  // test stack can still create one. The domain requires them otherwise.
+  code       String?
+  // Unique as constraints DEFERRABLE INITIALLY DEFERRED (below).
+  fullName   String?  @unique @map("full_name")
+  fullCode   String?  @unique @map("full_code")
   createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz
   components ProductComponent[]
 
+  folder ProductFolder? @relation(fields: [folderId], references: [id], onDelete: Restrict)
+
+  // What Prisma's DSL can't express, the `product_tree` migration did by
+  // hand:
+  // - unique (folder_id, name) and (folder_id, code), NULLS NOT DISTINCT and
+  //   partial — `WHERE code IS NOT NULL`, so a row not yet carried over
+  //   (which may share a name at the root) is held to neither. Not declared
+  //   here: Prisma ignores a partial index, as it does `app_user`'s;
+  // - `full_name` and `full_code` unique as constraints `DEFERRABLE
+  //   INITIALLY DEFERRED`: a folder edit rewrites every product below, one
+  //   of which may briefly take the full name another is leaving, so a clash
+  //   surfaces at commit — where `ProductsExceptionMapper` turns it into the
+  //   409.
+  // This plain index is for lookups (`full_name`'s constraint indexes it).
+  @@index([folderId])
   @@map("product")
 }
 

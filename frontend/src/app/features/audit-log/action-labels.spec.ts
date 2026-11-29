@@ -20,6 +20,8 @@ describe('ACTION_LABELS', () => {
     ['Deactivated', 'غیرفعال‌سازی'],
     // Retired equipment back in service (issue #110).
     ['Reactivated', 'فعال سازی دوباره'],
+    // A folder or product moved to another place in the product tree.
+    ['Moved', 'انتقال'],
   ] as const)("names the '%s' action in Persian", (action, label) => {
     expect(ACTION_LABELS[action]).toBe(label);
   });

@@ -28,6 +28,8 @@ import { ProductReadModel } from '@products/application/queries/list-products/pr
 import { ProductsModule } from '@products/infrastructure/products.module';
 import { Request, Response } from 'express';
 
+import { productRowAtRoot } from './support/product-tree-rows';
+
 // Issue #122 against Postgres, through the app's real module graph (no HTTP):
 // a product's component order stored as `position`, and a reordering of a
 // product in use — allowed to Management — carried by each module's
@@ -89,7 +91,7 @@ describe("a product's component order", () => {
   async function cableInUse() {
     const product = await prisma.product.create({
       data: {
-        name: `کابل ${randomUUID()}`,
+        ...productRowAtRoot(`کابل ${randomUUID()}`),
         components: {
           create: [conductor, insulation, sheath].map((line, position) => ({
             ...line,

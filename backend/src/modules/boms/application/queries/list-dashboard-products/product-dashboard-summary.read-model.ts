@@ -10,5 +10,7 @@ export class ProductDashboardSummary {
     public readonly productName: string,
     public readonly dailyBomCount: number,
     public readonly lastRegisteredAt: Date,
+    /** The product's full code — `null` only before the product tree's carry-over. */
+    public readonly productCode: string | null,
   ) {}
 }

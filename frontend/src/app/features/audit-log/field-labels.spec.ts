@@ -49,6 +49,15 @@ describe('fieldLabel', () => {
     },
   );
 
+  it.each([
+    ['code', 'کد'],
+    ['fullName', 'نام کامل'],
+    ['fullCode', 'کد کامل'],
+    ['parent', 'پوشه والد'],
+  ])("names the product tree's '%s' line", (field, label) => {
+    expect(fieldLabel(field)).toBe(label);
+  });
+
   it("names a daily BOM's material-weight line by its component and material", () => {
     expect(fieldLabel('materialWeight:مغزی:مسی')).toBe('وزن جز مغزی مواد اولیه مسی');
   });

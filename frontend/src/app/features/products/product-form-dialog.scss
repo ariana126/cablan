@@ -83,3 +83,20 @@ mat-dialog-content {
   align-items: center;
   gap: var(--cablan-space-2);
 }
+
+/* «کد» beside «پوشه»: the code is short, the folder's full name long. They stack on a phone. */
+.placement {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cablan-space-4);
+}
+
+.placement__code {
+  flex: 1 1 8rem;
+  min-inline-size: 0;
+}
+
+.placement__folder {
+  flex: 2 1 14rem;
+  min-inline-size: 0;
+}

@@ -127,5 +127,6 @@ function toExportItem(
           ),
         ),
     ),
+    record.productCode,
   );
 }

@@ -75,6 +75,14 @@ export const StandardBomsPage = {
       By.role('combobox', { name: 'محصول', exact: true }),
     ).describedAs('product select'),
 
+  /**
+   * The options the product picker offers while open — each «<full name> — <full code>» since the
+   * product tree (the plan's locator contract). The overlay lives outside the dialog, so unscoped;
+   * one picker is open at a time.
+   */
+  productOptions: () =>
+    PageElements.located(By.role('option')).describedAs('product options'),
+
   /** ASSUMPTION: shared by the "new standard BOM" and "edit standard BOM" forms. */
   miCodeField: () =>
     PageElement.located(

@@ -47,5 +47,7 @@ export class BomDetail {
     // `isResamplable`. Computed on every read, never stored, since another
     // BOM's registration, edit or deletion changes it.
     public readonly resamplable: boolean,
+    /** The product's full code — `null` only before the product tree's carry-over. */
+    public readonly productCode: string | null,
   ) {}
 }

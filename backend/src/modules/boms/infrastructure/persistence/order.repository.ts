@@ -20,6 +20,7 @@ export interface OrderMiCodeRecord {
   miCode: string;
   productId: string;
   productName: string;
+  productCode: string | null;
 }
 
 // Only what the domain owns; the timestamps are the database's.
@@ -47,6 +48,7 @@ function toRecord(order: OrderWithMiCodes): OrderRecord {
       miCode: miCode.miCode,
       productId: miCode.productId,
       productName: miCode.productName,
+      productCode: miCode.productCode,
     })),
   };
 }
@@ -65,6 +67,7 @@ export function toDomain(record: OrderRecord): Order {
         miCode.miCode,
         Identity.fromString(miCode.productId),
         miCode.productName,
+        miCode.productCode,
       ),
     ),
   );
@@ -79,6 +82,7 @@ export function toPersistence(order: Order): OrderRecord {
       miCode: miCode.miCode(),
       productId: miCode.productId().asString(),
       productName: miCode.productName(),
+      productCode: miCode.productCode(),
     })),
   };
 }

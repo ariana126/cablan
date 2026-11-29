@@ -70,9 +70,14 @@ const standardBom: AppStandardBom = {
   ],
 };
 
+/** Its own name is only the last segment; every page shows the full name. */
 const product: AppProduct = {
   id: 'product-1',
-  name: 'کابل شبکه U/UTP 0.42 LEGRAND',
+  name: 'LEGRAND',
+  code: '7',
+  folderId: 'f1',
+  fullName: 'کابل شبکه U/UTP 0.42 LEGRAND',
+  fullCode: '01/7',
   components: [],
 };
 
@@ -83,7 +88,15 @@ const otherStandardBom: AppStandardBom = {
   productId: 'product-2',
 };
 
-const otherProduct: AppProduct = { id: 'product-2', name: 'کابل برق افشان', components: [] };
+const otherProduct: AppProduct = {
+  id: 'product-2',
+  name: 'افشان',
+  code: '2',
+  folderId: 'f2',
+  fullName: 'کابل برق افشان',
+  fullCode: '02/2',
+  components: [],
+};
 
 /** Every spec but the product-name ones is indifferent to the product list, so it defaults. */
 type DialogDataWithoutProducts = BomFormDialogData extends infer D

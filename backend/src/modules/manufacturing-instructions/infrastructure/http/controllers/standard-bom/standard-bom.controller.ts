@@ -111,6 +111,10 @@ const ManufacturingInstructionSchema = {
       type: 'string',
       example: '550e8400-e29b-41d4-a716-446655440000',
     },
+    // The product's full name and full code (the product tree), cloned at
+    // registration; the code is null only before the tree's carry-over.
+    productName: { type: 'string', example: 'شبکه UTP مس 0.42 LEGRAND' },
+    productCode: { type: 'string', nullable: true, example: '02/003/4/001/7' },
     components: ManufacturingInstructionCompositionSchema,
   },
 } as const;

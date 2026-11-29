@@ -41,6 +41,7 @@ export interface BomRecord {
   standardBomMiCode: string;
   brand: string;
   productName: string;
+  productCode: string | null;
   standardLength: number;
   orderNumber: string;
   trackingNumber: string;
@@ -72,6 +73,7 @@ export const BomMapper = {
       record.standardBomMiCode,
       record.brand,
       record.productName,
+      record.productCode,
       record.standardLength,
       OrderNumber.fromString(record.orderNumber),
       TrackingNumber.fromString(record.trackingNumber),
@@ -120,6 +122,7 @@ export const BomMapper = {
       standardBomMiCode: entity.standardBomMiCode(),
       brand: entity.brand(),
       productName: entity.productName(),
+      productCode: entity.productCode(),
       standardLength: entity.standardLength(),
       orderNumber: entity.orderNumber().asString(),
       trackingNumber: entity.trackingNumber().asString(),

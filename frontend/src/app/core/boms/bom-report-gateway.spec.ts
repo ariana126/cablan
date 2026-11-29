@@ -84,6 +84,7 @@ describe('BomReportGateway', () => {
             standardBomMiCode: '1001',
             brand: 'لگراند',
             productName: 'کابل شبکه U/UTP 0.42 LEGRAND',
+            productCode: '02/003/7',
             approvalStatus: 'rejected',
             reviewedBy: 'مصطفی',
             editHistory: [
@@ -113,6 +114,7 @@ describe('BomReportGateway', () => {
             standardBomMiCode: '1001',
             brand: 'لگراند',
             productName: 'کابل شبکه U/UTP 0.42 LEGRAND',
+            productCode: '02/003/7',
             approvalStatus: 'rejected',
             reviewedBy: 'مصطفی',
             editHistory: [
@@ -149,6 +151,7 @@ describe('BomReportGateway', () => {
             standardBomMiCode: '',
             brand: '',
             productName: '',
+            productCode: null,
             approvalStatus: 'pending',
             reviewedBy: null,
             editHistory: [],

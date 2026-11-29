@@ -14,6 +14,9 @@ export class GetProductHandler implements IQueryHandler<GetProductQuery> {
   constructor(private readonly productRepository: ProductRepository) {}
 
   async execute(query: GetProductQuery): Promise<ProductReadModel> {
+    if (query.forSnapshot) {
+      await this.productRepository.lockForSnapshot(query.productId);
+    }
     const product = await this.productRepository.get(query.productId);
     return ProductReadModel.fromDomain(product);
   }

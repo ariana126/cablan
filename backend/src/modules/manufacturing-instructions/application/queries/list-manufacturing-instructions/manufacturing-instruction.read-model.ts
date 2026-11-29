@@ -31,6 +31,8 @@ export class ManufacturingInstructionReadModel {
     public readonly productId: string,
     public readonly productName: string,
     public readonly components: ManufacturingInstructionComponentItem[],
+    /** The product's full code — `null` only before the product tree's carry-over. */
+    public readonly productCode: string | null,
   ) {}
 
   static fromDomain(
@@ -62,6 +64,7 @@ export class ManufacturingInstructionReadModel {
               ),
           ),
       ),
+      manufacturingInstruction.productCode(),
     );
   }
 }
