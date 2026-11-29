@@ -3,24 +3,22 @@ import { RecordReference } from './record-reference';
 /**
  * The fields a correction may change that other records hold snapshots of: a
  * name and, for a material, a code (issue #110); for a standard BOM, whose
- * name is its MI code, its brand and standard length too (issue #126).
+ * name is its MI code, its standard length too (issue #126).
  */
 export interface CorrectableFields {
   readonly name: string;
   readonly code?: string;
-  readonly brand?: string;
   readonly standardLength?: number;
 }
 
 /**
  * What a correction changed of a record in use (issue #110): its name, and —
- * a material's — its code; a standard BOM's brand and standard length (issue
- * #126). A field left out did not change.
+ * a material's — its code; a standard BOM's standard length (issue #126). A
+ * field left out did not change.
  */
 export interface RecordCorrection {
   readonly name?: string;
   readonly code?: string;
-  readonly brand?: string;
   readonly standardLength?: number;
 }
 

@@ -37,10 +37,7 @@ const codes = (options: readonly MiCodeOption[]) => options.map((option) => opti
 describe('miCodeOptions', () => {
   it('names each standard BOM’s MI code with its product', () => {
     const options = miCodeOptions(
-      [
-        standardBom('s1', '1001', 'لگراند'),
-        { ...standardBom('s3', '2001', 'افق'), productId: 'p2' },
-      ],
+      [standardBom('s1', '1001'), { ...standardBom('s3', '2001'), productId: 'p2' }],
       PRODUCTS,
     );
 
@@ -51,7 +48,7 @@ describe('miCodeOptions', () => {
   });
 
   it('leaves the product blank when it is not among the products read', () => {
-    const options = miCodeOptions([{ ...standardBom('s9', '9001', ''), productId: 'gone' }], []);
+    const options = miCodeOptions([{ ...standardBom('s9', '9001'), productId: 'gone' }], []);
 
     expect(options).toEqual([{ miCode: '9001', productName: '' }]);
   });

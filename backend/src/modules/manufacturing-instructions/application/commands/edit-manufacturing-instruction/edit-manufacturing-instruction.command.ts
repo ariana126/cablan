@@ -1,5 +1,4 @@
 import { Identity, Role } from '@framework/domain';
-import { Brand } from '@manufacturing-instructions/domain/value/brand.vo';
 import { MiCode } from '@manufacturing-instructions/domain/value/mi-code.vo';
 import { StandardLength } from '@manufacturing-instructions/domain/value/standard-length.vo';
 
@@ -19,7 +18,6 @@ export class EditManufacturingInstructionCommand {
     public readonly manufacturingInstructionId: Identity,
     public readonly editorRole: Role | null,
     public readonly miCode?: MiCode,
-    public readonly brand?: Brand,
     public readonly standardLength?: StandardLength,
     public readonly description?: string,
     public readonly active?: boolean,

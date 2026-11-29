@@ -8,7 +8,6 @@ export interface StubStandardBom {
   readonly miCode: string;
   readonly productId: string;
   readonly productName: string;
-  readonly brand?: string;
   readonly standardLength?: number;
   readonly components?: readonly {
     readonly id: string;
@@ -44,7 +43,6 @@ export function stubStandardBoms(
       throw EntityNotFound.withId(Identity.fromString(miCode));
     }
     return {
-      brand: 'Legrand',
       standardLength: 305,
       active: true,
       description: undefined,

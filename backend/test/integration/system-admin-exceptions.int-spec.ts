@@ -124,7 +124,6 @@ describe('the System Admin’s exceptions to the dependency rule', () => {
     const standardBom = await prisma.manufacturingInstruction.create({
       data: {
         miCode: `MI-${randomUUID()}`,
-        brand: 'Legrand',
         standardLength: 305,
         active: true,
         productId: product.id,
@@ -153,7 +152,6 @@ describe('the System Admin’s exceptions to the dependency rule', () => {
       data: {
         standardBomId: standardBom.id,
         standardBomMiCode: standardBom.miCode,
-        brand: 'Legrand',
         productName: product.name,
         standardLength: 305,
         orderNumber: `ORD-${randomUUID()}`,

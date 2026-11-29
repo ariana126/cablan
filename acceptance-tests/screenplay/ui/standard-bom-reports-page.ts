@@ -9,10 +9,10 @@ import { By, PageElement, PageElements } from '@serenity-js/web';
  * `screenplay/bom-reporting/standard-bom-report-list.ts` and `standard-bom-report-details.ts`.
  *
  * Pattern: follows the same structure as `ui/bom-reports-page.ts` for daily BOM reports.
- * The standard BOM report shows MI codes (کد MI), product names (نام محصول), brands (برند),
- * and active status (فعال) in the list view.
+ * The standard BOM report shows MI codes (کد MI), product names (نام محصول) and active status
+ * (فعال) in the list view (issue #142 removed the brand — it is part of the product name now).
  *
- * Filterable fields: کد MI, برند, فعال, نام محصول, نام جز
+ * Filterable fields: کد MI, فعال, نام محصول, نام جز
  * Non-filterable: وزن مواد اولیه (per the feature rule)
  */
 
@@ -30,7 +30,7 @@ export const StandardBomReportsPage = {
 
   /**
    * Filter button for a column field — lives in the data sheet's bar (`app-data-sheet`).
-   * Filterable fields: کد MI, برند, فعال, نام محصول, نام جز
+   * Filterable fields: کد MI, فعال, نام محصول, نام جز
    *
    * Its name is «فیلتر {column}», or «فیلتر {column}، N مقدار انتخاب شده» once the filter is active,
    * so it is found by the fixed prefix: a role locator with an exact name would lose the button the
@@ -74,7 +74,7 @@ export const StandardBomReportsPage = {
    * Column headers in the report table, excluding the two columns that are UI affordances rather
    * than business data: the trailing actions column and the leading `copyId` column (a
    * copy-the-row's-id button with a screen-reader-only header).
-   * Standard BOM report columns: کد MI, نام محصول, برند, فعال
+   * Standard BOM report columns: کد MI, نام محصول, فعال
    * The product name header uses role="columnheader" with [attr.aria-sort] instead of
    * mat-sort-header, so the columnHeaders locator matches all th[role="columnheader"] elements.
    */
@@ -110,12 +110,6 @@ export const StandardBomReportsPage = {
     PageElements.located(
       By.css('.mat-mdc-row td.mat-column-productName'),
     ).describedAs('product name cells, in rendered order'),
-
-  /** Brand cells */
-  brandCells: () =>
-    PageElements.located(
-      By.css('.mat-mdc-row td.mat-column-brand'),
-    ).describedAs('brand cells, in rendered order'),
 
   /** Active status cells */
   activeStatusCells: () =>

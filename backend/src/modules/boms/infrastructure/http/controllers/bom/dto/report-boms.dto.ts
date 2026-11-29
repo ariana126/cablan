@@ -37,12 +37,6 @@ export class BomReportFiltersDto {
   @IsOptional()
   @IsArray()
   @IsString({ each: true })
-  @ApiPropertyOptional({ type: String, isArray: true, example: ['لگراند'] })
-  brands?: string[];
-
-  @IsOptional()
-  @IsArray()
-  @IsString({ each: true })
   @ApiPropertyOptional({ type: String, isArray: true, example: ['مغزی'] })
   componentNames?: string[];
 

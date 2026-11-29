@@ -49,7 +49,6 @@ export class GetManufacturingInstructionDetailHandler implements IQueryHandler<G
     return new ManufacturingInstructionDetail(
       manufacturingInstruction.id.asString(),
       manufacturingInstruction.miCode().asString(),
-      manufacturingInstruction.brand().asString(),
       manufacturingInstruction.productName(),
       manufacturingInstruction.standardLength().asNumber(),
       manufacturingInstruction.active(),

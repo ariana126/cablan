@@ -55,7 +55,7 @@ export const BomReportsPage = {
     ).describedAs('page heading'),
 
   /** One button per checkbox-filterable field, wherever the page puts it (see this module's
-   * class-level comment): شماره سفارش, شماره ردیابی, کنترلگر, کد MI, برند, نام محصول, نام جز (never a
+   * class-level comment): شماره سفارش, شماره ردیابی, کنترلگر, کد MI, نام محصول, نام جز (never a
    * list column), وضعیت تایید and تایید/رد کننده — the reporting-bom Scenario Outline's «فیلد» values,
    * verbatim. "تاریخ و زمان ثبت" and "وزن مواد اولیه" never get one — see the feature's own "قانون:
    * وزن مواد اولیه در بین فیلدهای قابل فیلتر نیست". */

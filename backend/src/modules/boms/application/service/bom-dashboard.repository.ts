@@ -84,7 +84,7 @@ export abstract class BomDashboardRepository {
    * Returns every product with at least one daily BOM matching the filters,
    * counted over the matching daily BOMs only, sorted by product name ascending. The productId/productName pair is
    * denormalised onto `bom` at registration (alongside `standardBomMiCode`/
-   * `brand`/etc., via the `standard_bom` join at write time), so the
+   * etc., via the `standard_bom` join at write time), so the
    * underlying group-by can be done in SQL without a second hop.
    */
   abstract listDashboardProducts(

@@ -11,15 +11,14 @@
 model Bom {
   id              String   @id @default(uuid())
   standardBomId   String   @map("standard_bom_id")
-  // The referenced standard BOM's `miCode`/`brand`/`productName`/
-  // `standardLength`, cloned at registration alongside `standardBomId`
+  // The referenced standard BOM's `miCode`/`productName`/`standardLength`,
+  // cloned at registration alongside `standardBomId`
   // itself — immutable afterwards, the same reasoning as the
   // component/material names cloned into `BomComponent`/`BomMaterial` below
   // (see the note atop this model). Read directly by the reporting queries
   // (`ReportBomsHandler`/`BomFilterOptionsHandler`/`GetBomHandler`) without a
   // live join back into `standard_bom`.
   standardBomMiCode String @map("standard_bom_mi_code")
-  brand             String
   productName       String @map("product_name")
   // Copied with `productName` from the standard BOM: the product's full
   // code. NULL only before the product tree's backfill.

@@ -30,7 +30,6 @@ import {
   TheStandardBomList,
   ViewStandardBomList,
 } from './view-standard-bom-list';
-import { freshBrand } from './standard-bom-details';
 import {
   freshProductDetails,
   theLastRegisteredProduct,
@@ -50,7 +49,7 @@ import { readTheOrderNumbered, miCodesOf } from '../planning/order-details';
 
 /**
  * Issue #126: the System Admin's correction of a standard BOM («آنالیز استاندارد») that an order or a
- * daily BOM uses — its standard weights, brand, standard length, description and active flag. Its
+ * daily BOM uses — its standard weights, standard length, description and active flag. Its
  * MI code and the set of its components' materials stay locked (409 `record-has-dependents`, as for
  * everyone), and it is saved directly: no correction confirmation, unlike issue #110's.
  *
@@ -70,7 +69,6 @@ export interface StandardWeightCorrection {
 /** What a correction changes; a field left out stays as it is. */
 export interface StandardBomCorrection {
   weights?: StandardWeightCorrection[];
-  brand?: string;
   standardLength?: number;
   description?: string;
   active?: boolean;
@@ -89,9 +87,6 @@ const fillingIn = (correction: StandardBomCorrection): Activity[] => [
       StandardBomsPage.weightField(line.materialName),
     ),
   ),
-  ...(correction.brand === undefined
-    ? []
-    : [Enter.theValue(correction.brand).into(StandardBomsPage.brandField())]),
   ...(correction.standardLength === undefined
     ? []
     : [
@@ -156,7 +151,6 @@ const correctionBody = (
   const weights = correction.weights ?? [];
   weights.forEach((line) => theLineOf(standardBom, line));
   return {
-    ...(correction.brand === undefined ? {} : { brand: correction.brand }),
     ...(correction.standardLength === undefined
       ? {}
       : { standardLength: correction.standardLength }),
@@ -248,11 +242,10 @@ export const correctStandardBomAsAPrecondition = (
 // «اصلاح آنالیز استاندارد استفاده شده توسط مدیر سیستم» — one outline over what may be corrected
 
 export type CorrectableStandardBomItem =
-  'weights' | 'brand' | 'standardLength' | 'description' | 'active';
+  'weights' | 'standardLength' | 'description' | 'active';
 
 const ITEM_BY_LABEL: Record<string, CorrectableStandardBomItem> = {
   'وزن های استاندارد': 'weights',
-  برند: 'brand',
   'متراژ استاندارد': 'standardLength',
   توضیحات: 'description',
   'وضعیت فعال بودن': 'active',
@@ -299,8 +292,6 @@ const aCorrectionOf = (
         ],
       };
     }
-    case 'brand':
-      return { brand: freshBrand() };
     case 'standardLength':
       return { standardLength: standardBom.standardLength + 1 };
     case 'description':
@@ -318,7 +309,6 @@ const correctedPictureOf = (
   const weights = correction.weights ?? [];
   return {
     ...standardBom,
-    ...(correction.brand === undefined ? {} : { brand: correction.brand }),
     ...(correction.standardLength === undefined
       ? {}
       : { standardLength: correction.standardLength }),
@@ -471,20 +461,17 @@ export const AttemptToChangeTheMaterialsOfStandardBom = {
 // ---------------------------------------------------------------------------------------------
 // Preconditions
 
-/** «اینکه آنالیز استاندارد «…» با برند «…» و متراژ استاندارد «…» ثبت شده باشد» — for a fresh
- * product. */
-export const RegisterStandardBomWithBrandAndStandardLength = (
+/** «اینکه آنالیز استاندارد «…» با متراژ استاندارد «…» ثبت شده باشد» — for a fresh product. */
+export const RegisterStandardBomWithStandardLength = (
   miCode: string,
-  brand: string,
   standardLength: string,
 ): Task =>
   new SequentiallyDependentTask(
-    d`#actor registers standard BOM "${miCode}" with brand "${brand}" and standard length ${standardLength}`,
+    d`#actor registers standard BOM "${miCode}" with standard length ${standardLength}`,
     RegisterProductAndRememberIt(freshProductDetails()),
     () =>
       RegisterStandardBomAndRememberIt(theLastRegisteredProduct(), {
         miCode,
-        brand,
         standardLength,
       }),
   );
@@ -535,7 +522,6 @@ export interface DailyBomDetail {
   id: string;
   orderNumber: string;
   standardBomMiCode: string;
-  brand: string;
   standardLength: number;
 }
 
@@ -587,22 +573,19 @@ export const EnsureOrderAndDailyBomStillHoldMiCode = (
     ),
   );
 
-/** «آنالیز روزانه «…» برند «…» و متراژ استاندارد «…» داشته باشد» */
-export const EnsureDailyBomShowsBrandAndStandardLength = (
+/** «آنالیز روزانه «…» متراژ استاندارد «…» داشته باشد» */
+export const EnsureDailyBomShowsStandardLength = (
   orderNumber: string,
-  brand: string,
   standardLength: number,
 ): Task =>
   Task.where(
-    d`#actor ensures daily BOM "${orderNumber}" reads brand "${brand}" and standard length ${standardLength}`,
+    d`#actor ensures daily BOM "${orderNumber}" reads standard length ${standardLength}`,
     Ensure.that(
       Question.about(
-        d`the brand and standard length of daily BOM "${orderNumber}"`,
-        async (actor) => {
-          const bom = await actor.answer(TheDailyBomNumbered(orderNumber));
-          return { brand: bom.brand, standardLength: bom.standardLength };
-        },
+        d`the standard length of daily BOM "${orderNumber}"`,
+        async (actor) =>
+          (await actor.answer(TheDailyBomNumbered(orderNumber))).standardLength,
       ),
-      equals({ brand, standardLength }),
+      equals(standardLength),
     ),
   );

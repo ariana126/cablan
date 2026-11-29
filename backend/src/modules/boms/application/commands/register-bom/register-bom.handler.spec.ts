@@ -35,7 +35,6 @@ function standardBom(miCode: string, standardBomId = `standard-bom-${miCode}`) {
     miCode,
     productId: 'product-1',
     productName: 'Product 1',
-    brand: 'Legrand',
     standardLength: 305,
     components: [
       {
@@ -121,7 +120,6 @@ describe('RegisterBomHandler', () => {
     const saved = await bomRepository.get(Identity.fromString(result.id));
     expect(saved.orderNumber().asString()).toBe('SO-1234');
     expect(saved.standardBomMiCode()).toBe('1234');
-    expect(saved.brand()).toBe('Legrand');
     expect(saved.productName()).toBe('Product 1');
     expect(saved.standardLength()).toBe(305);
     expect(saved.registeredBy()).toBe('Sina');

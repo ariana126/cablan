@@ -27,7 +27,7 @@ import {
  * اجزا و مواد اولیه شان در سیستم ثبت شده باشند" (`step-definitions/bom-reporting/common.steps.ts`).
  *
  * The background table gives, per row, a full daily BOM's own fields (order/tracking number,
- * registered-at, registered-by, description) ALONGSIDE its standard BOM's own (MI code, brand,
+ * registered-at, registered-by, description) ALONGSIDE its standard BOM's own (MI code,
  * standard length, product name) and one component/material/weight triple — because a daily BOM's
  * composition is cloned from an existing standard BOM at registration time (the same domain rule
  * `screenplay/bom-registration/register-bom.ts`'s own module comment documents), setting one up
@@ -50,7 +50,6 @@ interface BackgroundBomGroup {
   registeredAtText: string;
   registeredBy: string;
   miCode: string;
-  brand: string;
   standardLength: string;
   productName: string;
   /** Product tree: the product's code where the table has a «کد محصول» column (exporting-bom's
@@ -68,7 +67,6 @@ const TRACKING_NUMBER = 'شماره ردیابی';
 const REGISTERED_AT = 'تاریخ و زمان ثبت';
 const REGISTERED_BY = 'کنترلگر';
 const MI_CODE = 'کد MI';
-const BRAND = 'برند';
 const STANDARD_LENGTH = 'متراژ استاندارد';
 const PRODUCT_NAME = 'نام محصول';
 const PRODUCT_CODE = 'کد محصول';
@@ -101,7 +99,6 @@ const groupBackgroundRows = (
         registeredAtText: row[REGISTERED_AT],
         registeredBy: row[REGISTERED_BY],
         miCode: row[MI_CODE],
-        brand: row[BRAND],
         standardLength: row[STANDARD_LENGTH],
         productName: row[PRODUCT_NAME],
         productCode: row[PRODUCT_CODE],
@@ -237,7 +234,7 @@ export const registerDailyBomReportFixtures = (
  * tracking number and MI code in `reporting-bom-persian-digits.feature`, whose rule is about
  * searching those three. Every other column of the full background table is filled with a fixed,
  * valid default: one shared product («کابل شبکه U/UTP 0.42 LEGRAND», one component and material),
- * brand, standard length, no description, نیکروش as controller, and one registration instant per row,
+ * standard length, no description, نیکروش as controller, and one registration instant per row,
  * a day apart in the table's order.
  */
 export const registerDailyBomsWithDefaults = (
@@ -247,7 +244,6 @@ export const registerDailyBomsWithDefaults = (
     rows.map((row, index) => ({
       [REGISTERED_AT]: `1403/04/${String(index + 1).padStart(2, '0')} 08:30`,
       [REGISTERED_BY]: 'نیکروش',
-      [BRAND]: 'لگراند',
       [STANDARD_LENGTH]: '305',
       [PRODUCT_NAME]: 'کابل شبکه U/UTP 0.42 LEGRAND',
       [DESCRIPTION]: '-',
@@ -318,7 +314,6 @@ const registerTheRows = async (
         product,
         {
           miCode: group.miCode,
-          brand: group.brand,
           standardLength: group.standardLength,
         },
         // A total the scenario states for this MI code is set here, at registration: the daily BOM

@@ -3550,9 +3550,6 @@ paths:
                   miCode:
                     type: string
                     example: '1234'
-                  brand:
-                    type: string
-                    example: Legrand
                   standardLength:
                     type: number
                     example: 305
@@ -3695,9 +3692,6 @@ paths:
                     miCode:
                       type: string
                       example: '1234'
-                    brand:
-                      type: string
-                      example: Legrand
                     standardLength:
                       type: number
                       example: 305
@@ -4109,9 +4103,6 @@ paths:
                         miCode:
                           type: string
                           example: '1001'
-                        brand:
-                          type: string
-                          example: لگراند
                         productName:
                           type: string
                           example: کابل شبکه U/UTP 0.42 LEGRAND
@@ -4265,12 +4256,6 @@ paths:
             application/json:
               schema:
                 properties:
-                  brands:
-                    type: array
-                    items:
-                      type: string
-                    example:
-                      - لگراند
                   activeStatuses:
                     type: array
                     items:
@@ -4342,9 +4327,6 @@ paths:
                   miCode:
                     type: string
                     example: '1001'
-                  brand:
-                    type: string
-                    example: لگراند
                   productName:
                     type: string
                     example: کابل شبکه U/UTP 0.42 LEGRAND
@@ -5108,9 +5090,6 @@ paths:
                   standardBomMiCode:
                     type: string
                     example: '1001'
-                  brand:
-                    type: string
-                    example: لگراند
                   productName:
                     type: string
                     example: کابل شبکه U/UTP 0.42 LEGRAND
@@ -5636,9 +5615,6 @@ paths:
                         standardBomMiCode:
                           type: string
                           example: '1001'
-                        brand:
-                          type: string
-                          example: لگراند
                         productName:
                           type: string
                           example: کابل شبکه U/UTP 0.42 LEGRAND
@@ -5850,12 +5826,6 @@ paths:
                     example:
                       - TRK-3001
                     description: Distinct tracking numbers, sorted
-                  brands:
-                    type: array
-                    items:
-                      type: string
-                    example:
-                      - لگراند
                   componentNames:
                     type: array
                     items:
@@ -13377,9 +13347,6 @@ components:
         miCode:
           type: string
           example: '1234'
-        brand:
-          type: string
-          example: Legrand
         standardLength:
           type: number
           minimum: 1
@@ -13398,7 +13365,6 @@ components:
       required:
         - productId
         - miCode
-        - brand
         - standardLength
         - active
         - components
@@ -13408,9 +13374,6 @@ components:
         miCode:
           type: string
           example: '5678'
-        brand:
-          type: string
-          example: Schneider
         standardLength:
           type: number
           minimum: 1
@@ -13428,12 +13391,6 @@ components:
     StandardBomReportFiltersDto:
       type: object
       properties:
-        brands:
-          example:
-            - لگراند
-          type: array
-          items:
-            type: string
         activeStatuses:
           example:
             - true
@@ -13676,8 +13633,8 @@ components:
             (issue #101): it must be one of its order's MI codes, of the same
             product (else 400 `bom-mi-code-not-in-order`), and needs
             `components`, cloned from the new standard BOM — the daily BOM's
-            standard BOM, brand, product name and standard length follow it, and
-            a reviewed daily BOM returns to pending.
+            standard BOM, product name and standard length follow it, and a
+            reviewed daily BOM returns to pending.
         components:
           type: array
           items:
@@ -13743,12 +13700,6 @@ components:
         trackingNumbers:
           example:
             - TRK-3001
-          type: array
-          items:
-            type: string
-        brands:
-          example:
-            - لگراند
           type: array
           items:
             type: string

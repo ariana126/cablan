@@ -2,12 +2,11 @@ import { AppOrder } from '../../../core/orders/orders-gateway';
 import { AppStandardBom } from '../../../core/standard-boms/standard-boms-gateway';
 import { MiCodeOption } from '../mi-code-option';
 
-/** A standard BOM as the orders page needs it: its MI code and brand; the rest is filler. */
-export function standardBom(id: string, miCode: string, brand: string): AppStandardBom {
+/** A standard BOM as the orders page needs it: its MI code; the rest is filler. */
+export function standardBom(id: string, miCode: string): AppStandardBom {
   return {
     id,
     miCode,
-    brand,
     standardLength: 100,
     active: true,
     description: '',

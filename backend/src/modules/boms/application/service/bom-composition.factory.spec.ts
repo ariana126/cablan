@@ -24,7 +24,6 @@ function standardBomWith(
   return new ManufacturingInstructionReadModel(
     standardBomId,
     '1234',
-    'Legrand',
     305,
     true,
     undefined,
@@ -58,7 +57,6 @@ describe('BomCompositionFactory', () => {
     ]);
 
     expect(result.standardBomId.asString()).toBe(standardBomId);
-    expect(result.brand).toBe('Legrand');
     expect(result.productName).toBe('Product 1');
     expect(result.miCode).toBe('1234');
     expect(result.productId).toBe('product-1');
@@ -170,7 +168,6 @@ describe('BomCompositionFactory', () => {
       new ManufacturingInstructionReadModel(
         Identity.new().asString(),
         '1234',
-        'Legrand',
         305,
         true,
         undefined,

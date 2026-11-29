@@ -49,7 +49,6 @@ export class RegisterManufacturingInstructionHandler implements ICommandHandler<
       );
     const manufacturingInstruction = ManufacturingInstruction.register(
       command.miCode,
-      command.brand,
       command.standardLength,
       command.active,
       command.description,

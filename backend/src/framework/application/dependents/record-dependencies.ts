@@ -195,13 +195,12 @@ export class RecordDependencies {
     return {
       ...(after.name === before.name ? {} : { name: after.name }),
       ...RecordDependencies.changed('code', before, after),
-      ...RecordDependencies.changed('brand', before, after),
       ...RecordDependencies.changed('standardLength', before, after),
     };
   }
 
   /** `{ [field]: after[field] }` when the edit gives it and changes it, else `{}`. */
-  private static changed<K extends 'code' | 'brand' | 'standardLength'>(
+  private static changed<K extends 'code' | 'standardLength'>(
     field: K,
     before: CorrectableFields,
     after: CorrectableFields,

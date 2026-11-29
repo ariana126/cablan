@@ -18,7 +18,6 @@ import { Identity } from '@framework/domain';
 export interface BomReportFilters {
   readonly orderNumbers?: string[];
   readonly trackingNumbers?: string[];
-  readonly brands?: string[];
   readonly componentNames?: string[];
   readonly standardBomMiCodes?: string[];
   readonly productNames?: string[];
@@ -46,7 +45,6 @@ export interface BomReportItemRecord {
   readonly registeredAt: Date;
   readonly registeredBy: string;
   readonly standardBomMiCode: string;
-  readonly brand: string;
   readonly productName: string;
   /** The product's full code — `null` only before the product tree's carry-over. */
   readonly productCode: string | null;
@@ -70,7 +68,6 @@ export interface BomReportSearchResult {
 export interface BomFilterOptionsRecord {
   readonly orderNumbers: string[];
   readonly trackingNumbers: string[];
-  readonly brands: string[];
   readonly componentNames: string[];
   readonly standardBomMiCodes: string[];
   readonly productNames: string[];
@@ -97,7 +94,6 @@ export interface BomDetailRecord {
   readonly id: string;
   readonly standardBomId: string;
   readonly standardBomMiCode: string;
-  readonly brand: string;
   readonly productName: string;
   /** The product's full code — `null` only before the product tree's carry-over. */
   readonly productCode: string | null;
@@ -145,7 +141,6 @@ export interface BomExportRecord {
   readonly registeredAt: Date;
   readonly registeredBy: string;
   readonly standardBomMiCode: string;
-  readonly brand: string;
   readonly standardLength: number;
   readonly productName: string;
   /** The product's full code — `null` only before the product tree's carry-over. */

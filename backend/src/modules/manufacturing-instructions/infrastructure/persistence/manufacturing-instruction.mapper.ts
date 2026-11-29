@@ -1,6 +1,5 @@
 import { Identity } from '@framework/domain';
 import { ManufacturingInstruction } from '@manufacturing-instructions/domain/manufacturing-instruction.aggregate';
-import { Brand } from '@manufacturing-instructions/domain/value/brand.vo';
 import { ManufacturingInstructionComponentLine } from '@manufacturing-instructions/domain/value/manufacturing-instruction-component-line.vo';
 import { ManufacturingInstructionMaterialLine } from '@manufacturing-instructions/domain/value/manufacturing-instruction-material-line.vo';
 import { MiCode } from '@manufacturing-instructions/domain/value/mi-code.vo';
@@ -29,7 +28,6 @@ export interface ManufacturingInstructionComponentRecord {
 export interface ManufacturingInstructionRecord {
   id: string;
   miCode: string;
-  brand: string;
   standardLength: number;
   active: boolean;
   description: string | null;
@@ -44,7 +42,6 @@ export const ManufacturingInstructionMapper = {
     return ManufacturingInstruction.fromPersistence(
       Identity.fromString(record.id),
       MiCode.fromString(record.miCode),
-      Brand.fromString(record.brand),
       StandardLength.of(record.standardLength),
       record.active,
       record.description ?? undefined,
@@ -73,7 +70,6 @@ export const ManufacturingInstructionMapper = {
     return {
       id: entity.id.asString(),
       miCode: entity.miCode().asString(),
-      brand: entity.brand().asString(),
       standardLength: entity.standardLength().asNumber(),
       active: entity.active(),
       description: entity.description() ?? null,

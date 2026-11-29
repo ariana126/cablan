@@ -13,7 +13,6 @@ export class BomFilterOptionsHandler implements IQueryHandler<BomFilterOptionsQu
     return new BomFilterOptions(
       options.orderNumbers,
       options.trackingNumbers,
-      options.brands,
       options.componentNames,
       options.standardBomMiCodes,
       options.productNames,

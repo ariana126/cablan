@@ -23,7 +23,6 @@ import { StandardBomsPage } from './standard-boms-page';
 import { fakeAccessToken } from '../../core/identity/testing/fake-access-token';
 
 const filterOptions = {
-  brands: ['لگراند', 'نگزنس'],
   activeStatuses: [true, false],
   productNames: ['کابل شبکه U/UTP 0.42 LEGRAND'],
   componentNames: ['مغزی', 'روکش'],
@@ -48,7 +47,6 @@ const standardBoms = [
   {
     id: '1',
     miCode: '1001',
-    brand: 'لگراند',
     standardLength: 305,
     active: true,
     description: '',
@@ -60,7 +58,6 @@ const standardBoms = [
 const row1 = {
   id: '1',
   miCode: '1001',
-  brand: 'لگراند',
   productName: 'کابل شبکه U/UTP 0.42 LEGRAND',
   active: true,
 };
@@ -212,7 +209,6 @@ describe('StandardBomsPage', () => {
     await fixture.whenStable();
 
     expect(root.textContent).toContain('1001');
-    expect(root.textContent).toContain('لگراند');
     expect(root.textContent).toContain('کابل شبکه U/UTP 0.42 LEGRAND');
     expect(root.textContent).toContain('بله');
   });
@@ -239,7 +235,7 @@ describe('StandardBomsPage', () => {
     expect(cells[1]?.querySelector('.active-flag--off svg[aria-hidden="true"]')).not.toBeNull();
   });
 
-  it('shows exactly the four business columns plus the actions column, in order', async () => {
+  it('shows exactly the three business columns plus the actions column, in order', async () => {
     const { fixture, httpMock, root } = await setUp();
 
     flushInitial(httpMock);
@@ -249,7 +245,7 @@ describe('StandardBomsPage', () => {
     // The trailing «عملیات» is the actions column's screen-reader-only header, not a business
     // column: it holds no data and renders no visible text. It leads the row because dir="rtl" puts
     // the first column at the visual right edge.
-    expect(headers).toEqual(['کد MI', 'نام محصول', 'برند', 'فعال', 'عملیات']);
+    expect(headers).toEqual(['کد MI', 'نام محصول', 'فعال', 'عملیات']);
   });
 
   it('shows an empty-state message when nothing matches', async () => {
@@ -377,6 +373,18 @@ describe('StandardBomsPage', () => {
     expect(removeFilterLabels(root)).toEqual(['حذف فیلتر فعال: خیر']);
   });
 
+  // Issue #142: the brand is part of the product's name now, so «نام محصول» is how to narrow by it.
+  it('offers a filter per filterable field, and no «برند»', async () => {
+    const { fixture, httpMock, root } = await setUp();
+    flushInitial(httpMock);
+    await fixture.whenStable();
+
+    const labels = Array.from(
+      root.querySelectorAll<HTMLButtonElement>('button[aria-label^="فیلتر "]'),
+    ).map((button) => button.getAttribute('aria-label'));
+    expect(labels).toEqual(['فیلتر فعال', 'فیلتر نام محصول', 'فیلتر نام جز', 'فیلتر کد MI']);
+  });
+
   it('opens a string filter dialog seeded with every distinct value and no prior selection', async () => {
     const { fixture, httpMock, root } = await setUp();
     flushInitial(httpMock);
@@ -387,13 +395,13 @@ describe('StandardBomsPage', () => {
       .spyOn(dialog, 'open')
       .mockReturnValue({ afterClosed: () => of(undefined) } as MatDialogRef<unknown, unknown>);
 
-    filterButton(root, 'برند')?.dispatchEvent(new Event('click'));
+    filterButton(root, 'نام جز')?.dispatchEvent(new Event('click'));
 
     expect(openSpy).toHaveBeenCalledWith(
       CheckboxFilterDialog,
       expect.objectContaining({
         data: expect.objectContaining({
-          fieldLabel: 'برند',
+          fieldLabel: 'نام جز',
         }),
       }),
     );
@@ -421,10 +429,10 @@ describe('StandardBomsPage', () => {
 
     const dialog = TestBed.inject(MatDialog);
     vi.spyOn(dialog, 'open').mockReturnValue({
-      afterClosed: () => of({ selected: ['لگراند'] }),
+      afterClosed: () => of({ selected: ['مغزی'] }),
     } as MatDialogRef<unknown, unknown>);
 
-    filterButton(root, 'برند')?.dispatchEvent(new Event('click'));
+    filterButton(root, 'نام جز')?.dispatchEvent(new Event('click'));
     tick();
 
     const request = expectReportRequest(httpMock);
@@ -433,7 +441,7 @@ describe('StandardBomsPage', () => {
       pageSize: 20,
       sortBy: 'productName',
       sortDir: 'asc',
-      filters: { brands: ['لگراند'] },
+      filters: { componentNames: ['مغزی'] },
     });
 
     request.flush({ items: [row1], total: 1 });
@@ -528,9 +536,9 @@ describe('StandardBomsPage', () => {
     // Apply a filter first — the export must respect it, and must never fall back to page/pageSize.
     const dialog = TestBed.inject(MatDialog);
     vi.spyOn(dialog, 'open').mockReturnValue({
-      afterClosed: () => of({ selected: ['لگراند'] }),
+      afterClosed: () => of({ selected: ['مغزی'] }),
     } as MatDialogRef<unknown, unknown>);
-    filterButton(root, 'برند')?.dispatchEvent(new Event('click'));
+    filterButton(root, 'نام جز')?.dispatchEvent(new Event('click'));
     tick();
     expectReportRequest(httpMock).flush({ items: [row1], total: 1 });
     await fixture.whenStable();
@@ -540,7 +548,7 @@ describe('StandardBomsPage', () => {
     const request = httpMock.expectOne({ method: 'POST', url: '/api/standard-boms/report/export' });
     expect(request.request.body).toEqual({
       format: 'perBom',
-      filters: { brands: ['لگراند'] },
+      filters: { componentNames: ['مغزی'] },
     });
     tick();
     expect(findButton(root, 'خروجی اکسل')?.disabled).toBe(true);

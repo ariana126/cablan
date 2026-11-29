@@ -15,7 +15,6 @@ function bomWithComposition(
     id: 'bom-1',
     standardBomId: 'standard-bom-1',
     standardBomMiCode: '1001',
-    brand: 'Legrand',
     productName: 'Product 1',
     productCode: 'P-1',
     standardLength: 305,
@@ -65,7 +64,6 @@ describe('toExportRecord', () => {
       registeredAt: new Date('2026-06-22T04:00:00.000Z'),
       registeredBy: 'Sina',
       standardBomMiCode: '1001',
-      brand: 'Legrand',
       standardLength: 305,
       productName: 'Product 1',
       productCode: 'P-1',
@@ -144,13 +142,13 @@ describe('toWhereInput reviewer filter', () => {
   it('keeps every filter as its own condition, so one cannot overwrite another', () => {
     expect(
       toWhereInput({
-        brands: ['لگراند'],
+        productNames: ['کابل شبکه U/UTP 0.42 LEGRAND'],
         approvalStatuses: [ApprovalStatus.Approved],
         reviewers: ['مصطفی', ''],
       }),
     ).toEqual({
       AND: [
-        { brand: { in: ['لگراند'] } },
+        { productName: { in: ['کابل شبکه U/UTP 0.42 LEGRAND'] } },
         { approvalStatus: { in: ['approved'] } },
         { OR: [{ reviewedBy: { in: ['مصطفی'] } }, { reviewedBy: null }] },
       ],

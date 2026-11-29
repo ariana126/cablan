@@ -33,7 +33,6 @@ import { ManufacturingInstructionFilterOptionsQuery } from '@manufacturing-instr
 import { ManufacturingInstructionFilterOptions } from '@manufacturing-instructions/application/queries/manufacturing-instruction-filter-options/manufacturing-instruction-filter-options.read-model';
 import { ManufacturingInstructionReportPage } from '@manufacturing-instructions/application/queries/report-manufacturing-instructions/manufacturing-instruction-report.read-model';
 import { ReportManufacturingInstructionsQuery } from '@manufacturing-instructions/application/queries/report-manufacturing-instructions/report-manufacturing-instructions.query';
-import { Brand } from '@manufacturing-instructions/domain/value/brand.vo';
 import { MiCode } from '@manufacturing-instructions/domain/value/mi-code.vo';
 import { StandardLength } from '@manufacturing-instructions/domain/value/standard-length.vo';
 import {
@@ -103,7 +102,6 @@ const ManufacturingInstructionSchema = {
       example: '550e8400-e29b-41d4-a716-446655440003',
     },
     miCode: { type: 'string', example: '1234' },
-    brand: { type: 'string', example: 'Legrand' },
     standardLength: { type: 'number', example: 305 },
     active: { type: 'boolean', example: true },
     description: { type: 'string', example: 'Standard for network cables' },
@@ -123,7 +121,6 @@ const ManufacturingInstructionReportItemSchema = {
   properties: {
     id: { type: 'string', example: '550e8400-e29b-41d4-a716-446655440003' },
     miCode: { type: 'string', example: '1001' },
-    brand: { type: 'string', example: 'لگراند' },
     productName: {
       type: 'string',
       example: 'کابل شبکه U/UTP 0.42 LEGRAND',
@@ -141,7 +138,6 @@ const ManufacturingInstructionReportPageSchema = {
 
 const ManufacturingInstructionFilterOptionsSchema = {
   properties: {
-    brands: { type: 'array', items: { type: 'string' }, example: ['لگراند'] },
     activeStatuses: {
       type: 'array',
       items: { type: 'boolean' },
@@ -169,7 +165,6 @@ const ManufacturingInstructionDetailSchema = {
   properties: {
     id: { type: 'string', example: '550e8400-e29b-41d4-a716-446655440003' },
     miCode: { type: 'string', example: '1001' },
-    brand: { type: 'string', example: 'لگراند' },
     productName: {
       type: 'string',
       example: 'کابل شبکه U/UTP 0.42 LEGRAND',
@@ -316,7 +311,6 @@ export class StandardBomController {
       new RegisterManufacturingInstructionCommand(
         Identity.fromString(body.productId),
         MiCode.fromString(body.miCode),
-        Brand.fromString(body.brand),
         StandardLength.of(body.standardLength),
         body.active,
         body.description,
@@ -362,7 +356,6 @@ export class StandardBomController {
         Identity.fromString(id),
         editorRole,
         body.miCode === undefined ? undefined : MiCode.fromString(body.miCode),
-        body.brand === undefined ? undefined : Brand.fromString(body.brand),
         body.standardLength === undefined
           ? undefined
           : StandardLength.of(body.standardLength),
@@ -430,7 +423,6 @@ export class StandardBomController {
         body.page,
         body.pageSize,
         undefined,
-        body.filters?.brands,
         body.filters?.activeStatuses,
         body.filters?.productNames,
         body.filters?.componentNames,
@@ -464,7 +456,6 @@ export class StandardBomController {
     const result: ManufacturingInstructionExportResult =
       await this.queryBus.execute(
         new ExportManufacturingInstructionsQuery({
-          brands: body.filters?.brands,
           activeStatuses: body.filters?.activeStatuses,
           productNames: body.filters?.productNames,
           componentNames: body.filters?.componentNames,

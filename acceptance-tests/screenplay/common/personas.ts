@@ -302,3 +302,8 @@ export const realNameFor = (name: string): string => {
   const persona = personaNamed(name);
   return persona.realName ?? persona.displayName;
 };
+
+/** The username the persona's account is registered under — for the test stack's endpoints that
+ * name a user (`audit-log-details.ts`'s staged audit entry). */
+export const usernameFor = (name: string): string =>
+  personaNamed(name).username;

@@ -23,7 +23,6 @@ const ord2001: BomExportItem = {
   registeredAt: '2024-06-21T08:30:00.000Z',
   registeredBy: 'نیکروش',
   standardBomMiCode: '1001',
-  brand: 'لگراند',
   standardLength: 305,
   productName: 'کابل شبکه U/UTP 0.42 LEGRAND',
   productCode: '02/003/4/001/7',
@@ -52,7 +51,6 @@ const ord2002: BomExportItem = {
   registeredAt: '2024-06-25T14:00:00.000Z',
   registeredBy: 'مصطفی',
   standardBomMiCode: '1002',
-  brand: 'لگراند',
   standardLength: 500,
   productName: 'کابل شبکه U/UTP 0.42 LEGRAND',
   // A daily BOM whose product was never carried over has no code.
@@ -75,7 +73,6 @@ const PER_MATERIAL_LEADING_HEADERS = [
   'تاریخ و زمان ثبت',
   'کنترلگر',
   'کد MI',
-  'برند',
   'متراژ استاندارد',
   'نام محصول',
   'کد محصول',
@@ -93,7 +90,6 @@ const PER_BOM_LEADING_HEADERS = [
   'کد MI',
   'نام محصول',
   'کد محصول',
-  'برند',
   'متراژ استاندارد',
   'وزن 1 متر',
   'وزن متراژ استاندارد',
@@ -125,7 +121,6 @@ describe('buildBomExportGrid', () => {
         '1403/04/01 08:30',
         'نیکروش',
         '1001',
-        'لگراند',
         305,
         'کابل شبکه U/UTP 0.42 LEGRAND',
         '02/003/4/001/7',
@@ -143,7 +138,6 @@ describe('buildBomExportGrid', () => {
         '1403/04/01 08:30',
         'نیکروش',
         '1001',
-        'لگراند',
         305,
         'کابل شبکه U/UTP 0.42 LEGRAND',
         '02/003/4/001/7',
@@ -161,7 +155,6 @@ describe('buildBomExportGrid', () => {
         '1403/04/01 08:30',
         'نیکروش',
         '1001',
-        'لگراند',
         305,
         'کابل شبکه U/UTP 0.42 LEGRAND',
         '02/003/4/001/7',
@@ -179,7 +172,6 @@ describe('buildBomExportGrid', () => {
         '1403/04/05 14:00',
         'مصطفی',
         '1002',
-        'لگراند',
         500,
         'کابل شبکه U/UTP 0.42 LEGRAND',
         '-',
@@ -222,7 +214,6 @@ describe('buildBomExportGrid', () => {
         '1001',
         'کابل شبکه U/UTP 0.42 LEGRAND',
         '02/003/4/001/7',
-        'لگراند',
         305,
         23,
         7015,
@@ -249,7 +240,6 @@ describe('buildBomExportGrid', () => {
         '1002',
         'کابل شبکه U/UTP 0.42 LEGRAND',
         '-',
-        'لگراند',
         500,
         12,
         6000,
@@ -285,7 +275,7 @@ describe('buildBomExportGrid', () => {
       'UTC',
     );
 
-    expect(grid[1].slice(9, 12)).toEqual([0.42, 129.23, 7.23]);
+    expect(grid[1].slice(8, 11)).toEqual([0.42, 129.23, 7.23]);
   });
 
   it('keeps a lighter daily BOM’s difference negative in the "perBom" format', () => {
@@ -295,7 +285,7 @@ describe('buildBomExportGrid', () => {
       'UTC',
     );
 
-    expect(grid[1].slice(11, 12)).toEqual([-23.27]);
+    expect(grid[1].slice(10, 11)).toEqual([-23.27]);
   });
 
   it('leaves the computed weights out of the "perMaterial" format', () => {
@@ -306,12 +296,12 @@ describe('buildBomExportGrid', () => {
     );
 
     expect(grid[0]).not.toContain('وزن 1 متر');
-    expect(grid[1]).toHaveLength(16);
+    expect(grid[1]).toHaveLength(15);
   });
 
   it.each([
-    [BomExportFormat.PerMaterial, 10],
-    [BomExportFormat.PerBom, 13],
+    [BomExportFormat.PerMaterial, 9],
+    [BomExportFormat.PerBom, 12],
   ])(
     'shows a rejected daily BOM with its reviewer and reason in the %p format',
     (format, statusColumn) => {

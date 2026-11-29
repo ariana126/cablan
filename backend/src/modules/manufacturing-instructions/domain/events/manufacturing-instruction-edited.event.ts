@@ -17,7 +17,6 @@ export class ManufacturingInstructionEdited implements DomainEvent {
   constructor(
     public readonly manufacturingInstructionId: string,
     public readonly miCode: string,
-    public readonly brand: string,
     public readonly standardLength: number,
     public readonly description: string | undefined,
     public readonly active: boolean,

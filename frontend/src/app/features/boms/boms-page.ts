@@ -96,14 +96,13 @@ import { Icon } from '../../ui/icon/icon';
 import { ApprovalStatusBadge } from '../../ui/approval-status-badge/approval-status-badge';
 import { PersianNumberPipe } from '../../ui/persian-number/persian-number-pipe';
 
-/** The ten business columns in the order `reporting-bom.feature` lists them, then the actions. */
+/** The nine business columns in the order `reporting-bom.feature` lists them, then the actions. */
 const DISPLAYED_COLUMNS = [
   'orderNumber',
   'trackingNumber',
   'registeredAt',
   'registeredBy',
   'standardBomMiCode',
-  'brand',
   'productName',
   'productCode',
   'approvalStatus',
@@ -119,13 +118,12 @@ const BOM_EXPORT_FORMATS: readonly { key: BomExportFormat; label: string }[] = [
   { key: 'perBom', label: 'هر آنالیز روزانه یک ردیف' },
 ];
 
-/** The nine Excel-style checkbox filters, keyed exactly as `AppBomReportFilters`/`BomReportFiltersDto`
+/** The eight Excel-style checkbox filters, keyed exactly as `AppBomReportFilters`/`BomReportFiltersDto`
  * shape them. "تاریخ و زمان ثبت" is deliberately not one of them — see this file's own date-range
  * section for why. */
 type CheckboxFilterKey =
   | 'orderNumbers'
   | 'trackingNumbers'
-  | 'brands'
   | 'componentNames'
   | 'standardBomMiCodes'
   | 'productNames'
@@ -136,7 +134,6 @@ type CheckboxFilterKey =
 const CHECKBOX_FILTER_FIELDS: readonly { key: CheckboxFilterKey; label: string }[] = [
   { key: 'orderNumbers', label: 'شماره سفارش' },
   { key: 'trackingNumbers', label: 'شماره ردیابی' },
-  { key: 'brands', label: 'برند' },
   { key: 'componentNames', label: 'نام جز' },
   { key: 'standardBomMiCodes', label: 'کد MI' },
   { key: 'productNames', label: 'نام محصول' },
@@ -162,7 +159,6 @@ type CheckboxFilterSelections = Record<CheckboxFilterKey, string[] | undefined>;
 const NO_CHECKBOX_FILTERS: CheckboxFilterSelections = {
   orderNumbers: undefined,
   trackingNumbers: undefined,
-  brands: undefined,
   componentNames: undefined,
   standardBomMiCodes: undefined,
   productNames: undefined,
@@ -173,7 +169,7 @@ const NO_CHECKBOX_FILTERS: CheckboxFilterSelections = {
 
 /**
  * Narrows the detail read model to what the form dialog edits. `AppBomDetail` is a superset —
- * `standardBomMiCode`, `brand`, `productName`, `registeredBy`, `registeredAt`, `totalWeight` are all
+ * `standardBomMiCode`, `productName`, `registeredBy`, `registeredAt`, `totalWeight` are all
  * display-only fields the form neither shows nor sends — so this is a projection, not a conversion,
  * and it is the reason editing needs no `GET /boms` and no second endpoint.
  */
@@ -482,11 +478,6 @@ function toAppBom(detail: AppBomDetail): AppBom {
               </td>
             </ng-container>
 
-            <ng-container matColumnDef="brand">
-              <th mat-header-cell *matHeaderCellDef class="column--secondary">برند</th>
-              <td mat-cell *matCellDef="let row" class="column--secondary">{{ row.brand }}</td>
-            </ng-container>
-
             <ng-container matColumnDef="productName">
               <th mat-header-cell *matHeaderCellDef>نام محصول</th>
               <td mat-cell *matCellDef="let row">{{ row.productName }}</td>
@@ -750,7 +741,7 @@ export class BomsPage {
     return this.checkboxFilters()[key]?.length ?? 0;
   }
 
-  /** One chip per chosen value: «برند: کابلان» and «برند: لگراند», each removable on its own. */
+  /** One chip per chosen value: «نام جز: مغزی» and «نام جز: روکش», each removable on its own. */
   protected readonly activeChips = computed<readonly ActiveFilterChip[]>(() =>
     multiValueFilterChips(CHECKBOX_FILTER_FIELDS, this.checkboxFilters(), filterValueLabel),
   );
@@ -809,7 +800,6 @@ export class BomsPage {
     defaultValue: {
       orderNumbers: [],
       trackingNumbers: [],
-      brands: [],
       componentNames: [],
       standardBomMiCodes: [],
       productNames: [],

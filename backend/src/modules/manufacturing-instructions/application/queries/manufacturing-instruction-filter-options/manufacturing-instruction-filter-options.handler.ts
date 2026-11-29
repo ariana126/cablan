@@ -14,7 +14,6 @@ export class ManufacturingInstructionFilterOptionsHandler implements IQueryHandl
     const options =
       await this.manufacturingInstructionReportRepository.filterOptions();
     return new ManufacturingInstructionFilterOptions(
-      options.brands,
       options.activeStatuses,
       options.productNames,
       options.componentNames,

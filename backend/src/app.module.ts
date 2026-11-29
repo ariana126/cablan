@@ -1,4 +1,5 @@
 import { AuditLoggingModule } from '@audit-logging/infrastructure/audit-logging.module';
+import { AuditLoggingTestingModule } from '@audit-logging/infrastructure/testing/audit-logging-testing.module';
 import { BomsModule } from '@boms/infrastructure/boms.module';
 import { BomsTestingModule } from '@boms/infrastructure/testing/boms-testing.module';
 import {
@@ -17,6 +18,7 @@ import { IdentityModule } from '@identity/infrastructure/identity.module';
 import { MaintenanceModule } from '@maintenance/infrastructure/maintenance.module';
 import { MaintenanceTestingModule } from '@maintenance/infrastructure/testing/maintenance-testing.module';
 import { ManufacturingInstructionsModule } from '@manufacturing-instructions/infrastructure/manufacturing-instructions.module';
+import { ManufacturingInstructionsTestingModule } from '@manufacturing-instructions/infrastructure/testing/manufacturing-instructions-testing.module';
 import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
@@ -81,15 +83,16 @@ import { LoggerModule } from 'nestjs-pino';
     BomsModule,
     MaintenanceModule,
     AuditLoggingModule,
-    // The testing-support endpoints: framework's, and the maintenance and
-    // boms modules' own (framework names no feature module, so it cannot
-    // mount them).
+    // The testing-support endpoints: framework's, and the feature modules'
+    // own (framework names no feature module, so it cannot mount them).
     ...(process.env.NODE_ENV === 'test'
       ? [
           TestingModule,
           MaintenanceTestingModule,
           BomsTestingModule,
           ProductsTestingModule,
+          ManufacturingInstructionsTestingModule,
+          AuditLoggingTestingModule,
         ]
       : []),
   ],

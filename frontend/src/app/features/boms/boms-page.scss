@@ -85,7 +85,7 @@ td[mat-cell]:last-child {
 }
 
 /* Below a desktop sheet's width (but above the phone's cards, which keep every cell) the four
-   columns a reader needs least step aside: «کنترلگر», «کد MI», «برند» and «تایید/رد کننده». Each is
+   columns a reader needs least step aside: «کنترلگر», «کد MI» and «تایید/رد کننده». Each is
    still in the row's «جزئیات». 58rem sits under the ~61rem a 1280px window gives the sheet with the
    drawer open, so every column shows there. */
 @container stacked-table (40rem <= width < 58rem) {

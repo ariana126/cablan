@@ -16,7 +16,7 @@ function manufacturingInstructionWithComposition(
   return {
     id: 'standard-bom-1',
     miCode: '1001',
-    brand: 'Legrand',
+    legacyBrand: null,
     standardLength: 305,
     active: true,
     description: 'Quality check',
@@ -54,7 +54,6 @@ describe('toExportRecord', () => {
 
     expect(result).toEqual({
       miCode: '1001',
-      brand: 'Legrand',
       standardLength: 305,
       active: true,
       productName: 'Product 1',
@@ -108,8 +107,13 @@ describe('toWhereInput MI code filter', () => {
   });
 
   it('combines the MI code filter with the other filters', () => {
-    expect(toWhereInput({ miCodes: ['1001'], brands: ['لگراند'] })).toEqual({
-      brand: { in: ['لگراند'] },
+    expect(
+      toWhereInput({
+        miCodes: ['1001'],
+        productNames: ['کابل شبکه U/UTP 0.42 LEGRAND'],
+      }),
+    ).toEqual({
+      productName: { in: ['کابل شبکه U/UTP 0.42 LEGRAND'] },
       miCode: { in: ['1001'] },
     });
   });

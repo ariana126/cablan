@@ -70,7 +70,6 @@ describe('the resync_material_name_copies migration', () => {
     const standardBom = await prisma.manufacturingInstruction.create({
       data: {
         miCode: `MI-${randomUUID()}`,
-        brand: 'Brand',
         standardLength: 305,
         active: true,
         productId: randomUUID(),
@@ -97,7 +96,6 @@ describe('the resync_material_name_copies migration', () => {
       data: {
         standardBomId: randomUUID(),
         standardBomMiCode: `MI-${randomUUID()}`,
-        brand: 'Brand',
         productName: `P-${randomUUID()}`,
         standardLength: 305,
         orderNumber: `SO-${randomUUID()}`,

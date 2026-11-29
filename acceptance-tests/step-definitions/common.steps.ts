@@ -37,7 +37,6 @@ import {
 import { RegisterProductUnlessRegistered } from '../screenplay/bom-registration/register-product';
 import {
   NewStandardBomDetails,
-  freshBrand,
   freshMiCode,
   freshStandardLength,
   rememberAttempt,
@@ -159,7 +158,7 @@ Given('اینکه محصول {string} در سیستم ثبت شده باشد', (
 
 /**
  * registring-standard-bom.feature's top-level "ثبت آنالیز استاندارد جدید" scenario — the UI door,
- * per the dispatch this automation was written against. Drafts fresh MI code/brand/standard
+ * per the dispatch this automation was written against. Drafts fresh MI code/standard
  * length/active(=true) and drives the real "new standard BOM" form, which is assumed to clone
  * `productName`'s current composition once selected (see
  * `register-standard-bom.ts#RegisterStandardBom.using`'s own comment).
@@ -172,7 +171,6 @@ When(
       productId: product.id,
       productName: product.name,
       miCode: freshMiCode(),
-      brand: freshBrand(),
       standardLength: freshStandardLength(),
       active: true,
       components: [],

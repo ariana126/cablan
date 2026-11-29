@@ -6,7 +6,6 @@ function bomRecord(overrides: Partial<BomRecord> = {}): BomRecord {
     id: 'bom-1',
     standardBomId: 'standard-bom-1',
     standardBomMiCode: '1234',
-    brand: 'Legrand',
     productName: 'Product 1',
     productCode: 'P-1',
     standardLength: 305,
@@ -50,7 +49,6 @@ describe('toCreateInput', () => {
     expect(result.id).toBe(record.id);
     expect(result.standardBomId).toBe(record.standardBomId);
     expect(result.standardBomMiCode).toBe(record.standardBomMiCode);
-    expect(result.brand).toBe(record.brand);
     expect(result.productName).toBe(record.productName);
     expect(result.standardLength).toBe(record.standardLength);
     expect(result.orderNumber).toBe(record.orderNumber);

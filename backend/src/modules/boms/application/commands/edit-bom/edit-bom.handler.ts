@@ -137,7 +137,6 @@ export class EditBomHandler implements ICommandHandler<EditBomCommand> {
       standardBom: {
         standardBomId: composition.standardBomId,
         miCode: composition.miCode,
-        brand: composition.brand,
         productName: composition.productName,
         productCode: composition.productCode,
         standardLength: composition.standardLength,

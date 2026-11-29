@@ -24,7 +24,6 @@ export interface AppStandardBomComponent {
 export interface AppStandardBom {
   readonly id: string;
   readonly miCode: string;
-  readonly brand: string;
   readonly standardLength: number;
   readonly active: boolean;
   readonly description: string;
@@ -36,7 +35,6 @@ function toAppStandardBom(item: StandardBomControllerList200Item): AppStandardBo
   return {
     id: item.id ?? '',
     miCode: item.miCode ?? '',
-    brand: item.brand ?? '',
     standardLength: item.standardLength ?? 0,
     active: item.active ?? false,
     description: item.description ?? '',

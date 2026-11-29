@@ -25,7 +25,6 @@ export class ManufacturingInstructionDetail {
   constructor(
     public readonly id: string,
     public readonly miCode: string,
-    public readonly brand: string,
     public readonly productName: string,
     public readonly standardLength: number,
     public readonly active: boolean,

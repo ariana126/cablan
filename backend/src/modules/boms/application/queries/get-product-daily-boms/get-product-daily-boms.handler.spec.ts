@@ -72,7 +72,6 @@ function standardBomDetailFor(
   return new ManufacturingInstructionDetail(
     `std-${standardBomMiCode}`,
     standardBomMiCode,
-    'Legrand',
     'Product 1',
     305,
     true,

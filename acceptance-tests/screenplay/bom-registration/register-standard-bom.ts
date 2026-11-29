@@ -59,7 +59,6 @@ import {
 export const registerRequestBody = (details: NewStandardBomDetails) => ({
   productId: details.productId,
   miCode: details.miCode,
-  brand: details.brand,
   standardLength: Number(details.standardLength),
   active: details.active,
   ...(details.description !== undefined
@@ -148,7 +147,7 @@ export const RegisterStandardBom = {
     product: { id: string; name: string },
     details: Pick<
       NewStandardBomDetails,
-      'miCode' | 'brand' | 'standardLength' | 'active' | 'description'
+      'miCode' | 'standardLength' | 'active' | 'description'
     >,
   ): Task =>
     Task.where(
@@ -156,7 +155,6 @@ export const RegisterStandardBom = {
       OpenNewStandardBomForm(),
       SearchAndSelectProduct(StandardBomsPage.productSelect(), product.name),
       Enter.theValue(details.miCode).into(StandardBomsPage.miCodeField()),
-      Enter.theValue(details.brand).into(StandardBomsPage.brandField()),
       Enter.theValue(details.standardLength).into(
         StandardBomsPage.standardLengthField(),
       ),
@@ -210,10 +208,52 @@ export const RegisterStandardBomAndRememberIt = (
   selectComposition: (
     composition: NewComponentInStandardBom[],
   ) => NewComponentInStandardBom[] = (composition) => composition,
+): Task =>
+  RegisterAndRememberAStandardBom(
+    d`#actor registers a new standard BOM for product "${product.name}" (via API) and remembers it`,
+    product,
+    overrides,
+    selectComposition,
+    { resource: 'standard-boms', extraBody: {} },
+  );
+
+/**
+ * A standard BOM as it was before issue #142 moved the brand into the product's name: registered
+ * exactly as `RegisterStandardBomAndRememberIt` does, but through the test stack's own
+ * `POST testing/standard-boms/legacy-standard-boms` (the body of `POST standard-boms` plus `brand`,
+ * answering 201 `{ id }`), which keeps the brand on the standard BOM for the carry-over to move. No
+ * public request can make that state any more.
+ */
+export const RegisterLegacyStandardBomAndRememberIt = (
+  product: { id: string; name: string },
+  miCode: string,
+  brand: string,
+): Task =>
+  RegisterAndRememberAStandardBom(
+    d`#actor registers standard BOM "${miCode}" with brand "${brand}" for "${product.name}", as before the brand carry-over`,
+    product,
+    { miCode },
+    (composition) => composition,
+    {
+      resource: 'testing/standard-boms/legacy-standard-boms',
+      extraBody: { brand },
+    },
+  );
+
+const RegisterAndRememberAStandardBom = (
+  description: string,
+  product: { id: string; name: string },
+  overrides: Partial<
+    Omit<NewStandardBomDetails, 'productId' | 'productName' | 'components'>
+  >,
+  selectComposition: (
+    composition: NewComponentInStandardBom[],
+  ) => NewComponentInStandardBom[],
+  door: { resource: string; extraBody: Record<string, unknown> },
 ): Task => {
   let details!: NewStandardBomDetails;
   return Task.where(
-    d`#actor registers a new standard BOM for product "${product.name}" (via API) and remembers it`,
+    description,
     Send.a(GetRequest.to('products')),
     Interaction.where(
       '#actor clones the product composition into fresh standard BOM details',
@@ -234,7 +274,10 @@ export const RegisterStandardBomAndRememberIt = (
       '#actor submits the drafted standard BOM',
       async (actor) => {
         await Send.a(
-          PostRequest.to('standard-boms').with(registerRequestBody(details)),
+          PostRequest.to(door.resource).with({
+            ...registerRequestBody(details),
+            ...door.extraBody,
+          }),
         ).performAs(actor);
       },
     ),
@@ -381,12 +424,12 @@ const RememberTheRegisteredStandardBomWithMiCode = (
 
 /**
  * «آنالیز استاندارد جدیدی با کد MI «…» ثبت شده باشد» — reads the standard BOMs back from
- * `GET standard-boms` and looks for the one just registered (by the brand the attempt drafted, fresh
- * per attempt) stored under `miCode`: the MI code the system should have kept, which is the
- * Latin-digit form even when the visitor typed Persian digits.
+ * `GET standard-boms` and looks for one of the attempt's product stored under `miCode`: the MI code
+ * the system should have kept, which is the Latin-digit form even when the visitor typed Persian
+ * digits.
  */
 export const EnsureStandardBomWasStoredWithMiCode = (
-  attempt: Pick<NewStandardBomDetails, 'brand'>,
+  attempt: Pick<NewStandardBomDetails, 'productId'>,
   miCode: string,
 ): Task =>
   Task.where(
@@ -396,7 +439,7 @@ export const EnsureStandardBomWasStoredWithMiCode = (
       TheStandardBomList(),
       containAtLeastOneItemThat(
         and(
-          property('brand', equals(attempt.brand)),
+          property('productId', equals(attempt.productId)),
           property('miCode', equals(miCode)),
         ),
       ),
@@ -468,7 +511,7 @@ export const EnterNewStandardBomDetails = (
   product: { id: string; name: string },
   details: Pick<
     NewStandardBomDetails,
-    'miCode' | 'brand' | 'standardLength' | 'active' | 'description'
+    'miCode' | 'standardLength' | 'active' | 'description'
   >,
 ): Task =>
   Task.where(
@@ -476,7 +519,6 @@ export const EnterNewStandardBomDetails = (
     OpenNewStandardBomForm(),
     SearchAndSelectProduct(StandardBomsPage.productSelect(), product.name),
     Enter.theValue(details.miCode).into(StandardBomsPage.miCodeField()),
-    Enter.theValue(details.brand).into(StandardBomsPage.brandField()),
     Enter.theValue(details.standardLength).into(
       StandardBomsPage.standardLengthField(),
     ),
@@ -501,7 +543,7 @@ const SubmitAlreadyOpenStandardBomForm = (): Task =>
   );
 
 /**
- * The four "اما کد MI/برند/متراژ استاندارد ..." attempts below each break exactly one OTHER field
+ * The "اما کد MI/متراژ استاندارد ..." attempts below each break exactly one OTHER field
  * on a form whose `active` combobox was deliberately left untouched by the shared "وارد میکند" step
  * (`step-definitions/bom-registration/registring-standard-bom.steps.ts`'s own comment) — so unlike
  * `AttemptToRegisterWithoutSpecifyingActive`, each of these has to select it here, right before
@@ -527,14 +569,6 @@ export const AttemptToRegisterLeavingMiCodeEmpty = (): Task =>
   Task.where(
     '#actor attempts to register the standard BOM leaving the MI code empty',
     Enter.theValue('').into(StandardBomsPage.miCodeField()),
-    SubmitAlreadyOpenStandardBomFormWithActiveSpecified(),
-  );
-
-/** The "اما برند را خالی میگذارد" step. */
-export const AttemptToRegisterLeavingBrandEmpty = (): Task =>
-  Task.where(
-    '#actor attempts to register the standard BOM leaving the brand empty',
-    Enter.theValue('').into(StandardBomsPage.brandField()),
     SubmitAlreadyOpenStandardBomFormWithActiveSpecified(),
   );
 

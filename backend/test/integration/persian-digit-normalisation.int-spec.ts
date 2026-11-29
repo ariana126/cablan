@@ -11,6 +11,12 @@ import { PrismaService } from '@framework/infrastructure';
 // one idempotent DO block, so running it again here (the stack has already
 // applied it) is exactly what a deploy did. Every case uses fresh values and
 // deletes its own rows.
+//
+// The migration also rewrote `bom.brand` and `standard_bom.brand`, which
+// issue #142 has since removed (the standard BOM's became `legacy_brand`).
+// Its SQL is history and is run here unmodified, so each run first gives it
+// back the two columns it was written against, empty, and drops them again
+// afterwards; what it did to them is no longer observable.
 
 const MIGRATIONS = path.join(process.cwd(), 'prisma', 'migrations');
 const PERSIAN_DIGITS = '۰۱۲۳۴۵۶۷۸۹';
@@ -52,14 +58,26 @@ describe('the normalise_persian_digits migration', () => {
   let cleanUps: (() => Promise<unknown>)[] = [];
 
   async function runMigration(): Promise<void> {
-    await prisma.$executeRawUnsafe(sql);
+    await prisma.$executeRawUnsafe(
+      'ALTER TABLE "bom" ADD COLUMN IF NOT EXISTS "brand" text',
+    );
+    await prisma.$executeRawUnsafe(
+      'ALTER TABLE "standard_bom" ADD COLUMN IF NOT EXISTS "brand" text',
+    );
+    try {
+      await prisma.$executeRawUnsafe(sql);
+    } finally {
+      await prisma.$executeRawUnsafe('ALTER TABLE "bom" DROP COLUMN "brand"');
+      await prisma.$executeRawUnsafe(
+        'ALTER TABLE "standard_bom" DROP COLUMN "brand"',
+      );
+    }
   }
 
   async function seedStandardBom(miCode: string, suffix: string) {
     const standardBom = await prisma.manufacturingInstruction.create({
       data: {
         miCode,
-        brand: `برند ${suffix}`,
         standardLength: 305,
         active: true,
         productId: randomUUID(),
@@ -120,7 +138,6 @@ describe('the normalise_persian_digits migration', () => {
       data: {
         standardBomId: randomUUID(),
         standardBomMiCode: n.persian,
-        brand: `برند ${n.arabicIndic}`,
         productName: `کابل ${n.persian}`,
         standardLength: 305,
         orderNumber: `SO-${n.persian}`,
@@ -153,7 +170,6 @@ describe('the normalise_persian_digits migration', () => {
     expect(stored).toEqual(
       expect.objectContaining({
         standardBomMiCode: n.english,
-        brand: `برند ${n.english}`,
         productName: `کابل ${n.english}`,
         orderNumber: `SO-${n.english}`,
         trackingNumber: `TRK-${n.english}`,
@@ -164,7 +180,7 @@ describe('the normalise_persian_digits migration', () => {
     expect(stored.components[0].materials[0].name).toBe(`مس ${n.english}`);
   });
 
-  it("rewrites a standard BOM's MI code, brand and cloned names when its English-digit MI code is free", async () => {
+  it("rewrites a standard BOM's MI code and cloned names when its English-digit MI code is free", async () => {
     const n = freshNumber();
     const standardBom = await seedStandardBom(n.persian, n.arabicIndic);
 
@@ -177,7 +193,6 @@ describe('the normalise_persian_digits migration', () => {
     expect(stored).toEqual(
       expect.objectContaining({
         miCode: n.english,
-        brand: `برند ${n.english}`,
         productName: `کابل ${n.english}`,
       }),
     );
@@ -185,7 +200,7 @@ describe('the normalise_persian_digits migration', () => {
     expect(stored.components[0].materials[0].name).toBe(`مس ${n.english}`);
   });
 
-  it('leaves an MI code whose English-digit form is already taken as it is, still rewriting the brand', async () => {
+  it('leaves an MI code whose English-digit form is already taken as it is, still rewriting its product name', async () => {
     const n = freshNumber();
     await seedStandardBom(n.english, 'A');
     const typedInPersian = await seedStandardBom(n.persian, n.persian);
@@ -196,7 +211,7 @@ describe('the normalise_persian_digits migration', () => {
       where: { id: typedInPersian.id },
     });
     expect(stored.miCode).toBe(n.persian);
-    expect(stored.brand).toBe(`برند ${n.english}`);
+    expect(stored.productName).toBe(`کابل ${n.english}`);
   });
 
   it('leaves two MI codes that would both become the same English-digit code as they are', async () => {
@@ -208,7 +223,7 @@ describe('the normalise_persian_digits migration', () => {
 
     const stored = await prisma.manufacturingInstruction.findMany({
       where: { id: { in: [persian.id, arabicIndic.id] } },
-      orderBy: { brand: 'asc' },
+      orderBy: { productName: 'asc' },
     });
     expect(stored.map((row) => row.miCode)).toEqual([n.persian, n.arabicIndic]);
   });

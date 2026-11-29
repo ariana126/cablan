@@ -34,7 +34,6 @@ const detailResponse = {
   id: '1',
   standardBomId: 'standard-bom-1',
   standardBomMiCode: '1001',
-  brand: 'لگراند',
   productName: 'کابل شبکه U/UTP 0.42 LEGRAND',
   standardLength: 305,
   orderNumber: 'ORD-2001',
@@ -161,8 +160,9 @@ describe('BomReportDetailDialog', () => {
     expect(factNamed(root, 'تایید/رد کننده')).toBe('مصطفی');
   });
 
-  // Issue #131: a narrow list hides «کد MI», «کنترلگر» and «برند»; the details still say them.
-  it('shows the MI code, tracking number, brand and who registered the daily BOM', async () => {
+  // Issue #131: a narrow list hides «کد MI» and «کنترلگر»; the details still say them. Issue #142:
+  // the brand is part of the product's name now, so the details have no «برند» of their own.
+  it('shows the MI code, tracking number and who registered the daily BOM, and no brand', async () => {
     const { fixture, httpMock, root } = setUp({
       orderNumber: 'ORD-2001',
       id: '1',
@@ -176,7 +176,7 @@ describe('BomReportDetailDialog', () => {
     expect(factNamed(root, 'کد MI')).toBe('1001');
     expect(factNamed(root, 'شماره ردیابی')).toBe('TRK-3001');
     expect(factNamed(root, 'کنترلگر')).toBe('نیکروش');
-    expect(factNamed(root, 'برند')).toBe('لگراند');
+    expect(factNamed(root, 'برند')).toBeUndefined();
   });
 
   it('shows a rejected daily BOM with its reviewer and the reason as its management note', async () => {

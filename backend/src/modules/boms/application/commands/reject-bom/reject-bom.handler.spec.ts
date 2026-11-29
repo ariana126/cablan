@@ -18,7 +18,6 @@ function seedBom(bomRepository: InMemoryBomRepository): Bom {
     Bom.register(
       Identity.new(),
       '1234',
-      'Legrand',
       'Product 1',
       'P-1',
       305,

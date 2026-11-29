@@ -30,7 +30,6 @@ export class ResampleBomHandler implements ICommandHandler<
     assertCompositionInvariants(command.components);
     const {
       standardBomId,
-      brand,
       productName,
       productCode,
       standardLength,
@@ -43,7 +42,6 @@ export class ResampleBomHandler implements ICommandHandler<
     const resampled = source.resample(
       isLatestOfTrackingNumber,
       standardBomId,
-      brand,
       productName,
       productCode,
       standardLength,

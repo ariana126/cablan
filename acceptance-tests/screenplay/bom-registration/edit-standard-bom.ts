@@ -58,18 +58,13 @@ import {
 } from './view-standard-bom-list';
 
 type StandardBomFieldChanges = Partial<
-  Pick<
-    NewStandardBomDetails,
-    'miCode' | 'brand' | 'standardLength' | 'description'
-  >
+  Pick<NewStandardBomDetails, 'miCode' | 'standardLength' | 'description'>
 >;
 
 const fieldFor = (field: keyof StandardBomFieldChanges) => {
   switch (field) {
     case 'miCode':
       return StandardBomsPage.miCodeField();
-    case 'brand':
-      return StandardBomsPage.brandField();
     case 'standardLength':
       return StandardBomsPage.standardLengthField();
     case 'description':
@@ -82,7 +77,6 @@ const fieldFor = (field: keyof StandardBomFieldChanges) => {
 const editRequestBody = (changes: StandardBomFieldChanges) => {
   const body: Record<string, unknown> = {};
   if (changes.miCode !== undefined) body.miCode = changes.miCode;
-  if (changes.brand !== undefined) body.brand = changes.brand;
   if (changes.standardLength !== undefined)
     body.standardLength = Number(changes.standardLength);
   if (changes.description !== undefined) body.description = changes.description;
@@ -138,7 +132,7 @@ export const EnsureStandardBomWasEditedWith = (
  * Door-agnostic on purpose, mirroring
  * `screenplay/bom-registration/edit-product.ts#EnsureProductWasNotEdited`: this feature's "آنالیز
  * استاندارد ویرایش نشده باشد" step follows an API-driven attempt (access-denied) as well as
- * UI-driven ones (missing/duplicate MI code, missing brand/standard length), so rather than reading
+ * UI-driven ones (missing/duplicate MI code, missing standard length), so rather than reading
  * `LastResponse` it re-queries the system and checks the one fact that matters regardless of door —
  * the standard BOM `theLastRegisteredStandardBom()` names is still exactly as it was.
  */
@@ -169,16 +163,6 @@ export const AttemptToClearMiCode = (currentMiCode: string): Task =>
     d`#actor attempts to clear the MI code of "${currentMiCode}"`,
     OpenEditStandardBomForm(currentMiCode),
     Enter.theValue('').into(StandardBomsPage.miCodeField()),
-    Click.on(StandardBomsPage.submitButton()),
-    WaitForTheStandardBomFormToBeAnswered(),
-  );
-
-/** The "{actor} برند آن را پاک می کند" step. */
-export const AttemptToClearBrand = (currentMiCode: string): Task =>
-  Task.where(
-    d`#actor attempts to clear the brand of "${currentMiCode}"`,
-    OpenEditStandardBomForm(currentMiCode),
-    Enter.theValue('').into(StandardBomsPage.brandField()),
     Click.on(StandardBomsPage.submitButton()),
     WaitForTheStandardBomFormToBeAnswered(),
   );

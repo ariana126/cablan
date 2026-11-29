@@ -17,7 +17,6 @@ import {
 } from '@framework/infrastructure';
 import { IdentityModule } from '@identity/infrastructure/identity.module';
 import { EditManufacturingInstructionCommand } from '@manufacturing-instructions/application/commands/edit-manufacturing-instruction/edit-manufacturing-instruction.command';
-import { Brand } from '@manufacturing-instructions/domain/value/brand.vo';
 import { StandardLength } from '@manufacturing-instructions/domain/value/standard-length.vo';
 import { ManufacturingInstructionsModule } from '@manufacturing-instructions/infrastructure/manufacturing-instructions.module';
 import { ConfigModule } from '@nestjs/config';
@@ -31,10 +30,9 @@ import { productRowAtRoot } from './support/product-tree-rows';
 
 // Issue #126 against Postgres, through the app's real module graph (no HTTP):
 // the System Admin's correction of a standard BOM in use — its weights,
-// brand, standard length, description and active flag — saved with its one
-// audit entry, the brand and standard length carried by `boms`' correction
-// propagator into its daily BOMs in the edit's one transaction, nothing else
-// of them touched; and a change of its composition refused, changing nothing.
+// standard length, description and active flag — saved with its one audit
+// entry, the standard length carried by `boms`' correction propagator into
+// its daily BOMs in the edit's one transaction, nothing else of them touched; and a change of its composition refused, changing nothing.
 // Every case uses fresh ids and names and deletes its own rows; nothing
 // truncates.
 
@@ -91,7 +89,6 @@ describe("the System Admin's correction of a standard BOM in use", () => {
     const created = await prisma.manufacturingInstruction.create({
       data: {
         miCode: `MI-${randomUUID()}`,
-        brand: 'LEGRAND',
         standardLength: 500,
         active: true,
         description: 'شرح اولیه',
@@ -134,7 +131,6 @@ describe("the System Admin's correction of a standard BOM in use", () => {
       data: {
         standardBomId: id,
         standardBomMiCode: miCode,
-        brand: 'LEGRAND',
         productName,
         standardLength: 500,
         orderNumber: `ORD-${randomUUID()}`,
@@ -204,7 +200,6 @@ describe("the System Admin's correction of a standard BOM in use", () => {
       Identity.fromString(standardBomId),
       Role.SystemAdmin,
       undefined,
-      Brand.fromString('Schneider'),
       StandardLength.of(480),
       'شرح اصلاح شده',
       false,
@@ -287,7 +282,6 @@ describe("the System Admin's correction of a standard BOM in use", () => {
     });
     expect({
       miCode: stored.miCode,
-      brand: stored.brand,
       standardLength: stored.standardLength,
       description: stored.description,
       active: stored.active,
@@ -296,7 +290,6 @@ describe("the System Admin's correction of a standard BOM in use", () => {
       ),
     }).toEqual({
       miCode: corrected.miCode,
-      brand: 'Schneider',
       standardLength: 480,
       description: 'شرح اصلاح شده',
       active: false,
@@ -323,7 +316,6 @@ describe("the System Admin's correction of a standard BOM in use", () => {
         action: 'Edited',
         actorName: `یاشار ${adminId}`,
         changes: [
-          { field: 'brand', previousValue: 'LEGRAND', newValue: 'Schneider' },
           { field: 'standardLength', previousValue: '500', newValue: '480' },
           {
             field: 'description',
@@ -341,7 +333,7 @@ describe("the System Admin's correction of a standard BOM in use", () => {
     ]);
   });
 
-  it('carries the brand and standard length into its daily BOMs, nothing else of them moving and none of them audited', async () => {
+  it('carries the standard length into its daily BOMs, nothing else of them moving and none of them audited', async () => {
     const corrected = await standardBom();
     const daily = await Promise.all([
       dailyBomOf(corrected, {
@@ -364,7 +356,6 @@ describe("the System Admin's correction of a standard BOM in use", () => {
     expect(after).toEqual(
       before.map((row) => ({
         ...row,
-        brand: 'Schneider',
         standardLength: 480,
       })),
     );
@@ -419,7 +410,6 @@ describe("the System Admin's correction of a standard BOM in use", () => {
       where: { id: corrected.id },
       include: { components: { include: { materials: true } } },
     });
-    expect(stored.brand).toBe('LEGRAND');
     expect(stored.standardLength).toBe(500);
     expect(stored.updatedAt).toEqual(corrected.updatedAt);
     expect(

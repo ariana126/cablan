@@ -254,14 +254,11 @@ export class StandardBomReportDetailDialog {
     stream: ({ params }) => this.gateway.getDetail(params.miCode),
   });
 
-  /** Product and brand under the title, once the detail is in. */
-  protected readonly subtitle = computed(() => {
-    if (!this.detailResource.hasValue()) {
-      return undefined;
-    }
-    const detail = this.detailResource.value();
-    return `${detail.productName}، ${detail.brand}`;
-  });
+  /** The product under the title, once the detail is in — its full name, which carries the brand
+   * (issue #142). */
+  protected readonly subtitle = computed(() =>
+    this.detailResource.hasValue() ? this.detailResource.value().productName : undefined,
+  );
 
   protected readonly rows = computed<ComponentMaterialRow[]>(() =>
     this.detailResource.hasValue() ? toRows(this.detailResource.value()) : [],

@@ -509,14 +509,10 @@ export class BomFormDialog {
     }));
   });
 
-  /** «0001 — لگراند»: the code first, then the brand that tells codes of a product apart (the
-   * product's name when the standard BOM is not in the list). */
+  /** «0001 — کابل شبکه»: the code first, then the product's full name, which carries the brand
+   * that tells codes apart (issue #142); the code alone when the order does not name it. */
   private miCodeLabel(miCode: string, productName: string): string {
-    const brand = this.data.standardBoms.find(
-      (standardBom) => standardBom.miCode === miCode,
-    )?.brand;
-    const detail = brand || productName;
-    return detail ? `${miCode} — ${detail}` : miCode;
+    return productName ? `${miCode} — ${productName}` : miCode;
   }
 
   constructor() {

@@ -20,10 +20,10 @@ type StandardBomComponent =
 type StandardBomMaterial = StandardBomComponent['materials'][number];
 
 /**
- * A standard BOM's resolved id and its `brand`/`productName`/`standardLength`
+ * A standard BOM's resolved id and its `productName`/`standardLength`
  * snapshot, alongside the daily BOM's own owned component/material lines
  * cloned from that standard BOM's current composition. `standardBomId`,
- * `brand`, `productName` and `standardLength` are what `RegisterBomHandler`
+ * `productName` and `standardLength` are what `RegisterBomHandler`
  * fixes onto the new `Bom` (alongside the command's own `standardBomMiCode`)
  * — cloned at registration, the same way `standardBomId` itself is.
  * `EditBomHandler` uses `componentLines`, and the rest only when the edit
@@ -36,7 +36,6 @@ export interface BomComposition {
   // keeps and checks against its order (issue #101).
   readonly miCode: string;
   readonly productId: string;
-  readonly brand: string;
   readonly productName: string;
   readonly productCode: string | null;
   readonly standardLength: number;
@@ -82,7 +81,6 @@ export class BomCompositionFactory {
       standardBomId: Identity.fromString(standardBom.id),
       miCode: standardBom.miCode,
       productId: standardBom.productId,
-      brand: standardBom.brand,
       productName: standardBom.productName,
       productCode: standardBom.productCode,
       standardLength: standardBom.standardLength,

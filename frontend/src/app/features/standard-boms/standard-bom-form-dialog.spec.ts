@@ -101,6 +101,8 @@ describe('StandardBomFormDialog', () => {
       await fixture.whenStable();
 
       expect(findByLabel(root, 'کد MI')).not.toBeNull();
+      // Issue #142: the brand is part of the product's name now, not a field of its own.
+      expect(findByLabel(root, 'برند')).toBeNull();
       expect(root.querySelectorAll('fieldset.component-row')).toHaveLength(0);
     });
 
@@ -148,7 +150,6 @@ describe('StandardBomFormDialog', () => {
       await fixture.whenStable();
 
       setValue(findByLabel(root, 'کد MI'), '1234');
-      setValue(findByLabel(root, 'برند'), 'Legrand');
       setValue(findByLabel(root, 'متراژ استاندارد'), '305');
       setValue(findByLabel(root, 'وزن استاندارد «میلگرد فولادی» (گرم)'), '150');
       setValue(findByLabel(root, 'وزن استاندارد «روکش رنگ» (گرم)'), '10');
@@ -161,7 +162,6 @@ describe('StandardBomFormDialog', () => {
       expect(request.request.body).toEqual({
         productId: 'product-1',
         miCode: '1234',
-        brand: 'Legrand',
         standardLength: 305,
         active: true,
         components: [
@@ -185,7 +185,6 @@ describe('StandardBomFormDialog', () => {
       await fixture.whenStable();
 
       setValue(findByLabel(root, 'کد MI'), '1234');
-      setValue(findByLabel(root, 'برند'), 'Legrand');
       setValue(findByLabel(root, 'متراژ استاندارد'), '305');
 
       const dialog = fixture.componentInstance as unknown as Submittable;
@@ -206,7 +205,6 @@ describe('StandardBomFormDialog', () => {
       await fixture.whenStable();
 
       setValue(findByLabel(root, 'کد MI'), '1234');
-      setValue(findByLabel(root, 'برند'), 'Legrand');
       setValue(findByLabel(root, 'متراژ استاندارد'), '305');
       setValue(findByLabel(root, 'وزن استاندارد «میلگرد فولادی» (گرم)'), '150');
       setValue(findByLabel(root, 'وزن استاندارد «روکش رنگ» (گرم)'), '10');
@@ -229,7 +227,6 @@ describe('StandardBomFormDialog', () => {
       await fixture.whenStable();
 
       setValue(findByLabel(root, 'کد MI'), '1234');
-      setValue(findByLabel(root, 'برند'), 'Legrand');
       setValue(findByLabel(root, 'متراژ استاندارد'), '0.5');
       setValue(findByLabel(root, 'وزن استاندارد «میلگرد فولادی» (گرم)'), '0.1');
       setValue(findByLabel(root, 'وزن استاندارد «روکش رنگ» (گرم)'), '10');
@@ -255,7 +252,6 @@ describe('StandardBomFormDialog', () => {
       await fixture.whenStable();
 
       setValue(findByLabel(root, 'کد MI'), '1234');
-      setValue(findByLabel(root, 'برند'), 'Legrand');
       setValue(findByLabel(root, 'متراژ استاندارد'), length);
       setValue(findByLabel(root, 'وزن استاندارد «میلگرد فولادی» (گرم)'), '150');
       setValue(findByLabel(root, 'وزن استاندارد «روکش رنگ» (گرم)'), '10');
@@ -278,7 +274,6 @@ describe('StandardBomFormDialog', () => {
       await fixture.whenStable();
 
       setValue(findByLabel(root, 'کد MI'), '1234');
-      setValue(findByLabel(root, 'برند'), 'Legrand');
       setValue(findByLabel(root, 'متراژ استاندارد'), '305');
       setValue(findByLabel(root, 'وزن استاندارد «میلگرد فولادی» (گرم)'), weight);
       setValue(findByLabel(root, 'وزن استاندارد «روکش رنگ» (گرم)'), '10');
@@ -299,7 +294,6 @@ describe('StandardBomFormDialog', () => {
       await fixture.whenStable();
 
       setValue(findByLabel(root, 'کد MI'), '1234');
-      setValue(findByLabel(root, 'برند'), 'Legrand');
       setValue(findByLabel(root, 'متراژ استاندارد'), '305');
       setValue(findByLabel(root, 'وزن استاندارد «روکش رنگ» (گرم)'), '10');
 
@@ -356,7 +350,6 @@ describe('StandardBomFormDialog', () => {
       await fixture.whenStable();
 
       setValue(findByLabel(root, 'کد MI'), '1234');
-      setValue(findByLabel(root, 'برند'), 'Legrand');
       setValue(findByLabel(root, 'متراژ استاندارد'), '305');
       setValue(findByLabel(root, 'وزن استاندارد «میلگرد فولادی» (گرم)'), '150');
       setValue(findByLabel(root, 'وزن استاندارد «روکش رنگ» (گرم)'), '10');
@@ -368,7 +361,6 @@ describe('StandardBomFormDialog', () => {
       expect(request.request.body).toEqual({
         productId: 'product-1',
         miCode: '1234',
-        brand: 'Legrand',
         standardLength: 305,
         active: true,
         components: [
@@ -392,7 +384,6 @@ describe('StandardBomFormDialog', () => {
       await fixture.whenStable();
 
       setValue(findByLabel(root, 'کد MI'), '1234');
-      setValue(findByLabel(root, 'برند'), 'Legrand');
       setValue(findByLabel(root, 'متراژ استاندارد'), '305');
       setValue(findByLabel(root, 'وزن استاندارد «میلگرد فولادی» (گرم)'), '150');
       setValue(findByLabel(root, 'وزن استاندارد «روکش رنگ» (گرم)'), '10');
@@ -421,7 +412,6 @@ describe('StandardBomFormDialog', () => {
     const source: AppStandardBom = {
       id: 'bom-1',
       miCode: '1234',
-      brand: 'Legrand',
       standardLength: 305,
       active: false,
       description: 'برای پروژه',
@@ -453,7 +443,7 @@ describe('StandardBomFormDialog', () => {
       // Listed with its full code, shown chosen by its full name alone.
       expect(inputValue(root, 'محصول')).toBe('کابل شبکه U/UTP 0.42 LEGRAND');
       expect(inputValue(root, 'کد MI')).toBe('1234');
-      expect(inputValue(root, 'برند')).toBe('Legrand');
+      expect(findByLabel(root, 'برند')).toBeNull();
       expect(inputValue(root, 'متراژ استاندارد')).toBe('305');
       expect(findSelectByLabel(root, 'فعال بودن')?.textContent).toContain('غیرفعال');
       expect(inputValue(root, 'توضیحات')).toBe('برای پروژه');
@@ -485,7 +475,6 @@ describe('StandardBomFormDialog', () => {
       expect(request.request.body).toEqual({
         productId: 'product-1',
         miCode: '5678',
-        brand: 'Legrand',
         standardLength: 305,
         active: false,
         description: 'برای پروژه',
@@ -533,7 +522,6 @@ describe('StandardBomFormDialog', () => {
     const standardBom: AppStandardBom = {
       id: 'bom-1',
       miCode: '1234',
-      brand: 'Legrand',
       standardLength: 305,
       active: true,
       description: '',
@@ -552,7 +540,7 @@ describe('StandardBomFormDialog', () => {
       await fixture.whenStable();
 
       expect((findByLabel(root, 'کد MI') as HTMLInputElement)?.value).toBe('1234');
-      expect((findByLabel(root, 'برند') as HTMLInputElement)?.value).toBe('Legrand');
+      expect(findByLabel(root, 'برند')).toBeNull();
       expect((findByLabel(root, 'متراژ استاندارد') as HTMLInputElement)?.value).toBe('305');
       expect(
         (findByLabel(root, 'وزن استاندارد «میلگرد فولادی» (گرم)') as HTMLInputElement)?.value,
@@ -568,15 +556,14 @@ describe('StandardBomFormDialog', () => {
       });
       await fixture.whenStable();
 
-      setValue(findByLabel(root, 'برند'), 'Schneider');
+      setValue(findByLabel(root, 'کد MI'), '1235');
       await fixture.whenStable();
 
       const submittable = fixture.componentInstance as unknown as Submittable;
       const submitted = submittable.onSubmit();
       const request = httpMock.expectOne({ method: 'PATCH', url: '/api/standard-boms/bom-1' });
       expect(request.request.body).toEqual({
-        miCode: '1234',
-        brand: 'Schneider',
+        miCode: '1235',
         standardLength: 305,
         active: true,
         components: [
@@ -613,7 +600,6 @@ describe('StandardBomFormDialog', () => {
       const request = httpMock.expectOne({ method: 'PATCH', url: '/api/standard-boms/bom-1' });
       expect(request.request.body).toEqual({
         miCode: '1234',
-        brand: 'Legrand',
         standardLength: 300,
         active: false,
         description: 'اصلاح شده',
@@ -638,7 +624,7 @@ describe('StandardBomFormDialog', () => {
       });
       await fixture.whenStable();
 
-      setValue(findByLabel(root, 'برند'), 'لگراند');
+      setValue(findByLabel(root, 'متراژ استاندارد'), '300');
       await fixture.whenStable();
 
       const submitted = (fixture.componentInstance as unknown as Submittable).onSubmit();

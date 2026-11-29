@@ -21,7 +21,6 @@ const MISSING_VALUE = '-';
 const LEADING_COLUMNS = [
   'کد MI',
   'نام محصول',
-  'برند',
   'متراژ استاندارد',
   'فعال',
   'توضیحات',
@@ -39,7 +38,6 @@ function leadingCells(
   return [
     item.miCode,
     item.productName,
-    item.brand,
     item.standardLength,
     formatActive(item.active),
     item.description ?? MISSING_VALUE,

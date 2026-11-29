@@ -28,7 +28,6 @@ export class ExportManufacturingInstructionsHandler implements IQueryHandler<Exp
         (record) =>
           new ManufacturingInstructionExportItem(
             record.miCode,
-            record.brand,
             record.standardLength,
             record.active,
             record.productName,

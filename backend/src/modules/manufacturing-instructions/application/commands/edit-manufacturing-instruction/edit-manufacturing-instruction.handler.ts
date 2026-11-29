@@ -31,7 +31,6 @@ export class EditManufacturingInstructionHandler implements ICommandHandler<Edit
         );
 
       const miCode = command.miCode ?? manufacturingInstruction.miCode();
-      const brand = command.brand ?? manufacturingInstruction.brand();
       const standardLength =
         command.standardLength ?? manufacturingInstruction.standardLength();
       const description =
@@ -42,11 +41,11 @@ export class EditManufacturingInstructionHandler implements ICommandHandler<Edit
 
       // A record another record references can be neither edited nor
       // deleted (issue #94) — checked before anything changes — unless it is
-      // the System Admin's correction (issue #126): weights, brand, standard
-      // length, description and active flag, never the MI code or which
-      // materials each component holds. It needs no confirmation, so the
-      // System Admin is always taken to have asked for it; the corrected
-      // brand and standard length are carried into the daily BOMs' snapshots.
+      // the System Admin's correction (issue #126): weights, standard length,
+      // description and active flag, never the MI code or which materials
+      // each component holds. It needs no confirmation, so the System Admin
+      // is always taken to have asked for it; the corrected standard length
+      // is carried into the daily BOMs' snapshots.
       await this.recordDependencies.editRecordInUse(
         { type: 'StandardBom', id: manufacturingInstruction.id.asString() },
         {
@@ -66,14 +65,12 @@ export class EditManufacturingInstructionHandler implements ICommandHandler<Edit
             ),
           before: {
             name: manufacturingInstruction.miCode().asString(),
-            brand: manufacturingInstruction.brand().asString(),
             standardLength: manufacturingInstruction
               .standardLength()
               .asNumber(),
           },
           after: {
             name: miCode.asString(),
-            brand: brand.asString(),
             standardLength: standardLength.asNumber(),
           },
         },
@@ -94,7 +91,6 @@ export class EditManufacturingInstructionHandler implements ICommandHandler<Edit
 
           manufacturingInstruction.edit(
             miCode,
-            brand,
             standardLength,
             description,
             active,

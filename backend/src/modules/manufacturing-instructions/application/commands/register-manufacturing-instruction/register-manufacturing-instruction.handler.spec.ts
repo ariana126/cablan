@@ -9,7 +9,6 @@ import { ManufacturingInstructionCompositionFactory } from '@manufacturing-instr
 import { InMemoryManufacturingInstructionRepository } from '@manufacturing-instructions/application/support/in-memory-manufacturing-instruction-repository';
 import { StubQueryBus } from '@manufacturing-instructions/application/support/stub-query-bus';
 import { ManufacturingInstruction } from '@manufacturing-instructions/domain/manufacturing-instruction.aggregate';
-import { Brand } from '@manufacturing-instructions/domain/value/brand.vo';
 import { ManufacturingInstructionComponentLine } from '@manufacturing-instructions/domain/value/manufacturing-instruction-component-line.vo';
 import { ManufacturingInstructionMaterialLine } from '@manufacturing-instructions/domain/value/manufacturing-instruction-material-line.vo';
 import { MiCode } from '@manufacturing-instructions/domain/value/mi-code.vo';
@@ -74,7 +73,6 @@ function makeSut() {
 function standardBomWithMiCode(miCode: string): ManufacturingInstruction {
   return ManufacturingInstruction.register(
     MiCode.fromString(miCode),
-    Brand.fromString('Legrand'),
     StandardLength.of(305),
     true,
     undefined,
@@ -99,7 +97,6 @@ function registerCommandWithMiCode(
   return new RegisterManufacturingInstructionCommand(
     Identity.new(),
     MiCode.fromString(miCode),
-    Brand.fromString('Legrand'),
     StandardLength.of(305),
     true,
     undefined,
@@ -121,7 +118,6 @@ describe('RegisterManufacturingInstructionHandler', () => {
       new RegisterManufacturingInstructionCommand(
         productId,
         MiCode.fromString('1234'),
-        Brand.fromString('Legrand'),
         StandardLength.of(305),
         true,
         undefined,
@@ -135,7 +131,6 @@ describe('RegisterManufacturingInstructionHandler', () => {
     );
 
     expect(result.miCode).toBe('1234');
-    expect(result.brand).toBe('Legrand');
     expect(result.standardLength).toBe(305);
     expect(result.active).toBe(true);
     expect(result.productId).toBe(productId.asString());
@@ -161,7 +156,6 @@ describe('RegisterManufacturingInstructionHandler', () => {
         new RegisterManufacturingInstructionCommand(
           Identity.new(),
           MiCode.fromString('1234'),
-          Brand.fromString('Legrand'),
           StandardLength.of(305),
           true,
           undefined,
@@ -181,7 +175,6 @@ describe('RegisterManufacturingInstructionHandler', () => {
         new RegisterManufacturingInstructionCommand(
           Identity.new(),
           MiCode.fromString('1234'),
-          Brand.fromString('Legrand'),
           StandardLength.of(305),
           true,
           undefined,

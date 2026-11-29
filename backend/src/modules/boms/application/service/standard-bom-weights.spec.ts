@@ -8,7 +8,6 @@ function standardBomWith(
   return new ManufacturingInstructionDetail(
     'std-1001',
     '1001',
-    'Legrand',
     'Product 1',
     305,
     true,

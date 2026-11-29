@@ -31,7 +31,7 @@ import { PickJalaliDateTime } from '../common/pick-jalali-date-time';
  *
  * The Persian field names below are exactly the ones the feature itself uses — both in the report
  * list's own column headers and in the Scenario Outline's "فیلد" column — so no separate mapping
- * table is needed to talk about them; the API's own filter keys (`brands`, `componentNames`, …) are
+ * table is needed to talk about them; the API's own filter keys (`productNames`, `componentNames`, …) are
  * an implementation detail the frontend is assumed to own, never surfaced here.
  */
 

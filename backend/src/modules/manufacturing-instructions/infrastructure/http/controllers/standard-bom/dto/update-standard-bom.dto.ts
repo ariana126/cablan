@@ -33,12 +33,6 @@ export class UpdateStandardBomDto {
   @ApiPropertyOptional({ example: '5678' })
   miCode?: string;
 
-  @IsOptional()
-  @IsString()
-  @IsNotEmpty()
-  @ApiPropertyOptional({ example: 'Schneider' })
-  brand?: string;
-
   // `@IsOptional()` treats a missing key *and* an explicit `null` as "skip
   // validation" alike, which would let `standardLength: null` — the wire
   // shape a cleared `type="number"` edit-form input sends, see this module's

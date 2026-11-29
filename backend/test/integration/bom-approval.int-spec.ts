@@ -122,7 +122,6 @@ describe('daily BOM review', () => {
     const bom = Bom.register(
       Identity.new(),
       miCode,
-      'Legrand',
       `Integration product ${randomUUID()}`,
       'P-1',
       305,

@@ -9,6 +9,7 @@ import { ComponentName } from '@products/domain/value/component-name.vo';
 import { MaterialName } from '@products/domain/value/material-name.vo';
 import { ProductName } from '@products/domain/value/product-name.vo';
 
+import { brandBackfillSql } from './brand-backfill';
 import { LegacyProductDto } from './dto/legacy-product.dto';
 import { productTreeBackfillSql } from './product-tree-backfill';
 
@@ -76,5 +77,14 @@ export class ProductsTestFixtures {
   /** The `product_tree_backfill` migration's SQL, run again: idempotent. */
   async backfillTree(): Promise<void> {
     await this.prisma.$executeRawUnsafe(productTreeBackfillSql());
+  }
+
+  /**
+   * Issue #142: the `brand_into_product_name` migration's SQL, run again —
+   * each legacy standard BOM's brand moved into its product's name.
+   * Idempotent.
+   */
+  async backfillBrands(): Promise<void> {
+    await this.prisma.$executeRawUnsafe(brandBackfillSql());
   }
 }

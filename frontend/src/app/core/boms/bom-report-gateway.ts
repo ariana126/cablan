@@ -27,7 +27,6 @@ export interface AppBomReportRow {
   readonly registeredAt: string;
   readonly registeredBy: string;
   readonly standardBomMiCode: string;
-  readonly brand: string;
   /** The product's full name, as the daily BOM recorded it. */
   readonly productName: string;
   /** «کد محصول» — the product's full code; `null` for a product the tree's carry-over has not
@@ -59,7 +58,6 @@ export interface AppBomReportPage {
 export interface AppBomReportFilters {
   readonly orderNumbers?: string[];
   readonly trackingNumbers?: string[];
-  readonly brands?: string[];
   readonly componentNames?: string[];
   readonly standardBomMiCodes?: string[];
   readonly productNames?: string[];
@@ -73,7 +71,6 @@ export interface AppBomReportFilters {
 export interface AppBomReportFilterOptions {
   readonly orderNumbers: string[];
   readonly trackingNumbers: string[];
-  readonly brands: string[];
   readonly componentNames: string[];
   readonly standardBomMiCodes: string[];
   readonly productNames: string[];
@@ -100,7 +97,6 @@ export interface AppBomDetail {
   readonly id: string;
   readonly standardBomId: string;
   readonly standardBomMiCode: string;
-  readonly brand: string;
   readonly productName: string;
   readonly standardLength: number;
   readonly orderNumber: string;
@@ -136,9 +132,6 @@ function toFiltersDto(filters: AppBomReportFilters): BomReportFiltersDto {
   }
   if (filters.trackingNumbers !== undefined) {
     dto.trackingNumbers = filters.trackingNumbers;
-  }
-  if (filters.brands !== undefined) {
-    dto.brands = filters.brands;
   }
   if (filters.componentNames !== undefined) {
     dto.componentNames = filters.componentNames;
@@ -176,7 +169,6 @@ function toAppBomReportRow(item: BomControllerReport200ItemsItem): AppBomReportR
     registeredAt: item.registeredAt ?? '',
     registeredBy: item.registeredBy ?? '',
     standardBomMiCode: item.standardBomMiCode ?? '',
-    brand: item.brand ?? '',
     productName: item.productName ?? '',
     productCode: item.productCode ?? null,
     approvalStatus: item.approvalStatus ?? 'pending',
@@ -199,7 +191,6 @@ function toAppBomReportFilterOptions(
   return {
     orderNumbers: response.orderNumbers ?? [],
     trackingNumbers: response.trackingNumbers ?? [],
-    brands: response.brands ?? [],
     componentNames: response.componentNames ?? [],
     standardBomMiCodes: response.standardBomMiCodes ?? [],
     productNames: response.productNames ?? [],
@@ -228,7 +219,6 @@ function toAppBomDetail(item: BomControllerGet200): AppBomDetail {
     id: item.id ?? '',
     standardBomId: item.standardBomId ?? '',
     standardBomMiCode: item.standardBomMiCode ?? '',
-    brand: item.brand ?? '',
     productName: item.productName ?? '',
     standardLength: item.standardLength ?? 0,
     orderNumber: item.orderNumber ?? '',

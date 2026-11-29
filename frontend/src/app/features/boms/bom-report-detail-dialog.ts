@@ -149,7 +149,7 @@ function toRows(detail: AppBomDetail): ComponentMaterialRow[] {
             <dd class="detail-fields__value">{{ detail.totalWeight | persianNumber }}</dd>
           </div>
 
-          <!-- Issue #131: a narrower list hides «کد MI», «برند» and «کنترلگر»; the details always say
+          <!-- Issue #131: a narrower list hides «کد MI» and «کنترلگر»; the details always say
                them, with the tracking number beside them. -->
           <div class="detail-fields__tile stack stack--hair">
             <dt>کد MI</dt>
@@ -163,11 +163,6 @@ function toRows(detail: AppBomDetail): ComponentMaterialRow[] {
             <dd class="detail-fields__value detail-fields__value--id">
               {{ detail.trackingNumber }}
             </dd>
-          </div>
-
-          <div class="detail-fields__tile stack stack--hair">
-            <dt>برند</dt>
-            <dd class="detail-fields__value">{{ detail.brand }}</dd>
           </div>
 
           <div class="detail-fields__tile stack stack--hair">

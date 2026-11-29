@@ -17,7 +17,6 @@ describe('ReportManufacturingInstructionsHandler', () => {
         2,
         10,
         'search',
-        ['برند۱'],
         [true],
         ['محصول۱'],
         ['جز۱'],
@@ -31,7 +30,6 @@ describe('ReportManufacturingInstructionsHandler', () => {
       page: 2,
       pageSize: 10,
       filters: {
-        brands: ['برند۱'],
         activeStatuses: [true],
         productNames: ['محصول۱'],
         componentNames: ['جز۱'],
@@ -49,14 +47,12 @@ describe('ReportManufacturingInstructionsHandler', () => {
           {
             id: 'bom-1',
             miCode: '1234',
-            brand: 'Legrand',
             productName: 'کابل شبکه U/UTP 0.42 LEGRAND',
             active: true,
           },
           {
             id: 'bom-2',
             miCode: '5678',
-            brand: 'Schneider',
             productName: 'کابل برق NYY 3x2.5',
             active: false,
           },

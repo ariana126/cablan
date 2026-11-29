@@ -14,7 +14,6 @@ import { ConfirmDeleteStandardBomDialog } from './confirm-delete-standard-bom-di
 const standardBom: AppStandardBom = {
   id: 'bom-1',
   miCode: '1234',
-  brand: 'Legrand',
   standardLength: 305,
   active: true,
   description: '',

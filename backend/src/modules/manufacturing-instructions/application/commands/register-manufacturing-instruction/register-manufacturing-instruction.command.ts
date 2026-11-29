@@ -1,5 +1,4 @@
 import { Identity } from '@framework/domain';
-import { Brand } from '@manufacturing-instructions/domain/value/brand.vo';
 import { MiCode } from '@manufacturing-instructions/domain/value/mi-code.vo';
 import { StandardLength } from '@manufacturing-instructions/domain/value/standard-length.vo';
 
@@ -9,7 +8,6 @@ export class RegisterManufacturingInstructionCommand {
   constructor(
     public readonly productId: Identity,
     public readonly miCode: MiCode,
-    public readonly brand: Brand,
     public readonly standardLength: StandardLength,
     // No default and not optional, deliberately: a request that omits
     // whether the standard BOM is active must be rejected rather than

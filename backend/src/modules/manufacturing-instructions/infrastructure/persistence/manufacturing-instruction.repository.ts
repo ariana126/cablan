@@ -44,7 +44,6 @@ function toRecord(
   return {
     id: record.id,
     miCode: record.miCode,
-    brand: record.brand,
     standardLength: record.standardLength,
     active: record.active,
     description: record.description,
@@ -96,7 +95,6 @@ export function toCreateInput(
   return {
     id: record.id,
     miCode: record.miCode,
-    brand: record.brand,
     standardLength: record.standardLength,
     active: record.active,
     description: record.description,
@@ -153,7 +151,6 @@ class ManufacturingInstructionDelegate implements ModelDelegate<ManufacturingIns
       create: toCreateInput(create, this.clock.now()),
       update: {
         miCode: update.miCode,
-        brand: update.brand,
         standardLength: update.standardLength,
         active: update.active,
         description: update.description,

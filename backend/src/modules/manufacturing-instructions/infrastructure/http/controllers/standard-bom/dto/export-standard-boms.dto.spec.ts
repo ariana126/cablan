@@ -18,7 +18,7 @@ describe('ExportStandardBomsDto', () => {
   it('accepts filters alongside the format', async () => {
     const errors = await validationErrors({
       format: 'perBom',
-      filters: { brands: ['لگراند'] },
+      filters: { productNames: ['کابل شبکه U/UTP 0.42 LEGRAND'] },
     });
 
     expect(errors).toHaveLength(0);

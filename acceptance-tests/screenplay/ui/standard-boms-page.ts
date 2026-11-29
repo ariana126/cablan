@@ -89,11 +89,6 @@ export const StandardBomsPage = {
       By.role('textbox', { name: 'کد MI', exact: true }),
     ).describedAs('MI code field'),
 
-  brandField: () =>
-    PageElement.located(
-      By.role('textbox', { name: 'برند', exact: true }),
-    ).describedAs('brand field'),
-
   /** `<input type="number">` maps to ARIA role `spinbutton`, not `textbox`. */
   standardLengthField: () =>
     PageElement.located(
@@ -125,7 +120,7 @@ export const StandardBomsPage = {
 
   /**
    * ASSUMPTION: unlike the single-field `ComponentsPage.dialogError()`/`MaterialsPage.dialogError()`,
-   * this feature validates four independent fields (MI code, brand, standard length, active) that
+   * this feature validates three independent fields (MI code, standard length, active) that
    * can each fail on their own, so this is a *collection* of `<mat-error>`s rather than one fixed
    * locator. Every scenario here only ever invalidates one field at a time, so the corresponding
    * `Ensure*` tasks (`standard-bom-form.ts`) just wait for the first one to become visible, the

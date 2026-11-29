@@ -29,7 +29,6 @@ import { CheckboxFilterDialog } from '../../ui/checkbox-filter-dialog/checkbox-f
 const filterOptions = {
   orderNumbers: ['ORD-2001', 'ORD-2002'],
   trackingNumbers: ['TRK-3001', 'TRK-3002'],
-  brands: ['لگراند', 'نگزنس'],
   componentNames: ['مغزی', 'روکش'],
   standardBomMiCodes: ['1001', '1002'],
   productNames: ['کابل شبکه U/UTP 0.42 LEGRAND'],
@@ -42,7 +41,6 @@ const standardBoms = [
   {
     id: 'standard-bom-1',
     miCode: '1001',
-    brand: 'لگراند',
     standardLength: 305,
     active: true,
     description: '',
@@ -68,7 +66,6 @@ const bom1Detail = {
   id: '1',
   standardBomId: 'standard-bom-1',
   standardBomMiCode: '1001',
-  brand: 'لگراند',
   productName: 'کابل شبکه U/UTP 0.42 LEGRAND',
   standardLength: 305,
   orderNumber: 'ORD-2001',
@@ -101,7 +98,6 @@ const row1 = {
   registeredAt: '2024-06-21T08:30:00.000Z',
   registeredBy: 'نیکروش',
   standardBomMiCode: '1001',
-  brand: 'لگراند',
   productName: 'کابل شبکه U/UTP 0.42 LEGRAND',
   productCode: '02/003/7' as string | null,
   approvalStatus: 'approved',
@@ -283,7 +279,6 @@ describe('BomsPage', () => {
     expect(root.textContent).toContain('TRK-3001');
     expect(root.textContent).toContain('نیکروش');
     expect(root.textContent).toContain('1001');
-    expect(root.textContent).toContain('لگراند');
     expect(root.textContent).toContain('کابل شبکه U/UTP 0.42 LEGRAND');
     // 2024-06-21T08:30:00Z is 1403/04/01 08:30 in Jalali — the exact background-fixture instant this
     // feature area's own conversion round-trips against.
@@ -305,7 +300,6 @@ describe('BomsPage', () => {
       'تاریخ و زمان ثبت',
       'کنترلگر',
       'کد MI',
-      'برند',
       'نام محصول',
       'کد محصول',
       'وضعیت تایید',
@@ -434,7 +428,7 @@ describe('BomsPage', () => {
   });
 
   // Issue #131: what a narrower sheet drops first — each is still in the row's details.
-  it('marks «کنترلگر», «کد MI», «برند» and «تایید/رد کننده» as the columns a narrow sheet may hide', async () => {
+  it('marks «کنترلگر», «کد MI» and «تایید/رد کننده» as the columns a narrow sheet may hide', async () => {
     const { fixture, httpMock, root } = await setUp();
     flushInitial(httpMock, [row1], 1);
     await fixture.whenStable();
@@ -443,8 +437,8 @@ describe('BomsPage', () => {
       Array.from(root.querySelectorAll(selector))
         .filter((cell) => cell.classList.contains('column--secondary'))
         .map((cell) => cell.textContent?.trim());
-    expect(secondary('th')).toEqual(['کنترلگر', 'کد MI', 'برند', 'تایید/رد کننده']);
-    expect(secondary('td')).toEqual(['نیکروش', '1001', 'لگراند', 'مصطفی']);
+    expect(secondary('th')).toEqual(['کنترلگر', 'کد MI', 'تایید/رد کننده']);
+    expect(secondary('td')).toEqual(['نیکروش', '1001', 'مصطفی']);
   });
 
   it('keeps every row action reachable when the table is wider than its sheet', async () => {
@@ -544,6 +538,27 @@ describe('BomsPage', () => {
     request.flush({ items: [], total: 87 });
   });
 
+  // Issue #142: the brand is part of the product's name now, so «نام محصول» is how to narrow by it.
+  it('offers a filter per filterable field, «نام محصول» among them and no «برند»', async () => {
+    const { fixture, httpMock, root } = await setUp();
+    flushInitial(httpMock);
+    await fixture.whenStable();
+
+    const labels = Array.from(
+      root.querySelectorAll<HTMLButtonElement>('button[aria-label^="فیلتر "]'),
+    ).map((button) => button.getAttribute('aria-label'));
+    expect(labels).toEqual([
+      'فیلتر شماره سفارش',
+      'فیلتر شماره ردیابی',
+      'فیلتر نام جز',
+      'فیلتر کد MI',
+      'فیلتر نام محصول',
+      'فیلتر کنترلگر',
+      'فیلتر وضعیت تایید',
+      'فیلتر تایید/رد کننده',
+    ]);
+  });
+
   it('opens a filter dialog seeded with every distinct value and no prior selection', async () => {
     const { fixture, httpMock, root } = await setUp();
     flushInitial(httpMock);
@@ -554,12 +569,12 @@ describe('BomsPage', () => {
       .spyOn(dialog, 'open')
       .mockReturnValue({ afterClosed: () => of(undefined) } as MatDialogRef<unknown, unknown>);
 
-    filterButton(root, 'برند')?.dispatchEvent(new Event('click'));
+    filterButton(root, 'نام جز')?.dispatchEvent(new Event('click'));
 
     expect(openSpy).toHaveBeenCalledWith(CheckboxFilterDialog, {
       data: {
-        fieldLabel: 'برند',
-        options: filterOptions.brands.map((value) => ({ value, label: value })),
+        fieldLabel: 'نام جز',
+        options: filterOptions.componentNames.map((value) => ({ value, label: value })),
         selectedValues: undefined,
       },
     });
@@ -572,17 +587,17 @@ describe('BomsPage', () => {
 
     const dialog = TestBed.inject(MatDialog);
     vi.spyOn(dialog, 'open').mockReturnValue({
-      afterClosed: () => of({ selected: ['لگراند'] }),
+      afterClosed: () => of({ selected: ['مغزی'] }),
     } as MatDialogRef<unknown, unknown>);
 
-    filterButton(root, 'برند')?.dispatchEvent(new Event('click'));
+    filterButton(root, 'نام جز')?.dispatchEvent(new Event('click'));
     tick();
 
     const request = expectReportRequest(httpMock);
     expect(request.request.body).toEqual({
       page: 1,
       pageSize: 20,
-      filters: { brands: ['لگراند'] },
+      filters: { componentNames: ['مغزی'] },
     });
 
     request.flush({ items: [row1], total: 1 });
@@ -733,21 +748,21 @@ describe('BomsPage', () => {
     flushInitial(httpMock);
     await fixture.whenStable();
     vi.spyOn(TestBed.inject(MatDialog), 'open').mockReturnValue({
-      afterClosed: () => of({ selected: ['لگراند'] }),
+      afterClosed: () => of({ selected: ['مغزی'] }),
     } as MatDialogRef<unknown, unknown>);
 
-    filterButton(root, 'برند')?.dispatchEvent(new Event('click'));
+    filterButton(root, 'نام جز')?.dispatchEvent(new Event('click'));
     tick();
     expectReportRequest(httpMock).flush({ items: [row1], total: 1 });
     await fixture.whenStable();
 
-    expect(root.textContent).toContain('برند: لگراند');
-    expect(filterButton(root, 'برند')?.getAttribute('aria-label')).toBe(
-      'فیلتر برند، ۱ مقدار انتخاب شده',
+    expect(root.textContent).toContain('نام جز: مغزی');
+    expect(filterButton(root, 'نام جز')?.getAttribute('aria-label')).toBe(
+      'فیلتر نام جز، ۱ مقدار انتخاب شده',
     );
 
     root
-      .querySelector<HTMLButtonElement>('[aria-label="حذف فیلتر برند: لگراند"]')
+      .querySelector<HTMLButtonElement>('[aria-label="حذف فیلتر نام جز: مغزی"]')
       ?.dispatchEvent(new Event('click'));
     tick();
     const request = expectReportRequest(httpMock);
@@ -760,15 +775,15 @@ describe('BomsPage', () => {
     flushInitial(httpMock);
     await fixture.whenStable();
     vi.spyOn(TestBed.inject(MatDialog), 'open').mockReturnValue({
-      afterClosed: () => of({ selected: ['کابلان', 'لگراند'] }),
+      afterClosed: () => of({ selected: ['روکش', 'مغزی'] }),
     } as MatDialogRef<unknown, unknown>);
 
-    filterButton(root, 'برند')?.dispatchEvent(new Event('click'));
+    filterButton(root, 'نام جز')?.dispatchEvent(new Event('click'));
     tick();
     expectReportRequest(httpMock).flush({ items: [row1], total: 1 });
     await fixture.whenStable();
 
-    expect(removeFilterLabels(root)).toEqual(['حذف فیلتر برند: کابلان', 'حذف فیلتر برند: لگراند']);
+    expect(removeFilterLabels(root)).toEqual(['حذف فیلتر نام جز: روکش', 'حذف فیلتر نام جز: مغزی']);
   });
 
   it('removing one value’s chip keeps the column’s other values filtered', async () => {
@@ -776,15 +791,15 @@ describe('BomsPage', () => {
     flushInitial(httpMock);
     await fixture.whenStable();
     vi.spyOn(TestBed.inject(MatDialog), 'open').mockReturnValue({
-      afterClosed: () => of({ selected: ['کابلان', 'لگراند'] }),
+      afterClosed: () => of({ selected: ['روکش', 'مغزی'] }),
     } as MatDialogRef<unknown, unknown>);
-    filterButton(root, 'برند')?.dispatchEvent(new Event('click'));
+    filterButton(root, 'نام جز')?.dispatchEvent(new Event('click'));
     tick();
     expectReportRequest(httpMock).flush({ items: [row1], total: 1 });
     await fixture.whenStable();
 
     root
-      .querySelector<HTMLButtonElement>('[aria-label="حذف فیلتر برند: کابلان"]')
+      .querySelector<HTMLButtonElement>('[aria-label="حذف فیلتر نام جز: روکش"]')
       ?.dispatchEvent(new Event('click'));
     tick();
 
@@ -792,11 +807,11 @@ describe('BomsPage', () => {
     expect(request.request.body).toEqual({
       page: 1,
       pageSize: 20,
-      filters: { brands: ['لگراند'] },
+      filters: { componentNames: ['مغزی'] },
     });
     request.flush({ items: [row1], total: 1 });
     await fixture.whenStable();
-    expect(removeFilterLabels(root)).toEqual(['حذف فیلتر برند: لگراند']);
+    expect(removeFilterLabels(root)).toEqual(['حذف فیلتر نام جز: مغزی']);
   });
 
   it('offers to clear the filters from the empty state only while some are on', async () => {
@@ -806,9 +821,9 @@ describe('BomsPage', () => {
     expect(findButton(root, 'پاک کردن فیلترها')).toBeUndefined();
 
     vi.spyOn(TestBed.inject(MatDialog), 'open').mockReturnValue({
-      afterClosed: () => of({ selected: ['نگزنس'] }),
+      afterClosed: () => of({ selected: ['روکش'] }),
     } as MatDialogRef<unknown, unknown>);
-    filterButton(root, 'برند')?.dispatchEvent(new Event('click'));
+    filterButton(root, 'نام جز')?.dispatchEvent(new Event('click'));
     tick();
     expectReportRequest(httpMock).flush({ items: [], total: 0 });
     await fixture.whenStable();
@@ -917,9 +932,9 @@ describe('BomsPage', () => {
     // Apply a filter first — the export must respect it, and must never fall back to page/pageSize.
     const dialog = TestBed.inject(MatDialog);
     vi.spyOn(dialog, 'open').mockReturnValue({
-      afterClosed: () => of({ selected: ['لگراند'] }),
+      afterClosed: () => of({ selected: ['مغزی'] }),
     } as MatDialogRef<unknown, unknown>);
-    filterButton(root, 'برند')?.dispatchEvent(new Event('click'));
+    filterButton(root, 'نام جز')?.dispatchEvent(new Event('click'));
     tick();
     expectReportRequest(httpMock).flush({ items: [row1], total: 1 });
     await fixture.whenStable();
@@ -930,7 +945,7 @@ describe('BomsPage', () => {
     expect(request.request.body).toEqual({
       format: 'perBom',
       timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-      filters: { brands: ['لگراند'] },
+      filters: { componentNames: ['مغزی'] },
     });
     tick();
     expect(findButton(root, 'خروجی اکسل')?.disabled).toBe(true);

@@ -36,7 +36,6 @@ function setUp(data: StandardBomReportDetailDialogData) {
 const detailResponse = {
   id: '1',
   miCode: '1001',
-  brand: 'لگراند',
   productName: 'کابل شبکه U/UTP 0.42 LEGRAND',
   standardLength: 305,
   active: true,
@@ -91,6 +90,18 @@ describe('StandardBomReportDetailDialog', () => {
       ['مغزی', 'آلومینیوم', '۵'],
       ['روکش', 'مسی', '۸'],
     ]);
+  });
+
+  it('names the product under the title, the brand now being part of its name', async () => {
+    const { fixture, httpMock, root } = setUp({ id: '1', miCode: '1001', canManage: true });
+    httpMock
+      .expectOne({ method: 'GET', url: '/api/standard-boms/report/detail/1001' })
+      .flush(detailResponse);
+    await fixture.whenStable();
+
+    expect(root.querySelector('.dialog-head__subtitle')?.textContent?.trim()).toBe(
+      'کابل شبکه U/UTP 0.42 LEGRAND',
+    );
   });
 
   it('shows the standard length, description and total weight', async () => {

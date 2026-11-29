@@ -20,7 +20,6 @@ export class ReportManufacturingInstructionsHandler implements IQueryHandler<Rep
       page: query.page,
       pageSize: query.pageSize,
       filters: {
-        brands: query.brands,
         activeStatuses: query.activeStatuses,
         productNames: query.productNames,
         componentNames: query.componentNames,
@@ -36,7 +35,6 @@ export class ReportManufacturingInstructionsHandler implements IQueryHandler<Rep
           new ManufacturingInstructionReportItem(
             item.id,
             item.miCode,
-            item.brand,
             item.productName,
             item.active,
           ),

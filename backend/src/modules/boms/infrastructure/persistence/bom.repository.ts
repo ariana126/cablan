@@ -39,7 +39,6 @@ function toRecord(record: BomWithComposition): BomRecord {
     id: record.id,
     standardBomId: record.standardBomId,
     standardBomMiCode: record.standardBomMiCode,
-    brand: record.brand,
     productName: record.productName,
     productCode: record.productCode,
     standardLength: record.standardLength,
@@ -97,7 +96,6 @@ export function toCreateInput(record: BomRecord, createdAt: Date) {
     id: record.id,
     standardBomId: record.standardBomId,
     standardBomMiCode: record.standardBomMiCode,
-    brand: record.brand,
     productName: record.productName,
     productCode: record.productCode,
     standardLength: record.standardLength,
@@ -166,7 +164,6 @@ class BomDelegate implements ModelDelegate<BomRecord> {
       update: {
         standardBomId: update.standardBomId,
         standardBomMiCode: update.standardBomMiCode,
-        brand: update.brand,
         productName: update.productName,
         productCode: update.productCode,
         standardLength: update.standardLength,

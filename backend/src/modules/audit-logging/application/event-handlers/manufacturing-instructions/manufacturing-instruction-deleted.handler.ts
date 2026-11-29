@@ -23,7 +23,6 @@ export class ManufacturingInstructionDeletedAuditHandler implements DomainEventH
         {
           miCode: event.snapshot.miCode,
           productName: event.snapshot.productName,
-          brand: event.snapshot.brand,
           standardLength: event.snapshot.standardLength,
           active: event.snapshot.active,
           description: event.snapshot.description,

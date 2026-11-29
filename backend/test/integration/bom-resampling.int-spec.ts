@@ -52,7 +52,6 @@ describe('daily-BOM re-sampling: the latest daily BOM of a tracking number', () 
     const bom = Bom.register(
       Identity.new(),
       '0001',
-      'Legrand',
       'Integration product',
       'P-1',
       305,

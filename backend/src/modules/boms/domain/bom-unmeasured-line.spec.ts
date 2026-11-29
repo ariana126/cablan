@@ -47,7 +47,6 @@ function withUnmeasuredTin(review = BomReview.pending()): Bom {
     Identity.new(),
     Identity.new(),
     'MI-100',
-    'Legrand',
     'کابل NYY',
     'P-1',
     305,
@@ -77,7 +76,6 @@ function registered(components: BomComponentLine[]): Bom {
   return Bom.register(
     Identity.new(),
     'MI-100',
-    'Legrand',
     'کابل NYY',
     'P-1',
     305,
@@ -123,7 +121,6 @@ describe('a daily BOM line left unmeasured (issue #136)', () => {
         source.resample(
           true,
           Identity.new(),
-          'Legrand',
           'کابل NYY',
           'P-1',
           305,

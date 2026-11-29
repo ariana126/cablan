@@ -66,11 +66,6 @@ export class RegisterStandardBomDto {
   @ApiProperty({ example: '1234' })
   miCode: string;
 
-  @IsString()
-  @IsNotEmpty()
-  @ApiProperty({ example: 'Legrand' })
-  brand: string;
-
   @IsNumber()
   @IsPositive()
   @ApiProperty({ example: 305, description: 'Cable length per drum' })

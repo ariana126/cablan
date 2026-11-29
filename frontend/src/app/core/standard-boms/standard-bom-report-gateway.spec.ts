@@ -47,7 +47,6 @@ describe('StandardBomReportGateway', () => {
           {
             id: '1',
             miCode: '1001',
-            brand: 'لگراند',
             productName: 'کابل شبکه U/UTP 0.42 LEGRAND',
             active: true,
           },
@@ -60,7 +59,6 @@ describe('StandardBomReportGateway', () => {
           {
             id: '1',
             miCode: '1001',
-            brand: 'لگراند',
             productName: 'کابل شبکه U/UTP 0.42 LEGRAND',
             active: true,
           },
@@ -82,7 +80,6 @@ describe('StandardBomReportGateway', () => {
           {
             id: '',
             miCode: '',
-            brand: '',
             productName: '',
             active: false,
           },
@@ -92,7 +89,7 @@ describe('StandardBomReportGateway', () => {
     });
 
     it('omits a filter field entirely when it is left undefined — "no filter"', () => {
-      gateway.report(1, 20, { brands: undefined, productNames: ['کابل'] }).subscribe();
+      gateway.report(1, 20, { miCodes: undefined, productNames: ['کابل'] }).subscribe();
 
       const request = httpMock.expectOne({ method: 'POST', url: '/api/standard-boms/report' });
       expect(request.request.body).toEqual({
@@ -107,7 +104,7 @@ describe('StandardBomReportGateway', () => {
     });
 
     it('sends an explicit empty array for a field with every value deselected — "match nothing"', () => {
-      gateway.report(1, 20, { brands: [] }).subscribe();
+      gateway.report(1, 20, { miCodes: [] }).subscribe();
 
       const request = httpMock.expectOne({ method: 'POST', url: '/api/standard-boms/report' });
       expect(request.request.body).toEqual({
@@ -115,7 +112,7 @@ describe('StandardBomReportGateway', () => {
         pageSize: 20,
         sortBy: 'productName',
         sortDir: 'asc',
-        filters: { brands: [] },
+        filters: { miCodes: [] },
       });
 
       request.flush({ items: [], total: 0 });
@@ -235,7 +232,6 @@ describe('StandardBomReportGateway', () => {
       gateway.filterOptions().subscribe((value) => (options = value));
 
       httpMock.expectOne({ method: 'GET', url: '/api/standard-boms/report/filter-options' }).flush({
-        brands: ['لگراند', 'نگزنس'],
         activeStatuses: [true, false],
         productNames: ['کابل شبکه U/UTP 0.42 LEGRAND'],
         componentNames: ['مغزی', 'روکش'],
@@ -243,7 +239,6 @@ describe('StandardBomReportGateway', () => {
       });
 
       expect(options).toEqual({
-        brands: ['لگراند', 'نگزنس'],
         activeStatuses: [true, false],
         productNames: ['کابل شبکه U/UTP 0.42 LEGRAND'],
         componentNames: ['مغزی', 'روکش'],
@@ -260,7 +255,6 @@ describe('StandardBomReportGateway', () => {
         .flush({});
 
       expect(options).toEqual({
-        brands: [],
         activeStatuses: [],
         productNames: [],
         componentNames: [],
@@ -281,7 +275,6 @@ describe('StandardBomReportGateway', () => {
       request.flush({
         id: '1',
         miCode: '1001',
-        brand: 'لگراند',
         productName: 'کابل شبکه U/UTP 0.42 LEGRAND',
         standardLength: 305,
         active: true,
@@ -307,7 +300,6 @@ describe('StandardBomReportGateway', () => {
       expect(detail).toEqual({
         id: '1',
         miCode: '1001',
-        brand: 'لگراند',
         productName: 'کابل شبکه U/UTP 0.42 LEGRAND',
         standardLength: 305,
         active: true,
@@ -340,7 +332,6 @@ describe('StandardBomReportGateway', () => {
       expect(detail).toEqual({
         id: '',
         miCode: '',
-        brand: '',
         productName: '',
         standardLength: 0,
         active: false,

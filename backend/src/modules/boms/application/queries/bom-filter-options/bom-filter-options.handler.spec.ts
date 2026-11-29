@@ -9,7 +9,6 @@ describe('BomFilterOptionsHandler', () => {
     bomReportRepository.respondToFilterOptionsWith({
       orderNumbers: ['ORD-2001', 'ORD-2002'],
       trackingNumbers: ['TRK-3001', 'TRK-3002'],
-      brands: ['Legrand', 'Nexans'],
       componentNames: ['Core', 'Sheath'],
       standardBomMiCodes: ['1001', '1002'],
       productNames: ['Product 1'],
@@ -24,7 +23,6 @@ describe('BomFilterOptionsHandler', () => {
     expect(result).toEqual({
       orderNumbers: ['ORD-2001', 'ORD-2002'],
       trackingNumbers: ['TRK-3001', 'TRK-3002'],
-      brands: ['Legrand', 'Nexans'],
       componentNames: ['Core', 'Sheath'],
       standardBomMiCodes: ['1001', '1002'],
       productNames: ['Product 1'],

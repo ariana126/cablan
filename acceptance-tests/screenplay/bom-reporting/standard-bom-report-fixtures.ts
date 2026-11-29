@@ -27,7 +27,6 @@ import { LogInAsPersona } from '../common/personas';
 interface BackgroundBomGroup {
   miCode: string;
   productName: string;
-  brand: string;
   standardLength: string;
   active: string;
   description: string;
@@ -39,7 +38,6 @@ interface BackgroundBomGroup {
 
 const MI_CODE = 'کد MI';
 const PRODUCT_NAME = 'نام محصول';
-const BRAND = 'برند';
 const STANDARD_LENGTH = 'متراژ استاندارد';
 const ACTIVE = 'فعال';
 const DESCRIPTION = 'توضیحات';
@@ -65,7 +63,6 @@ const groupBackgroundRows = (table: DataTable): BackgroundBomGroup[] => {
       group = {
         miCode,
         productName: row[PRODUCT_NAME],
-        brand: row[BRAND],
         standardLength: row[STANDARD_LENGTH],
         active: row[ACTIVE],
         description: description === '-' ? '' : description,
@@ -277,7 +274,6 @@ export const registerStandardBomReportFixtures = async (
         PostRequest.to('standard-boms').with({
           productId: product.id,
           miCode: group.miCode,
-          brand: group.brand,
           standardLength: Number(group.standardLength),
           active: parseActive(group.active),
           ...(group.description !== ''

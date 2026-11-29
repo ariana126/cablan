@@ -179,7 +179,6 @@ const BomReportItemSchema = {
     registeredAt: { type: 'string', example: '2026-06-22T04:00:00.000Z' },
     registeredBy: { type: 'string', example: 'نیکروش' },
     standardBomMiCode: { type: 'string', example: '1001' },
-    brand: { type: 'string', example: 'لگراند' },
     productName: {
       type: 'string',
       example: 'کابل شبکه U/UTP 0.42 LEGRAND',
@@ -214,7 +213,6 @@ const BomFilterOptionsSchema = {
       example: ['TRK-3001'],
       description: 'Distinct tracking numbers, sorted',
     },
-    brands: { type: 'array', items: { type: 'string' }, example: ['لگراند'] },
     componentNames: {
       type: 'array',
       items: { type: 'string' },
@@ -258,7 +256,6 @@ const BomDetailSchema = {
       example: '550e8400-e29b-41d4-a716-446655440000',
     },
     standardBomMiCode: { type: 'string', example: '1001' },
-    brand: { type: 'string', example: 'لگراند' },
     productName: {
       type: 'string',
       example: 'کابل شبکه U/UTP 0.42 LEGRAND',
@@ -848,7 +845,6 @@ function toReportFilters(
   return {
     orderNumbers: filters?.orderNumbers,
     trackingNumbers: filters?.trackingNumbers,
-    brands: filters?.brands,
     componentNames: filters?.componentNames,
     standardBomMiCodes: filters?.standardBomMiCodes,
     productNames: filters?.productNames,

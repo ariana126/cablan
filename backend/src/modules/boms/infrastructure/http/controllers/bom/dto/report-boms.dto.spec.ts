@@ -48,10 +48,10 @@ describe('ReportBomsDto', () => {
     const dto = plainToInstance(ReportBomsDto, {
       page: 1,
       pageSize: 20,
-      filters: { brands: [] },
+      filters: { productNames: [] },
     });
 
-    expect(dto.filters?.brands).toEqual([]);
+    expect(dto.filters?.productNames).toEqual([]);
   });
 
   it('accepts a fully populated set of filters', async () => {
@@ -61,7 +61,6 @@ describe('ReportBomsDto', () => {
       filters: {
         orderNumbers: ['ORD-2001'],
         trackingNumbers: ['TRK-3001'],
-        brands: ['لگراند'],
         componentNames: ['مغزی'],
         standardBomMiCodes: ['1001'],
         productNames: ['کابل شبکه U/UTP 0.42 LEGRAND'],
@@ -88,7 +87,7 @@ describe('ReportBomsDto', () => {
     const errors = await validationErrors({
       page: 1,
       pageSize: 20,
-      filters: { brands: [123] },
+      filters: { productNames: [123] },
     });
 
     expect(errors.some((error) => error.property === 'filters')).toBe(true);

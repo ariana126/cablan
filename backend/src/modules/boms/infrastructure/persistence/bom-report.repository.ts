@@ -65,7 +65,6 @@ export class PrismaBomReportRepository implements BomReportRepository {
           createdAt: true,
           registeredBy: true,
           standardBomMiCode: true,
-          brand: true,
           productName: true,
           productCode: true,
           approvalStatus: true,
@@ -88,7 +87,6 @@ export class PrismaBomReportRepository implements BomReportRepository {
       registeredAt: record.createdAt,
       registeredBy: record.registeredBy,
       standardBomMiCode: record.standardBomMiCode,
-      brand: record.brand,
       productName: record.productName,
       productCode: record.productCode,
       approvalStatus: toApprovalStatus(record.approvalStatus),
@@ -105,7 +103,6 @@ export class PrismaBomReportRepository implements BomReportRepository {
     const [
       orderNumbers,
       trackingNumbers,
-      brands,
       standardBomMiCodes,
       productNames,
       registeredByUsers,
@@ -122,10 +119,6 @@ export class PrismaBomReportRepository implements BomReportRepository {
         distinct: ['trackingNumber'],
         select: { trackingNumber: true },
         orderBy: { trackingNumber: 'asc' },
-      }),
-      this.prisma.bom.findMany({
-        distinct: ['brand'],
-        select: { brand: true },
       }),
       this.prisma.bom.findMany({
         distinct: ['standardBomMiCode'],
@@ -161,7 +154,6 @@ export class PrismaBomReportRepository implements BomReportRepository {
     return {
       orderNumbers: orderNumbers.map((record) => record.orderNumber),
       trackingNumbers: trackingNumbers.map((record) => record.trackingNumber),
-      brands: brands.map((record) => record.brand),
       componentNames: components.map((record) => record.name),
       standardBomMiCodes: standardBomMiCodes.map(
         (record) => record.standardBomMiCode,
@@ -191,7 +183,6 @@ export class PrismaBomReportRepository implements BomReportRepository {
       id: record.id,
       standardBomId: record.standardBomId,
       standardBomMiCode: record.standardBomMiCode,
-      brand: record.brand,
       productName: record.productName,
       productCode: record.productCode,
       standardLength: record.standardLength,
@@ -250,7 +241,6 @@ export function toExportRecord(record: BomWithComposition): BomExportRecord {
     registeredAt: record.createdAt,
     registeredBy: record.registeredBy,
     standardBomMiCode: record.standardBomMiCode,
-    brand: record.brand,
     standardLength: record.standardLength,
     productName: record.productName,
     productCode: record.productCode,
@@ -286,9 +276,6 @@ export function toWhereInput(filters: BomReportFilters): Prisma.BomWhereInput {
   }
   if (filters.trackingNumbers !== undefined) {
     conditions.push({ trackingNumber: { in: filters.trackingNumbers } });
-  }
-  if (filters.brands !== undefined) {
-    conditions.push({ brand: { in: filters.brands } });
   }
   if (filters.standardBomMiCodes !== undefined) {
     conditions.push({ standardBomMiCode: { in: filters.standardBomMiCodes } });

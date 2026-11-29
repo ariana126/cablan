@@ -62,7 +62,6 @@ function standardBom(miCode: string, productId = 'product-1') {
     miCode,
     productId,
     productName: productId === 'product-1' ? 'Product 1' : 'Product 2',
-    brand: miCode === '1234' ? 'Legrand' : 'Nexans',
     standardLength: miCode === '1234' ? 305 : 500,
     components: COMPOSITION,
   };
@@ -123,7 +122,6 @@ function seedBom(bomRepository: InMemoryBomRepository): Bom {
     Bom.register(
       Identity.fromString('standard-bom-1234'),
       '1234',
-      'Legrand',
       'Product 1',
       'P-1',
       305,
@@ -227,7 +225,6 @@ describe('EditBomHandler', () => {
     expect(saved.description()).toBe('Updated description');
     expect(saved.components()).toEqual(originalComponents);
     expect(saved.standardBomMiCode()).toBe('1234');
-    expect(saved.brand()).toBe('Legrand');
     expect(saved.productName()).toBe('Product 1');
     expect(saved.standardLength()).toBe(305);
     expect(saved.registeredBy()).toBe('Sina');
@@ -540,7 +537,6 @@ describe('EditBomHandler', () => {
       const saved = await bomRepository.get(bom.id);
       expect(saved.standardBomMiCode()).toBe('1235');
       expect(saved.standardBomId().asString()).toBe('standard-bom-1235');
-      expect(saved.brand()).toBe('Nexans');
       expect(saved.standardLength()).toBe(500);
       expect(saved.approvalStatus()).toBe(ApprovalStatus.Pending);
       expect(saved.editHistory()[0].changes()).toEqual([

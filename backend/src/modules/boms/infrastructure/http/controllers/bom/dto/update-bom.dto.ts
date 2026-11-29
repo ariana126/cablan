@@ -113,7 +113,7 @@ export class UpdateBomDto {
   @ApiPropertyOptional({
     example: '0001',
     description:
-      "The standard BOM's MI code the composition is cloned from (required with `components`). Another MI code than the daily BOM's changes it (issue #101): it must be one of its order's MI codes, of the same product (else 400 `bom-mi-code-not-in-order`), and needs `components`, cloned from the new standard BOM — the daily BOM's standard BOM, brand, product name and standard length follow it, and a reviewed daily BOM returns to pending.",
+      "The standard BOM's MI code the composition is cloned from (required with `components`). Another MI code than the daily BOM's changes it (issue #101): it must be one of its order's MI codes, of the same product (else 400 `bom-mi-code-not-in-order`), and needs `components`, cloned from the new standard BOM — the daily BOM's standard BOM, product name and standard length follow it, and a reviewed daily BOM returns to pending.",
   })
   standardBomMiCode?: string;
 

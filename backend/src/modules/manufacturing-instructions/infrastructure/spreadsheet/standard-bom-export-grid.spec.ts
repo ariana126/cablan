@@ -12,7 +12,6 @@ import {
 const mi1001: ManufacturingInstructionExportItem = {
   miCode: '1001',
   productName: 'کابل شبکه U/UTP 0.42 LEGRAND',
-  brand: 'لگراند',
   standardLength: 305,
   active: true,
   description: 'بررسی کیفیت اولیه',
@@ -31,7 +30,6 @@ const mi1001: ManufacturingInstructionExportItem = {
 const mi1002: ManufacturingInstructionExportItem = {
   miCode: '1002',
   productName: 'کابل شبکه U/UTP 0.42 LEGRAND',
-  brand: 'لگراند',
   standardLength: 500,
   active: false,
   description: null,
@@ -43,7 +41,6 @@ const mi1002: ManufacturingInstructionExportItem = {
 const LEADING_HEADERS = [
   'کد MI',
   'نام محصول',
-  'برند',
   'متراژ استاندارد',
   'فعال',
   'توضیحات',
@@ -52,7 +49,6 @@ const LEADING_HEADERS = [
 const MI_1001_LEADING = [
   '1001',
   'کابل شبکه U/UTP 0.42 LEGRAND',
-  'لگراند',
   305,
   'بله',
   'بررسی کیفیت اولیه',
@@ -61,7 +57,6 @@ const MI_1001_LEADING = [
 const MI_1002_LEADING = [
   '1002',
   'کابل شبکه U/UTP 0.42 LEGRAND',
-  'لگراند',
   500,
   'خیر',
   '-',

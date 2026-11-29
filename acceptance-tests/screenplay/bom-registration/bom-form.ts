@@ -209,8 +209,8 @@ export const WaitForTheDeleteConfirmationToBeAnswered = (): Interaction =>
  * `Weight` value object rather than reusing `standard-boms`' one.
  *
  * Deliberately **not** `By.role('option', { name: optionText })`: the real markup
- * (`bom-form-dialog.ts`) renders each option's accessible name as `"«miCode» — «brand»"`
- * (e.g. `"0001 — لگراند"`), and this helper is only ever handed the MI code — a prefix of that
+ * (`bom-form-dialog.ts`) may render an option's accessible name as the MI code followed by a
+ * detail (`"«miCode» — …"`; it was the brand until issue #142), and this helper is only ever handed the MI code — a prefix of that
  * name, never the whole thing. That looks like a job for `{ exact: false }`, but it isn't one:
  * `@serenity-js/playwright`'s `By.role` compiles to Playwright's raw `role=` selector-engine
  * string, whose `[name=…]` attribute is *always* a whole-string match — `exact` only toggles its

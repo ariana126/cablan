@@ -11,7 +11,6 @@ import {
   ManufacturingInstructionFieldChange,
 } from './events/manufacturing-instruction-edited.event';
 import { ManufacturingInstructionRegistered } from './events/manufacturing-instruction-registered.event';
-import { Brand } from './value/brand.vo';
 import { ManufacturingInstructionComponentLine } from './value/manufacturing-instruction-component-line.vo';
 import { MiCode } from './value/mi-code.vo';
 import { StandardLength } from './value/standard-length.vo';
@@ -26,7 +25,6 @@ export class ManufacturingInstruction extends AggregateRoot {
   private constructor(
     id: Identity,
     private _miCode: MiCode,
-    private _brand: Brand,
     private _standardLength: StandardLength,
     private _active: boolean,
     private _description: string | undefined,
@@ -47,7 +45,6 @@ export class ManufacturingInstruction extends AggregateRoot {
 
   public static register(
     miCode: MiCode,
-    brand: Brand,
     standardLength: StandardLength,
     active: boolean,
     description: string | undefined,
@@ -60,7 +57,6 @@ export class ManufacturingInstruction extends AggregateRoot {
     const manufacturingInstruction = new ManufacturingInstruction(
       Identity.new(),
       miCode,
-      brand,
       standardLength,
       active,
       description,
@@ -87,7 +83,6 @@ export class ManufacturingInstruction extends AggregateRoot {
   public static fromPersistence(
     id: Identity,
     miCode: MiCode,
-    brand: Brand,
     standardLength: StandardLength,
     active: boolean,
     description: string | undefined,
@@ -99,7 +94,6 @@ export class ManufacturingInstruction extends AggregateRoot {
     return new ManufacturingInstruction(
       id,
       miCode,
-      brand,
       standardLength,
       active,
       description,
@@ -124,7 +118,6 @@ export class ManufacturingInstruction extends AggregateRoot {
    */
   public edit(
     miCode: MiCode,
-    brand: Brand,
     standardLength: StandardLength,
     description: string | undefined,
     active: boolean,
@@ -139,12 +132,6 @@ export class ManufacturingInstruction extends AggregateRoot {
       'miCode',
       this._miCode.asString(),
       miCode.asString(),
-    );
-    ManufacturingInstruction.recordFieldChange(
-      changes,
-      'brand',
-      this._brand.asString(),
-      brand.asString(),
     );
     ManufacturingInstruction.recordFieldChange(
       changes,
@@ -166,7 +153,6 @@ export class ManufacturingInstruction extends AggregateRoot {
     );
 
     this._miCode = miCode;
-    this._brand = brand;
     this._standardLength = standardLength;
     this._description = description;
     this._active = active;
@@ -193,7 +179,6 @@ export class ManufacturingInstruction extends AggregateRoot {
       new ManufacturingInstructionEdited(
         this.id.asString(),
         miCode.asString(),
-        brand.asString(),
         standardLength.asNumber(),
         description,
         active,
@@ -206,7 +191,7 @@ export class ManufacturingInstruction extends AggregateRoot {
   /**
    * Whether an edit to `miCode` and, when given, a composition of exactly
    * these (component, material) entries changes only what the System Admin
-   * may correct of a standard BOM in use (issue #126): its weights, brand,
+   * may correct of a standard BOM in use (issue #126): its weights,
    * standard length, description and active flag. Its MI code and which
    * materials each component holds are what its orders and daily BOMs rely
    * on, so they must stay; the order of the entries does not matter.
@@ -238,10 +223,6 @@ export class ManufacturingInstruction extends AggregateRoot {
 
   public miCode(): MiCode {
     return this._miCode;
-  }
-
-  public brand(): Brand {
-    return this._brand;
   }
 
   public standardLength(): StandardLength {
@@ -277,7 +258,6 @@ export class ManufacturingInstruction extends AggregateRoot {
   private snapshot(): ManufacturingInstructionSnapshot {
     return {
       miCode: this._miCode.asString(),
-      brand: this._brand.asString(),
       standardLength: this._standardLength.asNumber(),
       active: this._active,
       description: this._description,

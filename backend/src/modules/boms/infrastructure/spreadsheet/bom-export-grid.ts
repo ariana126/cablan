@@ -27,7 +27,6 @@ const PER_MATERIAL_LEADING_COLUMNS = [
   'تاریخ و زمان ثبت',
   'کنترلگر',
   'کد MI',
-  'برند',
   'متراژ استاندارد',
   'نام محصول',
   // The product's full code (the product tree), right after its name.
@@ -47,7 +46,6 @@ const PER_BOM_LEADING_COLUMNS = [
   'نام محصول',
   // The product's full code (the product tree), right after its name.
   'کد محصول',
-  'برند',
   'متراژ استاندارد',
   'وزن 1 متر',
   'وزن متراژ استاندارد',
@@ -97,7 +95,6 @@ function perMaterialLeadingCells(
     formatJalaliDateTime(new Date(item.registeredAt), timeZone),
     item.registeredBy,
     item.standardBomMiCode,
-    item.brand,
     item.standardLength,
     item.productName,
     item.productCode ?? MISSING_VALUE,
@@ -118,7 +115,6 @@ function perBomLeadingCells(
     item.standardBomMiCode,
     item.productName,
     item.productCode ?? MISSING_VALUE,
-    item.brand,
     item.standardLength,
     computedWeightCell(item.weightPerMeter),
     computedWeightCell(item.standardLengthWeight),

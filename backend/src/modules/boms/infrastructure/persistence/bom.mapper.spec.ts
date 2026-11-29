@@ -12,7 +12,6 @@ function rejectedBom(): Bom {
   const bom = Bom.register(
     Identity.new(),
     '1234',
-    'Legrand',
     'Product 1',
     'P-1',
     305,
@@ -36,7 +35,6 @@ describe('BomMapper', () => {
     const resample = source.resample(
       true,
       source.standardBomId(),
-      'Legrand',
       'Product 1',
       'P-1',
       305,

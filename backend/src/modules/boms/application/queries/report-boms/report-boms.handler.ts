@@ -27,7 +27,6 @@ export class ReportBomsHandler implements IQueryHandler<ReportBomsQuery> {
             item.registeredAt.toISOString(),
             item.registeredBy,
             item.standardBomMiCode,
-            item.brand,
             item.productName,
             item.approvalStatus,
             item.reviewedBy,

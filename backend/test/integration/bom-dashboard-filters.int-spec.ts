@@ -66,7 +66,6 @@ describe('daily-BOM dashboard approval filters', () => {
     await prisma.manufacturingInstruction.create({
       data: {
         ...standardBom,
-        brand: 'Legrand',
         standardLength: 305,
         active: true,
       },
@@ -85,7 +84,6 @@ describe('daily-BOM dashboard approval filters', () => {
     const bom = Bom.register(
       Identity.fromString(standardBom.id),
       standardBom.miCode,
-      'Legrand',
       standardBom.productName,
       'P-1',
       305,

@@ -128,14 +128,6 @@ export type StandardBomFormDialogData =
         </mat-form-field>
 
         <mat-form-field appearance="outline">
-          <mat-label>برند</mat-label>
-          <input matInput [formField]="standardBomForm.brand" autocomplete="off" />
-          @if (standardBomForm.brand().touched() && standardBomForm.brand().errors().length) {
-            <mat-error>{{ standardBomForm.brand().errors()[0].message }}</mat-error>
-          }
-        </mat-form-field>
-
-        <mat-form-field appearance="outline">
           <mat-label>متراژ استاندارد</mat-label>
           <input matInput type="number" step="any" [formField]="standardBomForm.standardLength" />
           @if (
@@ -242,7 +234,6 @@ export class StandardBomFormDialog {
   private readonly model = signal<StandardBomFormModel>({
     productId: this.fixedProductId || (this.prefill?.productId ?? ''),
     miCode: this.prefill?.miCode ?? '',
-    brand: this.prefill?.brand ?? '',
     standardLength: this.prefill?.standardLength ?? 0,
     active: this.prefill === undefined ? '' : this.prefill.active ? 'true' : 'false',
     description: this.prefill?.description ?? '',
@@ -263,7 +254,6 @@ export class StandardBomFormDialog {
     }
 
     required(path.miCode, { message: 'کد MI را وارد کنید.' });
-    required(path.brand, { message: 'برند را وارد کنید.' });
     positiveNumber(path.standardLength, {
       message: 'متراژ استاندارد را به صورت عدد مثبت وارد کنید.',
     });
@@ -365,7 +355,6 @@ function toRegisterStandardBomDto(model: StandardBomFormModel): RegisterStandard
   return {
     productId: model.productId,
     miCode: model.miCode,
-    brand: model.brand,
     standardLength: model.standardLength,
     active: model.active === 'true',
     ...(model.description !== '' ? { description: model.description } : {}),
@@ -376,7 +365,6 @@ function toRegisterStandardBomDto(model: StandardBomFormModel): RegisterStandard
 function toUpdateStandardBomDto(model: StandardBomFormModel): UpdateStandardBomDto {
   return {
     miCode: model.miCode,
-    brand: model.brand,
     standardLength: model.standardLength,
     active: model.active === 'true',
     ...(model.description !== '' ? { description: model.description } : {}),

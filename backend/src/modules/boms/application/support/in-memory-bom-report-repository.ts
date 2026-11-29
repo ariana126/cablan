@@ -24,7 +24,6 @@ export class InMemoryBomReportRepository extends BomReportRepository {
   private filterOptionsResult: BomFilterOptionsRecord = {
     orderNumbers: [],
     trackingNumbers: [],
-    brands: [],
     componentNames: [],
     standardBomMiCodes: [],
     productNames: [],

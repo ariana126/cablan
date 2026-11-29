@@ -27,7 +27,10 @@ describe('ExportBomsDto', () => {
     const errors = await validationErrors({
       format: 'perBom',
       timeZone: 'Asia/Tehran',
-      filters: { brands: ['لگراند'], registeredAtFrom: '2024-06-21T00:00:00Z' },
+      filters: {
+        productNames: ['کابل شبکه U/UTP 0.42 LEGRAND'],
+        registeredAtFrom: '2024-06-21T00:00:00Z',
+      },
     });
 
     expect(errors).toHaveLength(0);

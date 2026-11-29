@@ -24,7 +24,6 @@ export class ManufacturingInstructionReadModel {
   constructor(
     public readonly id: string,
     public readonly miCode: string,
-    public readonly brand: string,
     public readonly standardLength: number,
     public readonly active: boolean,
     public readonly description: string | undefined,
@@ -41,7 +40,6 @@ export class ManufacturingInstructionReadModel {
     return new ManufacturingInstructionReadModel(
       manufacturingInstruction.id.asString(),
       manufacturingInstruction.miCode().asString(),
-      manufacturingInstruction.brand().asString(),
       manufacturingInstruction.standardLength().asNumber(),
       manufacturingInstruction.active(),
       manufacturingInstruction.description(),

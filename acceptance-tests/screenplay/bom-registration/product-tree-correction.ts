@@ -57,22 +57,27 @@ const theOne = <T>(matches: T[], what: string): T => {
   return matches[0];
 };
 
-const theStandardBomSnapshot = async (
+const theStandardBomNamed = async (
   actor: Reader,
   miCode: string,
-): Promise<ProductSnapshot> => {
-  const standardBom = theOne(
+): Promise<ProductSnapshot & { productId: string }> =>
+  theOne(
     (
-      await read<Array<ProductSnapshot & { miCode: string }>>(
-        actor,
-        'standard-boms',
-      )
+      await read<
+        Array<ProductSnapshot & { miCode: string; productId: string }>
+      >(actor, 'standard-boms')
     ).filter(
       (candidate) =>
         withLatinDigits(candidate.miCode) === withLatinDigits(miCode),
     ),
     `standard BOM "${miCode}"`,
   );
+
+const theStandardBomSnapshot = async (
+  actor: Reader,
+  miCode: string,
+): Promise<ProductSnapshot> => {
+  const standardBom = await theStandardBomNamed(actor, miCode);
   return {
     productName: standardBom.productName,
     productCode: standardBom.productCode,
@@ -128,7 +133,9 @@ export const EnsureStandardAndDailyBomShowFullCode = (
     },
   );
 
-/** «آنالیز استاندارد «…» مربوط به محصول «…» باشد» — it names the product by that full name. */
+/** «آنالیز استاندارد «…» مربوط به محصول «…» باشد» — it names the product by that full name, and
+ * the product it points at (`productId`) is the one of that full name (issue #142's carry-over
+ * re-points standard BOMs as well as rewriting their snapshots). */
 export const EnsureStandardBomBelongsToProduct = (
   miCode: string,
   fullName: string,
@@ -136,10 +143,22 @@ export const EnsureStandardBomBelongsToProduct = (
   Interaction.where(
     d`#actor ensures standard BOM "${miCode}" belongs to product "${fullName}"`,
     async (actor) => {
+      const standardBom = await theStandardBomNamed(actor, miCode);
       await ensuring(
         actor,
         d`the product standard BOM "${miCode}" names`,
-        (await theStandardBomSnapshot(actor, miCode)).productName,
+        standardBom.productName,
+        fullName,
+      );
+      const products = await read<Array<{ id: string; fullName: string }>>(
+        actor,
+        'products',
+      );
+      await ensuring(
+        actor,
+        d`the full name of the product standard BOM "${miCode}" points at`,
+        products.find((product) => product.id === standardBom.productId)
+          ?.fullName,
         fullName,
       );
     },

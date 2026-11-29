@@ -90,7 +90,6 @@ function dailyBom(orderNumber: string, registeredBy = 'نیکروش'): Bom {
   return Bom.register(
     Identity.new(),
     'MI',
-    'Legrand',
     'کابل',
     'P-1',
     305,
@@ -183,7 +182,6 @@ describe('record dependencies: a referenced record is locked', () => {
     const { id } = await prisma.manufacturingInstruction.create({
       data: {
         miCode,
-        brand: 'Legrand',
         standardLength: 305,
         active: true,
         productId,
@@ -213,7 +211,6 @@ describe('record dependencies: a referenced record is locked', () => {
       data: {
         standardBomId,
         standardBomMiCode: 'MI',
-        brand: 'Legrand',
         productName: 'کابل',
         standardLength: 305,
         orderNumber,
@@ -505,7 +502,6 @@ describe('record dependencies: a referenced record is locked', () => {
           undefined,
           undefined,
           undefined,
-          undefined,
           false,
         ),
       ),
@@ -529,7 +525,6 @@ describe('record dependencies: a referenced record is locked', () => {
       source.resample(
         true,
         source.standardBomId(),
-        'Legrand',
         'کابل',
         'P-1',
         305,

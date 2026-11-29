@@ -22,12 +22,6 @@ import {
 export class StandardBomReportFiltersDto {
   @IsOptional()
   @IsArray()
-  @IsString({ each: true })
-  @ApiPropertyOptional({ type: String, isArray: true, example: ['لگراند'] })
-  brands?: string[];
-
-  @IsOptional()
-  @IsArray()
   @IsBoolean({ each: true })
   @ApiPropertyOptional({ type: Boolean, isArray: true, example: [true] })
   activeStatuses?: boolean[];

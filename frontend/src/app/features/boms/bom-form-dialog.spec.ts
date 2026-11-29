@@ -53,7 +53,6 @@ function fieldLabelled(root: HTMLElement, label: string): HTMLElement | null {
 const standardBom: AppStandardBom = {
   id: 'standard-bom-1',
   miCode: '0001',
-  brand: 'Legrand',
   standardLength: 305,
   active: true,
   description: '',
@@ -510,7 +509,7 @@ describe('BomFormDialog', () => {
         fieldLabelled(root, 'کد MI')
           ?.querySelector('.mat-mdc-select-value-text')
           ?.textContent?.trim(),
-      ).toBe(`${standardBom.miCode} — ${standardBom.brand}`);
+      ).toBe(standardBom.miCode);
     });
 
     it('shows a material never weighed with an empty weight, and refuses to save it so (issue #136)', async () => {
@@ -990,7 +989,6 @@ describe('BomFormDialog', () => {
       ...standardBom,
       id: 'standard-bom-3',
       miCode: '0003',
-      brand: 'Kablan',
       components: [
         {
           id: 'component-1',
@@ -1189,7 +1187,7 @@ describe('BomFormDialog', () => {
         await typeOrderNumber(context.fixture, 'ORD-5001');
         await answerLookup(context, 'ORD-5001', oneCodeOrder);
 
-        expect(shownMiCode(context.root)).toBe('0001 — Legrand');
+        expect(shownMiCode(context.root)).toBe('0001 — کابل شبکه');
         expect(findByLabel(context.root, 'وزن «میلگرد فولادی» (گرم)')).not.toBeNull();
       });
 
@@ -1201,9 +1199,9 @@ describe('BomFormDialog', () => {
         await answerLookup(context, 'ORD-5002', threeCodeOrder);
 
         expect(await offeredMiCodes(context.fixture)).toEqual([
-          '0001 — Legrand',
-          '0002 — Legrand',
-          '0003 — Kablan',
+          '0001 — کابل شبکه',
+          '0002 — کابل برق',
+          '0003 — کابل شبکه',
         ]);
       });
 
@@ -1298,8 +1296,11 @@ describe('BomFormDialog', () => {
         await context.fixture.whenStable();
         await answerLookup(context, 'ORD-5002', threeCodeOrder);
 
-        expect(shownMiCode(context.root)).toBe('0001 — Legrand');
-        expect(await offeredMiCodes(context.fixture)).toEqual(['0001 — Legrand', '0003 — Kablan']);
+        expect(shownMiCode(context.root)).toBe('0001 — کابل شبکه');
+        expect(await offeredMiCodes(context.fixture)).toEqual([
+          '0001 — کابل شبکه',
+          '0003 — کابل شبکه',
+        ]);
       });
 
       it('reloads the composition for another MI code, keeping the weights of the same lines', async () => {
@@ -1349,7 +1350,7 @@ describe('BomFormDialog', () => {
         await typeOrderNumber(context.fixture, 'ORD-5001');
         await answerLookup(context, 'ORD-5001', oneCodeOrder);
 
-        expect(shownMiCode(context.root)).toBe('0001 — Legrand');
+        expect(shownMiCode(context.root)).toBe('0001 — کابل شبکه');
       });
     });
 

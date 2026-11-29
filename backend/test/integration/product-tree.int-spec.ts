@@ -20,7 +20,6 @@ import {
 } from '@framework/infrastructure';
 import { IdentityModule } from '@identity/infrastructure/identity.module';
 import { RegisterManufacturingInstructionCommand } from '@manufacturing-instructions/application/commands/register-manufacturing-instruction/register-manufacturing-instruction.command';
-import { Brand } from '@manufacturing-instructions/domain/value/brand.vo';
 import { MiCode } from '@manufacturing-instructions/domain/value/mi-code.vo';
 import { StandardLength } from '@manufacturing-instructions/domain/value/standard-length.vo';
 import { ManufacturingInstructionsModule } from '@manufacturing-instructions/infrastructure/manufacturing-instructions.module';
@@ -184,7 +183,6 @@ describe('the product tree', () => {
     const standardBom = await prisma.manufacturingInstruction.create({
       data: {
         miCode: `MI-${randomUUID()}`,
-        brand: 'Legrand',
         standardLength: 305,
         active: true,
         productId: registered.id,
@@ -197,7 +195,6 @@ describe('the product tree', () => {
       data: {
         standardBomId: standardBom.id,
         standardBomMiCode: standardBom.miCode,
-        brand: 'Legrand',
         productName: registered.fullName,
         productCode: registered.fullCode,
         standardLength: 305,
@@ -563,7 +560,6 @@ describe('the product tree', () => {
           const row = await tx.manufacturingInstruction.create({
             data: {
               miCode: `MI-${randomUUID()}`,
-              brand: 'Legrand',
               standardLength: 305,
               active: true,
               productId: legrand.id,
@@ -633,7 +629,6 @@ describe('the product tree', () => {
           new RegisterManufacturingInstructionCommand(
             Identity.fromString(legrand.id),
             MiCode.fromString(`MI-${randomUUID()}`),
-            Brand.fromString('Legrand'),
             StandardLength.of(305),
             true,
             undefined,

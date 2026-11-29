@@ -108,7 +108,6 @@ function toExportItem(
     record.registeredAt.toISOString(),
     record.registeredBy,
     record.standardBomMiCode,
-    record.brand,
     record.standardLength,
     record.productName,
     record.description,

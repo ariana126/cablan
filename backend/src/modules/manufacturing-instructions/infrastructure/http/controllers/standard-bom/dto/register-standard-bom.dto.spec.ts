@@ -7,7 +7,6 @@ function body(standardLength: number, weight: number) {
   return {
     productId: 'p',
     miCode: '1234',
-    brand: 'Legrand',
     standardLength,
     active: true,
     components: [
@@ -34,5 +33,21 @@ describe('RegisterStandardBomDto numeric fields', () => {
 
   it.each([0, -1, -0.1])('rejects a weight of %s', async (value) => {
     expect(await isValid(305, value)).toBe(false);
+  });
+});
+
+// The global ValidationPipe runs with `whitelist` and `forbidNonWhitelisted`
+// (configure-app.ts), so a property the DTO does not declare is a 400.
+describe('RegisterStandardBomDto without a brand (issue #142)', () => {
+  it('refuses a body that still carries a brand', async () => {
+    const errors = await validate(
+      plainToInstance(RegisterStandardBomDto, {
+        ...body(305, 150),
+        brand: 'Legrand',
+      }),
+      { whitelist: true, forbidNonWhitelisted: true },
+    );
+
+    expect(errors.map((error) => error.property)).toEqual(['brand']);
   });
 });

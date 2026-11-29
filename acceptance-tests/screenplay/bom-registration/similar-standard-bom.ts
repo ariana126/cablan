@@ -35,7 +35,7 @@ import {
 /**
  * Issue #133 — «تعریف آنالیز مشابه»: a new, independent standard BOM registered from an existing
  * one. A `/standard-boms` row's menu item opens the ordinary new standard BOM form (`POST
- * standard-boms` on save) filled from the source — product (still selectable), MI code, brand,
+ * standard-boms` on save) filled from the source — product (still selectable), MI code,
  * standard length, active flag, description and every standard weight. Keeping the MI code is
  * refused like any duplicate (409 `standard-bom-mi-code-taken`, shown as the form's MI code error).
  *
@@ -44,7 +44,6 @@ import {
  */
 
 export interface StandardBomInformation {
-  brand: string;
   standardLength: string;
   description: string;
 }
@@ -53,8 +52,8 @@ export interface StandardBomInformation {
 // The precondition
 
 /**
- * «اینکه آنالیز استاندارد «…» با برند «…»، متراژ استاندارد «…» و توضیحات «…» برای محصول «…» ثبت
- * شده باشد» — the product unless registered (the Background registers it, with a fresh
+ * «اینکه آنالیز استاندارد «…» با متراژ استاندارد «…» و توضیحات «…» برای محصول «…» ثبت شده
+ * باشد» — the product unless registered (the Background registers it, with a fresh
  * composition), then the standard BOM cloning it with those values, «فعال», and a fresh weight per
  * material.
  */
@@ -74,7 +73,6 @@ export const RegisterStandardBomWithInformationForProduct = (
       (product) => [
         RegisterStandardBomAndRememberIt(product, {
           miCode,
-          brand: information.brand,
           standardLength: information.standardLength,
           description: information.description,
           active: true,
@@ -111,7 +109,6 @@ const OpenTheFilledSimilarStandardBomFormOf = (sourceMiCode: string): Task =>
 interface StandardBomFormValues {
   product: string;
   miCode: string;
-  brand: string;
   standardLength: number;
   active: string;
   description: string;
@@ -135,7 +132,6 @@ const TheValuesOfStandardBom = (
     return {
       product: product?.name ?? `(product ${source.productId})`,
       miCode: source.miCode,
-      brand: source.brand,
       standardLength: source.standardLength,
       active: ACTIVE_LABEL[`${source.active}`],
       description: source.description ?? '',
@@ -165,7 +161,6 @@ const theValuesOfTheOpenStandardBomForm = async (
   return {
     product: await actor.answer(Value.of(StandardBomsPage.productSelect())),
     miCode: await actor.answer(Value.of(StandardBomsPage.miCodeField())),
-    brand: await actor.answer(Value.of(StandardBomsPage.brandField())),
     standardLength: Number(
       await actor.answer(Value.of(StandardBomsPage.standardLengthField())),
     ),
@@ -182,7 +177,7 @@ const theValuesOfTheOpenStandardBomForm = async (
 /**
  * «فرم ثبت آنالیز استاندارد جدید با اطلاعات آنالیز استاندارد «…» باز شود» — the registration form
  * (not the edit one), its product picker still there and showing the source's product, and every
- * other field — MI code, brand, standard length, active flag, description, each material's standard
+ * other field — MI code, standard length, active flag, description, each material's standard
  * weight — holding the source's value.
  */
 export const EnsureTheNewStandardBomFormShowsStandardBom = (
@@ -208,19 +203,16 @@ export const EnsureTheNewStandardBomFormShowsStandardBom = (
     },
   );
 
-/** «… آنالیز مشابه «…» را با کد MI «…» (و برند «…») ثبت می کند» — the filled form, the MI code (and
- * brand) changed, saved; a saved form closes. */
+/** «… آنالیز مشابه «…» را با کد MI «…» ثبت می کند» — the filled form, the MI code changed, saved;
+ * a saved form closes. */
 export const RegisterSimilarStandardBom = (
   sourceMiCode: string,
-  changes: { miCode: string; brand?: string },
+  changes: { miCode: string },
 ): Task =>
   Task.where(
     d`#actor registers a standard BOM similar to "${sourceMiCode}" with ${changes}`,
     OpenTheFilledSimilarStandardBomFormOf(sourceMiCode),
     Enter.theValue(changes.miCode).into(StandardBomsPage.miCodeField()),
-    ...(changes.brand === undefined
-      ? []
-      : [Enter.theValue(changes.brand).into(StandardBomsPage.brandField())]),
     Click.on(StandardBomsPage.submitButton()),
     WaitForTheStandardBomFormToBeAnswered(),
     // Saved, not refused: a refusal keeps the form open with its error or alert.
@@ -246,7 +238,6 @@ export const AttemptToRegisterSimilarStandardBomKeepingItsMiCode = (
  * name, each material by name with its standard weight. */
 const theInformationOf = (standardBom: StandardBomSummary) => ({
   productId: standardBom.productId,
-  brand: standardBom.brand,
   standardLength: standardBom.standardLength,
   active: standardBom.active,
   description: standardBom.description ?? null,
@@ -274,18 +265,16 @@ const theStandardBomWithMiCode = (
 };
 
 /**
- * «آنالیز استاندارد «…» با همان اطلاعات آنالیز استاندارد «…» در سیستم ثبت شده باشد» and «برند
- * آنالیز استاندارد «…» «…» باشد و بقیه اطلاعات آن با آنالیز استاندارد «…» یکسان باشد» — the new
- * standard BOM is registered and carries the source's product, brand (unless `except.brand`),
- * standard length, active flag, description and components, materials and weights.
+ * «آنالیز استاندارد «…» با همان اطلاعات آنالیز استاندارد «…» در سیستم ثبت شده باشد» — the new
+ * standard BOM is registered and carries the source's product, standard length, active flag,
+ * description and components, materials and weights.
  */
 export const EnsureStandardBomCarriesTheInformationOf = (
   miCode: string,
   sourceMiCode: string,
-  except: { brand?: string } = {},
 ): Task =>
   Task.where(
-    d`#actor ensures standard BOM "${miCode}" carries the information of "${sourceMiCode}" except ${except}`,
+    d`#actor ensures standard BOM "${miCode}" carries the information of "${sourceMiCode}"`,
     ViewStandardBomList(),
     Ensure.that(
       Question.about(
@@ -300,16 +289,14 @@ export const EnsureStandardBomCarriesTheInformationOf = (
       ),
       equals(
         Question.about(
-          d`the information of standard BOM "${sourceMiCode}", brand ${except.brand ?? 'kept'}`,
-          async (actor) => ({
-            ...theInformationOf(
+          d`the information of standard BOM "${sourceMiCode}"`,
+          async (actor) =>
+            theInformationOf(
               theStandardBomWithMiCode(
                 await actor.answer(TheStandardBomList()),
                 sourceMiCode,
               ),
             ),
-            ...(except.brand === undefined ? {} : { brand: except.brand }),
-          }),
         ),
       ),
     ),

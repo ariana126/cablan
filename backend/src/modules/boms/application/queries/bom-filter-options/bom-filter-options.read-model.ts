@@ -6,7 +6,6 @@ export class BomFilterOptions {
   constructor(
     public readonly orderNumbers: string[],
     public readonly trackingNumbers: string[],
-    public readonly brands: string[],
     public readonly componentNames: string[],
     public readonly standardBomMiCodes: string[],
     public readonly productNames: string[],

@@ -311,7 +311,6 @@ export const registerStandardBomDashboardFixturesOnly = async (
         product,
         {
           miCode,
-          brand: `برند تست ${miCode}`,
           standardLength: '305',
         },
         selectGroupCompositionWithStandardWeights({ rows }),
@@ -477,7 +476,7 @@ export const registerStandardAndDailyBomsWithWeights = async (
     await admin.attemptsTo(
       RegisterStandardBomAndRememberIt(
         product,
-        { miCode, brand: `برند تست ${miCode}`, standardLength: '305' },
+        { miCode, standardLength: '305' },
         selectGroupCompositionWithStandardWeights({
           rows: rows.map((row) => ({
             miCode,

@@ -14,14 +14,12 @@ describe('ExportManufacturingInstructionsHandler', () => {
 
     await sut.execute(
       new ExportManufacturingInstructionsQuery({
-        brands: ['Legrand'],
         componentNames: [],
         miCodes: ['1002'],
       }),
     );
 
     expect(repository.exportRecords).toHaveBeenCalledWith({
-      brands: ['Legrand'],
       componentNames: [],
       miCodes: ['1002'],
     });
@@ -32,7 +30,6 @@ describe('ExportManufacturingInstructionsHandler', () => {
       exportRecords: jest.fn().mockResolvedValue([
         {
           miCode: '1001',
-          brand: 'Legrand',
           standardLength: 305,
           active: true,
           productName: 'Product 1',
@@ -58,7 +55,6 @@ describe('ExportManufacturingInstructionsHandler', () => {
       items: [
         {
           miCode: '1001',
-          brand: 'Legrand',
           standardLength: 305,
           active: true,
           productName: 'Product 1',
@@ -79,7 +75,6 @@ describe('ExportManufacturingInstructionsHandler', () => {
       exportRecords: jest.fn().mockResolvedValue([
         {
           miCode: '1001',
-          brand: 'Legrand',
           standardLength: 305,
           active: true,
           productName: 'Product 1',

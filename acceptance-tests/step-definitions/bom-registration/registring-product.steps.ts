@@ -87,7 +87,6 @@ import {
 } from '../../screenplay/bom-registration/component-order';
 import { performAsTheSystemAdmin } from '../../screenplay/common/observer';
 import {
-  freshBrand,
   freshStandardLength,
   NewStandardBomDetails,
   rememberAttempt as rememberStandardBomAttempt,
@@ -923,7 +922,6 @@ When(
       productId: product.id,
       productName: product.name,
       miCode,
-      brand: freshBrand(),
       standardLength: freshStandardLength(),
       active: true,
       components: [],

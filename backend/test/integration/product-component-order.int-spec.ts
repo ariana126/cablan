@@ -113,7 +113,6 @@ describe("a product's component order", () => {
     const standardBom = await prisma.manufacturingInstruction.create({
       data: {
         miCode: `MI-${randomUUID()}`,
-        brand: 'Legrand',
         standardLength: 305,
         active: true,
         productId: product.id,
@@ -140,7 +139,6 @@ describe("a product's component order", () => {
       data: {
         standardBomId: standardBom.id,
         standardBomMiCode: standardBom.miCode,
-        brand: 'Legrand',
         productName: product.name,
         standardLength: 305,
         orderNumber: `ORD-${randomUUID()}`,

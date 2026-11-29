@@ -158,10 +158,6 @@ export const EnsureDuplicateMiCodeErrorShown = (): Task =>
     '#actor ensures the duplicate-MI-code error was shown',
   );
 
-/** "پیغام خطای برند نشان داده شود" */
-export const EnsureBrandErrorShown = (): Task =>
-  EnsureStandardBomFormErrorShown('#actor ensures the brand error was shown');
-
 /** "پیغام خطای متراژ استاندارد نشان داده شود" */
 export const EnsureStandardLengthErrorShown = (): Task =>
   EnsureStandardBomFormErrorShown(

@@ -73,7 +73,7 @@ import {
 type StandardBomFilterValue = string | boolean;
 import { Icon } from '../../ui/icon/icon';
 
-const DISPLAYED_COLUMNS = ['miCode', 'productName', 'brand', 'active', 'actions'];
+const DISPLAYED_COLUMNS = ['miCode', 'productName', 'active', 'actions'];
 
 const DEFAULT_PAGE_SIZE = 20;
 
@@ -83,9 +83,8 @@ const STANDARD_BOM_EXPORT_FORMATS: readonly { key: StandardBomExportFormat; labe
   { key: 'perBom', label: 'هر آنالیز استاندارد یک ردیف' },
 ];
 
-/** The five Excel-style checkbox filters, keyed exactly as `AppStandardBomReportFilters` shapes them. */
-type CheckboxFilterKey =
-  'brands' | 'activeStatuses' | 'productNames' | 'componentNames' | 'miCodes';
+/** The four Excel-style checkbox filters, keyed exactly as `AppStandardBomReportFilters` shapes them. */
+type CheckboxFilterKey = 'activeStatuses' | 'productNames' | 'componentNames' | 'miCodes';
 
 interface CheckboxFilterDescriptor {
   readonly key: CheckboxFilterKey;
@@ -93,7 +92,6 @@ interface CheckboxFilterDescriptor {
 }
 
 const CHECKBOX_FILTER_FIELDS: readonly CheckboxFilterDescriptor[] = [
-  { key: 'brands', label: 'برند' },
   { key: 'activeStatuses', label: 'فعال' },
   { key: 'productNames', label: 'نام محصول' },
   { key: 'componentNames', label: 'نام جز' },
@@ -102,7 +100,6 @@ const CHECKBOX_FILTER_FIELDS: readonly CheckboxFilterDescriptor[] = [
 
 /** Per-field selections: `activeStatuses` holds booleans, the rest hold strings. */
 interface CheckboxFilterSelections {
-  brands: string[] | undefined;
   activeStatuses: boolean[] | undefined;
   productNames: string[] | undefined;
   componentNames: string[] | undefined;
@@ -110,7 +107,6 @@ interface CheckboxFilterSelections {
 }
 
 const NO_CHECKBOX_FILTERS: CheckboxFilterSelections = {
-  brands: undefined,
   activeStatuses: undefined,
   productNames: undefined,
   componentNames: undefined,
@@ -331,11 +327,6 @@ function toFilterOptions<V extends StandardBomFilterValue>(
               <td mat-cell *matCellDef="let row">{{ row.productName }}</td>
             </ng-container>
 
-            <ng-container matColumnDef="brand">
-              <th mat-header-cell *matHeaderCellDef>برند</th>
-              <td mat-cell *matCellDef="let row">{{ row.brand }}</td>
-            </ng-container>
-
             <ng-container matColumnDef="active">
               <th mat-header-cell *matHeaderCellDef>فعال</th>
               <!-- Issue #113: icon and word, never colour alone; the cell's text stays the word. -->
@@ -521,7 +512,6 @@ export class StandardBomsPage {
   private readonly filters = computed<AppStandardBomReportFilters>(() => {
     const f = this.checkboxFilters();
     return {
-      brands: f.brands,
       activeStatuses: f.activeStatuses,
       productNames: f.productNames,
       componentNames: f.componentNames,
@@ -534,7 +524,7 @@ export class StandardBomsPage {
     return this.checkboxFilters()[key]?.length ?? 0;
   }
 
-  /** One chip per chosen value: «برند: کابلان» and «برند: لگراند», each removable on its own.
+  /** One chip per chosen value: «نام جز: مغزی» and «نام جز: روکش», each removable on its own.
    * «فعال» reads بله/خیر. */
   protected readonly activeChips = computed<readonly ActiveFilterChip[]>(() =>
     multiValueFilterChips<CheckboxFilterKey, StandardBomFilterValue>(
@@ -598,7 +588,6 @@ export class StandardBomsPage {
   protected readonly filterOptionsResource = rxResource({
     stream: () => this.gateway.filterOptions(),
     defaultValue: {
-      brands: [],
       activeStatuses: [],
       productNames: [],
       componentNames: [],

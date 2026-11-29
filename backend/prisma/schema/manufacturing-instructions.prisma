@@ -11,7 +11,11 @@
 model ManufacturingInstruction {
   id             String                              @id @default(uuid())
   miCode         String                              @unique @map("mi_code")
-  brand          String
+  // The brand a standard BOM carried before issue #142 moved it into its
+  // product's name. Read by nothing but the `brand_into_product_name`
+  // carry-over (which sets it to NULL once done), written only by the test
+  // stack's legacy-standard-BOM fixture: NULL everywhere else.
+  legacyBrand    String?                             @map("legacy_brand")
   standardLength Float                               @map("standard_length")
   active         Boolean
   description    String?

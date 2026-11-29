@@ -5108,10 +5108,6 @@
                       "type": "string",
                       "example": "1234"
                     },
-                    "brand": {
-                      "type": "string",
-                      "example": "Legrand"
-                    },
                     "standardLength": {
                       "type": "number",
                       "example": 305
@@ -5318,10 +5314,6 @@
                       "miCode": {
                         "type": "string",
                         "example": "1234"
-                      },
-                      "brand": {
-                        "type": "string",
-                        "example": "Legrand"
                       },
                       "standardLength": {
                         "type": "number",
@@ -5906,10 +5898,6 @@
                             "type": "string",
                             "example": "1001"
                           },
-                          "brand": {
-                            "type": "string",
-                            "example": "لگراند"
-                          },
                           "productName": {
                             "type": "string",
                             "example": "کابل شبکه U/UTP 0.42 LEGRAND"
@@ -6137,15 +6125,6 @@
               "application/json": {
                 "schema": {
                   "properties": {
-                    "brands": {
-                      "type": "array",
-                      "items": {
-                        "type": "string"
-                      },
-                      "example": [
-                        "لگراند"
-                      ]
-                    },
                     "activeStatuses": {
                       "type": "array",
                       "items": {
@@ -6253,10 +6232,6 @@
                     "miCode": {
                       "type": "string",
                       "example": "1001"
-                    },
-                    "brand": {
-                      "type": "string",
-                      "example": "لگراند"
                     },
                     "productName": {
                       "type": "string",
@@ -7326,10 +7301,6 @@
                       "type": "string",
                       "example": "1001"
                     },
-                    "brand": {
-                      "type": "string",
-                      "example": "لگراند"
-                    },
                     "productName": {
                       "type": "string",
                       "example": "کابل شبکه U/UTP 0.42 LEGRAND"
@@ -8052,10 +8023,6 @@
                             "type": "string",
                             "example": "1001"
                           },
-                          "brand": {
-                            "type": "string",
-                            "example": "لگراند"
-                          },
                           "productName": {
                             "type": "string",
                             "example": "کابل شبکه U/UTP 0.42 LEGRAND"
@@ -8336,15 +8303,6 @@
                         "TRK-3001"
                       ],
                       "description": "Distinct tracking numbers, sorted"
-                    },
-                    "brands": {
-                      "type": "array",
-                      "items": {
-                        "type": "string"
-                      },
-                      "example": [
-                        "لگراند"
-                      ]
                     },
                     "componentNames": {
                       "type": "array",
@@ -18892,10 +18850,6 @@
             "type": "string",
             "example": "1234"
           },
-          "brand": {
-            "type": "string",
-            "example": "Legrand"
-          },
           "standardLength": {
             "type": "number",
             "minimum": 1,
@@ -18920,7 +18874,6 @@
         "required": [
           "productId",
           "miCode",
-          "brand",
           "standardLength",
           "active",
           "components"
@@ -18932,10 +18885,6 @@
           "miCode": {
             "type": "string",
             "example": "5678"
-          },
-          "brand": {
-            "type": "string",
-            "example": "Schneider"
           },
           "standardLength": {
             "type": "number",
@@ -18961,15 +18910,6 @@
       "StandardBomReportFiltersDto": {
         "type": "object",
         "properties": {
-          "brands": {
-            "example": [
-              "لگراند"
-            ],
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
           "activeStatuses": {
             "example": [
               true
@@ -19254,7 +19194,7 @@
           "standardBomMiCode": {
             "type": "string",
             "example": "0001",
-            "description": "The standard BOM's MI code the composition is cloned from (required with `components`). Another MI code than the daily BOM's changes it (issue #101): it must be one of its order's MI codes, of the same product (else 400 `bom-mi-code-not-in-order`), and needs `components`, cloned from the new standard BOM — the daily BOM's standard BOM, brand, product name and standard length follow it, and a reviewed daily BOM returns to pending."
+            "description": "The standard BOM's MI code the composition is cloned from (required with `components`). Another MI code than the daily BOM's changes it (issue #101): it must be one of its order's MI codes, of the same product (else 400 `bom-mi-code-not-in-order`), and needs `components`, cloned from the new standard BOM — the daily BOM's standard BOM, product name and standard length follow it, and a reviewed daily BOM returns to pending."
           },
           "components": {
             "type": "array",
@@ -19330,15 +19270,6 @@
           "trackingNumbers": {
             "example": [
               "TRK-3001"
-            ],
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "brands": {
-            "example": [
-              "لگراند"
             ],
             "type": "array",
             "items": {

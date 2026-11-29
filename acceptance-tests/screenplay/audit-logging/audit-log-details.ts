@@ -9,10 +9,10 @@ import {
   Task,
 } from '@serenity-js/core';
 import { Ensure, equals } from '@serenity-js/assertions';
-import { GetRequest, LastResponse, Send } from '@serenity-js/rest';
+import { GetRequest, LastResponse, PostRequest, Send } from '@serenity-js/rest';
 import { FreezeTimeAt } from '../common/clock';
 import { parseJalaliDateTime } from '../common/jalali-datetime';
-import { LogInAsPersona, realNameFor } from '../common/personas';
+import { LogInAsPersona, realNameFor, usernameFor } from '../common/personas';
 import { approvalStatusFor } from '../bom-analyzing/daily-bom-approval';
 import {
   freshProductDetails,
@@ -21,7 +21,6 @@ import {
 import { RegisterProductAndRememberIt } from '../bom-registration/register-product';
 import { theLastRegisteredStandardBom } from '../bom-registration/standard-bom-details';
 import { RegisterStandardBomAndRememberIt } from '../bom-registration/register-standard-bom';
-import { EditStandardBom } from '../bom-registration/edit-standard-bom';
 import {
   AuditAction,
   AuditLogEntry,
@@ -34,16 +33,16 @@ import {
  * `viewing-audit-log.feature` whose own example needs a standard BOM edit event that changes BOTH
  * "متراژ استاندارد" and "برند" together, distinct from `audit-log-fixtures.ts`'s own background row
  * 7 (which changes only "متراژ استاندارد"). Deliberately independent of that shared background even
- * though this rule's own Given table narratively echoes row 6/7's own placeholder id and instant:
- * the table states standard length's PREVIOUS value as "305", which is only literally true if THIS
- * scenario performs its own registration-then-edit sequence from scratch — the background's own row
- * 7 (which runs before EVERY scenario in this feature, Backgrounds apply feature-wide, including to
- * scenarios nested inside a Rule) would already have moved that shared standard BOM's own length to
- * "310" by the time this Given runs. A fresh product and standard BOM, entirely unrelated to the
- * background's own MI code "1001", is what keeps this table's literal values true regardless of run
- * order — and since this rule's own assertion only ever looks at ONE targeted event's own details,
- * never the full list, it doesn't matter that this creates a couple of audit events
- * (product/standard-BOM registration) this rule's own scenario never itself asserts against.
+ * though this rule's own Given table narratively echoes row 6/7's own placeholder id and instant: a
+ * fresh product and standard BOM, unrelated to the background's MI code "1001", is what keeps the
+ * table's literal values true regardless of run order.
+ *
+ * Issue #142 took the brand off the standard BOM: no request can change one any more, so an edit
+ * event with a «برند» line is history only — kept, and still shown, but no longer produced. Such an
+ * event is therefore staged the way this suite stages every other pre-change state, through the test
+ * stack's own endpoint: `POST testing/audit-log/legacy-entries` writes the entry as the projector
+ * would have, for a standard BOM registered (as the table's «کاربر», at its instant) with the new
+ * standard length — so the record reads as the event left it.
  */
 
 const ACTOR = 'کاربر';
@@ -135,10 +134,11 @@ const theTargetAuditEventId = (): string => {
 };
 
 /** "اینکه رویداد ویرایش زیر با جزئیات تغییرات آن در سیستم ثبت شده باشد:" — registers a fresh
- * product and standard BOM (both starting from the table's own "مقدار قبلی" values), then performs
- * ONE edit changing both fields together, all as مصطفی (the table's own "کاربر"), all at the
- * table's own frozen instant. Remembers the resulting "Edited" audit event's real id
- * (`theTargetAuditEventId`) for the scenario's following `When`/`Then` steps. */
+ * product and standard BOM as the table's own "کاربر" at the table's own frozen instant (the
+ * standard BOM with the table's new standard length), then stages ONE `Edited` entry for it carrying
+ * every row of the table — a «برند» line can't be produced by an edit since issue #142 (see the
+ * module comment). Remembers the entry's id (`theTargetAuditEventId`) for the scenario's following
+ * `When`/`Then` steps. */
 export const registerMultiFieldEditFixture = async (
   table: DataTable,
 ): Promise<void> => {
@@ -153,13 +153,6 @@ export const registerMultiFieldEditFixture = async (
   const standardLengthRow = rows.find(
     (row) => fieldKeyFor(row[FIELD]) === 'standardLength',
   );
-  const brandRow = rows.find((row) => fieldKeyFor(row[FIELD]) === 'brand');
-  if (!standardLengthRow || !brandRow) {
-    throw new Error(
-      'The multi-field edit event table is expected to carry both "متراژ استاندارد" and "برند" ' +
-        'rows.',
-    );
-  }
 
   const actor = actorCalled(actorName);
   await actor.attemptsTo(FreezeTimeAt(instant), LogInAsPersona(actorName));
@@ -168,35 +161,55 @@ export const registerMultiFieldEditFixture = async (
   const product = theLastRegisteredProduct();
 
   await actor.attemptsTo(
-    RegisterStandardBomAndRememberIt(product, {
-      standardLength: standardLengthRow[PREVIOUS_VALUE],
-      brand: brandRow[PREVIOUS_VALUE],
-    }),
+    RegisterStandardBomAndRememberIt(
+      product,
+      standardLengthRow ? { standardLength: standardLengthRow[NEW_VALUE] } : {},
+    ),
+    Ensure.that(LastResponse.status(), equals(201)),
   );
   const standardBom = theLastRegisteredStandardBom();
 
   await actor.attemptsTo(
-    EditStandardBom.viaApiUsing(standardBom.id, {
-      standardLength: standardLengthRow[NEW_VALUE],
-      brand: brandRow[NEW_VALUE],
+    StageAnAuditEntry({
+      occurredAt: instant.toISOString(),
+      actorUsername: usernameFor(actorName),
+      recordType: 'StandardBom',
+      recordId: standardBom.id,
+      action: 'Edited',
+      changes: rows.map((row) => {
+        const field = fieldKeyFor(row[FIELD]);
+        return {
+          field,
+          previousValue: auditValueFor(field, row[PREVIOUS_VALUE]),
+          newValue: auditValueFor(field, row[NEW_VALUE]),
+        };
+      }),
     }),
   );
-
-  // `POST /audit-log` is `@Roles(Role.SystemAdmin)`-gated — مصطفی (`actor`, above) may perform
-  // the edit itself, but only یاشار may query the audit log to find its resulting event. Re-affirms
-  // her login (idempotent, and cheap — she's already logged in via this feature's own top-level
-  // background) at the CURRENT frozen instant, rather than trusting whatever token her background
-  // login minted possibly a very different instant ago, for the same "freeze/login immediately
-  // before use" reasoning `audit-log-fixtures.ts`'s own module comment gives.
-  const admin = actorCalled('یاشار');
-  await admin.attemptsTo(LogInAsPersona('یاشار'));
-
-  targetAuditEventId = await pollForANewAuditEventId(
-    admin,
-    standardBom.id,
-    'Edited',
-  );
+  targetAuditEventId = (await actor.answer(LastResponse.body<{ id: string }>()))
+    .id;
 };
+
+/** One audit entry as the test stack's `POST testing/audit-log/legacy-entries` takes it: the entry
+ * the projector would have written, its actor named by username (the backend resolves the user's id
+ * and display name the way the projector does), its change lines in order. */
+interface StagedAuditEntry {
+  occurredAt: string;
+  actorUsername: string;
+  recordType: string;
+  recordId: string;
+  action: AuditAction;
+  changes: Array<{ field: string; previousValue: string; newValue: string }>;
+}
+
+const StageAnAuditEntry = (entry: StagedAuditEntry): Task =>
+  Task.where(
+    d`#actor stages an "${entry.action}" audit entry for ${entry.recordType} ${entry.recordId}`,
+    Send.a(
+      PostRequest.to('testing/audit-log/legacy-entries').with({ ...entry }),
+    ),
+    Ensure.that(LastResponse.status(), equals(201)),
+  );
 
 /**
  * Polls for an `action` audit entry `AuditLogProjector` writes for `recordId` — one whose id is not

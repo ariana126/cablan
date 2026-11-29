@@ -13,7 +13,6 @@ export interface ManufacturingInstructionComponentSnapshot {
 
 export interface ManufacturingInstructionSnapshot {
   readonly miCode: string;
-  readonly brand: string;
   readonly standardLength: number;
   readonly active: boolean;
   readonly description: string | undefined;

@@ -26,7 +26,6 @@ function bomSnapshot(overrides: Partial<BomSnapshot> = {}): BomSnapshot {
   return {
     standardBomId: 'standard-bom-1',
     standardBomMiCode: '1001',
-    brand: 'Legrand',
     productName: 'Cat6',
     standardLength: 305,
     orderNumber: 'ORD-2001',
@@ -58,7 +57,6 @@ describe('boms audit handlers', () => {
         { field: 'trackingNumber', previousValue: '', newValue: 'TRK-3001' },
         { field: 'miCode', previousValue: '', newValue: '1001' },
         { field: 'productName', previousValue: '', newValue: 'Cat6' },
-        { field: 'brand', previousValue: '', newValue: 'Legrand' },
         { field: 'standardLength', previousValue: '', newValue: '305' },
         { field: 'description', previousValue: '', newValue: 'Morning shift' },
         { field: 'registeredBy', previousValue: '', newValue: 'Sina' },
@@ -147,7 +145,6 @@ describe('boms audit handlers', () => {
         { field: 'trackingNumber', previousValue: 'TRK-3001', newValue: '' },
         { field: 'miCode', previousValue: '1001', newValue: '' },
         { field: 'productName', previousValue: 'Cat6', newValue: '' },
-        { field: 'brand', previousValue: 'Legrand', newValue: '' },
         { field: 'standardLength', previousValue: '305', newValue: '' },
         { field: 'registeredBy', previousValue: 'Sina', newValue: '' },
         {

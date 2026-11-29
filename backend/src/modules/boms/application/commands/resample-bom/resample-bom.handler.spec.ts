@@ -25,7 +25,6 @@ function standardBom(): ManufacturingInstructionReadModel {
   return new ManufacturingInstructionReadModel(
     STANDARD_BOM_ID,
     '0001',
-    'Legrand',
     305,
     true,
     undefined,
@@ -67,7 +66,6 @@ function seedBom(
   const bom = Bom.register(
     Identity.fromString(STANDARD_BOM_ID),
     '0001',
-    'Legrand',
     'Product 1',
     'P-1',
     305,

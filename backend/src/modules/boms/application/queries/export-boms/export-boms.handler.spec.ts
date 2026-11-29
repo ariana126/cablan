@@ -18,7 +18,6 @@ function standardBomWeighing(
   return new ManufacturingInstructionDetail(
     'std-1001',
     '1001',
-    'Legrand',
     'Product 1',
     305,
     true,
@@ -41,7 +40,6 @@ function exportRecord(
     registeredAt: new Date('2026-06-22T04:00:00.000Z'),
     registeredBy: 'Sina',
     standardBomMiCode: '1001',
-    brand: 'Legrand',
     standardLength: 305,
     productName: 'Product 1',
     productCode: 'P-1',
@@ -88,7 +86,6 @@ describe('ExportBomsHandler', () => {
 
     await sut.execute(
       new ExportBomsQuery({
-        brands: ['Legrand'],
         componentNames: [],
         approvalStatuses: [ApprovalStatus.Pending],
         reviewers: ['مصطفی'],
@@ -96,7 +93,6 @@ describe('ExportBomsHandler', () => {
     );
 
     expect(bomReportRepository.lastExportFilters).toEqual({
-      brands: ['Legrand'],
       componentNames: [],
       approvalStatuses: ['pending'],
       reviewers: ['مصطفی'],
@@ -118,7 +114,6 @@ describe('ExportBomsHandler', () => {
           registeredAt: '2026-06-22T04:00:00.000Z',
           registeredBy: 'Sina',
           standardBomMiCode: '1001',
-          brand: 'Legrand',
           standardLength: 305,
           productName: 'Product 1',
           productCode: 'P-1',

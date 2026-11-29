@@ -34,22 +34,22 @@ describe('BomReportGateway', () => {
     });
 
     it('omits a field from filters entirely when it is left undefined — "no filter"', () => {
-      gateway.report(1, 20, { brands: undefined, productNames: ['کابل'] }).subscribe();
+      gateway.report(1, 20, { orderNumbers: undefined, productNames: ['کابل'] }).subscribe();
 
       const request = httpMock.expectOne({ method: 'POST', url: '/api/boms/report' });
-      expect(Object.prototype.hasOwnProperty.call(request.request.body.filters, 'brands')).toBe(
-        false,
-      );
+      expect(
+        Object.prototype.hasOwnProperty.call(request.request.body.filters, 'orderNumbers'),
+      ).toBe(false);
       expect(request.request.body.filters).toEqual({ productNames: ['کابل'] });
 
       request.flush({ items: [], total: 0 });
     });
 
     it('sends an explicit empty array for a field with every value deselected — "match nothing"', () => {
-      gateway.report(1, 20, { brands: [] }).subscribe();
+      gateway.report(1, 20, { orderNumbers: [] }).subscribe();
 
       const request = httpMock.expectOne({ method: 'POST', url: '/api/boms/report' });
-      expect(request.request.body.filters).toEqual({ brands: [] });
+      expect(request.request.body.filters).toEqual({ orderNumbers: [] });
 
       request.flush({ items: [], total: 0 });
     });
@@ -82,7 +82,6 @@ describe('BomReportGateway', () => {
             registeredAt: '2026-06-22T04:00:00.000Z',
             registeredBy: 'نیکروش',
             standardBomMiCode: '1001',
-            brand: 'لگراند',
             productName: 'کابل شبکه U/UTP 0.42 LEGRAND',
             productCode: '02/003/7',
             approvalStatus: 'rejected',
@@ -112,7 +111,6 @@ describe('BomReportGateway', () => {
             registeredAt: '2026-06-22T04:00:00.000Z',
             registeredBy: 'نیکروش',
             standardBomMiCode: '1001',
-            brand: 'لگراند',
             productName: 'کابل شبکه U/UTP 0.42 LEGRAND',
             productCode: '02/003/7',
             approvalStatus: 'rejected',
@@ -149,7 +147,6 @@ describe('BomReportGateway', () => {
             registeredAt: '',
             registeredBy: '',
             standardBomMiCode: '',
-            brand: '',
             productName: '',
             productCode: null,
             approvalStatus: 'pending',
@@ -217,10 +214,10 @@ describe('BomReportGateway', () => {
     });
 
     it('leaves both out of the request while they are unset', () => {
-      gateway.report(1, 20, { brands: ['لگراند'] }).subscribe();
+      gateway.report(1, 20, { productNames: ['کابل'] }).subscribe();
 
       const request = httpMock.expectOne({ method: 'POST', url: '/api/boms/report' });
-      expect(request.request.body.filters).toEqual({ brands: ['لگراند'] });
+      expect(request.request.body.filters).toEqual({ productNames: ['کابل'] });
 
       request.flush({ items: [], total: 0 });
     });
@@ -290,7 +287,6 @@ describe('BomReportGateway', () => {
       httpMock.expectOne({ method: 'GET', url: '/api/boms/report/filter-options' }).flush({
         orderNumbers: ['ORD-2001', 'ORD-2002'],
         trackingNumbers: ['TRK-3001', 'TRK-3002'],
-        brands: ['لگراند', 'نگزنس'],
         componentNames: ['مغزی', 'روکش'],
         standardBomMiCodes: ['1001', '1002'],
         productNames: ['کابل شبکه U/UTP 0.42 LEGRAND'],
@@ -302,7 +298,6 @@ describe('BomReportGateway', () => {
       expect(options).toEqual({
         orderNumbers: ['ORD-2001', 'ORD-2002'],
         trackingNumbers: ['TRK-3001', 'TRK-3002'],
-        brands: ['لگراند', 'نگزنس'],
         componentNames: ['مغزی', 'روکش'],
         standardBomMiCodes: ['1001', '1002'],
         productNames: ['کابل شبکه U/UTP 0.42 LEGRAND'],
@@ -321,7 +316,6 @@ describe('BomReportGateway', () => {
       expect(options).toEqual({
         orderNumbers: [],
         trackingNumbers: [],
-        brands: [],
         componentNames: [],
         standardBomMiCodes: [],
         productNames: [],
@@ -341,7 +335,6 @@ describe('BomReportGateway', () => {
         id: '1',
         standardBomId: 'standard-bom-1',
         standardBomMiCode: '1001',
-        brand: 'لگراند',
         productName: 'کابل شبکه U/UTP 0.42 LEGRAND',
         standardLength: 305,
         orderNumber: 'ORD-2001',
@@ -380,7 +373,6 @@ describe('BomReportGateway', () => {
         id: '1',
         standardBomId: 'standard-bom-1',
         standardBomMiCode: '1001',
-        brand: 'لگراند',
         productName: 'کابل شبکه U/UTP 0.42 LEGRAND',
         standardLength: 305,
         orderNumber: 'ORD-2001',
@@ -437,7 +429,6 @@ describe('BomReportGateway', () => {
         id: '',
         standardBomId: '',
         standardBomMiCode: '',
-        brand: '',
         productName: '',
         standardLength: 0,
         orderNumber: '',

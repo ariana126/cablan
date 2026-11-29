@@ -27,7 +27,6 @@ export class BomDetail {
     public readonly id: string,
     public readonly standardBomId: string,
     public readonly standardBomMiCode: string,
-    public readonly brand: string,
     public readonly productName: string,
     public readonly standardLength: number,
     public readonly orderNumber: string,

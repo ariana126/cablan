@@ -22,7 +22,6 @@ export interface ComponentInStandardBomSummary {
 export interface StandardBomSummary {
   id: string;
   miCode: string;
-  brand: string;
   standardLength: number;
   active: boolean;
   description?: string;

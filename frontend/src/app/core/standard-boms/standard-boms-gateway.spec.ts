@@ -30,7 +30,6 @@ describe('StandardBomsGateway', () => {
       {
         id: '1',
         miCode: '1234',
-        brand: 'Legrand',
         standardLength: 305,
         active: true,
         description: 'برای کابل شبکه',
@@ -49,7 +48,6 @@ describe('StandardBomsGateway', () => {
       {
         id: '1',
         miCode: '1234',
-        brand: 'Legrand',
         standardLength: 305,
         active: true,
         description: 'برای کابل شبکه',
@@ -88,7 +86,6 @@ describe('StandardBomsGateway', () => {
       {
         id: '',
         miCode: '',
-        brand: '',
         standardLength: 0,
         active: false,
         description: '',
@@ -104,7 +101,6 @@ describe('StandardBomsGateway', () => {
       .register({
         productId: 'product-1',
         miCode: '1234',
-        brand: 'Legrand',
         standardLength: 305,
         active: true,
         components: [
@@ -117,7 +113,6 @@ describe('StandardBomsGateway', () => {
     expect(request.request.body).toEqual({
       productId: 'product-1',
       miCode: '1234',
-      brand: 'Legrand',
       standardLength: 305,
       active: true,
       components: [
@@ -134,7 +129,6 @@ describe('StandardBomsGateway', () => {
     gateway
       .update('1', {
         miCode: '5678',
-        brand: 'Schneider',
         standardLength: 500,
         active: false,
         components: [
@@ -146,7 +140,6 @@ describe('StandardBomsGateway', () => {
     const request = httpMock.expectOne({ method: 'PATCH', url: '/api/standard-boms/1' });
     expect(request.request.body).toEqual({
       miCode: '5678',
-      brand: 'Schneider',
       standardLength: 500,
       active: false,
       components: [

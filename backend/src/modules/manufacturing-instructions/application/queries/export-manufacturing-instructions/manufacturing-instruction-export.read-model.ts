@@ -23,7 +23,6 @@ export class ManufacturingInstructionExportComponent {
 export class ManufacturingInstructionExportItem {
   constructor(
     public readonly miCode: string,
-    public readonly brand: string,
     public readonly standardLength: number,
     public readonly active: boolean,
     public readonly productName: string,

@@ -12,7 +12,6 @@ import {
 } from '../../screenplay/bom-registration/product-details';
 import {
   NewStandardBomDetails,
-  freshBrand,
   freshMiCode,
   freshStandardLength,
   rememberAttempt,
@@ -21,7 +20,6 @@ import {
 } from '../../screenplay/bom-registration/standard-bom-details';
 import { freshOrderNumber } from '../../screenplay/bom-registration/bom-details';
 import {
-  AttemptToRegisterLeavingBrandEmpty,
   AttemptToRegisterLeavingMiCodeEmpty,
   AttemptToRegisterLeavingStandardLengthEmpty,
   AttemptToRegisterStandardBomForProductViaApi,
@@ -36,7 +34,6 @@ import {
 } from '../../screenplay/bom-registration/register-standard-bom';
 import {
   EnsureActiveNotSpecifiedErrorShown,
-  EnsureBrandErrorShown,
   EnsureDuplicateMiCodeErrorShown,
   EnsureStandardLengthErrorShown,
 } from '../../screenplay/bom-registration/standard-bom-form';
@@ -45,7 +42,6 @@ import {
   EditStandardBom,
   EnsureAllRegisteredComponentsBelongToStandardBom,
   EnsureStandardBomWasNotEdited,
-  AttemptToClearBrand,
   AttemptToClearMiCode,
   AttemptToClearStandardLength,
   RegisterStandardBomForProductWithMultipleComponents,
@@ -79,10 +75,10 @@ import {
   CorrectTheStandardBomItem,
   correctableItemFor,
   correctStandardBomAsAPrecondition,
-  EnsureDailyBomShowsBrandAndStandardLength,
+  EnsureDailyBomShowsStandardLength,
   EnsureOrderAndDailyBomStillHoldMiCode,
   EnsureStandardBomWasCorrected,
-  RegisterStandardBomWithBrandAndStandardLength,
+  RegisterStandardBomWithStandardLength,
   RegisterStandardBomWithStandardWeight,
 } from '../../screenplay/bom-registration/standard-bom-correction';
 import {
@@ -187,8 +183,8 @@ Then('آنالیز استاندارد از سیستم حذف نشده باشد',
 
 // قانون: وضعیت فعال بودن آنالیز استاندارد باید هنگام ثبت توسط کاربر مشخص شود
 
-// This shared step also backs the "کد MI یکتا است"/"کد MI نمیتواند خالی باشد"/"برند نمیتواند خالی
-// باشد"/"متراژ استاندارد نمیتواند خالی باشد" rules below — every one of their "اما ..." follow-ups
+// This shared step also backs the "کد MI یکتا است"/"کد MI نمیتواند خالی باشد"/"متراژ استاندارد
+// نمیتواند خالی باشد" rules below — every one of their "اما ..." follow-ups
 // still needs `active` explicitly selected for the form to be valid enough to reach *their own*
 // target error, so each of those attempt tasks (register-standard-bom.ts) selects it itself, right
 // before submitting. `active` starts `undefined` here — never selected during this shared entering
@@ -203,7 +199,6 @@ When(
       productId: product.id,
       productName: product.name,
       miCode: freshMiCode(),
-      brand: freshBrand(),
       standardLength: freshStandardLength(),
       active: undefined,
       // The UI-driven draft never needs real master ids: the "new standard BOM" form is assumed
@@ -245,7 +240,6 @@ When(
       productId: product.id,
       productName: product.name,
       miCode,
-      brand: freshBrand(),
       standardLength: freshStandardLength(),
       active: true,
       components: [],
@@ -304,8 +298,8 @@ Then('پیغام خطای کد MI تکراری نشان داده شود', () =>
 );
 
 // This Given (note the "در سیستم" this text carries, unlike the shorter one in
-// step-definitions/common.steps.ts) backs "ویرایش با کد MI تکراری", "پاک کردن کد MI", "پاک کردن
-// برند" and "پاک کردن متراژ استاندارد" below.
+// step-definitions/common.steps.ts) backs "ویرایش با کد MI تکراری", "پاک کردن کد MI" and "پاک کردن
+// متراژ استاندارد" below.
 Given(
   'اینکه یک آنالیز استاندارد برای محصول {string} در سیستم ثبت شده باشد',
   (productName: string) => {
@@ -344,25 +338,6 @@ When('{actor} کد MI آن را پاک می کند', (actor: Actor) => {
     AttemptToClearMiCode(theLastRegisteredStandardBom().miCode),
   );
 });
-
-// قانون: برند نمیتواند خالی باشد
-
-When('برند را خالی میگذارد', () => {
-  const changes: NewStandardBomDetails = {
-    ...theAttempt<NewStandardBomDetails>(),
-    brand: '',
-  };
-  rememberAttempt<NewStandardBomDetails>(changes);
-  return actorInTheSpotlight().attemptsTo(AttemptToRegisterLeavingBrandEmpty());
-});
-
-Then('پیغام خطای برند نشان داده شود', () =>
-  actorInTheSpotlight().attemptsTo(EnsureBrandErrorShown()),
-);
-
-When('{actor} برند آن را پاک می کند', (actor: Actor) =>
-  actor.attemptsTo(AttemptToClearBrand(theLastRegisteredStandardBom().miCode)),
-);
 
 // قانون: متراژ استاندارد نمیتواند خالی باشد
 
@@ -486,12 +461,12 @@ When(
 );
 
 When(
-  '{actor} تلاش می کند برند آنالیز استاندارد {string} را تغییر دهد',
+  '{actor} تلاش می کند متراژ استاندارد آنالیز استاندارد {string} را تغییر دهد',
   (actor: Actor, miCode: string) =>
     triesToEditTheStandardBom(
       actor,
       miCode,
-      EditStandardBom.using(miCode, { brand: freshBrand() }),
+      EditStandardBom.using(miCode, { standardLength: freshStandardLength() }),
     ),
 );
 
@@ -518,7 +493,7 @@ Then(
 // قانون: مدیر کارخانه اطلاعات در حال استفاده را مانند مدیریت نمی تواند اصلاح کند (issue #130)
 //
 // The factory manager gets no System Admin exception: the issue #94 attempt above («… تلاش می کند
-// برند آنالیز استاندارد … را تغییر دهد», through `/standard-boms`) is refused as Management's is.
+// متراژ استاندارد آنالیز استاندارد … را تغییر دهد», through `/standard-boms`) is refused as Management's is.
 // The precondition names no order, so the daily BOM gets a fresh one; the refusal is read where the
 // attempt was made, naming the kind and the count only.
 
@@ -632,32 +607,23 @@ When(
     ),
 );
 
-// «آنالیز روزانه قبلی برند و متراژ استاندارد اصلاح شده را نشان می دهد»
+// «آنالیز روزانه قبلی برند و متراژ استاندارد اصلاح شده را نشان می دهد» — the brand is part of the
+// product name since issue #142, so only the standard length is corrected.
 
 Given(
-  'اینکه آنالیز استاندارد {string} با برند {string} و متراژ استاندارد {string} ثبت شده باشد',
-  (miCode: string, brand: string, standardLength: string) =>
+  'اینکه آنالیز استاندارد {string} با متراژ استاندارد {string} ثبت شده باشد',
+  (miCode: string, standardLength: string) =>
     performAsTheSystemAdmin(
-      RegisterStandardBomWithBrandAndStandardLength(
-        miCode,
-        brand,
-        standardLength,
-      ),
+      RegisterStandardBomWithStandardLength(miCode, standardLength),
     ),
 );
 
 When(
-  '{actor} برند و متراژ استاندارد آنالیز استاندارد {string} را به {string} و {string} اصلاح می کند',
-  async (
-    actor: Actor,
-    miCode: string,
-    brand: string,
-    standardLength: string,
-  ) => {
+  '{actor} متراژ استاندارد آنالیز استاندارد {string} را به {string} اصلاح می کند',
+  async (actor: Actor, miCode: string, standardLength: string) => {
     await performAsTheSystemAdmin(NoteTheStandardBom(miCode));
     return actor.attemptsTo(
       CorrectStandardBom.using(miCode, {
-        brand,
         standardLength: Number(standardLength),
       }),
     );
@@ -665,14 +631,10 @@ When(
 );
 
 Then(
-  'آنالیز روزانه {string} برند {string} و متراژ استاندارد {string} داشته باشد',
-  (orderNumber: string, brand: string, standardLength: string) =>
+  'آنالیز روزانه {string} متراژ استاندارد {string} داشته باشد',
+  (orderNumber: string, standardLength: string) =>
     performAsTheSystemAdmin(
-      EnsureDailyBomShowsBrandAndStandardLength(
-        orderNumber,
-        brand,
-        Number(standardLength),
-      ),
+      EnsureDailyBomShowsStandardLength(orderNumber, Number(standardLength)),
     ),
 );
 
@@ -796,17 +758,15 @@ Then('هیچ رویداد ویرایشی برای آن آنالیز های رو�
 // دهد» registring-product's (issue #128) — the same dialog, whichever page opened it.
 
 Given(
-  'اینکه آنالیز استاندارد {string} با برند {string}، متراژ استاندارد {string} و توضیحات {string} برای محصول {string} ثبت شده باشد',
+  'اینکه آنالیز استاندارد {string} با متراژ استاندارد {string} و توضیحات {string} برای محصول {string} ثبت شده باشد',
   (
     miCode: string,
-    brand: string,
     standardLength: string,
     description: string,
     productName: string,
   ) =>
     performAsTheSystemAdmin(
       RegisterStandardBomWithInformationForProduct(miCode, productName, {
-        brand,
         standardLength,
         description,
       }),
@@ -858,17 +818,6 @@ When(
 );
 
 When(
-  '{actor} آنالیز مشابه {string} را با کد MI {string} و برند {string} ثبت می کند',
-  (actor: Actor, sourceMiCode: string, miCode: string, brand: string) =>
-    actsOnTheSimilarStandardBomOf(
-      actor,
-      sourceMiCode,
-      miCode,
-      RegisterSimilarStandardBom(sourceMiCode, { miCode, brand }),
-    ),
-);
-
-When(
   '{actor} تلاش می کند آنالیز مشابه {string} را بدون تغییر کد MI ثبت کند',
   (actor: Actor, sourceMiCode: string) =>
     actsOnTheSimilarStandardBomOf(
@@ -884,16 +833,6 @@ Then(
   (miCode: string, sourceMiCode: string) =>
     performAsTheSystemAdmin(
       EnsureStandardBomCarriesTheInformationOf(miCode, sourceMiCode),
-    ),
-);
-
-Then(
-  'برند آنالیز استاندارد {string} {string} باشد و بقیه اطلاعات آن با آنالیز استاندارد {string} یکسان باشد',
-  (miCode: string, brand: string, sourceMiCode: string) =>
-    performAsTheSystemAdmin(
-      EnsureStandardBomCarriesTheInformationOf(miCode, sourceMiCode, {
-        brand,
-      }),
     ),
 );
 

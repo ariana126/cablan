@@ -58,3 +58,14 @@ describe('UpdateStandardBomDto', () => {
     );
   });
 });
+
+describe('UpdateStandardBomDto without a brand (issue #142)', () => {
+  it('refuses a body that still carries a brand', async () => {
+    const errors = await validate(
+      plainToInstance(UpdateStandardBomDto, { brand: 'Legrand' }),
+      { whitelist: true, forbidNonWhitelisted: true },
+    );
+
+    expect(errors.map((error) => error.property)).toEqual(['brand']);
+  });
+});

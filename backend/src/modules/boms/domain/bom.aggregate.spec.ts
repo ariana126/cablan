@@ -39,7 +39,6 @@ function registerBom(standardBomId: Identity = Identity.new()): Bom {
   return Bom.register(
     standardBomId,
     '1234',
-    'Legrand',
     'Product 1',
     'P-1',
     305,
@@ -154,7 +153,6 @@ describe('Bom', () => {
 
     expect(sut.standardBomId().equals(standardBomId)).toBe(true);
     expect(sut.standardBomMiCode()).toBe('1234');
-    expect(sut.brand()).toBe('Legrand');
     expect(sut.productName()).toBe('Product 1');
     expect(sut.standardLength()).toBe(305);
     expect(sut.orderNumber().asString()).toBe('SO-1234');
@@ -170,7 +168,6 @@ describe('Bom', () => {
     const sut = Bom.register(
       standardBomId,
       '1234',
-      'Legrand',
       'Product 1',
       'P-1',
       305,
@@ -190,7 +187,6 @@ describe('Bom', () => {
       new BomRegistered(sut.id.asString(), {
         standardBomId: standardBomId.asString(),
         standardBomMiCode: '1234',
-        brand: 'Legrand',
         productName: 'Product 1',
         standardLength: 305,
         orderNumber: 'SO-1234',
@@ -214,7 +210,6 @@ describe('Bom', () => {
     const sut = Bom.register(
       Identity.new(),
       '1234',
-      'Legrand',
       'Product 1',
       'P-1',
       305,
@@ -247,7 +242,6 @@ describe('Bom', () => {
       Bom.register(
         Identity.new(),
         '1234',
-        'Legrand',
         'Product 1',
         'P-1',
         305,
@@ -276,7 +270,6 @@ describe('Bom', () => {
     expect(sut.trackingNumber().asString()).toBe('TN-0000');
     expect(sut.description()).toBe('Updated description');
     expect(sut.standardBomMiCode()).toBe('1234');
-    expect(sut.brand()).toBe('Legrand');
     expect(sut.productName()).toBe('Product 1');
     expect(sut.standardLength()).toBe(305);
     expect(sut.registeredBy()).toBe('Sina');
@@ -455,7 +448,6 @@ describe('Bom', () => {
       new BomDeleted(sut.id.asString(), {
         standardBomId: standardBomId.asString(),
         standardBomMiCode: '1234',
-        brand: 'Legrand',
         productName: 'Product 1',
         standardLength: 305,
         orderNumber: 'SO-1234',
@@ -483,7 +475,6 @@ describe('Bom', () => {
           Identity.new(),
           Identity.new(),
           '1234',
-          'Legrand',
           'Product 1',
           'P-1',
           305,
@@ -516,7 +507,6 @@ describe('Bom', () => {
       id,
       standardBomId,
       '1234',
-      'Legrand',
       'Product 1',
       'P-1',
       305,
@@ -545,7 +535,6 @@ describe('Bom', () => {
       Identity.new(),
       Identity.new(),
       '1234',
-      'Legrand',
       'Product 1',
       'P-1',
       305,
@@ -1311,7 +1300,6 @@ describe('Bom', () => {
         const sut = Bom.register(
           Identity.new(),
           '1234',
-          'Legrand',
           'Product 1',
           'P-1',
           305,
@@ -1414,7 +1402,6 @@ describe('re-sampling a daily BOM («نمونه گیری مجدد»)', () => {
     return source.resample(
       isLatestOfTrackingNumber,
       RESAMPLED_STANDARD_BOM_ID,
-      'Legrand',
       'Product 1',
       'P-1',
       305,
@@ -1503,7 +1490,6 @@ describe('re-sampling a daily BOM («نمونه گیری مجدد»)', () => {
     const OTHER_STANDARD_BOM = {
       standardBomId: Identity.fromString('standard-bom-1235'),
       miCode: '1235',
-      brand: 'Nexans',
       productName: 'Product 1',
       productCode: 'P-1',
       standardLength: 500,
@@ -1522,7 +1508,6 @@ describe('re-sampling a daily BOM («نمونه گیری مجدد»)', () => {
 
       expect(sut.standardBomId()).toEqual(OTHER_STANDARD_BOM.standardBomId);
       expect(sut.standardBomMiCode()).toBe('1235');
-      expect(sut.brand()).toBe('Nexans');
       expect(sut.productName()).toBe('Product 1');
       expect(sut.standardLength()).toBe(500);
     });
@@ -1613,7 +1598,6 @@ describe('re-sampling a daily BOM («نمونه گیری مجدد»)', () => {
       );
 
       expect(sut.releaseEvents()).toEqual([]);
-      expect(sut.brand()).toBe('Legrand');
     });
   });
 });

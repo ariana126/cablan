@@ -30,8 +30,8 @@ const SECOND = order({
 const ORDERS = { items: [FIRST, SECOND] };
 
 const STANDARD_BOMS_RESPONSE = [
-  standardBom('s1', '1001', 'لگراند'),
-  { ...standardBom('s3', '2001', 'افق'), productId: 'p2' },
+  standardBom('s1', '1001'),
+  { ...standardBom('s3', '2001'), productId: 'p2' },
 ];
 const PRODUCTS_RESPONSE = [
   { id: 'p1', name: 'کابل 2.5', components: [] },

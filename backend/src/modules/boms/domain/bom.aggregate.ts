@@ -52,13 +52,12 @@ export class Bom extends AggregateRoot {
     id: Identity,
     private _standardBomId: Identity,
     // Cloned from the referenced standard BOM at registration, exactly like
-    // `_standardBomId` itself. Lets a report show "کد MI"/"برند"/"نام
+    // `_standardBomId` itself. Lets a report show "کد MI"/"نام
     // محصول"/"متراژ استاندارد" without a live join back into
     // `manufacturing-instructions` on every read. The five change together
     // only when an edit re-points the daily BOM at another MI code of the
     // same product on its order (issue #101, see `edit()`).
     private _standardBomMiCode: string,
-    private _brand: string,
     private _productName: string,
     // The product's full code, copied from the standard BOM with its full
     // name (the product tree) — `null` only before the tree's carry-over.
@@ -94,7 +93,6 @@ export class Bom extends AggregateRoot {
   public static register(
     standardBomId: Identity,
     standardBomMiCode: string,
-    brand: string,
     productName: string,
     productCode: string | null,
     standardLength: number,
@@ -107,7 +105,6 @@ export class Bom extends AggregateRoot {
     return Bom.registeredAs(
       standardBomId,
       standardBomMiCode,
-      brand,
       productName,
       productCode,
       standardLength,
@@ -123,7 +120,6 @@ export class Bom extends AggregateRoot {
   private static registeredAs(
     standardBomId: Identity,
     standardBomMiCode: string,
-    brand: string,
     productName: string,
     productCode: string | null,
     standardLength: number,
@@ -141,7 +137,6 @@ export class Bom extends AggregateRoot {
       Identity.new(),
       standardBomId,
       standardBomMiCode,
-      brand,
       productName,
       productCode,
       standardLength,
@@ -168,7 +163,6 @@ export class Bom extends AggregateRoot {
     id: Identity,
     standardBomId: Identity,
     standardBomMiCode: string,
-    brand: string,
     productName: string,
     productCode: string | null,
     standardLength: number,
@@ -194,7 +188,6 @@ export class Bom extends AggregateRoot {
       id,
       standardBomId,
       standardBomMiCode,
-      brand,
       productName,
       productCode,
       standardLength,
@@ -258,7 +251,7 @@ export class Bom extends AggregateRoot {
   /**
    * `edit()`, re-pointing the daily BOM at another standard BOM (issue
    * #101) with the composition cloned from it: `standardBomId` and the
-   * cloned `standardBomMiCode`, `brand`, `productName` and `standardLength`
+   * cloned `standardBomMiCode`, `productName` and `standardLength`
    * all move to it, read as one `standardBomMiCode` line after the order
    * number — a real change, with its reason, edit record and return to
    * pending. The same standard BOM given again re-points nothing. Whether the
@@ -455,7 +448,6 @@ export class Bom extends AggregateRoot {
   public resample(
     isLatestOfTrackingNumber: boolean,
     standardBomId: Identity,
-    brand: string,
     productName: string,
     productCode: string | null,
     standardLength: number,
@@ -477,7 +469,6 @@ export class Bom extends AggregateRoot {
     return Bom.registeredAs(
       standardBomId,
       this._standardBomMiCode,
-      brand,
       productName,
       productCode,
       standardLength,
@@ -505,10 +496,6 @@ export class Bom extends AggregateRoot {
 
   public standardBomMiCode(): string {
     return this._standardBomMiCode;
-  }
-
-  public brand(): string {
-    return this._brand;
   }
 
   public productName(): string {
@@ -567,7 +554,6 @@ export class Bom extends AggregateRoot {
   private repointAt(standardBom: StandardBomClone): void {
     this._standardBomId = standardBom.standardBomId;
     this._standardBomMiCode = standardBom.miCode;
-    this._brand = standardBom.brand;
     this._productName = standardBom.productName;
     this._productCode = standardBom.productCode;
     this._standardLength = standardBom.standardLength;
@@ -629,7 +615,6 @@ export class Bom extends AggregateRoot {
     return {
       standardBomId: this._standardBomId.asString(),
       standardBomMiCode: this._standardBomMiCode,
-      brand: this._brand,
       productName: this._productName,
       standardLength: this._standardLength,
       orderNumber: this._orderNumber.asString(),

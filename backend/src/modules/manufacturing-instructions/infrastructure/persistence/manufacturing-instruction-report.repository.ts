@@ -68,7 +68,6 @@ export class PrismaManufacturingInstructionReportRepository implements Manufactu
         select: {
           id: true,
           miCode: true,
-          brand: true,
           productName: true,
           active: true,
         },
@@ -80,7 +79,6 @@ export class PrismaManufacturingInstructionReportRepository implements Manufactu
       (record) => ({
         id: record.id,
         miCode: record.miCode,
-        brand: record.brand,
         productName: record.productName,
         active: record.active,
       }),
@@ -90,33 +88,27 @@ export class PrismaManufacturingInstructionReportRepository implements Manufactu
   }
 
   async filterOptions(): Promise<ManufacturingInstructionFilterOptionsRecord> {
-    const [brands, productNames, components, actives, miCodes] =
-      await Promise.all([
-        this.prisma.manufacturingInstruction.findMany({
-          distinct: ['brand'],
-          select: { brand: true },
-        }),
-        this.prisma.manufacturingInstruction.findMany({
-          distinct: ['productName'],
-          select: { productName: true },
-        }),
-        this.prisma.manufacturingInstructionComponent.findMany({
-          distinct: ['name'],
-          select: { name: true },
-        }),
-        this.prisma.manufacturingInstruction.findMany({
-          distinct: ['active'],
-          select: { active: true },
-        }),
-        this.prisma.manufacturingInstruction.findMany({
-          distinct: ['miCode'],
-          select: { miCode: true },
-          orderBy: { miCode: 'asc' },
-        }),
-      ]);
+    const [productNames, components, actives, miCodes] = await Promise.all([
+      this.prisma.manufacturingInstruction.findMany({
+        distinct: ['productName'],
+        select: { productName: true },
+      }),
+      this.prisma.manufacturingInstructionComponent.findMany({
+        distinct: ['name'],
+        select: { name: true },
+      }),
+      this.prisma.manufacturingInstruction.findMany({
+        distinct: ['active'],
+        select: { active: true },
+      }),
+      this.prisma.manufacturingInstruction.findMany({
+        distinct: ['miCode'],
+        select: { miCode: true },
+        orderBy: { miCode: 'asc' },
+      }),
+    ]);
 
     return {
-      brands: brands.map((record) => record.brand),
       productNames: productNames.map((record) => record.productName),
       componentNames: components.map((record) => record.name),
       activeStatuses: actives
@@ -137,7 +129,6 @@ export class PrismaManufacturingInstructionReportRepository implements Manufactu
       select: {
         id: true,
         miCode: true,
-        brand: true,
         productName: true,
         active: true,
       },
@@ -148,7 +139,6 @@ export class PrismaManufacturingInstructionReportRepository implements Manufactu
     return {
       id: record.id,
       miCode: record.miCode,
-      brand: record.brand,
       productName: record.productName,
       active: record.active,
     };
@@ -189,7 +179,6 @@ export function toExportRecord(
 ): ManufacturingInstructionExportRecord {
   return {
     miCode: record.miCode,
-    brand: record.brand,
     standardLength: record.standardLength,
     active: record.active,
     productName: record.productName,
@@ -210,9 +199,6 @@ export function toWhereInput(
 ): Prisma.ManufacturingInstructionWhereInput {
   const where: Prisma.ManufacturingInstructionWhereInput = {};
 
-  if (filters.brands !== undefined) {
-    where.brand = { in: filters.brands };
-  }
   if (filters.activeStatuses !== undefined) {
     // Prisma doesn't support `in` on a non-nullable boolean, but `activeStatuses`
     // is a list with at most two elements (`[true]`, `[false]`, or both). When both

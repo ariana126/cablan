@@ -8,7 +8,6 @@ import { Identity } from '@framework/domain';
 // `ReportManufacturingInstructionsHandler`) must preserve that distinction rather than
 // defaulting a missing field to `[]`.
 export interface ManufacturingInstructionReportFilters {
-  readonly brands?: string[];
   readonly activeStatuses?: boolean[];
   readonly productNames?: string[];
   readonly componentNames?: string[];
@@ -26,7 +25,6 @@ export interface ManufacturingInstructionReportCriteria {
 export interface ManufacturingInstructionReportItemRecord {
   readonly id: string;
   readonly miCode: string;
-  readonly brand: string;
   readonly productName: string;
   readonly active: boolean;
 }
@@ -37,7 +35,6 @@ export interface ManufacturingInstructionReportSearchResult {
 }
 
 export interface ManufacturingInstructionFilterOptionsRecord {
-  readonly brands: string[];
   readonly activeStatuses: boolean[];
   readonly productNames: string[];
   readonly componentNames: string[];
@@ -61,7 +58,6 @@ export interface ManufacturingInstructionExportComponentRecord {
 
 export interface ManufacturingInstructionExportRecord {
   readonly miCode: string;
-  readonly brand: string;
   readonly standardLength: number;
   readonly active: boolean;
   readonly productName: string;

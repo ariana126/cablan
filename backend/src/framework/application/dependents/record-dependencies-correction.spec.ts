@@ -155,14 +155,14 @@ describe('RecordDependencies — editing a record that may be in use (issue #110
       );
     }
 
-    it('carries the changed brand and standard length into every related record', async () => {
+    it('carries the changed standard length into every related record', async () => {
       const { sut, propagator, write } = makeStandardBomSut();
 
       await sut.editRecordInUse(
         standardBom,
         anEdit({
-          before: { name: 'MI-100', brand: 'LEGRAND', standardLength: 500 },
-          after: { name: 'MI-100', brand: 'Schneider', standardLength: 480 },
+          before: { name: 'MI-100', standardLength: 500 },
+          after: { name: 'MI-100', standardLength: 480 },
         }),
         write,
       );
@@ -170,36 +170,19 @@ describe('RecordDependencies — editing a record that may be in use (issue #110
       expect(propagator.propagated).toEqual([
         {
           reference: standardBom,
-          correction: { brand: 'Schneider', standardLength: 480 },
+          correction: { standardLength: 480 },
         },
       ]);
     });
 
-    it('carries only the one of them that changed', async () => {
-      const { sut, propagator, write } = makeStandardBomSut();
-
-      await sut.editRecordInUse(
-        standardBom,
-        anEdit({
-          before: { name: 'MI-100', brand: 'LEGRAND', standardLength: 500 },
-          after: { name: 'MI-100', brand: 'LEGRAND', standardLength: 480 },
-        }),
-        write,
-      );
-
-      expect(propagator.propagated.map(({ correction }) => correction)).toEqual(
-        [{ standardLength: 480 }],
-      );
-    });
-
-    it('carries nothing when neither changed', async () => {
+    it('carries nothing when it is unchanged', async () => {
       const { sut, propagator, writes, write } = makeStandardBomSut();
 
       await sut.editRecordInUse(
         standardBom,
         anEdit({
-          before: { name: 'MI-100', brand: 'LEGRAND', standardLength: 500 },
-          after: { name: 'MI-100', brand: 'LEGRAND', standardLength: 500 },
+          before: { name: 'MI-100', standardLength: 500 },
+          after: { name: 'MI-100', standardLength: 500 },
         }),
         write,
       );

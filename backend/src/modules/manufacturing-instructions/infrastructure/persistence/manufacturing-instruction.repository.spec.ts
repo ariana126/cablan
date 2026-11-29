@@ -7,7 +7,6 @@ function manufacturingInstructionRecord(
   return {
     id: 'standard-bom-1',
     miCode: '1234',
-    brand: 'Legrand',
     standardLength: 305,
     active: true,
     description: null,
@@ -46,7 +45,6 @@ describe('toCreateInput', () => {
 
     expect(result.id).toBe(record.id);
     expect(result.miCode).toBe(record.miCode);
-    expect(result.brand).toBe(record.brand);
     expect(result.standardLength).toBe(record.standardLength);
     expect(result.active).toBe(record.active);
     expect(result.description).toBe(record.description);

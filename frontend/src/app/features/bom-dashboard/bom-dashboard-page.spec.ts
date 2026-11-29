@@ -142,7 +142,6 @@ async function setUpAs(role: Role) {
 
 /** What `GET /boms/report/filter-options` answers unless a test says otherwise. */
 const filterOptions = {
-  brands: [],
   componentNames: [],
   standardBomMiCodes: [],
   productNames: [],

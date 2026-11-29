@@ -39,7 +39,6 @@ export class RegisterBomHandler implements ICommandHandler<
 
     const {
       standardBomId,
-      brand,
       productName,
       productCode,
       standardLength,
@@ -52,7 +51,6 @@ export class RegisterBomHandler implements ICommandHandler<
     const bom = Bom.register(
       standardBomId,
       miCode.miCode(),
-      brand,
       productName,
       productCode,
       standardLength,

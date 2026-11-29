@@ -127,7 +127,6 @@ describe("the System Admin's correction of a product's composition in use", () =
       const row = await prisma.manufacturingInstruction.create({
         data: {
           miCode: `${miCode}-${randomUUID()}`,
-          brand: 'Legrand',
           standardLength: 305,
           active: true,
           productId: product.id,
@@ -165,7 +164,6 @@ describe("the System Admin's correction of a product's composition in use", () =
       data: {
         standardBomId: mi100.id,
         standardBomMiCode: mi100.miCode,
-        brand: 'Legrand',
         productName: product.name,
         standardLength: 305,
         orderNumber: `ORD-${randomUUID()}`,

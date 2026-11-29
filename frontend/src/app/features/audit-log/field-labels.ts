@@ -31,6 +31,8 @@ const FIELD_LABELS: Readonly<Record<string, string>> = {
   parent: 'پوشه والد',
   // StandardBom
   miCode: 'کد MI',
+  // Issue #142 dropped the brand from a standard BOM (it is part of the product's name now); kept so
+  // the entries recorded before that still read in Persian.
   brand: 'برند',
   standardLength: 'متراژ استاندارد',
   active: 'فعال',

@@ -23,7 +23,6 @@ function standardBom(
   return new ManufacturingInstructionDetail(
     `std-${miCode}`,
     miCode,
-    'Legrand',
     'Product 1',
     305,
     true,
@@ -55,7 +54,6 @@ function harness(
     id: bomId.asString(),
     standardBomId: 'std-1001',
     standardBomMiCode: '1001',
-    brand: 'Legrand',
     productName: 'Product 1',
     productCode: 'P-1',
     standardLength: 305,

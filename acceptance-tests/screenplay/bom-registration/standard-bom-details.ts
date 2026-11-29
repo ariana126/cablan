@@ -28,7 +28,6 @@ export interface NewStandardBomDetails {
   productId: string;
   productName: string;
   miCode: string;
-  brand: string;
   /** Kept as the string a visitor would type into the field; cast to a number when building the
    * API request body. */
   standardLength: string;
@@ -43,9 +42,6 @@ let sequence = 0;
 const nextSequence = (): number => (sequence += 1);
 
 export const freshMiCode = (): string => `MI-${nextSequence()}-${Date.now()}`;
-
-export const freshBrand = (): string =>
-  `برند تست ${nextSequence()}-${Date.now()}`;
 
 export const freshStandardLength = (): string => `${100 + nextSequence()}`;
 
@@ -73,7 +69,6 @@ export const freshStandardBomDetailsFor = (
   productId: product.id,
   productName: product.name,
   miCode: freshMiCode(),
-  brand: freshBrand(),
   standardLength: freshStandardLength(),
   active: true,
   components: composition,

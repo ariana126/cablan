@@ -22,7 +22,6 @@ export interface StandardBomComponentLineFormModel {
 export interface StandardBomFormModel {
   readonly productId: string;
   readonly miCode: string;
-  readonly brand: string;
   readonly standardLength: number;
   /**
    * `''` when the user has not made a choice yet — a plain `boolean` would default to `false`,
@@ -39,7 +38,6 @@ const GENERIC_MESSAGE = 'خطایی غیرمنتظره رخ داد. دوباره
 
 const FIELD_MESSAGES: Readonly<Record<string, string>> = {
   miCode: 'کد MI را وارد کنید.',
-  brand: 'برند را وارد کنید.',
   standardLength: 'متراژ استاندارد را به صورت عدد مثبت وارد کنید.',
   active: 'وضعیت فعال بودن را مشخص کنید.',
 };
@@ -127,8 +125,6 @@ function toFieldError(
   switch (fieldError.field) {
     case 'miCode':
       return { fieldTree: form.miCode, kind: 'server', message };
-    case 'brand':
-      return { fieldTree: form.brand, kind: 'server', message };
     case 'standardLength':
       return { fieldTree: form.standardLength, kind: 'server', message };
     case 'active':

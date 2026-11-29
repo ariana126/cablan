@@ -11,7 +11,6 @@ function standardBom(miCode: string): ManufacturingInstructionReadModel {
   return new ManufacturingInstructionReadModel(
     `standard-bom-${miCode}`,
     miCode,
-    'Legrand',
     305,
     true,
     undefined,

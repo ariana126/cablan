@@ -27,7 +27,7 @@ import {
   SelectOption,
   WaitForTheStandardBomFormToBeAnswered,
 } from './standard-bom-form';
-import { freshBrand, freshStandardLength } from './standard-bom-details';
+import { freshStandardLength } from './standard-bom-details';
 
 /**
  * Issue #128 — after a product is registered through `/products`' new product form, the page
@@ -107,7 +107,7 @@ export const EnsureTheProductOfTheStandardBomFormIsLocked = (): Task =>
 
 /**
  * «آنالیز استاندارد «…» را در آن فرم ثبت می کند» — fills the open, product-locked form (the MI code
- * the step names; a fresh brand and standard length, «فعال», a weight for every cloned material —
+ * the step names; a fresh standard length, «فعال», a weight for every cloned material —
  * the Gherkin names none of them) and submits it, waiting for the answer.
  */
 export const RegisterStandardBomInTheOfferedForm = (
@@ -117,7 +117,6 @@ export const RegisterStandardBomInTheOfferedForm = (
   Task.where(
     d`#actor registers standard BOM "${miCode}" for "${productName}" in the offered form`,
     Enter.theValue(miCode).into(StandardBomsPage.miCodeField()),
-    Enter.theValue(freshBrand()).into(StandardBomsPage.brandField()),
     Enter.theValue(freshStandardLength()).into(
       StandardBomsPage.standardLengthField(),
     ),

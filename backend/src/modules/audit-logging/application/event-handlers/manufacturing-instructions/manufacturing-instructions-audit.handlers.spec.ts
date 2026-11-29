@@ -21,7 +21,6 @@ function manufacturingInstructionSnapshot(
 ): ManufacturingInstructionSnapshot {
   return {
     miCode: '1001',
-    brand: 'Legrand',
     standardLength: 305,
     active: true,
     description: 'Network cable',
@@ -61,7 +60,6 @@ describe('manufacturing-instructions audit handlers', () => {
       [
         { field: 'miCode', previousValue: '', newValue: '1001' },
         { field: 'productName', previousValue: '', newValue: 'Cat6' },
-        { field: 'brand', previousValue: '', newValue: 'Legrand' },
         { field: 'standardLength', previousValue: '', newValue: '305' },
         { field: 'active', previousValue: '', newValue: 'true' },
         { field: 'description', previousValue: '', newValue: 'Network cable' },
@@ -81,14 +79,13 @@ describe('manufacturing-instructions audit handlers', () => {
     );
     const changes = [
       { field: 'standardLength', previousValue: '305', newValue: '310' },
-      { field: 'brand', previousValue: 'Legrand', newValue: 'Nexans' },
+      { field: 'description', previousValue: '', newValue: 'Night shift' },
     ];
 
     await sut.handle(
       new ManufacturingInstructionEdited(
         'standard-bom-1',
         '1001',
-        'Nexans',
         310,
         undefined,
         true,
@@ -114,11 +111,10 @@ describe('manufacturing-instructions audit handlers', () => {
       new ManufacturingInstructionEdited(
         'standard-bom-1',
         '1001',
-        'Nexans',
         305,
         undefined,
         true,
-        [{ field: 'brand', previousValue: 'Legrand', newValue: 'Nexans' }],
+        [{ field: 'standardLength', previousValue: '305', newValue: '310' }],
         {
           previous: [
             {
@@ -144,7 +140,7 @@ describe('manufacturing-instructions audit handlers', () => {
       'standard-bom-1',
       AuditAction.Edited,
       [
-        { field: 'brand', previousValue: 'Legrand', newValue: 'Nexans' },
+        { field: 'standardLength', previousValue: '305', newValue: '310' },
         {
           field: 'component',
           previousValue: 'Core: Copper (12 گرم)',
@@ -167,7 +163,6 @@ describe('manufacturing-instructions audit handlers', () => {
       new ManufacturingInstructionEdited(
         'standard-bom-1',
         '1001',
-        'Legrand',
         305,
         undefined,
         true,
@@ -232,7 +227,6 @@ describe('manufacturing-instructions audit handlers', () => {
       [
         { field: 'miCode', previousValue: '1001', newValue: '' },
         { field: 'productName', previousValue: 'Cat6', newValue: '' },
-        { field: 'brand', previousValue: 'Legrand', newValue: '' },
         { field: 'standardLength', previousValue: '305', newValue: '' },
         { field: 'active', previousValue: 'false', newValue: '' },
         {

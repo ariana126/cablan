@@ -32,7 +32,6 @@ function reportRecord(
     registeredAt: new Date('2026-06-22T04:00:00.000Z'),
     registeredBy: 'Sina',
     standardBomMiCode: '1001',
-    brand: 'Legrand',
     productName: 'Product 1',
     productCode: 'P-1',
     approvalStatus: ApprovalStatus.Rejected,
@@ -51,7 +50,6 @@ describe('ReportBomsHandler', () => {
 
     await sut.execute(
       new ReportBomsQuery(2, 10, {
-        brands: ['Legrand'],
         componentNames: [],
         approvalStatuses: [ApprovalStatus.Approved],
         reviewers: [],
@@ -62,7 +60,6 @@ describe('ReportBomsHandler', () => {
       page: 2,
       pageSize: 10,
       filters: {
-        brands: ['Legrand'],
         componentNames: [],
         approvalStatuses: ['approved'],
         reviewers: [],
@@ -81,7 +78,6 @@ describe('ReportBomsHandler', () => {
           registeredAt: new Date('2026-06-22T04:00:00.000Z'),
           registeredBy: 'Sina',
           standardBomMiCode: '1001',
-          brand: 'Legrand',
           productName: 'Product 1',
           productCode: 'P-1',
           approvalStatus: ApprovalStatus.Approved,
@@ -106,7 +102,6 @@ describe('ReportBomsHandler', () => {
           registeredAt: '2026-06-22T04:00:00.000Z',
           registeredBy: 'Sina',
           standardBomMiCode: '1001',
-          brand: 'Legrand',
           productName: 'Product 1',
           productCode: 'P-1',
           approvalStatus: 'approved',

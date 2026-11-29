@@ -30,7 +30,6 @@ export class RegisterLegacyBomHandler implements ICommandHandler<
     const bom = Bom.register(
       composition.standardBomId,
       composition.miCode,
-      composition.brand,
       composition.productName,
       composition.productCode,
       composition.standardLength,

@@ -1,6 +1,5 @@
 import { Identity } from '@framework/domain';
 import { ManufacturingInstruction } from '@manufacturing-instructions/domain/manufacturing-instruction.aggregate';
-import { Brand } from '@manufacturing-instructions/domain/value/brand.vo';
 import { ManufacturingInstructionComponentLine } from '@manufacturing-instructions/domain/value/manufacturing-instruction-component-line.vo';
 import { ManufacturingInstructionMaterialLine } from '@manufacturing-instructions/domain/value/manufacturing-instruction-material-line.vo';
 import { MiCode } from '@manufacturing-instructions/domain/value/mi-code.vo';
@@ -15,7 +14,6 @@ describe('getManufacturingInstructionDetailHandler', () => {
     const manufacturingInstruction = makeManufacturingInstruction({
       id: 'bom-1',
       miCode: '1001',
-      brand: 'Legrand',
       productName: 'Product 1',
       standardLength: 305,
       active: true,
@@ -46,7 +44,6 @@ describe('getManufacturingInstructionDetailHandler', () => {
     );
 
     expect(result.miCode).toBe('1001');
-    expect(result.brand).toBe('Legrand');
     expect(result.standardLength).toBe(305);
     expect(result.description).toBe('desc');
     expect(result.components).toHaveLength(2);
@@ -58,7 +55,6 @@ describe('getManufacturingInstructionDetailHandler', () => {
     const manufacturingInstruction = makeManufacturingInstruction({
       id: 'bom-2',
       miCode: '1002',
-      brand: 'Schneider',
       productName: 'Product 2',
       standardLength: 500,
       active: false,
@@ -88,7 +84,6 @@ describe('getManufacturingInstructionDetailHandler', () => {
 function makeManufacturingInstruction(params: {
   id: string;
   miCode: string;
-  brand: string;
   productName: string;
   standardLength: number;
   active: boolean;
@@ -102,7 +97,6 @@ function makeManufacturingInstruction(params: {
   return ManufacturingInstruction.fromPersistence(
     Identity.fromString(params.id),
     MiCode.fromString(params.miCode),
-    Brand.fromString(params.brand),
     StandardLength.of(params.standardLength),
     params.active,
     params.description ?? undefined,

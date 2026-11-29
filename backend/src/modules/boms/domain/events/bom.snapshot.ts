@@ -15,7 +15,6 @@ export interface BomComponentSnapshot {
 export interface BomSnapshot {
   readonly standardBomId: string;
   readonly standardBomMiCode: string;
-  readonly brand: string;
   readonly productName: string;
   readonly standardLength: number;
   readonly orderNumber: string;

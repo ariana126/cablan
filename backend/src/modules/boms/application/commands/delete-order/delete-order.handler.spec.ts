@@ -26,7 +26,6 @@ function dailyBom(orderNumber: string, trackingNumber: string): Bom {
   return Bom.register(
     STANDARD_BOM,
     '1001',
-    'Legrand',
     'کابل 2.5',
     'P-1',
     305,

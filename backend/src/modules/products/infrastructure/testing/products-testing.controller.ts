@@ -30,4 +30,14 @@ export class ProductsTestingController {
   async backfillTree(): Promise<void> {
     await this.fixtures.backfillTree();
   }
+
+  @Post('brand-backfill')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    summary:
+      "Move each legacy standard BOM's brand to the end of its product's name, as the brand_into_product_name migration did (idempotent)",
+  })
+  async backfillBrands(): Promise<void> {
+    await this.fixtures.backfillBrands();
+  }
 }

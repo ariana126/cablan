@@ -4,7 +4,6 @@ import { ManufacturingInstructionDeleted } from './events/manufacturing-instruct
 import { ManufacturingInstructionEdited } from './events/manufacturing-instruction-edited.event';
 import { ManufacturingInstructionRegistered } from './events/manufacturing-instruction-registered.event';
 import { ManufacturingInstruction } from './manufacturing-instruction.aggregate';
-import { Brand } from './value/brand.vo';
 import { ManufacturingInstructionComponentLine } from './value/manufacturing-instruction-component-line.vo';
 import { ManufacturingInstructionMaterialLine } from './value/manufacturing-instruction-material-line.vo';
 import { MiCode } from './value/mi-code.vo';
@@ -31,7 +30,6 @@ function registerManufacturingInstruction(
 ): ManufacturingInstruction {
   return ManufacturingInstruction.register(
     MiCode.fromString('1234'),
-    Brand.fromString('Legrand'),
     StandardLength.of(305),
     true,
     'Standard for network cables',
@@ -48,7 +46,6 @@ describe('ManufacturingInstruction', () => {
     const sut = registerManufacturingInstruction(productId);
 
     expect(sut.miCode().asString()).toBe('1234');
-    expect(sut.brand().asString()).toBe('Legrand');
     expect(sut.standardLength().asNumber()).toBe(305);
     expect(sut.active()).toBe(true);
     expect(sut.description()).toBe('Standard for network cables');
@@ -62,7 +59,6 @@ describe('ManufacturingInstruction', () => {
     const productId = Identity.new();
     const sut = ManufacturingInstruction.register(
       MiCode.fromString('1234'),
-      Brand.fromString('Legrand'),
       StandardLength.of(305),
       true,
       undefined,
@@ -88,7 +84,6 @@ describe('ManufacturingInstruction', () => {
     expect(sut.releaseEvents()).toEqual([
       new ManufacturingInstructionRegistered(sut.id.asString(), {
         miCode: '1234',
-        brand: 'Legrand',
         standardLength: 305,
         active: true,
         description: undefined,
@@ -111,7 +106,6 @@ describe('ManufacturingInstruction', () => {
     expect(() =>
       ManufacturingInstruction.register(
         MiCode.fromString('1234'),
-        Brand.fromString('Legrand'),
         StandardLength.of(305),
         true,
         undefined,
@@ -129,14 +123,12 @@ describe('ManufacturingInstruction', () => {
 
     sut.edit(
       MiCode.fromString('5678'),
-      Brand.fromString('Schneider'),
       StandardLength.of(500),
       'Updated description',
       false,
     );
 
     expect(sut.miCode().asString()).toBe('5678');
-    expect(sut.brand().asString()).toBe('Schneider');
     expect(sut.standardLength().asNumber()).toBe(500);
     expect(sut.description()).toBe('Updated description');
     expect(sut.active()).toBe(false);
@@ -144,13 +136,11 @@ describe('ManufacturingInstruction', () => {
       new ManufacturingInstructionEdited(
         sut.id.asString(),
         '5678',
-        'Schneider',
         500,
         'Updated description',
         false,
         [
           { field: 'miCode', previousValue: '1234', newValue: '5678' },
-          { field: 'brand', previousValue: 'Legrand', newValue: 'Schneider' },
           {
             field: 'standardLength',
             previousValue: '305',
@@ -173,7 +163,6 @@ describe('ManufacturingInstruction', () => {
 
     sut.edit(
       sut.miCode(),
-      Brand.fromString('Nexans'),
       StandardLength.of(310),
       sut.description(),
       sut.active(),
@@ -184,12 +173,10 @@ describe('ManufacturingInstruction', () => {
       new ManufacturingInstructionEdited(
         sut.id.asString(),
         '1234',
-        'Nexans',
         310,
         'Standard for network cables',
         true,
         [
-          { field: 'brand', previousValue: 'Legrand', newValue: 'Nexans' },
           {
             field: 'standardLength',
             previousValue: '305',
@@ -206,7 +193,6 @@ describe('ManufacturingInstruction', () => {
 
     sut.edit(
       sut.miCode(),
-      sut.brand(),
       sut.standardLength(),
       sut.description(),
       sut.active(),
@@ -224,7 +210,6 @@ describe('ManufacturingInstruction', () => {
 
     sut.edit(
       sut.miCode(),
-      sut.brand(),
       sut.standardLength(),
       sut.description(),
       sut.active(),
@@ -236,7 +221,6 @@ describe('ManufacturingInstruction', () => {
       new ManufacturingInstructionEdited(
         sut.id.asString(),
         '1234',
-        'Legrand',
         305,
         'Standard for network cables',
         true,
@@ -265,7 +249,6 @@ describe('ManufacturingInstruction', () => {
 
     sut.edit(
       sut.miCode(),
-      Brand.fromString('Nexans'),
       sut.standardLength(),
       sut.description(),
       sut.active(),
@@ -281,7 +264,6 @@ describe('ManufacturingInstruction', () => {
 
     sut.edit(
       sut.miCode(),
-      sut.brand(),
       sut.standardLength(),
       sut.description(),
       sut.active(),
@@ -297,7 +279,6 @@ describe('ManufacturingInstruction', () => {
     expect(() =>
       sut.edit(
         sut.miCode(),
-        sut.brand(),
         sut.standardLength(),
         sut.description(),
         sut.active(),
@@ -309,13 +290,7 @@ describe('ManufacturingInstruction', () => {
   it('deleting a standard BOM records a ManufacturingInstructionDeleted event carrying the standard BOM as it stood at deletion', () => {
     const productId = Identity.new();
     const sut = registerManufacturingInstruction(productId);
-    sut.edit(
-      sut.miCode(),
-      Brand.fromString('Nexans'),
-      sut.standardLength(),
-      sut.description(),
-      false,
-    );
+    sut.edit(sut.miCode(), sut.standardLength(), sut.description(), false);
     sut.releaseEvents();
 
     sut.delete();
@@ -323,7 +298,6 @@ describe('ManufacturingInstruction', () => {
     expect(sut.releaseEvents()).toEqual([
       new ManufacturingInstructionDeleted(sut.id.asString(), {
         miCode: '1234',
-        brand: 'Nexans',
         standardLength: 305,
         active: false,
         description: 'Standard for network cables',
@@ -349,7 +323,6 @@ describe('ManufacturingInstruction', () => {
     function inUse(): ManufacturingInstruction {
       return ManufacturingInstruction.register(
         MiCode.fromString('1234'),
-        Brand.fromString('Legrand'),
         StandardLength.of(305),
         true,
         undefined,
@@ -452,7 +425,6 @@ describe('ManufacturingInstruction', () => {
     const sut = ManufacturingInstruction.fromPersistence(
       id,
       MiCode.fromString('1234'),
-      Brand.fromString('Legrand'),
       StandardLength.of(305),
       true,
       undefined,

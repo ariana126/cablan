@@ -14,7 +14,6 @@ function problemResponse(status: number, body: unknown): HttpErrorResponse {
 const baseModel: StandardBomFormModel = {
   productId: 'product-1',
   miCode: '1234',
-  brand: 'Legrand',
   standardLength: 305,
   active: 'true',
   description: '',
@@ -45,22 +44,6 @@ describe('mapStandardBomFormError', () => {
 
     expect(errors).toEqual([
       { fieldTree: formTree.miCode, kind: 'server', message: 'کد MI را وارد کنید.' },
-    ]);
-  });
-
-  it('attaches a validation error for the brand field onto that field', () => {
-    const formTree = standardBomForm();
-
-    const errors = mapStandardBomFormError(
-      problemResponse(400, {
-        type: PROBLEM.validationError,
-        errors: [{ field: 'brand', message: 'brand should not be empty' }],
-      }),
-      formTree,
-    );
-
-    expect(errors).toEqual([
-      { fieldTree: formTree.brand, kind: 'server', message: 'برند را وارد کنید.' },
     ]);
   });
 

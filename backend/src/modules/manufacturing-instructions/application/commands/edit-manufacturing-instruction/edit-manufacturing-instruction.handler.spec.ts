@@ -15,7 +15,6 @@ import { ManufacturingInstructionCompositionFactory } from '@manufacturing-instr
 import { InMemoryManufacturingInstructionRepository } from '@manufacturing-instructions/application/support/in-memory-manufacturing-instruction-repository';
 import { StubQueryBus } from '@manufacturing-instructions/application/support/stub-query-bus';
 import { ManufacturingInstruction } from '@manufacturing-instructions/domain/manufacturing-instruction.aggregate';
-import { Brand } from '@manufacturing-instructions/domain/value/brand.vo';
 import { ManufacturingInstructionComponentLine } from '@manufacturing-instructions/domain/value/manufacturing-instruction-component-line.vo';
 import { ManufacturingInstructionMaterialLine } from '@manufacturing-instructions/domain/value/manufacturing-instruction-material-line.vo';
 import { MiCode } from '@manufacturing-instructions/domain/value/mi-code.vo';
@@ -78,7 +77,6 @@ function seedManufacturingInstruction(
   return manufacturingInstructionRepository.seed(
     ManufacturingInstruction.register(
       MiCode.fromString(miCode),
-      Brand.fromString('Legrand'),
       StandardLength.of(305),
       true,
       'Original description',
@@ -106,7 +104,6 @@ function seedClonedManufacturingInstruction(
   return manufacturingInstructionRepository.seed(
     ManufacturingInstruction.register(
       MiCode.fromString('MI-100'),
-      Brand.fromString('LEGRAND'),
       StandardLength.of(500),
       true,
       'Original description',
@@ -153,7 +150,7 @@ function inUse(
 
 describe('EditManufacturingInstructionHandler', () => {
   describe("the System Admin's correction of a standard BOM in use (issue #126)", () => {
-    it('saves its weights, brand, standard length, description and active flag', async () => {
+    it('saves its weights, standard length, description and active flag', async () => {
       const { sut, manufacturingInstructionRepository, probe } = makeSut();
       const manufacturingInstruction = seedClonedManufacturingInstruction(
         manufacturingInstructionRepository,
@@ -165,7 +162,6 @@ describe('EditManufacturingInstructionHandler', () => {
           manufacturingInstruction.id,
           Role.SystemAdmin,
           MiCode.fromString('MI-100'),
-          Brand.fromString('Schneider'),
           StandardLength.of(480),
           'Corrected description',
           false,
@@ -186,7 +182,6 @@ describe('EditManufacturingInstructionHandler', () => {
         manufacturingInstruction.id,
       );
       expect(saved.miCode().asString()).toBe('MI-100');
-      expect(saved.brand().asString()).toBe('Schneider');
       expect(saved.standardLength().asNumber()).toBe(480);
       expect(saved.description()).toBe('Corrected description');
       expect(saved.active()).toBe(false);
@@ -203,7 +198,7 @@ describe('EditManufacturingInstructionHandler', () => {
       ]);
     });
 
-    it('carries the corrected brand and standard length into the records holding them', async () => {
+    it('carries the corrected standard length into the records holding them', async () => {
       const { sut, manufacturingInstructionRepository, probe, propagator } =
         makeSut();
       const manufacturingInstruction = seedClonedManufacturingInstruction(
@@ -216,7 +211,6 @@ describe('EditManufacturingInstructionHandler', () => {
           manufacturingInstruction.id,
           Role.SystemAdmin,
           undefined,
-          Brand.fromString('Schneider'),
           StandardLength.of(480),
         ),
       );
@@ -227,7 +221,7 @@ describe('EditManufacturingInstructionHandler', () => {
             type: 'StandardBom',
             id: manufacturingInstruction.id.asString(),
           },
-          correction: { brand: 'Schneider', standardLength: 480 },
+          correction: { standardLength: 480 },
         },
       ]);
     });
@@ -244,7 +238,6 @@ describe('EditManufacturingInstructionHandler', () => {
         new EditManufacturingInstructionCommand(
           manufacturingInstruction.id,
           Role.SystemAdmin,
-          undefined,
           undefined,
           undefined,
           undefined,
@@ -327,7 +320,6 @@ describe('EditManufacturingInstructionHandler', () => {
               change.miCode === undefined
                 ? undefined
                 : MiCode.fromString(change.miCode),
-              Brand.fromString('Schneider'),
               undefined,
               undefined,
               undefined,
@@ -347,7 +339,6 @@ describe('EditManufacturingInstructionHandler', () => {
           manufacturingInstruction.id,
         );
         expect(kept.miCode().asString()).toBe('MI-100');
-        expect(kept.brand().asString()).toBe('LEGRAND');
         expect(kept.components()).toEqual(
           manufacturingInstruction.components(),
         );
@@ -374,7 +365,7 @@ describe('EditManufacturingInstructionHandler', () => {
             },
           ],
           ['its MI code', { miCode: '5678' }],
-          ['its brand', { brand: 'Schneider' }],
+          ['its standard length', { standardLength: 480 }],
           ['its active flag', { active: false }],
         ] as [string, object][]
       ).map(([field, change]) => [role, field, change] as const),
@@ -386,7 +377,7 @@ describe('EditManufacturingInstructionHandler', () => {
       _field,
       change: {
         miCode?: string;
-        brand?: string;
+        standardLength?: number;
         active?: boolean;
         components?: {
           componentId: string;
@@ -412,10 +403,9 @@ describe('EditManufacturingInstructionHandler', () => {
             change.miCode === undefined
               ? undefined
               : MiCode.fromString(change.miCode),
-            change.brand === undefined
+            change.standardLength === undefined
               ? undefined
-              : Brand.fromString(change.brand),
-            undefined,
+              : StandardLength.of(change.standardLength),
             undefined,
             change.active,
             change.components,
@@ -426,7 +416,6 @@ describe('EditManufacturingInstructionHandler', () => {
         manufacturingInstruction.id,
       );
       expect(kept.miCode().asString()).toBe('1234');
-      expect(kept.brand().asString()).toBe('Legrand');
       expect(kept.active()).toBe(true);
       expect(kept.components()).toEqual(manufacturingInstruction.components());
     },
@@ -445,7 +434,6 @@ describe('EditManufacturingInstructionHandler', () => {
         manufacturingInstruction.id,
         Role.Management,
         MiCode.fromString('5678'),
-        Brand.fromString('Schneider'),
         StandardLength.of(500),
         'Updated description',
         false,
@@ -456,7 +444,6 @@ describe('EditManufacturingInstructionHandler', () => {
       manufacturingInstruction.id,
     );
     expect(saved.miCode().asString()).toBe('5678');
-    expect(saved.brand().asString()).toBe('Schneider');
     expect(saved.standardLength().asNumber()).toBe(500);
     expect(saved.description()).toBe('Updated description');
     expect(saved.active()).toBe(false);
@@ -476,7 +463,6 @@ describe('EditManufacturingInstructionHandler', () => {
       new EditManufacturingInstructionCommand(
         manufacturingInstruction.id,
         Role.Management,
-        undefined,
         undefined,
         undefined,
         undefined,
@@ -512,7 +498,6 @@ describe('EditManufacturingInstructionHandler', () => {
         new EditManufacturingInstructionCommand(
           manufacturingInstruction.id,
           Role.Management,
-          undefined,
           undefined,
           undefined,
           undefined,
@@ -570,7 +555,6 @@ describe('EditManufacturingInstructionHandler', () => {
         manufacturingInstruction.id,
         Role.Management,
         MiCode.fromString('1234'),
-        Brand.fromString('Updated'),
       ),
     );
 
@@ -578,7 +562,6 @@ describe('EditManufacturingInstructionHandler', () => {
       manufacturingInstruction.id,
     );
     expect(saved.miCode().asString()).toBe('1234');
-    expect(saved.brand().asString()).toBe('Updated');
   });
 
   it("rejects a componentId that isn't part of the referenced product's current composition", async () => {
@@ -593,7 +576,6 @@ describe('EditManufacturingInstructionHandler', () => {
         new EditManufacturingInstructionCommand(
           manufacturingInstruction.id,
           Role.Management,
-          undefined,
           undefined,
           undefined,
           undefined,

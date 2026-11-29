@@ -13,7 +13,6 @@ export const STANDARD_BOM_EXPORT_FILE_NAME = 'گزارش-آنالیز-های-ا�
 export interface AppStandardBomReportRow {
   readonly id: string;
   readonly miCode: string;
-  readonly brand: string;
   readonly productName: string;
   readonly active: boolean;
 }
@@ -24,7 +23,6 @@ export interface AppStandardBomReportPage {
 }
 
 export interface AppStandardBomReportFilters {
-  readonly brands?: string[];
   readonly activeStatuses?: boolean[];
   readonly productNames?: string[];
   readonly componentNames?: string[];
@@ -35,7 +33,6 @@ export type AppStandardBomReportSortBy = 'productName';
 export type AppStandardBomReportSortDir = 'asc' | 'desc';
 
 export interface AppStandardBomFilterOptions {
-  readonly brands: string[];
   readonly activeStatuses: boolean[];
   readonly productNames: string[];
   readonly componentNames: string[];
@@ -57,7 +54,6 @@ export interface AppStandardBomDetailComponent {
 export interface AppStandardBomDetail {
   readonly id: string;
   readonly miCode: string;
-  readonly brand: string;
   readonly productName: string;
   readonly standardLength: number;
   readonly active: boolean;
@@ -70,7 +66,6 @@ interface ReportStandardBomsBody {
   page: number;
   pageSize: number;
   filters?: {
-    brands?: string[];
     activeStatuses?: boolean[];
     productNames?: string[];
     componentNames?: string[];
@@ -83,7 +78,6 @@ interface ReportStandardBomsBody {
 interface StandardBomReportItemResponse {
   id: string;
   miCode?: string;
-  brand?: string;
   productName?: string;
   active?: boolean;
 }
@@ -94,7 +88,6 @@ interface StandardBomReportPageResponse {
 }
 
 interface StandardBomFilterOptionsResponse {
-  brands?: string[];
   activeStatuses?: boolean[];
   productNames?: string[];
   componentNames?: string[];
@@ -116,7 +109,6 @@ interface StandardBomDetailComponentResponse {
 interface StandardBomDetailResponse {
   id?: string;
   miCode?: string;
-  brand?: string;
   productName?: string;
   standardLength?: number;
   active?: boolean;
@@ -129,7 +121,6 @@ function toAppStandardBomReportRow(item: StandardBomReportItemResponse): AppStan
   return {
     id: item.id ?? '',
     miCode: item.miCode ?? '',
-    brand: item.brand ?? '',
     productName: item.productName ?? '',
     active: item.active ?? false,
   };
@@ -148,7 +139,6 @@ function toAppStandardBomFilterOptions(
   response: StandardBomFilterOptionsResponse,
 ): AppStandardBomFilterOptions {
   return {
-    brands: response.brands ?? [],
     activeStatuses: response.activeStatuses ?? [],
     productNames: response.productNames ?? [],
     componentNames: response.componentNames ?? [],
@@ -174,7 +164,6 @@ function toAppStandardBomDetail(item: StandardBomDetailResponse): AppStandardBom
   return {
     id: item.id ?? '',
     miCode: item.miCode ?? '',
-    brand: item.brand ?? '',
     productName: item.productName ?? '',
     standardLength: item.standardLength ?? 0,
     active: item.active ?? false,
@@ -219,7 +208,6 @@ export class StandardBomReportGateway {
 
     if (filters) {
       const f: ReportStandardBomsBody['filters'] = {};
-      if (filters.brands !== undefined) f.brands = filters.brands;
       if (filters.activeStatuses !== undefined) f.activeStatuses = filters.activeStatuses;
       if (filters.productNames !== undefined) f.productNames = filters.productNames;
       if (filters.componentNames !== undefined) f.componentNames = filters.componentNames;
@@ -243,7 +231,6 @@ export class StandardBomReportGateway {
     filters: AppStandardBomReportFilters,
   ): Observable<DownloadedFile> {
     const f: StandardBomReportFiltersDto = {};
-    if (filters.brands !== undefined) f.brands = filters.brands;
     if (filters.activeStatuses !== undefined) f.activeStatuses = filters.activeStatuses;
     if (filters.productNames !== undefined) f.productNames = filters.productNames;
     if (filters.componentNames !== undefined) f.componentNames = filters.componentNames;

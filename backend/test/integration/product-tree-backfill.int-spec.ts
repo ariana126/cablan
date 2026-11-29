@@ -184,7 +184,6 @@ describe('the product tree backfill', () => {
     const standardBom = await prisma.manufacturingInstruction.create({
       data: {
         miCode: `MI-${randomUUID()}`,
-        brand: 'Legrand',
         standardLength: 305,
         active: true,
         productId,
@@ -196,7 +195,6 @@ describe('the product tree backfill', () => {
       data: {
         standardBomId: standardBom.id,
         standardBomMiCode: standardBom.miCode,
-        brand: 'Legrand',
         productName: name,
         standardLength: 305,
         orderNumber: `ORD-${randomUUID()}`,
