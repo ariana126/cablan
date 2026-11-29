@@ -69,6 +69,19 @@ point of view); the factory catches it and re-throws `ManufacturingInstructionPr
 `ManufacturingInstructionCompositionEntryNotFound`, also 400. Both are checked before anything is
 created or touched.
 
+**The product tree: the snapshot is the full name and code, read under a lock.** A standard BOM
+snapshots its product's **full** name as `productName` and its full code as `productCode`
+(`standard_bom.product_code`, NULL only for a product not yet carried over into the tree — the
+`product_tree_backfill` migration fills it). The factory dispatches
+`GetProductQuery(productId, forSnapshot = true)`, which locks the product's row `FOR SHARE`, and
+`RegisterManufacturingInstructionHandler` runs inside a `UnitOfWork`, so that lock lasts until the
+standard BOM commits. `products`' edits — a product edit or delete, a folder edit or move above it —
+lock the row `FOR UPDATE` before asking what references it, so a standard BOM registered meanwhile
+either commits first (and is seen: refused, or carried along by a correction) or waits and copies
+the edited product. Without it, a registration racing an edit kept a stale full name or code. See
+`products/CLAUDE.md`. The standard-BOM report, filter options and Excel export have **no** product
+code column.
+
 ## Registering vs. editing composition: one shape
 
 Nothing here ever creates a `Component`/`Material` row — and neither does `products` any more,
@@ -143,7 +156,9 @@ Product, each standard BOM named by its MI code. See `src/framework/CLAUDE.md`.
 material in use is corrected with `applyToRelatedRecords`,
 `PrismaManufacturingInstructionsCorrectionPropagator`
 (`infrastructure/persistence/manufacturing-instructions-correction.propagator.ts`) rewrites, in the
-correction's transaction, `standard_bom.product_name` (by `product_id`) and the composition's
+correction's transaction, `standard_bom.product_name` and — since the product tree —
+`standard_bom.product_code` (by `product_id`; a `Product` correction's `name` and `code` are its
+full name and full code, each written only when it changed) and the composition's
 `standard_bom_component.name`/`standard_bom_material.name` (by `component_id`/`material_id`) —
 nothing else: weights, MI codes and the active flag stay. No event and no audit entry of a standard
 BOM's. **The product name goes through raw SQL** (`$executeRaw`), because `standard_bom.updated_at`

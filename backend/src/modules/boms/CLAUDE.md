@@ -125,6 +125,16 @@ rewrites `productName` in place, and — issue #126 — a correction of the stan
 rewrites `brand` and `standardLength` (below). They let the reports read a filterable row per BOM without a live join into
 `manufacturing-instructions` or `products` (ADR 0004).
 
+**The product tree added `productCode`.** A daily BOM copies it from its standard BOM with
+`productName` — the product's **full** name and full code (`bom.product_code`, carried in the
+`StandardBomClone` and moved with the rest on a re-pointing) — and so does an order's MI-code
+snapshot (`bom_order_mi_code.product_code`, through `StandardBomLookup`). It is NULL only for a
+snapshot taken before the tree's carry-over: products' `product_tree_backfill` migration rewrites
+`product_name`/`product_code` of every `bom` (from its standard BOM) and `bom_order_mi_code` (from
+its product) row **where `product_code IS NULL`**, and leaves the rest. Every daily BOM read — the
+detail, the report rows, the dashboard's product rows — and every order MI-code entry carries
+`productCode`, nullable on the wire for that reason.
+
 `registeredBy` is the acting user's display name, resolved by `BomController.register()` through
 `DisplayNameProvider` (`@framework/domain`, bound by `identity`) and passed into
 `RegisterBomCommand` — infrastructure calling a port, as `RolesGuard` does with
@@ -232,7 +242,9 @@ When a product, component or material in use is corrected with `applyToRelatedRe
 (`infrastructure/persistence/boms-correction.propagator.ts`) rewrites, in the correction's
 transaction, a daily BOM's `bom.product_name` and its composition's `bom_component.name`/
 `bom_material.name` (by `component_id`/`material_id`) — and, for a product, the orders' MI-code
-snapshots' `bom_order_mi_code.product_name` (by `product_id`). For a **standard BOM** (issue #126,
+snapshots' `bom_order_mi_code.product_name` (by `product_id`) — and, since the product tree,
+`bom.product_code`/`bom_order_mi_code.product_code` likewise: a `Product` correction's `name` and
+`code` are its full name and full code, each written only when it changed. For a **standard BOM** (issue #126,
 the System Admin's correction of one in use — see `manufacturing-instructions/CLAUDE.md`) it
 rewrites `bom.brand` and `bom.standard_length` of every daily BOM whose `standard_bom_id` is the
 corrected one, each only when it changed; weights need nothing, since the dashboard, the preview
@@ -349,10 +361,13 @@ where the server runs. A missing description is a plain `-`. «وضعیت تای
 «توضیحات مدیریت» follow «توضیحات» in both formats: `تایید`/`در انتظار تایید`/`عدم تایید`, the
 reviewer's name, and the management note — each `-` when empty. A note of several lines stays one
 cell, its lines kept apart by the `\n` it is stored with (the framework's layout wraps on it).
+«کد محصول» (the product's full code, the product tree) follows «نام محصول» in **both** formats — `-`
+for a daily BOM whose product was never carried over — so every column after it moved one place
+right; `bom-export-grid.spec.ts`'s positional slices count it.
 
 **The per-BOM format has its own leading columns** (the per-material format's are unchanged):
-شماره سفارش, شماره ردیابی, تاریخ و زمان ثبت, کنترلگر, کد MI, نام محصول, برند, متراژ استاندارد,
-«وزن 1 متر», «وزن متراژ استاندارد», «اختلاف با استاندارد», توضیحات, then the three review columns
+شماره سفارش, شماره ردیابی, تاریخ و زمان ثبت, کنترلگر, کد MI, نام محصول, کد محصول, برند,
+متراژ استاندارد, «وزن 1 متر», «وزن متراژ استاندارد», «اختلاف با استاندارد», توضیحات, then the three review columns
 and the component/material/weight triples. The three computed weights are fields of
 `BomExportItem`, filled in by `ExportBomsHandler`:
 

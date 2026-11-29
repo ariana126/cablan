@@ -155,6 +155,76 @@ stored with a duplicate before can still be resaved as it is) and `correctCompos
 `ProductCompositionDuplicateEntry` (400 `product-composition-duplicate-entry`, `componentName` and,
 for a material, `materialName`). One material in two components is fine.
 
+## The product tree
+
+Design: `docs/superpowers/specs/2026-11-28-product-tree-design.md`. Folders (`ProductFolder`,
+`product_folder`) and products sit side by side under any folder or at the root; a product is a
+leaf. Every node has a name and a code (`TreeNodeName`/`TreeNodeCode`; `ProductName` wraps
+`TreeNodeName`, so the namespace has one normalisation: trimmed, English digits, no `/` in a code).
+A product's **full name** is its path's names and its own joined by one space, its **full code**
+the codes joined by `/` (`TreePath`); both are **stored** on `product` (other modules snapshot them,
+uniqueness is indexed on them) and recomputed whenever a folder above changes
+(`Product.followLocation`, recording `ProductFullNameChanged`). A folder's are computed on read.
+
+- **Routes.** `GET/POST /product-folders`, `PATCH /product-folders/:id`,
+  `POST /product-folders/:id/move`, `GET /product-folders/:id/deletion` (`{ folderCount }`),
+  `DELETE /product-folders/:id` (`ProductFolderController`, registered last in the barrel).
+  `POST /products` takes a required `code` and `folderId?`; `PATCH /products/:id` a required `code`
+  and `folderId?` (absent = unchanged, `null` = root, else a move). Every product read carries
+  `code`, `folderId`, `fullName`, `fullCode`; `name` stays the own segment.
+- **Rules, in check order:** sibling name → sibling code (folders and products share one namespace,
+  `ProductTreePlacement.assertFree`) → product full name (`assertFullNameFree`, unique tree-wide).
+  `ProductCannotHaveChildren`, `ProductFolderMoveIntoItself`, `ProductFolderNotFound` (404
+  `folderId`, never `entity-not-found`). Problem types are in the mapper.
+- **Locks (`ProductTreeLock`, `pg_advisory_xact_lock*`).** Every tree write takes the structure lock
+  **first, before reading anything** — shared for writes deriving a full name (register a folder,
+  register/edit/delete a product), exclusive for folder edit/move/delete — then the per-parent locks
+  (sorted) for the sibling namespace. The backstops: unique `(parent_id, name|code)` on folders and
+  `(folder_id, name|code)` on products, `NULLS NOT DISTINCT` (the product ones partial,
+  `WHERE code IS NOT NULL`), and `full_name`/`full_code` as constraints **`DEFERRABLE INITIALLY
+  DEFERRED`** (a folder edit may briefly swap full names below). A sibling clash past the lock is
+  translated in the repositories' `save()`; a full-name clash surfaces only **at commit**, outside
+  any repository, and `ProductsExceptionMapper` recognises it (`fullPathClashIn`) as the same 409.
+  All four non-partial uniques are hand-amended in the `product_tree` migration. The advisory
+  locks use Postgres' two-key form, `(namespace, key)`, with a namespace each for the structure
+  and the parents, so they never meet `UnitOfWork.runExclusively`'s one-key locks or each other.
+- **Snapshots against edits (row locks).** A standard BOM copies its product's full name, code and
+  composition. `GetProductQuery(id, forSnapshot = true)` — what `manufacturing-instructions`'
+  composition factory dispatches, inside its registration's unit of work — locks the product row
+  `FOR SHARE`; every product edit and delete, and every folder edit or move above products, locks
+  those rows `FOR UPDATE` (`ProductRepository.lockForEdit`, in id order) **before** asking what
+  references them. So a standard BOM registered during an edit either commits first and is seen
+  (refused, or carried along by a correction), or waits and copies the edited product. Row locks
+  rather than the structure lock, because a product's own rename takes the structure lock shared
+  too, and so would never conflict with a snapshot holding it shared; and because the row is the
+  record both sides are about.
+- **Trap: Prisma does not model these uniques' kind.** `prisma migrate diff` (migrations → schema,
+  replayed on a shadow database) is empty: Prisma reads the deferrable `full_name`/`full_code`
+  constraints as the schema's plain `@unique` and the `NULLS NOT DISTINCT` folder uniques as
+  `@@unique`, and ignores the partial product indexes altogether — so the next `migrate dev` keeps
+  them. But a draft that touches one of those declarations (renames, re-scopes or drops it) is
+  regenerated in Prisma's plain form, losing `DEFERRABLE`, `NULLS NOT DISTINCT` or the `WHERE`
+  clause; amend such a draft by hand before applying it, as the `product_tree` migration was.
+- **In use (#94).** A folder is in use while any product below it is: `ProductFolderDependentsProbe`
+  (application layer) asks the framework about each product below and answers `product-in-use`
+  plus their standard BOMs. Folder edit and move check it; **a folder delete is refused while any
+  product at all sits below** (kind `product`), checked in its handler — a probe cannot tell an
+  edit from a delete. Deleting takes the empty subtree deepest first, one `ProductFolderDeleted`
+  each.
+- **System Admin exceptions.** Correcting the name/code of a folder in use (with
+  `applyToRelatedRecords`) and correcting a product's name/code or **moving** a product in use. A
+  folder in use is never moved. A `Product` correction's `name`/`code` reaching the propagators are
+  its **full** name and full code — `manufacturing-instructions` and `boms` write them into
+  `product_name`/`product_code`. A folder correction fans out by one `editRecordInUse()` per product
+  below, its write already done.
+- **Carry-over.** Products stored before the tree have `code`/`full_name`/`full_code` NULL
+  (`Product.code()` is then `null`; reading works, editing needs a code). The
+  `product_tree_backfill` migration (one idempotent `DO` block) gives them `TMP-<n>` and suffixes
+  duplicate names; the test stack's `ProductsTestingModule` re-runs it
+  (`POST /testing/products/tree-backfill`) and creates such rows
+  (`POST /testing/products/legacy-products`).
+- `test/integration/product-tree.int-spec.ts` and `product-tree-backfill.int-spec.ts` pin it.
+
 ## Component order (issue #122)
 
 Design: `docs/superpowers/specs/2026-11-18-product-component-order-design.md`. There is no endpoint

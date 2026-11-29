@@ -46,12 +46,17 @@ is correct, using a fake projector.
 
 `recordType` is one of `User | Product | Component | Material | StandardBom | Bom | Order |
 MaterialImport | Equipment | MaintenanceActivity | PmPlanItem | MaintenanceExecution | QcActivity |
-QcExecution`; `action` is one of
+QcExecution | ProductFolder`; `action` is one of
 `Registered | Edited | Deleted | Approved | Rejected | ReturnedToPending | ApprovalRevoked |
-Imported | Reverted | Retired | Deactivated | Reactivated`. There is no separate action for a components-update.
+Imported | Reverted | Retired | Deactivated | Reactivated | Moved`. There is no separate action for a components-update.
 `Approved`…`ApprovalRevoked` exist for daily BOMs only, `Imported`/`Reverted` for material imports
-only, `Retired` and `Reactivated` (issue #110) for equipment only, and `Deactivated` for PM plan items only. Both are application enums over plain `String` columns, so a new value needs no
+only, `Retired` and `Reactivated` (issue #110) for equipment only, `Deactivated` for PM plan items only, and `Moved` (the product tree) for product folders and products only. Both are application enums over plain `String` columns, so a new value needs no
 migration.
+
+**Trap: a new record type or action needs a label on the frontend too.** The frontend's audit log
+labels translate each `recordType` and `action` into Persian, keyed by these exact strings; a value
+added here and not there shows raw (or blank) in the audit log, and no backend check notices. The
+product tree's `ProductFolder` and `Moved` were the latest.
 `ApprovalRevoked` is **no longer written** (daily BOMs lost "revoke approval" in issue #61); it
 stays in the enum because older entries carry it and the list must still read and filter them. Every
 mutating event across the five source modules maps to exactly one `(recordType, action)` pair:
@@ -61,10 +66,15 @@ mutating event across the five source modules maps to exactly one `(recordType, 
 | `UserRegistered` | User | Registered | `name`, `username`, `role` — **never** the password or its hash |
 | `UserDeleted` | User | Deleted | `name`, `username`, `role` as they stood |
 | `UserEdited` | User | Edited | the event's own `changes` (one line per field that really changed) |
-| `ProductRegistered` / `ProductDeleted` | Product | Registered / Deleted | `name`, then one `component` line per component |
+| `ProductRegistered` / `ProductDeleted` | Product | Registered / Deleted | `name`, `code`, `fullName`, `fullCode` (the product tree; a code a product not yet carried over lacks is left out), then one `component` line per component |
 | `ComponentRegistered` / `ComponentDeleted` | Component | Registered / Deleted | `name` |
 | `MaterialRegistered` / `MaterialDeleted` | Material | Registered / Deleted | `name`, `code` |
-| `Product/ComponentRenamed` | Product/Component | Edited | one `name` line (never emitted when the name is unchanged) |
+| `Product/ComponentRenamed` | Product/Component | Edited | one `name` line (never emitted when the name is unchanged). A product's carries its code too since the product tree: a `name` and/or `code` line, one per field that really changed |
+| `ProductMoved` | Product | Moved | `fullName` and `fullCode`, before → after (the product tree) |
+| `ProductFullNameChanged` | Product | Edited | `fullName` and/or `fullCode`, one line per field that changed — a folder above it was renamed, re-coded or moved; one entry per product below, in the folder's transaction |
+| `ProductFolderRegistered` / `ProductFolderDeleted` | ProductFolder | Registered / Deleted | `name`, `code`, `fullName`, then `fullCode` (registration only); a deleted subtree writes one `Deleted` entry per folder |
+| `ProductFolderEdited` | ProductFolder | Edited | a `name` and/or `code` line, one per field that changed |
+| `ProductFolderMoved` | ProductFolder | Moved | one `parent` line: the parent's full name before → after, the root read as `-` |
 | `ProductComponentsReordered` | Product | Edited | one `componentOrder` line: the component names before and after, joined by `، ` (`هادی، عایق، روکش` → `روکش، هادی، عایق`) (issue #122). The standard and daily BOMs re-laid in the same edit record none |
 | `ProductCompositionCorrected` | Product | Edited | the System Admin's correction of a product's composition in use (issue #136): a `name` line first when the same edit corrected the name, then the `component` lines of `compositionReplacementChanges()` (e.g. `مغزی: مسی` → `مغزی: آلومینیوم`, an added component `''` → its line). **One** entry for the edit — the rename rides in the event, so no separate `ProductRenamed` entry; the standard and daily BOMs it was carried into record none |
 | `MaterialEdited` | Material | Edited | the event's own `changes` — a `name` and/or `code` line, one per field that really changed |

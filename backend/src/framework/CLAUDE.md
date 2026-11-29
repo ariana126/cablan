@@ -212,7 +212,8 @@ protected records live upstream of their referrers (`boms` → `manufacturing-in
   `ReferencedRecordType`s it references (`[]` for the rest). A probe that would need data its
   module doesn't own doesn't count it.
 - `RecordDependencies` — asks every probe, one at a time (a probe reads on `txHost.tx`), groups by
-  kind in `DEPENDENT_KINDS` order (`product`, `standard-bom`, `order`, `daily-bom`,
+  kind in `DEPENDENT_KINDS` order (`product`, the product tree's `product-in-use` — a product in
+  use below a `ProductFolder`, by its full name — `standard-bom`, `order`, `daily-bom`,
   `resampled-daily-bom`, `equipment-pm-plan`, then issue #119's `qc-assigned-equipment`,
   `qc-assigned-activity`, `qc-activity-execution`, `qc-equipment-execution`), names sorted
   (`localeCompare(…, 'fa')`), one name per record (two products sharing a name count 2). `count`
@@ -220,13 +221,17 @@ protected records live upstream of their referrers (`boms` → `manufacturing-in
   `names: []`. `assertNoDependents(ref)` throws `RecordHasDependents` (an
   `ApplicationException`, carrying `reference` and `dependents`). Every guarded edit/delete
   handler calls it right after loading the record (so an unknown id is still the 404) and before
-  any other check or mutation. Check-then-act, no lock — accepted in the design.
+  any other check or mutation. Check-then-act, no lock — accepted in the design. (The product
+  tree closes it for products itself: their editors lock the product rows `FOR UPDATE` before
+  asking, and a standard BOM's snapshot read locks the row `FOR SHARE` — see
+  `src/modules/products/CLAUDE.md`. The framework still takes no lock.)
 - `FrameworkExceptionMapper` maps it to **409 `record-has-dependents`**, title "Record has
   dependents", an English `detail`, and extension members `recordType` and
   `dependents: [{ kind, count, names }]`. `recordType` is the `ReferencedRecordType`
   (`record-reference.ts`): the audit log's record-type names (`Material`, `StandardBom`, …), all
   but **`order`** (issue #101) and **`qc-activity`** (issue #119), lower-case because their
-  contracts pinned them so. That shape is a pinned contract with the frontend and the
+  contracts pinned them so. The product tree added `ProductFolder` (a folder is referenced through
+  the products below it: `products`' `ProductFolderDependentsProbe`). That shape is a pinned contract with the frontend and the
   acceptance suite. `RecordHasDependentsSchema` (Swagger helpers) documents it: its `kind` enum is
   `DEPENDENT_KINDS` itself, but its `recordType` enum is written out by hand — a new
   `ReferencedRecordType` must be added there too, or the spec under-documents it.

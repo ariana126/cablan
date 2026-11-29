@@ -90,7 +90,8 @@ action still reachable** — issue #41. A new page gets this by using the existi
   phone's cards and 58rem of sheet width (`@container stacked-table`) the `column--secondary`
   columns — «کنترلگر», «برند», «تایید/رد کننده» — step aside; the row's «جزئیات» says all three. The
   58rem sits under the ~61rem a 1280px window gives the sheet, which the acceptance suite's column
-  check relies on.
+  check relies on. Between 58rem and 64rem the cells condense once more, to `--cablan-space-1` —
+  see [The product tree](#the-product-tree).
 - **Everything else wraps** — page header, filter bar, data-sheet bar, dialog footers. Keep new rows
   wrapping (`flex-wrap`, `minmax(0, 1fr)`, `min-inline-size: 0` on text-holding flex children)
   rather than adding fixed widths.
@@ -1144,6 +1145,86 @@ shortcuts (issue #130): the QC Inspector's «بازرسی حین تولید» an
   `qc-equipment-execution` «سوابق انجام QC (N سابقه)».
 - **Audit log**: record types `QcActivity` «فعالیت QC», `QcExecution` «انجام QC» (`Deleted` «حذف سابقه
   انجام QC»); an assignment is an `Equipment` edit with field `qcActivity` «فعالیت QC».
+
+## The product tree
+
+`/products` files products in a tree of folders (design
+`docs/superpowers/specs/2026-11-28-product-tree-design.md`). Folders and products sit side by side
+under any folder or the root; a product is always a leaf. A node's `name`/`code` are its **own**
+segment; `fullName` (the path's names, space-joined) and `fullCode` (the codes, «/»-joined) are the
+server's, stored, never derived here. **Every other page shows a product by its `fullName`** —
+pickers, the daily-BOM form, MI-code options — through `AppProduct.fullName` or the `productName`
+snapshots, which now hold the full name.
+
+- **Core.** `ProductFoldersGateway` (`core/products/product-folders-gateway.ts`: list, register,
+  update, move, `deletionCount` → `GET …/:id/deletion`, delete) beside `ProductsGateway`. The tree is
+  pure functions in `core/products/product-tree.ts`: `buildProductTree(folders, products)` (folders
+  first, then products, each by name; a node whose parent is unknown lands at the root, never lost;
+  keys `folder:<id>` / `product:<id>` so a folder and a product never collide) and
+  `filterProductTree(tree, term)` — the products whose `fullName` or `fullCode` holds the term
+  (`matchesSearch`), with their ancestor folders; **a folder never matches on its own**. A blank term
+  returns the same tree.
+- **The page is a flat `mat-tree`** (`childrenAccessor`, `expansionKey`/`trackBy` = the node key):
+  only open folders' children are in the DOM, so a collapsed node is not a `treeitem` at all. Each
+  `treeitem` carries `aria-label` = its own name — its content would otherwise add the code, the full
+  code and the buttons' names. A search opens every folder above its matches (`tree.expand` on their
+  keys); those stay open after the search clears. A reload after a write keeps the tree on screen
+  (`firstLoad` is `status() === 'loading'`, not `isLoading()`), so open folders and focus survive.
+  Arrow keys are the CDK's and follow `dir`: in RTL **ArrowLeft opens** a folder and ArrowRight
+  closes it.
+- **The search box «جستجو در محصولات» renders only once the tree has a node**, like the old list's
+  search; it is `app-table-search` with `type="text"` (a textbox, not a searchbox).
+- **Toolbar and menus.** «پوشه جدید» (outlined) and «محصول جدید» (filled), **each in its own
+  `@if`**: a control-flow block with two root elements is not projected into
+  `[pageHeaderActions]` and renders nothing. Each node's «گزینه‌های <name>» menu: a folder's «پوشه
+  جدید در اینجا», «محصول جدید در اینجا», «ویرایش», «انتقال», «حذف»; a product's «ویرایش», «انتقال»,
+  «تعریف محصول مشابه», «کپی شناسه», «حذف». Every dialog opened from it gets that button as
+  `restoreFocus`.
+- **Dialogs.** `ProductFolderDialog` («پوشه جدید» / «ویرایش پوشه», «نام», «کد», «ثبت»; an edit saves
+  through `CorrectionConfirmation`, always correctable). `MoveTreeNodeDialog` («انتقال <name>»,
+  «مقصد» = «ریشه» plus every folder but the moved one and those below it). A product move is a
+  `PATCH /products/:id` `{ code, folderId }` through `CorrectionConfirmation`; a folder move
+  `POST …/move`, never a correction — a folder in use is moved by no one.
+  `ConfirmDeleteFolderDialog` reads the count first — «۴ پوشه حذف خواهند شد.», «۱ پوشه حذف خواهد
+  شد.» — «حذف» disabled until it has. `ProductFormDialog` gained «کد» and «پوشه»; «محصول جدید در
+  اینجا» opens it in that folder, and a similar product starts in its source's folder with its code.
+  Codes are refused client-side when empty or holding «/» (`CODE_WITHOUT_SLASH`).
+- **Folder pickers** (`features/products/folder-options.ts`): options named by the folder's
+  `fullName` alone, findable by `fullCode` (`searchTerms`), «ریشه» first as the value `ROOT_FOLDER`
+  (`'root'`), since `app-searchable-select` keeps `''` for "nothing chosen"; `folderIdOf` reads both
+  as `null`.
+- **Product-tree refusals go to the form-level alert, never a field `mat-error`.** A taken name,
+  code or full name, a folder gone, a parent that is a product, a move into itself — all the form
+  root's `role="alert"` banner, in the product form, the folder dialog and the move dialog alike
+  (`productTreeRefusal` in `server-errors.ts`). A `mat-error` is no alert: a save refused under a
+  field looked unanswered to anything waiting for the dialog to close or alert. Client-side
+  validation and the server's 400 field errors still sit under their fields. `record-has-dependents`
+  gained `recordType: 'ProductFolder'` and kind `product-in-use` «N محصول زیر این پوشه»; a folder
+  delete refused by products below is worded for a folder in `mapFolderDeleteError` («… زیرا ۱ محصول
+  («…») زیر آن ثبت شده است.»).
+- **`SearchableSelectOption.chosenLabel`**: what the box shows once the option is picked, when
+  shorter than the list's `label`. The standard BOM form lists «<fullName> — <fullCode>» (filtered by
+  either) and shows the full name alone once chosen.
+- **A product from before the tree has `code`/`fullCode` `null`** until the carry-over reaches it
+  (`AppProduct`, the snapshots' `productCode`): shown as «-», matched by its full name alone, and its
+  move dialog asks for a code (a `.dialog-notice` and a required «کد»), since a move must send one.
+- **The 48px touch-target trap on phones.** A 32px in-row icon button keeps Material's 48px touch
+  target, which overhangs it by 8px each side. Flush with a scroll container's edge, it makes that
+  container scroll sideways (the tree's sheet held 333px in 325px at 375px wide). The tree sits
+  inset by `--cablan-space-2` (on `.product-tree`, not the rows: `matTreeNodePadding` owns each
+  row's start padding). Any new row with edge-to-edge icon buttons needs the same inset.
+- **`/boms` gained «کد محصول»** right after «نام محصول» (`productCode`, «-» when null), and nowhere
+  else lists a product code. A full code wraps only after a «/» (`codeSegments`: each segment a
+  no-wrap span, a `<wbr>` after it, so the cell's text stays the code). Even so the row was ~2rem
+  wider than a 1280px sheet with the drawer open whenever a row offers «نمونه گیری مجدد», so between
+  58rem and 64rem of sheet width the cells condense to `--cablan-space-1` a side, the outer edges
+  keeping `--cablan-space-4` — **a deliberate deviation from issue #131's `--cablan-space-2`**, in
+  that band only.
+- **Audit log**: record type `ProductFolder` «پوشه محصولات», action `Moved` «انتقال» («منتقل‌شده»,
+  update-toned), fields `fullName` «نام کامل», `fullCode` «کد کامل», `parent` «پوشه والد». A new
+  audit record type or action needs an entry in every label map — `RECORD_TYPE_LABELS`,
+  `ACTION_LABELS`, the changes dialog's `ACTED_LABELS` and the page's `ACTION_KINDS`; once it is in
+  the gateway's `AppRecordType` / `AppAuditAction` union, a missing entry is a compile error.
 
 ## Orders and the daily-BOM form
 

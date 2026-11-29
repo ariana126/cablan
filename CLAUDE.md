@@ -78,7 +78,11 @@ into its daily BOMs while their review, weights and history stay; and (issue #13
 components or materials to, or replacing one of, a product in use — never removing one —
 confirmed with `applyToRelatedRecords`, an added material taking a standard weight per standard BOM
 and appearing unmeasured (weight `null`) in the existing daily BOMs, replacements keeping every
-weight, review and history. Anything else — Technical Manager included — still
+weight, review and history; and (product tree, design
+`docs/superpowers/specs/2026-11-28-product-tree-design.md`) correcting the name or code of a
+product folder or product in use, confirmed with `applyToRelatedRecords` and carried into the full
+name and full code of every product below and their snapshots, and moving a product in use — never
+moving a folder in use. Anything else — Technical Manager included — still
 gets the 409. **A new feature gets no exception by default**: ask the product owner which System
 Admin exceptions, if any, apply, and until one is approved the System Admin follows the rule too.
 A new feature holding a snapshot of a correctable record (a name or code copied at write time)

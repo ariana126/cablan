@@ -492,6 +492,17 @@ cases build a Nest testing module from the real modules (no HTTP), set the actor
   daily BOMs (approved, rejected and pending alike) with the rest of each row — review, weights,
   edit history, `updated_at` — unchanged and no daily-BOM audit entry; another standard BOM's daily
   BOMs untouched; and a correction that also adds a material refused, changing nothing anywhere.
+- `product-tree.int-spec.ts` — the product tree: two concurrent sibling registrations of one
+  name (folder/folder and folder/product) leaving exactly one; the System Admin's correction of a
+  folder three levels above two products in use rewriting both products and every standard BOM,
+  daily BOM and order MI-code snapshot (the daily BOM's `updated_at` untouched), audited per folder
+  and product, and refused without confirmation; the all-or-nothing folder delete; a full name
+  only the deferred unique can see refused as the same 409 with nothing left behind; and a
+  standard BOM registered while its product is edited — held by the row locks, it is either
+  carried along by the folder correction that waited for it, or copies the edited product.
+- `product-tree-backfill.int-spec.ts` — the `product_tree_backfill` data migration: `TMP-<n>` in
+  registration order, «X», «X», «X (2)» → «X», «X (3)», «X (2)», a name taken in the tree
+  suffixed, names trimmed before comparing (« X » is «X»), idempotent, and a legacy product's standard and daily BOMs given its name and code.
 - `maintenance-persistence.int-spec.ts` — the `maintenance` module against Postgres: an
   equipment's plan items (order, schedule segments as JSON, deactivation) round-trip, an audit entry
   per change (one for an activity edit changing name and specialty), an activity's specialty and an
