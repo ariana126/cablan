@@ -223,6 +223,7 @@ describe("the System Admin's correction of a product's composition in use", () =
       commandBus.execute(
         new EditProductCommand(
           Identity.fromString(productId),
+          Role.SystemAdmin,
           undefined,
           components,
           granted,

@@ -199,6 +199,40 @@ describe('Product', () => {
       return product;
     };
 
+    // Issue #137: a move is the System Admin's alone, so an edit must tell
+    // one from a resent folder.
+    describe('whether an edit would move it', () => {
+      it('would move it to another folder', () => {
+        expect(placed().wouldMoveTo(Identity.fromString(power.id))).toBe(true);
+      });
+
+      it('would move it to the root', () => {
+        expect(placed().wouldMoveTo(null)).toBe(true);
+      });
+
+      it('would move it from the root to a folder', () => {
+        expect(
+          placed('LEGRAND', '7', TreePath.root()).wouldMoveTo(
+            Identity.fromString(utp.id),
+          ),
+        ).toBe(true);
+      });
+
+      it('would not move it with its own folder resent', () => {
+        expect(placed().wouldMoveTo(Identity.fromString(utp.id))).toBe(false);
+      });
+
+      it('would not move it with the root resent', () => {
+        expect(placed('LEGRAND', '7', TreePath.root()).wouldMoveTo(null)).toBe(
+          false,
+        );
+      });
+
+      it('would not move it with no folder given', () => {
+        expect(placed().wouldMoveTo()).toBe(false);
+      });
+    });
+
     it('registering a product in a folder gives it the full name and code of its path', () => {
       const sut = Product.register(
         ProductName.fromString('LEGRAND'),

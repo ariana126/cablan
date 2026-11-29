@@ -286,11 +286,12 @@ describe("a product's component order", () => {
 
     await asManagement(() =>
       commandBus.execute(
-        new EditProductCommand(Identity.fromString(product.id), undefined, [
-          resent(sheath),
-          resent(conductor),
-          resent(insulation),
-        ]),
+        new EditProductCommand(
+          Identity.fromString(product.id),
+          Role.Management,
+          undefined,
+          [resent(sheath), resent(conductor), resent(insulation)],
+        ),
       ),
     );
 
@@ -338,11 +339,12 @@ describe("a product's component order", () => {
 
     await asManagement(() =>
       commandBus.execute(
-        new EditProductCommand(Identity.fromString(product.id), undefined, [
-          resent(insulation),
-          resent(sheath),
-          resent(conductor),
-        ]),
+        new EditProductCommand(
+          Identity.fromString(product.id),
+          Role.Management,
+          undefined,
+          [resent(insulation), resent(sheath), resent(conductor)],
+        ),
       ),
     );
 
@@ -381,12 +383,17 @@ describe("a product's component order", () => {
     await expect(
       asManagement(() =>
         commandBus.execute(
-          new EditProductCommand(Identity.fromString(product.id), undefined, [
-            resent(sheath),
-            resent(conductor),
-            resent(insulation),
-            { name: 'زره', materials: [{ name: 'فولاد' }] },
-          ]),
+          new EditProductCommand(
+            Identity.fromString(product.id),
+            Role.Management,
+            undefined,
+            [
+              resent(sheath),
+              resent(conductor),
+              resent(insulation),
+              { name: 'زره', materials: [{ name: 'فولاد' }] },
+            ],
+          ),
         ),
       ),
     ).rejects.toBeInstanceOf(RecordHasDependents);

@@ -2536,9 +2536,10 @@ test.describe('on a phone, portrait', () => {
 
 /**
  * The product tree (product-tree design, issue-less): `/products` searched — a product two folders
- * deep with both folders opened —, the folder dialog refused as in use (a test-local `PATCH
- * /api/product-folders/f1` stub answering `record-has-dependents`), the move dialog with its
- * «مقصد» options open, and the folder delete confirmation once its count arrived.
+ * deep with both folders opened —, a folder move refused as in use (a test-local `POST
+ * /api/product-folders/f2/move` stub answering `record-has-dependents`), the move dialog with its
+ * «مقصد» options open, and the folder delete confirmation once its count arrived. Every folder
+ * action and a product's «انتقال» are the System Admin's alone (issue #137) — the seeded session.
  */
 async function openNodeMenuItem(page: Page, node: string, item: string): Promise<void> {
   await page.getByRole('button', { name: `گزینه‌های ${node}`, exact: true }).click();
@@ -2556,12 +2557,12 @@ for (const colourScheme of colourSchemes) {
     });
   });
 
-  test(`/products' folder dialog refused as in use has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
+  test(`/products' folder move refused as in use has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
     page,
   }) => {
     await seedAuthenticatedPage(page);
-    await page.route('**/api/product-folders/f1', (route) =>
-      route.request().method() === 'PATCH'
+    await page.route('**/api/product-folders/f2/move', (route) =>
+      route.request().method() === 'POST'
         ? route.fulfill({
             status: 409,
             contentType: 'application/problem+json',
@@ -2578,18 +2579,16 @@ for (const colourScheme of colourSchemes) {
           })
         : route.fallback(),
     );
-    // The stubbed user is the System Admin, whom a folder in use is offered as a correction; the
-    // refusal graded here is what every other writer sees, so the session is Management's.
-    await page.route('**/api/users/me', (route) =>
-      route.fulfill({
-        json: { id: '1', name: 'کاربر نمونه', username: 'sample.user', role: 'management' },
-      }),
-    );
+    // Only the System Admin edits or moves a folder (issue #137), and a folder in use he edits is a
+    // correction he is asked to confirm — but a folder in use is moved by no one, so its move is
+    // where the in-use refusal still shows, in the move dialog's alert.
     await auditRoute(page, '/products', colourScheme, async (opened) => {
-      await openNodeMenuItem(opened, 'شبکه', 'ویرایش');
-      const dialog = opened.getByRole('dialog', { name: 'ویرایش پوشه', exact: true });
-      await dialog.getByRole('textbox', { name: 'نام', exact: true }).fill('Network');
-      await dialog.getByRole('button', { name: 'ثبت', exact: true }).click();
+      await opened.getByRole('button', { name: 'باز کردن شبکه', exact: true }).click();
+      await openNodeMenuItem(opened, 'UTP', 'انتقال');
+      const dialog = opened.getByRole('dialog', { name: 'انتقال UTP', exact: true });
+      await dialog.getByRole('combobox', { name: 'مقصد', exact: true }).click();
+      await opened.getByRole('option', { name: 'ریشه', exact: true }).click();
+      await dialog.getByRole('button', { name: 'انتقال', exact: true }).click();
       await expect(dialog.getByRole('alert')).toBeVisible();
     });
   });

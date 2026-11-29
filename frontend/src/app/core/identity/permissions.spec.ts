@@ -10,6 +10,7 @@ import {
   canDeleteMaintenanceRecords,
   canDeleteQcRecords,
   canImportPmPlans,
+  canManageProductTree,
   canReactivateEquipment,
   canRevertMaterialImports,
 } from './permissions';
@@ -95,6 +96,21 @@ describe('permissions', () => {
     [null, false],
   ] as const)('lets %s import PM plans from Excel: %s', (role, allowed) => {
     expect(canImportPmPlans(role)).toBe(allowed);
+  });
+
+  // Issue #137: the product tree's folders, and where a product sits in it, are the System Admin's
+  // alone — Management and the Factory Manager keep registering, editing and deleting products.
+  it.each([
+    [Role.system_admin, true],
+    [Role.management, false],
+    [Role.factory_manager, false],
+    [Role.qc_inspector, false],
+    [Role.reporter, false],
+    [Role.technical_manager, false],
+    [Role.pm_inspector, false],
+    [null, false],
+  ] as const)('lets %s manage the product tree’s structure: %s', (role, allowed) => {
+    expect(canManageProductTree(role)).toBe(allowed);
   });
 
   // Issue #110: the System Admin's exceptions to issue #94's rule — nobody else's, Technical Manager

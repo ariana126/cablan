@@ -657,6 +657,57 @@ describe('ProductFormDialog', () => {
       expect(findByLabel(materialRow, 'اسم مواد اولیه')?.value).toBe('میلگرد فولادی');
     });
 
+    // Issue #137: moving a product is the System Admin's alone, so «پوشه» is offered only when the
+    // page says the role may move it — and a missing answer offers nothing.
+    it('offers no «پوشه» unless the product may be moved', async () => {
+      const { fixture, root } = setUp({ mode: 'edit', product });
+      await fixture.whenStable();
+
+      expect(findByLabel(root, 'کد')?.value).toBe('7');
+      expect(findByLabel(root, 'پوشه')).toBeNull();
+    });
+
+    it('offers «پوشه» at the product’s folder when it may be moved', async () => {
+      const { fixture, root } = setUp({
+        mode: 'edit',
+        product: { ...product, folderId: 'f2' },
+        canMove: true,
+      });
+      await fixture.whenStable();
+
+      expect(findByLabel(root, 'پوشه')?.value).toBe('شبکه UTP');
+    });
+
+    it('edits the code of a product in a folder without sending a folder, when it may not be moved', async () => {
+      const { fixture, root, close, httpMock } = setUp({
+        mode: 'edit',
+        product: { ...product, folderId: 'f2' },
+        canMove: false,
+      });
+      await fixture.whenStable();
+
+      setValue(findByLabel(root, 'کد'), '8');
+      await fixture.whenStable();
+
+      const submitted = (fixture.componentInstance as unknown as Submittable).onSubmit();
+      const request = httpMock.expectOne({ method: 'PATCH', url: '/api/products/product-1' });
+      expect(request.request.body).toEqual({
+        name: 'ویجت',
+        code: '8',
+        components: [
+          {
+            id: 'component-1',
+            name: 'پیچ شش‌گوش',
+            materials: [{ id: 'material-1', name: 'میلگرد فولادی' }],
+          },
+        ],
+      });
+      request.flush(null, { status: 204, statusText: 'No Content' });
+      await submitted;
+
+      expect(close).toHaveBeenCalledWith(true);
+    });
+
     it('edits the product name only, sending every original id and unchanged name back for a pure rename', async () => {
       const { fixture, root, close, httpMock } = setUp({ mode: 'edit', product });
       await fixture.whenStable();

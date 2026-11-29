@@ -22,6 +22,7 @@ import {
   EnsureTheProductOfTheScenarioHasFullCode,
   EnsureTheProductOfTheScenarioEndsWithCode,
   EnsureThereIsAProductWithFullName,
+  EnsureTreeProductIsStillAt,
   EnsureTreeProductIsUnchangedSinceNoted,
   EnsureToldTheFullNameIsTaken,
   EnsureToldTheNameIsTaken,
@@ -43,7 +44,7 @@ import {
   AttemptToDeleteFolder,
   AttemptToMoveFolder,
   AttemptToRegisterFolder,
-  AttemptToRenameFolder,
+  AttemptToEditFolder,
   CancelTheFolderDeletion,
   ChooseToDeleteFolder,
   ConfirmTheFolderDeletion,
@@ -510,6 +511,14 @@ Then('محصول {string} تغییر نکرده باشد', (path: string) =>
   asAnObserver(EnsureTreeProductIsUnchangedSinceNoted(path)),
 );
 
+// قانون: مدیریت و مدیر کارخانه … فقط مدیر سیستم محصول را به پوشه دیگری منتقل می کند (issue #137).
+// The attempt is «… تلاش می کند محصول … را به پوشه … منتقل کند» above (`PATCH products/:id` with
+// `folderId`, 403 for a non-admin); every other `PATCH products/:id` in the suite omits `folderId`,
+// which the backend reads as "stays where it is", so a non-admin edit is never taken for a move.
+Then('محصول {string} همچنان در سیستم ثبت شده باشد', (path: string) =>
+  asAnObserver(EnsureTreeProductIsStillAt(path)),
+);
+
 // ---------------------------------------------------------------------------------------------
 // قانون: تا وقتی هیچ محصول دارای آنالیز استاندارد زیر یک پوشه نیست … — folders
 
@@ -529,7 +538,15 @@ When(
   '{actor} تلاش می کند نام پوشه {string} را به {string} تغییر دهد',
   async (actor: Actor, path: string, newName: string) => {
     await asTheSystemAdmin(NoteTheFolder(path));
-    return attempts(actor, AttemptToRenameFolder(path, newName));
+    return attempts(actor, AttemptToEditFolder(path, { name: newName }));
+  },
+);
+
+When(
+  '{actor} تلاش می کند کد پوشه {string} را به {string} تغییر دهد',
+  async (actor: Actor, path: string, code: string) => {
+    await asTheSystemAdmin(NoteTheFolder(path));
+    return attempts(actor, AttemptToEditFolder(path, { code }));
   },
 );
 
@@ -549,6 +566,10 @@ Then(
   'پوشه {string} همچنان در پوشه {string} باشد',
   (path: string, parentPath: string) =>
     asAnObserver(EnsureFolderIsStillIn(path, parentPath)),
+);
+
+Then('پوشه {string} همچنان در ریشه درخت باشد', (path: string) =>
+  asAnObserver(EnsureFolderIsStillIn(path, '')),
 );
 
 Then(
@@ -595,6 +616,15 @@ When('از تایید حذف انصراف می دهد', () =>
 
 Then('پوشه {string} همچنان در سیستم ثبت شده باشد', (path: string) =>
   asAnObserver(EnsureFolderIsRegistered(path)),
+);
+
+// «تلاش کاربر بدون دسترسی برای تغییر پوشه» (issue #137): after a refused rename, recode, move or
+// delete the folder is still at that path with that code. «پیغام خطای عدم دسترسی …» is
+// step-definitions/common.steps.ts's.
+Then(
+  'پوشه {string} با کد {string} همچنان در سیستم ثبت شده باشد',
+  (path: string, code: string) =>
+    asAnObserver(EnsureFolderIsRegistered(path, code)),
 );
 
 When(

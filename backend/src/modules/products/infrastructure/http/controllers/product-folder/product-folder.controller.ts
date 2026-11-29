@@ -65,13 +65,14 @@ import {
 import { UpdateProductFolderDto } from './dto/update-product-folder.dto';
 
 const ForbiddenResponse = {
-  description: 'Not a System Admin, Management or Factory Manager user',
+  description: 'Not a System Admin user',
   schema: { properties: { title: { type: 'string', example: 'Forbidden' } } },
 };
 
 const NotFoundResponse = { schema: ProductFolderNotFoundSchema };
 
-const WRITERS = [Role.SystemAdmin, Role.Management, Role.FactoryManager];
+// Issue #137: the product tree's structure is the System Admin's alone.
+const WRITERS = [Role.SystemAdmin];
 
 const toParent = (id: string | null | undefined): Identity | null =>
   id === null || id === undefined ? null : Identity.fromString(id);

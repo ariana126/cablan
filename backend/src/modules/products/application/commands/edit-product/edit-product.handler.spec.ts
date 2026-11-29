@@ -15,6 +15,7 @@ import {
   ProductComponentMustHaveAtLeastOneMaterial,
   ProductCompositionEntryNotFound,
   ProductFolderNotFound,
+  ProductMoveNotPermitted,
   ProductMustHaveAtLeastOneComponent,
 } from '@products/application/exceptions';
 import { ProductCompositionFactory } from '@products/application/service/product-composition.factory';
@@ -249,6 +250,13 @@ function placed() {
     ]);
   return { ...world, network, utp, power, product, inUse };
 }
+/** Only the System Admin is granted a correction; anyone else is Management. */
+const editorOf = (changes: {
+  applyToRelatedRecords?: ApplyToRelatedRecords;
+}): Role =>
+  changes.applyToRelatedRecords?.isGranted()
+    ? Role.SystemAdmin
+    : Role.Management;
 const treeEdit = (
   product: Product,
   changes: {
@@ -256,10 +264,16 @@ const treeEdit = (
     code?: string;
     folderId?: Identity | null;
     applyToRelatedRecords?: ApplyToRelatedRecords;
+    /**
+     * Who edits it: only the System Admin moves a product (issue #137).
+     * Unless given, `editorOf` the correction asked for.
+     */
+    editorRole?: Role | null;
   },
 ) =>
   new EditProductCommand(
     product.id,
+    'editorRole' in changes ? changes.editorRole : editorOf(changes),
     changes.name === undefined
       ? undefined
       : ProductName.fromString(changes.name),
@@ -283,7 +297,11 @@ describe('EditProductHandler', () => {
 
     await expect(
       sut.execute(
-        new EditProductCommand(product.id, ProductName.fromString('Gadget')),
+        new EditProductCommand(
+          product.id,
+          Role.Management,
+          ProductName.fromString('Gadget'),
+        ),
       ),
     ).rejects.toBeInstanceOf(RecordHasDependents);
     const kept = await productRepository.get(product.id);
@@ -308,7 +326,7 @@ describe('EditProductHandler', () => {
 
     await expect(
       sut.execute(
-        new EditProductCommand(product.id, undefined, [
+        new EditProductCommand(product.id, Role.Management, undefined, [
           { name: 'Nut', materials: [{ name: 'Copper Wire' }] },
         ]),
       ),
@@ -323,7 +341,11 @@ describe('EditProductHandler', () => {
     const originalComponents = product.components();
 
     await sut.execute(
-      new EditProductCommand(product.id, ProductName.fromString('Gadget')),
+      new EditProductCommand(
+        product.id,
+        Role.Management,
+        ProductName.fromString('Gadget'),
+      ),
     );
 
     const saved = await productRepository.get(product.id);
@@ -339,7 +361,7 @@ describe('EditProductHandler', () => {
     registeredMaterial('Copper Wire');
 
     await sut.execute(
-      new EditProductCommand(product.id, undefined, [
+      new EditProductCommand(product.id, Role.Management, undefined, [
         { name: 'Nut', materials: [{ name: 'Copper Wire' }] },
       ]),
     );
@@ -358,7 +380,9 @@ describe('EditProductHandler', () => {
     const product = seedProduct(productRepository, 'Widget');
 
     await expect(
-      sut.execute(new EditProductCommand(product.id, undefined, [])),
+      sut.execute(
+        new EditProductCommand(product.id, Role.Management, undefined, []),
+      ),
     ).rejects.toBeInstanceOf(ProductMustHaveAtLeastOneComponent);
   });
 
@@ -368,7 +392,7 @@ describe('EditProductHandler', () => {
 
     await expect(
       sut.execute(
-        new EditProductCommand(product.id, undefined, [
+        new EditProductCommand(product.id, Role.Management, undefined, [
           { name: 'Nut', materials: [] },
         ]),
       ),
@@ -382,6 +406,7 @@ describe('EditProductHandler', () => {
       sut.execute(
         new EditProductCommand(
           Identity.new(),
+          Role.Management,
           ProductName.fromString('Widget'),
         ),
       ),
@@ -396,18 +421,23 @@ describe('EditProductHandler', () => {
     const existingMaterial = existingComponent.materials()[0];
 
     await sut.execute(
-      new EditProductCommand(product.id, ProductName.fromString('Gadget'), [
-        {
-          id: existingComponent.componentId().asString(),
-          name: existingComponent.name(),
-          materials: [
-            {
-              id: existingMaterial.materialId().asString(),
-              name: existingMaterial.name(),
-            },
-          ],
-        },
-      ]),
+      new EditProductCommand(
+        product.id,
+        Role.Management,
+        ProductName.fromString('Gadget'),
+        [
+          {
+            id: existingComponent.componentId().asString(),
+            name: existingComponent.name(),
+            materials: [
+              {
+                id: existingMaterial.materialId().asString(),
+                name: existingMaterial.name(),
+              },
+            ],
+          },
+        ],
+      ),
     );
 
     const saved = await productRepository.get(product.id);
@@ -423,7 +453,7 @@ describe('EditProductHandler', () => {
     const existingMaterial = existingComponent.materials()[0];
 
     await sut.execute(
-      new EditProductCommand(product.id, undefined, [
+      new EditProductCommand(product.id, Role.Management, undefined, [
         {
           id: existingComponent.componentId().asString(),
           name: existingComponent.name(),
@@ -457,7 +487,7 @@ describe('EditProductHandler', () => {
 
     await expect(
       sut.execute(
-        new EditProductCommand(product.id, undefined, [
+        new EditProductCommand(product.id, Role.Management, undefined, [
           {
             id: Identity.new().asString(),
             name: 'Bolt',
@@ -475,7 +505,7 @@ describe('EditProductHandler', () => {
 
     await expect(
       sut.execute(
-        new EditProductCommand(product.id, undefined, [
+        new EditProductCommand(product.id, Role.Management, undefined, [
           {
             id: existingComponent.componentId().asString(),
             name: existingComponent.name(),
@@ -493,7 +523,7 @@ describe('EditProductHandler', () => {
 
     await expect(
       sut.execute(
-        new EditProductCommand(product.id, undefined, [
+        new EditProductCommand(product.id, Role.Management, undefined, [
           { name: 'Nut', materials: [{ name: 'Copper Wire' }] },
         ]),
       ),
@@ -508,7 +538,7 @@ describe('EditProductHandler', () => {
 
     await expect(
       sut.execute(
-        new EditProductCommand(product.id, undefined, [
+        new EditProductCommand(product.id, Role.Management, undefined, [
           {
             id: existingComponent.componentId().asString(),
             name: existingComponent.name(),
@@ -534,6 +564,7 @@ describe('EditProductHandler', () => {
       await sut.execute(
         new EditProductCommand(
           product.id,
+          Role.SystemAdmin,
           ProductName.fromString('Gadget'),
           undefined,
           admin,
@@ -559,6 +590,7 @@ describe('EditProductHandler', () => {
       await sut.execute(
         new EditProductCommand(
           product.id,
+          Role.SystemAdmin,
           ProductName.fromString('Gadget'),
           [
             {
@@ -594,6 +626,7 @@ describe('EditProductHandler', () => {
         sut.execute(
           new EditProductCommand(
             product.id,
+            Role.SystemAdmin,
             ProductName.fromString('Gadget'),
             [{ name: 'Nut', materials: [{ name: 'Copper Wire' }] }],
             admin,
@@ -612,6 +645,7 @@ describe('EditProductHandler', () => {
         sut.execute(
           new EditProductCommand(
             product.id,
+            Role.Management,
             ProductName.fromString('Gadget'),
             undefined,
             ApplyToRelatedRecords.askedBy(Role.Management, true),
@@ -636,7 +670,7 @@ describe('EditProductHandler', () => {
       } = cableInUse();
 
       await sut.execute(
-        new EditProductCommand(product.id, undefined, [
+        new EditProductCommand(product.id, Role.Management, undefined, [
           resent(sheath),
           resent(conductor),
           resent(insulation),
@@ -693,7 +727,7 @@ describe('EditProductHandler', () => {
       ]);
 
       await sut.execute(
-        new EditProductCommand(product.id, undefined, [
+        new EditProductCommand(product.id, Role.Management, undefined, [
           { name: 'عایق', materials: [{ name: 'PVC' }] },
           { name: 'هادی', materials: [{ name: 'مس' }] },
         ]),
@@ -711,11 +745,12 @@ describe('EditProductHandler', () => {
         cableInUse();
 
       await sut.execute(
-        new EditProductCommand(product.id, ProductName.fromString('کابل'), [
-          resent(insulation),
-          resent(sheath),
-          resent(conductor),
-        ]),
+        new EditProductCommand(
+          product.id,
+          Role.Management,
+          ProductName.fromString('کابل'),
+          [resent(insulation), resent(sheath), resent(conductor)],
+        ),
       );
 
       expect(namesOf(await productRepository.get(product.id))).toEqual([
@@ -742,7 +777,7 @@ describe('EditProductHandler', () => {
 
       await expect(
         sut.execute(
-          new EditProductCommand(product.id, undefined, [
+          new EditProductCommand(product.id, Role.Management, undefined, [
             resent(sheath),
             resent(conductor),
             resent(insulation),
@@ -766,6 +801,7 @@ describe('EditProductHandler', () => {
         sut.execute(
           new EditProductCommand(
             product.id,
+            Role.Management,
             ProductName.fromString('کابل NYY'),
             [resent(sheath), resent(conductor), resent(insulation)],
           ),
@@ -783,7 +819,7 @@ describe('EditProductHandler', () => {
 
       await expect(
         sut.execute(
-          new EditProductCommand(product.id, undefined, [
+          new EditProductCommand(product.id, Role.Management, undefined, [
             resent(sheath),
             resent(conductor),
             resent(insulation),
@@ -808,6 +844,7 @@ describe('EditProductHandler', () => {
       await sut.execute(
         new EditProductCommand(
           product.id,
+          Role.SystemAdmin,
           ProductName.fromString('کابل NYY'),
           [resent(sheath), resent(conductor), resent(insulation)],
           ApplyToRelatedRecords.askedBy(Role.SystemAdmin, true),
@@ -854,6 +891,7 @@ describe('EditProductHandler', () => {
       await sut.execute(
         new EditProductCommand(
           product.id,
+          Role.SystemAdmin,
           undefined,
           [coreEntry({ name: 'قلع', standardWeights: weights }), sheathEntry()],
           admin,
@@ -913,6 +951,7 @@ describe('EditProductHandler', () => {
       await sut.execute(
         new EditProductCommand(
           product.id,
+          Role.SystemAdmin,
           undefined,
           [coreEntry({ name: 'قلع', standardWeights: weights }), sheathEntry()],
           admin,
@@ -952,6 +991,7 @@ describe('EditProductHandler', () => {
       await sut.execute(
         new EditProductCommand(
           product.id,
+          Role.SystemAdmin,
           undefined,
           [
             coreEntry(),
@@ -997,6 +1037,7 @@ describe('EditProductHandler', () => {
       await sut.execute(
         new EditProductCommand(
           product.id,
+          Role.SystemAdmin,
           undefined,
           [
             {
@@ -1054,6 +1095,7 @@ describe('EditProductHandler', () => {
       await sut.execute(
         new EditProductCommand(
           product.id,
+          Role.SystemAdmin,
           ProductName.fromString('کابل NYY-2'),
           [sheathEntry(), coreEntry({ name: 'قلع', standardWeights: weights })],
           admin,
@@ -1102,6 +1144,7 @@ describe('EditProductHandler', () => {
           world.sut.execute(
             new EditProductCommand(
               world.product.id,
+              Role.SystemAdmin,
               undefined,
               composition(world),
               admin,
@@ -1129,6 +1172,7 @@ describe('EditProductHandler', () => {
         sut.execute(
           new EditProductCommand(
             product.id,
+            Role.Management,
             undefined,
             [
               coreEntry({ name: 'قلع', standardWeights: weights }),
@@ -1149,6 +1193,7 @@ describe('EditProductHandler', () => {
         sut.execute(
           new EditProductCommand(
             product.id,
+            Role.SystemAdmin,
             undefined,
             [
               {
@@ -1171,6 +1216,7 @@ describe('EditProductHandler', () => {
         sut.execute(
           new EditProductCommand(
             product.id,
+            Role.SystemAdmin,
             undefined,
             [
               coreEntry({ name: 'ثبت نشده', standardWeights: weights }),
@@ -1190,6 +1236,7 @@ describe('EditProductHandler', () => {
         sut.execute(
           new EditProductCommand(
             product.id,
+            Role.SystemAdmin,
             undefined,
             [
               coreEntry({ name: 'مس', standardWeights: weights }),
@@ -1208,7 +1255,7 @@ describe('EditProductHandler', () => {
       world.registeredMaterial('قلع');
 
       await world.sut.execute(
-        new EditProductCommand(world.product.id, undefined, [
+        new EditProductCommand(world.product.id, Role.Management, undefined, [
           world.coreEntry({ name: 'قلع' }),
           world.sheathEntry(),
         ]),
@@ -1263,9 +1310,12 @@ describe('EditProductHandler', () => {
       registeredMaterial('PVC');
 
       await sut.execute(
-        new EditProductCommand(product.id, ProductName.fromString('NEXANS'), [
-          { name: 'عایق', materials: [{ name: 'PVC' }] },
-        ]),
+        new EditProductCommand(
+          product.id,
+          Role.Management,
+          ProductName.fromString('NEXANS'),
+          [{ name: 'عایق', materials: [{ name: 'PVC' }] }],
+        ),
       );
 
       expect(
@@ -1276,7 +1326,9 @@ describe('EditProductHandler', () => {
     it('moves it to another folder', async () => {
       const { sut, product, productRepository, utp, power } = placed();
 
-      await sut.execute(treeEdit(product, { folderId: power.id }));
+      await sut.execute(
+        treeEdit(product, { folderId: power.id, editorRole: Role.SystemAdmin }),
+      );
 
       expect(product.folderId()).toEqual(power.id);
       expect(product.fullName()).toBe('قدرت LEGRAND');
@@ -1299,7 +1351,9 @@ describe('EditProductHandler', () => {
       await sut.execute(treeEdit(product, { name: 'LEGRAND' }));
       expect(product.folderId()).toEqual(utp.id);
 
-      await sut.execute(treeEdit(product, { folderId: null }));
+      await sut.execute(
+        treeEdit(product, { folderId: null, editorRole: Role.SystemAdmin }),
+      );
       expect(product.folderId()).toBeNull();
       expect(product.fullCode()).toBe('7');
     });
@@ -1307,7 +1361,9 @@ describe('EditProductHandler', () => {
     it('locks the children of the folder it leaves and of the one it goes to', async () => {
       const { sut, lock, product, utp, power } = placed();
 
-      await sut.execute(treeEdit(product, { folderId: power.id }));
+      await sut.execute(
+        treeEdit(product, { folderId: power.id, editorRole: Role.SystemAdmin }),
+      );
 
       expect(lock.taken).toEqual([
         'structure:shared',
@@ -1331,7 +1387,7 @@ describe('EditProductHandler', () => {
       lock.refuseStructure();
 
       await expect(
-        sut.execute(new EditProductCommand(Identity.new())),
+        sut.execute(new EditProductCommand(Identity.new(), Role.Management)),
       ).rejects.toThrow(RecordingProductTreeLock.REFUSED);
     });
 
@@ -1341,7 +1397,12 @@ describe('EditProductHandler', () => {
       folders.seedUnder(power, 'LEGRAND', '9');
 
       await expect(
-        sut.execute(treeEdit(product, { folderId: power.id })),
+        sut.execute(
+          treeEdit(product, {
+            folderId: power.id,
+            editorRole: Role.SystemAdmin,
+          }),
+        ),
       ).rejects.toThrow(ProductTreeNameTaken.of('LEGRAND'));
       expect(product.fullName()).toBe('شبکه UTP LEGRAND');
       expect(productRepository.savedEvents).toEqual([]);
@@ -1386,21 +1447,129 @@ describe('EditProductHandler', () => {
       );
 
       await expect(
-        sut.execute(treeEdit(product, { folderId: unknown })),
+        sut.execute(
+          treeEdit(product, {
+            folderId: unknown,
+            editorRole: Role.SystemAdmin,
+          }),
+        ),
       ).rejects.toThrow(ProductFolderNotFound.withId(unknown.asString()));
       await expect(
-        sut.execute(treeEdit(product, { folderId: other.id })),
+        sut.execute(
+          treeEdit(product, {
+            folderId: other.id,
+            editorRole: Role.SystemAdmin,
+          }),
+        ),
       ).rejects.toThrow(ProductCannotHaveChildren.of(other.id.asString()));
     });
 
+    // Issue #137: where a product sits in the tree is the System Admin's to
+    // change; Management and the factory manager edit it where it is.
+    describe('moving it, for the System Admin alone', () => {
+      it.each([Role.Management, Role.FactoryManager, null])(
+        'refuses %s a move to another folder, changing nothing',
+        async (editorRole) => {
+          const { sut, product, power, productRepository } = placed();
+
+          await expect(
+            sut.execute(treeEdit(product, { folderId: power.id, editorRole })),
+          ).rejects.toThrow(ProductMoveNotPermitted.of(product.id.asString()));
+          expect(product.fullName()).toBe('شبکه UTP LEGRAND');
+          expect(productRepository.savedEvents).toEqual([]);
+        },
+      );
+
+      it('refuses Management a move to the root', async () => {
+        const { sut, product } = placed();
+
+        await expect(
+          sut.execute(
+            treeEdit(product, { folderId: null, editorRole: Role.Management }),
+          ),
+        ).rejects.toBeInstanceOf(ProductMoveNotPermitted);
+        expect(product.fullCode()).toBe('02/003/7');
+      });
+
+      it('refuses it before the destination is checked for its name', async () => {
+        const { sut, folders, product, power } = placed();
+        folders.seedUnder(power, 'LEGRAND', '9');
+
+        await expect(
+          sut.execute(
+            treeEdit(product, {
+              folderId: power.id,
+              editorRole: Role.FactoryManager,
+            }),
+          ),
+        ).rejects.toBeInstanceOf(ProductMoveNotPermitted);
+      });
+
+      it('lets Management edit its code with its current folder resent, which is no move', async () => {
+        const { sut, product, utp } = placed();
+
+        await sut.execute(
+          treeEdit(product, {
+            code: '8',
+            folderId: utp.id,
+            editorRole: Role.Management,
+          }),
+        );
+
+        expect(product.folderId()).toEqual(utp.id);
+        expect(product.fullCode()).toBe('02/003/8');
+      });
+
+      it('lets the factory manager edit a product at the root with the root resent', async () => {
+        const { sut, productRepository } = makeSut();
+        const product = productRepository.seed(
+          productAt(TreePath.root(), 'LEGRAND', '7'),
+        );
+
+        await sut.execute(
+          treeEdit(product, {
+            code: '8',
+            folderId: null,
+            editorRole: Role.FactoryManager,
+          }),
+        );
+
+        expect(product.folderId()).toBeNull();
+        expect(product.fullCode()).toBe('8');
+      });
+
+      it('lets Management edit it with no folder given, which is no move', async () => {
+        const { sut, product, utp } = placed();
+
+        await sut.execute(
+          treeEdit(product, { name: 'NEXANS', editorRole: Role.Management }),
+        );
+
+        expect(product.folderId()).toEqual(utp.id);
+        expect(product.fullName()).toBe('شبکه UTP NEXANS');
+      });
+    });
+
     describe('while it is in use', () => {
-      it("refuses Management's change of its code, and of its folder, changing nothing", async () => {
-        const { sut, product, power, inUse, propagator } = placed();
+      it("refuses Management's change of its code, changing nothing", async () => {
+        const { sut, product, inUse, propagator } = placed();
         inUse();
 
         await expect(
-          sut.execute(treeEdit(product, { code: '8' })),
+          sut.execute(
+            treeEdit(product, { code: '8', editorRole: Role.Management }),
+          ),
         ).rejects.toBeInstanceOf(RecordHasDependents);
+        expect(product.fullCode()).toBe('02/003/7');
+        expect(propagator.propagated).toEqual([]);
+      });
+
+      // Issue #137: not the System Admin, not allowed to move it at all —
+      // the refusal comes before the one of a product in use.
+      it("refuses Management's move as not permitted before it is refused as in use", async () => {
+        const { sut, product, power, inUse, propagator } = placed();
+        inUse();
+
         await expect(
           sut.execute(
             treeEdit(product, {
@@ -1409,9 +1578,10 @@ describe('EditProductHandler', () => {
                 Role.Management,
                 true,
               ),
+              editorRole: Role.Management,
             }),
           ),
-        ).rejects.toBeInstanceOf(RecordHasDependents);
+        ).rejects.toBeInstanceOf(ProductMoveNotPermitted);
         expect(product.fullCode()).toBe('02/003/7');
         expect(propagator.propagated).toEqual([]);
       });
@@ -1443,6 +1613,7 @@ describe('EditProductHandler', () => {
           treeEdit(product, {
             folderId: power.id,
             applyToRelatedRecords: systemAdminsTreeCorrection(),
+            editorRole: Role.SystemAdmin,
           }),
         );
 
@@ -1468,6 +1639,7 @@ describe('EditProductHandler', () => {
             treeEdit(product, {
               folderId: power.id,
               applyToRelatedRecords: systemAdminsTreeCorrection(),
+              editorRole: Role.SystemAdmin,
             }),
           ),
         ).rejects.toBeInstanceOf(ProductTreeNameTaken);

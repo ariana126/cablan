@@ -6,7 +6,7 @@ import '@framework/infrastructure';
 
 import { Identity } from '@framework/domain';
 import { ExceptionMapper, ProblemDetail } from '@framework/infrastructure';
-import { HttpStatus } from '@nestjs/common';
+import { ForbiddenException, HttpStatus } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import {
   ComponentNameAlreadyExists,
@@ -21,6 +21,7 @@ import {
   ProductComponentMustHaveAtLeastOneMaterial,
   ProductCompositionEntryNotFound,
   ProductFolderNotFound,
+  ProductMoveNotPermitted,
   ProductMustHaveAtLeastOneComponent,
 } from '@products/application/exceptions';
 import { MaterialImportAlreadyReverted } from '@products/domain/exceptions/material-import-already-reverted.exception';
@@ -338,6 +339,19 @@ describe('Problem Details for materials, components and products', () => {
       status: HttpStatus.NOT_FOUND,
       extensionMembers: { folderId: 'f-1' },
     });
+  });
+
+  // Issue #137: read exactly as `RolesGuard`'s refusal of a wrong role.
+  it("maps a product move by anyone but the System Admin to the roles guard's 403", () => {
+    expect(
+      problemFor(ProductMoveNotPermitted.of('p-1')).asResponseBody(),
+    ).toEqual(
+      ProblemDetail.fromHttpException(
+        new ForbiddenException(
+          'You do not have permission to perform this action',
+        ),
+      ).asResponseBody(),
+    );
   });
 
   it.each([

@@ -80,7 +80,13 @@ export type ProductFormDialogData = (
        * the source's folder, for a copy. */
       readonly folderId?: string | null;
     }
-  | { readonly mode: 'edit'; readonly product: AppProduct }
+  | {
+      readonly mode: 'edit';
+      readonly product: AppProduct;
+      /** Whether «پوشه» is offered, so the edit may move the product (issue #137: the System Admin
+       * alone). Unset, it is not — a product edited by anyone else never changes folder. */
+      readonly canMove?: boolean;
+    }
 ) & {
   /** The already-registered `Component`/`Material` master rows this dialog's pickers are built
    * from — fetched by whichever page opens it (`ProductsPage`), not by the dialog itself. */
@@ -174,12 +180,14 @@ export type ProductFormDialogResult = AppProduct | true | undefined;
               <mat-error>{{ productForm.code().errors()[0].message }}</mat-error>
             }
           </mat-form-field>
-          <app-searchable-select
-            class="placement__folder"
-            label="پوشه"
-            [field]="productForm.folderId"
-            [options]="folderOptions"
-          />
+          @if (offersFolder) {
+            <app-searchable-select
+              class="placement__folder"
+              label="پوشه"
+              [field]="productForm.folderId"
+              [options]="folderOptions"
+            />
+          }
         </div>
 
         <div class="components stack--tight">
@@ -340,6 +348,11 @@ export class ProductFormDialog {
   protected readonly materialOptions: readonly SearchableSelectOption[] = this.data.materials.map(
     (material) => ({ value: material.name, label: material.name, searchTerms: [material.code] }),
   );
+
+  /** Whether «پوشه» is on the form: always to register a product (into an existing folder), on an
+   * edit only when it may move the product (issue #137). Hidden, the folder never changes, so the
+   * edit sends none. */
+  protected readonly offersFolder = this.data.mode === 'create' || this.data.canMove === true;
 
   /** «پوشه»'s options: «ریشه» and every folder by its full name. */
   protected readonly folderOptions: readonly SearchableSelectOption[] = folderOptions(

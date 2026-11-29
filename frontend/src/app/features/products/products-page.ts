@@ -27,7 +27,7 @@ import { Observable } from 'rxjs';
 import { ComponentsGateway } from '../../core/components/components-gateway';
 import { MaterialsGateway } from '../../core/materials/materials-gateway';
 import { CurrentUserStore } from '../../core/identity/current-user-store';
-import { canManageStandardBoms } from '../../core/identity/permissions';
+import { canManageProductTree, canManageStandardBoms } from '../../core/identity/permissions';
 import {
   AppProductFolder,
   ProductFoldersGateway,
@@ -100,7 +100,9 @@ const isFolder = (_index: number, node: ProductTreeNode): boolean => node.kind =
         heading="مدیریت محصولات"
         description="محصولات در درختی از پوشه‌ها دسته‌بندی می‌شوند؛ نام و کد کامل هر محصول از مسیر آن ساخته می‌شود."
       >
-        @if (!forbidden()) {
+        <!-- Issue #137: the tree's structure — its folders, and a product's move — is the System
+             Admin's alone. -->
+        @if (!forbidden() && canManageTree()) {
           <button
             pageHeaderActions
             matButton="outlined"
@@ -243,36 +245,42 @@ const isFolder = (_index: number, node: ProductTreeNode): boolean => node.kind =
       </app-data-sheet>
 
       <mat-menu #folderMenu="matMenu">
+        <!-- Everyone who reaches the page registers a product here; the rest is the System
+             Admin's (issue #137), so the menu is never empty. -->
         <ng-template matMenuContent let-node="node">
-          <button
-            mat-menu-item
-            type="button"
-            (click)="openFolderDialog({ mode: 'create', parent: node.folder }, menuTrigger)"
-          >
-            <mat-icon appIcon="folder-add" /><span>پوشه جدید در اینجا</span>
-          </button>
+          @if (canManageTree()) {
+            <button
+              mat-menu-item
+              type="button"
+              (click)="openFolderDialog({ mode: 'create', parent: node.folder }, menuTrigger)"
+            >
+              <mat-icon appIcon="folder-add" /><span>پوشه جدید در اینجا</span>
+            </button>
+          }
           <button mat-menu-item type="button" (click)="openCreateDialog(undefined, node.folder.id)">
             <mat-icon appIcon="add" /><span>محصول جدید در اینجا</span>
           </button>
-          <button
-            mat-menu-item
-            type="button"
-            (click)="openFolderDialog({ mode: 'edit', folder: node.folder }, menuTrigger)"
-          >
-            <mat-icon appIcon="edit" /><span>ویرایش</span>
-          </button>
-          <button mat-menu-item type="button" (click)="openMoveDialog(node)">
-            <mat-icon appIcon="move-to-folder" /><span>انتقال</span>
-          </button>
-          <mat-divider />
-          <button
-            mat-menu-item
-            class="menu-item--danger"
-            type="button"
-            (click)="openDeleteFolderDialog(node.folder)"
-          >
-            <mat-icon appIcon="delete" /><span>حذف</span>
-          </button>
+          @if (canManageTree()) {
+            <button
+              mat-menu-item
+              type="button"
+              (click)="openFolderDialog({ mode: 'edit', folder: node.folder }, menuTrigger)"
+            >
+              <mat-icon appIcon="edit" /><span>ویرایش</span>
+            </button>
+            <button mat-menu-item type="button" (click)="openMoveDialog(node)">
+              <mat-icon appIcon="move-to-folder" /><span>انتقال</span>
+            </button>
+            <mat-divider />
+            <button
+              mat-menu-item
+              class="menu-item--danger"
+              type="button"
+              (click)="openDeleteFolderDialog(node.folder)"
+            >
+              <mat-icon appIcon="delete" /><span>حذف</span>
+            </button>
+          }
         </ng-template>
       </mat-menu>
 
@@ -281,9 +289,11 @@ const isFolder = (_index: number, node: ProductTreeNode): boolean => node.kind =
           <button mat-menu-item type="button" (click)="openEditDialog(node.product)">
             <mat-icon appIcon="edit" /><span>ویرایش</span>
           </button>
-          <button mat-menu-item type="button" (click)="openMoveDialog(node)">
-            <mat-icon appIcon="move-to-folder" /><span>انتقال</span>
-          </button>
+          @if (canManageTree()) {
+            <button mat-menu-item type="button" (click)="openMoveDialog(node)">
+              <mat-icon appIcon="move-to-folder" /><span>انتقال</span>
+            </button>
+          }
           <button mat-menu-item type="button" (click)="openCreateDialog(node.product)">
             <mat-icon appIcon="duplicate" /><span>تعریف محصول مشابه</span>
           </button>
@@ -313,6 +323,9 @@ export class ProductsPage {
   private readonly dialog = inject(MatDialog);
   private readonly currentUser = inject(CurrentUserStore);
   protected readonly copyId = inject(CopyId);
+
+  /** Whether the tree's structure is offered: folders, and moving a product (issue #137). */
+  protected readonly canManageTree = computed(() => canManageProductTree(this.currentUser.role()));
 
   protected readonly isFolder = isFolder;
   protected readonly childrenOf = (node: ProductTreeNode): ProductTreeNode[] =>
@@ -507,6 +520,7 @@ export class ProductsPage {
           data: {
             mode: 'edit',
             product,
+            canMove: this.canManageTree(),
             components: this.componentsResource.value(),
             materials: this.materialsResource.value(),
             folders: this.folders(),

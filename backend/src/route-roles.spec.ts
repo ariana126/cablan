@@ -18,6 +18,8 @@ import { Controllers as ManufacturingInstructionsControllers } from '@manufactur
 import { StandardBomController } from '@manufacturing-instructions/infrastructure/http/controllers/standard-bom/standard-bom.controller';
 import { GUARDS_METADATA } from '@nestjs/common/constants';
 import { Controllers as ProductsControllers } from '@products/infrastructure/http/controllers';
+import { ProductController } from '@products/infrastructure/http/controllers/product/product.controller';
+import { ProductFolderController } from '@products/infrastructure/http/controllers/product-folder/product-folder.controller';
 
 type ControllerClass = abstract new (...args: never[]) => unknown;
 
@@ -189,6 +191,36 @@ describe('route roles', () => {
       addMiCode: writers,
       update: writers,
       delete: writers,
+    });
+  });
+
+  // Issue #137: the product tree's structure is the System Admin's alone —
+  // every folder write; the folders stay readable to every production role,
+  // and the products' own writes stay Management's and the factory manager's
+  // too (moving a product is refused in its edit handler).
+  it('leaves every folder write to the system admin alone, keeping the products’ writes open', () => {
+    const roles = Object.fromEntries(
+      guardedRoutes([ProductFolderController, ProductController]).map(
+        (route) => [route.name, route.roles],
+      ),
+    );
+    const productWriters = [
+      Role.SystemAdmin,
+      Role.Management,
+      Role.FactoryManager,
+    ];
+
+    expect(roles).toEqual({
+      [`${ProductFolderController.name}.list`]: [...PRODUCTION_ROLES],
+      [`${ProductFolderController.name}.register`]: [Role.SystemAdmin],
+      [`${ProductFolderController.name}.update`]: [Role.SystemAdmin],
+      [`${ProductFolderController.name}.move`]: [Role.SystemAdmin],
+      [`${ProductFolderController.name}.deletion`]: [Role.SystemAdmin],
+      [`${ProductFolderController.name}.delete`]: [Role.SystemAdmin],
+      [`${ProductController.name}.register`]: productWriters,
+      [`${ProductController.name}.update`]: productWriters,
+      [`${ProductController.name}.delete`]: productWriters,
+      [`${ProductController.name}.list`]: [...PRODUCTION_ROLES],
     });
   });
 

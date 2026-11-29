@@ -387,6 +387,18 @@ export class Product extends AggregateRoot {
     return this._location.folderId;
   }
 
+  /**
+   * Whether an edit asking for this folder would move it (issue #137):
+   * `null` is the root, and none given — or its own folder resent — is no
+   * move.
+   */
+  public wouldMoveTo(folderId: Identity | null | undefined): boolean {
+    return (
+      folderId !== undefined &&
+      !Product.sameFolder(folderId, this._location.folderId)
+    );
+  }
+
   /** Its path's names and its own, joined by one space. */
   public fullName(): string {
     return this._location.fullName;

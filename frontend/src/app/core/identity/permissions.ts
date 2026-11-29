@@ -114,3 +114,14 @@ const PM_PLAN_IMPORTERS: readonly Role[] = [Role.system_admin];
 export function canImportPmPlans(role: Role | null): boolean {
   return role !== null && PM_PLAN_IMPORTERS.includes(role);
 }
+
+/** Who manages the product tree's structure (issue #137) — the System Admin alone: registering,
+ * editing, moving and deleting folders, and moving a product to another folder. Management and the
+ * Factory Manager still register, edit (name, code, composition) and delete products, in folders
+ * that already exist. Not one of issue #110's exceptions, so on its own list. */
+const PRODUCT_TREE_MANAGERS: readonly Role[] = [Role.system_admin];
+
+/** Whether this role may manage the product tree's folders and move a product between them. */
+export function canManageProductTree(role: Role | null): boolean {
+  return role !== null && PRODUCT_TREE_MANAGERS.includes(role);
+}

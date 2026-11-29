@@ -280,19 +280,20 @@ export const AttemptToRegisterFolder = {
     ),
 };
 
-/** `PATCH product-folders/:id` — the new name, the code unchanged. */
-export const AttemptToRenameFolder = (
+/** `PATCH product-folders/:id` — «… تلاش می کند نام / کد پوشه «…» را به «…» تغییر دهد»: the
+ * changed field, the other one sent back as it is. */
+export const AttemptToEditFolder = (
   path: string,
-  newName: string,
+  changes: FolderChanges,
 ): Interaction =>
   Interaction.where(
-    d`#actor attempts to rename folder "${path}" to "${newName}" (via API)`,
+    d`#actor attempts to edit folder "${path}" to ${changes} (via API)`,
     async (actor) => {
       const folder = theFolderAt(await theFoldersAsTheSystemAdmin(), path);
       await Send.a(
         PatchRequest.to(`product-folders/${folder.id}`).with({
-          name: newName,
-          code: folder.code,
+          name: changes.name ?? folder.name,
+          code: changes.code ?? folder.code,
         }),
       ).performAs(actor);
     },
@@ -377,7 +378,8 @@ export const EnsureFolderIsUnchangedSinceNoted = (path: string): Interaction =>
     },
   );
 
-/** «پوشه «A › X» همچنان در پوشه «A» باشد» — still there, with that parent. */
+/** «پوشه «A › X» همچنان در پوشه «A» باشد» — still there, with that parent. The empty
+ * `parentPath` is the root: «پوشه «X» همچنان در ریشه درخت باشد». */
 export const EnsureFolderIsStillIn = (
   path: string,
   parentPath: string,

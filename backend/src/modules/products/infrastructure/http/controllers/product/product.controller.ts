@@ -1,6 +1,11 @@
-import { Identity, PRODUCTION_ROLES, Role } from '@framework/domain';
+import { ApplyToRelatedRecords } from '@framework/application';
 import {
-  ApplyToRelatedRecordsResolver,
+  Identity,
+  PRODUCTION_ROLES,
+  Role,
+  UserRoleProvider,
+} from '@framework/domain';
+import {
   AuthenticatedUser,
   CurrentUser,
   domainErrorSchema,
@@ -221,6 +226,14 @@ const ForbiddenResponse = {
   schema: { properties: { title: { type: 'string', example: 'Forbidden' } } },
 };
 
+// Issue #137: a `folderId` other than the product's own is a move, which
+// only the System Admin may make.
+const MoveForbiddenResponse = {
+  description:
+    'Not a System Admin, Management or Factory Manager user — or not the System Admin, moving it to another folder',
+  schema: ForbiddenResponse.schema,
+};
+
 @ApiTags('Products')
 @ApiBearerAuth()
 @Controller('products')
@@ -228,7 +241,7 @@ export class ProductController {
   constructor(
     private readonly commandBus: CommandBus,
     private readonly queryBus: QueryBus,
-    private readonly applyToRelatedRecords: ApplyToRelatedRecordsResolver,
+    private readonly userRoleProvider: UserRoleProvider,
   ) {}
 
   @Post()
@@ -278,7 +291,7 @@ export class ProductController {
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({
     summary:
-      "Edit an existing product's name, code, folder (a move) and/or composition, replacing its components wholesale",
+      "Edit an existing product's name, code, folder (a move, the System Admin's alone) and/or composition, replacing its components wholesale",
   })
   @ApiNoContentResponse({ description: 'Product updated successfully' })
   // One 400 response, every problem it may be: stacked decorators of one
@@ -299,7 +312,7 @@ export class ProductController {
     },
   })
   @ApiUnauthorizedResponse({ schema: JwtUnauthorizedSchema })
-  @ApiForbiddenResponse(ForbiddenResponse)
+  @ApiForbiddenResponse(MoveForbiddenResponse)
   @ApiNotFoundResponse({
     schema: { oneOf: [EntityNotFoundSchema, ProductFolderNotFoundSchema] },
   })
@@ -309,14 +322,19 @@ export class ProductController {
     @Body() body: UpdateProductDto,
     @CurrentUser() user: AuthenticatedUser,
   ): Promise<void> {
+    // The caller's current role, never a token claim — as `RolesGuard` reads
+    // it — looked up once: only the System Admin is granted a correction
+    // (issue #110) and moves a product (issue #137).
+    const editorRole = await this.userRoleProvider.getRole(user.id);
     await this.commandBus.execute(
       new EditProductCommand(
         Identity.fromString(id),
+        editorRole,
         body.name === undefined ? undefined : ProductName.fromString(body.name),
         body.components,
-        await this.applyToRelatedRecords.askedBy(
-          user,
-          body.applyToRelatedRecords,
+        ApplyToRelatedRecords.askedBy(
+          editorRole,
+          body.applyToRelatedRecords === true,
         ),
         TreeNodeCode.fromString(body.code),
         ProductController.folderOf(body.folderId),

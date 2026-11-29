@@ -1932,7 +1932,9 @@ paths:
                     type: number
                     example: 401
         '403':
-          description: Not a System Admin, Management or Factory Manager user
+          description: >-
+            Not a System Admin, Management or Factory Manager user — or not the
+            System Admin, moving it to another folder
           content:
             application/json:
               schema:
@@ -2129,8 +2131,8 @@ paths:
       security:
         - bearer: []
       summary: >-
-        Edit an existing product's name, code, folder (a move) and/or
-        composition, replacing its components wholesale
+        Edit an existing product's name, code, folder (a move, the System
+        Admin's alone) and/or composition, replacing its components wholesale
       tags:
         - Products
     delete:
@@ -2741,7 +2743,7 @@ paths:
                     type: number
                     example: 401
         '403':
-          description: Not a System Admin, Management or Factory Manager user
+          description: Not a System Admin user
           content:
             application/json:
               schema:
@@ -2901,7 +2903,7 @@ paths:
                     type: number
                     example: 401
         '403':
-          description: Not a System Admin, Management or Factory Manager user
+          description: Not a System Admin user
           content:
             application/json:
               schema:
@@ -3088,7 +3090,7 @@ paths:
                     type: number
                     example: 401
         '403':
-          description: Not a System Admin, Management or Factory Manager user
+          description: Not a System Admin user
           content:
             application/json:
               schema:
@@ -3257,7 +3259,7 @@ paths:
                     type: number
                     example: 401
         '403':
-          description: Not a System Admin, Management or Factory Manager user
+          description: Not a System Admin user
           content:
             application/json:
               schema:
@@ -3487,7 +3489,7 @@ paths:
                     type: number
                     example: 401
         '403':
-          description: Not a System Admin, Management or Factory Manager user
+          description: Not a System Admin user
           content:
             application/json:
               schema:

@@ -368,7 +368,7 @@ describe('ProductsPage', () => {
 
   describe('folders', () => {
     it('opens «پوشه جدید» at the root and reloads the tree once registered', async () => {
-      const { fixture, httpMock, root } = await openPage();
+      const { fixture, httpMock, root } = await openPage(Role.system_admin);
       const openSpy = answerDialogs(new Map([[ProductFolderDialog, true]]));
 
       buttonWithText(root, 'پوشه جدید')?.dispatchEvent(new Event('click'));
@@ -382,7 +382,7 @@ describe('ProductsPage', () => {
     });
 
     it('offers a folder’s own menu', async () => {
-      const { root } = await openPage();
+      const { root } = await openPage(Role.system_admin);
 
       menuButton(root, 'شبکه')?.dispatchEvent(new Event('click'));
       tick();
@@ -397,7 +397,7 @@ describe('ProductsPage', () => {
     });
 
     it('registers a folder inside the one its menu was opened on, focus back on that menu', async () => {
-      const { fixture, httpMock, root } = await openPage();
+      const { fixture, httpMock, root } = await openPage(Role.system_admin);
       const openSpy = answerDialogs(new Map([[ProductFolderDialog, true]]));
 
       chooseNodeAction(root, 'شبکه', 'پوشه جدید در اینجا');
@@ -433,7 +433,7 @@ describe('ProductsPage', () => {
     });
 
     it('edits a folder and reloads', async () => {
-      const { fixture, httpMock, root } = await openPage();
+      const { fixture, httpMock, root } = await openPage(Role.system_admin);
       const openSpy = answerDialogs(new Map([[ProductFolderDialog, true]]));
 
       chooseNodeAction(root, 'کواکسیال', 'ویرایش');
@@ -448,7 +448,7 @@ describe('ProductsPage', () => {
     });
 
     it('moves a folder, given every folder to choose from', async () => {
-      const { root } = await openPage();
+      const { root } = await openPage(Role.system_admin);
       const openSpy = answerDialogs(new Map());
 
       chooseNodeAction(root, 'کواکسیال', 'انتقال');
@@ -460,7 +460,7 @@ describe('ProductsPage', () => {
     });
 
     it('confirms deleting a folder, and reloads once deleted', async () => {
-      const { fixture, httpMock, root } = await openPage();
+      const { fixture, httpMock, root } = await openPage(Role.system_admin);
       const openSpy = answerDialogs(new Map([[ConfirmDeleteFolderDialog, true]]));
 
       chooseNodeAction(root, 'کواکسیال', 'حذف');
@@ -475,7 +475,7 @@ describe('ProductsPage', () => {
     });
 
     it('reloads nothing when a folder dialog is cancelled', async () => {
-      const { fixture, httpMock, root } = await openPage();
+      const { fixture, httpMock, root } = await openPage(Role.system_admin);
       answerDialogs(new Map([[ConfirmDeleteFolderDialog, false]]));
 
       chooseNodeAction(root, 'کواکسیال', 'حذف');
@@ -488,7 +488,7 @@ describe('ProductsPage', () => {
 
   describe('products', () => {
     it('offers a product’s own menu', async () => {
-      const { root } = await openPage();
+      const { root } = await openPage(Role.system_admin);
 
       menuButton(root, 'کابل NYY')?.dispatchEvent(new Event('click'));
       tick();
@@ -518,7 +518,7 @@ describe('ProductsPage', () => {
     });
 
     it('edits a product', async () => {
-      const { root } = await openPage();
+      const { root } = await openPage(Role.system_admin);
       const openSpy = answerDialogs(new Map());
 
       chooseNodeAction(root, 'کابل NYY', 'ویرایش');
@@ -527,6 +527,7 @@ describe('ProductsPage', () => {
         data: {
           mode: 'edit',
           product: products[2],
+          canMove: true,
           components: registeredComponents,
           materials: registeredMaterials,
           folders,
@@ -536,7 +537,7 @@ describe('ProductsPage', () => {
     });
 
     it('moves a product', async () => {
-      const { root } = await openPage();
+      const { root } = await openPage(Role.system_admin);
       const openSpy = answerDialogs(new Map());
 
       chooseNodeAction(root, 'کابل NYY', 'انتقال');
@@ -593,6 +594,57 @@ describe('ProductsPage', () => {
       expect(copy).toHaveBeenCalledWith('nyy');
     });
   });
+
+  // Issue #137: the tree's structure is the System Admin's alone. Management and the Factory
+  // Manager keep the tree, the search and every product action but a move.
+  describe.each([Role.management, Role.factory_manager])(
+    'the tree’s structure, for %s (issue #137)',
+    (role) => {
+      it('offers «محصول جدید» but not «پوشه جدید»', async () => {
+        const { root } = await openPage(role);
+
+        expect(buttonWithText(root, 'محصول جدید')).toBeDefined();
+        expect(buttonWithText(root, 'پوشه جدید')).toBeUndefined();
+      });
+
+      it('offers a folder’s menu with only «محصول جدید در اینجا»', async () => {
+        const { root } = await openPage(role);
+
+        menuButton(root, 'شبکه')?.dispatchEvent(new Event('click'));
+        tick();
+
+        expect(menuItems()).toEqual(['محصول جدید در اینجا']);
+      });
+
+      it('offers a product’s menu without «انتقال»', async () => {
+        const { root } = await openPage(role);
+
+        menuButton(root, 'کابل NYY')?.dispatchEvent(new Event('click'));
+        tick();
+
+        expect(menuItems()).toEqual(['ویرایش', 'تعریف محصول مشابه', 'کپی شناسه', 'حذف']);
+      });
+
+      it('edits a product with no move offered', async () => {
+        const { root } = await openPage(role);
+        const openSpy = answerDialogs(new Map());
+
+        chooseNodeAction(root, 'کابل NYY', 'ویرایش');
+
+        expect(openSpy).toHaveBeenCalledWith(ProductFormDialog, {
+          data: {
+            mode: 'edit',
+            product: products[2],
+            canMove: false,
+            components: registeredComponents,
+            materials: registeredMaterials,
+            folders,
+          },
+          restoreFocus: menuButton(root, 'کابل NYY'),
+        });
+      });
+    },
+  );
 
   describe('offering a standard BOM for the product just registered (issue #128)', () => {
     async function register(role: Role, answers: Map<unknown, unknown>) {

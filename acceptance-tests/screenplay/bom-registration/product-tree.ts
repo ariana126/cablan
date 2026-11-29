@@ -356,6 +356,33 @@ export const EnsureTreeProductIsUnchangedSinceNoted = (
     },
   );
 
+/** «محصول «A › X» همچنان در سیستم ثبت شده باشد» — the product noted before the attempt is still
+ * the one at that path: neither moved nor deleted. */
+export const EnsureTreeProductIsStillAt = (path: string): Interaction =>
+  Interaction.where(
+    d`#actor ensures product "${path}" is still registered there`,
+    async (actor) => {
+      const noted = productsNoted.get(path);
+      if (!noted) {
+        throw new Error(
+          `Product "${path}" was not noted before the attempt this step judges — expected the ` +
+            "attempt's step to note it first.",
+        );
+      }
+      const now = productAt(
+        await readProducts(actor),
+        await readFolders(actor),
+        path,
+      );
+      await ensuring(
+        actor,
+        d`the id of the product at "${path}"`,
+        now?.id,
+        noted.id,
+      );
+    },
+  );
+
 /** «محصول/هیچ محصول جدیدی/دیگری ثبت نشده باشد» — no product the tree did not hold before. */
 export const EnsureNoNewProductWasRegistered = (): Interaction =>
   Interaction.where(

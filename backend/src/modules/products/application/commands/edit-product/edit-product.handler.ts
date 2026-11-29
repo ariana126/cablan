@@ -4,7 +4,9 @@ import {
   RecordDependencies,
   UnitOfWork,
 } from '@framework/application';
+import { Role } from '@framework/domain';
 import { CommandHandler, ICommandHandler } from '@nestjs/cqrs';
+import { ProductMoveNotPermitted } from '@products/application/exceptions';
 import { ProductCompositionFactory } from '@products/application/service/product-composition.factory';
 import { ProductTree } from '@products/application/service/product-tree';
 import { ProductTreeLock } from '@products/application/service/product-tree-lock';
@@ -36,6 +38,15 @@ export class EditProductHandler implements ICommandHandler<EditProductCommand> {
       // snapshot meanwhile either commits first or waits for this edit.
       await this.productRepository.lockForEdit([command.productId]);
       const product = await this.productRepository.get(command.productId);
+      // Issue #137: a folder other than its own is a move, the System
+      // Admin's alone — refused before anything is checked against the tree
+      // or against what references it.
+      if (
+        product.wouldMoveTo(command.folderId) &&
+        command.editorRole !== Role.SystemAdmin
+      ) {
+        throw ProductMoveNotPermitted.of(product.id.asString());
+      }
       // Where the edit leaves it in the product tree: its folder, unless it
       // is moved — locking the children of the folder it leaves and of the
       // one it goes to, whose namespaces it is checked against.

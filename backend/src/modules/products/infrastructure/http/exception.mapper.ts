@@ -1,5 +1,5 @@
 import { ExceptionMapper, ProblemDetail } from '@framework/infrastructure';
-import { HttpStatus } from '@nestjs/common';
+import { ForbiddenException, HttpStatus } from '@nestjs/common';
 import { RuntimeException } from '@nestjs/core/errors/exceptions';
 import {
   ComponentNameAlreadyExists,
@@ -14,6 +14,7 @@ import {
   ProductComponentMustHaveAtLeastOneMaterial,
   ProductCompositionEntryNotFound,
   ProductFolderNotFound,
+  ProductMoveNotPermitted,
   ProductMustHaveAtLeastOneComponent,
 } from '@products/application/exceptions';
 import { MaterialImportAlreadyReverted } from '@products/domain/exceptions/material-import-already-reverted.exception';
@@ -58,6 +59,7 @@ export class ProductsExceptionMapper implements ExceptionMapper {
       exception instanceof ProductCompositionDuplicateEntry ||
       exception instanceof ProductCompositionEntryClaimedTwice ||
       exception instanceof ProductFolderNotFound ||
+      exception instanceof ProductMoveNotPermitted ||
       exception instanceof ProductTreeNameTaken ||
       exception instanceof ProductTreeCodeTaken ||
       exception instanceof ProductFullNameTaken ||
@@ -288,6 +290,15 @@ export class ProductsExceptionMapper implements ExceptionMapper {
 
   private static productTreeProblem(exception: unknown): ProblemDetail | null {
     switch (true) {
+      // Issue #137: the same 403 as `RolesGuard`'s for a wrong role, since
+      // moving a product is the System Admin's alone.
+      case exception instanceof ProductMoveNotPermitted: {
+        return ProblemDetail.fromHttpException(
+          new ForbiddenException(
+            'You do not have permission to perform this action',
+          ),
+        );
+      }
       case exception instanceof ProductFolderNotFound: {
         return new ProblemDetail(
           'product-folder-not-found',
