@@ -9,8 +9,11 @@ import { MatDatepickerIntl } from '@angular/material/datepicker';
  * language is exactly the kind of thing it cannot see — see `../../../CLAUDE.md`'s "The part no
  * tool checks".
  *
- * Registered once in `app.config.ts` beside `PersianPaginatorIntl`, for the same reason that one is:
- * any later date field inherits these with no per-component wiring.
+ * Provided by `ui/jalali-datetime-field` — the one component that renders a datepicker; its popup
+ * is created from that view, so it inherits it. Not at the root beside `PersianPaginatorIntl`: the
+ * token is `@angular/material/datepicker`'s, and naming it from `app.config.ts` pulled the whole
+ * datepicker (~90 kB) into the initial bundle and over its 1 MB budget. A new datepicker outside
+ * that component must provide it too.
  *
  * Note there is no `MatTimepickerIntl` to match — `mat-timepicker`'s toggle takes a plain
  * `aria-label` input instead, which `ui/jalali-datetime-field` supplies.

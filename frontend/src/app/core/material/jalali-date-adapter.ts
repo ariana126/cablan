@@ -1,10 +1,7 @@
 import { Provider } from '@angular/core';
 import { MAT_DATE_LOCALE, MatDateFormats } from '@angular/material/core';
-import { MatDatepickerIntl } from '@angular/material/datepicker';
 import { faIR } from 'date-fns/locale';
 import { provideDateFnsAdapter } from 'ngx-material-date-fns-adapter';
-
-import { PersianDatepickerIntl } from './persian-datepicker-intl';
 
 /**
  * The formats `mat-datepicker` and `mat-timepicker` parse and display Jalali values with.
@@ -38,8 +35,10 @@ export const JALALI_DATE_FORMATS: MatDateFormats = {
 };
 
 /**
- * Everything that makes Material's date and time pickers Persian: a Jalali calendar, a 24-hour
- * clock, and Persian labels on the controls that carry no visible text.
+ * What makes Material's date and time pickers Jalali: the calendar and a 24-hour clock. Their
+ * Persian control labels (`PersianDatepickerIntl`) are provided by `app-jalali-datetime-field`
+ * itself — naming `MatDatepickerIntl` here, from `app.config.ts`, put the whole datepicker in the
+ * initial bundle.
  *
  * `ngx-material-date-fns-adapter` implements Material's `DateAdapter` over `date-fns-jalali` and
  * switches to the Jalali calendar internally when the locale's code is `fa-IR` — which is why the
@@ -53,5 +52,4 @@ export const JALALI_DATE_FORMATS: MatDateFormats = {
 export const provideJalaliDateAdapter = (): Provider[] => [
   provideDateFnsAdapter(JALALI_DATE_FORMATS),
   { provide: MAT_DATE_LOCALE, useValue: faIR },
-  { provide: MatDatepickerIntl, useClass: PersianDatepickerIntl },
 ];

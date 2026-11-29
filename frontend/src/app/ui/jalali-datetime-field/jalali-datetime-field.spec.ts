@@ -209,6 +209,19 @@ describe('JalaliDatetimeField', () => {
     expect(clockToggle.getAttribute('aria-label')).toBe('انتخاب ساعت آغاز بازه');
   });
 
+  // The field itself provides the Persian calendar labels (`PersianDatepickerIntl`), not the root:
+  // naming the datepicker's token from `app.config.ts` put the whole datepicker in the initial bundle.
+  it('labels its open calendar’s controls in Persian, from its own providers', async () => {
+    const toggle = await loader.getHarness(MatDatepickerToggleHarness);
+    await toggle.openCalendar();
+    await fixture.whenStable();
+
+    const previous = document.querySelector('.mat-calendar-previous-button');
+    const next = document.querySelector('.mat-calendar-next-button');
+    expect(previous?.getAttribute('aria-label')).toBe('ماه قبل');
+    expect(next?.getAttribute('aria-label')).toBe('ماه بعد');
+  });
+
   it('names the «اکنون» shortcut after the bound it fills, so a range’s two are distinguishable', () => {
     const now: HTMLButtonElement = fixture.nativeElement.querySelector(
       '.jalali-datetime-field__now',

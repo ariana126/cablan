@@ -15,6 +15,7 @@ import { MatButton } from '@angular/material/button';
 import {
   MatDatepicker,
   MatDatepickerInput,
+  MatDatepickerIntl,
   MatDatepickerToggle,
 } from '@angular/material/datepicker';
 import {
@@ -32,6 +33,7 @@ import {
 } from '@angular/material/timepicker';
 import { MatIcon } from '@angular/material/icon';
 
+import { PersianDatepickerIntl } from '../../core/material/persian-datepicker-intl';
 import { Icon } from '../icon/icon';
 
 /**
@@ -85,6 +87,11 @@ import { Icon } from '../icon/icon';
     MatTimepickerInput,
     MatTimepickerToggle,
   ],
+  // The calendar's Persian labels. Here, not in `provideJalaliDateAdapter()` at the root: that
+  // token is `@angular/material/datepicker`'s, and naming it from `app.config.ts` pulled the whole
+  // datepicker into the initial bundle (its 1 MB budget). This is the only component that renders
+  // a datepicker, and its popup is created from this view, so it inherits the provider.
+  providers: [{ provide: MatDatepickerIntl, useClass: PersianDatepickerIntl }],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="jalali-datetime-field">

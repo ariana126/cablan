@@ -349,6 +349,16 @@ defaults to `http://backend:3000` only so the image starts). `npm ci` runs none 
 so the build stage calls `npm run generate:api` explicitly. `make build-prod`, `make prod-up`
 (:8080), `make prod-down`; none touch the dev/test stacks.
 
+**The production build enforces a 1 MB initial-bundle budget, and none of CI's ten checks runs
+it** — the first to meet a breach is the staging deploy. Check it without building an image:
+`docker compose run --rm --no-deps app npx ng build` (production is the default configuration),
+then delete `dist/`. esbuild splits per file, not per export: a library file reached eagerly
+carries everything any lazy page uses from it into the initial chunk. So an app-wide provider
+naming a Material token pulls that component's whole file in (`MatDatepickerIntl` from
+`app.config.ts` cost ~90 kB, which is why `ui/jalali-datetime-field` provides it now), and a new
+lazy use of a file `@angular/cdk/a11y` re-exports grows the initial chunk too (`mat-tree`'s
+`TreeKeyManager`, ~5 kB). Never raise the budget to fit.
+
 ### Installable app (PWA)
 
 **Manifest only, no service worker — deliberately** (design
