@@ -153,6 +153,14 @@ import {
 import { NoteTheStandardBom } from '../../screenplay/bom-registration/record-dependencies';
 import { NoteTheTreeProduct } from '../../screenplay/bom-registration/product-tree';
 import { ownNameOf } from '../../screenplay/bom-registration/product-path';
+import {
+  EnsureTheProductDetailsListTheComponents,
+  EnsureTheProductDetailsOfferEditAndSimilarProduct,
+  EnsureTheProductDetailsShowTheFolder,
+  EnsureTheProductDetailsShowTheName,
+  OpenTheProductDetails,
+  RenameProductFromItsDetails,
+} from '../../screenplay/bom-registration/product-details-dialog';
 
 /** Whether the running step states an outcome (its keyword, or the one «و» continues, is «انتظار
  * می رود») — for the sentences this feature writes both as a precondition and as an outcome. */
@@ -1478,4 +1486,72 @@ Then(
   'هیچ رویداد ویرایشی برای آنالیز استاندارد {string} و آنالیز روزانه {string} ثبت نشده باشد',
   (miCode: string, orderNumber: string) =>
     performAsTheSystemAdmin(EnsureNoEditWasLoggedFor(miCode, orderNumber)),
+);
+
+// قانون: با کلیک روی یک محصول در درخت محصولات، جزئیات کامل آن نمایش داده می شود و ویرایش و تعریف
+// محصول مشابه از همانجا در دسترس است (issue #139)
+//
+// **UI** for every `When` and every details `Then`: the scenarios are about what the details dialog
+// shows and the doors it opens (`product-details-dialog.ts`). Its «ویرایش» / «تعریف محصول مشابه»
+// open the existing product form, so the rename and the similar product continue as the node menu's
+// do. Reused, not redefined: the «… با ترتیب اجزای …» and «… در پوشه … ثبت شده باشد» preconditions,
+// «کامرانی وارد سیستم شده باشد», and the facts «محصول … در سیستم ثبت شده باشد», «ترتیب اجزای محصول
+// … … باشد» and «محصول … بدون تغییر …» (read over the API as یاشار; the similar product's source is
+// noted first by `actsOnTheSimilarProductOf`, as from the node menu).
+
+When(
+  '{actor} روی محصول {string} در درخت محصولات کلیک می کند',
+  (actor: Actor, path: string) => actor.attemptsTo(OpenTheProductDetails(path)),
+);
+
+Then('در جزئیات محصول نام {string} نمایش داده شود', (path: string) =>
+  actorInTheSpotlight().attemptsTo(EnsureTheProductDetailsShowTheName(path)),
+);
+
+Then(
+  'اجزای جزئیات محصول به ترتیب {string} از مواد اولیه {string}، {string} از مواد اولیه {string} و {string} از مواد اولیه {string} باشند',
+  (
+    firstComponent: string,
+    firstMaterial: string,
+    secondComponent: string,
+    secondMaterial: string,
+    thirdComponent: string,
+    thirdMaterial: string,
+  ) =>
+    actorInTheSpotlight().attemptsTo(
+      EnsureTheProductDetailsListTheComponents([
+        { name: firstComponent, materials: [firstMaterial] },
+        { name: secondComponent, materials: [secondMaterial] },
+        { name: thirdComponent, materials: [thirdMaterial] },
+      ]),
+    ),
+);
+
+Then('پوشه محصول در جزئیات آن {string} باشد', (folderPath: string) =>
+  actorInTheSpotlight().attemptsTo(
+    EnsureTheProductDetailsShowTheFolder(folderPath),
+  ),
+);
+
+When(
+  '{actor} از جزئیات محصول {string} نام آن را به {string} تغییر می دهد',
+  (actor: Actor, path: string, newName: string) =>
+    actor.attemptsTo(RenameProductFromItsDetails(path, newName)),
+);
+
+When(
+  '{actor} از جزئیات محصول {string} محصول مشابهی با نام {string} ثبت می کند',
+  (actor: Actor, sourceName: string, newName: string) =>
+    actsOnTheSimilarProductOf(
+      actor,
+      sourceName,
+      newName,
+      RegisterSimilarProduct.namedFromTheDetailsOf(sourceName, newName),
+    ),
+);
+
+Then('ویرایش و تعریف محصول مشابه در جزئیات محصول به او پیشنهاد شود', () =>
+  actorInTheSpotlight().attemptsTo(
+    EnsureTheProductDetailsOfferEditAndSimilarProduct(),
+  ),
 );

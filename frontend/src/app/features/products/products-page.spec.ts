@@ -18,6 +18,7 @@ import { ConfirmDeleteFolderDialog } from './confirm-delete-folder-dialog';
 import { ConfirmDeleteProductDialog } from './confirm-delete-product-dialog';
 import { MoveTreeNodeDialog } from './move-tree-node-dialog';
 import { OfferStandardBomDialog } from './offer-standard-bom-dialog';
+import { ProductDetailsDialog } from './product-details-dialog';
 import { ProductFolderDialog } from './product-folder-dialog';
 import { ProductFormDialog } from './product-form-dialog';
 import { ProductsPage } from './products-page';
@@ -592,6 +593,111 @@ describe('ProductsPage', () => {
       chooseNodeAction(root, 'کابل NYY', 'کپی شناسه');
 
       expect(copy).toHaveBeenCalledWith('nyy');
+    });
+  });
+
+  // Issue #139: a product's row opens its details, from which it is edited or a similar one
+  // defined — through the same dialogs as the row's menu.
+  describe('a product’s details (issue #139)', () => {
+    it('opens on a click on the product’s row, back to that row once closed', async () => {
+      const { fixture, root } = await openPage(Role.management);
+      await search(fixture, root, 'LEGRAND');
+      const openSpy = answerDialogs(new Map());
+
+      treeitem(root, 'LEGRAND')?.querySelector<HTMLElement>('.tree-row__name')?.click();
+
+      expect(openSpy).toHaveBeenCalledWith(ProductDetailsDialog, {
+        data: { product: products[0], folderName: 'شبکه UTP مس', canManage: true },
+        restoreFocus: treeitem(root, 'LEGRAND'),
+      });
+    });
+
+    it('names the root as the folder of a product filed there', async () => {
+      const { root } = await openPage(Role.factory_manager);
+      const openSpy = answerDialogs(new Map());
+
+      treeitem(root, 'کابل NYY')?.click();
+
+      expect(openSpy).toHaveBeenCalledWith(ProductDetailsDialog, {
+        data: { product: products[2], folderName: null, canManage: true },
+        restoreFocus: treeitem(root, 'کابل NYY'),
+      });
+    });
+
+    it('opens on Enter while the product’s tree item has focus', async () => {
+      const { root } = await openPage(Role.system_admin);
+      const openSpy = answerDialogs(new Map());
+
+      const item = treeitem(root, 'کابل NYY')!;
+      item.focus();
+      item.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+
+      expect(openedDialogs(openSpy)).toEqual([ProductDetailsDialog]);
+    });
+
+    it('does not open from the row’s own «گزینه‌های …» button', async () => {
+      const { root } = await openPage(Role.system_admin);
+      const openSpy = answerDialogs(new Map());
+
+      menuButton(root, 'کابل NYY')?.click();
+      tick();
+
+      expect(openedDialogs(openSpy)).toEqual([]);
+    });
+
+    it('does not open for a folder’s row', async () => {
+      const { root } = await openPage(Role.system_admin);
+      const openSpy = answerDialogs(new Map());
+
+      treeitem(root, 'شبکه')?.click();
+
+      expect(openedDialogs(openSpy)).toEqual([]);
+    });
+
+    it('edits the product when «ویرایش» is chosen, focus back on its row', async () => {
+      const { root } = await openPage(Role.management);
+      const openSpy = answerDialogs(new Map([[ProductDetailsDialog, 'edit']]));
+
+      treeitem(root, 'کابل NYY')?.click();
+
+      expect(openSpy).toHaveBeenLastCalledWith(ProductFormDialog, {
+        data: {
+          mode: 'edit',
+          product: products[2],
+          canMove: false,
+          components: registeredComponents,
+          materials: registeredMaterials,
+          folders,
+        },
+        restoreFocus: treeitem(root, 'کابل NYY'),
+      });
+    });
+
+    it('defines a similar product when «تعریف محصول مشابه» is chosen', async () => {
+      const { root } = await openPage(Role.system_admin);
+      const openSpy = answerDialogs(new Map([[ProductDetailsDialog, 'duplicate']]));
+
+      treeitem(root, 'کابل NYY')?.click();
+
+      expect(openSpy).toHaveBeenLastCalledWith(ProductFormDialog, {
+        data: {
+          mode: 'create',
+          source: products[2],
+          components: registeredComponents,
+          materials: registeredMaterials,
+          folders,
+        },
+        restoreFocus: treeitem(root, 'کابل NYY'),
+      });
+    });
+
+    it('opens nothing more when the details are just closed', async () => {
+      const { root } = await openPage(Role.system_admin);
+      const openSpy = answerDialogs(new Map());
+
+      treeitem(root, 'کابل NYY')?.click();
+
+      expect(openedDialogs(openSpy)).toEqual([ProductDetailsDialog]);
     });
   });
 

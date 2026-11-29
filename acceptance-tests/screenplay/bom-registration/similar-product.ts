@@ -21,6 +21,7 @@ import {
 import { freshProductCode } from './product-details';
 import { fullNameOf, isTheProductNamed, ownNameOf } from './product-path';
 import { DeclineTheStandardBomOffer } from './standard-bom-offer';
+import { OpenTheSimilarProductFormFromTheDetailsOf } from './product-details-dialog';
 import {
   ProductSummary,
   TheProductList,
@@ -114,11 +115,16 @@ export const OpenTheSimilarProductFormOf = (sourceName: string): Task =>
   );
 
 /** The same, and then waits until the form holds the source — its own name and at least one
- * component row — so what the actor changes next is not overwritten by the form filling itself in. */
-const OpenTheFilledSimilarProductFormOf = (sourceName: string): Task =>
+ * component row — so what the actor changes next is not overwritten by the form filling itself in.
+ * The form is opened through the node menu unless `opening` names another door (issue #139's
+ * product details). */
+const OpenTheFilledSimilarProductFormOf = (
+  sourceName: string,
+  opening: Task = OpenTheSimilarProductFormOf(sourceName),
+): Task =>
   Task.where(
     d`#actor opens the similar product form of "${sourceName}", filled in`,
-    OpenTheSimilarProductFormOf(sourceName),
+    opening,
     WaitUntil(
       Value.of(ProductsPage.nameField()),
       equals(ownNameOf(sourceName)),
@@ -213,6 +219,20 @@ export const RegisterSimilarProduct = {
     Task.where(
       d`#actor registers a product similar to "${sourceName}" named "${newName}"`,
       OpenTheFilledSimilarProductFormOf(sourceName),
+      Enter.theValue(newName).into(ProductsPage.nameField()),
+      GiveTheCopyAFreshCode(),
+      SaveTheProductForm(),
+    ),
+
+  /** «… از جزئیات محصول «…» محصول مشابهی با نام «…» ثبت می کند» (issue #139) — the same as
+   * `named`, the form opened from the source's details rather than its node menu. */
+  namedFromTheDetailsOf: (sourceName: string, newName: string): Task =>
+    Task.where(
+      d`#actor registers a product similar to "${sourceName}" named "${newName}" from its details`,
+      OpenTheFilledSimilarProductFormOf(
+        sourceName,
+        OpenTheSimilarProductFormFromTheDetailsOf(sourceName),
+      ),
       Enter.theValue(newName).into(ProductsPage.nameField()),
       GiveTheCopyAFreshCode(),
       SaveTheProductForm(),

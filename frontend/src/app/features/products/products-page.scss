@@ -30,6 +30,11 @@
   background-color: var(--mat-sys-surface-container-low);
 }
 
+/* A product's row opens its details on a click (issue #139). */
+.tree-row--product {
+  cursor: pointer;
+}
+
 .tree-row:last-child {
   border-block-end: 0;
 }

@@ -125,3 +125,14 @@ const PRODUCT_TREE_MANAGERS: readonly Role[] = [Role.system_admin];
 export function canManageProductTree(role: Role | null): boolean {
   return role !== null && PRODUCT_TREE_MANAGERS.includes(role);
 }
+
+/** Who writes products (issue #139) — the API's `@Roles()` on `/products`: Management, the
+ * Factory Manager and the System Admin. It decides whether a product's details offer «ویرایش» and
+ * «تعریف محصول مشابه»; they are exactly who reaches `/products` today, so a read-only role that
+ * reaches the page one day would see the details alone. */
+const PRODUCT_WRITERS: readonly Role[] = [Role.system_admin, Role.management, Role.factory_manager];
+
+/** Whether this role may edit a product or define a similar one. */
+export function canManageProducts(role: Role | null): boolean {
+  return role !== null && PRODUCT_WRITERS.includes(role);
+}

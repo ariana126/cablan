@@ -27,7 +27,11 @@ import { Observable } from 'rxjs';
 import { ComponentsGateway } from '../../core/components/components-gateway';
 import { MaterialsGateway } from '../../core/materials/materials-gateway';
 import { CurrentUserStore } from '../../core/identity/current-user-store';
-import { canManageProductTree, canManageStandardBoms } from '../../core/identity/permissions';
+import {
+  canManageProducts,
+  canManageProductTree,
+  canManageStandardBoms,
+} from '../../core/identity/permissions';
 import {
   AppProductFolder,
   ProductFoldersGateway,
@@ -53,6 +57,7 @@ import { ConfirmDeleteFolderDialog } from './confirm-delete-folder-dialog';
 import { ConfirmDeleteProductDialog } from './confirm-delete-product-dialog';
 import { MoveTreeNodeDialog } from './move-tree-node-dialog';
 import { OfferStandardBomDialog } from './offer-standard-bom-dialog';
+import { ProductDetailsDialog, ProductDetailsOutcome } from './product-details-dialog';
 import { ProductFolderDialog, ProductFolderDialogData } from './product-folder-dialog';
 import { ProductFormDialog, ProductFormDialogResult } from './product-form-dialog';
 
@@ -199,13 +204,16 @@ const isFolder = (_index: number, node: ProductTreeNode): boolean => node.kind =
               </button>
             </mat-tree-node>
 
-            <!-- A product: its name, its own code and its full code, its menu. -->
+            <!-- A product: its name, its own code and its full code, its menu. A click on the row,
+                 or Enter on its tree item, opens its details (issue #139). -->
             <mat-tree-node
               *matTreeNodeDef="let node"
               matTreeNodePadding
               [matTreeNodePaddingIndent]="24"
-              class="tree-row"
+              class="tree-row tree-row--product"
               [attr.aria-label]="node.name"
+              (click)="onProductRowClick(node.product, $event)"
+              (keydown.enter)="onProductRowEnter(node.product, $event)"
             >
               <span class="tree-row__toggle-space" aria-hidden="true"></span>
               <mat-icon class="tree-row__kind" appIcon="package" />
@@ -423,6 +431,44 @@ export class ProductsPage {
     });
   }
 
+  /** A click anywhere on a product's row but its own «گزینه‌های …» button opens its details. */
+  protected onProductRowClick(product: AppProduct, event: MouseEvent): void {
+    if ((event.target as Element).closest('button') !== null) {
+      return;
+    }
+    this.openDetailsDialog(product, event.currentTarget as HTMLElement);
+  }
+
+  /** Enter on the tree item itself — not on the menu button inside it. */
+  protected onProductRowEnter(product: AppProduct, event: Event): void {
+    if (event.target !== event.currentTarget) {
+      return;
+    }
+    this.openDetailsDialog(product, event.currentTarget as HTMLElement);
+  }
+
+  /**
+   * Issue #139: the product in full, offering «ویرایش» and «تعریف محصول مشابه» to its writers. The
+   * choice opens the same form as the row's menu, and focus comes back to the product's tree item.
+   */
+  private openDetailsDialog(product: AppProduct, row: HTMLElement): void {
+    const folderName =
+      this.folders().find((folder) => folder.id === product.folderId)?.fullName ?? null;
+    this.dialog
+      .open(ProductDetailsDialog, {
+        data: { product, folderName, canManage: canManageProducts(this.currentUser.role()) },
+        restoreFocus: row,
+      })
+      .afterClosed()
+      .subscribe((outcome: ProductDetailsOutcome) => {
+        if (outcome === 'edit') {
+          this.openEditDialog(product, row);
+        } else if (outcome === 'duplicate') {
+          this.openCreateDialog(product, undefined, row);
+        }
+      });
+  }
+
   protected rememberMenuTrigger(event: Event): void {
     this.menuTrigger = event.currentTarget as HTMLElement;
   }
@@ -470,7 +516,11 @@ export class ProductsPage {
    * محصول مشابه» (`source`, issue #133): the same registration, pre-filled from the source — its
    * folder included — and offering the new product's standard BOM afterwards (issue #128).
    */
-  protected openCreateDialog(source?: AppProduct, folderId?: string): void {
+  protected openCreateDialog(
+    source?: AppProduct,
+    folderId?: string,
+    restoreFocus: HTMLElement | undefined = this.menuTrigger,
+  ): void {
     const fromMenu = source !== undefined || folderId !== undefined;
     this.dialog
       .open(ProductFormDialog, {
@@ -482,7 +532,7 @@ export class ProductsPage {
           materials: this.materialsResource.value(),
           folders: this.folders(),
         },
-        ...(fromMenu ? { restoreFocus: this.menuTrigger } : {}),
+        ...(fromMenu ? { restoreFocus } : {}),
       })
       .afterClosed()
       .subscribe((registered: ProductFormDialogResult) => {
@@ -513,7 +563,10 @@ export class ProductsPage {
       });
   }
 
-  protected openEditDialog(product: AppProduct): void {
+  protected openEditDialog(
+    product: AppProduct,
+    restoreFocus: HTMLElement | undefined = this.menuTrigger,
+  ): void {
     this.afterSaved(
       this.dialog
         .open(ProductFormDialog, {
@@ -525,7 +578,7 @@ export class ProductsPage {
             materials: this.materialsResource.value(),
             folders: this.folders(),
           },
-          restoreFocus: this.menuTrigger,
+          restoreFocus,
         })
         .afterClosed(),
     );

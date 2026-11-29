@@ -11,6 +11,7 @@ import {
   canDeleteQcRecords,
   canImportPmPlans,
   canManageProductTree,
+  canManageProducts,
   canReactivateEquipment,
   canRevertMaterialImports,
 } from './permissions';
@@ -111,6 +112,21 @@ describe('permissions', () => {
     [null, false],
   ] as const)('lets %s manage the product tree’s structure: %s', (role, allowed) => {
     expect(canManageProductTree(role)).toBe(allowed);
+  });
+
+  // Issue #139: who is offered «ویرایش» and «تعریف محصول مشابه» from a product's details — the
+  // API's product writers: Management, the Factory Manager and the System Admin.
+  it.each([
+    [Role.system_admin, true],
+    [Role.management, true],
+    [Role.factory_manager, true],
+    [Role.qc_inspector, false],
+    [Role.reporter, false],
+    [Role.technical_manager, false],
+    [Role.pm_inspector, false],
+    [null, false],
+  ] as const)('lets %s edit products and define similar ones: %s', (role, allowed) => {
+    expect(canManageProducts(role)).toBe(allowed);
   });
 
   // Issue #110: the System Admin's exceptions to issue #94's rule — nobody else's, Technical Manager
