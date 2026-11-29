@@ -667,6 +667,8 @@ each role sees only its own shortcuts there.
   pair. `canImportPmPlans` (issue #127, «بارگذاری از اکسل» on `/pm-plans`) is مدیر سیستم alone too,
   on its own list — not one of issue #110's exceptions. `canManageProductTree` (issue #137, the
   product tree's folders and a product's move) is مدیر سیستم alone, on its own list too.
+  `canManageProducts` (issue #139) is the product writers — مدیریت، مدیر کارخانه، مدیر سیستم, the
+  same three who reach `/products` today — and gates the details dialog's two actions.
 
 A page computes `canManage()` and passes it to its detail dialog as data, so card and row hide the
 same buttons. **Dialogs still map a 403 to an access-denied message** — a role can change
@@ -1197,6 +1199,15 @@ snapshots, which now hold the full name.
   holds at least «محصول جدید در اینجا» and its button always renders. Their product edit opens
   without «پوشه» (`ProductFormDialog`'s edit-mode `canMove`, unset = hidden), so it never sends a
   `folderId`; registering — «تعریف محصول مشابه» included — still picks any existing folder.
+- **A product row opens its details** (issue #139, design
+  `docs/superpowers/specs/2026-11-29-product-details-dialog-design.md`): a click on the row — not on
+  a button inside it — or Enter on the focused tree item opens `ProductDetailsDialog` («جزئیات
+  محصول»: a `dl` of «نام کامل», «نام», «کد», «کد کامل», «پوشه» (the folder's `fullName`, «ریشه» at
+  the root), then `<ol aria-label="اجزای محصول">`, each item «<component> مواد اولیه: <m1>، <m2>»).
+  Its «ویرایش» / «تعریف محصول مشابه» (only with `canManageProducts`) close it with `'edit'` /
+  `'duplicate'`, and the page opens the same `ProductFormDialog` the row menu does, focus returning
+  to the tree item. Its head's own close button is off, so the footer «بستن» is the only one by
+  that name. The row menu is unchanged — the dialog is a second door, not a replacement.
 - **Dialogs.** `ProductFolderDialog` («پوشه جدید» / «ویرایش پوشه», «نام», «کد», «ثبت»; an edit saves
   through `CorrectionConfirmation`, always correctable). `MoveTreeNodeDialog` («انتقال <name>»,
   «مقصد» = «ریشه» plus every folder but the moved one and those below it). A product move is a
