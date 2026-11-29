@@ -86,7 +86,7 @@ A pure function: every Persian (U+06F0–06F9) and Arabic-Indic (U+0660–0669) 
 Persian keyboard types — becomes its English digit; every other character is left alone. It is
 how «۱۲۳۴» and «1234» are one value (issue #62). The rule lives in the domain, not the client:
 each module applies it in the `fromString` of the value objects that hold typed identifiers and
-names (`OrderNumber`, `TrackingNumber`, `MiCode`, `Brand`, `MaterialCode`, `MaterialName`,
+names (`OrderNumber`, `TrackingNumber`, `MiCode`, `MaterialCode`, `MaterialName`,
 `ProductName`, `ComponentName`, `Username`) and in `Bom.register()`/`edit()` for the description,
 so create, edit, uniqueness checks and lookups all see the normalised value. A new field of that
 kind should apply it the same way. Rows stored before it were rewritten once by the
@@ -246,7 +246,7 @@ design `docs/superpowers/specs/2026-11-04-system-admin-dependency-exceptions-des
   `SystemAdmin` asking for it, silently not to anyone else (they get the ordinary 409);
   `notAsked()` is the default every edit command takes.
 - `CorrectionPropagator` (`dependents/correction-propagator.ts`, the port) —
-  `propagate(reference, { name?, code?, brand?, standardLength? }, before)`. **Each module holding
+  `propagate(reference, { name?, code?, standardLength? }, before)`. **Each module holding
   snapshots of a record type implements one**, rewriting only its own snapshot columns of those
   fields, directly on
   `txHost.tx`, never through an aggregate's edit method and with no domain event (so weights,
@@ -261,7 +261,7 @@ design `docs/superpowers/specs/2026-11-04-system-admin-dependency-exceptions-des
   handler cannot guard without propagating or the other way round. `edit` is
   `{ applyToRelatedRecords, changesOnlyCorrectableFields, before, after }` — the middle one the
   aggregate's own answer (`changesOnlyCorrectableFields(...)`), the last two the
-  `CorrectableFields` (`{ name, code?, brand?, standardLength? }`) before the edit and as it leaves
+  `CorrectableFields` (`{ name, code?, standardLength? }`) before the edit and as it leaves
   them. A granted
   correction changing only correctable fields skips the dependents check; anything else is
   `assertNoDependents()` and writes nothing. Then `write` runs (the caller's uniqueness checks,
@@ -271,13 +271,13 @@ design `docs/superpowers/specs/2026-11-04-system-admin-dependency-exceptions-des
   roll back together. The guard and the propagation are private.
 - **A standard BOM's correction (issue #126)** rides the same entry point, design
   `docs/superpowers/specs/2026-11-19-system-admin-standard-bom-correction-design.md`.
-  `CorrectableFields`/`RecordCorrection` also carry `brand?` and `standardLength?` — a standard
-  BOM's (its `name` is its MI code) — and `editRecordInUse()` hands each propagator the ones that
-  changed, like the code. `EditManufacturingInstructionHandler` passes
+  `CorrectableFields`/`RecordCorrection` also carry `standardLength?` — a standard BOM's (its
+  `name` is its MI code; its `brand?` went with issue #142) — and `editRecordInUse()` hands each
+  propagator the one that changed, like the code. `EditManufacturingInstructionHandler` passes
   `ApplyToRelatedRecords.askedBy(editorRole, true)`: the System Admin's correction needs no
   confirmation, so there is no `applyToRelatedRecords` on that route. Its
   `changesOnlyCorrectableFields` is the aggregate's "same MI code, same (component, material)
-  pairs" — weights, brand, standard length, description and active flag are the correctable part.
+  pairs" — weights, standard length, description and active flag are the correctable part.
   A propagator not holding a standard BOM's fields ignores the type, as for any other.
 - `StubCorrectionPropagator` (`application/support/`) notes every correction it was handed
   (`propagated`), and the `before` of each (`previousFields`, kept apart so the many

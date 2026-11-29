@@ -71,9 +71,11 @@ in use, confirmed with `applyToRelatedRecords` and carried into every snapshot o
 executions, an inactive PM plan row with its executions, and retired equipment with everything
 under it; reactivating retired equipment; and (issue #126, design
 `docs/superpowers/specs/2026-11-19-system-admin-standard-bom-correction-design.md`) correcting a
-standard BOM in use — its weights, brand, standard length, description and active flag, never its
-MI code or composition pairs — saved without confirmation, its brand and standard length carried
-into its daily BOMs while their review, weights and history stay; and (issue #136, design
+standard BOM in use — its weights, standard length, description and active flag, never its
+MI code or composition pairs — saved without confirmation, its standard length carried
+into its daily BOMs while their review, weights and history stay (a standard BOM has no brand
+since issue #142: the brand is part of the product's name, design
+`docs/superpowers/specs/2026-11-29-brand-in-product-name-design.md`); and (issue #136, design
 `docs/superpowers/specs/2026-11-28-system-admin-product-composition-correction-design.md`) adding
 components or materials to, or replacing one of, a product in use — never removing one —
 confirmed with `applyToRelatedRecords`, an added material taking a standard weight per standard BOM

@@ -107,22 +107,25 @@ normalised value). Persian/Arabic-Indic digits are stored as English ones. The M
 sends to find the standard BOM needs nothing here: it becomes an `MiCode` inside
 `manufacturing-instructions`, which normalises it, so «۰۰۰۱» clones from standard BOM «0001». The
 `normalise_persian_digits` migration rewrote this module's stored rows once, unconditionally —
-order and tracking numbers, description, the cloned MI code, brand and product name, and the
-composition names — since none of them is unique. A daily BOM whose standard BOM's MI code that
+order and tracking numbers, description, the cloned MI code, brand (a column dropped since, issue
+#142) and product name, and the composition names — since none of them is unique. A daily BOM whose standard BOM's MI code that
 migration skipped (see `manufacturing-instructions/CLAUDE.md`) re-looks-up the *other* standard BOM
 that already had the English code, on edit and on the dashboard.
 
 ## Fields cloned at registration for reporting
 
-`Bom.register()` fixes five fields alongside `standardBomId`: `standardBomMiCode`, `brand`,
+`Bom.register()` fixes four fields alongside `standardBomId`: `standardBomMiCode`,
 `productName` and `standardLength` (from the `ManufacturingInstructionReadModel` the factory
 already fetched, so no extra round trip) and `registeredBy`. `registeredBy` never changes; the
-other four move together with `standardBomId` only when an edit re-points the daily BOM at another
+other three move together with `standardBomId` only when an edit re-points the daily BOM at another
 MI code of its order (issue #101, `Bom.editRepointed()` with a `BomRepointing` — the
 `StandardBomClone` and the composition cloned from it, one value, so a re-pointing without its
 composition cannot be built). A System Admin's correction
 rewrites `productName` in place, and — issue #126 — a correction of the standard BOM itself
-rewrites `brand` and `standardLength` (below). They let the reports read a filterable row per BOM without a live join into
+rewrites `standardLength` (below). A daily BOM has no brand of its own since issue #142: the brand
+is part of its product's name, and the `brand_into_product_name` carry-over rewrote every daily
+BOM's `product_name`/`product_code` from its re-pointed standard BOM (`bom.brand` is dropped).
+They let the reports read a filterable row per BOM without a live join into
 `manufacturing-instructions` or `products` (ADR 0004).
 
 **The product tree added `productCode`.** A daily BOM copies it from its standard BOM with
@@ -155,7 +158,7 @@ nothing — reporting-bom's "انتخاب دوباره همه مقادیر"/"ع�
 and Prisma's `{ in: [] }` matches nothing), and the DTOs keep it at the boundary (every filter
 `@IsOptional()` with no default, so `transform: true` never coerces one into the other).
 
-`componentNames` is the one filter across the `bom`/`bom_component` join; `brands`,
+`componentNames` is the one filter across the `bom`/`bom_component` join;
 `standardBomMiCodes`, `productNames`, `registeredByUsers` and the inclusive
 `registeredAtFrom`/`registeredAtTo` range on `createdAt` are plain columns. Sort is fixed, on the
 report and the export alike: registration order descending — `createdAt`, then
@@ -246,11 +249,11 @@ snapshots' `bom_order_mi_code.product_name` (by `product_id`) — and, since the
 `bom.product_code`/`bom_order_mi_code.product_code` likewise: a `Product` correction's `name` and
 `code` are its full name and full code, each written only when it changed. For a **standard BOM** (issue #126,
 the System Admin's correction of one in use — see `manufacturing-instructions/CLAUDE.md`) it
-rewrites `bom.brand` and `bom.standard_length` of every daily BOM whose `standard_bom_id` is the
-corrected one, each only when it changed; weights need nothing, since the dashboard, the preview
-and the export's «اختلاف با استاندارد» already read the standard BOM's current weights, and the
-export's برند/متراژ استاندارد columns and its «وزن متراژ استاندارد» read the row's own (now
-corrected) `brand`/`standard_length`. This module's own correctable record,
+rewrites `bom.standard_length` of every daily BOM whose `standard_bom_id` is the corrected one,
+only when it changed; weights need nothing, since the dashboard, the preview and the export's
+«اختلاف با استاندارد» already read the standard BOM's current weights, and the export's متراژ
+استاندارد column and its «وزن متراژ استاندارد» read the row's own (now corrected)
+`standard_length`. This module's own correctable record,
 an order's number, is the [Orders](#orders-سفارشات-issue-101) section's. **Nothing else of a daily BOM moves**: not its
 weights, not its review (`approval_status`, `reviewed_by`, `management_note`,
 `pending_review_changes` — a reviewed BOM is **not** returned to pending), not its `edit_history`,
@@ -258,8 +261,8 @@ whose stored change lines are history and keep the names they were written with.
 `Bom` aggregate, no audit entry of a daily BOM's. Two traps:
 
 - **`bom.updated_at` must not move.** It is `@updatedAt`, and a pre-#73 pending review edit is dated
-  by it on read (`toPendingReviewEdits`, above). So the product name, the order number, the brand
-  and the standard length go through raw SQL
+  by it on read (`toPendingReviewEdits`, above). So the product name, the order number and the
+  standard length go through raw SQL
   (`$executeRaw`), which leaves it alone; the composition tables carry no such column and use
   `updateMany`.
 - **A daily BOM stores its standard BOM's id, not its product's.** The product's daily BOMs are
@@ -363,10 +366,11 @@ reviewer's name, and the management note — each `-` when empty. A note of seve
 cell, its lines kept apart by the `\n` it is stored with (the framework's layout wraps on it).
 «کد محصول» (the product's full code, the product tree) follows «نام محصول» in **both** formats — `-`
 for a daily BOM whose product was never carried over — so every column after it moved one place
-right; `bom-export-grid.spec.ts`'s positional slices count it.
+right; `bom-export-grid.spec.ts`'s positional slices count it. Issue #142 removed the «برند»
+column from both formats, moving every column after it one place left.
 
 **The per-BOM format has its own leading columns** (the per-material format's are unchanged):
-شماره سفارش, شماره ردیابی, تاریخ و زمان ثبت, کنترلگر, کد MI, نام محصول, کد محصول, برند,
+شماره سفارش, شماره ردیابی, تاریخ و زمان ثبت, کنترلگر, کد MI, نام محصول, کد محصول,
 متراژ استاندارد, «وزن 1 متر», «وزن متراژ استاندارد», «اختلاف با استاندارد», توضیحات, then the three review columns
 and the component/material/weight triples. The three computed weights are fields of
 `BomExportItem`, filled in by `ExportBomsHandler`:
@@ -557,8 +561,8 @@ caller. Issue #72.
   `trackingNumber` or `standardBomMiCode` in the body is a 400 too, via `forbidNonWhitelisted`).
   `registeredBy` is the acting user, resolved like registration's. **201 `{ id }`** — the new BOM's
   id, not registration's full `BomReadModel`. Unknown id → 404 `entity-not-found`.
-- **The aggregate decides:** `source.resample(isLatestOfTrackingNumber, standardBomId, brand,
-  productName, standardLength, components, description, registeredBy): Bom` takes the order
+- **The aggregate decides:** `source.resample(isLatestOfTrackingNumber, standardBomId,
+  productName, productCode, standardLength, components, description, registeredBy): Bom` takes the order
   number, tracking number and MI code from the source and delegates to `Bom.register()` — pending,
   `BomRegistered`, the usual audit entry. On a refusal it throws `BomNotResamplable`, a
   `DomainException` in `domain/exceptions/` like `BomAlreadyReviewed` → **409
@@ -680,7 +684,7 @@ their `order_number`, deleting them), which inside one module are plain same-tra
   daily BOM keeps only its product's name) — else `bom-mi-code-not-in-order`; so moving to another
   order *and* MI code in one edit needs an order holding both. A new code needs `components` (without
   them it is `bom-must-have-at-least-one-component`). `Bom.editRepointed()` then re-points
-  `standardBomId`, `standardBomMiCode`, `brand`, `productName`, `standardLength` with a `کد MI`
+  `standardBomId`, `standardBomMiCode`, `productName`, `productCode`, `standardLength` with a `کد MI`
   change line, the usual reason, edit history and return to pending. Fields left unchanged are not checked, so a legacy daily BOM edits as before.
 - **Re-sampling** is unchanged: the new BOM keeps the source's order and MI code (an order never
   loses a used MI code).

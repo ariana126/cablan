@@ -88,7 +88,7 @@ action still reachable** — issue #41. A new page gets this by using the existi
   stays one no-wrap line: «جزئیات», a small text «نمونه گیری مجدد» when offered, and the overflow
   menu, which holds «جزئیات ویرایش» (issue #135). Between the
   phone's cards and 58rem of sheet width (`@container stacked-table`) the `column--secondary`
-  columns — «کنترلگر», «برند», «تایید/رد کننده» — step aside; the row's «جزئیات» says all three. The
+  columns — «کنترلگر», «کد MI», «تایید/رد کننده» — step aside; the row's «جزئیات» says all three. The
   58rem sits under the ~61rem a 1280px window gives the sheet, which the acceptance suite's column
   check relies on. Between 58rem and 64rem the cells condense once more, to `--cablan-space-1` —
   see [The product tree](#the-product-tree).
@@ -533,7 +533,7 @@ document.
   `CheckboxFilterDialog.onApply`.
 
 **Filter chips are one per value.** `ui/active-filters/active-filter-chips.ts`:
-`multiValueFilterChips` builds «برند: کابلان» and «برند: لگراند» as separate removable chips;
+`multiValueFilterChips` builds «نام جز: مغزی» and «نام جز: روکش» as separate removable chips;
 `withoutFilterValue` drops one value (the last one going lifts the filter, `undefined`). A field set
 to `[]` (a selection the visitor emptied) matches nothing and keeps a single «هیچ‌کدام» chip, or it could not be
 seen or lifted. `/boms`, `/standard-boms` and `/audit-log` share it.

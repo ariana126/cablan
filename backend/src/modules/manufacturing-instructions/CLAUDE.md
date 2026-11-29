@@ -1,8 +1,8 @@
 # Manufacturing Instructions (`src/modules/manufacturing-instructions/`)
 
 A Standard BOM ("آنالیز استاندارد") registers a fixed bill of materials for an existing product: an
-MI code, a brand, a standard length (cable footage per drum), an active flag, an optional
-description, and a composition of components/materials cloned from that product at the moment of
+MI code, a standard length (cable footage per drum), an active flag, an optional description, and
+a composition of components/materials cloned from that product at the moment of
 registration. Nothing is versioned: an edit overwrites the record in place (ADR 0009 leaves MI
 revisions open). Follows the vertical-slice layout in `backend/CLAUDE.md`'s "Architecture" section.
 
@@ -105,7 +105,7 @@ carrying `miCode`. On edit the check excludes the record itself, so resending it
 `mi_code` is `@unique` as a backstop, but unlike `products`' material codes the repository does not
 translate its P2002, so a race past the pre-check is a 500.
 
-**Digits are normalised.** `MiCode.fromString` and `Brand.fromString` apply `toAsciiDigits`
+**Digits are normalised.** `MiCode.fromString` applies `toAsciiDigits`
 (`@framework/domain`): Persian/Arabic-Indic digits are stored as English ones, so «۱۲۳۴» is a
 duplicate of «1234» (the 409 above), and both by-MI-code queries — which build an `MiCode` from
 their plain string — find standard BOM «0001» from «۰۰۰۱». Case-sensitivity is unchanged.
@@ -118,7 +118,7 @@ lookup for it lands on the *other* standard BOM, the one that already has the En
 saving it would hit the unique index (a 500). It needs resolving by hand.
 
 **A standard BOM a daily BOM or an order references is locked (issue #94).** It can be neither
-edited (any field: weights, MI code, brand, active flag …) nor deleted — 409
+edited (any field: weights, MI code, active flag …) nor deleted — 409
 `record-has-dependents`, kinds `order`/`daily-bom` — except for the System Admin's correction
 below. Delete stays refused for everyone. `DeleteManufacturingInstructionHandler` calls
 `assertNoDependents()` right after loading it; `EditManufacturingInstructionHandler` goes through
@@ -126,7 +126,7 @@ below. Delete stays refused for everyone. `DeleteManufacturingInstructionHandler
 
 **The System Admin may correct a standard BOM in use (issue #126)**, design
 `docs/superpowers/specs/2026-11-19-system-admin-standard-bom-correction-design.md`: its standard
-weights, brand, standard length, description and active flag — never its MI code (compared after
+weights, standard length, description and active flag — never its MI code (compared after
 digit normalisation) or which materials each component holds. No confirmation and no
 `applyToRelatedRecords`: `StandardBomController.update()` looks the caller's **current** role up
 through `UserRoleProvider` and passes it as `EditManufacturingInstructionCommand.editorRole`; the
@@ -139,8 +139,8 @@ removed or moved, a component dropped, another MI code — is the ordinary 409 w
 before. A correction sending its components in another order stores that order (the edit replaces
 the composition wholesale, as always).
 
-The corrected `brand`/`standardLength` reach `CorrectableFields` (`name` is the MI code), so
-`boms`' `PrismaBomsCorrectionPropagator` rewrites its daily BOMs' snapshots in the edit's
+The corrected `standardLength` reaches `CorrectableFields` (`name` is the MI code), so
+`boms`' `PrismaBomsCorrectionPropagator` rewrites its daily BOMs' snapshot of it in the edit's
 transaction (see `boms/CLAUDE.md`). Weights need no propagation — every comparison reads the
 standard BOM's current weights through `GetManufacturingInstructionDetailQuery`. Orders hold only
 MI codes, which cannot change here. The audit record is the ordinary `ManufacturingInstructionEdited`
@@ -203,7 +203,7 @@ by `PrismaManufacturingInstructionReportRepository`, which queries `standard_bom
 projected shape and never loads an aggregate — the same reason `boms` has its own report port.
 
 - `page` is **1-based** (`@IsPositive()`; `skip = (page - 1) * pageSize`).
-- Filters `brands`, `activeStatuses`, `productNames`, `componentNames`, `miCodes` follow the
+- Filters `activeStatuses`, `productNames`, `componentNames`, `miCodes` follow the
   reporting rule: absent is unfiltered, `[]` matches nothing. `activeStatuses` can't use Prisma's
   `in` on a boolean, so it is special-cased: `[]` matches nothing, one value is an equality, both
   values add no condition.
@@ -271,3 +271,27 @@ shapes it with `buildManufacturingInstructionExportGrid`
 spreadsheet helpers. The request takes `format` (`perMaterial` | `perBom`) and no time zone —
 nothing in this export is a point in time. `active` is written بله/خیر, a missing description `-`,
 and the file is named `گزارش-آنالیز-های-استاندارد.xlsx`.
+
+## The brand moved into the product's name (issue #142)
+
+Design: `docs/superpowers/specs/2026-11-29-brand-in-product-name-design.md`. A standard BOM has no
+brand any more: a product with another brand is another product, its brand at the end of its name.
+Nothing here — aggregate, commands, read models, report, filter options, either export format —
+carries one, and a request body still sending `brand` is a 400 like any unknown property.
+
+- **`standard_bom.legacy_brand`** (Prisma `legacyBrand String?`) is the old `brand` column, renamed
+  and nullable by `…_brand_into_product_name_schema`. **No domain code reads it**: only the
+  carry-over does, and only the test stack writes it. NULL everywhere after the carry-over.
+- **The carry-over** is `products`' migration `…_brand_into_product_name` (one idempotent `DO`
+  block, see `products/CLAUDE.md`): it moves each standard BOM's brand into its product's name,
+  splitting a product with several brands, re-points the standard BOMs and rewrites their
+  `product_name`/`product_code` and their daily BOMs' and orders' snapshots, then sets
+  `legacy_brand` to NULL.
+- **`ManufacturingInstructionsTestingModule`** (`infrastructure/testing/`, mounted by `AppModule`
+  at `NODE_ENV === 'test'` only; no sign-in, `@SkipThrottle()`):
+  `POST /api/testing/standard-boms/legacy-standard-boms` — the body of `POST /standard-boms` plus
+  `brand` (`LegacyStandardBomDto`) → **201 `{ id }`**. It registers the standard BOM exactly as the
+  real route does, through the `CommandBus` (snapshots, clone, audit entry as the bearer token's
+  user), then writes `legacy_brand` (English digits, as the old `Brand` stored them) with raw SQL,
+  so `updated_at` stays.
+- Old audit entries keep their `brand` lines; new ones never have one.

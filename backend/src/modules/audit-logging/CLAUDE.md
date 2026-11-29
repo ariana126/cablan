@@ -78,8 +78,8 @@ mutating event across the five source modules maps to exactly one `(recordType, 
 | `ProductComponentsReordered` | Product | Edited | one `componentOrder` line: the component names before and after, joined by `، ` (`هادی، عایق، روکش` → `روکش، هادی، عایق`) (issue #122). The standard and daily BOMs re-laid in the same edit record none |
 | `ProductCompositionCorrected` | Product | Edited | the System Admin's correction of a product's composition in use (issue #136): a `name` line first when the same edit corrected the name, then the `component` lines of `compositionReplacementChanges()` (e.g. `مغزی: مسی` → `مغزی: آلومینیوم`, an added component `''` → its line). **One** entry for the edit — the rename rides in the event, so no separate `ProductRenamed` entry; the standard and daily BOMs it was carried into record none |
 | `MaterialEdited` | Material | Edited | the event's own `changes` — a `name` and/or `code` line, one per field that really changed |
-| `ManufacturingInstructionRegistered` / `ManufacturingInstructionDeleted` | StandardBom | Registered / Deleted | `miCode`, `productName`, `brand`, `standardLength`, `active`, `description`, then one `component` line per component |
-| `BomRegistered` / `BomDeleted` | Bom | Registered / Deleted | `orderNumber`, `trackingNumber`, `miCode` (its standard BOM's), `productName`, `brand`, `standardLength`, `description`, `registeredBy`, then one `component` line per component |
+| `ManufacturingInstructionRegistered` / `ManufacturingInstructionDeleted` | StandardBom | Registered / Deleted | `miCode`, `productName`, `standardLength`, `active`, `description`, then one `component` line per component (a `brand` line, after `productName`, in entries written before issue #142) |
+| `BomRegistered` / `BomDeleted` | Bom | Registered / Deleted | `orderNumber`, `trackingNumber`, `miCode` (its standard BOM's), `productName`, `standardLength`, `description`, `registeredBy`, then one `component` line per component (a `brand` line, after `productName`, in entries written before issue #142) |
 | `ManufacturingInstructionEdited` / `BomEdited` | StandardBom / Bom | Edited | the event's own `changes`, then the composition lines when the same edit replaced the composition (see below — a weight-only change of either reads as `materialWeight:<component>:<material>` lines). Never review lines: an edit that sent a reviewed daily BOM back to pending is followed by its own `BomReturnedToPending` entry |
 | `BomApproved` / `BomRejected` / `BomReturnedToPending` | Bom | Approved / Rejected / ReturnedToPending | the event's own `changes`: `approvalStatus` (`pending` → `approved`/`rejected`, or back to `pending`), `reviewedBy` (`''` ↔ name), and `managementNote` only when it changed (an approval's note, a rejection's reason, or a reviewed BOM's note cleared on its return to pending). Subject: `trackingNumber` = the event's `trackingNumber` |
 | `OrderDefined` / `OrderDeleted` | Order | Registered / Deleted | `orderNumber`, then one `miCode` line per assigned MI code, in assignment order (issue #101) |
@@ -318,6 +318,20 @@ unfiltered, `[]` = match nothing; `in: [...]` in Prisma) plus a single free-text
 and the `from`/`to` range. `GET /audit-log/filter-options` (`AuditLogFilterOptionsHandler` →
 `AuditLogRepository.filterOptions()`) returns the unfiltered distinct `{ actors, recordTypes,
 actions }`, sorted ascending, to populate those lists. There is no flat `actorName` any more.
+
+## Legacy entries on the test stack (issue #142)
+
+Since a standard BOM lost its brand, no edit writes a `brand` line, yet older entries carry them
+and must still read. `AuditLoggingTestingModule` (`infrastructure/testing/`, mounted by
+`AppModule` at `NODE_ENV === 'test'` only; no sign-in, `@SkipThrottle()`) stages such an entry:
+`POST /api/testing/audit-log/legacy-entries` — `{ occurredAt, actorUsername, recordType, recordId,
+action, changes: [{ field, previousValue, newValue }] }` (`LegacyAuditEntryDto`, the two enums
+validated) → **201 `{ id }`**. The actor is the (not deleted) user the username names — its id,
+and its name resolved through `DisplayNameProvider` as the projector does; an unknown username is
+a 404. The entry is written as `PrismaAuditLogRepository.record()` writes one: lines in the order
+given as their `position`, no subject. The username lookup reads `app_user` directly, test-harness
+plumbing `identity` offers no port for. `test/integration/audit-log-legacy-entries.int-spec.ts`
+reads it back through the list and the details.
 
 ## The list query never fetches change rows
 

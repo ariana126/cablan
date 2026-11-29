@@ -251,8 +251,8 @@ modules meet:
   `maintenance` stands alone: it imports no feature module, and only `audit-logging`'s handlers
   import its events.
 - **Data crosses as a snapshot, not a reference** (ADR 0004): an aggregate copies the names and
-  fields it needs at write time (a standard BOM's `productName`, a daily BOM's MI code, brand and
-  composition names), so a later rename never rewrites history. There are no cross-module foreign
+  fields it needs at write time (a standard BOM's `productName`, a daily BOM's MI code, product
+  name and composition names), so a later rename never rewrites history. There are no cross-module foreign
   keys.
 - **`identity` and `audit-logging` are reached through ports in `framework/`**, never by import:
   `UserRoleProvider`, `DisplayNameProvider`, `PostTruncateHook` (bound by `identity`) and
@@ -317,7 +317,7 @@ Each is documented in `src/framework/CLAUDE.md`; this is the index.
 - **`AuthModule`** / **`JwtAuthGuard`** / **`@CurrentUser()`** — JWT verification against the injected `Clock`.
 - **`ProblemDetail`** / **`HttpExceptionFilter`** / **`ExceptionMapper`** — the RFC 9457 error pipeline; see [Exception Handling](#exception-handling).
 - **`DependentsProbe`** / **`RecordDependencies`** / **`RecordDependenciesModule`** — issue #94's lock: a record another record directly references can be neither edited nor deleted (409 `record-has-dependents`). Each module holding references registers a probe answering from its own tables; the guarded delete handlers call `assertNoDependents()`. It is how an upstream module learns about its consumers without importing them.
-- **`CorrectionPropagator`** / **`RecordDependencies.editRecordInUse()`** / **`ApplyToRelatedRecords`** / **`ApplyToRelatedRecordsResolver`** — issue #110's one way past that lock: the System Admin's correction of a record's name (and a material's code), confirmed with `applyToRelatedRecords`, carried into every snapshot of it by each snapshot-holding module's propagator, in the edit's transaction. The seven guarded edit handlers (an order's number since issue #101, a standard BOM since issue #126) go through `editRecordInUse()` (guard, write, propagate in one call); the controllers resolve the flag against the caller's current role with `ApplyToRelatedRecordsResolver`. Issue #126's standard BOM is the one without the flag: its controller passes the caller's current role, and the System Admin's correction of its weights, brand, standard length, description and active flag — never its MI code or composition pairs — needs no confirmation; the brand and standard length are carried into its daily BOMs.
+- **`CorrectionPropagator`** / **`RecordDependencies.editRecordInUse()`** / **`ApplyToRelatedRecords`** / **`ApplyToRelatedRecordsResolver`** — issue #110's one way past that lock: the System Admin's correction of a record's name (and a material's code), confirmed with `applyToRelatedRecords`, carried into every snapshot of it by each snapshot-holding module's propagator, in the edit's transaction. The seven guarded edit handlers (an order's number since issue #101, a standard BOM since issue #126) go through `editRecordInUse()` (guard, write, propagate in one call); the controllers resolve the flag against the caller's current role with `ApplyToRelatedRecordsResolver`. Issue #126's standard BOM is the one without the flag: its controller passes the caller's current role, and the System Admin's correction of its weights, standard length, description and active flag — never its MI code or composition pairs — needs no confirmation; the standard length is carried into its daily BOMs (a standard BOM has had no brand since issue #142).
 - **`CompositionOrderPropagator`** — issue #122's exemption from that lock: reordering a product's components is allowed while it is in use (to whoever may edit it), and `editRecordInUse()` hands the new order to each composition-holding module's propagator (standard and daily BOMs), in the edit's transaction.
 - **`CompositionChangePropagator`** / **`planCompositionChange`** — issue #136's System Admin exception: components or materials added to, or replaced in, a product in use (never removed), confirmed with `applyToRelatedRecords` and carried into its standard BOMs (each added line with its own standard weight, checked there — 400 `standard-weight-required`) and daily BOMs (added lines **unmeasured**, `bom_material.weight` `NULL`), in the edit's transaction.
 - **`EmailSender`** / **`InMemoryEmailOutbox`**, **`HealthModule`**, **`TestingModule`**, the spreadsheet helpers and the Swagger error schemas.
@@ -486,10 +486,9 @@ cases build a Nest testing module from the real modules (no HTTP), set the actor
   equipment deleted since it was loaded refused rather than re-creating it; and a second delete of
   one execution refused as `EntityNotFound`.
 - `standard-bom-correction.int-spec.ts` — issue #126 across the real module graph: the System
-  Admin's correction of a standard BOM in use (weights, brand, standard length, description, active
-  flag) saved with one `StandardBom` `Edited` entry, a changed weight as a
-  `materialWeight:<component>:<material>` line; its brand and standard length carried into its
-  daily BOMs (approved, rejected and pending alike) with the rest of each row — review, weights,
+  Admin's correction of a standard BOM in use (weights, standard length, description, active flag)
+  saved with one `StandardBom` `Edited` entry, a changed weight as a
+  `materialWeight:<component>:<material>` line; its standard length carried into its daily BOMs (approved, rejected and pending alike) with the rest of each row — review, weights,
   edit history, `updated_at` — unchanged and no daily-BOM audit entry; another standard BOM's daily
   BOMs untouched; and a correction that also adds a material refused, changing nothing anywhere.
 - `product-tree.int-spec.ts` — the product tree: two concurrent sibling registrations of one
@@ -524,7 +523,18 @@ cases build a Nest testing module from the real modules (no HTTP), set the actor
 - `persian-digit-normalisation.int-spec.ts` — the `normalise_persian_digits` data migration: it
   seeds rows with Persian/Arabic-Indic digits, re-runs the migration's SQL (one idempotent `DO`
   block) and checks what was rewritten, what was left because it would collide on a unique column,
-  and that the audit log is untouched.
+  and that the audit log is untouched. The SQL also writes `bom.brand`/`standard_bom.brand`, which
+  issue #142 removed, so each run adds the two columns back, empty, and drops them afterwards —
+  the historical SQL itself runs unmodified.
+- `brand-into-product-name.int-spec.ts` — issue #142's `brand_into_product_name` data migration:
+  a single brand appended (trimmed, id, code and folder kept), a product with two brands split
+  with `TMP-B<n>` codes in product then brand order and the composition copied, case-only brands
+  both starred, a name taken under the same parent by a product or a folder starred until free,
+  the daily BOMs' and orders' snapshots rewritten with nothing else of them moving, a product
+  without legacy brands untouched, and idempotent.
+- `audit-log-legacy-entries.int-spec.ts` — the test stack's legacy audit entries (issue #142): one
+  written by username reads back through the details (lines in order, no subject) and the list,
+  and an unknown username writes nothing.
 - `material-name-copies-resync.int-spec.ts` — the `resync_material_name_copies` data migration:
   it seeds stale material-name copies in a product, a standard BOM and a daily BOM, re-runs the
   migration's SQL (one idempotent `DO` block) and checks every copy takes the material's current
@@ -552,9 +562,14 @@ which `identity` binds to `DefaultAdminSeeder`, so the default admin is re-seede
 truncate. The endpoint list is in `src/framework/CLAUDE.md`. A module needing a precondition no
 client can reach any more mounts its own testing module beside it, under the same
 `NODE_ENV === 'test'` condition in `AppModule`: `maintenance`'s `MaintenanceTestingModule`
-(`POST /api/testing/maintenance/legacy-activities`, see `src/modules/maintenance/CLAUDE.md`) and
+(`POST /api/testing/maintenance/legacy-activities`, see `src/modules/maintenance/CLAUDE.md`),
 `boms`' `BomsTestingModule` (`POST /api/testing/boms/legacy-daily-boms` and
-`POST /api/testing/boms/order-backfill`, see `src/modules/boms/CLAUDE.md`).
+`POST /api/testing/boms/order-backfill`, see `src/modules/boms/CLAUDE.md`), `products`'
+`ProductsTestingModule` (`POST /api/testing/products/legacy-products`, `…/tree-backfill` and —
+issue #142 — `…/brand-backfill`), `manufacturing-instructions`'
+`ManufacturingInstructionsTestingModule` (`POST /api/testing/standard-boms/legacy-standard-boms`)
+and `audit-logging`'s `AuditLoggingTestingModule` (`POST /api/testing/audit-log/legacy-entries`),
+each documented in its module's `CLAUDE.md`.
 
 ### Prisma
 

@@ -248,6 +248,43 @@ uniqueness is indexed on them) and recomputed whenever a folder above changes
   (`POST /testing/products/legacy-products`).
 - `test/integration/product-tree.int-spec.ts` and `product-tree-backfill.int-spec.ts` pin it.
 
+## The brand in the product's name (issue #142)
+
+Design: `docs/superpowers/specs/2026-11-29-brand-in-product-name-design.md`. A brand is no longer a
+standard BOM's but part of the product's name; a product with another brand is another product.
+Migration `20261130100100_brand_into_product_name` (after `…_brand_into_product_name_schema`, which
+renamed `standard_bom.brand` to the nullable `legacy_brand` and dropped `bom.brand`) carries the
+existing data over once, in one idempotent `DO` block that writes `product`, `product_component`,
+`product_material`, `standard_bom`, `bom` and `bom_order_mi_code` directly — no aggregate, no
+event, no audit entry, no `updated_at` moved. For every product **in the tree** (code set) with
+standard BOMs whose `legacy_brand` is set:
+
+- Brands are trimmed and grouped **exactly** (`legrand` and `LEGRAND` are two groups), ordered by
+  each group's first standard BOM (`created_at`, `id`). **Trimmed as JavaScript's `trim()`**, which
+  the old `Brand` and `TreeNodeName` apply — every Unicode white space, a no-break space or
+  ideographic space included, never a ZWNJ (the `js_trim` pattern; Postgres' `btrim()` strips only
+  plain spaces) — and so is the product's own name before the brand is added. A brand of nothing
+  but white space is no brand: its `legacy_brand` is cleared and nothing else changes.
+- **One group:** the product is renamed `«name» «brand»`, keeping its id, code and folder.
+- **Several groups:** the first keeps the product's row (renamed); each later one gets a **new
+  product** in the same folder with a copy of the composition (positions included). Every product
+  of the split is coded **`TMP-B<n>`**, the first included, `n` after the highest `TMP-B<n>` any
+  product or folder holds, in product order (`created_at`, `id`), then group order.
+- **` *`** is appended when the group differs from another of the product's only in case, and
+  again while another product or folder under the same parent holds the name (or any product holds
+  the resulting full name). The other record is left as it is.
+- `full_name`/`full_code` are recomputed as the tree does (the folder path joined by ` ` / `/`).
+- The group's standard BOMs are re-pointed (`product_id`) and their `legacy_brand` set to NULL —
+  which is what makes a re-run a no-op; then every standard BOM of an affected product, its daily
+  BOMs' `product_name`/`product_code` and its orders' MI-code snapshots (`product_id` too) follow,
+  by `standard_bom_id`. Nothing is deleted or merged; a daily BOM's review, weights and history stay.
+
+A product with no code (not yet carried over into the tree) is left for a run after the tree's own
+carry-over. `ProductsTestingModule` re-runs the SQL (`POST /testing/products/brand-backfill` → 204,
+read from the migration directory by `brand-backfill.ts`); the pre-carry-over standard BOMs it acts
+on come from `manufacturing-instructions`' `POST /testing/standard-boms/legacy-standard-boms`.
+`test/integration/brand-into-product-name.int-spec.ts` pins the rules against Postgres.
+
 ## Component order (issue #122)
 
 Design: `docs/superpowers/specs/2026-11-18-product-component-order-design.md`. There is no endpoint
