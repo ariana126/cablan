@@ -138,6 +138,11 @@ function shownNodes(root: HTMLElement): string[] {
   );
 }
 
+/** The «کد کامل» value of the named product's row. */
+function fullCodeOf(root: HTMLElement, name: string): HTMLElement | null {
+  return treeitem(root, name)?.querySelector<HTMLElement>('.tree-row__full-code bdi') ?? null;
+}
+
 function treeitem(root: HTMLElement, name: string): HTMLElement | null {
   return root.querySelector<HTMLElement>(`[role="treeitem"][aria-label="${name}"]`);
 }
@@ -239,6 +244,51 @@ describe('ProductsPage', () => {
       await page.fixture.whenStable();
 
       expect(treeitem(page.root, 'کابل NYY')?.textContent).toContain('-');
+      expect(fullCodeOf(page.root, 'کابل NYY')?.textContent).toBe('-');
+    });
+
+    describe('a product’s full code (issue #140)', () => {
+      async function openWithFullCode(fullCode: string) {
+        const page = setUp();
+        flushTree(page.httpMock, [], [product('x', null, 'کابل X', '4', 'کابل X', fullCode)]);
+        await page.fixture.whenStable();
+        return fullCodeOf(page.root, 'کابل X');
+      }
+
+      it('renders each segment on its own, a separator between each two', async () => {
+        const fullCode = await openWithFullCode('02/003/4');
+
+        expect(
+          Array.from(fullCode?.querySelectorAll('.tree-row__code-segment') ?? []).map(
+            (segment) => segment.textContent,
+          ),
+        ).toEqual(['02', '003', '4']);
+        expect(
+          Array.from(fullCode?.querySelectorAll('.tree-row__code-separator') ?? []).map(
+            (separator) => separator.textContent,
+          ),
+        ).toEqual(['/', '/']);
+      });
+
+      it('keeps its text exactly the code — the spacing is styling, not characters', async () => {
+        const fullCode = await openWithFullCode('02/003/4');
+
+        expect(fullCode?.textContent).toBe('02/003/4');
+      });
+
+      it('isolates the code left to right inside the RTL page', async () => {
+        const fullCode = await openWithFullCode('02/003/4');
+
+        expect(fullCode?.tagName).toBe('BDI');
+        expect(fullCode?.getAttribute('dir')).toBe('ltr');
+      });
+
+      it('shows a single-segment code with no separator', async () => {
+        const fullCode = await openWithFullCode('TMP-1');
+
+        expect(fullCode?.textContent).toBe('TMP-1');
+        expect(fullCode?.querySelector('.tree-row__code-separator')).toBeNull();
+      });
     });
 
     it('says when nothing is registered', async () => {

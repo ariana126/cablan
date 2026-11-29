@@ -64,6 +64,18 @@
   font: var(--cablan-meta);
 }
 
+/* Issue #140: a full code's segments, told apart by space around each «/» rather than spaces in
+   its text, so what is read and copied stays exactly the code. A segment never breaks inside. */
+.tree-row__code-segment {
+  color: var(--mat-sys-on-surface);
+  white-space: nowrap;
+}
+
+.tree-row__code-separator {
+  padding-inline: var(--cablan-space-1);
+  color: var(--mat-sys-on-surface-variant);
+}
+
 .tree-row__menu {
   margin-inline-start: auto;
 }

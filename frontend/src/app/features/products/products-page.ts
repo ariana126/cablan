@@ -209,8 +209,22 @@ const isFolder = (_index: number, node: ProductTreeNode): boolean => node.kind =
               <mat-icon class="tree-row__kind" appIcon="package" />
               <span class="tree-row__name">{{ node.name }}</span>
               <bdi class="tree-row__code cell-id">{{ node.code ?? '-' }}</bdi>
+              <!-- Each segment on its own, the «/» between them spaced by the stylesheet, so the
+                   text stays exactly the code (issue #140). A left-to-right code, isolated. -->
               <span class="tree-row__full-code">
-                کد کامل <bdi class="cell-id">{{ node.product.fullCode ?? '-' }}</bdi>
+                کد کامل
+                <bdi class="cell-id" dir="ltr">
+                  @if (node.product.fullCode === null) {
+                    <span class="tree-row__code-segment">-</span>
+                  } @else {
+                    @for (segment of codeSegments(node.product.fullCode); track $index) {
+                      @if (!$first) {
+                        <span class="tree-row__code-separator">/</span>
+                      }
+                      <span class="tree-row__code-segment">{{ segment }}</span>
+                    }
+                  }
+                </bdi>
               </span>
               <button
                 matIconButton
@@ -305,6 +319,11 @@ export class ProductsPage {
     node.kind === 'folder' ? node.children : [];
   protected readonly keyOf = (node: ProductTreeNode): string => node.key;
   protected readonly trackByKey = (_index: number, node: ProductTreeNode): string => node.key;
+
+  /** «02/003/4» as «02», «003», «4» — the template draws a spaced «/» between each two. */
+  protected codeSegments(fullCode: string): string[] {
+    return fullCode.split('/');
+  }
 
   protected readonly foldersResource = rxResource({
     stream: () => this.foldersGateway.list(),
