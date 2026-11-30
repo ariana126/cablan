@@ -1164,7 +1164,8 @@ shortcuts (issue #130): the QC Inspector's «بازرسی حین تولید» an
 `/products` files products in a tree of folders (design
 `docs/superpowers/specs/2026-11-28-product-tree-design.md`). Folders and products sit side by side
 under any folder or the root; a product is always a leaf. A node's `name`/`code` are its **own**
-segment; `fullName` (the path's names, space-joined) and `fullCode` (the codes, «/»-joined) are the
+segment; `fullName` (the path's names, space-joined — or, for a manually named product, its
+`name` whole; see below) and `fullCode` (the codes, «/»-joined) are the
 server's, stored, never derived here. **Every other page shows a product by its `fullName`** —
 pickers, the daily-BOM form, MI-code options — through `AppProduct.fullName` or the `productName`
 snapshots, which now hold the full name.
@@ -1217,6 +1218,22 @@ snapshots, which now hold the full name.
   شد.» — «حذف» disabled until it has. `ProductFormDialog` gained «کد» and «پوشه»; «محصول جدید در
   اینجا» opens it in that folder, and a similar product starts in its source's folder with its code.
   Codes are refused client-side when empty or holding «/» (`CODE_WITHOUT_SLASH`).
+- **How a product's full name is made** (issue #141, design
+  `docs/superpowers/specs/2026-11-30-manual-product-naming-design.md`): `AppProduct.naming` is
+  `'path'` (the default, and what a read without it means) or `'manual'`. `ProductFormDialog` —
+  register, edit and similar product alike — opens with the product's naming and name and carries
+  a `mat-radio-group` named «نحوه نام‌گذاری» (`aria-labelledby` a visible label; ZWNJ in the word)
+  with «بر اساس مسیر» / «دستی», bound by `[value]` + `(change)` rather than `[formField]` so a switch
+  can carry the text over (`nameForNaming`: to manual, the full name the path made; to path, what
+  follows the folder's names). The one text field is labelled «عبارت تکمیلی» in path naming
+  (optional, required only at the root) and «نام کامل» in manual naming (required) — **the old
+  «اسم محصول» is gone**. Below «کد»/«پوشه», an `<output>` labelled «نام کامل محصول» previews the
+  full name the save will store (`features/products/product-naming.ts`, the server's rule: folder
+  `fullName` and trimmed phrase, space-joined, empty parts skipped). Both bodies always send
+  `naming`. A naming change is a name change, so a product in use goes through the same
+  `CorrectionConfirmation` as a rename. The API's 400 on `name` (an empty full name) is worded for
+  the field's label, under it. The tree and the details dialog show a product with no name of its
+  own (a path-named product with no phrase) by its `fullName` / «-».
 - **Folder pickers** (`features/products/folder-options.ts`): options named by the folder's
   `fullName` alone, findable by `fullCode` (`searchTerms`), «ریشه» first as the value `ROOT_FOLDER`
   (`'root'`), since `app-searchable-select` keeps `''` for "nothing chosen"; `folderIdOf` reads both

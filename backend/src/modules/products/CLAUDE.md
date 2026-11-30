@@ -121,11 +121,16 @@ added material too.
   edit removes anything — a current component neither kept nor replaced, or a current material of a
   kept or replaced component neither kept nor replaced there; judged **by id**, so a line removed and
   added again by name is still a removal — or adds and replaces nothing (unchanged, or a pure
-  reordering). `Product.correctComposition(name, revised)` applies it — kept lines keep the names
-  they recorded — and records **one** `ProductCompositionCorrected(productId, previous, current,
-  previousName, newName)`. **Deliberate:** a name corrected in the same edit rides in that event
-  (`previousName`/`newName`, equal when unchanged) instead of a separate `ProductRenamed`, so the
-  edit is one audit entry; no `ProductComponentsReordered`/`ProductComponentsUpdated` either. It
+  reordering). `Product.correctComposition(name, revised, location, code, naming)` is the whole
+  edit — `location` the path the edit leaves it at, so a move in the same edit is part of it; the
+  full name is judged once, there, with the new naming, before anything changes (issue #141). It
+  applies the correction — kept lines keep the names they recorded — and records **one**
+  `ProductCompositionCorrected(productId, previous, current, previousName, newName,
+  previousNaming, naming)`, then lets `relocate()` record only what is left: a code change
+  (`ProductRenamed`) or a move (`ProductMoved`). **Deliberate:** a name or naming corrected in the
+  same edit rides in that event (equal pairs when unchanged) instead of a separate
+  `ProductRenamed`, so the edit is one audit entry; no
+  `ProductComponentsReordered`/`ProductComponentsUpdated` either. It
   refuses, changing nothing, a current line two entries stand for (kept and replaced, or replaced
   twice — `ProductCompositionEntryClaimedTwice`, 400 `product-composition-entry-claimed-twice`,
   `entryId`) and a duplicate (below).
@@ -160,10 +165,13 @@ for a material, `materialName`). One material in two components is fine.
 
 Design: `docs/superpowers/specs/2026-11-28-product-tree-design.md`. Folders (`ProductFolder`,
 `product_folder`) and products sit side by side under any folder or at the root; a product is a
-leaf. Every node has a name and a code (`TreeNodeName`/`TreeNodeCode`; `ProductName` wraps
-`TreeNodeName`, so the namespace has one normalisation: trimmed, English digits, no `/` in a code).
-A product's **full name** is its path's names and its own joined by one space, its **full code**
-the codes joined by `/` (`TreePath`); both are **stored** on `product` (other modules snapshot them,
+leaf. Every node has a name and a code (`TreeNodeName`/`TreeNodeCode`; `ProductName` and
+`TreeNodeName` share `normaliseTreeNodeName`, so the namespace has one normalisation: trimmed,
+English digits, no `/` in a code — `TreeNodeName` refuses an empty result, `ProductName` allows it,
+issue #141).
+A product's **full name** is its path's names and its own joined by one space — or, named by hand
+(issue #141, below), its own name — its **full code** the codes joined by `/` (`TreePath`); both
+are **stored** on `product` (other modules snapshot them,
 uniqueness is indexed on them) and recomputed whenever a folder above changes
 (`Product.followLocation`, recording `ProductFullNameChanged`). A folder's are computed on read.
 
@@ -172,7 +180,8 @@ uniqueness is indexed on them) and recomputed whenever a folder above changes
   `DELETE /product-folders/:id` (`ProductFolderController`, registered last in the barrel).
   `POST /products` takes a required `code` and `folderId?`; `PATCH /products/:id` a required `code`
   and `folderId?` (absent = unchanged, `null` = root, else a move). Every product read carries
-  `code`, `folderId`, `fullName`, `fullCode`; `name` stays the own segment.
+  `code`, `folderId`, `fullName`, `fullCode` and (issue #141) `naming`; `name` stays the own
+  segment. Both write routes take `naming?: 'path' | 'manual'` (POST default `'path'`).
 - **Who may do what (issue #137,** design
   `docs/superpowers/specs/2026-11-29-product-tree-system-admin-structure-design.md`**).** The
   tree's structure is the System Admin's alone:
@@ -247,6 +256,56 @@ uniqueness is indexed on them) and recomputed whenever a folder above changes
   (`POST /testing/products/tree-backfill`) and creates such rows
   (`POST /testing/products/legacy-products`).
 - `test/integration/product-tree.int-spec.ts` and `product-tree-backfill.int-spec.ts` pin it.
+
+## Naming by path or by hand (issue #141)
+
+Design: `docs/superpowers/specs/2026-11-30-manual-product-naming-design.md`. A product's `naming`
+(`ProductNaming`, `domain/value/product-naming.vo.ts`) says how its full name is made;
+`ProductNaming.fullNameOf(path, name)` is the one place that computes it — the aggregate's
+`register`/`relocate`/`followLocation`/`correctComposition`, `Product.fullNameAt(path)` (what
+`ProductTree.relocationsBelow` uses) and both product handlers go through it.
+
+- **`'path'`** (the default, and every product stored before): the folders' names and `name`,
+  joined by a space, **empty parts dropped** (`TreePath.fullNameOf`). `name` — a "closing phrase" —
+  may be `''` (`ProductName` allows empty since #141; a folder's `TreeNodeName` still does not).
+- **`'manual'`**: `name`, whole. The full code is still the path's codes.
+- **An empty full name** (path at the root with `''`, or manual `''`) is
+  `ProductFullNameEmpty` (domain), which `ProductsExceptionMapper` turns into a **400
+  `validation-error` on field `name`**, the pipe's own shape — the DTOs no longer refuse `''`
+  (`@IsString()` only). The handlers compute the full name right after resolving the location,
+  so it is the request's 400 before any 409.
+- **A manual product's full name does not follow its path**: a folder renamed, re-coded or
+  moved above it, the System Admin's folder correction, and a move of the product change only
+  its full code (`ProductFullNameChanged`/`ProductMoved` still recorded, with the full name equal
+  before and after; a folder correction propagates only `code` for it).
+- **Uniqueness is unchanged**, with one consequence: the sibling namespace compares the stored
+  `name`, so a manual «legrand» beside a path «legrand» is `product-tree-name-taken`;
+  a product without a closing phrase is placed as a `TreeCandidate` with `name: null` (set from
+  `ProductName.isEmpty()` by `ProductTree.siblingNameOf`, as a product sibling's is), which `ProductTreePlacement.assertFree`
+  checks against no sibling name, and the DB's unique
+  `(folder_id, name)` is partial on `name <> ''` too, so two empty-phrase siblings (one full name)
+  are always the full-name 409 — under a race too, through the deferred `full_name` constraint.
+  `ProductTree.assertFullNamesFree` exempts only the relocated products whose full name actually
+  changes (and each product from itself), since a manual product below a changed folder keeps its
+  full name and may not be taken.
+- **A naming change is an edit of the name.** `PATCH` `naming` absent keeps it. The full name it
+  produces is the `name` in `editRecordInUse()`'s `before`/`after`, so on a product in use it is the
+  409 `record-has-dependents`, and the System Admin's confirmed correction carries the new full
+  name into every snapshot — no new exception, the issue-#110 path as it was (a naming change
+  with an unchanged `name` still changes the full name, which is what propagates).
+- **Audit.** `ProductRenamed` gains `previousNaming`/`naming` and is recorded on a naming-only
+  change too; audit-logging writes a `naming` line («بر اساس مسیر» / «دستی») when it differs.
+  In the System Admin's correction of a composition the naming rides in
+  `ProductCompositionCorrected` instead (one entry, a `naming` line after the `name` line).
+  `ProductRegistered` carries no naming (its `fullName` line shows the result).
+- **Storage.** `product.naming` `TEXT NOT NULL DEFAULT 'path'` with `product_naming_check`
+  (`'path'`/`'manual'`); migration `20261130110000_product_naming` (named after the latest
+  migration by hand — Prisma's draft took the container's UTC clock and sorted before it), which
+  also re-creates `product_folder_id_name_key` as `… WHERE code IS NOT NULL AND name <> ''`. Rows
+  written by the carry-over SQL (`product_tree_backfill`, `brand_into_product_name`) take the
+  default. Read model: `naming` on every product read.
+- `test/integration/product-tree.int-spec.ts` pins the partial index (two concurrent empty-phrase
+  registrations in one folder → one, the other the full-name 409) and the manual round trip.
 
 ## The brand in the product's name (issue #142)
 

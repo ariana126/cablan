@@ -84,7 +84,11 @@ weight, review and history; and (product tree, design
 `docs/superpowers/specs/2026-11-28-product-tree-design.md`) correcting the name or code of a
 product folder or product in use, confirmed with `applyToRelatedRecords` and carried into the full
 name and full code of every product below and their snapshots, and moving a product in use — never
-moving a folder in use. (Separately from the rule, issue #137 makes the product tree's structure —
+moving a folder in use; and (issue #141, design
+`docs/superpowers/specs/2026-11-30-manual-product-naming-design.md`) changing a product in use
+between path naming (folder names plus an optional closing phrase) and manual naming (a full name
+typed whole, which no folder rename or move changes), or correcting its manual name — a name
+correction like any other, confirmed with `applyToRelatedRecords`. (Separately from the rule, issue #137 makes the product tree's structure —
 every folder write, and moving any product — System Admin only; other roles get a 403.) Anything else — Technical Manager included — still
 gets the 409. **A new feature gets no exception by default**: ask the product owner which System
 Admin exceptions, if any, apply, and until one is approved the System Admin follows the rule too.
