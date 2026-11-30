@@ -42,6 +42,7 @@ const FOLDERS = [
 const LEGRAND: AppProduct = {
   id: 'p1',
   name: 'LEGRAND',
+  naming: 'path',
   code: '7',
   folderId: 'utp',
   fullName: 'شبکه UTP LEGRAND',

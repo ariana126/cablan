@@ -47,6 +47,7 @@ function productReadModel(): ProductReadModel {
     null,
     'Widget',
     'P-1',
+    'path',
   );
 }
 

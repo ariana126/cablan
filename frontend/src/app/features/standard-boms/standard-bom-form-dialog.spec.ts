@@ -56,6 +56,7 @@ function findSelectByLabel(root: HTMLElement, label: string): HTMLElement | null
 const product: AppProduct = {
   id: 'product-1',
   name: 'LEGRAND',
+  naming: 'path',
   code: '7',
   folderId: 'f1',
   fullName: 'کابل شبکه U/UTP 0.42 LEGRAND',
@@ -401,6 +402,7 @@ describe('StandardBomFormDialog', () => {
     const otherProduct: AppProduct = {
       id: 'product-2',
       name: 'کابل دیگر',
+      naming: 'path',
       code: null,
       folderId: null,
       fullName: 'کابل دیگر',

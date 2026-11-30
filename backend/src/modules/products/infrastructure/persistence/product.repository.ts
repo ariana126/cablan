@@ -47,6 +47,7 @@ function toRecord(record: ProductWithComposition): ProductRecord {
     code: record.code,
     fullName: record.fullName,
     fullCode: record.fullCode,
+    naming: record.naming,
     components: record.components.map((component) => ({
       componentId: component.componentId,
       name: component.name,
@@ -123,6 +124,7 @@ class ProductDelegate implements ModelDelegate<ProductRecord> {
         code: create.code,
         fullName: create.fullName,
         fullCode: create.fullCode,
+        naming: create.naming,
         components: { create: toNestedCreate(create.components) },
       },
       update: {
@@ -131,6 +133,7 @@ class ProductDelegate implements ModelDelegate<ProductRecord> {
         code: update.code,
         fullName: update.fullName,
         fullCode: update.fullCode,
+        naming: update.naming,
         components: { create: toNestedCreate(update.components) },
       },
       include: COMPOSITION_INCLUDE,

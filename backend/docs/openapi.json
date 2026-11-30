@@ -2172,6 +2172,14 @@
                       "type": "string",
                       "example": "LEGRAND"
                     },
+                    "naming": {
+                      "type": "string",
+                      "enum": [
+                        "path",
+                        "manual"
+                      ],
+                      "example": "path"
+                    },
                     "code": {
                       "type": "string",
                       "nullable": true,
@@ -2475,6 +2483,14 @@
                       "name": {
                         "type": "string",
                         "example": "LEGRAND"
+                      },
+                      "naming": {
+                        "type": "string",
+                        "enum": [
+                          "path",
+                          "manual"
+                        ],
+                        "example": "path"
                       },
                       "code": {
                         "type": "string",
@@ -18465,7 +18481,17 @@
         "properties": {
           "name": {
             "type": "string",
-            "example": "Widget"
+            "example": "LEGRAND",
+            "description": "Named by path: its closing phrase after its folders' names, possibly empty (not at the root). Named by hand: its whole full name, never empty"
+          },
+          "naming": {
+            "description": "How its full name is made: 'path' — its folders' names and its name, joined by a space; 'manual' — its name, whole. Its full code is its path's either way",
+            "enum": [
+              "path",
+              "manual"
+            ],
+            "type": "string",
+            "default": "path"
           },
           "code": {
             "type": "string",
@@ -18577,7 +18603,16 @@
         "properties": {
           "name": {
             "type": "string",
-            "example": "Gadget"
+            "example": "Gadget",
+            "description": "Named by path: its closing phrase after its folders' names, possibly empty (not at the root). Named by hand: its whole full name, never empty"
+          },
+          "naming": {
+            "description": "How its full name is made: 'path' — its folders' names and its name, joined by a space; 'manual' — its name, whole. Absent keeps it as it is",
+            "enum": [
+              "path",
+              "manual"
+            ],
+            "type": "string"
           },
           "code": {
             "type": "string",

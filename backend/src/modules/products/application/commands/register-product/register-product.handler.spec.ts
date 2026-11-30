@@ -13,6 +13,7 @@ import { productTreeWorld } from '@products/application/support/product-tree-fix
 import { RecordingProductTreeLock } from '@products/application/support/recording-product-tree-lock';
 import { Component } from '@products/domain/component.aggregate';
 import { ProductCannotHaveChildren } from '@products/domain/exceptions/product-cannot-have-children.exception';
+import { ProductFullNameEmpty } from '@products/domain/exceptions/product-full-name-empty.exception';
 import { ProductFullNameTaken } from '@products/domain/exceptions/product-full-name-taken.exception';
 import { ProductTreeCodeTaken } from '@products/domain/exceptions/product-tree-code-taken.exception';
 import { ProductTreeNameTaken } from '@products/domain/exceptions/product-tree-name-taken.exception';
@@ -21,6 +22,7 @@ import { ComponentName } from '@products/domain/value/component-name.vo';
 import { MaterialCode } from '@products/domain/value/material-code.vo';
 import { MaterialName } from '@products/domain/value/material-name.vo';
 import { ProductName } from '@products/domain/value/product-name.vo';
+import { ProductNaming } from '@products/domain/value/product-naming.vo';
 import { TreeNodeCode } from '@products/domain/value/tree-node-code.vo';
 
 import { RegisterProductCommand } from './register-product.command';
@@ -68,6 +70,7 @@ function registering(
   name: string,
   code: string,
   folderId: Identity | null,
+  naming: ProductNaming = ProductNaming.path(),
 ) {
   world.registeredComponent('Bolt');
   world.registeredMaterial('Steel Rod');
@@ -76,7 +79,16 @@ function registering(
     TreeNodeCode.fromString(code),
     folderId,
     [{ name: 'Bolt', materials: [{ name: 'Steel Rod' }] }],
+    naming,
   );
+}
+
+/** کابل شبکه › مس › 0.52 › UTP, the folder a network cable sits in. */
+function utpFolder(world: ReturnType<typeof makeSut>) {
+  const cable = world.folders.seedUnder(null, 'کابل شبکه', '02');
+  const copper = world.folders.seedUnder(cable, 'مس', '1');
+  const gauge = world.folders.seedUnder(copper, '0.52', '2');
+  return world.folders.seedUnder(gauge, 'UTP', '3');
 }
 
 describe('RegisterProductHandler', () => {
@@ -92,6 +104,7 @@ describe('RegisterProductHandler', () => {
         TreeNodeCode.fromString('P-1'),
         null,
         [{ name: 'Bolt', materials: [{ name: 'Steel Rod' }] }],
+        ProductNaming.path(),
       ),
     );
 
@@ -117,6 +130,7 @@ describe('RegisterProductHandler', () => {
           TreeNodeCode.fromString('P-1'),
           null,
           [],
+          ProductNaming.path(),
         ),
       ),
     ).rejects.toBeInstanceOf(ProductMustHaveAtLeastOneComponent);
@@ -132,6 +146,7 @@ describe('RegisterProductHandler', () => {
           TreeNodeCode.fromString('P-1'),
           null,
           [{ name: 'Bolt', materials: [] }],
+          ProductNaming.path(),
         ),
       ),
     ).rejects.toBeInstanceOf(ProductComponentMustHaveAtLeastOneMaterial);
@@ -147,6 +162,7 @@ describe('RegisterProductHandler', () => {
           TreeNodeCode.fromString('P-1'),
           null,
           [{ name: 'Bolt', materials: [{ name: 'Steel Rod' }] }],
+          ProductNaming.path(),
         ),
       ),
     ).rejects.toBeInstanceOf(ComponentNotRegistered);
@@ -163,6 +179,7 @@ describe('RegisterProductHandler', () => {
           TreeNodeCode.fromString('P-1'),
           null,
           [{ name: 'Bolt', materials: [{ name: 'Steel Rod' }] }],
+          ProductNaming.path(),
         ),
       ),
     ).rejects.toBeInstanceOf(MaterialNotRegistered);
@@ -282,6 +299,114 @@ describe('RegisterProductHandler', () => {
       await expect(
         world.sut.execute(registering(world, 'X', '1', product.id)),
       ).rejects.toThrow(ProductCannotHaveChildren.of(product.id.asString()));
+    });
+  });
+
+  // Issue #141: how its full name is made.
+  describe('named by path or by hand', () => {
+    it('registers a product named by path without a closing phrase, named by its folders alone', async () => {
+      const world = makeSut();
+      const utp = utpFolder(world);
+
+      const result = await world.sut.execute(
+        registering(world, '', '4', utp.id),
+      );
+
+      expect(result).toEqual(
+        expect.objectContaining({
+          name: '',
+          naming: 'path',
+          fullName: 'کابل شبکه مس 0.52 UTP',
+          fullCode: '02/1/2/3/4',
+        }),
+      );
+    });
+
+    it('registers a product named by hand as the name typed, its full code still its path', async () => {
+      const world = makeSut();
+      const utp = utpFolder(world);
+
+      const result = await world.sut.execute(
+        registering(
+          world,
+          'کابل شبکه لگراند CAT6',
+          '4',
+          utp.id,
+          ProductNaming.manual(),
+        ),
+      );
+
+      expect(result).toEqual(
+        expect.objectContaining({
+          name: 'کابل شبکه لگراند CAT6',
+          naming: 'manual',
+          folderId: utp.id.asString(),
+          fullName: 'کابل شبکه لگراند CAT6',
+          fullCode: '02/1/2/3/4',
+        }),
+      );
+    });
+
+    it('refuses a product named by path at the root without a closing phrase, registering nothing', async () => {
+      const world = makeSut();
+
+      await expect(
+        world.sut.execute(registering(world, '', '4', null)),
+      ).rejects.toThrow(ProductFullNameEmpty);
+      expect(await world.productRepository.list()).toEqual([]);
+    });
+
+    it('refuses a product named by hand with no name', async () => {
+      const world = makeSut();
+      const utp = utpFolder(world);
+
+      await expect(
+        world.sut.execute(
+          registering(world, '', '4', utp.id, ProductNaming.manual()),
+        ),
+      ).rejects.toThrow(ProductFullNameEmpty);
+    });
+
+    it('refuses a second product without a closing phrase in one folder by its full name, not its name', async () => {
+      const world = makeSut();
+      const utp = utpFolder(world);
+      world.productIn(utp, '', '4');
+
+      await expect(
+        world.sut.execute(registering(world, '', '5', utp.id)),
+      ).rejects.toThrow(ProductFullNameTaken.of('کابل شبکه مس 0.52 UTP'));
+    });
+
+    it("refuses a manual name another product's full name already is", async () => {
+      const world = makeSut();
+      const utp = utpFolder(world);
+      world.productIn(utp, 'LEGRAND', '4');
+
+      await expect(
+        world.sut.execute(
+          registering(
+            world,
+            'کابل شبکه مس 0.52 UTP LEGRAND',
+            '1',
+            null,
+            ProductNaming.manual(),
+          ),
+        ),
+      ).rejects.toThrow(
+        ProductFullNameTaken.of('کابل شبکه مس 0.52 UTP LEGRAND'),
+      );
+    });
+
+    it("refuses a manual name a sibling's own name already is", async () => {
+      const world = makeSut();
+      const utp = utpFolder(world);
+      world.productIn(utp, 'legrand', '4');
+
+      await expect(
+        world.sut.execute(
+          registering(world, 'legrand', '5', utp.id, ProductNaming.manual()),
+        ),
+      ).rejects.toThrow(ProductTreeNameTaken.of('legrand'));
     });
   });
 });

@@ -1,4 +1,5 @@
 import { Product } from '@products/domain/product.aggregate';
+import type { ProductNamingValue } from '@products/domain/value/product-naming.vo';
 
 export class ProductMaterialItem {
   constructor(
@@ -32,6 +33,11 @@ export class ProductReadModel {
     public readonly fullName: string,
     /** `null` as `code` is. */
     public readonly fullCode: string | null,
+    /**
+     * Issue #141: how `fullName` is made — `'path'` (its folders' names and
+     * `name`, which may be empty) or `'manual'` (`name`, whole).
+     */
+    public readonly naming: ProductNamingValue,
   ) {}
 
   static fromDomain(product: Product): ProductReadModel {
@@ -58,6 +64,7 @@ export class ProductReadModel {
       product.folderId()?.asString() ?? null,
       product.fullName(),
       product.fullCode(),
+      product.naming().asString(),
     );
   }
 }

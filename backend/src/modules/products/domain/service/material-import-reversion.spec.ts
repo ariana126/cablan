@@ -20,6 +20,7 @@ import { MaterialName } from '../value/material-name.vo';
 import { ProductComponentLine } from '../value/product-component-line.vo';
 import { ProductMaterialLine } from '../value/product-material-line.vo';
 import { ProductName } from '../value/product-name.vo';
+import { ProductNaming } from '../value/product-naming.vo';
 import { TreeNodeCode } from '../value/tree-node-code.vo';
 import { TreePath } from '../value/tree-path.vo';
 import { MaterialImportReversion } from './material-import-reversion';
@@ -218,6 +219,7 @@ describe('MaterialImportReversion', () => {
             ProductMaterialLine.of(aluminium.id, 'آلومینیوم'),
           ]),
         ],
+        ProductNaming.path(),
       ),
     );
 
@@ -241,6 +243,7 @@ describe('MaterialImportReversion', () => {
             ProductMaterialLine.of(brass.id, 'برنج زرد'),
           ]),
         ],
+        ProductNaming.path(),
       ),
     );
 

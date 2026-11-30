@@ -73,6 +73,7 @@ const standardBom: AppStandardBom = {
 const product: AppProduct = {
   id: 'product-1',
   name: 'LEGRAND',
+  naming: 'path',
   code: '7',
   folderId: 'f1',
   fullName: 'کابل شبکه U/UTP 0.42 LEGRAND',
@@ -90,6 +91,7 @@ const otherStandardBom: AppStandardBom = {
 const otherProduct: AppProduct = {
   id: 'product-2',
   name: 'افشان',
+  naming: 'path',
   code: '2',
   folderId: 'f2',
   fullName: 'کابل برق افشان',

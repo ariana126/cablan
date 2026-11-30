@@ -22,6 +22,9 @@ import {
   EnsureTheProductOfTheScenarioHasFullCode,
   EnsureTheProductOfTheScenarioEndsWithCode,
   EnsureThereIsAProductWithFullName,
+  EnsureNoOtherProductNamedWasRegistered,
+  EnsureProductAtIsPathNamed,
+  EnsureTheFullNameOfProductAt,
   EnsureTreeProductIsStillAt,
   EnsureTreeProductIsUnchangedSinceNoted,
   EnsureToldTheFullNameIsTaken,
@@ -94,6 +97,12 @@ import {
 } from '../../screenplay/bom-registration/product-tree-carry-over';
 import { RegisterStandardBomForProductNamed } from '../../screenplay/bom-registration/record-dependencies';
 import { DeclineTheCorrection } from '../../screenplay/common/correction-confirmation';
+import {
+  ChangeTheNamingOfProduct,
+  CorrectTheNamingOfProduct,
+  SetUpManualNaming,
+} from '../../screenplay/bom-registration/product-naming';
+import { CorrectProduct } from '../../screenplay/bom-registration/record-correction';
 
 /**
  * product-tree.feature — products filed in a tree of folders (design
@@ -782,4 +791,130 @@ Then(
   'محصول {string} با کد {string} در ریشه درخت باشد',
   (name: string, code: string) =>
     asAnObserver(EnsureProductIsAtTheRootWithCode(name, code)),
+);
+
+// ---------------------------------------------------------------------------------------------
+// قانون: نام کامل محصولی که بر اساس مسیر نام گذاری می شود … / … دستی نام گذاری می شود … (issue #141,
+// design `docs/superpowers/specs/2026-11-30-manual-product-naming-design.md`)
+//
+// Doors as the rest of this feature: the plain `When`s drive `/products` (the product form's «نحوه
+// نام‌گذاری» and its «عبارت تکمیلی» / «نام کامل»), every «تلاش …» goes over the API, preconditions
+// are made by یاشار and facts read by an observer. A manual product's path («… › UTP › کابل لگراند
+// ویژه») is its folder and its own name, not its full name, so «نام کامل محصول «path» «…» باشد» finds
+// it by folder and own name (`product-tree.ts#productAt`). Reused: «نام کامل محصول … باشد», «کد کامل
+// آن …», «هیچ محصول جدیدی ثبت نشده باشد», «پیغام خطای خالی بودن نام / تکراری بودن نام …», «به او گفته
+// شود که نام کامل … قبلا …», «محصول … تغییر نکرده باشد», «نام پوشه … را به … تغییر می دهد», «پوشه … را
+// به پوشه … منتقل می کند», «محصول … را به پوشه … منتقل می کند», «آنالیز استاندارد … مربوط به محصول …
+// باشد» (above); registring-product's «آنالیز استاندارد … برای محصول … ثبت شده باشد», «آنالیز روزانه
+// … بر اساس آنالیز استاندارد …», «محصول … در سیستم ثبت شده باشد», «آنالیز استاندارد … و آنالیز روزانه …
+// مربوط به محصول … باشند» and «… نام دستی محصول …» is issue #110's correction there, «به او گفته شود
+// که … در N آنالیز استاندارد … استفاده شده است» common.steps.ts's.
+
+When(
+  '{actor} محصولی بدون عبارت تکمیلی با کد {string} را در پوشه {string} ثبت می کند',
+  (actor: Actor, code: string, folderPath: string) =>
+    actor.attemptsTo(RegisterProductInTheTree.using(folderPath, '', code)),
+);
+
+When(
+  '{actor} تلاش می کند محصولی بدون عبارت تکمیلی با کد {string} را در ریشه درخت ثبت کند',
+  (actor: Actor, code: string) =>
+    attempts(actor, AttemptToRegisterProductInTheTree('', '', code)),
+);
+
+When(
+  '{actor} محصولی با نام دستی {string} و کد {string} را در پوشه {string} ثبت می کند',
+  (actor: Actor, name: string, code: string, folderPath: string) =>
+    actor.attemptsTo(
+      RegisterProductInTheTree.using(folderPath, name, code, 'manual'),
+    ),
+);
+
+Given(
+  'اینکه محصولی با نام دستی {string} در پوشه {string} ثبت شده باشد',
+  (name: string, folderPath: string) =>
+    asTheSystemAdmin(PlaceProductInTheTree.manuallyNamed(folderPath, name)),
+);
+
+const theFullNameOfProductAt = (path: string, fullName: string) =>
+  asAnObserver(EnsureTheFullNameOfProductAt(path, fullName));
+
+Then('نام کامل محصول {string} {string} باشد', theFullNameOfProductAt);
+
+Then('نام کامل محصول {string} همچنان {string} باشد', theFullNameOfProductAt);
+
+// A folder correction by the System Admin, with a manual product in use below it.
+When(
+  '{actor} نام پوشه {string} را به {string} تغییر می دهد و اعمال آن در اطلاعات و سوابق مرتبط را تایید می کند',
+  (actor: Actor, path: string, name: string) =>
+    actor.attemptsTo(CorrectFolder.renaming(path, name)),
+);
+
+Then(
+  'آنالیز استاندارد {string} همچنان مربوط به محصول {string} باشد',
+  (miCode: string, fullName: string) =>
+    asAnObserver(EnsureStandardBomBelongsToProduct(miCode, fullName)),
+);
+
+When(
+  '{actor} تلاش می کند محصولی با نام دستی {string} را در پوشه {string} ثبت کند',
+  (actor: Actor, name: string, folderPath: string) =>
+    attempts(
+      actor,
+      AttemptToRegisterProductInTheTree(folderPath, name, undefined, 'manual'),
+    ),
+);
+
+Then('محصول {string} دیگری ثبت نشده باشد', (name: string) =>
+  asAnObserver(EnsureNoOtherProductNamedWasRegistered(name)),
+);
+
+When(
+  '{actor} نام محصول {string} را به نام دستی {string} تغییر می دهد',
+  (actor: Actor, path: string, name: string) =>
+    actor.attemptsTo(ChangeTheNamingOfProduct.toManual(path, name)),
+);
+
+When(
+  '{actor} نام محصول {string} را به نام گذاری بر اساس مسیر با عبارت تکمیلی {string} تغییر می دهد',
+  (actor: Actor, path: string, closingPhrase: string) =>
+    actor.attemptsTo(ChangeTheNamingOfProduct.toPath(path, closingPhrase)),
+);
+
+// Noted first, for «محصول … تغییر نکرده باشد».
+When(
+  '{actor} تلاش می کند نام محصول {string} را به نام دستی {string} تغییر دهد',
+  async (actor: Actor, path: string, name: string) => {
+    await asTheSystemAdmin(NoteTheTreeProduct(path));
+    return attempts(actor, AttemptToChangeTreeProduct.manualName(path, name));
+  },
+);
+
+When(
+  '{actor} نام محصول {string} را به نام دستی {string} تغییر می دهد و اعمال آن در اطلاعات و سوابق مرتبط را تایید می کند',
+  (actor: Actor, path: string, name: string) =>
+    actor.attemptsTo(CorrectTheNamingOfProduct.toManual(path, name)),
+);
+
+// The manual name itself corrected: issue #110's product name correction, the form already in
+// manual naming.
+When(
+  '{actor} نام دستی محصول {string} را به {string} تغییر می دهد و اعمال آن در اطلاعات و سوابق مرتبط را تایید می کند',
+  (actor: Actor, path: string, name: string) =>
+    actor.attemptsTo(CorrectProduct.using(path, name)),
+);
+
+// قانون: محصولاتی که پیش از امکان نام گذاری دستی ثبت شده اند … — sent without `naming`, as a
+// client from before it would.
+Given(
+  'اینکه پیش از امکان نام گذاری دستی، محصول {string} در پوشه {string} ثبت شده باشد',
+  productIn,
+);
+
+When('امکان نام گذاری دستی راه اندازی می شود', () =>
+  asTheSystemAdmin(SetUpManualNaming()),
+);
+
+Then('محصول {string} بر اساس مسیر نام گذاری شده باشد', (path: string) =>
+  asAnObserver(EnsureProductAtIsPathNamed(path)),
 );

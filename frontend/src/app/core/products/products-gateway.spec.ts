@@ -22,7 +22,7 @@ describe('ProductsGateway', () => {
     httpMock.verify();
   });
 
-  it('lists every registered product, components and materials included', () => {
+  it('lists every registered product, its naming, components and materials included', () => {
     let products: unknown;
     gateway.list().subscribe((value) => (products = value));
 
@@ -30,6 +30,7 @@ describe('ProductsGateway', () => {
       {
         id: '1',
         name: 'ویجت',
+        naming: 'manual',
         code: '7',
         folderId: 'f1',
         fullName: 'شبکه ویجت',
@@ -48,6 +49,7 @@ describe('ProductsGateway', () => {
       {
         id: '1',
         name: 'ویجت',
+        naming: 'manual',
         code: '7',
         folderId: 'f1',
         fullName: 'شبکه ویجت',
@@ -63,7 +65,7 @@ describe('ProductsGateway', () => {
     ]);
   });
 
-  it('defaults missing fields on a list item, mirroring the flat gateways', () => {
+  it('defaults missing fields on a list item — a product with no naming is named by its path', () => {
     let products: unknown;
     gateway.list().subscribe((value) => (products = value));
 
@@ -73,6 +75,7 @@ describe('ProductsGateway', () => {
       {
         id: '',
         name: '',
+        naming: 'path',
         code: null,
         folderId: null,
         fullName: '',
@@ -94,6 +97,7 @@ describe('ProductsGateway', () => {
       {
         id: '1',
         name: 'کابل NYY',
+        naming: 'path',
         code: null,
         folderId: null,
         fullName: 'کابل NYY',
@@ -139,6 +143,7 @@ describe('ProductsGateway', () => {
     expect(registered).toEqual({
       id: '1',
       name: 'ویجت',
+      naming: 'path',
       code: '7',
       folderId: 'f1',
       fullName: 'شبکه ویجت',

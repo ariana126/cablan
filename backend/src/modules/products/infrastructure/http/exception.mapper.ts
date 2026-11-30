@@ -24,6 +24,7 @@ import { ProductCannotHaveChildren } from '@products/domain/exceptions/product-c
 import { ProductCompositionDuplicateEntry } from '@products/domain/exceptions/product-composition-duplicate-entry.exception';
 import { ProductCompositionEntryClaimedTwice } from '@products/domain/exceptions/product-composition-entry-claimed-twice.exception';
 import { ProductFolderMoveIntoItself } from '@products/domain/exceptions/product-folder-move-into-itself.exception';
+import { ProductFullNameEmpty } from '@products/domain/exceptions/product-full-name-empty.exception';
 import { ProductFullNameTaken } from '@products/domain/exceptions/product-full-name-taken.exception';
 import { ProductTreeCodeTaken } from '@products/domain/exceptions/product-tree-code-taken.exception';
 import { ProductTreeNameTaken } from '@products/domain/exceptions/product-tree-name-taken.exception';
@@ -60,6 +61,7 @@ export class ProductsExceptionMapper implements ExceptionMapper {
       exception instanceof ProductCompositionEntryClaimedTwice ||
       exception instanceof ProductFolderNotFound ||
       exception instanceof ProductMoveNotPermitted ||
+      exception instanceof ProductFullNameEmpty ||
       exception instanceof ProductTreeNameTaken ||
       exception instanceof ProductTreeCodeTaken ||
       exception instanceof ProductFullNameTaken ||
@@ -89,6 +91,22 @@ export class ProductsExceptionMapper implements ExceptionMapper {
       return tree;
     }
     switch (true) {
+      // Issue #141: `name` may be '' on the wire (a path-named product
+      // without a closing phrase), so an empty full name is refused by the
+      // domain — and reads as the validation pipe's refusal of the name.
+      case exception instanceof ProductFullNameEmpty: {
+        return new ProblemDetail(
+          'validation-error',
+          'Validation Error',
+          HttpStatus.BAD_REQUEST,
+          'One or more fields failed validation.',
+          undefined,
+          {
+            errors: [{ field: 'name', message: 'name should not be empty' }],
+          },
+        );
+      }
+
       case exception instanceof MaterialNameAlreadyExists: {
         return new ProblemDetail(
           'material-name-already-exists',

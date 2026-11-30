@@ -53,6 +53,7 @@ const products = [
   {
     id: 'product-1',
     name: 'LEGRAND',
+    naming: 'path',
     code: '7',
     folderId: 'f1',
     fullName: 'کابل شبکه U/UTP 0.42 LEGRAND',

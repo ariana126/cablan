@@ -21,14 +21,22 @@ export interface AppProductComponent {
 }
 
 /**
+ * How a product's full name is made (issue #141): `'path'` — its folders' names, then its own
+ * `name` (an optional closing phrase), joined by a space; `'manual'` — its `name`, whole.
+ */
+export type ProductNaming = 'path' | 'manual';
+
+/**
  * A product, a leaf of the product tree. `name` and `code` are its **own** segment; `fullName`
- * (its folders' names and its own, joined by a space) and `fullCode` (the codes joined by «/») are
- * the server's, and the full name is what every other page shows. `code`/`fullCode` are `null` only
- * for a product from before the tree that the carry-over has not reached yet.
+ * and `fullCode` (the codes joined by «/») are the server's, and the full name is what every other
+ * page shows. `naming` says what `name` is: the closing phrase after the folders' names (path
+ * naming, possibly empty) or the whole full name (manual). `code`/`fullCode` are `null` only for a
+ * product from before the tree that the carry-over has not reached yet.
  */
 export interface AppProduct {
   readonly id: string;
   readonly name: string;
+  readonly naming: ProductNaming;
   readonly code: string | null;
   /** The folder it is filed in — `null` at the root. */
   readonly folderId: string | null;
@@ -41,6 +49,7 @@ function toAppProduct(item: ProductControllerList200Item): AppProduct {
   return {
     id: item.id ?? '',
     name: item.name ?? '',
+    naming: item.naming ?? 'path',
     code: item.code ?? null,
     folderId: item.folderId ?? null,
     fullName: item.fullName ?? item.name ?? '',

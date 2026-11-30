@@ -1829,7 +1829,7 @@ async function stubProductRegistration(page: Page): Promise<void> {
 async function openStandardBomOffer(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'محصول جدید', exact: true }).click();
   const form = page.getByRole('dialog', { name: 'افزودن محصول' });
-  await form.getByLabel('اسم محصول').fill('محصول تازه');
+  await form.getByLabel('عبارت تکمیلی').fill('محصول تازه');
   await form.getByRole('textbox', { name: 'کد', exact: true }).fill('9');
   await form.getByRole('button', { name: 'افزودن جز', exact: true }).click();
   await form.getByRole('combobox', { name: 'اسم جز' }).click();
@@ -1961,6 +1961,25 @@ for (const colourScheme of colourSchemes) {
       await expect(opened.getByRole('combobox', { name: 'اسم مواد اولیه' })).toHaveValue(
         'مادهٔ اولیهٔ نمونه',
       );
+    });
+  });
+
+  // Issue #141: the form in manual naming — its «نام کامل» refused empty, the preview saying the
+  // full name is still empty.
+  test(`/products' create form in manual naming, refused empty, has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
+    page,
+  }) => {
+    await seedAuthenticatedPage(page);
+    await auditRoute(page, '/products', colourScheme, async (opened) => {
+      await opened.getByRole('button', { name: 'محصول جدید', exact: true }).click();
+      const form = opened.getByRole('dialog', { name: 'افزودن محصول' });
+      await form
+        .getByRole('radiogroup', { name: 'نحوه نام‌گذاری', exact: true })
+        .getByRole('radio', { name: 'دستی', exact: true })
+        .click();
+      await form.getByRole('textbox', { name: 'نام کامل', exact: true }).fill('');
+      await form.getByRole('button', { name: 'ثبت محصول' }).click();
+      await expect(form.getByText('نام کامل را وارد کنید.')).toBeVisible();
     });
   });
 

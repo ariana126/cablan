@@ -1,6 +1,16 @@
 import { toAsciiDigits, ValueObject } from '@framework/domain';
 
 /**
+ * The one normalisation of a name in the product tree's namespace, folder or
+ * product: trimmed, Persian/Arabic-Indic digits as English ones; case and
+ * inner spaces kept. Whether the result may be empty is each value object's
+ * to say.
+ */
+export function normaliseTreeNodeName(name: string): string {
+  return toAsciiDigits(name.trim());
+}
+
+/**
  * The name of a folder in the product tree — its own segment of the full
  * names below it. Trimmed, with Persian/Arabic-Indic digits stored as
  * English ones; otherwise kept as typed and compared exactly, like a
@@ -12,7 +22,7 @@ export class TreeNodeName extends ValueObject {
   }
 
   static fromString(name: string): TreeNodeName {
-    const normalised = toAsciiDigits(name.trim());
+    const normalised = normaliseTreeNodeName(name);
     if (!normalised) {
       throw new Error('A tree node name must not be empty');
     }

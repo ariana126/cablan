@@ -63,7 +63,11 @@ export class EditProductHandler implements ICommandHandler<EditProductCommand> {
           `Product ${product.id.asString()} needs a code to be edited`,
         );
       }
-      const fullName = location.fullNameOf(name.asString());
+      // Issue #141: its naming is part of its name — a change of it changes
+      // its full name, and is edited (and corrected) as the name is. An
+      // empty full name is the request's own 400, before anything else.
+      const naming = command.naming ?? product.naming();
+      const fullName = naming.fullNameOf(location, name);
       const fullCode = location.fullCodeOf(code.asString());
       const correctionGranted = command.applyToRelatedRecords.isGranted();
       // Whether the composition is left as it is, only reordered, or
@@ -129,21 +133,16 @@ export class EditProductHandler implements ICommandHandler<EditProductCommand> {
           // Sibling name, then sibling code, then the full name.
           await this.tree.assertFree(folderId, {
             id: product.id.asString(),
-            name: name.asString(),
+            name: ProductTree.siblingNameOf(name),
             code: code.asString(),
           });
           await this.tree.assertFullNameFree(fullName, [product.id]);
           if (correction !== null && correctionGranted && revised) {
-            // One event for the edit, the name included (issue #136); its
-            // code and folder after, the name already carried.
-            product.correctComposition(
-              name,
-              revised,
-              await this.tree.locationIn(product.folderId()),
-            );
-            product.relocate(name, code, location);
+            // One event for the edit, the name and naming included (issues
+            // #136, #141); its code and folder after, as the edit leaves it.
+            product.correctComposition(name, revised, location, code, naming);
           } else {
-            product.relocate(name, code, location);
+            product.relocate(name, code, location, naming);
             if (command.components !== undefined) {
               revised ??= await this.revisedComponentLinesOf(command, product);
               // An unchanged composition is left as it is.

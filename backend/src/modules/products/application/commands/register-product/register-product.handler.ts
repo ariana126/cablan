@@ -34,21 +34,22 @@ export class RegisterProductHandler implements ICommandHandler<
         command.components,
       );
       const location = await this.tree.locationIn(command.folderId);
+      // An empty full name (issue #141) is the request's own 400 too.
+      const fullName = command.naming.fullNameOf(location, command.name);
       await this.lock.lockParents([command.folderId]);
       // Sibling name, then sibling code, then the full name — the order of
       // every write in the product tree.
       await this.tree.assertFree(command.folderId, {
-        name: command.name.asString(),
+        name: ProductTree.siblingNameOf(command.name),
         code: command.code.asString(),
       });
-      await this.tree.assertFullNameFree(
-        location.fullNameOf(command.name.asString()),
-      );
+      await this.tree.assertFullNameFree(fullName);
       const product = Product.register(
         command.name,
         command.code,
         location,
         componentLines,
+        command.naming,
       );
       await this.productRepository.save(product);
 

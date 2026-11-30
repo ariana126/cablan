@@ -27,9 +27,10 @@ import {
   MatDialogContent,
   MatDialogRef,
 } from '@angular/material/dialog';
-import { MatError, MatFormField, MatLabel } from '@angular/material/form-field';
+import { MatError, MatFormField, MatHint, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { MatIcon } from '@angular/material/icon';
+import { MatRadioButton, MatRadioChange, MatRadioGroup } from '@angular/material/radio';
 import { MatTooltip } from '@angular/material/tooltip';
 import { firstValueFrom } from 'rxjs';
 
@@ -42,7 +43,7 @@ import { ProductMaterialStandardWeightDto, RegisterProductDto } from '../../api/
 import { AppComponent as AppComponentRecord } from '../../core/components/components-gateway';
 import { AppMaterial } from '../../core/materials/materials-gateway';
 import { AppProductFolder } from '../../core/products/product-folders-gateway';
-import { AppProduct, ProductsGateway } from '../../core/products/products-gateway';
+import { AppProduct, ProductNaming, ProductsGateway } from '../../core/products/products-gateway';
 import { StandardBomsGateway } from '../../core/standard-boms/standard-boms-gateway';
 import {
   AddedMaterial,
@@ -67,14 +68,17 @@ import { mapProductFormError, ProductFormModel, validateProductComposition } fro
 import { Icon } from '../../ui/icon/icon';
 import { toPersianDigits } from '../../core/i18n/persian-numerals';
 import { CODE_WITHOUT_SLASH, folderIdOf, folderOptions, folderValueOf } from './folder-options';
+import { NAMING_CHOICES, nameFieldLabel, nameForNaming, productFullName } from './product-naming';
+
+let nextDialogId = 0;
 
 type MoveDirection = 'up' | 'down';
 
 export type ProductFormDialogData = (
   | {
       readonly mode: 'create';
-      /** «تعریف محصول مشابه» (issue #133): the product the new one starts as a copy of — its name,
-       * code, folder and composition pre-filled. Unset, the form opens empty. */
+      /** «تعریف محصول مشابه» (issue #133): the product the new one starts as a copy of — its
+       * naming, name, code, folder and composition pre-filled. Unset, the form opens empty. */
       readonly source?: AppProduct;
       /** «محصول جدید در اینجا»: the folder the form opens in. Unset (or `null`), the root — or
        * the source's folder, for a copy. */
@@ -129,10 +133,13 @@ export type ProductFormDialogResult = AppProduct | true | undefined;
     MatDialogContent,
     MatError,
     MatFormField,
+    MatHint,
     MatIcon,
     MatIconButton,
     MatInput,
     MatLabel,
+    MatRadioButton,
+    MatRadioGroup,
     MatTooltip,
     SearchableSelect,
   ],
@@ -162,9 +169,29 @@ export type ProductFormDialogResult = AppProduct | true | undefined;
       }
 
       <mat-dialog-content class="stack">
+        <!-- Issue #141: how the full name is made. Path naming (the default) puts an optional
+             closing phrase after the chosen folder's names; manual naming takes the name typed,
+             whole. The one text field below is relabelled to match. -->
+        <div class="naming">
+          <span class="naming__label" [id]="namingLabelId">نحوه نام‌گذاری</span>
+          <mat-radio-group
+            class="naming__choices"
+            [attr.aria-labelledby]="namingLabelId"
+            [value]="model().naming"
+            (change)="onNamingChange($event)"
+          >
+            @for (choice of namingChoices; track choice.value) {
+              <mat-radio-button [value]="choice.value">{{ choice.label }}</mat-radio-button>
+            }
+          </mat-radio-group>
+        </div>
+
         <mat-form-field appearance="outline">
-          <mat-label>اسم محصول</mat-label>
+          <mat-label>{{ nameLabel() }}</mat-label>
           <input matInput [formField]="productForm.name" autocomplete="off" />
+          @if (model().naming === 'path') {
+            <mat-hint>پس از نام پوشه‌ها می‌آید.</mat-hint>
+          }
           @if (productForm.name().touched() && productForm.name().errors().length) {
             <mat-error>{{ productForm.name().errors()[0].message }}</mat-error>
           }
@@ -187,6 +214,15 @@ export type ProductFormDialogResult = AppProduct | true | undefined;
               [field]="productForm.folderId"
               [options]="folderOptions"
             />
+          }
+        </div>
+
+        <!-- What the save will store as the full name — the server computes it the same way. -->
+        <div class="full-name">
+          <label class="full-name__label" [for]="previewId">نام کامل محصول</label>
+          <output class="full-name__value" [id]="previewId">{{ fullNamePreview() }}</output>
+          @if (fullNamePreview() === '') {
+            <span class="full-name__empty">نام کامل محصول هنوز خالی است.</span>
           }
         </div>
 
@@ -359,6 +395,12 @@ export class ProductFormDialog {
     this.data.folders,
   );
 
+  protected readonly namingChoices = NAMING_CHOICES;
+  private readonly idPrefix = `product-form-${nextDialogId++}`;
+  protected readonly namingLabelId = `${this.idPrefix}-naming`;
+  protected readonly previewId = `${this.idPrefix}-full-name`;
+  private readonly foldersById = new Map(this.data.folders.map((folder) => [folder.id, folder]));
+
   /** What the form opens with: the product being edited, or the one a new product copies. Only the
    * edit's ids matter afterwards — a copy registers through `toRegisterProductDto`, which drops them. */
   private readonly initial = this.data.mode === 'edit' ? this.data.product : this.data.source;
@@ -375,6 +417,7 @@ export class ProductFormDialog {
   /** The form as it opened — what an edit is compared with to tell a rename from a recomposition. */
   private readonly initialModel: ProductFormModel = {
     name: this.initial?.name ?? '',
+    naming: this.initial?.naming ?? 'path',
     code: this.initial?.code ?? '',
     folderId: folderValueOf(this.initialFolderId),
     components: (this.initial?.components ?? []).map((component) => ({
@@ -384,10 +427,34 @@ export class ProductFormDialog {
     })),
   };
 
-  private readonly model = signal<ProductFormModel>(this.initialModel);
+  protected readonly model = signal<ProductFormModel>(this.initialModel);
+
+  /** The folder chosen in «پوشه» — `undefined` at the root. */
+  private readonly chosenFolder = computed(() => {
+    const folderId = folderIdOf(this.model().folderId);
+    return folderId === null ? undefined : this.foldersById.get(folderId);
+  });
+
+  protected readonly nameLabel = computed(() => nameFieldLabel(this.model().naming));
+
+  /** «نام کامل محصول»: the full name a save will store. */
+  protected readonly fullNamePreview = computed(() => {
+    const { naming, name } = this.model();
+    return productFullName(naming, name, this.chosenFolder());
+  });
 
   protected readonly productForm = form(this.model, (path) => {
-    required(path.name, { message: 'نام محصول را وارد کنید.' });
+    // A manual name is the whole full name; a path-named product needs a closing phrase only at
+    // the root, where there are no folder names to make one (issue #141).
+    required(path.name, {
+      message: 'نام کامل را وارد کنید.',
+      when: ({ valueOf }) => valueOf(path.naming) === 'manual',
+    });
+    required(path.name, {
+      message: 'در ریشه، عبارت تکمیلی را وارد کنید.',
+      when: ({ valueOf }) =>
+        valueOf(path.naming) === 'path' && folderIdOf(valueOf(path.folderId)) === null,
+    });
     required(path.code, { message: 'کد را وارد کنید.' });
     pattern(path.code, CODE_WITHOUT_SLASH, { message: 'علامت «/» در کد مجاز نیست.' });
     validate(path, ({ value }) => validateProductComposition(value()));
@@ -400,6 +467,17 @@ export class ProductFormDialog {
       });
     });
   });
+
+  /** Switches «نحوه نام‌گذاری», carrying the text over so the full name stays where it can
+   * (`nameForNaming`). */
+  protected onNamingChange(change: MatRadioChange<ProductNaming>): void {
+    const next = change.value;
+    this.model.update((m) =>
+      m.naming === next
+        ? m
+        : { ...m, naming: next, name: nameForNaming(next, m.name, this.chosenFolder()) },
+    );
+  }
 
   protected addComponent(): void {
     this.model.update((m) => ({
@@ -619,6 +697,7 @@ export class ProductFormDialog {
 function toRegisterProductDto(model: ProductFormModel): RegisterProductDto {
   return {
     name: model.name,
+    naming: model.naming,
     code: model.code,
     folderId: folderIdOf(model.folderId),
     components: model.components.map((component) => ({

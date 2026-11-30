@@ -7,10 +7,12 @@ import { ProductFullNameChanged } from './events/product-full-name-changed.event
 import { ProductMoved } from './events/product-moved.event';
 import { ProductRegistered } from './events/product-registered.event';
 import { ProductRenamed } from './events/product-renamed.event';
+import { ProductFullNameEmpty } from './exceptions/product-full-name-empty.exception';
 import { Product } from './product.aggregate';
 import { ProductComponentLine } from './value/product-component-line.vo';
 import { ProductMaterialLine } from './value/product-material-line.vo';
 import { ProductName } from './value/product-name.vo';
+import { ProductNaming } from './value/product-naming.vo';
 import { TreeNodeCode } from './value/tree-node-code.vo';
 import { TreePath } from './value/tree-path.vo';
 
@@ -38,6 +40,7 @@ function preTree(): Product {
     null,
     { folderId: null, fullName: 'کابل NYY', fullCode: null },
     [componentLine(Identity.new(), 'Bolt', Identity.new(), 'Steel Rod')],
+    ProductNaming.path(),
   );
 }
 
@@ -47,7 +50,21 @@ function registerProduct(): Product {
     TreeNodeCode.fromString('P-1'),
     TreePath.root(),
     [componentLine(Identity.new(), 'Bolt', Identity.new(), 'Steel Rod')],
+    ProductNaming.path(),
   );
+}
+
+/** A product named by hand, coded 7, at the end of `location` — events released. */
+function placedManually(location: TreePath, name = 'کابل شبکه لگراند CAT6') {
+  const product = Product.register(
+    ProductName.fromString(name),
+    TreeNodeCode.fromString('7'),
+    location,
+    [componentLine(Identity.new(), 'Bolt', Identity.new(), 'Steel Rod')],
+    ProductNaming.manual(),
+  );
+  product.releaseEvents();
+  return product;
 }
 
 describe('Product', () => {
@@ -70,6 +87,7 @@ describe('Product', () => {
           ProductMaterialLine.of(Identity.new(), 'Zinc'),
         ]),
       ],
+      ProductNaming.path(),
     );
 
     expect(sut.releaseEvents()).toEqual([
@@ -97,6 +115,7 @@ describe('Product', () => {
         TreeNodeCode.fromString('P-1'),
         TreePath.root(),
         [],
+        ProductNaming.path(),
       ),
     ).toThrow();
   });
@@ -131,6 +150,7 @@ describe('Product', () => {
       ProductName.fromString('Gadget'),
       TreeNodeCode.fromString('P-1'),
       TreePath.root(),
+      ProductNaming.path(),
     );
     sut.updateComponents([
       componentLine(Identity.new(), 'Nut', Identity.new(), 'Copper Wire'),
@@ -165,6 +185,7 @@ describe('Product', () => {
       TreeNodeCode.fromString('7'),
       { folderId, fullName: 'شبکه LEGRAND', fullCode: '02/7' },
       components,
+      ProductNaming.path(),
     );
 
     expect(sut.id.equals(id)).toBe(true);
@@ -194,6 +215,7 @@ describe('Product', () => {
         TreeNodeCode.fromString(code),
         location,
         [componentLine(Identity.new(), 'Bolt', Identity.new(), 'Steel Rod')],
+        ProductNaming.path(),
       );
       product.releaseEvents();
       return product;
@@ -239,6 +261,7 @@ describe('Product', () => {
         TreeNodeCode.fromString('7'),
         inNetworkUtp,
         [componentLine(Identity.new(), 'Bolt', Identity.new(), 'Steel Rod')],
+        ProductNaming.path(),
       );
 
       expect(sut.folderId()?.asString()).toBe(utp.id);
@@ -273,12 +296,21 @@ describe('Product', () => {
         ProductName.fromString('NEXANS'),
         TreeNodeCode.fromString('8'),
         inNetworkUtp,
+        ProductNaming.path(),
       );
 
       expect(sut.fullName()).toBe('شبکه UTP NEXANS');
       expect(sut.fullCode()).toBe('02/003/8');
       expect(sut.releaseEvents()).toEqual([
-        new ProductRenamed(sut.id.asString(), 'LEGRAND', 'NEXANS', '7', '8'),
+        new ProductRenamed(
+          sut.id.asString(),
+          'LEGRAND',
+          'NEXANS',
+          '7',
+          '8',
+          'path',
+          'path',
+        ),
       ]);
     });
 
@@ -289,10 +321,19 @@ describe('Product', () => {
         ProductName.fromString('LEGRAND'),
         TreeNodeCode.fromString('9'),
         inNetworkUtp,
+        ProductNaming.path(),
       );
 
       expect(sut.releaseEvents()).toEqual([
-        new ProductRenamed(sut.id.asString(), 'LEGRAND', 'LEGRAND', '7', '9'),
+        new ProductRenamed(
+          sut.id.asString(),
+          'LEGRAND',
+          'LEGRAND',
+          '7',
+          '9',
+          'path',
+          'path',
+        ),
       ]);
     });
 
@@ -303,6 +344,7 @@ describe('Product', () => {
         ProductName.fromString('LEGRAND'),
         TreeNodeCode.fromString('7'),
         inPower,
+        ProductNaming.path(),
       );
 
       expect(sut.folderId()?.asString()).toBe(power.id);
@@ -328,6 +370,7 @@ describe('Product', () => {
         ProductName.fromString('LEGRAND'),
         TreeNodeCode.fromString('7'),
         TreePath.root(),
+        ProductNaming.path(),
       );
 
       expect(sut.releaseEvents()).toEqual([
@@ -350,10 +393,19 @@ describe('Product', () => {
         ProductName.fromString('NEXANS'),
         TreeNodeCode.fromString('7'),
         inPower,
+        ProductNaming.path(),
       );
 
       expect(sut.releaseEvents()).toEqual([
-        new ProductRenamed(sut.id.asString(), 'LEGRAND', 'NEXANS', '7', '7'),
+        new ProductRenamed(
+          sut.id.asString(),
+          'LEGRAND',
+          'NEXANS',
+          '7',
+          '7',
+          'path',
+          'path',
+        ),
         new ProductMoved(
           sut.id.asString(),
           utp.id,
@@ -373,6 +425,7 @@ describe('Product', () => {
         ProductName.fromString('LEGRAND'),
         TreeNodeCode.fromString('7'),
         inNetworkUtp,
+        ProductNaming.path(),
       );
 
       expect(sut.releaseEvents()).toEqual([]);
@@ -418,6 +471,157 @@ describe('Product', () => {
       ).toThrow();
       expect(sut.fullName()).toBe('شبکه UTP LEGRAND');
     });
+
+    // Issue #141: how its full name is made.
+    describe('named by path or by hand', () => {
+      it('a product named by path without a closing phrase is named by its folders alone', () => {
+        const sut = placed('');
+
+        expect(sut.name().asString()).toBe('');
+        expect(sut.fullName()).toBe('شبکه UTP');
+        expect(sut.naming()).toEqual(ProductNaming.path());
+      });
+
+      it('refuses a product named by path at the root without a closing phrase', () => {
+        expect(() => placed('', '7', TreePath.root())).toThrow(
+          ProductFullNameEmpty,
+        );
+      });
+
+      it('a product named by hand is its name whole, its full code still its path', () => {
+        const sut = placedManually(inNetworkUtp);
+
+        expect(sut.fullName()).toBe('کابل شبکه لگراند CAT6');
+        expect(sut.fullCode()).toBe('02/003/7');
+        expect(sut.folderId()?.asString()).toBe(utp.id);
+        expect(sut.naming()).toEqual(ProductNaming.manual());
+      });
+
+      it('refuses a product named by hand with no name', () => {
+        expect(() => placedManually(inNetworkUtp, '')).toThrow(
+          ProductFullNameEmpty,
+        );
+      });
+
+      it('following a folder above, a product named by hand keeps its full name; only its full code follows', () => {
+        const sut = placedManually(inNetworkUtp);
+        const renamedNetwork = { ...network, name: 'شبکه‌ها', code: '03' };
+
+        sut.followLocation(
+          TreePath.of([renamedNetwork, utp]),
+          Identity.fromString(network.id),
+        );
+
+        expect(sut.fullName()).toBe('کابل شبکه لگراند CAT6');
+        expect(sut.releaseEvents()).toEqual([
+          new ProductFullNameChanged(
+            sut.id.asString(),
+            'کابل شبکه لگراند CAT6',
+            'کابل شبکه لگراند CAT6',
+            '02/003/7',
+            '03/003/7',
+            network.id,
+          ),
+        ]);
+      });
+
+      it('following a folder renamed above, a product named by hand with an unchanged full code records nothing', () => {
+        const sut = placedManually(inNetworkUtp);
+
+        sut.followLocation(
+          TreePath.of([{ ...network, name: 'شبکه‌ها' }, utp]),
+          Identity.fromString(network.id),
+        );
+
+        expect(sut.fullName()).toBe('کابل شبکه لگراند CAT6');
+        expect(sut.releaseEvents()).toEqual([]);
+      });
+
+      it('moved, a product named by hand keeps its full name', () => {
+        const sut = placedManually(inNetworkUtp);
+
+        sut.relocate(
+          ProductName.fromString('کابل شبکه لگراند CAT6'),
+          TreeNodeCode.fromString('7'),
+          inPower,
+          ProductNaming.manual(),
+        );
+
+        expect(sut.fullName()).toBe('کابل شبکه لگراند CAT6');
+        expect(sut.fullCode()).toBe('01/7');
+        expect(sut.releaseEvents()).toEqual([
+          new ProductMoved(
+            sut.id.asString(),
+            utp.id,
+            power.id,
+            'کابل شبکه لگراند CAT6',
+            'کابل شبکه لگراند CAT6',
+            '02/003/7',
+            '01/7',
+          ),
+        ]);
+      });
+
+      it('changing its naming alone is recorded as a ProductRenamed with the naming before and after', () => {
+        const sut = placed();
+
+        sut.relocate(
+          ProductName.fromString('LEGRAND'),
+          TreeNodeCode.fromString('7'),
+          inNetworkUtp,
+          ProductNaming.manual(),
+        );
+
+        expect(sut.fullName()).toBe('LEGRAND');
+        expect(sut.naming()).toEqual(ProductNaming.manual());
+        expect(sut.releaseEvents()).toEqual([
+          new ProductRenamed(
+            sut.id.asString(),
+            'LEGRAND',
+            'LEGRAND',
+            '7',
+            '7',
+            'path',
+            'manual',
+          ),
+        ]);
+      });
+
+      it('from by hand to by path, its full name is made from its path again', () => {
+        const sut = placedManually(inNetworkUtp, 'LEGRAND');
+
+        sut.relocate(
+          ProductName.fromString('LEGRAND'),
+          TreeNodeCode.fromString('7'),
+          inNetworkUtp,
+          ProductNaming.path(),
+        );
+
+        expect(sut.fullName()).toBe('شبکه UTP LEGRAND');
+      });
+
+      it('refuses a relocation leaving it no full name, changing nothing', () => {
+        const sut = placed();
+
+        expect(() =>
+          sut.relocate(
+            ProductName.fromString(''),
+            TreeNodeCode.fromString('7'),
+            inNetworkUtp,
+            ProductNaming.manual(),
+          ),
+        ).toThrow(ProductFullNameEmpty);
+        expect(sut.fullName()).toBe('شبکه UTP LEGRAND');
+        expect(sut.naming()).toEqual(ProductNaming.path());
+      });
+
+      it('tells the full name it would have at the end of another path', () => {
+        expect(placed().fullNameAt(inPower)).toBe('قدرت LEGRAND');
+        expect(placedManually(inNetworkUtp).fullNameAt(inPower)).toBe(
+          'کابل شبکه لگراند CAT6',
+        );
+      });
+    });
   });
 
   // The product tree's carry-over: a row stored before the tree has no code
@@ -439,6 +643,7 @@ describe('Product', () => {
         ProductName.fromString('کابل NYY'),
         TreeNodeCode.fromString('TMP-1'),
         TreePath.root(),
+        ProductNaming.path(),
       );
 
       expect(sut.fullCode()).toBe('TMP-1');
@@ -449,6 +654,8 @@ describe('Product', () => {
           'کابل NYY',
           '',
           'TMP-1',
+          'path',
+          'path',
         ),
       ]);
     });
@@ -464,6 +671,7 @@ describe('Product', () => {
         componentLine(Identity.new(), 'Bolt', Identity.new(), 'Copper'),
         componentLine(Identity.new(), 'Nut', steelRod, 'Steel Rod'),
       ],
+      ProductNaming.path(),
     );
 
     expect(sut.usesMaterial(steelRod)).toBe(true);
@@ -492,6 +700,7 @@ describe('Product', () => {
           componentLine(bolt, 'Bolt', steel, 'Steel Rod'),
           componentLine(nut, 'Nut', copper, 'Copper'),
         ],
+        ProductNaming.path(),
       );
 
     it('does, when it gives no composition', () => {
@@ -557,6 +766,7 @@ describe('Product', () => {
         TreeNodeCode.fromString('P-1'),
         TreePath.root(),
         [conductorLine(), insulationLine(), sheathLine()],
+        ProductNaming.path(),
       );
       product.releaseEvents();
       return product;

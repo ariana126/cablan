@@ -44,13 +44,66 @@ export const codesOf = (codes: string): string[] =>
     ? segmentsOf(codes)
     : codes.split('/').map((code) => code.trim());
 
+/** A folder as far as walking a path needs it. */
+export interface FolderLink {
+  id: string;
+  parentId: string | null;
+  name: string;
+}
+
+/**
+ * The id of the folder at `path`, walked name by name from the root: `null` for the empty path
+ * (the root), `undefined` when some folder along it does not exist.
+ */
+export const folderIdAlong = (
+  folders: FolderLink[],
+  path: string,
+): string | null | undefined => {
+  let parentId: string | null = null;
+  for (const name of segmentsOf(path)) {
+    const folder = folders.find(
+      (candidate) =>
+        (candidate.parentId ?? null) === parentId && candidate.name === name,
+    );
+    if (!folder) {
+      return undefined;
+    }
+    parentId = folder.id;
+  }
+  return parentId;
+};
+
 /**
  * Whether `product` is the one `nameOrPath` names: its full name is the path's names joined by a
  * space. A product read before the backend reports full names falls back to its own name — the
  * same thing at the root, where every product outside product-tree.feature lives.
+ *
+ * A manually named product (issue #141) keeps a full name that is not its path's: «کابل شبکه › مس ›
+ * 0.52 › UTP › کابل لگراند ویژه» names the product «کابل لگراند ویژه» filed in «… › UTP». It is
+ * matched by its own name **in the path's folder**, which takes the folder list. Without
+ * `folders`, a manual product matches only by its full name (a bare name such as «کابل لگراند
+ * ویژه»), never by a path. `product-folder-records.ts#productsNamed` reads both.
  */
 export const isTheProductNamed = (
-  product: { name: string; fullName?: string | null },
+  product: {
+    name: string;
+    fullName?: string | null;
+    naming?: string;
+    folderId?: string | null;
+  },
   nameOrPath: string,
-): boolean =>
-  sameTreeText(product.fullName ?? product.name, fullNameOf(nameOrPath));
+  folders?: FolderLink[],
+): boolean => {
+  if (sameTreeText(product.fullName ?? product.name, fullNameOf(nameOrPath))) {
+    return true;
+  }
+  if (product.naming !== 'manual' || folders === undefined) {
+    return false;
+  }
+  const folderId = folderIdAlong(folders, parentPathOf(nameOrPath));
+  return (
+    folderId !== undefined &&
+    (product.folderId ?? null) === folderId &&
+    sameTreeText(product.name, ownNameOf(nameOrPath))
+  );
+};

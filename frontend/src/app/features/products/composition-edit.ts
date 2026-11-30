@@ -21,7 +21,7 @@ import { ProductFormModel } from './server-errors';
  * for everyone once the product is in use — removed and added back by name is still a removal.
  */
 
-/** The PATCH body for an edit: its name and code, its folder only when it changed (a move, `null`
+/** The PATCH body for an edit: its name, naming (issue #141) and code, its folder only when it changed (a move, `null`
  * for the root), and every row as kept, replacement or addition (above). */
 export function toUpdateProductDto(
   model: ProductFormModel,
@@ -30,6 +30,7 @@ export function toUpdateProductDto(
   const folderId = folderIdOf(model.folderId);
   return {
     name: model.name,
+    naming: model.naming,
     code: model.code,
     ...(folderId !== folderIdOf(original.folderId) ? { folderId } : {}),
     components: model.components.map((component) => {

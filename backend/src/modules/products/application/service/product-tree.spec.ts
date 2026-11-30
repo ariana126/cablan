@@ -7,6 +7,7 @@ import { ProductCannotHaveChildren } from '@products/domain/exceptions/product-c
 import { ProductFullNameTaken } from '@products/domain/exceptions/product-full-name-taken.exception';
 import { ProductTreeCodeTaken } from '@products/domain/exceptions/product-tree-code-taken.exception';
 import { ProductTreeNameTaken } from '@products/domain/exceptions/product-tree-name-taken.exception';
+import { ProductNaming } from '@products/domain/value/product-naming.vo';
 import { TreePath } from '@products/domain/value/tree-path.vo';
 
 import { ProductTree } from './product-tree';
@@ -257,13 +258,67 @@ describe('ProductTree', () => {
         network.id,
         folders.locationIn(network),
       );
+      // Each takes the full name the other is leaving.
       const swapped = relocations.map((relocation) =>
         relocation.product.id.equals(nexans.id)
           ? { ...relocation, fullName: legrand.fullName() }
-          : relocation,
+          : { ...relocation, fullName: nexans.fullName() },
       );
 
       await expect(sut.assertFullNamesFree(swapped)).resolves.toBeUndefined();
+    });
+
+    // Issue #141.
+    it('leaves a product named by hand below its full name; only its full code follows', async () => {
+      const { sut, folders, products, network } = deepTree();
+      const manual = products.seed(
+        productAt(
+          folders.locationIn(network),
+          'کابل لگراند',
+          '9',
+          ProductNaming.manual(),
+        ),
+      );
+
+      const relocations = await sut.relocationsBelow(
+        network.id,
+        TreePath.root().extendedWith({
+          ...network.asSegment(),
+          name: 'شبکه‌ها',
+          code: '03',
+        }),
+      );
+
+      expect(
+        relocations.find((relocation) =>
+          relocation.product.id.equals(manual.id),
+        ),
+      ).toEqual(
+        expect.objectContaining({ fullName: 'کابل لگراند', fullCode: '03/9' }),
+      );
+    });
+
+    it('refuses a relocation taking the full name a product named by hand below keeps', async () => {
+      const { sut, folders, products, network } = deepTree();
+      products.seed(
+        productAt(
+          folders.locationIn(network),
+          'شبکه‌ها UTP مس NEXANS',
+          '9',
+          ProductNaming.manual(),
+        ),
+      );
+      const relocations = await sut.relocationsBelow(
+        network.id,
+        TreePath.root().extendedWith({
+          ...network.asSegment(),
+          name: 'شبکه‌ها',
+        }),
+      );
+
+      await expect(sut.assertFullNamesFree(relocations)).rejects.toThrow(
+        ProductFullNameTaken.of('شبکه‌ها UTP مس NEXANS'),
+      );
     });
   });
 });

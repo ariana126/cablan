@@ -7,12 +7,20 @@ describe('ProductName', () => {
     expect(sut.asString()).toBe('Widget');
   });
 
-  it('an empty string is rejected', () => {
-    expect(() => ProductName.fromString('')).toThrow();
+  // Issue #141: a path-named product may have no closing phrase of its own.
+  it('an empty string is the empty name', () => {
+    const sut = ProductName.fromString('');
+
+    expect(sut.isEmpty()).toBe(true);
+    expect(sut.asString()).toBe('');
   });
 
-  it('a whitespace-only string is rejected', () => {
-    expect(() => ProductName.fromString(' '.repeat(3))).toThrow();
+  it('a whitespace-only string is the empty name', () => {
+    expect(ProductName.fromString(' '.repeat(3)).isEmpty()).toBe(true);
+  });
+
+  it('a name with text is not empty', () => {
+    expect(ProductName.fromString('LEGRAND').isEmpty()).toBe(false);
   });
 
   it('surrounding whitespace is trimmed, since the name is a segment of the full name', () => {
@@ -38,16 +46,11 @@ describe('ProductName', () => {
 
   // One normalisation for the product tree's shared namespace: a product's
   // name is the tree-node name of its node.
-  it('is normalised exactly as a tree node name is, and is that name', () => {
+  it('is normalised exactly as a tree node name is', () => {
     const typed = '  مس ۰.۴۲ ';
 
     expect(ProductName.fromString(typed).asString()).toBe(
       TreeNodeName.fromString(typed).asString(),
     );
-    expect(
-      ProductName.fromString(typed)
-        .asTreeNodeName()
-        .equals(TreeNodeName.fromString(typed)),
-    ).toBe(true);
   });
 });

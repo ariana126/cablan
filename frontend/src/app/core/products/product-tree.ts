@@ -13,7 +13,7 @@ export interface ProductTreeFolder {
   readonly children: ProductTreeNode[];
 }
 
-/** A product — always a leaf. */
+/** A product — always a leaf. `name` is its own name, or its full name when it has none. */
 export interface ProductTreeProduct {
   readonly kind: 'product';
   readonly key: string;
@@ -52,13 +52,16 @@ export function buildProductTree(
       folder,
       children: childrenOf(folder.id),
     })),
-    ...[...(productsIn.get(parentId) ?? [])].sort(byName).map((product): ProductTreeProduct => ({
-      kind: 'product',
-      key: `product:${product.id}`,
-      name: product.name,
-      code: product.code,
-      product,
-    })),
+    ...(productsIn.get(parentId) ?? [])
+      .map((product): ProductTreeProduct => ({
+        kind: 'product',
+        key: `product:${product.id}`,
+        // A path-named product with no closing phrase (issue #141) has no name of its own.
+        name: product.name || product.fullName,
+        code: product.code,
+        product,
+      }))
+      .sort(byName),
   ];
 
   return childrenOf(null);

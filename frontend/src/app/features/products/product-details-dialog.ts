@@ -52,7 +52,7 @@ const NO_CODE = '-';
         </div>
         <div class="detail-fields__tile stack stack--hair">
           <dt>نام</dt>
-          <dd class="detail-fields__value">{{ product.name }}</dd>
+          <dd class="detail-fields__value">{{ product.name || noCode }}</dd>
         </div>
         <div class="detail-fields__tile stack stack--hair">
           <dt>کد</dt>

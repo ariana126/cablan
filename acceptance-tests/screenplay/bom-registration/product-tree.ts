@@ -149,6 +149,13 @@ export const PlaceProductInTheTree = {
       }),
     ),
 
+  /** «… محصولی با نام دستی «X» در پوشه «A › B» ثبت شده باشد» (issue #141) — as `in`, manually
+   * named: its full name is «X», and it is named by the path «A › B › X» from here on. */
+  manuallyNamed: (folderPath: string, name: string): Task =>
+    RegisterProductUnlessRegistered(
+      freshProductDetails({ name, folder: folderPath, naming: 'manual' }),
+    ),
+
   /** The same, with the product named by its full path. */
   atPath: (path: string, code?: string): Task =>
     PlaceProductInTheTree.in(parentPathOf(path), ownNameOf(path), code),
@@ -421,6 +428,63 @@ export const EnsureNoNewProductNamedWasRegistered = (
           .map((product) => product.fullName),
         [],
       );
+    },
+  );
+
+/** «محصول «X» دیگری ثبت نشده باشد» (issue #141) — no product the tree did not hold before has X as
+ * its own name or as its full name: a manual attempt's X is both. */
+export const EnsureNoOtherProductNamedWasRegistered = (
+  name: string,
+): Interaction =>
+  Interaction.where(
+    d`#actor ensures no other product "${name}" was registered`,
+    async (actor) => {
+      const before = new Set(
+        theTreeNotedBeforeTheAttempt().products.map((product) => product.id),
+      );
+      await ensuring(
+        actor,
+        d`the products named "${name}" registered since the attempt`,
+        (await readProducts(actor))
+          .filter((product) => !before.has(product.id))
+          .filter(
+            (product) =>
+              sameTreeText(product.name, name) ||
+              sameTreeText(product.fullName, name),
+          )
+          .map((product) => product.fullName),
+        [],
+      );
+    },
+  );
+
+/** «نام کامل محصول «A › B › X» (همچنان) «…» باشد» (issue #141) — the product filed in «A › B» under
+ * its own name X has that full name, whatever its path's names say. */
+export const EnsureTheFullNameOfProductAt = (
+  path: string,
+  fullName: string,
+): Interaction =>
+  Interaction.where(
+    d`#actor ensures the full name of product "${path}" is "${fullName}"`,
+    async (actor) => {
+      const product = await theProductAt(actor, path);
+      productOfTheScenario = product.id;
+      await ensuring(
+        actor,
+        d`the full name of "${path}"`,
+        product.fullName,
+        fullName,
+      );
+    },
+  );
+
+/** «محصول «…» بر اساس مسیر نام گذاری شده باشد» (issue #141) */
+export const EnsureProductAtIsPathNamed = (path: string): Interaction =>
+  Interaction.where(
+    d`#actor ensures product "${path}" is named by its path`,
+    async (actor) => {
+      const product = await theProductAt(actor, path);
+      await ensuring(actor, d`how "${path}" is named`, product.naming, 'path');
     },
   );
 

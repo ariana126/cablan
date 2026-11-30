@@ -10,6 +10,7 @@ import {
   freshProductDetails,
   rememberAttempt,
   NewProductDetails,
+  ProductNaming,
 } from './product-details';
 import { ProductFolderSummary, theFolderIdAt } from './product-folder-records';
 import { MoveTreeNode } from './product-folders';
@@ -33,11 +34,17 @@ import { ProductSummary } from './view-product-list';
 export const RegisterProductInTheTree = {
   /** «… محصول «X» (با کد «C») را در پوشه «A › B» / در ریشه درخت ثبت می کند» — the new product
    * form, its «کد» and «پوشه» filled (a fresh code when the step names none). */
-  using: (folderPath: string, name: string, code?: string): Task => {
+  using: (
+    folderPath: string,
+    name: string,
+    code?: string,
+    naming?: ProductNaming,
+  ): Task => {
     const details = freshProductDetails({
       name,
       folder: folderPath,
       ...(code === undefined ? {} : { code }),
+      ...(naming === undefined ? {} : { naming }),
     });
     rememberAttempt<NewProductDetails>(details);
     return RegisterProduct.using(details);
@@ -63,12 +70,14 @@ const theProductAt = async (path: string): Promise<ProductSummary> => {
 /**
  * «… تلاش می کند محصول «X» (با کد «C») را در پوشه «…» / با نام «…» و کد «…» در ریشه درخت ثبت کند» —
  * `POST products` with a fresh composition, registered first (an unregistered one would be refused
- * for that instead). An empty name or code is sent as it is: that is the attempt.
+ * for that instead). An empty name or code is sent as it is: that is the attempt. `naming` (issue
+ * #141) is sent only when given, so an attempt that names none is path-named by default.
  */
 export const AttemptToRegisterProductInTheTree = (
   folderPath: string,
   name: string,
   code?: string,
+  naming?: ProductNaming,
 ): Task => {
   const components = [freshComponentInProduct()];
   return Task.where(
@@ -82,6 +91,7 @@ export const AttemptToRegisterProductInTheTree = (
           name,
           code: code ?? freshProductCode(),
           ...(folderId === null ? {} : { folderId }),
+          ...(naming === undefined ? {} : { naming }),
           components: components.map((component) => ({
             name: component.name,
             materials: component.materials.map((material) => ({
@@ -158,5 +168,14 @@ export const AttemptToChangeTreeProduct = {
       path,
       `#actor attempts to correct the name of product "${path}" to "${newName}" (via API)`,
       () => withTheCorrectionApplied({ name: newName }),
+    ),
+
+  /** «… تلاش می کند نام محصول «…» را به نام دستی «…» تغییر دهد» (issue #141) — the naming changed
+   * with the name, which is a name edit: refused for a product in use. */
+  manualName: (path: string, name: string): Interaction =>
+    PatchTheProductAt(
+      path,
+      `#actor attempts to name product "${path}" manually "${name}" (via API)`,
+      () => ({ name, naming: 'manual' }),
     ),
 };

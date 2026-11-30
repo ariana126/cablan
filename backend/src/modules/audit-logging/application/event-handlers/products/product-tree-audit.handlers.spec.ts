@@ -169,7 +169,7 @@ describe('product tree audit handlers', () => {
     const { projector, port } = fakeProjector();
 
     await new ProductRenamedAuditHandler(port).handle(
-      new ProductRenamed('p-1', 'LEGRAND', 'LEGRAND', '7', '8'),
+      new ProductRenamed('p-1', 'LEGRAND', 'LEGRAND', '7', '8', 'path', 'path'),
     );
 
     expect(projector.project).toHaveBeenCalledWith(
@@ -184,7 +184,7 @@ describe('product tree audit handlers', () => {
     const { projector, port } = fakeProjector();
 
     await new ProductRenamedAuditHandler(port).handle(
-      new ProductRenamed('p-1', 'LEGRAND', 'NEXANS', '7', '8'),
+      new ProductRenamed('p-1', 'LEGRAND', 'NEXANS', '7', '8', 'path', 'path'),
     );
 
     expect(projector.project).toHaveBeenCalledWith(
@@ -194,6 +194,56 @@ describe('product tree audit handlers', () => {
       [
         { field: 'name', previousValue: 'LEGRAND', newValue: 'NEXANS' },
         { field: 'code', previousValue: '7', newValue: '8' },
+      ],
+    );
+  });
+
+  // Issue #141: how its full name is made, in the words the reader knows.
+  it("projects a product's naming changed alone as one 'naming' line", async () => {
+    const { projector, port } = fakeProjector();
+
+    await new ProductRenamedAuditHandler(port).handle(
+      new ProductRenamed(
+        'p-1',
+        'LEGRAND',
+        'LEGRAND',
+        '7',
+        '7',
+        'path',
+        'manual',
+      ),
+    );
+
+    expect(projector.project).toHaveBeenCalledWith(
+      AuditRecordType.Product,
+      'p-1',
+      AuditAction.Edited,
+      [{ field: 'naming', previousValue: 'بر اساس مسیر', newValue: 'دستی' }],
+    );
+  });
+
+  it("projects a name and naming changed together, the 'naming' line last", async () => {
+    const { projector, port } = fakeProjector();
+
+    await new ProductRenamedAuditHandler(port).handle(
+      new ProductRenamed(
+        'p-1',
+        'کابل لگراند',
+        'LEGRAND',
+        '7',
+        '7',
+        'manual',
+        'path',
+      ),
+    );
+
+    expect(projector.project).toHaveBeenCalledWith(
+      AuditRecordType.Product,
+      'p-1',
+      AuditAction.Edited,
+      [
+        { field: 'name', previousValue: 'کابل لگراند', newValue: 'LEGRAND' },
+        { field: 'naming', previousValue: 'دستی', newValue: 'بر اساس مسیر' },
       ],
     );
   });

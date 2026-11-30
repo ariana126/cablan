@@ -3,6 +3,7 @@ import { Product } from '@products/domain/product.aggregate';
 import { ProductComponentLine } from '@products/domain/value/product-component-line.vo';
 import { ProductMaterialLine } from '@products/domain/value/product-material-line.vo';
 import { ProductName } from '@products/domain/value/product-name.vo';
+import { ProductNaming } from '@products/domain/value/product-naming.vo';
 import { TreeNodeCode } from '@products/domain/value/tree-node-code.vo';
 
 // The persistence shape carries only what the domain owns — `id`, `name`,
@@ -34,6 +35,9 @@ export interface ProductRecord {
   code: string | null;
   fullName: string | null;
   fullCode: string | null;
+  // Issue #141: 'path' or 'manual' (a check constraint holds it to the two);
+  // every row stored before it is 'path'.
+  naming: string;
   components: ProductComponentRecord[];
 }
 
@@ -63,6 +67,7 @@ export const ProductMapper = {
           ),
         ),
       ),
+      ProductNaming.fromString(record.naming),
     );
   },
 
@@ -74,6 +79,7 @@ export const ProductMapper = {
       code: entity.code()?.asString() ?? null,
       fullName: entity.code() === null ? null : entity.fullName(),
       fullCode: entity.fullCode(),
+      naming: entity.naming().asString(),
       components: entity.components().map((component) => ({
         componentId: component.componentId().asString(),
         name: component.name(),

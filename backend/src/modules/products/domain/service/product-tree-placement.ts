@@ -3,18 +3,27 @@ import { ProductFullNameTaken } from '../exceptions/product-full-name-taken.exce
 import { ProductTreeCodeTaken } from '../exceptions/product-tree-code-taken.exception';
 import { ProductTreeNameTaken } from '../exceptions/product-tree-name-taken.exception';
 
-/** A folder or product already under the parent a node is placed in. */
+/**
+ * A folder or product already under the parent a node is placed in. `name`
+ * is `null` for a node holding no name in the namespace: a path-named
+ * product without a closing phrase (issue #141).
+ */
 export interface TreeSibling {
   readonly kind: 'folder' | 'product';
   readonly id: string;
-  readonly name: string;
+  readonly name: string | null;
   readonly code: string;
 }
 
-/** The node being placed: its own name and code — and its id, when it exists. */
+/**
+ * The node being placed: its own name and code — and its id, when it exists.
+ * `name` is `null` when it takes no place among its siblings' names: a
+ * path-named product without a closing phrase (issue #141), told apart by
+ * its full name instead. A folder always has one.
+ */
 export interface TreeCandidate {
   readonly id?: string;
-  readonly name: string;
+  readonly name: string | null;
   readonly code: string;
 }
 
@@ -28,8 +37,9 @@ export interface TreeCandidate {
 export const ProductTreePlacement = {
   assertFree(siblings: readonly TreeSibling[], candidate: TreeCandidate): void {
     const others = siblings.filter((sibling) => sibling.id !== candidate.id);
-    if (others.some((sibling) => sibling.name === candidate.name)) {
-      throw ProductTreeNameTaken.of(candidate.name);
+    const { name } = candidate;
+    if (name !== null && others.some((sibling) => sibling.name === name)) {
+      throw ProductTreeNameTaken.of(name);
     }
     if (others.some((sibling) => sibling.code === candidate.code)) {
       throw ProductTreeCodeTaken.of(candidate.code);

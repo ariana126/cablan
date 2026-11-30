@@ -127,3 +127,23 @@ describe('UpdateProductDto — its place in the product tree', () => {
     ]);
   });
 });
+
+// Issue #141: how its full name is made, and a name that may be empty.
+describe('UpdateProductDto — its naming', () => {
+  it("accepts no naming, 'path' and 'manual'; refuses anything else", async () => {
+    expect(await fieldsWithErrors({ code: '7' })).toEqual([]);
+    expect(await fieldsWithErrors({ code: '7', naming: 'path' })).toEqual([]);
+    expect(await fieldsWithErrors({ code: '7', naming: 'manual' })).toEqual([]);
+    expect(await fieldsWithErrors({ code: '7', naming: 'folder' })).toEqual([
+      'naming',
+    ]);
+  });
+
+  it('accepts an empty name — a product named by its folders alone', async () => {
+    expect(await fieldsWithErrors({ code: '7', name: '' })).toEqual([]);
+  });
+
+  it('refuses a name that is no text', async () => {
+    expect(await fieldsWithErrors({ code: '7', name: 7 })).toEqual(['name']);
+  });
+});

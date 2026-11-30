@@ -1,9 +1,11 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import type { ProductNamingValue } from '@products/domain/value/product-naming.vo';
 import { Transform, Type } from 'class-transformer';
 import {
   IsArray,
   IsBoolean,
   IsDefined,
+  IsEnum,
   IsNotEmpty,
   IsNumber,
   IsOptional,
@@ -17,6 +19,8 @@ import {
   ValidatorConstraint,
   ValidatorConstraintInterface,
 } from 'class-validator';
+
+import { PRODUCT_NAMINGS } from './register-product.dto';
 
 // Issue #136: `replacesId` names the current line an entry replaces, so it is
 // never given together with `id` (the line kept).
@@ -161,11 +165,31 @@ export class EditProductComponentDto {
 // field that *is* present must still be well-formed — `@IsOptional()` skips
 // the other validators only when the property is missing entirely.
 export class UpdateProductDto {
+  // Issue #141: may be empty — a path-named product without a closing
+  // phrase. An empty full name is refused by the domain as the same 400
+  // `validation-error` on `name`.
   @IsOptional()
   @IsString()
-  @IsNotEmpty()
-  @ApiPropertyOptional({ example: 'Gadget' })
+  @ApiPropertyOptional({
+    example: 'Gadget',
+    description:
+      "Named by path: its closing phrase after its folders' names, possibly empty (not at the root). Named by hand: its whole full name, never empty",
+  })
   name?: string;
+
+  /**
+   * How its full name is made (issue #141) — left as it is when absent. A
+   * change of it is an edit of its name: refused while it is in use, but for
+   * the System Admin's confirmed correction.
+   */
+  @IsOptional()
+  @IsEnum(PRODUCT_NAMINGS)
+  @ApiPropertyOptional({
+    enum: Object.values(PRODUCT_NAMINGS),
+    description:
+      "How its full name is made: 'path' — its folders' names and its name, joined by a space; 'manual' — its name, whole. Absent keeps it as it is",
+  })
+  naming?: ProductNamingValue;
 
   /** Its own code in the product tree — required, like a material's. */
   // Trimmed before validation, so a whitespace-only code is a 400 on `code`;

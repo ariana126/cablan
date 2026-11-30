@@ -31,6 +31,7 @@ describe('validateProductComposition', () => {
     expect(
       validateProductComposition({
         name: 'ویجت',
+        naming: 'path',
         code: '7',
         folderId: 'root',
         components: oneValidComponent,
@@ -40,7 +41,13 @@ describe('validateProductComposition', () => {
 
   it('reports a product with no components', () => {
     expect(
-      validateProductComposition({ name: 'ویجت', code: '7', folderId: 'root', components: [] }),
+      validateProductComposition({
+        name: 'ویجت',
+        naming: 'path',
+        code: '7',
+        folderId: 'root',
+        components: [],
+      }),
     ).toEqual({
       kind: 'noComponents',
       message: 'هر محصول باید حداقل یک جز داشته باشد.',
@@ -50,6 +57,7 @@ describe('validateProductComposition', () => {
   it('reports the first component with no materials', () => {
     const result = validateProductComposition({
       name: 'ویجت',
+      naming: 'path',
       code: '7',
       folderId: 'root',
       components: [{ name: 'پیچ شش‌گوش', materials: [] }],
@@ -61,8 +69,16 @@ describe('validateProductComposition', () => {
 });
 
 describe('mapProductFormError', () => {
-  it('attaches a validation-error on the product name to the name field', () => {
-    const formTree = productForm({ name: '', code: '7', folderId: 'root', components: [] });
+  // Issue #141: the API refuses an empty full name on `name` — at the root with no closing phrase
+  // in path naming, or an empty manual name. The field's own label says which it is.
+  it('says an empty full name of a path-named product needs a closing phrase, on the name field', () => {
+    const formTree = productForm({
+      name: '',
+      naming: 'path',
+      code: '7',
+      folderId: 'root',
+      components: [],
+    });
 
     const errors = mapProductFormError(
       problemResponse(400, {
@@ -73,12 +89,44 @@ describe('mapProductFormError', () => {
     );
 
     expect(errors).toEqual([
-      { fieldTree: formTree.name, kind: 'server', message: 'نام نمی‌تواند خالی باشد.' },
+      {
+        fieldTree: formTree.name,
+        kind: 'server',
+        message: 'نام کامل محصول خالی است؛ عبارت تکمیلی را وارد کنید.',
+      },
+    ]);
+  });
+
+  it('says an empty manual name needs the full name, on the name field', () => {
+    const formTree = productForm({
+      name: '',
+      naming: 'manual',
+      code: '7',
+      folderId: 'root',
+      components: [],
+    });
+
+    const errors = mapProductFormError(
+      problemResponse(400, {
+        type: PROBLEM.validationError,
+        errors: [{ field: 'name', message: 'name should not be empty' }],
+      }),
+      formTree,
+    );
+
+    expect(errors).toEqual([
+      { fieldTree: formTree.name, kind: 'server', message: 'نام کامل را وارد کنید.' },
     ]);
   });
 
   it('reports the at-least-one-component invariant on the form root', () => {
-    const formTree = productForm({ name: 'ویجت', code: '7', folderId: 'root', components: [] });
+    const formTree = productForm({
+      name: 'ویجت',
+      naming: 'path',
+      code: '7',
+      folderId: 'root',
+      components: [],
+    });
 
     const errors = mapProductFormError(
       problemResponse(400, { type: PROBLEM.productMustHaveAtLeastOneComponent }),
@@ -91,6 +139,7 @@ describe('mapProductFormError', () => {
   it('reports the at-least-one-material invariant on the form root', () => {
     const formTree = productForm({
       name: 'ویجت',
+      naming: 'path',
       code: '7',
       folderId: 'root',
       components: [{ name: 'پیچ شش‌گوش', materials: [] }],
@@ -112,6 +161,7 @@ describe('mapProductFormError', () => {
   it('targets the colliding component name field when it can find a match', () => {
     const formTree = productForm({
       name: 'ویجت',
+      naming: 'path',
       code: '7',
       folderId: 'root',
       components: [{ name: 'پیچ شش‌گوش', materials: [{ name: 'میلگرد فولادی' }] }],
@@ -137,6 +187,7 @@ describe('mapProductFormError', () => {
   it('falls back to the form root for a component-name conflict it cannot locate', () => {
     const formTree = productForm({
       name: 'ویجت',
+      naming: 'path',
       code: '7',
       folderId: 'root',
       components: oneValidComponent,
@@ -155,6 +206,7 @@ describe('mapProductFormError', () => {
   it('targets the colliding material name field when it can find a match', () => {
     const formTree = productForm({
       name: 'ویجت',
+      naming: 'path',
       code: '7',
       folderId: 'root',
       components: [{ name: 'پیچ شش‌گوش', materials: [{ name: 'میلگرد فولادی' }] }],
@@ -180,6 +232,7 @@ describe('mapProductFormError', () => {
   it('targets the not-registered component field when it can find a match', () => {
     const formTree = productForm({
       name: 'ویجت',
+      naming: 'path',
       code: '7',
       folderId: 'root',
       components: [{ name: 'پیچ شش‌گوش', materials: [{ name: 'میلگرد فولادی' }] }],
@@ -205,6 +258,7 @@ describe('mapProductFormError', () => {
   it('targets the not-registered material field when it can find a match', () => {
     const formTree = productForm({
       name: 'ویجت',
+      naming: 'path',
       code: '7',
       folderId: 'root',
       components: [{ name: 'پیچ شش‌گوش', materials: [{ name: 'میلگرد فولادی' }] }],
@@ -230,6 +284,7 @@ describe('mapProductFormError', () => {
   it('reports a since-deleted product on the form root', () => {
     const formTree = productForm({
       name: 'ویجت',
+      naming: 'path',
       code: '7',
       folderId: 'root',
       components: oneValidComponent,
@@ -249,7 +304,13 @@ describe('mapProductFormError', () => {
     const rootMessageOf = (body: unknown) =>
       mapProductFormError(
         problemResponse(400, body),
-        productForm({ name: 'ویجت', code: '7', folderId: 'root', components: oneValidComponent }),
+        productForm({
+          name: 'ویجت',
+          naming: 'path',
+          code: '7',
+          folderId: 'root',
+          components: oneValidComponent,
+        }),
       );
 
     it('names the standard BOMs a standard weight is missing for, each once', () => {
@@ -322,6 +383,7 @@ describe('mapProductFormError', () => {
   it('reports a 403 as an access-denied message on the form root, whatever the body carries', () => {
     const formTree = productForm({
       name: 'ویجت',
+      naming: 'path',
       code: '7',
       folderId: 'root',
       components: oneValidComponent,
@@ -335,6 +397,7 @@ describe('mapProductFormError', () => {
   it('falls back to a root message for a network failure or anything unrecognised', () => {
     const formTree = productForm({
       name: 'ویجت',
+      naming: 'path',
       code: '7',
       folderId: 'root',
       components: oneValidComponent,
@@ -352,7 +415,13 @@ describe('mapProductFormError', () => {
 });
 
 describe('mapProductFormError in the product tree', () => {
-  const model: ProductFormModel = { name: 'مس', code: '5', folderId: 'f1', components: [] };
+  const model: ProductFormModel = {
+    name: 'مس',
+    naming: 'path',
+    code: '5',
+    folderId: 'f1',
+    components: [],
+  };
 
   it("says a name taken under the same folder at the form root — the form's alert", () => {
     const formTree = productForm(model);

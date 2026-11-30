@@ -7,11 +7,12 @@ import {
   Task,
 } from '@serenity-js/core';
 import { Ensure, equals, isGreaterThan } from '@serenity-js/assertions';
-import { Click, Enter, isVisible, Value } from '@serenity-js/web';
+import { Click, Enter, isSelected, isVisible, Value } from '@serenity-js/web';
 import { WaitUntil } from '../common/polling';
 import { isGone } from '../common/is-gone';
 import { ProductsPage } from '../ui/products-page';
 import {
+  ChooseProductNaming,
   ChooseTheFolderIn,
   ChooseTreeNodeAction,
   LocateProductsPage,
@@ -19,7 +20,8 @@ import {
   WaitForTheProductFormToBeAnswered,
 } from './products-form';
 import { freshProductCode } from './product-details';
-import { fullNameOf, isTheProductNamed, ownNameOf } from './product-path';
+import { fullNameOf, ownNameOf } from './product-path';
+import { productsNamed } from './product-folder-records';
 import { DeclineTheStandardBomOffer } from './standard-bom-offer';
 import { OpenTheSimilarProductFormFromTheDetailsOf } from './product-details-dialog';
 import {
@@ -53,12 +55,12 @@ const productsNotedBeforeTheAction = new Map<string, ProductSummary>();
 export const NoteTheProduct = (name: string): Task =>
   Task.where(
     d`#actor notes product "${name}"`,
-    ViewProductList(),
     Interaction.where(d`#actor remembers product "${name}"`, async (actor) => {
-      productsNotedBeforeTheAction.set(
-        name,
-        theProductNamed(await actor.answer(TheProductList()), name),
-      );
+      const [product] = await productsNamed(actor, name);
+      if (!product) {
+        throw new Error(`No product named "${name}" is registered.`);
+      }
+      productsNotedBeforeTheAction.set(name, product);
     }),
   );
 
@@ -85,19 +87,6 @@ export const EnsureProductIsUnchangedSinceNoted = (name: string): Task => {
       equals<ProductSummary | undefined>(noted),
     ),
   );
-};
-
-const theProductNamed = (
-  products: ProductSummary[],
-  name: string,
-): ProductSummary => {
-  const product = products.find((candidate) =>
-    isTheProductNamed(candidate, name),
-  );
-  if (!product) {
-    throw new Error(`No product named "${name}" is registered.`);
-  }
-  return product;
 };
 
 // ---------------------------------------------------------------------------------------------
@@ -182,6 +171,19 @@ export const EnsureTheNewProductFormIsOpenWithName = (name: string): Task =>
     Ensure.that(Value.of(ProductsPage.nameField()), equals(name)),
   );
 
+/** «فرم ثبت محصول جدید با نام دستی «…» باز شود» (issue #141) — the new product form, its «نحوه
+ * نام‌گذاری» on «دستی» and its «نام کامل» holding that name. */
+export const EnsureTheNewProductFormIsOpenWithManualName = (
+  name: string,
+): Task =>
+  Task.where(
+    d`#actor ensures the new product form is open with the manual name "${name}"`,
+    WaitUntil(ProductsPage.newProductFormHeading(), isVisible()),
+    WaitUntil(ProductsPage.namingOption('دستی'), isSelected()),
+    WaitUntil(Value.of(ProductsPage.manualNameField()), equals(name)),
+    Ensure.that(Value.of(ProductsPage.manualNameField()), equals(name)),
+  );
+
 /** «اجزای آن فرم به ترتیب «…» از مواد اولیه «…»، … باشند» — exactly those components, in that
  * order, each holding exactly that one material. */
 export const EnsureTheOpenProductFormIsComposedOf = (
@@ -234,6 +236,19 @@ export const RegisterSimilarProduct = {
         OpenTheSimilarProductFormFromTheDetailsOf(sourceName),
       ),
       Enter.theValue(newName).into(ProductsPage.nameField()),
+      GiveTheCopyAFreshCode(),
+      SaveTheProductForm(),
+    ),
+
+  /** «… محصول مشابه «…» را با نام گذاری بر اساس مسیر و عبارت تکمیلی «…» ثبت می کند» (issue #141) —
+   * the source's manual naming switched to path naming in the form, the closing phrase typed, a
+   * code of its own (the copy stays in the source's folder). */
+  withPathNaming: (sourceName: string, closingPhrase: string): Task =>
+    Task.where(
+      d`#actor registers a product similar to "${sourceName}", named by its path with "${closingPhrase}"`,
+      OpenTheFilledSimilarProductFormOf(sourceName),
+      ChooseProductNaming('path'),
+      Enter.theValue(closingPhrase).into(ProductsPage.closingPhraseField()),
       GiveTheCopyAFreshCode(),
       SaveTheProductForm(),
     ),

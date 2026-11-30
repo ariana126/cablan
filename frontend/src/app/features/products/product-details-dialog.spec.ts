@@ -10,6 +10,7 @@ const legrand: AppProduct = {
   id: 'legrand',
   folderId: 'cu',
   name: 'LEGRAND',
+  naming: 'path',
   code: '7',
   fullName: 'شبکه UTP مس LEGRAND',
   fullCode: '02/003/4/7',
@@ -66,6 +67,13 @@ describe('ProductDetailsDialog', () => {
     const { root } = await setUp();
 
     expect(root.querySelector('h2[mat-dialog-title]')?.textContent?.trim()).toBe('جزئیات محصول');
+  });
+
+  // Issue #141: a path-named product may close with no phrase, so it has no name of its own.
+  it('shows «-» for a product with no name of its own', async () => {
+    const { root } = await setUp({ product: { ...legrand, name: '', fullName: 'شبکه UTP مس' } });
+
+    expect(facts(root)['نام']).toBe('-');
   });
 
   it('shows the product’s names, codes and folder', async () => {

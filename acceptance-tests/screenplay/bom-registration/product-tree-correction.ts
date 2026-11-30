@@ -1,13 +1,25 @@
-import { d, Interaction, Question, Task } from '@serenity-js/core';
+import {
+  d,
+  Interaction,
+  Question,
+  QuestionAdapter,
+  Task,
+} from '@serenity-js/core';
 import { Ensure, equals } from '@serenity-js/assertions';
 import { WaitUntil } from '../common/polling';
 import { isGone } from '../common/is-gone';
 import { ConfirmTheCorrection } from '../common/correction-confirmation';
 import { withLatinDigits } from '../common/persian-digits';
 import { ProductTreePage } from '../ui/product-tree-page';
-import { read, Reader } from './product-folder-records';
+import { readAsTheSystemAdmin } from '../common/observer';
+import {
+  folderAt,
+  ProductFolderSummary,
+  read,
+  Reader,
+} from './product-folder-records';
 import { EditFolder, FolderChanges, MoveTreeNode } from './product-folders';
-import { ownNameOf } from './product-path';
+import { ownNameOf, parentPathOf, pathOf, segmentsOf } from './product-path';
 
 /**
  * The System Admin's exceptions in the product tree (product-tree.feature, issue #110's
@@ -28,7 +40,34 @@ export const CorrectFolder = {
       ConfirmTheCorrection(),
       WaitUntil(ProductTreePage.folderDialog(), isGone()),
     ),
+
+  /**
+   * «یاشار نام پوشه «…» را به «…» تغییر می دهد و اعمال آن … را تایید می کند» (issue #141) — as
+   * `using`, then waits until the system holds the folder under its new name (read as یاشار). The
+   * scenario's `Then` is about what did *not* change (a manual product's full name), so without
+   * this a correction that never landed would pass it.
+   */
+  renaming: (path: string, name: string): Task =>
+    Task.where(
+      d`#actor corrects the name of folder "${path}" to "${name}"`,
+      CorrectFolder.using(path, { name }),
+      WaitUntil(
+        IsThereAFolderAt(pathOf([...segmentsOf(parentPathOf(path)), name])),
+        equals(true),
+      ),
+    ),
 };
+
+/** Whether a folder is registered at `path`, read as یاشار. */
+const IsThereAFolderAt = (path: string): QuestionAdapter<boolean> =>
+  Question.about(
+    d`whether a folder is registered at "${path}"`,
+    async () =>
+      folderAt(
+        await readAsTheSystemAdmin<ProductFolderSummary[]>('product-folders'),
+        path,
+      ) !== undefined,
+  );
 
 export const MoveProductInUse = {
   /** «یاشار محصول «…» را به پوشه «…» منتقل می کند و اعمال آن … را تایید می کند» */

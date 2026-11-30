@@ -1,12 +1,15 @@
 import { Identity } from '@framework/domain';
 
 import { ProductCompositionCorrected } from './events/product-composition-corrected.event';
+import { ProductMoved } from './events/product-moved.event';
 import { ProductCompositionDuplicateEntry } from './exceptions/product-composition-duplicate-entry.exception';
 import { ProductCompositionEntryClaimedTwice } from './exceptions/product-composition-entry-claimed-twice.exception';
+import { ProductFullNameEmpty } from './exceptions/product-full-name-empty.exception';
 import { Product } from './product.aggregate';
 import { ProductComponentLine } from './value/product-component-line.vo';
 import { ProductMaterialLine } from './value/product-material-line.vo';
 import { ProductName } from './value/product-name.vo';
+import { ProductNaming } from './value/product-naming.vo';
 import {
   RevisedComponentLine,
   RevisedMaterialLine,
@@ -48,6 +51,7 @@ function cable(): Product {
       ]),
       ProductComponentLine.of(sheath, 'روکش', [material(pvc, 'PVC')]),
     ],
+    ProductNaming.path(),
   );
   product.releaseEvents();
   return product;
@@ -277,6 +281,8 @@ describe('Product — the System Admin’s correction of its composition (issue 
         ProductName.fromString('کابل'),
         [keptCore(added(tin, 'قلع')), keptSheath()],
         TreePath.root(),
+        TreeNodeCode.fromString('P-1'),
+        ProductNaming.path(),
       );
 
       expect(sut.components()).toEqual([
@@ -305,6 +311,8 @@ describe('Product — the System Admin’s correction of its composition (issue 
           keptSheath(),
         ],
         TreePath.root(),
+        TreeNodeCode.fromString('P-1'),
+        ProductNaming.path(),
       );
 
       expect(sut.releaseEvents()).toEqual([
@@ -323,6 +331,8 @@ describe('Product — the System Admin’s correction of its composition (issue 
           ],
           'کابل',
           'کابل',
+          'path',
+          'path',
         ),
       ]);
     });
@@ -334,6 +344,8 @@ describe('Product — the System Admin’s correction of its composition (issue 
         ProductName.fromString('کابل NYY'),
         [keptCore(added(tin, 'قلع')), keptSheath()],
         TreePath.root(),
+        TreeNodeCode.fromString('P-1'),
+        ProductNaming.path(),
       );
 
       const events = sut.releaseEvents();
@@ -352,6 +364,7 @@ describe('Product — the System Admin’s correction of its composition (issue 
         TreeNodeCode.fromString('7'),
         TreePath.of([power]),
         [ProductComponentLine.of(core, 'مغزی', [material(copper, 'مس')])],
+        ProductNaming.path(),
       );
 
       sut.correctComposition(
@@ -363,6 +376,8 @@ describe('Product — the System Admin’s correction of its composition (issue 
           ]),
         ],
         TreePath.of([power]),
+        TreeNodeCode.fromString('7'),
+        ProductNaming.path(),
       );
 
       expect(sut.fullName()).toBe('قدرت کابل NYY');
@@ -370,18 +385,42 @@ describe('Product — the System Admin’s correction of its composition (issue 
       expect(sut.folderId()?.asString()).toBe(power.id);
     });
 
-    it('refuses the path of a folder it is not in, changing nothing', () => {
+    // `location` is where the whole edit leaves it: another folder's path is
+    // a move in the same edit, recorded after the one correction.
+    it('moves it to the path the edit leaves it at, recording the move after the correction', () => {
       const sut = cable();
       const power = { id: Identity.new().asString(), name: 'قدرت', code: '01' };
 
+      sut.correctComposition(
+        ProductName.fromString('کابل NYY'),
+        [keptCore(added(tin, 'قلع')), keptSheath()],
+        TreePath.of([power]),
+        TreeNodeCode.fromString('P-1'),
+        ProductNaming.path(),
+      );
+
+      expect(sut.folderId()?.asString()).toBe(power.id);
+      expect(sut.releaseEvents().map((event) => event.constructor)).toEqual([
+        ProductCompositionCorrected,
+        ProductMoved,
+      ]);
+    });
+
+    // Issue #141: the full name is judged once, as the whole edit leaves it.
+    it('refuses an edit leaving it no full name, changing nothing', () => {
+      const sut = cable();
+
       expect(() =>
         sut.correctComposition(
-          ProductName.fromString('کابل NYY'),
+          ProductName.fromString(''),
           [keptCore(added(tin, 'قلع')), keptSheath()],
-          TreePath.of([power]),
+          TreePath.root(),
+          TreeNodeCode.fromString('P-1'),
+          ProductNaming.path(),
         ),
-      ).toThrow();
+      ).toThrow(ProductFullNameEmpty);
       expect(sut.name().asString()).toBe('کابل');
+      expect(sut.components()).toHaveLength(2);
       expect(sut.releaseEvents()).toEqual([]);
     });
 
@@ -399,6 +438,8 @@ describe('Product — the System Admin’s correction of its composition (issue 
           keptSheath(),
         ],
         TreePath.root(),
+        TreeNodeCode.fromString('P-1'),
+        ProductNaming.path(),
       );
 
       expect(sut.components()[0].name()).toBe('مغزی');
@@ -413,6 +454,8 @@ describe('Product — the System Admin’s correction of its composition (issue 
             ProductName.fromString('کابل'),
             [keptCore(added(copper, 'مس')), keptSheath()],
             TreePath.root(),
+            TreeNodeCode.fromString('P-1'),
+            ProductNaming.path(),
           ),
         ),
       ).toBeInstanceOf(ProductCompositionDuplicateEntry);
@@ -433,6 +476,8 @@ describe('Product — the System Admin’s correction of its composition (issue 
               RevisedComponentLine.added(core, 'مغزی', [added(tin, 'قلع')]),
             ],
             TreePath.root(),
+            TreeNodeCode.fromString('P-1'),
+            ProductNaming.path(),
           ),
         ),
       ).toBeInstanceOf(ProductCompositionDuplicateEntry);
@@ -453,6 +498,8 @@ describe('Product — the System Admin’s correction of its composition (issue 
               keptSheath(),
             ],
             TreePath.root(),
+            TreeNodeCode.fromString('P-1'),
+            ProductNaming.path(),
           ),
         ),
       ).toBeInstanceOf(ProductCompositionDuplicateEntry);
@@ -510,6 +557,8 @@ describe('Product — the System Admin’s correction of its composition (issue 
           ProductName.fromString('کابل'),
           revised(),
           TreePath.root(),
+          TreeNodeCode.fromString('P-1'),
+          ProductNaming.path(),
         ),
       );
 
@@ -531,6 +580,8 @@ describe('Product — the System Admin’s correction of its composition (issue 
             keptSheath(),
           ],
           TreePath.root(),
+          TreeNodeCode.fromString('P-1'),
+          ProductNaming.path(),
         ),
       );
 
@@ -545,6 +596,8 @@ describe('Product — the System Admin’s correction of its composition (issue 
           ProductName.fromString('کابل'),
           [keptCore()],
           TreePath.root(),
+          TreeNodeCode.fromString('P-1'),
+          ProductNaming.path(),
         ),
       ).toThrow();
       expect(sut.components()).toHaveLength(2);
@@ -566,6 +619,7 @@ describe('Product — no entry twice in its composition', () => {
             ProductComponentLine.of(core, 'مغزی', [material(copper, 'مس')]),
             ProductComponentLine.of(core, 'مغزی', [material(zinc, 'روی')]),
           ],
+          ProductNaming.path(),
         ),
       ),
     ).toBeInstanceOf(ProductCompositionDuplicateEntry);
@@ -584,6 +638,7 @@ describe('Product — no entry twice in its composition', () => {
               material(copper, 'مس'),
             ]),
           ],
+          ProductNaming.path(),
         ),
       ),
     ).toBeInstanceOf(ProductCompositionDuplicateEntry);
@@ -599,6 +654,7 @@ describe('Product — no entry twice in its composition', () => {
           ProductComponentLine.of(core, 'مغزی', [material(copper, 'مس')]),
           ProductComponentLine.of(sheath, 'روکش', [material(copper, 'مس')]),
         ],
+        ProductNaming.path(),
       ),
     ).not.toThrow();
   });

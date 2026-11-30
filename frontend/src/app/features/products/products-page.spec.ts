@@ -64,6 +64,7 @@ const product = (
   id,
   folderId,
   name,
+  naming: 'path',
   code,
   fullName,
   fullCode,

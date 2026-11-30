@@ -13,12 +13,26 @@ import { ProductsPage } from '../ui/products-page';
 import { ProductTreePage } from '../ui/product-tree-page';
 import { AuthNotes, LogIn } from '../common/login';
 import { PersonaCredentialsNotes } from '../common/personas';
-import { fullNameOf, ownNameOf, pathOf, segmentsOf } from './product-path';
+import {
+  fullNameOf,
+  ownNameOf,
+  parentPathOf,
+  pathOf,
+  segmentsOf,
+} from './product-path';
 import { escapedForARegExp } from '../common/text-patterns';
+import { readAsTheSystemAdmin } from '../common/observer';
 import {
   NewComponentInProduct,
   NewMaterialInComponent,
+  ProductNaming,
 } from './product-details';
+import {
+  folderAt,
+  folderIdAt,
+  ProductFolderSummary,
+} from './product-folder-records';
+import { ProductSummary } from './view-product-list';
 import { ChooseFromSearchableSelect } from '../common/searchable-select';
 import { RegisterComponent } from './register-component';
 import { RegisterMaterial } from './register-material';
@@ -86,8 +100,66 @@ export const RevealTheTreeNode = (path: string): Task =>
         // Present, not visible: the empty, unfocused search box's unfloated label lies over its
         // centre, so `isVisible()`'s hit-test never finds the input (CLAUDE.md, "Waiting").
         WaitUntil(ProductTreePage.searchBox(), isPresent()),
-        Enter.theValue(fullNameOf(path)).into(ProductTreePage.searchBox()),
+        SearchTheTreeFor(path),
         WaitUntil(ProductTreePage.node(ownNameOf(path)), isVisible()),
+      );
+
+/**
+ * Types into the tree's search what finds the node at `path`. Usually its path's names joined by
+ * a space — a product's full name, or part of the full name of every product below a folder. A
+ * manually named product (issue #141) breaks that: its full name is not its path's. So the term
+ * comes from the system, read as یاشار: a product's own full name; for a folder, the joined names
+ * while a product below it still carries them, otherwise the folder's full code, which every
+ * product below it begins its full code with (the search matches full codes too).
+ */
+const SearchTheTreeFor = (path: string): Interaction =>
+  Interaction.where(
+    d`#actor searches the tree for "${path}"`,
+    async (actor) => {
+      await Enter.theValue(await theSearchTermFor(path))
+        .into(ProductTreePage.searchBox())
+        .performAs(actor);
+    },
+  );
+
+const theSearchTermFor = async (path: string): Promise<string> => {
+  const joined = fullNameOf(path);
+  const folders =
+    await readAsTheSystemAdmin<ProductFolderSummary[]>('product-folders');
+  const products = await readAsTheSystemAdmin<ProductSummary[]>('products');
+  const parentId = folderIdAt(folders, parentPathOf(path));
+  const product = products.find(
+    (candidate) =>
+      parentId !== undefined &&
+      (candidate.folderId ?? null) === parentId &&
+      candidate.name === ownNameOf(path),
+  );
+  if (product) {
+    return product.fullName;
+  }
+  const folder = folderAt(folders, path);
+  if (
+    folder === undefined ||
+    products.some((candidate) => candidate.fullName.includes(joined))
+  ) {
+    return joined;
+  }
+  return folder.fullCode;
+};
+
+/** Issue #141: the product form's «نحوه نام‌گذاری» set to `naming`, then its name field waited for
+ * under that mode's label. */
+export const ChooseProductNaming = (naming: ProductNaming): Task =>
+  naming === 'manual'
+    ? Task.where(
+        '#actor chooses manual naming in the product form',
+        Click.on(ProductsPage.namingOption('دستی')),
+        WaitUntil(ProductsPage.manualNameField(), isVisible()),
+      )
+    : Task.where(
+        '#actor chooses path naming in the product form',
+        Click.on(ProductsPage.namingOption('بر اساس مسیر')),
+        WaitUntil(ProductsPage.closingPhraseField(), isVisible()),
       );
 
 export type TreeNodeAction =

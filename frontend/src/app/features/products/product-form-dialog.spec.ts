@@ -143,7 +143,7 @@ describe('ProductFormDialog', () => {
       const { fixture, root } = setUp({ mode: 'create' });
       await fixture.whenStable();
 
-      expect(findByLabel(root, 'اسم محصول')?.value).toBe('');
+      expect(findByLabel(root, 'عبارت تکمیلی')?.value).toBe('');
       expect(componentRows(root)).toHaveLength(0);
     });
 
@@ -215,7 +215,7 @@ describe('ProductFormDialog', () => {
       const { fixture, root, close, httpMock } = setUp({ mode: 'create' });
       await fixture.whenStable();
 
-      setValue(findByLabel(root, 'اسم محصول'), 'ویجت');
+      setValue(findByLabel(root, 'عبارت تکمیلی'), 'ویجت');
 
       setValue(findByLabel(root, 'کد'), '7');
       Array.from(root.querySelectorAll('button'))
@@ -240,6 +240,7 @@ describe('ProductFormDialog', () => {
       const request = httpMock.expectOne({ method: 'POST', url: '/api/products' });
       expect(request.request.body).toEqual({
         name: 'ویجت',
+        naming: 'path',
         code: '7',
         folderId: null,
         components: [{ name: 'پیچ شش‌گوش', materials: [{ name: 'میلگرد فولادی' }] }],
@@ -285,7 +286,7 @@ describe('ProductFormDialog', () => {
     it('registers the product with its code in the folder chosen in «پوشه»', async () => {
       const { fixture, root, httpMock } = setUp({ mode: 'create', folderId: 'f2' });
       await fixture.whenStable();
-      setValue(findByLabel(root, 'اسم محصول'), 'LEGRAND');
+      setValue(findByLabel(root, 'عبارت تکمیلی'), 'LEGRAND');
       setValue(findByLabel(root, 'کد'), '۰۰۷');
       buttonWithText(root, 'افزودن جز')?.dispatchEvent(new Event('click'));
       await fixture.whenStable();
@@ -302,6 +303,7 @@ describe('ProductFormDialog', () => {
       const request = httpMock.expectOne({ method: 'POST', url: '/api/products' });
       expect(request.request.body).toEqual({
         name: 'LEGRAND',
+        naming: 'path',
         code: '۰۰۷',
         folderId: 'f2',
         components: [{ name: 'پیچ شش‌گوش', materials: [{ name: 'میلگرد فولادی' }] }],
@@ -313,7 +315,7 @@ describe('ProductFormDialog', () => {
     it('refuses an empty code, and a code with «/», before sending anything', async () => {
       const { fixture, root } = setUp({ mode: 'create' });
       await fixture.whenStable();
-      setValue(findByLabel(root, 'اسم محصول'), 'LEGRAND');
+      setValue(findByLabel(root, 'عبارت تکمیلی'), 'LEGRAND');
       await fixture.whenStable();
 
       await (fixture.componentInstance as unknown as Submittable).onSubmit();
@@ -329,7 +331,7 @@ describe('ProductFormDialog', () => {
     it("says a code taken in the same folder in the form's alert", async () => {
       const { fixture, root, httpMock } = setUp({ mode: 'create' });
       await fixture.whenStable();
-      setValue(findByLabel(root, 'اسم محصول'), 'CCA');
+      setValue(findByLabel(root, 'عبارت تکمیلی'), 'CCA');
       setValue(findByLabel(root, 'کد'), '4');
       buttonWithText(root, 'افزودن جز')?.dispatchEvent(new Event('click'));
       await fixture.whenStable();
@@ -359,7 +361,7 @@ describe('ProductFormDialog', () => {
       const { fixture, root, close, httpMock } = setUp({ mode: 'create' });
       await fixture.whenStable();
 
-      setValue(findByLabel(root, 'اسم محصول'), 'ویجت');
+      setValue(findByLabel(root, 'عبارت تکمیلی'), 'ویجت');
 
       setValue(findByLabel(root, 'کد'), '7');
       Array.from(root.querySelectorAll('button'))
@@ -389,6 +391,7 @@ describe('ProductFormDialog', () => {
       const request = httpMock.expectOne({ method: 'POST', url: '/api/products' });
       expect(request.request.body).toEqual({
         name: 'ویجت',
+        naming: 'path',
         code: '7',
         folderId: null,
         components: [{ name: 'پیچ شش‌گوش', materials: [{ name: 'روکش رنگ' }] }],
@@ -403,7 +406,7 @@ describe('ProductFormDialog', () => {
       const { fixture, root, close } = setUp({ mode: 'create' });
       await fixture.whenStable();
 
-      setValue(findByLabel(root, 'اسم محصول'), 'ویجت');
+      setValue(findByLabel(root, 'عبارت تکمیلی'), 'ویجت');
 
       setValue(findByLabel(root, 'کد'), '7');
       await fixture.whenStable();
@@ -421,7 +424,7 @@ describe('ProductFormDialog', () => {
       const { fixture, root, close } = setUp({ mode: 'create' });
       await fixture.whenStable();
 
-      setValue(findByLabel(root, 'اسم محصول'), 'ویجت');
+      setValue(findByLabel(root, 'عبارت تکمیلی'), 'ویجت');
 
       setValue(findByLabel(root, 'کد'), '7');
       Array.from(root.querySelectorAll('button'))
@@ -446,7 +449,7 @@ describe('ProductFormDialog', () => {
       const { fixture, root, close } = setUp({ mode: 'create' });
       await fixture.whenStable();
 
-      setValue(findByLabel(root, 'اسم محصول'), 'ویجت');
+      setValue(findByLabel(root, 'عبارت تکمیلی'), 'ویجت');
 
       setValue(findByLabel(root, 'کد'), '7');
       Array.from(root.querySelectorAll('button'))
@@ -476,7 +479,7 @@ describe('ProductFormDialog', () => {
       const { fixture, root, close, httpMock } = setUp({ mode: 'create' });
       await fixture.whenStable();
 
-      setValue(findByLabel(root, 'اسم محصول'), 'ویجت');
+      setValue(findByLabel(root, 'عبارت تکمیلی'), 'ویجت');
 
       setValue(findByLabel(root, 'کد'), '7');
       Array.from(root.querySelectorAll('button'))
@@ -519,6 +522,7 @@ describe('ProductFormDialog', () => {
     const source = {
       id: 'product-1',
       name: 'کابل منبع',
+      naming: 'path' as const,
       code: '9',
       folderId: 'f1',
       fullName: 'شبکه کابل منبع',
@@ -541,7 +545,7 @@ describe('ProductFormDialog', () => {
       await fixture.whenStable();
 
       expect(root.querySelector('app-dialog-head')?.textContent).toContain('افزودن محصول');
-      expect(findByLabel(root, 'اسم محصول')?.value).toBe('کابل منبع');
+      expect(findByLabel(root, 'عبارت تکمیلی')?.value).toBe('کابل منبع');
       expect(componentNamesOnScreen(root)).toEqual(['جز دو', 'جز یک']);
       const materialsOnScreen = componentRows(root).map((row) =>
         materialRows(row).map((materialRow) => findByLabel(materialRow, 'اسم مواد اولیه')?.value),
@@ -578,13 +582,14 @@ describe('ProductFormDialog', () => {
       const { fixture, root, close, httpMock } = setUp({ mode: 'create', source });
       await fixture.whenStable();
 
-      setValue(findByLabel(root, 'اسم محصول'), 'کابل مشابه');
+      setValue(findByLabel(root, 'عبارت تکمیلی'), 'کابل مشابه');
       await fixture.whenStable();
 
       const submitted = (fixture.componentInstance as unknown as Submittable).onSubmit();
       const request = httpMock.expectOne({ method: 'POST', url: '/api/products' });
       expect(request.request.body).toEqual({
         name: 'کابل مشابه',
+        naming: 'path',
         code: '9',
         folderId: 'f1',
         components: [
@@ -633,6 +638,7 @@ describe('ProductFormDialog', () => {
     const product = {
       id: 'product-1',
       name: 'ویجت',
+      naming: 'path' as const,
       code: '7',
       folderId: null,
       fullName: 'ویجت',
@@ -650,7 +656,7 @@ describe('ProductFormDialog', () => {
       const { fixture, root } = setUp({ mode: 'edit', product });
       await fixture.whenStable();
 
-      expect(findByLabel(root, 'اسم محصول')?.value).toBe('ویجت');
+      expect(findByLabel(root, 'عبارت تکمیلی')?.value).toBe('ویجت');
       const [row] = componentRows(root);
       expect(findByLabel(row, 'اسم جز')?.value).toBe('پیچ شش‌گوش');
       const [materialRow] = materialRows(row);
@@ -693,6 +699,7 @@ describe('ProductFormDialog', () => {
       const request = httpMock.expectOne({ method: 'PATCH', url: '/api/products/product-1' });
       expect(request.request.body).toEqual({
         name: 'ویجت',
+        naming: 'path',
         code: '8',
         components: [
           {
@@ -712,7 +719,7 @@ describe('ProductFormDialog', () => {
       const { fixture, root, close, httpMock } = setUp({ mode: 'edit', product });
       await fixture.whenStable();
 
-      setValue(findByLabel(root, 'اسم محصول'), 'ویجت جدید');
+      setValue(findByLabel(root, 'عبارت تکمیلی'), 'ویجت جدید');
       await fixture.whenStable();
 
       const dialog = fixture.componentInstance as unknown as Submittable;
@@ -724,6 +731,7 @@ describe('ProductFormDialog', () => {
       // `EditProductMaterialDto`. Sending `components` is no longer something to dodge.
       expect(request.request.body).toEqual({
         name: 'ویجت جدید',
+        naming: 'path',
         code: '7',
         components: [
           {
@@ -757,6 +765,7 @@ describe('ProductFormDialog', () => {
       const request = httpMock.expectOne({ method: 'PATCH', url: '/api/products/product-1' });
       expect(request.request.body).toEqual({
         name: 'ویجت',
+        naming: 'path',
         code: '7',
         components: [
           {
@@ -776,6 +785,7 @@ describe('ProductFormDialog', () => {
       const twoComponentProduct = {
         id: 'product-1',
         name: 'ویجت',
+        naming: 'path' as const,
         code: '7',
         folderId: null,
         fullName: 'ویجت',
@@ -812,6 +822,7 @@ describe('ProductFormDialog', () => {
       const request = httpMock.expectOne({ method: 'PATCH', url: '/api/products/product-1' });
       expect(request.request.body).toEqual({
         name: 'ویجت',
+        naming: 'path',
         code: '7',
         components: [
           {
@@ -892,6 +903,7 @@ describe('ProductFormDialog', () => {
     const product = {
       id: 'product-1',
       name: 'کابل NYY',
+      naming: 'path' as const,
       code: '7',
       folderId: null,
       fullName: 'کابل NYY',
@@ -921,7 +933,7 @@ describe('ProductFormDialog', () => {
 
     it('re-sends a rename with the correction applied once confirmed', async () => {
       const { fixture, root, close, httpMock, open } = await editAsSystemAdmin(true);
-      setValue(findByLabel(root, 'اسم محصول'), 'کابل NYY-J');
+      setValue(findByLabel(root, 'عبارت تکمیلی'), 'کابل NYY-J');
       await fixture.whenStable();
 
       const submitted = (fixture.componentInstance as unknown as Submittable).onSubmit();
@@ -929,6 +941,7 @@ describe('ProductFormDialog', () => {
       const corrected = await vi.waitFor(() => httpMock.expectOne(PATCH));
       expect(corrected.request.body).toEqual({
         name: 'کابل NYY-J',
+        naming: 'path',
         code: '7',
         components: product.components,
         applyToRelatedRecords: true,
@@ -967,6 +980,7 @@ describe('ProductFormDialog', () => {
     const product = {
       id: 'product-1',
       name: 'کابل NYY',
+      naming: 'path' as const,
       code: '7',
       folderId: null,
       fullName: 'کابل NYY',
@@ -1073,6 +1087,7 @@ describe('ProductFormDialog', () => {
       const corrected = await vi.waitFor(() => httpMock.expectOne(PATCH));
       expect(corrected.request.body).toEqual({
         name: 'کابل NYY',
+        naming: 'path',
         code: '7',
         components: [
           {
@@ -1148,10 +1163,294 @@ describe('ProductFormDialog', () => {
     });
   });
 
+  describe('naming (issue #141)', () => {
+    const squeeze = (text: string | null | undefined) => (text ?? '').replace(/\s+/g, ' ').trim();
+
+    /** The radiogroup named by what its `aria-labelledby` points at. */
+    const namingGroup = (root: HTMLElement) =>
+      Array.from(root.querySelectorAll<HTMLElement>('[role="radiogroup"]')).find(
+        (group) =>
+          squeeze(root.querySelector(`#${group.getAttribute('aria-labelledby')}`)?.textContent) ===
+          'نحوه نام‌گذاری',
+      );
+
+    const namingRadio = (root: HTMLElement, label: string) => {
+      const labelElement = Array.from(namingGroup(root)?.querySelectorAll('label') ?? []).find(
+        (element) => squeeze(element.textContent) === label,
+      );
+      const id = labelElement?.getAttribute('for');
+      return id ? root.querySelector<HTMLInputElement>(`#${id}`) : null;
+    };
+
+    /** The `<output>` its `<label for>` names «نام کامل محصول». */
+    const preview = (root: HTMLElement) => {
+      const label = Array.from(root.querySelectorAll('label')).find(
+        (element) => squeeze(element.textContent) === 'نام کامل محصول',
+      );
+      return root.querySelector<HTMLOutputElement>(`output#${label?.getAttribute('for')}`);
+    };
+
+    async function chooseNaming(
+      fixture: { whenStable(): Promise<unknown> },
+      root: HTMLElement,
+      label: string,
+    ) {
+      namingRadio(root, label)?.click();
+      await fixture.whenStable();
+    }
+
+    async function composeOneComponent(
+      fixture: { componentInstance: unknown; whenStable(): Promise<unknown> },
+      root: HTMLElement,
+    ) {
+      buttonWithText(root, 'افزودن جز')?.dispatchEvent(new Event('click'));
+      await fixture.whenStable();
+      buttonWithText(componentRows(root)[0], 'افزودن مواد اولیه')?.dispatchEvent(
+        new Event('click'),
+      );
+      await fixture.whenStable();
+      const dialog = fixture.componentInstance as unknown as Selectable;
+      dialog.onComponentNameChange(0, 'پیچ شش‌گوش');
+      dialog.onMaterialNameChange(0, 0, 'میلگرد فولادی');
+      await fixture.whenStable();
+    }
+
+    const manualProduct = {
+      id: 'product-9',
+      name: 'کابل شبکه ویژه',
+      naming: 'manual' as const,
+      code: '7',
+      folderId: 'f2',
+      fullName: 'کابل شبکه ویژه',
+      fullCode: '02/003/7',
+      components: [
+        {
+          id: 'component-1',
+          name: 'پیچ شش‌گوش',
+          materials: [{ id: 'material-1', name: 'میلگرد فولادی' }],
+        },
+      ],
+    };
+
+    it('offers «بر اساس مسیر» and «دستی» under «نحوه نام‌گذاری», path naming chosen', async () => {
+      const { fixture, root } = setUp({ mode: 'create' });
+      await fixture.whenStable();
+
+      expect(namingGroup(root)).toBeDefined();
+      expect(namingRadio(root, 'بر اساس مسیر')?.checked).toBe(true);
+      expect(namingRadio(root, 'دستی')?.checked).toBe(false);
+      expect(findByLabel(root, 'عبارت تکمیلی')).not.toBeNull();
+      expect(findByLabel(root, 'اسم محصول')).toBeNull();
+    });
+
+    it("previews the full name as the chosen folder's names and the closing phrase", async () => {
+      const { fixture, root } = setUp({ mode: 'create', folderId: 'f2' });
+      await fixture.whenStable();
+      expect(squeeze(preview(root)?.textContent)).toBe('شبکه UTP');
+
+      setValue(findByLabel(root, 'عبارت تکمیلی'), 'LEGRAND');
+      await fixture.whenStable();
+
+      expect(squeeze(preview(root)?.textContent)).toBe('شبکه UTP LEGRAND');
+    });
+
+    it('says the full name is still empty at the root with no closing phrase', async () => {
+      const { fixture, root } = setUp({ mode: 'create' });
+      await fixture.whenStable();
+
+      expect(squeeze(preview(root)?.textContent)).toBe('');
+      expect(root.textContent).toContain('نام کامل محصول هنوز خالی است.');
+    });
+
+    it('registers a product in a folder with no closing phrase, named by its path', async () => {
+      const { fixture, root, httpMock } = setUp({ mode: 'create', folderId: 'f2' });
+      await fixture.whenStable();
+      setValue(findByLabel(root, 'کد'), '7');
+      await composeOneComponent(fixture, root);
+
+      const submitted = (fixture.componentInstance as unknown as Submittable).onSubmit();
+      const request = httpMock.expectOne({ method: 'POST', url: '/api/products' });
+      expect(request.request.body).toEqual({
+        name: '',
+        naming: 'path',
+        code: '7',
+        folderId: 'f2',
+        components: [{ name: 'پیچ شش‌گوش', materials: [{ name: 'میلگرد فولادی' }] }],
+      });
+      request.flush({ id: '1' }, { status: 201, statusText: 'Created' });
+      await submitted;
+    });
+
+    it('refuses, before sending anything, a product at the root with no closing phrase', async () => {
+      const { fixture, root } = setUp({ mode: 'create' });
+      await fixture.whenStable();
+      setValue(findByLabel(root, 'کد'), '7');
+      await composeOneComponent(fixture, root);
+
+      await (fixture.componentInstance as unknown as Submittable).onSubmit();
+      await fixture.whenStable();
+
+      expect(root.textContent).toContain('در ریشه، عبارت تکمیلی را وارد کنید.');
+    });
+
+    it('relabels the field «نام کامل» in manual naming, starting from the full name the path made', async () => {
+      const { fixture, root } = setUp({ mode: 'create', folderId: 'f2' });
+      await fixture.whenStable();
+      setValue(findByLabel(root, 'عبارت تکمیلی'), 'LEGRAND');
+      await fixture.whenStable();
+
+      await chooseNaming(fixture, root, 'دستی');
+
+      expect(namingRadio(root, 'دستی')?.checked).toBe(true);
+      expect(findByLabel(root, 'عبارت تکمیلی')).toBeNull();
+      expect(findByLabel(root, 'نام کامل')?.value).toBe('شبکه UTP LEGRAND');
+      expect(squeeze(preview(root)?.textContent)).toBe('شبکه UTP LEGRAND');
+    });
+
+    it('registers a manually named product with the name as typed, whatever its folder', async () => {
+      const { fixture, root, httpMock } = setUp({ mode: 'create', folderId: 'f2' });
+      await fixture.whenStable();
+      await chooseNaming(fixture, root, 'دستی');
+      setValue(findByLabel(root, 'نام کامل'), 'کابل شبکه ویژه');
+      setValue(findByLabel(root, 'کد'), '7');
+      await composeOneComponent(fixture, root);
+      expect(squeeze(preview(root)?.textContent)).toBe('کابل شبکه ویژه');
+
+      const submitted = (fixture.componentInstance as unknown as Submittable).onSubmit();
+      const request = httpMock.expectOne({ method: 'POST', url: '/api/products' });
+      expect(request.request.body).toEqual({
+        name: 'کابل شبکه ویژه',
+        naming: 'manual',
+        code: '7',
+        folderId: 'f2',
+        components: [{ name: 'پیچ شش‌گوش', materials: [{ name: 'میلگرد فولادی' }] }],
+      });
+      request.flush({ id: '1' }, { status: 201, statusText: 'Created' });
+      await submitted;
+    });
+
+    it('refuses an empty manual name before sending anything', async () => {
+      const { fixture, root } = setUp({ mode: 'create', folderId: 'f2' });
+      await fixture.whenStable();
+      await chooseNaming(fixture, root, 'دستی');
+      setValue(findByLabel(root, 'نام کامل'), '');
+      setValue(findByLabel(root, 'کد'), '7');
+      await composeOneComponent(fixture, root);
+
+      await (fixture.componentInstance as unknown as Submittable).onSubmit();
+      await fixture.whenStable();
+
+      expect(root.textContent).toContain('نام کامل را وارد کنید.');
+    });
+
+    it("shows the API's refusal of an empty full name under the field", async () => {
+      const { fixture, root, httpMock } = setUp({ mode: 'create', folderId: 'f2' });
+      await fixture.whenStable();
+      setValue(findByLabel(root, 'کد'), '7');
+      await composeOneComponent(fixture, root);
+
+      const submitted = (fixture.componentInstance as unknown as Submittable).onSubmit();
+      httpMock.expectOne({ method: 'POST', url: '/api/products' }).flush(
+        {
+          type: PROBLEM.validationError,
+          errors: [{ field: 'name', message: 'name should not be empty' }],
+        },
+        { status: 400, statusText: 'Bad Request' },
+      );
+      await submitted;
+      await fixture.whenStable();
+
+      expect(root.querySelector('mat-error')?.textContent).toContain(
+        'نام کامل محصول خالی است؛ عبارت تکمیلی را وارد کنید.',
+      );
+    });
+
+    it('opens the edit of a manually named product in manual naming, with its name', async () => {
+      const { fixture, root } = setUp({ mode: 'edit', product: manualProduct, canMove: true });
+      await fixture.whenStable();
+
+      expect(namingRadio(root, 'دستی')?.checked).toBe(true);
+      expect(findByLabel(root, 'نام کامل')?.value).toBe('کابل شبکه ویژه');
+      expect(squeeze(preview(root)?.textContent)).toBe('کابل شبکه ویژه');
+    });
+
+    it('sends a change from manual to path naming with the closing phrase', async () => {
+      const { fixture, root, httpMock } = setUp({ mode: 'edit', product: manualProduct });
+      await fixture.whenStable();
+      await chooseNaming(fixture, root, 'بر اساس مسیر');
+      setValue(findByLabel(root, 'عبارت تکمیلی'), 'ویژه');
+      await fixture.whenStable();
+      expect(squeeze(preview(root)?.textContent)).toBe('شبکه UTP ویژه');
+
+      const submitted = (fixture.componentInstance as unknown as Submittable).onSubmit();
+      const request = httpMock.expectOne({ method: 'PATCH', url: '/api/products/product-9' });
+      expect(request.request.body).toEqual({
+        name: 'ویژه',
+        naming: 'path',
+        code: '7',
+        components: manualProduct.components,
+      });
+      request.flush(null, { status: 204, statusText: 'No Content' });
+      await submitted;
+    });
+
+    it('opens a similar product of a manually named one in manual naming, with its name', async () => {
+      const { fixture, root } = setUp({ mode: 'create', source: manualProduct });
+      await fixture.whenStable();
+
+      expect(namingRadio(root, 'دستی')?.checked).toBe(true);
+      expect(findByLabel(root, 'نام کامل')?.value).toBe('کابل شبکه ویژه');
+    });
+
+    it("re-sends the System Admin's naming change of a product in use once confirmed", async () => {
+      localStorage.clear();
+      const pathNamed = {
+        ...manualProduct,
+        naming: 'path' as const,
+        name: 'ویژه',
+        fullName: 'شبکه UTP ویژه',
+      };
+      const context = setUp({ mode: 'edit', product: pathNamed });
+      const open = answerCorrectionConfirmation(true);
+      await signInAs(Role.system_admin, context.httpMock);
+      const { fixture, root, close, httpMock } = context;
+      await fixture.whenStable();
+      await chooseNaming(fixture, root, 'دستی');
+      setValue(findByLabel(root, 'نام کامل'), 'کابل شبکه ویژه');
+      await fixture.whenStable();
+
+      const PATCH = { method: 'PATCH', url: '/api/products/product-9' };
+      const submitted = (fixture.componentInstance as unknown as Submittable).onSubmit();
+      httpMock
+        .expectOne(PATCH)
+        .flush(
+          recordHasDependentsBody(
+            [{ kind: 'standard-bom', count: 1, names: ['MI-100'] }],
+            'Product',
+          ),
+          CONFLICT,
+        );
+      const corrected = await vi.waitFor(() => httpMock.expectOne(PATCH));
+      expect(corrected.request.body).toEqual({
+        name: 'کابل شبکه ویژه',
+        naming: 'manual',
+        code: '7',
+        components: manualProduct.components,
+        applyToRelatedRecords: true,
+      });
+      corrected.flush(null, { status: 204, statusText: 'No Content' });
+      await submitted;
+
+      expect(askedToConfirm(open)).toBe(true);
+      expect(close).toHaveBeenCalledWith(true);
+    });
+  });
+
   describe('component order (issue #122)', () => {
     const product = {
       id: 'product-1',
       name: 'کابل NYY',
+      naming: 'path' as const,
       code: '7',
       folderId: null,
       fullName: 'کابل NYY',
@@ -1263,7 +1562,7 @@ describe('ProductFormDialog', () => {
         dialog.onComponentNameChange(index, component);
         dialog.onMaterialNameChange(index, 0, material);
       }
-      setValue(findByLabel(root, 'اسم محصول'), 'کابل تازه');
+      setValue(findByLabel(root, 'عبارت تکمیلی'), 'کابل تازه');
       setValue(findByLabel(root, 'کد'), '7');
       await fixture.whenStable();
 
@@ -1274,6 +1573,7 @@ describe('ProductFormDialog', () => {
       const request = httpMock.expectOne({ method: 'POST', url: '/api/products' });
       expect(request.request.body).toEqual({
         name: 'کابل تازه',
+        naming: 'path',
         code: '7',
         folderId: null,
         components: [
@@ -1300,6 +1600,7 @@ describe('ProductFormDialog', () => {
       const request = httpMock.expectOne(PATCH);
       expect(request.request.body).toEqual({
         name: 'کابل NYY',
+        naming: 'path',
         code: '7',
         components: [product.components[2], product.components[0], product.components[1]],
       });
@@ -1316,7 +1617,7 @@ describe('ProductFormDialog', () => {
       await signInAs(Role.system_admin, httpMock);
       await fixture.whenStable();
 
-      setValue(findByLabel(root, 'اسم محصول'), 'کابل NYY-J');
+      setValue(findByLabel(root, 'عبارت تکمیلی'), 'کابل NYY-J');
       buttonNamed(root, 'انتقال جز یک به پایین')?.dispatchEvent(new Event('click'));
       await fixture.whenStable();
 
@@ -1325,6 +1626,7 @@ describe('ProductFormDialog', () => {
       const corrected = await vi.waitFor(() => httpMock.expectOne(PATCH));
       expect(corrected.request.body).toEqual({
         name: 'کابل NYY-J',
+        naming: 'path',
         code: '7',
         components: [product.components[1], product.components[0], product.components[2]],
         applyToRelatedRecords: true,

@@ -33,6 +33,7 @@ import { ProductMoved } from '@products/domain/events/product-moved.event';
 import { ProductRenamed } from '@products/domain/events/product-renamed.event';
 import { ProductCannotHaveChildren } from '@products/domain/exceptions/product-cannot-have-children.exception';
 import { ProductCompositionDuplicateEntry } from '@products/domain/exceptions/product-composition-duplicate-entry.exception';
+import { ProductFullNameEmpty } from '@products/domain/exceptions/product-full-name-empty.exception';
 import { ProductFullNameTaken } from '@products/domain/exceptions/product-full-name-taken.exception';
 import { ProductTreeCodeTaken } from '@products/domain/exceptions/product-tree-code-taken.exception';
 import { ProductTreeNameTaken } from '@products/domain/exceptions/product-tree-name-taken.exception';
@@ -44,6 +45,7 @@ import { MaterialName } from '@products/domain/value/material-name.vo';
 import { ProductComponentLine } from '@products/domain/value/product-component-line.vo';
 import { ProductMaterialLine } from '@products/domain/value/product-material-line.vo';
 import { ProductName } from '@products/domain/value/product-name.vo';
+import { ProductNaming } from '@products/domain/value/product-naming.vo';
 import { TreeNodeCode } from '@products/domain/value/tree-node-code.vo';
 import { TreePath } from '@products/domain/value/tree-path.vo';
 
@@ -122,6 +124,7 @@ function seedProduct(
           ProductMaterialLine.of(Identity.new(), 'Steel Rod'),
         ]),
       ],
+      ProductNaming.path(),
     ),
   );
 }
@@ -154,6 +157,7 @@ function cableInUse() {
           ProductMaterialLine.of(Identity.new(), 'PE'),
         ]),
       ],
+      ProductNaming.path(),
     ),
   );
   world.probe.given({ type: 'Product', id: product.id.asString() }, [
@@ -199,6 +203,7 @@ function nyyInUse() {
           ProductMaterialLine.of(pvc.id, 'PVC'),
         ]),
       ],
+      ProductNaming.path(),
     ),
   );
   const reference = {
@@ -250,6 +255,23 @@ function placed() {
     ]);
   return { ...world, network, utp, power, product, inUse };
 }
+/** `placed()`, its «UTP» also holding a product named by hand «کابل لگراند» (code 8). */
+function placedManually() {
+  const world = placed();
+  const manual = world.productRepository.seed(
+    productAt(
+      world.folders.locationIn(world.utp),
+      'کابل لگراند',
+      '8',
+      ProductNaming.manual(),
+    ),
+  );
+  const manualInUse = () =>
+    world.probe.given({ type: 'Product', id: manual.id.asString() }, [
+      { kind: 'standard-bom', name: 'MI-200' },
+    ]);
+  return { ...world, manual, manualInUse };
+}
 /** Only the System Admin is granted a correction; anyone else is Management. */
 const editorOf = (changes: {
   applyToRelatedRecords?: ApplyToRelatedRecords;
@@ -269,6 +291,8 @@ const treeEdit = (
      * Unless given, `editorOf` the correction asked for.
      */
     editorRole?: Role | null;
+    /** Issue #141: absent keeps its naming. */
+    naming?: 'path' | 'manual';
   },
 ) =>
   new EditProductCommand(
@@ -283,6 +307,9 @@ const treeEdit = (
       ? undefined
       : TreeNodeCode.fromString(changes.code),
     changes.folderId,
+    changes.naming === undefined
+      ? undefined
+      : ProductNaming.fromString(changes.naming),
   );
 const systemAdminsTreeCorrection = () =>
   ApplyToRelatedRecords.askedBy(Role.SystemAdmin, true);
@@ -720,6 +747,7 @@ describe('EditProductHandler', () => {
               ProductMaterialLine.of(pvc.id, 'PVC'),
             ]),
           ],
+          ProductNaming.path(),
         ),
       );
       probe.given({ type: 'Product', id: product.id.asString() }, [
@@ -971,6 +999,128 @@ describe('EditProductHandler', () => {
           ],
           'کابل NYY',
           'کابل NYY',
+          'path',
+          'path',
+        ),
+      ]);
+    });
+
+    // Issue #141: the naming and the folder are part of the same edit, so the
+    // full name is judged once, as the edit leaves it, and the edit stays
+    // one event.
+    it('changes its naming in the same correction, still one event', async () => {
+      const world = nyyInUse();
+      const network = world.folders.seedUnder(null, 'شبکه', '02');
+      const utp = world.folders.seedUnder(network, 'UTP', '003');
+      const manual = world.productRepository.seed(
+        Product.register(
+          ProductName.fromString('کابل NYY دستی'),
+          TreeNodeCode.fromString('P-2'),
+          world.folders.locationIn(utp),
+          [
+            ProductComponentLine.of(world.core.id, 'مغزی', [
+              ProductMaterialLine.of(world.copper.id, 'مس'),
+            ]),
+            ProductComponentLine.of(world.sheath.id, 'روکش', [
+              ProductMaterialLine.of(world.pvc.id, 'PVC'),
+            ]),
+          ],
+          ProductNaming.manual(),
+        ),
+      );
+      world.probe.given({ type: 'Product', id: manual.id.asString() }, [
+        { kind: 'standard-bom', name: 'MI-300' },
+      ]);
+      world.registeredMaterial('قلع');
+
+      await world.sut.execute(
+        new EditProductCommand(
+          manual.id,
+          Role.SystemAdmin,
+          ProductName.fromString(''),
+          [
+            world.coreEntry({ name: 'قلع', standardWeights: weights }),
+            world.sheathEntry(),
+          ],
+          admin,
+          TreeNodeCode.fromString('P-2'),
+          undefined,
+          ProductNaming.path(),
+        ),
+      );
+
+      expect(manual.fullName()).toBe('شبکه UTP');
+      expect(world.productRepository.savedEvents).toEqual([
+        new ProductCompositionCorrected(
+          manual.id.asString(),
+          [
+            { name: 'مغزی', materials: [{ name: 'مس' }] },
+            { name: 'روکش', materials: [{ name: 'PVC' }] },
+          ],
+          [
+            { name: 'مغزی', materials: [{ name: 'مس' }, { name: 'قلع' }] },
+            { name: 'روکش', materials: [{ name: 'PVC' }] },
+          ],
+          'کابل NYY دستی',
+          '',
+          'manual',
+          'path',
+        ),
+      ]);
+    });
+
+    it('judges the full name where a move in the same correction leaves it', async () => {
+      const {
+        sut,
+        productRepository,
+        folders,
+        product,
+        coreEntry,
+        sheathEntry,
+        registeredMaterial,
+      } = nyyInUse();
+      const network = folders.seedUnder(null, 'شبکه', '02');
+      const utp = folders.seedUnder(network, 'UTP', '003');
+      registeredMaterial('قلع');
+
+      await sut.execute(
+        new EditProductCommand(
+          product.id,
+          Role.SystemAdmin,
+          ProductName.fromString(''),
+          [coreEntry({ name: 'قلع', standardWeights: weights }), sheathEntry()],
+          admin,
+          TreeNodeCode.fromString('P-1'),
+          utp.id,
+        ),
+      );
+
+      expect(product.fullName()).toBe('شبکه UTP');
+      expect(product.fullCode()).toBe('02/003/P-1');
+      expect(productRepository.savedEvents).toEqual([
+        new ProductCompositionCorrected(
+          product.id.asString(),
+          [
+            { name: 'مغزی', materials: [{ name: 'مس' }] },
+            { name: 'روکش', materials: [{ name: 'PVC' }] },
+          ],
+          [
+            { name: 'مغزی', materials: [{ name: 'مس' }, { name: 'قلع' }] },
+            { name: 'روکش', materials: [{ name: 'PVC' }] },
+          ],
+          'کابل NYY',
+          '',
+          'path',
+          'path',
+        ),
+        new ProductMoved(
+          product.id.asString(),
+          null,
+          utp.id.asString(),
+          'کابل NYY',
+          'شبکه UTP',
+          'P-1',
+          '02/003/P-1',
         ),
       ]);
     });
@@ -1286,6 +1436,8 @@ describe('EditProductHandler', () => {
           'LEGRAND',
           '7',
           '8',
+          'path',
+          'path',
         ),
       ]);
     });
@@ -1644,6 +1796,138 @@ describe('EditProductHandler', () => {
           ),
         ).rejects.toBeInstanceOf(ProductTreeNameTaken);
         expect(propagator.propagated).toEqual([]);
+      });
+    });
+
+    // Issue #141: how its full name is made — a change of it is an edit of
+    // its name.
+    describe('its naming', () => {
+      it('names it by hand, its name its whole full name', async () => {
+        const { sut, product, productRepository } = placed();
+
+        await sut.execute(treeEdit(product, { naming: 'manual' }));
+
+        expect(product.fullName()).toBe('LEGRAND');
+        expect(product.fullCode()).toBe('02/003/7');
+        expect(product.naming()).toEqual(ProductNaming.manual());
+        expect(productRepository.savedEvents).toEqual([
+          new ProductRenamed(
+            product.id.asString(),
+            'LEGRAND',
+            'LEGRAND',
+            '7',
+            '7',
+            'path',
+            'manual',
+          ),
+        ]);
+      });
+
+      it('names a product named by hand by its path again', async () => {
+        const { sut, manual } = placedManually();
+
+        await sut.execute(treeEdit(manual, { naming: 'path' }));
+
+        expect(manual.fullName()).toBe('شبکه UTP کابل لگراند');
+      });
+
+      it('keeps its naming when none is given', async () => {
+        const { sut, manual } = placedManually();
+
+        await sut.execute(treeEdit(manual, { code: '9' }));
+
+        expect(manual.fullName()).toBe('کابل لگراند');
+        expect(manual.fullCode()).toBe('02/003/9');
+        expect(manual.naming()).toEqual(ProductNaming.manual());
+      });
+
+      it('takes away its closing phrase, leaving it named by its folders alone', async () => {
+        const { sut, product } = placed();
+
+        await sut.execute(treeEdit(product, { name: '' }));
+
+        expect(product.name().asString()).toBe('');
+        expect(product.fullName()).toBe('شبکه UTP');
+      });
+
+      it('refuses leaving it no full name, changing nothing', async () => {
+        const { sut, product, productRepository } = placed();
+
+        await expect(
+          sut.execute(treeEdit(product, { name: '', naming: 'manual' })),
+        ).rejects.toThrow(ProductFullNameEmpty);
+        expect(product.fullName()).toBe('شبکه UTP LEGRAND');
+        expect(productRepository.savedEvents).toEqual([]);
+      });
+
+      it('refuses, as its full name, a manual name another product already has as its full name', async () => {
+        const { sut, product, productRepository, folders, power } = placed();
+        productRepository.seed(
+          productAt(folders.locationIn(power), 'NEXANS', '1'),
+        );
+
+        await expect(
+          sut.execute(
+            treeEdit(product, { name: 'قدرت NEXANS', naming: 'manual' }),
+          ),
+        ).rejects.toThrow(ProductFullNameTaken.of('قدرت NEXANS'));
+      });
+
+      it("refuses Management's change of the naming of a product in use, changing nothing", async () => {
+        const { sut, product, inUse, propagator } = placed();
+        inUse();
+
+        await expect(
+          sut.execute(treeEdit(product, { naming: 'manual' })),
+        ).rejects.toBeInstanceOf(RecordHasDependents);
+        expect(product.naming()).toEqual(ProductNaming.path());
+        expect(product.fullName()).toBe('شبکه UTP LEGRAND');
+        expect(propagator.propagated).toEqual([]);
+      });
+
+      it("carries the System Admin's change of the naming alone into its snapshots as its new full name", async () => {
+        const { sut, product, inUse, propagator } = placed();
+        inUse();
+
+        await sut.execute(
+          treeEdit(product, {
+            naming: 'manual',
+            applyToRelatedRecords: systemAdminsTreeCorrection(),
+          }),
+        );
+
+        expect(product.fullName()).toBe('LEGRAND');
+        expect(propagator.propagated).toEqual([
+          {
+            reference: { type: 'Product', id: product.id.asString() },
+            correction: { name: 'LEGRAND' },
+          },
+        ]);
+        expect(propagator.previousFields).toEqual([
+          { name: 'شبکه UTP LEGRAND', code: '02/003/7' },
+        ]);
+      });
+
+      it('carries only the new full code of a product named by hand the System Admin moves; its full name stays', async () => {
+        const { sut, manual, power, manualInUse, propagator } =
+          placedManually();
+        manualInUse();
+
+        await sut.execute(
+          treeEdit(manual, {
+            folderId: power.id,
+            applyToRelatedRecords: systemAdminsTreeCorrection(),
+            editorRole: Role.SystemAdmin,
+          }),
+        );
+
+        expect(manual.fullName()).toBe('کابل لگراند');
+        expect(propagator.propagated).toEqual([
+          {
+            reference: { type: 'Product', id: manual.id.asString() },
+            correction: { code: '01/8' },
+          },
+        ]);
       });
     });
   });

@@ -11,6 +11,7 @@ import { ProductFullNameChanged } from '@products/domain/events/product-full-nam
 import { ProductFullNameTaken } from '@products/domain/exceptions/product-full-name-taken.exception';
 import { ProductTreeCodeTaken } from '@products/domain/exceptions/product-tree-code-taken.exception';
 import { ProductTreeNameTaken } from '@products/domain/exceptions/product-tree-name-taken.exception';
+import { ProductNaming } from '@products/domain/value/product-naming.vo';
 import { TreeNodeCode } from '@products/domain/value/tree-node-code.vo';
 import { TreeNodeName } from '@products/domain/value/tree-node-name.vo';
 
@@ -104,6 +105,29 @@ describe('EditProductFolderHandler', () => {
       ]),
     );
     expect(products.savedEvents).toHaveLength(2);
+  });
+
+  // Issue #141: its full name is the name typed, wherever it sits.
+  it('leaves a product named by hand below its full name, giving it its new full code', async () => {
+    const { sut, products, productIn, network, utp } = makeSut();
+    const manual = productIn(utp, 'کابل لگراند', '9', ProductNaming.manual());
+
+    await sut.execute(editOf(network.id, 'شبکه‌ها', '03'));
+
+    expect(manual.fullName()).toBe('کابل لگراند');
+    expect(manual.fullCode()).toBe('03/003/9');
+    expect(products.savedEvents).toEqual(
+      expect.arrayContaining([
+        new ProductFullNameChanged(
+          manual.id.asString(),
+          'کابل لگراند',
+          'کابل لگراند',
+          '02/003/9',
+          '03/003/9',
+          network.id.asString(),
+        ),
+      ]),
+    );
   });
 
   it('leaves products in other branches as they are', async () => {
@@ -306,6 +330,25 @@ describe('EditProductFolderHandler', () => {
           ({ reference }) => reference.id === legrand.id.asString(),
         )?.correction,
       ).toEqual({ name: 'شبکه FTP مس 0.42 LEGRAND' });
+    });
+
+    // Issue #141.
+    it('carries only the new full code of a product named by hand below it', async () => {
+      const { sut, inUse, productIn, propagator, network, utp } = makeSut();
+      const manual = inUse(
+        productIn(utp, 'کابل لگراند', '9', ProductNaming.manual()),
+      );
+
+      await sut.execute(
+        editOf(network.id, 'شبکه‌ها', '03', systemAdminsCorrection()),
+      );
+
+      expect(manual.fullName()).toBe('کابل لگراند');
+      expect(
+        propagator.propagated.find(
+          ({ reference }) => reference.id === manual.id.asString(),
+        )?.correction,
+      ).toEqual({ code: '03/003/9' });
     });
 
     it("still holds the System Admin's correction to the sibling namespace", async () => {

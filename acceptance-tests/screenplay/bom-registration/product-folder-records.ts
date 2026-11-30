@@ -8,8 +8,11 @@ import {
 import { Ensure, equals } from '@serenity-js/assertions';
 import { GetRequest, LastResponse, PostRequest, Send } from '@serenity-js/rest';
 import { freshFolderCode } from './product-details';
+import { ProductSummary } from './view-product-list';
 import {
   codesOf,
+  folderIdAlong,
+  isTheProductNamed,
   ownNameOf,
   parentPathOf,
   pathOf,
@@ -53,19 +56,25 @@ export const readFolders = (actor: Reader): Promise<ProductFolderSummary[]> =>
 export const folderIdAt = (
   folders: ProductFolderSummary[],
   path: string,
-): string | null | undefined => {
-  let parentId: string | null = null;
-  for (const name of segmentsOf(path)) {
-    const folder = folders.find(
-      (candidate) =>
-        (candidate.parentId ?? null) === parentId && candidate.name === name,
-    );
-    if (!folder) {
-      return undefined;
-    }
-    parentId = folder.id;
-  }
-  return parentId;
+): string | null | undefined => folderIdAlong(folders, path);
+
+/**
+ * The products `nameOrPath` names, as `actor` reads them now (`GET products`, then `GET
+ * product-folders`, so the last response is the folders'): by full name, or — a manually named
+ * product, issue #141 — by its own name in the path's folder (`product-path.ts#isTheProductNamed`).
+ */
+export const productsNamed = async (
+  actor: UsesAbilities & AnswersQuestions,
+  nameOrPath: string,
+): Promise<ProductSummary[]> => {
+  // A `Question`'s callback is typed without `CollectsArtifacts`, though the one that calls it is
+  // always an `Actor`, which has it: `Send` needs it to report the request.
+  const reader = actor as Reader;
+  const products = await read<ProductSummary[]>(reader, 'products');
+  const folders = await readFolders(reader);
+  return products.filter((product) =>
+    isTheProductNamed(product, nameOrPath, folders),
+  );
 };
 
 /** The folder at `path` (never the root), or `undefined`. */

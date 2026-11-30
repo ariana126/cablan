@@ -36,6 +36,7 @@ function productWith(
     null,
     'Widget',
     'P-1',
+    'path',
   );
 }
 

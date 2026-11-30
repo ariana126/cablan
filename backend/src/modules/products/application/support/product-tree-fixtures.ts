@@ -10,6 +10,7 @@ import { ProductFolder } from '@products/domain/product-folder.aggregate';
 import { ProductComponentLine } from '@products/domain/value/product-component-line.vo';
 import { ProductMaterialLine } from '@products/domain/value/product-material-line.vo';
 import { ProductName } from '@products/domain/value/product-name.vo';
+import { ProductNaming } from '@products/domain/value/product-naming.vo';
 import { TreeNodeCode } from '@products/domain/value/tree-node-code.vo';
 import { TreePath } from '@products/domain/value/tree-path.vo';
 
@@ -19,13 +20,15 @@ import { LockObservingProbe } from './lock-observing-probe';
 import { RecordingProductTreeLock } from './recording-product-tree-lock';
 
 /**
- * A product named `name`, coded `code`, at the end of `location`, with a
- * one-line composition no spec of the tree cares about — events released.
+ * A product named `name`, coded `code`, at the end of `location` — named by
+ * path unless `naming` says otherwise — with a one-line composition no spec
+ * of the tree cares about — events released.
  */
 export function productAt(
   location: TreePath,
   name: string,
   code: string,
+  naming: ProductNaming = ProductNaming.path(),
 ): Product {
   const product = Product.register(
     ProductName.fromString(name),
@@ -36,6 +39,7 @@ export function productAt(
         ProductMaterialLine.of(Identity.new(), 'مس'),
       ]),
     ],
+    naming,
   );
   product.releaseEvents();
   return product;
@@ -72,8 +76,9 @@ export function productTreeWorld() {
     folder: ProductFolder | null,
     name: string,
     code: string,
+    naming: ProductNaming = ProductNaming.path(),
   ): Product =>
-    products.seed(productAt(folders.locationIn(folder), name, code));
+    products.seed(productAt(folders.locationIn(folder), name, code, naming));
   return {
     folders,
     products,

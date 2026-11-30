@@ -54,6 +54,7 @@ import {
 } from './standard-bom-form';
 import { withLatinDigits } from '../common/persian-digits';
 import { isTheProductNamed } from './product-path';
+import { productsNamed } from './product-folder-records';
 
 /**
  * Issue #94 in bom-registration: which records use which, set up over the API as preconditions,
@@ -377,10 +378,7 @@ export const EnsureComponentIsGone = (name: string): Task =>
 const CountOfProductsNamed = (name: string) =>
   Question.about(
     d`the count of products named "${name}"`,
-    async (actor) =>
-      (await actor.answer(TheProductList())).filter((product) =>
-        isTheProductNamed(product, name),
-      ).length,
+    async (actor) => (await productsNamed(actor, name)).length,
   );
 
 export const EnsureProductIsRegistered = (name: string): Task =>

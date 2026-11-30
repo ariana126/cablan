@@ -10,6 +10,7 @@ import { ProductFolderMoveIntoItself } from '@products/domain/exceptions/product
 import { ProductFullNameTaken } from '@products/domain/exceptions/product-full-name-taken.exception';
 import { ProductTreeCodeTaken } from '@products/domain/exceptions/product-tree-code-taken.exception';
 import { ProductTreeNameTaken } from '@products/domain/exceptions/product-tree-name-taken.exception';
+import { ProductNaming } from '@products/domain/value/product-naming.vo';
 
 import { MoveProductFolderCommand } from './move-product-folder.command';
 import { MoveProductFolderHandler } from './move-product-folder.handler';
@@ -62,6 +63,22 @@ describe('MoveProductFolderHandler', () => {
         utp.id.asString(),
       ),
     ]);
+  });
+
+  // Issue #141.
+  it('leaves a product named by hand below the moved folder its full name, giving it its new full code', async () => {
+    const { sut, productIn, utp, copper, power } = makeSut();
+    const manual = productIn(
+      copper,
+      'کابل لگراند',
+      '9',
+      ProductNaming.manual(),
+    );
+
+    await sut.execute(new MoveProductFolderCommand(utp.id, power.id));
+
+    expect(manual.fullName()).toBe('کابل لگراند');
+    expect(manual.fullCode()).toBe('01/003/4/9');
   });
 
   it('moves a folder to the root', async () => {

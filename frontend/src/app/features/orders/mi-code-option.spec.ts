@@ -9,6 +9,7 @@ const PRODUCTS: readonly AppProduct[] = [
   {
     id: 'p1',
     name: '2.5',
+    naming: 'path',
     code: '1',
     folderId: 'f',
     fullName: 'کابل 2.5',
@@ -18,6 +19,7 @@ const PRODUCTS: readonly AppProduct[] = [
   {
     id: 'p2',
     name: '4',
+    naming: 'path',
     code: '2',
     folderId: 'f',
     fullName: 'کابل 4',

@@ -43,6 +43,8 @@ describe('ProductCompositionCorrectedAuditHandler', () => {
         current,
         'کابل NYY',
         'کابل NYY',
+        'path',
+        'path',
       ),
     );
 
@@ -51,6 +53,39 @@ describe('ProductCompositionCorrectedAuditHandler', () => {
       'product-1',
       AuditAction.Edited,
       [
+        {
+          field: 'component',
+          previousValue: 'مغزی: مسی',
+          newValue: 'مغزی: آلومینیوم',
+        },
+      ],
+    );
+  });
+
+  // Issue #141: a naming changed in the same edit rides in the same entry,
+  // after the name, read as ProductRenamed's naming line is.
+  it('puts a naming changed in the same edit after the name, in the same entry', async () => {
+    const { sut, projector } = makeSut();
+
+    await sut.handle(
+      new ProductCompositionCorrected(
+        'product-1',
+        previous,
+        current,
+        'کابل NYY دستی',
+        '',
+        'manual',
+        'path',
+      ),
+    );
+
+    expect(projector.project).toHaveBeenCalledWith(
+      AuditRecordType.Product,
+      'product-1',
+      AuditAction.Edited,
+      [
+        { field: 'name', previousValue: 'کابل NYY دستی', newValue: '' },
+        { field: 'naming', previousValue: 'دستی', newValue: 'بر اساس مسیر' },
         {
           field: 'component',
           previousValue: 'مغزی: مسی',
@@ -70,6 +105,8 @@ describe('ProductCompositionCorrectedAuditHandler', () => {
         current,
         'کابل NYY',
         'کابل NYY-2',
+        'path',
+        'path',
       ),
     );
 
@@ -99,6 +136,8 @@ describe('ProductCompositionCorrectedAuditHandler', () => {
         [...previous, { name: 'زره', materials: [{ name: 'فولاد' }] }],
         'کابل NYY',
         'کابل NYY',
+        'path',
+        'path',
       ),
     );
 

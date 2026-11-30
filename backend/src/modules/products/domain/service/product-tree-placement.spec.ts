@@ -8,7 +8,7 @@ import { ProductTreePlacement, TreeSibling } from './product-tree-placement';
 
 function sibling(
   kind: TreeSibling['kind'],
-  name: string,
+  name: string | null,
   code: string,
 ): TreeSibling {
   return { kind, id: Identity.new().asString(), name, code };
@@ -40,6 +40,16 @@ describe('ProductTreePlacement', () => {
         }),
       ).toThrow(ProductTreeCodeTaken.of('1'));
     });
+  });
+
+  // Issue #141: a path-named product without a closing phrase holds no name
+  // in the namespace — its full name is what tells it apart.
+  it('accepts a candidate holding no name beside a product holding none', () => {
+    const siblings = [sibling('product', null, '1')];
+
+    expect(() =>
+      ProductTreePlacement.assertFree(siblings, { name: null, code: '2' }),
+    ).not.toThrow();
   });
 
   it('reports the name when both the name and the code are taken, even by different siblings', () => {

@@ -19,6 +19,7 @@ import { Click, Enter, isVisible, Key, Press, Text } from '@serenity-js/web';
 import { ProductsPage } from '../ui/products-page';
 import {
   AddComponentWithMaterials,
+  ChooseProductNaming,
   ChooseTheFolderIn,
   OpenNewProductForm,
   RegisterUnderlyingComponentsAndMaterials,
@@ -30,17 +31,11 @@ import {
   rememberRegisteredProduct,
   theAttempt,
 } from './product-details';
-import {
-  isTheProductNamed,
-  ownNameOf,
-  parentPathOf,
-  pathOf,
-  segmentsOf,
-} from './product-path';
-import { ensureFolderPath } from './product-folder-records';
+import { ownNameOf, parentPathOf, pathOf, segmentsOf } from './product-path';
+import { ensureFolderPath, productsNamed } from './product-folder-records';
 import { rememberRegisteredComponent } from './component-details';
 import { DeclineTheStandardBomOffer } from './standard-bom-offer';
-import { TheProductList, ViewProductList } from './view-product-list';
+import { ViewProductList } from './view-product-list';
 import {
   EnsureProblemDetail,
   ProblemDetailBody,
@@ -75,6 +70,9 @@ const registerRequestBody = (
   // Required since the product tree; a step that names no code gets a fresh one.
   code: details.code ?? freshProductCode(),
   ...(folderId === null ? {} : { folderId }),
+  // Issue #141: sent only when the step says how the product is named, so a product registered
+  // without saying is path-named by the backend's default — as one from before manual naming was.
+  ...(details.naming === undefined ? {} : { naming: details.naming }),
   components: details.components.map((component) => ({
     name: component.name,
     materials: component.materials.map((material) => ({
@@ -112,7 +110,15 @@ export const RegisterProduct = {
       // #RegisterUnderlyingComponentsAndMaterials`'s own comment for why.
       RegisterUnderlyingComponentsAndMaterials(details.components),
       OpenNewProductForm(),
-      Enter.theValue(placementOf(details).name).into(ProductsPage.nameField()),
+      ...(details.naming === 'manual' ? [ChooseProductNaming('manual')] : []),
+      // An empty closing phrase (issue #141's path naming) is the field left as it opened.
+      ...(placementOf(details).name === ''
+        ? []
+        : [
+            Enter.theValue(placementOf(details).name).into(
+              ProductsPage.nameField(),
+            ),
+          ]),
       Enter.theValue(details.code ?? freshProductCode()).into(
         ProductsPage.codeField(),
       ),
@@ -356,14 +362,13 @@ export const RegisterProductUnlessRegistered = (
       .otherwise(RegisterProductAndRememberIt(details)),
   );
 
-/** Remembers the product named `name` that the last `ViewProductList()` reported. */
+/** Remembers the product named `name`, read afresh with the folders, so a manually named product
+ * is found by its folder and own name (`product-folder-records.ts#productsNamed`). */
 const RememberTheRegisteredProductNamed = (name: string): Interaction =>
   Interaction.where(
     d`#actor remembers the already registered product "${name}"`,
     async (actor) => {
-      const product = (await actor.answer(TheProductList())).find((candidate) =>
-        isTheProductNamed(candidate, name),
-      )!;
+      const [product] = await productsNamed(actor, name);
       rememberRegisteredProduct({ id: product.id, name });
     },
   );
@@ -388,11 +393,10 @@ export const EnsureProductWasRegistered = (details: NewProductDetails): Task =>
   );
 
 const CountOfProductsNamed = (name: string): QuestionAdapter<number> =>
-  Question.about(`the count of products named "${name}"`, async (actor) => {
-    const products = await actor.answer(TheProductList());
-    return products.filter((product) => isTheProductNamed(product, name))
-      .length;
-  });
+  Question.about(
+    `the count of products named "${name}"`,
+    async (actor) => (await productsNamed(actor, name)).length,
+  );
 
 /**
  * Door-agnostic on purpose, mirroring

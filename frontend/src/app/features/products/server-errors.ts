@@ -10,6 +10,7 @@ import {
 } from '../../core/http/problem-details';
 import { recordHasDependentsMessage } from '../../core/http/record-has-dependents';
 import { formatPersianNumber } from '../../core/i18n/persian-numerals';
+import { ProductNaming } from '../../core/products/products-gateway';
 
 export interface MaterialFormModel {
   readonly name: string;
@@ -31,8 +32,11 @@ export interface ComponentFormModel {
 }
 
 export interface ProductFormModel {
-  /** Its own segment of the product tree — the full name is the server's. */
+  /** Path naming: the closing phrase after the folders' names (may be empty, not at the root).
+   * Manual naming: the whole full name. The stored full name is the server's. */
   readonly name: string;
+  /** «نحوه نام‌گذاری» (issue #141). */
+  readonly naming: ProductNaming;
   readonly code: string;
   /** The «پوشه» picker's value: a folder id, or `ROOT_FOLDER` (`''` once cleared) for the root. */
   readonly folderId: string;
@@ -249,21 +253,23 @@ function standardWeightRequiredMessage(missing: readonly MissingStandardWeightPr
   return `وزن استاندارد مواد اولیهٔ تازه برای آنالیز استاندارد ${named} وارد نشده است.`;
 }
 
-const FIELD_MESSAGES: Readonly<Record<string, string>> = {
-  name: 'نام نمی‌تواند خالی باشد.',
+/** The API's refusal of an empty full name (issue #141), worded for the field's label. */
+const EMPTY_FULL_NAME: Readonly<Record<ProductNaming, string>> = {
+  path: 'نام کامل محصول خالی است؛ عبارت تکمیلی را وارد کنید.',
+  manual: 'نام کامل را وارد کنید.',
 };
 
 function toFieldError(
   fieldError: FieldProblem,
   form: FieldTree<ProductFormModel>,
 ): ValidationError.WithOptionalFieldTree {
-  const message =
-    (fieldError.field !== undefined ? FIELD_MESSAGES[fieldError.field] : undefined) ??
-    GENERIC_MESSAGE;
-
   switch (fieldError.field) {
     case 'name':
-      return { fieldTree: form.name, kind: 'server', message };
+      return {
+        fieldTree: form.name,
+        kind: 'server',
+        message: EMPTY_FULL_NAME[form.naming().value()],
+      };
     case 'code':
       return { fieldTree: form.code, kind: 'server', message: CODE_REFUSED };
     default:
@@ -271,7 +277,7 @@ function toFieldError(
       // `required()` rules on every row already block a submit carrying an empty one — see
       // `product-form-dialog.ts`. There is no reliable field path to target here (the backend
       // reports the array property, not an index), so this falls through to the form root.
-      return rootError(message);
+      return rootError(GENERIC_MESSAGE);
   }
 }
 

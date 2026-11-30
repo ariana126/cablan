@@ -36,6 +36,7 @@ import { ProductReadModel } from '@products/application/queries/list-products/pr
 import { ProductFullNameTaken } from '@products/domain/exceptions/product-full-name-taken.exception';
 import { ProductTreeNameTaken } from '@products/domain/exceptions/product-tree-name-taken.exception';
 import { ProductName } from '@products/domain/value/product-name.vo';
+import { ProductNaming } from '@products/domain/value/product-naming.vo';
 import { TreeNodeCode } from '@products/domain/value/tree-node-code.vo';
 import { TreeNodeName } from '@products/domain/value/tree-node-name.vo';
 import { ProductsExceptionMapper } from '@products/infrastructure/http/exception.mapper';
@@ -163,6 +164,7 @@ describe('the product tree', () => {
     name: string,
     code: string,
     folderId: string | null,
+    naming: ProductNaming = ProductNaming.path(),
   ): Promise<ProductReadModel> {
     return commandBus.execute(
       new RegisterProductCommand(
@@ -170,6 +172,7 @@ describe('the product tree', () => {
         TreeNodeCode.fromString(code),
         folderId === null ? null : Identity.fromString(folderId),
         await composition(),
+        naming,
       ),
     );
   }
@@ -764,6 +767,60 @@ describe('the product tree', () => {
           },
         }),
       ).toBe(1);
+    });
+  });
+
+  // Issue #141.
+  describe('products named by path without a closing phrase, and by hand', () => {
+    // Two products without a closing phrase in one folder spell one full
+    // name. The sibling-name index skips the empty name (partial, `name <>
+    // ''`), so even when the two overlap, what refuses one is the full name.
+    it('refuses the second of two in one folder as the full-name 409, never the sibling name', async () => {
+      const utp = await folder(`UTP ${run}`, `U-${run}`);
+
+      const outcomes = await Promise.allSettled([
+        asSystemAdmin(() => registering('', '1', utp)),
+        asSystemAdmin(() => registering('', '2', utp)),
+      ]);
+      productIds.push(
+        ...outcomes.flatMap((outcome) =>
+          outcome.status === 'fulfilled' ? [outcome.value.id] : [],
+        ),
+      );
+
+      const problem = new ProductsExceptionMapper().toProblemDetail(
+        theOneRejectionIn(outcomes).reason,
+      );
+      expect(problem).toMatchObject({
+        typeUri: 'product-full-name-taken',
+        status: 409,
+      });
+      expect(
+        await prisma.product.findMany({
+          where: { folderId: utp },
+          select: { name: true, fullName: true, naming: true },
+        }),
+      ).toEqual([{ name: '', fullName: `UTP ${run}`, naming: 'path' }]);
+    });
+
+    it('stores a product named by hand with its name as its full name, its full code its path', async () => {
+      const utp = await folder(`UTP ${run}`, `U-${run}`);
+
+      const registered = await asSystemAdmin(() =>
+        registering(`کابل لگراند ${run}`, '7', utp, ProductNaming.manual()),
+      );
+      productIds.push(registered.id);
+
+      expect(
+        await prisma.product.findUniqueOrThrow({
+          where: { id: registered.id },
+          select: { fullName: true, fullCode: true, naming: true },
+        }),
+      ).toEqual({
+        fullName: `کابل لگراند ${run}`,
+        fullCode: `U-${run}/7`,
+        naming: 'manual',
+      });
     });
   });
 

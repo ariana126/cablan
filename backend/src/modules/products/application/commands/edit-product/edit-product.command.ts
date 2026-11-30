@@ -1,6 +1,7 @@
 import { ApplyToRelatedRecords } from '@framework/application';
 import { Identity, Role } from '@framework/domain';
 import { ProductName } from '@products/domain/value/product-name.vo';
+import { ProductNaming } from '@products/domain/value/product-naming.vo';
 import { TreeNodeCode } from '@products/domain/value/tree-node-code.vo';
 
 import { EditProductComponentInput } from '../product-component.input';
@@ -30,5 +31,10 @@ export class EditProductCommand {
      * is, `null` is the root, another folder is a move.
      */
     public readonly folderId?: Identity | null,
+    /**
+     * How its full name is made (issue #141) — left as it is when absent. A
+     * change of it is an edit of its name.
+     */
+    public readonly naming?: ProductNaming,
   ) {}
 }

@@ -5,6 +5,7 @@ import { Product } from '@products/domain/product.aggregate';
 import { ProductComponentLine } from '@products/domain/value/product-component-line.vo';
 import { ProductMaterialLine } from '@products/domain/value/product-material-line.vo';
 import { ProductName } from '@products/domain/value/product-name.vo';
+import { ProductNaming } from '@products/domain/value/product-naming.vo';
 import { TreeNodeCode } from '@products/domain/value/tree-node-code.vo';
 import { TreePath } from '@products/domain/value/tree-path.vo';
 
@@ -25,6 +26,7 @@ describe('GetProductHandler', () => {
             ProductMaterialLine.of(Identity.new(), 'Steel Rod'),
           ]),
         ],
+        ProductNaming.path(),
       ),
     );
 
@@ -60,6 +62,7 @@ describe('GetProductHandler', () => {
             ProductMaterialLine.of(Identity.new(), 'Steel Rod'),
           ]),
         ],
+        ProductNaming.path(),
       ),
     );
 

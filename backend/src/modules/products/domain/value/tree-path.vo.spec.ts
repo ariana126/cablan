@@ -25,6 +25,14 @@ describe('TreePath', () => {
     expect(sut.fullNameOf('مس')).toBe('مس مس مس');
   });
 
+  // Issue #141: a path-named product without a closing phrase is named by
+  // its folders alone.
+  it('drops an empty own name from the full name rather than ending it in a space', () => {
+    const sut = TreePath.of([network, utp]);
+
+    expect(sut.fullNameOf('')).toBe('شبکه UTP');
+  });
+
   it('gives a node at the root its own name and code', () => {
     const sut = TreePath.root();
 

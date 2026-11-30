@@ -19,6 +19,7 @@ import {
   ReplacedProductMaterial,
 } from './value/product-composition-correction';
 import { ProductName } from './value/product-name.vo';
+import { ProductNaming } from './value/product-naming.vo';
 import { RevisedComponentLine } from './value/revised-component-line.vo';
 import { TreeNodeCode } from './value/tree-node-code.vo';
 import { TreePath } from './value/tree-path.vo';
@@ -45,25 +46,36 @@ export class Product extends AggregateRoot {
     private _code: TreeNodeCode | null,
     private _location: StoredProductLocation,
     private _components: ProductComponentLine[],
+    // Issue #141: how its full name is made from its name and its path.
+    private _naming: ProductNaming,
   ) {
     super(id);
   }
 
   /**
    * A new product, a leaf at the end of `location` (the root when it leads
-   * nowhere). Its place among its siblings and its full name's uniqueness
-   * are the handler's to check, under the parent's lock.
+   * nowhere), its full name made by `naming` — never empty
+   * (`ProductFullNameEmpty`). Its place among its siblings and its full
+   * name's uniqueness are the handler's to check, under the parent's lock.
    */
   public static register(
     name: ProductName,
     code: TreeNodeCode,
     location: TreePath,
     components: ProductComponentLine[],
+    naming: ProductNaming,
   ): Product {
     Product.assertHasAtLeastOneComponent(components);
     Product.assertNoDuplicateEntry(components);
-    const placed = Product.locationAt(location, name, code);
-    const product = new Product(Identity.new(), name, code, placed, components);
+    const placed = Product.locationAt(location, name, code, naming);
+    const product = new Product(
+      Identity.new(),
+      name,
+      code,
+      placed,
+      components,
+      naming,
+    );
     product.recordThat(
       new ProductRegistered(
         product.id.asString(),
@@ -89,32 +101,39 @@ export class Product extends AggregateRoot {
     code: TreeNodeCode | null,
     location: StoredProductLocation,
     components: ProductComponentLine[],
+    naming: ProductNaming,
   ): Product {
-    return new Product(id, name, code, { ...location }, components);
+    return new Product(id, name, code, { ...location }, components, naming);
   }
 
   /**
-   * Gives the product its own name and code, at the end of `location` — its
-   * current folder's path, or another folder's for a move. A change of name
-   * or code is recorded as `ProductRenamed`, a change of folder as
-   * `ProductMoved`, the rename first; nothing changed records nothing.
+   * Gives the product its own name, code and naming, at the end of
+   * `location` — its current folder's path, or another folder's for a move.
+   * A change of name, code or naming is recorded as `ProductRenamed`, a
+   * change of folder as `ProductMoved`, the rename first; nothing changed
+   * records nothing. A full name left empty is refused
+   * (`ProductFullNameEmpty`), changing nothing.
    */
   public relocate(
     name: ProductName,
     code: TreeNodeCode,
     location: TreePath,
+    naming: ProductNaming,
   ): void {
     const previousName = this._name;
     const previousCode = this._code;
+    const previousNaming = this._naming;
     const previous = this._location;
-    const next = Product.locationAt(location, name, code);
+    const next = Product.locationAt(location, name, code, naming);
     this._name = name;
     this._code = code;
+    this._naming = naming;
     this._location = next;
     if (
       !name.equals(previousName) ||
       previousCode === null ||
-      !code.equals(previousCode)
+      !code.equals(previousCode) ||
+      !naming.equals(previousNaming)
     ) {
       this.recordThat(
         new ProductRenamed(
@@ -123,6 +142,8 @@ export class Product extends AggregateRoot {
           name.asString(),
           previousCode?.asString() ?? '',
           code.asString(),
+          previousNaming.asString(),
+          naming.asString(),
         ),
       );
     }
@@ -146,12 +167,18 @@ export class Product extends AggregateRoot {
    * folder `causedByFolderId` above it was renamed, re-coded or moved, and
    * records `ProductFullNameChanged` — its identity as people read it
    * changed, though nobody edited it. The same full name and code record
-   * nothing.
+   * nothing. A product named by hand (issue #141) keeps its full name; only
+   * its full code follows.
    */
   public followLocation(location: TreePath, causedByFolderId: Identity): void {
     this.assertSitsAtEndOf(location);
     const previous = this._location;
-    const next = Product.locationAt(location, this._name, this.ownCode());
+    const next = Product.locationAt(
+      location,
+      this._name,
+      this.ownCode(),
+      this._naming,
+    );
     this._location = next;
     if (
       previous.fullName === next.fullName &&
@@ -307,33 +334,40 @@ export class Product extends AggregateRoot {
   }
 
   /**
-   * The System Admin's correction of the product's composition (issue
-   * #136), with its name — corrected too, or as it is: the product takes the
-   * corrected composition (its kept lines keeping the names they recorded)
-   * and records one `ProductCompositionCorrected`, the name change included,
-   * so the edit reads as one audit entry. `location` is the path to the
-   * folder it sits in, for the full name the corrected name gives it (a move
-   * in the same edit is `relocate()`'s). Refused when `revised` is no
-   * correction (`compositionCorrectionBy()`), and — as
-   * `ProductCompositionDuplicateEntry` — when it would hold a component
-   * twice, or a material twice in one component; nothing changes then.
+   * The System Admin's whole edit of a product whose composition it
+   * corrects (issue #136): the corrected composition (its kept lines keeping
+   * the names they recorded), its name and naming (issue #141) — each
+   * corrected or as it is — and its code, at the end of `location`, the path
+   * the edit leaves it at (its folder's, or another's for a move). The full
+   * name is judged once, as the edit leaves it — never in between
+   * (`ProductFullNameEmpty`). Records one `ProductCompositionCorrected`, the
+   * name and naming changes included, so the edit reads as one audit entry;
+   * then a code change (`ProductRenamed`) or a move (`ProductMoved`), as
+   * `relocate()` records them. Refused when `revised` is no correction
+   * (`compositionCorrectionBy()`), and — as `ProductCompositionDuplicateEntry`
+   * — when it would hold a component twice, or a material twice in one
+   * component; nothing changes then.
    */
   public correctComposition(
     name: ProductName,
     revised: readonly RevisedComponentLine[],
     location: TreePath,
+    code: TreeNodeCode,
+    naming: ProductNaming,
   ): void {
-    this.assertSitsAtEndOf(location);
     if (this.compositionCorrectionBy(revised) === null) {
       throw new Error('The edited composition is no correction');
     }
     Product.assertEachLineStoodForOnce(revised);
     const corrected = this.correctedLines(revised);
     Product.assertNoDuplicateEntry(corrected);
+    // Before anything changes: the full name the whole edit leaves it with.
+    Product.locationAt(location, name, code, naming);
     const previousName = this._name;
+    const previousNaming = this._naming;
     const previous = this._components;
-    this._location = Product.locationAt(location, name, this.ownCode());
     this._name = name;
+    this._naming = naming;
     this._components = corrected;
     this.recordThat(
       new ProductCompositionCorrected(
@@ -342,8 +376,13 @@ export class Product extends AggregateRoot {
         Product.snapshotOf(corrected),
         previousName.asString(),
         name.asString(),
+        previousNaming.asString(),
+        naming.asString(),
       ),
     );
+    // Its name and naming already carried: what is left is its code and
+    // folder, and the full name and code they all give it.
+    this.relocate(name, code, location, naming);
   }
 
   /**
@@ -399,9 +438,25 @@ export class Product extends AggregateRoot {
     );
   }
 
-  /** Its path's names and its own, joined by one space. */
+  /** How its full name is made (issue #141). */
+  public naming(): ProductNaming {
+    return this._naming;
+  }
+
+  /**
+   * Its path's names and its own, joined by one space — or, named by hand,
+   * its own name.
+   */
   public fullName(): string {
     return this._location.fullName;
+  }
+
+  /**
+   * The full name it would have at the end of `location`, as it is named —
+   * what a folder above changing would give it.
+   */
+  public fullNameAt(location: TreePath): string {
+    return this._naming.fullNameOf(location, this._name);
   }
 
   /** Its path's codes and its own, joined by `/` (`null` as `code()` is). */
@@ -626,10 +681,11 @@ export class Product extends AggregateRoot {
     location: TreePath,
     name: ProductName,
     code: TreeNodeCode,
+    naming: ProductNaming,
   ): StoredProductLocation & { readonly fullCode: string } {
     return {
       folderId: location.folderId(),
-      fullName: location.fullNameOf(name.asString()),
+      fullName: naming.fullNameOf(location, name),
       fullCode: location.fullCodeOf(code.asString()),
     };
   }

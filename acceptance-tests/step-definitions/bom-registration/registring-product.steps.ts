@@ -117,6 +117,7 @@ import {
   EnsureTheNewProductFormIsInFolder,
   EnsureProductIsUnchangedSinceNoted,
   EnsureTheNewProductFormIsOpenWithName,
+  EnsureTheNewProductFormIsOpenWithManualName,
   EnsureTheOpenProductFormIsComposedOf,
   NoteTheProduct,
   OpenTheSimilarProductFormOf,
@@ -151,7 +152,12 @@ import {
 } from '../../screenplay/bom-registration/standard-bom-correction-effects';
 import { NoteTheStandardBom } from '../../screenplay/bom-registration/record-dependencies';
 import { NoteTheTreeProduct } from '../../screenplay/bom-registration/product-tree';
-import { ownNameOf } from '../../screenplay/bom-registration/product-path';
+import {
+  ownNameOf,
+  parentPathOf,
+  pathOf,
+  segmentsOf,
+} from '../../screenplay/bom-registration/product-path';
 import {
   EnsureTheProductDetailsListTheComponents,
   EnsureTheProductDetailsOfferEditAndSimilarProduct,
@@ -1552,4 +1558,29 @@ Then('ویرایش و تعریف محصول مشابه در جزئیات محص�
   actorInTheSpotlight().attemptsTo(
     EnsureTheProductDetailsOfferEditAndSimilarProduct(),
   ),
+);
+
+// قانون: محصول مشابه به طور پیش فرض حالت نام گذاری محصول مبنا را دارد و این حالت قابل تغییر است
+// (issue #141)
+//
+// **UI**, like every similar-product action: the source's node menu opens the new product form,
+// which takes the source's «نحوه نام‌گذاری» and name. The manual source is product-tree's «اینکه
+// محصولی با نام دستی … در پوشه … ثبت شده باشد», and «نام کامل محصول «path» «…» باشد» is
+// product-tree.steps.ts's; «محصول … بدون تغییر …» is issue #133's, above.
+
+Then('فرم ثبت محصول جدید با نام دستی {string} باز شود', (name: string) =>
+  actorInTheSpotlight().attemptsTo(
+    EnsureTheNewProductFormIsOpenWithManualName(name),
+  ),
+);
+
+When(
+  '{actor} محصول مشابه {string} را با نام گذاری بر اساس مسیر و عبارت تکمیلی {string} ثبت می کند',
+  (actor: Actor, sourceName: string, closingPhrase: string) =>
+    actsOnTheSimilarProductOf(
+      actor,
+      sourceName,
+      pathOf([...segmentsOf(parentPathOf(sourceName)), closingPhrase]),
+      RegisterSimilarProduct.withPathNaming(sourceName, closingPhrase),
+    ),
 );

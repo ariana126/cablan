@@ -11,6 +11,14 @@ export interface NewComponentInProduct {
   materials: NewMaterialInComponent[];
 }
 
+/**
+ * How a product's full name is made (issue #141, design
+ * `docs/superpowers/specs/2026-11-30-manual-product-naming-design.md`): `path` — the folder names
+ * joined by a space, then the product's own `name` as an optional closing phrase; `manual` — the
+ * `name` exactly as typed. The full code is the path's codes either way.
+ */
+export type ProductNaming = 'path' | 'manual';
+
 export interface NewProductDetails {
   /**
    * The product's own name — or, where a step names the product by its place in the product tree,
@@ -24,6 +32,9 @@ export interface NewProductDetails {
   code?: string;
   /** The path of the folder it is registered in; absent or empty is the root (or `name`'s path). */
   folder?: string;
+  /** Issue #141. Absent is path naming, the backend's default — and every product a step registers
+   * without saying how it is named. */
+  naming?: ProductNaming;
 }
 
 let sequence = 0;

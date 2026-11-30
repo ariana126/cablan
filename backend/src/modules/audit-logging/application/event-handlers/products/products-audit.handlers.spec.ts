@@ -65,7 +65,15 @@ describe('products audit handlers', () => {
     );
 
     await sut.handle(
-      new ProductRenamed('product-1', 'Widget', 'Gadget', 'P-1', 'P-1'),
+      new ProductRenamed(
+        'product-1',
+        'Widget',
+        'Gadget',
+        'P-1',
+        'P-1',
+        'path',
+        'path',
+      ),
     );
 
     expect(projector.project).toHaveBeenCalledWith(

@@ -61,11 +61,15 @@ export class TreePath extends ValueObject {
       .join(TreePath.CODE_SEPARATOR);
   }
 
-  /** The full name of a node named `name` at the end of this path. */
+  /**
+   * The full name of a node named `name` at the end of this path — an empty
+   * `name` (a path-named product without a closing phrase, issue #141) is
+   * dropped rather than leaving a trailing space.
+   */
   public fullNameOf(name: string): string {
-    return [...this.segments.map((segment) => segment.name), name].join(
-      TreePath.NAME_SEPARATOR,
-    );
+    return [...this.segments.map((segment) => segment.name), name]
+      .filter((part) => part !== '')
+      .join(TreePath.NAME_SEPARATOR);
   }
 
   /** The full code of a node coded `code` at the end of this path. */

@@ -31,6 +31,7 @@ import { ProductCannotHaveChildren } from '@products/domain/exceptions/product-c
 import { ProductCompositionDuplicateEntry } from '@products/domain/exceptions/product-composition-duplicate-entry.exception';
 import { ProductCompositionEntryClaimedTwice } from '@products/domain/exceptions/product-composition-entry-claimed-twice.exception';
 import { ProductFolderMoveIntoItself } from '@products/domain/exceptions/product-folder-move-into-itself.exception';
+import { ProductFullNameEmpty } from '@products/domain/exceptions/product-full-name-empty.exception';
 import { ProductFullNameTaken } from '@products/domain/exceptions/product-full-name-taken.exception';
 import { ProductTreeCodeTaken } from '@products/domain/exceptions/product-tree-code-taken.exception';
 import { ProductTreeNameTaken } from '@products/domain/exceptions/product-tree-name-taken.exception';
@@ -100,6 +101,23 @@ describe('Problem Details for materials, components and products', () => {
       detail: 'A component already exists with name Bolt',
       instance: undefined,
       extensionMembers: { name: 'Bolt' },
+    });
+  });
+
+  // Issue #141: the request's empty name, read as the validation pipe reads
+  // one.
+  it('maps an empty full name to a 400 validation error on the name', () => {
+    const problem = problemFor(ProductFullNameEmpty.create());
+
+    expect({ ...problem }).toStrictEqual({
+      typeUri: 'validation-error',
+      title: 'Validation Error',
+      status: HttpStatus.BAD_REQUEST,
+      detail: 'One or more fields failed validation.',
+      instance: undefined,
+      extensionMembers: {
+        errors: [{ field: 'name', message: 'name should not be empty' }],
+      },
     });
   });
 

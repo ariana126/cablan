@@ -30,7 +30,7 @@ function product(
   fullName: string,
   fullCode: string | null,
 ): AppProduct {
-  return { id, folderId, name, code, fullName, fullCode, components: [] };
+  return { id, folderId, name, naming: 'path', code, fullName, fullCode, components: [] };
 }
 
 /** product-tree.feature's search outline: «شبکه › UTP › مس › LEGRAND» (02/003/4/7) and
@@ -96,6 +96,28 @@ describe('buildProductTree', () => {
     const tree = buildProductTree([], [product('p', 'gone', 'LEGRAND', '7', 'X LEGRAND', '1/7')]);
 
     expect(shapeOf(tree)).toEqual(['LEGRAND']);
+  });
+
+  // Issue #141: a path-named product with no closing phrase has no name of its own.
+  it('names a product with no name of its own by its full name', () => {
+    const tree = buildProductTree(
+      [folder('f-cu', null, 'مس', '4', 'مس', '4')],
+      [product('p-cu', 'f-cu', '', '1', 'مس', '4/1')],
+    );
+
+    expect(shapeOf(tree)).toEqual([{ مس: ['مس'] }]);
+  });
+
+  it('orders a product with no name of its own by the full name it is shown by', () => {
+    const tree = buildProductTree(
+      [folder('f-cu', null, 'مس', '4', 'مس', '4')],
+      [
+        product('p-cu', 'f-cu', '', '1', 'مس', '4/1'),
+        product('p-a', 'f-cu', 'الف', '2', 'مس الف', '4/2'),
+      ],
+    );
+
+    expect(shapeOf(tree)).toEqual([{ مس: ['الف', 'مس'] }]);
   });
 });
 

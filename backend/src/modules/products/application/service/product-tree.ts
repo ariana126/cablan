@@ -10,6 +10,7 @@ import {
   TreeCandidate,
   TreeSibling,
 } from '@products/domain/service/product-tree-placement';
+import { ProductName } from '@products/domain/value/product-name.vo';
 import { TreePath } from '@products/domain/value/tree-path.vo';
 
 /** A product below a changed folder, and where the change puts it. */
@@ -106,7 +107,7 @@ export class ProductTree {
       ...products.map((product) => ({
         kind: 'product' as const,
         id: product.id.asString(),
-        name: product.name().asString(),
+        name: ProductTree.siblingNameOf(product.name()),
         // A product not yet carried over has no code, so clashes with none.
         code: product.code()?.asString() ?? '',
       })),
@@ -171,25 +172,40 @@ export class ProductTree {
       return {
         product,
         location,
-        fullName: location.fullNameOf(product.name().asString()),
+        // As it is named: one named by hand keeps its full name (issue #141).
+        fullName: product.fullNameAt(location),
         fullCode: location.fullCodeOf(ProductTree.codeOf(product)),
       };
     });
   }
 
   /**
-   * Refuses the first relocation whose full name a product not itself
-   * relocated already has. One relocated product may take the full name
-   * another is leaving: the relocated products keep their relative paths,
-   * so they never clash among themselves.
+   * Refuses the first relocation whose full name another product already
+   * has and keeps. One relocated product may take the full name another is
+   * leaving: path-named products keep their relative paths, so they never
+   * clash among themselves. A product named by hand (issue #141) leaves
+   * nothing — it keeps its full name — so taking its full name is refused.
    */
   async assertFullNamesFree(
     relocations: readonly ProductRelocation[],
   ): Promise<void> {
-    const relocated = relocations.map((relocation) => relocation.product.id);
+    const leaving = relocations
+      .filter(({ product, fullName }) => product.fullName() !== fullName)
+      .map(({ product }) => product.id);
     for (const relocation of relocations) {
-      await this.assertFullNameFree(relocation.fullName, relocated);
+      await this.assertFullNameFree(relocation.fullName, [
+        relocation.product.id,
+        ...leaving,
+      ]);
     }
+  }
+
+  /**
+   * The name a product holds among its siblings: none (`null`) without a
+   * closing phrase (issue #141) — its full name tells it apart instead.
+   */
+  static siblingNameOf(name: ProductName): string | null {
+    return name.isEmpty() ? null : name.asString();
   }
 
   /** A product below a folder always has a code: only root rows predate the tree. */

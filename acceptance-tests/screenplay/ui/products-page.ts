@@ -6,6 +6,9 @@ import { By, PageElement, PageElements, Value } from '@serenity-js/web';
 const ACCEPT_STANDARD_BOM_OFFER = 'بله، تعریف آنالیز استاندارد';
 const DECLINE_STANDARD_BOM_OFFER = 'خیر';
 
+/** Issue #141's two choices of «نحوه نام‌گذاری». */
+export type ProductNamingLabel = 'بر اساس مسیر' | 'دستی';
+
 /**
  * Lean Page Object for `/products` (`frontend/src/app/features/products/...` — no such route
  * exists yet at the time this was written; neither does the backend's `products` module, which is
@@ -55,17 +58,46 @@ export const ProductsPage = {
     ).describedAs('new product button'),
 
   /**
-   * The labelled name field inside whichever product form/dialog is currently open — the "new
-   * product" and "edit product" forms share one form component, and therefore this one locator, the
-   * same way `ComponentsPage.nameField()`/`MaterialsPage.nameField()` serve both of their respective
-   * forms. Unlike a component's/material's own name, a *product's* own name is still a plain
-   * free-text field (`product-form-dialog.ts`) — only the component/material pickers *inside* it
-   * became `mat-select`s.
+   * The product's name field in whichever product form is open — register, edit or similar, which
+   * share one form component. Since issue #141 its label follows the form's «نحوه نام‌گذاری»: in
+   * path naming (the default) it is the optional closing phrase «عبارت تکمیلی», in manual naming
+   * the required «نام کامل». It replaced the earlier «اسم محصول». Either label is accepted, so every
+   * older registration, rename and similar product, none of which touches the naming, keeps
+   * reaching it in whichever mode the form opened.
+   * ASSUMPTION (issue #141, frontend built in parallel): one plain text field, rendered under one of
+   * the two labels at a time.
    */
   nameField: () =>
     PageElement.located(
-      By.role('textbox', { name: 'اسم محصول', exact: true }),
+      By.role('textbox', { name: /^(عبارت تکمیلی|نام کامل)$/ }),
     ).describedAs('product name field'),
+
+  /** Issue #141, path naming's optional «عبارت تکمیلی». ASSUMPTION, as `nameField`. */
+  closingPhraseField: () =>
+    PageElement.located(
+      By.role('textbox', { name: 'عبارت تکمیلی', exact: true }),
+    ).describedAs('product closing phrase field'),
+
+  /** Issue #141, manual naming's required «نام کامل». ASSUMPTION, as `nameField`. */
+  manualNameField: () =>
+    PageElement.located(
+      By.role('textbox', { name: 'نام کامل', exact: true }),
+    ).describedAs('product manual name field'),
+
+  /**
+   * Issue #141: one choice of the product form's «نحوه نام‌گذاری» (the word carries a ZWNJ), «بر
+   * اساس مسیر» (the default) or «دستی». ASSUMPTION (frontend built in parallel): a
+   * `mat-radio-group` — `role="radiogroup"` named «نحوه نام‌گذاری» — in the open dialog, holding
+   * two `mat-radio-button`s named by their labels.
+   */
+  namingOption: (label: ProductNamingLabel) =>
+    PageElement.located(By.role('radio', { name: label, exact: true }))
+      .of(
+        PageElement.located(
+          By.role('radiogroup', { name: 'نحوه نام‌گذاری', exact: true }),
+        ).of(PageElement.located(By.role('dialog'))),
+      )
+      .describedAs(`«${label}» product naming`),
 
   /**
    * Product tree: the product's own code, «کد» (a `mat-label`), scoped to the open dialog. It is

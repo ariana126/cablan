@@ -49,6 +49,7 @@ import { RegisterProductCommand } from '@products/application/commands/register-
 import { ListProductsQuery } from '@products/application/queries/list-products/list-products.query';
 import { ProductReadModel } from '@products/application/queries/list-products/product.read-model';
 import { ProductName } from '@products/domain/value/product-name.vo';
+import { ProductNaming } from '@products/domain/value/product-naming.vo';
 import { TreeNodeCode } from '@products/domain/value/tree-node-code.vo';
 
 import {
@@ -86,6 +87,8 @@ const ProductCompositionSchema = {
 // `name` and `code` are the product's own segment of the product tree;
 // `fullName`/`fullCode` its whole path. `code`/`fullCode` are null only for
 // a product stored before the tree and not yet carried over (test stack).
+// Issue #141: `naming` says how `fullName` is made — by path (`name` may
+// then be empty) or by hand (`fullName` is `name`).
 const ProductSchema = {
   properties: {
     id: {
@@ -93,6 +96,11 @@ const ProductSchema = {
       example: '550e8400-e29b-41d4-a716-446655440000',
     },
     name: { type: 'string', example: 'LEGRAND' },
+    naming: {
+      type: 'string',
+      enum: ['path', 'manual'] as string[],
+      example: 'path',
+    },
     code: { type: 'string', nullable: true, example: '7' },
     folderId: {
       type: 'string',
@@ -281,6 +289,10 @@ export class ProductController {
           ? null
           : Identity.fromString(body.folderId),
         body.components,
+        // Issue #141: an older client sends none — named by path, as before.
+        body.naming === undefined
+          ? ProductNaming.path()
+          : ProductNaming.fromString(body.naming),
       ),
     );
   }
@@ -338,6 +350,9 @@ export class ProductController {
         ),
         TreeNodeCode.fromString(body.code),
         ProductController.folderOf(body.folderId),
+        body.naming === undefined
+          ? undefined
+          : ProductNaming.fromString(body.naming),
       ),
     );
   }

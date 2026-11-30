@@ -11,6 +11,7 @@ import { ProductFormModel } from './server-errors';
 /** The product as the edit dialog opened it: «مغزی» (مسی، قلع) and «روکش» (PVC). */
 const original: ProductFormModel = {
   name: 'کابل NYY',
+  naming: 'path',
   code: '7',
   folderId: 'f1',
   components: [
@@ -38,6 +39,7 @@ describe('toUpdateProductDto', () => {
   it('sends every row it opened with by its own id', () => {
     expect(toUpdateProductDto(original, original)).toEqual({
       name: 'کابل NYY',
+      naming: 'path',
       code: '7',
       components: [
         {
@@ -51,6 +53,14 @@ describe('toUpdateProductDto', () => {
         { id: 'sheath', name: 'روکش', materials: [{ id: 'pvc', name: 'PVC' }] },
       ],
     });
+  });
+
+  // Issue #141: a naming change is a change of the name, sent with the name it makes.
+  it('sends the naming the product is saved under, with its name', () => {
+    const dto = toUpdateProductDto({ ...original, naming: 'manual', name: 'کابل ویژه' }, original);
+
+    expect(dto.naming).toBe('manual');
+    expect(dto.name).toBe('کابل ویژه');
   });
 
   it('sends the folder only when it changed — a move, to the root as null', () => {

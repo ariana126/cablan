@@ -76,6 +76,10 @@ model Product {
   // Unique as constraints DEFERRABLE INITIALLY DEFERRED (below).
   fullName   String?  @unique @map("full_name")
   fullCode   String?  @unique @map("full_code")
+  // Issue #141: how `full_name` is made — 'path' (the folders' names and
+  // `name`, which may then be empty) or 'manual' (`name`, whole). Held to
+  // the two by a check constraint the `product_naming` migration hand-added.
+  naming     String   @default("path")
   createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz
   components ProductComponent[]
@@ -86,8 +90,11 @@ model Product {
   // hand:
   // - unique (folder_id, name) and (folder_id, code), NULLS NOT DISTINCT and
   //   partial — `WHERE code IS NOT NULL`, so a row not yet carried over
-  //   (which may share a name at the root) is held to neither. Not declared
-  //   here: Prisma ignores a partial index, as it does `app_user`'s;
+  //   (which may share a name at the root) is held to neither; the name one
+  //   also `AND name <> ''` since the `product_naming` migration (issue
+  //   #141): products without a closing phrase share the empty name, told
+  //   apart by their full names. Not declared here: Prisma ignores a partial
+  //   index, as it does `app_user`'s;
   // - `full_name` and `full_code` unique as constraints `DEFERRABLE
   //   INITIALLY DEFERRED`: a folder edit rewrites every product below, one
   //   of which may briefly take the full name another is leaving, so a clash

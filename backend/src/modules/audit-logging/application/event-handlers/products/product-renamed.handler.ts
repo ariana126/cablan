@@ -9,7 +9,10 @@ import {
 } from '@framework/application';
 import { ProductRenamed } from '@products/domain/events/product-renamed.event';
 
-import { changedLines } from './product-tree-audit-lines';
+import {
+  changedLines,
+  PRODUCT_NAMING_LABELS,
+} from './product-tree-audit-lines';
 
 @DomainEventHandler(ProductRenamed)
 export class ProductRenamedAuditHandler implements DomainEventHandlerOf<ProductRenamed> {
@@ -20,11 +23,17 @@ export class ProductRenamedAuditHandler implements DomainEventHandlerOf<ProductR
       AuditRecordType.Product,
       event.productId,
       AuditAction.Edited,
-      // A name or code change (the product tree added the code): a line for
-      // each that changed.
+      // A name, code or naming change (the product tree added the code,
+      // issue #141 the naming): a line for each that changed, the naming in
+      // the words the reader knows it by.
       changedLines([
         ['name', event.previousName, event.newName],
         ['code', event.previousCode, event.newCode],
+        [
+          'naming',
+          PRODUCT_NAMING_LABELS[event.previousNaming],
+          PRODUCT_NAMING_LABELS[event.naming],
+        ],
       ]),
     );
   }

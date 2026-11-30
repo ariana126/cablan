@@ -1,5 +1,6 @@
 import { QuestionAdapter, Task } from '@serenity-js/core';
 import { GetRequest, LastResponse, Send } from '@serenity-js/rest';
+import { ProductNaming } from './product-details';
 
 /**
  * Matches the dispatch's HTTP surface for `GET /api/products` — a list read model shaped like
@@ -32,6 +33,8 @@ export interface ProductSummary {
   folderId: string | null;
   fullName: string;
   fullCode: string | null;
+  /** Issue #141: how the full name is made. A product from before manual naming is `path`. */
+  naming: ProductNaming;
 }
 
 export const ViewProductList = (): Task =>
