@@ -144,3 +144,12 @@ enter the edit details the scenario asserts), so it replaces the background's da
 re-register with the same order number at 50 cm and sample weights half the per-metre ones
 (3 → 1.5), the pattern the area already uses for «شماره ردیابی آن … باشد».
 «شامل خط های زیر» — the listed lines appear, in that order, in the latest edit record.
+
+## Run 3 — `bom-analyzing/resampling-bom.feature`
+
+Scenarios: «نمونه گیری مجدد با طول نمونه جدید» (**UI-voiced** — the `/boms` row's «نمونه گیری مجدد»
+form) and the outline «نمونه گیری مجدد با طول نمونه نامعتبر» (UI, already automated in run 1 and
+green in CI). No new backend or frontend work: run 1 made `POST /boms/:id/resampling` take
+`sampleLength` and sample weights, and the re-sample form the length field and «وزن یک متر» hints.
+50 cm with مسی 1.5 g → stored per-metre 3. The new daily BOM's facts are read over the API
+(`POST boms/report` filtered by tracking number, then `GET boms/:id` for `sampleLength` and weights).

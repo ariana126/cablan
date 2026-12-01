@@ -54,3 +54,10 @@ QA only: replace the three pending stubs («اینکه طول نمونه آن آ
 «{actor} طول نمونه آن آنالیز روزانه را از لیست آنالیز های روزانه با دلیل {string} به {string} سانتی متر
 تغییر می دهد», «جزئیات ویرایش آن آنالیز روزانه شامل خط های زیر باشد») with real automation; backend
 and frontend unchanged.
+
+## Run 3 — resampling-bom
+
+QA only: replace the two pending stubs («{actor} از آنالیز روزانه عدم تایید شماره ردیابی {string} با طول
+نمونه {string} سانتی متر و وزن نمونه {string} برای مواد اولیه {string} جز {string} نمونه گیری مجدد می کند»,
+«آنالیز روزانه جدیدی برای شماره ردیابی {string} با طول نمونه {string} سانتی متر ثبت شده باشد») with real
+automation; backend and frontend unchanged.
