@@ -29,6 +29,7 @@ import { RegisterBomWithWeightsAndSeeItsPreview } from '../bom-registration/bom-
 import { RegisterStandardBomWithMiCodeUnlessRegistered } from '../bom-registration/register-standard-bom';
 import { theStandardBomRegisteredWithMiCode } from '../bom-registration/standard-bom-details';
 import {
+  DEFAULT_SAMPLE_LENGTH_CM,
   freshBomDetailsFor,
   freshWeightInGrams,
   theLastRegisteredBom,
@@ -357,6 +358,8 @@ interface DailyBomComposition {
   trackingNumber: string;
   standardBomId: string;
   standardBomMiCode: string;
+  /** Issue #143: whole centimetres, `null` before the sample length. */
+  sampleLength?: number | null;
   components: {
     name: string;
     materials: { name: string; weight: number }[];
@@ -486,6 +489,53 @@ export const registerDailyBomWithWeightAndSeeItsPreviewAsAPrecondition = (
 export const ensureTrackingNumberOfThatDailyBomAsAPrecondition = (
   trackingNumber: string,
 ): Promise<void> =>
+  replaceThatDailyBomUnless(
+    (current) => current.trackingNumber === trackingNumber,
+    (current) => ({ trackingNumber, sampleLength: current.sampleLength }),
+  );
+
+/**
+ * «طول نمونه آن آنالیز روزانه «N» سانتی متر باشد» (issue #143) — makes the sample length true
+ * **without an edit**, for the same reason as the tracking number above: when the daily BOM holds
+ * another length (or none), it is replaced by one registered at `sampleLength` cm with the same
+ * order and tracking number, standard BOM and per-metre weights — each line's sample weight being
+ * its per-metre weight × `sampleLength` ÷ 100, which the system turns back into that weight.
+ */
+export const ensureSampleLengthOfThatDailyBomAsAPrecondition = (
+  sampleLength: number,
+): Promise<void> =>
+  replaceThatDailyBomUnless(
+    (current) => current.sampleLength === sampleLength,
+    (current) => ({ trackingNumber: current.trackingNumber, sampleLength }),
+  );
+
+/** The sample length a precondition registers with, and its sample weight for a per-metre one:
+ * × length ÷ 100, kept to six decimals so binary floats don't drift. A daily BOM with no length
+ * is registered at the one-metre default, where the two weights are one. */
+const sampleWeightFor = (
+  perMetreWeight: number,
+  sampleLength: number | null | undefined,
+): number =>
+  Number(
+    (
+      (perMetreWeight * (sampleLength ?? DEFAULT_SAMPLE_LENGTH_CM)) /
+      100
+    ).toFixed(6),
+  );
+
+/**
+ * Unless `isAlreadySo` holds of that daily BOM (read as the System Admin), replaces it: deleted,
+ * and registered again by the System Admin with the same order number, standard BOM and per-metre
+ * weights and the tracking number and sample length `replacement` gives, then brought into focus
+ * in its place. A replacement is no edit, so it adds nothing to the edit details.
+ */
+const replaceThatDailyBomUnless = (
+  isAlreadySo: (current: DailyBomComposition) => boolean,
+  replacement: (current: DailyBomComposition) => {
+    trackingNumber: string;
+    sampleLength: number | null | undefined;
+  },
+): Promise<void> =>
   keepingTheSpotlight(async () => {
     const id = theIdOfThatDailyBom();
     const admin = actorCalled(OBSERVER);
@@ -497,9 +547,10 @@ export const ensureTrackingNumberOfThatDailyBomAsAPrecondition = (
     const current = await admin.answer(
       LastResponse.body<DailyBomComposition>(),
     );
-    if (current.trackingNumber === trackingNumber) {
+    if (isAlreadySo(current)) {
       return;
     }
+    const { trackingNumber, sampleLength } = replacement(current);
     const weightOf = (componentName: string, materialName: string): number => {
       const weight = current.components
         .find((component) => component.name === componentName)
@@ -509,14 +560,18 @@ export const ensureTrackingNumberOfThatDailyBomAsAPrecondition = (
           `Daily BOM ${id} has no "${materialName}" in "${componentName}" to carry over.`,
         );
       }
-      return weight;
+      return sampleWeightFor(weight, sampleLength);
     };
     await admin.attemptsTo(
       Send.a(DeleteRequest.to(`boms/${id}`)),
       Ensure.that(LastResponse.status(), equals(204)),
       RegisterBomAndRememberIt(
         { id: current.standardBomId, miCode: current.standardBomMiCode },
-        { orderNumber: current.orderNumber, trackingNumber },
+        {
+          orderNumber: current.orderNumber,
+          trackingNumber,
+          ...(sampleLength == null ? {} : { sampleLength }),
+        },
         weightOf,
       ),
     );
@@ -525,3 +580,43 @@ export const ensureTrackingNumberOfThatDailyBomAsAPrecondition = (
       orderNumber: current.orderNumber,
     });
   });
+
+/** The latest record of that daily BOM's edit details, as lines — its heading, then its changes —
+ * or `undefined` when it has none. Records are kept oldest first (a new one is appended). */
+const TheLatestEditRecordOfThatDailyBom = (): QuestionAdapter<
+  string[] | undefined
+> =>
+  ThatDailyBomAsTheSystemHoldsIt(
+    'the latest edit record of that daily BOM',
+    (body) => {
+      const records = Array.isArray(body.editHistory)
+        ? (body.editHistory as BomEditRecord[])
+        : [];
+      const latest = records[records.length - 1];
+      return latest ? [latest.heading, ...latest.changes] : undefined;
+    },
+  );
+
+/**
+ * «جزئیات ویرایش آن آنالیز روزانه شامل خط های زیر باشد» — the lines appear, in that order, in the
+ * latest edit record: its heading first, then the listed changes among its change lines (a
+ * correction of the sample length also rescales every other measured line, which the Gherkin need
+ * not list). The record is filtered to the listed lines, so a missing, extra-listed or reordered
+ * line shows in the comparison.
+ */
+export const EnsureTheLatestEditDetailsOfThatDailyBomInclude = (
+  lines: string[],
+): Task =>
+  Task.where(
+    d`#actor ensures the latest edit details of that daily BOM include ${lines.join(' / ')}`,
+    Ensure.that(
+      Question.about(
+        'the listed lines in the latest edit record of that daily BOM',
+        async (actor) =>
+          (await actor.answer(TheLatestEditRecordOfThatDailyBom()))?.filter(
+            (line) => lines.includes(line),
+          ),
+      ),
+      equals<string[] | undefined>(lines),
+    ),
+  );

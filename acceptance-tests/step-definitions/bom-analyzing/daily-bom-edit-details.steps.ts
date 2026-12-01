@@ -18,7 +18,9 @@ import {
   EnsureNoEditDetailsForThatDailyBom,
   EnsureNoEditEventRecordedForThatDailyBom,
   EnsureToldAnEditReasonIsRequired,
+  ensureSampleLengthOfThatDailyBomAsAPrecondition,
   ensureTrackingNumberOfThatDailyBomAsAPrecondition,
+  EnsureTheLatestEditDetailsOfThatDailyBomInclude,
   registerDailyBomWithWeightAndSeeItsPreviewAsAPrecondition,
   ViewEditDetails,
 } from '../../screenplay/bom-analyzing/daily-bom-edit-details';
@@ -30,6 +32,7 @@ import {
 } from '../../screenplay/common/edit-reason';
 import { rememberAttempt } from '../../screenplay/bom-registration/bom-details';
 import { BomFormEdit } from '../../screenplay/bom-registration/edit-bom';
+import { ChangeTheSampleLengthOfThatDailyBom } from '../../screenplay/bom-registration/sample-length';
 import { setCurrentEditTarget } from '../../screenplay/common/edit-target';
 
 // daily-bom-edit-details.feature — see `screenplay/bom-analyzing/daily-bom-edit-details.ts`'s module
@@ -310,20 +313,29 @@ Then(
 
 // مثال: جزئیات ویرایش طول نمونه (issue #143)
 //
-// Pending: automated in a later run of issue #143 (design
-// `docs/superpowers/specs/2026-12-01-sample-length-design.md`).
+// The precondition replaces the background's daily BOM rather than editing it (an edit would land
+// in the edit details asserted below); the `When` is the `/boms` edit form's «طول نمونه
+// (سانتی‌متر)», which rescales the weight fields on screen and sends both; the `Then` reads the
+// latest edit record from `GET boms/:id` as یاشار.
 
 Given(
   'اینکه طول نمونه آن آنالیز روزانه {string} سانتی متر باشد',
-  (_sampleLength: string) => 'pending',
+  (sampleLength: string) =>
+    ensureSampleLengthOfThatDailyBomAsAPrecondition(Number(sampleLength)),
 );
 
 When(
   '{actor} طول نمونه آن آنالیز روزانه را از لیست آنالیز های روزانه با دلیل {string} به {string} سانتی متر تغییر می دهد',
-  (_actor: Actor, _reason: string, _sampleLength: string) => 'pending',
+  (actor: Actor, reason: string, sampleLength: string) =>
+    actor.attemptsTo(ChangeTheSampleLengthOfThatDailyBom(sampleLength, reason)),
 );
 
 Then(
   'جزئیات ویرایش آن آنالیز روزانه شامل خط های زیر باشد',
-  (_table: DataTable) => 'pending',
+  (table: DataTable) =>
+    actorInTheSpotlight().attemptsTo(
+      EnsureTheLatestEditDetailsOfThatDailyBomInclude(
+        linesFrom(table, 'جزئیات ویرایش'),
+      ),
+    ),
 );
