@@ -31,6 +31,7 @@ import {
   theLastRegisteredBom,
 } from '../bom-registration/bom-details';
 import { RegisterBomAndRememberIt } from '../bom-registration/register-bom';
+import { EnsureSampleLengthOfThatDailyBomIs } from '../bom-registration/sample-length';
 import {
   RegisteredStandardBom,
   theStandardBomRegisteredWithMiCode,
@@ -253,6 +254,29 @@ export const ResampleDailyBom = {
     Task.where(
       d`#actor re-samples the rejected daily BOM of tracking number "${trackingNumber}"`,
       ResampleDailyBom.withoutSubmittingUsing(trackingNumber),
+      SubmitTheResampling(),
+    ),
+
+  /**
+   * «… از آنالیز روزانه عدم تایید شماره ردیابی «…» با طول نمونه «N» سانتی متر و وزن نمونه «W» برای
+   * مواد اولیه «M» جز «C» نمونه گیری مجدد می کند» (issue #143) — the same form, the sample length N
+   * typed, every weight filled as usual and then the named line's, found within its component's
+   * group, set to W; submitted.
+   */
+  withSampleUsing: (
+    trackingNumber: string,
+    sampleLength: number,
+    line: { componentName: string; materialName: string; weight: number },
+  ): Task =>
+    Task.where(
+      d`#actor re-samples the rejected daily BOM of tracking number "${trackingNumber}" from a ${sampleLength} cm sample`,
+      OpenTheResamplingForm(trackingNumber),
+      Enter.theValue(`${sampleLength}`).into(BomsPage.sampleLengthField()),
+      FillInEveryWeight(),
+      Enter.theValue(`${line.weight}`).into(
+        BomsPage.weightFieldIn(line.componentName, line.materialName),
+      ),
+      Enter.theValue('نمونه گیری مجدد').into(BomsPage.descriptionField()),
       SubmitTheResampling(),
     ),
 
@@ -575,6 +599,19 @@ export const EnsureANewDailyBomWasRegisteredFor = (
     d`#actor ensures a new daily BOM was registered for tracking number "${trackingNumber}"`,
     Ensure.that(TheNewDailyBomsOf(trackingNumber).length, equals(1)),
     FocusOnTheNewDailyBomOf(trackingNumber),
+  );
+
+/** «آنالیز روزانه جدیدی برای شماره ردیابی «…» با طول نمونه «N» سانتی متر ثبت شده باشد» (issue
+ * #143) — exactly one new daily BOM, brought into focus, holding that sample length (`GET
+ * boms/:id` as the System Admin), so «وزن مواد اولیه … آن آنالیز روزانه … باشد» reads it next. */
+export const EnsureANewDailyBomWasRegisteredWithSampleLength = (
+  trackingNumber: string,
+  sampleLength: number,
+): Task =>
+  Task.where(
+    d`#actor ensures a new daily BOM was registered for tracking number "${trackingNumber}" with a ${sampleLength} cm sample`,
+    EnsureANewDailyBomWasRegisteredFor(trackingNumber),
+    EnsureSampleLengthOfThatDailyBomIs(sampleLength),
   );
 
 /** «آنالیز روزانه جدیدی ثبت نشده باشد» / «… جدید دیگری … ثبت نشده باشد» */

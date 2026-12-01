@@ -13,6 +13,7 @@ import {
   AttemptToResampleTheSameDailyBomAgain,
   EnsureANewDailyBomWasRegisteredFor,
   EnsureANewDailyBomWasRegisteredWith,
+  EnsureANewDailyBomWasRegisteredWithSampleLength,
   EnsureNoNewDailyBomWasRegisteredFor,
   EnsurePreviousDailyBomStatusIs,
   EnsureResamplingOfferedOnlyFor,
@@ -244,9 +245,10 @@ Then('به او گفته شود که از آن آنالیز روزانه نمو�
 
 // مثال: نمونه گیری مجدد با طول نمونه جدید (issue #143)
 //
-// Pending: automated in a later run of issue #143 (design
-// `docs/superpowers/specs/2026-12-01-sample-length-design.md`). Its «وزن مواد اولیه … آن آنالیز
-// روزانه … باشد» is daily-bom-edit-details.steps.ts's and reads the daily BOM in focus. The
+// The `When` is the row's «نمونه گیری مجدد» form (UI); the `Then` finds the new daily BOM as the
+// other outcome `Then`s do and brings it into focus, so «وزن مواد اولیه … آن آنالیز روزانه … باشد»
+// (daily-bom-edit-details.steps.ts's) reads it. The background's standard BOM holds «مغزی / مسی»
+// because registring-bom.steps.ts's read-ahead composes it of the lines this scenario names. The
 // invalid-length outline needs nothing here: its «اما طول نمونه را … میگذارد» and «پیغام خطای طول
 // نمونه نامعتبر نشان داده شود» are registring-bom.steps.ts's, and the look-ahead above leaves the
 // form unsubmitted for them.
@@ -254,16 +256,29 @@ Then('به او گفته شود که از آن آنالیز روزانه نمو�
 When(
   '{actor} از آنالیز روزانه عدم تایید شماره ردیابی {string} با طول نمونه {string} سانتی متر و وزن نمونه {string} برای مواد اولیه {string} جز {string} نمونه گیری مجدد می کند',
   (
-    _actor: Actor,
-    _trackingNumber: string,
-    _sampleLength: string,
-    _sampleWeight: string,
-    _materialName: string,
-    _componentName: string,
-  ) => 'pending',
+    actor: Actor,
+    trackingNumber: string,
+    sampleLength: string,
+    sampleWeight: string,
+    materialName: string,
+    componentName: string,
+  ) =>
+    actor.attemptsTo(
+      ResampleDailyBom.withSampleUsing(trackingNumber, Number(sampleLength), {
+        componentName,
+        materialName,
+        weight: Number(sampleWeight),
+      }),
+    ),
 );
 
 Then(
   'آنالیز روزانه جدیدی برای شماره ردیابی {string} با طول نمونه {string} سانتی متر ثبت شده باشد',
-  (_trackingNumber: string, _sampleLength: string) => 'pending',
+  (trackingNumber: string, sampleLength: string) =>
+    actorInTheSpotlight().attemptsTo(
+      EnsureANewDailyBomWasRegisteredWithSampleLength(
+        trackingNumber,
+        Number(sampleLength),
+      ),
+    ),
 );
