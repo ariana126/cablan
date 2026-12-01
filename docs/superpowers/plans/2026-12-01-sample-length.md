@@ -47,3 +47,10 @@ Design: `docs/superpowers/specs/2026-12-01-sample-length-design.md`.
    clearing a stored length.
 3. `/boms` list: «طول نمونه» column.
 4. Specs, `lint`, `lint-styles`, `format`, unit tests, a11y route list unchanged unless new routes.
+
+## Run 2 — daily-bom-edit-details
+
+QA only: replace the three pending stubs («اینکه طول نمونه آن آنالیز روزانه {string} سانتی متر باشد»,
+«{actor} طول نمونه آن آنالیز روزانه را از لیست آنالیز های روزانه با دلیل {string} به {string} سانتی متر
+تغییر می دهد», «جزئیات ویرایش آن آنالیز روزانه شامل خط های زیر باشد») with real automation; backend
+and frontend unchanged.

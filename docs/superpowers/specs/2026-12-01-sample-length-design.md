@@ -130,3 +130,17 @@ automate.
   Gherkin's five rows.
 - The edit form's on-screen rescale and the backend's rescale must use the same rounding; the
   backend only rescales when no `components` are sent, so the two never compound.
+
+## Run 2 — `bom-analyzing/daily-bom-edit-details.feature`
+
+Scenario: «جزئیات ویرایش طول نمونه» — **UI-voiced** (the `/boms` edit form, reason in «دلیل ویرایش»).
+No new backend or frontend work: run 1 built the `PATCH /boms/:id` `sampleLength`, its change line
+`طول نمونه از {old} به {new} تغییر کرد` (first, before the material lines) and the edit form's
+length field, which rescales the weight fields on screen and sends `sampleLength` with the
+components (final weights, so the backend's own rescale doesn't apply). So 50 → 25 cm with مسی at
+3 gives the lines «طول نمونه از 50 به 25 تغییر کرد» and «وزن جز مغزی مواد اولیه مسی از 3 به 6 تغییر کرد».
+The precondition «طول نمونه آن آنالیز روزانه "50" سانتی متر باشد» can't be set by an edit (it would
+enter the edit details the scenario asserts), so it replaces the background's daily BOM: delete,
+re-register with the same order number at 50 cm and sample weights half the per-metre ones
+(3 → 1.5), the pattern the area already uses for «شماره ردیابی آن … باشد».
+«شامل خط های زیر» — the listed lines appear, in that order, in the latest edit record.
