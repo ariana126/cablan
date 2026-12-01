@@ -1,14 +1,16 @@
-import { BomComponentInput } from '@boms/application/commands/bom-component.input';
+import { SampledComponentInput } from '@boms/application/commands/bom-component.input';
 import { BomMustHaveAtLeastOneComponent } from '@boms/application/exceptions';
 import { BomCompositionFactory } from '@boms/application/service/bom-composition.factory';
 import { InMemoryBomRepository } from '@boms/application/support/in-memory-bom-repository';
 import { StubQueryBus } from '@boms/application/support/stub-query-bus';
 import { Bom } from '@boms/domain/bom.aggregate';
 import { BomNotResamplable } from '@boms/domain/exceptions/bom-not-resamplable.exception';
+import { MaterialWeightTooSmall } from '@boms/domain/exceptions/material-weight-too-small.exception';
 import { ApprovalStatus } from '@boms/domain/value/approval-status';
 import { BomComponentLine } from '@boms/domain/value/bom-component-line.vo';
 import { BomMaterialLine } from '@boms/domain/value/bom-material-line.vo';
 import { OrderNumber } from '@boms/domain/value/order-number.vo';
+import { SampleLength } from '@boms/domain/value/sample-length.vo';
 import { TrackingNumber } from '@boms/domain/value/tracking-number.vo';
 import { Weight } from '@boms/domain/value/weight.vo';
 import { EntityNotFound, Identity } from '@framework/domain';
@@ -63,7 +65,7 @@ function seedBom(
     registeredAt = undefined as Date | undefined,
   } = {},
 ): Bom {
-  const bom = Bom.register(
+  const bom = Bom.registerUnsampled(
     Identity.fromString(STANDARD_BOM_ID),
     '0001',
     'Product 1',
@@ -94,17 +96,72 @@ function seedBom(
 
 function resample(
   source: Bom,
-  components: BomComponentInput[] = [
+  components: SampledComponentInput[] = [
     {
       componentId: 'component-1',
-      materials: [{ materialId: 'material-1', weight: 152 }],
+      materials: [{ materialId: 'material-1', sampleWeight: 152 }],
     },
   ],
 ): ResampleBomCommand {
-  return new ResampleBomCommand(source.id, components, undefined, 'یاشار');
+  return new ResampleBomCommand(
+    source.id,
+    SampleLength.ofCentimetres(100),
+    components,
+    undefined,
+    'یاشار',
+  );
 }
 
 describe('ResampleBomHandler', () => {
+  it('refuses a sample weight whose weight per metre rounds to nothing', async () => {
+    const { sut, bomRepository } = makeSut();
+    const source = seedBom(bomRepository);
+
+    await expect(
+      sut.execute(
+        new ResampleBomCommand(
+          source.id,
+          SampleLength.ofCentimetres(100),
+          [
+            {
+              componentId: 'component-1',
+              materials: [{ materialId: 'material-1', sampleWeight: 0.001 }],
+            },
+          ],
+          undefined,
+          'یاشار',
+        ),
+      ),
+    ).rejects.toBeInstanceOf(MaterialWeightTooSmall);
+  });
+
+  it('registers the new sample’s weights per metre, computed from its sample weights and length, and keeps its length', async () => {
+    const { sut, bomRepository } = makeSut();
+    const source = seedBom(bomRepository);
+
+    const id = await sut.execute(
+      new ResampleBomCommand(
+        source.id,
+        SampleLength.ofCentimetres(30),
+        [
+          {
+            componentId: 'component-1',
+            materials: [{ materialId: 'material-1', sampleWeight: 7 }],
+          },
+        ],
+        undefined,
+        'یاشار',
+      ),
+    );
+
+    const resampled = await bomRepository.get(id);
+    // Exact, not `toBeCloseTo`: the stored weight must be free of float noise.
+    expect({
+      weight: resampled.components()[0].materials()[0].grams(),
+    }).toEqual({ weight: 23.33 });
+    expect(resampled.sampleLength()?.centimetres()).toBe(30);
+  });
+
   it('registers a new pending daily BOM with the rejected one’s order number, tracking number and MI code, and the new weights', async () => {
     const { sut, bomRepository } = makeSut();
     const source = seedBom(bomRepository);
@@ -112,10 +169,11 @@ describe('ResampleBomHandler', () => {
     const id = await sut.execute(
       new ResampleBomCommand(
         source.id,
+        SampleLength.ofCentimetres(100),
         [
           {
             componentId: 'component-1',
-            materials: [{ materialId: 'material-1', weight: 152 }],
+            materials: [{ materialId: 'material-1', sampleWeight: 152 }],
           },
         ],
         'نمونه دوم',
@@ -240,7 +298,13 @@ describe('ResampleBomHandler', () => {
 
     await expect(
       sut.execute(
-        new ResampleBomCommand(Identity.new(), [], undefined, 'یاشار'),
+        new ResampleBomCommand(
+          Identity.new(),
+          SampleLength.ofCentimetres(100),
+          [],
+          undefined,
+          'یاشار',
+        ),
       ),
     ).rejects.toBeInstanceOf(EntityNotFound);
   });

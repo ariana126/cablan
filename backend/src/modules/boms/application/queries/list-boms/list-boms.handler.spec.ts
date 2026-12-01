@@ -14,7 +14,7 @@ describe('ListBomsHandler', () => {
     const bomRepository = new InMemoryBomRepository();
     const sut = new ListBomsHandler(bomRepository);
     bomRepository.seed(
-      Bom.register(
+      Bom.registerUnsampled(
         Identity.new(),
         '1234',
         'Product 1',

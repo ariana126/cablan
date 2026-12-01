@@ -57,6 +57,7 @@ function harness(
     productName: 'Product 1',
     productCode: 'P-1',
     standardLength: 305,
+    sampleLength: null,
     orderNumber: 'ORD-1',
     trackingNumber: 'TRK-1',
     registeredBy: 'نیکروش',

@@ -4,7 +4,7 @@ import { By, PageElement } from '@serenity-js/web';
  * `text` as an XPath 1.0 string literal. XPath has no escape character, so a text holding both
  * quote kinds is spelled as a `concat()` of pieces.
  */
-const xpathLiteral = (text: string): string => {
+export const xpathLiteral = (text: string): string => {
   if (!text.includes("'")) {
     return `'${text}'`;
   }

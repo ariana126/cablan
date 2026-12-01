@@ -25,6 +25,7 @@ import {
 import { EnsureProblemDetail } from '../common/problem-detail';
 import { LetTimePass } from '../common/clock';
 import {
+  DEFAULT_SAMPLE_LENGTH_CM,
   freshOrderNumber,
   freshWeightInGrams,
   theLastRegisteredBom,
@@ -216,7 +217,9 @@ interface DailyBomComposition {
  * `POST boms/:id/resampling` from `sourceId`, with a fresh weight for every material line of the
  * source's composition (read back with `GET boms/:id`) and a description. The composition has the
  * same nested shape as `POST boms` (`register-bom.ts#registerRequestBody`):
- * `{ componentId, materials: [{ materialId, weight }] }` per component.
+ * `{ componentId, materials: [{ materialId, weight }] }` per component. Since issue #143 a re-sample
+ * takes a sample length too, and its weights are the sample's; a one-metre sample keeps them the
+ * per-metre ones.
  */
 const SendResampling = (sourceId: () => string): Interaction =>
   Interaction.where('#actor sends the re-sampling', async (actor) => {
@@ -233,6 +236,7 @@ const SendResampling = (sourceId: () => string): Interaction =>
           })),
         })),
         description: 'نمونه گیری مجدد',
+        sampleLength: DEFAULT_SAMPLE_LENGTH_CM,
       }),
     ).performAs(actor);
   });
@@ -258,6 +262,9 @@ export const ResampleDailyBom = {
     Task.where(
       d`#actor fills in a re-sampling of the rejected daily BOM of tracking number "${trackingNumber}"`,
       OpenTheResamplingForm(trackingNumber),
+      Enter.theValue(`${DEFAULT_SAMPLE_LENGTH_CM}`).into(
+        BomsPage.sampleLengthField(),
+      ),
       FillInEveryWeight(),
       Enter.theValue('نمونه گیری مجدد').into(BomsPage.descriptionField()),
     ),

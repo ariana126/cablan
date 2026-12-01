@@ -29,6 +29,7 @@ import {
   NewBomDetails,
   NewComponentInBom,
   freshBomDetailsFor,
+  sampleLengthOf,
   freshTrackingNumber,
   freshWeightInGrams,
   rememberAttempt,
@@ -38,7 +39,23 @@ import {
 import { StandardBomSummary } from './view-standard-bom-list';
 import { TheBomList, ViewBomList } from './view-bom-list';
 
+/** What the daily-BOM form is filled with, besides the weights. */
+type BomFormDetails = Pick<
+  NewBomDetails,
+  'orderNumber' | 'trackingNumber' | 'description' | 'sampleLength'
+>;
+
 export const registerRequestBody = (details: NewBomDetails) => ({
+  ...legacyRegisterRequestBody(details),
+  // Issue #143: required; `weight` below is the sample's, so 100 cm keeps it the per-metre one.
+  sampleLength: sampleLengthOf(details),
+});
+
+/**
+ * The body as it was before issue #143 — no `sampleLength`, the weights stored verbatim — which is
+ * what the test-only `POST testing/boms/legacy-daily-boms` still takes.
+ */
+const legacyRegisterRequestBody = (details: NewBomDetails) => ({
   // Optional since issue #101: left out ("" here), the order's only MI code is taken.
   // `RegisterBomDto` (backend/src/modules/boms/infrastructure/http/controllers/bom/dto/
   // register-bom.dto.ts) takes the standard BOM's MI code, not its id — `boms` resolves it to an
@@ -141,12 +158,13 @@ const ForEachClonedMaterialWeightField = (
     for (const component of found.components) {
       for (const material of component.materials) {
         // The composition is cloned once the order's MI code is chosen — after a lookup.
+        // Within the component's group: a material may sit in two components (issue #143).
         await WaitUntil(
-          BomsPage.weightField(material.name),
+          BomsPage.weightFieldIn(component.name, material.name),
           isPresent(),
         ).performAs(actor);
         const weightField = await actor.answer(
-          BomsPage.weightField(material.name),
+          BomsPage.weightFieldIn(component.name, material.name),
         );
         await weightField.enterValue(valueFor(component.name, material.name));
       }
@@ -197,10 +215,7 @@ const FillInEveryShownWeight = (): Task =>
  */
 const FillInTheNewBomForm = (
   standardBom: { id: string; miCode: string } | undefined,
-  details: Pick<
-    NewBomDetails,
-    'orderNumber' | 'trackingNumber' | 'description'
-  >,
+  details: BomFormDetails,
   weightForMaterial?: (componentName: string, materialName: string) => number,
 ): Task =>
   Task.where(
@@ -208,6 +223,10 @@ const FillInTheNewBomForm = (
     Enter.theValue(details.orderNumber).into(BomsPage.orderNumberField()),
     ...(standardBom ? [ChooseMiCode(standardBom.miCode)] : []),
     Enter.theValue(details.trackingNumber).into(BomsPage.trackingNumberField()),
+    // Issue #143: the weights below are the sample's, measured on a sample of this length.
+    Enter.theValue(`${sampleLengthOf(details)}`).into(
+      BomsPage.sampleLengthField(),
+    ),
     ...(details.description !== undefined
       ? [Enter.theValue(details.description).into(BomsPage.descriptionField())]
       : []),
@@ -220,10 +239,7 @@ const FillInTheNewBomForm = (
  * form was opened. */
 const FillInAndSubmitTheNewBomForm = (
   standardBom: { id: string; miCode: string } | undefined,
-  details: Pick<
-    NewBomDetails,
-    'orderNumber' | 'trackingNumber' | 'description'
-  >,
+  details: BomFormDetails,
   weightForMaterial?: (componentName: string, materialName: string) => number,
 ): Task =>
   Task.where(
@@ -251,10 +267,7 @@ export const RegisterBom = {
    */
   using: (
     standardBom: { id: string; miCode: string },
-    details: Pick<
-      NewBomDetails,
-      'orderNumber' | 'trackingNumber' | 'description'
-    >,
+    details: BomFormDetails,
     weightForMaterial?: (componentName: string, materialName: string) => number,
   ): Task =>
     Task.where(
@@ -282,10 +295,7 @@ export const RegisterBom = {
    */
   fromTheHomePageUsing: (
     standardBom: { id: string; miCode: string },
-    details: Pick<
-      NewBomDetails,
-      'orderNumber' | 'trackingNumber' | 'description'
-    >,
+    details: BomFormDetails,
   ): Task =>
     Task.where(
       d`#actor registers a new daily BOM for standard BOM MI code "${standardBom.miCode}", starting from the home page`,
@@ -336,11 +346,14 @@ export const RegisterLegacyBomAndRememberIt = (
   overrides: Partial<
     Omit<NewBomDetails, 'standardBomId' | 'standardBomMiCode' | 'components'>
   > = {},
+  /** The weights it is stored with, verbatim — it predates the sample length (issue #143). */
+  weightForMaterial?: (componentName: string, materialName: string) => number,
 ): Task =>
   RegisterDraftedBomAndRememberIt(
     'testing/boms/legacy-daily-boms',
     standardBom,
     overrides,
+    weightForMaterial,
   );
 
 const RegisterDraftedBomAndRememberIt = (
@@ -377,7 +390,11 @@ const RegisterDraftedBomAndRememberIt = (
         ]);
       }
       await Send.a(
-        PostRequest.to(route).with(registerRequestBody(details)),
+        PostRequest.to(route).with(
+          route === 'boms'
+            ? registerRequestBody(details)
+            : legacyRegisterRequestBody(details),
+        ),
       ).performAs(actor);
     }),
     // Fails loudly, right here, if the request body doesn't match the backend's contract —
@@ -610,10 +627,7 @@ export const EnsureNewBomWasNotRegistered = (): Task => {
  */
 export const EnterNewBomDetails = (
   standardBom: { id: string; miCode: string },
-  details: Pick<
-    NewBomDetails,
-    'orderNumber' | 'trackingNumber' | 'description'
-  >,
+  details: BomFormDetails,
 ): Task =>
   Task.where(
     '#actor enters new daily BOM details, without submitting yet',

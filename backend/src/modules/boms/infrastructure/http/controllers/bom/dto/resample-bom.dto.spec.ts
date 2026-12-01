@@ -13,6 +13,7 @@ async function isValid(body: object) {
 
 function withWeight(weight: unknown) {
   return {
+    sampleLength: 100,
     components: [
       { componentId: 'component-1', materials: [{ materialId: 'm', weight }] },
     ],
@@ -34,6 +35,13 @@ describe('ResampleBomDto', () => {
     'rejects a weight of %p, as a registration does',
     async (weight) => {
       expect(await isValid(withWeight(weight))).toBe(false);
+    },
+  );
+
+  it.each([[undefined], [null], [0], [-10], [25.5]])(
+    'rejects a sample length of %p, as a registration does',
+    async (sampleLength) => {
+      expect(await isValid({ ...withWeight(152), sampleLength })).toBe(false);
     },
   );
 

@@ -1,4 +1,5 @@
 import { ApproveBomCommand } from '@boms/application/commands/approve-bom/approve-bom.command';
+import { SampledComponentInput } from '@boms/application/commands/bom-component.input';
 import { DeleteBomCommand } from '@boms/application/commands/delete-bom/delete-bom.command';
 import { EditBomCommand } from '@boms/application/commands/edit-bom/edit-bom.command';
 import { RegisterBomCommand } from '@boms/application/commands/register-bom/register-bom.command';
@@ -21,6 +22,7 @@ import { ApprovalStatus } from '@boms/domain/value/approval-status';
 import { BomEditSource } from '@boms/domain/value/bom-edit-source';
 import { BOM_REVIEWER_ROLES } from '@boms/domain/value/bom-reviewers';
 import { OrderNumber } from '@boms/domain/value/order-number.vo';
+import { SampleLength } from '@boms/domain/value/sample-length.vo';
 import { TrackingNumber } from '@boms/domain/value/tracking-number.vo';
 import {
   BomEditRecordSchema,
@@ -84,7 +86,10 @@ import {
 } from '@nestjs/swagger';
 
 import { ExportBomsDto } from './dto/export-boms.dto';
-import { RegisterBomDto } from './dto/register-bom.dto';
+import {
+  RegisterBomComponentDto,
+  RegisterBomDto,
+} from './dto/register-bom.dto';
 import { RejectBomDto } from './dto/reject-bom.dto';
 import { BomReportFiltersDto, ReportBomsDto } from './dto/report-boms.dto';
 import { ResampleBomDto } from './dto/resample-bom.dto';
@@ -119,6 +124,18 @@ const BomCompositionSchema = {
   },
 } as const;
 
+// Issue #143: the length of the sample the per-metre weights were computed
+// from; null for a daily BOM registered before it was asked.
+const SampleLengthProperty = {
+  sampleLength: {
+    type: 'integer',
+    nullable: true,
+    example: 25,
+    description:
+      'The length of the sample weighed («طول نمونه»), in whole centimetres; null for a daily BOM registered before it was asked',
+  },
+} as const;
+
 const BomSchema = {
   properties: {
     id: {
@@ -132,6 +149,7 @@ const BomSchema = {
     orderNumber: { type: 'string', example: 'SO-1234' },
     trackingNumber: { type: 'string', example: 'TN-5678' },
     description: { type: 'string', example: 'Daily BOM for order SO-1234' },
+    ...SampleLengthProperty,
     components: BomCompositionSchema,
   },
 } as const;
@@ -186,6 +204,7 @@ const BomReportItemSchema = {
     // The product's full code (the product tree) — null only before its
     // carry-over.
     productCode: { type: 'string', nullable: true, example: '02/003/4/001/7' },
+    ...SampleLengthProperty,
     ...ApprovalProperties,
     ...EditHistoryProperty,
     ...ResamplableProperty,
@@ -264,6 +283,7 @@ const BomDetailSchema = {
     // carry-over.
     productCode: { type: 'string', nullable: true, example: '02/003/4/001/7' },
     standardLength: { type: 'number', example: 305 },
+    ...SampleLengthProperty,
     orderNumber: { type: 'string', example: 'ORD-2001' },
     trackingNumber: { type: 'string', example: 'TRK-3001' },
     registeredBy: { type: 'string', example: 'نیکروش' },
@@ -450,6 +470,22 @@ const MaterialWeightRequiredResponse = {
   ),
 };
 
+// Issue #143: a weight per metre that rounds to nothing at 2 decimals — a
+// sample weight too light for its sample length, or a weight rescaled to
+// nothing by a corrected sample length.
+const MaterialWeightTooSmallResponse = {
+  schema: domainErrorSchema(
+    'material-weight-too-small',
+    'Material Weight Too Small',
+    400,
+    'The weight per metre of material مسی of component مغزی rounds to nothing',
+    {
+      componentName: { type: 'string', example: 'مغزی' },
+      materialName: { type: 'string', example: 'مسی' },
+    },
+  ),
+};
+
 const ApprovalForbiddenResponse = {
   description: 'Not a Management, Factory Manager or System Admin user',
   schema: { properties: { title: { type: 'string', example: 'Forbidden' } } },
@@ -490,6 +526,8 @@ export class BomController {
   @ApiOperation({
     summary:
       "Register a new daily BOM for a defined order with one of its MI codes, cloning that standard BOM's current composition",
+    description:
+      'Each material weight is the sample weight, weighed on `sampleLength` centimetres; the daily BOM stores the weight of one metre (weight × 100 ÷ sampleLength, rounded half-up to 2 decimals).',
   })
   @ApiCreatedResponse({
     description: 'BOM registered successfully',
@@ -503,6 +541,7 @@ export class BomController {
   @ApiBadRequestResponse(BomOrderNotDefinedResponse)
   @ApiBadRequestResponse(BomMiCodeRequiredResponse)
   @ApiBadRequestResponse(BomMiCodeNotInOrderResponse)
+  @ApiBadRequestResponse(MaterialWeightTooSmallResponse)
   @ApiUnauthorizedResponse({ schema: JwtUnauthorizedSchema })
   @ApiForbiddenResponse(ForbiddenResponse)
   async register(
@@ -516,7 +555,8 @@ export class BomController {
         OrderNumber.fromString(body.orderNumber),
         TrackingNumber.fromString(body.trackingNumber),
         body.description,
-        body.components,
+        SampleLength.ofCentimetres(body.sampleLength),
+        sampleOf(body.components),
         registeredBy,
       ),
     );
@@ -547,6 +587,7 @@ export class BomController {
       oneOf: [
         EditReasonRequiredResponse.schema,
         MaterialWeightRequiredResponse.schema,
+        MaterialWeightTooSmallResponse.schema,
         ValidationErrorSchema,
         BomMustHaveAtLeastOneComponentResponse.schema,
         BomComponentMustHaveAtLeastOneMaterialResponse.schema,
@@ -590,6 +631,9 @@ export class BomController {
         body.description,
         body.components,
         body.standardBomMiCode,
+        body.sampleLength === undefined
+          ? undefined
+          : SampleLength.ofCentimetres(body.sampleLength),
       ),
     );
   }
@@ -685,6 +729,8 @@ export class BomController {
   @ApiOperation({
     summary:
       "Re-sample a rejected daily BOM: register a new, pending daily BOM with its order number, tracking number and MI code, the given weights cloned onto its standard BOM's current composition, and the given description",
+    description:
+      'As at registration, each material weight is the sample weight, weighed on `sampleLength` centimetres; the new daily BOM stores the weight of one metre.',
   })
   @ApiCreatedResponse({
     description: 'The new daily BOM, registered',
@@ -695,6 +741,7 @@ export class BomController {
   @ApiBadRequestResponse(BomComponentMustHaveAtLeastOneMaterialResponse)
   @ApiBadRequestResponse(BomStandardBomNotFoundResponse)
   @ApiBadRequestResponse(BomCompositionEntryNotFoundResponse)
+  @ApiBadRequestResponse(MaterialWeightTooSmallResponse)
   @ApiUnauthorizedResponse({ schema: JwtUnauthorizedSchema })
   @ApiForbiddenResponse(ForbiddenResponse)
   @ApiNotFoundResponse({ schema: EntityNotFoundSchema })
@@ -708,7 +755,8 @@ export class BomController {
     const resampledId: Identity = await this.commandBus.execute(
       new ResampleBomCommand(
         Identity.fromString(id),
-        body.components,
+        SampleLength.ofCentimetres(body.sampleLength),
+        sampleOf(body.components),
         body.description,
         registeredBy,
       ),
@@ -860,4 +908,18 @@ function toReportFilters(
         ? undefined
         : new Date(filters.registeredAtTo),
   };
+}
+
+// A registration's or a re-sample's `weight`s are its sample's weights
+// (issue #143): the wire keeps its field name, the command names it.
+function sampleOf(
+  components: RegisterBomComponentDto[],
+): SampledComponentInput[] {
+  return components.map((component) => ({
+    componentId: component.componentId,
+    materials: component.materials.map((material) => ({
+      materialId: material.materialId,
+      sampleWeight: material.weight,
+    })),
+  }));
 }

@@ -1,6 +1,9 @@
 import { Identity, ValueObject } from '@framework/domain';
 
+import { MaterialWeightTooSmall } from '../exceptions/material-weight-too-small.exception';
+import { WeightRoundsToNothing } from '../exceptions/weight-rounds-to-nothing.exception';
 import { BomMaterialLine } from './bom-material-line.vo';
+import { SampleLength } from './sample-length.vo';
 
 /**
  * One component line cloned into a daily BOM's composition at the moment of
@@ -39,5 +42,44 @@ export class BomComponentLine extends ValueObject {
 
   public materials(): BomMaterialLine[] {
     return this._materials;
+  }
+
+  /**
+   * This component's lines weighed on a sample of `length`, per metre
+   * (issue #143). A line whose weight per metre rounds to nothing is refused
+   * as `MaterialWeightTooSmall`, naming it.
+   */
+  public perMetre(length: SampleLength): BomComponentLine {
+    return this.reweighed((material) => material.perMetre(length));
+  }
+
+  /**
+   * This component's weights per metre, measured on a sample of `previous`,
+   * rescaled to a sample of `corrected`; refused like `perMetre()`.
+   */
+  public rescaled(
+    previous: SampleLength,
+    corrected: SampleLength,
+  ): BomComponentLine {
+    return this.reweighed((material) => material.rescaled(previous, corrected));
+  }
+
+  private reweighed(
+    lineOf: (material: BomMaterialLine) => BomMaterialLine,
+  ): BomComponentLine {
+    return new BomComponentLine(
+      this._componentId,
+      this._name,
+      this._materials.map((material) => {
+        try {
+          return lineOf(material);
+        } catch (error) {
+          if (error instanceof WeightRoundsToNothing) {
+            throw MaterialWeightTooSmall.forLine(this._name, material.name());
+          }
+          throw error;
+        }
+      }),
+    );
   }
 }

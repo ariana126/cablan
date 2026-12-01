@@ -1,4 +1,5 @@
 import { assertCompositionInvariants } from '@boms/application/commands/assert-composition-invariants';
+import { sampleToClone } from '@boms/application/commands/bom-component.input';
 import { BomOrderNotDefined } from '@boms/application/exceptions';
 import { BomReadModel } from '@boms/application/queries/list-boms/bom.read-model';
 import { BomCompositionFactory } from '@boms/application/service/bom-composition.factory';
@@ -13,7 +14,8 @@ import { RegisterBomCommand } from './register-bom.command';
  * Registers a daily BOM — only for a defined order, with one of that order's
  * MI codes (issue #101): no MI code chosen takes the order's only one, and
  * must be chosen among several. The composition is cloned from that MI
- * code's standard BOM.
+ * code's standard BOM with the sample's weights, which the daily BOM turns
+ * into its weights per metre (issue #143).
  */
 @CommandHandler(RegisterBomCommand)
 export class RegisterBomHandler implements ICommandHandler<
@@ -27,7 +29,8 @@ export class RegisterBomHandler implements ICommandHandler<
   ) {}
 
   async execute(command: RegisterBomCommand): Promise<BomReadModel> {
-    assertCompositionInvariants(command.components);
+    const sample = sampleToClone(command.sample);
+    assertCompositionInvariants(sample);
 
     const order = await this.orderRepository.findByOrderNumber(
       command.orderNumber,
@@ -43,10 +46,7 @@ export class RegisterBomHandler implements ICommandHandler<
       productCode,
       standardLength,
       componentLines,
-    } = await this.compositionFactory.buildComposition(
-      miCode.miCode(),
-      command.components,
-    );
+    } = await this.compositionFactory.buildComposition(miCode.miCode(), sample);
 
     const bom = Bom.register(
       standardBomId,
@@ -58,6 +58,7 @@ export class RegisterBomHandler implements ICommandHandler<
       command.trackingNumber,
       command.description,
       command.registeredBy,
+      command.sampleLength,
       componentLines,
     );
     await this.bomRepository.save(bom);

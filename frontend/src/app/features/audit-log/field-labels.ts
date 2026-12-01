@@ -44,6 +44,8 @@ const FIELD_LABELS: Readonly<Record<string, string>> = {
   trackingNumber: 'شماره ردیابی',
   standardBomId: 'آنالیز استاندارد',
   standardBomMiCode: 'کد MI آنالیز استاندارد',
+  // The sample a daily BOM's per-metre weights were measured on (issue #143)
+  sampleLength: 'طول نمونه',
   // Order (issue #101): `miCode` is one assigned code (above); an edit's whole list is `miCodes`.
   miCodes: 'کدهای MI',
   // Who registered a daily BOM — /boms heads that column «کنترلگر»

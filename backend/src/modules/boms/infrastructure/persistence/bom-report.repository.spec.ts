@@ -18,6 +18,7 @@ function bomWithComposition(
     productName: 'Product 1',
     productCode: 'P-1',
     standardLength: 305,
+    sampleLength: null,
     orderNumber: 'ORD-2001',
     trackingNumber: 'TRK-3001',
     description: 'Quality check',

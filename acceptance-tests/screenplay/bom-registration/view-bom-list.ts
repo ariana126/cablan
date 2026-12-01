@@ -25,6 +25,8 @@ export interface BomSummary {
   trackingNumber: string;
   description?: string;
   standardBomId: string;
+  /** Issue #143: whole centimetres; `null` for a daily BOM registered before the sample length. */
+  sampleLength?: number | null;
   components: ComponentInBomSummary[];
 }
 

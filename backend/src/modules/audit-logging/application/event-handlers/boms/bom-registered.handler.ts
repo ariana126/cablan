@@ -26,6 +26,7 @@ export class BomRegisteredAuditHandler implements DomainEventHandlerOf<BomRegist
           miCode: event.snapshot.standardBomMiCode,
           productName: event.snapshot.productName,
           standardLength: event.snapshot.standardLength,
+          sampleLength: event.snapshot.sampleLength,
           description: event.snapshot.description,
           registeredBy: event.snapshot.registeredBy,
         },

@@ -137,4 +137,22 @@ describe('UpdateBomDto', () => {
       expect(await withWeight(weight)).not.toHaveLength(0);
     });
   });
+
+  // Issue #143: optional, but a sample length that is sent must be one.
+  it('leaves the sample length unchanged when the field is omitted', async () => {
+    expect(await validationErrors({ trackingNumber: 'TN-0000' })).toEqual([]);
+  });
+
+  it('accepts a whole number of centimetres', async () => {
+    expect(await validationErrors({ sampleLength: 25 })).toEqual([]);
+  });
+
+  it.each([[null], [''], [0], [-10], [25.5]])(
+    'rejects a sample length of %p',
+    async (sampleLength) => {
+      const errors = await validationErrors({ sampleLength });
+
+      expect(errors.map((error) => error.property)).toEqual(['sampleLength']);
+    },
+  );
 });

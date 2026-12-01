@@ -53,6 +53,9 @@ import {
 const AMENDING_STEPS: readonly RegExp[] = [
   /^وزن یکی از مواد اولیه را .+ میگذارد$/,
   /^توضیحات را خالی میگذارد$/,
+  // Issue #143 — registring-bom.steps.ts's «اما طول نمونه را … میگذارد», which overwrites the
+  // sample length of whichever daily-BOM form is open and submits it.
+  /^طول نمونه را .+ میگذارد$/,
 ];
 
 let resamplingIsAmendedByALaterStep = false;
@@ -237,4 +240,30 @@ Then('به او گفته شود که از آن آنالیز روزانه نمو�
   actorInTheSpotlight().attemptsTo(
     EnsureToldTheRecordIsUsedIn({ kind: 'resampled-daily-bom' }),
   ),
+);
+
+// مثال: نمونه گیری مجدد با طول نمونه جدید (issue #143)
+//
+// Pending: automated in a later run of issue #143 (design
+// `docs/superpowers/specs/2026-12-01-sample-length-design.md`). Its «وزن مواد اولیه … آن آنالیز
+// روزانه … باشد» is daily-bom-edit-details.steps.ts's and reads the daily BOM in focus. The
+// invalid-length outline needs nothing here: its «اما طول نمونه را … میگذارد» and «پیغام خطای طول
+// نمونه نامعتبر نشان داده شود» are registring-bom.steps.ts's, and the look-ahead above leaves the
+// form unsubmitted for them.
+
+When(
+  '{actor} از آنالیز روزانه عدم تایید شماره ردیابی {string} با طول نمونه {string} سانتی متر و وزن نمونه {string} برای مواد اولیه {string} جز {string} نمونه گیری مجدد می کند',
+  (
+    _actor: Actor,
+    _trackingNumber: string,
+    _sampleLength: string,
+    _sampleWeight: string,
+    _materialName: string,
+    _componentName: string,
+  ) => 'pending',
+);
+
+Then(
+  'آنالیز روزانه جدیدی برای شماره ردیابی {string} با طول نمونه {string} سانتی متر ثبت شده باشد',
+  (_trackingNumber: string, _sampleLength: string) => 'pending',
 );

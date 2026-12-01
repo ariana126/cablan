@@ -119,7 +119,7 @@ describe('daily BOM review', () => {
     miCode: string,
     trackingNumber = `TRK-${randomUUID()}`,
   ): Promise<Bom> {
-    const bom = Bom.register(
+    const bom = Bom.registerUnsampled(
       Identity.new(),
       miCode,
       `Integration product ${randomUUID()}`,

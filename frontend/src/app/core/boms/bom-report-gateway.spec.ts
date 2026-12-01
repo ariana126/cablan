@@ -86,6 +86,7 @@ describe('BomReportGateway', () => {
             productCode: '02/003/7',
             approvalStatus: 'rejected',
             reviewedBy: 'مصطفی',
+            sampleLength: 25,
             editHistory: [
               {
                 editedBy: 'نیکروش',
@@ -115,6 +116,7 @@ describe('BomReportGateway', () => {
             productCode: '02/003/7',
             approvalStatus: 'rejected',
             reviewedBy: 'مصطفی',
+            sampleLength: 25,
             editHistory: [
               {
                 editedBy: 'نیکروش',
@@ -151,6 +153,7 @@ describe('BomReportGateway', () => {
             productCode: null,
             approvalStatus: 'pending',
             reviewedBy: null,
+            sampleLength: null,
             editHistory: [],
             resamplable: false,
           },
@@ -337,6 +340,7 @@ describe('BomReportGateway', () => {
         standardBomMiCode: '1001',
         productName: 'کابل شبکه U/UTP 0.42 LEGRAND',
         standardLength: 305,
+        sampleLength: 25,
         orderNumber: 'ORD-2001',
         trackingNumber: 'TRK-3001',
         registeredBy: 'نیکروش',
@@ -375,6 +379,7 @@ describe('BomReportGateway', () => {
         standardBomMiCode: '1001',
         productName: 'کابل شبکه U/UTP 0.42 LEGRAND',
         standardLength: 305,
+        sampleLength: 25,
         orderNumber: 'ORD-2001',
         trackingNumber: 'TRK-3001',
         registeredBy: 'نیکروش',
@@ -431,6 +436,7 @@ describe('BomReportGateway', () => {
         standardBomMiCode: '',
         productName: '',
         standardLength: 0,
+        sampleLength: null,
         orderNumber: '',
         trackingNumber: '',
         registeredBy: '',

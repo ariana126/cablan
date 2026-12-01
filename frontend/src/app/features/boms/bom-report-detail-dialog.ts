@@ -144,6 +144,15 @@ function toRows(detail: AppBomDetail): ComponentMaterialRow[] {
             <dd class="detail-fields__value">{{ detail.standardLength | persianNumber }}</dd>
           </div>
 
+          <!-- Issue #143: the sample the per-metre weights were measured on; «-» for a daily BOM
+               registered before the sample length. -->
+          <div class="detail-fields__tile stack stack--hair">
+            <dt>طول نمونه (سانتی‌متر)</dt>
+            <dd class="detail-fields__value">
+              {{ detail.sampleLength === null ? '-' : (detail.sampleLength | persianNumber) }}
+            </dd>
+          </div>
+
           <div class="detail-fields__tile stack stack--hair">
             <dt>جمع وزن مواد اولیه (گرم)</dt>
             <dd class="detail-fields__value">{{ detail.totalWeight | persianNumber }}</dd>

@@ -15,6 +15,7 @@ import { BomMiCodeRequired } from '@boms/domain/exceptions/bom-mi-code-required.
 import { BomNotResamplable } from '@boms/domain/exceptions/bom-not-resamplable.exception';
 import { EditReasonRequired } from '@boms/domain/exceptions/edit-reason-required.exception';
 import { MaterialWeightRequired } from '@boms/domain/exceptions/material-weight-required.exception';
+import { MaterialWeightTooSmall } from '@boms/domain/exceptions/material-weight-too-small.exception';
 import { OrderMiCodeAlreadyAssigned } from '@boms/domain/exceptions/order-mi-code-already-assigned.exception';
 import { RejectionReasonRequired } from '@boms/domain/exceptions/rejection-reason-required.exception';
 import { ApprovalStatus } from '@boms/domain/value/approval-status';
@@ -134,6 +135,13 @@ describe('Problem Details for orders and the daily BOMs registered for them', ()
         materialId: 'tin',
         materialName: 'قلع',
       },
+    ],
+    // Issue #143: a weight per metre that rounds to nothing.
+    [
+      MaterialWeightTooSmall.forLine('مغزی', 'مسی'),
+      'material-weight-too-small',
+      HttpStatus.BAD_REQUEST,
+      { componentName: 'مغزی', materialName: 'مسی' },
     ],
     [
       OrderNumberTaken.withOrderNumber(ORD_5001),

@@ -10,6 +10,7 @@ import { BomEditSource } from '@boms/domain/value/bom-edit-source';
 import { BomEditor } from '@boms/domain/value/bom-editor.vo';
 import { BomMaterialLine } from '@boms/domain/value/bom-material-line.vo';
 import { OrderNumber } from '@boms/domain/value/order-number.vo';
+import { SampleLength } from '@boms/domain/value/sample-length.vo';
 import { TrackingNumber } from '@boms/domain/value/tracking-number.vo';
 import { Weight } from '@boms/domain/value/weight.vo';
 import { BomsModule } from '@boms/infrastructure/boms.module';
@@ -87,7 +88,7 @@ function refusalOf(work: Promise<unknown>): Promise<RecordHasDependents> {
 }
 
 function dailyBom(orderNumber: string, registeredBy = 'نیکروش'): Bom {
-  return Bom.register(
+  return Bom.registerUnsampled(
     Identity.new(),
     'MI',
     'کابل',
@@ -528,6 +529,7 @@ describe('record dependencies: a referenced record is locked', () => {
         'کابل',
         'P-1',
         305,
+        SampleLength.ofCentimetres(100),
         source.components(),
         undefined,
         'یاشار',

@@ -81,7 +81,7 @@ describe('daily-BOM dashboard approval filters', () => {
     approvedBy?: string,
     numbers?: { orderNumber: string; trackingNumber: string },
   ): Promise<{ id: string; registeredAt: Date }> {
-    const bom = Bom.register(
+    const bom = Bom.registerUnsampled(
       Identity.fromString(standardBom.id),
       standardBom.miCode,
       standardBom.productName,

@@ -1,4 +1,5 @@
 import { assertCompositionInvariants } from '@boms/application/commands/assert-composition-invariants';
+import { sampleToClone } from '@boms/application/commands/bom-component.input';
 import { BomCompositionFactory } from '@boms/application/service/bom-composition.factory';
 import { BomRepository } from '@boms/domain/service/bom.repository';
 import { Identity } from '@framework/domain';
@@ -27,7 +28,8 @@ export class ResampleBomHandler implements ICommandHandler<
     const source = await this.bomRepository.get(command.sourceBomId);
     const isLatestOfTrackingNumber =
       await this.bomRepository.isLatestOfItsTrackingNumber(source.id);
-    assertCompositionInvariants(command.components);
+    const sample = sampleToClone(command.sample);
+    assertCompositionInvariants(sample);
     const {
       standardBomId,
       productName,
@@ -36,7 +38,7 @@ export class ResampleBomHandler implements ICommandHandler<
       componentLines,
     } = await this.compositionFactory.buildComposition(
       source.standardBomMiCode(),
-      command.components,
+      sample,
     );
 
     const resampled = source.resample(
@@ -45,6 +47,7 @@ export class ResampleBomHandler implements ICommandHandler<
       productName,
       productCode,
       standardLength,
+      command.sampleLength,
       componentLines,
       command.description,
       command.registeredBy,

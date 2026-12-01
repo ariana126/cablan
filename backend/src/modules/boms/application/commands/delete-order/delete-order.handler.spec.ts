@@ -23,7 +23,7 @@ import { DeleteOrderHandler } from './delete-order.handler';
 const STANDARD_BOM = Identity.fromString('standard-bom-1001');
 
 function dailyBom(orderNumber: string, trackingNumber: string): Bom {
-  return Bom.register(
+  return Bom.registerUnsampled(
     STANDARD_BOM,
     '1001',
     'کابل 2.5',

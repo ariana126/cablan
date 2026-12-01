@@ -9,7 +9,8 @@ import {
   NewComponentInStandardBom,
   theStandardBomRegisteredWithMiCode,
 } from '../bom-registration/standard-bom-details';
-import { RegisterBomAndRememberIt } from '../bom-registration/register-bom';
+import { RegisterLegacyBomAndRememberIt } from '../bom-registration/register-bom';
+import { TheOrderIsDefinedFor } from '../planning/define-order';
 import {
   freshComponentInProduct,
   freshMaterialInComponent,
@@ -144,7 +145,13 @@ export const RegisterStandardBomWithMaterialWeightTotal = (
 /**
  * «آنالیز روزانه با شماره سفارش «…» برای کد MI «…» با یک مواد اولیه به وزن W …» — a daily BOM cloned
  * from the standard BOM this scenario registered with that MI code (a one-material one, per
- * `RegisterStandardBomWithMaterialWeightTotal`), its material weighing W.
+ * `RegisterStandardBomWithMaterialWeightTotal`), its material weighing W **per metre**.
+ *
+ * Through the test-only `POST testing/boms/legacy-daily-boms`, which stores the weight verbatim:
+ * since issue #143 `POST boms` takes a sample weight and stores the per-metre one rounded to two
+ * decimals, so no registration can hold the 0.4237 the export's rounding rule is about. A daily
+ * BOM from before the sample length can, and the export treats it like any other. Its order is
+ * defined with the MI code first, as for every other daily BOM the export lists.
  */
 export const RegisterDailyBomWithOneMaterialWeighing = (
   orderNumber: string,
@@ -152,8 +159,9 @@ export const RegisterDailyBomWithOneMaterialWeighing = (
   weight: number,
 ): Task =>
   Task.where(
-    d`#actor registers daily BOM "${orderNumber}" for standard BOM "${miCode}" with one material weighing ${weight} (via API)`,
-    RegisterBomAndRememberIt(
+    d`#actor registers daily BOM "${orderNumber}" for standard BOM "${miCode}" with one material weighing ${weight} per metre (via API)`,
+    TheOrderIsDefinedFor(orderNumber, miCode),
+    RegisterLegacyBomAndRememberIt(
       theStandardBomRegisteredWithMiCode(miCode),
       { orderNumber },
       () => weight,

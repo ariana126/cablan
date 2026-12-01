@@ -48,6 +48,8 @@ export interface BomReportItemRecord {
   readonly productName: string;
   /** The product's full code — `null` only before the product tree's carry-over. */
   readonly productCode: string | null;
+  /** The sample's length in centimetres (issue #143); null before it was asked. */
+  readonly sampleLength: number | null;
   readonly approvalStatus: ApprovalStatus;
   readonly reviewedBy: string | null;
   readonly managementNote: string | null;
@@ -98,6 +100,8 @@ export interface BomDetailRecord {
   /** The product's full code — `null` only before the product tree's carry-over. */
   readonly productCode: string | null;
   readonly standardLength: number;
+  /** The sample's length in centimetres (issue #143); null before it was asked. */
+  readonly sampleLength: number | null;
   readonly orderNumber: string;
   readonly trackingNumber: string;
   readonly registeredBy: string;

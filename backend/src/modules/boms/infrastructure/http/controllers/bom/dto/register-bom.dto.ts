@@ -2,11 +2,13 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
   IsArray,
+  IsInt,
   IsNotEmpty,
   IsNumber,
   IsOptional,
   IsPositive,
   IsString,
+  Min,
   ValidateIf,
   ValidateNested,
 } from 'class-validator';
@@ -30,7 +32,11 @@ export class RegisterBomMaterialDto {
 
   @IsNumber()
   @IsPositive()
-  @ApiProperty({ example: 150, description: 'Weight in grams' })
+  @ApiProperty({
+    example: 5,
+    description:
+      "The sample's weight in grams (issue #143), weighed on `sampleLength` centimetres. The daily BOM stores the per-metre weight: weight × 100 ÷ sampleLength, rounded half-up to 2 decimals.",
+  })
   weight: number;
 }
 
@@ -85,6 +91,18 @@ export class RegisterBomDto {
   @IsString()
   @ApiPropertyOptional({ example: 'Daily BOM for order SO-1234' })
   description?: string;
+
+  // Issue #143. Required: a missing, `null`, zero, negative or fractional
+  // length is a 400 `validation-error` on this field.
+  @IsInt()
+  @Min(1)
+  @ApiProperty({
+    example: 25,
+    minimum: 1,
+    description:
+      'The length of the sample weighed («طول نمونه»), in whole centimetres; no upper bound',
+  })
+  sampleLength: number;
 
   @IsArray()
   @ValidateNested({ each: true })

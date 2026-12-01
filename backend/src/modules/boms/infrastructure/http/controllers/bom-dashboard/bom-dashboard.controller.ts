@@ -116,6 +116,13 @@ const ProductDailyBomSchema = {
     },
     description: { type: 'string', example: 'بررسی کیفیت اولیه' },
     standardBomMiCode: { type: 'string', example: '1001' },
+    sampleLength: {
+      type: 'integer',
+      nullable: true,
+      example: 25,
+      description:
+        'The length of the sample weighed («طول نمونه»), in whole centimetres (issue #143); null for a daily BOM registered before it was asked. The weights are per metre.',
+    },
     approvalStatus: {
       type: 'string',
       enum: APPROVAL_STATUS_VALUES,

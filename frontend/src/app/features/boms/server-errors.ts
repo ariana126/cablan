@@ -28,6 +28,10 @@ export interface BomFormModel {
   readonly description: string;
   /** «دلیل ویرایش» — edit mode only; registration and re-sampling never send it. */
   readonly editReason: string;
+  /** «طول نمونه (سانتی‌متر)» (issue #143) — `NaN` while empty, as an emptied number input reads.
+   * While registering and re-sampling the weights below are the sample's; in edit mode they are
+   * per metre. */
+  readonly sampleLength: number;
   readonly components: BomComponentLineFormModel[];
 }
 
@@ -39,8 +43,15 @@ export const MI_CODE_REQUIRED = 'کد MI را انتخاب کنید.';
 /** No MI code, and «کد MI» has none to offer: the order number has to name a defined order first. */
 export const ORDER_FIRST = 'ابتدا شماره سفارشی تعریف‌شده را وارد کنید تا کد MI آن را انتخاب کنید.';
 
+/** «طول نمونه» left empty (issue #143). */
+export const SAMPLE_LENGTH_REQUIRED = 'طول نمونه را وارد کنید.';
+
+/** «طول نمونه» that is no whole number of centimetres above zero — 0, -10, 25.5. */
+export const SAMPLE_LENGTH_INVALID = 'طول نمونه را به صورت عدد صحیح بزرگ‌تر از صفر وارد کنید.';
+
 const FIELD_MESSAGES: Readonly<Record<string, string>> = {
   standardBomMiCode: MI_CODE_REQUIRED,
+  sampleLength: SAMPLE_LENGTH_INVALID,
   orderNumber: 'شماره سفارش را وارد کنید.',
   trackingNumber: 'شماره ردیابی را وارد کنید.',
   weight: 'وزن مواد اولیه را به صورت عدد مثبت وارد کنید.',
@@ -145,6 +156,16 @@ export function mapBomFormError(
     return [rootError('این آنالیز روزانه دیگر وجود ندارد. فهرست را تازه‌سازی کنید.')];
   }
 
+  // Issue #143: a weight of one metre that rounds to 0. The problem names no line the form could
+  // point at reliably, so it is the form's alert.
+  if (problem.type === PROBLEM.materialWeightTooSmall) {
+    return [
+      rootError(
+        'وزن یک متر یکی از مواد اولیه به صفر گرد می‌شود؛ وزن نمونه یا طول نمونه را بررسی کنید.',
+      ),
+    ];
+  }
+
   // Re-sampling only: the daily BOM is no longer the latest rejected one of its tracking number —
   // most likely someone re-sampled it first.
   if (problem.type === PROBLEM.bomNotResamplable) {
@@ -171,6 +192,8 @@ function toFieldError(
       return { fieldTree: form.orderNumber, kind: 'server', message };
     case 'trackingNumber':
       return { fieldTree: form.trackingNumber, kind: 'server', message };
+    case 'sampleLength':
+      return { fieldTree: form.sampleLength, kind: 'server', message };
     default:
       // The composition's own weights are validated client-side (`min(..., 1)`) before a submit
       // can ever reach the server, and there is no reliable field path for a nested composition

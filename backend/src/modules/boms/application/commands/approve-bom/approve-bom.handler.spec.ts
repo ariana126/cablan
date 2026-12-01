@@ -14,7 +14,7 @@ import { ApproveBomHandler } from './approve-bom.handler';
 
 function seedBom(bomRepository: InMemoryBomRepository): Bom {
   return bomRepository.seed(
-    Bom.register(
+    Bom.registerUnsampled(
       Identity.new(),
       '1234',
       'Product 1',

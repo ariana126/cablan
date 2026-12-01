@@ -24,6 +24,10 @@ model Bom {
   // code. NULL only before the product tree's backfill.
   productCode       String? @map("product_code")
   standardLength    Float  @map("standard_length")
+  // The length of the sample, in whole centimetres, the per-metre weights
+  // were computed from (issue #143). NULL for a daily BOM registered before
+  // it — added with no backfill.
+  sampleLength    Int?     @map("sample_length_cm")
   orderNumber     String   @map("order_number")
   trackingNumber  String   @map("tracking_number")
   description     String?

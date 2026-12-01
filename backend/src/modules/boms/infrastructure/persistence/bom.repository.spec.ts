@@ -9,6 +9,7 @@ function bomRecord(overrides: Partial<BomRecord> = {}): BomRecord {
     productName: 'Product 1',
     productCode: 'P-1',
     standardLength: 305,
+    sampleLength: null,
     orderNumber: 'SO-1234',
     trackingNumber: 'TN-5678',
     description: null,

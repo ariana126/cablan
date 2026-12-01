@@ -74,6 +74,7 @@ const bom1Detail = {
   registeredBy: 'نیکروش',
   registeredAt: '2024-06-21T08:30:00.000Z',
   description: 'بررسی کیفیت اولیه',
+  sampleLength: 25,
   totalWeight: 10,
   components: [
     { id: 'component-1', name: 'مغزی', materials: [{ id: 'material-1', name: 'مسی', weight: 10 }] },
@@ -87,6 +88,7 @@ const bom1 = {
   orderNumber: 'ORD-2001',
   trackingNumber: 'TRK-3001',
   description: 'بررسی کیفیت اولیه',
+  sampleLength: 25,
   components: [
     { id: 'component-1', name: 'مغزی', materials: [{ id: 'material-1', name: 'مسی', weight: 10 }] },
   ],

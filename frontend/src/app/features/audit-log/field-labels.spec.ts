@@ -67,6 +67,10 @@ describe('fieldLabel', () => {
     expect(fieldLabel('materialWeight:مغزی:مسی')).toBe('وزن جز مغزی مواد اولیه مسی');
   });
 
+  it("names a daily BOM's sample length «طول نمونه» (issue #143)", () => {
+    expect(fieldLabel('sampleLength')).toBe('طول نمونه');
+  });
+
   it('keeps a colon inside a material name rather than splitting on it', () => {
     expect(fieldLabel('materialWeight:روکش:PVC:A')).toBe('وزن جز روکش مواد اولیه PVC:A');
   });

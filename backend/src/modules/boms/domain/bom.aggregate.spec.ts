@@ -21,6 +21,7 @@ import { BomMaterialLine } from './value/bom-material-line.vo';
 import { BomReview } from './value/bom-review.vo';
 import { OrderNumber } from './value/order-number.vo';
 import { PendingReviewEdits } from './value/pending-review-edits.vo';
+import { SampleLength } from './value/sample-length.vo';
 import { TrackingNumber } from './value/tracking-number.vo';
 import { Weight } from './value/weight.vo';
 
@@ -36,7 +37,7 @@ function componentLine(
 }
 
 function registerBom(standardBomId: Identity = Identity.new()): Bom {
-  return Bom.register(
+  return Bom.registerUnsampled(
     standardBomId,
     '1234',
     'Product 1',
@@ -165,7 +166,7 @@ describe('Bom', () => {
 
   it('registering a BOM records a BomRegistered event carrying everything it was registered with', () => {
     const standardBomId = Identity.new();
-    const sut = Bom.register(
+    const sut = Bom.registerUnsampled(
       standardBomId,
       '1234',
       'Product 1',
@@ -193,6 +194,7 @@ describe('Bom', () => {
         trackingNumber: 'TN-5678',
         description: undefined,
         registeredBy: 'Sina',
+        sampleLength: null,
         components: [
           {
             name: 'Bolt',
@@ -207,7 +209,7 @@ describe('Bom', () => {
   });
 
   it('a description registered with Persian or Arabic-Indic digits keeps English digits and its letters', () => {
-    const sut = Bom.register(
+    const sut = Bom.registerUnsampled(
       Identity.new(),
       '1234',
       'Product 1',
@@ -239,7 +241,7 @@ describe('Bom', () => {
 
   it('rejects registering a BOM with no components', () => {
     expect(() =>
-      Bom.register(
+      Bom.registerUnsampled(
         Identity.new(),
         '1234',
         'Product 1',
@@ -454,6 +456,7 @@ describe('Bom', () => {
         trackingNumber: 'TN-0000',
         description: 'Daily BOM for order 1234',
         registeredBy: 'Sina',
+        sampleLength: null,
         components: [
           {
             name: 'Bolt',
@@ -482,6 +485,7 @@ describe('Bom', () => {
           TrackingNumber.fromString('TN-5678'),
           undefined,
           'Sina',
+          null,
           [componentLine(Identity.new(), 'Bolt', Identity.new(), 'Steel Rod')],
           review,
           PendingReviewEdits.none().withEdit(
@@ -514,6 +518,7 @@ describe('Bom', () => {
       TrackingNumber.fromString('TN-5678'),
       undefined,
       'Sina',
+      null,
       components,
       BomReview.approvedBy('مصطفی', null),
       PendingReviewEdits.none(),
@@ -542,6 +547,7 @@ describe('Bom', () => {
       TrackingNumber.fromString('TN-5678'),
       undefined,
       'Sina',
+      null,
       [componentLine(Identity.new(), 'Bolt', Identity.new(), 'Steel Rod')],
       BomReview.pending(),
       PendingReviewEdits.none(),
@@ -1297,7 +1303,7 @@ describe('Bom', () => {
           Identity.new(),
           'Copper Wire',
         );
-        const sut = Bom.register(
+        const sut = Bom.registerUnsampled(
           Identity.new(),
           '1234',
           'Product 1',
@@ -1405,6 +1411,7 @@ describe('re-sampling a daily BOM («نمونه گیری مجدد»)', () => {
       'Product 1',
       'P-1',
       305,
+      SampleLength.ofCentimetres(100),
       [COPPER_LINE],
       'نمونه دوم',
       'یاشار',

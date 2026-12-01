@@ -71,6 +71,8 @@ export interface ProductDailyBomRecord {
   readonly registeredBy: string;
   readonly description: string | null;
   readonly standardBomMiCode: string;
+  /** The sample's length in centimetres (issue #143); null before it was asked. */
+  readonly sampleLength: number | null;
   readonly approvalStatus: ApprovalStatus;
   readonly reviewedBy: string | null;
   readonly managementNote: string | null;

@@ -1,5 +1,37 @@
 import { equals } from '@serenity-js/assertions';
 import { By, PageElement, PageElements, Text } from '@serenity-js/web';
+import { errorOfFieldLabelled, xpathLiteral } from './form-field';
+
+/**
+ * ASSUMPTION (issue #143, frontend built in parallel): the registration, re-sample and edit forms'
+ * «طول نمونه (سانتی‌متر)» — a `type="number"` input (ARIA `spinbutton`) whose `<mat-label>` is
+ * this text. The label carries a ZWNJ (U+200C) in «سانتی‌متر», written as an escape so an editor
+ * cannot silently lose it.
+ */
+const SAMPLE_LENGTH_LABEL = 'طول نمونه (سانتی\u200cمتر)';
+
+/** The accessible name of a material's weight field, which issue #143 kept as it was: in the
+ * registration and re-sample forms it holds the sample weight, in the edit form the per-metre one. */
+const weightFieldName = (materialName: string): string =>
+  `وزن «${materialName}» (گرم)`;
+
+/**
+ * ASSUMPTION (issue #143): each component's lines in the daily-BOM form are wrapped in a
+ * `role="group"` named by the component, so a material present in two components (registring-bom's
+ * «پی وی سی» in «عایق» and «روکش») is reached within its component's group. The frontend's
+ * `<fieldset role="group">` is named «جز <component>» by its `aria-label` and shows the bare name
+ * in its `<legend>`; the group is accepted named either way. XPath over the `role` attribute,
+ * not `By.role`, since a role-name match is whole-string: **structural, not protected by the
+ * accessibility gate** beyond the group's name.
+ */
+const componentGroup = (componentName: string) =>
+  PageElement.located(
+    By.xpath(
+      `(//*[@role='group'][@aria-label=${xpathLiteral(componentName)} or ` +
+        `@aria-label=${xpathLiteral(`جز ${componentName}`)} or ` +
+        `normalize-space(legend)=${xpathLiteral(componentName)}])[1]`,
+    ),
+  ).describedAs(`component group "${componentName}"`);
 
 /**
  * ASSUMPTION: the preview that opens once a new daily BOM has been registered — a `mat-dialog`
@@ -192,10 +224,40 @@ export const BomsPage = {
   weightField: (materialName: string) =>
     PageElement.located(
       By.role('spinbutton', {
-        name: `وزن «${materialName}» (گرم)`,
+        name: weightFieldName(materialName),
         exact: true,
       }),
     ).describedAs(`weight field for material "${materialName}"`),
+
+  /**
+   * The weight field of `materialName` within `componentName`'s group (issue #143) — for a form
+   * whose composition holds the same material under two components, where the name alone is not
+   * unique. See the module-level `componentGroup` for the ASSUMPTION it rests on.
+   */
+  weightFieldIn: (componentName: string, materialName: string) =>
+    PageElement.located(
+      By.role('spinbutton', {
+        name: weightFieldName(materialName),
+        exact: true,
+      }),
+    )
+      .of(componentGroup(componentName))
+      .describedAs(
+        `weight field for material "${materialName}" of component "${componentName}"`,
+      ),
+
+  /** See the module-level `SAMPLE_LENGTH_LABEL`. */
+  sampleLengthField: () =>
+    PageElement.located(
+      By.role('spinbutton', { name: SAMPLE_LENGTH_LABEL, exact: true }),
+    ).describedAs('sample length field'),
+
+  /**
+   * ASSUMPTION (issue #143): the `<mat-error>` the form shows on «طول نمونه (سانتی‌متر)» when it is
+   * empty, zero, negative or not a whole number. Reached through its `mat-form-field`
+   * (`form-field.ts`), structural and ungated; the wording is not asserted.
+   */
+  sampleLengthError: () => errorOfFieldLabelled(SAMPLE_LENGTH_LABEL),
 
   /**
    * ASSUMPTION: the daily BOM list renders each row's order number as a table cell — the
@@ -256,14 +318,17 @@ export const BomsPage = {
   /**
    * Every material weight field of the open daily-BOM form, in rendered order — for the resample
    * form, which opens with the composition cloned and every weight empty, so a task can fill them
-   * without knowing the material names. `<input type="number">` is a `spinbutton`; the open dialog
-   * hides the page behind it from role locators (acceptance-tests/CLAUDE.md), so only the form's
-   * own fields match. ASSUMPTION: the resample form has no other `spinbutton`.
+   * without knowing the material names. Since issue #143 the form holds a second `spinbutton`, «طول
+   * نمونه (سانتی‌متر)», so the weight fields are told apart by their label, «وزن «…» (گرم)», read
+   * off the `mat-form-field`'s `mat-label` — structural, ungated (the label text itself is gated).
+   * No field outside the form carries such a label.
    */
   weightFields: () =>
-    PageElements.located(By.role('spinbutton')).describedAs(
-      'material weight fields',
-    ),
+    PageElements.located(
+      By.xpath(
+        "//mat-form-field[.//mat-label[starts-with(normalize-space(.), 'وزن «')]]//input",
+      ),
+    ).describedAs('material weight fields'),
 
   /** See the module-level `previewDialog` above. */
   previewDialog,

@@ -145,6 +145,34 @@ describe('BomReportDetailDialog', () => {
     return term?.nextElementSibling?.textContent?.trim();
   }
 
+  it('shows the sample length in centimetres (issue #143)', async () => {
+    const { fixture, httpMock, root } = setUp({
+      orderNumber: 'ORD-2001',
+      id: '1',
+      canManage: true,
+    });
+    httpMock
+      .expectOne({ method: 'GET', url: '/api/boms/1' })
+      .flush({ ...detailResponse, sampleLength: 25 });
+    await fixture.whenStable();
+
+    expect(factNamed(root, 'طول نمونه (سانتی‌متر)')).toBe('۲۵');
+  });
+
+  it('shows «-» for a daily BOM registered before the sample length', async () => {
+    const { fixture, httpMock, root } = setUp({
+      orderNumber: 'ORD-2001',
+      id: '1',
+      canManage: true,
+    });
+    httpMock
+      .expectOne({ method: 'GET', url: '/api/boms/1' })
+      .flush({ ...detailResponse, sampleLength: null });
+    await fixture.whenStable();
+
+    expect(factNamed(root, 'طول نمونه (سانتی‌متر)')).toBe('-');
+  });
+
   it('shows the approval status in words and the reviewer', async () => {
     const { fixture, httpMock, root } = setUp({
       orderNumber: 'ORD-2001',

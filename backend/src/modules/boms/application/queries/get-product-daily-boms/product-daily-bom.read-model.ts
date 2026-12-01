@@ -26,6 +26,9 @@ export class ProductDailyBom {
     // The standard BOM's MI code the daily BOM was cloned from — required
     // alongside the lines by an inline weight edit (`PATCH /boms/:id`).
     public readonly standardBomMiCode: string,
+    // The sample's length in centimetres (issue #143); null for a daily BOM
+    // registered before it was asked.
+    public readonly sampleLength: number | null,
     public readonly approvalStatus: ApprovalStatus,
     public readonly reviewedBy: string | null,
     public readonly managementNote: string | null,

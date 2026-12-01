@@ -17,6 +17,7 @@ const bom: AppBom = {
   orderNumber: 'SO-1234',
   trackingNumber: 'TN-5678',
   description: '',
+  sampleLength: 25,
   components: [],
 };
 

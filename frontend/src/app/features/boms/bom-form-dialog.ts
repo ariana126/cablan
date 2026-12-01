@@ -46,8 +46,9 @@ import {
 
 import { BomEditSource, RegisterBomDto, ResampleBomDto, UpdateBomDto } from '../../api/model';
 import { AppBom, BomsGateway } from '../../core/boms/boms-gateway';
+import { isSampleLength, perMetreWeight, rescaledWeight } from '../../core/boms/sample-length';
 import { positiveNumber } from '../../core/forms/positive-number';
-import { toLatinDigits } from '../../core/i18n/persian-numerals';
+import { formatPersianNumber, toLatinDigits } from '../../core/i18n/persian-numerals';
 import { AppApprovalStatus, approvalStatusLabel } from '../../core/i18n/approval-labels';
 import { AppOrder, OrdersGateway } from '../../core/orders/orders-gateway';
 import { AppProduct } from '../../core/products/products-gateway';
@@ -61,6 +62,8 @@ import {
   mapBomFormError,
   MI_CODE_REQUIRED,
   ORDER_FIRST,
+  SAMPLE_LENGTH_INVALID,
+  SAMPLE_LENGTH_REQUIRED,
 } from './server-errors';
 import { Icon } from '../../ui/icon/icon';
 
@@ -126,6 +129,17 @@ export type BomFormDialogData =
  * one with every weight empty — a fresh sample is a fresh measurement — and the description starts
  * empty. The MI code is a plain disabled input there, and nothing is looked up. Validation and
  * error display are registration's.
+ *
+ * **The sample (issue #143).** Registering and re-sampling take «طول نمونه (سانتی‌متر)» — whole
+ * centimetres above zero, required — and the weights typed are the *sample's*; the API stores the
+ * weight of one metre (`sample × 100 ÷ length`, half-up to 2 decimals). Beside each weight the
+ * form shows that per-metre weight as it will be stored, for display only (`perMetreWeight`). An
+ * edit's weights are already per metre and stay so; its length opens filled (empty, and then
+ * optional, for a daily BOM registered before the sample length existed). Correcting the length
+ * rescales the weight fields on screen from the weights the form opened with —
+ * `round2(opened × openedLength ÷ newLength)`, the API's own rule — so the person sees the result
+ * and may still override it; the PATCH then carries the length and those final weights, and the
+ * API rescales nothing again. The length is sent only when it changed.
  */
 @Component({
   selector: 'app-bom-form-dialog',
@@ -246,12 +260,34 @@ export type BomFormDialogData =
           </mat-form-field>
         </div>
 
-        @if (productName(); as name) {
-          <mat-form-field appearance="outline">
-            <mat-label>نام محصول</mat-label>
-            <input matInput readonly [value]="name" />
+        <!-- Issue #143: the sample the weights below were measured on — required while registering
+             and re-sampling, and in an edit of a daily BOM that has one. It shares a row with «نام
+             محصول», so the form grows no taller and a one-material registration still fits at
+             1280×720 (issue #101, above). At half width its long label would sit over the empty
+             input's centre, the point a pointer aims at, so it always floats above the input. -->
+        <div class="field-row">
+          <mat-form-field appearance="outline" floatLabel="always">
+            <mat-label>طول نمونه (سانتی‌متر)</mat-label>
+            <input
+              matInput
+              type="number"
+              step="1"
+              inputmode="numeric"
+              autocomplete="off"
+              [formField]="bomForm.sampleLength"
+            />
+            @if (bomForm.sampleLength().touched() && bomForm.sampleLength().errors().length) {
+              <mat-error>{{ bomForm.sampleLength().errors()[0].message }}</mat-error>
+            }
           </mat-form-field>
-        }
+
+          @if (productName(); as name) {
+            <mat-form-field appearance="outline">
+              <mat-label>نام محصول</mat-label>
+              <input matInput readonly [value]="name" />
+            </mat-form-field>
+          }
+        </div>
 
         <mat-form-field appearance="outline">
           <mat-label>توضیحات</mat-label>
@@ -291,6 +327,11 @@ export type BomFormDialogData =
                     <mat-form-field appearance="outline">
                       <mat-label>وزن «{{ material().value().name }}» (گرم)</mat-label>
                       <input matInput type="number" step="any" [formField]="material.weight" />
+                      <!-- The weight of one metre this sample weight is stored as (issue #143); an
+                           edit's weights already are per metre. -->
+                      @if (data.mode !== 'edit') {
+                        <mat-hint>{{ perMetreText(material().value().weight) }}</mat-hint>
+                      }
                       @if (material.weight().touched() && material.weight().errors().length) {
                         <mat-error>{{ material.weight().errors()[0].message }}</mat-error>
                       }
@@ -327,6 +368,10 @@ export class BomFormDialog {
 
   private readonly initial = this.data.mode === 'edit' ? this.data.bom : undefined;
 
+  /** The length an edited daily BOM opened with; `null` for one registered before the sample
+   * length existed, and while registering or re-sampling. */
+  private readonly openedSampleLength = this.initial?.sampleLength ?? null;
+
   /** The standard BOM referenced by an already-registered daily BOM is known to the API only by
    * id (`standardBomId`); the form works in MI codes, so the initial selection is resolved from
    * the same `standardBoms` list the picker itself renders from. */
@@ -346,6 +391,7 @@ export class BomFormDialog {
           trackingNumber: this.initial?.trackingNumber ?? '',
           description: this.initial?.description ?? '',
           editReason: '',
+          sampleLength: this.openedSampleLength ?? Number.NaN,
           components: this.initial ? componentsFromBom(this.initial) : [],
         },
   );
@@ -370,6 +416,18 @@ export class BomFormDialog {
     required(path.standardBomMiCode, { message: MI_CODE_REQUIRED });
     required(path.orderNumber, { message: 'شماره سفارش را وارد کنید.' });
     required(path.trackingNumber, { message: 'شماره ردیابی را وارد کنید.' });
+
+    // Issue #143: required, except in an edit of a daily BOM that never had one — that edits as
+    // before, though a length typed there must still be a whole number of centimetres above zero.
+    required(path.sampleLength, {
+      message: SAMPLE_LENGTH_REQUIRED,
+      when: () => this.data.mode !== 'edit' || this.openedSampleLength !== null,
+    });
+    validate(path.sampleLength, ({ value }) =>
+      Number.isNaN(value()) || isSampleLength(value())
+        ? undefined
+        : { kind: 'sampleLength', message: SAMPLE_LENGTH_INVALID },
+    );
 
     applyEach(path.components, (component) => {
       applyEach(component.materials, (material) => {
@@ -405,6 +463,51 @@ export class BomFormDialog {
         ? keepingWeights(componentsFromStandardBom(standardBom), m.components)
         : [],
     }));
+  }
+
+  /** «وزن یک متر: ۲۰ گرم» beside a sample weight, or «وزن یک متر: -» while the length or the
+   * weight cannot be used yet. */
+  protected perMetreText(sampleWeight: number): string {
+    const perMetre = perMetreWeight(sampleWeight, this.model().sampleLength);
+    return perMetre === null ? 'وزن یک متر: -' : `وزن یک متر: ${formatPersianNumber(perMetre)} گرم`;
+  }
+
+  /** The length as typed — its own signal, so only a change of it rescales (`NaN` equals itself
+   * under `Object.is`, so an empty field stays one value). */
+  private readonly typedSampleLength = computed(() => this.model().sampleLength);
+
+  /** Rescales an edit's per-metre weights, on screen, when its sample length is corrected: each
+   * measured line from the weight the form opened with, `opened × openedLength ÷ newLength`. An
+   * empty or invalid length rescales nothing (the form refuses it), and neither does a daily BOM
+   * that had no length to rescale from. */
+  private rescaleOnLengthChange(): void {
+    const openedLength = this.openedSampleLength;
+    if (this.data.mode !== 'edit' || openedLength === null || this.initial === undefined) {
+      return;
+    }
+    const openedWeights = openedWeightsOf(this.initial);
+    let previous = openedLength;
+    effect(() => {
+      const length = this.typedSampleLength();
+      if (length === previous || !isSampleLength(length)) {
+        return;
+      }
+      previous = length;
+      untracked(() =>
+        this.model.update((m) => ({
+          ...m,
+          components: m.components.map((component) => ({
+            ...component,
+            materials: component.materials.map((material) => {
+              const opened = openedWeights.get(lineKey(component.componentId, material.materialId));
+              const rescaled =
+                opened === undefined ? null : rescaledWeight(opened, openedLength, length);
+              return rescaled === null ? material : { ...material, weight: rescaled };
+            }),
+          })),
+        })),
+      );
+    });
   }
 
   /** Fires the lookup at once when the visitor leaves «شماره سفارش». */
@@ -516,6 +619,8 @@ export class BomFormDialog {
   }
 
   constructor() {
+    this.rescaleOnLengthChange();
+
     // While registering, the MI code follows the order: kept if the order holds it, else the only
     // code of a one-code order, else none (and no composition). An edit keeps its code.
     effect(() => {
@@ -551,7 +656,9 @@ export class BomFormDialog {
           );
         } else {
           savedId = this.data.bom.id;
-          await firstValueFrom(this.bomsGateway.update(savedId, toUpdateBomDto(this.model())));
+          await firstValueFrom(
+            this.bomsGateway.update(savedId, toUpdateBomDto(this.model(), this.openedSampleLength)),
+          );
         }
 
         this.dialogRef.close(savedId);
@@ -589,6 +696,8 @@ function resampleModel(
     trackingNumber: source.trackingNumber,
     description: '',
     editReason: '',
+    // A fresh sample is a fresh measurement: its length starts empty like its weights.
+    sampleLength: Number.NaN,
     // `NaN` is what an emptied number input reads back as, so the field renders blank (a `0` would
     // show as «0») and `positiveNumber` still refuses it until a weight is typed.
     components: standardBom ? componentsFromStandardBom(standardBom, Number.NaN) : [],
@@ -654,6 +763,24 @@ function componentsFromBom(bom: AppBom): BomComponentLineFormModel[] {
   }));
 }
 
+/** A composition line's key: its component and material. */
+function lineKey(componentId: string, materialId: string): string {
+  return `${componentId}/${materialId}`;
+}
+
+/** Each measured line's per-metre weight as the daily BOM was opened, by `lineKey`. */
+function openedWeightsOf(bom: AppBom): ReadonlyMap<string, number> {
+  const weights = new Map<string, number>();
+  for (const component of bom.components) {
+    for (const material of component.materials) {
+      if (material.weight !== null) {
+        weights.set(lineKey(component.id, material.id), material.weight);
+      }
+    }
+  }
+  return weights;
+}
+
 function toComponentsDto(components: readonly BomComponentLineFormModel[]) {
   return components.map((component) => ({
     componentId: component.componentId,
@@ -674,18 +801,24 @@ function toRegisterBomDto(model: BomFormModel): RegisterBomDto {
     // `registring-bom.feature`'s "پاک کردن توضیحات آنالیز"), so omitting an empty value here would
     // silently turn a clear into a no-op on the edit path this DTO shape is shared with.
     description: model.description,
+    sampleLength: model.sampleLength,
     components: toComponentsDto(model.components),
   };
 }
 
 /** The reason travels as typed (the API trims it and judges it only when something changed); the
- * source is always this page — the post-registration preview's «ویرایش» opens this same form. */
-function toUpdateBomDto(model: BomFormModel): UpdateBomDto {
+ * source is always this page — the post-registration preview's «ویرایش» opens this same form. The
+ * sample length travels only when it changed (issue #143): the weights sent with it are already
+ * rescaled, so the API takes them as final. */
+function toUpdateBomDto(model: BomFormModel, openedSampleLength: number | null): UpdateBomDto {
+  const changedLength =
+    isSampleLength(model.sampleLength) && model.sampleLength !== openedSampleLength;
   return {
     standardBomMiCode: model.standardBomMiCode,
     orderNumber: model.orderNumber,
     trackingNumber: model.trackingNumber,
     description: model.description,
+    ...(changedLength ? { sampleLength: model.sampleLength } : {}),
     components: toComponentsDto(model.components),
     editReason: model.editReason,
     editSource: BomEditSource.dailyBoms,
@@ -696,6 +829,7 @@ function toUpdateBomDto(model: BomFormModel): UpdateBomDto {
 function toResampleBomDto(model: BomFormModel): ResampleBomDto {
   return {
     description: model.description,
+    sampleLength: model.sampleLength,
     components: toComponentsDto(model.components),
   };
 }

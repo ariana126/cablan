@@ -4,11 +4,13 @@ import { Type } from 'class-transformer';
 import {
   IsArray,
   IsEnum,
+  IsInt,
   IsNotEmpty,
   IsNumber,
   IsOptional,
   IsPositive,
   IsString,
+  Min,
   ValidateIf,
   ValidateNested,
 } from 'class-validator';
@@ -32,7 +34,7 @@ export class UpdateBomMaterialDto {
     nullable: true,
     example: 150,
     description:
-      'Weight in grams; `null` only for a line stored unmeasured, which then stays so (any other `null` is a 400 `material-weight-required`).',
+      'Weight of one metre in grams, edited directly (never a sample weight); `null` only for a line stored unmeasured, which then stays so (any other `null` is a 400 `material-weight-required`).',
   })
   weight: number | null;
 }
@@ -106,6 +108,19 @@ export class UpdateBomDto {
   @IsString()
   @ApiPropertyOptional({ example: 'Updated description' })
   description?: string;
+
+  // Issue #143. `@ValidateIf` like the order and tracking numbers: left out
+  // keeps the length, but a cleared one (`null`, `''`) is refused.
+  @ValidateIf((dto: UpdateBomDto) => dto.sampleLength !== undefined)
+  @IsInt()
+  @Min(1)
+  @ApiPropertyOptional({
+    example: 25,
+    minimum: 1,
+    description:
+      "The sample's corrected length («طول نمونه»), in whole centimetres. Without `components` every measured per-metre weight is rescaled in proportion (weight × old length ÷ new length, rounded half-up to 2 decimals); with `components` their weights are taken as the final per-metre weights. A daily BOM registered without a length is given one, nothing rescaled. Read as the first change line, `طول نمونه از {old} به {new} تغییر کرد`.",
+  })
+  sampleLength?: number;
 
   @ValidateIf((dto: UpdateBomDto) => dto.components !== undefined)
   @IsString()

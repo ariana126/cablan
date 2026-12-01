@@ -219,6 +219,7 @@ function toProductDailyBomRecord(
     registeredBy: string;
     description: string | null;
     standardBomMiCode: string;
+    sampleLength: number | null;
     approvalStatus: string;
     reviewedBy: string | null;
     managementNote: string | null;
@@ -262,6 +263,7 @@ function toProductDailyBomRecord(
     registeredBy: bom.registeredBy,
     description: bom.description,
     standardBomMiCode: bom.standardBomMiCode,
+    sampleLength: bom.sampleLength,
     approvalStatus: toApprovalStatus(bom.approvalStatus),
     reviewedBy: bom.reviewedBy,
     managementNote: bom.managementNote,

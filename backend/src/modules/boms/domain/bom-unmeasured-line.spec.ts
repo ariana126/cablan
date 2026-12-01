@@ -12,6 +12,7 @@ import { BomMaterialLine } from './value/bom-material-line.vo';
 import { BomReview } from './value/bom-review.vo';
 import { OrderNumber } from './value/order-number.vo';
 import { PendingReviewEdits } from './value/pending-review-edits.vo';
+import { SampleLength } from './value/sample-length.vo';
 import { TrackingNumber } from './value/tracking-number.vo';
 import { Weight } from './value/weight.vo';
 
@@ -54,6 +55,7 @@ function withUnmeasuredTin(review = BomReview.pending()): Bom {
     TrackingNumber.fromString('TRK-5001'),
     undefined,
     'نیکروش',
+    null,
     [coreLine(null)],
     review,
     PendingReviewEdits.none(),
@@ -73,7 +75,7 @@ function edit(bom: Bom, components: BomComponentLine[]): void {
 }
 
 function registered(components: BomComponentLine[]): Bom {
-  return Bom.register(
+  return Bom.registerUnsampled(
     Identity.new(),
     'MI-100',
     'کابل NYY',
@@ -124,6 +126,7 @@ describe('a daily BOM line left unmeasured (issue #136)', () => {
           'کابل NYY',
           'P-1',
           305,
+          SampleLength.ofCentimetres(100),
           [coreLine(null)],
           undefined,
           'یاشار',

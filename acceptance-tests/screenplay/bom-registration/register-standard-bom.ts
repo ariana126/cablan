@@ -39,6 +39,7 @@ import {
 } from './standard-bom-details';
 import { ProductSummary } from './view-product-list';
 import {
+  NewComponentInProduct,
   freshMaterialInComponent,
   freshProductDetails,
   theLastRegisteredProduct,
@@ -350,10 +351,14 @@ export const AttemptToRegisterStandardBomForProductViaApi = (product: {
  * Given a `product`, a missing standard BOM is registered for that product instead of a fresh one —
  * daily-bom-edit-details.feature's preview examples name an MI code nothing registered yet, and need
  * it to clone the «مغزی / مسی» line of the product its background registered.
+ *
+ * Given `components` instead (and no `product`), the fresh product is composed of them — issue
+ * #143's examples name lines («مواد اولیه "مسی" جز "مغزی"») of the background's standard BOM.
  */
 export const RegisterStandardBomWithMiCodeUnlessRegistered = (
   miCode: string,
   product?: { id: string; name: string },
+  components?: NewComponentInProduct[],
 ): Task =>
   Task.where(
     d`#actor makes sure a standard BOM with MI code "${miCode}" is registered`,
@@ -365,7 +370,9 @@ export const RegisterStandardBomWithMiCodeUnlessRegistered = (
           ? RegisterStandardBomAndRememberIt(product, { miCode })
           : new SequentiallyDependentTask(
               d`#actor registers a fresh product and standard BOM "${miCode}" for it (via API)`,
-              RegisterProductAndRememberIt(freshProductDetails()),
+              RegisterProductAndRememberIt(
+                freshProductDetails(components ? { components } : {}),
+              ),
               () =>
                 RegisterStandardBomAndRememberIt(theLastRegisteredProduct(), {
                   miCode,

@@ -18,3 +18,33 @@ export interface BomComponentInput {
   readonly componentId: string;
   readonly materials: BomMaterialInput[];
 }
+
+// What a registration or a re-sample sends for each line (issue #143): the
+// weight of the *sample*, weighed on the command's sample length — never a
+// weight per metre, which the daily BOM computes from it. An edit's
+// `BomMaterialInput.weight`, by contrast, is the weight per metre itself.
+export interface SampledMaterialInput {
+  readonly materialId: string;
+  readonly sampleWeight: number;
+}
+
+export interface SampledComponentInput {
+  readonly componentId: string;
+  readonly materials: SampledMaterialInput[];
+}
+
+/**
+ * A sample in the shape `BomCompositionFactory` clones: each line carrying
+ * its sample weight, for the daily BOM to turn into its weight per metre.
+ */
+export function sampleToClone(
+  sample: SampledComponentInput[],
+): BomComponentInput[] {
+  return sample.map((component) => ({
+    componentId: component.componentId,
+    materials: component.materials.map((material) => ({
+      materialId: material.materialId,
+      weight: material.sampleWeight,
+    })),
+  }));
+}

@@ -67,6 +67,16 @@ describe('RegisterLegacyBomHandler', () => {
     expect(saved.registeredBy()).toBe('نیکروش');
   });
 
+  it('registers it as before issue #143: no sample length, its weights stored as given', async () => {
+    const { sut, bomRepository } = makeSut();
+
+    const id = await sut.execute(legacyRegistration('0001'));
+
+    const saved = await bomRepository.get(Identity.fromString(id));
+    expect(saved.sampleLength()).toBeNull();
+    expect(saved.components()[0].materials()[0].grams()).toBe(3);
+  });
+
   it('still needs a standard BOM for its MI code', async () => {
     const { sut } = makeSut();
 

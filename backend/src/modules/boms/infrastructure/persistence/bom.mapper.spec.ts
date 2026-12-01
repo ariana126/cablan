@@ -2,6 +2,7 @@ import { Bom } from '@boms/domain/bom.aggregate';
 import { BomComponentLine } from '@boms/domain/value/bom-component-line.vo';
 import { BomMaterialLine } from '@boms/domain/value/bom-material-line.vo';
 import { OrderNumber } from '@boms/domain/value/order-number.vo';
+import { SampleLength } from '@boms/domain/value/sample-length.vo';
 import { TrackingNumber } from '@boms/domain/value/tracking-number.vo';
 import { Weight } from '@boms/domain/value/weight.vo';
 import { Identity } from '@framework/domain';
@@ -9,7 +10,7 @@ import { Identity } from '@framework/domain';
 import { BomMapper } from './bom.mapper';
 
 function rejectedBom(): Bom {
-  const bom = Bom.register(
+  const bom = Bom.registerUnsampled(
     Identity.new(),
     '1234',
     'Product 1',
@@ -38,6 +39,7 @@ describe('BomMapper', () => {
       'Product 1',
       'P-1',
       305,
+      SampleLength.ofCentimetres(100),
       source.components(),
       undefined,
       'یاشار',
@@ -76,6 +78,35 @@ describe('BomMapper', () => {
     expect(
       BomMapper.toPersistence(restored).components[0].materials[1].weight,
     ).toBeNull();
+  });
+
+  it('round-trips the sample length, in centimetres (issue #143)', () => {
+    const source = rejectedBom();
+    const resample = source.resample(
+      true,
+      source.standardBomId(),
+      'Product 1',
+      'P-1',
+      305,
+      SampleLength.ofCentimetres(25),
+      source.components(),
+      undefined,
+      'یاشار',
+    );
+
+    const record = BomMapper.toPersistence(resample);
+    const restored = BomMapper.toDomain({ ...record, updatedAt: new Date() });
+
+    expect(record.sampleLength).toBe(25);
+    expect(restored.sampleLength()?.centimetres()).toBe(25);
+  });
+
+  it('round-trips a daily BOM registered without a sample length as none', () => {
+    const record = BomMapper.toPersistence(rejectedBom());
+    const restored = BomMapper.toDomain({ ...record, updatedAt: new Date() });
+
+    expect(record.sampleLength).toBeNull();
+    expect(restored.sampleLength()).toBeNull();
   });
 
   it('keeps an ordinary registration linked to no other daily BOM', () => {

@@ -1,5 +1,6 @@
 import { Identity, ValueObject } from '@framework/domain';
 
+import { SampleLength } from './sample-length.vo';
 import { Weight } from './weight.vo';
 
 /**
@@ -52,5 +53,38 @@ export class BomMaterialLine extends ValueObject {
   /** The weight in grams, or `null` for an unmeasured line. */
   public grams(): number | null {
     return this._weight?.asGrams() ?? null;
+  }
+
+  /**
+   * This line weighed on a sample of `length`, per metre (issue #143); an
+   * unmeasured line stays so. Refused as `WeightRoundsToNothing` when its
+   * weight per metre rounds to nothing.
+   */
+  public perMetre(length: SampleLength): BomMaterialLine {
+    return this.reweighed((weight) => length.perMetreOf(weight));
+  }
+
+  /**
+   * This line's weight per metre, measured on a sample of `previous`, once
+   * the sample's length is corrected to `corrected`; an unmeasured line
+   * stays so. Refused as `WeightRoundsToNothing` when it rounds to nothing.
+   */
+  public rescaled(
+    previous: SampleLength,
+    corrected: SampleLength,
+  ): BomMaterialLine {
+    return this.reweighed((weight) =>
+      previous.rescaledWeight(weight, corrected),
+    );
+  }
+
+  private reweighed(weightOf: (weight: Weight) => Weight): BomMaterialLine {
+    return this._weight === null
+      ? this
+      : new BomMaterialLine(
+          this._materialId,
+          this._name,
+          weightOf(this._weight),
+        );
   }
 }

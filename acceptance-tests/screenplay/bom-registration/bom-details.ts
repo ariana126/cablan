@@ -19,6 +19,8 @@
 export interface NewMaterialInBomComponent {
   materialId: string;
   materialName: string;
+  /** The weight typed or sent at registration — since issue #143 the weight of the **sample**,
+   * from which the system stores the per-metre weight (× 100 ÷ the sample length in cm). */
   weightInGrams: number;
 }
 
@@ -38,8 +40,21 @@ export interface NewBomDetails {
   orderNumber: string;
   trackingNumber: string;
   description?: string;
+  /** The sample length in whole centimetres (issue #143); `DEFAULT_SAMPLE_LENGTH_CM` when unset. */
+  sampleLength?: number;
   components: NewComponentInBom[];
 }
+
+/**
+ * The sample length a registration or re-sample uses when its step names none (issue #143): a
+ * one-metre sample, so the sample weight *is* the per-metre weight and every scenario written
+ * before the sample length keeps its numbers.
+ */
+export const DEFAULT_SAMPLE_LENGTH_CM = 100;
+
+/** The sample length `details` is registered with. */
+export const sampleLengthOf = (details: { sampleLength?: number }): number =>
+  details.sampleLength ?? DEFAULT_SAMPLE_LENGTH_CM;
 
 let sequence = 0;
 const nextSequence = (): number => (sequence += 1);

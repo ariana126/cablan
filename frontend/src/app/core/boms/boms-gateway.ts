@@ -31,6 +31,9 @@ export interface AppBom {
   readonly orderNumber: string;
   readonly trackingNumber: string;
   readonly description: string;
+  /** «طول نمونه» in whole centimetres (issue #143); `null` for a daily BOM registered before
+   * the sample length existed. The weights are per metre either way. */
+  readonly sampleLength: number | null;
   readonly components: AppBomComponent[];
 }
 
@@ -69,6 +72,7 @@ function toAppBom(item: BomControllerList200Item): AppBom {
     orderNumber: item.orderNumber ?? '',
     trackingNumber: item.trackingNumber ?? '',
     description: item.description ?? '',
+    sampleLength: item.sampleLength ?? null,
     components: (item.components ?? []).map((component) => ({
       id: component.id ?? '',
       name: component.name ?? '',

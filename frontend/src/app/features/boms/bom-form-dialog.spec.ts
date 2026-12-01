@@ -15,6 +15,9 @@ import { BomFormDialog, BomFormDialogData } from './bom-form-dialog';
 
 const BY_NUMBER = '/api/orders/by-number/';
 
+/** «طول نمونه (سانتی‌متر)» (issue #143) — with its ZWNJ, written as an escape. */
+const SAMPLE_LENGTH = 'طول نمونه (سانتی\u200cمتر)';
+
 /** The subset of the submit pipeline a spec needs to await directly. */
 interface Submittable {
   onSubmit(): Promise<unknown>;
@@ -216,6 +219,7 @@ describe('BomFormDialog', () => {
           orderNumber: 'SO-1234',
           trackingNumber: 'TN-5678',
           description: '',
+          sampleLength: 25,
           components: [],
         },
         standardBoms: [standardBom, otherStandardBom],
@@ -273,6 +277,7 @@ describe('BomFormDialog', () => {
 
       setValue(findByLabel(root, 'شماره سفارش'), 'SO-1234');
       setValue(findByLabel(root, 'شماره ردیابی'), 'TN-5678');
+      setValue(findByLabel(root, SAMPLE_LENGTH), '100');
       setValue(findByLabel(root, 'وزن «میلگرد فولادی» (گرم)'), '150');
       setValue(findByLabel(root, 'وزن «روکش رنگ» (گرم)'), '10');
       await fixture.whenStable();
@@ -285,6 +290,7 @@ describe('BomFormDialog', () => {
         orderNumber: 'SO-1234',
         trackingNumber: 'TN-5678',
         description: '',
+        sampleLength: 100,
         components: [
           {
             componentId: 'component-1',
@@ -314,6 +320,7 @@ describe('BomFormDialog', () => {
 
       setValue(findByLabel(root, 'شماره سفارش'), 'SO-1234');
       setValue(findByLabel(root, 'شماره ردیابی'), 'TN-5678');
+      setValue(findByLabel(root, SAMPLE_LENGTH), '100');
       setValue(findByLabel(root, 'وزن «میلگرد فولادی» (گرم)'), '0.1');
       setValue(findByLabel(root, 'وزن «روکش رنگ» (گرم)'), '10');
       await fixture.whenStable();
@@ -340,6 +347,7 @@ describe('BomFormDialog', () => {
 
       setValue(findByLabel(root, 'شماره سفارش'), 'SO-1234');
       setValue(findByLabel(root, 'شماره ردیابی'), 'TN-5678');
+      setValue(findByLabel(root, SAMPLE_LENGTH), '100');
       setValue(findByLabel(root, 'وزن «میلگرد فولادی» (گرم)'), '-0.1');
       setValue(findByLabel(root, 'وزن «روکش رنگ» (گرم)'), '10');
 
@@ -357,6 +365,7 @@ describe('BomFormDialog', () => {
 
       setValue(findByLabel(root, 'شماره سفارش'), 'SO-1234');
       setValue(findByLabel(root, 'شماره ردیابی'), 'TN-5678');
+      setValue(findByLabel(root, SAMPLE_LENGTH), '100');
 
       const dialog = fixture.componentInstance as unknown as Submittable;
       await dialog.onSubmit();
@@ -378,6 +387,8 @@ describe('BomFormDialog', () => {
       await fixture.whenStable();
 
       setValue(findByLabel(root, 'شماره ردیابی'), 'TN-5678');
+
+      setValue(findByLabel(root, SAMPLE_LENGTH), '100');
       setValue(findByLabel(root, 'وزن «میلگرد فولادی» (گرم)'), '150');
       setValue(findByLabel(root, 'وزن «روکش رنگ» (گرم)'), '10');
 
@@ -421,6 +432,7 @@ describe('BomFormDialog', () => {
 
       setValue(findByLabel(root, 'شماره سفارش'), 'SO-1234');
       setValue(findByLabel(root, 'شماره ردیابی'), 'TN-5678');
+      setValue(findByLabel(root, SAMPLE_LENGTH), '100');
       setValue(findByLabel(root, 'وزن «روکش رنگ» (گرم)'), '10');
 
       const submittable = dialog as unknown as Submittable;
@@ -442,6 +454,7 @@ describe('BomFormDialog', () => {
 
       setValue(findByLabel(root, 'شماره سفارش'), 'SO-1234');
       setValue(findByLabel(root, 'شماره ردیابی'), 'TN-5678');
+      setValue(findByLabel(root, SAMPLE_LENGTH), '100');
       setValue(findByLabel(root, 'وزن «میلگرد فولادی» (گرم)'), '0');
       setValue(findByLabel(root, 'وزن «روکش رنگ» (گرم)'), '10');
 
@@ -467,6 +480,7 @@ describe('BomFormDialog', () => {
 
       setValue(findByLabel(root, 'شماره سفارش'), 'SO-1234');
       setValue(findByLabel(root, 'شماره ردیابی'), 'TN-5678');
+      setValue(findByLabel(root, SAMPLE_LENGTH), '100');
       setValue(findByLabel(root, 'وزن «میلگرد فولادی» (گرم)'), '150');
       setValue(findByLabel(root, 'وزن «روکش رنگ» (گرم)'), '10');
       await fixture.whenStable();
@@ -489,6 +503,7 @@ describe('BomFormDialog', () => {
       orderNumber: 'SO-1234',
       trackingNumber: 'TN-5678',
       description: 'برای سفارش امروز',
+      sampleLength: 25,
       components: [
         {
           id: 'component-1',
@@ -789,6 +804,7 @@ describe('BomFormDialog', () => {
       first: string,
       second: string,
     ): Promise<void> {
+      setValue(input(root, SAMPLE_LENGTH), '100');
       setValue(input(root, 'وزن «میلگرد فولادی» (گرم)'), first);
       setValue(input(root, 'وزن «روکش رنگ» (گرم)'), second);
       await fixture.whenStable();
@@ -840,11 +856,11 @@ describe('BomFormDialog', () => {
       expect(input(root, 'وزن «روکش رنگ» (گرم)').value).toBe('');
     });
 
-    it('has no number field but the material weights', async () => {
+    it('has no number field but the sample length and the material weights', async () => {
       const { fixture, root } = setUpResample();
       await fixture.whenStable();
 
-      expect(root.querySelectorAll('input[type="number"]')).toHaveLength(2);
+      expect(root.querySelectorAll('input[type="number"]')).toHaveLength(3);
     });
 
     it('starts with an empty description', async () => {
@@ -877,6 +893,7 @@ describe('BomFormDialog', () => {
       });
       expect(request.request.body).toEqual({
         description: 'نمونه دوم',
+        sampleLength: 100,
         components: [
           {
             componentId: 'component-1',
@@ -1173,6 +1190,7 @@ describe('BomFormDialog', () => {
         const context = create();
         await context.fixture.whenStable();
         setValue(findByLabel(context.root, 'شماره ردیابی'), 'TN-1');
+        setValue(findByLabel(context.root, SAMPLE_LENGTH), '100');
         await typeOrderNumber(context.fixture, 'ORD-6001');
 
         await (context.fixture.componentInstance as unknown as Submittable).onSubmit();
@@ -1214,6 +1232,7 @@ describe('BomFormDialog', () => {
         await typeOrderNumber(context.fixture, 'ORD-5002');
         await answerLookup(context, 'ORD-5002', threeCodeOrder);
         setValue(findByLabel(context.root, 'شماره ردیابی'), 'TN-1');
+        setValue(findByLabel(context.root, SAMPLE_LENGTH), '100');
         await (context.fixture.componentInstance as unknown as Submittable).onSubmit();
         await context.fixture.whenStable();
 
@@ -1232,6 +1251,7 @@ describe('BomFormDialog', () => {
         await answerLookup(context, 'ORD-5002', threeCodeOrder);
         await chooseMiCode(context.fixture, '0003');
         setValue(findByLabel(context.root, 'شماره ردیابی'), 'TN-1');
+        setValue(findByLabel(context.root, SAMPLE_LENGTH), '100');
         setValue(findByLabel(context.root, 'وزن «میلگرد فولادی» (گرم)'), '150');
         setValue(findByLabel(context.root, 'وزن «نوار مسی» (گرم)'), '20');
         await context.fixture.whenStable();
@@ -1272,6 +1292,7 @@ describe('BomFormDialog', () => {
         orderNumber: 'ORD-5002',
         trackingNumber: 'TN-1',
         description: '',
+        sampleLength: 25,
         components: [
           {
             id: 'component-1',
@@ -1382,6 +1403,7 @@ describe('BomFormDialog', () => {
         await answerLookup(context, 'ORD-5002', threeCodeOrder);
         await chooseMiCode(context.fixture, '0001');
         setValue(findByLabel(context.root, 'شماره ردیابی'), 'TN-1');
+        setValue(findByLabel(context.root, SAMPLE_LENGTH), '100');
         await context.fixture.whenStable();
         setValue(findByLabel(context.root, 'وزن «میلگرد فولادی» (گرم)'), '150');
         setValue(findByLabel(context.root, 'وزن «روکش رنگ» (گرم)'), '10');
@@ -1413,6 +1435,456 @@ describe('BomFormDialog', () => {
         expect(errorOn(root, 'کد MI')).toBe(
           'این کد MI به این سفارش تخصیص داده نشده یا از محصول دیگری است.',
         );
+      });
+    });
+  });
+
+  describe('sample length (issue #143)', () => {
+    const lengthInput = (root: HTMLElement) => findByLabel(root, SAMPLE_LENGTH) as HTMLInputElement;
+    const weightInput = (root: HTMLElement, material: string) =>
+      findByLabel(root, `وزن «${material}» (گرم)`) as HTMLInputElement;
+    const errorOf = (input: HTMLElement) =>
+      input.closest('mat-form-field')?.querySelector('mat-error')?.textContent?.trim();
+    /** The read-only «وزن یک متر: …» beside a weight field, whitespace collapsed. */
+    const perMetreOf = (root: HTMLElement, material: string) =>
+      weightInput(root, material)
+        .closest('mat-form-field')
+        ?.querySelector('mat-hint')
+        ?.textContent?.replace(/\s+/g, ' ')
+        .trim();
+
+    const INVALID_LENGTH = 'طول نمونه را به صورت عدد صحیح بزرگ‌تر از صفر وارد کنید.';
+
+    async function openCreate() {
+      const context = setUp({ mode: 'create', standardBoms: [standardBom] });
+      await context.fixture.whenStable();
+      (context.fixture.componentInstance as unknown as Selectable).onStandardBomChange('0001');
+      await context.fixture.whenStable();
+      setValue(findByLabel(context.root, 'شماره سفارش'), 'SO-1234');
+      setValue(findByLabel(context.root, 'شماره ردیابی'), 'TN-5678');
+      await context.fixture.whenStable();
+      return context;
+    }
+
+    describe('while registering', () => {
+      it('asks for «طول نمونه (سانتی‌متر)» as a required number field', async () => {
+        const { root } = await openCreate();
+
+        const length = lengthInput(root);
+        expect(length).not.toBeNull();
+        expect(length.type).toBe('number');
+        expect(length.required).toBe(true);
+        expect(length.value).toBe('');
+      });
+
+      it('sends the sample length and the sample weights as typed', async () => {
+        const { fixture, root, httpMock, close } = await openCreate();
+        setValue(lengthInput(root), '25');
+        setValue(weightInput(root, 'میلگرد فولادی'), '5');
+        setValue(weightInput(root, 'روکش رنگ'), '0.5');
+        await fixture.whenStable();
+
+        const submitted = (fixture.componentInstance as unknown as Submittable).onSubmit();
+        const request = httpMock.expectOne({ method: 'POST', url: '/api/boms' });
+        expect(request.request.body).toMatchObject({
+          sampleLength: 25,
+          components: [
+            {
+              componentId: 'component-1',
+              materials: [
+                { materialId: 'material-1', weight: 5 },
+                { materialId: 'material-2', weight: 0.5 },
+              ],
+            },
+          ],
+        });
+        request.flush({ id: 'registered-bom' }, { status: 201, statusText: 'Created' });
+        await submitted;
+
+        expect(close).toHaveBeenCalledWith('registered-bom');
+      });
+
+      for (const [label, typed, message] of [
+        ['an empty', '', 'طول نمونه را وارد کنید.'],
+        ['a zero', '0', INVALID_LENGTH],
+        ['a negative', '-10', INVALID_LENGTH],
+        ['a fractional', '25.5', INVALID_LENGTH],
+      ] as const) {
+        it(`refuses ${label} sample length on its field and sends nothing`, async () => {
+          const { fixture, root, httpMock, close } = await openCreate();
+          setValue(lengthInput(root), typed);
+          setValue(weightInput(root, 'میلگرد فولادی'), '5');
+          setValue(weightInput(root, 'روکش رنگ'), '1');
+          await fixture.whenStable();
+
+          await (fixture.componentInstance as unknown as Submittable).onSubmit();
+          await fixture.whenStable();
+
+          httpMock.expectNone({ method: 'POST', url: '/api/boms' });
+          expect(close).not.toHaveBeenCalled();
+          expect(errorOf(lengthInput(root))).toBe(message);
+        });
+      }
+
+      it('shows the weight of one metre beside each sample weight, computed as it is typed', async () => {
+        const { fixture, root } = await openCreate();
+        setValue(lengthInput(root), '25');
+        setValue(weightInput(root, 'میلگرد فولادی'), '5');
+        setValue(weightInput(root, 'روکش رنگ'), '7');
+        await fixture.whenStable();
+
+        expect(perMetreOf(root, 'میلگرد فولادی')).toBe('وزن یک متر: ۲۰ گرم');
+        expect(perMetreOf(root, 'روکش رنگ')).toBe('وزن یک متر: ۲۸ گرم');
+
+        setValue(lengthInput(root), '30');
+        await fixture.whenStable();
+
+        expect(perMetreOf(root, 'روکش رنگ')).toBe('وزن یک متر: ۲۳٫۳۳ گرم');
+      });
+
+      it('rounds half-up without binary drift: 0.1 g over 80 cm is 0.13 g a metre', async () => {
+        const { fixture, root } = await openCreate();
+        setValue(lengthInput(root), '80');
+        setValue(weightInput(root, 'میلگرد فولادی'), '0.1');
+        await fixture.whenStable();
+
+        expect(perMetreOf(root, 'میلگرد فولادی')).toBe('وزن یک متر: ۰٫۱۳ گرم');
+      });
+
+      it('shows «-» while the weight of one metre cannot be computed', async () => {
+        const { fixture, root } = await openCreate();
+        setValue(weightInput(root, 'میلگرد فولادی'), '5');
+        await fixture.whenStable();
+
+        // No length yet; then, with one, no weight yet on the second line.
+        expect(perMetreOf(root, 'میلگرد فولادی')).toBe('وزن یک متر: -');
+        setValue(lengthInput(root), '25');
+        await fixture.whenStable();
+        expect(perMetreOf(root, 'روکش رنگ')).toBe('وزن یک متر: -');
+      });
+
+      it('shares a row with «نام محصول», so the form grows no taller (issue #101’s fit at 1280×720)', async () => {
+        const { root } = await openCreate();
+
+        const lengthField = lengthInput(root).closest('mat-form-field');
+        const productField = findByLabel(root, 'نام محصول')?.closest('mat-form-field');
+        expect(lengthField?.parentElement?.classList.contains('field-row')).toBe(true);
+        expect(productField?.parentElement).toBe(lengthField?.parentElement);
+      });
+
+      it('keeps its label above the empty input at half width, clear of the input’s centre', async () => {
+        const { root } = await openCreate();
+
+        const label = lengthInput(root).closest('mat-form-field')?.querySelector('label');
+        expect(label?.classList.contains('mdc-floating-label--float-above')).toBe(true);
+        expect(lengthInput(root).value).toBe('');
+      });
+
+      it('keeps each component’s lines in a group named by the component', async () => {
+        const { root } = await openCreate();
+
+        const group = weightInput(root, 'میلگرد فولادی').closest('[role="group"]');
+        expect(group?.getAttribute('aria-label')).toBe('جز پیچ شش‌گوش');
+      });
+
+      it('shows a per-metre weight the server finds too small as the form’s alert', async () => {
+        const { fixture, root, httpMock, close } = await openCreate();
+        setValue(lengthInput(root), '1000');
+        setValue(weightInput(root, 'میلگرد فولادی'), '0.01');
+        setValue(weightInput(root, 'روکش رنگ'), '10');
+        await fixture.whenStable();
+
+        const submitted = (fixture.componentInstance as unknown as Submittable).onSubmit();
+        httpMock.expectOne({ method: 'POST', url: '/api/boms' }).flush(
+          {
+            type: 'https://my-api-doc.dev/problems/material-weight-too-small',
+            title: 'Material weight too small',
+            status: 400,
+          },
+          { status: 400, statusText: 'Bad Request' },
+        );
+        await submitted;
+        await fixture.whenStable();
+
+        expect(close).not.toHaveBeenCalled();
+        expect(root.querySelector('[role="alert"]')?.textContent?.trim()).toBe(
+          'وزن یک متر یکی از مواد اولیه به صفر گرد می‌شود؛ وزن نمونه یا طول نمونه را بررسی کنید.',
+        );
+      });
+
+      it('shows the API’s refusal of the sample length on its field', async () => {
+        const { fixture, root, httpMock } = await openCreate();
+        setValue(lengthInput(root), '25');
+        setValue(weightInput(root, 'میلگرد فولادی'), '5');
+        setValue(weightInput(root, 'روکش رنگ'), '1');
+        await fixture.whenStable();
+
+        const submitted = (fixture.componentInstance as unknown as Submittable).onSubmit();
+        httpMock.expectOne({ method: 'POST', url: '/api/boms' }).flush(
+          {
+            type: 'https://my-api-doc.dev/problems/validation-error',
+            title: 'Validation Error',
+            status: 400,
+            errors: [{ field: 'sampleLength', message: 'sampleLength must be an integer' }],
+          },
+          { status: 400, statusText: 'Bad Request' },
+        );
+        await submitted;
+        await fixture.whenStable();
+
+        expect(errorOf(lengthInput(root))).toBe(INVALID_LENGTH);
+      });
+    });
+
+    describe('while re-sampling', () => {
+      const source = {
+        id: 'rejected-bom',
+        orderNumber: 'ORD-5002',
+        trackingNumber: 'TRK-6002',
+        standardBomMiCode: '0001',
+      };
+
+      function openResample() {
+        return setUp({ mode: 'resample', source, standardBoms: [standardBom] });
+      }
+
+      it('starts with no sample length and sends the one typed', async () => {
+        const { fixture, root, httpMock } = openResample();
+        await fixture.whenStable();
+        expect(lengthInput(root).value).toBe('');
+
+        setValue(lengthInput(root), '50');
+        setValue(weightInput(root, 'میلگرد فولادی'), '3');
+        setValue(weightInput(root, 'روکش رنگ'), '1');
+        await fixture.whenStable();
+        expect(perMetreOf(root, 'میلگرد فولادی')).toBe('وزن یک متر: ۶ گرم');
+
+        const submitted = (fixture.componentInstance as unknown as Submittable).onSubmit();
+        const request = httpMock.expectOne({
+          method: 'POST',
+          url: '/api/boms/rejected-bom/resampling',
+        });
+        expect(request.request.body).toMatchObject({ sampleLength: 50 });
+        request.flush({ id: 'new-bom' }, { status: 201, statusText: 'Created' });
+        await submitted;
+      });
+
+      it('refuses an invalid sample length and sends nothing', async () => {
+        const { fixture, root, httpMock } = openResample();
+        await fixture.whenStable();
+        setValue(lengthInput(root), '0');
+        setValue(weightInput(root, 'میلگرد فولادی'), '3');
+        setValue(weightInput(root, 'روکش رنگ'), '1');
+        await fixture.whenStable();
+
+        await (fixture.componentInstance as unknown as Submittable).onSubmit();
+        await fixture.whenStable();
+
+        httpMock.expectNone({ method: 'POST', url: '/api/boms/rejected-bom/resampling' });
+        expect(errorOf(lengthInput(root))).toBe(INVALID_LENGTH);
+      });
+    });
+
+    describe('while editing', () => {
+      /** Registered from a 25 cm sample: 5 g → 20 g a metre, 0.5 g → 2 g a metre. */
+      const sampled: AppBom = {
+        id: 'bom-1',
+        standardBomId: 'standard-bom-1',
+        orderNumber: 'SO-1234',
+        trackingNumber: 'TN-5678',
+        description: '',
+        sampleLength: 25,
+        components: [
+          {
+            id: 'component-1',
+            name: 'پیچ شش‌گوش',
+            materials: [
+              { id: 'material-1', name: 'میلگرد فولادی', weight: 20 },
+              { id: 'material-2', name: 'روکش رنگ', weight: 2 },
+            ],
+          },
+        ],
+      };
+
+      function openEdit(bom: AppBom = sampled) {
+        return setUp({ mode: 'edit', bom, standardBoms: [standardBom] });
+      }
+
+      async function save(context: ReturnType<typeof openEdit>): Promise<unknown> {
+        setValue(findByLabel(context.root, 'دلیل ویرایش'), 'اشتباه در اندازه گیری');
+        await context.fixture.whenStable();
+        return (context.fixture.componentInstance as unknown as Submittable).onSubmit();
+      }
+
+      /** Starts the save and answers the PATCH it sends, checking its body. */
+      async function saveAndAnswer(
+        context: ReturnType<typeof openEdit>,
+        check: (body: Record<string, unknown>) => void,
+      ): Promise<void> {
+        setValue(findByLabel(context.root, 'دلیل ویرایش'), 'اشتباه در اندازه گیری');
+        await context.fixture.whenStable();
+        const submitted = (context.fixture.componentInstance as unknown as Submittable).onSubmit();
+        const request = context.httpMock.expectOne({ method: 'PATCH', url: '/api/boms/bom-1' });
+        check(request.request.body);
+        request.flush(null, { status: 204, statusText: 'No Content' });
+        await submitted;
+      }
+
+      it('opens with the stored sample length and the per-metre weights', async () => {
+        const { fixture, root } = openEdit();
+        await fixture.whenStable();
+
+        expect(lengthInput(root).value).toBe('25');
+        expect(weightInput(root, 'میلگرد فولادی').value).toBe('20');
+      });
+
+      it('shows no «وزن یک متر» beside the weights, which already are per metre', async () => {
+        const { fixture, root } = openEdit();
+        await fixture.whenStable();
+
+        expect(perMetreOf(root, 'میلگرد فولادی')).toBeUndefined();
+      });
+
+      it('rescales the weights on screen when the length is corrected, and sends both', async () => {
+        const context = openEdit();
+        const { fixture, root, close } = context;
+        await fixture.whenStable();
+
+        setValue(lengthInput(root), '20');
+        await fixture.whenStable();
+
+        expect(weightInput(root, 'میلگرد فولادی').value).toBe('25');
+        expect(weightInput(root, 'روکش رنگ').value).toBe('2.5');
+
+        await saveAndAnswer(context, (body) =>
+          expect(body).toMatchObject({
+            sampleLength: 20,
+            components: [
+              {
+                componentId: 'component-1',
+                materials: [
+                  { materialId: 'material-1', weight: 25 },
+                  { materialId: 'material-2', weight: 2.5 },
+                ],
+              },
+            ],
+          }),
+        );
+        expect(close).toHaveBeenCalledWith('bom-1');
+      });
+
+      it('rescales from the weights the form opened with, rounded half-up to 2 decimals', async () => {
+        const { fixture, root } = openEdit();
+        await fixture.whenStable();
+
+        setValue(lengthInput(root), '20');
+        await fixture.whenStable();
+        setValue(lengthInput(root), '30');
+        await fixture.whenStable();
+
+        // 20 × 25 ÷ 30 = 16.666…, from the opened 20 — not from the 25 shown in between.
+        expect(weightInput(root, 'میلگرد فولادی').value).toBe('16.67');
+      });
+
+      it('lets a rescaled weight be overridden by hand', async () => {
+        const context = openEdit();
+        const { fixture, root } = context;
+        await fixture.whenStable();
+
+        setValue(lengthInput(root), '20');
+        await fixture.whenStable();
+        setValue(weightInput(root, 'میلگرد فولادی'), '24');
+        await fixture.whenStable();
+
+        await saveAndAnswer(context, (body) =>
+          expect(body).toMatchObject({
+            components: [{ materials: [{ materialId: 'material-1', weight: 24 }, {}] }],
+          }),
+        );
+      });
+
+      it('sends no sample length when it was not changed', async () => {
+        const context = openEdit();
+        const { fixture, root } = context;
+        await fixture.whenStable();
+        setValue(weightInput(root, 'میلگرد فولادی'), '18');
+        await fixture.whenStable();
+
+        await saveAndAnswer(context, (body) => {
+          expect(body).not.toHaveProperty('sampleLength');
+          expect(body).toMatchObject({
+            components: [{ materials: [{ materialId: 'material-1', weight: 18 }, {}] }],
+          });
+        });
+      });
+
+      it('refuses to clear a stored sample length, and saves nothing', async () => {
+        const context = openEdit();
+        const { fixture, root, httpMock, close } = context;
+        await fixture.whenStable();
+
+        setValue(lengthInput(root), '');
+        await fixture.whenStable();
+        await save(context);
+        await fixture.whenStable();
+
+        httpMock.expectNone({ method: 'PATCH', url: '/api/boms/bom-1' });
+        expect(close).not.toHaveBeenCalled();
+        expect(errorOf(lengthInput(root))).toBe('طول نمونه را وارد کنید.');
+        // A cleared length rescales nothing.
+        expect(weightInput(root, 'میلگرد فولادی').value).toBe('20');
+      });
+
+      describe('a daily BOM registered before the sample length', () => {
+        const legacy: AppBom = { ...sampled, sampleLength: null };
+
+        it('opens with an empty, optional sample length', async () => {
+          const { fixture, root } = openEdit(legacy);
+          await fixture.whenStable();
+
+          expect(lengthInput(root).value).toBe('');
+          expect(lengthInput(root).required).toBe(false);
+        });
+
+        it('edits as before, sending no sample length', async () => {
+          const context = openEdit(legacy);
+          const { fixture, root, close } = context;
+          await fixture.whenStable();
+          setValue(weightInput(root, 'میلگرد فولادی'), '2');
+          await fixture.whenStable();
+
+          await saveAndAnswer(context, (body) => {
+            expect(body).not.toHaveProperty('sampleLength');
+            expect(body).toMatchObject({
+              components: [{ materials: [{ materialId: 'material-1', weight: 2 }, {}] }],
+            });
+          });
+          expect(close).toHaveBeenCalledWith('bom-1');
+        });
+
+        it('may be given a length, which rescales nothing', async () => {
+          const context = openEdit(legacy);
+          const { fixture, root } = context;
+          await fixture.whenStable();
+          setValue(lengthInput(root), '40');
+          await fixture.whenStable();
+
+          expect(weightInput(root, 'میلگرد فولادی').value).toBe('20');
+          await saveAndAnswer(context, (body) => expect(body).toMatchObject({ sampleLength: 40 }));
+        });
+
+        it('still refuses a length that is no whole number above zero', async () => {
+          const context = openEdit(legacy);
+          const { fixture, root, httpMock } = context;
+          await fixture.whenStable();
+          setValue(lengthInput(root), '2.5');
+          await fixture.whenStable();
+          await save(context);
+          await fixture.whenStable();
+
+          httpMock.expectNone({ method: 'PATCH', url: '/api/boms/bom-1' });
+          expect(errorOf(lengthInput(root))).toBe(INVALID_LENGTH);
+        });
       });
     });
   });

@@ -1,4 +1,4 @@
-import { DataTable, Given, When, Then } from '@cucumber/cucumber';
+import { Before, DataTable, Given, When, Then } from '@cucumber/cucumber';
 import { Actor, actorCalled, actorInTheSpotlight } from '@serenity-js/core';
 import {
   RegisterStandardBomForProductUnlessRegistered,
@@ -75,6 +75,36 @@ import {
 } from '../../screenplay/bom-registration/delete-bom';
 import { setCurrentEditTarget } from '../../screenplay/common/edit-target';
 import { trackingNumberTypedFor } from '../../screenplay/common/tracking-number-error-context';
+import {
+  AttemptToClearTheSampleLength,
+  ChangeTheSampleLengthOfThatDailyBom,
+  EnsureInvalidSampleLengthErrorShown,
+  EnsureSampleLengthOfThatDailyBomIs,
+  EnsureTheNewDailyBomWasRegisteredWith,
+  noteTheLinesNamedIn,
+  RegisterDailyBomFromBeforeTheSampleLength,
+  RegisterDailyBomWithSample,
+  SetUpTheSampleLength,
+  SubmitTheBomFormWithSampleLength,
+  theCompositionTheScenarioNames,
+  WeighedLine,
+  weightsOf,
+} from '../../screenplay/bom-registration/sample-length';
+import { freshWeightInGrams } from '../../screenplay/bom-registration/bom-details';
+import {
+  aWeightChange,
+  ChangeThatDailyBom,
+  EnsureMaterialWeightOfThatDailyBomIs,
+} from '../../screenplay/bom-analyzing/daily-bom-edit-details';
+
+// Issue #143: the background's standard BOM is composed of the lines the scenario names
+// («مواد اولیه "مسی" جز "مغزی"»), read off the pickle before the background runs — see
+// `sample-length.ts#noteTheLinesNamedIn`. Every pickle is read: only this feature's and
+// resampling-bom's background state «آنالیز استانداردی با کد MI … در سیستم ثبت شده باشد», the one
+// step the note is for, and a scenario naming no line leaves the composition fresh.
+Before(({ pickle }) =>
+  noteTheLinesNamedIn(pickle.steps.map((step) => step.text)),
+);
 
 // پیش زمینه
 //
@@ -95,7 +125,11 @@ Given(
     const admin = actorCalled('یاشار');
     await admin.attemptsTo(LogInAsPersona('یاشار'));
     await admin.attemptsTo(
-      RegisterStandardBomWithMiCodeUnlessRegistered(miCode),
+      RegisterStandardBomWithMiCodeUnlessRegistered(
+        miCode,
+        undefined,
+        theCompositionTheScenarioNames(),
+      ),
     );
   },
 );
@@ -379,31 +413,44 @@ Given(
   },
 );
 
+// Issue #143: the table gives each line's *sample* weight («وزن نمونه»), measured on a sample of
+// the stated length; the preview then shows the per-metre weights the system worked out. Also
+// «محاسبه وزن یک متر همه مواد اولیه یک نمونه», whose «پی وی سی» sits in two components.
 When(
-  '{actor} آنالیز روزانه زیر را برای کد MI {string} ثبت می کند:',
-  async (actor: Actor, miCode: string, table: DataTable) => {
-    const rows = table.hashes();
+  '{actor} آنالیز روزانه زیر را با طول نمونه {string} سانتی متر برای کد MI {string} ثبت می کند:',
+  async (
+    actor: Actor,
+    sampleLength: string,
+    miCode: string,
+    table: DataTable,
+  ) => {
     const standardBom = theStandardBomRegisteredWithMiCode(miCode);
-    const details = freshBomDetailsFor(standardBom, []);
+    const details = freshBomDetailsFor(standardBom, [], {
+      sampleLength: Number(sampleLength),
+    });
     rememberAttempt<NewBomDetails>(details);
     await theOrderIsDefinedFor(details.orderNumber, standardBom.miCode);
     return actor.attemptsTo(
-      RegisterBom.using(standardBom, details, (componentName, materialName) => {
-        const row = rows.find(
-          (r) =>
-            r['نام جز'] === componentName &&
-            r['نام مواد اولیه'] === materialName,
-        );
-        if (!row) {
+      RegisterDailyBomWithSample.using(
+        standardBom,
+        details,
+        weightsOf(weighedLinesFrom(table, 'وزن نمونه'), () => {
           throw new Error(
-            `No weight given for ${componentName} / ${materialName}.`,
+            'The table gives no sample weight for one of the lines.',
           );
-        }
-        return Number(row['وزن مواد اولیه']);
-      }),
+        }),
+      ),
     );
   },
 );
+
+/** A «نام جز | نام مواد اولیه | <weight column>» table, line by line. */
+const weighedLinesFrom = (table: DataTable, column: string): WeighedLine[] =>
+  table.hashes().map((row) => ({
+    componentName: row['نام جز'],
+    materialName: row['نام مواد اولیه'],
+    weight: Number(row[column]),
+  }));
 
 Then(
   'پیش نمایش اختلاف وزن زیر به {actor} نشان داده شود',
@@ -762,4 +809,237 @@ Then('آن آنالیز روزانه کد MI {string} را داشته باشد',
 
 Then('آن آنالیز روزانه ویرایش نشده باشد', () =>
   performAsTheSystemAdmin(EnsureDailyBomIsAsRegistered(theLastRegisteredBom())),
+);
+
+// قانون: وزن یک متر هر مواد اولیه از وزن نمونه و طول نمونه حساب می شود (issue #143)
+//
+// The registrations go through the `/boms` form (active voice, and the rule is what the form's
+// figures become); the `Then`s read the system over the API — see
+// `screenplay/bom-registration/sample-length.ts`. «وزن مواد اولیه … جز … آن آنالیز روزانه … باشد»
+// is daily-bom-edit-details.steps.ts's: every registration here brings its daily BOM into focus.
+// «… آنالیز روزانه زیر را با طول نمونه … ثبت می کند:» is the preview rule's, above.
+
+// Runs after the background, like the preview rule's standard BOM `Given` above: borrowing یاشار
+// moves the spotlight, and the active `When` that follows names its actor. The Gherkin states no
+// standard weights, and none of this rule's facts depend on them.
+Given(
+  'اینکه آنالیز استاندارد زیر در سیستم ثبت شده باشد:',
+  (table: DataTable) => {
+    const rows = table.hashes();
+    return actorCalled('یاشار').attemptsTo(
+      RegisterStandardBomWithStandardWeights(
+        rows[0]['کد MI'],
+        rows.map((row) => ({
+          componentName: row['نام جز'],
+          materialName: row['نام مواد اولیه'],
+          standardWeightInGrams: freshWeightInGrams(),
+        })),
+      ),
+    );
+  },
+);
+
+Then(
+  'آنالیز روزانه جدیدی با طول نمونه {string} سانتی متر و وزن مواد اولیه زیر ثبت شده باشد:',
+  (sampleLength: string, table: DataTable) =>
+    actorInTheSpotlight().attemptsTo(
+      EnsureTheNewDailyBomWasRegisteredWith(
+        theAttempt<NewBomDetails>().orderNumber,
+        Number(sampleLength),
+        weighedLinesFrom(table, 'وزن مواد اولیه'),
+      ),
+    ),
+);
+
+When(
+  '{actor} آنالیز روزانه جدیدی برای کد MI {string} با طول نمونه {string} سانتی متر و وزن نمونه {string} برای مواد اولیه {string} جز {string} ثبت می کند',
+  async (
+    actor: Actor,
+    miCode: string,
+    sampleLength: string,
+    sampleWeight: string,
+    materialName: string,
+    componentName: string,
+  ) => {
+    const standardBom = theStandardBomRegisteredWithMiCode(miCode);
+    const details = freshBomDetailsFor(standardBom, [], {
+      sampleLength: Number(sampleLength),
+    });
+    rememberAttempt<NewBomDetails>(details);
+    await theOrderIsDefinedFor(details.orderNumber, standardBom.miCode);
+    return actor.attemptsTo(
+      RegisterDailyBomWithSample.using(
+        standardBom,
+        details,
+        weightsOf(
+          [{ componentName, materialName, weight: Number(sampleWeight) }],
+          freshWeightInGrams,
+        ),
+      ),
+    );
+  },
+);
+
+// قانون: طول نمونه الزامی است و باید عدد صحیح بزرگ تر از صفر باشد
+//
+// «… اطلاعات آنالیز روزانه جدید برای کد MI … وارد میکند» (above) fills the form with a valid sample
+// length; the «اما» step overwrites it and submits. The «اما» steps and the error are resampling-
+// bom's too («نمونه گیری مجدد با طول نمونه نامعتبر»): the same dialog, field and submit, so they
+// need no dispatch — resampling-bom.steps.ts's look-ahead leaves its form unsubmitted for them.
+
+When('طول نمونه را خالی میگذارد', () =>
+  actorInTheSpotlight().attemptsTo(SubmitTheBomFormWithSampleLength('')),
+);
+
+When('طول نمونه را صفر میگذارد', () =>
+  actorInTheSpotlight().attemptsTo(SubmitTheBomFormWithSampleLength('0')),
+);
+
+When('طول نمونه را {string} میگذارد', (sampleLength: string) =>
+  actorInTheSpotlight().attemptsTo(
+    SubmitTheBomFormWithSampleLength(sampleLength),
+  ),
+);
+
+Then('پیغام خطای طول نمونه نامعتبر نشان داده شود', () =>
+  actorInTheSpotlight().attemptsTo(EnsureInvalidSampleLengthErrorShown()),
+);
+
+Given(
+  'اینکه آنالیز روزانه ای برای کد MI {string} با طول نمونه {string} سانتی متر در سیستم ثبت شده باشد',
+  (miCode: string, sampleLength: string) =>
+    actorInTheSpotlight().attemptsTo(
+      RegisterDailyBomWithSample.viaApiUsing(
+        theStandardBomRegisteredWithMiCode(miCode),
+        Number(sampleLength),
+      ),
+    ),
+);
+
+// «آنالیز روزانه ویرایش نشده باشد» is the access rule's, above.
+When('{actor} طول نمونه آن را پاک می کند', (actor: Actor) =>
+  actor.attemptsTo(AttemptToClearTheSampleLength()),
+);
+
+// قانون: در ویرایش آنالیز روزانه وزن یک متر مواد اولیه مستقیم تغییر می کند و اصلاح طول نمونه وزن یک
+// متر همه مواد اولیه را به همان نسبت دوباره حساب می کند
+//
+// The edits go through the `/boms` edit form, whose weights are per-metre; a length change is
+// rescaled by the form on screen. The `Then`s read `GET boms/:id`.
+
+Given(
+  'اینکه آنالیز روزانه ای برای کد MI {string} با طول نمونه {string} سانتی متر و وزن نمونه {string} برای مواد اولیه {string} جز {string} ثبت شده باشد',
+  (
+    miCode: string,
+    sampleLength: string,
+    sampleWeight: string,
+    materialName: string,
+    componentName: string,
+  ) =>
+    actorInTheSpotlight().attemptsTo(
+      RegisterDailyBomWithSample.viaApiUsing(
+        theStandardBomRegisteredWithMiCode(miCode),
+        Number(sampleLength),
+        weightsOf(
+          [{ componentName, materialName, weight: Number(sampleWeight) }],
+          freshWeightInGrams,
+        ),
+      ),
+    ),
+);
+
+When(
+  '{actor} وزن مواد اولیه {string} جز {string} آن آنالیز روزانه را با دلیل {string} به {string} تغییر می دهد',
+  (
+    actor: Actor,
+    materialName: string,
+    componentName: string,
+    reason: string,
+    weight: string,
+  ) =>
+    actor.attemptsTo(
+      ChangeThatDailyBom.fromTheDailyBomList(
+        [
+          aWeightChange({
+            componentName,
+            materialName,
+            weight: Number(weight),
+          }),
+        ],
+        reason,
+      ),
+    ),
+);
+
+When(
+  '{actor} طول نمونه آن آنالیز روزانه را با دلیل {string} به {string} سانتی متر تغییر می دهد',
+  (actor: Actor, reason: string, sampleLength: string) =>
+    actor.attemptsTo(ChangeTheSampleLengthOfThatDailyBom(sampleLength, reason)),
+);
+
+Then(
+  'طول نمونه آن آنالیز روزانه {string} سانتی متر باشد',
+  (sampleLength: string) =>
+    actorInTheSpotlight().attemptsTo(
+      EnsureSampleLengthOfThatDailyBomIs(Number(sampleLength)),
+    ),
+);
+
+Then(
+  'طول نمونه آن آنالیز روزانه {string} سانتی متر باقی بماند',
+  (sampleLength: string) =>
+    actorInTheSpotlight().attemptsTo(
+      EnsureSampleLengthOfThatDailyBomIs(Number(sampleLength)),
+    ),
+);
+
+// قانون: آنالیزهای روزانه ای که پیش از ثبت طول نمونه ثبت شده اند بدون تغییر می مانند و مثل قبل
+// ویرایش می شوند
+//
+// The daily BOM from before comes from the test-only `POST testing/boms/legacy-daily-boms` (no
+// length, the weights verbatim), on the background's standard BOM and as the actor it signed in;
+// the carry-over re-applies the migrations. Its edit is the rule above's «… وزن مواد اولیه … آن
+// آنالیز روزانه را با دلیل … به … تغییر می دهد».
+
+/** The background's MI code — the only standard BOM these examples have. */
+const MI_CODE_OF_THE_BACKGROUND = '0001';
+
+Given(
+  'اینکه پیش از امکان ثبت طول نمونه، آنالیز روزانه ای با شماره سفارش {string} و وزن مواد اولیه {string} جز {string} برابر {string} ثبت شده باشد',
+  (
+    orderNumber: string,
+    materialName: string,
+    componentName: string,
+    weight: string,
+  ) =>
+    actorInTheSpotlight().attemptsTo(
+      RegisterDailyBomFromBeforeTheSampleLength(
+        theStandardBomRegisteredWithMiCode(MI_CODE_OF_THE_BACKGROUND),
+        orderNumber,
+        weightsOf(
+          [{ componentName, materialName, weight: Number(weight) }],
+          freshWeightInGrams,
+        ),
+      ),
+    ),
+);
+
+When('امکان ثبت طول نمونه راه اندازی می شود', () =>
+  actorInTheSpotlight().attemptsTo(SetUpTheSampleLength()),
+);
+
+Then(
+  'وزن مواد اولیه {string} جز {string} آن آنالیز روزانه همچنان {string} باشد',
+  (materialName: string, componentName: string, weight: string) =>
+    actorInTheSpotlight().attemptsTo(
+      EnsureMaterialWeightOfThatDailyBomIs({
+        componentName,
+        materialName,
+        weight: Number(weight),
+      }),
+    ),
+);
+
+Then('طول نمونه ای برای آن آنالیز روزانه ثبت نشده باشد', () =>
+  actorInTheSpotlight().attemptsTo(EnsureSampleLengthOfThatDailyBomIs(null)),
 );

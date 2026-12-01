@@ -35,6 +35,8 @@ export interface AppBomReportRow {
   readonly approvalStatus: AppApprovalStatus;
   /** Whoever approved or rejected it («تایید/رد کننده»); `null` while pending. */
   readonly reviewedBy: string | null;
+  /** «طول نمونه» in whole centimetres (issue #143); `null` for one registered before it existed. */
+  readonly sampleLength: number | null;
   /** «جزئیات ویرایش» — every correction, oldest first; empty when never corrected. */
   readonly editHistory: readonly AppBomEditRecord[];
   /** Whether «نمونه گیری مجدد» is offered: the latest daily BOM of its tracking number, rejected.
@@ -99,6 +101,8 @@ export interface AppBomDetail {
   readonly standardBomMiCode: string;
   readonly productName: string;
   readonly standardLength: number;
+  /** See `AppBomReportRow.sampleLength`. */
+  readonly sampleLength: number | null;
   readonly orderNumber: string;
   readonly trackingNumber: string;
   readonly registeredBy: string;
@@ -173,6 +177,7 @@ function toAppBomReportRow(item: BomControllerReport200ItemsItem): AppBomReportR
     productCode: item.productCode ?? null,
     approvalStatus: item.approvalStatus ?? 'pending',
     reviewedBy: item.reviewedBy ?? null,
+    sampleLength: item.sampleLength ?? null,
     editHistory: toAppBomEditHistory(item.editHistory),
     resamplable: item.resamplable ?? false,
   };
@@ -221,6 +226,7 @@ function toAppBomDetail(item: BomControllerGet200): AppBomDetail {
     standardBomMiCode: item.standardBomMiCode ?? '',
     productName: item.productName ?? '',
     standardLength: item.standardLength ?? 0,
+    sampleLength: item.sampleLength ?? null,
     orderNumber: item.orderNumber ?? '',
     trackingNumber: item.trackingNumber ?? '',
     registeredBy: item.registeredBy ?? '',

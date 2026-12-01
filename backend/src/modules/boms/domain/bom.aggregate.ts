@@ -32,6 +32,8 @@ import { BomMaterialLine } from './value/bom-material-line.vo';
 import { BomReview } from './value/bom-review.vo';
 import { OrderNumber } from './value/order-number.vo';
 import { PendingReviewEdits } from './value/pending-review-edits.vo';
+import { SampleLength } from './value/sample-length.vo';
+import { SampleLengthCorrection } from './value/sample-length-correction';
 import { BomRepointing, StandardBomClone } from './value/standard-bom-clone';
 import { TrackingNumber } from './value/tracking-number.vo';
 
@@ -72,6 +74,10 @@ export class Bom extends AggregateRoot {
     // report says registered this BOM. Immutable afterwards; no scenario
     // edits it.
     private readonly _registeredBy: string,
+    // The length of the sample the per-metre weights were computed from
+    // (issue #143); null for a daily BOM registered before it was asked.
+    // An edit may correct it, rescaling the measured weights — see `edit()`.
+    private _sampleLength: SampleLength | null,
     private _components: BomComponentLine[],
     // Every BOM is registered pending; see `approve()`/`reject()` and
     // `edit()`, which sends a reviewed BOM back to pending.
@@ -90,7 +96,47 @@ export class Bom extends AggregateRoot {
     super(id);
   }
 
+  /**
+   * Registers a daily BOM from a sample (issue #143): `sample`'s weights are
+   * the sample's, weighed on `sampleLength`, and the daily BOM keeps each
+   * line's weight per metre — refused as `MaterialWeightTooSmall` when one
+   * rounds to nothing.
+   */
   public static register(
+    standardBomId: Identity,
+    standardBomMiCode: string,
+    productName: string,
+    productCode: string | null,
+    standardLength: number,
+    orderNumber: OrderNumber,
+    trackingNumber: TrackingNumber,
+    description: string | undefined,
+    registeredBy: string,
+    sampleLength: SampleLength,
+    sample: BomComponentLine[],
+  ): Bom {
+    return Bom.registeredAs(
+      standardBomId,
+      standardBomMiCode,
+      productName,
+      productCode,
+      standardLength,
+      orderNumber,
+      trackingNumber,
+      description,
+      registeredBy,
+      sampleLength,
+      Bom.perMetreOf(sample, sampleLength),
+      null,
+    );
+  }
+
+  /**
+   * Registers a daily BOM as before issue #143 — with no sample length, its
+   * `components`' weights kept as given. Only the test stack's legacy door
+   * registers one so.
+   */
+  public static registerUnsampled(
     standardBomId: Identity,
     standardBomMiCode: string,
     productName: string,
@@ -112,6 +158,7 @@ export class Bom extends AggregateRoot {
       trackingNumber,
       description,
       registeredBy,
+      null,
       components,
       null,
     );
@@ -127,6 +174,7 @@ export class Bom extends AggregateRoot {
     trackingNumber: TrackingNumber,
     description: string | undefined,
     registeredBy: string,
+    sampleLength: SampleLength | null,
     components: BomComponentLine[],
     resampledFromId: Identity | null,
   ): Bom {
@@ -144,6 +192,7 @@ export class Bom extends AggregateRoot {
       trackingNumber,
       Bom.normalisedDescription(description),
       registeredBy,
+      sampleLength,
       components,
       BomReview.pending(),
       PendingReviewEdits.none(),
@@ -170,6 +219,7 @@ export class Bom extends AggregateRoot {
     trackingNumber: TrackingNumber,
     description: string | undefined,
     registeredBy: string,
+    sampleLength: SampleLength | null,
     components: BomComponentLine[],
     review: BomReview,
     pendingReviewEdits: PendingReviewEdits,
@@ -195,6 +245,7 @@ export class Bom extends AggregateRoot {
       trackingNumber,
       description,
       registeredBy,
+      sampleLength,
       components,
       review,
       pendingReviewEdits,
@@ -230,6 +281,14 @@ export class Bom extends AggregateRoot {
    * note; a correction (every other edit) to the edit details. Neither ever
    * enters the other, and a correction leaves the pending review edits
    * alone.
+   *
+   * `sampleLength` corrects the sample's length (issue #143); left out, or
+   * the same, it is kept. A correction comes first among the change lines.
+   * Without `components` it rescales every measured per-metre weight in
+   * proportion (`rescaledWeight`), each moved weight then read as a material
+   * line; with `components` those are the final per-metre weights, rescaled
+   * no further. A daily BOM registered without a length is simply given
+   * one: there is nothing to rescale from.
    */
   public edit(
     orderNumber: OrderNumber,
@@ -237,6 +296,7 @@ export class Bom extends AggregateRoot {
     typedDescription: string | undefined,
     components: BomComponentLine[] | undefined,
     context: BomEditContext,
+    sampleLength?: SampleLength,
   ): void {
     this.applyEdit(
       orderNumber,
@@ -245,6 +305,7 @@ export class Bom extends AggregateRoot {
       components,
       context,
       null,
+      sampleLength,
     );
   }
 
@@ -264,6 +325,7 @@ export class Bom extends AggregateRoot {
     typedDescription: string | undefined,
     repointing: BomRepointing,
     context: BomEditContext,
+    sampleLength?: SampleLength,
   ): void {
     this.applyEdit(
       orderNumber,
@@ -274,6 +336,7 @@ export class Bom extends AggregateRoot {
       repointing.standardBom.standardBomId.equals(this._standardBomId)
         ? null
         : repointing.standardBom,
+      sampleLength,
     );
   }
 
@@ -281,38 +344,48 @@ export class Bom extends AggregateRoot {
     orderNumber: OrderNumber,
     trackingNumber: TrackingNumber,
     typedDescription: string | undefined,
-    components: BomComponentLine[] | undefined,
+    typedComponents: BomComponentLine[] | undefined,
     context: BomEditContext,
     repointedTo: StandardBomClone | null,
+    typedSampleLength: SampleLength | undefined,
   ): void {
+    const lengthCorrection = SampleLengthCorrection.of(
+      this._sampleLength,
+      typedSampleLength,
+    );
+    // The length alone corrected: the measured weights follow it.
+    const components =
+      typedComponents === undefined && lengthCorrection.rescales()
+        ? lengthCorrection.rescaled(this._components)
+        : typedComponents;
     if (components !== undefined) {
       Bom.assertHasAtLeastOneComponent(components);
       // Only a line stored unmeasured may stay so (issue #136).
       Bom.assertMeasured(components, Bom.unmeasuredLinesOf(this._components));
     }
     const description = Bom.normalisedDescription(typedDescription);
-    const changes: EditedFieldChange[] = [];
+    const fieldChanges: EditedFieldChange[] = [];
     Bom.recordFieldChange(
-      changes,
+      fieldChanges,
       'orderNumber',
       this._orderNumber.asString(),
       orderNumber.asString(),
     );
     if (repointedTo !== null) {
-      changes.push({
+      fieldChanges.push({
         field: 'standardBomMiCode',
         previousValue: this._standardBomMiCode,
         newValue: repointedTo.miCode,
       });
     }
     Bom.recordFieldChange(
-      changes,
+      fieldChanges,
       'trackingNumber',
       this._trackingNumber.asString(),
       trackingNumber.asString(),
     );
     Bom.recordFieldChange(
-      changes,
+      fieldChanges,
       'description',
       this._description ?? '',
       description ?? '',
@@ -322,14 +395,18 @@ export class Bom extends AggregateRoot {
       !Bom.sameComposition(this._components, components)
         ? components
         : null;
-    // Composition lines first, then the scalar fields — the order the edit
-    // details and the management note both read in.
-    const changeLines = [
+    // The edit's changes in the one order the edit details, the management
+    // note and `BomEdited` all read them in: the sample length (before the
+    // weights it moved), then the composition lines, then the other scalar
+    // fields.
+    const editChanges: BomEditChange[] = [
+      ...lengthCorrection.changes(),
       ...(replacedComponents === null
         ? []
         : Bom.materialChangesBetween(this._components, replacedComponents)),
-      ...Bom.editChangesOf(changes),
-    ].map((change) => changeLineOf(change));
+      ...Bom.editChangesOf(fieldChanges),
+    ];
+    const changeLines = editChanges.map((change) => changeLineOf(change));
 
     // The change lines are the one test of an effective edit. A composition
     // that differs only in what was re-cloned — names renamed upstream, or
@@ -354,6 +431,7 @@ export class Bom extends AggregateRoot {
     this._orderNumber = orderNumber;
     this._trackingNumber = trackingNumber;
     this._description = description;
+    this._sampleLength = lengthCorrection.lengthAfter();
     if (repointedTo !== null) {
       this.repointAt(repointedTo);
     }
@@ -364,7 +442,7 @@ export class Bom extends AggregateRoot {
         orderNumber.asString(),
         trackingNumber.asString(),
         description,
-        changes,
+        Bom.fieldChangesOf(editChanges),
         replacedComposition,
       ),
     );
@@ -451,7 +529,8 @@ export class Bom extends AggregateRoot {
     productName: string,
     productCode: string | null,
     standardLength: number,
-    components: BomComponentLine[],
+    sampleLength: SampleLength,
+    sample: BomComponentLine[],
     description: string | undefined,
     registeredBy: string,
   ): Bom {
@@ -476,7 +555,8 @@ export class Bom extends AggregateRoot {
       this._trackingNumber,
       description,
       registeredBy,
-      components,
+      sampleLength,
+      Bom.perMetreOf(sample, sampleLength),
       this.id,
     );
   }
@@ -525,6 +605,11 @@ export class Bom extends AggregateRoot {
 
   public registeredBy(): string {
     return this._registeredBy;
+  }
+
+  /** The sample's length; null for a daily BOM registered before it was asked. */
+  public sampleLength(): SampleLength | null {
+    return this._sampleLength;
   }
 
   public components(): BomComponentLine[] {
@@ -621,8 +706,17 @@ export class Bom extends AggregateRoot {
       trackingNumber: this._trackingNumber.asString(),
       description: this._description,
       registeredBy: this._registeredBy,
+      sampleLength: this._sampleLength?.centimetres() ?? null,
       components: Bom.compositionSnapshotOf(this._components),
     };
+  }
+
+  /** `sample`'s lines weighed on `sampleLength`, per metre. */
+  private static perMetreOf(
+    sample: BomComponentLine[],
+    sampleLength: SampleLength,
+  ): BomComponentLine[] {
+    return sample.map((component) => component.perMetre(sampleLength));
   }
 
   private static compositionSnapshotOf(
@@ -645,6 +739,22 @@ export class Bom extends AggregateRoot {
       previousValue: change.previousValue,
       newValue: change.newValue,
     }));
+  }
+
+  // The field changes among an edit's changes, in order, as `BomEdited`
+  // carries them.
+  private static fieldChangesOf(changes: BomEditChange[]): BomFieldChange[] {
+    return changes.flatMap((change) =>
+      change.kind === 'field'
+        ? [
+            {
+              field: change.field,
+              previousValue: change.previousValue,
+              newValue: change.newValue,
+            },
+          ]
+        : [],
+    );
   }
 
   /**

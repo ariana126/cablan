@@ -18,6 +18,7 @@ import { BomEditSource } from '@boms/domain/value/bom-edit-source';
 import { BomMaterialLine } from '@boms/domain/value/bom-material-line.vo';
 import { OrderMiCode } from '@boms/domain/value/order-mi-code.vo';
 import { OrderNumber } from '@boms/domain/value/order-number.vo';
+import { SampleLength } from '@boms/domain/value/sample-length.vo';
 import { TrackingNumber } from '@boms/domain/value/tracking-number.vo';
 import { Weight } from '@boms/domain/value/weight.vo';
 import {
@@ -119,7 +120,7 @@ function makeSut() {
 
 function seedBom(bomRepository: InMemoryBomRepository): Bom {
   return bomRepository.seed(
-    Bom.register(
+    Bom.registerUnsampled(
       Identity.fromString('standard-bom-1234'),
       '1234',
       'Product 1',
@@ -198,6 +199,54 @@ describe('EditBomHandler', () => {
     const kept = await bomRepository.get(bom.id);
     expect(kept.orderNumber().asString()).toBe('SO-1234');
     expect(kept.editHistory()).toEqual([]);
+  });
+
+  it('corrects the sample length, rescaling the stored per-metre weights', async () => {
+    const { sut, bomRepository } = makeSut();
+    const bom = bomRepository.seed(
+      Bom.register(
+        Identity.fromString('standard-bom-1234'),
+        '1234',
+        'Product 1',
+        'P-1',
+        305,
+        OrderNumber.fromString('SO-1234'),
+        TrackingNumber.fromString('TN-5678'),
+        undefined,
+        'Sina',
+        SampleLength.ofCentimetres(50),
+        [
+          BomComponentLine.of(Identity.fromString('component-1'), 'Bolt', [
+            BomMaterialLine.of(
+              Identity.fromString('material-1'),
+              'Steel Rod',
+              // A sample weight: 3 g per metre.
+              Weight.ofGrams(1.5),
+            ),
+          ]),
+        ],
+      ),
+    );
+
+    await sut.execute(
+      new EditBomCommand(
+        bom.id,
+        Role.QcInspector,
+        EDITOR_NAME,
+        BomEditSource.DailyBoms,
+        REASON,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        SampleLength.ofCentimetres(25),
+      ),
+    );
+
+    const saved = await bomRepository.get(bom.id);
+    expect(saved.sampleLength()?.centimetres()).toBe(25);
+    expect(saved.components()[0].materials()[0].grams()).toBe(6);
   });
 
   it('edits a BOM’s scalar fields, leaving its components untouched', async () => {

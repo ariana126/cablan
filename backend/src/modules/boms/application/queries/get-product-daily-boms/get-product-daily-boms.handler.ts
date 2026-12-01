@@ -70,6 +70,7 @@ function buildProductDailyBom(
     record.registeredBy,
     record.description ?? undefined,
     record.standardBomMiCode,
+    record.sampleLength,
     record.approvalStatus,
     record.reviewedBy,
     record.managementNote,

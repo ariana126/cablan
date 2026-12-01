@@ -25,6 +25,7 @@ describe('RegisterBomDto standardBomMiCode', () => {
   const registration = {
     orderNumber: 'ORD-5001',
     trackingNumber: 'TRK-1',
+    sampleLength: 100,
     components: [],
   };
 
@@ -46,4 +47,31 @@ describe('RegisterBomDto standardBomMiCode', () => {
       'standardBomMiCode',
     ]);
   });
+});
+
+// Issue #143: the length of the sample weighed, in whole centimetres.
+describe('RegisterBomDto sampleLength', () => {
+  const registration = {
+    orderNumber: 'ORD-5001',
+    trackingNumber: 'TRK-1',
+    components: [],
+  };
+
+  async function refusedFields(sampleLength: unknown): Promise<string[]> {
+    const errors = await validate(
+      plainToInstance(RegisterBomDto, { ...registration, sampleLength }),
+    );
+    return errors.map((error) => error.property);
+  }
+
+  it('accepts a whole number of centimetres, with no upper bound', async () => {
+    expect(await refusedFields(150)).toEqual([]);
+  });
+
+  it.each([[undefined], [null], [''], [0], [-10], [25.5]])(
+    'refuses %p',
+    async (sampleLength) => {
+      expect(await refusedFields(sampleLength)).toEqual(['sampleLength']);
+    },
+  );
 });

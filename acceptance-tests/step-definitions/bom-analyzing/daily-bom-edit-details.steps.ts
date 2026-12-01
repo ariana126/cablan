@@ -307,3 +307,23 @@ Then(
   (actor: Actor, table: DataTable) =>
     actor.attemptsTo(EnsureEditDetailsShown(linesFrom(table, 'جزئیات ویرایش'))),
 );
+
+// مثال: جزئیات ویرایش طول نمونه (issue #143)
+//
+// Pending: automated in a later run of issue #143 (design
+// `docs/superpowers/specs/2026-12-01-sample-length-design.md`).
+
+Given(
+  'اینکه طول نمونه آن آنالیز روزانه {string} سانتی متر باشد',
+  (_sampleLength: string) => 'pending',
+);
+
+When(
+  '{actor} طول نمونه آن آنالیز روزانه را از لیست آنالیز های روزانه با دلیل {string} به {string} سانتی متر تغییر می دهد',
+  (_actor: Actor, _reason: string, _sampleLength: string) => 'pending',
+);
+
+Then(
+  'جزئیات ویرایش آن آنالیز روزانه شامل خط های زیر باشد',
+  (_table: DataTable) => 'pending',
+);

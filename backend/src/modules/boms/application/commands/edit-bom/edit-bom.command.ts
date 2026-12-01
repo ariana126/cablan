@@ -1,6 +1,7 @@
 import { BomComponentInput } from '@boms/application/commands/bom-component.input';
 import { BomEditSource } from '@boms/domain/value/bom-edit-source';
 import { OrderNumber } from '@boms/domain/value/order-number.vo';
+import { SampleLength } from '@boms/domain/value/sample-length.vo';
 import { TrackingNumber } from '@boms/domain/value/tracking-number.vo';
 import { Identity, Role } from '@framework/domain';
 
@@ -29,6 +30,11 @@ import { Identity, Role } from '@framework/domain';
 // DTO — but it never changes what the `Bom`'s own `standardBomId` resolves
 // to: `Bom.edit()` never reassigns it. See
 // src/modules/boms/CLAUDE.md.
+//
+// `components`' weights are per-metre weights, edited directly. A corrected
+// `sampleLength` (issue #143) rescales the stored ones when `components` is
+// left out, and is merely stored alongside them when it is given — see
+// `Bom.edit()`.
 export class EditBomCommand {
   constructor(
     public readonly bomId: Identity,
@@ -41,5 +47,6 @@ export class EditBomCommand {
     public readonly description?: string,
     public readonly components?: BomComponentInput[],
     public readonly standardBomMiCode?: string,
+    public readonly sampleLength?: SampleLength,
   ) {}
 }

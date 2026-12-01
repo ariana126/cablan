@@ -136,13 +136,19 @@ export const aWeightChange = (
 
 /**
  * The changes, as the edit form takes them. A weight field is labelled by its material alone
- * (`BomsPage.weightField`), so the component the Gherkin names is not needed to reach it — every
- * daily BOM this feature edits has each material in one component only.
+ * (`BomsPage.weightField`), so it is found within the component's group the Gherkin names
+ * (issue #143, `BomsPage.weightFieldIn`): a material may sit in two components.
  */
 const asFormEdit = (changes: DailyBomChange[]): BomFormEdit => ({
   materialWeights: changes.flatMap((change) =>
     change.field === 'materialWeight'
-      ? [{ materialName: change.materialName, weight: change.weight }]
+      ? [
+          {
+            componentName: change.componentName,
+            materialName: change.materialName,
+            weight: change.weight,
+          },
+        ]
       : [],
   ),
   ...changes.reduce<BomFormEdit>(
@@ -288,7 +294,7 @@ export const EnsureEditDetailsShown = (expected: string[]): Task =>
 
 /** `GET boms/:id` of the daily BOM in focus, read by the observer — so a refused attempt's own
  * answer survives on the actor for the step that judges it (see `daily-bom-approval.ts`). */
-const ThatDailyBomAsTheSystemHoldsIt = <T>(
+export const ThatDailyBomAsTheSystemHoldsIt = <T>(
   description: string,
   read: (body: Record<string, unknown>) => T,
 ): QuestionAdapter<T> =>

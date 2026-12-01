@@ -32,6 +32,7 @@ function bomSnapshot(overrides: Partial<BomSnapshot> = {}): BomSnapshot {
     trackingNumber: 'TRK-3001',
     description: 'Morning shift',
     registeredBy: 'Sina',
+    sampleLength: 25,
     components: [
       { name: 'Core', materials: [{ name: 'Copper', weightInGrams: 12 }] },
     ],
@@ -58,6 +59,7 @@ describe('boms audit handlers', () => {
         { field: 'miCode', previousValue: '', newValue: '1001' },
         { field: 'productName', previousValue: '', newValue: 'Cat6' },
         { field: 'standardLength', previousValue: '', newValue: '305' },
+        { field: 'sampleLength', previousValue: '', newValue: '25' },
         { field: 'description', previousValue: '', newValue: 'Morning shift' },
         { field: 'registeredBy', previousValue: '', newValue: 'Sina' },
         {
@@ -67,6 +69,27 @@ describe('boms audit handlers', () => {
         },
       ],
     );
+  });
+
+  it('leaves the sample length out of the entry of a daily BOM registered without one', async () => {
+    const projector = fakeProjector();
+    const sut = new BomRegisteredAuditHandler(
+      projector as unknown as AuditLogProjector,
+    );
+
+    await sut.handle(
+      new BomRegistered('bom-1', bomSnapshot({ sampleLength: null })),
+    );
+
+    const changes = (
+      projector.project.mock.calls[0] as [
+        unknown,
+        unknown,
+        unknown,
+        { field: string }[],
+      ]
+    )[3];
+    expect(changes.map((change) => change.field)).not.toContain('sampleLength');
   });
 
   it("projects a BomEdited event as a Bom Edited entry, passing the event's own changes through unchanged", async () => {
@@ -146,6 +169,7 @@ describe('boms audit handlers', () => {
         { field: 'miCode', previousValue: '1001', newValue: '' },
         { field: 'productName', previousValue: 'Cat6', newValue: '' },
         { field: 'standardLength', previousValue: '305', newValue: '' },
+        { field: 'sampleLength', previousValue: '25', newValue: '' },
         { field: 'registeredBy', previousValue: 'Sina', newValue: '' },
         {
           field: 'component',

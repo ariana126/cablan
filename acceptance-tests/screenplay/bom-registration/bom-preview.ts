@@ -166,7 +166,7 @@ let registeredBomAsItWas: BomSummary | undefined;
  * not edited, and as a snapshot for `EnsureBomUnchangedSinceRegistration`. A UI registration never
  * hands the suite the new id, so this is how it learns it.
  */
-const RememberTheBomRegisteredWithOrderNumber = (
+export const RememberTheBomRegisteredWithOrderNumber = (
   standardBomMiCode: string,
   orderNumber: string,
 ): Task =>

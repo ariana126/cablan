@@ -49,7 +49,7 @@ describe('daily-BOM re-sampling: the latest daily BOM of a tracking number', () 
     trackingNumber: string,
     status: ApprovalStatus = ApprovalStatus.Rejected,
   ): Promise<Bom> {
-    const bom = Bom.register(
+    const bom = Bom.registerUnsampled(
       Identity.new(),
       '0001',
       'Integration product',

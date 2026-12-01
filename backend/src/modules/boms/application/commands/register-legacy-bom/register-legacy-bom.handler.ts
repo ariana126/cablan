@@ -27,7 +27,7 @@ export class RegisterLegacyBomHandler implements ICommandHandler<
       command.standardBomMiCode,
       command.components,
     );
-    const bom = Bom.register(
+    const bom = Bom.registerUnsampled(
       composition.standardBomId,
       composition.miCode,
       composition.productName,
@@ -37,6 +37,7 @@ export class RegisterLegacyBomHandler implements ICommandHandler<
       command.trackingNumber,
       command.description,
       command.registeredBy,
+      // As before issue #143: no sample length, the weights stored as given.
       composition.componentLines,
     );
     await this.bomRepository.save(bom);

@@ -11,9 +11,11 @@ import { StubQueryBus } from '@boms/application/support/stub-query-bus';
 import { stubStandardBoms } from '@boms/application/support/stub-standard-boms';
 import { BomMiCodeNotInOrder } from '@boms/domain/exceptions/bom-mi-code-not-in-order.exception';
 import { BomMiCodeRequired } from '@boms/domain/exceptions/bom-mi-code-required.exception';
+import { MaterialWeightTooSmall } from '@boms/domain/exceptions/material-weight-too-small.exception';
 import { Order } from '@boms/domain/order.aggregate';
 import { OrderMiCode } from '@boms/domain/value/order-mi-code.vo';
 import { OrderNumber } from '@boms/domain/value/order-number.vo';
+import { SampleLength } from '@boms/domain/value/sample-length.vo';
 import { TrackingNumber } from '@boms/domain/value/tracking-number.vo';
 import { EntityNotFound, Identity } from '@framework/domain';
 import { GetManufacturingInstructionByMiCodeQuery } from '@manufacturing-instructions/application/queries/get-manufacturing-instruction-by-mi-code/get-manufacturing-instruction-by-mi-code.query';
@@ -25,7 +27,7 @@ import { RegisterBomHandler } from './register-bom.handler';
 const COMPONENTS = [
   {
     componentId: 'component-1',
-    materials: [{ materialId: 'material-1', weight: 150 }],
+    materials: [{ materialId: 'material-1', sampleWeight: 150 }],
   },
 ];
 
@@ -90,12 +92,14 @@ function registration(
   standardBomMiCode: string | undefined,
   orderNumber = 'SO-1234',
   components = COMPONENTS,
+  sampleCentimetres = 100,
 ): RegisterBomCommand {
   return new RegisterBomCommand(
     standardBomMiCode,
     OrderNumber.fromString(orderNumber),
     TrackingNumber.fromString('TN-5678'),
     undefined,
+    SampleLength.ofCentimetres(sampleCentimetres),
     components,
     'Sina',
   );
@@ -123,6 +127,43 @@ describe('RegisterBomHandler', () => {
     expect(saved.productName()).toBe('Product 1');
     expect(saved.standardLength()).toBe(305);
     expect(saved.registeredBy()).toBe('Sina');
+  });
+
+  it('stores each weight per metre, computed from the sample weight and the sample length', async () => {
+    const { sut, bomRepository } = makeSut();
+    const fiveGramsSample = [
+      {
+        componentId: 'component-1',
+        materials: [{ materialId: 'material-1', sampleWeight: 5 }],
+      },
+    ];
+
+    const result = await sut.execute(
+      registration('1234', 'SO-1234', fiveGramsSample, 25),
+    );
+
+    expect(result.components[0].materials[0].weight).toBe(20);
+    expect(result.sampleLength).toBe(25);
+    const saved = await bomRepository.get(Identity.fromString(result.id));
+    expect(saved.components()[0].materials()[0].grams()).toBe(20);
+    expect(saved.sampleLength()?.centimetres()).toBe(25);
+  });
+
+  it('refuses a sample weight whose weight per metre rounds to nothing, registering nothing', async () => {
+    const { sut, bomRepository } = makeSut();
+    const tinySample = [
+      {
+        componentId: 'component-1',
+        materials: [{ materialId: 'material-1', sampleWeight: 0.001 }],
+      },
+    ];
+
+    await expect(
+      sut.execute(registration('1234', 'SO-1234', tinySample, 100)),
+    ).rejects.toBeInstanceOf(MaterialWeightTooSmall);
+    expect(
+      await bomRepository.listByOrderNumber(OrderNumber.fromString('SO-1234')),
+    ).toEqual([]);
   });
 
   it('rejects registering a BOM with no components', async () => {

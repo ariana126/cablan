@@ -26,6 +26,9 @@ export class BomReportItem {
     public readonly resamplable: boolean,
     /** The product's full code — `null` only before the product tree's carry-over. */
     public readonly productCode: string | null,
+    // The sample's length in centimetres (issue #143); null for a daily BOM
+    // registered before it was asked.
+    public readonly sampleLength: number | null,
   ) {}
 }
 

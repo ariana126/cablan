@@ -47,7 +47,16 @@ type BomFieldChanges = Partial<
  * it), or «یکی از مواد اولیه», the first one the form shows, whichever it is.
  */
 export type BomFormEdit = BomFieldChanges & {
-  materialWeights?: { materialName: string; weight: number }[];
+  /** Per-metre weights. With `componentName`, the field is found within that component's group
+   * (issue #143), which a material present in two components needs. */
+  materialWeights?: {
+    componentName?: string;
+    materialName: string;
+    weight: number;
+  }[];
+  /** Issue #143: typed into «طول نمونه (سانتی‌متر)» as given — `''` clears it. The form rescales
+   * the per-metre weights on screen, and those are what it sends. */
+  sampleLengthTyped?: string;
   firstMaterialWeight?: number;
   /** Issue #101: another MI code of the same product on the daily BOM's order, chosen in «کد MI»;
    * the form reloads the composition, keeping the weights of matching lines. */
@@ -95,6 +104,7 @@ const FillInAndSubmitTheEdit = (changes: BomFormEdit, reason: string): Task => {
     materialWeights = [],
     firstMaterialWeight,
     miCode,
+    sampleLengthTyped,
     ...fields
   } = changes;
   return Task.where(
@@ -103,8 +113,15 @@ const FillInAndSubmitTheEdit = (changes: BomFormEdit, reason: string): Task => {
     ...(Object.keys(fields) as Array<keyof BomFieldChanges>).map((field) =>
       Enter.theValue(fields[field] ?? '').into(fieldFor(field)),
     ),
-    ...materialWeights.map(({ materialName, weight }) =>
-      Enter.theValue(`${weight}`).into(BomsPage.weightField(materialName)),
+    ...(sampleLengthTyped !== undefined
+      ? [Enter.theValue(sampleLengthTyped).into(BomsPage.sampleLengthField())]
+      : []),
+    ...materialWeights.map(({ componentName, materialName, weight }) =>
+      Enter.theValue(`${weight}`).into(
+        componentName === undefined
+          ? BomsPage.weightField(materialName)
+          : BomsPage.weightFieldIn(componentName, materialName),
+      ),
     ),
     ...(firstMaterialWeight !== undefined
       ? [SetWeightOfFirstMaterial(`${firstMaterialWeight}`)]

@@ -13,6 +13,7 @@ import { BomMiCodeRequired } from '@boms/domain/exceptions/bom-mi-code-required.
 import { BomNotResamplable } from '@boms/domain/exceptions/bom-not-resamplable.exception';
 import { EditReasonRequired } from '@boms/domain/exceptions/edit-reason-required.exception';
 import { MaterialWeightRequired } from '@boms/domain/exceptions/material-weight-required.exception';
+import { MaterialWeightTooSmall } from '@boms/domain/exceptions/material-weight-too-small.exception';
 import { OrderMiCodeAlreadyAssigned } from '@boms/domain/exceptions/order-mi-code-already-assigned.exception';
 import { RejectionReasonRequired } from '@boms/domain/exceptions/rejection-reason-required.exception';
 import { ExceptionMapper, ProblemDetail } from '@framework/infrastructure';
@@ -36,7 +37,8 @@ export class BomsExceptionMapper implements ExceptionMapper {
       exception instanceof BomOrderNotDefined ||
       exception instanceof BomMiCodeRequired ||
       exception instanceof BomMiCodeNotInOrder ||
-      exception instanceof MaterialWeightRequired
+      exception instanceof MaterialWeightRequired ||
+      exception instanceof MaterialWeightTooSmall
     );
   }
 
@@ -208,6 +210,21 @@ export class BomsExceptionMapper implements ExceptionMapper {
 
       // Issue #136: a weight left out where one is required — only a line
       // stored unmeasured may stay so.
+      // Issue #143: a weight per metre that rounds to nothing.
+      case exception instanceof MaterialWeightTooSmall: {
+        return new ProblemDetail(
+          'material-weight-too-small',
+          'Material Weight Too Small',
+          HttpStatus.BAD_REQUEST,
+          exception.message,
+          undefined,
+          {
+            componentName: exception.componentName,
+            materialName: exception.materialName,
+          },
+        );
+      }
+
       case exception instanceof MaterialWeightRequired: {
         return new ProblemDetail(
           'material-weight-required',

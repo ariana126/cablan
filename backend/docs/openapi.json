@@ -6379,6 +6379,7 @@
     },
     "/api/boms": {
       "post": {
+        "description": "Each material weight is the sample weight, weighed on `sampleLength` centimetres; the daily BOM stores the weight of one metre (weight × 100 ÷ sampleLength, rounded half-up to 2 decimals).",
         "operationId": "BomController_register",
         "parameters": [],
         "requestBody": {
@@ -6417,6 +6418,12 @@
                     "description": {
                       "type": "string",
                       "example": "Daily BOM for order SO-1234"
+                    },
+                    "sampleLength": {
+                      "type": "integer",
+                      "nullable": true,
+                      "example": 25,
+                      "description": "The length of the sample weighed («طول نمونه»), in whole centimetres; null for a daily BOM registered before it was asked"
                     },
                     "components": {
                       "type": "array",
@@ -6582,6 +6589,12 @@
                       "description": {
                         "type": "string",
                         "example": "Daily BOM for order SO-1234"
+                      },
+                      "sampleLength": {
+                        "type": "integer",
+                        "nullable": true,
+                        "example": 25,
+                        "description": "The length of the sample weighed («طول نمونه»), in whole centimetres; null for a daily BOM registered before it was asked"
                       },
                       "components": {
                         "type": "array",
@@ -6750,6 +6763,34 @@
                         "materialName": {
                           "type": "string",
                           "example": "مس"
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/material-weight-too-small"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Material Weight Too Small"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "The weight per metre of material مسی of component مغزی rounds to nothing"
+                        },
+                        "componentName": {
+                          "type": "string",
+                          "example": "مغزی"
+                        },
+                        "materialName": {
+                          "type": "string",
+                          "example": "مسی"
                         }
                       }
                     },
@@ -7330,6 +7371,12 @@
                       "type": "number",
                       "example": 305
                     },
+                    "sampleLength": {
+                      "type": "integer",
+                      "nullable": true,
+                      "example": 25,
+                      "description": "The length of the sample weighed («طول نمونه»), in whole centimetres; null for a daily BOM registered before it was asked"
+                    },
                     "orderNumber": {
                       "type": "string",
                       "example": "ORD-2001"
@@ -7794,6 +7841,7 @@
     },
     "/api/boms/{id}/resampling": {
       "post": {
+        "description": "As at registration, each material weight is the sample weight, weighed on `sampleLength` centimetres; the new daily BOM stores the weight of one metre.",
         "operationId": "BomController_resample",
         "parameters": [
           {
@@ -8047,6 +8095,12 @@
                             "type": "string",
                             "nullable": true,
                             "example": "02/003/4/001/7"
+                          },
+                          "sampleLength": {
+                            "type": "integer",
+                            "nullable": true,
+                            "example": 25,
+                            "description": "The length of the sample weighed («طول نمونه»), in whole centimetres; null for a daily BOM registered before it was asked"
                           },
                           "approvalStatus": {
                             "type": "string",
@@ -8757,6 +8811,12 @@
                           "standardBomMiCode": {
                             "type": "string",
                             "example": "1001"
+                          },
+                          "sampleLength": {
+                            "type": "integer",
+                            "nullable": true,
+                            "example": 25,
+                            "description": "The length of the sample weighed («طول نمونه»), in whole centimetres (issue #143); null for a daily BOM registered before it was asked. The weights are per metre."
                           },
                           "approvalStatus": {
                             "type": "string",
@@ -19101,8 +19161,8 @@
           "weight": {
             "type": "number",
             "minimum": 1,
-            "example": 150,
-            "description": "Weight in grams"
+            "example": 5,
+            "description": "The sample's weight in grams (issue #143), weighed on `sampleLength` centimetres. The daily BOM stores the per-metre weight: weight × 100 ÷ sampleLength, rounded half-up to 2 decimals."
           }
         },
         "required": [
@@ -19150,6 +19210,12 @@
             "type": "string",
             "example": "Daily BOM for order SO-1234"
           },
+          "sampleLength": {
+            "type": "number",
+            "minimum": 1,
+            "example": 25,
+            "description": "The length of the sample weighed («طول نمونه»), in whole centimetres; no upper bound"
+          },
           "components": {
             "type": "array",
             "items": {
@@ -19160,6 +19226,7 @@
         "required": [
           "orderNumber",
           "trackingNumber",
+          "sampleLength",
           "components"
         ]
       },
@@ -19175,7 +19242,7 @@
             "nullable": true,
             "minimum": 1,
             "example": 150,
-            "description": "Weight in grams; `null` only for a line stored unmeasured, which then stays so (any other `null` is a 400 `material-weight-required`)."
+            "description": "Weight of one metre in grams, edited directly (never a sample weight); `null` only for a line stored unmeasured, which then stays so (any other `null` is a 400 `material-weight-required`)."
           }
         },
         "required": [
@@ -19226,6 +19293,12 @@
             "type": "string",
             "example": "Updated description"
           },
+          "sampleLength": {
+            "type": "number",
+            "minimum": 1,
+            "example": 25,
+            "description": "The sample's corrected length («طول نمونه»), in whole centimetres. Without `components` every measured per-metre weight is rescaled in proportion (weight × old length ÷ new length, rounded half-up to 2 decimals); with `components` their weights are taken as the final per-metre weights. A daily BOM registered without a length is given one, nothing rescaled. Read as the first change line, `طول نمونه از {old} به {new} تغییر کرد`."
+          },
           "standardBomMiCode": {
             "type": "string",
             "example": "0001",
@@ -19271,6 +19344,12 @@
             "type": "string",
             "example": "Daily BOM for order SO-1234"
           },
+          "sampleLength": {
+            "type": "number",
+            "minimum": 1,
+            "example": 25,
+            "description": "The length of the sample weighed («طول نمونه»), in whole centimetres; no upper bound"
+          },
           "components": {
             "type": "array",
             "items": {
@@ -19279,6 +19358,7 @@
           }
         },
         "required": [
+          "sampleLength",
           "components"
         ]
       },

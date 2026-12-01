@@ -17,6 +17,7 @@ const baseModel: BomFormModel = {
   trackingNumber: 'TN-5678',
   description: '',
   editReason: '',
+  sampleLength: 25,
   components: [
     {
       componentId: 'component-1',
@@ -60,6 +61,41 @@ describe('mapBomFormError', () => {
 
     expect(errors).toEqual([
       { fieldTree: formTree.trackingNumber, kind: 'server', message: 'شماره ردیابی را وارد کنید.' },
+    ]);
+  });
+
+  it('attaches a validation error for the sampleLength field onto that field (issue #143)', () => {
+    const formTree = bomForm();
+
+    const errors = mapBomFormError(
+      problemResponse(400, {
+        type: PROBLEM.validationError,
+        errors: [{ field: 'sampleLength', message: 'sampleLength must be an integer number' }],
+      }),
+      formTree,
+    );
+
+    expect(errors).toEqual([
+      {
+        fieldTree: formTree.sampleLength,
+        kind: 'server',
+        message: 'طول نمونه را به صورت عدد صحیح بزرگ‌تر از صفر وارد کنید.',
+      },
+    ]);
+  });
+
+  it('says a weight of one metre that rounds to 0 at the form root (issue #143)', () => {
+    const errors = mapBomFormError(
+      problemResponse(400, { type: PROBLEM.materialWeightTooSmall, status: 400 }),
+      bomForm(),
+    );
+
+    expect(errors).toEqual([
+      {
+        kind: 'server',
+        message:
+          'وزن یک متر یکی از مواد اولیه به صفر گرد می‌شود؛ وزن نمونه یا طول نمونه را بررسی کنید.',
+      },
     ]);
   });
 

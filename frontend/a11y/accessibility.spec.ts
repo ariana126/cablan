@@ -1782,6 +1782,8 @@ async function openBomPreview(page: Page): Promise<void> {
   await form.getByLabel('شماره سفارش').fill('SO-9999');
   await form.getByLabel('شماره ردیابی').fill('TN-9999');
   await expect(form.getByRole('combobox', { name: 'کد MI', exact: true })).toContainText('1234');
+  // Issue #143: the weights are the sample's, measured on a sample of a required length.
+  await form.getByRole('spinbutton', { name: 'طول نمونه (سانتی‌متر)', exact: true }).fill('100');
   await form.getByLabel('وزن «مادهٔ اولیهٔ نمونه» (گرم)').fill('150');
   await form.getByRole('button', { name: 'ثبت آنالیز' }).click();
   const preview = page.getByRole('dialog', { name: 'پیش‌نمایش آنالیز روزانه' });
@@ -2073,6 +2075,9 @@ test('/boms registration form: a one-material composition keeps «شماره س�
   const orderNumber = form.getByRole('textbox', { name: 'شماره سفارش', exact: true });
   await orderNumber.fill('SO-9999');
   await form.getByRole('textbox', { name: 'شماره ردیابی', exact: true }).fill('TN-9999');
+  // Issue #143: typed as the acceptance suite does, before the weights; it shares a row with
+  // «نام محصول», so the form is no taller than before it.
+  await form.getByRole('spinbutton', { name: 'طول نمونه (سانتی‌متر)', exact: true }).fill('100');
   const weight = form.getByLabel('وزن «مادهٔ اولیهٔ نمونه» (گرم)');
   await weight.fill('150');
   await waitForRenderToSettle(page);

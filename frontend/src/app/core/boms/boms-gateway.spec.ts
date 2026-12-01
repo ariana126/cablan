@@ -33,6 +33,7 @@ describe('BomsGateway', () => {
         orderNumber: 'SO-1234',
         trackingNumber: 'TN-5678',
         description: 'برای سفارش امروز',
+        sampleLength: 25,
         components: [
           {
             id: '2',
@@ -50,6 +51,7 @@ describe('BomsGateway', () => {
         orderNumber: 'SO-1234',
         trackingNumber: 'TN-5678',
         description: 'برای سفارش امروز',
+        sampleLength: 25,
         components: [
           {
             id: '2',
@@ -74,6 +76,7 @@ describe('BomsGateway', () => {
         orderNumber: '',
         trackingNumber: '',
         description: '',
+        sampleLength: null,
         components: [],
       },
     ]);
@@ -87,6 +90,7 @@ describe('BomsGateway', () => {
         orderNumber: 'SO-1234',
         trackingNumber: 'TN-5678',
         description: '',
+        sampleLength: 25,
         components: [
           { componentId: 'component-1', materials: [{ materialId: 'material-1', weight: 150 }] },
         ],
@@ -99,6 +103,7 @@ describe('BomsGateway', () => {
       orderNumber: 'SO-1234',
       trackingNumber: 'TN-5678',
       description: '',
+      sampleLength: 25,
       components: [
         { componentId: 'component-1', materials: [{ materialId: 'material-1', weight: 150 }] },
       ],
@@ -113,6 +118,7 @@ describe('BomsGateway', () => {
     gateway
       .resample('rejected-bom', {
         description: '',
+        sampleLength: 25,
         components: [
           { componentId: 'component-1', materials: [{ materialId: 'material-1', weight: 152 }] },
         ],
@@ -125,6 +131,7 @@ describe('BomsGateway', () => {
     });
     expect(request.request.body).toEqual({
       description: '',
+      sampleLength: 25,
       components: [
         { componentId: 'component-1', materials: [{ materialId: 'material-1', weight: 152 }] },
       ],

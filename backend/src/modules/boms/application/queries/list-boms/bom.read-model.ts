@@ -30,6 +30,9 @@ export class BomReadModel {
     public readonly trackingNumber: string,
     public readonly description: string | undefined,
     public readonly components: BomComponentItem[],
+    // The sample's length in centimetres (issue #143); null for a daily BOM
+    // registered before it was asked.
+    public readonly sampleLength: number | null,
   ) {}
 
   static fromDomain(bom: Bom): BomReadModel {
@@ -56,6 +59,7 @@ export class BomReadModel {
               ),
           ),
       ),
+      bom.sampleLength()?.centimetres() ?? null,
     );
   }
 }

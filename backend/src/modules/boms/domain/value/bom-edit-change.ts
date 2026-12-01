@@ -3,9 +3,12 @@
 // correction's edit details («جزئیات ویرایش») and a review edit's block of
 // the management note («توضیحات مدیریت»).
 
-// The scalar fields an edit can change, in the order their lines are listed
-// — after every material line. The one list: `EditedField` is derived from it.
+// The scalar fields an edit can change. The one list: `EditedField` is
+// derived from it. The sample length's line (issue #143) comes first, before
+// the material lines whose weights it rescales; the rest follow every
+// material line, in this order.
 export const EDITED_FIELDS = [
+  'sampleLength',
   'orderNumber',
   // Issue #101: the daily BOM re-pointed at another standard BOM of the
   // same product on its order.
@@ -21,6 +24,7 @@ export function isEditedField(field: string): field is EditedField {
 }
 
 const FIELD_LABELS: Record<EditedField, string> = {
+  sampleLength: 'طول نمونه',
   orderNumber: 'شماره سفارش',
   standardBomMiCode: 'کد MI',
   trackingNumber: 'شماره ردیابی',

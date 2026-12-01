@@ -21,6 +21,8 @@ export interface BomSnapshot {
   readonly trackingNumber: string;
   readonly description: string | undefined;
   readonly registeredBy: string;
+  /** The sample's length in centimetres (issue #143); null before it was asked. */
+  readonly sampleLength: number | null;
   readonly components: readonly BomComponentSnapshot[];
 }
 

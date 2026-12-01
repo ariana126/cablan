@@ -101,6 +101,7 @@ export class EditBomHandler implements ICommandHandler<EditBomCommand> {
           description,
           composition?.componentLines,
           context,
+          command.sampleLength,
         );
       } else {
         bom.editRepointed(
@@ -109,6 +110,7 @@ export class EditBomHandler implements ICommandHandler<EditBomCommand> {
           description,
           repointing,
           context,
+          command.sampleLength,
         );
       }
     });

@@ -3,6 +3,7 @@ import { BomComponentLine } from '@boms/domain/value/bom-component-line.vo';
 import { BomMaterialLine } from '@boms/domain/value/bom-material-line.vo';
 import { BomReview } from '@boms/domain/value/bom-review.vo';
 import { OrderNumber } from '@boms/domain/value/order-number.vo';
+import { SampleLength } from '@boms/domain/value/sample-length.vo';
 import { TrackingNumber } from '@boms/domain/value/tracking-number.vo';
 import { Weight } from '@boms/domain/value/weight.vo';
 import { Identity } from '@framework/domain';
@@ -42,6 +43,9 @@ export interface BomRecord {
   productName: string;
   productCode: string | null;
   standardLength: number;
+  // `bom.sample_length_cm` (issue #143); null for a daily BOM registered
+  // before it was asked.
+  sampleLength: number | null;
   orderNumber: string;
   trackingNumber: string;
   description: string | null;
@@ -77,6 +81,9 @@ export const BomMapper = {
       TrackingNumber.fromString(record.trackingNumber),
       record.description ?? undefined,
       record.registeredBy,
+      record.sampleLength === null
+        ? null
+        : SampleLength.ofCentimetres(record.sampleLength),
       record.components.map((component) =>
         BomComponentLine.of(
           Identity.fromString(component.componentId),
@@ -125,6 +132,7 @@ export const BomMapper = {
       trackingNumber: entity.trackingNumber().asString(),
       description: entity.description() ?? null,
       registeredBy: entity.registeredBy(),
+      sampleLength: entity.sampleLength()?.centimetres() ?? null,
       approvalStatus: entity.approvalStatus(),
       reviewedBy: entity.reviewedBy(),
       managementNote: entity.managementNote(),

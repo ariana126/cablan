@@ -96,7 +96,9 @@ import { Icon } from '../../ui/icon/icon';
 import { ApprovalStatusBadge } from '../../ui/approval-status-badge/approval-status-badge';
 import { PersianNumberPipe } from '../../ui/persian-number/persian-number-pipe';
 
-/** The nine business columns in the order `reporting-bom.feature` lists them, then the actions. */
+/** The nine business columns in the order `reporting-bom.feature` lists them, then the actions.
+ * That feature pins them exactly, so the sample length (issue #143) is in the row's «جزئیات», not
+ * a column. */
 const DISPLAYED_COLUMNS = [
   'orderNumber',
   'trackingNumber',
@@ -180,6 +182,7 @@ function toAppBom(detail: AppBomDetail): AppBom {
     orderNumber: detail.orderNumber,
     trackingNumber: detail.trackingNumber,
     description: detail.description,
+    sampleLength: detail.sampleLength,
     components: detail.components.map((component) => ({
       id: component.id,
       name: component.name,
