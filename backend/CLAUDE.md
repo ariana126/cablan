@@ -210,6 +210,15 @@ real dependency changes inside the container (`make sh` → `npm install`) and c
 The container side of the same split — refreshing a stale in-container `node_modules`/Prisma client
 after a schema change — is a rebuild with `--renew-anon-volumes`, unrelated to this.
 
+Domain code may use a plain npm library that is neither NestJS nor Prisma (dependency-cruiser's
+`domain-no-framework-libs` bans only those): `boms` computes its per-metre weights with
+**`decimal.js`** (issue #143), because binary floats round them wrongly — see
+`src/modules/boms/CLAUDE.md`. Where the container's default bridge network cannot reach the npm
+registry (seen once: `ETIMEDOUT` from `npm install` while the host reached it), run the install in
+the same image with host networking —
+`docker run --rm --network host -v "$PWD":/app -v /app/node_modules -w /app cablan-backend-dev npm install <pkg>` —
+and rebuild the image likewise (`docker build --network host -t cablan-backend-dev .`).
+
 **The code-quality targets use the image's Prisma client, too.** `make lint`, `make lint-swagger`,
 `make generate-swagger` and `make run-unit-tests` run in a throwaway container whose
 `node_modules` (generated client included) comes from the image, built when the schema last was.

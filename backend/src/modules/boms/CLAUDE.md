@@ -96,7 +96,8 @@ fails outright with a 404 (see below).
 
 `OrderNumber`/`TrackingNumber` are required, non-empty value objects of this module's own, and
 material weights are required and non-zero — but for a line left unmeasured by a product's
-composition correction (issue #136, below); the value objects throw plain `Error`s. None of these
+composition correction (issue #136, below); the value objects throw plain `Error`s. A sample length
+(`SampleLength`, issue #143, below) is a whole number of centimetres above zero. None of these
 is an `ApplicationException`: the DTOs' `class-validator` rules turn an empty or missing value into
 an ordinary 400 before a value object is built from untrusted input.
 
@@ -308,6 +309,78 @@ dependency-cruiser.
   lighter. The export's weight cell for it is empty (both formats).
 - `test/integration/product-composition-correction.int-spec.ts` pins it against Postgres.
 
+## Sample length and weights per metre («طول نمونه», issue #143)
+
+A daily BOM is registered from a **sample**: its length in whole centimetres and each material's
+**sample** weight. The daily BOM stores the weight of one metre — sample weight × 100 ÷ length,
+rounded half-up to 2 decimals — and the length beside it. Everything downstream (the preview, the
+dashboard and its score, reports, the export) reads the stored per-metre weights unchanged. Design:
+`docs/superpowers/specs/2026-12-01-sample-length-design.md`; contract pinned in the plan beside it.
+
+**The contract.**
+- `POST /boms` and `POST /boms/:id/resampling`: `sampleLength` is **required** (`@IsInt() @Min(1)`,
+  no upper bound — missing, `null`, `''`, 0, negative or fractional is a 400 `validation-error` on
+  field `sampleLength`); `components[].materials[].weight` is the **sample** weight (still required
+  and positive). `ResampleBomDto` picks `sampleLength` along with `components`/`description`.
+- `PATCH /boms/:id`: optional `sampleLength` (`@ValidateIf` like the order and tracking numbers, so
+  `null`/`''` are refused, not "unchanged"); `components[].weight` stays the **per-metre** weight,
+  edited directly. A corrected length **without** `components` rescales every measured weight in
+  proportion (round2(weight × old ÷ new)); **with** `components` their weights are final — the
+  edit form has already rescaled them on screen — and nothing is rescaled again. A daily BOM
+  registered without a length is just given one, nothing rescaled. Resent unchanged is no change.
+- The change line is `طول نمونه از {old|-} به {new} تغییر کرد`, field key `sampleLength` (in
+  `BomEdited.changes` and so the audit entry), and it comes **first** — before the material lines
+  whose weights it moved, then the other scalar fields. For example 50 → 25 cm with مسی at 3 g/m
+  reads «طول نمونه از 50 به 25 تغییر کرد» then «وزن جز مغزی مواد اولیه مسی از 3 به 6 تغییر کرد».
+  It is an effective edit like any other: reason required, return to pending, edit details or
+  management note.
+- Reads: `sampleLength: number | null` on `GET /boms` (and `POST /boms`' response), `GET /boms/:id`,
+  every `POST /boms/report` item and every `POST /boms/dashboard/:productId/daily-boms` item. The
+  export does not carry it; the preview and the weight differences need nothing (stored weights are
+  per metre). `BomRegistered`/`BomDeleted` snapshots carry it, and their audit entries show a
+  `sampleLength` line when there is one (the field's Persian label is the frontend's).
+- A per-metre weight that rounds to **0.00** — a sample weight too light for its length, or a weight
+  rescaled to nothing by a correction — is `MaterialWeightTooSmall` (`domain/exceptions/`) → **400
+  `material-weight-too-small`** (`componentName`, `materialName`), nothing changed.
+
+**The domain pieces** — one owner of the rule:
+- `SampleLength` (`domain/value/sample-length.vo.ts`, whole centimetres > 0, a plain `Error`
+  otherwise) owns the arithmetic: `perMetreOf(sample: Weight): Weight` and
+  `rescaledWeight(perMetre: Weight, corrected: SampleLength): Weight`. A result below 0.01 throws
+  `WeightRoundsToNothing`, an internal exception that knows no line and is never mapped.
+- `BomMaterialLine.perMetre(length)` / `.rescaled(from, to)` and the same two on `BomComponentLine`
+  (unmeasured lines stay unmeasured). The component line turns `WeightRoundsToNothing` into the named
+  `MaterialWeightTooSmall`.
+- `Bom.register(…, sampleLength: SampleLength, sample)` and `source.resample(…, sampleLength, sample,
+  …)` convert the sample inside the aggregate, so `BomRegistered` and the stored rows only ever see
+  per-metre weights. `Bom.registerUnsampled(…)` is the separate factory for the legacy door (no
+  length, weights kept as given). `Bom.sampleLength(): SampleLength | null`.
+- `Bom.edit(…, context, sampleLength?)` (and `editRepointed`) build a `SampleLengthCorrection`
+  (`domain/value/sample-length-correction.ts`) from the stored and typed lengths: `rescales()` (only
+  when there was a length to rescale from), `rescaled(components)`, `lengthAfter()`, and `changes()`
+  — none or the one `sampleLength` field change. `applyEdit()` builds the edit's changes **once**, in
+  order (length, materials, other fields), and derives both the change lines and
+  `BomEdited.changes` from that list. `sampleLength` is the first entry of `EDITED_FIELDS`, labelled
+  «طول نمونه».
+- Application: `RegisterBomCommand`/`ResampleBomCommand` take `SampledComponentInput`
+  (`materialId`, **`sampleWeight`**, in `application/commands/bom-component.input.ts`) — the edit's
+  `BomMaterialInput.weight` is per metre. The controller maps the DTO's `weight` to `sampleWeight`;
+  `sampleToClone()` hands the sample to `BomCompositionFactory`, which clones it as it is.
+
+**Decimal rounding.** `domain/value/per-metre-weight.ts` (`perMetreWeight`, `rescaledWeight`, over
+plain centimetres so `SampleLength` can build on them without an import cycle) computes with
+**`decimal.js`** at 64 significant digits, from each weight's shortest decimal form, then rounds
+`ROUND_HALF_UP` to 2 places. Binary floats are wrong here: in doubles 1.005 × 100 is
+100.49999999999999, so 1.005 g over 100 cm would round to 1.00 instead of **1.01**. That case is
+pinned in `per-metre-weight.spec.ts`; the issue's own 0.1 g / 80 cm → 0.13 happens to come out right
+in doubles too, so it alone would not catch a float implementation. Exact-value assertions use the
+repo's `toEqual({ weight: … })` form, since `sonarjs/no-floating-point-equality` refuses `toBe` on a
+float literal.
+
+**Storage.** Nullable `bom.sample_length_cm INTEGER` (`Bom.sampleLength`), migration
+`20261201094017_bom_sample_length` — Prisma's draft, a plain `ADD COLUMN`, kept as drafted, **no
+backfill**: daily BOMs registered before it read `sampleLength: null` and edit as before.
+
 ## The post-registration preview ("پیش‌نمایش آنالیز روزانه")
 
 `GET /boms/:id/weight-differences` answers `{ lines: MaterialWeightDifference[] }` for one daily
@@ -457,7 +530,8 @@ it is.
   edit from `/boms` and a non-reviewer who sends `dashboard` (treated as a correction, not
   refused). A review edit never enters the edit details; a correction never enters the note.
 - **Change lines** (`domain/value/bom-edit-change.ts`, `changeLineOf()`), one Persian line each:
-  material lines first, in the new composition's order with removed ones last, then the scalar
+  a corrected sample length first (`طول نمونه از {old|-} به {new} تغییر کرد`, issue #143), then
+  material lines, in the new composition's order with removed ones last, then the scalar
   fields (order number, MI code, tracking number, description — `EDITED_FIELDS`; the MI code since
   issue #101). The approved Gherkin
   fixes that order, and the edit details and a review edit's note block share it. Weights in their
@@ -555,14 +629,15 @@ caller. Issue #72.
   on every `POST /boms/report` item and on `GET /boms/:id`, through `isResamplable`. The frontend
   shows the button from it and never re-derives the rule. Export and dashboard rows do not carry it.
 - **`POST /boms/:id/resampling`** — body `ResampleBomDto` = `PickType(RegisterBomDto,
-  ['components', 'description'])`, so the same nested
+  ['sampleLength', 'components', 'description'])` (a new sample's length and sample weights, issue
+  #143, converted to per-metre weights as at registration), so the same nested
   `components: [{ componentId, materials: [{ materialId, weight }] }]` and validation as
   registration (weight required and positive → 400 `validation-error`; `orderNumber`,
   `trackingNumber` or `standardBomMiCode` in the body is a 400 too, via `forbidNonWhitelisted`).
   `registeredBy` is the acting user, resolved like registration's. **201 `{ id }`** — the new BOM's
   id, not registration's full `BomReadModel`. Unknown id → 404 `entity-not-found`.
 - **The aggregate decides:** `source.resample(isLatestOfTrackingNumber, standardBomId,
-  productName, productCode, standardLength, components, description, registeredBy): Bom` takes the order
+  productName, productCode, standardLength, sampleLength, sample, description, registeredBy): Bom` takes the order
   number, tracking number and MI code from the source and delegates to `Bom.register()` — pending,
   `BomRegistered`, the usual audit entry. On a refusal it throws `BomNotResamplable`, a
   `DomainException` in `domain/exceptions/` like `BomAlreadyReviewed` → **409
@@ -703,9 +778,11 @@ over.
 only, like `MaintenanceTestingModule`; no sign-in, `@SkipThrottle()`):
 
 - `POST /api/testing/boms/legacy-daily-boms` — body `LegacyDailyBomDto` (`RegisterBomDto` with
-  `standardBomMiCode` required) → **201 `{ id }`**: a daily BOM registered as before issue #101, for
-  any order number, by `RegisterLegacyBomHandler` (provided by this testing module only, never by
-  `BomsModule`). An optional bearer token names the registrant (and the audit entry's actor, through
+  `standardBomMiCode` required and **without `sampleLength`**) → **201 `{ id }`**: a daily BOM
+  registered as before issue #101, for any order number, by `RegisterLegacyBomHandler` (provided by
+  this testing module only, never by `BomsModule`). It is registered as before issue #143 too,
+  through `Bom.registerUnsampled()`: no sample length (`sampleLength: null`), its weights stored
+  verbatim as per-metre weights. An optional bearer token names the registrant (and the audit entry's actor, through
   `ActorContext`); without one `registeredBy` is `-` and no audit entry is written.
 - `POST /api/testing/boms/order-backfill` → **204**: the `order_backfill` migration's SQL, read from
   `prisma/migrations` at run time (`order-backfill.ts`), so the endpoint and a deploy cannot drift.

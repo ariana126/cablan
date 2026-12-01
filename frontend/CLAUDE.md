@@ -1361,6 +1361,39 @@ URI-encoded — `define`, `addMiCode`, `update`, `delete`).
   validated, so in that state an empty MI code is refused at the form root (`ORDER_FIRST`); root
   errors show only after a submit (`submitAttempted`), not while the number field is left. Edit
   mode always lists the current code, so it stays enabled.
+- **The sample length** (issue #143, design `docs/superpowers/specs/2026-12-01-sample-length-design.md`).
+  Registering and re-sampling take «طول نمونه (سانتی‌متر)» (ZWNJ; `type="number"`, a spinbutton) and
+  the **sample** weights; the API stores the weight of one metre, `sample × 100 ÷ length` rounded
+  half-up to 2 decimals. `core/boms/sample-length.ts` holds the same arithmetic for display
+  (`perMetreWeight`, `rescaledWeight`, `isSampleLength`), done on exact decimal fractions (`BigInt`),
+  never binary floats: 0.1 g over 80 cm is 0.13, not 0.12. The model holds `NaN` for empty.
+  - **Validation**: whole centimetres above zero, no upper bound. Empty is `required`'s «طول نمونه را
+    وارد کنید.»; 0, negatives and fractions are «طول نمونه را به صورت عدد صحیح بزرگ‌تر از صفر وارد
+    کنید.» (`SAMPLE_LENGTH_*` in `server-errors.ts`, which also binds the API's `validation-error`
+    on field `sampleLength` to the field). Nothing is sent while it is wrong.
+  - **Layout**: it shares a `.field-row` with «نام محصول», so the form is no taller than before and
+    the one-material fit at 1280×720 (above) holds; with no product name yet (create, before an MI
+    code) it takes the row alone, when there is no composition to push down. At half width its long
+    label would lie over the empty input's centre, so the field is `floatLabel="always"`. Moving it
+    back to a row of its own fails `a11y/accessibility.spec.ts`'s «شماره سفارش» in-view check.
+  - **«وزن یک متر»**: while registering and re-sampling each weight field's `mat-hint` reads «وزن یک
+    متر: ۲۰ گرم», computed live from the length and the weight, or «وزن یک متر: -» while either is
+    unusable. The edit form has none — its weights already are per metre.
+  - **Edit**: the field opens with `AppBom.sampleLength`; a daily BOM from before it (`null`) opens
+    empty and the field is optional there (still integer ≥ 1 if typed). Weights stay per metre.
+    Changing a stored length rescales the weight fields on screen **from the weights the form opened
+    with** — `rescaledWeight(opened, openedLength, newLength)`, the API's own rule, so typing 20
+    then 30 gives the same as typing 30 — and the person may still override them. An empty or
+    invalid length rescales nothing and is refused (clearing a stored length shows the required
+    error and saves nothing); a legacy daily BOM given a length rescales nothing. The PATCH carries
+    `sampleLength` **only when it changed**, with the final weights in `components`, so the API
+    (which rescales only when no `components` are sent) never rescales twice.
+  - **Where it is shown**: the row's «جزئیات» (`BomReportDetailDialog`, «طول نمونه (سانتی‌متر)», «-»
+    for `null`). **No `/boms` column**: `reporting-bom.feature` pins the list's nine headers
+    exactly. The dashboard's inline weight edit is unchanged (per metre, no length).
+  - `material-weight-too-small` (a per-metre weight that rounds to 0) is the form's alert, worded
+    client-side («وزن یک متر یکی از مواد اولیه به صفر گرد می‌شود؛ …»). The audit log labels field
+    `sampleLength` «طول نمونه»; the edit details' «طول نمونه از … به … تغییر کرد» is API text.
 - **Registering is not approving** (issue #113). `BomPreviewDialog` (after a registration or a
   re-sampling) says «آنالیز روزانه ذخیره شد و در انتظار بررسی مدیریت است.» (`role="status"`), names
   the analysis — product, «شماره سفارش», «شماره ردیابی», read with `GET /boms/:id` — links «مشاهده در
