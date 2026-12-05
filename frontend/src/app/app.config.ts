@@ -4,6 +4,7 @@ import { MatPaginatorIntl } from '@angular/material/paginator';
 import { provideRouter, withComponentInputBinding } from '@angular/router';
 
 import { routes } from './app.routes';
+import { provideNumberInputWheelGuard } from './core/forms/number-input-wheel-guard';
 import { accessTokenInterceptor } from './core/http/access-token-interceptor';
 import { provideJalaliDateAdapter } from './core/material/jalali-date-adapter';
 import { PersianPaginatorIntl } from './core/material/persian-paginator-intl';
@@ -25,5 +26,8 @@ export const appConfig: ApplicationConfig = {
     // 24-hour Persian clock — see core/material/jalali-date-adapter.ts, and
     // core/date/jalali-datetime.ts for why the app carries no calendar arithmetic of its own.
     provideJalaliDateAdapter(),
+    // The mouse wheel never changes a number field's value, in any form the app has or will have —
+    // see core/forms/number-input-wheel-guard.ts.
+    provideNumberInputWheelGuard(),
   ],
 };
