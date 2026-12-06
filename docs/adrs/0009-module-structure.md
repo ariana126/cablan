@@ -118,3 +118,9 @@ separate modules. The dashboard reads MI standards through the same `boms` →
   product-composition carve-out is gone. Blocking the deletion of a material or component that a
   product still uses, and foreign keys between product rows and material/component rows, are still
   deferred: both deletes are allowed, and products keep their copied names.
+- **Amended by [0011](0011-manufacturing-information-owns-the-recipe.md) (2026-12-07).** The MI is
+  not "what today's standard analysis holds": it is the recipe (product, MI code, standard length,
+  composition), and standard BOMs are successive measuring standards under it. Both live in
+  `manufacturing-instructions`; the aggregate this module called `ManufacturingInstruction` is
+  renamed back to `StandardBom`, and products lose their composition to the MI. The open question
+  on MI revisions is settled there. The six modules and their dependency direction stand.
