@@ -6,6 +6,7 @@ import {
   QcExecutionRow,
   QcPerformer,
 } from '@maintenance/application/service/qc-execution-reader';
+import { QcDashboardRecord } from '@maintenance/domain/qc-dashboard';
 import { QcExecution } from '@maintenance/domain/qc-execution.aggregate';
 
 import { InMemoryEquipmentRepository } from './in-memory-equipment-repository';
@@ -38,6 +39,15 @@ export class InMemoryQcExecutionReader extends QcExecutionReader {
       rows.push(await this.rowOf(execution, previous ?? null));
     }
     return rows;
+  }
+
+  async visitRecords(filter: QcExecutionFilter): Promise<QcDashboardRecord[]> {
+    const records: QcDashboardRecord[] = [];
+    for (const execution of this.chronological()) {
+      if (!InMemoryQcExecutionReader.admits(filter, execution)) continue;
+      records.push(await this.recordOf(execution));
+    }
+    return records;
   }
 
   lastPerformed(equipmentIds: readonly Identity[]): Promise<LastQcExecution[]> {
@@ -80,6 +90,13 @@ export class InMemoryQcExecutionReader extends QcExecutionReader {
     execution: QcExecution,
     previous: QcExecution | null,
   ): Promise<QcExecutionRow> {
+    return {
+      ...(await this.recordOf(execution)),
+      previousPerformedAt: previous?.performedAt() ?? null,
+    };
+  }
+
+  private async recordOf(execution: QcExecution): Promise<QcDashboardRecord> {
     const equipment = await this.equipment.get(execution.equipmentId());
     const activity = await this.activities.get(execution.activityId());
     return {
@@ -93,7 +110,7 @@ export class InMemoryQcExecutionReader extends QcExecutionReader {
       performedAt: execution.performedAt(),
       trackingNumber: execution.trackingNumber().asString(),
       notes: execution.notes(),
-      previousPerformedAt: previous?.performedAt() ?? null,
+      submissionId: execution.submissionId()?.asString() ?? null,
     };
   }
 

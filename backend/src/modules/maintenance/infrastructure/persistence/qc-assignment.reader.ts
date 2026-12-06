@@ -4,6 +4,7 @@ import {
   QcActivityAssignmentCount,
   QcAssignmentReader,
 } from '@maintenance/application/service/qc-assignment-reader';
+import { QcDashboardEquipment } from '@maintenance/domain/qc-dashboard';
 import { Injectable } from '@nestjs/common';
 
 /**
@@ -50,6 +51,31 @@ export class PrismaQcAssignmentReader extends QcAssignmentReader {
       name: candidate.name,
       retired: candidate.serviceBreaks.length > 0,
       assignedActivityCount: candidate._count.qcAssignments,
+    }));
+  }
+
+  /** One query: each piece of equipment with its assignments' current activity names. */
+  async assignments(): Promise<QcDashboardEquipment[]> {
+    const equipment = await this.prisma.equipment.findMany({
+      select: {
+        id: true,
+        name: true,
+        serviceBreaks: {
+          where: { reactivatedAt: null },
+          select: { position: true },
+        },
+        qcAssignments: {
+          select: { qcActivity: { select: { id: true, name: true } } },
+        },
+      },
+    });
+    return equipment.map((candidate) => ({
+      id: candidate.id,
+      name: candidate.name,
+      retired: candidate.serviceBreaks.length > 0,
+      assignedActivities: candidate.qcAssignments.map(
+        (assignment) => assignment.qcActivity,
+      ),
     }));
   }
 }

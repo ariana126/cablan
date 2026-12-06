@@ -12470,6 +12470,136 @@ paths:
         counts
       tags:
         - QC Executions
+  /api/qc-executions/dashboard:
+    get:
+      operationId: QcExecutionController_dashboard
+      parameters:
+        - name: from
+          required: false
+          in: query
+          description: 'ISO instant, inclusive: records performed at or after it'
+          schema:
+            example: '2026-09-23T20:30:00.000Z'
+            type: string
+        - name: to
+          required: false
+          in: query
+          description: 'ISO instant, inclusive: records performed at or before it'
+          schema:
+            example: '2026-09-25T20:29:00.000Z'
+            type: string
+        - name: equipmentId
+          required: false
+          in: query
+          schema:
+            format: uuid
+            example: 550e8400-e29b-41d4-a716-446655440000
+            type: string
+        - name: activityId
+          required: false
+          in: query
+          schema:
+            format: uuid
+            example: 550e8400-e29b-41d4-a716-446655440000
+            type: string
+        - name: performedById
+          required: false
+          in: query
+          description: The user who made the record
+          schema:
+            format: uuid
+            example: 550e8400-e29b-41d4-a716-446655440000
+            type: string
+        - name: trackingNumber
+          required: false
+          in: query
+          description: >-
+            Records whose tracking number contains it, case-insensitive,
+            trimmed; blank is no filter
+          schema:
+            example: TR-10
+            type: string
+        - name: period
+          required: false
+          in: query
+          description: >-
+            The last 24 hours, 7 days or 30 days up to now (the server’s clock).
+            Not together with from/to; with neither, 24h
+          schema:
+            type: string
+            enum:
+              - 24h
+              - 7d
+              - 30d
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QcDashboard'
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: https://my-api-doc.dev/problems/validation-error
+                  title:
+                    type: string
+                    example: Validation Error
+                  status:
+                    type: number
+                    example: 400
+                  detail:
+                    type: string
+                    example: One or more fields failed validation.
+                  errors:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        field:
+                          type: string
+                          example: email
+                        message:
+                          type: string
+                          example: email must be an email
+        '401':
+          description: ''
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: about:blank
+                  title:
+                    type: string
+                    example: Unauthorized
+                  status:
+                    type: number
+                    example: 401
+        '403':
+          description: The signed-in user’s role may not do this
+          content:
+            application/json:
+              schema:
+                properties:
+                  title:
+                    type: string
+                    example: Forbidden
+      security:
+        - bearer: []
+      summary: >-
+        The inspection monitoring dashboard: visits (the records of one
+        submission, or one record made on its own), intervals between them per
+        equipment and activity, and each inspector’s work, over the range the
+        filters admit
+      tags:
+        - QC Executions
   /api/qc-executions/filter-options:
     get:
       operationId: QcExecutionController_filterOptions
@@ -14537,6 +14667,268 @@ components:
         - submissionId
         - trackingNumber
         - activities
+    QcDashboardSummary:
+      type: object
+      properties:
+        equipmentWithVisitsCount:
+          type: number
+          description: Listed equipment with at least one visit in the range.
+          example: 3
+        visitCount:
+          type: number
+          example: 12
+        activityCount:
+          type: number
+          description: QC records in the range.
+          example: 20
+        inspectorCount:
+          type: number
+          example: 2
+      required:
+        - equipmentWithVisitsCount
+        - visitCount
+        - activityCount
+        - inspectorCount
+    QcDashboardActivity:
+      type: object
+      properties:
+        activityId:
+          type: string
+          example: 550e8400-e29b-41d4-a716-446655440000
+        activityName:
+          type: string
+          description: Its current name.
+          example: بازرسی ابعادی
+        count:
+          type: number
+          description: Its records on this equipment in the range.
+          example: 3
+        lastPerformedAt:
+          type: string
+          nullable: true
+          example: '2026-09-23T04:30:00.000Z'
+        averageIntervalMinutes:
+          type: number
+          nullable: true
+          description: >-
+            Between consecutive records of this activity on this equipment,
+            rounded; null with fewer than two.
+          example: 120
+        maxIntervalMinutes:
+          type: number
+          nullable: true
+          example: 180
+      required:
+        - activityId
+        - activityName
+        - count
+        - lastPerformedAt
+        - averageIntervalMinutes
+        - maxIntervalMinutes
+    QcDashboardEquipment:
+      type: object
+      properties:
+        equipmentId:
+          type: string
+          example: 550e8400-e29b-41d4-a716-446655440000
+        equipmentName:
+          type: string
+          description: Its current name.
+          example: اکسترودر 1
+        retired:
+          type: boolean
+          example: false
+        visitCount:
+          type: number
+          example: 3
+        activityCount:
+          type: number
+          description: Its records in the range.
+          example: 4
+        lastVisitAt:
+          type: string
+          nullable: true
+          description: null with no visit in the range («بدون ثبت در این بازه»).
+          example: '2026-09-23T04:30:00.000Z'
+        lastInspectorName:
+          type: string
+          nullable: true
+          example: نیکروش
+        minutesSinceLastVisit:
+          type: number
+          nullable: true
+          description: From the last visit to the range's end.
+          example: 720
+        averageIntervalMinutes:
+          type: number
+          nullable: true
+          description: >-
+            Between consecutive visits in the range, rounded; null with fewer
+            than two.
+          example: 180
+        maxIntervalMinutes:
+          type: number
+          nullable: true
+          example: 240
+        activities:
+          description: >-
+            Assigned now and recorded in the range — only the filtered one with
+            an activity filter —, by name.
+          type: array
+          items:
+            $ref: '#/components/schemas/QcDashboardActivity'
+      required:
+        - equipmentId
+        - equipmentName
+        - retired
+        - visitCount
+        - activityCount
+        - lastVisitAt
+        - lastInspectorName
+        - minutesSinceLastVisit
+        - averageIntervalMinutes
+        - maxIntervalMinutes
+        - activities
+    QcDashboardInspector:
+      type: object
+      properties:
+        performedById:
+          type: string
+          example: 550e8400-e29b-41d4-a716-446655440000
+        performedByName:
+          type: string
+          description: As in their latest record.
+          example: نیکروش
+        equipmentCount:
+          type: number
+          description: Distinct equipment visited.
+          example: 2
+        visitCount:
+          type: number
+          example: 5
+        activityCount:
+          type: number
+          example: 8
+        firstVisitAt:
+          type: string
+          example: '2026-09-23T04:30:00.000Z'
+        lastVisitAt:
+          type: string
+          example: '2026-09-23T04:30:00.000Z'
+      required:
+        - performedById
+        - performedByName
+        - equipmentCount
+        - visitCount
+        - activityCount
+        - firstVisitAt
+        - lastVisitAt
+    QcDashboardVisitExecution:
+      type: object
+      properties:
+        executionId:
+          type: string
+          example: 550e8400-e29b-41d4-a716-446655440000
+        activityId:
+          type: string
+          example: 550e8400-e29b-41d4-a716-446655440000
+        activityName:
+          type: string
+          example: بازرسی ابعادی
+        notes:
+          type: string
+          nullable: true
+          example: خراش جزئی روی روکش
+      required:
+        - executionId
+        - activityId
+        - activityName
+        - notes
+    QcDashboardVisit:
+      type: object
+      properties:
+        visitId:
+          type: string
+          description: >-
+            The submission id, or the record's own id when it was made on its
+            own.
+          example: 550e8400-e29b-41d4-a716-446655440000
+        equipmentId:
+          type: string
+          example: 550e8400-e29b-41d4-a716-446655440000
+        equipmentName:
+          type: string
+          example: اکسترودر 1
+        performedById:
+          type: string
+          example: 550e8400-e29b-41d4-a716-446655440000
+        performedByName:
+          type: string
+          example: نیکروش
+        performedAt:
+          type: string
+          description: Its earliest record.
+          example: '2026-09-23T04:30:00.000Z'
+        trackingNumber:
+          type: string
+          example: TR-100
+        minutesSincePreviousVisit:
+          type: number
+          nullable: true
+          description: >-
+            Since the previous visit of the same equipment in the range; null
+            for the first.
+          example: 120
+        executions:
+          description: The visit's records in the range, by activity name.
+          type: array
+          items:
+            $ref: '#/components/schemas/QcDashboardVisitExecution'
+      required:
+        - visitId
+        - equipmentId
+        - equipmentName
+        - performedById
+        - performedByName
+        - performedAt
+        - trackingNumber
+        - minutesSincePreviousVisit
+        - executions
+    QcDashboard:
+      type: object
+      properties:
+        from:
+          type: string
+          description: The applied range's start.
+          example: '2026-09-22T16:30:00.000Z'
+        to:
+          type: string
+          description: The applied range's end — now, for a period.
+          example: '2026-09-23T16:30:00.000Z'
+        summary:
+          $ref: '#/components/schemas/QcDashboardSummary'
+        equipment:
+          description: Last visit newest first, then those without a visit by name.
+          type: array
+          items:
+            $ref: '#/components/schemas/QcDashboardEquipment'
+        inspectors:
+          description: Last visit newest first.
+          type: array
+          items:
+            $ref: '#/components/schemas/QcDashboardInspector'
+        visits:
+          description: Newest first.
+          type: array
+          items:
+            $ref: '#/components/schemas/QcDashboardVisit'
+      required:
+        - from
+        - to
+        - summary
+        - equipment
+        - inspectors
+        - visits
     AuditLogFiltersDto:
       type: object
       properties:

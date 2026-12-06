@@ -136,7 +136,7 @@ describe('AppShell', () => {
     await settle();
 
     expect(visibleLabels(shell)).toContain('داشبورد روزانه');
-    expect(visibleLabels(shell)).toContain('سوابق فعالیت‌های QC');
+    expect(visibleLabels(shell)).toContain('پایش بازرسی حین تولید');
   });
 
   it('collapses an expanded category again', async () => {

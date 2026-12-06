@@ -735,6 +735,107 @@ async function stubQc(page: Page): Promise<void> {
       },
     }),
   );
+  // The inspection monitoring dashboard (issue #145) takes query parameters, so it is matched by
+  // pathname. One equipment visited twice (one note, one without), one with no visit in the range —
+  // the neutral «بدون ثبت در این بازه» tag is graded on the bare route.
+  const dashboardVisit = {
+    equipmentId: 'e1',
+    equipmentName: 'اکسترودر نمونه',
+    performedById: '1',
+    performedByName: 'کاربر نمونه',
+  };
+  await page.route(
+    (url) => url.pathname === '/api/qc-executions/dashboard',
+    (route) =>
+      route.fulfill({
+        json: {
+          from: '2026-09-23T08:50:00.000Z',
+          to: '2026-09-24T08:50:00.000Z',
+          summary: {
+            equipmentWithVisitsCount: 1,
+            visitCount: 2,
+            activityCount: 3,
+            inspectorCount: 1,
+          },
+          equipment: [
+            {
+              equipmentId: 'e1',
+              equipmentName: 'اکسترودر نمونه',
+              retired: false,
+              visitCount: 2,
+              activityCount: 3,
+              lastVisitAt: '2026-09-24T08:50:00.000Z',
+              lastInspectorName: 'کاربر نمونه',
+              minutesSinceLastVisit: 0,
+              averageIntervalMinutes: 200,
+              maxIntervalMinutes: 200,
+              activities: [
+                {
+                  activityId: 'q1',
+                  activityName: 'بازرسی ابعادی',
+                  count: 2,
+                  lastPerformedAt: '2026-09-24T08:50:00.000Z',
+                  averageIntervalMinutes: 200,
+                  maxIntervalMinutes: 200,
+                },
+              ],
+            },
+            {
+              equipmentId: 'e3',
+              equipmentName: 'بریدر نمونه',
+              retired: false,
+              visitCount: 0,
+              activityCount: 0,
+              lastVisitAt: null,
+              lastInspectorName: null,
+              minutesSinceLastVisit: null,
+              averageIntervalMinutes: null,
+              maxIntervalMinutes: null,
+              activities: [],
+            },
+          ],
+          inspectors: [
+            {
+              performedById: '1',
+              performedByName: 'کاربر نمونه',
+              equipmentCount: 1,
+              visitCount: 2,
+              activityCount: 3,
+              firstVisitAt: '2026-09-24T05:30:00.000Z',
+              lastVisitAt: '2026-09-24T08:50:00.000Z',
+            },
+          ],
+          visits: [
+            {
+              ...dashboardVisit,
+              visitId: 's2',
+              performedAt: '2026-09-24T08:50:00.000Z',
+              trackingNumber: 'TR-101',
+              minutesSincePreviousVisit: 200,
+              executions: [
+                {
+                  executionId: 'x2',
+                  activityId: 'q1',
+                  activityName: 'بازرسی ابعادی',
+                  notes: 'خراش جزئی روی سطح',
+                },
+                { executionId: 'x3', activityId: 'q2', activityName: 'بازرسی ظاهری', notes: null },
+              ],
+            },
+            {
+              ...dashboardVisit,
+              visitId: 's1',
+              performedAt: '2026-09-24T05:30:00.000Z',
+              trackingNumber: 'TR-100',
+              minutesSincePreviousVisit: null,
+              executions: [
+                { executionId: 'x1', activityId: 'q1', activityName: 'بازرسی ابعادی', notes: null },
+              ],
+            },
+          ],
+        },
+      }),
+  );
 }
 
 /**
@@ -1379,6 +1480,38 @@ for (const colourScheme of colourSchemes) {
         .getByRole('button', { name: 'جزئیات بازرسی ابعادی ۱۴۰۵/۰۷/۰۲ ۱۲:۲۰', exact: true })
         .click();
       const dialog = opened.getByRole('dialog', { name: 'جزئیات سابقه QC' });
+      await expect(dialog.getByText('خراش جزئی روی سطح')).toBeVisible();
+    });
+  });
+}
+
+/**
+ * The inspection monitoring dashboard (issue #145): an equipment's details (figures, per-activity
+ * table and visit timeline), the inspectors tab with its visit-time distribution, and a visit's
+ * details opened from a mark on it.
+ */
+for (const colourScheme of colourSchemes) {
+  test(`/qc-executions' equipment details dialog has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
+    page,
+  }) => {
+    await seedAuthenticatedPage(page);
+    await auditRoute(page, '/qc-executions', colourScheme, async (opened) => {
+      await opened.getByRole('button', { name: 'جزئیات اکسترودر نمونه', exact: true }).click();
+      const dialog = opened.getByRole('dialog', { name: 'اکسترودر نمونه' });
+      await expect(dialog.getByText('خراش جزئی روی سطح')).toBeVisible();
+    });
+  });
+
+  test(`/qc-executions' inspectors tab and a visit from its timeline have no WCAG A or AA accessibility violations (${colourScheme})`, async ({
+    page,
+  }) => {
+    await seedAuthenticatedPage(page);
+    await auditRoute(page, '/qc-executions', colourScheme, async (opened) => {
+      await opened.getByRole('tab', { name: 'پایش بازرسین', exact: true }).click();
+      await opened
+        .getByRole('button', { name: 'کاربر نمونه، اکسترودر نمونه، ۱۴۰۵/۰۷/۰۲ ۱۲:۲۰', exact: true })
+        .click();
+      const dialog = opened.getByRole('dialog', { name: 'جزئیات بازدید' });
       await expect(dialog.getByText('خراش جزئی روی سطح')).toBeVisible();
     });
   });

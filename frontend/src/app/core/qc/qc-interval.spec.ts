@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { formatQcInterval, NO_PREVIOUS_EXECUTION } from './qc-interval';
+import {
+  formatQcDuration,
+  formatQcGap,
+  formatQcInterval,
+  NO_GAP,
+  NO_PREVIOUS_EXECUTION,
+} from './qc-interval';
 
 describe('formatQcInterval', () => {
   it('joins the non-zero day, hour and minute parts with « و », in Persian digits', () => {
@@ -23,5 +29,23 @@ describe('formatQcInterval', () => {
 
   it('does not group a long run of days, which is a count, not an identifier', () => {
     expect(formatQcInterval(1234 * 24 * 60)).toBe('۱٬۲۳۴ روز');
+  });
+});
+
+describe('formatQcDuration', () => {
+  it('words whole minutes as the interval does', () => {
+    expect(formatQcDuration(24 * 60 + 3 * 60 + 20)).toBe('۱ روز و ۳ ساعت و ۲۰ دقیقه');
+    expect(formatQcDuration(0)).toBe('۰ دقیقه');
+  });
+});
+
+describe('formatQcGap', () => {
+  it('words a dashboard gap as the interval does', () => {
+    expect(formatQcGap(125)).toBe('۲ ساعت و ۵ دقیقه');
+  });
+
+  it('says the gap cannot be computed when the API sends none (fewer than two visits)', () => {
+    expect(formatQcGap(null)).toBe(NO_GAP);
+    expect(NO_GAP).toBe('قابل محاسبه نیست');
   });
 });

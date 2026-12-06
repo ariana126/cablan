@@ -29,6 +29,7 @@ import {
   QcInstant,
   QcSubmissionReadModel,
   QcSubmissionResultReadModel,
+  qcInstantFrom,
 } from './qc-api';
 import { AssignQcActivity, UnassignQcActivity } from './qc-assignment';
 import { ScanTheQr } from './qc-inspection';
@@ -448,6 +449,30 @@ export const partlySubmittedTogetherAsAPrecondition = async (
       AssignQcActivity.unlessAssigned(name, equipmentName),
     ),
   );
+};
+
+/**
+ * «مراجعات زیر ثبت شده باشند» (inspection-monitoring-dashboard, issue #145) — each row one
+ * submission (one visit) by the persona in «بازرس», at the Tehran minute in «زمان ثبت», with its
+ * tracking number and the «، »-separated activities in «فعالیت ها»: made in table order, each
+ * through `submittedTogetherAsAPrecondition` (the clock moved first, a fresh `submissionId`, the
+ * 200 and every activity's `recorded` checked).
+ */
+export const visitsSubmittedAsAPrecondition = async (
+  rows: Record<string, string>[],
+): Promise<void> => {
+  for (const row of rows) {
+    await submittedTogetherAsAPrecondition(
+      (row['بازرس'] ?? '').trim(),
+      (row['تجهیز'] ?? '').trim(),
+      (row['شماره ردیابی'] ?? '').trim(),
+      (row['فعالیت ها'] ?? '')
+        .split('،')
+        .map((name) => name.trim())
+        .filter((name) => name !== ''),
+      { at: qcInstantFrom(row['زمان ثبت'] ?? '') },
+    );
+  }
 };
 
 /** The Gherkin's activity table: «فعالیت», and «توضیحات» where «-» means none. */

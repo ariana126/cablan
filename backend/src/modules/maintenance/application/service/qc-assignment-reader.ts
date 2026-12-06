@@ -1,3 +1,5 @@
+import { QcDashboardEquipment } from '@maintenance/domain/qc-dashboard';
+
 /** A QC catalog entry and how many pieces of equipment it is assigned to, retired included. */
 export interface QcActivityAssignmentCount {
   readonly id: string;
@@ -23,4 +25,10 @@ export abstract class QcAssignmentReader {
 
   /** Every piece of equipment, retired included, in no particular order. */
   abstract equipment(): Promise<EquipmentQcAssignmentCount[]>;
+
+  /**
+   * Every piece of equipment, retired included, with the activities
+   * assigned to it — the dashboard's catalog (issue #145). No particular order.
+   */
+  abstract assignments(): Promise<QcDashboardEquipment[]>;
 }

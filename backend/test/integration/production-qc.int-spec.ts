@@ -657,6 +657,73 @@ describe('production QC against Postgres', () => {
       expect(row.equipmentName).toBe(current.name().asString());
     });
 
+    it('gives the dashboard every record each filter admits, range ends included, oldest first, with its submission and current names (issue #145)', async () => {
+      const extruder = await equipment();
+      const other = await equipment();
+      const dimensional = await qcActivity();
+      const visual = await qcActivity();
+      const before = await recordAt(extruder, dimensional, AT_08_00, 'TR-101');
+      const atStart = await recordAt(extruder, dimensional, AT_09_00, 'TR-101');
+      const sameInstant = await recordAt(
+        extruder,
+        dimensional,
+        AT_09_00,
+        'TR-101',
+      );
+      const atEnd = await recordAt(extruder, dimensional, AT_10_00, 'TR-101');
+      await recordAt(extruder, dimensional, NEXT_DAY_11_20, 'TR-101');
+      await recordAt(extruder, visual, AT_09_00, 'TR-101');
+      await recordAt(other, dimensional, AT_09_00, 'TR-101');
+      await recordAt(extruder, dimensional, AT_09_00, 'TR-200');
+      await execute(new AssignQcActivityCommand(extruder, dimensional));
+      const submissionId = Identity.new();
+      await execute(submissionOf(extruder, submissionId, [dimensional]));
+      const [submitted] = await prisma.qcExecution.findMany({
+        where: { submissionId: submissionId.asString() },
+      });
+      await prisma.qcExecution.update({
+        where: { id: submitted.id },
+        data: { performedAt: AT_10_00, notes: 'خراش جزئی' },
+      });
+      const current = await equipmentRepository.get(extruder);
+      const activity = await activityRepository.get(dimensional);
+
+      const rows = await reader.visitRecords(
+        QcExecutionFilter.of({
+          from: AT_09_00,
+          to: AT_10_00,
+          equipmentId: extruder,
+          activityId: dimensional,
+          performedById: Identity.fromString(actorId),
+          trackingNumber: 'tr-1',
+        }),
+      );
+
+      expect(rows.map((row) => row.id)).toEqual([
+        atStart,
+        sameInstant,
+        atEnd,
+        submitted.id,
+      ]);
+      expect(rows.map((row) => row.id)).not.toContain(before);
+      expect(rows[3]).toEqual({
+        id: submitted.id,
+        submissionId: submissionId.asString(),
+        equipmentId: extruder.asString(),
+        equipmentName: current.name().asString(),
+        activityId: dimensional.asString(),
+        activityName: activity.name().asString(),
+        performedById: actorId,
+        // Recorded through the command, so the handler snapshotted the
+        // performer's name from their user row (createUser), not recordAt's.
+        performedByName: `بازرس ${actorId}`,
+        performedAt: AT_10_00,
+        trackingNumber: 'TR-132',
+        notes: 'خراش جزئی',
+      });
+      expect(rows[0]).not.toHaveProperty('previousPerformedAt');
+    });
+
     it('answers each pair’s last record, and each performer once by their latest name', async () => {
       const extruder = await equipment();
       const dimensional = await qcActivity();

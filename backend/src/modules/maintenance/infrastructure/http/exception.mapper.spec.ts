@@ -24,6 +24,7 @@ import { ActivityAlreadyInPmPlan } from '@maintenance/domain/exceptions/activity
 import { DateRangeStartsAfterEnd } from '@maintenance/domain/exceptions/date-range-starts-after-end.exception';
 import { EquipmentIsRetired } from '@maintenance/domain/exceptions/equipment-is-retired.exception';
 import { EquipmentNotRetired } from '@maintenance/domain/exceptions/equipment-not-retired.exception';
+import { InvalidQcDashboardRange } from '@maintenance/domain/exceptions/invalid-qc-dashboard-range.exception';
 import { InvalidReactivationItem } from '@maintenance/domain/exceptions/invalid-reactivation-item.exception';
 import { PmOccurrenceAlreadyRecorded } from '@maintenance/domain/exceptions/pm-occurrence-already-recorded.exception';
 import { PmPlanItemIsActive } from '@maintenance/domain/exceptions/pm-plan-item-is-active.exception';
@@ -353,6 +354,43 @@ describe('MaintenanceExceptionMapper', () => {
       }),
     );
   });
+
+  it.each([
+    [
+      InvalidQcDashboardRange.periodWithRange(),
+      'period',
+      'period must not be given together with from or to',
+    ],
+    [
+      InvalidQcDashboardRange.missing('to'),
+      'to',
+      'to must be given together with from',
+    ],
+    [
+      InvalidQcDashboardRange.missing('from'),
+      'from',
+      'from must be given together with to',
+    ],
+    [
+      InvalidQcDashboardRange.startingAfterEnd(
+        new Date('2026-09-24T00:00:00.000Z'),
+        new Date('2026-09-23T00:00:00.000Z'),
+      ),
+      'from',
+      'from must not be after to (2026-09-24T00:00:00.000Z – 2026-09-23T00:00:00.000Z)',
+    ],
+  ])(
+    'maps a dashboard range it cannot read to a validation error on the field at fault',
+    (exception, field, message) => {
+      expect(problemFor(exception)).toEqual(
+        expect.objectContaining({
+          type: `${TYPE_BASE}validation-error`,
+          status: 400,
+          errors: [{ field, message }],
+        }),
+      );
+    },
+  );
 
   it('claims nothing else', () => {
     expect(new MaintenanceExceptionMapper().canMap(new Error('other'))).toBe(

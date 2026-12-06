@@ -7,8 +7,23 @@ import {
   QcExecutionRow,
   QcPerformer,
 } from '@maintenance/application/service/qc-execution-reader';
+import { QcDashboardRecord } from '@maintenance/domain/qc-dashboard';
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+
+interface QcVisitRecordRecord {
+  id: string;
+  submission_id: string | null;
+  equipment_id: string;
+  equipment_name: string;
+  qc_activity_id: string;
+  activity_name: string;
+  performed_by_id: string;
+  performed_by_name: string;
+  performed_at: Date;
+  tracking_number: string;
+  notes: string | null;
+}
 
 interface QcExecutionRowRecord {
   id: string;
@@ -21,6 +36,7 @@ interface QcExecutionRowRecord {
   performed_at: Date;
   tracking_number: string;
   notes: string | null;
+  submission_id: string | null;
   previous_performed_at: Date | null;
 }
 
@@ -58,11 +74,7 @@ export class PrismaQcExecutionReader extends QcExecutionReader {
       ...(filter.performedById
         ? [Prisma.sql`o.performed_by_id = ${filter.performedById.asString()}`]
         : []),
-      ...(filter.trackingNumber
-        ? [
-            Prisma.sql`strpos(lower(o.tracking_number), lower(${filter.trackingNumber})) > 0`,
-          ]
-        : []),
+      ...trackingNumberCondition(Prisma.sql`o`, filter),
     ];
 
     const rows = await this.prisma.$queryRaw<QcExecutionRowRecord[]>`
@@ -87,6 +99,7 @@ export class PrismaQcExecutionReader extends QcExecutionReader {
         o.performed_at,
         o.tracking_number,
         o.notes,
+        o.submission_id,
         o.previous_performed_at
       FROM ordered o
       JOIN equipment eq ON eq.id = o.equipment_id
@@ -106,7 +119,64 @@ export class PrismaQcExecutionReader extends QcExecutionReader {
       performedAt: row.performed_at,
       trackingNumber: row.tracking_number,
       notes: row.notes,
+      submissionId: row.submission_id,
       previousPerformedAt: row.previous_performed_at,
+    }));
+  }
+
+  /**
+   * Every condition in one plain `WHERE`, no window: the range, on
+   * `(performed_at, sequence)`'s index, bounds what is read, so a short range
+   * reads only its own records whatever the history behind them.
+   */
+  async visitRecords(filter: QcExecutionFilter): Promise<QcDashboardRecord[]> {
+    const conditions = [
+      ...(filter.from ? [Prisma.sql`e.performed_at >= ${filter.from}`] : []),
+      ...(filter.to ? [Prisma.sql`e.performed_at <= ${filter.to}`] : []),
+      ...(filter.equipmentId
+        ? [Prisma.sql`e.equipment_id = ${filter.equipmentId.asString()}`]
+        : []),
+      ...(filter.activityId
+        ? [Prisma.sql`e.qc_activity_id = ${filter.activityId.asString()}`]
+        : []),
+      ...(filter.performedById
+        ? [Prisma.sql`e.performed_by_id = ${filter.performedById.asString()}`]
+        : []),
+      ...trackingNumberCondition(Prisma.sql`e`, filter),
+    ];
+
+    const rows = await this.prisma.$queryRaw<QcVisitRecordRecord[]>`
+      SELECT
+        e.id,
+        e.submission_id,
+        e.equipment_id,
+        eq.name AS equipment_name,
+        e.qc_activity_id,
+        a.name AS activity_name,
+        e.performed_by_id,
+        e.performed_by_name,
+        e.performed_at,
+        e.tracking_number,
+        e.notes
+      FROM qc_execution e
+      JOIN equipment eq ON eq.id = e.equipment_id
+      JOIN qc_activity a ON a.id = e.qc_activity_id
+      ${whereAll(conditions)}
+      ORDER BY e.performed_at, e.sequence
+    `;
+
+    return rows.map((row) => ({
+      id: row.id,
+      submissionId: row.submission_id,
+      equipmentId: row.equipment_id,
+      equipmentName: row.equipment_name,
+      activityId: row.qc_activity_id,
+      activityName: row.activity_name,
+      performedById: row.performed_by_id,
+      performedByName: row.performed_by_name,
+      performedAt: row.performed_at,
+      trackingNumber: row.tracking_number,
+      notes: row.notes,
     }));
   }
 
@@ -152,4 +222,19 @@ function whereAll(conditions: readonly Prisma.Sql[]): Prisma.Sql {
   return conditions.length === 0
     ? Prisma.empty
     : Prisma.sql`WHERE ${Prisma.join(conditions, ' AND ')}`;
+}
+
+/**
+ * A tracking number containing the searched one, case-insensitive — the one
+ * matching both reads use. `table` is the alias the query reads the record as.
+ */
+function trackingNumberCondition(
+  table: Prisma.Sql,
+  filter: QcExecutionFilter,
+): Prisma.Sql[] {
+  return filter.trackingNumber
+    ? [
+        Prisma.sql`strpos(lower(${table}.tracking_number), lower(${filter.trackingNumber})) > 0`,
+      ]
+    : [];
 }

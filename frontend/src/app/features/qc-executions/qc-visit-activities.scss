@@ -1,0 +1,28 @@
+.visit-activities {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cablan-space-2);
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.visit-activities__item {
+  padding: var(--cablan-space-2) var(--cablan-space-3);
+  border-radius: var(--mat-sys-corner-small);
+  background-color: var(--mat-sys-surface-container-low);
+}
+
+.visit-activities__name {
+  font: var(--cablan-table-header);
+}
+
+.visit-activities__notes {
+  font: var(--cablan-data);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.visit-activities__notes--none {
+  color: var(--mat-sys-on-surface-variant);
+}

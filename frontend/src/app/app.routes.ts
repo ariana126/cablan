@@ -114,7 +114,7 @@ export const routes: Routes = [
   }),
   guardedRoute({
     path: 'qc-executions',
-    title: 'سوابق فعالیت‌های QC · کابلان',
+    title: 'پایش بازرسی حین تولید · کابلان',
     load: () =>
       import('./features/qc-executions/qc-executions-page').then((m) => m.QcExecutionsPage),
   }),

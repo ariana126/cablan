@@ -1,24 +1,16 @@
 import { Identity } from '@framework/domain';
+import { QcDashboardRecord } from '@maintenance/domain/qc-dashboard';
 
 import { QcExecutionFilter } from './qc-execution-filter';
 
 /**
- * One QC record as the reads show it: its equipment's and activity's
- * **current** names (a correction shows everywhere at once), and when the
- * record of the same equipment and activity just before it was made.
+ * One QC record as the reads show it: the dashboard's `QcDashboardRecord` —
+ * its equipment's and activity's **current** names (a correction shows
+ * everywhere at once), the performer's name as recorded, its submission —
+ * and when the record of the same equipment and activity just before it was
+ * made.
  */
-export interface QcExecutionRow {
-  readonly id: string;
-  readonly equipmentId: string;
-  readonly equipmentName: string;
-  readonly activityId: string;
-  readonly activityName: string;
-  readonly performedById: string;
-  /** The performer's name when recorded. */
-  readonly performedByName: string;
-  readonly performedAt: Date;
-  readonly trackingNumber: string;
-  readonly notes: string | null;
+export interface QcExecutionRow extends QcDashboardRecord {
   /**
    * When the previous record of the same equipment and activity was made —
    * over **every** record, whatever the filter, unassignments and
@@ -53,6 +45,17 @@ export abstract class QcExecutionReader {
    * same order.
    */
   abstract matching(filter: QcExecutionFilter): Promise<QcExecutionRow[]>;
+
+  /**
+   * The inspection monitoring dashboard's records (issue #145): every record
+   * `filter` admits — the same filters, the same tracking-number matching as
+   * `matching()` —, oldest first in the same order, but without the previous
+   * record. The dashboard measures between the records it is given, so the
+   * read touches only the records the filters admit, never a pair's history.
+   */
+  abstract visitRecords(
+    filter: QcExecutionFilter,
+  ): Promise<QcDashboardRecord[]>;
 
   /**
    * The latest record of each activity on each of these pieces of equipment

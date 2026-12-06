@@ -1,0 +1,68 @@
+:host {
+  display: block;
+  min-inline-size: 0;
+}
+
+table {
+  inline-size: 100%;
+}
+
+.qc-sheet__note {
+  margin: 0;
+  padding: var(--cablan-space-2) var(--cablan-space-4);
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--cablan-meta);
+}
+
+.qc-sheet__name {
+  font-weight: var(--cablan-weight-semibold);
+}
+
+.qc-sheet__retired,
+.qc-sheet__since,
+.qc-sheet__none {
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.qc-sheet__retired,
+.qc-sheet__since {
+  font: var(--cablan-meta);
+}
+
+/* The time over how long before the range's end, like /boms' day over its time. */
+.qc-sheet__when,
+.qc-sheet__since {
+  display: block;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A date and time, or a duration, reads as one unit: never broken across lines. */
+.qc-sheet__when,
+.qc-sheet__nowrap {
+  white-space: nowrap;
+}
+
+.qc-sheet__nowrap {
+  font-variant-numeric: tabular-nums;
+}
+
+/*
+ * No visit in the range: a neutral tag (the tone tags are drawn in), never a warning colour —
+ * no record is not by itself under-performance (issue #145).
+ */
+.qc-sheet__no-visit {
+  display: inline-block;
+  padding: 0 var(--cablan-space-2);
+  border-radius: var(--mat-sys-corner-full);
+  background-color: var(--mat-sys-surface-container-high);
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--cablan-meta);
+  white-space: nowrap;
+}
+
+.qc-sheet__empty {
+  margin: 0;
+  padding: var(--cablan-space-4);
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--cablan-data);
+}

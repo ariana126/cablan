@@ -1,0 +1,106 @@
+:host {
+  display: block;
+  min-inline-size: 0;
+}
+
+.visit-distribution {
+  padding: var(--cablan-space-4);
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: var(--mat-sys-corner-medium);
+  background-color: var(--mat-sys-surface-container-lowest);
+}
+
+.visit-distribution__title {
+  margin: 0;
+  font: var(--cablan-card-title);
+}
+
+.visit-distribution__note {
+  margin: 0;
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--cablan-meta);
+}
+
+/* The names in a column of their own, the tracks taking the rest. */
+.visit-distribution__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 8rem) minmax(0, 1fr);
+  gap: var(--cablan-space-2) var(--cablan-space-3);
+  align-items: center;
+}
+
+.visit-distribution__name {
+  overflow: hidden;
+  font: var(--cablan-data);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A recessive band; time runs from its start edge (right, in RTL). Marks sit inside it. */
+.visit-distribution__track {
+  position: relative;
+  block-size: var(--cablan-space-8);
+  margin-inline: var(--cablan-space-3);
+  border-block-end: 1px solid var(--mat-sys-outline-variant);
+  background-color: var(--mat-sys-surface-container-low);
+}
+
+.visit-distribution__gridline {
+  position: absolute;
+  inset-block: 0;
+  inline-size: 1px;
+  background-color: var(--mat-sys-outline-variant);
+}
+
+/*
+ * The hit area (24px) is larger than the mark it draws (12px, ringed 2px in the surface so marks
+ * that overlap stay apart). Centred on its instant: the app is right-to-left, so its start inset is
+ * a right offset and a half-width shift to the right centres it.
+ */
+.visit-distribution__mark {
+  position: absolute;
+  inset-block-start: 50%;
+  display: grid;
+  place-items: center;
+  inline-size: var(--cablan-space-6);
+  block-size: var(--cablan-space-6);
+  padding: 0;
+  border: 0;
+  border-radius: var(--mat-sys-corner-full);
+  background: none;
+  cursor: pointer;
+  translate: 50% -50%;
+}
+
+.visit-distribution__mark::before {
+  inline-size: var(--cablan-space-3);
+  block-size: var(--cablan-space-3);
+  border: 2px solid var(--mat-sys-surface-container-lowest);
+  border-radius: var(--mat-sys-corner-full);
+  background-color: var(--mat-sys-primary);
+  content: '';
+}
+
+.visit-distribution__mark:hover::before {
+  background-color: var(--mat-sys-on-surface);
+}
+
+.visit-distribution__axis {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--cablan-space-2);
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--cablan-meta);
+  font-variant-numeric: tabular-nums;
+}
+
+/* On a phone the names sit over their tracks, and the axis keeps only its two ends. */
+@media (width < 40rem) {
+  .visit-distribution__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .visit-distribution__axis span:not(:first-child, :last-child) {
+    display: none;
+  }
+}

@@ -5,6 +5,7 @@ import { GetPmDashboardHandler } from '@maintenance/application/queries/get-pm-d
 import { GetPmScheduleCalendarHandler } from '@maintenance/application/queries/get-pm-schedule-calendar/get-pm-schedule-calendar.handler';
 import { GetPmScheduleFilterOptionsHandler } from '@maintenance/application/queries/get-pm-schedule-filter-options/get-pm-schedule-filter-options.handler';
 import { GetPmScheduleOverviewHandler } from '@maintenance/application/queries/get-pm-schedule-overview/get-pm-schedule-overview.handler';
+import { GetQcDashboardHandler } from '@maintenance/application/queries/get-qc-dashboard/get-qc-dashboard.handler';
 import { GetQcEquipmentHandler } from '@maintenance/application/queries/get-qc-equipment/get-qc-equipment.handler';
 import { GetQcExecutionFilterOptionsHandler } from '@maintenance/application/queries/get-qc-execution-filter-options/get-qc-execution-filter-options.handler';
 import { GetQcExecutionHistoryHandler } from '@maintenance/application/queries/get-qc-execution-history/get-qc-execution-history.handler';
@@ -40,4 +41,6 @@ export const QueryHandlers = [
   ListQcInspectionsHandler,
   GetQcExecutionHistoryHandler,
   GetQcExecutionFilterOptionsHandler,
+  // the inspection monitoring dashboard (issue #145)
+  GetQcDashboardHandler,
 ];

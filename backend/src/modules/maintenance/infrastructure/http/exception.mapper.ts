@@ -19,6 +19,7 @@ import { ActivityAlreadyInPmPlan } from '@maintenance/domain/exceptions/activity
 import { DateRangeStartsAfterEnd } from '@maintenance/domain/exceptions/date-range-starts-after-end.exception';
 import { EquipmentIsRetired } from '@maintenance/domain/exceptions/equipment-is-retired.exception';
 import { EquipmentNotRetired } from '@maintenance/domain/exceptions/equipment-not-retired.exception';
+import { InvalidQcDashboardRange } from '@maintenance/domain/exceptions/invalid-qc-dashboard-range.exception';
 import { InvalidReactivationItem } from '@maintenance/domain/exceptions/invalid-reactivation-item.exception';
 import { PmOccurrenceAlreadyRecorded } from '@maintenance/domain/exceptions/pm-occurrence-already-recorded.exception';
 import { PmPlanItemIsActive } from '@maintenance/domain/exceptions/pm-plan-item-is-active.exception';
@@ -66,6 +67,7 @@ export class MaintenanceExceptionMapper implements ExceptionMapper {
       exception instanceof QcActivityAlreadyAssigned ||
       exception instanceof QcActivityNotAssigned ||
       exception instanceof InvalidQcExecutionRange ||
+      exception instanceof InvalidQcDashboardRange ||
       exception instanceof PmPlanImportFileUnreadable ||
       exception instanceof PmPlanImportHasErrors
     );
@@ -351,6 +353,19 @@ export class MaintenanceExceptionMapper implements ExceptionMapper {
               },
             ],
           },
+        );
+      }
+
+      // The dashboard's range asked for both ways, half of it, or starting
+      // after it ends (issue #145): the validation error on the field at fault.
+      case exception instanceof InvalidQcDashboardRange: {
+        return new ProblemDetail(
+          'validation-error',
+          'Validation Error',
+          HttpStatus.BAD_REQUEST,
+          'One or more fields failed validation.',
+          undefined,
+          { errors: [{ field: exception.field, message: exception.message }] },
         );
       }
 

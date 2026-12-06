@@ -113,7 +113,7 @@ const WORK_AREAS: readonly NavigationCategory[] = [
       // The Reporter — the one role excluded from every daily-BOM write — is exactly who it exists
       // for; the QC Inspector lost the whole folder (issue #130).
       page('boms/dashboard', 'داشبورد روزانه', OVERSEERS),
-      page('qc-executions', 'سوابق فعالیت‌های QC', MANAGERS),
+      page('qc-executions', 'پایش بازرسی حین تولید', MANAGERS),
     ]),
   ]),
   category('technical', 'فنی', [

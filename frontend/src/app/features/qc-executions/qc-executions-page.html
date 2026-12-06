@@ -1,0 +1,170 @@
+<div class="page stack qc-dashboard">
+  <app-page-header
+    heading="پایش بازرسی حین تولید"
+    description="تناوب بازرسی تجهیزات، فعالیت بازرسین و آخرین بازدیدهای ثبت‌شده"
+  />
+
+  <div class="filter-bar qc-dashboard__filters" role="group" aria-label="فیلترهای پایش بازرسی">
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>بازه زمانی</mat-label>
+      <mat-select [value]="periodChoice()" (selectionChange)="choosePeriod($event.value)">
+        @for (period of periods; track period.value) {
+          <mat-option [value]="period.value">{{ period.label }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>تجهیز</mat-label>
+      <mat-select [(value)]="equipmentId">
+        <mat-option value="">همه تجهیزات</mat-option>
+        @for (option of options().equipment; track option.id) {
+          <mat-option [value]="option.id">{{ equipmentLabel(option) }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>بازرس</mat-label>
+      <mat-select [(value)]="performedById">
+        <mat-option value="">همه بازرسین</mat-option>
+        @for (option of options().performers; track option.id) {
+          <mat-option [value]="option.id">{{ option.name }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>فعالیت QC</mat-label>
+      <mat-select [(value)]="activityId">
+        <mat-option value="">همه فعالیت‌ها</mat-option>
+        @for (option of options().activities; track option.id) {
+          <mat-option [value]="option.id">{{ option.name }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>شماره ردیابی</mat-label>
+      <input
+        matInput
+        type="text"
+        autocomplete="off"
+        [value]="trackingInput()"
+        (input)="trackingInput.set($any($event.target).value)"
+      />
+    </mat-form-field>
+
+    <button matButton="outlined" type="button" (click)="clearFilters()">
+      <mat-icon appIcon="clear" />پاک کردن فیلترها
+    </button>
+
+    @if (periodChoice() === 'custom') {
+      <form
+        novalidate
+        class="qc-dashboard__custom"
+        aria-label="بازه دلخواه"
+        (submit)="applyCustomRange($event)"
+      >
+        <app-jalali-datetime-field
+          [field]="customForm.from"
+          dateLabel="از تاریخ"
+          timeLabel="از ساعت"
+          boundName="آغاز بازه"
+          subscriptSizing="dynamic"
+        />
+        <app-jalali-datetime-field
+          [field]="customForm.to"
+          dateLabel="تا تاریخ"
+          timeLabel="تا ساعت"
+          boundName="پایان بازه"
+          subscriptSizing="dynamic"
+        />
+        <button matButton="filled" type="submit">
+          <mat-icon appIcon="calendar-check" />اعمال بازه
+        </button>
+        <p class="qc-dashboard__hint">تاریخ‌ها شمسی و ساعت‌ها ۲۴ ساعته به وقت تهران است.</p>
+      </form>
+    }
+
+    <p class="qc-dashboard__range" role="status">{{ appliedRange() }}</p>
+  </div>
+
+  @if (dashboardResource.isLoading()) {
+    <mat-progress-bar
+      class="qc-dashboard__progress"
+      mode="indeterminate"
+      aria-label="در حال بارگذاری پایش بازرسی"
+    />
+  }
+
+  @if (forbidden()) {
+    <app-error-banner message="شما دسترسی لازم برای مشاهده این بخش را ندارید." />
+  } @else if (dashboardResource.error()) {
+    <app-error-banner
+      message="پایش بازرسی بارگذاری نشد."
+      retryLabel="تلاش دوباره"
+      (retry)="dashboardResource.reload()"
+    />
+  }
+
+  <!-- The last answer stays, tabs and all, under a failed re-read's banner. -->
+  @if (dashboard(); as current) {
+    <div class="qc-dashboard__tiles">
+      @for (tile of tiles(); track tile.label) {
+        <app-stat-tile [label]="tile.label" [value]="tile.value" [note]="tile.note">
+          <mat-icon tileIcon class="icon--small" [appIcon]="tile.icon" />
+        </app-stat-tile>
+      }
+    </div>
+
+    <mat-tab-group class="qc-dashboard__tabs" mat-stretch-tabs="false" animationDuration="0ms">
+      <mat-tab label="پایش تجهیزات">
+        <div class="qc-dashboard__tab">
+          <app-qc-equipment-sheet [dashboard]="current" [rangeIsPreset]="rangeIsPreset()" />
+        </div>
+      </mat-tab>
+      <mat-tab label="پایش بازرسین">
+        <div class="qc-dashboard__tab stack">
+          <app-qc-inspectors-sheet [dashboard]="current" />
+          <app-qc-visit-distribution-chart
+            [inspectors]="current.inspectors"
+            [visits]="current.visits"
+            [from]="current.from"
+            [to]="current.to"
+            (visitChosen)="openVisit($event)"
+          />
+        </div>
+      </mat-tab>
+      <mat-tab label="آخرین بازدیدها و سوابق">
+        <div class="qc-dashboard__tab stack stack--tight">
+          <mat-button-toggle-group
+            class="qc-dashboard__views"
+            aria-label="نمایش"
+            hideSingleSelectionIndicator
+            [value]="historyView()"
+            (change)="historyView.set($event.value)"
+          >
+            <mat-button-toggle value="visits">بازدیدها</mat-button-toggle>
+            <mat-button-toggle value="records">سوابق فعالیت‌ها</mat-button-toggle>
+          </mat-button-toggle-group>
+          @if (historyView() === 'visits') {
+            <app-qc-visits-sheet [visits]="current.visits" />
+          } @else {
+            <app-qc-execution-history
+              [equipmentId]="null"
+              heading="سوابق انجام فعالیت‌ها"
+              [canDelete]="canDelete()"
+              (changed)="dashboardResource.reload()"
+            />
+          }
+        </div>
+      </mat-tab>
+    </mat-tab-group>
+
+    <p class="qc-dashboard__disclaimer">
+      این صفحه تنها سوابق ثبت‌شده را نشان می‌دهد. فاصله طولانی یا نبود ثبت بازرسی به تنهایی به معنی
+      کم‌کاری نیست؛ برنامه تولید و شیفت‌ها در آن لحاظ نشده‌اند.
+    </p>
+  }
+</div>
