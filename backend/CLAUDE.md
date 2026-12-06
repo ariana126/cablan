@@ -554,8 +554,9 @@ cases build a Nest testing module from the real modules (no HTTP), set the actor
   as a diff (one added by another request kept) with the unique key as the backstop; the grouped
   counts; the probe's kinds (records counted, unnamed); the foreign key refusing to delete an
   activity the guard did not see referenced; the reader's `lag()` window over every record of a
-  pair, tied by `sequence`, with current names; retired equipment deleted with its QC rows; and
-  issue #132's submissions — several activities recorded each with its own audit entry, a refused
+  pair, tied by `sequence`, with current names; the dashboard's `visitRecords()` (every filter
+  applied, range ends included, submission and notes, no previous record — issue #145); retired
+  equipment deleted with its QC rows; and issue #132's submissions — several activities recorded each with its own audit entry, a refused
   one rolling back nothing, a resend recording nothing twice, two concurrent saves of one
   (submission, activity) leaving one row and one audit entry, and records without a submission
   never held to the key.

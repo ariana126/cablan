@@ -1045,13 +1045,13 @@ Quality-control activities defined once, assigned to equipment, and recorded as 
 equipment's QR code (issue #119). The API keeps QC in its maintenance module; «کنترل کیفیت» is a
 frontend grouping. Four menu pages plus each equipment's QC folder:
 
-| Path                        | Label               | Category                | Roles                                  |
-| --------------------------- | ------------------- | ----------------------- | -------------------------------------- |
-| `qc-activities`             | فعالیت‌های QC       | `master-data`           | system_admin, management               |
-| `qc-equipment`              | پرونده QC تجهیزات   | `quality-control`       | system_admin, management               |
-| `qc-equipment/:equipmentId` | (no entry: within)  | `quality-control`       | as `qc-equipment`                      |
-| `qc-inspection`             | بازرسی حین تولید    | `quality-control`       | system_admin, management, qc_inspector |
-| `qc-executions`             | سوابق فعالیت‌های QC | «کنترل کیفیت › گزارشات» | system_admin, management               |
+| Path                        | Label                 | Category                | Roles                                  |
+| --------------------------- | --------------------- | ----------------------- | -------------------------------------- |
+| `qc-activities`             | فعالیت‌های QC         | `master-data`           | system_admin, management               |
+| `qc-equipment`              | پرونده QC تجهیزات     | `quality-control`       | system_admin, management               |
+| `qc-equipment/:equipmentId` | (no entry: within)    | `quality-control`       | as `qc-equipment`                      |
+| `qc-inspection`             | بازرسی حین تولید      | `quality-control`       | system_admin, management, qc_inspector |
+| `qc-executions`             | پایش بازرسی حین تولید | «کنترل کیفیت › گزارشات» | system_admin, management               |
 
 `factory_manager` (issue #130) reaches every one of them too, wherever `management` does. Home
 shortcuts (issue #130): the QC Inspector's «بازرسی حین تولید» and «اسکن QR تجهیز»
@@ -1081,6 +1081,21 @@ shortcuts (issue #130): the QC Inspector's «بازرسی حین تولید» an
   «جزئیات» («جزئیات {activity} {time}») is stretched over the row like `/orders`; it opens
   `QcExecutionDetailsDialog` (adds «انجام قبلی», «شماره ردیابی», «توضیحات»), whose System Admin
   footer «حذف سابقه» confirms in a stacked dialog and closes the details with `'deleted'`.
+- **`/qc-executions` is the inspection monitoring dashboard** (issue #145, renamed from «سوابق
+  فعالیت‌های QC»; path and roles unchanged). One `GET /qc-executions/dashboard` per filter change
+  (`QcExecutionsGateway.dashboard`) answers every tile, table and chart. «بازه زمانی»'s presets go as
+  `period` (the server's now); «بازه دلخواه» reveals two `app-jalali-datetime-field`s whose picked
+  fields are read as **Tehran** wall clock (`core/date/tehran-wall-clock.ts`, the end minute taken
+  whole) and sent on «اعمال بازه» only (`qc-dashboard-range.ts`: both bounds, end not before start). The
+  line under the filters states the answer's `from`/`to`. Three `mat-tab`s, each table sorted and
+  paged in the browser by `TableView` (`table-view.ts`, missing values last): «پایش تجهیزات»
+  (default; no visit is a **neutral** «بدون ثبت در این بازه» tag — never a warning colour, by
+  rule), «پایش بازرسین» plus `QcVisitDistributionChart` (a hand-built strip plot: one track per
+  inspector, each mark a button named «{inspector}، {equipment}، {time}», one tab stop per track,
+  arrows walk it), and «آخرین بازدیدها و سوابق» — the visits, or (a button toggle) the unchanged
+  `QcExecutionHistory`, whose delete reloads the dashboard. The equipment and inspector details
+  dialogs open with `panelClass: 'dialog--wide'`; the inspector's is derived client-side
+  (`qc-inspector-profile.ts`). Gaps are worded by `formatQcGap` (`null` → «قابل محاسبه نیست»).
 - **Every QC time is on Tehran's wall clock** (`core/qc/qc-time.ts` → `formatTehranJalaliDateTime`),
   as the business states it; never the viewer's zone here.
 - **The interval** (`core/qc/qc-interval.ts`): the API's whole `intervalMinutes` as its non-zero day,

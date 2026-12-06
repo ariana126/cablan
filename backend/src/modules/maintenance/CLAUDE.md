@@ -61,6 +61,7 @@ overrides it.
 | `GET /qc-inspections` | QC recorder | `ListQcInspectionsHandler` → the folder's read model, for equipment in service with ≥ 1 assignment |
 | `GET /qc-inspections/:equipmentId` | QC recorder | `GetQcEquipmentHandler` (the folder's query; retired equipment too) |
 | `GET /qc-executions?from&to&equipmentId&activityId&performedById&trackingNumber` | QC manager | `GetQcExecutionHistoryHandler` → `{ executions, counts }` |
+| `GET /qc-executions/dashboard?period&from&to&equipmentId&activityId&performedById&trackingNumber` | QC manager | `GetQcDashboardHandler` → `QcDashboardReadModel` `{ from, to, summary, equipment, inspectors, visits }` (issue #145, see [Inspection monitoring dashboard](#inspection-monitoring-dashboard-issue-145)) |
 | `GET /qc-executions/filter-options` | QC manager | `GetQcExecutionFilterOptionsHandler` → `{ equipment, activities, performers }` |
 | `DELETE /qc-executions/:id` | **SystemAdmin** | `DeleteQcExecutionHandler` → 204 |
 
@@ -701,3 +702,51 @@ tracking number, same instant (one `clock.now()`), same performer, own notes.
 - `QcActivityRecordingResult` (beside the command) builds each result; its two `problemType`s are
   the single route's problem types, written in the application layer like the PM import's reason
   codes. The submission id is in no event or audit line.
+
+### Inspection monitoring dashboard (issue #145)
+
+Design: `docs/superpowers/specs/2026-12-06-inspection-monitoring-dashboard-design.md`; the pinned
+contract (field names, orderings, 400 cases) is in the plan beside it. `GET /qc-executions/dashboard`
+on `QcExecutionController`, QC manager roles. A read only — no new storage, no event.
+
+- **A visit is read, never stored**: the records sharing a `submissionId` (issue #132), or one
+  record whose `submissionId` is `null` (every record before #132, and the single-activity route).
+  `visitId` is the submission id, else the record's id. A visit is its **surviving** records,
+  placed at the earliest of them: a resend that adds an activity stamps it minutes later, so a
+  range boundary can split a submission and only the part inside counts. Deleting a record shrinks
+  its visit; deleting the last removes it. `visitRecords()` returns the domain's
+  `QcDashboardRecord`; `QcExecutionRow` extends it with `previousPerformedAt`.
+- **The range** is the value object `QcDashboardRange` (`domain/value/qc-dashboard-range.vo.ts`):
+  `QcDashboardRange.asked({ period, from, to }, now)`. `period` is `24h`/`7d`/`30d`
+  (`QC_DASHBOARD_PERIODS`, plain durations ending at the `Clock`'s now, which the handler passes);
+  nothing at all is `24h`. It refuses `period` with `from`/`to` (field `period`), one bound without
+  the other (field: the missing one) and `from` after `to` (field `from`, the same message as the
+  records' `InvalidQcExecutionRange`) as the domain's `InvalidQcDashboardRange`, which the module's
+  mapper makes a 400 `validation-error` on that field. A bad `period` value is the DTO's `@IsIn`.
+- **Filter first, then compute.** `QcExecutionReader.visitRecords(filter)` reads the records:
+  every condition (range, equipment, activity, performer, tracking number — `matching()`'s
+  tracking-number expression, shared) in one plain `WHERE`, no `lag()` window, ordered by
+  `(performed_at, sequence)`. Not `matching()`: its window runs over each pair's whole history
+  before the range applies, so even the default 24h view would read every record ever made, for a
+  `previousPerformedAt` the dashboard never uses. The arithmetic is the pure `qcDashboardOf(scope, catalog, records)` (`domain/qc-dashboard.ts`),
+  which clips to `[from, to]` again itself — it measures against `scope.to`, so it owns the range
+  too. Intervals are between consecutive **surviving** visits of one equipment (per activity: its
+  surviving records on that equipment). The average is taken on the exact gaps and rounded to the
+  minute once; the longest gap, `minutesSinceLastVisit` and `minutesSincePreviousVisit` are whole
+  minutes, floored; fewer than two → `null`. So with an activity filter a visit holding it counts
+  with that activity alone, and a visit without it does not count. This is unlike
+  `GET /qc-executions`' `intervalMinutes`, which no filter changes. `minutesSinceLastVisit` is the
+  range's end − the last visit; a visit after the range is not seen.
+- **Listed equipment**: not retired, ≥ 1 activity assigned now, matching the equipment filter and
+  (with an activity filter) having that activity assigned — or any equipment, retired or unassigned
+  included, with a surviving visit. The catalog comes from `QcAssignmentReader.assignments()` (one
+  query, current names, typed as the domain's `QcDashboardEquipment`); a record's equipment is
+  always in it (foreign key). Each one's `activities` are those assigned now ∪ recorded in the range,
+  only the filtered one with an activity filter.
+- **Inspector** = the record's performer, named by their latest surviving record's snapshot.
+- **Ordering** is the handler's (`byPersianName` is an application helper): equipment by
+  `lastVisitAt` desc, then those without a visit by name; inspectors by `lastVisitAt` desc;
+  activities and a visit's executions by name; visits newest first (the domain's, ties in record
+  order).
+- The response is documented by `dto/qc-dashboard.dto.ts` (documentation-only classes, like the PM
+  import's preview); the controller returns the read model.
