@@ -76,6 +76,10 @@ Figures are as the `Agent` notifications reported them. Tool-use and duration fi
 
 The backend dominated (pure layers, then infrastructure with three migrations and ~170 integration tests). The largest avoidable cost was the 87-minute hung build plus its aftermath, followed by CI round 1's 65 automation failures that a contract check on fixtures would have caught before any CI minute was spent.
 
+## Follow-ups
+
+- **Three backend refusals have no Gherkin scenario**, so no acceptance test reaches them: `mi-composition-duplicate-entry`, `mi-composition-entry-claimed-twice`, and `standard-bom-manufacturing-instruction-immutable` (changing the MI of a standard BOM no daily BOM is pinned to). Tracked in issue #146.
+
 ## Suggested improvements
 
 1. **Observation:** a mis-mapped outline row cost a full routed fix. **Section:** Step 6, "Route each failure…". **Change:** add — "Before routing an acceptance failure, download the run's living documentation (`gh run download <run> -n living-documentation -D <dir outside the repo>`) and quote, in the routed message, the failing scenario's title, its outline row, and the last HTTP request and response from its `scenario-*.json`. Never route from the log's `feature:line` alone."
