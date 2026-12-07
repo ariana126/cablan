@@ -15,7 +15,9 @@ x-logging: &logging
 services:
   db:
     logging: *logging
-    image: postgres:16-alpine
+    # Pinned to production's managed Postgres (Hamravesh, 17.9) — bump with backend/docker-compose.yml.
+    # Never pulled by `make deploy`: the image is pulled onto the server once, by hand.
+    image: postgres:17.9-alpine
     restart: unless-stopped
     environment:
       POSTGRES_USER: cablan

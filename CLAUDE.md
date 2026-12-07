@@ -492,7 +492,7 @@ frontend's nginx reads `API_PROXY_TARGET` at start), which is what lets one tag 
 environments.
 
 **The stack** lives in `deploy/staging/` (root-level, cross-cutting, owned by the orchestrator):
-`compose.yml` is Compose project **`cablan-staging`** — `db` (`postgres:16-alpine`, named volume
+`compose.yml` is Compose project **`cablan-staging`** — `db` (`postgres:17.9-alpine`, named volume
 **`cablan-staging-db`, persistent across deploys** like production's database), `backend` and
 `frontend` from the registry tags, all `restart: unless-stopped` and all with their `json-file` logs
 capped at 3 × 10 MB, because Docker otherwise keeps a container's log forever. Only the frontend is published,
@@ -510,10 +510,16 @@ make staging/logs                      # tail logs
 make staging/down                      # stop — never -v: the volume is staging's data
 ```
 
-`deploy` pulls only `backend` and `frontend`: Docker Hub answers the team server with 403 (first
-seen 2026-11-19), so `db` runs on the `postgres:16-alpine` copy already on the server, which `up`
-uses without asking a registry. **Never prune that image** (`docker system prune -a`, say) — with
-it gone, staging can't start until it is restored (`docker load`) or `db` points at a reachable registry.
+`deploy` pulls only `backend` and `frontend`, deliberately: Docker Hub has answered the team server
+with 403 before (first seen 2026-11-19), so a deploy must not depend on it. `db` runs on the
+`postgres:17.9-alpine` copy pulled onto the server by hand, which `up` uses without asking a
+registry. **Never prune that image** (`docker system prune -a`, say) — with it gone, staging can't
+start until it is restored (`docker pull` while Docker Hub answers, or `docker load`). Every stack —
+dev, test, CI and staging — pins **production's Postgres version** (Hamravesh's managed 17.9, design
+`docs/superpowers/specs/2026-12-07-postgres-17-design.md`): bumping production means bumping
+`backend/docker-compose.yml` and `deploy/staging/compose.yml` together, pulling the new tag onto the
+server by hand, and moving staging's data across with a dump and restore, since a new major version
+won't open the old one's data directory.
 `deploy` runs `up --wait --wait-timeout 300` before any cleanup, so a stack that doesn't become
 healthy within five minutes (a backend crash-looping on a failed migration, say) fails the job with
 the old images still on disk. The cleanup takes the image names from `compose config --images`; it

@@ -33,7 +33,9 @@ services:
         condition: service_healthy
 
   db:
-    image: postgres:16-alpine
+    # Pinned to production's managed Postgres on Hamravesh (17.9). Bumping production means
+    # bumping this tag and deploy/staging/compose.yml's too.
+    image: postgres:17.9-alpine
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}

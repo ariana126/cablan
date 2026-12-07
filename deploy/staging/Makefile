@@ -21,8 +21,9 @@ help: ## Show available commands
 # stack's other tags, so each promotion doesn't leave two more images behind; the image names come
 # from Compose itself, never from sourcing the env file as shell.
 #
-# Only backend and frontend are pulled. Docker Hub refuses this server (403), so `db`'s postgres
-# image comes from the copy already on disk — `up` uses a local image without asking the registry.
+# Only backend and frontend are pulled. `db`'s postgres image is pulled onto the server once, by
+# hand, so a deploy never depends on Docker Hub (which has refused this server with 403 before) —
+# `up` uses the local image without asking the registry.
 deploy: ## Pull and start the images tagged IMAGE_TAG (required), then remove older tags
 	@test -n "$(IMAGE_TAG)" || { echo "IMAGE_TAG is required, e.g. make deploy IMAGE_TAG=abc1234" >&2; exit 1; }
 	IMAGE_TAG=$(IMAGE_TAG) $(COMPOSE) pull backend frontend
