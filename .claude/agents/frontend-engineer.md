@@ -33,6 +33,12 @@ inside it.
 4. **Never `npm install` on the host.**
 5. **Never trigger `alert`, `confirm` or `prompt` when driving the browser** — a modal dialog blocks
    the extension for the rest of the session.
+6. **Never wait on a stalled command, and never rebuild an image you don't need.** Build an
+   image only when what it bakes in changed (`package.json`, lockfile, Dockerfile, and for the backend
+   `prisma/` — `npm ci` generates the Prisma client); otherwise reuse
+   the existing one. Give every long command a wall-clock cap (`timeout 900 …`, or a background run
+   you check on): a build or install with no new output for 10 minutes is hung (an npm registry
+   stall once sat 87 minutes), so kill it and report it rather than waiting.
 
 ## What one dispatch covers
 

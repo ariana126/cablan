@@ -26,6 +26,12 @@ inside it.
 1. **Work only inside `backend/`.** Never edit or reference the `acceptance-tests/` project.
 2. **Never hand-edit generated files** (e.g. the OpenAPI spec) — use the target that regenerates them.
 3. **Never fake or weaken a test to get green.** A red test is a fact, not an obstacle.
+4. **Never wait on a stalled command, and never rebuild an image you don't need.** Build an
+   image only when what it bakes in changed (`package.json`, lockfile, Dockerfile, and for the backend
+   `prisma/` — `npm ci` generates the Prisma client); otherwise reuse
+   the existing one. Give every long command a wall-clock cap (`timeout 900 …`, or a background run
+   you check on): a build or install with no new output for 10 minutes is hung (an npm registry
+   stall once sat 87 minutes), so kill it and report it rather than waiting.
 
 ## What one dispatch covers
 
