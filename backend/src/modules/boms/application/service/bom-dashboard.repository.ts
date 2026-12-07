@@ -70,7 +70,9 @@ export interface ProductDailyBomRecord {
   /** The display name of the QC operator who registered the daily BOM. */
   readonly registeredBy: string;
   readonly description: string | null;
-  readonly standardBomMiCode: string;
+  /** The standard BOM it is pinned to (ADR 0011) — `null` while its MI has none. */
+  readonly standardBomId: string | null;
+  readonly miCode: string;
   /** The sample's length in centimetres (issue #143); null before it was asked. */
   readonly sampleLength: number | null;
   readonly approvalStatus: ApprovalStatus;
@@ -84,10 +86,8 @@ export interface ProductDailyBomRecord {
 export abstract class BomDashboardRepository {
   /**
    * Returns every product with at least one daily BOM matching the filters,
-   * counted over the matching daily BOMs only, sorted by product name ascending. The productId/productName pair is
-   * denormalised onto `bom` at registration (alongside `standardBomMiCode`/
-   * etc., via the `standard_bom` join at write time), so the
-   * underlying group-by can be done in SQL without a second hop.
+   * counted over the matching daily BOMs only — pinned or not — sorted by
+   * product name ascending. A daily BOM's product is its MI's (ADR 0011).
    */
   abstract listDashboardProducts(
     filters: BomDashboardFilters,
@@ -96,9 +96,9 @@ export abstract class BomDashboardRepository {
   /**
    * Returns every daily BOM for the given product matching the filters, with
    * its (cloned) composition flattened to one row per material — the shape
-   * `GetProductDailyBomsHandler` joins to the standard BOM's composition to
-   * compute the score. Repository order is implementation detail; the
-   * handler sorts the returned records by score desc before mapping.
+   * `GetProductDailyBomsHandler` joins to its pinned standard BOM's
+   * composition to compute the score. Repository order is implementation
+   * detail; the handler sorts the returned records before mapping.
    */
   abstract listProductDailyBoms(
     productId: Identity,

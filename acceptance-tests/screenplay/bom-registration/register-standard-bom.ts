@@ -1,5 +1,5 @@
 import {
-  AnswersQuestions,
+  Actor,
   Check,
   d,
   Interaction,
@@ -9,22 +9,14 @@ import {
 } from '@serenity-js/core';
 import { WaitUntil } from '../common/polling';
 import { readAsTheSystemAdmin } from '../common/observer';
-import {
-  and,
-  containAtLeastOneItemThat,
-  Ensure,
-  equals,
-  isGreaterThan,
-  isLessThan,
-  property,
-} from '@serenity-js/assertions';
-import { GetRequest, LastResponse, PostRequest, Send } from '@serenity-js/rest';
+import { Ensure, equals, isGreaterThan } from '@serenity-js/assertions';
+import { LastResponse, PostRequest, Send } from '@serenity-js/rest';
 import { Click, Enter, isVisible } from '@serenity-js/web';
 import { StandardBomsPage } from '../ui/standard-boms-page';
 import {
-  FillInTheStandardWeightsOfTheProductWhere,
+  FillInTheStandardWeightsOfTheMi,
   OpenNewStandardBomForm,
-  SearchAndSelectProduct,
+  SearchAndSelectMi,
   SelectOption,
   WaitForTheStandardBomFormToBeAnswered,
 } from './standard-bom-form';
@@ -35,9 +27,7 @@ import {
   freshWeightInGrams,
   rememberAttempt,
   rememberRegisteredStandardBom,
-  theAttempt,
 } from './standard-bom-details';
-import { ProductSummary } from './view-product-list';
 import {
   NewComponentInProduct,
   freshMaterialInComponent,
@@ -51,161 +41,134 @@ import {
 } from './register-product';
 import { taskDependingOn } from '../common/task-depending-on';
 import { SequentiallyDependentTask } from '../common/sequentially-dependent-task';
-import { withLatinDigits } from '../common/persian-digits';
 import {
-  TheStandardBomList,
-  ViewStandardBomList,
-} from './view-standard-bom-list';
+  asRecipe,
+  Catalog,
+  findTheMiWithCode,
+  isDeclaredWithoutStandardBom,
+  liftTheNoStandardBomDeclaration,
+  ManufacturingInstructionReadModel,
+  readTheCatalog,
+  readTheManufacturingInstructions,
+  readTheMiWithCode,
+  RecipeLine,
+  rememberTheMi,
+  sameMiCode,
+  theIntendedRecipeOf,
+} from './manufacturing-instruction-records';
+import { asProductComponents, ensureTheMi } from './manufacturing-instruction';
+import { RegisterUnderlyingComponentsAndMaterials } from './products-form';
+import { StandardBomSummary } from './view-standard-bom-list';
+import { theStandardBomWithMiCodeIn } from './standard-boms-of-mi';
 
+/**
+ * Registering a standard BOM — since MIs (plan `2026-12-07-manufacturing-information.md`), always
+ * under an MI: `POST standard-boms` `{ manufacturingInstructionId, active, description?, weights:
+ * [{ componentId, materialId, weight }] }`, a weight for every line of the MI. Every older fixture
+ * that said «a standard BOM with MI code X for product P» funnels through `ensureTheMi` here: the MI
+ * is registered unless it is (made of the composition the step gave the product), then the
+ * standard BOM for it.
+ */
+
+/** `POST standard-boms` — the MI's every line with its standard weight. */
 export const registerRequestBody = (details: NewStandardBomDetails) => ({
-  productId: details.productId,
-  miCode: details.miCode,
-  standardLength: Number(details.standardLength),
+  manufacturingInstructionId: details.manufacturingInstructionId,
   active: details.active,
   ...(details.description !== undefined
     ? { description: details.description }
     : {}),
-  components: details.components.map((component) => ({
-    componentId: component.componentId,
-    materials: component.materials.map((material) => ({
+  weights: details.components.flatMap((component) =>
+    component.materials.map((material) => ({
+      componentId: component.componentId,
       materialId: material.materialId,
       weight: material.weightInGrams,
     })),
-  })),
+  ),
 });
 
-/**
- * Reads the given product's CURRENT composition off an already-fetched `GET /products` response
- * (`LastResponse`) and turns it into a fresh, cloned composition (with real master component/
- * material ids, each material given a fresh weight) — the API-door equivalent of what the real
- * "new standard BOM" form is assumed to do automatically once a product is chosen
- * (`standard-bom-form.ts`'s own comment on `OpenNewStandardBomForm`). Assumes a `Send.a(GetRequest.
- * to('products'))` was already performed by the same actor immediately before this runs.
- */
-const cloneProductComposition = async (
-  actor: AnswersQuestions,
-  productId: string,
-  productName: string,
-): Promise<NewComponentInStandardBom[]> =>
-  compositionOf(
-    await actor.answer(LastResponse.body<ProductSummary[]>()),
-    productId,
-    productName,
-  );
-
-/** `productId`'s composition, out of a product list, with a fresh standard weight per material. */
-const compositionOf = (
-  products: ProductSummary[],
-  productId: string,
-  productName: string,
-): NewComponentInStandardBom[] => {
-  const found = products.find((product) => product.id === productId);
-  if (!found) {
-    throw new Error(
-      `Product "${productName}" (${productId}) was not found while cloning its composition into ` +
-        'a new standard BOM.',
-    );
-  }
-  return found.components.map((component) => ({
-    componentId: component.id,
+/** An MI's composition with a fresh standard weight per material. */
+const compositionOfTheMi = (
+  mi: ManufacturingInstructionReadModel,
+): NewComponentInStandardBom[] =>
+  mi.components.map((component) => ({
+    componentId: component.componentId,
     componentName: component.name,
     materials: component.materials.map((material) => ({
-      materialId: material.id,
+      materialId: material.materialId,
       materialName: material.name,
       weightInGrams: freshWeightInGrams(),
     })),
   }));
-};
 
-/**
- * Fills in a fresh standard weight for every material the open standard BOM form has cloned from
- * `product` — right after the product has been selected. Unlike the API-driven
- * `cloneProductComposition` above, the UI path never learns real component/material ids from the
- * form itself (there is no `componentSelect`/`materialSelect` — see `standard-boms-page.ts`'s own
- * comment), so this re-fetches `product`'s current composition the same way that function does,
- * purely to learn each material's *name* — the one thing `StandardBomsPage.weightField(materialName)`
- * needs to reach its field, since the real markup carries no other stable per-material identity.
- */
-const FillInClonedMaterialWeights = (product: {
-  id: string;
-  name: string;
-}): Interaction =>
-  FillInTheStandardWeightsOfTheProductWhere(
-    (candidate) => candidate.id === product.id,
-    `"${product.name}" (${product.id})`,
-  );
+/** A recipe as standard BOM lines with fresh weights, each name resolved to its catalog id. */
+const compositionOfTheRecipe = (
+  recipe: RecipeLine[],
+  catalog: Catalog,
+): NewComponentInStandardBom[] =>
+  recipe.map((component) => ({
+    componentId: catalog.componentId(component.name),
+    componentName: component.name,
+    materials: component.materials.map((name) => ({
+      materialId: catalog.materialId(name),
+      materialName: name,
+      weightInGrams: freshWeightInGrams(),
+    })),
+  }));
+
+/** The selection's weight for each line where it has one, a fresh one elsewhere. */
+const weighedLike = (
+  composition: NewComponentInStandardBom[],
+  selection: NewComponentInStandardBom[],
+): NewComponentInStandardBom[] =>
+  composition.map((component) => ({
+    ...component,
+    materials: component.materials.map((material) => ({
+      ...material,
+      weightInGrams:
+        selection
+          .find((c) => c.componentName === component.componentName)
+          ?.materials.find((m) => m.materialName === material.materialName)
+          ?.weightInGrams ?? material.weightInGrams,
+    })),
+  }));
+
+const recipeOfTheSelection = (
+  selection: NewComponentInStandardBom[],
+): RecipeLine[] =>
+  selection.map((component) => ({
+    name: component.componentName,
+    materials: component.materials.map((material) => material.materialName),
+  }));
 
 export const RegisterStandardBom = {
   /**
-   * Registers a standard BOM through the real "new standard BOM" form — the UI door this feature's
-   * top-level "ثبت می کند" scenario, and every "قانون" example driven by مصطفی, drive (per the
-   * dispatch this automation was written against). Selecting `product.name` is assumed to make the
-   * form clone that product's current composition automatically, leaving only a weight to fill in
-   * per material (`FillInClonedMaterialWeights`) — see `standard-bom-details.ts`'s own comment on
-   * why a Standard BOM's composition references rather than freely creates master data.
+   * The «ثبت آنالیز استاندارد جدید» form: the MI chosen, «فعال» (left untouched when `active` is
+   * `undefined` — the rule that it must be stated), the description, a weight for every material
+   * of the MI, the ones `weights` names at their stated value; then «ثبت آنالیز».
    */
   using: (
-    product: { id: string; name: string },
-    details: Pick<
-      NewStandardBomDetails,
-      'miCode' | 'standardLength' | 'active' | 'description'
-    >,
+    miCode: string,
+    details: Pick<NewStandardBomDetails, 'active' | 'description'>,
+    weights: Array<{ materialName: string; weight: number }> = [],
   ): Task =>
     Task.where(
-      d`#actor registers a new standard BOM for product "${product.name}"`,
-      OpenNewStandardBomForm(),
-      SearchAndSelectProduct(StandardBomsPage.productSelect(), product.name),
-      Enter.theValue(details.miCode).into(StandardBomsPage.miCodeField()),
-      Enter.theValue(details.standardLength).into(
-        StandardBomsPage.standardLengthField(),
-      ),
-      // "قانون: وضعیت فعال بودن ... باید ... مشخص شود" — the combobox is left untouched (no
-      // default) whenever `active` is `undefined`, which is exactly what that rule's negative
-      // example needs.
-      ...(details.active === true
-        ? [SelectOption(StandardBomsPage.activeToggle(), 'فعال')]
-        : []),
-      ...(details.description !== undefined
-        ? [
-            Enter.theValue(details.description).into(
-              StandardBomsPage.descriptionField(),
-            ),
-          ]
-        : []),
-      FillInClonedMaterialWeights(product),
-      Click.on(StandardBomsPage.submitButton()),
-      WaitForTheStandardBomFormToBeAnswered(),
-    ),
-
-  /** The API door — used for background test-data setup and the access-denied "تلاش می کند" rule. */
-  viaApiUsing: (details: NewStandardBomDetails): Task =>
-    Task.where(
-      d`#actor registers a new standard BOM with MI code "${details.miCode}" (via API)`,
-      Send.a(
-        PostRequest.to('standard-boms').with(registerRequestBody(details)),
-      ),
+      d`#actor registers a new standard BOM for MI "${miCode}"`,
+      EnterNewStandardBomDetails(miCode, details, weights),
+      SubmitAlreadyOpenStandardBomForm(),
     ),
 };
 
 /**
- * Registers a standard BOM via the API — cloning `product`'s current composition, fetched fresh —
- * and remembers it as "the last registered standard BOM"/"the standard BOM with MI code X"
- * (`standard-bom-details.ts`), for scenarios that go on to edit or delete it, possibly as a
- * *different* actor than the one performing this task. Used for `Given` (passive-voiced)
- * preconditions only; the feature's active-voiced scenarios drive the UI instead
- * (`RegisterStandardBom.using`).
+ * Registers a standard BOM via the API — under the MI `overrides.miCode` names (a fresh code when
+ * none), registered first unless it is, made of the composition the step gave `product`
+ * (`selectComposition` narrows it — bom-reporting's groups share a product yet each need their own
+ * subset — and states weights) — and remembers it, for scenarios that go on to act on it.
  */
 export const RegisterStandardBomAndRememberIt = (
   product: { id: string; name: string },
   overrides: Partial<
     Omit<NewStandardBomDetails, 'productId' | 'productName' | 'components'>
   > = {},
-  /** Restricts which of the product's cloned components/materials end up on this standard BOM —
-   * left unset (full clone) by every bom-registration call site, given explicitly by
-   * bom-reporting's own fixture setup, whose background groups can share one product yet each need
-   * only their own subset of it as a standard BOM
-   * (`screenplay/bom-reporting/bom-report-fixtures.ts`). Mirrors `register-bom.ts`'s own
-   * `weightForMaterial` parameter, one tier up the clone chain. */
   selectComposition: (
     composition: NewComponentInStandardBom[],
   ) => NewComponentInStandardBom[] = (composition) => composition,
@@ -215,31 +178,24 @@ export const RegisterStandardBomAndRememberIt = (
     product,
     overrides,
     selectComposition,
-    { resource: 'standard-boms', extraBody: {} },
   );
 
-/**
- * A standard BOM as it was before issue #142 moved the brand into the product's name: registered
- * exactly as `RegisterStandardBomAndRememberIt` does, but through the test stack's own
- * `POST testing/standard-boms/legacy-standard-boms` (the body of `POST standard-boms` plus `brand`,
- * answering 201 `{ id }`), which keeps the brand on the standard BOM for the carry-over to move. No
- * public request can make that state any more.
- */
-export const RegisterLegacyStandardBomAndRememberIt = (
-  product: { id: string; name: string },
-  miCode: string,
-  brand: string,
-): Task =>
-  RegisterAndRememberAStandardBom(
-    d`#actor registers standard BOM "${miCode}" with brand "${brand}" for "${product.name}", as before the brand carry-over`,
-    product,
-    { miCode },
-    (composition) => composition,
-    {
-      resource: 'testing/standard-boms/legacy-standard-boms',
-      extraBody: { brand },
-    },
-  );
+/** The composition the step gave `product`, or — a product registered without one — a fresh one,
+ * registered in the catalog. */
+const theRecipeFor = async (
+  actor: Parameters<typeof readTheCatalog>[0],
+  productId: string,
+): Promise<RecipeLine[]> => {
+  const intended = theIntendedRecipeOf(productId);
+  if (intended) {
+    return intended;
+  }
+  const fresh = asRecipe(freshProductDetails().components);
+  await RegisterUnderlyingComponentsAndMaterials(
+    asProductComponents(fresh),
+  ).performAs(actor as Actor);
+  return fresh;
+};
 
 const RegisterAndRememberAStandardBom = (
   description: string,
@@ -250,35 +206,55 @@ const RegisterAndRememberAStandardBom = (
   selectComposition: (
     composition: NewComponentInStandardBom[],
   ) => NewComponentInStandardBom[],
-  door: { resource: string; extraBody: Record<string, unknown> },
 ): Task => {
   let details!: NewStandardBomDetails;
   return Task.where(
     description,
-    Send.a(GetRequest.to('products')),
     Interaction.where(
-      '#actor clones the product composition into fresh standard BOM details',
+      '#actor makes sure the MI is registered and drafts a standard BOM for it',
       async (actor) => {
-        const composition = await cloneProductComposition(
-          actor,
-          product.id,
-          product.name,
+        const drafted = freshStandardBomDetailsFor(product, [], overrides);
+        const existing = findTheMiWithCode(
+          await readTheManufacturingInstructions(actor),
+          drafted.miCode,
         );
-        details = freshStandardBomDetailsFor(
-          product,
-          selectComposition(composition),
-          overrides,
+        if (existing) {
+          rememberTheMi(existing);
+          const composition = compositionOfTheMi(existing);
+          details = {
+            ...drafted,
+            miCode: existing.miCode,
+            manufacturingInstructionId: existing.id,
+            components: weighedLike(
+              composition,
+              selectComposition(composition),
+            ),
+          };
+          return;
+        }
+        const recipe = await theRecipeFor(actor, product.id);
+        const selection = selectComposition(
+          compositionOfTheRecipe(recipe, await readTheCatalog(actor)),
         );
+        const mi = await ensureTheMi(actor, {
+          miCode: drafted.miCode,
+          productName: product.name,
+          standardLength: Number(drafted.standardLength),
+          recipe: recipeOfTheSelection(selection),
+        });
+        details = {
+          ...drafted,
+          miCode: mi.miCode,
+          manufacturingInstructionId: mi.id,
+          components: weighedLike(compositionOfTheMi(mi), selection),
+        };
       },
     ),
     Interaction.where(
       '#actor submits the drafted standard BOM',
       async (actor) => {
         await Send.a(
-          PostRequest.to(door.resource).with({
-            ...registerRequestBody(details),
-            ...door.extraBody,
-          }),
+          PostRequest.to('standard-boms').with(registerRequestBody(details)),
         ).performAs(actor);
       },
     ),
@@ -298,62 +274,110 @@ const RegisterAndRememberAStandardBom = (
   );
 };
 
+/** A line of the MI with the standard weight a step states for it. */
+export interface StatedWeight {
+  componentName: string;
+  materialName: string;
+  weight: number;
+}
+
 /**
- * The access-denied "تلاش می کند" rule's own attempt: drafts a fresh standard BOM cloning
- * `product`'s composition and attempts to register it via the API, without remembering it as
- * registered (it never will be — `RolesGuard` rejects it before it reaches the domain). Mirrors
- * `screenplay/bom-registration/register-product.ts#RegisterProduct.viaApiUsing`'s role in the same
- * rule, extended with the fetch-and-clone step this feature's own composition needs.
+ * A standard BOM for the MI with `miCode` over the API — the MI must exist — a fresh weight for
+ * every line except those `weights` states. Remembered; the actor's last response is the
+ * registration's (201 checked).
  */
-export const AttemptToRegisterStandardBomForProductViaApi = (product: {
-  id: string;
-  name: string;
-}): Task => {
-  let details!: NewStandardBomDetails;
-  return Task.where(
-    d`#actor attempts to register a new standard BOM for product "${product.name}" (via API)`,
+export const RegisterStandardBomForMi = (
+  miCode: string,
+  overrides: Partial<
+    Pick<NewStandardBomDetails, 'active' | 'description'>
+  > = {},
+  weights: StatedWeight[] = [],
+): Interaction =>
+  Interaction.where(
+    d`#actor registers a standard BOM for MI "${miCode}" (via API)`,
+    async (actor) => {
+      const mi = await readTheMiWithCode(actor, miCode);
+      const details: NewStandardBomDetails = {
+        productId: mi.productId,
+        productName: mi.productName,
+        miCode: mi.miCode,
+        standardLength: String(mi.standardLength),
+        active: overrides.active ?? true,
+        ...(overrides.description === undefined
+          ? {}
+          : { description: overrides.description }),
+        manufacturingInstructionId: mi.id,
+        components: weighedLike(
+          compositionOfTheMi(mi),
+          weights.map((line) => ({
+            componentId: '',
+            componentName: line.componentName,
+            materials: [
+              {
+                materialId: '',
+                materialName: line.materialName,
+                weightInGrams: line.weight,
+              },
+            ],
+          })),
+        ),
+      };
+      await Send.a(
+        PostRequest.to('standard-boms').with(registerRequestBody(details)),
+      ).performAs(actor);
+      await Ensure.that(LastResponse.status(), equals(201)).performAs(actor);
+      liftTheNoStandardBomDeclaration(miCode);
+      const body = await actor.answer(LastResponse.body<{ id: string }>());
+      rememberRegisteredStandardBom({
+        id: body.id,
+        miCode: mi.miCode,
+        productId: mi.productId,
+        productName: mi.productName,
+      });
+      rememberAttempt<NewStandardBomDetails>(details);
+    },
+  );
+
+/**
+ * The access-denied «تلاش …» attempt: a standard BOM for the MI with `miCode` (read by the System
+ * Admin, since the actor under test may not read it), posted by the actor.
+ */
+export const AttemptToRegisterStandardBomForMiViaApi = (miCode: string): Task =>
+  Task.where(
+    d`#actor attempts to register a new standard BOM for MI "${miCode}" (via API)`,
     Interaction.where(
-      '#actor clones the product composition into fresh standard BOM details',
-      async () => {
-        // Read by the system admin: drafting the attempt is setup, and the actor under test may
-        // not read products at all (`common/observer.ts`).
-        const composition = compositionOf(
-          await readAsTheSystemAdmin<ProductSummary[]>('products'),
-          product.id,
-          product.name,
-        );
-        details = freshStandardBomDetailsFor(product, composition);
-        rememberAttempt<NewStandardBomDetails>(details);
-      },
-    ),
-    Interaction.where(
-      '#actor submits the drafted standard BOM',
+      '#actor posts a standard BOM for the MI',
       async (actor) => {
+        const mi = (
+          await readAsTheSystemAdmin<{
+            items: ManufacturingInstructionReadModel[];
+          }>('manufacturing-instructions')
+        ).items.find((candidate) => sameMiCode(candidate.miCode, miCode));
+        if (!mi) {
+          throw new Error(`No MI with code "${miCode}" is registered.`);
+        }
+        const details: NewStandardBomDetails = {
+          productId: mi.productId,
+          productName: mi.productName,
+          miCode: mi.miCode,
+          standardLength: String(mi.standardLength),
+          active: true,
+          manufacturingInstructionId: mi.id,
+          components: compositionOfTheMi(mi),
+        };
+        rememberAttempt<NewStandardBomDetails>(details);
         await Send.a(
           PostRequest.to('standard-boms').with(registerRequestBody(details)),
         ).performAs(actor);
       },
     ),
   );
-};
 
 /**
- * «اینکه آنالیز استانداردی با کد MI «…» در سیستم ثبت شده باشد», idempotent within a scenario: a
- * fresh product and a standard BOM with `miCode` cloning it — unless the system already holds a
- * standard BOM with that MI code, in which case that one is remembered and nothing is registered.
- * The Persian-digit examples of `registring-bom.feature` repeat the background line, and a second
- * registration would be refused as a duplicate MI code.
- *
- * Checked against the system rather than against this suite's own registry, which is not reset
- * between scenarios: the database is (`support/hooks.ts`), so whatever `GET standard-boms` reports
- * was registered in this scenario.
- *
- * Given a `product`, a missing standard BOM is registered for that product instead of a fresh one —
- * daily-bom-edit-details.feature's preview examples name an MI code nothing registered yet, and need
- * it to clone the «مغزی / مسی» line of the product its background registered.
- *
- * Given `components` instead (and no `product`), the fresh product is composed of them — issue
- * #143's examples name lines («مواد اولیه "مسی" جز "مغزی"») of the background's standard BOM.
+ * The precondition «… آنالیز استانداردی با کد MI «…» در سیستم ثبت شده باشد», idempotent within a
+ * scenario: the MI with `miCode` (for `product`, or a fresh product — composed of `components` when
+ * given), then a standard BOM for it — unless the MI already has one, which is remembered instead.
+ * Checked against the system, which is truncated before each scenario (`support/hooks.ts`).
  */
 export const RegisterStandardBomWithMiCodeUnlessRegistered = (
   miCode: string,
@@ -362,9 +386,27 @@ export const RegisterStandardBomWithMiCodeUnlessRegistered = (
 ): Task =>
   Task.where(
     d`#actor makes sure a standard BOM with MI code "${miCode}" is registered`,
-    ViewStandardBomList(),
-    Check.whether(CountOfStandardBomsWithMiCode(miCode), isGreaterThan(0))
-      .andIfSo(RememberTheRegisteredStandardBomWithMiCode(miCode))
+    Check.whether(
+      Question.about(`whether MI "${miCode}" was declared standard-less`, () =>
+        isDeclaredWithoutStandardBom(miCode),
+      ),
+      equals(true),
+    )
+      .andIfSo(RememberTheMiAsUnpinned(miCode))
+      .otherwise(
+        RegisterTheStandardBomOfMiUnlessRegistered(miCode, product, components),
+      ),
+  );
+
+const RegisterTheStandardBomOfMiUnlessRegistered = (
+  miCode: string,
+  product?: { id: string; name: string },
+  components?: NewComponentInProduct[],
+): Task =>
+  Task.where(
+    d`#actor registers a standard BOM for MI "${miCode}" unless it has one`,
+    Check.whether(CountOfStandardBomsOfMi(miCode), isGreaterThan(0))
+      .andIfSo(RememberTheCurrentStandardBomOfMi(miCode))
       .otherwise(
         product
           ? RegisterStandardBomAndRememberIt(product, { miCode })
@@ -383,9 +425,7 @@ export const RegisterStandardBomWithMiCodeUnlessRegistered = (
 
 /**
  * «آنالیز استانداردی با کد MI «…» برای محصول «…» در سیستم ثبت شده باشد» and the «کد MI | محصول»
- * table rows (issue #101) — the product registered unless it is (with a fresh composition), then
- * the standard BOM for it unless one with that MI code is. Two MI codes for one product share its
- * composition; two products have different ones.
+ * table rows (issue #101) — the product registered unless it is, then the MI and its standard BOM.
  */
 export const RegisterStandardBomForProductUnlessRegistered = (
   miCode: string,
@@ -405,133 +445,141 @@ export const RegisterStandardBomForProductUnlessRegistered = (
     ),
   );
 
-/** Remembers the standard BOM with `miCode` that the last `ViewStandardBomList()` reported, along
- * with its product's name (one more `GET products`). */
-const RememberTheRegisteredStandardBomWithMiCode = (
-  miCode: string,
-): Interaction =>
+/**
+ * An MI the scenario declared to have no standard BOM («برای روش تولید «…» هیچ آنالیز استانداردی ثبت
+ * نشده باشد»): remembered under its MI code with an empty standard BOM id, so a daily BOM registered
+ * for it (which names only `miCode` on the wire) waits unpinned — the late-pinning rule.
+ */
+const RememberTheMiAsUnpinned = (miCode: string): Interaction =>
   Interaction.where(
-    d`#actor remembers the already registered standard BOM "${miCode}"`,
+    d`#actor remembers MI "${miCode}" as having no standard BOM`,
     async (actor) => {
-      const standardBom = (await actor.answer(TheStandardBomList())).find(
-        (candidate) => sameMiCode(candidate.miCode, miCode),
-      )!;
-      await Send.a(GetRequest.to('products')).performAs(actor);
-      const product = (
-        await actor.answer(LastResponse.body<ProductSummary[]>())
-      ).find((candidate) => candidate.id === standardBom.productId);
+      const mi = await readTheMiWithCode(actor, miCode);
+      rememberTheMi(mi);
       rememberRegisteredStandardBom({
-        id: standardBom.id,
-        miCode,
-        productId: standardBom.productId,
-        productName: product?.name ?? '',
+        id: '',
+        miCode: mi.miCode,
+        productId: mi.productId,
+        productName: mi.productName,
       });
     },
   );
 
-/**
- * «آنالیز استاندارد جدیدی با کد MI «…» ثبت شده باشد» — reads the standard BOMs back from
- * `GET standard-boms` and looks for one of the attempt's product stored under `miCode`: the MI code
- * the system should have kept, which is the Latin-digit form even when the visitor typed Persian
- * digits.
- */
-export const EnsureStandardBomWasStoredWithMiCode = (
-  attempt: Pick<NewStandardBomDetails, 'productId'>,
-  miCode: string,
-): Task =>
-  Task.where(
-    d`#actor ensures the new standard BOM was stored with MI code "${miCode}"`,
-    ViewStandardBomList(),
-    Ensure.that(
-      TheStandardBomList(),
-      containAtLeastOneItemThat(
-        and(
-          property('productId', equals(attempt.productId)),
-          property('miCode', equals(miCode)),
-        ),
-      ),
-    ),
+/** How many standard BOMs the MI with `miCode` has — none when there is no such MI. */
+const CountOfStandardBomsOfMi = (miCode: string): QuestionAdapter<number> =>
+  Question.about(`the standard BOM count of MI "${miCode}"`, async (actor) => {
+    const mi = findTheMiWithCode(
+      await readTheManufacturingInstructions(actor),
+      miCode,
+    );
+    return mi ? Number(mi.standardBomCount) : 0;
+  });
+
+/** Remembers the MI's current standard BOM as «the standard BOM with MI code X». */
+const RememberTheCurrentStandardBomOfMi = (miCode: string): Interaction =>
+  Interaction.where(
+    d`#actor remembers the current standard BOM of MI "${miCode}"`,
+    async () => {
+      const standardBom = theStandardBomWithMiCodeIn(
+        await readAsTheSystemAdmin<StandardBomSummary[]>('standard-boms'),
+        miCode,
+      );
+      const mi = findTheMiWithCode(
+        (
+          await readAsTheSystemAdmin<{
+            items: ManufacturingInstructionReadModel[];
+          }>('manufacturing-instructions')
+        ).items,
+        miCode,
+      );
+      if (!standardBom || !mi) {
+        throw new Error(`MI "${miCode}" has no standard BOM.`);
+      }
+      rememberTheMi(mi);
+      rememberRegisteredStandardBom({
+        id: standardBom.id,
+        miCode: mi.miCode,
+        productId: mi.productId,
+        productName: mi.productName,
+      });
+    },
   );
 
-/** Through the UI, assert what the visitor sees: the new standard BOM's MI code in the rendered list. */
+/** Through the UI: the new standard BOM's MI code in the rendered list. */
 export const EnsureStandardBomWasRegistered = (miCode: string): Task =>
   Task.where(
     d`#actor ensures standard BOM "${miCode}" was registered`,
     WaitUntil(StandardBomsPage.standardBomNamed(miCode), isVisible()),
   );
 
-/** «۱۲۳۴» and «1234» are one MI code (issue #62), so they are counted as one — otherwise a
- * Persian-digit duplicate the system wrongly let through would pass for a different code. */
-const sameMiCode = (a: string, b: string): boolean =>
-  withLatinDigits(a) === withLatinDigits(b);
+/** The standard BOM count noted before an attempt, for «آنالیز استاندارد جدیدی ثبت نشده باشد». */
+let standardBomCountBefore: number | undefined;
 
-const CountOfStandardBomsWithMiCode = (
-  miCode: string,
-): QuestionAdapter<number> =>
-  Question.about(
-    `the count of standard BOMs with MI code "${miCode}"`,
-    async (actor) => {
-      const standardBoms = await actor.answer(TheStandardBomList());
-      return standardBoms.filter((standardBom) =>
-        sameMiCode(standardBom.miCode, miCode),
-      ).length;
-    },
-  );
+/** Notes how many standard BOMs there are — before an attempt judged by the count. */
+export const noteTheStandardBomCount = async (): Promise<void> => {
+  standardBomCountBefore = (
+    await readAsTheSystemAdmin<StandardBomSummary[]>('standard-boms')
+  ).length;
+};
+
+export const forgetTheStandardBomCount = (): void => {
+  standardBomCountBefore = undefined;
+};
 
 /**
- * Door-agnostic on purpose, mirroring
- * `screenplay/bom-registration/register-product.ts#EnsureNewProductWasNotRegistered`: this
- * feature's "آنالیز استاندارد جدیدی ثبت نشده باشد" step follows both a UI-driven attempt (missing
- * field, duplicate MI, active not specified) and an API-driven one (access-denied), so rather than
- * reading `LastResponse` — which the UI-driven attempts never populate — this re-queries the system
- * and checks the invariant the uniqueness rule actually protects: never more than one standard BOM
- * sharing the attempted MI code.
- *
- * The re-query is skipped when `LastResponse` already reports an error (> 399): the access-denied
- * rule's API-driven attempt, whose failed response is the proof the re-query would otherwise
- * reconfirm — skipping it also avoids overwriting `LastResponse` with a GET's 200 before the shared
- * "پیغام خطای عدم دسترسی نشان داده شود" step reads the original attempt's 403 off it.
+ * «آنالیز استاندارد جدیدی ثبت نشده باشد» — door-agnostic: as many standard BOMs as were noted before
+ * the attempt (`noteTheStandardBomCount`). After an API attempt that already failed (> 399), that
+ * failure is the proof, and `LastResponse` is left for «پیغام خطای عدم دسترسی …» to read.
  */
-export const EnsureNewStandardBomWasNotRegistered = (): Task => {
-  const attempted = theAttempt<NewStandardBomDetails>();
-  return Task.where(
+export const EnsureNewStandardBomWasNotRegistered = (): Task =>
+  Task.where(
     '#actor ensures a new standard BOM was not registered',
     Check.whether(LastResponse.status(), isGreaterThan(399))
       .andIfSo()
       .otherwise(
-        ViewStandardBomList(),
         Ensure.that(
-          CountOfStandardBomsWithMiCode(attempted.miCode),
-          isLessThan(2),
+          Question.about(
+            'the standard BOM count',
+            async () =>
+              (
+                await readAsTheSystemAdmin<StandardBomSummary[]>(
+                  'standard-boms',
+                )
+              ).length,
+          ),
+          equals(
+            Question.about('the standard BOM count before the attempt', () => {
+              if (standardBomCountBefore === undefined) {
+                throw new Error(
+                  'The standard BOMs were not counted before the attempt this step judges.',
+                );
+              }
+              return standardBomCountBefore;
+            }),
+          ),
         ),
       ),
   );
-};
 
 /**
- * Opens the "new standard BOM" form for `product`, selects it (cloning its composition), fills in
- * every field of `details` except `active` (handled the same way `RegisterStandardBom.using` does —
- * touched only when `true`) and every cloned material's weight — without submitting yet. The "اما
- * ... را ... میگذارد" steps that follow overwrite one field and submit.
+ * Opens the new standard BOM form, chooses the MI, «فعال» (only when `active` is `true`), the
+ * description, and a weight for every material of the MI (the stated ones at their value) —
+ * without submitting yet.
  */
 export const EnterNewStandardBomDetails = (
-  product: { id: string; name: string },
-  details: Pick<
-    NewStandardBomDetails,
-    'miCode' | 'standardLength' | 'active' | 'description'
-  >,
+  miCode: string,
+  details: Pick<NewStandardBomDetails, 'active' | 'description'>,
+  weights: Array<{ materialName: string; weight: number }> = [],
 ): Task =>
   Task.where(
-    '#actor enters new standard BOM details, without submitting yet',
+    d`#actor enters new standard BOM details for MI "${miCode}", without submitting yet`,
     OpenNewStandardBomForm(),
-    SearchAndSelectProduct(StandardBomsPage.productSelect(), product.name),
-    Enter.theValue(details.miCode).into(StandardBomsPage.miCodeField()),
-    Enter.theValue(details.standardLength).into(
-      StandardBomsPage.standardLengthField(),
-    ),
+    SearchAndSelectMi(miCode),
     ...(details.active === true
       ? [SelectOption(StandardBomsPage.activeToggle(), 'فعال')]
-      : []),
+      : details.active === false
+        ? [SelectOption(StandardBomsPage.activeToggle(), 'غیرفعال')]
+        : []),
     ...(details.description !== undefined
       ? [
           Enter.theValue(details.description).into(
@@ -539,7 +587,12 @@ export const EnterNewStandardBomDetails = (
           ),
         ]
       : []),
-    FillInClonedMaterialWeights(product),
+    FillInTheStandardWeightsOfTheMi(miCode),
+    ...weights.map((line) =>
+      Enter.theValue(String(line.weight)).into(
+        StandardBomsPage.weightField(line.materialName),
+      ),
+    ),
   );
 
 const SubmitAlreadyOpenStandardBomForm = (): Task =>
@@ -549,50 +602,11 @@ const SubmitAlreadyOpenStandardBomForm = (): Task =>
     WaitForTheStandardBomFormToBeAnswered(),
   );
 
-/**
- * The "اما کد MI/متراژ استاندارد ..." attempts below each break exactly one OTHER field
- * on a form whose `active` combobox was deliberately left untouched by the shared "وارد میکند" step
- * (`step-definitions/bom-registration/registring-standard-bom.steps.ts`'s own comment) — so unlike
- * `AttemptToRegisterWithoutSpecifyingActive`, each of these has to select it here, right before
- * submitting, or the form would surface *its* validation error instead of the one this rule targets.
- */
-const SubmitAlreadyOpenStandardBomFormWithActiveSpecified = (): Task =>
-  Task.where(
-    '#actor selects "فعال" and submits the already-open standard BOM form',
-    SelectOption(StandardBomsPage.activeToggle(), 'فعال'),
-    SubmitAlreadyOpenStandardBomForm(),
-  );
-
-/** The "اما کد MI را {string} وارد میکند" step: overwrites the MI code field and submits. */
-export const AttemptToRegisterWithMiCode = (miCode: string): Task =>
-  Task.where(
-    d`#actor attempts to register the standard BOM with MI code "${miCode}"`,
-    Enter.theValue(miCode).into(StandardBomsPage.miCodeField()),
-    SubmitAlreadyOpenStandardBomFormWithActiveSpecified(),
-  );
-
-/** The "اما کد MI را خالی میگذارد" step. */
-export const AttemptToRegisterLeavingMiCodeEmpty = (): Task =>
-  Task.where(
-    '#actor attempts to register the standard BOM leaving the MI code empty',
-    Enter.theValue('').into(StandardBomsPage.miCodeField()),
-    SubmitAlreadyOpenStandardBomFormWithActiveSpecified(),
-  );
-
-/** The "اما متراژ استاندارد را خالی میگذارد" step. */
-export const AttemptToRegisterLeavingStandardLengthEmpty = (): Task =>
-  Task.where(
-    '#actor attempts to register the standard BOM leaving the standard length empty',
-    Enter.theValue('').into(StandardBomsPage.standardLengthField()),
-    SubmitAlreadyOpenStandardBomFormWithActiveSpecified(),
-  );
-
-/** The "اما وضعیت فعال بودن را مشخص نمی کند" step: submits without ever touching the toggle. */
+/** «اما وضعیت فعال بودن را مشخص نمی کند» — submits without ever touching the toggle. */
 export const AttemptToRegisterWithoutSpecifyingActive = (): Task =>
   SubmitAlreadyOpenStandardBomForm();
 
-/** One line of a standard BOM with the standard weight of its material — a row of
- * «آنالیز استاندارد زیر با وزن استاندارد مواد اولیه اش ...». */
+/** One line of a standard BOM with the standard weight of its material. */
 export interface StandardWeightLine {
   componentName: string;
   materialName: string;
@@ -601,13 +615,8 @@ export interface StandardWeightLine {
 
 /**
  * «اینکه آنالیز استاندارد زیر با وزن استاندارد مواد اولیه اش در سیستم ثبت شده باشد:» — a fresh
- * product whose components and materials carry exactly the given names, then a standard BOM with
- * `miCode` cloning it, each material at the given standard weight. Both via the API, remembered as
- * the last registered product and the standard BOM registered with `miCode`. Mirrors the
- * dashboard's score `Given` (`step-definitions/bom-analyzing/bom-dashboard-fixtures.steps.ts`).
- *
- * The standard BOM's registration needs `theLastRegisteredProduct()`, which only exists once the
- * product registration has run — hence `SequentiallyDependentTask`.
+ * product, the MI `miCode` made of exactly the given lines, and a standard BOM weighing each at the
+ * given standard weight. All via the API.
  */
 export const RegisterStandardBomWithStandardWeights = (
   miCode: string,
@@ -616,10 +625,7 @@ export const RegisterStandardBomWithStandardWeights = (
   overrides: Partial<Pick<NewStandardBomDetails, 'standardLength'>> = {},
 ): Task => {
   const componentNames = [...new Set(lines.map((line) => line.componentName))];
-  const standardWeightOf = (
-    componentName: string,
-    materialName: string,
-  ): number => {
+  const standardWeightOf = (componentName: string, materialName: string) => {
     const line = lines.find(
       (l) =>
         l.componentName === componentName && l.materialName === materialName,

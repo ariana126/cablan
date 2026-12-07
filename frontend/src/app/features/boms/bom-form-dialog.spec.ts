@@ -5,8 +5,7 @@ import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { AppBom } from '../../core/boms/boms-gateway';
-import { AppProduct } from '../../core/products/products-gateway';
-import { AppStandardBom } from '../../core/standard-boms/standard-boms-gateway';
+import { AppManufacturingInstruction } from '../../core/manufacturing-instructions/manufacturing-instructions-gateway';
 import {
   CONFLICT,
   recordHasDependentsBody,
@@ -27,7 +26,7 @@ interface Submittable {
  * in jsdom the way a click would in a real browser, so tests call the dialog's own
  * `(selectionChange)` handler exactly as the template does. */
 interface Selectable {
-  onStandardBomChange(miCode: string): void;
+  onMiChange(miCode: string): void;
 }
 
 function setValue(element: Element | null, value: string): void {
@@ -53,66 +52,39 @@ function fieldLabelled(root: HTMLElement, label: string): HTMLElement | null {
   );
 }
 
-const standardBom: AppStandardBom = {
-  id: 'standard-bom-1',
+/** MI 0001 of «کابل شبکه U/UTP 0.42 LEGRAND» — the full name, which every page shows. */
+const mi: AppManufacturingInstruction = {
+  id: 'mi-1',
   miCode: '0001',
   standardLength: 305,
-  active: true,
-  description: '',
   productId: 'product-1',
+  productName: 'کابل شبکه U/UTP 0.42 LEGRAND',
+  productCode: '01/7',
   components: [
     {
       id: 'component-1',
       name: 'پیچ شش‌گوش',
       materials: [
-        { id: 'material-1', name: 'میلگرد فولادی', weight: 150 },
-        { id: 'material-2', name: 'روکش رنگ', weight: 10 },
+        { id: 'material-1', name: 'میلگرد فولادی' },
+        { id: 'material-2', name: 'روکش رنگ' },
       ],
     },
   ],
+  standardBomCount: 1,
+  currentStandardBomId: 'standard-bom-1',
 };
 
-/** Its own name is only the last segment; every page shows the full name. */
-const product: AppProduct = {
-  id: 'product-1',
-  name: 'LEGRAND',
-  naming: 'path',
-  code: '7',
-  folderId: 'f1',
-  fullName: 'کابل شبکه U/UTP 0.42 LEGRAND',
-  fullCode: '01/7',
-  components: [],
-};
-
-const otherStandardBom: AppStandardBom = {
-  ...standardBom,
-  id: 'standard-bom-2',
+const otherMi: AppManufacturingInstruction = {
+  ...mi,
+  id: 'mi-2',
   miCode: '0002',
   productId: 'product-2',
+  productName: 'کابل برق افشان',
+  productCode: '02/2',
+  currentStandardBomId: 'standard-bom-2',
 };
 
-const otherProduct: AppProduct = {
-  id: 'product-2',
-  name: 'افشان',
-  naming: 'path',
-  code: '2',
-  folderId: 'f2',
-  fullName: 'کابل برق افشان',
-  fullCode: '02/2',
-  components: [],
-};
-
-/** Every spec but the product-name ones is indifferent to the product list, so it defaults. */
-type DialogDataWithoutProducts = BomFormDialogData extends infer D
-  ? D extends unknown
-    ? Omit<D, 'products'>
-    : never
-  : never;
-
-function setUp(
-  data: DialogDataWithoutProducts,
-  products: readonly AppProduct[] = [product, otherProduct],
-) {
+function setUp(data: BomFormDialogData) {
   const close = vi.fn();
 
   TestBed.configureTestingModule({
@@ -120,7 +92,7 @@ function setUp(
       provideHttpClient(),
       provideHttpClientTesting(),
       { provide: MatDialogRef, useValue: { close } },
-      { provide: MAT_DIALOG_DATA, useValue: { ...data, products } },
+      { provide: MAT_DIALOG_DATA, useValue: data },
     ],
   });
 
@@ -142,7 +114,7 @@ describe('BomFormDialog', () => {
 
   describe('anatomy', () => {
     it('titles a new registration and says starred fields are required', async () => {
-      const { fixture, root } = setUp({ mode: 'create', standardBoms: [standardBom] });
+      const { fixture, root } = setUp({ mode: 'create', mis: [mi] });
       await fixture.whenStable();
 
       expect(root.querySelector('h2')?.textContent?.trim()).toBe('ثبت آنالیز روزانه جدید');
@@ -150,7 +122,7 @@ describe('BomFormDialog', () => {
     });
 
     it('names its submit after the result rather than «تایید»', async () => {
-      const { fixture, root } = setUp({ mode: 'create', standardBoms: [standardBom] });
+      const { fixture, root } = setUp({ mode: 'create', mis: [mi] });
       await fixture.whenStable();
 
       const submit = root.querySelector<HTMLButtonElement>('button[type="submit"]');
@@ -158,7 +130,7 @@ describe('BomFormDialog', () => {
     });
 
     it('puts «انصراف» before the filled submit, in the footer bar', async () => {
-      const { fixture, root } = setUp({ mode: 'create', standardBoms: [standardBom] });
+      const { fixture, root } = setUp({ mode: 'create', mis: [mi] });
       await fixture.whenStable();
 
       const footer = root.querySelector('mat-dialog-actions');
@@ -176,17 +148,17 @@ describe('BomFormDialog', () => {
     }
 
     it('shows no product name before an MI code is chosen', async () => {
-      const { fixture, root } = setUp({ mode: 'create', standardBoms: [standardBom] });
+      const { fixture, root } = setUp({ mode: 'create', mis: [mi] });
       await fixture.whenStable();
 
       expect(productNameField(root)).toBeNull();
     });
 
     it('shows the chosen standard BOM’s product name, read-only, under the label «نام محصول»', async () => {
-      const { fixture, root } = setUp({ mode: 'create', standardBoms: [standardBom] });
+      const { fixture, root } = setUp({ mode: 'create', mis: [mi] });
       await fixture.whenStable();
 
-      (fixture.componentInstance as unknown as Selectable).onStandardBomChange('0001');
+      (fixture.componentInstance as unknown as Selectable).onMiChange('0001');
       await fixture.whenStable();
 
       const field = productNameField(root);
@@ -197,14 +169,14 @@ describe('BomFormDialog', () => {
     it('follows the MI code when it is changed', async () => {
       const { fixture, root } = setUp({
         mode: 'create',
-        standardBoms: [standardBom, otherStandardBom],
+        mis: [mi, otherMi],
       });
       await fixture.whenStable();
       const dialog = fixture.componentInstance as unknown as Selectable;
 
-      dialog.onStandardBomChange('0001');
+      dialog.onMiChange('0001');
       await fixture.whenStable();
-      dialog.onStandardBomChange('0002');
+      dialog.onMiChange('0002');
       await fixture.whenStable();
 
       expect(productNameField(root)?.value).toBe('کابل برق افشان');
@@ -215,6 +187,7 @@ describe('BomFormDialog', () => {
         mode: 'edit',
         bom: {
           id: 'bom-1',
+          miCode: '0002',
           standardBomId: 'standard-bom-2',
           orderNumber: 'SO-1234',
           trackingNumber: 'TN-5678',
@@ -222,27 +195,17 @@ describe('BomFormDialog', () => {
           sampleLength: 25,
           components: [],
         },
-        standardBoms: [standardBom, otherStandardBom],
+        mis: [mi, otherMi],
       });
       await fixture.whenStable();
 
       expect(productNameField(root)?.value).toBe('کابل برق افشان');
     });
-
-    it('shows nothing when the product is not in the list it was given', async () => {
-      const { fixture, root } = setUp({ mode: 'create', standardBoms: [standardBom] }, []);
-      await fixture.whenStable();
-
-      (fixture.componentInstance as unknown as Selectable).onStandardBomChange('0001');
-      await fixture.whenStable();
-
-      expect(productNameField(root)).toBeNull();
-    });
   });
 
   describe('create mode', () => {
     it('starts with no composition until a standard BOM is chosen', async () => {
-      const { fixture, root } = setUp({ mode: 'create', standardBoms: [standardBom] });
+      const { fixture, root } = setUp({ mode: 'create', mis: [mi] });
       await fixture.whenStable();
 
       expect(findByLabel(root, 'شماره سفارش')).not.toBeNull();
@@ -250,11 +213,11 @@ describe('BomFormDialog', () => {
     });
 
     it('shows the chosen standard BOM’s components and materials once selected', async () => {
-      const { fixture, root } = setUp({ mode: 'create', standardBoms: [standardBom] });
+      const { fixture, root } = setUp({ mode: 'create', mis: [mi] });
       await fixture.whenStable();
 
       const dialog = fixture.componentInstance as unknown as Selectable;
-      dialog.onStandardBomChange('0001');
+      dialog.onMiChange('0001');
       await fixture.whenStable();
 
       const rows = root.querySelectorAll('fieldset.component-row');
@@ -267,12 +230,12 @@ describe('BomFormDialog', () => {
     it('registers the daily BOM with a weight per material line, and closes with its new id', async () => {
       const { fixture, root, close, httpMock } = setUp({
         mode: 'create',
-        standardBoms: [standardBom],
+        mis: [mi],
       });
       await fixture.whenStable();
 
       const dialog = fixture.componentInstance as unknown as Selectable;
-      dialog.onStandardBomChange('0001');
+      dialog.onMiChange('0001');
       await fixture.whenStable();
 
       setValue(findByLabel(root, 'شماره سفارش'), 'SO-1234');
@@ -286,7 +249,7 @@ describe('BomFormDialog', () => {
       const submitted = submittable.onSubmit();
       const request = httpMock.expectOne({ method: 'POST', url: '/api/boms' });
       expect(request.request.body).toEqual({
-        standardBomMiCode: '0001',
+        miCode: '0001',
         orderNumber: 'SO-1234',
         trackingNumber: 'TN-5678',
         description: '',
@@ -310,12 +273,12 @@ describe('BomFormDialog', () => {
     it('accepts a fractional weight between 0 and 1', async () => {
       const { fixture, root, close, httpMock } = setUp({
         mode: 'create',
-        standardBoms: [standardBom],
+        mis: [mi],
       });
       await fixture.whenStable();
 
       const dialog = fixture.componentInstance as unknown as Selectable;
-      dialog.onStandardBomChange('0001');
+      dialog.onMiChange('0001');
       await fixture.whenStable();
 
       setValue(findByLabel(root, 'شماره سفارش'), 'SO-1234');
@@ -338,11 +301,11 @@ describe('BomFormDialog', () => {
     });
 
     it('reports a negative material weight on that material’s field', async () => {
-      const { fixture, root, close } = setUp({ mode: 'create', standardBoms: [standardBom] });
+      const { fixture, root, close } = setUp({ mode: 'create', mis: [mi] });
       await fixture.whenStable();
 
       const dialog = fixture.componentInstance as unknown as Selectable;
-      dialog.onStandardBomChange('0001');
+      dialog.onMiChange('0001');
       await fixture.whenStable();
 
       setValue(findByLabel(root, 'شماره سفارش'), 'SO-1234');
@@ -360,7 +323,7 @@ describe('BomFormDialog', () => {
     });
 
     it('shows a root error and does not submit when no standard BOM is chosen', async () => {
-      const { fixture, root, close } = setUp({ mode: 'create', standardBoms: [standardBom] });
+      const { fixture, root, close } = setUp({ mode: 'create', mis: [mi] });
       await fixture.whenStable();
 
       setValue(findByLabel(root, 'شماره سفارش'), 'SO-1234');
@@ -379,11 +342,11 @@ describe('BomFormDialog', () => {
     });
 
     it('reports a missing order number on that field', async () => {
-      const { fixture, root, close } = setUp({ mode: 'create', standardBoms: [standardBom] });
+      const { fixture, root, close } = setUp({ mode: 'create', mis: [mi] });
       await fixture.whenStable();
 
       const dialog = fixture.componentInstance as unknown as Selectable;
-      dialog.onStandardBomChange('0001');
+      dialog.onMiChange('0001');
       await fixture.whenStable();
 
       setValue(findByLabel(root, 'شماره ردیابی'), 'TN-5678');
@@ -402,11 +365,11 @@ describe('BomFormDialog', () => {
     });
 
     it('reports a missing tracking number on that field', async () => {
-      const { fixture, root, close } = setUp({ mode: 'create', standardBoms: [standardBom] });
+      const { fixture, root, close } = setUp({ mode: 'create', mis: [mi] });
       await fixture.whenStable();
 
       const dialog = fixture.componentInstance as unknown as Selectable;
-      dialog.onStandardBomChange('0001');
+      dialog.onMiChange('0001');
       await fixture.whenStable();
 
       setValue(findByLabel(root, 'شماره سفارش'), 'SO-1234');
@@ -423,11 +386,11 @@ describe('BomFormDialog', () => {
     });
 
     it('reports an empty material weight on that material’s field', async () => {
-      const { fixture, root, close } = setUp({ mode: 'create', standardBoms: [standardBom] });
+      const { fixture, root, close } = setUp({ mode: 'create', mis: [mi] });
       await fixture.whenStable();
 
       const dialog = fixture.componentInstance as unknown as Selectable;
-      dialog.onStandardBomChange('0001');
+      dialog.onMiChange('0001');
       await fixture.whenStable();
 
       setValue(findByLabel(root, 'شماره سفارش'), 'SO-1234');
@@ -445,11 +408,11 @@ describe('BomFormDialog', () => {
     });
 
     it('reports a zero material weight on that material’s field', async () => {
-      const { fixture, root, close } = setUp({ mode: 'create', standardBoms: [standardBom] });
+      const { fixture, root, close } = setUp({ mode: 'create', mis: [mi] });
       await fixture.whenStable();
 
       const dialog = fixture.componentInstance as unknown as Selectable;
-      dialog.onStandardBomChange('0001');
+      dialog.onMiChange('0001');
       await fixture.whenStable();
 
       setValue(findByLabel(root, 'شماره سفارش'), 'SO-1234');
@@ -470,12 +433,12 @@ describe('BomFormDialog', () => {
     it('registers a daily BOM with no description', async () => {
       const { fixture, root, close, httpMock } = setUp({
         mode: 'create',
-        standardBoms: [standardBom],
+        mis: [mi],
       });
       await fixture.whenStable();
 
       const dialog = fixture.componentInstance as unknown as Selectable;
-      dialog.onStandardBomChange('0001');
+      dialog.onMiChange('0001');
       await fixture.whenStable();
 
       setValue(findByLabel(root, 'شماره سفارش'), 'SO-1234');
@@ -499,6 +462,7 @@ describe('BomFormDialog', () => {
   describe('edit mode', () => {
     const bom: AppBom = {
       id: 'bom-1',
+      miCode: '0001',
       standardBomId: 'standard-bom-1',
       orderNumber: 'SO-1234',
       trackingNumber: 'TN-5678',
@@ -514,7 +478,7 @@ describe('BomFormDialog', () => {
     };
 
     it('pre-fills the form from the given daily BOM, weights included', async () => {
-      const { fixture, root } = setUp({ mode: 'edit', bom, standardBoms: [standardBom] });
+      const { fixture, root } = setUp({ mode: 'edit', bom, mis: [mi] });
       await fixture.whenStable();
 
       expect((findByLabel(root, 'شماره سفارش') as HTMLInputElement)?.value).toBe('SO-1234');
@@ -526,7 +490,7 @@ describe('BomFormDialog', () => {
         fieldLabelled(root, 'کد MI')
           ?.querySelector('.mat-mdc-select-value-text')
           ?.textContent?.trim(),
-      ).toBe(standardBom.miCode);
+      ).toBe(mi.miCode);
     });
 
     it('shows a material never weighed with an empty weight, and refuses to save it so (issue #136)', async () => {
@@ -542,7 +506,7 @@ describe('BomFormDialog', () => {
       const { fixture, root, close, httpMock } = setUp({
         mode: 'edit',
         bom: unmeasured,
-        standardBoms: [standardBom],
+        mis: [mi],
       });
       await fixture.whenStable();
 
@@ -562,7 +526,7 @@ describe('BomFormDialog', () => {
         mode: 'edit',
         bom,
         approvalStatus: 'approved',
-        standardBoms: [standardBom],
+        mis: [mi],
       });
       await fixture.whenStable();
 
@@ -576,7 +540,7 @@ describe('BomFormDialog', () => {
         mode: 'edit',
         bom,
         approvalStatus: 'pending',
-        standardBoms: [standardBom],
+        mis: [mi],
       });
       await fixture.whenStable();
 
@@ -587,7 +551,7 @@ describe('BomFormDialog', () => {
       const { fixture, root, close, httpMock } = setUp({
         mode: 'edit',
         bom,
-        standardBoms: [standardBom],
+        mis: [mi],
       });
       await fixture.whenStable();
 
@@ -599,7 +563,7 @@ describe('BomFormDialog', () => {
       const submitted = submittable.onSubmit();
       const request = httpMock.expectOne({ method: 'PATCH', url: '/api/boms/bom-1' });
       expect(request.request.body).toEqual({
-        standardBomMiCode: '0001',
+        miCode: '0001',
         orderNumber: 'SO-9999',
         trackingNumber: 'TN-5678',
         description: 'برای سفارش امروز',
@@ -619,7 +583,7 @@ describe('BomFormDialog', () => {
       const { fixture, root, close, httpMock } = setUp({
         mode: 'edit',
         bom,
-        standardBoms: [standardBom],
+        mis: [mi],
       });
       await fixture.whenStable();
 
@@ -640,7 +604,7 @@ describe('BomFormDialog', () => {
       const { fixture, root, close, httpMock } = setUp({
         mode: 'edit',
         bom,
-        standardBoms: [standardBom],
+        mis: [mi],
       });
       await fixture.whenStable();
 
@@ -670,7 +634,7 @@ describe('BomFormDialog', () => {
       const { fixture, root, close, httpMock } = setUp({
         mode: 'edit',
         bom,
-        standardBoms: [standardBom],
+        mis: [mi],
       });
       await fixture.whenStable();
 
@@ -685,7 +649,7 @@ describe('BomFormDialog', () => {
           type: 'https://my-api-doc.dev/problems/bom-standard-bom-not-found',
           title: 'BOM Standard BOM Not Found',
           status: 400,
-          standardBomMiCode: '0001',
+          miCode: '0001',
         },
         { status: 400, statusText: 'Bad Request' },
       );
@@ -700,7 +664,7 @@ describe('BomFormDialog', () => {
 
     describe('«دلیل ویرایش»', () => {
       it('asks why, in an empty textarea labelled «دلیل ویرایش»', async () => {
-        const { fixture, root } = setUp({ mode: 'edit', bom, standardBoms: [standardBom] });
+        const { fixture, root } = setUp({ mode: 'edit', bom, mis: [mi] });
         await fixture.whenStable();
 
         const field = findByLabel(root, 'دلیل ویرایش') as HTMLTextAreaElement | null;
@@ -712,7 +676,7 @@ describe('BomFormDialog', () => {
         const { fixture, close, httpMock } = setUp({
           mode: 'edit',
           bom,
-          standardBoms: [standardBom],
+          mis: [mi],
         });
         await fixture.whenStable();
 
@@ -729,7 +693,7 @@ describe('BomFormDialog', () => {
         const { fixture, root, close, httpMock } = setUp({
           mode: 'edit',
           bom,
-          standardBoms: [standardBom],
+          mis: [mi],
         });
         await fixture.whenStable();
 
@@ -759,7 +723,7 @@ describe('BomFormDialog', () => {
   });
 
   it('asks for no edit reason while registering', async () => {
-    const { fixture, root } = setUp({ mode: 'create', standardBoms: [standardBom] });
+    const { fixture, root } = setUp({ mode: 'create', mis: [mi] });
     await fixture.whenStable();
 
     expect(findByLabel(root, 'دلیل ویرایش')).toBeNull();
@@ -772,9 +736,9 @@ describe('BomFormDialog', () => {
         id: 'rejected-bom',
         orderNumber: 'SO-1234',
         trackingNumber: 'TN-5678',
-        standardBomMiCode: '0001',
+        miCode: '0001',
       },
-      standardBoms: [standardBom],
+      mis: [mi],
     });
     await fixture.whenStable();
 
@@ -787,11 +751,11 @@ describe('BomFormDialog', () => {
       id: 'rejected-bom',
       orderNumber: 'ORD-5002',
       trackingNumber: 'TRK-6002',
-      standardBomMiCode: '0001',
+      miCode: '0001',
     };
 
     function setUpResample() {
-      return setUp({ mode: 'resample', source, standardBoms: [standardBom, otherStandardBom] });
+      return setUp({ mode: 'resample', source, mis: [mi, otherMi] });
     }
 
     function input(root: HTMLElement, label: string): HTMLInputElement {
@@ -1004,22 +968,22 @@ describe('BomFormDialog', () => {
   // Issue #101: a daily BOM is registered for a defined order, with one of that order's MI codes.
   describe('the order', () => {
     /** «0003», a second MI code of the first standard BOM's product, sharing one material. */
-    const sameProductStandardBom: AppStandardBom = {
-      ...standardBom,
-      id: 'standard-bom-3',
+    const sameProductMi: AppManufacturingInstruction = {
+      ...mi,
+      id: 'mi-3',
       miCode: '0003',
       components: [
         {
           id: 'component-1',
           name: 'پیچ شش‌گوش',
           materials: [
-            { id: 'material-1', name: 'میلگرد فولادی', weight: 150 },
-            { id: 'material-3', name: 'نوار مسی', weight: 20 },
+            { id: 'material-1', name: 'میلگرد فولادی' },
+            { id: 'material-3', name: 'نوار مسی' },
           ],
         },
       ],
     };
-    const STANDARD_BOMS = [standardBom, otherStandardBom, sameProductStandardBom];
+    const MIS = [mi, otherMi, sameProductMi];
 
     const code = (miCode: string, productId: string, standardBomId: string) => ({
       standardBomId,
@@ -1087,7 +1051,7 @@ describe('BomFormDialog', () => {
 
     describe('why «کد MI» is disabled (issue #113)', () => {
       it('says the order comes first while nothing is typed', async () => {
-        const context = setUp({ mode: 'create', standardBoms: STANDARD_BOMS });
+        const context = setUp({ mode: 'create', mis: MIS });
         await context.fixture.whenStable();
 
         expect(miCodeDisabled(context.root)).toBe(true);
@@ -1095,7 +1059,7 @@ describe('BomFormDialog', () => {
       });
 
       it('says MI codes are given to an order in «سفارشات» when it has none', async () => {
-        const context = setUp({ mode: 'create', standardBoms: STANDARD_BOMS });
+        const context = setUp({ mode: 'create', mis: MIS });
         await context.fixture.whenStable();
         await typeOrderNumber(context.fixture, 'ORD-9');
         await answerLookup(context, 'ORD-9', {
@@ -1109,7 +1073,7 @@ describe('BomFormDialog', () => {
       });
 
       it('gives no reason once there are codes to choose', async () => {
-        const context = setUp({ mode: 'create', standardBoms: STANDARD_BOMS });
+        const context = setUp({ mode: 'create', mis: MIS });
         await context.fixture.whenStable();
         await typeOrderNumber(context.fixture, 'ORD-5002');
         await answerLookup(context, 'ORD-5002', threeCodeOrder);
@@ -1138,7 +1102,7 @@ describe('BomFormDialog', () => {
     }
 
     describe('while registering', () => {
-      const create = () => setUp({ mode: 'create', standardBoms: STANDARD_BOMS });
+      const create = () => setUp({ mode: 'create', mis: MIS });
 
       it('asks for the order number before the MI code', async () => {
         const { fixture, root } = create();
@@ -1259,7 +1223,7 @@ describe('BomFormDialog', () => {
         const submitted = (context.fixture.componentInstance as unknown as Submittable).onSubmit();
         const request = context.httpMock.expectOne({ method: 'POST', url: '/api/boms' });
         expect(request.request.body).toMatchObject({
-          standardBomMiCode: '0003',
+          miCode: '0003',
           orderNumber: 'ORD-5002',
         });
         request.flush({ id: 'new-bom' }, { status: 201, statusText: 'Created' });
@@ -1288,6 +1252,7 @@ describe('BomFormDialog', () => {
     describe('while editing', () => {
       const bom: AppBom = {
         id: 'bom-1',
+        miCode: '0001',
         standardBomId: 'standard-bom-1',
         orderNumber: 'ORD-5002',
         trackingNumber: 'TN-1',
@@ -1304,7 +1269,7 @@ describe('BomFormDialog', () => {
           },
         ],
       };
-      const edit = () => setUp({ mode: 'edit', bom, standardBoms: STANDARD_BOMS });
+      const edit = () => setUp({ mode: 'edit', bom, mis: MIS });
 
       it('keeps «کد MI» enabled before the lookup answers — the current code is listed', async () => {
         const context = edit();
@@ -1350,7 +1315,7 @@ describe('BomFormDialog', () => {
         const submitted = (context.fixture.componentInstance as unknown as Submittable).onSubmit();
         const request = context.httpMock.expectOne({ method: 'PATCH', url: '/api/boms/bom-1' });
         expect(request.request.body).toMatchObject({
-          standardBomMiCode: '0003',
+          miCode: '0003',
           components: [
             {
               componentId: 'component-1',
@@ -1384,9 +1349,9 @@ describe('BomFormDialog', () => {
           id: 'rejected-bom',
           orderNumber: 'ORD-5002',
           trackingNumber: 'TN-1',
-          standardBomMiCode: '0001',
+          miCode: '0001',
         },
-        standardBoms: STANDARD_BOMS,
+        mis: MIS,
       });
       await context.fixture.whenStable();
       await new Promise((resolve) => setTimeout(resolve, 450));
@@ -1396,7 +1361,7 @@ describe('BomFormDialog', () => {
 
     describe('the API’s refusals', () => {
       async function refuse(type: string) {
-        const context = setUp({ mode: 'create', standardBoms: STANDARD_BOMS });
+        const context = setUp({ mode: 'create', mis: MIS });
         await context.fixture.whenStable();
         // As the visitor gets there: the order looked up, one of its codes chosen.
         await typeOrderNumber(context.fixture, 'ORD-5002');
@@ -1456,9 +1421,9 @@ describe('BomFormDialog', () => {
     const INVALID_LENGTH = 'طول نمونه را به صورت عدد صحیح بزرگ‌تر از صفر وارد کنید.';
 
     async function openCreate() {
-      const context = setUp({ mode: 'create', standardBoms: [standardBom] });
+      const context = setUp({ mode: 'create', mis: [mi] });
       await context.fixture.whenStable();
-      (context.fixture.componentInstance as unknown as Selectable).onStandardBomChange('0001');
+      (context.fixture.componentInstance as unknown as Selectable).onMiChange('0001');
       await context.fixture.whenStable();
       setValue(findByLabel(context.root, 'شماره سفارش'), 'SO-1234');
       setValue(findByLabel(context.root, 'شماره ردیابی'), 'TN-5678');
@@ -1641,11 +1606,11 @@ describe('BomFormDialog', () => {
         id: 'rejected-bom',
         orderNumber: 'ORD-5002',
         trackingNumber: 'TRK-6002',
-        standardBomMiCode: '0001',
+        miCode: '0001',
       };
 
       function openResample() {
-        return setUp({ mode: 'resample', source, standardBoms: [standardBom] });
+        return setUp({ mode: 'resample', source, mis: [mi] });
       }
 
       it('starts with no sample length and sends the one typed', async () => {
@@ -1689,6 +1654,7 @@ describe('BomFormDialog', () => {
       /** Registered from a 25 cm sample: 5 g → 20 g a metre, 0.5 g → 2 g a metre. */
       const sampled: AppBom = {
         id: 'bom-1',
+        miCode: '0001',
         standardBomId: 'standard-bom-1',
         orderNumber: 'SO-1234',
         trackingNumber: 'TN-5678',
@@ -1707,7 +1673,7 @@ describe('BomFormDialog', () => {
       };
 
       function openEdit(bom: AppBom = sampled) {
-        return setUp({ mode: 'edit', bom, standardBoms: [standardBom] });
+        return setUp({ mode: 'edit', bom, mis: [mi] });
       }
 
       async function save(context: ReturnType<typeof openEdit>): Promise<unknown> {

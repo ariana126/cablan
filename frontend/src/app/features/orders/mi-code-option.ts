@@ -1,24 +1,18 @@
 import { matchesSearch } from '../../core/i18n/search-normalizer';
-import { AppProduct } from '../../core/products/products-gateway';
-import { AppStandardBom } from '../../core/standard-boms/standard-boms-gateway';
+import { AppManufacturingInstruction } from '../../core/manufacturing-instructions/manufacturing-instructions-gateway';
 
-/** An MI code the order dialogs offer: a standard BOM's code and the name of its product. */
+/** An MI code the order dialogs offer: an MI's code and the full name of its product. */
 export interface MiCodeOption {
   readonly miCode: string;
-  /** `''` when the product is not among those read. */
+  /** `''` when the MI names none. */
   readonly productName: string;
 }
 
-/** Every standard BOM as an option, named by its product. */
+/** Every MI as an option, named by its product — an MI without a standard BOM included. */
 export function miCodeOptions(
-  standardBoms: readonly AppStandardBom[],
-  products: readonly AppProduct[],
+  manufacturingInstructions: readonly AppManufacturingInstruction[],
 ): MiCodeOption[] {
-  const names = new Map(products.map((product) => [product.id, product.fullName]));
-  return standardBoms.map((standardBom) => ({
-    miCode: standardBom.miCode,
-    productName: names.get(standardBom.productId) ?? '',
-  }));
+  return manufacturingInstructions.map(({ miCode, productName }) => ({ miCode, productName }));
 }
 
 /** How an option reads: the code first («1001 — کابل 2.5»), the identifier the visitor was given,

@@ -8,18 +8,6 @@ import {
 } from '../../api/model';
 import { ProductsService } from '../../api/products/products.service';
 
-/** The shape this app works with — every field always present, unlike the generated response item. */
-export interface AppProductMaterial {
-  readonly id: string;
-  readonly name: string;
-}
-
-export interface AppProductComponent {
-  readonly id: string;
-  readonly name: string;
-  readonly materials: AppProductMaterial[];
-}
-
 /**
  * How a product's full name is made (issue #141): `'path'` — its folders' names, then its own
  * `name` (an optional closing phrase), joined by a space; `'manual'` — its `name`, whole.
@@ -42,7 +30,6 @@ export interface AppProduct {
   readonly folderId: string | null;
   readonly fullName: string;
   readonly fullCode: string | null;
-  readonly components: AppProductComponent[];
 }
 
 function toAppProduct(item: ProductControllerList200Item): AppProduct {
@@ -54,14 +41,6 @@ function toAppProduct(item: ProductControllerList200Item): AppProduct {
     folderId: item.folderId ?? null,
     fullName: item.fullName ?? item.name ?? '',
     fullCode: item.fullCode ?? null,
-    components: (item.components ?? []).map((component) => ({
-      id: component.id ?? '',
-      name: component.name ?? '',
-      materials: (component.materials ?? []).map((material) => ({
-        id: material.id ?? '',
-        name: material.name ?? '',
-      })),
-    })),
   };
 }
 
@@ -69,8 +48,8 @@ function toAppProduct(item: ProductControllerList200Item): AppProduct {
  * The products of the product tree — Management, the Factory Manager and the System Admin write,
  * every production role reads. Every writing method here
  * 401s or 403s for anyone else — see `features/products` for how the UI turns that into an
- * access-denied state. Registering or editing a product always creates its components and their
- * materials inline; there is no endpoint to attach an existing master `Component`/`Material` row.
+ * access-denied state. A product has no composition: its MIs hold it
+ * (`core/manufacturing-instructions/`).
  */
 @Injectable({ providedIn: 'root' })
 export class ProductsGateway {
@@ -80,8 +59,7 @@ export class ProductsGateway {
     return this.api.productControllerList().pipe(map((items) => items.map(toAppProduct)));
   }
 
-  /** Answers the product as registered — ids, components and materials included — so the page
-   * can offer its standard BOM straight away (issue #128). */
+  /** Answers the product as registered, so the page can offer its MI straight away (issue #128). */
   register(product: RegisterProductDto): Observable<AppProduct> {
     return this.api.productControllerRegister(product).pipe(map(toAppProduct));
   }

@@ -1,4 +1,4 @@
-import { By, PageElement } from '@serenity-js/web';
+import { By, PageElement, PageElements } from '@serenity-js/web';
 
 /**
  * Lean Page Object for the shell every signed-in page renders inside
@@ -59,6 +59,13 @@ export const AppShell = {
     PageElement.located(By.role('link', { name: label, exact: true }))
       .of(AppShell.mainMenu())
       .describedAs(`main menu entry «${label}»`),
+
+  /** Every page link in the main menu, in the order the menu lists them (a collapsed category's
+   * links are `hidden`, so only open categories' links are among them). */
+  mainMenuPages: () =>
+    PageElements.located(By.role('link'))
+      .of(AppShell.mainMenu())
+      .describedAs('main menu entries'),
 
   logOutMenuItem: () =>
     PageElement.located(

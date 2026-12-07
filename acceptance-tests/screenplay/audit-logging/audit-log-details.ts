@@ -68,6 +68,9 @@ const fieldKeyByLabel: Record<string, string> = {
   کد: 'code',
   // A product's reorder (issue #122): one line, the component names joined with «، » either side.
   'ترتیب اجزا': 'componentOrder',
+  // An MI's composition change: one line «جز: مواد اولیه، …» per component (issue #136's wording,
+  // moved to the MI). ASSUMPTION: the MI's entry keeps the product's field name, `component`.
+  ترکیب: 'component',
 };
 
 /** «وزن جز {component} مواد اولیه {material}» — a daily BOM edit that only moves the weight of an

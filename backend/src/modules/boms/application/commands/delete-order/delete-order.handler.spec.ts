@@ -5,6 +5,7 @@ import { OrderDeleted } from '@boms/domain/events/order-deleted.event';
 import { Order } from '@boms/domain/order.aggregate';
 import { BomComponentLine } from '@boms/domain/value/bom-component-line.vo';
 import { BomMaterialLine } from '@boms/domain/value/bom-material-line.vo';
+import { MiClone } from '@boms/domain/value/mi-clone';
 import { OrderMiCode } from '@boms/domain/value/order-mi-code.vo';
 import { OrderNumber } from '@boms/domain/value/order-number.vo';
 import { TrackingNumber } from '@boms/domain/value/tracking-number.vo';
@@ -24,11 +25,14 @@ const STANDARD_BOM = Identity.fromString('standard-bom-1001');
 
 function dailyBom(orderNumber: string, trackingNumber: string): Bom {
   return Bom.registerUnsampled(
+    MiClone.of({
+      manufacturingInstructionId: STANDARD_BOM,
+      miCode: '1001',
+      productName: 'کابل 2.5',
+      productCode: 'P-1',
+      standardLength: 305,
+    }),
     STANDARD_BOM,
-    '1001',
-    'کابل 2.5',
-    'P-1',
-    305,
     OrderNumber.fromString(orderNumber),
     TrackingNumber.fromString(trackingNumber),
     undefined,

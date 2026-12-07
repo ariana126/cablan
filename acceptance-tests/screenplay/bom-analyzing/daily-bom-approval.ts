@@ -244,7 +244,7 @@ export interface MaterialWeightChange {
 }
 
 interface DailyBomComposition {
-  standardBomMiCode: string;
+  miCode: string;
   components: {
     id: string;
     name: string;
@@ -255,7 +255,7 @@ interface DailyBomComposition {
 /**
  * `PATCH boms/:id` changing material weights of the daily BOM in focus. The API edits a daily BOM's
  * composition only as a whole — `components` replaces the old list, checked against the standard BOM
- * `standardBomMiCode` names — so this reads the current composition back (`GET boms/:id`) and
+ * `miCode` names — so this reads the current composition back (`GET boms/:id`) and
  * re-sends every line in the order it came, with exactly the named lines' weights replaced. Fails
  * loudly if a named line is not in the daily BOM, rather than sending an edit that changes nothing.
  * With no changes at all it re-sends the composition as it is: a save that changes nothing.
@@ -298,7 +298,7 @@ const SendWeightChanges = (
       }
       await Send.a(
         PatchRequest.to(`boms/${id}`).with({
-          standardBomMiCode: current.standardBomMiCode,
+          miCode: current.miCode,
           components: current.components.map((component) => ({
             componentId: component.id,
             materials: component.materials.map((material) => ({

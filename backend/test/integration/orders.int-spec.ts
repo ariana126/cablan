@@ -5,12 +5,12 @@ import { DefineOrderCommand } from '@boms/application/commands/define-order/defi
 import { DeleteOrderCommand } from '@boms/application/commands/delete-order/delete-order.command';
 import { EditOrderCommand } from '@boms/application/commands/edit-order/edit-order.command';
 import { OrderNumberTaken } from '@boms/application/exceptions';
+import { OrderMiCodeNotFound } from '@boms/application/exceptions/order-mi-code-not-found.exception';
+import { ManufacturingInstructionLookup } from '@boms/application/service/manufacturing-instruction-lookup';
 import { OrderReadRepository } from '@boms/application/service/order-read.repository';
-import { StandardBomLookup } from '@boms/application/service/standard-bom-lookup';
 import { OrderRepository } from '@boms/domain/service/order.repository';
 import { OrderNumber } from '@boms/domain/value/order-number.vo';
 import { BomsModule } from '@boms/infrastructure/boms.module';
-import { orderBackfillSql } from '@boms/infrastructure/testing/order-backfill';
 import {
   ApplyToRelatedRecords,
   RecordDependencies,
@@ -37,15 +37,24 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { ProductsModule } from '@products/infrastructure/products.module';
 import { Request, Response } from 'express';
 
+import {
+  madeBy,
+  MiRow,
+  removeMiRows,
+  seedMi,
+  seedStandardBom,
+} from './support/mi-rows';
+
 // Orders (issue #101) against Postgres, through the real module graph (no
 // HTTP): the System Admin's renumbering of an order in use carried into its
 // daily BOMs' `order_number` and nothing else of them; a taken number
 // changing nothing; the System Admin's delete taking every daily BOM of the
 // order (a re-sample and the BOM it re-samples included) with an audit entry
-// each, and Management refused; a standard BOM an order assigns locked; the
-// read side's sort and counts; and the `order_backfill` migration's legacy
-// carry-over, re-run (idempotent, touching no daily BOM). Every case uses
-// fresh values and deletes its own rows; nothing truncates.
+// each, and Management refused; an MI an order assigns locked (ADR 0011),
+// one without a standard BOM assignable, and a standard BOM of it not locked
+// by the order; and the read side's sort and counts. (The `order_backfill`
+// migration's cases went with ADR 0011's cleanup, which drops the columns it
+// reads.) Every case uses fresh values and deletes its own rows; nothing truncates.
 
 const UNUSABLE_HASH = '$2b$10$integration.tests.never.log.in.with.this.x';
 const ADMIN = ApplyToRelatedRecords.askedBy(Role.SystemAdmin, true);
@@ -74,19 +83,6 @@ function rendezvous(parties: number, timeoutMs: number): () => Promise<void> {
   };
 }
 
-// An MI code as an order's read model carries it, from its standard BOM.
-function assignment(of: {
-  miCode: string;
-  productId: string;
-  productName: string;
-}) {
-  return {
-    miCode: of.miCode,
-    productId: of.productId,
-    productName: of.productName,
-  };
-}
-
 describe('orders', () => {
   let moduleRef: TestingModule;
   let prisma: PrismaService;
@@ -95,11 +91,11 @@ describe('orders', () => {
   let actorMiddleware: ActorContextMiddleware;
   let orderReads: OrderReadRepository;
   let orders: OrderRepository;
-  let lookup: StandardBomLookup;
+  let lookup: ManufacturingInstructionLookup;
   let recordDependencies: RecordDependencies;
   let actorId: string;
 
-  let standardBomIds: string[] = [];
+  let miIds: string[] = [];
   let bomIds: string[] = [];
   let orderNumbers: string[] = [];
 
@@ -132,10 +128,6 @@ describe('orders', () => {
     };
   }
 
-  async function runBackfill(): Promise<void> {
-    await prisma.$executeRawUnsafe(orderBackfillSql());
-  }
-
   async function idsAmong(ids: string[]): Promise<string[]> {
     const rows = await prisma.bom.findMany({
       where: { id: { in: ids } },
@@ -150,34 +142,25 @@ describe('orders', () => {
     return orderNumber;
   }
 
-  async function standardBom() {
-    const created = await prisma.manufacturingInstruction.create({
-      data: {
-        miCode: `MI-${randomUUID()}`,
-        standardLength: 305,
-        active: true,
-        productId: randomUUID(),
-        productName: `کابل ${randomUUID()}`,
-      },
-    });
-    standardBomIds.push(created.id);
-    return created;
+  // An MI with a standard BOM, unless told to have none.
+  async function assignableMi(withStandardBom = true): Promise<MiRow> {
+    const mi = await seedMi(prisma);
+    miIds.push(mi.id);
+    if (withStandardBom) {
+      await seedStandardBom(prisma, mi);
+    }
+    return mi;
   }
-
-  type StandardBomRow = Awaited<ReturnType<typeof standardBom>>;
 
   // A daily BOM written straight into `bom`, as a legacy one would be.
   async function dailyBom(
     orderNumber: string,
-    of: StandardBomRow,
+    of: MiRow,
     extra: { resampledFromId?: string; approved?: boolean } = {},
   ) {
     const bom = await prisma.bom.create({
       data: {
-        standardBomId: of.id,
-        standardBomMiCode: of.miCode,
-        productName: of.productName,
-        standardLength: of.standardLength,
+        ...madeBy(of, null),
         orderNumber,
         trackingNumber: `TRK-${randomUUID()}`,
         registeredBy: 'نیکروش',
@@ -214,7 +197,7 @@ describe('orders', () => {
     return bom;
   }
 
-  async function definedOrder(orderNumber: string, ...of: StandardBomRow[]) {
+  async function definedOrder(orderNumber: string, ...of: MiRow[]) {
     const id = await asActor(() =>
       execute<string>(
         new DefineOrderCommand(
@@ -254,7 +237,7 @@ describe('orders', () => {
     actorMiddleware = moduleRef.get(ActorContextMiddleware, { strict: false });
     orderReads = moduleRef.get(OrderReadRepository, { strict: false });
     orders = moduleRef.get(OrderRepository, { strict: false });
-    lookup = moduleRef.get(StandardBomLookup, { strict: false });
+    lookup = moduleRef.get(ManufacturingInstructionLookup, { strict: false });
     recordDependencies = moduleRef.get(RecordDependencies, { strict: false });
 
     actorId = randomUUID();
@@ -283,10 +266,8 @@ describe('orders', () => {
       where: { orderNumber: { in: orderNumbers } },
     });
     await prisma.bom.deleteMany({ where: { id: { in: bomIds } } });
-    await prisma.manufacturingInstruction.deleteMany({
-      where: { id: { in: standardBomIds } },
-    });
-    standardBomIds = [];
+    await removeMiRows(prisma, miIds);
+    miIds = [];
     bomIds = [];
     orderNumbers = [];
   });
@@ -298,7 +279,7 @@ describe('orders', () => {
 
   describe('the System Admin renumbering an order in use', () => {
     it('carries the new number into its daily BOMs and leaves everything else of them alone', async () => {
-      const standard = await standardBom();
+      const standard = await assignableMi();
       const orderNumber = freshOrderNumber();
       const renumbered = freshOrderNumber();
       const orderId = await definedOrder(orderNumber, standard);
@@ -357,7 +338,7 @@ describe('orders', () => {
     });
 
     it('changes nothing anywhere when the new number is taken', async () => {
-      const standard = await standardBom();
+      const standard = await assignableMi();
       const orderNumber = freshOrderNumber();
       const taken = freshOrderNumber();
       const orderId = await definedOrder(orderNumber, standard);
@@ -383,7 +364,7 @@ describe('orders', () => {
     });
 
     it('is refused when the edit removes an MI code too', async () => {
-      const [first, second] = [await standardBom(), await standardBom()];
+      const [first, second] = [await assignableMi(), await assignableMi()];
       const orderNumber = freshOrderNumber();
       const orderId = await definedOrder(orderNumber, first, second);
       await dailyBom(orderNumber, first);
@@ -407,7 +388,7 @@ describe('orders', () => {
 
   describe('deleting an order in use', () => {
     it('is refused to Management, deleting nothing', async () => {
-      const standard = await standardBom();
+      const standard = await assignableMi();
       const orderNumber = freshOrderNumber();
       const orderId = await definedOrder(orderNumber, standard);
       const bom = await dailyBom(orderNumber, standard);
@@ -424,7 +405,7 @@ describe('orders', () => {
     });
 
     it('takes, for the System Admin, every daily BOM of the order with it, a re-sample and what it re-samples included, each with its audit entry', async () => {
-      const standard = await standardBom();
+      const standard = await assignableMi();
       const orderNumber = freshOrderNumber();
       const orderId = await definedOrder(orderNumber, standard);
       const rejected = await dailyBom(orderNumber, standard);
@@ -474,9 +455,9 @@ describe('orders', () => {
   // load waits for the first commit, so the wait times out and both land.
   it('keeps both of two MI codes added to one order at the same time, each with its audit entry', async () => {
     const [first, second, third] = [
-      await standardBom(),
-      await standardBom(),
-      await standardBom(),
+      await assignableMi(),
+      await assignableMi(),
+      await assignableMi(),
     ];
     const orderId = await definedOrder(freshOrderNumber(), first);
     const [secondCode, thirdCode] = await lookup.assignable([
@@ -507,21 +488,66 @@ describe('orders', () => {
     ).toBe(2);
   });
 
-  it('locks a standard BOM an order assigns, naming the order', async () => {
-    const standard = await standardBom();
+  it('locks an MI an order assigns, naming the order', async () => {
+    // No standard BOM, which would lock it too.
+    const mi = await assignableMi(false);
     const orderNumber = freshOrderNumber();
-    await definedOrder(orderNumber, standard);
+    await definedOrder(orderNumber, mi);
 
     expect(
       await recordDependencies.dependentsOf({
-        type: 'StandardBom',
-        id: standard.id,
+        type: 'ManufacturingInstruction',
+        id: mi.id,
       }),
     ).toEqual([{ kind: 'order', count: 1, names: [orderNumber] }]);
   });
 
+  // ADR 0011: an order assigns MIs; its MI's standard BOMs are not its
+  // dependents, so a standard BOM stays editable while only orders use its MI.
+  it('leaves the standard BOMs of an MI an order assigns unlocked', async () => {
+    const mi = await seedMi(prisma);
+    miIds.push(mi.id);
+    const standardBom = await seedStandardBom(prisma, mi);
+    await definedOrder(freshOrderNumber(), mi);
+
+    expect(
+      await recordDependencies.dependentsOf({
+        type: 'StandardBom',
+        id: standardBom.id,
+      }),
+    ).toEqual([]);
+  });
+
+  it('refuses an MI code no MI carries, naming it as typed', async () => {
+    const unknown = `MI-${randomUUID()}`;
+
+    const refusal = await lookup
+      .assignable([unknown])
+      .catch((error: unknown) => error);
+
+    expect(refusal).toBeInstanceOf(OrderMiCodeNotFound);
+    expect((refusal as OrderMiCodeNotFound).miCode).toBe(unknown);
+  });
+
+  it('assigns an MI that has no standard BOM yet', async () => {
+    const mi = await assignableMi(false);
+    const orderNumber = freshOrderNumber();
+
+    const orderId = await definedOrder(orderNumber, mi);
+
+    const read = await orderReads.findById(orderId);
+    expect(read?.miCodes).toEqual([
+      expect.objectContaining({
+        manufacturingInstructionId: mi.id,
+        miCode: mi.miCode,
+        productId: mi.productId,
+        productName: mi.productName,
+      }),
+    ]);
+  });
+
   it('reads orders sorted by number, MI codes in assignment order, with their daily-BOM counts', async () => {
-    const [first, second] = [await standardBom(), await standardBom()];
+    const [first, second] = [await assignableMi(), await assignableMi()];
     const later = `${freshOrderNumber()}-b`;
     orderNumbers.push(later);
     const earlier = later.replace(/-b$/, '-a');
@@ -550,70 +576,5 @@ describe('orders', () => {
         dailyBomCount: 2,
       },
     ]);
-  });
-
-  describe('the order_backfill migration (the legacy carry-over)', () => {
-    it('makes one order per order number with each MI code its daily BOMs used, once, touching no daily BOM', async () => {
-      const [first, second] = [await standardBom(), await standardBom()];
-      const legacy = freshOrderNumber();
-      const otherLegacy = freshOrderNumber();
-      const boms = [
-        await dailyBom(legacy, first, { approved: true }),
-        await dailyBom(legacy, first),
-        await dailyBom(legacy, second),
-        await dailyBom(otherLegacy, first),
-      ];
-
-      await runBackfill();
-      await runBackfill();
-
-      const orders = await orderReads.list();
-      const carried = orders
-        .filter(({ orderNumber }) =>
-          [legacy, otherLegacy].includes(orderNumber),
-        )
-        .map(({ orderNumber, miCodes, dailyBomCount }) => ({
-          orderNumber,
-          miCodes: miCodes.map(({ miCode, productId, productName }) => ({
-            miCode,
-            productId,
-            productName,
-          })),
-          dailyBomCount,
-        }));
-      expect(carried).toEqual(
-        [
-          {
-            orderNumber: legacy,
-            miCodes: [assignment(first), assignment(second)],
-            dailyBomCount: 3,
-          },
-          {
-            orderNumber: otherLegacy,
-            miCodes: [assignment(first)],
-            dailyBomCount: 1,
-          },
-        ].toSorted((a, b) => (a.orderNumber < b.orderNumber ? -1 : 1)),
-      );
-      expect(
-        await prisma.bom.findMany({
-          where: { id: { in: boms.map(({ id }) => id) } },
-          orderBy: { registrationSequence: 'asc' },
-        }),
-      ).toEqual(boms);
-    });
-
-    it('adds to an order already defined only the MI codes it lacks', async () => {
-      const [first, second] = [await standardBom(), await standardBom()];
-      const orderNumber = freshOrderNumber();
-      const orderId = await definedOrder(orderNumber, first);
-      await dailyBom(orderNumber, first);
-      await dailyBom(orderNumber, second);
-
-      await runBackfill();
-
-      const read = await orderRead(orderId);
-      expect(read.miCodes).toEqual([first.miCode, second.miCode]);
-    });
   });
 });

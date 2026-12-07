@@ -9,8 +9,8 @@ const ORDER = {
   id: 'o1',
   orderNumber: 'ORD-5001',
   miCodes: [
-    { standardBomId: 's1', miCode: '1001', productId: 'p1', productName: 'کابل 2.5' },
-    { standardBomId: 's2', miCode: '1002', productId: 'p1', productName: 'کابل 2.5' },
+    { manufacturingInstructionId: 's1', miCode: '1001', productId: 'p1', productName: 'کابل 2.5' },
+    { manufacturingInstructionId: 's2', miCode: '1002', productId: 'p1', productName: 'کابل 2.5' },
   ],
   dailyBomCount: 2,
 };

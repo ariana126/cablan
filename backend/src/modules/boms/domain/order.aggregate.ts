@@ -13,7 +13,7 @@ import { OrderNumber } from './value/order-number.vo';
 
 /**
  * An order («سفارش», issue #101): a unique order number with the MI codes
- * (standard BOMs) assigned to it, in assignment order — at least one, none
+ * (MIs, ADR 0011) assigned to it, in assignment order — at least one, none
  * twice. A daily BOM is registered for a defined order with one of its MI
  * codes; it links to the order by the order number it stores, not by an id
  * (ADR 0004's snapshot convention), which is why renumbering an order in
@@ -74,7 +74,7 @@ export class Order extends AggregateRoot {
   /**
    * Renumbers the order and replaces its MI codes wholesale; records one
    * `OrderEdited` with a line per field that changed, or nothing when
-   * nothing did. MI codes naming the same standard BOMs as the order's — in
+   * nothing did. MI codes naming the same MIs as the order's — in
    * whatever order — are no change: the order keeps its own, snapshots and
    * assignment order included. A refused edit changes nothing.
    */
@@ -116,7 +116,7 @@ export class Order extends AggregateRoot {
    * Whether an edit giving these MI codes (`undefined` = left as they are)
    * changes nothing but the order number — the one field a System Admin may
    * correct on an order in use (issue #110). The same test `edit()` applies:
-   * the same set of standard BOMs, in whatever order, is no change.
+   * the same set of MIs, in whatever order, is no change.
    */
   public changesOnlyCorrectableFields(
     miCodes?: readonly OrderMiCode[],
@@ -147,10 +147,13 @@ export class Order extends AggregateRoot {
 
   /**
    * A daily BOM moved onto this order (its order number edited) must keep
-   * to a standard BOM the order holds; `miCode` names it in the refusal.
+   * to an MI the order holds; `miCode` names it in the refusal.
    */
-  public assertHoldsStandardBom(standardBomId: Identity, miCode: string): void {
-    if (this.miCodeOfStandardBom(standardBomId) === null) {
+  public assertHoldsMi(
+    manufacturingInstructionId: Identity,
+    miCode: string,
+  ): void {
+    if (this.miCodeOfMi(manufacturingInstructionId) === null) {
       throw BomMiCodeNotInOrder.of(miCode, this._orderNumber);
     }
   }
@@ -162,12 +165,12 @@ export class Order extends AggregateRoot {
    * product's name. `toMiCode` names the new one in the refusal.
    */
   public assertPermitsRepointing(
-    fromStandardBomId: Identity,
-    toStandardBomId: Identity,
+    fromMiId: Identity,
+    toMiId: Identity,
     toMiCode: string,
   ): void {
-    const from = this.miCodeOfStandardBom(fromStandardBomId);
-    const to = this.miCodeOfStandardBom(toStandardBomId);
+    const from = this.miCodeOfMi(fromMiId);
+    const to = this.miCodeOfMi(toMiId);
     if (
       from === null ||
       to === null ||
@@ -201,23 +204,24 @@ export class Order extends AggregateRoot {
     return this._miCodes.find((miCode) => miCode.miCode() === code) ?? null;
   }
 
-  /** The assigned MI code naming this standard BOM, if any. */
-  public miCodeOfStandardBom(standardBomId: Identity): OrderMiCode | null {
+  /** The assigned MI code naming this MI, if any. */
+  public miCodeOfMi(manufacturingInstructionId: Identity): OrderMiCode | null {
     return (
-      this._miCodes.find((miCode) => miCode.isOfStandardBom(standardBomId)) ??
-      null
+      this._miCodes.find((miCode) =>
+        miCode.isOfMi(manufacturingInstructionId),
+      ) ?? null
     );
   }
 
-  // The same set of standard BOMs as the order's, in whatever order.
+  // The same set of MIs as the order's, in whatever order.
   private assignsExactly(miCodes: readonly OrderMiCode[]): boolean {
     const given = new Set(
-      miCodes.map((miCode) => miCode.standardBomId().asString()),
+      miCodes.map((miCode) => miCode.manufacturingInstructionId().asString()),
     );
     return (
       given.size === this._miCodes.length &&
       this._miCodes.every((miCode) =>
-        given.has(miCode.standardBomId().asString()),
+        given.has(miCode.manufacturingInstructionId().asString()),
       )
     );
   }
@@ -242,7 +246,9 @@ export class Order extends AggregateRoot {
     }
     const seen: OrderMiCode[] = [];
     for (const miCode of miCodes) {
-      if (seen.some((other) => other.isOfStandardBom(miCode.standardBomId()))) {
+      if (
+        seen.some((other) => other.isOfMi(miCode.manufacturingInstructionId()))
+      ) {
         throw OrderMiCodeAlreadyAssigned.withMiCode(miCode.miCode());
       }
       seen.push(miCode);

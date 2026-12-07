@@ -76,7 +76,7 @@ export interface AddOrderMiCodeDialogData {
         <div class="assigned">
           <h3 class="assigned__title" [id]="assignedHeadingId">کدهای فعلی این سفارش</h3>
           <ul class="assigned-codes" [attr.aria-labelledby]="assignedHeadingId">
-            @for (code of data.order.miCodes; track code.standardBomId) {
+            @for (code of data.order.miCodes; track code.manufacturingInstructionId) {
               <li>
                 <bdi class="cell-id">{{ code.miCode }}</bdi
                 >&ngsp;

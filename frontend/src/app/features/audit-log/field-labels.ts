@@ -29,7 +29,7 @@ const FIELD_LABELS: Readonly<Record<string, string>> = {
   fullName: 'نام کامل',
   fullCode: 'کد کامل',
   parent: 'پوشه والد',
-  // StandardBom
+  // ManufacturingInstruction / StandardBom / Bom
   miCode: 'کد MI',
   // Issue #142 dropped the brand from a standard BOM (it is part of the product's name now); kept so
   // the entries recorded before that still read in Persian.
@@ -43,7 +43,9 @@ const FIELD_LABELS: Readonly<Record<string, string>> = {
   orderNumber: 'شماره سفارش',
   trackingNumber: 'شماره ردیابی',
   standardBomId: 'آنالیز استاندارد',
+  // A daily BOM's MI code was keyed so before MIs; entries recorded then still carry it.
   standardBomMiCode: 'کد MI آنالیز استاندارد',
+  manufacturingInstructionId: 'روش تولید',
   // The sample a daily BOM's per-metre weights were measured on (issue #143)
   sampleLength: 'طول نمونه',
   // Order (issue #101): `miCode` is one assigned code (above); an edit's whole list is `miCodes`.

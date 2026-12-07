@@ -5,7 +5,6 @@ import { readAsTheSystemAdmin } from '../common/observer';
 import { withTheCorrectionApplied } from '../common/correction-confirmation';
 import { ProductsPage } from '../ui/products-page';
 import {
-  freshComponentInProduct,
   freshProductCode,
   freshProductDetails,
   rememberAttempt,
@@ -17,7 +16,6 @@ import { MoveTreeNode } from './product-folders';
 import { productAt } from './product-tree';
 import {
   OpenEditProductForm,
-  RegisterUnderlyingComponentsAndMaterials,
   WaitForTheProductFormToBeAnswered,
 } from './products-form';
 import { RegisterProduct } from './register-product';
@@ -69,20 +67,18 @@ const theProductAt = async (path: string): Promise<ProductSummary> => {
 
 /**
  * «… تلاش می کند محصول «X» (با کد «C») را در پوشه «…» / با نام «…» و کد «…» در ریشه درخت ثبت کند» —
- * `POST products` with a fresh composition, registered first (an unregistered one would be refused
- * for that instead). An empty name or code is sent as it is: that is the attempt. `naming` (issue
- * #141) is sent only when given, so an attempt that names none is path-named by default.
+ * `POST products` (`RegisterProductDto`: a product has no composition since the MI). An empty name
+ * or code is sent as it is: that is the attempt. `naming` (issue #141) is sent only when given, so
+ * an attempt that names none is path-named by default.
  */
 export const AttemptToRegisterProductInTheTree = (
   folderPath: string,
   name: string,
   code?: string,
   naming?: ProductNaming,
-): Task => {
-  const components = [freshComponentInProduct()];
-  return Task.where(
+): Task =>
+  Task.where(
     d`#actor attempts to register product "${name}" in "${folderPath}" (via API)`,
-    RegisterUnderlyingComponentsAndMaterials(components),
     Interaction.where(d`#actor sends product "${name}"`, async (actor) => {
       const { folders } = await theTreeAsTheSystemAdmin();
       const folderId = theFolderIdAt(folders, folderPath);
@@ -92,17 +88,10 @@ export const AttemptToRegisterProductInTheTree = (
           code: code ?? freshProductCode(),
           ...(folderId === null ? {} : { folderId }),
           ...(naming === undefined ? {} : { naming }),
-          components: components.map((component) => ({
-            name: component.name,
-            materials: component.materials.map((material) => ({
-              name: material.name,
-            })),
-          })),
         }),
       ).performAs(actor);
     }),
   );
-};
 
 export const ChangeTheCodeOfProduct = {
   /** «… کد محصول «…» را به «…» تغییر می دهد» — the node's «ویرایش», its «کد», «ثبت محصول». */

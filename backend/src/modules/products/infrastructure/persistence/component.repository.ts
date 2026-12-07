@@ -1,4 +1,5 @@
 import { DomainEventDispatcher } from '@framework/application';
+import { Identity } from '@framework/domain';
 import {
   ModelDelegate,
   PrismaEntityRepository,
@@ -46,6 +47,13 @@ export class PrismaComponentRepository
 
   async list(): Promise<Component[]> {
     const records = await this.txHost.tx.component.findMany();
+    return records.map((record) => this.toDomain(record));
+  }
+
+  async findByIds(ids: readonly Identity[]): Promise<Component[]> {
+    const records = await this.txHost.tx.component.findMany({
+      where: { id: { in: ids.map((id) => id.asString()) } },
+    });
     return records.map((record) => this.toDomain(record));
   }
 }

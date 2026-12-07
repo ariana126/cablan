@@ -1,14 +1,14 @@
 import {
   BomComponentMustHaveAtLeastOneMaterial,
+  BomManufacturingInstructionNotFound,
   BomMustHaveAtLeastOneComponent,
   BomOrderNotDefined,
-  BomStandardBomNotFound,
 } from '@boms/application/exceptions';
 import { BomCompositionFactory } from '@boms/application/service/bom-composition.factory';
 import { InMemoryBomRepository } from '@boms/application/support/in-memory-bom-repository';
 import { InMemoryOrderRepository } from '@boms/application/support/in-memory-order-repository';
+import { stubManufacturingInstructions } from '@boms/application/support/stub-manufacturing-instructions';
 import { StubQueryBus } from '@boms/application/support/stub-query-bus';
-import { stubStandardBoms } from '@boms/application/support/stub-standard-boms';
 import { BomMiCodeNotInOrder } from '@boms/domain/exceptions/bom-mi-code-not-in-order.exception';
 import { BomMiCodeRequired } from '@boms/domain/exceptions/bom-mi-code-required.exception';
 import { MaterialWeightTooSmall } from '@boms/domain/exceptions/material-weight-too-small.exception';
@@ -17,6 +17,7 @@ import { OrderMiCode } from '@boms/domain/value/order-mi-code.vo';
 import { OrderNumber } from '@boms/domain/value/order-number.vo';
 import { SampleLength } from '@boms/domain/value/sample-length.vo';
 import { TrackingNumber } from '@boms/domain/value/tracking-number.vo';
+import { ImmediateUnitOfWork } from '@framework/application/support/immediate-unit-of-work';
 import { EntityNotFound, Identity } from '@framework/domain';
 import { GetManufacturingInstructionByMiCodeQuery } from '@manufacturing-instructions/application/queries/get-manufacturing-instruction-by-mi-code/get-manufacturing-instruction-by-mi-code.query';
 import { QueryBus } from '@nestjs/cqrs';
@@ -31,18 +32,24 @@ const COMPONENTS = [
   },
 ];
 
-function standardBom(miCode: string, standardBomId = `standard-bom-${miCode}`) {
+/** MI `miCode`, its current standard BOM `standard-bom-<miCode>` unless given. */
+function mi(
+  miCode: string,
+  currentStandardBomId: string | null = `standard-bom-${miCode}`,
+) {
   return {
-    id: standardBomId,
+    id: `mi-${miCode}`,
     miCode,
     productId: 'product-1',
     productName: 'Product 1',
+    productCode: 'P-1',
     standardLength: 305,
+    currentStandardBomId,
     components: [
       {
-        id: 'component-1',
+        componentId: 'component-1',
         name: 'Bolt',
-        materials: [{ id: 'material-1', name: 'Steel Rod', weight: 150 }],
+        materials: [{ materialId: 'material-1', name: 'Steel Rod' }],
       },
     ],
   };
@@ -50,7 +57,7 @@ function standardBom(miCode: string, standardBomId = `standard-bom-${miCode}`) {
 
 function assigned(miCode: string): OrderMiCode {
   return OrderMiCode.of(
-    Identity.fromString(`standard-bom-${miCode}`),
+    Identity.fromString(`mi-${miCode}`),
     miCode,
     Identity.fromString('product-1'),
     'Product 1',
@@ -60,11 +67,18 @@ function assigned(miCode: string): OrderMiCode {
 
 function makeSut() {
   const queryBus = new StubQueryBus();
-  stubStandardBoms(queryBus, [
-    standardBom('1234'),
-    standardBom('1235'),
-    standardBom('1236'),
-  ]);
+  const unitOfWork = new ImmediateUnitOfWork();
+  stubManufacturingInstructions(
+    queryBus,
+    [
+      mi('1234'),
+      mi('1235'),
+      mi('1236'),
+      // MI 1237 has no standard BOM yet.
+      mi('1237', null),
+    ],
+    unitOfWork,
+  );
   const bomRepository = new InMemoryBomRepository();
   const orderRepository = new InMemoryOrderRepository();
   // SO-1234 assigns one MI code, SO-2000 two.
@@ -77,6 +91,9 @@ function makeSut() {
       assigned('1235'),
     ]),
   );
+  orderRepository.seed(
+    Order.define(OrderNumber.fromString('SO-3000'), [assigned('1237')]),
+  );
   const compositionFactory = new BomCompositionFactory(
     queryBus as unknown as QueryBus,
   );
@@ -84,6 +101,7 @@ function makeSut() {
     bomRepository,
     orderRepository,
     compositionFactory,
+    unitOfWork,
   );
   return { sut, bomRepository, queryBus };
 }
@@ -106,12 +124,27 @@ function registration(
 }
 
 describe('RegisterBomHandler', () => {
-  it('registers a new BOM, cloning the referenced composition and attaching the given weight', async () => {
+  // Review: pinned to the MI's current standard BOM read FOR SHARE in the
+  // unit of work that saves it — a standard BOM registered meanwhile is
+  // either read as current, or waits and late-pins it.
+  it('reads its MI held FOR SHARE inside the unit of work that saves it', async () => {
+    const { sut, queryBus } = makeSut();
+
+    await sut.execute(registration('1234'));
+
+    expect(queryBus.executedQueries).toContainEqual(
+      expect.objectContaining({ miCode: '1234', forShare: true }) as unknown,
+    );
+  });
+
+  it("registers a new BOM, cloning its MI's composition and attaching the given weight, pinned to the MI's current standard BOM", async () => {
     const { sut, bomRepository } = makeSut();
 
     const result = await sut.execute(registration('1234'));
 
     expect(result.standardBomId).toBe('standard-bom-1234');
+    expect(result.manufacturingInstructionId).toBe('mi-1234');
+    expect(result.miCode).toBe('1234');
     expect(result.orderNumber).toBe('SO-1234');
     expect(result.trackingNumber).toBe('TN-5678');
     expect(result.components).toEqual([
@@ -123,10 +156,21 @@ describe('RegisterBomHandler', () => {
     ]);
     const saved = await bomRepository.get(Identity.fromString(result.id));
     expect(saved.orderNumber().asString()).toBe('SO-1234');
-    expect(saved.standardBomMiCode()).toBe('1234');
+    expect(saved.miCode()).toBe('1234');
     expect(saved.productName()).toBe('Product 1');
     expect(saved.standardLength()).toBe(305);
     expect(saved.registeredBy()).toBe('Sina');
+  });
+
+  it('registers a BOM of an MI without a standard BOM, unpinned until one is registered', async () => {
+    const { sut, bomRepository } = makeSut();
+
+    const result = await sut.execute(registration(undefined, 'SO-3000'));
+
+    expect(result.standardBomId).toBeNull();
+    const saved = await bomRepository.get(Identity.fromString(result.id));
+    expect(saved.manufacturingInstructionId().asString()).toBe('mi-1237');
+    expect(saved.standardBomId()).toBeNull();
   });
 
   it('stores each weight per metre, computed from the sample weight and the sample length', async () => {
@@ -186,7 +230,7 @@ describe('RegisterBomHandler', () => {
     ).rejects.toBeInstanceOf(BomComponentMustHaveAtLeastOneMaterial);
   });
 
-  it("rejects registering a BOM against an order's MI code whose standard BOM no longer resolves", async () => {
+  it("rejects registering a BOM against an order's MI code whose MI no longer resolves", async () => {
     const { sut, queryBus } = makeSut();
     queryBus.rejectWith(
       GetManufacturingInstructionByMiCodeQuery.name,
@@ -194,7 +238,7 @@ describe('RegisterBomHandler', () => {
     );
 
     await expect(sut.execute(registration('1234'))).rejects.toBeInstanceOf(
-      BomStandardBomNotFound,
+      BomManufacturingInstructionNotFound,
     );
   });
 
@@ -205,8 +249,8 @@ describe('RegisterBomHandler', () => {
       const result = await sut.execute(registration());
 
       const saved = await bomRepository.get(Identity.fromString(result.id));
-      expect(saved.standardBomMiCode()).toBe('1234');
-      expect(saved.standardBomId().asString()).toBe('standard-bom-1234');
+      expect(saved.miCode()).toBe('1234');
+      expect(saved.standardBomId()?.asString()).toBe('standard-bom-1234');
     });
 
     it('registers with the chosen one of several MI codes, Persian digits too', async () => {
@@ -215,8 +259,8 @@ describe('RegisterBomHandler', () => {
       const result = await sut.execute(registration('۱۲۳۵', 'SO-2000'));
 
       const saved = await bomRepository.get(Identity.fromString(result.id));
-      expect(saved.standardBomMiCode()).toBe('1235');
-      expect(saved.standardBomId().asString()).toBe('standard-bom-1235');
+      expect(saved.miCode()).toBe('1235');
+      expect(saved.standardBomId()?.asString()).toBe('standard-bom-1235');
     });
 
     it('refuses no MI code chosen for an order with several', async () => {
@@ -228,7 +272,7 @@ describe('RegisterBomHandler', () => {
       expect(await bomRepository.list()).toEqual([]);
     });
 
-    it('refuses an MI code the order does not have, though a standard BOM does', async () => {
+    it('refuses an MI code the order does not have, though an MI does', async () => {
       const { sut, bomRepository } = makeSut();
 
       await expect(sut.execute(registration('1236'))).rejects.toBeInstanceOf(

@@ -170,6 +170,44 @@ describe('RecordDependencies', () => {
     ]);
   });
 
+  // Manufacturing information: an MI composed of a material is listed after
+  // the products in use and before the standard BOMs, which sit under MIs.
+  it('lists the MIs using a record between the products in use and the standard BOMs', async () => {
+    const sut = new RecordDependencies([
+      new StubDependentsProbe().given(material, [
+        { kind: 'standard-bom', name: 'MI-100' },
+        { kind: 'manufacturing-instruction', name: 'MI-100' },
+        { kind: 'product-in-use', name: 'کابل NYY' },
+      ]),
+    ]);
+
+    expect(await sut.dependentsOf(material)).toEqual([
+      { kind: 'product-in-use', count: 1, names: ['کابل NYY'] },
+      { kind: 'manufacturing-instruction', count: 1, names: ['MI-100'] },
+      { kind: 'standard-bom', count: 1, names: ['MI-100'] },
+    ]);
+  });
+
+  it('answers for an MI, referenced by its standard BOMs, orders and daily BOMs', async () => {
+    const mi: RecordReference = {
+      type: 'ManufacturingInstruction',
+      id: 'mi-1',
+    };
+    const sut = new RecordDependencies([
+      new StubDependentsProbe().given(mi, [
+        { kind: 'daily-bom', name: 'ORD-5002' },
+        { kind: 'order', name: 'ORD-5001' },
+        { kind: 'standard-bom', name: 'MI-100' },
+      ]),
+    ]);
+
+    expect(await sut.dependentsOf(mi)).toEqual([
+      { kind: 'standard-bom', count: 1, names: ['MI-100'] },
+      { kind: 'order', count: 1, names: ['ORD-5001'] },
+      { kind: 'daily-bom', count: 1, names: ['ORD-5002'] },
+    ]);
+  });
+
   it('reads the probes registered after it was built', async () => {
     const probes: StubDependentsProbe[] = [];
     const sut = new RecordDependencies(probes);

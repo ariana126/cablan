@@ -37,6 +37,7 @@ const authenticatedRoutes: string[] = [
   '/orders',
   '/materials',
   '/components',
+  '/manufacturing-instructions',
   '/products',
   '/standard-boms',
   '/boms',
@@ -272,9 +273,6 @@ async function seedAuthenticatedPage(page: Page): Promise<void> {
           folderId: 'f2',
           fullName: 'شبکه UTP LEGRAND',
           fullCode: '02/003/7',
-          components: [
-            { id: '1', name: 'جز نمونه', materials: [{ id: '1', name: 'مادهٔ اولیهٔ نمونه' }] },
-          ],
         },
         {
           id: '1',
@@ -283,38 +281,85 @@ async function seedAuthenticatedPage(page: Page): Promise<void> {
           folderId: null,
           fullName: 'محصول نمونه',
           fullCode: 'TMP-1',
-          components: [
-            {
-              id: '1',
-              name: 'جز نمونه',
-              materials: [{ id: '1', name: 'مادهٔ اولیهٔ نمونه' }],
-            },
-          ],
         },
       ],
     }),
   );
-  await page.route('**/api/standard-boms', (route) =>
-    route.fulfill({
-      json: [
-        {
-          id: '1',
-          miCode: '1234',
-          brand: 'Legrand',
-          standardLength: 305,
-          active: true,
-          description: 'آنالیز استاندارد نمونه',
-          productId: '1',
-          components: [
-            {
-              id: '1',
-              name: 'جز نمونه',
-              materials: [{ id: '1', name: 'مادهٔ اولیهٔ نمونه', weight: 150 }],
+  // The MIs (MI design): `/manufacturing-instructions` lists them, the product details dialog reads
+  // a product's (`?productId=`, hence the predicate), the daily-BOM form and the orders pick from
+  // them. MI 1234 is the one every standard BOM, order and daily BOM below refers to.
+  await page.route(
+    (url) => url.pathname === '/api/manufacturing-instructions',
+    (route) =>
+      route.request().method() === 'GET'
+        ? route.fulfill({
+            json: {
+              items: [
+                {
+                  id: 'mi-1',
+                  miCode: '1234',
+                  standardLength: 305,
+                  productId: '1',
+                  productName: 'محصول نمونه',
+                  productCode: 'TMP-1',
+                  components: [
+                    {
+                      componentId: '1',
+                      name: 'جز نمونه',
+                      materials: [{ materialId: '1', name: 'مادهٔ اولیهٔ نمونه' }],
+                    },
+                  ],
+                  standardBomCount: 1,
+                  currentStandardBomId: '1',
+                },
+                {
+                  id: 'mi-2',
+                  miCode: '5678',
+                  standardLength: 500,
+                  productId: '2',
+                  productName: 'شبکه UTP LEGRAND',
+                  productCode: '02/003/7',
+                  components: [
+                    {
+                      componentId: '1',
+                      name: 'جز نمونه',
+                      materials: [{ materialId: '1', name: 'مادهٔ اولیهٔ نمونه' }],
+                    },
+                  ],
+                  standardBomCount: 0,
+                  currentStandardBomId: null,
+                },
+              ],
             },
-          ],
-        },
-      ],
-    }),
+          })
+        : route.fallback(),
+  );
+  await page.route(
+    (url) => url.pathname === '/api/standard-boms',
+    (route) =>
+      route.fulfill({
+        json: [
+          {
+            id: '1',
+            manufacturingInstructionId: 'mi-1',
+            miCode: '1234',
+            standardLength: 305,
+            active: true,
+            description: 'آنالیز استاندارد نمونه',
+            productId: '1',
+            productName: 'محصول نمونه',
+            registeredAt: '2026-12-01T08:00:00.000Z',
+            isCurrent: true,
+            components: [
+              {
+                id: '1',
+                name: 'جز نمونه',
+                materials: [{ id: '1', name: 'مادهٔ اولیهٔ نمونه', weight: 150 }],
+              },
+            ],
+          },
+        ],
+      }),
   );
   // Orders (issue #101): `/orders` lists them; the daily-BOM form looks one up by its number. The
   // order the form finds holds the one standard BOM above, so its MI code is chosen for the visitor.
@@ -327,7 +372,12 @@ async function seedAuthenticatedPage(page: Page): Promise<void> {
             id: 'o1',
             orderNumber: 'SO-9999',
             miCodes: [
-              { standardBomId: '1', miCode: '1234', productId: '1', productName: 'محصول نمونه' },
+              {
+                manufacturingInstructionId: 'mi-1',
+                miCode: '1234',
+                productId: '1',
+                productName: 'محصول نمونه',
+              },
             ],
             dailyBomCount: 2,
           },
@@ -335,8 +385,18 @@ async function seedAuthenticatedPage(page: Page): Promise<void> {
             id: 'o2',
             orderNumber: 'ORD-5002',
             miCodes: [
-              { standardBomId: '1', miCode: '1234', productId: '1', productName: 'محصول نمونه' },
-              { standardBomId: '2', miCode: '5678', productId: '2', productName: 'محصول دوم' },
+              {
+                manufacturingInstructionId: 'mi-1',
+                miCode: '1234',
+                productId: '1',
+                productName: 'محصول نمونه',
+              },
+              {
+                manufacturingInstructionId: 'mi-2',
+                miCode: '5678',
+                productId: '2',
+                productName: 'محصول دوم',
+              },
             ],
             dailyBomCount: 0,
           },
@@ -350,7 +410,12 @@ async function seedAuthenticatedPage(page: Page): Promise<void> {
         id: 'o1',
         orderNumber: 'SO-9999',
         miCodes: [
-          { standardBomId: '1', miCode: '1234', productId: '1', productName: 'محصول نمونه' },
+          {
+            manufacturingInstructionId: 'mi-1',
+            miCode: '1234',
+            productId: '1',
+            productName: 'محصول نمونه',
+          },
         ],
         dailyBomCount: 2,
       },
@@ -363,7 +428,7 @@ async function seedAuthenticatedPage(page: Page): Promise<void> {
         trackingNumbers: ['TRK-1000'],
         brands: ['برند نمونه'],
         componentNames: ['جز نمونه'],
-        standardBomMiCodes: ['1234'],
+        miCodes: ['1234'],
         productNames: ['محصول نمونه'],
         registeredByUsers: ['کاربر نمونه'],
         approvalStatuses: ['approved', 'pending', 'rejected'],
@@ -381,7 +446,7 @@ async function seedAuthenticatedPage(page: Page): Promise<void> {
             trackingNumber: 'TN-5678',
             registeredAt: '2026-06-22T04:00:00.000Z',
             registeredBy: 'کاربر نمونه',
-            standardBomMiCode: '1234',
+            miCode: '1234',
             brand: 'برند نمونه',
             productName: 'محصول نمونه',
             approvalStatus: 'approved',
@@ -396,7 +461,7 @@ async function seedAuthenticatedPage(page: Page): Promise<void> {
             trackingNumber: 'TN-5679',
             registeredAt: '2026-06-22T05:00:00.000Z',
             registeredBy: 'کاربر نمونه',
-            standardBomMiCode: '1234',
+            miCode: '1234',
             brand: 'برند نمونه',
             productName: 'محصول نمونه',
             approvalStatus: 'pending',
@@ -409,7 +474,7 @@ async function seedAuthenticatedPage(page: Page): Promise<void> {
             trackingNumber: 'TN-5680',
             registeredAt: '2026-06-22T06:00:00.000Z',
             registeredBy: 'کاربر نمونه',
-            standardBomMiCode: '1234',
+            miCode: '1234',
             brand: 'برند نمونه',
             productName: 'محصول نمونه',
             approvalStatus: 'rejected',
@@ -449,12 +514,13 @@ async function seedAuthenticatedPage(page: Page): Promise<void> {
             registeredAt: '2026-06-22T04:00:00.000Z',
             registeredBy: 'کاربر نمونه',
             description: 'توضیحات نمونه',
-            standardBomMiCode: '1234',
+            miCode: '1234',
             approvalStatus: 'pending',
             reviewedBy: null,
             managementNote: null,
             // Corrected once, so the card shows its «جزئیات ویرایش» heading and list.
             editHistory: SAMPLE_EDIT_HISTORY,
+            standardBomId: '1',
             score: 4,
             lines: [
               {
@@ -484,11 +550,13 @@ async function seedAuthenticatedPage(page: Page): Promise<void> {
             registeredAt: '2026-06-22T05:00:00.000Z',
             registeredBy: 'کاربر نمونه',
             description: '',
-            standardBomMiCode: '1234',
+            miCode: '1234',
             approvalStatus: 'rejected',
             reviewedBy: 'کاربر نمونه',
             managementNote: 'وزن نمونه خارج از محدوده است\nبار دوم بررسی شود',
-            score: 0,
+            // Registered while its MI had no standard BOM: «بدون آنالیز استاندارد» (MI design).
+            standardBomId: null,
+            score: null,
             lines: [
               {
                 componentId: 'c1',
@@ -496,8 +564,8 @@ async function seedAuthenticatedPage(page: Page): Promise<void> {
                 materialId: 'm1',
                 materialName: 'مادهٔ اولیهٔ نمونه',
                 actualWeight: 2.5,
-                standardWeight: 2.5,
-                difference: 0,
+                standardWeight: null,
+                difference: null,
               },
             ],
           },
@@ -520,7 +588,7 @@ async function seedAuthenticatedPage(page: Page): Promise<void> {
             productName: 'محصول نمونه',
             orderNumber: 'SO-9999',
             trackingNumber: 'TN-9999',
-            standardBomMiCode: '1234',
+            miCode: '1234',
             approvalStatus: 'pending',
             components: [],
             editHistory: [],
@@ -579,10 +647,12 @@ async function seedAuthenticatedPage(page: Page): Promise<void> {
         items: [
           {
             id: '1',
+            manufacturingInstructionId: 'mi-1',
             miCode: '1234',
-            brand: 'برند نمونه',
             productName: 'محصول نمونه',
             active: true,
+            registeredAt: '2026-12-01T08:00:00.000Z',
+            isCurrent: true,
           },
         ],
         total: 1,
@@ -1933,12 +2003,11 @@ for (const colourScheme of colourSchemes) {
 }
 
 /**
- * The offer `/products` makes once a new product is registered (issue #128), and the standard BOM
- * form it opens with that product locked, are reachable only by registering one: the form is
- * filled from the stubbed components and materials, and `POST /api/products` answers the product.
+ * The offer `/products` makes once a new product is registered (MI design: its MI first, issue
+ * #128's standard BOM after), and the MI form it opens with that product fixed, are reachable only
+ * by registering one: `POST /api/products` answers the product.
  */
-const OFFER_STANDARD_BOM =
-  'محصول با موفقیت ثبت شد. آیا می‌خواهید برای این محصول آنالیز استاندارد تعریف کنید؟';
+const OFFER_MI = 'محصول با موفقیت ثبت شد. آیا می‌خواهید برای این محصول روش تولید تعریف کنید؟';
 
 async function stubProductRegistration(page: Page): Promise<void> {
   await page.route('**/api/products', (route) =>
@@ -1948,68 +2017,77 @@ async function stubProductRegistration(page: Page): Promise<void> {
           json: {
             id: '3',
             name: 'محصول تازه',
+            naming: 'path',
             code: '9',
             folderId: null,
             fullName: 'محصول تازه',
             fullCode: '9',
-            components: [
-              { id: '1', name: 'جز نمونه', materials: [{ id: '1', name: 'مادهٔ اولیهٔ نمونه' }] },
-            ],
           },
         })
       : route.fallback(),
   );
 }
 
-async function openStandardBomOffer(page: Page): Promise<void> {
+async function openMiOffer(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'محصول جدید', exact: true }).click();
   const form = page.getByRole('dialog', { name: 'افزودن محصول' });
   await form.getByLabel('عبارت تکمیلی').fill('محصول تازه');
   await form.getByRole('textbox', { name: 'کد', exact: true }).fill('9');
-  await form.getByRole('button', { name: 'افزودن جز', exact: true }).click();
-  await form.getByRole('combobox', { name: 'اسم جز' }).click();
-  await page.getByRole('option', { name: 'جز نمونه' }).click();
-  await form.getByRole('button', { name: 'افزودن مواد اولیه', exact: true }).click();
-  await form.getByRole('combobox', { name: 'اسم مواد اولیه' }).click();
-  await page.getByRole('option', { name: 'مادهٔ اولیهٔ نمونه' }).click();
   await form.getByRole('button', { name: 'ثبت محصول' }).click();
-  await expect(page.getByRole('dialog', { name: OFFER_STANDARD_BOM })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: OFFER_MI })).toBeVisible();
 }
 
 for (const colourScheme of colourSchemes) {
-  test(`/products' standard BOM offer after a registration has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
+  test(`/products' MI offer after a registration has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
     page,
   }) => {
     await seedAuthenticatedPage(page);
     await stubProductRegistration(page);
-    await auditRoute(page, '/products', colourScheme, openStandardBomOffer);
+    await auditRoute(page, '/products', colourScheme, openMiOffer);
   });
 
-  test(`/products' standard BOM form for the product just registered has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
+  test(`/products' MI form for the product just registered has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
     page,
   }) => {
     await seedAuthenticatedPage(page);
     await stubProductRegistration(page);
     await auditRoute(page, '/products', colourScheme, async (opened) => {
-      await openStandardBomOffer(opened);
+      await openMiOffer(opened);
       await opened
-        .getByRole('dialog', { name: OFFER_STANDARD_BOM })
-        .getByRole('button', { name: 'بله، تعریف آنالیز استاندارد', exact: true })
+        .getByRole('dialog', { name: OFFER_MI })
+        .getByRole('button', { name: 'بله، تعریف روش تولید', exact: true })
         .click();
-      const form = opened.getByRole('dialog', { name: 'ثبت آنالیز استاندارد جدید' });
+      const form = opened.getByRole('dialog', { name: 'ثبت روش تولید جدید' });
       await expect(form.getByText('محصول تازه')).toBeVisible();
+    });
+  });
+
+  // MI design: a product's details list its MIs.
+  test(`/products' details dialog, listing the product's MIs, has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
+    page,
+  }) => {
+    await seedAuthenticatedPage(page);
+    await auditRoute(page, '/products', colourScheme, async (opened) => {
+      await opened.getByRole('treeitem', { name: 'محصول نمونه', exact: true }).click();
+      const dialog = opened.getByRole('dialog', { name: 'جزئیات محصول' });
+      await expect(dialog.getByRole('table', { name: 'روش‌های تولید' })).toBeVisible();
     });
   });
 }
 
 /**
- * The System Admin's correction of a product in use (issue #136): adding a material to its
- * component and pressing «ثبت محصول» is refused as in use (a test-local `PATCH /api/products/1`
- * stub answering `record-has-dependents`), and the stubbed standard BOM `1234` of product `1` makes
- * `StandardWeightsDialog` ask its weight. «ادامه» pressed empty, so its field error is graded too.
- * A second registered material is stubbed for the picker, the first already being in the component.
+ * The MI page's dialogs (MI design): its registration form refused empty, an MI's edit, the
+ * standard BOM offer once an MI is registered, and the System Admin's correction of an MI in use —
+ * a material added and «ثبت روش تولید» refused as in use (a test-local `PATCH` stub answering
+ * `record-has-dependents`), so `StandardWeightsDialog` asks its weight on the MI's one standard
+ * BOM; «ادامه» pressed empty, so its field error is graded too.
  */
-async function stubProductInUse(page: Page): Promise<void> {
+async function openMiRowMenuItem(page: Page, miCode: string, item: string): Promise<void> {
+  await page.getByRole('button', { name: `عملیات بیشتر برای ${miCode}`, exact: true }).click();
+  await page.getByRole('menuitem', { name: item, exact: true }).click();
+}
+
+async function stubMiInUse(page: Page): Promise<void> {
   await page.route('**/api/materials', (route) =>
     route.fulfill({
       json: [
@@ -2018,7 +2096,7 @@ async function stubProductInUse(page: Page): Promise<void> {
       ],
     }),
   );
-  await page.route('**/api/products/1', (route) =>
+  await page.route('**/api/manufacturing-instructions/mi-1', (route) =>
     route.request().method() === 'PATCH'
       ? route.fulfill({
           status: 409,
@@ -2027,7 +2105,7 @@ async function stubProductInUse(page: Page): Promise<void> {
             type: 'https://my-api-doc.dev/problems/record-has-dependents',
             title: 'Record has dependents',
             status: 409,
-            recordType: 'Product',
+            recordType: 'ManufacturingInstruction',
             dependents: [{ kind: 'standard-bom', count: 1, names: ['1234'] }],
           },
         })
@@ -2036,35 +2114,96 @@ async function stubProductInUse(page: Page): Promise<void> {
 }
 
 async function openStandardWeightsRefusedEmpty(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'گزینه‌های محصول نمونه', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'ویرایش', exact: true }).click();
-  const form = page.getByRole('dialog', { name: 'ویرایش محصول نمونه' });
+  await openMiRowMenuItem(page, '1234', 'ویرایش');
+  const form = page.getByRole('dialog', { name: 'ویرایش روش تولید 1234' });
   await form.getByRole('button', { name: 'افزودن مواد اولیه', exact: true }).click();
-  // Wait for the added row before picking into it: `.last()` resolves at click time, and before
-  // Angular has rendered the new row it is the existing one — the pick then *replaces* the
-  // component's material, the new row stays empty and «ثبت محصول» is refused client-side.
+  // Wait for the added row before picking into it: `.last()` resolves at click time.
   const materialPickers = form.getByRole('combobox', { name: 'اسم مواد اولیه' });
   await expect(materialPickers).toHaveCount(2);
   await materialPickers.nth(1).click();
   await page.getByRole('option', { name: 'مادهٔ اولیهٔ تازه' }).click();
-  await expect(materialPickers.nth(0)).toHaveValue('مادهٔ اولیهٔ نمونه');
   await expect(materialPickers.nth(1)).toHaveValue('مادهٔ اولیهٔ تازه');
-  await form.getByRole('button', { name: 'ثبت محصول' }).click();
+  await form.getByRole('button', { name: 'ثبت روش تولید' }).click();
   const weights = page.getByRole('dialog', { name: 'وزن استاندارد مواد اولیه تازه', exact: true });
   await expect(
-    weights.getByLabel('وزن استاندارد مادهٔ اولیهٔ تازه جز جز نمونه آنالیز استاندارد 1234'),
+    weights.getByLabel(/^وزن استاندارد مادهٔ اولیهٔ تازه جز جز نمونه آنالیز استاندارد /),
   ).toBeVisible();
   await weights.getByRole('button', { name: 'ادامه', exact: true }).click();
   await expect(weights.getByText('وزن استاندارد را وارد کنید.')).toBeVisible();
 }
 
 for (const colourScheme of colourSchemes) {
-  test(`/products' standard weights of a correction's added material, refused empty, has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
+  test(`/manufacturing-instructions' registration form refused empty has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
     page,
   }) => {
     await seedAuthenticatedPage(page);
-    await stubProductInUse(page);
-    await auditRoute(page, '/products', colourScheme, openStandardWeightsRefusedEmpty);
+    await auditRoute(page, '/manufacturing-instructions', colourScheme, async (opened) => {
+      await opened.getByRole('button', { name: 'روش تولید جدید', exact: true }).click();
+      const form = opened.getByRole('dialog', { name: 'ثبت روش تولید جدید' });
+      await form.getByRole('button', { name: 'ثبت روش تولید', exact: true }).click();
+      await expect(form.getByText('کد MI را وارد کنید.')).toBeVisible();
+    });
+  });
+
+  test(`/manufacturing-instructions' edit form has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
+    page,
+  }) => {
+    await seedAuthenticatedPage(page);
+    await auditRoute(page, '/manufacturing-instructions', colourScheme, async (opened) => {
+      await openMiRowMenuItem(opened, '1234', 'ویرایش');
+      const form = opened.getByRole('dialog', { name: 'ویرایش روش تولید 1234' });
+      await expect(form.getByRole('combobox', { name: 'اسم مواد اولیه' })).toHaveValue(
+        'مادهٔ اولیهٔ نمونه',
+      );
+    });
+  });
+
+  test(`/manufacturing-instructions' standard BOM offer after a registration has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
+    page,
+  }) => {
+    await seedAuthenticatedPage(page);
+    await page.route(
+      (url) => url.pathname === '/api/manufacturing-instructions',
+      (route) =>
+        route.request().method() === 'POST'
+          ? route.fulfill({
+              status: 201,
+              json: {
+                id: 'mi-3',
+                miCode: '9001',
+                standardLength: 305,
+                productId: '1',
+                productName: 'محصول نمونه',
+                productCode: 'TMP-1',
+                components: [],
+                standardBomCount: 0,
+                currentStandardBomId: null,
+              },
+            })
+          : route.fallback(),
+    );
+    await auditRoute(page, '/manufacturing-instructions', colourScheme, async (opened) => {
+      await openMiRowMenuItem(opened, '1234', 'تعریف روش تولید مشابه');
+      const form = opened.getByRole('dialog', { name: 'ثبت روش تولید جدید' });
+      await form.getByRole('textbox', { name: 'کد MI', exact: true }).fill('9001');
+      await form.getByRole('button', { name: 'ثبت روش تولید', exact: true }).click();
+      await expect(
+        opened.getByRole('button', { name: 'بله، تعریف آنالیز استاندارد', exact: true }),
+      ).toBeVisible();
+    });
+  });
+
+  test(`/manufacturing-instructions' standard weights of a correction's added material, refused empty, has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
+    page,
+  }) => {
+    await seedAuthenticatedPage(page);
+    await stubMiInUse(page);
+    await auditRoute(
+      page,
+      '/manufacturing-instructions',
+      colourScheme,
+      openStandardWeightsRefusedEmpty,
+    );
   });
 }
 
@@ -2092,10 +2231,8 @@ for (const colourScheme of colourSchemes) {
     await auditRoute(page, '/products', colourScheme, async (opened) => {
       await opened.getByRole('button', { name: 'گزینه‌های محصول نمونه', exact: true }).click();
       await opened.getByRole('menuitem', { name: 'تعریف محصول مشابه', exact: true }).click();
-      await expect(opened.getByRole('dialog', { name: 'افزودن محصول' })).toBeVisible();
-      await expect(opened.getByRole('combobox', { name: 'اسم مواد اولیه' })).toHaveValue(
-        'مادهٔ اولیهٔ نمونه',
-      );
+      const form = opened.getByRole('dialog', { name: 'افزودن محصول' });
+      await expect(form.getByLabel('عبارت تکمیلی')).toHaveValue('محصول نمونه');
     });
   });
 
@@ -2266,16 +2403,7 @@ for (const colourScheme of colourSchemes) {
     page,
   }) => {
     await seedAuthenticatedPage(page);
-    // Both stubbed orders hold the one shared standard BOM, so this audit adds one they lack.
-    // Registered after the shared stubs, so Playwright answers with it first.
-    await page.route('**/api/standard-boms', (route) =>
-      route.fulfill({
-        json: [
-          { id: '1', miCode: '1234', brand: 'Legrand', productId: '1', components: [] },
-          { id: '3', miCode: '9001', brand: 'Legrand', productId: '1', components: [] },
-        ],
-      }),
-    );
+    // The order opened holds MI 1234 only, so the shared stubs' MI 5678 is offered.
     await auditRoute(page, '/orders', colourScheme, async (opened) => {
       await openOrderDetails(opened);
       await orderDetailsDialog(opened)

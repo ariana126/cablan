@@ -13,9 +13,9 @@ import {
 
 // Every filter field is deliberately `@IsOptional()` with no default value:
 // a field *absent* from the request body must stay `undefined` all the way
-// down to `ReportManufacturingInstructionsHandler`/`ManufacturingInstructionReportRepository` (meaning
+// down to `ReportStandardBomsHandler`/`StandardBomReportRepository` (meaning
 // "unfiltered"), while a field sent as an empty array must stay `[]` (meaning
-// "match nothing") — see `ManufacturingInstructionReportFilters` and the absent-vs-empty
+// "match nothing") — see `StandardBomReportFilters` and the absent-vs-empty
 // rules in reporting-standard-bom.feature. Neither `@IsOptional()` nor
 // `transform: true` in the global `ValidationPipe` coerces a missing key into
 // `[]`, so no extra handling is needed here to preserve it.

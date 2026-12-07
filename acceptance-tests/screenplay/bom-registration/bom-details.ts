@@ -7,7 +7,7 @@
  * The standard BOM is looked up by its MI code, and — unlike every other cross-reference in this
  * clone chain — that MI code, not an id, is what actually travels in the HTTP request:
  * `RegisterBomDto`/`UpdateBomDto` (`backend/src/modules/boms/infrastructure/http/controllers/bom/
- * dto/`) take `standardBomMiCode`, because `boms` resolves it to an id server-side rather than
+ * dto/`) take `miCode`, because `boms` resolves it to an id server-side rather than
  * accepting one from the caller (see `backend/src/modules/boms/CLAUDE.md`'s "Why the cross-module
  * query is keyed by MI code, not by id"). `standardBomId` still exists on `NewBomDetails` below —
  * every registered daily BOM's read model reports it — but it is a *response*-only field; nothing
@@ -36,7 +36,7 @@ export interface NewBomDetails {
   standardBomId: string;
   /** The standard BOM's MI code — the actual identifying field `RegisterBomDto`/`UpdateBomDto`
    * expect on the wire (see the module doc comment above and `register-bom.ts#registerRequestBody`). */
-  standardBomMiCode: string;
+  miCode: string;
   orderNumber: string;
   trackingNumber: string;
   description?: string;
@@ -82,11 +82,11 @@ export const freshBomDetailsFor = (
   standardBom: { id: string; miCode: string },
   composition: NewComponentInBom[],
   overrides: Partial<
-    Omit<NewBomDetails, 'standardBomId' | 'standardBomMiCode' | 'components'>
+    Omit<NewBomDetails, 'standardBomId' | 'miCode' | 'components'>
   > = {},
 ): NewBomDetails => ({
   standardBomId: standardBom.id,
-  standardBomMiCode: standardBom.miCode,
+  miCode: standardBom.miCode,
   orderNumber: freshOrderNumber(),
   trackingNumber: freshTrackingNumber(),
   components: composition,
@@ -96,7 +96,7 @@ export const freshBomDetailsFor = (
 export interface RegisteredBom {
   id: string;
   standardBomId: string;
-  standardBomMiCode: string;
+  miCode: string;
   orderNumber: string;
   trackingNumber: string;
 }

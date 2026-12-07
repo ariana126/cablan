@@ -23,7 +23,12 @@ import {
   RegisterStandardBomWithMaterialWeightTotal,
 } from '../../screenplay/bom-reporting/bom-report-weight-totals';
 import { LogInAsPersona } from '../../screenplay/common/personas';
-import { correctStandardBomAsAPrecondition } from '../../screenplay/bom-registration/standard-bom-correction';
+import { performAsTheSystemAdmin } from '../../screenplay/common/observer';
+import { LetTimePass } from '../../screenplay/common/clock';
+import {
+  CorrectTheStandardLengthOfMi,
+  RegisterStandardBomForMiTotalling,
+} from '../../screenplay/bom-registration/standard-boms-under-mi';
 import {
   correctAndApproveDailyBomAsAPrecondition,
   theDailyBomWithOrderNumber,
@@ -192,13 +197,24 @@ Then(
     ),
 );
 
-// قانون: خروجی اکسل آنالیز های روزانه قبلی با آخرین متراژ استاندارد و وزن های استاندارد آنالیز
-// استاندارد مرتبط محاسبه می شود (issue #126) — the correction only needs to have happened, so it goes
-// over HTTP as the persona named; the export `When` and the cell `Then` are the ones above.
+// The MI (plan `2026-12-07-manufacturing-information.md`): the export compares a daily BOM with the
+// standard BOM it is pinned to, at its MI's latest standard length. Both preconditions go over HTTP
+// as یاشار: a newer standard BOM of the MI (a minute later, so it is the newest), and the System
+// Admin's standard-length correction of the MI (`applyToRelatedRecords`).
+
 Given(
-  '{actorName} متراژ استاندارد آنالیز استاندارد {string} را به {string} اصلاح کرده باشد',
-  (personaName: string, miCode: string, standardLength: string) =>
-    correctStandardBomAsAPrecondition(personaName, miCode, {
-      standardLength: Number(standardLength),
-    }),
+  'آنالیز استاندارد جدیدی برای روش تولید {string} با مجموع وزن مواد اولیه {float} ثبت شده باشد',
+  (miCode: string, total: number) =>
+    performAsTheSystemAdmin(
+      LetTimePass(60_000),
+      RegisterStandardBomForMiTotalling(miCode, total),
+    ),
+);
+
+Given(
+  '{actorName} متراژ استاندارد روش تولید {string} را به {string} اصلاح کرده باشد',
+  (_personaName: string, miCode: string, standardLength: string) =>
+    performAsTheSystemAdmin(
+      CorrectTheStandardLengthOfMi(miCode, Number(standardLength)),
+    ),
 );

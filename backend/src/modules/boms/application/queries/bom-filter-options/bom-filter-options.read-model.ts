@@ -7,7 +7,7 @@ export class BomFilterOptions {
     public readonly orderNumbers: string[],
     public readonly trackingNumbers: string[],
     public readonly componentNames: string[],
-    public readonly standardBomMiCodes: string[],
+    public readonly miCodes: string[],
     public readonly productNames: string[],
     public readonly registeredByUsers: string[],
     public readonly approvalStatuses: ApprovalStatus[],

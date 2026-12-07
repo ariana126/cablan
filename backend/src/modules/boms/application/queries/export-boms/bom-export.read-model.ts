@@ -26,7 +26,7 @@ export class BomExportItem {
     public readonly trackingNumber: string,
     public readonly registeredAt: string,
     public readonly registeredBy: string,
-    public readonly standardBomMiCode: string,
+    public readonly miCode: string,
     public readonly standardLength: number,
     public readonly productName: string,
     public readonly description: string | null,
@@ -37,8 +37,9 @@ export class BomExportItem {
     public readonly weightPerMeter: number,
     /** `weightPerMeter` × `standardLength`. */
     public readonly standardLengthWeight: number,
-    /** `standardLengthWeight` minus the standard BOM's current total × `standardLength` — positive
-     * when heavier, negative when lighter; null when the standard BOM can no longer be found. */
+    /** `standardLengthWeight` minus the pinned standard BOM's total × `standardLength` — positive
+     * when heavier, negative when lighter; null when it is pinned to no standard BOM (ADR 0011)
+     * or that one can no longer be found. */
     public readonly differenceFromStandard: number | null,
     public readonly components: BomExportComponent[],
     /** The product's full code — `null` only before the product tree's carry-over. */

@@ -29,11 +29,10 @@ import { Observable } from 'rxjs';
 import { CurrentUserStore } from '../../core/identity/current-user-store';
 import { canCorrectRecordsInUse, canManageOrders } from '../../core/identity/permissions';
 import { AppOrder, OrdersGateway } from '../../core/orders/orders-gateway';
-import { AppProduct, ProductsGateway } from '../../core/products/products-gateway';
 import {
-  AppStandardBom,
-  StandardBomsGateway,
-} from '../../core/standard-boms/standard-boms-gateway';
+  AppManufacturingInstruction,
+  ManufacturingInstructionsGateway,
+} from '../../core/manufacturing-instructions/manufacturing-instructions-gateway';
 import { DataSheet } from '../../ui/data-sheet/data-sheet';
 import { EmptyState } from '../../ui/empty-state/empty-state';
 import { ErrorBanner } from '../../ui/error-banner/error-banner';
@@ -189,8 +188,7 @@ import { orderProducts, searchOrders } from './order-search';
 })
 export class OrdersPage {
   private readonly ordersGateway = inject(OrdersGateway);
-  private readonly standardBomsGateway = inject(StandardBomsGateway);
-  private readonly productsGateway = inject(ProductsGateway);
+  private readonly manufacturingInstructionsGateway = inject(ManufacturingInstructionsGateway);
   private readonly currentUser = inject(CurrentUserStore);
   private readonly dialog = inject(MatDialog);
 
@@ -211,22 +209,16 @@ export class OrdersPage {
     defaultValue: [] as AppOrder[],
   });
 
-  /** What «کدهای MI» offers — read only by those who can define or change an order. */
-  protected readonly standardBomsResource = rxResource({
+  /** What «کدهای MI» offers: every MI, named by its product — read only by those who can define
+   * or change an order. */
+  protected readonly manufacturingInstructionsResource = rxResource({
     params: () => (this.canManage() ? {} : undefined),
-    stream: () => this.standardBomsGateway.list(),
-    defaultValue: [] as AppStandardBom[],
+    stream: () => this.manufacturingInstructionsGateway.list(),
+    defaultValue: [] as AppManufacturingInstruction[],
   });
 
-  /** The products the MI codes on offer are named by — read only by the same roles. */
-  protected readonly productsResource = rxResource({
-    params: () => (this.canManage() ? {} : undefined),
-    stream: () => this.productsGateway.list(),
-    defaultValue: [] as AppProduct[],
-  });
-
-  protected readonly optionsLoading = computed(
-    () => this.standardBomsResource.isLoading() || this.productsResource.isLoading(),
+  protected readonly optionsLoading = computed(() =>
+    this.manufacturingInstructionsResource.isLoading(),
   );
 
   /** The orders, kept on screen while a re-read is in flight; none in an error state. */
@@ -255,8 +247,9 @@ export class OrdersPage {
 
   private readonly miCodeOptions = computed(() =>
     miCodeOptions(
-      this.standardBomsResource.hasValue() ? this.standardBomsResource.value() : [],
-      this.productsResource.hasValue() ? this.productsResource.value() : [],
+      this.manufacturingInstructionsResource.hasValue()
+        ? this.manufacturingInstructionsResource.value()
+        : [],
     ),
   );
 

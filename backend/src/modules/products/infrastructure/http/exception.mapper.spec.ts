@@ -10,26 +10,19 @@ import { ForbiddenException, HttpStatus } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import {
   ComponentNameAlreadyExists,
-  ComponentNotRegistered,
   MaterialCodeAlreadyExists,
   MaterialImportEmpty,
   MaterialImportFileUnreadable,
   MaterialImportHasInvalidRows,
   MaterialImportNotFound,
   MaterialNameAlreadyExists,
-  MaterialNotRegistered,
-  ProductComponentMustHaveAtLeastOneMaterial,
-  ProductCompositionEntryNotFound,
   ProductFolderNotFound,
   ProductMoveNotPermitted,
-  ProductMustHaveAtLeastOneComponent,
 } from '@products/application/exceptions';
 import { MaterialImportAlreadyReverted } from '@products/domain/exceptions/material-import-already-reverted.exception';
 import { MaterialImportNotLatest } from '@products/domain/exceptions/material-import-not-latest.exception';
 import { MaterialImportNotRevertible } from '@products/domain/exceptions/material-import-not-revertible.exception';
 import { ProductCannotHaveChildren } from '@products/domain/exceptions/product-cannot-have-children.exception';
-import { ProductCompositionDuplicateEntry } from '@products/domain/exceptions/product-composition-duplicate-entry.exception';
-import { ProductCompositionEntryClaimedTwice } from '@products/domain/exceptions/product-composition-entry-claimed-twice.exception';
 import { ProductFolderMoveIntoItself } from '@products/domain/exceptions/product-folder-move-into-itself.exception';
 import { ProductFullNameEmpty } from '@products/domain/exceptions/product-full-name-empty.exception';
 import { ProductFullNameTaken } from '@products/domain/exceptions/product-full-name-taken.exception';
@@ -118,92 +111,6 @@ describe('Problem Details for materials, components and products', () => {
       extensionMembers: {
         errors: [{ field: 'name', message: 'name should not be empty' }],
       },
-    });
-  });
-
-  it('maps a product without components to a 400 with no extension members', () => {
-    const problem = problemFor(ProductMustHaveAtLeastOneComponent.create());
-
-    expect({ ...problem }).toStrictEqual({
-      typeUri: 'product-must-have-at-least-one-component',
-      title: 'Product Must Have At Least One Component',
-      status: HttpStatus.BAD_REQUEST,
-      detail: 'A product must have at least one component',
-      instance: undefined,
-      extensionMembers: undefined,
-    });
-  });
-
-  it('maps a component without materials to a 400 carrying the component name', () => {
-    const problem = problemFor(
-      ProductComponentMustHaveAtLeastOneMaterial.forComponent('Bolt'),
-    );
-
-    expect({ ...problem }).toStrictEqual({
-      typeUri: 'product-component-must-have-at-least-one-material',
-      title: 'Product Component Must Have At Least One Material',
-      status: HttpStatus.BAD_REQUEST,
-      detail: 'Component Bolt must have at least one material',
-      instance: undefined,
-      extensionMembers: { componentName: 'Bolt' },
-    });
-  });
-
-  it('maps an unknown component entry to a 400 carrying the entry id', () => {
-    const problem = problemFor(
-      ProductCompositionEntryNotFound.forComponent('c-1'),
-    );
-
-    expect({ ...problem }).toStrictEqual({
-      typeUri: 'product-composition-entry-not-found',
-      title: 'Product Composition Entry Not Found',
-      status: HttpStatus.BAD_REQUEST,
-      detail:
-        "No component with id c-1 exists in this product's current composition",
-      instance: undefined,
-      extensionMembers: { entryId: 'c-1' },
-    });
-  });
-
-  it('maps an unknown material entry to a 400 carrying the entry id', () => {
-    const problem = problemFor(
-      ProductCompositionEntryNotFound.forMaterial('m-1'),
-    );
-
-    expect({ ...problem }).toStrictEqual({
-      typeUri: 'product-composition-entry-not-found',
-      title: 'Product Composition Entry Not Found',
-      status: HttpStatus.BAD_REQUEST,
-      detail:
-        "No material with id m-1 exists in this product's current composition",
-      instance: undefined,
-      extensionMembers: { entryId: 'm-1' },
-    });
-  });
-
-  it('maps an unregistered component name to a 400 carrying the name', () => {
-    const problem = problemFor(ComponentNotRegistered.withName('Bolt'));
-
-    expect({ ...problem }).toStrictEqual({
-      typeUri: 'component-not-registered',
-      title: 'Component Not Registered',
-      status: HttpStatus.BAD_REQUEST,
-      detail: 'No component named "Bolt" is registered',
-      instance: undefined,
-      extensionMembers: { componentName: 'Bolt' },
-    });
-  });
-
-  it('maps an unregistered material name to a 400 carrying the name', () => {
-    const problem = problemFor(MaterialNotRegistered.withName('Steel Rod'));
-
-    expect({ ...problem }).toStrictEqual({
-      typeUri: 'material-not-registered',
-      title: 'Material Not Registered',
-      status: HttpStatus.BAD_REQUEST,
-      detail: 'No material named "Steel Rod" is registered',
-      instance: undefined,
-      extensionMembers: { materialName: 'Steel Rod' },
     });
   });
 
@@ -318,35 +225,6 @@ describe('Problem Details for materials, components and products', () => {
   });
 
   // Issue #136.
-  it('maps a correction holding a material twice in a component to a 400 naming both', () => {
-    expect(
-      problemFor(ProductCompositionDuplicateEntry.forMaterial('مغزی', 'مس')),
-    ).toMatchObject({
-      typeUri: 'product-composition-duplicate-entry',
-      title: 'Product Composition Duplicate Entry',
-      status: HttpStatus.BAD_REQUEST,
-      extensionMembers: { componentName: 'مغزی', materialName: 'مس' },
-    });
-  });
-
-  it('maps a correction holding a component twice to a 400 naming it alone', () => {
-    expect(
-      problemFor(ProductCompositionDuplicateEntry.forComponent('مغزی'))
-        .extensionMembers,
-    ).toEqual({ componentName: 'مغزی' });
-  });
-
-  it('maps a correction claiming one current line twice to a 400 naming it', () => {
-    expect(
-      problemFor(ProductCompositionEntryClaimedTwice.forMaterial('copper-id')),
-    ).toMatchObject({
-      typeUri: 'product-composition-entry-claimed-twice',
-      title: 'Product Composition Entry Claimed Twice',
-      status: HttpStatus.BAD_REQUEST,
-      extensionMembers: { entryId: 'copper-id' },
-    });
-  });
-
   // The product tree.
   it('maps an unknown folder to a 404 carrying its id', () => {
     expect({

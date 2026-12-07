@@ -1,103 +1,72 @@
-import {
-  RecordDependencies,
-  RecordHasDependents,
-} from '@framework/application';
-import { StubDependentsProbe } from '@framework/application/support/stub-dependents-probe';
+import { RecordHasDependents } from '@framework/application';
 import { EntityNotFound, Identity } from '@framework/domain';
-import { InMemoryManufacturingInstructionRepository } from '@manufacturing-instructions/application/support/in-memory-manufacturing-instruction-repository';
-import { ManufacturingInstruction } from '@manufacturing-instructions/domain/manufacturing-instruction.aggregate';
-import { ManufacturingInstructionComponentLine } from '@manufacturing-instructions/domain/value/manufacturing-instruction-component-line.vo';
-import { ManufacturingInstructionMaterialLine } from '@manufacturing-instructions/domain/value/manufacturing-instruction-material-line.vo';
-import { MiCode } from '@manufacturing-instructions/domain/value/mi-code.vo';
-import { StandardLength } from '@manufacturing-instructions/domain/value/standard-length.vo';
-import { Weight } from '@manufacturing-instructions/domain/value/weight.vo';
+import { ManufacturingInstructionsHarness } from '@manufacturing-instructions/application/support/manufacturing-instructions-harness';
+import { ManufacturingInstructionDeleted } from '@manufacturing-instructions/domain/events/manufacturing-instruction-deleted.event';
 
 import { DeleteManufacturingInstructionCommand } from './delete-manufacturing-instruction.command';
 import { DeleteManufacturingInstructionHandler } from './delete-manufacturing-instruction.handler';
 
-function seedStandardBom(
-  manufacturingInstructionRepository: InMemoryManufacturingInstructionRepository,
-): ManufacturingInstruction {
-  return manufacturingInstructionRepository.seed(
-    ManufacturingInstruction.register(
-      MiCode.fromString('1234'),
-      StandardLength.of(305),
-      true,
-      undefined,
-      Identity.new(),
-      'Product 1',
-      'P-1',
-      [
-        ManufacturingInstructionComponentLine.of(Identity.new(), 'Bolt', [
-          ManufacturingInstructionMaterialLine.of(
-            Identity.new(),
-            'Steel Rod',
-            Weight.ofGrams(150),
-          ),
-        ]),
-      ],
-    ),
+function errorOf(promise: Promise<unknown>): Promise<unknown> {
+  return promise.then(
+    () => {},
+    (error: unknown) => error,
   );
 }
 
+function setUp() {
+  const harness = new ManufacturingInstructionsHarness();
+  const sut = new DeleteManufacturingInstructionHandler(
+    harness.mis,
+    harness.recordDependencies,
+    harness.unitOfWork,
+  );
+  return { harness, sut, mi: harness.mi() };
+}
+
 describe('DeleteManufacturingInstructionHandler', () => {
-  it('hard-deletes a standard BOM', async () => {
-    const manufacturingInstructionRepository =
-      new InMemoryManufacturingInstructionRepository();
-    const sut = new DeleteManufacturingInstructionHandler(
-      manufacturingInstructionRepository,
-      new RecordDependencies([]),
-    );
-    const manufacturingInstruction = seedStandardBom(
-      manufacturingInstructionRepository,
-    );
+  it('deletes an MI nothing references, recording its deletion', async () => {
+    const { harness, sut, mi } = setUp();
 
-    await sut.execute(
-      new DeleteManufacturingInstructionCommand(manufacturingInstruction.id),
-    );
+    await sut.execute(new DeleteManufacturingInstructionCommand(mi.id));
 
-    await expect(
-      manufacturingInstructionRepository.get(manufacturingInstruction.id),
-    ).rejects.toBeInstanceOf(EntityNotFound);
+    expect(harness.mis.all()).toEqual([]);
+    expect(harness.mis.dispatchedEvents()).toEqual([
+      expect.any(ManufacturingInstructionDeleted),
+    ]);
   });
 
-  it('refuses deleting a standard BOM a daily BOM references, keeping it', async () => {
-    const manufacturingInstructionRepository =
-      new InMemoryManufacturingInstructionRepository();
-    const manufacturingInstruction = seedStandardBom(
-      manufacturingInstructionRepository,
-    );
-    const probe = new StubDependentsProbe().given(
-      { type: 'StandardBom', id: manufacturingInstruction.id.asString() },
-      [{ kind: 'daily-bom', name: 'ORD-1' }],
-    );
-    const sut = new DeleteManufacturingInstructionHandler(
-      manufacturingInstructionRepository,
-      new RecordDependencies([probe]),
-    );
+  it.each(['standard-bom', 'order', 'daily-bom'] as const)(
+    'refuses an MI referenced by a %s, deleting nothing',
+    async (kind) => {
+      const { harness, sut, mi } = setUp();
+      harness.inUse({ type: 'ManufacturingInstruction', id: mi.id }, kind);
 
-    await expect(
-      sut.execute(
-        new DeleteManufacturingInstructionCommand(manufacturingInstruction.id),
-      ),
-    ).rejects.toBeInstanceOf(RecordHasDependents);
+      expect(
+        await errorOf(
+          sut.execute(new DeleteManufacturingInstructionCommand(mi.id)),
+        ),
+      ).toBeInstanceOf(RecordHasDependents);
+      expect(harness.mis.all()).toHaveLength(1);
+    },
+  );
+
+  // Review: a standard BOM, order or daily BOM referencing the MI meanwhile
+  // is either seen and refuses the delete, or waits for it.
+  it('holds the MI locked while it checks and deletes', async () => {
+    const { harness, sut, mi } = setUp();
+
+    await sut.execute(new DeleteManufacturingInstructionCommand(mi.id));
+
+    expect(harness.mis.locked).toEqual([mi.id.asString()]);
+  });
+
+  it('answers an unknown MI as not found', async () => {
+    const { sut } = setUp();
+
     expect(
-      await manufacturingInstructionRepository.find(
-        manufacturingInstruction.id,
+      await errorOf(
+        sut.execute(new DeleteManufacturingInstructionCommand(Identity.new())),
       ),
-    ).not.toBeNull();
-  });
-
-  it('rejects deleting a standard BOM that does not exist', async () => {
-    const manufacturingInstructionRepository =
-      new InMemoryManufacturingInstructionRepository();
-    const sut = new DeleteManufacturingInstructionHandler(
-      manufacturingInstructionRepository,
-      new RecordDependencies([]),
-    );
-
-    await expect(
-      sut.execute(new DeleteManufacturingInstructionCommand(Identity.new())),
-    ).rejects.toBeInstanceOf(EntityNotFound);
+    ).toBeInstanceOf(EntityNotFound);
   });
 });

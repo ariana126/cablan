@@ -25,8 +25,10 @@ export class BomDetailComponentItem {
 export class BomDetail {
   constructor(
     public readonly id: string,
-    public readonly standardBomId: string,
-    public readonly standardBomMiCode: string,
+    // The standard BOM it is pinned to (ADR 0011) — `null` while its MI has
+    // none — and the MI code of the MI it is made by.
+    public readonly standardBomId: string | null,
+    public readonly miCode: string,
     public readonly productName: string,
     public readonly standardLength: number,
     public readonly orderNumber: string,

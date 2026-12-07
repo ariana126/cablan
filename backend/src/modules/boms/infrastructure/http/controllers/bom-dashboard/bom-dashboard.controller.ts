@@ -115,7 +115,15 @@ const ProductDailyBomSchema = {
         'The display name of the QC operator who registered the daily BOM',
     },
     description: { type: 'string', example: 'بررسی کیفیت اولیه' },
-    standardBomMiCode: { type: 'string', example: '1001' },
+    miCode: { type: 'string', example: '1001' },
+    // The standard BOM it is pinned to (ADR 0011) — null while its MI has
+    // none: its score and every line's comparison are null then, and it is
+    // listed after the scored ones.
+    standardBomId: {
+      type: 'string',
+      nullable: true,
+      example: '550e8400-e29b-41d4-a716-446655440000',
+    },
     sampleLength: {
       type: 'integer',
       nullable: true,
@@ -143,7 +151,7 @@ const ProductDailyBomSchema = {
         "The review's management note: a rejection's reason, or on approval the review edits (a reviewer's edits from the dashboard) of that review, one block each — its heading line, then its change lines (newline-separated); null while pending and on an approval with no review edits",
     },
     ...EditHistoryProperty,
-    score: { type: 'number', example: 3 },
+    score: { type: 'number', nullable: true, example: 3 },
     lines: { type: 'array', items: MaterialWeightDifferenceSchema },
   },
 } as const;

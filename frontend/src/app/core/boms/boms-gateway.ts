@@ -27,7 +27,10 @@ export interface AppBomComponent {
 
 export interface AppBom {
   readonly id: string;
-  readonly standardBomId: string;
+  readonly miCode: string;
+  /** The standard BOM it is compared against, fixed at registration; `null` for a daily BOM
+   * «بدون آنالیز استاندارد» (its MI had none yet). */
+  readonly standardBomId: string | null;
   readonly orderNumber: string;
   readonly trackingNumber: string;
   readonly description: string;
@@ -37,9 +40,9 @@ export interface AppBom {
   readonly components: AppBomComponent[];
 }
 
-/** One material line of a daily BOM against the standard BOM it was cloned from. `difference` is
+/** One material line of a daily BOM against the standard BOM it is pinned to. `difference` is
  * the API's absolute deviation `|actualWeight − standardWeight|`; the direction is read off the two
- * weights. `standardWeight` is 0 when the pair is no longer on the standard BOM. */
+ * weights. `standardWeight` and `difference` are `null` for a daily BOM with no standard BOM. */
 export interface AppBomWeightDifference {
   readonly componentId: string;
   readonly componentName: string;
@@ -47,7 +50,7 @@ export interface AppBomWeightDifference {
   readonly materialName: string;
   /** `null` for a line never weighed (issue #136); its `difference` is `null` too. */
   readonly actualWeight: number | null;
-  readonly standardWeight: number;
+  readonly standardWeight: number | null;
   readonly difference: number | null;
 }
 
@@ -60,7 +63,7 @@ function toAppBomWeightDifference(
     materialId: line.materialId ?? '',
     materialName: line.materialName ?? '',
     actualWeight: measuredOrNull(line.actualWeight),
-    standardWeight: line.standardWeight ?? 0,
+    standardWeight: line.standardWeight ?? null,
     difference: measuredOrNull(line.difference),
   };
 }
@@ -68,7 +71,8 @@ function toAppBomWeightDifference(
 function toAppBom(item: BomControllerList200Item): AppBom {
   return {
     id: item.id ?? '',
-    standardBomId: item.standardBomId ?? '',
+    miCode: item.miCode ?? '',
+    standardBomId: item.standardBomId ?? null,
     orderNumber: item.orderNumber ?? '',
     trackingNumber: item.trackingNumber ?? '',
     description: item.description ?? '',
@@ -123,7 +127,7 @@ export class BomsGateway {
     return this.api.bomControllerUpdate(id, changes);
   }
 
-  /** Each material line's weight against the standard BOM's current composition. */
+  /** Each material line's weight against the standard BOM it is pinned to. */
   weightDifferences(id: string): Observable<AppBomWeightDifference[]> {
     return this.api
       .bomControllerWeightDifferences(id)

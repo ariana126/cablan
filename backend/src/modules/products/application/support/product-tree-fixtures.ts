@@ -2,13 +2,10 @@ import { DependentsProbe, RecordDependencies } from '@framework/application';
 import { ImmediateUnitOfWork } from '@framework/application/support/immediate-unit-of-work';
 import { StubCorrectionPropagator } from '@framework/application/support/stub-correction-propagator';
 import { StubDependentsProbe } from '@framework/application/support/stub-dependents-probe';
-import { Identity } from '@framework/domain';
 import { ProductFolderDependentsProbe } from '@products/application/service/product-folder-dependents.probe';
 import { ProductTree } from '@products/application/service/product-tree';
 import { Product } from '@products/domain/product.aggregate';
 import { ProductFolder } from '@products/domain/product-folder.aggregate';
-import { ProductComponentLine } from '@products/domain/value/product-component-line.vo';
-import { ProductMaterialLine } from '@products/domain/value/product-material-line.vo';
 import { ProductName } from '@products/domain/value/product-name.vo';
 import { ProductNaming } from '@products/domain/value/product-naming.vo';
 import { TreeNodeCode } from '@products/domain/value/tree-node-code.vo';
@@ -34,11 +31,6 @@ export function productAt(
     ProductName.fromString(name),
     TreeNodeCode.fromString(code),
     location,
-    [
-      ProductComponentLine.of(Identity.new(), 'هادی', [
-        ProductMaterialLine.of(Identity.new(), 'مس'),
-      ]),
-    ],
     naming,
   );
   product.releaseEvents();

@@ -95,7 +95,7 @@ const NO_FILTER_OPTIONS: AppBomReportFilterOptions = {
   orderNumbers: [],
   trackingNumbers: [],
   componentNames: [],
-  standardBomMiCodes: [],
+  miCodes: [],
   productNames: [],
   registeredByUsers: [],
   approvalStatuses: [],

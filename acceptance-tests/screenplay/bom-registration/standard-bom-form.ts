@@ -2,14 +2,20 @@ import { escapedForARegExp } from '../common/text-patterns';
 import { Answerable, d, Interaction, notes, Task } from '@serenity-js/core';
 import { POLLING_INTERVAL_MS, WaitUntil } from '../common/polling';
 import { isGreaterThan } from '@serenity-js/assertions';
-import { By, Click, isVisible, Navigate, PageElement } from '@serenity-js/web';
+import {
+  By,
+  Click,
+  Enter,
+  isVisible,
+  Navigate,
+  PageElement,
+} from '@serenity-js/web';
 import { StandardBomsPage } from '../ui/standard-boms-page';
 import { ChooseRowAction } from '../common/row-actions';
 import { AuthNotes, LogIn } from '../common/login';
 import { ChooseFromSearchableSelect } from '../common/searchable-select';
 import { PersonaCredentialsNotes } from '../common/personas';
-import { GetRequest, LastResponse, Send } from '@serenity-js/rest';
-import { ProductSummary } from './view-product-list';
+import { readTheMiWithCode } from './manufacturing-instruction-records';
 import { freshWeightInGrams } from './standard-bom-details';
 import {
   theDialogWasNotAnswered,
@@ -44,7 +50,7 @@ export const OpenNewStandardBomForm = (): Task =>
     '#actor opens the new standard BOM form',
     LocateStandardBomsPage(),
     Click.on(StandardBomsPage.addButton()),
-    WaitUntil(StandardBomsPage.productSelect(), isVisible()),
+    WaitUntil(StandardBomsPage.newStandardBomFormHeading(), isVisible()),
   );
 
 export const OpenEditStandardBomForm = (currentMiCode: string): Task =>
@@ -52,7 +58,7 @@ export const OpenEditStandardBomForm = (currentMiCode: string): Task =>
     d`#actor opens the edit form for standard BOM "${currentMiCode}"`,
     LocateStandardBomsPage(),
     ChooseRowAction(currentMiCode, 'edit'),
-    WaitUntil(StandardBomsPage.miCodeField(), isVisible()),
+    WaitUntil(StandardBomsPage.submitButton(), isVisible()),
   );
 
 export const OpenDeleteConfirmation = (miCode: string): Task =>
@@ -65,8 +71,8 @@ export const OpenDeleteConfirmation = (miCode: string): Task =>
 
 /**
  * Submitting a form means clicking *and* waiting for the answer (this suite's waiting convention):
- * polls until either the dialog has closed — the MI code field is no longer visible, meaning the
- * request succeeded — or the site has told the visitor what was wrong (a field error became
+ * polls until either the dialog has closed — its «ثبت آنالیز» button is no longer visible, meaning
+ * the request succeeded (since the MI, the form has no MI code field to watch) — or the site has told the visitor what was wrong (a field error became
  * visible). Mirrors `screenplay/bom-registration/products-form.ts#WaitForTheProductFormToBeAnswered`.
  */
 export const WaitForTheStandardBomFormToBeAnswered = (): Interaction =>
@@ -75,8 +81,10 @@ export const WaitForTheStandardBomFormToBeAnswered = (): Interaction =>
     async (actor) => {
       const deadline = Date.now() + 5_000;
       do {
-        const miCodeField = await actor.answer(StandardBomsPage.miCodeField());
-        if (!(await miCodeField.isVisible())) {
+        const submitButton = await actor.answer(
+          StandardBomsPage.submitButton(),
+        );
+        if (!(await submitButton.isVisible())) {
           return;
         }
         const errorCount = await actor.answer(
@@ -171,69 +179,36 @@ export const EnsureActiveNotSpecifiedErrorShown = (): Task =>
   );
 
 /**
- * Chooses the product a new standard BOM is based on — a searchable autocomplete combobox, so the
- * product's name is typed to narrow the list and the matching option is clicked.
+ * Chooses the MI a new standard BOM is registered under — a searchable combobox offering each MI as
+ * «<MI code> — <product full name>» (ASSUMPTION, plan `2026-12-07-manufacturing-information.md`):
+ * the MI code is typed to narrow the list and the matching option clicked.
  */
-export const SearchAndSelectProduct = (
-  comboBox: Answerable<PageElement>,
-  productName: string,
-): Task =>
+export const SearchAndSelectMi = (miCode: string): Task =>
   ChooseFromSearchableSelect(
-    comboBox,
-    productName,
+    StandardBomsPage.miSelect(),
+    miCode,
     PageElement.located(
-      By.role('option', { name: productOptionNamePattern(productName) }),
+      By.role('option', {
+        name: new RegExp(`^${escapedForARegExp(miCode)}( — .+)?$`),
+      }),
     ),
   );
 
 /**
- * Since the product tree the picker writes each product as «<full name> — <full code>» (the plan's
- * locator contract) — a product found by its full name, which at the root is its name. The bare
- * name is still accepted, for a picker that shows no code.
+ * Fills in a fresh standard weight for every material of the MI with `miCode`, in the open
+ * standard BOM form — which reaches a weight field only by its material's name
+ * (`StandardBomsPage.weightField`), so the MI's composition is read first.
  */
-const productOptionNamePattern = (fullName: string): RegExp =>
-  new RegExp(`^${escapedForARegExp(fullName)}( — .+)?$`);
-
-/**
- * The same fill, for a product known only by its name — issue #128's standard BOM form, opened from
- * the offer right after the product was registered through the browser, so no id was ever noted.
- */
-export const FillInTheStandardWeightsOfProductNamed = (
-  productName: string,
-): Interaction =>
-  FillInTheStandardWeightsOfTheProductWhere(
-    (candidate) => candidate.name === productName,
-    `"${productName}"`,
-  );
-
-/**
- * Fills in a fresh standard weight for every material of the product `isTheProduct` picks out of
- * `GET products`, in the open standard BOM form — the form reaches a weight field only by its
- * material's name (`StandardBomsPage.weightField`).
- */
-export const FillInTheStandardWeightsOfTheProductWhere = (
-  isTheProduct: (candidate: ProductSummary) => boolean,
-  described: string,
-): Interaction =>
+export const FillInTheStandardWeightsOfTheMi = (miCode: string): Interaction =>
   Interaction.where(
-    '#actor fills in a standard weight for each cloned material',
+    d`#actor fills in a standard weight for each material of MI "${miCode}"`,
     async (actor) => {
-      await Send.a(GetRequest.to('products')).performAs(actor);
-      const products = await actor.answer(
-        LastResponse.body<ProductSummary[]>(),
-      );
-      const found = products.find(isTheProduct);
-      if (!found) {
-        throw new Error(
-          `Product ${described} was not found while filling in its cloned material weights.`,
-        );
-      }
-      for (const component of found.components) {
+      const mi = await readTheMiWithCode(actor, miCode);
+      for (const component of mi.components) {
         for (const material of component.materials) {
-          const weightField = await actor.answer(
-            StandardBomsPage.weightField(material.name),
-          );
-          await weightField.enterValue(`${freshWeightInGrams()}`);
+          await Enter.theValue(`${freshWeightInGrams()}`)
+            .into(StandardBomsPage.weightField(material.name))
+            .performAs(actor);
         }
       }
     },

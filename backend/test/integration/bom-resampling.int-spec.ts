@@ -10,6 +10,7 @@ import { BomEditContext } from '@boms/domain/value/bom-edit-context.vo';
 import { BomEditSource } from '@boms/domain/value/bom-edit-source';
 import { BomEditor } from '@boms/domain/value/bom-editor.vo';
 import { BomMaterialLine } from '@boms/domain/value/bom-material-line.vo';
+import { MiClone } from '@boms/domain/value/mi-clone';
 import { OrderNumber } from '@boms/domain/value/order-number.vo';
 import { TrackingNumber } from '@boms/domain/value/tracking-number.vo';
 import { Weight } from '@boms/domain/value/weight.vo';
@@ -50,11 +51,14 @@ describe('daily-BOM re-sampling: the latest daily BOM of a tracking number', () 
     status: ApprovalStatus = ApprovalStatus.Rejected,
   ): Promise<Bom> {
     const bom = Bom.registerUnsampled(
+      MiClone.of({
+        manufacturingInstructionId: Identity.new(),
+        miCode: '0001',
+        productName: 'Integration product',
+        productCode: 'P-1',
+        standardLength: 305,
+      }),
       Identity.new(),
-      '0001',
-      'Integration product',
-      'P-1',
-      305,
       OrderNumber.fromString('ORD-5002'),
       TrackingNumber.fromString(trackingNumber),
       undefined,

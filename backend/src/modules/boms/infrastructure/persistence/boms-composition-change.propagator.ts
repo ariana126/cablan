@@ -10,9 +10,9 @@ import { TransactionHost } from '@nestjs-cls/transactional';
 import { TransactionalAdapterPrisma } from '@nestjs-cls/transactional-adapter-prisma';
 
 /**
- * `boms`' snapshots of a product's composition, brought along the System
- * Admin's correction of it (issue #136): every daily BOM of every standard BOM
- * of the product gets each added line **unmeasured** (`weight` null), the
+ * `boms`' clones of an MI's composition, brought along the System Admin's
+ * correction of it (issue #136, ADR 0011): every daily BOM made by the MI,
+ * pinned or not, gets each added line **unmeasured** (`weight` null), the
  * replaced components' and materials' ids and names swapped in place (weights
  * kept), and its lines laid out in the corrected order — the same plan the
  * standard BOMs follow (`planCompositionChange`), computed from the change
@@ -24,10 +24,8 @@ import { TransactionalAdapterPrisma } from '@nestjs-cls/transactional-adapter-pr
  * `management_note`, `pending_review_changes`), `edit_history`,
  * `registered_by` and `created_at` stay, a reviewed daily BOM is not returned
  * to pending, and nothing is deleted. Written directly, on `txHost.tx`, in the
- * edit's transaction: no aggregate, no event, no audit entry. The product's
- * daily BOMs are found through `standard_bom.product_id` — a read of
- * `manufacturing-instructions`' table, like the other propagators';
- * dependency-cruiser cannot see it. Found by `RecordDependenciesModule`
+ * edit's transaction: no aggregate, no event, no audit entry. A daily BOM
+ * stores its MI's id, so they are found on its own table. Found by `RecordDependenciesModule`
  * because it extends `CompositionChangePropagator`.
  */
 @Injectable()
@@ -44,16 +42,12 @@ export class PrismaBomsCompositionChangePropagator extends CompositionChangeProp
     reference: RecordReference,
     change: CompositionChange,
   ): Promise<void> {
-    if (reference.type !== 'Product') {
+    if (reference.type !== 'ManufacturingInstruction') {
       return;
     }
     const db = this.txHost.tx;
-    const standardBoms = await db.manufacturingInstruction.findMany({
-      where: { productId: reference.id },
-      select: { id: true },
-    });
     const dailyBoms = await db.bom.findMany({
-      where: { standardBomId: { in: standardBoms.map(({ id }) => id) } },
+      where: { manufacturingInstructionId: reference.id },
       select: {
         id: true,
         components: {

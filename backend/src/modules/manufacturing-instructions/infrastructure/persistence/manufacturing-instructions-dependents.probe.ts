@@ -11,9 +11,12 @@ import { Prisma } from '@prisma/client';
 
 /**
  * `manufacturing-instructions`' answer to "which of my records reference this
- * one?" (issue #94): a standard BOM references its product (`product_id`) and
- * every material and component on its composition lines. Each is named by its
- * MI code. Found by `RecordDependenciesModule` because it extends
+ * one?" (issue #94, ADR 0011): an MI references its product (`product_id`)
+ * and every component and material of its composition — kind
+ * `manufacturing-instruction`, named by its MI code; a standard BOM
+ * references its MI — kind `standard-bom`, named by its MI's code. A
+ * standard BOM's own lines mirror its MI's, so they reference nothing the MI
+ * does not already. Found by `RecordDependenciesModule` because it extends
  * `DependentsProbe`. On `txHost.tx`, like every read on the write path.
  */
 @Injectable()
@@ -31,19 +34,29 @@ export class PrismaManufacturingInstructionsDependentsProbe extends DependentsPr
   ): Promise<readonly DependentRecord[]> {
     switch (reference.type) {
       case 'Material': {
-        return this.standardBomsWhere({
+        return this.misWhere({
           components: {
             some: { materials: { some: { materialId: reference.id } } },
           },
         });
       }
       case 'Component': {
-        return this.standardBomsWhere({
+        return this.misWhere({
           components: { some: { componentId: reference.id } },
         });
       }
       case 'Product': {
-        return this.standardBomsWhere({ productId: reference.id });
+        return this.misWhere({ productId: reference.id });
+      }
+      case 'ManufacturingInstruction': {
+        const standardBoms = await this.txHost.tx.standardBom.findMany({
+          where: { manufacturingInstructionId: reference.id },
+          select: { manufacturingInstruction: { select: { miCode: true } } },
+        });
+        return standardBoms.map(({ manufacturingInstruction }) => ({
+          kind: 'standard-bom',
+          name: manufacturingInstruction.miCode,
+        }));
       }
       default: {
         return [];
@@ -51,14 +64,16 @@ export class PrismaManufacturingInstructionsDependentsProbe extends DependentsPr
     }
   }
 
-  private async standardBomsWhere(
+  private async misWhere(
     where: Prisma.ManufacturingInstructionWhereInput,
   ): Promise<DependentRecord[]> {
-    const standardBoms = await this.txHost.tx.manufacturingInstruction.findMany(
-      { where, select: { miCode: true } },
-    );
-    return standardBoms.map(({ miCode }) => ({
-      kind: 'standard-bom',
+    const mis = await this.txHost.tx.manufacturingInstruction.findMany({
+      where,
+      select: { miCode: true },
+      orderBy: { miCode: 'asc' },
+    });
+    return mis.map(({ miCode }) => ({
+      kind: 'manufacturing-instruction',
       name: miCode,
     }));
   }

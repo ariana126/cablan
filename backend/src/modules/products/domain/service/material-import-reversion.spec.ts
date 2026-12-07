@@ -3,7 +3,7 @@ import { Identity } from '@framework/domain';
 // repository ports.
 import { InMemoryMaterialImportRepository } from '@products/application/support/in-memory-material-import-repository';
 import { InMemoryMaterialRepository } from '@products/application/support/in-memory-material-repository';
-import { InMemoryProductRepository } from '@products/application/support/in-memory-product-repository';
+import { InMemoryMaterialUsage } from '@products/application/support/in-memory-material-usage';
 
 import { MaterialImportReverted } from '../events/material-import-reverted.event';
 import { MaterialRestoredBeforeImport } from '../events/material-restored-before-import.event';
@@ -13,16 +13,9 @@ import { MaterialImportNotLatest } from '../exceptions/material-import-not-lates
 import { MaterialImportNotRevertible } from '../exceptions/material-import-not-revertible.exception';
 import { Material } from '../material.aggregate';
 import { MaterialImport } from '../material-import.aggregate';
-import { Product } from '../product.aggregate';
 import { MaterialCode } from '../value/material-code.vo';
 import { MaterialImportChange } from '../value/material-import-change.vo';
 import { MaterialName } from '../value/material-name.vo';
-import { ProductComponentLine } from '../value/product-component-line.vo';
-import { ProductMaterialLine } from '../value/product-material-line.vo';
-import { ProductName } from '../value/product-name.vo';
-import { ProductNaming } from '../value/product-naming.vo';
-import { TreeNodeCode } from '../value/tree-node-code.vo';
-import { TreePath } from '../value/tree-path.vo';
 import { MaterialImportReversion } from './material-import-reversion';
 
 const IMPORTED_AT = new Date('2026-10-29T08:00:00.000Z');
@@ -31,9 +24,9 @@ const NOW = new Date('2026-10-29T09:00:00.000Z');
 function makeSut() {
   const materials = new InMemoryMaterialRepository();
   const imports = new InMemoryMaterialImportRepository();
-  const products = new InMemoryProductRepository();
-  const sut = new MaterialImportReversion(imports, materials, products);
-  return { sut, materials, imports, products };
+  const usage = new InMemoryMaterialUsage();
+  const sut = new MaterialImportReversion(imports, materials, usage);
+  return { sut, materials, imports, usage };
 }
 
 type Context = ReturnType<typeof makeSut>;
@@ -206,22 +199,10 @@ describe('MaterialImportReversion', () => {
     expect(materialImport.isReverted()).toBe(true);
   });
 
-  it('refuses, changing nothing, once a product uses a material the import registered', async () => {
+  it('refuses, changing nothing, once a material the import registered is in use', async () => {
     const context = makeSut();
     const { materialImport, aluminium } = afterAnImport(context);
-    context.products.seed(
-      Product.register(
-        ProductName.fromString('کابل'),
-        TreeNodeCode.fromString('P-1'),
-        TreePath.root(),
-        [
-          ProductComponentLine.of(Identity.new(), 'هادی', [
-            ProductMaterialLine.of(aluminium.id, 'آلومینیوم'),
-          ]),
-        ],
-        ProductNaming.path(),
-      ),
-    );
+    context.usage.use(aluminium.id);
 
     const reason = await refusalOf(context.sut.revert(materialImport, NOW));
 
@@ -230,22 +211,10 @@ describe('MaterialImportReversion', () => {
     expect(materialImport.isReverted()).toBe(false);
   });
 
-  it('stays revertible when a product uses a material the import only renamed', async () => {
+  it('stays revertible when a material the import only renamed is in use', async () => {
     const context = makeSut();
     const { materialImport, brass } = afterAnImport(context);
-    context.products.seed(
-      Product.register(
-        ProductName.fromString('کابل'),
-        TreeNodeCode.fromString('P-2'),
-        TreePath.root(),
-        [
-          ProductComponentLine.of(Identity.new(), 'هادی', [
-            ProductMaterialLine.of(brass.id, 'برنج زرد'),
-          ]),
-        ],
-        ProductNaming.path(),
-      ),
-    );
+    context.usage.use(brass.id);
 
     await context.sut.revert(materialImport, NOW);
 

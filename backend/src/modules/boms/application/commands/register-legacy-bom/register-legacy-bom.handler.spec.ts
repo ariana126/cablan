@@ -1,10 +1,11 @@
-import { BomStandardBomNotFound } from '@boms/application/exceptions';
+import { BomManufacturingInstructionNotFound } from '@boms/application/exceptions';
 import { BomCompositionFactory } from '@boms/application/service/bom-composition.factory';
 import { InMemoryBomRepository } from '@boms/application/support/in-memory-bom-repository';
+import { stubManufacturingInstructions } from '@boms/application/support/stub-manufacturing-instructions';
 import { StubQueryBus } from '@boms/application/support/stub-query-bus';
-import { stubStandardBoms } from '@boms/application/support/stub-standard-boms';
 import { OrderNumber } from '@boms/domain/value/order-number.vo';
 import { TrackingNumber } from '@boms/domain/value/tracking-number.vo';
+import { ImmediateUnitOfWork } from '@framework/application/support/immediate-unit-of-work';
 import { Identity } from '@framework/domain';
 import { QueryBus } from '@nestjs/cqrs';
 
@@ -13,25 +14,32 @@ import { RegisterLegacyBomHandler } from './register-legacy-bom.handler';
 
 function makeSut() {
   const queryBus = new StubQueryBus();
-  stubStandardBoms(queryBus, [
-    {
-      id: 'standard-bom-0001',
-      miCode: '0001',
-      productId: 'product-1',
-      productName: 'Product 1',
-      components: [
-        {
-          id: 'component-1',
-          name: 'Bolt',
-          materials: [{ id: 'material-1', name: 'Steel Rod', weight: 150 }],
-        },
-      ],
-    },
-  ]);
+  const unitOfWork = new ImmediateUnitOfWork();
+  stubManufacturingInstructions(
+    queryBus,
+    [
+      {
+        id: 'mi-0001',
+        miCode: '0001',
+        productId: 'product-1',
+        productName: 'Product 1',
+        currentStandardBomId: 'standard-bom-0001',
+        components: [
+          {
+            componentId: 'component-1',
+            name: 'Bolt',
+            materials: [{ materialId: 'material-1', name: 'Steel Rod' }],
+          },
+        ],
+      },
+    ],
+    unitOfWork,
+  );
   const bomRepository = new InMemoryBomRepository();
   const sut = new RegisterLegacyBomHandler(
     bomRepository,
     new BomCompositionFactory(queryBus as unknown as QueryBus),
+    unitOfWork,
   );
   return { sut, bomRepository };
 }
@@ -62,8 +70,9 @@ describe('RegisterLegacyBomHandler', () => {
 
     const saved = await bomRepository.get(Identity.fromString(id));
     expect(saved.orderNumber().asString()).toBe('ORD-5258');
-    expect(saved.standardBomMiCode()).toBe('0001');
-    expect(saved.standardBomId().asString()).toBe('standard-bom-0001');
+    expect(saved.miCode()).toBe('0001');
+    expect(saved.manufacturingInstructionId().asString()).toBe('mi-0001');
+    expect(saved.standardBomId()?.asString()).toBe('standard-bom-0001');
     expect(saved.registeredBy()).toBe('نیکروش');
   });
 
@@ -82,6 +91,6 @@ describe('RegisterLegacyBomHandler', () => {
 
     await expect(
       sut.execute(legacyRegistration('9999')),
-    ).rejects.toBeInstanceOf(BomStandardBomNotFound);
+    ).rejects.toBeInstanceOf(BomManufacturingInstructionNotFound);
   });
 });

@@ -12,9 +12,14 @@ export const STANDARD_BOM_EXPORT_FILE_NAME = 'گزارش-آنالیز-های-ا�
 /** One row of the standard-BOM report list. */
 export interface AppStandardBomReportRow {
   readonly id: string;
+  readonly manufacturingInstructionId: string;
   readonly miCode: string;
   readonly productName: string;
   readonly active: boolean;
+  /** When it was registered (ISO) — one MI's standard BOMs are told apart by it. */
+  readonly registeredAt: string;
+  /** Whether it is its MI's current standard BOM — the newest registered (MI design). */
+  readonly isCurrent: boolean;
 }
 
 export interface AppStandardBomReportPage {
@@ -53,7 +58,10 @@ export interface AppStandardBomDetailComponent {
 
 export interface AppStandardBomDetail {
   readonly id: string;
+  readonly manufacturingInstructionId: string;
   readonly miCode: string;
+  readonly registeredAt: string;
+  readonly isCurrent: boolean;
   readonly productName: string;
   readonly standardLength: number;
   readonly active: boolean;
@@ -77,9 +85,12 @@ interface ReportStandardBomsBody {
 
 interface StandardBomReportItemResponse {
   id: string;
+  manufacturingInstructionId?: string;
   miCode?: string;
   productName?: string;
   active?: boolean;
+  registeredAt?: string;
+  isCurrent?: boolean;
 }
 
 interface StandardBomReportPageResponse {
@@ -108,7 +119,10 @@ interface StandardBomDetailComponentResponse {
 
 interface StandardBomDetailResponse {
   id?: string;
+  manufacturingInstructionId?: string;
   miCode?: string;
+  registeredAt?: string;
+  isCurrent?: boolean;
   productName?: string;
   standardLength?: number;
   active?: boolean;
@@ -120,9 +134,12 @@ interface StandardBomDetailResponse {
 function toAppStandardBomReportRow(item: StandardBomReportItemResponse): AppStandardBomReportRow {
   return {
     id: item.id ?? '',
+    manufacturingInstructionId: item.manufacturingInstructionId ?? '',
     miCode: item.miCode ?? '',
     productName: item.productName ?? '',
     active: item.active ?? false,
+    registeredAt: item.registeredAt ?? '',
+    isCurrent: item.isCurrent ?? false,
   };
 }
 
@@ -163,7 +180,10 @@ function toAppStandardBomDetailComponent(
 function toAppStandardBomDetail(item: StandardBomDetailResponse): AppStandardBomDetail {
   return {
     id: item.id ?? '',
+    manufacturingInstructionId: item.manufacturingInstructionId ?? '',
     miCode: item.miCode ?? '',
+    registeredAt: item.registeredAt ?? '',
+    isCurrent: item.isCurrent ?? false,
     productName: item.productName ?? '',
     standardLength: item.standardLength ?? 0,
     active: item.active ?? false,
@@ -181,7 +201,7 @@ function toAppStandardBomDetail(item: StandardBomDetailResponse): AppStandardBom
  *
  * The reporting methods use `HttpClient` directly because the generated `StandardBomsService`
  * currently only covers the management endpoints — `POST /api/standard-boms/report`,
- * `GET /api/standard-boms/report/filter-options` and `GET /api/standard-boms/report/detail/:miCode`
+ * `GET /api/standard-boms/report/filter-options` and `GET /api/standard-boms/report/detail/:id`
  * are not yet in the OpenAPI contract (the backend's spec must be regenerated first).
  * Once that is done and `npm run generate:api` is run again, these can be switched to the generated
  * service methods. `export` already has: `POST /api/standard-boms/report/export` is in the contract,
@@ -247,11 +267,10 @@ export class StandardBomReportGateway {
       .pipe(map(toAppStandardBomFilterOptions));
   }
 
-  getDetail(miCode: string): Observable<AppStandardBomDetail> {
+  /** One standard BOM by id — one MI code names every standard BOM of its MI. */
+  getDetail(id: string): Observable<AppStandardBomDetail> {
     return this.http
-      .get<StandardBomDetailResponse>(
-        `/api/standard-boms/report/detail/${encodeURIComponent(miCode)}`,
-      )
+      .get<StandardBomDetailResponse>(`/api/standard-boms/report/detail/${encodeURIComponent(id)}`)
       .pipe(map(toAppStandardBomDetail));
   }
 }

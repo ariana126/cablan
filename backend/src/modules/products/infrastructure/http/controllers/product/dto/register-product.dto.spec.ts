@@ -16,7 +16,6 @@ async function fieldsWithErrors(
 const product = {
   name: 'LEGRAND',
   code: '7',
-  components: [{ name: 'هادی', materials: [{ name: 'مس' }] }],
 };
 
 // Issue #141: how its full name is made, and a name that may be empty.
@@ -37,9 +36,20 @@ describe('RegisterProductDto — its naming', () => {
   });
 
   it('still requires a name, as text', async () => {
-    expect(
-      await fieldsWithErrors({ code: '7', components: product.components }),
-    ).toEqual(['name']);
+    expect(await fieldsWithErrors({ code: '7' })).toEqual(['name']);
     expect(await fieldsWithErrors({ ...product, name: 7 })).toEqual(['name']);
+  });
+});
+
+// ADR 0011: the recipe is the MI's (`RegisterManufacturingInstructionDto`);
+// a product is registered without one.
+describe('RegisterProductDto — no composition', () => {
+  it('refuses components', async () => {
+    expect(
+      await fieldsWithErrors({
+        ...product,
+        components: [{ name: 'هادی', materials: [{ name: 'مس' }] }],
+      }),
+    ).toEqual(['components']);
   });
 });

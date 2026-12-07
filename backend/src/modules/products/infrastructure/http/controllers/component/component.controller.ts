@@ -61,7 +61,7 @@ const ComponentNameAlreadyExistsResponse = {
 // An edit is refused too while another record references the component.
 const ComponentEditConflictResponse = {
   description:
-    'The name is already taken by another component, or a product, standard BOM or daily BOM references the component',
+    'The name is already taken by another component, or an MI, a standard BOM or a daily BOM references the component',
   schema: {
     oneOf: [
       ComponentNameAlreadyExistsResponse.schema,
@@ -71,7 +71,7 @@ const ComponentEditConflictResponse = {
 };
 
 const RecordHasDependentsResponse = {
-  description: 'A product, standard BOM or daily BOM references the component',
+  description: 'An MI, a standard BOM or a daily BOM references the component',
   schema: RecordHasDependentsSchema,
 };
 

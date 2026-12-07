@@ -34,7 +34,7 @@ export abstract class BomRepository extends EntityRepository<Bom> {
 
   /**
    * Hard delete: the row is removed outright rather than kept behind a flag
-   * — mirroring `ManufacturingInstructionRepository`.
+   * — mirroring `StandardBomRepository`.
    */
   abstract delete(bom: Bom): Promise<void>;
 }

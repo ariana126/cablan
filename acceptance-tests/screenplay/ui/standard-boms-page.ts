@@ -41,18 +41,6 @@ export const StandardBomsPage = {
       By.role('heading', { name: 'ثبت آنالیز استاندارد جدید', exact: true }),
     ).describedAs('new standard BOM form heading'),
 
-  /**
-   * The product shown as plain text where it can't be changed — «محصول: <name>», a
-   * `<p><strong>محصول:</strong> NAME</p>` inside the open dialog. Edit mode has always rendered it so;
-   * issue #128's registration form opened from a new product's offer renders it the same way, with
-   * no `productSelect()`. ASSUMPTION for that registration form (frontend built in parallel), and a
-   * structural anchor (a `<p>` holding «محصول:») the accessibility gate does not protect.
-   */
-  lockedProduct: () =>
-    PageElement.located(By.cssContainingText('p', 'محصول:'))
-      .of(PageElement.located(By.role('dialog')))
-      .describedAs('locked product of the standard BOM form'),
-
   /** The form's «انصراف» (`mat-dialog-close`), shared by the registration and edit forms. */
   cancelButton: () =>
     PageElement.located(By.role('button', { name: 'انصراف', exact: true }))
@@ -66,22 +54,50 @@ export const StandardBomsPage = {
     ).describedAs('add standard BOM button'),
 
   /**
-   * ASSUMPTION: chooses which product's composition is cloned into the form — present only while
-   * registering a brand-new standard BOM, since a product can't be changed once one exists (the
-   * feature never edits it). Angular Material's `mat-select` exposes an ARIA `combobox` role.
+   * ASSUMPTION (MI, plan `2026-12-07-manufacturing-information.md`): chooses the MI a new standard
+   * BOM is registered under — a searchable combobox «روش تولید» offering each MI as «<MI code> —
+   * <product full name>»; choosing one shows that MI's composition, read-only, with a weight field
+   * per material. Present only while registering, and absent when the form was opened for one MI.
    */
-  productSelect: () =>
+  miSelect: () =>
     PageElement.located(
-      By.role('combobox', { name: 'محصول', exact: true }),
-    ).describedAs('product select'),
+      By.role('combobox', { name: 'روش تولید', exact: true }),
+    ).describedAs('MI select'),
 
   /**
-   * The options the product picker offers while open — each «<full name> — <full code>» since the
-   * product tree (the plan's locator contract). The overlay lives outside the dialog, so unscoped;
-   * one picker is open at a time.
+   * ASSUMPTION: the MI shown as text where it can't be changed (the form opened from an MI's offer,
+   * its row's «تعریف آنالیز استاندارد», or «تعریف آنالیز مشابه») — a `<p>` in the dialog holding
+   * «روش تولید:» then «<MI code> — <product full name>». A structural anchor the accessibility gate
+   * does not protect.
    */
-  productOptions: () =>
-    PageElements.located(By.role('option')).describedAs('product options'),
+  lockedMi: () =>
+    PageElement.located(By.cssContainingText('p', 'روش تولید:'))
+      .of(PageElement.located(By.role('dialog')))
+      .describedAs('locked MI of the standard BOM form'),
+
+  /**
+   * ASSUMPTION: the read-only composition of the open form — each component an accessible `group`
+   * named «جز <name>», each weight field inside it; no picker or remove button for either.
+   */
+  componentGroup: (componentName: string) =>
+    PageElement.located(
+      By.role('group', { name: `جز ${componentName}`, exact: true }),
+    )
+      .of(PageElement.located(By.role('dialog')))
+      .describedAs(`component group "${componentName}"`),
+
+  /** Any control of the open form that would change its composition — a component or material
+   * picker, or an add/remove button. None is expected. */
+  compositionEditors: () =>
+    PageElements.located(
+      By.css(
+        '[role="combobox"][aria-label="اسم جز"], [role="combobox"][aria-label="اسم مواد اولیه"], ' +
+          'button[aria-label="افزودن جز"], button[aria-label="حذف جز"], ' +
+          'button[aria-label="افزودن مواد اولیه"], button[aria-label="حذف مواد اولیه"]',
+      ),
+    )
+      .of(PageElement.located(By.role('dialog')))
+      .describedAs('composition editors of the standard BOM form'),
 
   /** ASSUMPTION: shared by the "new standard BOM" and "edit standard BOM" forms. */
   miCodeField: () =>
@@ -100,7 +116,7 @@ export const StandardBomsPage = {
    * satisfies "قانون: وضعیت فعال بودن ... باید ... مشخص شود": an untouched checkbox would already
    * read as an implicit `false`, indistinguishable from an explicit "غیرفعال", where this tri-state
    * combobox (unselected / فعال / غیرفعال) genuinely has nothing to default to. Driven via
-   * `SelectOption` (`standard-bom-form.ts`), the same mechanism as `productSelect()`.
+   * `SelectOption` (`standard-bom-form.ts`), a `mat-select`.
    */
   activeToggle: () =>
     PageElement.located(
@@ -146,6 +162,53 @@ export const StandardBomsPage = {
         exact: true,
       }),
     ).describedAs(`weight field for material "${materialName}"`),
+
+  /**
+   * ASSUMPTION (MI, plan `2026-12-07-manufacturing-information.md`): every standard weight field of
+   * the open form — one per line of the MI, each labelled «وزن استاندارد «<material>» (گرم)».
+   */
+  weightFields: () =>
+    PageElements.located(By.role('spinbutton', { name: /^وزن استاندارد / }))
+      .of(PageElement.located(By.role('dialog')))
+      .describedAs('standard weight fields'),
+
+  /**
+   * ASSUMPTION: the `mat-form-field`s inside one component's group of the open form — each
+   * material's weight field with its label and `mat-error`. Structural (`mat-form-field`), ungated.
+   */
+  weightFormFieldsIn: (componentName: string) =>
+    PageElements.located(By.css('mat-form-field'))
+      .of(StandardBomsPage.componentGroup(componentName))
+      .describedAs(`weight form fields of component "${componentName}"`),
+
+  /** A form field's `mat-error`. */
+  fieldError: () =>
+    PageElement.located(By.css('mat-error')).describedAs('field error'),
+
+  /**
+   * ASSUMPTION: the list's rows (`.mat-mdc-row`, structural, ungated) and their cells by column
+   * header — «کد MI», «تاریخ ثبت» (Jalali) and «جاری» («بله» / «خیر») among them, so the several
+   * standard BOMs of one MI can be told apart.
+   */
+  listRows: () =>
+    PageElements.located(By.css('.mat-mdc-row')).describedAs(
+      'standard BOM list rows',
+    ),
+
+  listColumnHeaders: () =>
+    PageElements.located(By.role('columnheader')).describedAs(
+      'standard BOM list column headers',
+    ),
+
+  cellsOfRow: () =>
+    PageElements.located(By.role('cell')).describedAs("the row's cells"),
+
+  /** ASSUMPTION: a row's actions menu trigger, «عملیات بیشتر برای <MI code>» (`common/row-actions.ts`)
+   * — shared by every row of one MI, so it is reached through its row. */
+  actionsButtonOfRow: () =>
+    PageElement.located(
+      By.role('button', { name: /^عملیات بیشتر برای / }),
+    ).describedAs("the row's actions menu button"),
 
   /**
    * ASSUMPTION: the standard BOM list renders each row's MI code as a table cell — the feature's

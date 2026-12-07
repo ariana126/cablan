@@ -81,7 +81,7 @@ describe('BomReportGateway', () => {
             trackingNumber: 'TRK-3001',
             registeredAt: '2026-06-22T04:00:00.000Z',
             registeredBy: 'نیکروش',
-            standardBomMiCode: '1001',
+            miCode: '1001',
             productName: 'کابل شبکه U/UTP 0.42 LEGRAND',
             productCode: '02/003/7',
             approvalStatus: 'rejected',
@@ -111,7 +111,7 @@ describe('BomReportGateway', () => {
             trackingNumber: 'TRK-3001',
             registeredAt: '2026-06-22T04:00:00.000Z',
             registeredBy: 'نیکروش',
-            standardBomMiCode: '1001',
+            miCode: '1001',
             productName: 'کابل شبکه U/UTP 0.42 LEGRAND',
             productCode: '02/003/7',
             approvalStatus: 'rejected',
@@ -148,7 +148,7 @@ describe('BomReportGateway', () => {
             trackingNumber: '',
             registeredAt: '',
             registeredBy: '',
-            standardBomMiCode: '',
+            miCode: '',
             productName: '',
             productCode: null,
             approvalStatus: 'pending',
@@ -233,13 +233,13 @@ describe('BomReportGateway', () => {
     });
 
     it('asks the API for the workbook in the chosen format, in the browser’s time zone, using only the filters', () => {
-      gateway.export('perBom', { standardBomMiCodes: ['1002'] }).subscribe();
+      gateway.export('perBom', { miCodes: ['1002'] }).subscribe();
 
       const request = httpMock.expectOne({ method: 'POST', url: '/api/boms/report/export' });
       expect(request.request.body).toEqual({
         format: 'perBom',
         timeZone: browserTimeZone,
-        filters: { standardBomMiCodes: ['1002'] },
+        filters: { miCodes: ['1002'] },
       });
       expect(request.request.responseType).toBe('blob');
 
@@ -291,7 +291,7 @@ describe('BomReportGateway', () => {
         orderNumbers: ['ORD-2001', 'ORD-2002'],
         trackingNumbers: ['TRK-3001', 'TRK-3002'],
         componentNames: ['مغزی', 'روکش'],
-        standardBomMiCodes: ['1001', '1002'],
+        miCodes: ['1001', '1002'],
         productNames: ['کابل شبکه U/UTP 0.42 LEGRAND'],
         registeredByUsers: ['نیکروش', 'مصطفی'],
         approvalStatuses: ['approved', 'pending'],
@@ -302,7 +302,7 @@ describe('BomReportGateway', () => {
         orderNumbers: ['ORD-2001', 'ORD-2002'],
         trackingNumbers: ['TRK-3001', 'TRK-3002'],
         componentNames: ['مغزی', 'روکش'],
-        standardBomMiCodes: ['1001', '1002'],
+        miCodes: ['1001', '1002'],
         productNames: ['کابل شبکه U/UTP 0.42 LEGRAND'],
         registeredByUsers: ['نیکروش', 'مصطفی'],
         approvalStatuses: ['approved', 'pending'],
@@ -320,7 +320,7 @@ describe('BomReportGateway', () => {
         orderNumbers: [],
         trackingNumbers: [],
         componentNames: [],
-        standardBomMiCodes: [],
+        miCodes: [],
         productNames: [],
         registeredByUsers: [],
         approvalStatuses: [],
@@ -337,7 +337,7 @@ describe('BomReportGateway', () => {
       httpMock.expectOne({ method: 'GET', url: '/api/boms/1' }).flush({
         id: '1',
         standardBomId: 'standard-bom-1',
-        standardBomMiCode: '1001',
+        miCode: '1001',
         productName: 'کابل شبکه U/UTP 0.42 LEGRAND',
         standardLength: 305,
         sampleLength: 25,
@@ -376,7 +376,7 @@ describe('BomReportGateway', () => {
       expect(detail).toEqual({
         id: '1',
         standardBomId: 'standard-bom-1',
-        standardBomMiCode: '1001',
+        miCode: '1001',
         productName: 'کابل شبکه U/UTP 0.42 LEGRAND',
         standardLength: 305,
         sampleLength: 25,
@@ -432,8 +432,9 @@ describe('BomReportGateway', () => {
 
       expect(detail).toEqual({
         id: '',
-        standardBomId: '',
-        standardBomMiCode: '',
+        // MI design: none — «بدون آنالیز استاندارد».
+        standardBomId: null,
+        miCode: '',
         productName: '',
         standardLength: 0,
         sampleLength: null,

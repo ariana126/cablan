@@ -1,11 +1,16 @@
 import {
   BomCompositionEntryNotFound,
-  BomStandardBomNotFound,
+  BomManufacturingInstructionNotFound,
 } from '@boms/application/exceptions';
 import { StubQueryBus } from '@boms/application/support/stub-query-bus';
+import { MiClone } from '@boms/domain/value/mi-clone';
 import { EntityNotFound, Identity } from '@framework/domain';
 import { GetManufacturingInstructionByMiCodeQuery } from '@manufacturing-instructions/application/queries/get-manufacturing-instruction-by-mi-code/get-manufacturing-instruction-by-mi-code.query';
-import { ManufacturingInstructionReadModel } from '@manufacturing-instructions/application/queries/list-manufacturing-instructions/manufacturing-instruction.read-model';
+import {
+  ManufacturingInstructionReadModel,
+  MiComponentItem,
+  MiMaterialItem,
+} from '@manufacturing-instructions/application/queries/list-manufacturing-instructions/manufacturing-instruction.read-model';
 import { QueryBus } from '@nestjs/cqrs';
 
 import { BomCompositionFactory } from './bom-composition.factory';
@@ -16,32 +21,64 @@ function makeSut() {
   return { sut, queryBus };
 }
 
+function miWith(
+  components: MiComponentItem[],
+  currentStandardBomId: string | null = 'standard-bom-1',
+): ManufacturingInstructionReadModel {
+  return new ManufacturingInstructionReadModel(
+    'mi-1',
+    '1234',
+    305,
+    'product-1',
+    'Product 1',
+    'P-1',
+    components,
+    currentStandardBomId === null ? 0 : 1,
+    currentStandardBomId,
+    '2026-11-01T08:00:00.000Z',
+    '2026-11-01T08:00:00.000Z',
+  );
+}
+
 function standardBomWith(
-  standardBomId: string,
+  currentStandardBomId: string | null,
   componentId: string,
   materialId: string,
 ): ManufacturingInstructionReadModel {
-  return new ManufacturingInstructionReadModel(
-    standardBomId,
-    '1234',
-    305,
-    true,
-    undefined,
-    'product-1',
-    'Product 1',
+  return miWith(
     [
-      {
-        id: componentId,
-        name: 'Bolt',
-        materials: [{ id: materialId, name: 'Steel Rod', weight: 150 }],
-      },
+      new MiComponentItem(componentId, 'Bolt', [
+        new MiMaterialItem(materialId, 'Steel Rod'),
+      ]),
     ],
-    'P-1',
+    currentStandardBomId,
   );
 }
 
 describe('BomCompositionFactory', () => {
-  it("clones the referenced component and material's id and name, attaching the given weight, alongside the resolved standard BOM id", async () => {
+  // Review: a standard BOM registered (its MI held FOR UPDATE) while a
+  // daily BOM is pinned either commits first and is read as current, or
+  // waits and late-pins the daily BOM — never neither.
+  it('reads the MI held FOR SHARE, for the caller’s unit of work', async () => {
+    const { sut, queryBus } = makeSut();
+    queryBus.respondTo(
+      GetManufacturingInstructionByMiCodeQuery.name,
+      standardBomWith('standard-bom-1', 'component-1', 'material-1'),
+    );
+
+    await sut.buildComposition('1234', [
+      {
+        componentId: 'component-1',
+        materials: [{ materialId: 'material-1', weight: 200 }],
+      },
+    ]);
+
+    expect(queryBus.executedQueries).toEqual([
+      new GetManufacturingInstructionByMiCodeQuery('1234', true),
+    ]);
+  });
+
+  it("clones the MI's component and material id and name, attaching the given weight, alongside the MI and its current standard BOM", async () => {
     const { sut, queryBus } = makeSut();
     const standardBomId = Identity.new().asString();
     queryBus.respondTo(
@@ -56,11 +93,17 @@ describe('BomCompositionFactory', () => {
       },
     ]);
 
-    expect(result.standardBomId.asString()).toBe(standardBomId);
-    expect(result.productName).toBe('Product 1');
-    expect(result.miCode).toBe('1234');
+    expect(result.currentStandardBomId?.asString()).toBe(standardBomId);
+    expect(result.mi).toEqual(
+      MiClone.of({
+        manufacturingInstructionId: Identity.fromString('mi-1'),
+        miCode: '1234',
+        productName: 'Product 1',
+        productCode: 'P-1',
+        standardLength: 305,
+      }),
+    );
     expect(result.productId).toBe('product-1');
-    expect(result.standardLength).toBe(305);
     expect(result.componentLines).toHaveLength(1);
     expect(result.componentLines[0].componentId().asString()).toBe(
       'component-1',
@@ -91,26 +134,25 @@ describe('BomCompositionFactory', () => {
     expect(result.componentLines[0].materials()[0].weight()).toBeNull();
   });
 
-  it('dispatches a GetManufacturingInstructionByMiCodeQuery for the given MI code', async () => {
+  it('clones an MI without a standard BOM, leaving the daily BOM to wait for one', async () => {
     const { sut, queryBus } = makeSut();
     queryBus.respondTo(
       GetManufacturingInstructionByMiCodeQuery.name,
-      standardBomWith(Identity.new().asString(), 'component-1', 'material-1'),
+      standardBomWith(null, 'component-1', 'material-1'),
     );
 
-    await sut.buildComposition('1234', [
+    const result = await sut.buildComposition('1234', [
       {
         componentId: 'component-1',
         materials: [{ materialId: 'material-1', weight: 150 }],
       },
     ]);
 
-    expect(queryBus.executedQueries).toEqual([
-      new GetManufacturingInstructionByMiCodeQuery('1234'),
-    ]);
+    expect(result.currentStandardBomId).toBeNull();
+    expect(result.componentLines).toHaveLength(1);
   });
 
-  it('rejects a standard BOM MI code that does not resolve to an existing standard BOM', async () => {
+  it('rejects an MI code that does not resolve to an existing MI', async () => {
     const { sut, queryBus } = makeSut();
     queryBus.rejectWith(
       GetManufacturingInstructionByMiCodeQuery.name,
@@ -124,10 +166,10 @@ describe('BomCompositionFactory', () => {
           materials: [{ materialId: 'material-1', weight: 150 }],
         },
       ]),
-    ).rejects.toBeInstanceOf(BomStandardBomNotFound);
+    ).rejects.toBeInstanceOf(BomManufacturingInstructionNotFound);
   });
 
-  it("rejects a componentId that isn't part of the standard BOM's current composition", async () => {
+  it("rejects a componentId that isn't part of the MI's composition", async () => {
     const { sut, queryBus } = makeSut();
     queryBus.respondTo(
       GetManufacturingInstructionByMiCodeQuery.name,
@@ -161,35 +203,19 @@ describe('BomCompositionFactory', () => {
     ).rejects.toBeInstanceOf(BomCompositionEntryNotFound);
   });
 
-  it("lays the cloned components and materials out in the standard BOM's defined order, whatever order the caller sends them in", async () => {
+  it("lays the cloned components and materials out in the MI's order, whatever order the caller sends them in", async () => {
     const { sut, queryBus } = makeSut();
     queryBus.respondTo(
       GetManufacturingInstructionByMiCodeQuery.name,
-      new ManufacturingInstructionReadModel(
-        Identity.new().asString(),
-        '1234',
-        305,
-        true,
-        undefined,
-        'product-1',
-        'Product 1',
-        [
-          {
-            id: 'core',
-            name: 'Core',
-            materials: [
-              { id: 'copper', name: 'Copper', weight: 2 },
-              { id: 'tin', name: 'Tin', weight: 1 },
-            ],
-          },
-          {
-            id: 'sheath',
-            name: 'Sheath',
-            materials: [{ id: 'pvc', name: 'PVC', weight: 4 }],
-          },
-        ],
-        'P-1',
-      ),
+      miWith([
+        new MiComponentItem('core', 'Core', [
+          new MiMaterialItem('copper', 'Copper'),
+          new MiMaterialItem('tin', 'Tin'),
+        ]),
+        new MiComponentItem('sheath', 'Sheath', [
+          new MiMaterialItem('pvc', 'PVC'),
+        ]),
+      ]),
     );
 
     const result = await sut.buildComposition('1234', [

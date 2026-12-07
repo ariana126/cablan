@@ -1,11 +1,9 @@
 import { ApplicationException } from '@framework/application';
 
-// Thrown when the `productId` a standard BOM registration or edit names does
-// not resolve to an existing product — translated from `GetProductQuery`'s
-// `EntityNotFound` (a generic 404 from products' own point of view) into a
-// 400 here, since a bad `productId` in *this* request's own body is a defect
-// in the request's content, not a conflict with existing state. See
-// `ManufacturingInstructionCompositionFactory` and src/modules/manufacturing-instructions/CLAUDE.md.
+// Thrown when an MI is registered, or re-pointed, for a product that does not
+// exist — a 400 `manufacturing-instruction-product-not-found`: the request
+// body's own `productId` is wrong (products' own `EntityNotFound` would read
+// as a 404 of this route).
 export class ManufacturingInstructionProductNotFound extends ApplicationException {
   private constructor(
     message: string,
@@ -18,7 +16,7 @@ export class ManufacturingInstructionProductNotFound extends ApplicationExceptio
     productId: string,
   ): ManufacturingInstructionProductNotFound {
     return new ManufacturingInstructionProductNotFound(
-      `No product exists with id ${productId}`,
+      `No product with id ${productId} exists`,
       productId,
     );
   }

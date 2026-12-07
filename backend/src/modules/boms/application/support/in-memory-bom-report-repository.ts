@@ -25,7 +25,7 @@ export class InMemoryBomReportRepository extends BomReportRepository {
     orderNumbers: [],
     trackingNumbers: [],
     componentNames: [],
-    standardBomMiCodes: [],
+    miCodes: [],
     productNames: [],
     registeredByUsers: [],
     approvalStatuses: [],

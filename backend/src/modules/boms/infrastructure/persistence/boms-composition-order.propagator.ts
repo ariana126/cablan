@@ -9,19 +9,16 @@ import { TransactionHost } from '@nestjs-cls/transactional';
 import { TransactionalAdapterPrisma } from '@nestjs-cls/transactional-adapter-prisma';
 
 /**
- * `boms`' snapshots of a product's component order (issue #122): the
- * `position` of every daily BOM's components, for each daily BOM of a
- * standard BOM of the reordered product, matched by component id (a
- * component the product no longer has keeps its relative place after the
- * others). Nothing else of a daily BOM moves — not its materials, weights,
+ * `boms`' clones of an MI's component order (issue #122, ADR 0011): the
+ * `position` of the components of every daily BOM made by the reordered MI,
+ * matched by component id (a component the MI no longer has keeps its
+ * relative place after the others). Nothing else of a daily BOM moves — not its materials, weights,
  * review or edit history — and `bom.updated_at` is untouched, since only
  * `bom_component` rows are written. Rewritten directly, on `txHost.tx`, in
  * the edit's transaction — no aggregate, no event, no audit entry.
  *
- * A daily BOM stores its standard BOM's id, not its product's, so the
- * product's daily BOMs are found through `standard_bom.product_id` — a read
- * of `manufacturing-instructions`' table, like the correction propagator's;
- * dependency-cruiser cannot see it. Found by `RecordDependenciesModule`
+ * A daily BOM stores its MI's id, so its MI's daily BOMs are found on its
+ * own table, pinned or not. Found by `RecordDependenciesModule`
  * because it extends `CompositionOrderPropagator`.
  */
 @Injectable()
@@ -38,18 +35,12 @@ export class PrismaBomsCompositionOrderPropagator extends CompositionOrderPropag
     reference: RecordReference,
     orderedComponentIds: readonly string[],
   ): Promise<void> {
-    if (reference.type !== 'Product') {
+    if (reference.type !== 'ManufacturingInstruction') {
       return;
     }
     const db = this.txHost.tx;
-    const standardBoms = await db.manufacturingInstruction.findMany({
-      where: { productId: reference.id },
-      select: { id: true },
-    });
     const lines = await db.bomComponent.findMany({
-      where: {
-        bom: { standardBomId: { in: standardBoms.map(({ id }) => id) } },
-      },
+      where: { bom: { manufacturingInstructionId: reference.id } },
       select: { id: true, bomId: true, componentId: true, position: true },
     });
     const moves = repositionedComponentLines(

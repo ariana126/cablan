@@ -1,5 +1,7 @@
 import { By, PageElement } from '@serenity-js/web';
 import { errorOfFieldLabelled, inputOfFieldLabelled } from './form-field';
+import { tehranJalaliDateTimeOf } from '../common/jalali-datetime';
+import { toPersianDigits } from '../common/persian-digits';
 
 /**
  * Lean Page Object for the product edit dialog's **standard weights dialog** (issue #136): when the
@@ -12,7 +14,7 @@ import { errorOfFieldLabelled, inputOfFieldLabelled } from './form-field';
  * contract (`docs/superpowers/specs/2026-11-28-system-admin-product-composition-correction-design.md`):
  * a `mat-dialog` (role `dialog`) titled «وزن استاندارد مواد اولیه تازه»; one number field per
  * (standard BOM × added material), labelled exactly «وزن استاندارد {material} جز {component}
- * آنالیز استاندارد {miCode}», required — an empty one shows its `mat-error` «وزن استاندارد را وارد
+ * آنالیز استاندارد {registeredAt}» (`standardBomLabelOf`), required — an empty one shows its `mat-error` «وزن استاندارد را وارد
  * کنید.» when «ادامه» is pressed, and the dialog stays; footer «انصراف» / «ادامه».
  *
  * The fields and their errors are reached through their `mat-form-field` by the label text
@@ -28,9 +30,18 @@ const dialog = () =>
 export const standardWeightLabel = (line: {
   materialName: string;
   componentName: string;
-  miCode: string;
+  /** The standard BOM, as the dialog names it: its registration time (`standardBomLabelOf`). */
+  standardBom: string;
 }): string =>
-  `وزن استاندارد ${line.materialName} جز ${line.componentName} آنالیز استاندارد ${line.miCode}`;
+  `وزن استاندارد ${line.materialName} جز ${line.componentName} آنالیز استاندارد ${line.standardBom}`;
+
+/**
+ * A standard BOM as the dialog names it: its registration time as a person in Tehran reads it, in
+ * Persian digits (the frontend's rule for dates a visitor reads) — «۱۴۰۵/۰۹/۱۰ ۰۸:۰۰». The date alone
+ * would not tell two standard BOMs of one MI registered on one day apart.
+ */
+export const standardBomLabelOf = (registeredAt: string): string =>
+  toPersianDigits(tehranJalaliDateTimeOf(registeredAt));
 
 export const StandardWeightsDialog = {
   dialog,

@@ -41,8 +41,9 @@ export interface AppBomDashboardDailyBomLine {
   readonly materialName: string;
   /** `null` for a line never weighed (issue #136); its `difference` is `null` too. */
   readonly actualWeight: number | null;
-  /** The weight the related standard BOM gives the same material of the same component. */
-  readonly standardWeight: number;
+  /** The weight the pinned standard BOM gives the same material of the same component; `null` for
+   * a daily BOM with no standard BOM. */
+  readonly standardWeight: number | null;
   /** `|actualWeight - standardWeight|` — the absolute deviation, never negative — as the API
    * computes it; the direction is the dashboard's to derive from the two weights. The score the
    * list is ordered by is the sum of these. */
@@ -50,11 +51,12 @@ export interface AppBomDashboardDailyBomLine {
 }
 
 /** One daily BOM of the per-product list, identified on screen by its order number, with its
- * tracking number shown beside it. The API sends the list highest score first (the
+ * tracking number shown beside it. The API sends the list highest score first, the ones without a
+ * standard BOM last (the
  * sum of `|actualWeight - standardWeight|` over the BOM's lines) and that order is the only use the
  * dashboard makes of it: the score itself is not shown, and the list's order is kept exactly as it
  * arrives. `description` and `registeredBy` are optional in the schema and default to `''`, which
- * the page shows as a dash. `standardBomMiCode` is what an inline weight correction re-sends. */
+ * the page shows as a dash. `miCode` is what an inline weight correction re-sends. */
 export interface AppBomDashboardDailyBom {
   readonly id: string;
   readonly orderNumber: string;
@@ -63,7 +65,10 @@ export interface AppBomDashboardDailyBom {
   /** The display name of the quality-control operator who registered the daily BOM. */
   readonly registeredBy: string;
   readonly description: string;
-  readonly standardBomMiCode: string;
+  readonly miCode: string;
+  /** The standard BOM it is scored against; `null` — «بدون آنالیز استاندارد» — when there is none.
+   * The API lists those after the scored ones. */
+  readonly standardBomId: string | null;
   readonly approvalStatus: AppApprovalStatus;
   /** Whoever approved or rejected it («تایید/رد کننده»); `null` while pending. */
   readonly reviewedBy: string | null;
@@ -168,7 +173,7 @@ function toAppBomDashboardDailyBomLine(
     materialId: line.materialId ?? '',
     materialName: line.materialName ?? '',
     actualWeight: measuredOrNull(line.actualWeight),
-    standardWeight: line.standardWeight ?? 0,
+    standardWeight: line.standardWeight ?? null,
     difference: measuredOrNull(line.difference),
   };
 }
@@ -183,7 +188,8 @@ function toAppBomDashboardDailyBom(
     registeredAt: item.registeredAt ?? '',
     registeredBy: item.registeredBy ?? '',
     description: item.description ?? '',
-    standardBomMiCode: item.standardBomMiCode ?? '',
+    miCode: item.miCode ?? '',
+    standardBomId: item.standardBomId ?? null,
     approvalStatus: item.approvalStatus ?? 'pending',
     reviewedBy: item.reviewedBy ?? null,
     managementNote: item.managementNote ?? null,

@@ -37,8 +37,9 @@ const COMPOSITION_INCLUDE = {
 function toRecord(record: BomWithComposition): BomRecord {
   return {
     id: record.id,
+    manufacturingInstructionId: record.manufacturingInstructionId,
     standardBomId: record.standardBomId,
-    standardBomMiCode: record.standardBomMiCode,
+    miCode: record.miCode,
     productName: record.productName,
     productCode: record.productCode,
     standardLength: record.standardLength,
@@ -95,8 +96,9 @@ function toNestedCreate(components: BomComponentRecord[]) {
 export function toCreateInput(record: BomRecord, createdAt: Date) {
   return {
     id: record.id,
+    manufacturingInstructionId: record.manufacturingInstructionId,
     standardBomId: record.standardBomId,
-    standardBomMiCode: record.standardBomMiCode,
+    miCode: record.miCode,
     productName: record.productName,
     productCode: record.productCode,
     standardLength: record.standardLength,
@@ -117,6 +119,40 @@ export function toCreateInput(record: BomRecord, createdAt: Date) {
   };
 }
 
+/**
+ * A save of an existing daily BOM (ADR 0011's late pinning). Its pin is
+ * never written unless an edit re-pointed it at another MI: a standard
+ * BOM's registration may have pinned it since it was loaded
+ * (`StandardBomPinPropagator`), and an ordinary save — an edit, an
+ * approval — must not undo that. Nor need it write the pin it holds: only
+ * a late pin or a re-point ever sets one, both in storage, so storage
+ * always has the pin a loaded daily BOM holds. A re-point writes its pin,
+ * or its absence, outright.
+ */
+export function toUpdateInput(record: Omit<BomRecord, 'id'>) {
+  const data = {
+    manufacturingInstructionId: record.manufacturingInstructionId,
+    miCode: record.miCode,
+    productName: record.productName,
+    productCode: record.productCode,
+    standardLength: record.standardLength,
+    sampleLength: record.sampleLength,
+    orderNumber: record.orderNumber,
+    trackingNumber: record.trackingNumber,
+    description: record.description,
+    registeredBy: record.registeredBy,
+    approvalStatus: record.approvalStatus,
+    reviewedBy: record.reviewedBy,
+    managementNote: record.managementNote,
+    pendingReviewChanges: asJsonColumn(record.pendingReviewChanges),
+    editHistory: asJsonColumn(record.editHistory),
+    components: { create: toNestedCreate(record.components) },
+  };
+  return record.repointed === true
+    ? { ...data, standardBomId: record.standardBomId }
+    : data;
+}
+
 // `pendingReviewChanges` and `editHistory` are plain JSON-safe data
 // (`BomMapper` writes them through their column writers), which Prisma's JSON
 // input type cannot see through their `unknown`.
@@ -129,7 +165,7 @@ function asJsonColumn(value: unknown): Prisma.InputJsonValue {
  * `tx.bom` directly, unlike `PrismaComponentRepository`/
  * `PrismaMaterialRepository`: a daily BOM's aggregate spans three tables
  * (`bom`, `bom_component`, `bom_material`) — the same reason
- * `PrismaManufacturingInstructionRepository` needs one. This adapter loads/saves the
+ * `PrismaStandardBomRepository` needs one. This adapter loads/saves the
  * nested shape `BomMapper` expects. See src/modules/boms/CLAUDE.md.
  */
 class BomDelegate implements ModelDelegate<BomRecord> {
@@ -163,24 +199,7 @@ class BomDelegate implements ModelDelegate<BomRecord> {
     const saved = await this.db.bom.upsert({
       where,
       create: toCreateInput(create, this.clock.now()),
-      update: {
-        standardBomId: update.standardBomId,
-        standardBomMiCode: update.standardBomMiCode,
-        productName: update.productName,
-        productCode: update.productCode,
-        standardLength: update.standardLength,
-        sampleLength: update.sampleLength,
-        orderNumber: update.orderNumber,
-        trackingNumber: update.trackingNumber,
-        description: update.description,
-        registeredBy: update.registeredBy,
-        approvalStatus: update.approvalStatus,
-        reviewedBy: update.reviewedBy,
-        managementNote: update.managementNote,
-        pendingReviewChanges: asJsonColumn(update.pendingReviewChanges),
-        editHistory: asJsonColumn(update.editHistory),
-        components: { create: toNestedCreate(update.components) },
-      },
+      update: toUpdateInput(update),
       include: COMPOSITION_INCLUDE,
     });
     return toRecord(saved);

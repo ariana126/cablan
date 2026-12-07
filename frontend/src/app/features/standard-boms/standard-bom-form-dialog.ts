@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { applyEach, form, FormField, required, submit } from '@angular/forms/signals';
 import { MatButton } from '@angular/material/button';
 import { MatOption } from '@angular/material/core';
@@ -24,7 +24,8 @@ import {
   SearchableSelectOption,
 } from '../../ui/searchable-select/searchable-select';
 import { positiveNumber } from '../../core/forms/positive-number';
-import { AppProduct } from '../../core/products/products-gateway';
+import { formatPersianNumber } from '../../core/i18n/persian-numerals';
+import { AppManufacturingInstruction } from '../../core/manufacturing-instructions/manufacturing-instructions-gateway';
 import {
   AppStandardBom,
   StandardBomsGateway,
@@ -39,31 +40,27 @@ import { Icon } from '../../ui/icon/icon';
 export type StandardBomFormDialogData =
   | {
       readonly mode: 'create';
-      readonly products: readonly AppProduct[];
-      /** The product to register the standard BOM for, fixed — the products page's offer right
-       * after registering it (issue #128). Unset, the visitor picks one. */
-      readonly lockedProductId?: string;
-      /** «تعریف آنالیز مشابه» (issue #133): the standard BOM the new one starts as a copy of — every
-       * field and standard weight pre-filled, the product still re-pickable. Unset, the form opens
-       * empty. */
+      /** The MIs to pick from. */
+      readonly mis: readonly AppManufacturingInstruction[];
+      /** The MI to register the standard BOM for, fixed — the MI page's «تعریف آنالیز استاندارد»
+       * and the offer right after registering an MI. Unset, the visitor picks one. */
+      readonly lockedMiId?: string;
+      /** «تعریف آنالیز مشابه» (issue #133): the standard BOM the new one starts as a copy of — for
+       * the same MI, fixed, every weight and field pre-filled. */
       readonly source?: AppStandardBom;
     }
   | {
       readonly mode: 'edit';
       readonly standardBom: AppStandardBom;
-      readonly products: readonly AppProduct[];
     };
 
 /**
- * A Standard BOM's composition is never freely typed: every component/material line is cloned from
- * a product's own current composition — chosen in create mode, already recorded in edit mode — and
- * the backend does the actual cloning server-side (see `backend/src/modules/standard-boms/CLAUDE.md`).
- * This form's only job on a composition line is collecting its `weight`; `componentId`/`materialId`/
- * `name` travel along for display and for the payload, never through an editable field. The product
- * itself cannot be changed once registered, so in edit mode it renders as a plain label, not a
- * re-pickable control — as it does in create mode when the opener locks it (`lockedProductId`: the
- * products page's offer right after a registration, issue #128), its composition then cloned up
- * front.
+ * A standard BOM weighs one MI (MI design): its composition is the MI's, read-only here — this form
+ * collects one weight per line, plus «فعال بودن» and «توضیحات». The MI code and standard length are
+ * the MI's too, shown, never typed. The MI never changes once registered, so in edit mode it renders
+ * as a plain «روش تولید: <MI code> — <product>» line, not a picker — as it does in create mode when
+ * the opener fixes it (`lockedMiId`: the MI page, the offer after an MI's registration) and for a
+ * similar standard BOM, which is always for its source's MI.
  */
 @Component({
   selector: 'app-standard-bom-form-dialog',
@@ -108,35 +105,20 @@ export type StandardBomFormDialogData =
           <app-error-banner [message]="standardBomForm().errors()[0].message ?? ''" />
         }
 
-        @if (productFixed) {
-          <p class="product-name"><strong>محصول:</strong> {{ productName }}</p>
+        @if (fixedMi !== undefined) {
+          <p class="mi-name"><strong>روش تولید:</strong> {{ fixedMi.label }}</p>
         } @else {
           <app-searchable-select
-            label="محصول"
-            [field]="standardBomForm.productId"
-            [options]="productOptions"
-            (selected)="onProductChange($event)"
+            label="روش تولید"
+            [field]="standardBomForm.manufacturingInstructionId"
+            [options]="miOptions"
+            (selected)="onMiChange($event)"
           />
         }
 
-        <mat-form-field appearance="outline">
-          <mat-label>کد MI</mat-label>
-          <input matInput [formField]="standardBomForm.miCode" autocomplete="off" />
-          @if (standardBomForm.miCode().touched() && standardBomForm.miCode().errors().length) {
-            <mat-error>{{ standardBomForm.miCode().errors()[0].message }}</mat-error>
-          }
-        </mat-form-field>
-
-        <mat-form-field appearance="outline">
-          <mat-label>متراژ استاندارد</mat-label>
-          <input matInput type="number" step="any" [formField]="standardBomForm.standardLength" />
-          @if (
-            standardBomForm.standardLength().touched() &&
-            standardBomForm.standardLength().errors().length
-          ) {
-            <mat-error>{{ standardBomForm.standardLength().errors()[0].message }}</mat-error>
-          }
-        </mat-form-field>
+        @if (standardLength(); as length) {
+          <p class="mi-length">متراژ استاندارد: {{ length }}</p>
+        }
 
         <mat-form-field appearance="outline">
           <mat-label>فعال بودن</mat-label>
@@ -158,7 +140,7 @@ export type StandardBomFormDialogData =
         </mat-form-field>
 
         @if (standardBomForm.components.length === 0) {
-          <p>ابتدا محصولی را انتخاب کنید تا اجزای آن نمایش داده شود.</p>
+          <p>ابتدا روش تولیدی را انتخاب کنید تا اجزای آن نمایش داده شود.</p>
         } @else {
           <div class="components stack--tight">
             @for (component of standardBomForm.components; track $index) {
@@ -204,44 +186,34 @@ export class StandardBomFormDialog {
   protected readonly data = inject<StandardBomFormDialogData>(MAT_DIALOG_DATA);
   private readonly standardBomsGateway = inject(StandardBomsGateway);
 
-  protected readonly productOptions: readonly SearchableSelectOption[] = this.data.products.map(
-    (product) => ({
-      value: product.id,
-      label: productOptionLabel(product),
-      chosenLabel: product.fullName,
-    }),
-  );
+  private readonly mis = this.data.mode === 'create' ? this.data.mis : [];
 
-  private readonly initial = this.data.mode === 'edit' ? this.data.standardBom : undefined;
+  /** «<MI code> — <product full name>»: the MI picker's option, found by either. */
+  protected readonly miOptions: readonly SearchableSelectOption[] = this.mis.map((mi) => ({
+    value: mi.id,
+    label: miLabel(mi),
+  }));
 
   /** What the fields open with: the standard BOM being edited, or the one a new one copies. */
-  private readonly prefill =
-    this.initial ?? (this.data.mode === 'create' ? this.data.source : undefined);
+  private readonly prefill = this.data.mode === 'edit' ? this.data.standardBom : this.data.source;
 
-  /** The product a create form was opened for, fixed (issue #128) — `undefined` when the visitor
-   * picks one. */
-  private readonly lockedProduct = lockedProductOf(this.data);
-
-  private readonly fixedProductId = this.initial?.productId ?? this.lockedProduct?.id ?? '';
-
-  /** Fixed once registered — see the class doc — or locked by whoever opened the form, so this is
-   * a label, never a re-pickable field. */
-  protected readonly productFixed = this.fixedProductId !== '';
-
-  protected readonly productName =
-    this.data.products.find((product) => product.id === this.fixedProductId)?.fullName ?? '';
+  /** The MI shown as text — fixed once registered, by the opener, or a copy's — `undefined` when the
+   * visitor picks one. */
+  protected readonly fixedMi = fixedMiOf(this.data);
 
   private readonly model = signal<StandardBomFormModel>({
-    productId: this.fixedProductId || (this.prefill?.productId ?? ''),
-    miCode: this.prefill?.miCode ?? '',
-    standardLength: this.prefill?.standardLength ?? 0,
+    manufacturingInstructionId: this.fixedMi?.id ?? '',
     active: this.prefill === undefined ? '' : this.prefill.active ? 'true' : 'false',
     description: this.prefill?.description ?? '',
-    components: this.prefill
-      ? componentsFromStandardBom(this.prefill)
-      : this.lockedProduct
-        ? componentsFromProduct(this.lockedProduct)
-        : [],
+    components: initialComponents(this.data, this.fixedMi?.id),
+  });
+
+  /** The chosen MI's standard length, in Persian digits — `''` until one is chosen. */
+  protected readonly standardLength = computed(() => {
+    const id = this.model().manufacturingInstructionId;
+    const length =
+      this.mis.find((mi) => mi.id === id)?.standardLength ?? this.prefill?.standardLength;
+    return id === '' || length === undefined ? '' : formatPersianNumber(length);
   });
 
   protected readonly standardBomForm = form(this.model, (path) => {
@@ -249,14 +221,9 @@ export class StandardBomFormDialog {
     // "وضعیت فعال بودن آنالیز استاندارد باید هنگام ثبت توسط کاربر مشخص شود") — an edit always
     // starts pre-filled from the standard BOM's own current value, so there is nothing to force.
     if (this.data.mode === 'create') {
-      required(path.productId, { message: 'محصول را انتخاب کنید.' });
+      required(path.manufacturingInstructionId, { message: 'روش تولید را انتخاب کنید.' });
       required(path.active, { message: 'وضعیت فعال بودن را مشخص کنید.' });
     }
-
-    required(path.miCode, { message: 'کد MI را وارد کنید.' });
-    positiveNumber(path.standardLength, {
-      message: 'متراژ استاندارد را به صورت عدد مثبت وارد کنید.',
-    });
 
     applyEach(path.components, (component) => {
       applyEach(component.materials, (material) => {
@@ -265,14 +232,13 @@ export class StandardBomFormDialog {
     });
   });
 
-  /** Rebuilds the composition from the newly chosen product's *current* components and materials —
-   * every weight starts unset, since a different product means an unrelated composition. */
-  protected onProductChange(productId: string): void {
-    const product = this.data.products.find((candidate) => candidate.id === productId);
+  /** The chosen MI's lines, every weight unset — another MI is another composition. */
+  protected onMiChange(miId: string): void {
+    const mi = this.mis.find((candidate) => candidate.id === miId);
     this.model.update((m) => ({
       ...m,
-      productId,
-      components: product ? componentsFromProduct(product) : [],
+      manufacturingInstructionId: miId,
+      components: mi ? componentsFromMi(mi) : [],
     }));
   }
 
@@ -305,16 +271,58 @@ export class StandardBomFormDialog {
   }
 }
 
-function lockedProductOf(data: StandardBomFormDialogData): AppProduct | undefined {
-  if (data.mode !== 'create' || data.lockedProductId === undefined) {
-    return undefined;
-  }
-  const { lockedProductId } = data;
-  return data.products.find((product) => product.id === lockedProductId);
+/** «<MI code> — <product full name>». */
+function miLabel(mi: { readonly miCode: string; readonly productName: string }): string {
+  return `${mi.miCode} — ${mi.productName}`;
 }
 
-function componentsFromProduct(product: AppProduct): StandardBomComponentLineFormModel[] {
-  return product.components.map((component) => ({
+/** The MI a form cannot change: the edited standard BOM's, the opener's lock, or a copy's source's. */
+function fixedMiOf(data: StandardBomFormDialogData): { id: string; label: string } | undefined {
+  if (data.mode === 'edit') {
+    return { id: data.standardBom.manufacturingInstructionId, label: miLabel(data.standardBom) };
+  }
+  if (data.source !== undefined) {
+    return { id: data.source.manufacturingInstructionId, label: miLabel(data.source) };
+  }
+  const { lockedMiId } = data;
+  const locked = data.mis.find((mi) => mi.id === lockedMiId);
+  return locked === undefined ? undefined : { id: locked.id, label: miLabel(locked) };
+}
+
+/**
+ * The lines a form opens with. An edit weighs its own standard BOM's lines; a copy, its source MI's
+ * current lines with each weight the source holds for that line (none for a line the source lacks);
+ * a fixed MI, its lines unweighed; a picker, nothing until an MI is chosen.
+ */
+function initialComponents(
+  data: StandardBomFormDialogData,
+  miId: string | undefined,
+): StandardBomComponentLineFormModel[] {
+  if (data.mode === 'edit') {
+    return componentsFromStandardBom(data.standardBom);
+  }
+  const mi = data.mis.find((candidate) => candidate.id === miId);
+  if (data.source !== undefined) {
+    if (mi === undefined) {
+      return componentsFromStandardBom(data.source);
+    }
+    const weightOf = (componentId: string, materialId: string): number =>
+      data.source?.components
+        .find((component) => component.id === componentId)
+        ?.materials.find((material) => material.id === materialId)?.weight ?? 0;
+    return componentsFromMi(mi).map((component) => ({
+      ...component,
+      materials: component.materials.map((material) => ({
+        ...material,
+        weight: weightOf(component.componentId, material.materialId),
+      })),
+    }));
+  }
+  return mi === undefined ? [] : componentsFromMi(mi);
+}
+
+function componentsFromMi(mi: AppManufacturingInstruction): StandardBomComponentLineFormModel[] {
+  return mi.components.map((component) => ({
     componentId: component.id,
     name: component.name,
     materials: component.materials.map((material) => ({
@@ -325,8 +333,6 @@ function componentsFromProduct(product: AppProduct): StandardBomComponentLineFor
   }));
 }
 
-/** Edit mode never re-clones from the live product — see the class doc — so this reads the standard
- * BOM's own already-cloned composition, weights included, rather than `AppProduct`. */
 function componentsFromStandardBom(
   standardBom: AppStandardBom,
 ): StandardBomComponentLineFormModel[] {
@@ -341,40 +347,31 @@ function componentsFromStandardBom(
   }));
 }
 
-function toComponentsDto(components: readonly StandardBomComponentLineFormModel[]) {
-  return components.map((component) => ({
-    componentId: component.componentId,
-    materials: component.materials.map((material) => ({
+/** One weight per line of the MI, in its order. */
+function toWeightsDto(components: readonly StandardBomComponentLineFormModel[]) {
+  return components.flatMap((component) =>
+    component.materials.map((material) => ({
+      componentId: component.componentId,
       materialId: material.materialId,
       weight: material.weight,
     })),
-  }));
+  );
 }
 
 function toRegisterStandardBomDto(model: StandardBomFormModel): RegisterStandardBomDto {
   return {
-    productId: model.productId,
-    miCode: model.miCode,
-    standardLength: model.standardLength,
+    manufacturingInstructionId: model.manufacturingInstructionId,
     active: model.active === 'true',
     ...(model.description !== '' ? { description: model.description } : {}),
-    components: toComponentsDto(model.components),
+    weights: toWeightsDto(model.components),
   };
 }
 
+/** Never the MI: it is fixed once registered. */
 function toUpdateStandardBomDto(model: StandardBomFormModel): UpdateStandardBomDto {
   return {
-    miCode: model.miCode,
-    standardLength: model.standardLength,
     active: model.active === 'true',
     ...(model.description !== '' ? { description: model.description } : {}),
-    components: toComponentsDto(model.components),
+    weights: toWeightsDto(model.components),
   };
-}
-
-/** «<full name> — <full code>» (the product tree): the product picker's option, found by either;
- * once chosen the box shows the full name alone (`chosenLabel`).
- * A product the tree's carry-over has not reached yet has no code, and shows its name alone. */
-function productOptionLabel(product: AppProduct): string {
-  return product.fullCode === null ? product.fullName : `${product.fullName} — ${product.fullCode}`;
 }

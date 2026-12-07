@@ -11,6 +11,7 @@ export type ReferencedRecordType =
   | 'Component'
   | 'Product'
   | 'ProductFolder'
+  | 'ManufacturingInstruction'
   | 'StandardBom'
   | 'Bom'
   | 'Equipment'
@@ -30,10 +31,12 @@ export interface RecordReference {
  *   product tree)
  * - `product-in-use` — a product below a product-tree folder that is itself
  *   in use, by its full name
+ * - `manufacturing-instruction` — an MI composed of the record, or of its
+ *   product, by its MI code (manufacturing information, ADR 0011)
  * - `standard-bom` — by its MI code
- * - `order` — an order assigning the record (a standard BOM), by its order
- *   number (issue #101)
- * - `daily-bom` — by its order number
+ * - `order` — an order assigning the record (an MI), by its order number
+ *   (issue #101)
+ * - `daily-bom` — by its order number (of an MI, or pinned to a standard BOM)
  * - `resampled-daily-bom` — a re-sample of the record, by its order number
  * - `equipment-pm-plan` — the PM plan of a piece of equipment, by the
  *   equipment's name
@@ -47,6 +50,7 @@ export interface RecordReference {
 export const DEPENDENT_KINDS = [
   'product',
   'product-in-use',
+  'manufacturing-instruction',
   'standard-bom',
   'order',
   'daily-bom',

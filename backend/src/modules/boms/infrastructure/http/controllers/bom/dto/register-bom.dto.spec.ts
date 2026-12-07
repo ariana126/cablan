@@ -21,7 +21,7 @@ describe('RegisterBomMaterialDto weight', () => {
 });
 
 // Issue #101: an order with one MI code chooses it itself.
-describe('RegisterBomDto standardBomMiCode', () => {
+describe('RegisterBomDto miCode', () => {
   const registration = {
     orderNumber: 'ORD-5001',
     trackingNumber: 'TRK-1',
@@ -39,13 +39,11 @@ describe('RegisterBomDto standardBomMiCode', () => {
     const errors = await validate(
       plainToInstance(RegisterBomDto, {
         ...registration,
-        standardBomMiCode: '',
+        miCode: '',
       }),
     );
 
-    expect(errors.map((error) => error.property)).toEqual([
-      'standardBomMiCode',
-    ]);
+    expect(errors.map((error) => error.property)).toEqual(['miCode']);
   });
 });
 

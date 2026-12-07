@@ -37,6 +37,7 @@ import {
 } from '../bom-registration/standard-bom-details';
 import { RegisterStandardBomAndRememberIt } from '../bom-registration/register-standard-bom';
 import { EditStandardBom } from '../bom-registration/edit-standard-bom';
+import { RegisterMiUnlessRegistered } from '../bom-registration/manufacturing-instruction';
 import {
   RegisteredBom,
   theLastRegisteredBom,
@@ -291,14 +292,29 @@ export const registerAuditLogFixtures = async (
               'expected to list row 3 before row 6.',
           );
         }
+        // A standard BOM belongs to an MI since the MI, and registering the MI is itself an
+        // audited event the table doesn't list: registered first, by the admin at
+        // `NOISE_INSTANT`, it sorts to the end with the other noise, and the standard BOM
+        // registration below finds it there.
+        await admin.attemptsTo(
+          FreezeTimeAt(NOISE_INSTANT),
+          LogInAsPersona('یاشار'),
+          RegisterMiUnlessRegistered({
+            miCode: '1001',
+            productName: row3Product.name,
+            standardLength: 305,
+          }),
+        );
         await mostafa.attemptsTo(
           FreezeTimeAt(instant),
           LogInAsPersona('مصطفی'),
         );
         await mostafa.attemptsTo(
+          // Row 7 changes this description («تغییر توضیحات از "بررسی اولیه" به "بررسی نهایی"»).
           RegisterStandardBomAndRememberIt(row3Product, {
             miCode: '1001',
             standardLength: '305',
+            description: 'بررسی اولیه',
           }),
         );
         row6StandardBom = theLastRegisteredStandardBom();
@@ -320,7 +336,7 @@ export const registerAuditLogFixtures = async (
         );
         await mostafa.attemptsTo(
           EditStandardBom.viaApiUsing(row6StandardBom.id, {
-            standardLength: '310',
+            description: 'بررسی نهایی',
           }),
         );
         recordId = row6StandardBom.id;

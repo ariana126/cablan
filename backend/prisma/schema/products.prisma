@@ -25,13 +25,9 @@ model Component {
   @@map("component")
 }
 
-// A product's composition is owned data, not a reference: `product_component`
-// and `product_material` store a copy of the `componentId`/name and
-// `materialId`/name that `ProductCompositionFactory` resolved from an
-// already-registered `Component`/`Material` row — not a foreign key into
-// `component`/`material`. Those rows (the two models above) outlive the
-// product that once composed them (see `Product.delete()`'s doc comment and
-// `src/modules/products/CLAUDE.md`).
+// A product holds no composition since ADR 0011: its MIs
+// (`manufacturing-instructions.prisma`) each carry one, referencing the
+// `Component`/`Material` rows above by plain id.
 // The product tree: a folder sits under another folder or at the root
 // (`parent_id` NULL). Folders and products under one parent share one
 // namespace, names and codes each unique in it — a rule spanning two tables,
@@ -62,27 +58,26 @@ model ProductFolder {
 }
 
 model Product {
-  id         String   @id @default(uuid())
+  id        String   @id @default(uuid())
   // The product's own segment of the product tree; `full_name`/`full_code`
   // are its whole path, stored — what other modules snapshot, what search
   // matches, and what the uniques below hold.
-  name       String
-  folderId   String?  @map("folder_id")
+  name      String
+  folderId  String?  @map("folder_id")
   // `code`, `full_name` and `full_code` are NULL only for a row created
   // before the product tree and not yet carried over: the
   // `product_tree_backfill` migration gives every such row one, and only the
   // test stack can still create one. The domain requires them otherwise.
-  code       String?
+  code      String?
   // Unique as constraints DEFERRABLE INITIALLY DEFERRED (below).
-  fullName   String?  @unique @map("full_name")
-  fullCode   String?  @unique @map("full_code")
+  fullName  String?  @unique @map("full_name")
+  fullCode  String?  @unique @map("full_code")
   // Issue #141: how `full_name` is made — 'path' (the folders' names and
   // `name`, which may then be empty) or 'manual' (`name`, whole). Held to
   // the two by a check constraint the `product_naming` migration hand-added.
-  naming     String   @default("path")
-  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz
-  components ProductComponent[]
+  naming    String   @default("path")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
 
   folder ProductFolder? @relation(fields: [folderId], references: [id], onDelete: Restrict)
 
@@ -105,49 +100,17 @@ model Product {
   @@map("product")
 }
 
-model ProductComponent {
-  id          String @id @default(uuid())
-  productId   String @map("product_id")
-  // The id of the standalone `Component` row this line was built from — not
-  // a Prisma relation (see the note on `Product` above).
-  componentId String @map("component_id")
-  name        String
-  // The component's place in the product's composition, 0-based (issue
-  // #122). Every read of the composition orders by it.
-  position    Int    @default(0)
-
-  product   Product           @relation(fields: [productId], references: [id], onDelete: Cascade)
-  materials ProductMaterial[]
-
-  @@map("product_component")
-}
-
-model ProductMaterial {
-  id                 String @id @default(uuid())
-  productComponentId String @map("product_component_id")
-  // The id of the standalone `Material` row this line was built from — not
-  // a Prisma relation, for the same reason as `ProductComponent.componentId`.
-  materialId         String @map("material_id")
-  name               String
-  // The material's place within its component, 0-based (issue #122).
-  position           Int    @default(0)
-
-  productComponent ProductComponent @relation(fields: [productComponentId], references: [id], onDelete: Cascade)
-
-  @@map("product_material")
-}
-
 // One confirmed bulk import of materials from the accounting software's Excel
 // (issue #74) — the `MaterialImport` aggregate. Its changes are immutable once
 // recorded; only `reverted_at` is ever set afterwards.
 model MaterialImport {
-  id         String    @id @default(uuid())
-  importedAt DateTime  @map("imported_at") @db.Timestamptz
-  revertedAt DateTime? @map("reverted_at") @db.Timestamptz
+  id         String                 @id @default(uuid())
+  importedAt DateTime               @map("imported_at") @db.Timestamptz
+  revertedAt DateTime?              @map("reverted_at") @db.Timestamptz
   // Insertion order: "the latest import" is by `imported_at`, then this, so
   // imports recorded at the same instant (the test stack's pinned clock)
   // still order deterministically.
-  sequence   Int       @default(autoincrement())
+  sequence   Int                    @default(autoincrement())
   changes    MaterialImportChange[]
 
   @@index([importedAt, sequence])

@@ -2,6 +2,7 @@ import { SampledComponentInput } from '@boms/application/commands/bom-component.
 import { BomMustHaveAtLeastOneComponent } from '@boms/application/exceptions';
 import { BomCompositionFactory } from '@boms/application/service/bom-composition.factory';
 import { InMemoryBomRepository } from '@boms/application/support/in-memory-bom-repository';
+import { stubManufacturingInstructions } from '@boms/application/support/stub-manufacturing-instructions';
 import { StubQueryBus } from '@boms/application/support/stub-query-bus';
 import { Bom } from '@boms/domain/bom.aggregate';
 import { BomNotResamplable } from '@boms/domain/exceptions/bom-not-resamplable.exception';
@@ -9,50 +10,57 @@ import { MaterialWeightTooSmall } from '@boms/domain/exceptions/material-weight-
 import { ApprovalStatus } from '@boms/domain/value/approval-status';
 import { BomComponentLine } from '@boms/domain/value/bom-component-line.vo';
 import { BomMaterialLine } from '@boms/domain/value/bom-material-line.vo';
+import { MiClone } from '@boms/domain/value/mi-clone';
 import { OrderNumber } from '@boms/domain/value/order-number.vo';
 import { SampleLength } from '@boms/domain/value/sample-length.vo';
 import { TrackingNumber } from '@boms/domain/value/tracking-number.vo';
 import { Weight } from '@boms/domain/value/weight.vo';
+import { ImmediateUnitOfWork } from '@framework/application/support/immediate-unit-of-work';
 import { EntityNotFound, Identity } from '@framework/domain';
 import { GetManufacturingInstructionByMiCodeQuery } from '@manufacturing-instructions/application/queries/get-manufacturing-instruction-by-mi-code/get-manufacturing-instruction-by-mi-code.query';
-import { ManufacturingInstructionReadModel } from '@manufacturing-instructions/application/queries/list-manufacturing-instructions/manufacturing-instruction.read-model';
 import { QueryBus } from '@nestjs/cqrs';
 
 import { ResampleBomCommand } from './resample-bom.command';
 import { ResampleBomHandler } from './resample-bom.handler';
 
-const STANDARD_BOM_ID = Identity.new().asString();
+const MI_ID = Identity.new().asString();
+// The standard BOM the rejected daily BOM is pinned to, and a newer one of
+// the same MI, current since.
+const PINNED_STANDARD_BOM_ID = Identity.new().asString();
+const CURRENT_STANDARD_BOM_ID = Identity.new().asString();
 
-function standardBom(): ManufacturingInstructionReadModel {
-  return new ManufacturingInstructionReadModel(
-    STANDARD_BOM_ID,
-    '0001',
-    305,
-    true,
-    undefined,
-    'product-1',
-    'Product 1',
+function makeSut(
+  currentStandardBomId: string | null = CURRENT_STANDARD_BOM_ID,
+) {
+  const queryBus = new StubQueryBus();
+  const unitOfWork = new ImmediateUnitOfWork();
+  stubManufacturingInstructions(
+    queryBus,
     [
       {
-        id: 'component-1',
-        name: 'مغزی',
-        materials: [{ id: 'material-1', name: 'مس', weight: 150 }],
+        id: MI_ID,
+        miCode: '0001',
+        productId: 'product-1',
+        productName: 'Product 1',
+        productCode: 'P-1',
+        standardLength: 305,
+        currentStandardBomId,
+        components: [
+          {
+            componentId: 'component-1',
+            name: 'مغزی',
+            materials: [{ materialId: 'material-1', name: 'مس' }],
+          },
+        ],
       },
     ],
-    'P-1',
-  );
-}
-
-function makeSut() {
-  const queryBus = new StubQueryBus();
-  queryBus.respondTo(
-    GetManufacturingInstructionByMiCodeQuery.name,
-    standardBom(),
+    unitOfWork,
   );
   const bomRepository = new InMemoryBomRepository();
   const sut = new ResampleBomHandler(
     bomRepository,
     new BomCompositionFactory(queryBus as unknown as QueryBus),
+    unitOfWork,
   );
   return { sut, bomRepository, queryBus };
 }
@@ -66,11 +74,14 @@ function seedBom(
   } = {},
 ): Bom {
   const bom = Bom.registerUnsampled(
-    Identity.fromString(STANDARD_BOM_ID),
-    '0001',
-    'Product 1',
-    'P-1',
-    305,
+    MiClone.of({
+      manufacturingInstructionId: Identity.fromString(MI_ID),
+      miCode: '0001',
+      productName: 'Product 1',
+      productCode: 'P-1',
+      standardLength: 305,
+    }),
+    Identity.fromString(PINNED_STANDARD_BOM_ID),
     OrderNumber.fromString('ORD-5002'),
     TrackingNumber.fromString(trackingNumber),
     'نمونه اول',
@@ -185,8 +196,8 @@ describe('ResampleBomHandler', () => {
     expect(resampled.id.equals(source.id)).toBe(false);
     expect(resampled.orderNumber().asString()).toBe('ORD-5002');
     expect(resampled.trackingNumber().asString()).toBe('TRK-6002');
-    expect(resampled.standardBomMiCode()).toBe('0001');
-    expect(resampled.standardBomId().asString()).toBe(STANDARD_BOM_ID);
+    expect(resampled.miCode()).toBe('0001');
+    expect(resampled.manufacturingInstructionId().asString()).toBe(MI_ID);
     expect(resampled.description()).toBe('نمونه دوم');
     expect(resampled.registeredBy()).toBe('یاشار');
     expect(resampled.approvalStatus()).toBe(ApprovalStatus.Pending);
@@ -201,15 +212,30 @@ describe('ResampleBomHandler', () => {
     ]);
   });
 
-  it('clones the composition from the rejected daily BOM’s standard BOM', async () => {
+  // Review: the MI read FOR SHARE in the unit of work that saves the
+  // re-sample, as registering a daily BOM reads it.
+  it('clones the composition from the rejected daily BOM’s MI, read FOR SHARE', async () => {
     const { sut, bomRepository, queryBus } = makeSut();
     const source = seedBom(bomRepository);
 
     await sut.execute(resample(source));
 
     expect(queryBus.executedQueries).toEqual([
-      new GetManufacturingInstructionByMiCodeQuery('0001'),
+      new GetManufacturingInstructionByMiCodeQuery('0001', true),
     ]);
+  });
+
+  // ADR 0011: a re-sample is measured against the standard BOM current when
+  // it is taken, not the one the rejected daily BOM was pinned to.
+  it('pins the new daily BOM to its MI’s current standard BOM', async () => {
+    const { sut, bomRepository } = makeSut();
+    const source = seedBom(bomRepository);
+
+    const id = await sut.execute(resample(source));
+
+    const resampled = await bomRepository.get(id);
+    expect(resampled.standardBomId()?.asString()).toBe(CURRENT_STANDARD_BOM_ID);
+    expect(source.standardBomId()?.asString()).toBe(PINNED_STANDARD_BOM_ID);
   });
 
   it('leaves the rejected daily BOM as it was', async () => {

@@ -1,21 +1,30 @@
 import { Bom } from '@boms/domain/bom.aggregate';
 import { BomComponentLine } from '@boms/domain/value/bom-component-line.vo';
+import { BomEditContext } from '@boms/domain/value/bom-edit-context.vo';
+import { BomEditSource } from '@boms/domain/value/bom-edit-source';
+import { BomEditor } from '@boms/domain/value/bom-editor.vo';
 import { BomMaterialLine } from '@boms/domain/value/bom-material-line.vo';
+import { MiClone } from '@boms/domain/value/mi-clone';
 import { OrderNumber } from '@boms/domain/value/order-number.vo';
 import { SampleLength } from '@boms/domain/value/sample-length.vo';
 import { TrackingNumber } from '@boms/domain/value/tracking-number.vo';
 import { Weight } from '@boms/domain/value/weight.vo';
-import { Identity } from '@framework/domain';
+import { Identity, Role } from '@framework/domain';
 
 import { BomMapper } from './bom.mapper';
 
-function rejectedBom(): Bom {
-  const bom = Bom.registerUnsampled(
-    Identity.new(),
-    '1234',
-    'Product 1',
-    'P-1',
-    305,
+const mi = MiClone.of({
+  manufacturingInstructionId: Identity.new(),
+  miCode: '1234',
+  productName: 'Product 1',
+  productCode: 'P-1',
+  standardLength: 305,
+});
+
+function registered(standardBomId: Identity | null = Identity.new()): Bom {
+  return Bom.registerUnsampled(
+    mi,
+    standardBomId,
     OrderNumber.fromString('SO-1234'),
     TrackingNumber.fromString('TN-5678'),
     undefined,
@@ -26,6 +35,10 @@ function rejectedBom(): Bom {
       ]),
     ],
   );
+}
+
+function rejectedBom(): Bom {
+  const bom = registered();
   bom.reject('مصطفی', 'وزن مس خارج از محدوده است');
   return bom;
 }
@@ -35,10 +48,7 @@ describe('BomMapper', () => {
     const source = rejectedBom();
     const resample = source.resample(
       true,
-      source.standardBomId(),
-      'Product 1',
-      'P-1',
-      305,
+      { mi, currentStandardBomId: source.standardBomId() },
       SampleLength.ofCentimetres(100),
       source.components(),
       undefined,
@@ -84,10 +94,7 @@ describe('BomMapper', () => {
     const source = rejectedBom();
     const resample = source.resample(
       true,
-      source.standardBomId(),
-      'Product 1',
-      'P-1',
-      305,
+      { mi, currentStandardBomId: source.standardBomId() },
       SampleLength.ofCentimetres(25),
       source.components(),
       undefined,
@@ -115,5 +122,65 @@ describe('BomMapper', () => {
 
     expect(record.resampledFromId).toBeNull();
     expect(restored.resampledFromId()).toBeNull();
+  });
+
+  // ADR 0011: the MI it is made by, and its pin — none while its MI has no
+  // standard BOM.
+  it('round-trips its MI and its pin', () => {
+    const record = BomMapper.toPersistence(rejectedBom());
+    const restored = BomMapper.toDomain({ ...record, updatedAt: new Date() });
+
+    expect(record).toMatchObject({
+      manufacturingInstructionId: mi.manufacturingInstructionId().asString(),
+      miCode: '1234',
+      productName: 'Product 1',
+      productCode: 'P-1',
+      standardLength: 305,
+    });
+    expect(restored.manufacturingInstructionId()).toEqual(
+      mi.manufacturingInstructionId(),
+    );
+    expect(restored.standardBomId()?.asString()).toBe(record.standardBomId);
+  });
+
+  it('round-trips a daily BOM waiting for a standard BOM as unpinned', () => {
+    const record = BomMapper.toPersistence(registered(null));
+    const restored = BomMapper.toDomain({ ...record, updatedAt: new Date() });
+
+    expect(record.standardBomId).toBeNull();
+    expect(restored.standardBomId()).toBeNull();
+  });
+
+  it('marks only a re-pointed daily BOM as one whose save replaces the pin', () => {
+    const ordinary = registered();
+    const repointed = registered();
+    repointed.editRepointed(
+      repointed.orderNumber(),
+      repointed.trackingNumber(),
+      repointed.description(),
+      {
+        mi: MiClone.of({
+          manufacturingInstructionId: Identity.new(),
+          miCode: '1235',
+          productName: 'Product 1',
+          productCode: 'P-1',
+          standardLength: 500,
+        }),
+        currentStandardBomId: null,
+        components: repointed.components(),
+      },
+      BomEditContext.of(
+        'نیکروش',
+        BomEditor.withRole(Role.QcInspector),
+        BomEditSource.DailyBoms,
+        'اصلاح ثبت',
+        new Date('2026-12-01T10:00:00.000Z'),
+      ),
+    );
+
+    expect([
+      BomMapper.toPersistence(ordinary).repointed,
+      BomMapper.toPersistence(repointed).repointed,
+    ]).toEqual([false, true]);
   });
 });

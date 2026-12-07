@@ -24,8 +24,9 @@ function fakeProjector() {
 
 function bomSnapshot(overrides: Partial<BomSnapshot> = {}): BomSnapshot {
   return {
+    manufacturingInstructionId: 'mi-1',
     standardBomId: 'standard-bom-1',
-    standardBomMiCode: '1001',
+    miCode: '1001',
     productName: 'Cat6',
     standardLength: 305,
     orderNumber: 'ORD-2001',

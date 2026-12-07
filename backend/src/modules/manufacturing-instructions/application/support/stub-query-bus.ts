@@ -1,4 +1,4 @@
-// A hand-written fake, not a mock: from `ManufacturingInstructionCompositionFactory`'s
+// A hand-written fake, not a mock: from `StandardBomCompositionFactory`'s
 // point of view, another module's query handler is the one boundary this
 // module crosses that it doesn't own (see
 // src/modules/manufacturing-instructions/CLAUDE.md), so tests drive it with a fake that
@@ -31,7 +31,11 @@ export class StubQueryBus {
     const queryName = query.constructor.name;
     const answer = this.answersByQueryName.get(queryName);
     if (answer) {
-      return Promise.resolve(answer(query));
+      try {
+        return Promise.resolve(answer(query));
+      } catch (error) {
+        return Promise.reject(error as Error);
+      }
     }
     const error = this.errorsByQueryName.get(queryName);
     if (error) {

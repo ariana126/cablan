@@ -4,23 +4,18 @@ import {
   containAtLeastOneItemThat,
   Ensure,
   equals,
-  isLessThan,
   not,
   property,
 } from '@serenity-js/assertions';
-import { LastResponse, PatchRequest, Send } from '@serenity-js/rest';
+import { LastResponse } from '@serenity-js/rest';
 import { Click, Enter } from '@serenity-js/web';
 import { StandardBomsPage } from '../ui/standard-boms-page';
 import { taskDependingOn } from '../common/task-depending-on';
 import { freshMaterialDetails } from './material-details';
-import {
-  RegisterMaterial,
-  RegisterMaterialAndRememberIt,
-} from './register-material';
+import { RegisterMaterialAndRememberIt } from './register-material';
 import { freshComponentDetails } from './component-details';
 import { RegisterComponentAndRememberIt } from './register-component';
 import {
-  freshComponentInProduct,
   freshMaterialInComponent,
   freshProductDetails,
   theProductRegisteredWithName,
@@ -29,12 +24,7 @@ import {
   RegisterProductAndRememberIt,
   RegisterProductUnlessRegistered,
 } from './register-product';
-import { DeleteProduct } from './delete-product';
-import {
-  ProductSummary,
-  TheProductList,
-  ViewProductList,
-} from './view-product-list';
+import { ViewProductList } from './view-product-list';
 import {
   RegisterStandardBomAndRememberIt,
   RegisterStandardBomWithMiCodeUnlessRegistered,
@@ -52,9 +42,8 @@ import {
   OpenEditStandardBomForm,
   WaitForTheStandardBomFormToBeAnswered,
 } from './standard-bom-form';
-import { withLatinDigits } from '../common/persian-digits';
-import { isTheProductNamed } from './product-path';
 import { productsNamed } from './product-folder-records';
+import { theStandardBomWithMiCodeIn } from './standard-boms-of-mi';
 
 /**
  * Issue #94 in bom-registration: which records use which, set up over the API as preconditions,
@@ -115,22 +104,6 @@ export const RegisterProductComposedOf = (
     Ensure.that(LastResponse.status(), equals(201)),
   );
 
-/** A fresh-named product using the component and material, and a standard BOM `miCode` cloning
- * it. That product stays: a standard BOM's composition is cloned from its product, so nothing
- * public can leave a material on a standard BOM alone (the design's note on this example). */
-export const RegisterStandardBomUsing = (
-  componentName: string,
-  materialName: string,
-  miCode: string,
-): Task => {
-  const productName = freshProductDetails().name;
-  return Task.where(
-    d`#actor registers standard BOM "${miCode}" using component "${componentName}" and material "${materialName}"`,
-    RegisterProductComposedOf(productName, componentName, materialName),
-    RegisterStandardBomForProductNamed(productName, miCode),
-  );
-};
-
 /** A standard BOM `miCode` cloning the product registered as `productName` in this scenario. */
 export const RegisterStandardBomForProductNamed = (
   productName: string,
@@ -170,156 +143,6 @@ export const RegisterDailyBomOnStandardBom = (
         theStandardBomRegisteredWithMiCode(miCode),
       ),
       (standardBom) => [RegisterBomAndRememberIt(standardBom, { orderNumber })],
-    ),
-  );
-
-/** «محصول «…» حذف شده باشد» */
-export const DeleteProductNamed = (name: string): Task =>
-  taskDependingOn(
-    `#actor deletes product "${name}"`,
-    Question.about(`product "${name}"`, () =>
-      theProductRegisteredWithName(name),
-    ),
-    (product) => [
-      DeleteProduct.viaApiUsing(product.id),
-      Ensure.that(LastResponse.status(), isLessThan(300)),
-    ],
-  );
-
-/** A product's composition as the products list reports it, by name only. */
-interface CompositionByName {
-  name: string;
-  materials: string[];
-}
-
-const compositionOf = (product: ProductSummary): CompositionByName[] =>
-  product.components.map((component) => ({
-    name: component.name,
-    materials: component.materials.map((material) => material.name),
-  }));
-
-const theProductNamed = (
-  products: ProductSummary[],
-  name: string,
-): ProductSummary => {
-  const product = products.find((candidate) =>
-    isTheProductNamed(candidate, name),
-  );
-  if (!product) {
-    throw new Error(`No product named "${name}" is registered.`);
-  }
-  return product;
-};
-
-/** «مواد اولیه «…» در جز «…» محصول «…» با «…» جایگزین شده باشد» — the replacement registered, then
- * the product's whole composition sent back with that one line swapped (`PATCH products/:id`). */
-export const ReplaceMaterialInComponentOfProduct = (
-  materialName: string,
-  replacementName: string,
-  componentName: string,
-  productName: string,
-): Task =>
-  Task.where(
-    d`#actor replaces "${materialName}" with "${replacementName}" in component "${componentName}" of product "${productName}"`,
-    RegisterMaterial.viaApiUsing(
-      freshMaterialDetails({ name: replacementName }),
-    ),
-    ViewProductList(),
-    Interaction.where(
-      d`#actor sends the product's composition with "${replacementName}" in place of "${materialName}"`,
-      async (actor) => {
-        const product = theProductNamed(
-          await actor.answer(TheProductList()),
-          productName,
-        );
-        await Send.a(
-          PatchRequest.to(`products/${product.id}`).with({
-            code: product.code,
-            components: compositionOf(product).map((component) => ({
-              name: component.name,
-              materials: component.materials.map((name) => ({
-                name:
-                  component.name === componentName && name === materialName
-                    ? replacementName
-                    : name,
-              })),
-            })),
-          }),
-        ).performAs(actor);
-      },
-    ),
-    Ensure.that(LastResponse.status(), isLessThan(300)),
-  );
-
-/** «برای محصول «…» هیچ آنالیز استانداردی ثبت نشده باشد» — checked, not arranged: no step before it
- * registers one. */
-export const EnsureProductHasNoStandardBom = (productName: string): Task =>
-  Task.where(
-    d`#actor ensures product "${productName}" has no standard BOM`,
-    ViewProductList(),
-    taskDependingOn(
-      `#actor checks the standard BOMs of product "${productName}"`,
-      Question.about(`product "${productName}"`, async (actor) =>
-        theProductNamed(await actor.answer(TheProductList()), productName),
-      ),
-      (product) => [
-        ViewStandardBomList(),
-        Ensure.that(
-          TheStandardBomList(),
-          not(
-            containAtLeastOneItemThat(
-              property('productId', equals(product.id)),
-            ),
-          ),
-        ),
-      ],
-    ),
-  );
-
-/** ««…» در هیچ محصول یا آنالیز استانداردی استفاده نشده باشد» — no product and no standard BOM
- * names it, as a component or as a material. */
-export const EnsureNothingUses = (name: string): Task =>
-  Task.where(
-    d`#actor ensures no product or standard BOM uses "${name}"`,
-    ViewProductList(),
-    Ensure.that(
-      Question.about('the names products are composed of', async (actor) =>
-        namesComposing(await actor.answer(TheProductList())),
-      ),
-      not(containAtLeastOneItemThat(equals(name))),
-    ),
-    ViewStandardBomList(),
-    Ensure.that(
-      Question.about('the names standard BOMs are composed of', async (actor) =>
-        namesComposing(await actor.answer(TheStandardBomList())),
-      ),
-      not(containAtLeastOneItemThat(equals(name))),
-    ),
-  );
-
-const namesComposing = (
-  records: Array<ProductSummary | StandardBomSummary>,
-): string[] =>
-  records.flatMap((record) =>
-    record.components.flatMap((component) => [
-      component.name,
-      ...component.materials.map((material) => material.name),
-    ]),
-  );
-
-/** A product of a fresh component holding `materialName`, for each of `productNames`. */
-export const RegisterProductsUsingMaterial = (
-  materialName: string,
-  productNames: string[],
-): Task =>
-  Task.where(
-    d`#actor registers products ${productNames} using material "${materialName}"`,
-    ...productNames.map((productName) =>
-      RegisterProductComposedOf(
-        productName,
-        freshComponentInProduct().name,
-        materialName,
-      ),
     ),
   );
 
@@ -402,50 +225,14 @@ export const EnsureProductIsGone = (name: string): Task =>
 // the attempt — noted by the system admin in the attempt's own step, since the Gherkin states only
 // a name.
 
-let compositionBeforeTheAttempt: CompositionByName[] | undefined;
 let standardBomBeforeTheAttempt: StandardBomSummary | undefined;
-
-const sameMiCode = (a: string, b: string): boolean =>
-  withLatinDigits(a) === withLatinDigits(b);
 
 const theStandardBomWithMiCode = (
   standardBoms: StandardBomSummary[],
   miCode: string,
 ): StandardBomSummary | undefined =>
-  standardBoms.find((candidate) => sameMiCode(candidate.miCode, miCode));
-
-export const NoteTheCompositionOfProduct = (productName: string): Task =>
-  Task.where(
-    d`#actor notes the composition of product "${productName}"`,
-    ViewProductList(),
-    Interaction.where(
-      d`#actor remembers the composition of product "${productName}"`,
-      async (actor) => {
-        compositionBeforeTheAttempt = compositionOf(
-          theProductNamed(await actor.answer(TheProductList()), productName),
-        );
-      },
-    ),
-  );
-
-/** «ترکیب محصول «…» تغییر نکرده باشد» */
-export const EnsureCompositionOfProductIsUnchanged = (
-  productName: string,
-): Task =>
-  Task.where(
-    d`#actor ensures the composition of product "${productName}" is unchanged`,
-    ViewProductList(),
-    Ensure.that(
-      Question.about(
-        d`the composition of product "${productName}"`,
-        async (actor) =>
-          compositionOf(
-            theProductNamed(await actor.answer(TheProductList()), productName),
-          ),
-      ),
-      equals(theNoted(compositionBeforeTheAttempt, 'product composition')),
-    ),
-  );
+  // The MI's current one, where it holds several.
+  theStandardBomWithMiCodeIn(standardBoms, miCode);
 
 export const NoteTheStandardBom = (miCode: string): Task =>
   Task.where(

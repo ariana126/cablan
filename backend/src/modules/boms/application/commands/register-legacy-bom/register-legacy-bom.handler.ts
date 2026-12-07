@@ -2,6 +2,7 @@ import { assertCompositionInvariants } from '@boms/application/commands/assert-c
 import { BomCompositionFactory } from '@boms/application/service/bom-composition.factory';
 import { Bom } from '@boms/domain/bom.aggregate';
 import { BomRepository } from '@boms/domain/service/bom.repository';
+import { UnitOfWork } from '@framework/application';
 import { CommandHandler, ICommandHandler } from '@nestjs/cqrs';
 
 import { RegisterLegacyBomCommand } from './register-legacy-bom.command';
@@ -19,20 +20,23 @@ export class RegisterLegacyBomHandler implements ICommandHandler<
   constructor(
     private readonly bomRepository: BomRepository,
     private readonly compositionFactory: BomCompositionFactory,
+    private readonly unitOfWork: UnitOfWork,
   ) {}
 
-  async execute(command: RegisterLegacyBomCommand): Promise<string> {
+  execute(command: RegisterLegacyBomCommand): Promise<string> {
     assertCompositionInvariants(command.components);
+    return this.unitOfWork.run(() => this.register(command));
+  }
+
+  /** As `RegisterBomHandler`: the pin read and the save in one unit of work. */
+  private async register(command: RegisterLegacyBomCommand): Promise<string> {
     const composition = await this.compositionFactory.buildComposition(
-      command.standardBomMiCode,
+      command.miCode,
       command.components,
     );
     const bom = Bom.registerUnsampled(
-      composition.standardBomId,
-      composition.miCode,
-      composition.productName,
-      composition.productCode,
-      composition.standardLength,
+      composition.mi,
+      composition.currentStandardBomId,
       command.orderNumber,
       command.trackingNumber,
       command.description,

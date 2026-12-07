@@ -38,37 +38,18 @@ dd {
   font: var(--cablan-card-title);
 }
 
-.components__heading {
+.mis__heading {
   font: var(--cablan-card-title);
 }
 
-/* The composition in order: each component's number, its name, and its materials under it, on a
-   hairline-framed list. */
-.components {
-  display: grid;
-  gap: var(--cablan-space-2);
+.mis__none {
   margin: 0;
-  padding-inline-start: var(--cablan-space-6);
-}
-
-.components__item {
-  padding-block: var(--cablan-space-2);
-  border-block-end: 1px solid var(--mat-sys-outline-variant);
-  font: var(--cablan-data);
-}
-
-.components__item:last-child {
-  border-block-end: 0;
-}
-
-.components__name {
-  display: block;
-  font: var(--cablan-card-title);
-  overflow-wrap: anywhere;
-}
-
-.components__materials {
-  display: block;
   color: var(--mat-sys-on-surface-variant);
-  overflow-wrap: anywhere;
+}
+
+/* A dense table inside a dialog, framed by a hairline like the other details dialogs' tables. */
+.mis {
+  inline-size: 100%;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: var(--mat-sys-corner-medium);
 }

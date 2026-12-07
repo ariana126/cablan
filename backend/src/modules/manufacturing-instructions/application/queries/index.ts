@@ -1,15 +1,23 @@
-import { ExportManufacturingInstructionsHandler } from '@manufacturing-instructions/application/queries/export-manufacturing-instructions/export-manufacturing-instructions.handler';
+import { ExportStandardBomsHandler } from '@manufacturing-instructions/application/queries/export-standard-boms/export-standard-boms.handler';
+import { GetManufacturingInstructionHandler } from '@manufacturing-instructions/application/queries/get-manufacturing-instruction/get-manufacturing-instruction.handler';
 import { GetManufacturingInstructionByMiCodeHandler } from '@manufacturing-instructions/application/queries/get-manufacturing-instruction-by-mi-code/get-manufacturing-instruction-by-mi-code.handler';
-import { GetManufacturingInstructionDetailHandler } from '@manufacturing-instructions/application/queries/get-manufacturing-instruction-detail/get-manufacturing-instruction-detail.handler';
+import { GetStandardBomDetailHandler } from '@manufacturing-instructions/application/queries/get-standard-bom-detail/get-standard-bom-detail.handler';
+import { GetStandardBomReportDetailHandler } from '@manufacturing-instructions/application/queries/get-standard-bom-report-detail/get-standard-bom-report-detail.handler';
 import { ListManufacturingInstructionsHandler } from '@manufacturing-instructions/application/queries/list-manufacturing-instructions/list-manufacturing-instructions.handler';
-import { ManufacturingInstructionFilterOptionsHandler } from '@manufacturing-instructions/application/queries/manufacturing-instruction-filter-options/manufacturing-instruction-filter-options.handler';
-import { ReportManufacturingInstructionsHandler } from '@manufacturing-instructions/application/queries/report-manufacturing-instructions/report-manufacturing-instructions.handler';
+import { ListStandardBomsHandler } from '@manufacturing-instructions/application/queries/list-standard-boms/list-standard-boms.handler';
+import { ReportStandardBomsHandler } from '@manufacturing-instructions/application/queries/report-standard-boms/report-standard-boms.handler';
+import { StandardBomFilterOptionsHandler } from '@manufacturing-instructions/application/queries/standard-bom-filter-options/standard-bom-filter-options.handler';
 
 export const QueryHandlers = [
+  // manufacturing instructions
   ListManufacturingInstructionsHandler,
+  GetManufacturingInstructionHandler,
   GetManufacturingInstructionByMiCodeHandler,
-  GetManufacturingInstructionDetailHandler,
-  ReportManufacturingInstructionsHandler,
-  ManufacturingInstructionFilterOptionsHandler,
-  ExportManufacturingInstructionsHandler,
+  // standard BOMs
+  ListStandardBomsHandler,
+  GetStandardBomDetailHandler,
+  GetStandardBomReportDetailHandler,
+  ReportStandardBomsHandler,
+  StandardBomFilterOptionsHandler,
+  ExportStandardBomsHandler,
 ];

@@ -51,6 +51,14 @@ export const routes: Routes = [
     load: () => import('./features/components/components-page').then((m) => m.ComponentsPage),
   }),
   guardedRoute({
+    path: 'manufacturing-instructions',
+    title: 'روش تولید · کابلان',
+    load: () =>
+      import('./features/manufacturing-instructions/manufacturing-instructions-page').then(
+        (m) => m.ManufacturingInstructionsPage,
+      ),
+  }),
+  guardedRoute({
     path: 'products',
     title: 'مدیریت محصولات · کابلان',
     load: () => import('./features/products/products-page').then((m) => m.ProductsPage),

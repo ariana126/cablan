@@ -31,7 +31,8 @@ function reportRecord(
     trackingNumber: 'TRK-3001',
     registeredAt: new Date('2026-06-22T04:00:00.000Z'),
     registeredBy: 'Sina',
-    standardBomMiCode: '1001',
+    standardBomId: 'std-1001',
+    miCode: '1001',
     productName: 'Product 1',
     productCode: 'P-1',
     sampleLength: null,
@@ -78,7 +79,8 @@ describe('ReportBomsHandler', () => {
           trackingNumber: 'TRK-3001',
           registeredAt: new Date('2026-06-22T04:00:00.000Z'),
           registeredBy: 'Sina',
-          standardBomMiCode: '1001',
+          standardBomId: 'std-1001',
+          miCode: '1001',
           productName: 'Product 1',
           productCode: 'P-1',
           sampleLength: 50,
@@ -103,7 +105,8 @@ describe('ReportBomsHandler', () => {
           trackingNumber: 'TRK-3001',
           registeredAt: '2026-06-22T04:00:00.000Z',
           registeredBy: 'Sina',
-          standardBomMiCode: '1001',
+          standardBomId: 'std-1001',
+          miCode: '1001',
           productName: 'Product 1',
           productCode: 'P-1',
           sampleLength: 50,
@@ -116,6 +119,19 @@ describe('ReportBomsHandler', () => {
       ],
       total: 1,
     });
+  });
+
+  it('carries a row pinned to no standard BOM as such (ADR 0011)', async () => {
+    const bomReportRepository = new InMemoryBomReportRepository();
+    bomReportRepository.respondToSearchWith({
+      items: [reportRecord({ standardBomId: null })],
+      total: 1,
+    });
+    const sut = new ReportBomsHandler(bomReportRepository);
+
+    const result = await sut.execute(new ReportBomsQuery(1, 20, {}));
+
+    expect(result.items[0].standardBomId).toBeNull();
   });
 
   it('carries each row’s edit details, oldest first, each with its rendered heading', async () => {

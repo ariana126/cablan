@@ -1,88 +1,81 @@
 import { Identity } from '@framework/domain';
 import { ManufacturingInstruction } from '@manufacturing-instructions/domain/manufacturing-instruction.aggregate';
-import { ManufacturingInstructionComponentLine } from '@manufacturing-instructions/domain/value/manufacturing-instruction-component-line.vo';
-import { ManufacturingInstructionMaterialLine } from '@manufacturing-instructions/domain/value/manufacturing-instruction-material-line.vo';
 import { MiCode } from '@manufacturing-instructions/domain/value/mi-code.vo';
+import { MiComponentLine } from '@manufacturing-instructions/domain/value/mi-component-line.vo';
+import { MiMaterialLine } from '@manufacturing-instructions/domain/value/mi-material-line.vo';
+import { MiProduct } from '@manufacturing-instructions/domain/value/mi-product.vo';
 import { StandardLength } from '@manufacturing-instructions/domain/value/standard-length.vo';
-import { Weight } from '@manufacturing-instructions/domain/value/weight.vo';
 
-// The persistence shape carries only what the domain owns, mirroring
-// `ProductMapper`'s comment. `createdAt`/`updatedAt` are managed entirely by
-// the database and never flow through this mapper. Nested `id`s (the
-// `standard_bom_component`/`standard_bom_material` row ids) are deliberately
-// absent: the domain never tracks them, only the `componentId`/`materialId`
-// of the standalone master row each line was cloned from — see
-// `src/modules/manufacturing-instructions/CLAUDE.md`.
-export interface ManufacturingInstructionMaterialRecord {
+// The persistence shape carries only what the domain owns: its code, length,
+// its product's snapshot (ADR 0004) and its composition, in order.
+// `createdAt`/`updatedAt` are the database's. Nested row ids are absent: the
+// domain tracks only the catalog's `componentId`/`materialId` of each line.
+export interface MiMaterialRecord {
   materialId: string;
   name: string;
-  weight: number;
 }
 
-export interface ManufacturingInstructionComponentRecord {
+export interface MiComponentRecord {
   componentId: string;
   name: string;
-  materials: ManufacturingInstructionMaterialRecord[];
+  materials: MiMaterialRecord[];
 }
 
 export interface ManufacturingInstructionRecord {
   id: string;
   miCode: string;
   standardLength: number;
-  active: boolean;
-  description: string | null;
   productId: string;
   productName: string;
   productCode: string | null;
-  components: ManufacturingInstructionComponentRecord[];
+  components: MiComponentRecord[];
 }
 
 export const ManufacturingInstructionMapper = {
   toDomain(record: ManufacturingInstructionRecord): ManufacturingInstruction {
     return ManufacturingInstruction.fromPersistence(
       Identity.fromString(record.id),
-      MiCode.fromString(record.miCode),
-      StandardLength.of(record.standardLength),
-      record.active,
-      record.description ?? undefined,
-      Identity.fromString(record.productId),
-      record.productName,
-      record.productCode,
-      record.components.map((component) =>
-        ManufacturingInstructionComponentLine.of(
-          Identity.fromString(component.componentId),
-          component.name,
-          component.materials.map((material) =>
-            ManufacturingInstructionMaterialLine.of(
-              Identity.fromString(material.materialId),
-              material.name,
-              Weight.ofGrams(material.weight),
+      {
+        miCode: MiCode.fromString(record.miCode),
+        standardLength: StandardLength.of(record.standardLength),
+        product: MiProduct.of(
+          Identity.fromString(record.productId),
+          record.productName,
+          record.productCode,
+        ),
+        components: record.components.map((component) =>
+          MiComponentLine.of(
+            Identity.fromString(component.componentId),
+            component.name,
+            component.materials.map((material) =>
+              MiMaterialLine.of(
+                Identity.fromString(material.materialId),
+                material.name,
+              ),
             ),
           ),
         ),
-      ),
+      },
     );
   },
 
   toPersistence(
     entity: ManufacturingInstruction,
   ): ManufacturingInstructionRecord {
+    const product = entity.product();
     return {
       id: entity.id.asString(),
       miCode: entity.miCode().asString(),
       standardLength: entity.standardLength().asNumber(),
-      active: entity.active(),
-      description: entity.description() ?? null,
-      productId: entity.productId().asString(),
-      productName: entity.productName(),
-      productCode: entity.productCode(),
+      productId: product.productId().asString(),
+      productName: product.name(),
+      productCode: product.code(),
       components: entity.components().map((component) => ({
         componentId: component.componentId().asString(),
         name: component.name(),
         materials: component.materials().map((material) => ({
           materialId: material.materialId().asString(),
           name: material.name(),
-          weight: material.weight().asGrams(),
         })),
       })),
     };

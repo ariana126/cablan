@@ -132,6 +132,12 @@
       }
     </div>
 
+    <!-- MI design: a daily BOM whose MI had no standard BOM when it was registered has no standard
+         weights and no differences — said in words, and its standard-weight cells say «-». -->
+    @if (bom().standardBomId === null) {
+      <p class="analysis__no-standard"><mat-icon appIcon="info" />بدون آنالیز استاندارد</p>
+    }
+
     <div class="lines-scroll" appStackedTable>
       <table mat-table [dataSource]="bom().lines" aria-label="اجزا و مواد اولیه">
         <ng-container matColumnDef="componentName">
@@ -149,7 +155,9 @@
             <span class="cell-end">وزن استاندارد</span>
           </th>
           <td mat-cell *matCellDef="let line">
-            <span class="cell-end">{{ line.standardWeight | persianNumber }}</span>
+            <span class="cell-end">{{
+              line.standardWeight === null ? noStandard : (line.standardWeight | persianNumber)
+            }}</span>
           </td>
         </ng-container>
 

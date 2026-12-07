@@ -205,6 +205,8 @@ export class DailyBomCard {
   protected readonly reviewerLabel = reviewerLabel;
   protected readonly lineName = lineName;
   protected readonly unmeasured = UNMEASURED_WEIGHT;
+  /** A standard weight a daily BOM «بدون آنالیز استاندارد» has none of. */
+  protected readonly noStandard = '-';
   /** Every card's review buttons read just «تایید» and «عدم تایید» (the names the acceptance suite
    * locates them by); their description, the card's order number, is what tells them apart. */
   protected readonly orderNumberId = `daily-bom-order-number-${nextCardId++}`;
@@ -246,7 +248,7 @@ export class DailyBomCard {
   /** Only asked of a measured line with a non-zero difference; an exact match — or a line never
    * weighed (issue #136) — renders no pill at all. */
   protected deviationOf(line: AppBomDashboardDailyBomLine): Deviation {
-    return (line.actualWeight ?? 0) > line.standardWeight ? 'above' : 'below';
+    return (line.actualWeight ?? 0) > (line.standardWeight ?? 0) ? 'above' : 'below';
   }
 
   protected isEditing(line: AppBomDashboardDailyBomLine): boolean {

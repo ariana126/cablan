@@ -1,8 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import type { ProductNamingValue } from '@products/domain/value/product-naming.vo';
-import { Transform, Type } from 'class-transformer';
+import { Transform } from 'class-transformer';
 import {
-  IsArray,
   IsDefined,
   IsEnum,
   IsNotEmpty,
@@ -10,7 +9,6 @@ import {
   IsString,
   IsUUID,
   Matches,
-  ValidateNested,
 } from 'class-validator';
 
 /** The two ways a product's full name is made (issue #141). */
@@ -18,38 +16,9 @@ export const PRODUCT_NAMINGS: Readonly<
   Record<ProductNamingValue, ProductNamingValue>
 > = { path: 'path', manual: 'manual' };
 
-// Nested component/material names are validated here the same way a
-// top-level `RegisterComponentDto`/`RegisterMaterialDto` name is — so an
-// empty nested name is rejected as an ordinary 400 validation error before
-// `ProductCompositionFactory` ever builds a `ComponentName`/`MaterialName`
-// from it (which would otherwise throw a plain, unmapped `Error`). See
-// src/modules/products/CLAUDE.md.
-//
-// The "at least one component"/"at least one material" invariants are
-// deliberately *not* enforced here with an array-length validator: those are
-// this module's own business rules
-// (`ProductMustHaveAtLeastOneComponent`/`ProductComponentMustHaveAtLeastOneMaterial`),
-// surfaced as their own problem type rather than a generic validation error.
-export class RegisterProductMaterialDto {
-  @IsString()
-  @IsNotEmpty()
-  @ApiProperty({ example: 'Steel Rod' })
-  name: string;
-}
-
-export class RegisterProductComponentDto {
-  @IsString()
-  @IsNotEmpty()
-  @ApiProperty({ example: 'Bolt' })
-  name: string;
-
-  @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => RegisterProductMaterialDto)
-  @ApiProperty({ type: RegisterProductMaterialDto, isArray: true })
-  materials: RegisterProductMaterialDto[];
-}
-
+// A product's place and name in the product tree. It holds no composition
+// since ADR 0011 — its recipe is its MIs' — so a body sending `components`
+// is a 400 like any unknown property (`forbidNonWhitelisted`).
 export class RegisterProductDto {
   // Issue #141: may be empty — a path-named product without a closing
   // phrase. An empty full name (at the root, or named by hand) is refused by
@@ -102,10 +71,4 @@ export class RegisterProductDto {
     example: '550e8400-e29b-41d4-a716-446655440000',
   })
   folderId?: string | null;
-
-  @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => RegisterProductComponentDto)
-  @ApiProperty({ type: RegisterProductComponentDto, isArray: true })
-  components: RegisterProductComponentDto[];
 }

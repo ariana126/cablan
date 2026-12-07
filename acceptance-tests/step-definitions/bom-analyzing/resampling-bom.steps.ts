@@ -1,4 +1,6 @@
 import { Before, DataTable, Given, Then, When } from '@cucumber/cucumber';
+import { performAsAnObserverOtherThanTheActor } from '../../screenplay/common/observer';
+import { EnsureDailyBomIsComparedWith } from '../../screenplay/bom-registration/daily-bom-pinning';
 import { Actor, actorCalled, actorInTheSpotlight } from '@serenity-js/core';
 import { triedThrough } from '../../screenplay/common/refusal-door-context';
 import { EnsureToldTheRecordIsUsedIn } from '../../screenplay/common/record-dependents';
@@ -279,6 +281,42 @@ Then(
       EnsureANewDailyBomWasRegisteredWithSampleLength(
         trackingNumber,
         Number(sampleLength),
+      ),
+    ),
+);
+
+// The pin (plan `2026-12-07-manufacturing-information.md`): a re-sample is compared with its MI's
+// current standard BOM at re-sampling, the rejected daily BOM keeps its own. Read over HTTP as an
+// observer (`daily-bom-pinning.ts`).
+
+Then(
+  'آنالیز روزانه جدید شماره ردیابی {string} با وزن استاندارد {string} مواد اولیه {string} جز {string} مقایسه شود',
+  (
+    trackingNumber: string,
+    weight: string,
+    materialName: string,
+    componentName: string,
+  ) =>
+    performAsAnObserverOtherThanTheActor(
+      EnsureDailyBomIsComparedWith(
+        { trackingNumber, which: 'newest' },
+        { componentName, materialName, weight: Number(weight) },
+      ),
+    ),
+);
+
+Then(
+  'آنالیز روزانه عدم تایید شماره ردیابی {string} همچنان با وزن استاندارد {string} مواد اولیه {string} جز {string} مقایسه شود',
+  (
+    trackingNumber: string,
+    weight: string,
+    materialName: string,
+    componentName: string,
+  ) =>
+    performAsAnObserverOtherThanTheActor(
+      EnsureDailyBomIsComparedWith(
+        { trackingNumber, which: 'rejected' },
+        { componentName, materialName, weight: Number(weight) },
       ),
     ),
 );

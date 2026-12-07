@@ -1,20 +1,19 @@
-import { ManufacturingInstructionRepository } from '@manufacturing-instructions/domain/service/manufacturing-instruction.repository';
+import { ManufacturingInstructionReadRepository } from '@manufacturing-instructions/application/service/manufacturing-instruction-read.repository';
 import { IQueryHandler, QueryHandler } from '@nestjs/cqrs';
 
 import { ListManufacturingInstructionsQuery } from './list-manufacturing-instructions.query';
-import { ManufacturingInstructionReadModel } from './manufacturing-instruction.read-model';
+import { ManufacturingInstructionList } from './manufacturing-instruction.read-model';
 
 @QueryHandler(ListManufacturingInstructionsQuery)
 export class ListManufacturingInstructionsHandler implements IQueryHandler<ListManufacturingInstructionsQuery> {
-  constructor(
-    private readonly manufacturingInstructionRepository: ManufacturingInstructionRepository,
-  ) {}
+  constructor(private readonly reads: ManufacturingInstructionReadRepository) {}
 
-  async execute(): Promise<ManufacturingInstructionReadModel[]> {
-    const manufacturingInstructions =
-      await this.manufacturingInstructionRepository.list();
-    return manufacturingInstructions.map((manufacturingInstruction) =>
-      ManufacturingInstructionReadModel.fromDomain(manufacturingInstruction),
+  async execute(
+    query: ListManufacturingInstructionsQuery,
+  ): Promise<ManufacturingInstructionList> {
+    const items = await this.reads.list({ productId: query.productId });
+    return new ManufacturingInstructionList(
+      items.toSorted((a, b) => a.miCode.localeCompare(b.miCode)),
     );
   }
 }

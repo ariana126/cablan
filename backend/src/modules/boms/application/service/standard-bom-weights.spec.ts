@@ -1,17 +1,13 @@
-import { ManufacturingInstructionDetail } from '@manufacturing-instructions/application/queries/get-manufacturing-instruction-detail/manufacturing-instruction-detail.read-model';
+import { StandardBomDetail } from '@manufacturing-instructions/application/queries/get-standard-bom-detail/standard-bom-detail.read-model';
 
 import { StandardWeightTable } from './standard-bom-weights';
 
 function standardBomWith(
   components: Array<{ componentId: string; weights: number[] }>,
-): ManufacturingInstructionDetail {
-  return new ManufacturingInstructionDetail(
+): StandardBomDetail {
+  return new StandardBomDetail(
     'std-1001',
-    '1001',
-    'Product 1',
-    305,
-    true,
-    null,
+    'mi-1001',
     components.map(({ componentId, weights }) => ({
       componentId,
       name: componentId,

@@ -1,11 +1,17 @@
-// Takes the MI code as a plain string, deliberately: this is the one query
-// `boms`' own `BomCompositionFactory` is allowed to dispatch through the
-// `QueryBus` to read a standard BOM's current composition (see
-// src/modules/boms/CLAUDE.md and .dependency-cruiser.cjs's
-// `bom-composition-factory-reuse-is-narrow` rule), and that module must not
-// import this module's own `MiCode` value object to build one. The
-// conversion happens inside `GetManufacturingInstructionByMiCodeHandler`, this module's
-// own code.
+/**
+ * The MI with this code — what `boms` registers a daily BOM and assigns an
+ * order against. The code is a plain string (`boms` may not import `MiCode`),
+ * normalised here; `EntityNotFound` with the code when no MI has it.
+ */
 export class GetManufacturingInstructionByMiCodeQuery {
-  constructor(public readonly miCode: string) {}
+  constructor(
+    public readonly miCode: string,
+    /**
+     * Read the MI held `FOR SHARE` until the dispatching unit of work ends
+     * — what pinning a daily BOM to its MI's current standard BOM, and
+     * assigning an MI to an order, need (dispatched inside a unit of work
+     * only).
+     */
+    public readonly forShare: boolean = false,
+  ) {}
 }

@@ -3,8 +3,8 @@ import { InMemoryBomReportRepository } from '@boms/application/support/in-memory
 import { StubQueryBus } from '@boms/application/support/stub-query-bus';
 import { ApprovalStatus } from '@boms/domain/value/approval-status';
 import { EntityNotFound, Identity } from '@framework/domain';
-import { GetManufacturingInstructionDetailQuery } from '@manufacturing-instructions/application/queries/get-manufacturing-instruction-detail/get-manufacturing-instruction-detail.query';
-import { ManufacturingInstructionDetail } from '@manufacturing-instructions/application/queries/get-manufacturing-instruction-detail/manufacturing-instruction-detail.read-model';
+import { GetStandardBomDetailQuery } from '@manufacturing-instructions/application/queries/get-standard-bom-detail/get-standard-bom-detail.query';
+import { StandardBomDetail } from '@manufacturing-instructions/application/queries/get-standard-bom-detail/standard-bom-detail.read-model';
 import { QueryBus } from '@nestjs/cqrs';
 
 import { GetBomWeightDifferencesHandler } from './get-bom-weight-differences.handler';
@@ -19,14 +19,10 @@ type Composition = Array<{
 function standardBom(
   miCode: string,
   components: Composition,
-): ManufacturingInstructionDetail {
-  return new ManufacturingInstructionDetail(
+): StandardBomDetail {
+  return new StandardBomDetail(
     `std-${miCode}`,
-    miCode,
-    'Product 1',
-    305,
-    true,
-    null,
+    `mi-${miCode}`,
     components.map((component) => ({
       componentId: component.id,
       name: component.name,
@@ -43,6 +39,7 @@ function standardBom(
 function harness(
   daily: Composition,
   standard: Composition,
+  standardBomId: string | null = 'std-1001',
 ): {
   bomId: Identity;
   queryBus: StubQueryBus;
@@ -52,8 +49,8 @@ function harness(
   const bomReportRepository = new InMemoryBomReportRepository();
   bomReportRepository.seedDetail({
     id: bomId.asString(),
-    standardBomId: 'std-1001',
-    standardBomMiCode: '1001',
+    standardBomId,
+    miCode: '1001',
     productName: 'Product 1',
     productCode: 'P-1',
     standardLength: 305,
@@ -72,7 +69,7 @@ function harness(
   });
   const queryBus = new StubQueryBus();
   queryBus.respondTo(
-    GetManufacturingInstructionDetailQuery.name,
+    GetStandardBomDetailQuery.name,
     standardBom('1001', standard),
   );
   const sut = new GetBomWeightDifferencesHandler(
@@ -149,17 +146,44 @@ describe('GetBomWeightDifferencesHandler', () => {
           difference: 0,
         },
       ],
+      standardBomId: 'std-1001',
     });
   });
 
-  it('reads the standard BOM the daily BOM was cloned from, by its MI code', async () => {
+  it('reads the standard BOM the daily BOM is pinned to', async () => {
     const { bomId, queryBus, sut } = harness([], []);
 
-    await sut.execute(new GetBomWeightDifferencesQuery(bomId));
+    const result = await sut.execute(new GetBomWeightDifferencesQuery(bomId));
 
     expect(queryBus.executedQueries).toEqual([
-      new GetManufacturingInstructionDetailQuery('1001'),
+      new GetStandardBomDetailQuery('std-1001'),
     ]);
+    expect(result.standardBomId).toBe('std-1001');
+  });
+
+  // ADR 0011: its MI has no standard BOM yet — nothing to compare it to.
+  it('compares a daily BOM pinned to no standard BOM to nothing, reading none', async () => {
+    const { bomId, queryBus, sut } = harness(
+      [
+        {
+          id: 'c-core',
+          name: 'مغزی',
+          materials: [{ id: 'm-copper', name: 'مسی', weight: 6.3 }],
+        },
+      ],
+      [],
+      null,
+    );
+
+    const result = await sut.execute(new GetBomWeightDifferencesQuery(bomId));
+
+    expect(result.standardBomId).toBeNull();
+    expect(result.lines[0]).toMatchObject({
+      actualWeight: 6.3,
+      standardWeight: null,
+      difference: null,
+    });
+    expect(queryBus.executedQueries).toEqual([]);
   });
 
   it('compares a line no longer on the standard BOM against a standard weight of 0', async () => {

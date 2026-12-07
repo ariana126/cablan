@@ -5,8 +5,8 @@ import { ApprovalStatus } from '@boms/domain/value/approval-status';
 // The daily-BOM dashboard's per-product detail-row shape: one entry per
 // daily BOM for the selected product in the queried range, with its
 // `score` (the sum of |actualWeight - standardWeight| across every
-// material line) and the per-line shape needed to render the breakdown
-// table under the row.
+// material line, against the standard BOM it is pinned to) and the per-line
+// shape needed to render the breakdown table under the row.
 //
 // `registeredAt` is the wire string form the rest of the boms reporting
 // surface uses, so the dashboard's response doesn't need any
@@ -23,9 +23,9 @@ export class ProductDailyBom {
     public readonly registeredAt: string,
     public readonly registeredBy: string,
     public readonly description: string | undefined,
-    // The standard BOM's MI code the daily BOM was cloned from — required
+    // The MI code of the MI the daily BOM was cloned from — required
     // alongside the lines by an inline weight edit (`PATCH /boms/:id`).
-    public readonly standardBomMiCode: string,
+    public readonly miCode: string,
     // The sample's length in centimetres (issue #143); null for a daily BOM
     // registered before it was asked.
     public readonly sampleLength: number | null,
@@ -35,7 +35,11 @@ export class ProductDailyBom {
     // The edit details («جزئیات ویرایش»), oldest first; `[]` when never
     // corrected. Review edits are never among them.
     public readonly editHistory: BomEditRecordItem[],
-    public readonly score: number,
+    // `null`, as every line's standard weight and difference, while it is
+    // pinned to no standard BOM (ADR 0011).
+    public readonly score: number | null,
     public readonly lines: MaterialWeightDifference[],
+    // The standard BOM it is compared to — `null` while its MI has none.
+    public readonly standardBomId: string | null,
   ) {}
 }

@@ -25,6 +25,9 @@ import {
 } from '../bom-registration/product-details';
 import { theDashboardProductNameOf } from './bom-dashboard-fixtures';
 import { ROUTINE_EDIT_REASON } from '../common/edit-reason';
+import { readAsTheSystemAdmin } from '../common/observer';
+import { taskDependingOn } from '../common/task-depending-on';
+import { withLatinDigits } from '../common/persian-digits';
 
 /**
  * The per-product half of `bom-dashboard.feature` — covers the "انتخاب یک محصول از داشبورد"
@@ -98,13 +101,15 @@ const TODAY = { from: '1403/06/15 00:00', to: '1403/06/16 00:00' } as const;
  * score rules read. */
 interface ProductDailyBomItem {
   orderNumber: string;
-  score: number;
+  /** `null` for a daily BOM pinned to no standard BOM (MI, plan `2026-12-07-…`). */
+  score: number | null;
 }
 
 /** A daily BOM's order number and score, as the score-ordering rule's table lists them. */
 export interface RankedDailyBom {
   orderNumber: string;
-  score: number;
+  /** `null` — «بدون آنالیز استاندارد» — for a daily BOM with no standard BOM. */
+  score: number | null;
 }
 
 /** Asks the backend for a product's daily BOMs — optionally within a Jalali range — the API door
@@ -849,3 +854,101 @@ export const EnsureTheDashboardScoreIs = (score: number): Task => {
     ),
   );
 };
+
+// ---------------------------------------------------------------------------------------------
+// A daily BOM with no standard BOM (plan `2026-12-07-manufacturing-information.md`): listed after
+// the scored ones, «بدون آنالیز استاندارد» where its standard weights, differences and score would be.
+
+/** «{actor} آنالیز روزانه «…» را در داشبورد مشاهده می کند» — the panel of its product (read over the
+ * API as یاشار, `GET boms/:id`'s `productName`), opened unfiltered; the daily BOM kept in focus. */
+export const OpenTheDailyBomInTheDashboard = (orderNumber: string): Task =>
+  taskDependingOn(
+    d`#actor opens daily BOM "${orderNumber}" in the dashboard`,
+    Question.about(d`the product of daily BOM "${orderNumber}"`, async () => {
+      const bom = (
+        await readAsTheSystemAdmin<Array<{ id: string; orderNumber: string }>>(
+          'boms',
+        )
+      ).find(
+        (candidate) =>
+          withLatinDigits(candidate.orderNumber) ===
+          withLatinDigits(orderNumber),
+      );
+      if (!bom) {
+        throw new Error(`No daily BOM "${orderNumber}" is registered.`);
+      }
+      return (
+        await readAsTheSystemAdmin<{ productName: string }>(`boms/${bom.id}`)
+      ).productName;
+    }),
+    (productName) => [
+      RememberTheProductInFocus(productName),
+      Interaction.where(
+        d`#actor keeps daily BOM "${orderNumber}" in focus`,
+        () => {
+          dailyBomInFocus = orderNumber;
+        },
+      ),
+      OpenThatDailyBomListInTheDashboard(productName),
+    ],
+  );
+
+let dailyBomInFocus: string | undefined;
+
+/**
+ * «به جای وزن استاندارد، اختلاف وزن و امتیاز آن آنالیز روزانه «…» نمایش داده شود» — that daily BOM's
+ * card says the note, and none of its lines shows a standard weight or a difference.
+ * ASSUMPTION: the note is somewhere in the card's text, and the two columns are empty, «-» or the note.
+ */
+export const EnsureThatDailyBomShowsInsteadOfItsComparison = (
+  note: string,
+): Task =>
+  Task.where(
+    d`#actor ensures the daily BOM in focus shows "${note}" instead of its comparison`,
+    Ensure.that(
+      Question.about(
+        'what the card of the daily BOM in focus shows of its comparison',
+        async (actor) => {
+          const productName = theProductInFocusOnTheDashboard();
+          const orderNumber = dailyBomInFocus;
+          if (!orderNumber) {
+            throw new Error('No daily BOM has been opened on the dashboard.');
+          }
+          let cardText: string | undefined;
+          for (const card of await actor.answer(
+            BomDashboardPage.dailyBomCardsInPanel(productName),
+          )) {
+            const shown = (
+              await actor.answer(
+                Text.of(BomDashboardPage.cardOrderNumberCell().of(card)),
+              )
+            ).trim();
+            if (shown === orderNumber) {
+              cardText = (await actor.answer(Text.of(card))).replace(
+                /\s+/g,
+                ' ',
+              );
+            }
+          }
+          const lines = (
+            await actor.answer(DailyBomLinesInPanel(productName))
+          ).filter((line) => line.orderNumber === orderNumber);
+          const shownAsNoComparison = (cell: string) =>
+            ['', '-', note].includes(cell.trim());
+          return {
+            saysTheNote: cardText?.includes(note) ?? false,
+            // A blank difference cell reads "0" (`differenceShownIn`) — nothing flagged either way.
+            comparisonsShown: lines.filter(
+              (line) =>
+                !shownAsNoComparison(line.standardWeight) ||
+                !(
+                  shownAsNoComparison(line.difference) ||
+                  line.difference.trim() === '0'
+                ),
+            ).length,
+          };
+        },
+      ),
+      equals({ saysTheNote: true, comparisonsShown: 0 }),
+    ),
+  );

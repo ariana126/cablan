@@ -35,7 +35,11 @@ import { FileSaver } from '../../core/files/file-saver';
 import { CurrentUserStore } from '../../core/identity/current-user-store';
 import { ACTIVE_LABELS } from '../../core/i18n/active-labels';
 import { canManageStandardBoms } from '../../core/identity/permissions';
-import { AppProduct, ProductsGateway } from '../../core/products/products-gateway';
+import { formatJalaliDateTime } from '../../core/date/jalali-datetime';
+import {
+  AppManufacturingInstruction,
+  ManufacturingInstructionsGateway,
+} from '../../core/manufacturing-instructions/manufacturing-instructions-gateway';
 import {
   AppStandardBom,
   StandardBomsGateway,
@@ -73,7 +77,14 @@ import {
 type StandardBomFilterValue = string | boolean;
 import { Icon } from '../../ui/icon/icon';
 
-const DISPLAYED_COLUMNS = ['miCode', 'productName', 'active', 'actions'];
+const DISPLAYED_COLUMNS = [
+  'miCode',
+  'productName',
+  'registeredAt',
+  'isCurrent',
+  'active',
+  'actions',
+];
 
 const DEFAULT_PAGE_SIZE = 20;
 
@@ -132,7 +143,7 @@ function toFilterOptions<V extends StandardBomFilterValue>(
  * never fetches or holds the full dataset — the paginator's `length` is the response's own `total`,
  * not this page's row count. `standardBomsResource` is not a second copy of that list: it is the
  * master data the *form* needs (see its own comment), and it is where an edit's starting values come
- * from, since a report row carries neither `productId` nor the composition.
+ * from, since a report row carries no composition.
  *
  * **The list view intentionally does NOT show standardLength, description, components, materials or
  * total weight** — those are only in the detail dialog (`standard-bom-report-detail-dialog.ts`),
@@ -140,7 +151,7 @@ function toFilterOptions<V extends StandardBomFilterValue>(
  *
  * **Filterable fields do not mirror the list's columns 1:1, on purpose**: "نام جز" is filterable
  * but never a column (components only ever appear in the detail dialog). "کد MI" is both a column
- * and a filter, mirroring `bom-reports-page.ts`'s own `standardBomMiCodes` filter.
+ * and a filter, mirroring `bom-reports-page.ts`'s own `miCodes` filter.
  *
  * **"فعال" carries a boolean filter panel**, not a string one — its `activeStatuses: boolean[]`
  * is rendered as بله/خیر checkboxes but the underlying type stays boolean all the way through the
@@ -159,9 +170,9 @@ function toFilterOptions<V extends StandardBomFilterValue>(
  * back here rather than opening anything itself (`StandardBomReportDetailDialogResult`) — one code
  * path per action, shared with the row buttons, and never two stacked modals.
  *
- * **متراژ استاندارد is not a column**, though the pre-merge management list had one: the report's
- * own "the list shows only these fields" rule governs this table now, and standardLength lives in
- * the detail card alongside اجزا، مواد اولیه، توضیحات and جمع وزن مواد اولیه.
+ * **متراژ استاندارد is not a column**: it is the MI's, shown in the detail card alongside اجزا،
+ * مواد اولیه، توضیحات and جمع وزن مواد اولیه. «تاریخ ثبت» and «جاری» are columns (MI design): they
+ * tell one MI's standard BOMs apart.
  */
 @Component({
   selector: 'app-standard-boms-page',
@@ -325,6 +336,18 @@ function toFilterOptions<V extends StandardBomFilterValue>(
                 نام محصول
               </th>
               <td mat-cell *matCellDef="let row">{{ row.productName }}</td>
+            </ng-container>
+
+            <!-- MI design: one MI's standard BOMs are told apart by when they were registered, and
+                 the newest is its current one («جاری», not «فعال», which is the sales unit's). -->
+            <ng-container matColumnDef="registeredAt">
+              <th mat-header-cell *matHeaderCellDef>تاریخ ثبت</th>
+              <td mat-cell *matCellDef="let row">{{ registeredAtLabel(row.registeredAt) }}</td>
+            </ng-container>
+
+            <ng-container matColumnDef="isCurrent">
+              <th mat-header-cell *matHeaderCellDef>جاری</th>
+              <td mat-cell *matCellDef="let row">{{ row.isCurrent ? 'بله' : 'خیر' }}</td>
             </ng-container>
 
             <ng-container matColumnDef="active">
@@ -491,7 +514,7 @@ function toFilterOptions<V extends StandardBomFilterValue>(
 export class StandardBomsPage {
   private readonly gateway = inject(StandardBomReportGateway);
   private readonly standardBomsGateway = inject(StandardBomsGateway);
-  private readonly productsGateway = inject(ProductsGateway);
+  private readonly misGateway = inject(ManufacturingInstructionsGateway);
   private readonly currentUser = inject(CurrentUserStore);
   private readonly dialog = inject(MatDialog);
   private readonly fileSaver = inject(FileSaver);
@@ -561,11 +584,10 @@ export class StandardBomsPage {
    * The master data the create/edit form works from, not a second copy of the list.
    *
    * `standardBomsResource` is what an edit's starting values come from: a report row carries no
-   * `productId` and no composition, and there is no `GET /standard-boms/:id` to fetch one with —
-   * unlike the daily-BOM page, which has one and uses it. Standard BOMs are master data bounded by
-   * the product catalogue, so holding them is cheap in a way holding every daily BOM would not be.
+   * composition. Standard BOMs are master data bounded by the MIs, so holding them is cheap in a way
+   * holding every daily BOM would not be.
    *
-   * `productsResource` is the product picker's own source — see `standard-bom-form-dialog.ts`.
+   * `misResource` is the MI picker's own source — see `standard-bom-form-dialog.ts`.
    *
    * Both are fetched eagerly because the form opens from a click, not from a navigation, and would
    * otherwise have to wait — but only for a role that can open it at all. `params` returning
@@ -579,10 +601,10 @@ export class StandardBomsPage {
     defaultValue: [] as AppStandardBom[],
   });
 
-  protected readonly productsResource = rxResource({
+  protected readonly misResource = rxResource({
     params: () => (this.canManage() ? {} : undefined),
-    stream: () => this.productsGateway.list(),
-    defaultValue: [] as AppProduct[],
+    stream: () => this.misGateway.list(),
+    defaultValue: [] as AppManufacturingInstruction[],
   });
 
   protected readonly filterOptionsResource = rxResource({
@@ -655,6 +677,11 @@ export class StandardBomsPage {
    * Toggles the product-name sort direction between 'asc' and 'desc', resetting to the first
    * page so the new sort applies from the beginning of the dataset.
    */
+  /** «تاریخ ثبت»: Jalali, in the viewer's zone. */
+  protected registeredAtLabel(registeredAt: string): string {
+    return registeredAt === '' ? '-' : formatJalaliDateTime(new Date(registeredAt));
+  }
+
   protected toggleProductNameSort(): void {
     this.sortDir.update((current) => (current === 'asc' ? 'desc' : 'asc'));
     this.pageIndex.set(0);
@@ -748,16 +775,15 @@ export class StandardBomsPage {
 
   /**
    * «افزودن آنالیز استاندارد», or — given a standard BOM — «تعریف آنالیز مشابه» (issue #133): the
-   * same registration, pre-filled from it. The copy is a new record: daily BOMs using the source
-   * neither block it nor are touched, the source is only read, and a kept MI code is the API's
-   * ordinary duplicate refusal.
+   * same registration, pre-filled from it, for the same MI (MI design). The copy is a new record and
+   * becomes its MI's current standard BOM; the source is only read.
    */
   protected openCreateDialog(source?: AppStandardBom): void {
     this.dialog
       .open(StandardBomFormDialog, {
         data: {
           mode: 'create',
-          products: this.productsResource.value(),
+          mis: this.misResource.value(),
           ...(source !== undefined ? { source } : {}),
         },
         ...(source !== undefined ? { restoreFocus: this.menuTrigger } : {}),
@@ -783,7 +809,7 @@ export class StandardBomsPage {
 
     this.dialog
       .open(StandardBomFormDialog, {
-        data: { mode: 'edit', standardBom, products: this.productsResource.value() },
+        data: { mode: 'edit', standardBom },
       })
       .afterClosed()
       .subscribe((edited) => {

@@ -1,78 +1,57 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
+  ArrayMinSize,
   IsArray,
   IsBoolean,
-  IsNotEmpty,
+  IsDefined,
   IsNumber,
   IsOptional,
   IsPositive,
   IsString,
+  IsUUID,
   ValidateNested,
 } from 'class-validator';
 
-// Every `componentId`/`materialId` here must already exist in the referenced
-// product's *current* composition — this module never creates a new
-// `Component`/`Material` master row, unlike `products`' own composition
-// input (see `ManufacturingInstructionCompositionFactory` and
-// src/modules/manufacturing-instructions/CLAUDE.md). The same shape is reused verbatim by
-// `UpdateStandardBomDto`, since registering and editing a Standard BOM's
-// composition validate and clone identically.
-export class RegisterStandardBomMaterialDto {
-  @IsString()
-  @IsNotEmpty()
+/** One line of its MI, weighed (ADR 0011). */
+export class StandardBomWeightDto {
+  @IsUUID()
+  @ApiProperty({ example: '550e8400-e29b-41d4-a716-446655440001' })
+  componentId: string;
+
+  @IsUUID()
   @ApiProperty({ example: '550e8400-e29b-41d4-a716-446655440002' })
   materialId: string;
 
   @IsNumber()
   @IsPositive()
-  @ApiProperty({ example: 150, description: 'Weight in grams' })
+  @ApiProperty({
+    example: 150,
+    minimum: 0,
+    exclusiveMinimum: true,
+    description: 'Weight in grams per metre, more than zero',
+  })
   weight: number;
 }
 
-export class RegisterStandardBomComponentDto {
-  @IsString()
-  @IsNotEmpty()
-  @ApiProperty({ example: '550e8400-e29b-41d4-a716-446655440001' })
-  componentId: string;
-
-  @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => RegisterStandardBomMaterialDto)
-  @ApiProperty({ type: RegisterStandardBomMaterialDto, isArray: true })
-  materials: RegisterStandardBomMaterialDto[];
-}
-
-// The "at least one component"/"at least one material" invariants are
-// deliberately *not* enforced here with an array-length validator: those are
-// this module's own business rules
-// (`ManufacturingInstructionMustHaveAtLeastOneComponent`/
-// `ManufacturingInstructionComponentMustHaveAtLeastOneMaterial`), surfaced as their own
-// problem type rather than a generic validation error — mirroring
-// `RegisterProductDto`.
-//
-// `active` deliberately carries no `@IsOptional()`: a request that omits it
-// entirely fails `@IsBoolean()` against `undefined`, which is what makes
-// omitting it a 400 distinct from explicitly sending `false`. See
-// src/modules/manufacturing-instructions/CLAUDE.md.
+/**
+ * A standard BOM («آنالیز استاندارد») of an MI: a weight for exactly each of
+ * the MI's `(component, material)` lines. Its MI code, standard length and
+ * product are its MI's.
+ */
 export class RegisterStandardBomDto {
-  @IsString()
-  @IsNotEmpty()
+  @IsUUID()
   @ApiProperty({ example: '550e8400-e29b-41d4-a716-446655440000' })
-  productId: string;
+  manufacturingInstructionId: string;
 
-  @IsString()
-  @IsNotEmpty()
-  @ApiProperty({ example: '1234' })
-  miCode: string;
-
-  @IsNumber()
-  @IsPositive()
-  @ApiProperty({ example: 305, description: 'Cable length per drum' })
-  standardLength: number;
-
+  /** «فعال»: the sales flag — required, never "current". */
+  @IsDefined()
   @IsBoolean()
-  @ApiProperty({ example: true })
+  @ApiProperty({
+    example: true,
+    description:
+      '«فعال»: the sales flag. Never whether it is its MI’s current standard BOM («جاری»)',
+  })
   active: boolean;
 
   @IsOptional()
@@ -81,8 +60,14 @@ export class RegisterStandardBomDto {
   description?: string;
 
   @IsArray()
+  @ArrayMinSize(1)
   @ValidateNested({ each: true })
-  @Type(() => RegisterStandardBomComponentDto)
-  @ApiProperty({ type: RegisterStandardBomComponentDto, isArray: true })
-  components: RegisterStandardBomComponentDto[];
+  @Type(() => StandardBomWeightDto)
+  @ApiProperty({
+    type: StandardBomWeightDto,
+    isArray: true,
+    description:
+      "A weight for exactly each of its MI's lines: one missing is a 400 standard-bom-weight-missing, a line not of the MI a 400 standard-bom-line-not-in-mi",
+  })
+  weights: StandardBomWeightDto[];
 }

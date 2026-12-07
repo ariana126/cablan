@@ -49,15 +49,14 @@ import { readTheOrderNumbered, miCodesOf } from '../planning/order-details';
 
 /**
  * Issue #126: the System Admin's correction of a standard BOM («آنالیز استاندارد») that an order or a
- * daily BOM uses — its standard weights, standard length, description and active flag. Its
- * MI code and the set of its components' materials stay locked (409 `record-has-dependents`, as for
+ * daily BOM uses — its standard weights, description and active flag (the standard length is the
+ * MI's). Its MI and the set of its lines stay locked (409 `record-has-dependents`, as for
  * everyone), and it is saved directly: no correction confirmation, unlike issue #110's.
  *
  * Two doors, as everywhere in bom-registration: the edit dialog of `/standard-boms` for the active
- * «… را اصلاح می کند», and `PATCH standard-boms/:id` (the existing body; `components` sent back
- * with the same component/material pairs and the new weights) for the passive «… اصلاح کرده باشد»
- * and for the composition attempts, which have no control on the page — a standard BOM's
- * composition is cloned from its product (`ui/standard-boms-page.ts`).
+ * «… را اصلاح می کند», and `PATCH standard-boms/:id` (`weights`, one per line of the MI) for the
+ * passive «… اصلاح کرده باشد» and for the composition attempts, which have no control on the page —
+ * a standard BOM's lines are its MI's.
  */
 
 export interface StandardWeightCorrection {
@@ -69,7 +68,6 @@ export interface StandardWeightCorrection {
 /** What a correction changes; a field left out stays as it is. */
 export interface StandardBomCorrection {
   weights?: StandardWeightCorrection[];
-  standardLength?: number;
   description?: string;
   active?: boolean;
 }
@@ -87,13 +85,6 @@ const fillingIn = (correction: StandardBomCorrection): Activity[] => [
       StandardBomsPage.weightField(line.materialName),
     ),
   ),
-  ...(correction.standardLength === undefined
-    ? []
-    : [
-        Enter.theValue(String(correction.standardLength)).into(
-          StandardBomsPage.standardLengthField(),
-        ),
-      ]),
   ...(correction.description === undefined
     ? []
     : [
@@ -127,21 +118,22 @@ const theLineOf = (
   return material;
 };
 
-/** `components` as `PATCH standard-boms/:id` takes them: the same pairs, each with its weight. */
-const compositionBody = (
+/** `weights` as `PATCH standard-boms/:id` takes them (`StandardBomWeightDto`): one per line of the
+ * MI, each with its weight. */
+const weightsBody = (
   components: StandardBomSummary['components'],
   weightOf: (
     componentName: string,
     material: { name: string; weight: number },
   ) => number = (_component, material) => material.weight,
 ) =>
-  components.map((component) => ({
-    componentId: component.id,
-    materials: component.materials.map((material) => ({
+  components.flatMap((component) =>
+    component.materials.map((material) => ({
+      componentId: component.id,
       materialId: material.id,
       weight: weightOf(component.name, material),
     })),
-  }));
+  );
 
 /** The `PATCH standard-boms/:id` body of a correction of `standardBom`. */
 const correctionBody = (
@@ -151,9 +143,6 @@ const correctionBody = (
   const weights = correction.weights ?? [];
   weights.forEach((line) => theLineOf(standardBom, line));
   return {
-    ...(correction.standardLength === undefined
-      ? {}
-      : { standardLength: correction.standardLength }),
     ...(correction.description === undefined
       ? {}
       : { description: correction.description }),
@@ -161,7 +150,7 @@ const correctionBody = (
     ...(weights.length === 0
       ? {}
       : {
-          components: compositionBody(
+          weights: weightsBody(
             standardBom.components,
             (componentName, material) =>
               weights.find(
@@ -174,12 +163,14 @@ const correctionBody = (
   };
 };
 
-/** The standard BOM with `miCode`, out of the last `ViewStandardBomList()`. */
+/** The current standard BOM of the MI with `miCode`, out of the last `ViewStandardBomList()`. */
 const TheStandardBomWithMiCode = (miCode: string) =>
   Question.about(d`standard BOM "${miCode}"`, async (actor) => {
-    const standardBom = (await actor.answer(TheStandardBomList())).find(
+    const ofTheMi = (await actor.answer(TheStandardBomList())).filter(
       (candidate) => sameMiCode(candidate.miCode, miCode),
     );
+    const standardBom =
+      ofTheMi.find((candidate) => candidate.isCurrent) ?? ofTheMi[0];
     if (!standardBom) {
       throw new Error(
         `No standard BOM with MI code "${miCode}" is registered.`,
@@ -241,12 +232,10 @@ export const correctStandardBomAsAPrecondition = (
 // ---------------------------------------------------------------------------------------------
 // «اصلاح آنالیز استاندارد استفاده شده توسط مدیر سیستم» — one outline over what may be corrected
 
-export type CorrectableStandardBomItem =
-  'weights' | 'standardLength' | 'description' | 'active';
+export type CorrectableStandardBomItem = 'weights' | 'description' | 'active';
 
 const ITEM_BY_LABEL: Record<string, CorrectableStandardBomItem> = {
   'وزن های استاندارد': 'weights',
-  'متراژ استاندارد': 'standardLength',
   توضیحات: 'description',
   'وضعیت فعال بودن': 'active',
 };
@@ -292,8 +281,6 @@ const aCorrectionOf = (
         ],
       };
     }
-    case 'standardLength':
-      return { standardLength: standardBom.standardLength + 1 };
     case 'description':
       return { description: `توضیحات اصلاح شده ${Date.now()}` };
     case 'active':
@@ -309,9 +296,6 @@ const correctedPictureOf = (
   const weights = correction.weights ?? [];
   return {
     ...standardBom,
-    ...(correction.standardLength === undefined
-      ? {}
-      : { standardLength: correction.standardLength }),
     ...(correction.description === undefined
       ? {}
       : { description: correction.description }),
@@ -391,13 +375,11 @@ export const EnsureStandardBomWasCorrected = (miCode: string): Task =>
 // ---------------------------------------------------------------------------------------------
 // «مدیر سیستم هم … اجزا و مواد اولیه آنالیز استاندارد استفاده شده را نمی تواند تغییر دهد»
 
-const SendTheComposition = (
+const SendTheWeights = (
   standardBom: StandardBomSummary,
-  components: ReturnType<typeof compositionBody>,
+  weights: ReturnType<typeof weightsBody>,
 ): Activity =>
-  Send.a(
-    PatchRequest.to(`standard-boms/${standardBom.id}`).with({ components }),
-  );
+  Send.a(PatchRequest.to(`standard-boms/${standardBom.id}`).with({ weights }));
 
 /**
  * The two composition attempts, over HTTP (the page has no control for either). Made on the
@@ -418,43 +400,34 @@ export const AttemptToChangeTheMaterialsOfStandardBom = {
           theStandardBomNotedBeforeTheAttempt(),
         ),
         (standardBom) => {
-          const [first, ...rest] = compositionBody(standardBom.components);
+          const weights = weightsBody(standardBom.components);
           return [
-            SendTheComposition(standardBom, [
+            SendTheWeights(standardBom, [
+              ...weights,
               {
-                ...first,
-                materials: [
-                  ...first.materials,
-                  { materialId: theLastRegisteredMaterial().id, weight: 1 },
-                ],
+                componentId: weights[0].componentId,
+                materialId: theLastRegisteredMaterial().id,
+                weight: 1,
               },
-              ...rest,
             ]),
           ];
         },
       ),
     ),
 
-  /** The first component's last material left out (and the component with it, were it its only
-   * one). */
+  /** The MI's first line left out of the weights. */
   byRemovingOne: (miCode: string): Task =>
     taskDependingOn(
       `#actor attempts to remove a material from a component of standard BOM "${miCode}"`,
       Question.about(d`standard BOM "${miCode}" as noted`, () =>
         theStandardBomNotedBeforeTheAttempt(),
       ),
-      (standardBom) => {
-        const [first, ...rest] = compositionBody(standardBom.components);
-        const remaining = first.materials.slice(0, -1);
-        return [
-          SendTheComposition(standardBom, [
-            ...(remaining.length === 0
-              ? []
-              : [{ ...first, materials: remaining }]),
-            ...rest,
-          ]),
-        ];
-      },
+      (standardBom) => [
+        SendTheWeights(
+          standardBom,
+          weightsBody(standardBom.components).slice(1),
+        ),
+      ],
     ),
 };
 
@@ -521,7 +494,7 @@ export const RegisterStandardBomWithStandardWeight = (
 export interface DailyBomDetail {
   id: string;
   orderNumber: string;
-  standardBomMiCode: string;
+  miCode: string;
   standardLength: number;
 }
 
@@ -566,7 +539,7 @@ export const EnsureOrderAndDailyBomStillHoldMiCode = (
         async (actor) =>
           withLatinDigits(
             (await actor.answer(TheDailyBomNumbered(dailyBomOrderNumber)))
-              .standardBomMiCode,
+              .miCode,
           ),
       ),
       equals(withLatinDigits(miCode)),

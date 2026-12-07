@@ -13,11 +13,13 @@ import { Role } from '../../api/model';
 import { AppProductFolder } from '../../core/products/product-folders-gateway';
 import { AppProduct } from '../../core/products/products-gateway';
 import { signInAs } from '../../core/identity/testing/sign-in-as';
+import { MiFormDialog } from '../manufacturing-instructions/mi-form-dialog';
+import { MI } from '../manufacturing-instructions/testing/mi-fixtures';
 import { StandardBomFormDialog } from '../standard-boms/standard-bom-form-dialog';
 import { ConfirmDeleteFolderDialog } from './confirm-delete-folder-dialog';
 import { ConfirmDeleteProductDialog } from './confirm-delete-product-dialog';
 import { MoveTreeNodeDialog } from './move-tree-node-dialog';
-import { OfferStandardBomDialog } from './offer-standard-bom-dialog';
+import { OfferDialog } from '../../ui/offer-dialog/offer-dialog';
 import { ProductDetailsDialog } from './product-details-dialog';
 import { ProductFolderDialog } from './product-folder-dialog';
 import { ProductFormDialog } from './product-form-dialog';
@@ -68,7 +70,6 @@ const product = (
   code,
   fullName,
   fullCode,
-  components: [{ id: 'c1', name: 'پیچ شش‌گوش', materials: [{ id: 'm1', name: 'میلگرد فولادی' }] }],
 });
 
 const products: AppProduct[] = [
@@ -426,8 +427,6 @@ describe('ProductsPage', () => {
         data: {
           mode: 'create',
           folderId: 'net',
-          components: registeredComponents,
-          materials: registeredMaterials,
           folders,
         },
         restoreFocus: menuButton(root, 'شبکه'),
@@ -508,8 +507,6 @@ describe('ProductsPage', () => {
       expect(openSpy).toHaveBeenCalledWith(ProductFormDialog, {
         data: {
           mode: 'create',
-          components: registeredComponents,
-          materials: registeredMaterials,
           folders,
         },
       });
@@ -530,8 +527,6 @@ describe('ProductsPage', () => {
           mode: 'edit',
           product: products[2],
           canMove: true,
-          components: registeredComponents,
-          materials: registeredMaterials,
           folders,
         },
         restoreFocus: menuButton(root, 'کابل NYY'),
@@ -561,8 +556,6 @@ describe('ProductsPage', () => {
         data: {
           mode: 'create',
           source: products[0],
-          components: registeredComponents,
-          materials: registeredMaterials,
           folders,
         },
         restoreFocus: menuButton(root, 'LEGRAND'),
@@ -666,8 +659,6 @@ describe('ProductsPage', () => {
           mode: 'edit',
           product: products[2],
           canMove: false,
-          components: registeredComponents,
-          materials: registeredMaterials,
           folders,
         },
         restoreFocus: treeitem(root, 'کابل NYY'),
@@ -684,8 +675,6 @@ describe('ProductsPage', () => {
         data: {
           mode: 'create',
           source: products[2],
-          components: registeredComponents,
-          materials: registeredMaterials,
           folders,
         },
         restoreFocus: treeitem(root, 'کابل NYY'),
@@ -743,8 +732,6 @@ describe('ProductsPage', () => {
             mode: 'edit',
             product: products[2],
             canMove: false,
-            components: registeredComponents,
-            materials: registeredMaterials,
             folders,
           },
           restoreFocus: menuButton(root, 'کابل NYY'),
@@ -753,7 +740,7 @@ describe('ProductsPage', () => {
     },
   );
 
-  describe('offering a standard BOM for the product just registered (issue #128)', () => {
+  describe('offering an MI for the product just registered (MI design)', () => {
     async function register(role: Role, answers: Map<unknown, unknown>) {
       const page = await openPage(role);
       const openSpy = answerDialogs(answers);
@@ -766,34 +753,69 @@ describe('ProductsPage', () => {
       return openSpy;
     }
 
-    it('asks once a role that manages standard BOMs registers a product', async () => {
+    it('asks once a role that manages MIs registers a product', async () => {
       const openSpy = await register(
         Role.management,
         new Map<unknown, unknown>([
           [ProductFormDialog, registeredProduct],
-          [OfferStandardBomDialog, false],
+          [OfferDialog, false],
         ]),
       );
 
-      expect(openedDialogs(openSpy)).toEqual([ProductFormDialog, OfferStandardBomDialog]);
+      expect(openedDialogs(openSpy)).toEqual([ProductFormDialog, OfferDialog]);
+      expect(openSpy).toHaveBeenCalledWith(OfferDialog, {
+        data: {
+          question: 'محصول با موفقیت ثبت شد. آیا می‌خواهید برای این محصول روش تولید تعریف کنید؟',
+          acceptLabel: 'بله، تعریف روش تولید',
+        },
+      });
     });
 
-    it('opens the standard BOM form with the new product locked when accepted', async () => {
+    it('opens the MI form with the new product locked when accepted', async () => {
       const openSpy = await register(
         Role.system_admin,
         new Map<unknown, unknown>([
           [ProductFormDialog, registeredProduct],
-          [OfferStandardBomDialog, true],
+          [OfferDialog, true],
+          [MiFormDialog, undefined],
+        ]),
+      );
+
+      expect(openSpy).toHaveBeenCalledWith(MiFormDialog, {
+        data: {
+          mode: 'create',
+          lockedProductId: 'new',
+          products: [registeredProduct],
+          components: registeredComponents,
+          materials: registeredMaterials,
+        },
+      });
+    });
+
+    it('offers the standard BOM of the MI registered from it, its MI locked', async () => {
+      const openSpy = await register(
+        Role.system_admin,
+        new Map<unknown, unknown>([
+          [ProductFormDialog, registeredProduct],
+          [OfferDialog, true],
+          [MiFormDialog, MI],
           [StandardBomFormDialog, undefined],
         ]),
       );
 
+      expect(openedDialogs(openSpy)).toEqual([
+        ProductFormDialog,
+        OfferDialog,
+        MiFormDialog,
+        OfferDialog,
+        StandardBomFormDialog,
+      ]);
       expect(openSpy).toHaveBeenCalledWith(StandardBomFormDialog, {
-        data: { mode: 'create', products: [registeredProduct], lockedProductId: 'new' },
+        data: { mode: 'create', mis: [MI], lockedMiId: 'mi-1' },
       });
     });
 
-    it('does not ask a role that cannot manage standard BOMs', async () => {
+    it('does not ask a role that cannot manage MIs', async () => {
       const openSpy = await register(
         Role.qc_inspector,
         new Map<unknown, unknown>([[ProductFormDialog, registeredProduct]]),

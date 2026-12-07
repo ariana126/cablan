@@ -22,7 +22,7 @@ const ord2001: BomExportItem = {
   trackingNumber: 'TRK-3001',
   registeredAt: '2024-06-21T08:30:00.000Z',
   registeredBy: 'نیکروش',
-  standardBomMiCode: '1001',
+  miCode: '1001',
   standardLength: 305,
   productName: 'کابل شبکه U/UTP 0.42 LEGRAND',
   productCode: '02/003/4/001/7',
@@ -50,7 +50,7 @@ const ord2002: BomExportItem = {
   trackingNumber: 'TRK-3002',
   registeredAt: '2024-06-25T14:00:00.000Z',
   registeredBy: 'مصطفی',
-  standardBomMiCode: '1002',
+  miCode: '1002',
   standardLength: 500,
   productName: 'کابل شبکه U/UTP 0.42 LEGRAND',
   // A daily BOM whose product was never carried over has no code.

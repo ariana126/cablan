@@ -27,6 +27,7 @@ import {
   AppStandardBomDetail,
   StandardBomReportGateway,
 } from '../../core/standard-boms/standard-bom-report-gateway';
+import { formatJalaliDateTime } from '../../core/date/jalali-datetime';
 import { DialogHead } from '../../ui/dialog-head/dialog-head';
 import { EmptyState } from '../../ui/empty-state/empty-state';
 import { ErrorBanner } from '../../ui/error-banner/error-banner';
@@ -143,6 +144,16 @@ function toRows(detail: AppStandardBomDetail): ComponentMaterialRow[] {
           </div>
 
           <div class="detail-fields__tile stack stack--hair">
+            <dt>تاریخ ثبت</dt>
+            <dd class="detail-fields__value">{{ registeredAtLabel(detail.registeredAt) }}</dd>
+          </div>
+
+          <div class="detail-fields__tile stack stack--hair">
+            <dt>جاری</dt>
+            <dd class="detail-fields__value">{{ detail.isCurrent ? 'بله' : 'خیر' }}</dd>
+          </div>
+
+          <div class="detail-fields__tile stack stack--hair">
             <dt>توضیحات</dt>
             <dd
               class="detail-fields__value"
@@ -250,8 +261,8 @@ export class StandardBomReportDetailDialog {
   protected readonly compositionColumns = COMPOSITION_COLUMNS;
 
   protected readonly detailResource = rxResource({
-    params: () => ({ miCode: this.data.miCode }),
-    stream: ({ params }) => this.gateway.getDetail(params.miCode),
+    params: () => ({ id: this.data.id }),
+    stream: ({ params }) => this.gateway.getDetail(params.id),
   });
 
   /** The product under the title, once the detail is in — its full name, which carries the brand
@@ -263,6 +274,11 @@ export class StandardBomReportDetailDialog {
   protected readonly rows = computed<ComponentMaterialRow[]>(() =>
     this.detailResource.hasValue() ? toRows(this.detailResource.value()) : [],
   );
+
+  /** Jalali, in the viewer's zone, like every registration time in the app. */
+  protected registeredAtLabel(registeredAt: string): string {
+    return registeredAt === '' ? '—' : formatJalaliDateTime(new Date(registeredAt));
+  }
 
   protected onEdit(): void {
     this.dialogRef.close({ action: 'edit' });

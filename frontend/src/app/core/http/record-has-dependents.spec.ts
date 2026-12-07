@@ -63,6 +63,18 @@ describe('recordHasDependentsMessage', () => {
     );
   });
 
+  // A product, component or material an MI's composition or product holds, named by MI code.
+  it('names the MI a refused product delete is used in', () => {
+    const message = recordHasDependentsMessage(
+      refusal([{ kind: 'manufacturing-instruction', count: 2, names: ['MI-100', 'MI-200'] }]),
+      'delete',
+    );
+
+    expect(message).toBe(
+      'امکان حذف این اطلاعات وجود ندارد، زیرا در ۲ روش تولید («MI-100، MI-200») استفاده شده است.',
+    );
+  });
+
   it('says ویرایش for a refused edit', () => {
     const message = recordHasDependentsMessage(
       refusal([{ kind: 'product', count: 1, names: ['کابل NYY'] }]),

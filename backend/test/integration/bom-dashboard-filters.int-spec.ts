@@ -10,6 +10,7 @@ import { BomRepository } from '@boms/domain/service/bom.repository';
 import { ApprovalStatus } from '@boms/domain/value/approval-status';
 import { BomComponentLine } from '@boms/domain/value/bom-component-line.vo';
 import { BomMaterialLine } from '@boms/domain/value/bom-material-line.vo';
+import { MiClone } from '@boms/domain/value/mi-clone';
 import { OrderNumber } from '@boms/domain/value/order-number.vo';
 import { TrackingNumber } from '@boms/domain/value/tracking-number.vo';
 import { Weight } from '@boms/domain/value/weight.vo';
@@ -30,12 +31,19 @@ import { ConfigModule } from '@nestjs/config';
 import { CqrsModule } from '@nestjs/cqrs';
 import { Test, TestingModule } from '@nestjs/testing';
 
+import {
+  MiRow,
+  removeMiRows,
+  seedMi,
+  seedStandardBom,
+} from './support/mi-rows';
+
 // The dashboard's approval filters against real Postgres. The `where` they
 // build is the report's own `toWhereInput` (whose `''` reviewer case
 // `bom-approval.int-spec.ts` pins); what only a database can show is that the
 // product list's `groupBy` counts and dates only the matching daily BOMs, and
 // that `''` and `[]` keep their meaning on both reads. Every case uses a fresh
-// standard BOM for a fresh product id and deletes its own rows; nothing
+// MI with a standard BOM for a fresh product id and deletes its own rows; nothing
 // truncates. Daily BOMs are saved with no actor in context, so no audit entry
 // is written.
 function rowOf(
@@ -51,42 +59,36 @@ describe('daily-BOM dashboard approval filters', () => {
   let boms: BomRepository;
   let dashboard: BomDashboardRepository;
   let createdBomIds: string[] = [];
-  let createdStandardBomIds: string[] = [];
+  let createdMiIds: string[] = [];
 
-  // A standard BOM row for a fresh product: the dashboard maps a daily BOM to
-  // its product through it. There are no cross-module foreign keys, so the
-  // product id need not name a real product.
+  // An MI of a fresh product with a standard BOM: the dashboard maps a daily
+  // BOM to its product through its MI (ADR 0011). There are no cross-module
+  // foreign keys, so the product id need not name a real product.
   async function standardBomOfNewProduct() {
-    const standardBom = {
-      id: randomUUID(),
-      miCode: `MI-${randomUUID()}`,
-      productId: randomUUID(),
+    const mi = await seedMi(prisma, {
       productName: `Integration product ${randomUUID()}`,
-    };
-    await prisma.manufacturingInstruction.create({
-      data: {
-        ...standardBom,
-        standardLength: 305,
-        active: true,
-      },
     });
-    createdStandardBomIds.push(standardBom.id);
-    return standardBom;
+    createdMiIds.push(mi.id);
+    const { id } = await seedStandardBom(prisma, mi);
+    return { ...mi, standardBomId: id };
   }
 
   // Registers (and, given a reviewer, approves) a daily BOM against the
   // standard BOM, returning its id and the `createdAt` Postgres stamped.
   async function savedBom(
-    standardBom: { id: string; miCode: string; productName: string },
+    standardBom: MiRow & { standardBomId: string },
     approvedBy?: string,
     numbers?: { orderNumber: string; trackingNumber: string },
   ): Promise<{ id: string; registeredAt: Date }> {
     const bom = Bom.registerUnsampled(
-      Identity.fromString(standardBom.id),
-      standardBom.miCode,
-      standardBom.productName,
-      'P-1',
-      305,
+      MiClone.of({
+        manufacturingInstructionId: Identity.fromString(standardBom.id),
+        miCode: standardBom.miCode,
+        productName: standardBom.productName,
+        productCode: 'P-1',
+        standardLength: 305,
+      }),
+      Identity.fromString(standardBom.standardBomId),
       OrderNumber.fromString(numbers?.orderNumber ?? `ORD-${randomUUID()}`),
       TrackingNumber.fromString(
         numbers?.trackingNumber ?? `TRK-${randomUUID()}`,
@@ -138,11 +140,9 @@ describe('daily-BOM dashboard approval filters', () => {
 
   afterEach(async () => {
     await prisma.bom.deleteMany({ where: { id: { in: createdBomIds } } });
-    await prisma.manufacturingInstruction.deleteMany({
-      where: { id: { in: createdStandardBomIds } },
-    });
+    await removeMiRows(prisma, createdMiIds);
     createdBomIds = [];
-    createdStandardBomIds = [];
+    createdMiIds = [];
   });
 
   afterAll(async () => {

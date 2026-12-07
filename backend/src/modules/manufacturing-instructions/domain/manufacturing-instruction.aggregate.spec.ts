@@ -3,439 +3,309 @@ import { Identity } from '@framework/domain';
 import { ManufacturingInstructionDeleted } from './events/manufacturing-instruction-deleted.event';
 import { ManufacturingInstructionEdited } from './events/manufacturing-instruction-edited.event';
 import { ManufacturingInstructionRegistered } from './events/manufacturing-instruction-registered.event';
+import { MiCompositionDuplicateEntry } from './exceptions/mi-composition-duplicate-entry.exception';
 import { ManufacturingInstruction } from './manufacturing-instruction.aggregate';
-import { ManufacturingInstructionComponentLine } from './value/manufacturing-instruction-component-line.vo';
-import { ManufacturingInstructionMaterialLine } from './value/manufacturing-instruction-material-line.vo';
 import { MiCode } from './value/mi-code.vo';
+import { MiComponentLine } from './value/mi-component-line.vo';
+import { MiMaterialLine } from './value/mi-material-line.vo';
+import { MiProduct } from './value/mi-product.vo';
+import { MiReference } from './value/mi-reference.vo';
 import { StandardLength } from './value/standard-length.vo';
-import { Weight } from './value/weight.vo';
 
-function componentLine(
-  componentId: Identity,
-  name: string,
-  materialId: Identity,
-  materialName: string,
-): ManufacturingInstructionComponentLine {
-  return ManufacturingInstructionComponentLine.of(componentId, name, [
-    ManufacturingInstructionMaterialLine.of(
-      materialId,
-      materialName,
-      Weight.ofGrams(150),
-    ),
+const conductor = Identity.new();
+const insulation = Identity.new();
+const sheath = Identity.new();
+const copper = Identity.new();
+const tin = Identity.new();
+const xlpe = Identity.new();
+const pvc = Identity.new();
+const cableNyy = MiProduct.of(Identity.new(), 'کابل NYY', 'P-1');
+
+const conductorLine = () =>
+  MiComponentLine.of(conductor, 'هادی', [
+    MiMaterialLine.of(copper, 'مس'),
+    MiMaterialLine.of(tin, 'قلع'),
   ]);
+const insulationLine = () =>
+  MiComponentLine.of(insulation, 'عایق', [MiMaterialLine.of(xlpe, 'XLPE')]);
+const sheathLine = () =>
+  MiComponentLine.of(sheath, 'روکش', [MiMaterialLine.of(pvc, 'PVC')]);
+
+function registered(
+  components: MiComponentLine[] = [
+    conductorLine(),
+    insulationLine(),
+    sheathLine(),
+  ],
+): ManufacturingInstruction {
+  return ManufacturingInstruction.register({
+    miCode: MiCode.fromString('MI-100'),
+    standardLength: StandardLength.of(305),
+    product: cableNyy,
+    components,
+  });
 }
 
-function registerManufacturingInstruction(
-  productId: Identity = Identity.new(),
-): ManufacturingInstruction {
-  return ManufacturingInstruction.register(
-    MiCode.fromString('1234'),
-    StandardLength.of(305),
-    true,
-    'Standard for network cables',
-    productId,
-    'Widget',
-    'P-1',
-    [componentLine(Identity.new(), 'Bolt', Identity.new(), 'Steel Rod')],
-  );
+function existing(): ManufacturingInstruction {
+  const mi = registered();
+  mi.releaseEvents();
+  return mi;
+}
+
+function errorThrownBy(act: () => unknown): unknown {
+  try {
+    act();
+  } catch (error) {
+    return error;
+  }
+  return undefined;
 }
 
 describe('ManufacturingInstruction', () => {
-  it('registering a standard BOM sets its fields and components', () => {
-    const productId = Identity.new();
-    const sut = registerManufacturingInstruction(productId);
+  describe('registering it', () => {
+    it('records a ManufacturingInstructionRegistered carrying its code, length, product and composition', () => {
+      const sut = registered([conductorLine(), sheathLine()]);
 
-    expect(sut.miCode().asString()).toBe('1234');
-    expect(sut.standardLength().asNumber()).toBe(305);
-    expect(sut.active()).toBe(true);
-    expect(sut.description()).toBe('Standard for network cables');
-    expect(sut.productId().equals(productId)).toBe(true);
-    expect(sut.productName()).toBe('Widget');
-    expect(sut.components()).toHaveLength(1);
-    expect(sut.components()[0].name()).toBe('Bolt');
-  });
+      expect(sut.releaseEvents()).toEqual([
+        new ManufacturingInstructionRegistered(sut.id.asString(), {
+          miCode: 'MI-100',
+          standardLength: 305,
+          productId: cableNyy.productId().asString(),
+          productName: 'کابل NYY',
+          productCode: 'P-1',
+          components: [
+            { name: 'هادی', materials: [{ name: 'مس' }, { name: 'قلع' }] },
+            { name: 'روکش', materials: [{ name: 'PVC' }] },
+          ],
+        }),
+      ]);
+    });
 
-  it('registering a standard BOM records a ManufacturingInstructionRegistered event carrying everything it was registered with', () => {
-    const productId = Identity.new();
-    const sut = ManufacturingInstruction.register(
-      MiCode.fromString('1234'),
-      StandardLength.of(305),
-      true,
-      undefined,
-      productId,
-      'Widget',
-      'P-1',
-      [
-        ManufacturingInstructionComponentLine.of(Identity.new(), 'Bolt', [
-          ManufacturingInstructionMaterialLine.of(
-            Identity.new(),
-            'Steel Rod',
-            Weight.ofGrams(150),
-          ),
-          ManufacturingInstructionMaterialLine.of(
-            Identity.new(),
-            'Zinc',
-            Weight.ofGrams(2.5),
-          ),
+    it('refuses an MI with no component', () => {
+      expect(() => registered([])).toThrow(
+        'A manufacturing instruction must have at least one component',
+      );
+    });
+
+    it('refuses a component held twice', () => {
+      expect(
+        errorThrownBy(() => registered([sheathLine(), sheathLine()])),
+      ).toEqual(MiCompositionDuplicateEntry.forComponent('روکش'));
+    });
+
+    it('refuses a material held twice in one component', () => {
+      expect(
+        errorThrownBy(() =>
+          registered([
+            MiComponentLine.of(conductor, 'هادی', [
+              MiMaterialLine.of(copper, 'مس'),
+              MiMaterialLine.of(copper, 'مس'),
+            ]),
+          ]),
+        ),
+      ).toEqual(MiCompositionDuplicateEntry.forMaterial('هادی', 'مس'));
+    });
+
+    it('allows one material in two components', () => {
+      expect(() =>
+        registered([
+          conductorLine(),
+          MiComponentLine.of(sheath, 'روکش', [MiMaterialLine.of(copper, 'مس')]),
         ]),
-      ],
-    );
+      ).not.toThrow();
+    });
+  });
 
-    expect(sut.releaseEvents()).toEqual([
-      new ManufacturingInstructionRegistered(sut.id.asString(), {
-        miCode: '1234',
-        standardLength: 305,
-        active: true,
-        description: undefined,
-        productId: productId.asString(),
-        productName: 'Widget',
+  describe('editing it', () => {
+    it('records one line per field that changed', () => {
+      const sut = existing();
+      const otherProduct = MiProduct.of(Identity.new(), 'کابل افشان', null);
+
+      sut.edit({
+        miCode: MiCode.fromString('MI-200'),
+        standardLength: StandardLength.of(310),
+        product: otherProduct,
+      });
+
+      expect(sut.releaseEvents()).toEqual([
+        new ManufacturingInstructionEdited(
+          sut.id.asString(),
+          'MI-200',
+          [
+            { field: 'miCode', previousValue: 'MI-100', newValue: 'MI-200' },
+            { field: 'standardLength', previousValue: '305', newValue: '310' },
+            {
+              field: 'productId',
+              previousValue: cableNyy.productId().asString(),
+              newValue: otherProduct.productId().asString(),
+            },
+            {
+              field: 'productName',
+              previousValue: 'کابل NYY',
+              newValue: 'کابل افشان',
+            },
+          ],
+          null,
+        ),
+      ]);
+      expect(sut.product()).toEqual(otherProduct);
+    });
+
+    it('records nothing for an edit resending it as it is', () => {
+      const sut = existing();
+
+      sut.edit({
+        miCode: MiCode.fromString('MI-100'),
+        standardLength: StandardLength.of(305),
+        product: cableNyy,
+        components: [conductorLine(), insulationLine(), sheathLine()],
+      });
+
+      expect(sut.releaseEvents()).toEqual([]);
+    });
+
+    it('reads its components reordered as one componentOrder line, each keeping its materials', () => {
+      const sut = existing();
+
+      sut.edit({
+        miCode: MiCode.fromString('MI-100'),
+        standardLength: StandardLength.of(305),
+        product: cableNyy,
+        components: [sheathLine(), conductorLine(), insulationLine()],
+      });
+
+      expect(sut.components()).toEqual([
+        sheathLine(),
+        conductorLine(),
+        insulationLine(),
+      ]);
+      expect(sut.releaseEvents()).toEqual([
+        new ManufacturingInstructionEdited(
+          sut.id.asString(),
+          'MI-100',
+          [
+            {
+              field: 'componentOrder',
+              previousValue: 'هادی، عایق، روکش',
+              newValue: 'روکش، هادی، عایق',
+            },
+          ],
+          null,
+        ),
+      ]);
+    });
+
+    it('records a new composition with the composition before and after', () => {
+      const sut = existing();
+      const aluminium = Identity.new();
+
+      sut.edit({
+        miCode: MiCode.fromString('MI-100'),
+        standardLength: StandardLength.of(305),
+        product: cableNyy,
         components: [
-          {
-            name: 'Bolt',
-            materials: [
-              { name: 'Steel Rod', weightInGrams: 150 },
-              { name: 'Zinc', weightInGrams: 2.5 },
-            ],
-          },
+          MiComponentLine.of(conductor, 'هادی', [
+            MiMaterialLine.of(aluminium, 'آلومینیوم'),
+          ]),
         ],
-      }),
-    ]);
-  });
+      });
 
-  it('rejects registering a standard BOM with no components', () => {
-    expect(() =>
-      ManufacturingInstruction.register(
-        MiCode.fromString('1234'),
-        StandardLength.of(305),
-        true,
-        undefined,
-        Identity.new(),
-        'Widget',
-        'P-1',
-        [],
-      ),
-    ).toThrow();
-  });
-
-  it('editing a standard BOM changes its fields and records a ManufacturingInstructionEdited event carrying every changed field', () => {
-    const sut = registerManufacturingInstruction();
-    sut.releaseEvents();
-
-    sut.edit(
-      MiCode.fromString('5678'),
-      StandardLength.of(500),
-      'Updated description',
-      false,
-    );
-
-    expect(sut.miCode().asString()).toBe('5678');
-    expect(sut.standardLength().asNumber()).toBe(500);
-    expect(sut.description()).toBe('Updated description');
-    expect(sut.active()).toBe(false);
-    expect(sut.releaseEvents()).toEqual([
-      new ManufacturingInstructionEdited(
-        sut.id.asString(),
-        '5678',
-        500,
-        'Updated description',
-        false,
-        [
-          { field: 'miCode', previousValue: '1234', newValue: '5678' },
-          {
-            field: 'standardLength',
-            previousValue: '305',
-            newValue: '500',
-          },
-          {
-            field: 'description',
-            previousValue: 'Standard for network cables',
-            newValue: 'Updated description',
-          },
-          { field: 'active', previousValue: 'true', newValue: 'false' },
-        ],
-      ),
-    ]);
-  });
-
-  it('editing a standard BOM records only the fields that actually changed, in the order checked', () => {
-    const sut = registerManufacturingInstruction();
-    sut.releaseEvents();
-
-    sut.edit(
-      sut.miCode(),
-      StandardLength.of(310),
-      sut.description(),
-      sut.active(),
-    );
-
-    const [event] = sut.releaseEvents();
-    expect(event).toEqual(
-      new ManufacturingInstructionEdited(
-        sut.id.asString(),
-        '1234',
-        310,
-        'Standard for network cables',
-        true,
-        [
-          {
-            field: 'standardLength',
-            previousValue: '305',
-            newValue: '310',
-          },
-        ],
-      ),
-    );
-  });
-
-  it('editing a standard BOM with every field unchanged records no event', () => {
-    const sut = registerManufacturingInstruction();
-    sut.releaseEvents();
-
-    sut.edit(
-      sut.miCode(),
-      sut.standardLength(),
-      sut.description(),
-      sut.active(),
-    );
-
-    expect(sut.releaseEvents()).toEqual([]);
-  });
-
-  it('editing a standard BOM with new components replaces the previous list and records one ManufacturingInstructionEdited event carrying the composition before and after, even when no scalar field changed', () => {
-    const sut = registerManufacturingInstruction();
-    sut.releaseEvents();
-    const newComponents = [
-      componentLine(Identity.new(), 'Nut', Identity.new(), 'Copper Wire'),
-    ];
-
-    sut.edit(
-      sut.miCode(),
-      sut.standardLength(),
-      sut.description(),
-      sut.active(),
-      newComponents,
-    );
-
-    expect(sut.components()).toEqual(newComponents);
-    expect(sut.releaseEvents()).toEqual([
-      new ManufacturingInstructionEdited(
-        sut.id.asString(),
-        '1234',
-        305,
-        'Standard for network cables',
-        true,
-        [],
-        {
+      expect(sut.releaseEvents()).toEqual([
+        new ManufacturingInstructionEdited(sut.id.asString(), 'MI-100', [], {
           previous: [
-            {
-              name: 'Bolt',
-              materials: [{ name: 'Steel Rod', weightInGrams: 150 }],
-            },
+            { name: 'هادی', materials: [{ name: 'مس' }, { name: 'قلع' }] },
+            { name: 'عایق', materials: [{ name: 'XLPE' }] },
+            { name: 'روکش', materials: [{ name: 'PVC' }] },
           ],
-          current: [
-            {
-              name: 'Nut',
-              materials: [{ name: 'Copper Wire', weightInGrams: 150 }],
-            },
-          ],
-        },
+          current: [{ name: 'هادی', materials: [{ name: 'آلومینیوم' }] }],
+        }),
+      ]);
+    });
+
+    it('refuses a new composition holding a component twice, changing nothing', () => {
+      const sut = existing();
+
+      expect(
+        errorThrownBy(() =>
+          sut.edit({
+            miCode: MiCode.fromString('MI-100'),
+            standardLength: StandardLength.of(305),
+            product: cableNyy,
+            components: [sheathLine(), sheathLine()],
+          }),
+        ),
+      ).toEqual(MiCompositionDuplicateEntry.forComponent('روکش'));
+      expect(sut.components()).toHaveLength(3);
+    });
+  });
+
+  describe('telling what an edit changes', () => {
+    it('is a reordering for the same lines in another order', () => {
+      expect(
+        existing().reordersComponents([
+          insulationLine(),
+          sheathLine(),
+          conductorLine(),
+        ]),
+      ).toBe(true);
+    });
+
+    it('is no reordering for its composition resent as it is', () => {
+      expect(
+        existing().reordersComponents([
+          conductorLine(),
+          insulationLine(),
+          sheathLine(),
+        ]),
+      ).toBe(false);
+    });
+
+    it("is no reordering when a component's materials change order", () => {
+      expect(
+        existing().reordersComponents([
+          MiComponentLine.of(conductor, 'هادی', [
+            MiMaterialLine.of(tin, 'قلع'),
+            MiMaterialLine.of(copper, 'مس'),
+          ]),
+          insulationLine(),
+          sheathLine(),
+        ]),
+      ).toBe(false);
+    });
+  });
+
+  it('gives a standard BOM its recipe: its id and composition', () => {
+    const sut = existing();
+
+    expect(sut.recipe()).toEqual({
+      manufacturingInstructionId: sut.id,
+      components: [conductorLine(), insulationLine(), sheathLine()],
+    });
+  });
+
+  it('gives a standard BOM’s events its particulars: its id, code, length and product name', () => {
+    const sut = existing();
+
+    expect(sut.reference()).toEqual(
+      MiReference.of(
+        sut.id,
+        MiCode.fromString('MI-100'),
+        StandardLength.of(305),
+        'کابل NYY',
       ),
-    ]);
-  });
-
-  it('editing a standard BOM fields and components together records a single event', () => {
-    const sut = registerManufacturingInstruction();
-    sut.releaseEvents();
-
-    sut.edit(
-      sut.miCode(),
-      sut.standardLength(),
-      sut.description(),
-      sut.active(),
-      [componentLine(Identity.new(), 'Nut', Identity.new(), 'Copper Wire')],
     );
-
-    expect(sut.releaseEvents()).toHaveLength(1);
   });
 
-  it('editing a standard BOM with the components it already has records no event', () => {
-    const sut = registerManufacturingInstruction();
-    sut.releaseEvents();
-
-    sut.edit(
-      sut.miCode(),
-      sut.standardLength(),
-      sut.description(),
-      sut.active(),
-      [...sut.components()],
-    );
-
-    expect(sut.releaseEvents()).toEqual([]);
-  });
-
-  it('rejects editing a standard BOM to have no components', () => {
-    const sut = registerManufacturingInstruction();
-
-    expect(() =>
-      sut.edit(
-        sut.miCode(),
-        sut.standardLength(),
-        sut.description(),
-        sut.active(),
-        [],
-      ),
-    ).toThrow();
-  });
-
-  it('deleting a standard BOM records a ManufacturingInstructionDeleted event carrying the standard BOM as it stood at deletion', () => {
-    const productId = Identity.new();
-    const sut = registerManufacturingInstruction(productId);
-    sut.edit(sut.miCode(), sut.standardLength(), sut.description(), false);
-    sut.releaseEvents();
+  it('deleting it records a ManufacturingInstructionDeleted carrying it as it stood', () => {
+    const sut = existing();
 
     sut.delete();
 
-    expect(sut.releaseEvents()).toEqual([
-      new ManufacturingInstructionDeleted(sut.id.asString(), {
-        miCode: '1234',
-        standardLength: 305,
-        active: false,
-        description: 'Standard for network cables',
-        productId: productId.asString(),
-        productName: 'Widget',
-        components: [
-          {
-            name: 'Bolt',
-            materials: [{ name: 'Steel Rod', weightInGrams: 150 }],
-          },
-        ],
-      }),
-    ]);
-  });
-
-  describe('changesOnlyCorrectableFields (issue #126)', () => {
-    const core = Identity.new();
-    const copper = Identity.new();
-    const pvc = Identity.new();
-    const sheath = Identity.new();
-    const rubber = Identity.new();
-
-    function inUse(): ManufacturingInstruction {
-      return ManufacturingInstruction.register(
-        MiCode.fromString('1234'),
-        StandardLength.of(305),
-        true,
-        undefined,
-        Identity.new(),
-        'Widget',
-        'P-1',
-        [
-          ManufacturingInstructionComponentLine.of(core, 'Core', [
-            ManufacturingInstructionMaterialLine.of(
-              copper,
-              'Copper',
-              Weight.ofGrams(100),
-            ),
-            ManufacturingInstructionMaterialLine.of(
-              pvc,
-              'PVC',
-              Weight.ofGrams(3),
-            ),
-          ]),
-          ManufacturingInstructionComponentLine.of(sheath, 'Sheath', [
-            ManufacturingInstructionMaterialLine.of(
-              rubber,
-              'Rubber',
-              Weight.ofGrams(7),
-            ),
-          ]),
-        ],
-      );
-    }
-
-    const entry = (componentId: Identity, materialId: Identity) => ({
-      componentId: componentId.asString(),
-      materialId: materialId.asString(),
-    });
-
-    it('is true for its own MI code and no composition', () => {
-      expect(
-        inUse().changesOnlyCorrectableFields(MiCode.fromString('1234')),
-      ).toBe(true);
-    });
-
-    it('is true for its own MI code written in Persian digits', () => {
-      expect(
-        inUse().changesOnlyCorrectableFields(MiCode.fromString('۱۲۳۴')),
-      ).toBe(true);
-    });
-
-    it('is true for the same components and materials, in any order', () => {
-      expect(
-        inUse().changesOnlyCorrectableFields(MiCode.fromString('1234'), [
-          entry(sheath, rubber),
-          entry(core, pvc),
-          entry(core, copper),
-        ]),
-      ).toBe(true);
-    });
-
-    it('is false for another MI code', () => {
-      expect(
-        inUse().changesOnlyCorrectableFields(MiCode.fromString('5678')),
-      ).toBe(false);
-    });
-
-    it.each([
-      [
-        'a material added to a component',
-        [
-          entry(core, copper),
-          entry(core, pvc),
-          entry(core, rubber),
-          entry(sheath, rubber),
-        ],
-      ],
-      [
-        'a material removed from a component',
-        [entry(core, copper), entry(sheath, rubber)],
-      ],
-      [
-        'a material moved to another component',
-        [entry(core, copper), entry(core, pvc), entry(core, rubber)],
-      ],
-      ['a component removed', [entry(core, copper), entry(core, pvc)]],
-    ])('is false for %s', (_label, entries) => {
-      expect(
-        inUse().changesOnlyCorrectableFields(
-          MiCode.fromString('1234'),
-          entries,
-        ),
-      ).toBe(false);
-    });
-  });
-
-  it('reconstructing a standard BOM from persistence records no event', () => {
-    const id = Identity.new();
-    const productId = Identity.new();
-    const components = [
-      componentLine(Identity.new(), 'Bolt', Identity.new(), 'Steel Rod'),
-    ];
-
-    const sut = ManufacturingInstruction.fromPersistence(
-      id,
-      MiCode.fromString('1234'),
-      StandardLength.of(305),
-      true,
-      undefined,
-      productId,
-      'Widget',
-      'P-1',
-      components,
+    const events = sut.releaseEvents();
+    expect(events).toHaveLength(1);
+    expect(events[0]).toBeInstanceOf(ManufacturingInstructionDeleted);
+    expect((events[0] as ManufacturingInstructionDeleted).snapshot.miCode).toBe(
+      'MI-100',
     );
-
-    expect(sut.id.equals(id)).toBe(true);
-    expect(sut.miCode().asString()).toBe('1234');
-    expect(sut.releaseEvents()).toEqual([]);
   });
 });

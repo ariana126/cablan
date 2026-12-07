@@ -13,12 +13,13 @@ import {
   equals,
   isGreaterThan,
   isLessThan,
+  isPresent,
+  not,
 } from '@serenity-js/assertions';
 import { LastResponse, PostRequest, Send } from '@serenity-js/rest';
 import { Click, Enter, isVisible, Key, Press, Text } from '@serenity-js/web';
 import { ProductsPage } from '../ui/products-page';
 import {
-  AddComponentWithMaterials,
   ChooseProductNaming,
   ChooseTheFolderIn,
   OpenNewProductForm,
@@ -34,8 +35,13 @@ import {
 import { ownNameOf, parentPathOf, pathOf, segmentsOf } from './product-path';
 import { ensureFolderPath, productsNamed } from './product-folder-records';
 import { rememberRegisteredComponent } from './component-details';
-import { DeclineTheStandardBomOffer } from './standard-bom-offer';
+import { DeclineTheMiOffer } from './mi-offer';
 import { ViewProductList } from './view-product-list';
+import { readAsTheSystemAdmin } from '../common/observer';
+import {
+  asRecipe,
+  rememberTheIntendedRecipeOf,
+} from './manufacturing-instruction-records';
 import {
   EnsureProblemDetail,
   ProblemDetailBody,
@@ -73,12 +79,6 @@ const registerRequestBody = (
   // Issue #141: sent only when the step says how the product is named, so a product registered
   // without saying is path-named by the backend's default — as one from before manual naming was.
   ...(details.naming === undefined ? {} : { naming: details.naming }),
-  components: details.components.map((component) => ({
-    name: component.name,
-    materials: component.materials.map((material) => ({
-      name: material.name,
-    })),
-  })),
 });
 
 export const RegisterProduct = {
@@ -93,22 +93,19 @@ export const RegisterProduct = {
   using: (details: NewProductDetails): Task =>
     Task.where(
       d`#actor registers a new product "${details.name}"`,
-      RegisterProduct.leavingTheStandardBomOfferOpen(details),
+      RegisterProduct.leavingTheMiOfferOpen(details),
       Check.whether(ProductsPage.nameField(), isVisible())
         .andIfSo()
-        .otherwise(DeclineTheStandardBomOffer()),
+        .otherwise(DeclineTheMiOffer()),
     ),
 
   /**
    * The same registration, stopping where the offer to define the product's standard BOM appears
    * (issue #128) — for the scenarios about that offer, whose next step answers it.
    */
-  leavingTheStandardBomOfferOpen: (details: NewProductDetails): Task =>
+  leavingTheMiOfferOpen: (details: NewProductDetails): Task =>
     Task.where(
-      d`#actor registers a new product "${details.name}", leaving the standard BOM offer open`,
-      // Must run BEFORE the form ever opens — see `products-form.ts
-      // #RegisterUnderlyingComponentsAndMaterials`'s own comment for why.
-      RegisterUnderlyingComponentsAndMaterials(details.components),
+      d`#actor registers a new product "${details.name}", leaving the MI offer open`,
       OpenNewProductForm(),
       ...(details.naming === 'manual' ? [ChooseProductNaming('manual')] : []),
       // An empty closing phrase (issue #141's path naming) is the field left as it opened.
@@ -130,9 +127,6 @@ export const RegisterProduct = {
               placementOf(details).folder,
             ),
           ]),
-      ...details.components.map((component) =>
-        AddComponentWithMaterials(component),
-      ),
       Click.on(ProductsPage.submitButton()),
       WaitForTheProductFormToBeAnswered(),
     ),
@@ -289,17 +283,13 @@ export const EnsureComponentAndMaterialAreShownInSelectionLists = (
 
 interface RegisteredProductResponseBody {
   id: string;
-  name: string;
-  components: Array<{ id: string; name: string }>;
 }
 
 /**
- * Remembers both the product itself and each of its just-created components — the latter via
- * `component-details.ts`'s own registry, since those components are real rows in the master
- * `components` table (see the dispatch's "domain shape" note) and several of this feature's
- * scenarios go on to address one of them directly, reusing
- * `edit-component.ts#EnsureComponentWasNotEdited`/`register-component.ts#EnsureNewComponentWasNotRegistered`
- * exactly as `registring-component.feature`'s own scenarios do.
+ * Remembers the product the last `POST products` registered, and the composition the step gave it
+ * — products hold none since MIs (`manufacturing-instruction-records.ts#rememberTheIntendedRecipeOf`),
+ * so an MI registered for it later is made of that. The components it names are remembered too, by
+ * their catalog ids (read by the System Admin, so the actor's last response stays the product's).
  */
 const RememberTheRegisteredProductAndItsComponents = (
   details: NewProductDetails,
@@ -307,30 +297,33 @@ const RememberTheRegisteredProductAndItsComponents = (
   Interaction.where(
     d`#actor remembers "${details.name}" and its components as targets`,
     async (actor) => {
-      // Confirmed against the dispatch's HTTP surface: `POST /api/products` answers `201` with
-      // `{ id, name, components: [{ id, name, materials: [...] }] }`.
       const body = await actor.answer(
         LastResponse.body<RegisteredProductResponseBody>(),
       );
+      if (body?.id === undefined) {
+        return;
+      }
       rememberRegisteredProduct({ id: body.id, name: productPathOf(details) });
-      body.components.forEach((component, index) => {
-        const attempted = details.components[index];
-        if (attempted) {
+      rememberTheIntendedRecipeOf(body.id, asRecipe(details.components));
+      if (details.components.length === 0) {
+        return;
+      }
+      const components =
+        await readAsTheSystemAdmin<Array<{ id: string; name: string }>>(
+          'components',
+        );
+      for (const attempted of details.components) {
+        const component = components.find((c) => c.name === attempted.name);
+        if (component) {
           rememberRegisteredComponent({
             id: component.id,
             name: attempted.name,
           });
         }
-      });
+      }
     },
   );
 
-/**
- * Registers a product via the API and remembers it — and its components — as the scenario's
- * targets, for scenarios that go on to edit or delete the product, or one of its components,
- * possibly as a *different* actor than the one performing this task. Used for `Given`
- * (passive-voiced) preconditions only; the feature's active-voiced scenarios drive the UI instead.
- */
 export const RegisterProductAndRememberIt = (
   details: NewProductDetails,
 ): Task =>
@@ -445,4 +438,35 @@ export const AttemptToRegisterProductWithNoComponents = (): Task =>
     '#actor attempts to register a new product with no components',
     Click.on(ProductsPage.submitButton()),
     WaitForTheProductFormToBeAnswered(),
+  );
+
+/**
+ * «… تلاش می کند محصول جدید «…» را بدون نام ثبت کند» — the new product form at the tree's root,
+ * its name (path naming's closing phrase) left empty and only a code typed, submitted; a refusal
+ * keeps the form open, with no offer.
+ */
+export const AttemptToRegisterProductWithoutAName = (): Task =>
+  Task.where(
+    '#actor attempts to register a new product without a name',
+    OpenNewProductForm(),
+    Enter.theValue(freshProductCode()).into(ProductsPage.codeField()),
+    Click.on(ProductsPage.submitButton()),
+    WaitForTheProductFormToBeAnswered(),
+  );
+
+/**
+ * «فرم ثبت محصول از او اجزا و مواد اولیه نخواسته باشد» (MI: a product has no composition) — the
+ * new product form, opened again once the registration's offer is declined, holds no component
+ * row and no «افزودن جز»; it is cancelled afterwards.
+ */
+export const EnsureTheProductFormAsksForNoComposition = (): Task =>
+  Task.where(
+    '#actor ensures the product form asks for no components or materials',
+    Check.whether(ProductsPage.declineMiOfferButton(), isVisible()).andIfSo(
+      DeclineTheMiOffer(),
+    ),
+    OpenNewProductForm(),
+    Ensure.that(ProductsPage.addComponentButton(), not(isPresent())),
+    Ensure.that(ProductsPage.componentRows().count(), equals(0)),
+    Click.on(ProductsPage.cancelButton()),
   );

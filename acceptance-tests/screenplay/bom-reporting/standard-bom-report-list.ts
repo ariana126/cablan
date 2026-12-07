@@ -1,3 +1,4 @@
+import { withLatinDigits } from '../common/persian-digits';
 import {
   Check,
   d,
@@ -291,4 +292,35 @@ export const AttemptToViewStandardBomReportListWithoutLoggingIn = (): Task =>
   Task.where(
     '#actor attempts to view the standard BOM report list without logging in',
     Navigate.to('/standard-boms'),
+  );
+
+/**
+ * «آنالیز های استاندارد زیر به ترتیب ثبت نمایش داده شود» (MI, plan
+ * `2026-12-07-manufacturing-information.md`) — the report's rows, in the order shown, compared on
+ * MI code, product name and «جاری» (digits made Latin).
+ */
+export const EnsureTheReportRowsAre = (
+  expected: Array<{ miCode: string; productName: string; current: string }>,
+): Task =>
+  Task.where(
+    '#actor ensures the report rows are as expected, in order',
+    Ensure.that(
+      Question.about('the report rows, in rendered order', async (actor) => {
+        const miCodes = await actor.answer(
+          Text.ofAll(StandardBomReportsPage.miCodeCells()),
+        );
+        const productNames = await actor.answer(
+          Text.ofAll(StandardBomReportsPage.productNameCells()),
+        );
+        const current = await actor.answer(
+          Text.ofAll(StandardBomReportsPage.currentCells()),
+        );
+        return miCodes.map((miCode, index) => ({
+          miCode: withLatinDigits(miCode.trim()),
+          productName: (productNames[index] ?? '').trim(),
+          current: (current[index] ?? '').trim(),
+        }));
+      }),
+      equals(expected),
+    ),
   );

@@ -1,7 +1,9 @@
 import { ChangeDetectionStrategy, Component, signal, viewChild } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { form, required } from '@angular/forms/signals';
+import { MatAutocompleteTrigger } from '@angular/material/autocomplete';
 import { MatAutocompleteHarness } from '@angular/material/autocomplete/testing';
+import { By } from '@angular/platform-browser';
 import { HarnessLoader } from '@angular/cdk/testing';
 import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -167,6 +169,26 @@ describe('SearchableSelect', () => {
 
     expect(fixture.nativeElement.querySelector('mat-error')?.textContent).toContain(
       'محصول را انتخاب کنید.',
+    );
+  });
+
+  // A submit refused empty focuses the picker (`appRevealFormErrors`), and focus opens its list:
+  // anchored under the box, the list would cover the error it was focused to show.
+  it('opens its list below the error while one shows, and under the box otherwise', async () => {
+    const trigger = fixture.debugElement
+      .query(By.directive(MatAutocompleteTrigger))
+      .injector.get(MatAutocompleteTrigger);
+    expect(trigger.connectedTo).toBeUndefined();
+
+    fixture.componentInstance.testForm.productId().markAsTouched();
+    await fixture.whenStable();
+    textBox().focus();
+    await fixture.whenStable();
+
+    expect(fixture.nativeElement.querySelector('mat-error')).not.toBeNull();
+    expect(trigger.panelOpen).toBe(true);
+    expect(trigger.connectedTo?.elementRef.nativeElement).toBe(
+      fixture.nativeElement.querySelector('mat-form-field'),
     );
   });
 

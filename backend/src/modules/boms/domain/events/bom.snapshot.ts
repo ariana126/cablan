@@ -13,8 +13,10 @@ export interface BomComponentSnapshot {
 }
 
 export interface BomSnapshot {
-  readonly standardBomId: string;
-  readonly standardBomMiCode: string;
+  readonly manufacturingInstructionId: string;
+  /** The standard BOM it is pinned to; `null` while its MI has none. */
+  readonly standardBomId: string | null;
+  readonly miCode: string;
   readonly productName: string;
   readonly standardLength: number;
   readonly orderNumber: string;

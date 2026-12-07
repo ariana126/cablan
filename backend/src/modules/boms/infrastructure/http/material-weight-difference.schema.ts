@@ -22,9 +22,10 @@ export const MaterialWeightDifferenceSchema = {
     },
     standardWeight: {
       type: 'number',
+      nullable: true,
       example: 10,
       description:
-        "The weight on the standard BOM's current composition; 0 when the component/material pair is no longer on it",
+        'The weight on the pinned standard BOM; 0 when the component/material pair is not on it; `null` when the daily BOM is pinned to no standard BOM (ADR 0011)',
     },
     difference: {
       type: 'number',

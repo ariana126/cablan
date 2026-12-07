@@ -11,7 +11,7 @@ import { MaterialImportChange } from '../value/material-import-change.vo';
 import { MaterialName } from '../value/material-name.vo';
 import { MaterialRepository } from './material.repository';
 import { MaterialImportRepository } from './material-import.repository';
-import { ProductRepository } from './product.repository';
+import { MaterialUsage } from './material-usage';
 
 /**
  * Reverting a bulk import (issue #74) — a rule spanning the import, the
@@ -22,8 +22,8 @@ import { ProductRepository } from './product.repository';
  *    still in place (imports are undone newest first);
  * 2. refuses, with `MaterialImportNotRevertible`, when a material the import
  *    touched was deleted or no longer has the name and code it left it with
- *    (`material-changed`), a material it registered is in a product's
- *    composition (`material-in-use`), or a name or code it would restore now
+ *    (`material-changed`), a material it registered is in use — an
+ *    MI's recipe or a BOM references it (`material-in-use`), or a name or code it would restore now
  *    belongs to another material (`value-taken`);
  * 3. otherwise withdraws the materials it registered, restores the ones it
  *    revised, and marks the import reverted.
@@ -35,7 +35,7 @@ export class MaterialImportReversion {
   constructor(
     private readonly materialImportRepository: MaterialImportRepository,
     private readonly materialRepository: MaterialRepository,
-    private readonly productRepository: ProductRepository,
+    private readonly materialUsage: MaterialUsage,
   ) {}
 
   async revert(
@@ -117,12 +117,12 @@ export class MaterialImportReversion {
       .map((change) => change.materialId());
     if (
       registered.length > 0 &&
-      (await this.productRepository.anyUsesMaterial(registered))
+      (await this.materialUsage.anyInUse(registered))
     ) {
       throw notRevertible(
         materialImport,
         'material-in-use',
-        'a material it registered is used by a product',
+        'a material it registered is in use',
       );
     }
   }

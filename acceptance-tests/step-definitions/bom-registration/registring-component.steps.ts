@@ -32,16 +32,15 @@ import {
   EnsureComponentIsGone,
   EnsureComponentIsRegistered,
   RegisterComponentNamed,
-  RegisterProductComposedOf,
-  RegisterStandardBomUsing,
 } from '../../screenplay/bom-registration/record-dependencies';
-import { freshMaterialInComponent } from '../../screenplay/bom-registration/product-details';
 import { performAsTheSystemAdmin } from '../../screenplay/common/observer';
 import {
   CorrectComponent,
-  EnsureProductHasComponent,
+  EnsureMiHasComponent,
 } from '../../screenplay/bom-registration/record-correction';
 import { triedThrough } from '../../screenplay/common/refusal-door-context';
+import { RegisterMiUnlessRegistered } from '../../screenplay/bom-registration/manufacturing-instruction';
+import { freshMaterialInComponent } from '../../screenplay/bom-registration/product-details';
 
 // سناریو: ثبت جز جدید
 
@@ -231,43 +230,6 @@ Then('جز {string} از سیستم حذف شده باشد', (name: string) =>
   performAsTheSystemAdmin(EnsureComponentIsGone(name)),
 );
 
-Given(
-  'اینکه جز {string} فقط در محصول {string} استفاده شده باشد',
-  (componentName: string, productName: string) =>
-    performAsTheSystemAdmin(
-      RegisterProductComposedOf(
-        productName,
-        componentName,
-        freshMaterialInComponent().name,
-      ),
-    ),
-);
-
-Given(
-  'اینکه جز {string} در محصول {string} استفاده شده باشد',
-  (componentName: string, productName: string) =>
-    performAsTheSystemAdmin(
-      RegisterProductComposedOf(
-        productName,
-        componentName,
-        freshMaterialInComponent().name,
-      ),
-    ),
-);
-
-// As for a material: a product and a standard BOM cloning it — see registring-material.steps.ts.
-Given(
-  'اینکه جز {string} فقط در آنالیز استاندارد {string} استفاده شده باشد',
-  (componentName: string, miCode: string) =>
-    performAsTheSystemAdmin(
-      RegisterStandardBomUsing(
-        componentName,
-        freshMaterialInComponent().name,
-        miCode,
-      ),
-    ),
-);
-
 When(
   '{actor} تلاش می کند جز {string} را حذف کند',
   (actor: Actor, name: string) => {
@@ -309,10 +271,24 @@ Then('جز {string} در سیستم ثبت شده باشد', (name: string) =>
   performAsTheSystemAdmin(EnsureComponentIsRegistered(name)),
 );
 
-Then(
-  'محصول {string} جز {string} را داشته باشد',
-  (productName: string, componentName: string) =>
+// قانون: جزئی که در روش تولیدی استفاده شده باشد قابل ویرایش یا حذف نیست — re-targeted at the MI
+// (Q2). The shared sentences live in ./common.steps.ts.
+
+Given(
+  'اینکه جز {string} (فقط )در روش تولید {string} استفاده شده باشد',
+  (componentName: string, miCode: string) =>
     performAsTheSystemAdmin(
-      EnsureProductHasComponent(productName, componentName),
+      RegisterMiUnlessRegistered({
+        miCode,
+        recipe: [
+          { name: componentName, materials: [freshMaterialInComponent().name] },
+        ],
+      }),
     ),
+);
+
+Then(
+  'روش تولید {string} جز {string} را داشته باشد',
+  (miCode: string, componentName: string) =>
+    performAsTheSystemAdmin(EnsureMiHasComponent(miCode, componentName)),
 );

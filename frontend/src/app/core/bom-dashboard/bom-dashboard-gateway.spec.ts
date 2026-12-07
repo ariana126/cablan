@@ -207,7 +207,8 @@ describe('BomDashboardGateway', () => {
             registeredAt: '2026-06-22T04:00:00.000Z',
             registeredBy: 'نیکروش',
             description: 'بررسی کیفیت اولیه',
-            standardBomMiCode: '1001',
+            miCode: '1001',
+            standardBomId: 'sb-1',
             approvalStatus: 'approved',
             reviewedBy: 'مصطفی',
             managementNote: 'وزن جز مغزی مواد اولیه مسی از 3 به 2 تغییر کرد',
@@ -246,7 +247,8 @@ describe('BomDashboardGateway', () => {
             registeredAt: '2026-06-22T04:00:00.000Z',
             registeredBy: 'نیکروش',
             description: 'بررسی کیفیت اولیه',
-            standardBomMiCode: '1001',
+            miCode: '1001',
+            standardBomId: 'sb-1',
             approvalStatus: 'approved',
             reviewedBy: 'مصطفی',
             managementNote: 'وزن جز مغزی مواد اولیه مسی از 3 به 2 تغییر کرد',
@@ -293,7 +295,8 @@ describe('BomDashboardGateway', () => {
             registeredAt: '',
             registeredBy: '',
             description: '',
-            standardBomMiCode: '',
+            miCode: '',
+            standardBomId: null,
             approvalStatus: 'pending',
             reviewedBy: null,
             managementNote: null,
@@ -334,10 +337,32 @@ describe('BomDashboardGateway', () => {
           materialId: '',
           materialName: '',
           actualWeight: 0,
-          standardWeight: 0,
+          standardWeight: null,
           difference: 0,
         },
       ]);
+    });
+
+    it('reads a daily BOM with no standard BOM: unpinned, no standard weight, no difference', () => {
+      let result: { items: { standardBomId: string | null; lines: unknown[] }[] } | undefined;
+      gateway.dailyBoms('p1').subscribe((value) => (result = value));
+
+      httpMock.expectOne({ method: 'POST', url: '/api/boms/dashboard/p1/daily-boms' }).flush({
+        items: [
+          {
+            standardBomId: null,
+            score: null,
+            lines: [{ actualWeight: 12, standardWeight: null, difference: null }],
+          },
+        ],
+      });
+
+      expect(result?.items[0]?.standardBomId).toBeNull();
+      expect(result?.items[0]?.lines[0]).toMatchObject({
+        actualWeight: 12,
+        standardWeight: null,
+        difference: null,
+      });
     });
   });
 });

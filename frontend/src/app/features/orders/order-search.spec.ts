@@ -14,15 +14,22 @@ const SECOND = order({
   id: 'o2',
   orderNumber: 'SO-7702',
   miCodes: [
-    { standardBomId: 's3', miCode: '2001', productId: 'p2', productName: 'کابل 4' },
-    { standardBomId: 's1', miCode: '1001', productId: 'p1', productName: 'کابل 2.5' },
+    { manufacturingInstructionId: 's3', miCode: '2001', productId: 'p2', productName: 'کابل 4' },
+    { manufacturingInstructionId: 's1', miCode: '1001', productId: 'p1', productName: 'کابل 2.5' },
   ],
   dailyBomCount: 3,
 });
 const THIRD = order({
   id: 'o3',
   orderNumber: 'Ab-9',
-  miCodes: [{ standardBomId: 's4', miCode: 'MI-77', productId: 'p3', productName: 'سیم افشان' }],
+  miCodes: [
+    {
+      manufacturingInstructionId: 's4',
+      miCode: 'MI-77',
+      productId: 'p3',
+      productName: 'سیم افشان',
+    },
+  ],
 });
 const ORDERS: readonly AppOrder[] = [FIRST, SECOND, THIRD];
 

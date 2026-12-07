@@ -26,6 +26,15 @@ export interface StandardBomSummary {
   active: boolean;
   description?: string;
   productId: string;
+  /** The MI's product's full name (read through the MI). */
+  productName?: string;
+  /** The MI it belongs to (MI, plan `2026-12-07-manufacturing-information.md`); MI code, product
+   * and standard length are the MI's. */
+  manufacturingInstructionId: string;
+  /** ISO instant; an MI's current standard BOM is its newest. */
+  registeredAt: string;
+  /** «جاری» — the MI's newest standard BOM, the one new daily BOMs are pinned to. */
+  isCurrent: boolean;
   components: ComponentInStandardBomSummary[];
 }
 

@@ -20,15 +20,12 @@ export class ProductRegisteredAuditHandler implements DomainEventHandlerOf<Produ
       event.productId,
       AuditAction.Registered,
       // Its place in the product tree too, as a folder's registration shows.
-      AuditSnapshot.of(
-        {
-          name: event.name,
-          code: event.code,
-          fullName: event.fullName,
-          fullCode: event.fullCode,
-        },
-        event.components,
-      ).asRegistration(),
+      AuditSnapshot.of({
+        name: event.name,
+        code: event.code,
+        fullName: event.fullName,
+        fullCode: event.fullCode,
+      }).asRegistration(),
     );
   }
 }

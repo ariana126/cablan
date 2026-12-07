@@ -1,41 +1,39 @@
 // A daily BOM's composition is a clone, not a reference: `bom_component` and
 // `bom_material` store a copy of the `componentId`/name and `materialId`/name
-// read back from the referenced standard BOM's *current* composition at the
-// moment of registration or editing — not a foreign key into
-// `standard_bom`/`standard_bom_component`/`standard_bom_material`. Those rows
-// (and the standard BOM itself) belong to `manufacturing-instructions.prisma`
-// and can keep changing after a daily BOM has cloned them (see
-// `BomCompositionFactory`'s doc comment and src/modules/boms/CLAUDE.md).
-// `standardBomId` on `Bom` itself is the same kind of plain reference, for
-// the same reason.
+// of its MI's composition at the moment of registration or editing — not a
+// foreign key into `manufacturing_instruction*` (ADR 0004, ADR 0011). Its MI
+// (`manufacturing_instruction_id`) and its pin (`standard_bom_id`) are plain
+// ids of the same kind.
 model Bom {
-  id              String   @id @default(uuid())
-  standardBomId   String   @map("standard_bom_id")
-  // The referenced standard BOM's `miCode`/`productName`/`standardLength`,
-  // cloned at registration alongside `standardBomId`
-  // itself — immutable afterwards, the same reasoning as the
-  // component/material names cloned into `BomComponent`/`BomMaterial` below
-  // (see the note atop this model). Read directly by the reporting queries
-  // (`ReportBomsHandler`/`BomFilterOptionsHandler`/`GetBomHandler`) without a
-  // live join back into `standard_bom`.
-  standardBomMiCode String @map("standard_bom_mi_code")
-  productName       String @map("product_name")
-  // Copied with `productName` from the standard BOM: the product's full
-  // code. NULL only before the product tree's backfill.
-  productCode       String? @map("product_code")
-  standardLength    Float  @map("standard_length")
+  id                         String         @id @default(uuid())
+  // The MI it is made by.
+  manufacturingInstructionId String         @map("manufacturing_instruction_id")
+  // Its pin: the standard BOM it is measured against — its MI's current
+  // standard BOM when registered, re-sampled or re-pointed; NULL while its MI
+  // had none, until late pinning sets it to the MI's first one
+  // (`PrismaBomsStandardBomPinPropagator`). An ordinary save never clears or
+  // replaces it (`PrismaBomRepository`): only a re-pointing does.
+  standardBomId              String?        @map("standard_bom_id")
+  // The MI's code, its product's full name and code and its standard length,
+  // cloned with the MI (ADR 0004) — read by the reports without a join into
+  // `manufacturing_instruction`, and carried in by its propagators.
+  miCode                     String         @map("mi_code")
+  productName                String         @map("product_name")
+  // NULL only before the product tree's backfill.
+  productCode                String?        @map("product_code")
+  standardLength             Float          @map("standard_length")
   // The length of the sample, in whole centimetres, the per-metre weights
   // were computed from (issue #143). NULL for a daily BOM registered before
   // it — added with no backfill.
-  sampleLength    Int?     @map("sample_length_cm")
-  orderNumber     String   @map("order_number")
-  trackingNumber  String   @map("tracking_number")
-  description     String?
+  sampleLength               Int?           @map("sample_length_cm")
+  orderNumber                String         @map("order_number")
+  trackingNumber             String         @map("tracking_number")
+  description                String?
   // The acting user's display name at registration, resolved by
   // `BomController.register()` through `UserNameProvider` — a clone, not a
   // reference to `app_user`, so a later rename never rewrites who a report
   // says registered this BOM. Immutable afterwards.
-  registeredBy    String   @map("registered_by")
+  registeredBy               String         @map("registered_by")
   // 'pending' | 'approved' | 'rejected' — `ApprovalStatus`' values, a plain
   // `String` like `audit_log_entry.action`. `reviewedBy` is the reviewer's
   // display name (whoever approved or rejected it), cloned like
@@ -43,9 +41,9 @@ model Bom {
   // review's note — the reason on a rejection, the edits by any reviewer on
   // an approval (or none) — null when pending. `BomApproval.restore()`
   // rejects any other combination.
-  approvalStatus  String   @default("pending") @map("approval_status")
-  reviewedBy      String?  @map("reviewed_by")
-  managementNote  String?  @map("management_note")
+  approvalStatus             String         @default("pending") @map("approval_status")
+  reviewedBy                 String?        @map("reviewed_by")
+  managementNote             String?        @map("management_note")
   // The review edits of the current review (a reviewer's edit from the
   // dashboard), as `PendingReviewEdits` stores them: a JSON array of
   // `{ editedBy, editedAt, reason, changes }` records — kept between the edit
@@ -54,36 +52,38 @@ model Bom {
   // per-change shape (`{ kind: 'field' | 'material', … }`); the column reader
   // reads those as one edit by `-` for `-` at the row's `updated_at` (see
   // `pending-review-changes.column.ts`).
-  pendingReviewChanges Json @default("[]") @map("pending_review_changes")
+  pendingReviewChanges       Json           @default("[]") @map("pending_review_changes")
   // «جزئیات ویرایش»: one `{ editedBy, editedAt, reason, changes }` record per
   // effective correction edit (every edit that is not a review edit),
   // append-only, oldest first.
-  editHistory     Json     @default("[]") @map("edit_history")
-  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  editHistory                Json           @default("[]") @map("edit_history")
+  createdAt                  DateTime       @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt                  DateTime       @updatedAt @map("updated_at") @db.Timestamptz
   // Monotonic insertion order: registration order's tie-breaker after
   // `createdAt`, so daily BOMs registered at the same instant (a pinned test
   // clock) still have a first and a latest — what re-sampling («نمونه گیری
   // مجدد») turns on: only the latest daily BOM of a tracking number can be
   // re-sampled. Existing rows were numbered when the column was added.
-  registrationSequence Int @default(autoincrement()) @map("registration_sequence")
+  registrationSequence       Int            @default(autoincrement()) @map("registration_sequence")
   // The daily BOM this one re-samples («نمونه گیری مجدد»), set by
   // `Bom.resample()` and immutable afterwards; null for an ordinary
   // registration. A plain id, no foreign key: it is what `boms`' dependents
   // probe reads to refuse deleting a re-sampled daily BOM (issue #94).
   // Re-samples made before the column existed left no trace, so it was added
   // without a backfill.
-  resampledFromId String? @map("resampled_from_id")
-  components      BomComponent[]
+  resampledFromId            String?        @map("resampled_from_id")
+  components                 BomComponent[]
 
   // "Is there a later daily BOM of this tracking number?"
   @@index([trackingNumber, createdAt, registrationSequence])
+  // Late pinning: the daily BOMs of an MI still waiting for a standard BOM.
+  @@index([manufacturingInstructionId, standardBomId])
   @@map("bom")
 }
 
 model BomComponent {
-  id     String @id @default(uuid())
-  bomId  String @map("bom_id")
+  id          String @id @default(uuid())
+  bomId       String @map("bom_id")
   // The id of the standalone `Component` row this line was cloned from — not
   // a Prisma relation (see the note on `Bom` above).
   componentId String @map("component_id")
@@ -93,7 +93,7 @@ model BomComponent {
   // guarantees no order on an `include` without an `orderBy`.
   position    Int    @default(0)
 
-  bom       Bom            @relation(fields: [bomId], references: [id], onDelete: Cascade)
+  bom       Bom           @relation(fields: [bomId], references: [id], onDelete: Cascade)
   materials BomMaterial[]
 
   @@map("bom_component")
@@ -119,8 +119,8 @@ model BomMaterial {
   @@map("bom_material")
 }
 
-// An order («سفارش», issue #101): a unique order number with the MI codes
-// (standard BOMs) assigned to it. A daily BOM links to its order by the
+// An order («سفارش», issue #101): a unique order number with the MIs
+// assigned to it (ADR 0011). A daily BOM links to its order by the
 // `order_number` it stores — no foreign key, ADR 0004's snapshot convention —
 // so renumbering an order in use is the System Admin's correction, carried
 // into `bom.order_number`. `bom_order` rather than `order`, an SQL keyword.
@@ -134,26 +134,25 @@ model Order {
   @@map("bom_order")
 }
 
-// One MI code assigned to an order: the standard BOM's id (a plain id, no
-// foreign key into `standard_bom`, like `bom.standard_bom_id`) and a snapshot
-// of its MI code and its product's id and name, taken when assigned. A
-// product's name corrected by the System Admin is carried into
-// `product_name` (issue #110's propagator). `position` is the assignment
-// order, as the aggregate's array holds it.
+// One MI assigned to an order: the MI's id (a plain id, no foreign key into
+// `manufacturing_instruction`, like `bom.manufacturing_instruction_id`) and
+// a snapshot of its MI code and its product's id, full name and code, taken
+// when assigned and carried in by the propagators. `position` is the
+// assignment order, as the aggregate's array holds it.
 model OrderMiCode {
-  id            String @id @default(uuid())
-  orderId       String @map("order_id")
-  standardBomId String @map("standard_bom_id")
-  miCode        String @map("mi_code")
-  productId     String @map("product_id")
-  productName   String @map("product_name")
-  productCode   String? @map("product_code")
-  position      Int    @default(0)
+  id                         String  @id @default(uuid())
+  orderId                    String  @map("order_id")
+  manufacturingInstructionId String  @map("manufacturing_instruction_id")
+  miCode                     String  @map("mi_code")
+  productId                  String  @map("product_id")
+  productName                String  @map("product_name")
+  productCode                String? @map("product_code")
+  position                   Int     @default(0)
 
   order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
 
-  @@unique([orderId, standardBomId])
-  @@index([standardBomId])
+  @@unique([orderId, manufacturingInstructionId])
+  @@index([manufacturingInstructionId])
   @@index([productId])
   @@map("bom_order_mi_code")
 }

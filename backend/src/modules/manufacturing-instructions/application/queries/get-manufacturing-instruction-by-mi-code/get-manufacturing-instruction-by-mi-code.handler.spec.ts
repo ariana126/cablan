@@ -1,106 +1,126 @@
-import { EntityNotFound, Identity } from '@framework/domain';
-import { InMemoryManufacturingInstructionRepository } from '@manufacturing-instructions/application/support/in-memory-manufacturing-instruction-repository';
-import { ManufacturingInstruction } from '@manufacturing-instructions/domain/manufacturing-instruction.aggregate';
-import { ManufacturingInstructionComponentLine } from '@manufacturing-instructions/domain/value/manufacturing-instruction-component-line.vo';
-import { ManufacturingInstructionMaterialLine } from '@manufacturing-instructions/domain/value/manufacturing-instruction-material-line.vo';
-import { MiCode } from '@manufacturing-instructions/domain/value/mi-code.vo';
-import { StandardLength } from '@manufacturing-instructions/domain/value/standard-length.vo';
-import { Weight } from '@manufacturing-instructions/domain/value/weight.vo';
+import { EntityNotFound } from '@framework/domain';
+import { Identity } from '@framework/domain';
+import { GetManufacturingInstructionHandler } from '@manufacturing-instructions/application/queries/get-manufacturing-instruction/get-manufacturing-instruction.handler';
+import { GetManufacturingInstructionQuery } from '@manufacturing-instructions/application/queries/get-manufacturing-instruction/get-manufacturing-instruction.query';
+import { ListManufacturingInstructionsHandler } from '@manufacturing-instructions/application/queries/list-manufacturing-instructions/list-manufacturing-instructions.handler';
+import { ListManufacturingInstructionsQuery } from '@manufacturing-instructions/application/queries/list-manufacturing-instructions/list-manufacturing-instructions.query';
+import { ManufacturingInstructionsHarness } from '@manufacturing-instructions/application/support/manufacturing-instructions-harness';
 
 import { GetManufacturingInstructionByMiCodeHandler } from './get-manufacturing-instruction-by-mi-code.handler';
 import { GetManufacturingInstructionByMiCodeQuery } from './get-manufacturing-instruction-by-mi-code.query';
 
-describe('GetManufacturingInstructionByMiCodeHandler', () => {
-  it('gets a registered standard BOM by its MI code as a read model', async () => {
-    const manufacturingInstructionRepository =
-      new InMemoryManufacturingInstructionRepository();
+function errorOf(promise: Promise<unknown>): Promise<unknown> {
+  return promise.then(
+    () => {},
+    (error: unknown) => error,
+  );
+}
+
+describe('reading MIs', () => {
+  it('finds an MI by its code written in Persian digits, with its standard BOMs counted and the newest current', async () => {
+    const harness = new ManufacturingInstructionsHarness();
+    const mi = harness.mi('1001');
+    harness.standardBom(mi, '2026-11-01T08:00:00.000Z');
+    const newest = harness.standardBom(mi, '2026-11-02T08:00:00.000Z');
     const sut = new GetManufacturingInstructionByMiCodeHandler(
-      manufacturingInstructionRepository,
-    );
-    const manufacturingInstruction = manufacturingInstructionRepository.seed(
-      ManufacturingInstruction.register(
-        MiCode.fromString('1234'),
-        StandardLength.of(305),
-        true,
-        undefined,
-        Identity.new(),
-        'Product 1',
-        'P-1',
-        [
-          ManufacturingInstructionComponentLine.of(Identity.new(), 'Bolt', [
-            ManufacturingInstructionMaterialLine.of(
-              Identity.new(),
-              'Steel Rod',
-              Weight.ofGrams(150),
-            ),
-          ]),
-        ],
-      ),
+      harness.reads.manufacturingInstructions,
     );
 
-    const result = await sut.execute(
-      new GetManufacturingInstructionByMiCodeQuery('1234'),
+    const found = await sut.execute(
+      new GetManufacturingInstructionByMiCodeQuery('۱۰۰۱'),
     );
 
-    expect(result).toEqual(
-      expect.objectContaining({
-        id: manufacturingInstruction.id.asString(),
-        miCode: '1234',
-        components: [
-          expect.objectContaining({
-            name: 'Bolt',
-            materials: [expect.objectContaining({ name: 'Steel Rod' })],
-          }),
-        ],
-      }),
-    );
+    expect(found).toMatchObject({
+      id: mi.id.asString(),
+      miCode: '1001',
+      standardBomCount: 2,
+      currentStandardBomId: newest.id.asString(),
+    });
   });
 
-  it('an MI code typed with Persian digits finds the standard BOM registered with English digits', async () => {
-    const manufacturingInstructionRepository =
-      new InMemoryManufacturingInstructionRepository();
+  it('answers an unknown MI code as not found, naming the code', async () => {
     const sut = new GetManufacturingInstructionByMiCodeHandler(
-      manufacturingInstructionRepository,
+      new ManufacturingInstructionsHarness().reads.manufacturingInstructions,
     );
-    const manufacturingInstruction = manufacturingInstructionRepository.seed(
-      ManufacturingInstruction.register(
-        MiCode.fromString('0001'),
-        StandardLength.of(305),
-        true,
-        undefined,
-        Identity.new(),
-        'Product 1',
-        'P-1',
-        [
-          ManufacturingInstructionComponentLine.of(Identity.new(), 'Bolt', [
-            ManufacturingInstructionMaterialLine.of(
-              Identity.new(),
-              'Steel Rod',
-              Weight.ofGrams(150),
-            ),
-          ]),
-        ],
+
+    expect(
+      await errorOf(
+        sut.execute(new GetManufacturingInstructionByMiCodeQuery('MI-9')),
       ),
-    );
-
-    const result = await sut.execute(
-      new GetManufacturingInstructionByMiCodeQuery('۰۰۰۱'),
-    );
-
-    expect(result.id).toBe(manufacturingInstruction.id.asString());
+    ).toEqual(EntityNotFound.withId(Identity.fromString('MI-9')));
   });
 
-  it('rejects getting a standard BOM whose MI code does not resolve to an existing one', async () => {
-    const manufacturingInstructionRepository =
-      new InMemoryManufacturingInstructionRepository();
+  it('answers an unknown MI id as not found', async () => {
+    const sut = new GetManufacturingInstructionHandler(
+      new ManufacturingInstructionsHarness().reads.manufacturingInstructions,
+    );
+
+    expect(
+      await errorOf(
+        sut.execute(new GetManufacturingInstructionQuery(Identity.new())),
+      ),
+    ).toBeInstanceOf(EntityNotFound);
+  });
+
+  it('lists the MIs of one product by MI code', async () => {
+    const harness = new ManufacturingInstructionsHarness();
+    harness.mi('MI-300');
+    harness.mi('MI-100');
+    const sut = new ListManufacturingInstructionsHandler(
+      harness.reads.manufacturingInstructions,
+    );
+
+    const list = await sut.execute(
+      new ListManufacturingInstructionsQuery(harness.productId.asString()),
+    );
+    const none = await sut.execute(
+      new ListManufacturingInstructionsQuery(harness.otherProductId.asString()),
+    );
+
+    expect(list.items.map((item) => item.miCode)).toEqual(['MI-100', 'MI-300']);
+    expect(none.items).toEqual([]);
+  });
+
+  it('has no current standard BOM for an MI with none', async () => {
+    const harness = new ManufacturingInstructionsHarness();
+    harness.mi('1001');
     const sut = new GetManufacturingInstructionByMiCodeHandler(
-      manufacturingInstructionRepository,
+      harness.reads.manufacturingInstructions,
+    );
+
+    const found = await sut.execute(
+      new GetManufacturingInstructionByMiCodeQuery('1001'),
+    );
+
+    expect(found.currentStandardBomId).toBeNull();
+  });
+
+  // Review: what pins a daily BOM reads the MI's current standard BOM under
+  // a share lock, so a standard BOM registered meanwhile either commits
+  // first (and is read) or waits and late-pins it.
+  it('reads the MI under a share lock when asked, inside the caller’s unit of work', async () => {
+    const harness = new ManufacturingInstructionsHarness();
+    harness.mi('1001');
+    const sut = new GetManufacturingInstructionByMiCodeHandler(
+      harness.reads.manufacturingInstructions,
+    );
+
+    await harness.unitOfWork.run(() =>
+      sut.execute(new GetManufacturingInstructionByMiCodeQuery('1001', true)),
+    );
+
+    expect(harness.reads.lockedForShare).toEqual(['1001']);
+  });
+
+  it('refuses a share lock outside a unit of work, where it would hold nothing', async () => {
+    const harness = new ManufacturingInstructionsHarness();
+    harness.mi('1001');
+    const sut = new GetManufacturingInstructionByMiCodeHandler(
+      harness.reads.manufacturingInstructions,
     );
 
     await expect(
-      sut.execute(
-        new GetManufacturingInstructionByMiCodeQuery('unknown-mi-code'),
-      ),
-    ).rejects.toBeInstanceOf(EntityNotFound);
+      sut.execute(new GetManufacturingInstructionByMiCodeQuery('1001', true)),
+    ).rejects.toThrow('outside a unit of work');
   });
 });

@@ -6,6 +6,9 @@ import { OrderDefinedAuditHandler } from '@audit-logging/application/event-handl
 import { OrderDeletedAuditHandler } from '@audit-logging/application/event-handlers/boms/order-deleted.handler';
 import { OrderEditedAuditHandler } from '@audit-logging/application/event-handlers/boms/order-edited.handler';
 import { OrderMiCodeAddedAuditHandler } from '@audit-logging/application/event-handlers/boms/order-mi-code-added.handler';
+import { ManufacturingInstructionDeletedAuditHandler } from '@audit-logging/application/event-handlers/manufacturing-instructions/manufacturing-instruction-deleted.handler';
+import { ManufacturingInstructionEditedAuditHandler } from '@audit-logging/application/event-handlers/manufacturing-instructions/manufacturing-instruction-edited.handler';
+import { ManufacturingInstructionRegisteredAuditHandler } from '@audit-logging/application/event-handlers/manufacturing-instructions/manufacturing-instruction-registered.handler';
 import { ComponentDeletedAuditHandler } from '@audit-logging/application/event-handlers/products/component-deleted.handler';
 import { ComponentRegisteredAuditHandler } from '@audit-logging/application/event-handlers/products/component-registered.handler';
 import { ComponentRenamedAuditHandler } from '@audit-logging/application/event-handlers/products/component-renamed.handler';
@@ -14,7 +17,6 @@ import { MaterialEditedAuditHandler } from '@audit-logging/application/event-han
 import { MaterialImportRevertedAuditHandler } from '@audit-logging/application/event-handlers/products/material-import-reverted.handler';
 import { MaterialRegisteredAuditHandler } from '@audit-logging/application/event-handlers/products/material-registered.handler';
 import { MaterialsImportedAuditHandler } from '@audit-logging/application/event-handlers/products/materials-imported.handler';
-import { ProductComponentsReorderedAuditHandler } from '@audit-logging/application/event-handlers/products/product-components-reordered.handler';
 import { DOMAIN_EVENT_HANDLER_METADATA } from '@framework/application';
 import { MaterialRegisteredByImport } from '@products/domain/events/material-registered-by-import.event';
 import { MaterialRestoredBeforeImport } from '@products/domain/events/material-restored-before-import.event';
@@ -118,9 +120,13 @@ describe('EventHandlers', () => {
     );
   });
 
-  it("subscribes the audit trail to a reordering of a product's components", () => {
+  it('subscribes the audit trail to every MI event, a reordering of its components included', () => {
     expect(EventHandlers).toEqual(
-      expect.arrayContaining([ProductComponentsReorderedAuditHandler]),
+      expect.arrayContaining([
+        ManufacturingInstructionRegisteredAuditHandler,
+        ManufacturingInstructionEditedAuditHandler,
+        ManufacturingInstructionDeletedAuditHandler,
+      ]),
     );
   });
 

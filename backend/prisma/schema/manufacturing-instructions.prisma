@@ -1,72 +1,116 @@
-// A Standard BOM's composition is a clone, not a reference: `standard_bom_component`
-// and `standard_bom_material` store a copy of the `componentId`/name and
-// `materialId`/name read back from the referenced product's *current*
-// composition at the moment of registration or editing — not a foreign key
-// into `product`/`component`/`material`. Those master rows (and the product
-// itself) live in `products.prisma` and can keep changing
-// after a Standard BOM has cloned them (see
-// `ManufacturingInstructionCompositionFactory`'s doc comment and
-// `src/modules/manufacturing-instructions/CLAUDE.md`). `productId` on `ManufacturingInstruction`
-// itself is the same kind of plain reference, for the same reason.
+// A manufacturing instruction (MI, «روش تولید», ADR 0011): the recipe one
+// product variation is made by — its MI code, standard length and
+// composition. The composition rows reference `products`' catalog by plain
+// id columns, not foreign keys, with the names snapshotted (ADR 0004), and
+// `product_id` is the same kind of plain reference, its full name and code
+// snapshotted beside it (carried by `products`' correction propagator).
 model ManufacturingInstruction {
   id             String                              @id @default(uuid())
+  // Unique, stored with English digits (`toAsciiDigits`).
   miCode         String                              @unique @map("mi_code")
-  // The brand a standard BOM carried before issue #142 moved it into its
-  // product's name. Read by nothing but the `brand_into_product_name`
-  // carry-over (which sets it to NULL once done), written only by the test
-  // stack's legacy-standard-BOM fixture: NULL everywhere else.
-  legacyBrand    String?                             @map("legacy_brand")
   standardLength Float                               @map("standard_length")
-  active         Boolean
-  description    String?
   productId      String                              @map("product_id")
-  // The referenced product's name, cloned at registration alongside
-  // `productId` itself — immutable afterwards, the same reasoning as the
-  // component/material names cloned into `ManufacturingInstructionComponent`/
-  // `ManufacturingInstructionMaterial` below (see the note atop this model).
   productName    String                              @map("product_name")
-  // The product's full code, cloned with `productName` (its full name, since
-  // the product tree). NULL only for a standard BOM of a product not yet
-  // carried over; the backfill fills it.
+  // NULL only for a product not yet carried over into the product tree.
   productCode    String?                             @map("product_code")
   createdAt      DateTime                            @default(now()) @map("created_at") @db.Timestamptz
   updatedAt      DateTime                            @updatedAt @map("updated_at") @db.Timestamptz
   components     ManufacturingInstructionComponent[]
+  standardBoms   StandardBom[]
 
-  @@map("standard_bom")
+  @@index([productId])
+  @@map("manufacturing_instruction")
 }
 
 model ManufacturingInstructionComponent {
   id                         String @id @default(uuid())
-  manufacturingInstructionId String @map("standard_bom_id")
-  // The id of the standalone `Component` row this line was cloned from — not
-  // a Prisma relation (see the note on `ManufacturingInstruction` above).
+  manufacturingInstructionId String @map("manufacturing_instruction_id")
+  // The catalog component's id — not a Prisma relation (see above).
   componentId                String @map("component_id")
   name                       String
-  // Index of this component within its BOM, as the aggregate's array order
-  // defined it — the order every read returns components in. Prisma
-  // guarantees no order on an `include` without an `orderBy`.
+  // The component's place in the MI's composition, 0-based (issue #122).
   position                   Int    @default(0)
 
   manufacturingInstruction ManufacturingInstruction           @relation(fields: [manufacturingInstructionId], references: [id], onDelete: Cascade)
   materials                ManufacturingInstructionMaterial[]
 
-  @@map("standard_bom_component")
+  @@index([manufacturingInstructionId])
+  @@index([componentId])
+  @@map("manufacturing_instruction_component")
 }
 
 model ManufacturingInstructionMaterial {
   id                                  String @id @default(uuid())
-  manufacturingInstructionComponentId String @map("standard_bom_component_id")
-  // The id of the standalone `Material` row this line was cloned from — not
-  // a Prisma relation, for the same reason as `ManufacturingInstructionComponent.componentId`.
+  manufacturingInstructionComponentId String @map("manufacturing_instruction_component_id")
+  // The catalog material's id — not a Prisma relation (see above).
   materialId                          String @map("material_id")
   name                                String
-  weight                              Float
-  // Index of this material within its component, as the aggregate's array
-  // order defined it — the order every read returns materials in.
   position                            Int    @default(0)
 
   manufacturingInstructionComponent ManufacturingInstructionComponent @relation(fields: [manufacturingInstructionComponentId], references: [id], onDelete: Cascade)
+
+  @@index([manufacturingInstructionComponentId])
+  @@index([materialId])
+  @@map("manufacturing_instruction_material")
+}
+
+// A standard BOM («آنالیز استاندارد») weighs its MI's composition (ADR
+// 0011): `standard_bom_component`/`standard_bom_material` hold exactly the
+// MI's `(component, material)` pairs, with their names and positions
+// mirroring the MI's (rewritten by the same propagators) and a weight each.
+// Its MI code, standard length and product are read through its MI. Its
+// MI's current standard BOM is the newest registered still existing:
+// `created_at` desc, then `registration_sequence` desc.
+model StandardBom {
+  id                         String                 @id @default(uuid())
+  manufacturingInstructionId String                 @map("manufacturing_instruction_id")
+  // «فعال»: the sales flag — never "current".
+  active                     Boolean
+  description                String?
+  createdAt                  DateTime               @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt                  DateTime               @updatedAt @map("updated_at") @db.Timestamptz
+  // Monotonic insertion order: the tie-break after `createdAt` deciding its
+  // MI's current standard BOM.
+  registrationSequence       Int                    @default(autoincrement()) @map("registration_sequence")
+  components                 StandardBomComponent[]
+
+  manufacturingInstruction ManufacturingInstruction @relation(fields: [manufacturingInstructionId], references: [id], onDelete: Restrict)
+
+  @@index([manufacturingInstructionId, createdAt, registrationSequence])
+  @@map("standard_bom")
+}
+
+model StandardBomComponent {
+  id            String @id @default(uuid())
+  standardBomId String @map("standard_bom_id")
+  // The id of the standalone `Component` row this line was cloned from — not
+  // a Prisma relation (see the note on `StandardBom` above).
+  componentId   String @map("component_id")
+  name          String
+  // Index of this component within its BOM, as the aggregate's array order
+  // defined it — the order every read returns components in. Prisma
+  // guarantees no order on an `include` without an `orderBy`.
+  position      Int    @default(0)
+
+  standardBom StandardBom           @relation(fields: [standardBomId], references: [id], onDelete: Cascade)
+  materials   StandardBomMaterial[]
+
+  @@map("standard_bom_component")
+}
+
+model StandardBomMaterial {
+  id                     String @id @default(uuid())
+  standardBomComponentId String @map("standard_bom_component_id")
+  // The id of the standalone `Material` row this line was cloned from — not
+  // a Prisma relation, for the same reason as `StandardBomComponent.componentId`.
+  materialId             String @map("material_id")
+  name                   String
+  weight                 Float
+  // Index of this material within its component, as the aggregate's array
+  // order defined it — the order every read returns materials in.
+  position               Int    @default(0)
+
+  standardBomComponent StandardBomComponent @relation(fields: [standardBomComponentId], references: [id], onDelete: Cascade)
 
   @@map("standard_bom_material")
 }

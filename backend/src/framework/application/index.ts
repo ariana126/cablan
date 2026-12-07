@@ -28,7 +28,10 @@ export type {
 } from './dependents/correction-propagator';
 export { CorrectionPropagator } from './dependents/correction-propagator';
 export { DependentsProbe } from './dependents/dependents-probe';
-export type { EditOfRecordInUse } from './dependents/record-dependencies';
+export type {
+  CorrectionWithoutConfirmation,
+  EditOfRecordInUse,
+} from './dependents/record-dependencies';
 export { RecordDependencies } from './dependents/record-dependencies';
 export { RecordHasDependents } from './dependents/record-has-dependents.exception';
 export type {
@@ -39,6 +42,8 @@ export type {
   ReferencedRecordType,
 } from './dependents/record-reference';
 export { DEPENDENT_KINDS } from './dependents/record-reference';
+export type { RegisteredStandardBom } from './dependents/standard-bom-pin-propagator';
+export { StandardBomPinPropagator } from './dependents/standard-bom-pin-propagator';
 export { DomainEventDispatcher } from './domain-event-dispatcher';
 export type { DomainEventHandlerOf } from './domain-event-handler.decorator';
 export {

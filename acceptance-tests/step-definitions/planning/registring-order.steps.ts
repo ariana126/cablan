@@ -1,4 +1,4 @@
-import { DataTable, Given, Then, When } from '@cucumber/cucumber';
+import { Given, Then, When } from '@cucumber/cucumber';
 import { Actor, actorInTheSpotlight } from '@serenity-js/core';
 import {
   performAsAnObserverOtherThanTheActor,
@@ -41,17 +41,11 @@ import {
   EnsureOrderIsDefined,
   EnsureOrderIsNotDefined,
   EnsureOrderIsUnchanged,
-  EnsureTheOrdersAre,
   EnsureToldAnOrderNeedsAnMiCode,
   EnsureToldTheMiCodeIsAlreadyAssigned,
   EnsureToldTheMiCodeIsNotDefined,
   EnsureToldTheOrderNumberIsTaken,
 } from '../../screenplay/planning/order-facts';
-import {
-  CarryOverLegacyOrders,
-  EnsureLegacyDailyBomsAreUnchanged,
-  legacyDailyBomsWereRegistered,
-} from '../../screenplay/planning/legacy-orders';
 
 // قابلیت: تعریف سفارش و تخصیص کد MI (issue #101)
 //
@@ -381,42 +375,4 @@ Then(
     performAsAnObserverOtherThanTheActor(
       EnsureNoDailyBomHasOrderNumber(orderNumber),
     ),
-);
-
-// قانون: هر شماره سفارشی که پیش از تعریف سفارشات در آنالیزهای روزانه ثبت شده، یک بار و با همه کدهای
-// MI آنالیزهایش در سفارشات دیده می شود — the two test-only endpoints
-// (`screenplay/planning/legacy-orders.ts`).
-
-Given(
-  'اینکه پیش از تعریف سفارشات، آنالیزهای روزانه زیر ثبت شده باشند',
-  (table: DataTable) =>
-    legacyDailyBomsWereRegistered(
-      table.hashes().map((row) => ({
-        orderNumber: row['شماره سفارش'],
-        trackingNumber: row['شماره ردیابی'],
-        miCode: row['کد MI'],
-        status: row['وضعیت'].trim(),
-      })),
-    ),
-);
-
-When('سفارشات آنالیزهای روزانه قبلی به سفارشات منتقل می شوند', () =>
-  actorInTheSpotlight().attemptsTo(CarryOverLegacyOrders()),
-);
-
-Then('سفارشات زیر در سیستم ثبت شده باشند', (table: DataTable) =>
-  performAsAnObserverOtherThanTheActor(
-    EnsureTheOrdersAre(
-      table.hashes().map((row) => ({
-        orderNumber: row['شماره سفارش'],
-        miCodes: row['کدهای MI'].split(',').map((code) => code.trim()),
-      })),
-    ),
-  ),
-);
-
-Then(
-  'شماره سفارش، شماره ردیابی، کد MI، وزن ها، وضعیت و جزئیات ویرایش هیچ یک از آنالیزهای روزانه قبلی تغییر نکرده باشد',
-  () =>
-    performAsAnObserverOtherThanTheActor(EnsureLegacyDailyBomsAreUnchanged()),
 );

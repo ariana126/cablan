@@ -1,17 +1,23 @@
 import { AppOrder } from '../../../core/orders/orders-gateway';
-import { AppStandardBom } from '../../../core/standard-boms/standard-boms-gateway';
+import { AppManufacturingInstruction } from '../../../core/manufacturing-instructions/manufacturing-instructions-gateway';
 import { MiCodeOption } from '../mi-code-option';
 
-/** A standard BOM as the orders page needs it: its MI code; the rest is filler. */
-export function standardBom(id: string, miCode: string): AppStandardBom {
+/** An MI as the orders page needs it: its MI code and product; the rest is filler. */
+export function manufacturingInstruction(
+  id: string,
+  miCode: string,
+  productName = 'کابل 2.5',
+): AppManufacturingInstruction {
   return {
     id,
     miCode,
     standardLength: 100,
-    active: true,
-    description: '',
     productId: 'p1',
+    productName,
+    productCode: null,
     components: [],
+    standardBomCount: 0,
+    currentStandardBomId: null,
   };
 }
 
@@ -28,8 +34,18 @@ export function order(overrides: Partial<AppOrder> = {}): AppOrder {
     id: 'o1',
     orderNumber: 'ORD-5001',
     miCodes: [
-      { standardBomId: 's1', miCode: '1001', productId: 'p1', productName: 'کابل 2.5' },
-      { standardBomId: 's2', miCode: '1002', productId: 'p1', productName: 'کابل 2.5' },
+      {
+        manufacturingInstructionId: 's1',
+        miCode: '1001',
+        productId: 'p1',
+        productName: 'کابل 2.5',
+      },
+      {
+        manufacturingInstructionId: 's2',
+        miCode: '1002',
+        productId: 'p1',
+        productName: 'کابل 2.5',
+      },
     ],
     dailyBomCount: 0,
     ...overrides,

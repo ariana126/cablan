@@ -14,7 +14,7 @@ export class BomFilterOptionsHandler implements IQueryHandler<BomFilterOptionsQu
       options.orderNumbers,
       options.trackingNumbers,
       options.componentNames,
-      options.standardBomMiCodes,
+      options.miCodes,
       options.productNames,
       options.registeredByUsers,
       options.approvalStatuses,

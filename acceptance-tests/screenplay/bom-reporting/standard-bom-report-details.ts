@@ -1,6 +1,18 @@
-import { d, Question, QuestionAdapter, Task } from '@serenity-js/core';
+import {
+  d,
+  Interaction,
+  Question,
+  QuestionAdapter,
+  Task,
+} from '@serenity-js/core';
 import { WaitUntil } from '../common/polling';
-import { Ensure, equals, isPresent } from '@serenity-js/assertions';
+import {
+  Ensure,
+  equals,
+  isGreaterThan,
+  isPresent,
+} from '@serenity-js/assertions';
+import { withLatinDigits } from '../common/persian-digits';
 import { Click, isVisible, Text } from '@serenity-js/web';
 import { StandardBomReportsPage } from '../ui/standard-bom-reports-page';
 import { ViewStandardBomReportList } from './standard-bom-report-list';
@@ -95,5 +107,73 @@ export const EnsureTotalWeightShown = (value: string): Task =>
     Ensure.that(
       Text.of(StandardBomReportsPage.detailTotalWeight()),
       equals(value),
+    ),
+  );
+
+/**
+ * «{actor} جزئیات آنالیز استاندارد قبلی روش تولید «…» را باز می کند» (MI, plan
+ * `2026-12-07-manufacturing-information.md`): the report row of that MI code whose «جاری» reads
+ * «خیر» — the MI's several standard BOMs share an MI code, so the detail button is reached through
+ * its row.
+ */
+export const OpenThePreviousStandardBomReportDetailsOf = (
+  miCode: string,
+): Task =>
+  Task.where(
+    d`#actor opens the report details of the previous standard BOM of MI "${miCode}"`,
+    ViewStandardBomReportList.unfiltered(),
+    WaitUntil(StandardBomReportsPage.rows().count(), isGreaterThan(0)),
+    Interaction.where(
+      d`#actor clicks the detail button of the previous standard BOM of "${miCode}"`,
+      async (actor) => {
+        for (const row of await actor.answer(StandardBomReportsPage.rows())) {
+          const code = withLatinDigits(
+            (
+              await actor.answer(
+                Text.of(StandardBomReportsPage.miCodeCellOfRow().of(row)),
+              )
+            ).trim(),
+          );
+          const current = (
+            await actor.answer(
+              Text.of(StandardBomReportsPage.currentCellOfRow().of(row)),
+            )
+          ).trim();
+          if (code === withLatinDigits(miCode) && current === 'خیر') {
+            await Click.on(
+              StandardBomReportsPage.detailButtonOfRow().of(row),
+            ).performAs(actor);
+            return;
+          }
+        }
+        throw new Error(
+          `The report shows no previous standard BOM of MI "${miCode}".`,
+        );
+      },
+    ),
+    WaitUntil(StandardBomReportsPage.detailStandardLength(), isVisible()),
+  );
+
+/** «وزن مواد اولیه «…» جز «…» در جزئیات «…» نمایش داده شود». */
+export const EnsureTheDetailWeightIs = (
+  componentName: string,
+  materialName: string,
+  weight: string,
+): Task =>
+  Task.where(
+    d`#actor ensures the details show ${weight} for "${materialName}" of "${componentName}"`,
+    Ensure.that(
+      Question.about(
+        d`the weights the details show for "${materialName}" of "${componentName}"`,
+        async (actor) =>
+          (await actor.answer(TheComponentDetailRows()))
+            .filter(
+              (row) =>
+                row.componentName.trim() === componentName &&
+                row.materialName.trim() === materialName,
+            )
+            .map((row) => withLatinDigits(row.weight.trim())),
+      ),
+      equals([weight]),
     ),
   );

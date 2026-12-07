@@ -15,6 +15,7 @@ import { QcEquipmentController } from '@maintenance/infrastructure/http/controll
 import { QcExecutionController } from '@maintenance/infrastructure/http/controllers/qc-execution/qc-execution.controller';
 import { QcInspectionController } from '@maintenance/infrastructure/http/controllers/qc-inspection/qc-inspection.controller';
 import { Controllers as ManufacturingInstructionsControllers } from '@manufacturing-instructions/infrastructure/http/controllers';
+import { ManufacturingInstructionController } from '@manufacturing-instructions/infrastructure/http/controllers/manufacturing-instruction/manufacturing-instruction.controller';
 import { StandardBomController } from '@manufacturing-instructions/infrastructure/http/controllers/standard-bom/standard-bom.controller';
 import { GUARDS_METADATA } from '@nestjs/common/constants';
 import { Controllers as ProductsControllers } from '@products/infrastructure/http/controllers';
@@ -298,6 +299,27 @@ describe('route roles', () => {
   // BOMs' report and export, and the daily-BOM dashboard — but keeps the
   // standard-BOM list the daily-BOM form reads compositions from, and every
   // daily-BOM route.
+  // ADR 0011: the MIs are read by every production role — the QC inspector
+  // reads an MI's composition on the daily-BOM form — and written by the
+  // roles that write products and standard BOMs.
+  it('opens the MIs to every production role, their writes to Management, the factory manager and the system admin', () => {
+    const roles = Object.fromEntries(
+      guardedRoutes([ManufacturingInstructionController]).map((route) => [
+        route.name.replace(`${ManufacturingInstructionController.name}.`, ''),
+        route.roles,
+      ]),
+    );
+    const writers = [Role.SystemAdmin, Role.Management, Role.FactoryManager];
+
+    expect(roles).toEqual({
+      list: [...PRODUCTION_ROLES],
+      get: [...PRODUCTION_ROLES],
+      register: writers,
+      update: writers,
+      delete: writers,
+    });
+  });
+
   it('keeps the standard-BOM report and export and the daily-BOM dashboard from the QC inspector', () => {
     const routes = guardedRoutes([
       BomDashboardController,

@@ -23,11 +23,9 @@ import {
   TheMaterialList,
   ViewMaterialList,
 } from './view-material-list';
-import { RegisterProduct } from './register-product';
-import {
-  freshComponentInProduct,
-  freshProductDetails,
-} from './product-details';
+import { RegisterMiUnlessRegistered } from './manufacturing-instruction';
+import { freshMiCodeForAnMi } from './manufacturing-instruction-records';
+import { freshComponentInProduct } from './product-details';
 
 /**
  * Facts about the system's registered materials, read and set over HTTP — the material vocabulary
@@ -296,10 +294,8 @@ export const changeMaterialCodeAsAPrecondition = (
     ),
   );
 
-/** «مواد اولیه «…» در یک محصول استفاده شده باشد» — a fresh product whose one component uses it. */
-export const useMaterialInAProductAsAPrecondition = (
-  name: string,
-): Promise<void> =>
+/** «مواد اولیه «…» در یک روش تولید استفاده شده باشد» — a fresh MI whose one component uses it. */
+export const useMaterialInAnMiAsAPrecondition = (name: string): Promise<void> =>
   keepingTheSpotlight(async () => {
     const admin = actorCalled('یاشار');
     await admin.attemptsTo(LogInAsPersona('یاشار'), ViewMaterialList());
@@ -310,15 +306,9 @@ export const useMaterialInAProductAsAPrecondition = (
       throw new Error(`No material named "${name}" is registered to use.`);
     }
     await admin.attemptsTo(
-      RegisterProduct.viaApiUsing(
-        freshProductDetails({
-          components: [
-            freshComponentInProduct({
-              materials: [{ name, code: material.code ?? '' }],
-            }),
-          ],
-        }),
-      ),
-      Ensure.that(LastResponse.status(), equals(201)),
+      RegisterMiUnlessRegistered({
+        miCode: freshMiCodeForAnMi(),
+        recipe: [{ name: freshComponentInProduct().name, materials: [name] }],
+      }),
     );
   });

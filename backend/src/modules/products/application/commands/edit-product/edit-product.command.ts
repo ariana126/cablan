@@ -4,8 +4,6 @@ import { ProductName } from '@products/domain/value/product-name.vo';
 import { ProductNaming } from '@products/domain/value/product-naming.vo';
 import { TreeNodeCode } from '@products/domain/value/tree-node-code.vo';
 
-import { EditProductComponentInput } from '../product-component.input';
-
 export class EditProductCommand {
   constructor(
     public readonly productId: Identity,
@@ -17,11 +15,9 @@ export class EditProductCommand {
      */
     public readonly editorRole: Role | null,
     public readonly name?: ProductName,
-    public readonly components?: EditProductComponentInput[],
     /**
      * Issue #110: the System Admin's correction of a product in use — its
-     * name, its composition (issue #136) and, since the product tree, its
-     * code and its folder.
+     * name and, since the product tree, its code, its folder and its naming.
      */
     public readonly applyToRelatedRecords: ApplyToRelatedRecords = ApplyToRelatedRecords.notAsked(),
     /** Its own code — left as it is when absent. */

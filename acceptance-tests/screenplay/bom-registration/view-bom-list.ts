@@ -24,7 +24,11 @@ export interface BomSummary {
   orderNumber: string;
   trackingNumber: string;
   description?: string;
-  standardBomId: string;
+  /** The MI code it was registered for (`miCode`, renamed from `standardBomMiCode`). */
+  miCode: string;
+  /** The pin: the standard BOM it is compared with — its MI's current one at registration, or the
+   * next one registered for the MI; `null` while none is (MI, plan `2026-12-07-…`). */
+  standardBomId: string | null;
   /** Issue #143: whole centimetres; `null` for a daily BOM registered before the sample length. */
   sampleLength?: number | null;
   components: ComponentInBomSummary[];

@@ -26,6 +26,8 @@ export type AuditRecordType =
   | 'Component'
   | 'Material'
   | 'StandardBom'
+  /** MI (plan `2026-12-07-manufacturing-information.md`), «روش تولید». */
+  | 'ManufacturingInstruction'
   | 'Bom'
   | 'MaterialImport'
   | 'Equipment'

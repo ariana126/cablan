@@ -6,63 +6,58 @@ import { PrismaService } from '@framework/infrastructure';
 import { PrismaBomDashboardRepository } from './bom-dashboard.repository';
 import { toWhereInput } from './bom-report.repository';
 
-// `listDashboardProducts` groups daily BOMs by (productName, standardBomId) and then folds the
-// groups of one product together. The fold is the only logic here, so Prisma is faked at the two
+// `listDashboardProducts` groups daily BOMs by the MI they are made by (ADR 0011) and then folds
+// the groups of one product's MIs together. The fold is the only logic here, so Prisma is faked at the two
 // calls it makes rather than reached through a database.
 function repositoryOver(
   groups: {
-    productName: string;
-    standardBomId: string;
+    manufacturingInstructionId: string;
     count: number;
     newest: Date;
   }[],
-  standardBoms: { id: string; productId: string; productName: string }[],
+  mis: { id: string; productId: string; productName: string }[],
 ) {
   const prisma = {
     bom: {
       groupBy: jest.fn().mockResolvedValue(
         groups.map((group) => ({
-          productName: group.productName,
-          standardBomId: group.standardBomId,
+          manufacturingInstructionId: group.manufacturingInstructionId,
           _count: { _all: group.count },
           _max: { createdAt: group.newest },
         })),
       ),
     },
     manufacturingInstruction: {
-      findMany: jest.fn().mockResolvedValue(standardBoms),
+      findMany: jest.fn().mockResolvedValue(mis),
     },
   };
   return new PrismaBomDashboardRepository(prisma as unknown as PrismaService);
 }
 
 describe('PrismaBomDashboardRepository.listDashboardProducts', () => {
-  it('sums the counts of a product’s standard BOMs and keeps the newest registration', async () => {
+  it('sums the counts of a product’s MIs and keeps the newest registration', async () => {
     const sut = repositoryOver(
       [
         {
-          productName: 'Alpha',
-          standardBomId: 'sb-1',
+          manufacturingInstructionId: 'mi-1',
           count: 2,
           newest: new Date('2026-06-21T04:00:00.000Z'),
         },
         {
-          productName: 'Alpha',
-          standardBomId: 'sb-2',
+          manufacturingInstructionId: 'mi-2',
           count: 3,
           newest: new Date('2026-06-23T04:00:00.000Z'),
         },
         {
-          productName: 'Alpha',
-          standardBomId: 'sb-3',
+          manufacturingInstructionId: 'mi-3',
           count: 1,
           newest: new Date('2026-06-22T04:00:00.000Z'),
         },
       ],
       [
-        { id: 'sb-1', productId: 'p1', productName: 'Alpha' },
-        { id: 'sb-2', productId: 'p1', productName: 'Alpha' },
-        { id: 'sb-3', productId: 'p1', productName: 'Alpha' },
+        { id: 'mi-1', productId: 'p1', productName: 'Alpha' },
+        { id: 'mi-2', productId: 'p1', productName: 'Alpha' },
+        { id: 'mi-3', productId: 'p1', productName: 'Alpha' },
       ],
     );
 
@@ -82,21 +77,19 @@ describe('PrismaBomDashboardRepository.listDashboardProducts', () => {
     const sut = repositoryOver(
       [
         {
-          productName: 'Bravo',
-          standardBomId: 'sb-2',
+          manufacturingInstructionId: 'mi-2',
           count: 1,
           newest: new Date('2026-06-20T04:00:00.000Z'),
         },
         {
-          productName: 'Alpha',
-          standardBomId: 'sb-1',
+          manufacturingInstructionId: 'mi-1',
           count: 4,
           newest: new Date('2026-06-22T04:00:00.000Z'),
         },
       ],
       [
-        { id: 'sb-1', productId: 'p1', productName: 'Alpha' },
-        { id: 'sb-2', productId: 'p2', productName: 'Bravo' },
+        { id: 'mi-1', productId: 'p1', productName: 'Alpha' },
+        { id: 'mi-2', productId: 'p2', productName: 'Bravo' },
       ],
     );
 
@@ -120,7 +113,7 @@ function dashboardRepositoryReturning(bomRow: Record<string, unknown>) {
     manufacturingInstruction: {
       findMany: jest
         .fn()
-        .mockResolvedValue([{ id: 'sb-1', productName: 'Alpha' }]),
+        .mockResolvedValue([{ id: 'mi-1', productName: 'Alpha' }]),
     },
   };
   return new PrismaBomDashboardRepository(prisma as unknown as PrismaService);
@@ -134,7 +127,8 @@ function dailyBomRow(overrides: Record<string, unknown> = {}) {
     createdAt: new Date('2026-06-22T04:00:00.000Z'),
     registeredBy: 'نیکروش',
     description: null,
-    standardBomMiCode: '1001',
+    standardBomId: 'sb-1',
+    miCode: '1001',
     approvalStatus: 'pending',
     reviewedBy: null,
     managementNote: null,
@@ -151,6 +145,22 @@ describe('PrismaBomDashboardRepository.listProductDailyBoms', () => {
     const [record] = await sut.listProductDailyBoms(Identity.new(), {});
 
     expect(record.registeredBy).toBe('نیکروش');
+  });
+
+  // ADR 0011: pinned or not, every daily BOM of the product's MIs is listed.
+  it('carries each daily BOM’s pin and MI code, none while it waits for a standard BOM', async () => {
+    const pinned = await dashboardRepositoryReturning(
+      dailyBomRow(),
+    ).listProductDailyBoms(Identity.new(), {});
+    const waiting = await dashboardRepositoryReturning(
+      dailyBomRow({ standardBomId: null }),
+    ).listProductDailyBoms(Identity.new(), {});
+
+    expect([pinned[0].standardBomId, pinned[0].miCode]).toEqual([
+      'sb-1',
+      '1001',
+    ]);
+    expect(waiting[0].standardBomId).toBeNull();
   });
 
   it('carries each daily BOM’s approval status, reviewer and management note', async () => {
@@ -242,7 +252,7 @@ describe('PrismaBomDashboardRepository approval filters', () => {
       manufacturingInstruction: {
         findMany: jest
           .fn()
-          .mockResolvedValue([{ id: 'sb-1', productName: 'Alpha' }]),
+          .mockResolvedValue([{ id: 'mi-1', productName: 'Alpha' }]),
       },
     };
     const sut = new PrismaBomDashboardRepository(
@@ -255,7 +265,7 @@ describe('PrismaBomDashboardRepository approval filters', () => {
     });
 
     expect(findMany.mock.calls[0][0].where).toEqual({
-      standardBomId: { in: ['sb-1'] },
+      manufacturingInstructionId: { in: ['mi-1'] },
       ...toWhereInput({ approvalStatuses: [], reviewers: [''] }),
     });
   });
@@ -306,7 +316,7 @@ describe('PrismaBomDashboardRepository number searches', () => {
       manufacturingInstruction: {
         findMany: jest
           .fn()
-          .mockResolvedValue([{ id: 'sb-1', productName: 'Alpha' }]),
+          .mockResolvedValue([{ id: 'mi-1', productName: 'Alpha' }]),
       },
     };
     const sut = new PrismaBomDashboardRepository(
@@ -318,7 +328,7 @@ describe('PrismaBomDashboardRepository number searches', () => {
     });
 
     expect(findMany.mock.calls[0][0].where).toEqual({
-      standardBomId: { in: ['sb-1'] },
+      manufacturingInstructionId: { in: ['mi-1'] },
       AND: [
         {},
         { trackingNumber: { contains: 'TRK-600', mode: 'insensitive' } },

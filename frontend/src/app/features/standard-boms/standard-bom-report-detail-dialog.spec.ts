@@ -35,7 +35,10 @@ function setUp(data: StandardBomReportDetailDialogData) {
 
 const detailResponse = {
   id: '1',
+  manufacturingInstructionId: 'mi-1',
   miCode: '1001',
+  registeredAt: '2026-12-01T08:00:00.000Z',
+  isCurrent: true,
   productName: 'کابل شبکه U/UTP 0.42 LEGRAND',
   standardLength: 305,
   active: true,
@@ -69,14 +72,33 @@ describe('StandardBomReportDetailDialog', () => {
     expect(root.querySelector('mat-progress-bar')).not.toBeNull();
 
     httpMock
-      .expectOne({ method: 'GET', url: '/api/standard-boms/report/detail/1001' })
+      .expectOne({ method: 'GET', url: '/api/standard-boms/report/detail/1' })
       .flush(detailResponse);
+  });
+
+  // MI design: one MI's standard BOMs are told apart by when they were registered, and the newest
+  // is its current one.
+  it('says when it was registered and whether it is its MI’s current standard BOM', async () => {
+    const { fixture, httpMock, root } = setUp({ id: '1', miCode: '1001', canManage: true });
+    httpMock
+      .expectOne({ method: 'GET', url: '/api/standard-boms/report/detail/1' })
+      .flush(detailResponse);
+    await fixture.whenStable();
+
+    const facts = new Map(
+      Array.from(root.querySelectorAll('dt')).map((term) => [
+        term.textContent?.trim(),
+        term.nextElementSibling?.textContent?.trim(),
+      ]),
+    );
+    expect(facts.get('تاریخ ثبت')).toMatch(/^۱۴۰۵\/۰۹\/۱۰ /);
+    expect(facts.get('جاری')).toBe('بله');
   });
 
   it('flattens every component/material pair into its own row, in order', async () => {
     const { fixture, httpMock, root } = setUp({ id: '1', miCode: '1001', canManage: true });
     httpMock
-      .expectOne({ method: 'GET', url: '/api/standard-boms/report/detail/1001' })
+      .expectOne({ method: 'GET', url: '/api/standard-boms/report/detail/1' })
       .flush(detailResponse);
     await fixture.whenStable();
 
@@ -95,7 +117,7 @@ describe('StandardBomReportDetailDialog', () => {
   it('names the product under the title, the brand now being part of its name', async () => {
     const { fixture, httpMock, root } = setUp({ id: '1', miCode: '1001', canManage: true });
     httpMock
-      .expectOne({ method: 'GET', url: '/api/standard-boms/report/detail/1001' })
+      .expectOne({ method: 'GET', url: '/api/standard-boms/report/detail/1' })
       .flush(detailResponse);
     await fixture.whenStable();
 
@@ -107,7 +129,7 @@ describe('StandardBomReportDetailDialog', () => {
   it('shows the standard length, description and total weight', async () => {
     const { fixture, httpMock, root } = setUp({ id: '1', miCode: '1001', canManage: true });
     httpMock
-      .expectOne({ method: 'GET', url: '/api/standard-boms/report/detail/1001' })
+      .expectOne({ method: 'GET', url: '/api/standard-boms/report/detail/1' })
       .flush(detailResponse);
     await fixture.whenStable();
 
@@ -122,7 +144,7 @@ describe('StandardBomReportDetailDialog', () => {
   it('shows a generic error and a retry button when the detail fails to load', async () => {
     const { fixture, httpMock, root } = setUp({ id: '1', miCode: '1001', canManage: true });
     httpMock
-      .expectOne({ method: 'GET', url: '/api/standard-boms/report/detail/1001' })
+      .expectOne({ method: 'GET', url: '/api/standard-boms/report/detail/1' })
       .flush({ title: 'Internal Server Error' }, { status: 500, statusText: 'Server Error' });
     await fixture.whenStable();
 
@@ -137,7 +159,7 @@ describe('StandardBomReportDetailDialog', () => {
       canManage: true,
     });
     httpMock
-      .expectOne({ method: 'GET', url: '/api/standard-boms/report/detail/1001' })
+      .expectOne({ method: 'GET', url: '/api/standard-boms/report/detail/1' })
       .flush(detailResponse);
     await fixture.whenStable();
 
@@ -155,7 +177,7 @@ describe('StandardBomReportDetailDialog', () => {
       canManage: true,
     });
     httpMock
-      .expectOne({ method: 'GET', url: '/api/standard-boms/report/detail/1001' })
+      .expectOne({ method: 'GET', url: '/api/standard-boms/report/detail/1' })
       .flush(detailResponse);
     await fixture.whenStable();
 
@@ -169,7 +191,7 @@ describe('StandardBomReportDetailDialog', () => {
   it('offers neither write action when the page says the visitor may not manage', async () => {
     const { fixture, httpMock, root } = setUp({ id: '1', miCode: '1001', canManage: false });
     httpMock
-      .expectOne({ method: 'GET', url: '/api/standard-boms/report/detail/1001' })
+      .expectOne({ method: 'GET', url: '/api/standard-boms/report/detail/1' })
       .flush(detailResponse);
     await fixture.whenStable();
 

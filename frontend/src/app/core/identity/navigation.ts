@@ -132,6 +132,9 @@ const WORK_AREAS: readonly NavigationCategory[] = [
 
 /** «اطلاعات پایه» — always second-to-last in the menu (issue #78). */
 const MASTER_DATA = category('master-data', 'اطلاعات پایه', [
+  // The MIs (MI design): directly above the products they are recipes of. The API lets every
+  // production role read them; the page is the writers', like the products'.
+  page('manufacturing-instructions', 'روش تولید', MANAGERS),
   page('products', 'محصولات', MANAGERS),
   page('components', 'اجزا', MANAGERS),
   page('materials', 'مواد اولیه', MANAGERS),

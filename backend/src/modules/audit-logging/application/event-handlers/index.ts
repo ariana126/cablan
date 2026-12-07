@@ -35,6 +35,9 @@ import { QcExecutionRecordedAuditHandler } from '@audit-logging/application/even
 import { ManufacturingInstructionDeletedAuditHandler } from '@audit-logging/application/event-handlers/manufacturing-instructions/manufacturing-instruction-deleted.handler';
 import { ManufacturingInstructionEditedAuditHandler } from '@audit-logging/application/event-handlers/manufacturing-instructions/manufacturing-instruction-edited.handler';
 import { ManufacturingInstructionRegisteredAuditHandler } from '@audit-logging/application/event-handlers/manufacturing-instructions/manufacturing-instruction-registered.handler';
+import { StandardBomDeletedAuditHandler } from '@audit-logging/application/event-handlers/manufacturing-instructions/standard-bom-deleted.handler';
+import { StandardBomEditedAuditHandler } from '@audit-logging/application/event-handlers/manufacturing-instructions/standard-bom-edited.handler';
+import { StandardBomRegisteredAuditHandler } from '@audit-logging/application/event-handlers/manufacturing-instructions/standard-bom-registered.handler';
 import { ComponentDeletedAuditHandler } from '@audit-logging/application/event-handlers/products/component-deleted.handler';
 import { ComponentRegisteredAuditHandler } from '@audit-logging/application/event-handlers/products/component-registered.handler';
 import { ComponentRenamedAuditHandler } from '@audit-logging/application/event-handlers/products/component-renamed.handler';
@@ -43,8 +46,6 @@ import { MaterialEditedAuditHandler } from '@audit-logging/application/event-han
 import { MaterialImportRevertedAuditHandler } from '@audit-logging/application/event-handlers/products/material-import-reverted.handler';
 import { MaterialRegisteredAuditHandler } from '@audit-logging/application/event-handlers/products/material-registered.handler';
 import { MaterialsImportedAuditHandler } from '@audit-logging/application/event-handlers/products/materials-imported.handler';
-import { ProductComponentsReorderedAuditHandler } from '@audit-logging/application/event-handlers/products/product-components-reordered.handler';
-import { ProductCompositionCorrectedAuditHandler } from '@audit-logging/application/event-handlers/products/product-composition-corrected.handler';
 import { ProductDeletedAuditHandler } from '@audit-logging/application/event-handlers/products/product-deleted.handler';
 import { ProductFolderDeletedAuditHandler } from '@audit-logging/application/event-handlers/products/product-folder-deleted.handler';
 import { ProductFolderEditedAuditHandler } from '@audit-logging/application/event-handlers/products/product-folder-edited.handler';
@@ -78,13 +79,14 @@ export const EventHandlers = [
   ProductFolderEditedAuditHandler,
   ProductFolderMovedAuditHandler,
   ProductFolderDeletedAuditHandler,
-  ProductComponentsReorderedAuditHandler,
-  ProductCompositionCorrectedAuditHandler,
   ProductDeletedAuditHandler,
-  // manufacturing-instructions
+  // manufacturing-instructions: MIs (ADR 0011) and standard BOMs
   ManufacturingInstructionRegisteredAuditHandler,
   ManufacturingInstructionEditedAuditHandler,
   ManufacturingInstructionDeletedAuditHandler,
+  StandardBomRegisteredAuditHandler,
+  StandardBomEditedAuditHandler,
+  StandardBomDeletedAuditHandler,
   // boms
   BomRegisteredAuditHandler,
   BomEditedAuditHandler,

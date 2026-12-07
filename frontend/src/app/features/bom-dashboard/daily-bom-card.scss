@@ -156,3 +156,13 @@ table {
     overflow-wrap: anywhere;
   }
 }
+
+/* «بدون آنالیز استاندارد» (MI design): a quiet note, icon and words, above the lines it explains. */
+.analysis__no-standard {
+  display: flex;
+  gap: var(--cablan-space-2);
+  align-items: center;
+  margin: 0;
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--cablan-meta);
+}

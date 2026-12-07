@@ -38,7 +38,7 @@ const dailyBom1 = {
   registeredAt: '2024-06-21T08:30:00.000Z',
   registeredBy: 'نیکروش',
   description: 'بررسی کیفیت اولیه',
-  standardBomMiCode: '1001',
+  miCode: '1001',
   approvalStatus: 'approved',
   reviewedBy: 'مصطفی',
   managementNote: null,
@@ -72,7 +72,7 @@ const dailyBom2 = {
   registeredAt: '2024-06-21T10:00:00.000Z',
   registeredBy: 'رضایی',
   description: 'نوسان دستگاه شماره ۲',
-  standardBomMiCode: '1001',
+  miCode: '1001',
   approvalStatus: 'pending',
   reviewedBy: null,
   managementNote: null,
@@ -143,7 +143,7 @@ async function setUpAs(role: Role) {
 /** What `GET /boms/report/filter-options` answers unless a test says otherwise. */
 const filterOptions = {
   componentNames: [],
-  standardBomMiCodes: [],
+  miCodes: [],
   productNames: [],
   registeredByUsers: [],
   approvalStatuses: ['approved', 'pending', 'rejected'],

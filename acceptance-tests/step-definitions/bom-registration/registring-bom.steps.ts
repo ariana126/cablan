@@ -54,7 +54,26 @@ import {
 } from '../../screenplay/bom-registration/daily-bom-order';
 import { defineOrderAsTheSystemAdminUnlessDefined } from '../../screenplay/planning/define-order';
 import { theOrderNumbered } from '../../screenplay/planning/order-details';
-import { performAsTheSystemAdmin } from '../../screenplay/common/observer';
+import {
+  performAsAnObserverOtherThanTheActor,
+  performAsTheSystemAdmin,
+} from '../../screenplay/common/observer';
+import { LetTimePass } from '../../screenplay/common/clock';
+import {
+  EnsureDailyBomApprovalStatusIs,
+  EnsureDailyBomIsComparedWith,
+  EnsureDailyBomIsUnpinned,
+  reviewDailyBomIntoStatusAsAPrecondition,
+} from '../../screenplay/bom-registration/daily-bom-pinning';
+import { EnsurePreviewSaysInsteadOfTheDifferences } from '../../screenplay/bom-registration/bom-preview';
+import {
+  RegisterStandardBom,
+  RegisterStandardBomForMi,
+} from '../../screenplay/bom-registration/register-standard-bom';
+import { theLastRegisteredStandardBom } from '../../screenplay/bom-registration/standard-bom-details';
+import { DeleteStandardBom } from '../../screenplay/bom-registration/delete-standard-bom';
+import { RegisterMiUnlessRegistered } from '../../screenplay/bom-registration/manufacturing-instruction';
+import { declareTheMiHasNoStandardBom } from '../../screenplay/bom-registration/manufacturing-instruction-records';
 import { theOrderNumberIsTypedInto } from '../../screenplay/common/order-number-form-context';
 import { theMiCodeErrorIsAbout } from '../../screenplay/common/mi-code-error-context';
 import {
@@ -198,7 +217,7 @@ When('{actor} آن را ویرایش می کند', async (actor: Actor) => {
   const target = theLastRegisteredBom();
   const changes: Partial<NewBomDetails> = { orderNumber: freshOrderNumber() };
   rememberAttempt<Partial<NewBomDetails>>(changes);
-  await theOrderIsDefinedFor(changes.orderNumber!, target.standardBomMiCode);
+  await theOrderIsDefinedFor(changes.orderNumber!, target.miCode);
   return actor.attemptsTo(EditBom.using(target.orderNumber, changes));
 });
 
@@ -326,7 +345,7 @@ When('وزن هر یک از مواد اولیه ها را خالی میگذار�
   return actorInTheSpotlight().attemptsTo(
     AttemptToRegisterLeavingAllMaterialWeightsEmpty({
       id: attempted.standardBomId,
-      miCode: attempted.standardBomMiCode,
+      miCode: attempted.miCode,
     }),
   );
 });
@@ -352,7 +371,7 @@ When('وزن هر یک از مواد اولیه ها را صفر میگذارد'
   return actorInTheSpotlight().attemptsTo(
     AttemptToRegisterWithAllMaterialWeightsZero({
       id: attempted.standardBomId,
-      miCode: attempted.standardBomMiCode,
+      miCode: attempted.miCode,
     }),
   );
 });
@@ -509,7 +528,7 @@ When(
     rememberAttempt<Partial<NewBomDetails>>(changes);
     await theOrderIsDefinedFor(
       changes.orderNumber!,
-      theLastRegisteredBom().standardBomMiCode,
+      theLastRegisteredBom().miCode,
     );
     return actor.attemptsTo(EditBom.fromThePreview(changes));
   },
@@ -600,7 +619,7 @@ When(
   '{actor} شماره سفارش آن را به {string} تغییر می دهد',
   async (actor: Actor, orderNumber: string) => {
     const target = theLastRegisteredBom();
-    await theOrderIsDefinedFor(orderNumber, target.standardBomMiCode);
+    await theOrderIsDefinedFor(orderNumber, target.miCode);
     return actor.attemptsTo(EditBom.using(target.orderNumber, { orderNumber }));
   },
 );
@@ -638,7 +657,7 @@ Then('آنالیز روزانه جدیدی برای کد MI {string} ثبت شد
 const anAttemptFor = (orderNumber: string): NewBomDetails => {
   const attempt: NewBomDetails = {
     standardBomId: '',
-    standardBomMiCode: '',
+    miCode: '',
     orderNumber,
     trackingNumber: freshTrackingNumber(),
     components: [],
@@ -1042,4 +1061,108 @@ Then(
 
 Then('طول نمونه ای برای آن آنالیز روزانه ثبت نشده باشد', () =>
   actorInTheSpotlight().attemptsTo(EnsureSampleLengthOfThatDailyBomIs(null)),
+);
+
+// ---------------------------------------------------------------------------------------------
+// The pin (plan `2026-12-07-manufacturing-information.md`): a daily BOM is compared with its MI's
+// current standard BOM at registration, or — when there is none — with the next one registered for
+// the MI (late pinning), whatever its review status. Facts read `GET boms/:id`'s `standardBomId`
+// and the pinned standard BOM over HTTP as an observer; the standard BOM registered in a `When` goes
+// through `/standard-boms`' form. «… هیچ آنالیز استانداردی …», «آنالیز استاندارد جدیدی … ثبت شده
+// باشد» and «وزن استاندارد … برابر … باشد» are step-definitions/common.steps.ts's.
+
+/** What the page and the Gherkin call a daily BOM with no standard BOM. */
+const NO_STANDARD_BOM = 'بدون آنالیز استاندارد';
+
+const ensureUnpinned = (orderNumber: string, said: string) => {
+  if (said !== NO_STANDARD_BOM) {
+    throw new Error(
+      `Only «${NO_STANDARD_BOM}» is a known state of a daily BOM, not «${said}».`,
+    );
+  }
+  return performAsAnObserverOtherThanTheActor(
+    EnsureDailyBomIsUnpinned({ orderNumber }),
+  );
+};
+
+Then('آن آنالیز روزانه {string} باشد', (said: string) =>
+  ensureUnpinned(theAttempt<NewBomDetails>().orderNumber, said),
+);
+
+Then('آنالیز روزانه {string} {string} باشد', ensureUnpinned);
+
+Then(
+  'آنالیز روزانه {string} با وزن استاندارد {string} مواد اولیه {string} جز {string} مقایسه شود',
+  (
+    orderNumber: string,
+    weight: string,
+    materialName: string,
+    componentName: string,
+  ) =>
+    performAsAnObserverOtherThanTheActor(
+      EnsureDailyBomIsComparedWith(
+        { orderNumber },
+        { componentName, materialName, weight: Number(weight) },
+      ),
+    ),
+);
+
+Then(
+  'در پیش نمایش آن آنالیز روزانه به جای اختلاف وزن {string} نشان داده شود',
+  (note: string) =>
+    actorInTheSpotlight().attemptsTo(
+      EnsurePreviewSaysInsteadOfTheDifferences(note),
+    ),
+);
+
+// Deleted over HTTP, then declared standard-less, so the daily BOM that follows waits unpinned.
+Given(
+  'آنالیز استاندارد {string} ثبت و سپس حذف شده باشد',
+  async (miCode: string) => {
+    await performAsTheSystemAdmin(
+      RegisterMiUnlessRegistered({ miCode }),
+      RegisterStandardBomForMi(miCode),
+    );
+    await performAsTheSystemAdmin(
+      DeleteStandardBom.viaApiUsing(theLastRegisteredStandardBom().id),
+    );
+    declareTheMiHasNoStandardBom(miCode);
+  },
+);
+
+Given(
+  'وضعیت تایید آنالیز روزانه {string} {string} باشد',
+  reviewDailyBomIntoStatusAsAPrecondition,
+);
+
+Then(
+  'وضعیت تایید آنالیز روزانه {string} همچنان {string} باشد',
+  (orderNumber: string, label: string) =>
+    performAsAnObserverOtherThanTheActor(
+      EnsureDailyBomApprovalStatusIs(orderNumber, label),
+    ),
+);
+
+/** A minute first, so the new standard BOM is the newest registered on the frozen clock. */
+const ONE_MINUTE = 60_000;
+
+When(
+  '{actor} آنالیز استاندارد جدیدی برای روش تولید {string} با وزن استاندارد مواد اولیه {string} جز {string} برابر {string} ثبت می کند',
+  async (
+    actor: Actor,
+    miCode: string,
+    materialName: string,
+    _componentName: string,
+    weight: string,
+  ) => {
+    await performAsTheSystemAdmin(LetTimePass(ONE_MINUTE));
+    // No «… وارد سیستم شده باشد» precedes it: the browser login reads the persona's notes.
+    await actor.attemptsTo(
+      LogInAsPersonaUnlessLoggedIn(actor.name),
+      RegisterStandardBom.using(miCode, { active: true }, [
+        { materialName, weight: Number(weight) },
+      ]),
+    );
+    actorCalled(actor.name);
+  },
 );

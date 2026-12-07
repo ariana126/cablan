@@ -11,6 +11,19 @@ export const theOpenDialogShowsAnAlert = async (
   actor: AnswersQuestions & UsesAbilities,
 ): Promise<boolean> => (await actor.answer(OpenDialog.alert())).isVisible();
 
+/** Whether any of `elements` is visible — a dialog's field errors, of which the first in the page
+ * need not be the one showing. */
+export const anyIsVisible = async (
+  elements: readonly { isVisible(): Promise<boolean> }[],
+): Promise<boolean> => {
+  for (const element of elements) {
+    if (await element.isVisible()) {
+      return true;
+    }
+  }
+  return false;
+};
+
 /**
  * What a `WaitFor…ToBeAnswered` poll throws when its deadline passes with the dialog still open
  * and saying nothing — neither closed (accepted) nor showing an error or its alert (refused). A

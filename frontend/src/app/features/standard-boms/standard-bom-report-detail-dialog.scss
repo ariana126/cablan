@@ -8,7 +8,7 @@
 /* Three tiles on a low surface: the label small and muted, the value in the card-title style. */
 .detail-fields {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
   gap: var(--cablan-space-3);
   margin: 0;
 }

@@ -3,36 +3,36 @@
 // `@EventsHandler` reacting to a mutating domain event already emitted by
 // another module (identity, products, manufacturing-instructions, boms) — see src/modules/audit-logging/CLAUDE.md.
 model AuditLogEntry {
-  id         String   @id @default(uuid())
-  occurredAt DateTime @map("occurred_at") @db.Timestamptz
-  actorId    String   @map("actor_id")
+  id           String                @id @default(uuid())
+  occurredAt   DateTime              @map("occurred_at") @db.Timestamptz
+  actorId      String                @map("actor_id")
   // A denormalized snapshot of the acting user's display name at the moment
   // of the event, resolved once via `DisplayNameProvider` — never a live
   // join back into `identity`'s `app_user`, so a later rename or deletion
   // never rewrites history. See `AuditLogProjector`.
-  actorName String @map("actor_name")
+  actorName    String                @map("actor_name")
   // 'User' | 'Product' | 'Component' | 'Material' | 'StandardBom' | 'Bom' —
   // plain `String`, not a Prisma enum, the same convention `app_user.role`
   // already uses; the finite set is enforced in the application layer
   // (`AuditRecordType`).
-  recordType String @map("record_type")
-  recordId   String @map("record_id")
+  recordType   String                @map("record_type")
+  recordId     String                @map("record_id")
   // 'Registered' | 'Edited' | 'Deleted' | 'Approved' | 'ApprovalRevoked' —
   // see `AuditAction`.
-  action  String
-  changes AuditLogEntryChange[]
+  action       String
+  changes      AuditLogEntryChange[]
   // The reference a reader identifies the record by (`trackingNumber` /
   // `TRK-3005`), shown beside the changes rather than among them. Both null
   // when the entry has none — every entry but a daily BOM's Approved /
   // ApprovalRevoked, and every row written before these columns existed.
-  subjectField String? @map("subject_field")
-  subjectValue String? @map("subject_value")
+  subjectField String?               @map("subject_field")
+  subjectValue String?               @map("subject_value")
   // Monotonic insertion order: the list's tie-breaker after `occurredAt`, so
   // entries written at the same instant (an edit and the approval revocation
   // it caused, in one transaction under a pinned clock) still list
   // deterministically, newest-recorded first. Existing rows were numbered
   // when the column was added.
-  sequence     Int     @default(autoincrement())
+  sequence     Int                   @default(autoincrement())
 
   // Three separate single-column indexes, not one composite: the list query
   // (`ListAuditLogHandler`) filters by any AND-combination of actorName,

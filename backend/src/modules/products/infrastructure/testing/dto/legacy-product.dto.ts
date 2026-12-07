@@ -1,19 +1,13 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
-import { IsArray, IsNotEmpty, IsString, ValidateNested } from 'class-validator';
+import { IsNotEmpty, IsString } from 'class-validator';
 
-import { RegisterProductComponentDto } from '../../http/controllers/product/dto/register-product.dto';
-
-/** A product as registered before the product tree: a name and a composition. */
+/**
+ * A product as registered before the product tree: a name. Its composition,
+ * once given here too, left the product with ADR 0011 — an MI carries it.
+ */
 export class LegacyProductDto {
   @IsString()
   @IsNotEmpty()
   @ApiProperty({ example: 'کابل NYY' })
   name: string;
-
-  @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => RegisterProductComponentDto)
-  @ApiProperty({ type: RegisterProductComponentDto, isArray: true })
-  components: RegisterProductComponentDto[];
 }

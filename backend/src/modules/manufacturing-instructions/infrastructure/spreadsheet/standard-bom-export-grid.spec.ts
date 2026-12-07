@@ -1,19 +1,21 @@
-import { ManufacturingInstructionExportItem } from '@manufacturing-instructions/application/queries/export-manufacturing-instructions/manufacturing-instruction-export.read-model';
+import { StandardBomExportItem } from '@manufacturing-instructions/application/queries/export-standard-boms/standard-bom-export.read-model';
 
 import {
-  buildManufacturingInstructionExportGrid,
+  buildStandardBomExportGrid,
   StandardBomExportFormat,
 } from './standard-bom-export-grid';
 
 /**
- * Two standard BOMs: the first active with three (component, material) entries, the second
- * inactive with one and no description. The expected grids are written out by hand.
+ * Two standard BOMs of two MIs: the first active but no longer its MI's current, with three
+ * (component, material) entries; the second its MI's current but inactive — «جاری» and «فعال»
+ * are two different things (ADR 0011) — with one and no description. The expected grids are written out by hand.
  */
-const mi1001: ManufacturingInstructionExportItem = {
+const mi1001: StandardBomExportItem = {
   miCode: '1001',
   productName: 'کابل شبکه U/UTP 0.42 LEGRAND',
   standardLength: 305,
   active: true,
+  isCurrent: false,
   description: 'بررسی کیفیت اولیه',
   components: [
     {
@@ -27,11 +29,12 @@ const mi1001: ManufacturingInstructionExportItem = {
   ],
 };
 
-const mi1002: ManufacturingInstructionExportItem = {
+const mi1002: StandardBomExportItem = {
   miCode: '1002',
   productName: 'کابل شبکه U/UTP 0.42 LEGRAND',
   standardLength: 500,
   active: false,
+  isCurrent: true,
   description: null,
   components: [
     { name: 'روکش', materials: [{ name: 'آلومینیوم', weight: 12 }] },
@@ -42,6 +45,7 @@ const LEADING_HEADERS = [
   'کد MI',
   'نام محصول',
   'متراژ استاندارد',
+  'جاری',
   'فعال',
   'توضیحات',
 ];
@@ -50,6 +54,7 @@ const MI_1001_LEADING = [
   '1001',
   'کابل شبکه U/UTP 0.42 LEGRAND',
   305,
+  'خیر',
   'بله',
   'بررسی کیفیت اولیه',
 ];
@@ -58,13 +63,14 @@ const MI_1002_LEADING = [
   '1002',
   'کابل شبکه U/UTP 0.42 LEGRAND',
   500,
+  'بله',
   'خیر',
   '-',
 ];
 
-describe('buildManufacturingInstructionExportGrid', () => {
+describe('buildStandardBomExportGrid', () => {
   it('shapes one row per (component, material) entry in the "perMaterial" format', () => {
-    const grid = buildManufacturingInstructionExportGrid(
+    const grid = buildStandardBomExportGrid(
       [mi1001, mi1002],
       StandardBomExportFormat.PerMaterial,
     );
@@ -79,7 +85,7 @@ describe('buildManufacturingInstructionExportGrid', () => {
   });
 
   it('gives each material line a numbered (component, material, weight) slot in the "perBom" format, padding missing slots with -', () => {
-    const grid = buildManufacturingInstructionExportGrid(
+    const grid = buildStandardBomExportGrid(
       [mi1001, mi1002],
       StandardBomExportFormat.PerBom,
     );
@@ -126,18 +132,12 @@ describe('buildManufacturingInstructionExportGrid', () => {
 
   it('produces only a header row when there is nothing to export', () => {
     expect(
-      buildManufacturingInstructionExportGrid(
-        [],
-        StandardBomExportFormat.PerMaterial,
-      ),
+      buildStandardBomExportGrid([], StandardBomExportFormat.PerMaterial),
     ).toEqual([
       [...LEADING_HEADERS, 'نام جز', 'نام مواد اولیه', 'وزن مواد اولیه'],
     ]);
     expect(
-      buildManufacturingInstructionExportGrid(
-        [],
-        StandardBomExportFormat.PerBom,
-      ),
+      buildStandardBomExportGrid([], StandardBomExportFormat.PerBom),
     ).toEqual([LEADING_HEADERS]);
   });
 });

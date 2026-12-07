@@ -57,7 +57,7 @@ const registeredBom = {
   productName: 'کابل افشان',
   orderNumber: 'ORD-5001',
   trackingNumber: 'TRK-9',
-  standardBomMiCode: '1001',
+  miCode: '1001',
   approvalStatus: 'pending',
   components: [],
   editHistory: [],

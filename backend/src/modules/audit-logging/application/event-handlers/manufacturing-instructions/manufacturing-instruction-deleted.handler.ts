@@ -16,7 +16,7 @@ export class ManufacturingInstructionDeletedAuditHandler implements DomainEventH
 
   async handle(event: ManufacturingInstructionDeleted): Promise<void> {
     await this.projector.project(
-      AuditRecordType.StandardBom,
+      AuditRecordType.ManufacturingInstruction,
       event.manufacturingInstructionId,
       AuditAction.Deleted,
       AuditSnapshot.of(
@@ -24,8 +24,6 @@ export class ManufacturingInstructionDeletedAuditHandler implements DomainEventH
           miCode: event.snapshot.miCode,
           productName: event.snapshot.productName,
           standardLength: event.snapshot.standardLength,
-          active: event.snapshot.active,
-          description: event.snapshot.description,
         },
         event.snapshot.components,
       ).asDeletion(),

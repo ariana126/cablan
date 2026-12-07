@@ -3,8 +3,8 @@ import { QueryHandlers } from '@boms/application/queries';
 import { BomCompositionFactory } from '@boms/application/service/bom-composition.factory';
 import { BomDashboardRepository } from '@boms/application/service/bom-dashboard.repository';
 import { BomReportRepository } from '@boms/application/service/bom-report.repository';
+import { ManufacturingInstructionLookup } from '@boms/application/service/manufacturing-instruction-lookup';
 import { OrderReadRepository } from '@boms/application/service/order-read.repository';
-import { StandardBomLookup } from '@boms/application/service/standard-bom-lookup';
 import { StandardBomWeights } from '@boms/application/service/standard-bom-weights';
 import { BomRepository } from '@boms/domain/service/bom.repository';
 import { OrderRepository } from '@boms/domain/service/order.repository';
@@ -19,6 +19,7 @@ import { PrismaBomsCompositionChangePropagator } from './persistence/boms-compos
 import { PrismaBomsCompositionOrderPropagator } from './persistence/boms-composition-order.propagator';
 import { PrismaBomsCorrectionPropagator } from './persistence/boms-correction.propagator';
 import { PrismaBomsDependentsProbe } from './persistence/boms-dependents.probe';
+import { PrismaBomsStandardBomPinPropagator } from './persistence/boms-standard-bom-pin.propagator';
 import { PrismaOrderRepository } from './persistence/order.repository';
 import { PrismaOrderReadRepository } from './persistence/order-read.repository';
 
@@ -46,11 +47,15 @@ import { PrismaOrderReadRepository } from './persistence/order-read.repository';
     PrismaBomsCorrectionPropagator,
     PrismaBomsCompositionOrderPropagator,
     PrismaBomsCompositionChangePropagator,
+    // Late pinning (ADR 0011): the application's one
+    // `StandardBomPinPropagator`, which `RecordDependenciesModule` hands
+    // `manufacturing-instructions` as the port.
+    PrismaBomsStandardBomPinPropagator,
     ...CommandHandlers,
     ...QueryHandlers,
     BomCompositionFactory,
     StandardBomWeights,
-    StandardBomLookup,
+    ManufacturingInstructionLookup,
     {
       provide: BomRepository,
       useClass: PrismaBomRepository,

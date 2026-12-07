@@ -1,7 +1,7 @@
-import { Check, d, notes, Task } from '@serenity-js/core';
+import { Check, d, notes, Question, Task } from '@serenity-js/core';
 import { WaitUntil } from '../common/polling';
 import { Ensure, equals, isPresent, not } from '@serenity-js/assertions';
-import { Attribute, Click, isVisible, Page } from '@serenity-js/web';
+import { Attribute, Click, isVisible, Page, Text } from '@serenity-js/web';
 import { AuthNotes, LogIn } from '../common/login';
 import { PersonaCredentialsNotes } from '../common/personas';
 import { AppShell } from '../ui/app-shell';
@@ -16,6 +16,7 @@ import { HomePage } from '../ui/home-page';
 const MAIN_MENU_TRAILS: Record<string, readonly string[]> = {
   'داشبورد روزانه': ['کنترل کیفیت', 'گزارشات'],
   اجزا: ['اطلاعات پایه'],
+  'روش تولید': ['اطلاعات پایه'],
 };
 
 const trailTo = (page: string): readonly string[] => {
@@ -63,6 +64,47 @@ export const OpenFromTheMainMenu = {
       Click.on(AppShell.mainMenuPage(page)),
     ),
 };
+
+/**
+ * «{actor} منوی … را باز می کند» — logs in through `/login`, opens the drawer if shut and expands
+ * that category of the main menu.
+ */
+export const OpenTheMainMenuCategory = (category: string): Task =>
+  Task.where(
+    d`#actor opens the main menu category «${category}»`,
+    LogIn.using(
+      notes<AuthNotes>().get('username'),
+      notes<PersonaCredentialsNotes>().get('password'),
+    ),
+    WaitUntil(HomePage.heading(), isVisible()),
+    Check.whether(AppShell.openMainMenuButton(), isVisible()).andIfSo(
+      Click.on(AppShell.openMainMenuButton()),
+    ),
+    WaitUntil(AppShell.mainMenu(), isVisible()),
+    ExpandMainMenuCategory(category),
+  );
+
+/** ««X» در آن منو درست بالای «Y» باشد» — in the open menu, X's link comes immediately before Y's. */
+export const EnsureMenuEntryIsRightAbove = (
+  upper: string,
+  lower: string,
+): Task =>
+  Task.where(
+    d`#actor ensures «${upper}» is right above «${lower}» in the main menu`,
+    WaitUntil(AppShell.mainMenuPage(lower), isPresent()),
+    Ensure.that(
+      Question.about(
+        d`the main menu entry right above «${lower}»`,
+        async (actor) => {
+          const entries = (
+            await actor.answer(Text.ofAll(AppShell.mainMenuPages()))
+          ).map((entry) => entry.replace(/\s+/g, ' ').trim());
+          return entries[entries.indexOf(lower) - 1];
+        },
+      ),
+      equals<string | undefined>(upper),
+    ),
+  );
 
 /**
  * «داشبورد روزانه به او نشان داده شود» — the dashboard's own heading at its own address. A page the

@@ -1,4 +1,7 @@
-import { RecordDependencies } from '@framework/application';
+import {
+  RecordDependencies,
+  StandardBomPinPropagator,
+} from '@framework/application';
 import { Module } from '@nestjs/common';
 import { DiscoveryModule } from '@nestjs/core';
 
@@ -7,6 +10,10 @@ import { DiscoveredCompositionChangePropagators } from './discovered-composition
 import { DiscoveredCompositionOrderPropagators } from './discovered-composition-order-propagators';
 import { DiscoveredCorrectionPropagators } from './discovered-correction-propagators';
 import { DiscoveredDependentsProbes } from './discovered-dependents-probes';
+import {
+  DelegatingStandardBomPinPropagator,
+  DiscoveredStandardBomPinPropagators,
+} from './discovered-standard-bom-pin-propagator';
 
 /**
  * Provides `RecordDependencies` (issue #94) over every `DependentsProbe`,
@@ -19,6 +26,11 @@ import { DiscoveredDependentsProbes } from './discovered-dependents-probes';
  * does for any module. It also gives the edit controllers
  * `ApplyToRelatedRecordsResolver`, the per-request role lookup behind an edit
  * route's `applyToRelatedRecords`.
+ *
+ * And it binds `StandardBomPinPropagator` (ADR 0011) to the one
+ * implementation the application holds, discovered the same way, so the
+ * module registering standard BOMs reaches the daily BOMs' owner without
+ * importing it.
  */
 @Module({
   imports: [DiscoveryModule],
@@ -28,6 +40,12 @@ import { DiscoveredDependentsProbes } from './discovered-dependents-probes';
     DiscoveredCorrectionPropagators,
     DiscoveredCompositionOrderPropagators,
     DiscoveredCompositionChangePropagators,
+    DiscoveredStandardBomPinPropagators,
+    DelegatingStandardBomPinPropagator,
+    {
+      provide: StandardBomPinPropagator,
+      useExisting: DelegatingStandardBomPinPropagator,
+    },
     {
       provide: RecordDependencies,
       useFactory: (
@@ -50,6 +68,10 @@ import { DiscoveredDependentsProbes } from './discovered-dependents-probes';
       ],
     },
   ],
-  exports: [RecordDependencies, ApplyToRelatedRecordsResolver],
+  exports: [
+    RecordDependencies,
+    ApplyToRelatedRecordsResolver,
+    StandardBomPinPropagator,
+  ],
 })
 export class RecordDependenciesModule {}

@@ -6,6 +6,8 @@ export type DependentKind =
   | 'product'
   /** Product tree: a product with a standard BOM below a refused folder, named by its full name. */
   | 'product-in-use'
+  /** An MI referencing a product, component or material, named by its MI code. */
+  | 'manufacturing-instruction'
   | 'standard-bom'
   | 'daily-bom'
   | 'resampled-daily-bom'
@@ -41,6 +43,7 @@ const COUNTED_PHRASES: Readonly<
 > = {
   product: (count) => `${count} محصول`,
   'product-in-use': (count) => `${count} محصول زیر این پوشه`,
+  'manufacturing-instruction': (count) => `${count} روش تولید`,
   'standard-bom': (count) => `${count} آنالیز استاندارد`,
   'daily-bom': (count) => `${count} آنالیز روزانه`,
   'equipment-pm-plan': (count) => `برنامه PM ${count} تجهیز`,

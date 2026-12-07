@@ -1,29 +1,25 @@
 import { DomainEvent } from '@framework/domain';
 
-import { ManufacturingInstructionCompositionReplacement } from './manufacturing-instruction.snapshot';
+import {
+  MiCompositionReplacement,
+  MiFieldChange,
+} from './manufacturing-instruction.snapshot';
 
-// One entry per editable scalar field that actually changed — never for a
-// field resent unchanged. `ManufacturingInstruction.edit()` computes this by comparing
-// each old field value (still on hand before it overwrites `this._...`)
-// against the incoming new value; a subscriber (e.g. audit-logging) reads
-// this directly rather than diffing old/new snapshots itself.
-export interface ManufacturingInstructionFieldChange {
-  readonly field: string;
-  readonly previousValue: string;
-  readonly newValue: string;
-}
-
+/**
+ * One edit of an MI, whatever it changed — one event, so one audit entry.
+ * `changes` holds a line per field that really changed (`miCode`,
+ * `standardLength`, `productName`) and, for a pure reordering of its
+ * components (issue #122), one `componentOrder` line: the component names
+ * before and after, joined by «، ». `replacedComposition` is the composition
+ * before and after when the edit replaced it (an MI not in use) or corrected
+ * it (the System Admin's issue #136), `null` otherwise.
+ */
 export class ManufacturingInstructionEdited implements DomainEvent {
   constructor(
     public readonly manufacturingInstructionId: string,
+    /** Its MI code as the edit leaves it. */
     public readonly miCode: string,
-    public readonly standardLength: number,
-    public readonly description: string | undefined,
-    public readonly active: boolean,
-    public readonly changes: ManufacturingInstructionFieldChange[],
-    // The composition before and after, when the same edit also replaced
-    // it — carried here, not in a second event, so one edit is one event.
-    // `null` when the composition was left as it was.
-    public readonly replacedComposition: ManufacturingInstructionCompositionReplacement | null = null,
+    public readonly changes: readonly MiFieldChange[],
+    public readonly replacedComposition: MiCompositionReplacement | null,
   ) {}
 }

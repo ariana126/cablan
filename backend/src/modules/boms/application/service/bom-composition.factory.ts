@@ -4,125 +4,125 @@ import {
 } from '@boms/application/commands/bom-component.input';
 import {
   BomCompositionEntryNotFound,
-  BomStandardBomNotFound,
+  BomManufacturingInstructionNotFound,
 } from '@boms/application/exceptions';
 import { BomComponentLine } from '@boms/domain/value/bom-component-line.vo';
 import { BomMaterialLine } from '@boms/domain/value/bom-material-line.vo';
+import { MiClone } from '@boms/domain/value/mi-clone';
 import { Weight } from '@boms/domain/value/weight.vo';
 import { EntityNotFound, Identity } from '@framework/domain';
 import { GetManufacturingInstructionByMiCodeQuery } from '@manufacturing-instructions/application/queries/get-manufacturing-instruction-by-mi-code/get-manufacturing-instruction-by-mi-code.query';
-import { ManufacturingInstructionReadModel } from '@manufacturing-instructions/application/queries/list-manufacturing-instructions/manufacturing-instruction.read-model';
+import {
+  ManufacturingInstructionReadModel,
+  MiComponentItem,
+  MiMaterialItem,
+} from '@manufacturing-instructions/application/queries/list-manufacturing-instructions/manufacturing-instruction.read-model';
 import { Injectable } from '@nestjs/common';
 import { QueryBus } from '@nestjs/cqrs';
 
-type StandardBomComponent =
-  ManufacturingInstructionReadModel['components'][number];
-type StandardBomMaterial = StandardBomComponent['materials'][number];
-
 /**
- * A standard BOM's resolved id and its `productName`/`standardLength`
- * snapshot, alongside the daily BOM's own owned component/material lines
- * cloned from that standard BOM's current composition. `standardBomId`,
- * `productName` and `standardLength` are what `RegisterBomHandler`
- * fixes onto the new `Bom` (alongside the command's own `standardBomMiCode`)
- * — cloned at registration, the same way `standardBomId` itself is.
- * `EditBomHandler` uses `componentLines`, and the rest only when the edit
- * re-points the daily BOM at another MI code (see `Bom.edit()`).
+ * The MI a daily BOM is made by (ADR 0011), as the daily BOM clones it, with
+ * the MI's current standard BOM — what the daily BOM is pinned to, `null`
+ * while the MI has none — and the daily BOM's own component/material lines
+ * cloned from the MI's composition. `RegisterBomHandler` and
+ * `ResampleBomHandler` fix all of it onto the daily BOM; `EditBomHandler`
+ * uses `componentLines`, and the rest only when the edit re-points the daily
+ * BOM at another MI (see `Bom.editRepointed()`).
  */
 export interface BomComposition {
-  readonly standardBomId: Identity;
-  // The standard BOM's own MI code (as stored, English digits) and its
-  // product's id — what an edit re-pointing a daily BOM at another MI code
-  // keeps and checks against its order (issue #101).
-  readonly miCode: string;
+  readonly mi: MiClone;
+  // The MI's product's id — what an edit re-pointing a daily BOM at another
+  // MI code checks against its order (issue #101).
   readonly productId: string;
-  readonly productName: string;
-  readonly productCode: string | null;
-  readonly standardLength: number;
+  readonly currentStandardBomId: Identity | null;
   readonly componentLines: BomComponentLine[];
 }
 
 /**
- * Clones a standard BOM's *current* composition into a daily BOM's own owned
- * component/material lines, attaching the caller-supplied weight to each
- * material. This is a real copy, not a reference: once built, the returned
- * `BomComponentLine`s are immutable value objects with no link back to the
- * standard BOM, so a later change to the standard BOM's own composition
- * never retroactively changes an already-registered daily BOM.
+ * Clones an MI's composition into a daily BOM's own owned component/material
+ * lines, attaching the caller-supplied weight to each material. This is a
+ * real copy, not a reference: once built, the returned `BomComponentLine`s
+ * are immutable value objects with no link back to the MI, so a later change
+ * to the MI's composition never retroactively changes an already-registered
+ * daily BOM — the MI's own propagators carry its corrections in.
  *
- * Reads the standard BOM through `GetManufacturingInstructionByMiCodeQuery` on the
- * `QueryBus` — never a direct call into `manufacturing-instructions`' repository or
- * domain layer — the read-side mirror of `ManufacturingInstructionCompositionFactory`'s
- * own read-side crossing into `products`. See src/modules/boms/CLAUDE.md and
- * the narrow dependency-cruiser exception this relies on.
+ * Reads the MI through `GetManufacturingInstructionByMiCodeQuery` on the
+ * `QueryBus` — never a direct call into `manufacturing-instructions`'
+ * repository or domain layer. See src/modules/boms/CLAUDE.md and the narrow
+ * dependency-cruiser exception this relies on. The read model carries the
+ * MI's current standard BOM, so one query serves the clone and the pin.
+ * It reads the MI held `FOR SHARE` (ADR 0011): a standard BOM registered
+ * meanwhile, its MI held `FOR UPDATE`, either commits first and is read as
+ * current, or waits for the daily BOM and then late-pins it — so the caller
+ * dispatches it inside the unit of work that saves the daily BOM.
  *
- * Used identically by both registration and editing: neither operation
- * creates a new `Component`/`Material` master row, so there is no
- * "create vs. reuse" branch — every `componentId`/`materialId` here must
- * already exist in the standard BOM's current composition, or the whole
- * request is rejected before anything is built.
- *
- * The cloned lines are laid out in the standard BOM's own order — its
- * components in the order it defines them, each component's materials
- * likewise — whatever order the caller listed them in, so a daily BOM's
- * composition always reads in the same order as the standard it was cloned
- * from.
+ * Used identically by registration, re-sampling and editing: every
+ * `componentId`/`materialId` here must already be in the MI's composition,
+ * or the whole request is rejected before anything is built. The cloned
+ * lines are laid out in the MI's own order, whatever order the caller listed
+ * them in.
  */
 @Injectable()
 export class BomCompositionFactory {
   constructor(private readonly queryBus: QueryBus) {}
 
   async buildComposition(
-    standardBomMiCode: string,
+    miCode: string,
     components: BomComponentInput[],
   ): Promise<BomComposition> {
-    const standardBom = await this.fetchStandardBom(standardBomMiCode);
+    const mi = await this.fetchMi(miCode);
     return {
-      standardBomId: Identity.fromString(standardBom.id),
-      miCode: standardBom.miCode,
-      productId: standardBom.productId,
-      productName: standardBom.productName,
-      productCode: standardBom.productCode,
-      standardLength: standardBom.standardLength,
-      componentLines: inStandardOrder(
-        standardBom.components,
+      mi: MiClone.of({
+        manufacturingInstructionId: Identity.fromString(mi.id),
+        miCode: mi.miCode,
+        productName: mi.productName,
+        productCode: mi.productCode,
+        standardLength: mi.standardLength,
+      }),
+      productId: mi.productId,
+      currentStandardBomId:
+        mi.currentStandardBomId === null
+          ? null
+          : Identity.fromString(mi.currentStandardBomId),
+      componentLines: inMiOrder(
+        mi.components.map((component) => component.componentId),
         components.map((component) =>
-          BomCompositionFactory.buildComponentLine(standardBom, component),
+          BomCompositionFactory.buildComponentLine(mi, component),
         ),
         (line) => line.componentId().asString(),
       ),
     };
   }
 
-  private async fetchStandardBom(
-    standardBomMiCode: string,
+  private async fetchMi(
+    miCode: string,
   ): Promise<ManufacturingInstructionReadModel> {
     try {
       return await this.queryBus.execute<
         GetManufacturingInstructionByMiCodeQuery,
         ManufacturingInstructionReadModel
-      >(new GetManufacturingInstructionByMiCodeQuery(standardBomMiCode));
+      >(new GetManufacturingInstructionByMiCodeQuery(miCode, true));
     } catch (error) {
       if (error instanceof EntityNotFound) {
-        throw BomStandardBomNotFound.withMiCode(standardBomMiCode);
+        throw BomManufacturingInstructionNotFound.withMiCode(miCode);
       }
       throw error;
     }
   }
 
   private static buildComponentLine(
-    standardBom: ManufacturingInstructionReadModel,
+    mi: ManufacturingInstructionReadModel,
     component: BomComponentInput,
   ): BomComponentLine {
-    const existingComponent = standardBom.components.find(
-      (candidate) => candidate.id === component.componentId,
+    const existingComponent: MiComponentItem | undefined = mi.components.find(
+      (candidate) => candidate.componentId === component.componentId,
     );
     if (existingComponent === undefined) {
       throw BomCompositionEntryNotFound.forComponent(component.componentId);
     }
 
-    const materialLines = inStandardOrder(
-      existingComponent.materials,
+    const materialLines = inMiOrder(
+      existingComponent.materials.map((material) => material.materialId),
       component.materials.map((material) =>
         BomCompositionFactory.buildMaterialLine(existingComponent, material),
       ),
@@ -130,26 +130,26 @@ export class BomCompositionFactory {
     );
 
     return BomComponentLine.of(
-      Identity.fromString(existingComponent.id),
+      Identity.fromString(existingComponent.componentId),
       existingComponent.name,
       materialLines,
     );
   }
 
   private static buildMaterialLine(
-    component: StandardBomComponent,
+    component: MiComponentItem,
     material: BomMaterialInput,
   ): BomMaterialLine {
-    const existingMaterial: StandardBomMaterial | undefined =
+    const existingMaterial: MiMaterialItem | undefined =
       component.materials.find(
-        (candidate) => candidate.id === material.materialId,
+        (candidate) => candidate.materialId === material.materialId,
       );
     if (existingMaterial === undefined) {
       throw BomCompositionEntryNotFound.forMaterial(material.materialId);
     }
 
     return BomMaterialLine.of(
-      Identity.fromString(existingMaterial.id),
+      Identity.fromString(existingMaterial.materialId),
       existingMaterial.name,
       material.weight === null ? null : Weight.ofGrams(material.weight),
     );
@@ -157,14 +157,14 @@ export class BomCompositionFactory {
 }
 
 // Sorts already-validated lines into the order their counterparts hold in
-// the standard BOM. Every id is known to be present there — a missing one
-// was rejected while the line was built.
-function inStandardOrder<T>(
-  standard: ReadonlyArray<{ id: string }>,
+// the MI. Every id is known to be present there — a missing one was
+// rejected while the line was built.
+function inMiOrder<T>(
+  ids: readonly string[],
   lines: T[],
   idOf: (line: T) => string,
 ): T[] {
-  const rank = new Map(standard.map((entry, index) => [entry.id, index]));
+  const rank = new Map(ids.map((id, index) => [id, index]));
   return lines.toSorted(
     (a, b) => (rank.get(idOf(a)) ?? 0) - (rank.get(idOf(b)) ?? 0),
   );

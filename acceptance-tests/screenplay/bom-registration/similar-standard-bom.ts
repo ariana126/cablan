@@ -1,86 +1,40 @@
 import {
   AnswersQuestions,
   d,
+  Interaction,
   Question,
   QuestionAdapter,
   Task,
 } from '@serenity-js/core';
-import { Ensure, equals } from '@serenity-js/assertions';
-import { LastResponse } from '@serenity-js/rest';
+import { Ensure, equals, not } from '@serenity-js/assertions';
 import { Click, Enter, isVisible, Text, Value } from '@serenity-js/web';
 import { WaitUntil } from '../common/polling';
 import { isGone } from '../common/is-gone';
 import { ChooseRowAction } from '../common/row-actions';
 import { readAsTheSystemAdmin } from '../common/observer';
 import { taskDependingOn } from '../common/task-depending-on';
-import { withLatinDigits } from '../common/persian-digits';
 import { StandardBomsPage } from '../ui/standard-boms-page';
 import {
   LocateStandardBomsPage,
   WaitForTheStandardBomFormToBeAnswered,
 } from './standard-bom-form';
-import { RegisterStandardBomAndRememberIt } from './register-standard-bom';
-import { RegisterProductUnlessRegistered } from './register-product';
+import { StandardBomSummary } from './view-standard-bom-list';
 import {
-  freshProductDetails,
-  theProductRegisteredWithName,
-} from './product-details';
-import { ProductSummary } from './view-product-list';
-import {
-  StandardBomSummary,
-  TheStandardBomList,
-  ViewStandardBomList,
-} from './view-standard-bom-list';
+  readTheStandardBomOfMi,
+  theStandardBomWithMiCodeIn,
+} from './standard-boms-of-mi';
+import { theStandardBomNotedBeforeTheAttempt } from './record-dependencies';
 
 /**
- * Issue #133 — «تعریف آنالیز مشابه»: a new, independent standard BOM registered from an existing
- * one. A `/standard-boms` row's menu item opens the ordinary new standard BOM form (`POST
- * standard-boms` on save) filled from the source — product (still selectable), MI code,
- * standard length, active flag, description and every standard weight. Keeping the MI code is
- * refused like any duplicate (409 `standard-bom-mi-code-taken`, shown as the form's MI code error).
+ * Issue #133 — «تعریف آنالیز مشابه», moved under the MI (plan `2026-12-07-manufacturing-
+ * information.md`): a `/standard-boms` row's menu item opens the new standard BOM form **for the
+ * same MI** (shown locked, as `StandardBomsPage.lockedMi`) filled from the source — active flag,
+ * description and every standard weight. Saving registers a new standard BOM of that MI, which
+ * becomes its current one; the source stays, as its previous one.
  *
  * Every action here is the browser's; the source is noted over the API beforehand (by the step, as
  * یاشار — `record-dependencies.ts#NoteTheStandardBom`), and the facts are read over the API.
  */
-
-export interface StandardBomInformation {
-  standardLength: string;
-  description: string;
-}
-
-// ---------------------------------------------------------------------------------------------
-// The precondition
-
-/**
- * «اینکه آنالیز استاندارد «…» با متراژ استاندارد «…» و توضیحات «…» برای محصول «…» ثبت شده
- * باشد» — the product unless registered (the Background registers it, with a fresh
- * composition), then the standard BOM cloning it with those values, «فعال», and a fresh weight per
- * material.
- */
-export const RegisterStandardBomWithInformationForProduct = (
-  miCode: string,
-  productName: string,
-  information: StandardBomInformation,
-): Task =>
-  Task.where(
-    d`#actor registers standard BOM "${miCode}" for product "${productName}" with ${information}`,
-    RegisterProductUnlessRegistered(freshProductDetails({ name: productName })),
-    taskDependingOn(
-      `#actor registers standard BOM "${miCode}" for "${productName}"`,
-      Question.about(`product "${productName}"`, () =>
-        theProductRegisteredWithName(productName),
-      ),
-      (product) => [
-        RegisterStandardBomAndRememberIt(product, {
-          miCode,
-          standardLength: information.standardLength,
-          description: information.description,
-          active: true,
-        }),
-        Ensure.that(LastResponse.status(), equals(201)),
-      ],
-    ),
-  );
 
 // ---------------------------------------------------------------------------------------------
 // The form
@@ -95,21 +49,10 @@ export const OpenTheSimilarStandardBomFormOf = (sourceMiCode: string): Task =>
     WaitUntil(StandardBomsPage.newStandardBomFormHeading(), isVisible()),
   );
 
-/** The same, and then waits until the form holds the source's MI code, so what the actor types next
- * is not overwritten by the form filling itself in. */
-const OpenTheFilledSimilarStandardBomFormOf = (sourceMiCode: string): Task =>
-  Task.where(
-    d`#actor opens the similar standard BOM form of "${sourceMiCode}", filled in`,
-    OpenTheSimilarStandardBomFormOf(sourceMiCode),
-    WaitUntil(Value.of(StandardBomsPage.miCodeField()), equals(sourceMiCode)),
-  );
-
-/** What a standard BOM form shows, field by field. Lengths and weights as numbers, so «305» and
- * «305.0» are one value. */
+/** What a standard BOM form opened for an MI shows. Weights as numbers, so «105» and «105.0» are
+ * one value. */
 interface StandardBomFormValues {
-  product: string;
-  miCode: string;
-  standardLength: number;
+  mi: string;
   active: string;
   description: string;
   weights: Array<{ material: string; weight: number }>;
@@ -117,36 +60,44 @@ interface StandardBomFormValues {
 
 const ACTIVE_LABEL = { true: 'فعال', false: 'غیرفعال' } as const;
 
+const theFormValuesOf = (
+  source: StandardBomSummary,
+  miCode: string,
+): StandardBomFormValues => ({
+  mi: miCode,
+  active: ACTIVE_LABEL[`${source.active}`],
+  description: source.description ?? '',
+  weights: source.components.flatMap((component) =>
+    component.materials.map((material) => ({
+      material: material.name,
+      weight: Number(material.weight),
+    })),
+  ),
+});
+
 /** The values the source standard BOM should fill the form with, read over the API as یاشار. */
 const TheValuesOfStandardBom = (
+  sourceMiCode: string,
   miCode: string,
 ): QuestionAdapter<StandardBomFormValues> =>
-  Question.about(d`the form values of standard BOM "${miCode}"`, async () => {
-    const source = theStandardBomWithMiCode(
-      await readAsTheSystemAdmin<StandardBomSummary[]>('standard-boms'),
-      miCode,
-    );
-    const product = (
-      await readAsTheSystemAdmin<ProductSummary[]>('products')
-    ).find((candidate) => candidate.id === source.productId);
-    return {
-      product: product?.name ?? `(product ${source.productId})`,
-      miCode: source.miCode,
-      standardLength: source.standardLength,
-      active: ACTIVE_LABEL[`${source.active}`],
-      description: source.description ?? '',
-      weights: source.components.flatMap((component) =>
-        component.materials.map((material) => ({
-          material: material.name,
-          weight: material.weight,
-        })),
-      ),
-    };
-  });
+  Question.about(
+    d`the form values of standard BOM "${sourceMiCode}"`,
+    async () => {
+      const source = theStandardBomWithMiCodeIn(
+        await readAsTheSystemAdmin<StandardBomSummary[]>('standard-boms'),
+        sourceMiCode,
+      );
+      if (!source) {
+        throw new Error(`No standard BOM "${sourceMiCode}" is registered.`);
+      }
+      return theFormValuesOf(source, miCode);
+    },
+  );
 
-/** What the open standard BOM form shows — a weight for each of `materials`, reached by name. */
+/** What the open standard BOM form shows; the MI as the MI code its locked label opens with. */
 const theValuesOfTheOpenStandardBomForm = async (
   actor: AnswersQuestions,
+  miCode: string,
   materials: string[],
 ): Promise<StandardBomFormValues> => {
   const weights: StandardBomFormValues['weights'] = [];
@@ -158,12 +109,11 @@ const theValuesOfTheOpenStandardBomForm = async (
       ),
     });
   }
+  const lockedMi = (await actor.answer(Text.of(StandardBomsPage.lockedMi())))
+    .replace(/\s+/g, ' ')
+    .trim();
   return {
-    product: await actor.answer(Value.of(StandardBomsPage.productSelect())),
-    miCode: await actor.answer(Value.of(StandardBomsPage.miCodeField())),
-    standardLength: Number(
-      await actor.answer(Value.of(StandardBomsPage.standardLengthField())),
-    ),
+    mi: lockedMi.includes(miCode) ? miCode : lockedMi,
     active: (
       await actor.answer(Text.of(StandardBomsPage.activeToggle()))
     ).trim(),
@@ -175,23 +125,24 @@ const theValuesOfTheOpenStandardBomForm = async (
 };
 
 /**
- * «فرم ثبت آنالیز استاندارد جدید با اطلاعات آنالیز استاندارد «…» باز شود» — the registration form
- * (not the edit one), its product picker still there and showing the source's product, and every
- * other field — MI code, standard length, active flag, description, each material's standard
- * weight — holding the source's value.
+ * «فرم ثبت آنالیز استاندارد جدید برای روش تولید «…» با اطلاعات آنالیز استاندارد «…» باز شود» —
+ * the registration form, locked to that MI, its active flag, description and each material's
+ * standard weight holding the source's value.
  */
 export const EnsureTheNewStandardBomFormShowsStandardBom = (
+  miCode: string,
   sourceMiCode: string,
 ): Task =>
   taskDependingOn(
-    `#actor ensures the new standard BOM form shows standard BOM "${sourceMiCode}"`,
-    TheValuesOfStandardBom(sourceMiCode),
+    `#actor ensures the new standard BOM form for MI "${miCode}" shows standard BOM "${sourceMiCode}"`,
+    TheValuesOfStandardBom(sourceMiCode, miCode),
     (expected) => {
       const shown = Question.about(
         'what the open standard BOM form shows',
         (actor) =>
           theValuesOfTheOpenStandardBomForm(
             actor,
+            miCode,
             expected.weights.map((line) => line.material),
           ),
       );
@@ -203,101 +154,58 @@ export const EnsureTheNewStandardBomFormShowsStandardBom = (
     },
   );
 
-/** «… آنالیز مشابه «…» را با کد MI «…» ثبت می کند» — the filled form, the MI code changed, saved;
- * a saved form closes. */
+/** One weight a similar standard BOM is saved with. */
+export interface SimilarStandardWeight {
+  componentName: string;
+  materialName: string;
+  weight: string;
+}
+
+/**
+ * «… آنالیز مشابه «…» را با وزن استاندارد مواد اولیه «…» جز «…» برابر «…» ثبت می کند» — the form
+ * opened and filled from the source (waited for, so the fill does not overwrite what is typed),
+ * that weight typed over, saved; a saved form closes.
+ */
 export const RegisterSimilarStandardBom = (
   sourceMiCode: string,
-  changes: { miCode: string },
+  line: SimilarStandardWeight,
 ): Task =>
   Task.where(
-    d`#actor registers a standard BOM similar to "${sourceMiCode}" with ${changes}`,
-    OpenTheFilledSimilarStandardBomFormOf(sourceMiCode),
-    Enter.theValue(changes.miCode).into(StandardBomsPage.miCodeField()),
+    d`#actor registers a standard BOM similar to "${sourceMiCode}" with ${line}`,
+    OpenTheSimilarStandardBomFormOf(sourceMiCode),
+    WaitUntil(
+      Value.of(StandardBomsPage.weightField(line.materialName)),
+      not(equals('')),
+    ),
+    Enter.theValue(line.weight).into(
+      StandardBomsPage.weightField(line.materialName),
+    ),
     Click.on(StandardBomsPage.submitButton()),
     WaitForTheStandardBomFormToBeAnswered(),
-    // Saved, not refused: a refusal keeps the form open with its error or alert.
     WaitUntil(StandardBomsPage.newStandardBomFormHeading(), isGone()),
-  );
-
-/** «… تلاش می کند آنالیز مشابه «…» را بدون تغییر کد MI ثبت کند» — the filled form saved as it is,
- * waiting for the answer (expected: the duplicate MI code error). */
-export const AttemptToRegisterSimilarStandardBomKeepingItsMiCode = (
-  sourceMiCode: string,
-): Task =>
-  Task.where(
-    d`#actor attempts to register a standard BOM similar to "${sourceMiCode}" keeping its MI code`,
-    OpenTheFilledSimilarStandardBomFormOf(sourceMiCode),
-    Click.on(StandardBomsPage.submitButton()),
-    WaitForTheStandardBomFormToBeAnswered(),
   );
 
 // ---------------------------------------------------------------------------------------------
 // Facts
 
-/** A standard BOM as «همان اطلاعات» means it: everything but its id and MI code — components by
- * name, each material by name with its standard weight. */
-const theInformationOf = (standardBom: StandardBomSummary) => ({
-  productId: standardBom.productId,
-  standardLength: standardBom.standardLength,
-  active: standardBom.active,
-  description: standardBom.description ?? null,
-  components: standardBom.components.map((component) => ({
-    name: component.name,
-    materials: component.materials.map((material) => ({
-      name: material.name,
-      weight: material.weight,
-    })),
-  })),
-});
-
-const theStandardBomWithMiCode = (
-  standardBoms: StandardBomSummary[],
-  miCode: string,
-): StandardBomSummary => {
-  const found = standardBoms.find(
-    (candidate) =>
-      withLatinDigits(candidate.miCode) === withLatinDigits(miCode),
-  );
-  if (!found) {
-    throw new Error(`No standard BOM with MI code "${miCode}" is registered.`);
-  }
-  return found;
-};
+/** A standard BOM as «بدون تغییر» means it — everything but whether it is still current. */
+const withoutCurrency = ({
+  isCurrent: _isCurrent,
+  ...rest
+}: StandardBomSummary) => rest;
 
 /**
- * «آنالیز استاندارد «…» با همان اطلاعات آنالیز استاندارد «…» در سیستم ثبت شده باشد» — the new
- * standard BOM is registered and carries the source's product, standard length, active flag,
- * description and components, materials and weights.
+ * «آنالیز استاندارد قبلی روش تولید «…» بدون تغییر در سیستم ثبت شده باشد» — the source, noted
+ * before the action, is now the MI's previous standard BOM, otherwise exactly as it was.
  */
-export const EnsureStandardBomCarriesTheInformationOf = (
-  miCode: string,
-  sourceMiCode: string,
-): Task =>
-  Task.where(
-    d`#actor ensures standard BOM "${miCode}" carries the information of "${sourceMiCode}"`,
-    ViewStandardBomList(),
-    Ensure.that(
-      Question.about(
-        d`the information of standard BOM "${miCode}"`,
-        async (actor) =>
-          theInformationOf(
-            theStandardBomWithMiCode(
-              await actor.answer(TheStandardBomList()),
-              miCode,
-            ),
-          ),
-      ),
-      equals(
-        Question.about(
-          d`the information of standard BOM "${sourceMiCode}"`,
-          async (actor) =>
-            theInformationOf(
-              theStandardBomWithMiCode(
-                await actor.answer(TheStandardBomList()),
-                sourceMiCode,
-              ),
-            ),
-        ),
-      ),
-    ),
+export const EnsureThePreviousStandardBomIsAsNoted = (miCode: string) =>
+  Interaction.where(
+    d`#actor ensures the previous standard BOM of MI "${miCode}" is as noted`,
+    async (actor) => {
+      const previous = await readTheStandardBomOfMi(actor, miCode, 'previous');
+      await Ensure.that(
+        withoutCurrency(previous),
+        equals(withoutCurrency(theStandardBomNotedBeforeTheAttempt())),
+      ).performAs(actor);
+    },
   );

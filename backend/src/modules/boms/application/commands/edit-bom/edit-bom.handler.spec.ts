@@ -5,8 +5,8 @@ import {
 import { BomCompositionFactory } from '@boms/application/service/bom-composition.factory';
 import { InMemoryBomRepository } from '@boms/application/support/in-memory-bom-repository';
 import { InMemoryOrderRepository } from '@boms/application/support/in-memory-order-repository';
+import { stubManufacturingInstructions } from '@boms/application/support/stub-manufacturing-instructions';
 import { StubQueryBus } from '@boms/application/support/stub-query-bus';
-import { stubStandardBoms } from '@boms/application/support/stub-standard-boms';
 import { Bom } from '@boms/domain/bom.aggregate';
 import { BomMiCodeNotInOrder } from '@boms/domain/exceptions/bom-mi-code-not-in-order.exception';
 import { EditReasonRequired } from '@boms/domain/exceptions/edit-reason-required.exception';
@@ -16,6 +16,7 @@ import { BomComponentLine } from '@boms/domain/value/bom-component-line.vo';
 import { BomEditRecord } from '@boms/domain/value/bom-edit-record.vo';
 import { BomEditSource } from '@boms/domain/value/bom-edit-source';
 import { BomMaterialLine } from '@boms/domain/value/bom-material-line.vo';
+import { MiClone } from '@boms/domain/value/mi-clone';
 import { OrderMiCode } from '@boms/domain/value/order-mi-code.vo';
 import { OrderNumber } from '@boms/domain/value/order-number.vo';
 import { SampleLength } from '@boms/domain/value/sample-length.vo';
@@ -25,6 +26,7 @@ import {
   RecordDependencies,
   RecordHasDependents,
 } from '@framework/application';
+import { ImmediateUnitOfWork } from '@framework/application/support/immediate-unit-of-work';
 import { StubDependentsProbe } from '@framework/application/support/stub-dependents-probe';
 import { Clock, EntityNotFound, Identity, Role } from '@framework/domain';
 import { QueryBus } from '@nestjs/cqrs';
@@ -45,32 +47,37 @@ class FixedClock extends Clock {
 
 const COMPOSITION = [
   {
-    id: 'component-1',
+    componentId: 'component-1',
     name: 'Bolt',
-    materials: [{ id: 'material-1', name: 'Steel Rod', weight: 150 }],
+    materials: [{ materialId: 'material-1', name: 'Steel Rod' }],
   },
   {
-    id: 'component-2',
+    componentId: 'component-2',
     name: 'Nut',
-    materials: [{ id: 'material-2', name: 'Copper Wire', weight: 100 }],
+    materials: [{ materialId: 'material-2', name: 'Copper Wire' }],
   },
 ];
 
-// 1234, 1235 and 1236 are standard BOMs of «Product 1», 2001 of another.
-function standardBom(miCode: string, productId = 'product-1') {
+// 1234, 1235 and 1236 are MIs of «Product 1», 2001 of another. The seeded
+// daily BOM is pinned to MI 1234's `standard-bom-1234-a`; a newer standard
+// BOM of it, `-b`, is current since. Every other MI's current standard BOM
+// is `standard-bom-<code>-a`.
+function mi(miCode: string, productId = 'product-1') {
   return {
-    id: `standard-bom-${miCode}`,
+    id: `mi-${miCode}`,
     miCode,
     productId,
     productName: productId === 'product-1' ? 'Product 1' : 'Product 2',
     standardLength: miCode === '1234' ? 305 : 500,
+    currentStandardBomId:
+      miCode === '1234' ? 'standard-bom-1234-b' : `standard-bom-${miCode}-a`,
     components: COMPOSITION,
   };
 }
 
 function assigned(miCode: string, productId = 'product-1'): OrderMiCode {
   return OrderMiCode.of(
-    Identity.fromString(`standard-bom-${miCode}`),
+    Identity.fromString(`mi-${miCode}`),
     miCode,
     Identity.fromString(productId),
     productId === 'product-1' ? 'Product 1' : 'Product 2',
@@ -80,12 +87,12 @@ function assigned(miCode: string, productId = 'product-1'): OrderMiCode {
 
 function makeSut() {
   const queryBus = new StubQueryBus();
-  stubStandardBoms(queryBus, [
-    standardBom('1234'),
-    standardBom('1235'),
-    standardBom('1236'),
-    standardBom('2001', 'product-2'),
-  ]);
+  const unitOfWork = new ImmediateUnitOfWork();
+  stubManufacturingInstructions(
+    queryBus,
+    [mi('1234'), mi('1235'), mi('1236'), mi('2001', 'product-2')],
+    unitOfWork,
+  );
   const bomRepository = new InMemoryBomRepository();
   const orderRepository = new InMemoryOrderRepository();
   // The seeded daily BOM's order assigns 1234, 1235 (same product) and 2001
@@ -114,6 +121,7 @@ function makeSut() {
     compositionFactory,
     new FixedClock(),
     new RecordDependencies([probe]),
+    unitOfWork,
   );
   return { sut, bomRepository, probe };
 }
@@ -121,11 +129,14 @@ function makeSut() {
 function seedBom(bomRepository: InMemoryBomRepository): Bom {
   return bomRepository.seed(
     Bom.registerUnsampled(
-      Identity.fromString('standard-bom-1234'),
-      '1234',
-      'Product 1',
-      'P-1',
-      305,
+      MiClone.of({
+        manufacturingInstructionId: Identity.fromString('mi-1234'),
+        miCode: '1234',
+        productName: 'Product 1',
+        productCode: 'P-1',
+        standardLength: 305,
+      }),
+      Identity.fromString('standard-bom-1234-a'),
       OrderNumber.fromString('SO-1234'),
       TrackingNumber.fromString('TN-5678'),
       'Original description',
@@ -205,11 +216,14 @@ describe('EditBomHandler', () => {
     const { sut, bomRepository } = makeSut();
     const bom = bomRepository.seed(
       Bom.register(
+        MiClone.of({
+          manufacturingInstructionId: Identity.fromString('standard-bom-1234'),
+          miCode: '1234',
+          productName: 'Product 1',
+          productCode: 'P-1',
+          standardLength: 305,
+        }),
         Identity.fromString('standard-bom-1234'),
-        '1234',
-        'Product 1',
-        'P-1',
-        305,
         OrderNumber.fromString('SO-1234'),
         TrackingNumber.fromString('TN-5678'),
         undefined,
@@ -273,7 +287,7 @@ describe('EditBomHandler', () => {
     expect(saved.trackingNumber().asString()).toBe('TN-0000');
     expect(saved.description()).toBe('Updated description');
     expect(saved.components()).toEqual(originalComponents);
-    expect(saved.standardBomMiCode()).toBe('1234');
+    expect(saved.miCode()).toBe('1234');
     expect(saved.productName()).toBe('Product 1');
     expect(saved.standardLength()).toBe(305);
     expect(saved.registeredBy()).toBe('Sina');
@@ -379,7 +393,7 @@ describe('EditBomHandler', () => {
     ).rejects.toThrow();
   });
 
-  it('rejects replacing a BOM’s composition without a standardBomMiCode to reclone from', async () => {
+  it('rejects replacing a BOM’s composition without an MI code to reclone from', async () => {
     const { sut, bomRepository } = makeSut();
     const bom = seedBom(bomRepository);
 
@@ -403,9 +417,7 @@ describe('EditBomHandler', () => {
           ],
         ),
       ),
-    ).rejects.toThrow(
-      'standardBomMiCode is required when components is provided',
-    );
+    ).rejects.toThrow('miCode is required when components is provided');
   });
 
   it('an edit that changes an approved BOM sends it back to pending', async () => {
@@ -584,13 +596,27 @@ describe('EditBomHandler', () => {
       await sut.execute(changeOf(bom, { miCode: '۱۲۳۵' }));
 
       const saved = await bomRepository.get(bom.id);
-      expect(saved.standardBomMiCode()).toBe('1235');
-      expect(saved.standardBomId().asString()).toBe('standard-bom-1235');
+      expect(saved.miCode()).toBe('1235');
+      expect(saved.manufacturingInstructionId().asString()).toBe('mi-1235');
+      // Review focus 3: pinned to the other MI's current standard BOM.
+      expect(saved.standardBomId()?.asString()).toBe('standard-bom-1235-a');
       expect(saved.standardLength()).toBe(500);
       expect(saved.approvalStatus()).toBe(ApprovalStatus.Pending);
       expect(saved.editHistory()[0].changes()).toEqual([
         'کد MI از 1234 به 1235 تغییر کرد',
       ]);
+    });
+
+    // Review focus 3: its own MI resent — its composition re-weighed — keeps
+    // its pin, though a newer standard BOM of its MI is current now.
+    it('keeps its pin when its own MI code is resent with its composition', async () => {
+      const { sut, bomRepository } = makeSut();
+      const bom = seedBom(bomRepository);
+
+      await sut.execute(changeOf(bom, { miCode: '1234' }));
+
+      const saved = await bomRepository.get(bom.id);
+      expect(saved.standardBomId()?.asString()).toBe('standard-bom-1234-a');
     });
 
     it.each([
@@ -604,7 +630,7 @@ describe('EditBomHandler', () => {
         sut.execute(changeOf(bom, { miCode })),
       ).rejects.toBeInstanceOf(BomMiCodeNotInOrder);
       const kept = await bomRepository.get(bom.id);
-      expect(kept.standardBomMiCode()).toBe('1234');
+      expect(kept.miCode()).toBe('1234');
       expect(kept.editHistory()).toEqual([]);
     });
 
@@ -661,7 +687,7 @@ describe('EditBomHandler', () => {
 
       const saved = await bomRepository.get(bom.id);
       expect(saved.orderNumber().asString()).toBe('SO-5006');
-      expect(saved.standardBomMiCode()).toBe('1235');
+      expect(saved.miCode()).toBe('1235');
     });
 
     // The new order tells whether the two MI codes are of one product, from

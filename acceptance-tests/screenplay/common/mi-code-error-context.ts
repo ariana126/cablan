@@ -6,9 +6,9 @@
  *
  * Set explicitly by every owning step, so no scenario inherits another's.
  */
-export type MiCodeErrorSource = 'standard-bom-form' | 'daily-bom-registration';
+export type MiCodeErrorSource = 'mi-form' | 'daily-bom-registration';
 
-let current: MiCodeErrorSource = 'standard-bom-form';
+let current: MiCodeErrorSource = 'mi-form';
 
 export const theMiCodeErrorIsAbout = (source: MiCodeErrorSource): void => {
   current = source;

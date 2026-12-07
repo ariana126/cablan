@@ -2,13 +2,14 @@ import {
   OrderMiCodeNotFound,
   OrderNumberTaken,
 } from '@boms/application/exceptions';
-import { StandardBomLookup } from '@boms/application/service/standard-bom-lookup';
+import { ManufacturingInstructionLookup } from '@boms/application/service/manufacturing-instruction-lookup';
 import { InMemoryOrderRepository } from '@boms/application/support/in-memory-order-repository';
+import { stubManufacturingInstructions } from '@boms/application/support/stub-manufacturing-instructions';
 import { StubQueryBus } from '@boms/application/support/stub-query-bus';
-import { stubStandardBoms } from '@boms/application/support/stub-standard-boms';
 import { OrderDefined } from '@boms/domain/events/order-defined.event';
 import { OrderMiCodeAlreadyAssigned } from '@boms/domain/exceptions/order-mi-code-already-assigned.exception';
 import { OrderNumber } from '@boms/domain/value/order-number.vo';
+import { ImmediateUnitOfWork } from '@framework/application/support/immediate-unit-of-work';
 import { Identity } from '@framework/domain';
 import { QueryBus } from '@nestjs/cqrs';
 
@@ -17,30 +18,48 @@ import { DefineOrderHandler } from './define-order.handler';
 
 function makeSut() {
   const queryBus = new StubQueryBus();
-  stubStandardBoms(queryBus, [
-    {
-      id: 'standard-bom-1001',
-      miCode: '1001',
-      productId: 'product-cable-2.5',
-      productName: 'کابل 2.5',
-    },
-    {
-      id: 'standard-bom-2001',
-      miCode: '2001',
-      productId: 'product-cable-4',
-      productName: 'کابل 4',
-    },
-  ]);
+  const unitOfWork = new ImmediateUnitOfWork();
+  stubManufacturingInstructions(
+    queryBus,
+    [
+      {
+        id: 'mi-1001',
+        miCode: '1001',
+        productId: 'product-cable-2.5',
+        productName: 'کابل 2.5',
+      },
+      {
+        id: 'mi-2001',
+        miCode: '2001',
+        productId: 'product-cable-4',
+        productName: 'کابل 4',
+      },
+    ],
+    unitOfWork,
+  );
   const orderRepository = new InMemoryOrderRepository();
   const sut = new DefineOrderHandler(
     orderRepository,
-    new StandardBomLookup(queryBus as unknown as QueryBus),
+    new ManufacturingInstructionLookup(queryBus as unknown as QueryBus),
+    unitOfWork,
   );
   return { sut, orderRepository };
 }
 
 describe('DefineOrderHandler', () => {
-  it('defines the order with the standard BOMs its MI codes name, products of either kind', async () => {
+  // Review: its MIs are read FOR SHARE inside the unit of work that saves
+  // the order, so an MI deleted meanwhile is never left named by it.
+  it('reads its MIs FOR SHARE inside the unit of work that saves the order', async () => {
+    const { sut, orderRepository } = makeSut();
+
+    await sut.execute(
+      new DefineOrderCommand(OrderNumber.fromString('ORD-5001'), ['1001']),
+    );
+
+    expect(orderRepository.list()).toHaveLength(1);
+  });
+
+  it('defines the order with the MIs its MI codes name, products of either kind', async () => {
     const { sut, orderRepository } = makeSut();
 
     const id = await sut.execute(

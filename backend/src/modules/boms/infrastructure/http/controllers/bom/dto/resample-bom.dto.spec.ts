@@ -45,7 +45,7 @@ describe('ResampleBomDto', () => {
     },
   );
 
-  it.each(['orderNumber', 'trackingNumber', 'standardBomMiCode'])(
+  it.each(['orderNumber', 'trackingNumber', 'miCode'])(
     'rejects a %s, which comes from the rejected daily BOM',
     async (field) => {
       expect(await isValid({ ...withWeight(152), [field]: 'X' })).toBe(false);

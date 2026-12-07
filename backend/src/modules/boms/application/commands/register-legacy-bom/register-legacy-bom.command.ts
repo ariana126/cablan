@@ -10,7 +10,7 @@ import { TrackingNumber } from '@boms/domain/value/tracking-number.vo';
  */
 export class RegisterLegacyBomCommand {
   constructor(
-    public readonly standardBomMiCode: string,
+    public readonly miCode: string,
     public readonly orderNumber: OrderNumber,
     public readonly trackingNumber: TrackingNumber,
     public readonly description: string | undefined,

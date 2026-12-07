@@ -2,6 +2,7 @@ import { InMemoryBomRepository } from '@boms/application/support/in-memory-bom-r
 import { Bom } from '@boms/domain/bom.aggregate';
 import { BomComponentLine } from '@boms/domain/value/bom-component-line.vo';
 import { BomMaterialLine } from '@boms/domain/value/bom-material-line.vo';
+import { MiClone } from '@boms/domain/value/mi-clone';
 import { OrderNumber } from '@boms/domain/value/order-number.vo';
 import { TrackingNumber } from '@boms/domain/value/tracking-number.vo';
 import { Weight } from '@boms/domain/value/weight.vo';
@@ -18,11 +19,14 @@ import { DeleteBomHandler } from './delete-bom.handler';
 function seedBom(bomRepository: InMemoryBomRepository): Bom {
   return bomRepository.seed(
     Bom.registerUnsampled(
+      MiClone.of({
+        manufacturingInstructionId: Identity.new(),
+        miCode: '1234',
+        productName: 'Product 1',
+        productCode: 'P-1',
+        standardLength: 305,
+      }),
       Identity.new(),
-      '1234',
-      'Product 1',
-      'P-1',
-      305,
       OrderNumber.fromString('SO-1234'),
       TrackingNumber.fromString('TN-5678'),
       undefined,

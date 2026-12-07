@@ -7,14 +7,14 @@ describe('the order row mapping', () => {
       orderNumber: 'ORD-5001',
       miCodes: [
         {
-          standardBomId: 'standard-bom-2001',
+          manufacturingInstructionId: 'mi-2001',
           miCode: '2001',
           productId: 'product-cable-4',
           productName: 'کابل 4',
           productCode: 'P-1',
         },
         {
-          standardBomId: 'standard-bom-1001',
+          manufacturingInstructionId: 'mi-1001',
           miCode: '1001',
           productId: 'product-cable-2.5',
           productName: 'کابل 2.5',

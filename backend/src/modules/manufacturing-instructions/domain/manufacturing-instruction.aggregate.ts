@@ -1,187 +1,154 @@
 import { AggregateRoot, Identity } from '@framework/domain';
 
 import {
-  ManufacturingInstructionComponentSnapshot,
-  ManufacturingInstructionCompositionReplacement,
   ManufacturingInstructionSnapshot,
+  MiComponentSnapshot,
+  MiCompositionReplacement,
+  MiFieldChange,
 } from './events/manufacturing-instruction.snapshot';
 import { ManufacturingInstructionDeleted } from './events/manufacturing-instruction-deleted.event';
-import {
-  ManufacturingInstructionEdited,
-  ManufacturingInstructionFieldChange,
-} from './events/manufacturing-instruction-edited.event';
+import { ManufacturingInstructionEdited } from './events/manufacturing-instruction-edited.event';
 import { ManufacturingInstructionRegistered } from './events/manufacturing-instruction-registered.event';
-import { ManufacturingInstructionComponentLine } from './value/manufacturing-instruction-component-line.vo';
+import { MiCompositionDuplicateEntry } from './exceptions/mi-composition-duplicate-entry.exception';
+import { MiCompositionEntryClaimedTwice } from './exceptions/mi-composition-entry-claimed-twice.exception';
 import { MiCode } from './value/mi-code.vo';
+import { MiComponentLine } from './value/mi-component-line.vo';
+import {
+  AddedMiLine,
+  MiCompositionCorrection,
+  ReplacedMiComponent,
+  ReplacedMiMaterial,
+} from './value/mi-composition-correction';
+import { MiProduct } from './value/mi-product.vo';
+import { MiRecipe } from './value/mi-recipe';
+import { MiReference } from './value/mi-reference.vo';
+import { MiRevision, MiRevisionRequest } from './value/mi-revision';
+import { RevisedComponentLine } from './value/revised-component-line.vo';
 import { StandardLength } from './value/standard-length.vo';
 
-/** One material of one component of a composition, by their ids. */
-export interface CompositionEntry {
-  readonly componentId: string;
-  readonly materialId: string;
+/** An MI as it is registered or stored. */
+export interface ManufacturingInstructionDefinition {
+  readonly miCode: MiCode;
+  readonly standardLength: StandardLength;
+  readonly product: MiProduct;
+  readonly components: MiComponentLine[];
 }
 
+/** An edit of an MI: its fields as the edit leaves them, its composition when sent. */
+export interface ManufacturingInstructionRevision {
+  readonly miCode: MiCode;
+  readonly standardLength: StandardLength;
+  readonly product: MiProduct;
+  readonly components?: MiComponentLine[];
+}
+
+/**
+ * Manufacturing information («روش تولید», ADR 0011): how one product is made
+ * — its MI code, its standard length and its composition, the components and
+ * each one's materials, in order. It owns the recipe the product used to
+ * own; standard BOMs weigh it and daily BOMs are registered against it.
+ *
+ * Invariants: at least one component, each with at least one material; no
+ * component twice, and no material twice in one component.
+ */
 export class ManufacturingInstruction extends AggregateRoot {
   private constructor(
     id: Identity,
     private _miCode: MiCode,
     private _standardLength: StandardLength,
-    private _active: boolean,
-    private _description: string | undefined,
-    private readonly _productId: Identity,
-    // Cloned from the referenced product at registration, exactly like
-    // `_productId` itself — immutable afterwards, since the referenced
-    // product cannot be changed through an edit (see `edit()`'s doc
-    // comment). Lets a client show "نام محصول" without a live join back into
-    // `products` on every read.
-    private readonly _productName: string,
-    // The product's full code, cloned with its full name (the product tree)
-    // — `null` only for a product not yet carried over into the tree.
-    private readonly _productCode: string | null,
-    private _components: ManufacturingInstructionComponentLine[],
+    private _product: MiProduct,
+    private _components: MiComponentLine[],
   ) {
     super(id);
   }
 
   public static register(
-    miCode: MiCode,
-    standardLength: StandardLength,
-    active: boolean,
-    description: string | undefined,
-    productId: Identity,
-    productName: string,
-    productCode: string | null,
-    components: ManufacturingInstructionComponentLine[],
+    definition: ManufacturingInstructionDefinition,
+    id: Identity = Identity.new(),
   ): ManufacturingInstruction {
-    ManufacturingInstruction.assertHasAtLeastOneComponent(components);
-    const manufacturingInstruction = new ManufacturingInstruction(
-      Identity.new(),
-      miCode,
-      standardLength,
-      active,
-      description,
-      productId,
-      productName,
-      productCode,
-      components,
+    ManufacturingInstruction.assertHasAtLeastOneComponent(
+      definition.components,
     );
-    manufacturingInstruction.recordThat(
-      new ManufacturingInstructionRegistered(
-        manufacturingInstruction.id.asString(),
-        manufacturingInstruction.snapshot(),
-      ),
+    ManufacturingInstruction.assertNoDuplicateEntry(definition.components);
+    const mi = new ManufacturingInstruction(
+      id,
+      definition.miCode,
+      definition.standardLength,
+      definition.product,
+      definition.components,
     );
-    return manufacturingInstruction;
+    mi.recordThat(
+      new ManufacturingInstructionRegistered(mi.id.asString(), mi.snapshot()),
+    );
+    return mi;
   }
 
-  /**
-   * Rehydrates a `ManufacturingInstruction` from storage — for
-   * `PrismaManufacturingInstructionRepository`'s `toDomain()` only. Unlike `register()`,
-   * this records no event: loading an existing row is not a new business
-   * fact.
-   */
+  /** Rehydrates a stored MI; records no event. */
   public static fromPersistence(
     id: Identity,
-    miCode: MiCode,
-    standardLength: StandardLength,
-    active: boolean,
-    description: string | undefined,
-    productId: Identity,
-    productName: string,
-    productCode: string | null,
-    components: ManufacturingInstructionComponentLine[],
+    definition: ManufacturingInstructionDefinition,
   ): ManufacturingInstruction {
     return new ManufacturingInstruction(
       id,
-      miCode,
-      standardLength,
-      active,
-      description,
-      productId,
-      productName,
-      productCode,
-      components,
+      definition.miCode,
+      definition.standardLength,
+      definition.product,
+      definition.components,
     );
   }
 
   /**
-   * Updates the standard BOM's own scalar fields. The referenced product is
-   * fixed at registration and cannot be changed through an edit — no
-   * scenario requires it, and this keeps a standard BOM's composition
-   * traceable to exactly one clone origin.
+   * An edit of its fields and, when sent, its composition — one
+   * `ManufacturingInstructionEdited` for whatever really changed, none when
+   * nothing did. The composition sent is
    *
-   * `components`, when given, replaces the component composition wholesale
-   * (no partial, line-by-line edit) in the same call, so one edit records at
-   * most one `ManufacturingInstructionEdited` event. A composition identical to the
-   * current one is not a change, and an edit that changes nothing records
-   * no event at all.
+   * - **the same** lines, by id, in the same order — no change;
+   * - **a reordering** (issue #122): its own lines laid out in the new order,
+   *   keeping the names they recorded — one `componentOrder` line;
+   * - anything else — **a new composition**, replacing it wholesale, carried
+   *   before and after.
+   *
+   * Whether the edit is allowed on an MI in use is told by
+   * `classifyRevision()`.
    */
-  public edit(
-    miCode: MiCode,
-    standardLength: StandardLength,
-    description: string | undefined,
-    active: boolean,
-    components?: ManufacturingInstructionComponentLine[],
-  ): void {
-    if (components !== undefined) {
-      ManufacturingInstruction.assertHasAtLeastOneComponent(components);
-    }
-    const changes: ManufacturingInstructionFieldChange[] = [];
-    ManufacturingInstruction.recordFieldChange(
-      changes,
-      'miCode',
-      this._miCode.asString(),
-      miCode.asString(),
-    );
-    ManufacturingInstruction.recordFieldChange(
-      changes,
-      'standardLength',
-      String(this._standardLength.asNumber()),
-      String(standardLength.asNumber()),
-    );
-    ManufacturingInstruction.recordFieldChange(
-      changes,
-      'description',
-      this._description ?? '',
-      description ?? '',
-    );
-    ManufacturingInstruction.recordFieldChange(
-      changes,
-      'active',
-      String(this._active),
-      String(active),
-    );
-
-    this._miCode = miCode;
-    this._standardLength = standardLength;
-    this._description = description;
-    this._active = active;
-
-    let replacedComposition: ManufacturingInstructionCompositionReplacement | null =
-      null;
-    if (
-      components !== undefined &&
-      !ManufacturingInstruction.sameComposition(this._components, components)
-    ) {
-      replacedComposition = {
-        previous: ManufacturingInstruction.compositionSnapshotOf(
-          this._components,
-        ),
-        current: ManufacturingInstruction.compositionSnapshotOf(components),
-      };
-      this._components = components;
+  public edit(revision: ManufacturingInstructionRevision): void {
+    const changes = this.fieldChangesTo(revision);
+    let replacedComposition: MiCompositionReplacement | null = null;
+    let components = this._components;
+    const sent = revision.components;
+    if (sent !== undefined && !this.holdsTheSameLines(sent)) {
+      ManufacturingInstruction.assertHasAtLeastOneComponent(sent);
+      ManufacturingInstruction.assertNoDuplicateEntry(sent);
+      const reordered = this.ownLinesIn(sent);
+      if (reordered === null) {
+        replacedComposition = {
+          previous: ManufacturingInstruction.compositionSnapshotOf(
+            this._components,
+          ),
+          current: ManufacturingInstruction.compositionSnapshotOf(sent),
+        };
+        components = sent;
+      } else {
+        changes.push({
+          field: 'componentOrder',
+          previousValue: ManufacturingInstruction.orderOf(this._components),
+          newValue: ManufacturingInstruction.orderOf(reordered),
+        });
+        components = reordered;
+      }
     }
 
+    this._miCode = revision.miCode;
+    this._standardLength = revision.standardLength;
+    this._product = revision.product;
+    this._components = components;
     if (changes.length === 0 && replacedComposition === null) {
       return;
     }
     this.recordThat(
       new ManufacturingInstructionEdited(
         this.id.asString(),
-        miCode.asString(),
-        standardLength.asNumber(),
-        description,
-        active,
+        this._miCode.asString(),
         changes,
         replacedComposition,
       ),
@@ -189,30 +156,214 @@ export class ManufacturingInstruction extends AggregateRoot {
   }
 
   /**
-   * Whether an edit to `miCode` and, when given, a composition of exactly
-   * these (component, material) entries changes only what the System Admin
-   * may correct of a standard BOM in use (issue #126): its weights,
-   * standard length, description and active flag. Its MI code and which
-   * materials each component holds are what its orders and daily BOMs rely
-   * on, so they must stay; the order of the entries does not matter.
+   * The System Admin's correction of its composition in use (issue #136):
+   * the corrected composition — its kept lines keeping the names they
+   * recorded — and its fields as the same edit leaves them (a corrected
+   * standard length, issue #126), in one `ManufacturingInstructionEdited`. Refused when `revised` is no
+   * correction (`compositionCorrectionBy()`), as
+   * `MiCompositionEntryClaimedTwice` when two lines stand for one, and as
+   * `MiCompositionDuplicateEntry` when it would hold a component twice, or a
+   * material twice in one component; nothing changes then.
    */
-  public changesOnlyCorrectableFields(
-    miCode: MiCode,
-    composition?: readonly CompositionEntry[],
-  ): boolean {
-    return (
-      miCode.asString() === this._miCode.asString() &&
-      (composition === undefined ||
-        ManufacturingInstruction.sameEntries(
-          this._components.flatMap((component) =>
-            component.materials().map((material) => ({
-              componentId: component.componentId().asString(),
-              materialId: material.materialId().asString(),
-            })),
-          ),
-          composition,
-        ))
+  public correctComposition(
+    revised: readonly RevisedComponentLine[],
+    revisedFields?: Omit<ManufacturingInstructionRevision, 'components'>,
+  ): void {
+    const fields = revisedFields ?? {
+      miCode: this._miCode,
+      standardLength: this._standardLength,
+      product: this._product,
+    };
+    if (this.compositionCorrectionBy(revised) === null) {
+      throw new Error('The edited composition is no correction');
+    }
+    ManufacturingInstruction.assertEachLineStoodForOnce(revised);
+    const corrected = this.correctedLines(revised);
+    ManufacturingInstruction.assertNoDuplicateEntry(corrected);
+    const changes = this.fieldChangesTo(fields);
+    const previous = this._components;
+    this._miCode = fields.miCode;
+    this._standardLength = fields.standardLength;
+    this._product = fields.product;
+    this._components = corrected;
+    this.recordThat(
+      new ManufacturingInstructionEdited(
+        this.id.asString(),
+        this._miCode.asString(),
+        changes,
+        {
+          previous: ManufacturingInstruction.compositionSnapshotOf(previous),
+          current: ManufacturingInstruction.compositionSnapshotOf(corrected),
+        },
+      ),
     );
+  }
+
+  /**
+   * What `request` does to it (`MiRevision`): its composition left as it is,
+   * reordered, corrected — only when `correctionGranted`, the System Admin's
+   * confirmed correction — or replaced; and whether the edit keeps what an
+   * MI in use must keep (its MI code and product) with its composition
+   * changed, if at all, by a reordering or a correction. The one answer both
+   * the lock on an MI in use and `revise()` go by.
+   */
+  public classifyRevision(
+    request: MiRevisionRequest,
+    correctionGranted: boolean,
+  ): MiRevision {
+    const keepsIdentity =
+      request.miCode.equals(this._miCode) &&
+      request.productId.equals(this._product.productId());
+    const revised = request.components;
+    if (revised === undefined) {
+      return MiRevision.of(request, 'unchanged', keepsIdentity);
+    }
+    if (revised === null) {
+      return MiRevision.of(request, 'replacement', false);
+    }
+    const lines = revised.map((line) => line.line());
+    if (this.holdsTheSameLines(lines)) {
+      return MiRevision.of(request, 'unchanged', keepsIdentity);
+    }
+    if (this.ownLinesIn(lines) !== null) {
+      return MiRevision.of(
+        request,
+        'reorder',
+        keepsIdentity,
+        lines.map((line) => line.componentId().asString()),
+      );
+    }
+    const correction = correctionGranted
+      ? this.compositionCorrectionBy(revised)
+      : null;
+    if (correction !== null) {
+      return MiRevision.of(
+        request,
+        'correction',
+        keepsIdentity,
+        undefined,
+        correction,
+      );
+    }
+    return MiRevision.of(request, 'replacement', false);
+  }
+
+  /**
+   * Applies `revision`, told apart by `classifyRevision()`, with `product`
+   * — the product it names, as resolved: a correction keeps the names its
+   * kept lines recorded (`correctComposition()`); anything else is an
+   * `edit()`.
+   */
+  public revise(revision: MiRevision, product: MiProduct): void {
+    const request = revision.request();
+    if (!product.productId().equals(request.productId)) {
+      throw new Error(
+        `The edit was told with product ${request.productId.asString()}, not ${product.productId().asString()}`,
+      );
+    }
+    const fields = {
+      miCode: request.miCode,
+      standardLength: request.standardLength,
+      product,
+    };
+    if (request.components === null) {
+      throw new Error('The edited composition was never resolved');
+    }
+    if (revision.kind() === 'correction') {
+      this.correctComposition(request.components ?? [], fields);
+      return;
+    }
+    this.edit({
+      ...fields,
+      components: request.components?.map((line) => line.line()),
+    });
+  }
+
+  /**
+   * Whether `components` is a reordering of its composition (issue #122):
+   * the same components, each with the same materials in the same order, by
+   * id, laid out in another order. Its composition resent as it is is not
+   * one.
+   */
+  public reordersComponents(components: readonly MiComponentLine[]): boolean {
+    return (
+      !this.holdsTheSameLines(components) &&
+      this.ownLinesIn(components) !== null
+    );
+  }
+
+  /**
+   * What the edited composition `revised` corrects (issue #136), or `null`
+   * when it is no correction: a correction adds or replaces at least one
+   * line — a reordering may ride along — and removes none. A removal is a
+   * current component neither kept (by id) nor replaced, or a current
+   * material of a kept or replaced component neither kept nor replaced
+   * there; a line removed and added again by name is still one. Names are
+   * those the corrected composition stores; positions are 0-based in it.
+   */
+  public compositionCorrectionBy(
+    revised: readonly RevisedComponentLine[],
+  ): MiCompositionCorrection | null {
+    if (this.removesAnyLine(revised)) {
+      return null;
+    }
+    const corrected = this.correctedLines(revised);
+    const added: AddedMiLine[] = [];
+    const replacedComponents: ReplacedMiComponent[] = [];
+    const replacedMaterials: ReplacedMiMaterial[] = [];
+    for (const [componentPosition, component] of revised.entries()) {
+      const line = corrected[componentPosition];
+      const componentId = line.componentId().asString();
+      const previousComponentId = component.replaces();
+      if (previousComponentId !== null) {
+        replacedComponents.push({
+          previousComponentId: previousComponentId.asString(),
+          componentId,
+          name: line.name(),
+        });
+      }
+      for (const [materialPosition, material] of component
+        .materials()
+        .entries()) {
+        const materialLine = line.materials()[materialPosition];
+        const previousMaterialId = material.replaces();
+        if (material.isAdded()) {
+          added.push({
+            componentId,
+            componentName: line.name(),
+            materialId: materialLine.materialId().asString(),
+            materialName: materialLine.name(),
+            componentPosition,
+            materialPosition,
+          });
+        } else if (previousMaterialId !== null) {
+          replacedMaterials.push({
+            componentId,
+            previousMaterialId: previousMaterialId.asString(),
+            materialId: materialLine.materialId().asString(),
+            name: materialLine.name(),
+          });
+        }
+      }
+    }
+    if (
+      added.length === 0 &&
+      replacedComponents.length === 0 &&
+      replacedMaterials.length === 0
+    ) {
+      return null;
+    }
+    return {
+      added,
+      replacedComponents,
+      replacedMaterials,
+      finalComposition: corrected.map((line) => ({
+        componentId: line.componentId().asString(),
+        materialIds: line
+          .materials()
+          .map((material) => material.materialId().asString()),
+      })),
+    };
   }
 
   public delete(): void {
@@ -229,108 +380,254 @@ export class ManufacturingInstruction extends AggregateRoot {
     return this._standardLength;
   }
 
-  public active(): boolean {
-    return this._active;
+  public product(): MiProduct {
+    return this._product;
   }
 
-  public description(): string | undefined {
-    return this._description;
-  }
-
-  public productId(): Identity {
-    return this._productId;
-  }
-
-  /** The product's full name, cloned at registration. */
-  public productName(): string {
-    return this._productName;
-  }
-
-  /** The product's full code, cloned with its full name. */
-  public productCode(): string | null {
-    return this._productCode;
-  }
-
-  public components(): ManufacturingInstructionComponentLine[] {
+  public components(): MiComponentLine[] {
     return this._components;
+  }
+
+  /** What a standard BOM of it is registered against. */
+  public recipe(): MiRecipe {
+    return {
+      manufacturingInstructionId: this.id,
+      components: this._components,
+    };
+  }
+
+  /** Its particulars, as a standard BOM's events carry them. */
+  public reference(): MiReference {
+    return MiReference.of(
+      this.id,
+      this._miCode,
+      this._standardLength,
+      this._product.name(),
+    );
+  }
+
+  private fieldChangesTo(
+    revision: Omit<ManufacturingInstructionRevision, 'components'>,
+  ): MiFieldChange[] {
+    const changes: MiFieldChange[] = [];
+    const note = (field: string, previousValue: string, newValue: string) => {
+      if (previousValue !== newValue) {
+        changes.push({ field, previousValue, newValue });
+      }
+    };
+    note('miCode', this._miCode.asString(), revision.miCode.asString());
+    note(
+      'standardLength',
+      String(this._standardLength.asNumber()),
+      String(revision.standardLength.asNumber()),
+    );
+    note(
+      'productId',
+      this._product.productId().asString(),
+      revision.product.productId().asString(),
+    );
+    note('productName', this._product.name(), revision.product.name());
+    return changes;
   }
 
   private snapshot(): ManufacturingInstructionSnapshot {
     return {
       miCode: this._miCode.asString(),
       standardLength: this._standardLength.asNumber(),
-      active: this._active,
-      description: this._description,
-      productId: this._productId.asString(),
-      productName: this._productName,
+      productId: this._product.productId().asString(),
+      productName: this._product.name(),
+      productCode: this._product.code(),
       components: ManufacturingInstruction.compositionSnapshotOf(
         this._components,
       ),
     };
   }
 
-  private static compositionSnapshotOf(
-    components: ManufacturingInstructionComponentLine[],
-  ): ManufacturingInstructionComponentSnapshot[] {
-    return components.map((component) => ({
-      name: component.name(),
-      materials: component.materials().map((material) => ({
-        name: material.name(),
-        weightInGrams: material.weight().asGrams(),
-      })),
-    }));
-  }
-
-  private static assertHasAtLeastOneComponent(
-    components: ManufacturingInstructionComponentLine[],
-  ): void {
-    if (components.length === 0) {
-      throw new Error('A standard BOM must have at least one component');
-    }
-  }
-
-  private static sameEntries(
-    current: readonly CompositionEntry[],
-    next: readonly CompositionEntry[],
-  ): boolean {
-    const keysOf = (entries: readonly CompositionEntry[]) =>
-      entries
-        .map(
-          ({ componentId, materialId }) => `${componentId}\u0000${materialId}`,
-        )
-        .toSorted((a, b) => a.localeCompare(b));
-    const currentKeys = keysOf(current);
-    const nextKeys = keysOf(next);
+  private holdsTheSameLines(components: readonly MiComponentLine[]): boolean {
     return (
-      currentKeys.length === nextKeys.length &&
-      currentKeys.every((key, index) => key === nextKeys[index])
-    );
-  }
-
-  private static sameComposition(
-    current: ManufacturingInstructionComponentLine[],
-    next: ManufacturingInstructionComponentLine[],
-  ): boolean {
-    return (
-      current.length === next.length &&
-      current.every((line, index) => line.equals(next[index]))
+      components.length === this._components.length &&
+      components.every((component, index) =>
+        ManufacturingInstruction.sameLine(component, this._components[index]),
+      )
     );
   }
 
   /**
-   * Appends a `ManufacturingInstructionFieldChange` only when `previousValue` and
-   * `newValue` actually differ — a field resent unchanged (the common case,
-   * since `EditManufacturingInstructionHandler` always passes every field's *resolved*
-   * value, changed or not) never appears in `ManufacturingInstructionEdited.changes`.
+   * Its own lines laid out in the order of `components`, each matched to one
+   * line not yet taken — or `null` when `components` is not a permutation of
+   * them.
    */
-  private static recordFieldChange(
-    changes: ManufacturingInstructionFieldChange[],
-    field: string,
-    previousValue: string,
-    newValue: string,
-  ): void {
-    if (previousValue !== newValue) {
-      changes.push({ field, previousValue, newValue });
+  private ownLinesIn(
+    components: readonly MiComponentLine[],
+  ): MiComponentLine[] | null {
+    if (components.length !== this._components.length) {
+      return null;
     }
+    const remaining = [...this._components];
+    const ordered: MiComponentLine[] = [];
+    for (const component of components) {
+      const index = remaining.findIndex((own) =>
+        ManufacturingInstruction.sameLine(own, component),
+      );
+      if (index === -1) {
+        return null;
+      }
+      ordered.push(...remaining.splice(index, 1));
+    }
+    return ordered;
+  }
+
+  private removesAnyLine(revised: readonly RevisedComponentLine[]): boolean {
+    return this._components.some((current) => {
+      const standingFor = revised.filter((line) =>
+        line.standsFor()?.equals(current.componentId()),
+      );
+      return (
+        standingFor.length === 0 ||
+        current
+          .materials()
+          .some(
+            (material) =>
+              !standingFor
+                .flatMap((line) => line.materials())
+                .some((line) =>
+                  line.standsFor()?.equals(material.materialId()),
+                ),
+          )
+      );
+    });
+  }
+
+  /**
+   * `revised` as the MI would store it: a kept component, and a kept
+   * material, take the line the MI recorded (its name included).
+   */
+  private correctedLines(
+    revised: readonly RevisedComponentLine[],
+  ): MiComponentLine[] {
+    return revised.map((component) => {
+      const stoodFor = component.standsFor();
+      const current =
+        stoodFor === null
+          ? undefined
+          : this._components.find((line) =>
+              line.componentId().equals(stoodFor),
+            );
+      const keptComponent =
+        current !== undefined && component.replaces() === null;
+      const materials = component.materials().map((material) => {
+        const keptMaterial =
+          material.standsFor() !== null && material.replaces() === null;
+        const recorded = keptMaterial
+          ? current
+              ?.materials()
+              .find((line) =>
+                line.materialId().equals(material.line().materialId()),
+              )
+          : undefined;
+        return recorded ?? material.line();
+      });
+      return MiComponentLine.of(
+        component.componentId(),
+        keptComponent ? current.name() : component.name(),
+        materials,
+      );
+    });
+  }
+
+  private static assertEachLineStoodForOnce(
+    revised: readonly RevisedComponentLine[],
+  ): void {
+    const claimedComponent = ManufacturingInstruction.firstRepeated(
+      revised.filter((line) => line.standsFor() !== null),
+      (line) => line.standsFor() as Identity,
+    );
+    if (claimedComponent !== undefined) {
+      throw MiCompositionEntryClaimedTwice.forComponent(
+        (claimedComponent.standsFor() as Identity).asString(),
+      );
+    }
+    for (const component of revised) {
+      const claimedMaterial = ManufacturingInstruction.firstRepeated(
+        component.materials().filter((line) => line.standsFor() !== null),
+        (line) => line.standsFor() as Identity,
+      );
+      if (claimedMaterial !== undefined) {
+        throw MiCompositionEntryClaimedTwice.forMaterial(
+          (claimedMaterial.standsFor() as Identity).asString(),
+        );
+      }
+    }
+  }
+
+  private static assertNoDuplicateEntry(
+    components: readonly MiComponentLine[],
+  ): void {
+    const duplicateComponent = ManufacturingInstruction.firstRepeated(
+      components,
+      (line) => line.componentId(),
+    );
+    if (duplicateComponent !== undefined) {
+      throw MiCompositionDuplicateEntry.forComponent(duplicateComponent.name());
+    }
+    for (const component of components) {
+      const duplicateMaterial = ManufacturingInstruction.firstRepeated(
+        component.materials(),
+        (line) => line.materialId(),
+      );
+      if (duplicateMaterial !== undefined) {
+        throw MiCompositionDuplicateEntry.forMaterial(
+          component.name(),
+          duplicateMaterial.name(),
+        );
+      }
+    }
+  }
+
+  private static assertHasAtLeastOneComponent(
+    components: readonly MiComponentLine[],
+  ): void {
+    if (components.length === 0) {
+      throw new Error(
+        'A manufacturing instruction must have at least one component',
+      );
+    }
+  }
+
+  /** The first of `lines` whose id an earlier one already has. */
+  private static firstRepeated<Line>(
+    lines: readonly Line[],
+    idOf: (line: Line) => Identity,
+  ): Line | undefined {
+    return lines.find((line, index) =>
+      lines.slice(0, index).some((earlier) => idOf(earlier).equals(idOf(line))),
+    );
+  }
+
+  private static sameLine(left: MiComponentLine, right: MiComponentLine) {
+    const leftMaterials = left.materials();
+    const rightMaterials = right.materials();
+    return (
+      left.componentId().equals(right.componentId()) &&
+      leftMaterials.length === rightMaterials.length &&
+      leftMaterials.every((material, index) =>
+        material.materialId().equals(rightMaterials[index].materialId()),
+      )
+    );
+  }
+
+  private static orderOf(components: readonly MiComponentLine[]): string {
+    return components.map((component) => component.name()).join('، ');
+  }
+
+  private static compositionSnapshotOf(
+    components: readonly MiComponentLine[],
+  ): MiComponentSnapshot[] {
+    return components.map((component) => ({
+      name: component.name(),
+      materials: component
+        .materials()
+        .map((material) => ({ name: material.name() })),
+    }));
   }
 }

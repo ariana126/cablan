@@ -51,8 +51,7 @@ import { positiveNumber } from '../../core/forms/positive-number';
 import { formatPersianNumber, toLatinDigits } from '../../core/i18n/persian-numerals';
 import { AppApprovalStatus, approvalStatusLabel } from '../../core/i18n/approval-labels';
 import { AppOrder, OrdersGateway } from '../../core/orders/orders-gateway';
-import { AppProduct } from '../../core/products/products-gateway';
-import { AppStandardBom } from '../../core/standard-boms/standard-boms-gateway';
+import { AppManufacturingInstruction } from '../../core/manufacturing-instructions/manufacturing-instructions-gateway';
 import { DialogHead } from '../../ui/dialog-head/dialog-head';
 import { ErrorBanner } from '../../ui/error-banner/error-banner';
 import { RevealFormErrors } from '../../ui/reveal-form-errors/reveal-form-errors';
@@ -73,16 +72,15 @@ export interface BomResampleSource {
   readonly id: string;
   readonly orderNumber: string;
   readonly trackingNumber: string;
-  readonly standardBomMiCode: string;
+  readonly miCode: string;
 }
 
-/** `products` is there only to name the chosen standard BOM's product — a standard BOM carries
- * its `productId`, never the product's name. */
+/** `mis` are the MIs a daily BOM is registered for (MI design): each names its product and holds
+ * the composition the daily BOM is measured on. */
 export type BomFormDialogData =
   | {
       readonly mode: 'create';
-      readonly standardBoms: readonly AppStandardBom[];
-      readonly products: readonly AppProduct[];
+      readonly mis: readonly AppManufacturingInstruction[];
     }
   | {
       readonly mode: 'edit';
@@ -90,23 +88,21 @@ export type BomFormDialogData =
       /** Its review status, when the opener knows it: a reviewed one is told, before saving, that an
        * edit returns it to «در انتظار تایید» (the API's rule, issue #113). */
       readonly approvalStatus?: AppApprovalStatus;
-      readonly standardBoms: readonly AppStandardBom[];
-      readonly products: readonly AppProduct[];
+      readonly mis: readonly AppManufacturingInstruction[];
     }
   | {
       readonly mode: 'resample';
       readonly source: BomResampleSource;
-      readonly standardBoms: readonly AppStandardBom[];
-      readonly products: readonly AppProduct[];
+      readonly mis: readonly AppManufacturingInstruction[];
     };
 
 /**
- * A daily BOM's composition is never freely typed: every component/material line is cloned from a
- * standard BOM's own *current* composition, and the backend does the actual cloning server-side
+ * A daily BOM's composition is never freely typed: every component/material line is cloned from its
+ * MI's composition (MI design), and the backend does the actual cloning server-side
  * (see `backend/src/modules/boms/CLAUDE.md`). This form's only job on a composition line is
  * collecting its `weight`; `componentId`/`materialId`/`name` travel along for display and for the
- * payload, never through an editable field. Unlike a Standard BOM's product — locked once
- * registered — the referenced standard BOM stays editable here: `UpdateBomDto.standardBomMiCode`
+ * payload, never through an editable field. Unlike a standard BOM's MI — locked once
+ * registered — the daily BOM's MI stays editable here: `UpdateBomDto.miCode`
  * is a real, independently settable field, so re-picking it re-clones the composition the same way
  * choosing one does on create.
  *
@@ -125,7 +121,7 @@ export type BomFormDialogData =
  *
  * **Resample mode («نمونه گیری مجدد»)** registers a new daily BOM from a rejected one: its order
  * number, tracking number and MI code are shown filled in and disabled (the API takes them from the
- * source, so the request does not even carry them), the composition is that standard BOM's current
+ * source, so the request does not even carry them), the composition is that MI's
  * one with every weight empty — a fresh sample is a fresh measurement — and the description starts
  * empty. The MI code is a plain disabled input there, and nothing is looked up. Validation and
  * error display are registration's.
@@ -226,15 +222,12 @@ export type BomFormDialogData =
           @if (data.mode === 'resample') {
             <mat-form-field appearance="outline">
               <mat-label>کد MI</mat-label>
-              <input matInput [formField]="bomForm.standardBomMiCode" />
+              <input matInput [formField]="bomForm.miCode" />
             </mat-form-field>
           } @else {
             <mat-form-field appearance="outline">
               <mat-label>کد MI</mat-label>
-              <mat-select
-                [formField]="bomForm.standardBomMiCode"
-                (selectionChange)="onStandardBomChange($event.value)"
-              >
+              <mat-select [formField]="bomForm.miCode" (selectionChange)="onMiChange($event.value)">
                 @for (option of miCodeOptions(); track option.value) {
                   <mat-option [value]="option.value">{{ option.label }}</mat-option>
                 }
@@ -243,10 +236,8 @@ export type BomFormDialogData =
               @if (miCodeHint(); as hint) {
                 <mat-hint>{{ hint }}</mat-hint>
               }
-              @if (
-                bomForm.standardBomMiCode().touched() && bomForm.standardBomMiCode().errors().length
-              ) {
-                <mat-error>{{ bomForm.standardBomMiCode().errors()[0].message }}</mat-error>
+              @if (bomForm.miCode().touched() && bomForm.miCode().errors().length) {
+                <mat-error>{{ bomForm.miCode().errors()[0].message }}</mat-error>
               }
             </mat-form-field>
           }
@@ -372,21 +363,14 @@ export class BomFormDialog {
    * length existed, and while registering or re-sampling. */
   private readonly openedSampleLength = this.initial?.sampleLength ?? null;
 
-  /** The standard BOM referenced by an already-registered daily BOM is known to the API only by
-   * id (`standardBomId`); the form works in MI codes, so the initial selection is resolved from
-   * the same `standardBoms` list the picker itself renders from. */
-  private readonly initialStandardBomMiCode =
-    this.data.mode === 'edit'
-      ? (this.data.standardBoms.find(
-          (standardBom) => standardBom.id === this.initial?.standardBomId,
-        )?.miCode ?? '')
-      : '';
+  /** The MI code an edited daily BOM was registered for. */
+  private readonly initialMiCode = this.data.mode === 'edit' ? this.data.bom.miCode : '';
 
   private readonly model = signal<BomFormModel>(
     this.data.mode === 'resample'
-      ? resampleModel(this.data.source, this.data.standardBoms)
+      ? resampleModel(this.data.source, this.data.mis)
       : {
-          standardBomMiCode: this.initialStandardBomMiCode,
+          miCode: this.initialMiCode,
           orderNumber: this.initial?.orderNumber ?? '',
           trackingNumber: this.initial?.trackingNumber ?? '',
           description: this.initial?.description ?? '',
@@ -402,18 +386,18 @@ export class BomFormDialog {
     // A `mat-select` with no options never opens its panel, so a click that lands before the order
     // lookup answers would be lost: «کد MI» is disabled until there are codes to offer. Edit mode
     // always lists the current code, so it stays enabled.
-    disabled(path.standardBomMiCode, () => inherited() || this.miCodeOptions().length === 0);
+    disabled(path.miCode, () => inherited() || this.miCodeOptions().length === 0);
     // A disabled field is not validated, so while «کد MI» has nothing to offer the refusal sits at
     // the form root — and says what unblocks it.
     validate(path, ({ value }) =>
-      !inherited() && value().standardBomMiCode === '' && this.miCodeOptions().length === 0
+      !inherited() && value().miCode === '' && this.miCodeOptions().length === 0
         ? { kind: 'required', message: ORDER_FIRST }
         : undefined,
     );
     disabled(path.orderNumber, inherited);
     disabled(path.trackingNumber, inherited);
 
-    required(path.standardBomMiCode, { message: MI_CODE_REQUIRED });
+    required(path.miCode, { message: MI_CODE_REQUIRED });
     required(path.orderNumber, { message: 'شماره سفارش را وارد کنید.' });
     required(path.trackingNumber, { message: 'شماره ردیابی را وارد کنید.' });
 
@@ -438,30 +422,24 @@ export class BomFormDialog {
     });
   });
 
-  /** The product the currently chosen standard BOM belongs to, or `''` until one is chosen (or
+  /** The product the currently chosen MI belongs to, or `''` until one is chosen (or
    * when its product is not in the list the dialog was given). Derived from the form model, so it
    * follows the MI code however it changes — picked, re-picked or pre-filled in edit mode. */
   protected readonly productName = computed(() => {
-    const miCode = this.model().standardBomMiCode;
-    const productId = this.data.standardBoms.find(
-      (standardBom) => standardBom.miCode === miCode,
-    )?.productId;
-    return this.data.products.find((product) => product.id === productId)?.fullName ?? '';
+    const miCode = this.model().miCode;
+    return this.data.mis.find((mi) => mi.miCode === miCode)?.productName ?? '';
   });
 
-  /** Rebuilds the composition from the newly chosen standard BOM's *current* components and
-   * materials. A line the previous composition shares (same component and material — another MI
+  /** Rebuilds the composition from the newly chosen MI's components and materials. A line the previous composition shares (same component and material — another MI
    * code of the same product mostly shares them) keeps the weight already entered; every other
-   * starts unset, since a daily BOM's weight is a fresh measurement, never cloned from the
-   * standard BOM's own recorded one. */
-  protected onStandardBomChange(miCode: string): void {
-    const standardBom = this.data.standardBoms.find((candidate) => candidate.miCode === miCode);
+   * starts unset, since a daily BOM's weight is a fresh measurement, never cloned from a
+   * standard BOM's recorded one. */
+  protected onMiChange(miCode: string): void {
+    const mi = this.data.mis.find((candidate) => candidate.miCode === miCode);
     this.model.update((m) => ({
       ...m,
-      standardBomMiCode: miCode,
-      components: standardBom
-        ? keepingWeights(componentsFromStandardBom(standardBom), m.components)
-        : [],
+      miCode: miCode,
+      components: mi ? keepingWeights(componentsFromMi(mi), m.components) : [],
     }));
   }
 
@@ -590,8 +568,7 @@ export class BomFormDialog {
 
   /** The daily BOM's own product, which an edit's MI code may not leave. */
   private readonly editedProductId =
-    this.data.standardBoms.find((standardBom) => standardBom.id === this.initial?.standardBomId)
-      ?.productId ?? '';
+    this.data.mis.find((mi) => mi.miCode === this.initial?.miCode)?.productId ?? '';
 
   /**
    * What «کد MI» offers: the order's codes — in edit mode only those of the daily BOM's product —
@@ -602,7 +579,7 @@ export class BomFormDialog {
     const codes = (this.order()?.miCodes ?? [])
       .filter((code) => this.data.mode !== 'edit' || code.productId === this.editedProductId)
       .map((code) => ({ miCode: code.miCode, productName: code.productName }));
-    const current = this.model().standardBomMiCode;
+    const current = this.model().miCode;
     if (this.data.mode === 'edit' && current !== '' && !codes.some((c) => c.miCode === current)) {
       codes.unshift({ miCode: current, productName: '' });
     }
@@ -630,11 +607,11 @@ export class BomFormDialog {
       }
       untracked(() => {
         const codes = order?.miCodes.map((code) => code.miCode) ?? [];
-        const current = this.model().standardBomMiCode;
+        const current = this.model().miCode;
         if (current !== '' && codes.includes(current)) {
           return;
         }
-        this.onStandardBomChange(codes.length === 1 ? codes[0] : '');
+        this.onMiChange(codes.length === 1 ? codes[0] : '');
       });
     });
   }
@@ -681,17 +658,15 @@ function headingFor(data: BomFormDialogData): string {
   }
 }
 
-/** The rejected daily BOM's header, and its standard BOM's *current* composition with every
+/** The rejected daily BOM's header, and its MI's composition with every
  * weight unset — the same composition the API clones for the new daily BOM. */
 function resampleModel(
   source: BomResampleSource,
-  standardBoms: readonly AppStandardBom[],
+  mis: readonly AppManufacturingInstruction[],
 ): BomFormModel {
-  const standardBom = standardBoms.find(
-    (candidate) => candidate.miCode === source.standardBomMiCode,
-  );
+  const mi = mis.find((candidate) => candidate.miCode === source.miCode);
   return {
-    standardBomMiCode: source.standardBomMiCode,
+    miCode: source.miCode,
     orderNumber: source.orderNumber,
     trackingNumber: source.trackingNumber,
     description: '',
@@ -700,15 +675,15 @@ function resampleModel(
     sampleLength: Number.NaN,
     // `NaN` is what an emptied number input reads back as, so the field renders blank (a `0` would
     // show as «0») and `positiveNumber` still refuses it until a weight is typed.
-    components: standardBom ? componentsFromStandardBom(standardBom, Number.NaN) : [],
+    components: mi ? componentsFromMi(mi, Number.NaN) : [],
   };
 }
 
-function componentsFromStandardBom(
-  standardBom: AppStandardBom,
+function componentsFromMi(
+  mi: AppManufacturingInstruction,
   unsetWeight = 0,
 ): BomComponentLineFormModel[] {
-  return standardBom.components.map((component) => ({
+  return mi.components.map((component) => ({
     componentId: component.id,
     name: component.name,
     materials: component.materials.map((material) => ({
@@ -747,9 +722,9 @@ function keepingWeights(
   });
 }
 
-/** Edit mode never re-clones from the live standard BOM unless its own MI code is changed — see
+/** Edit mode never re-clones from the MI unless its own MI code is changed — see
  * the class doc — so this reads the daily BOM's own already-cloned composition, weights included,
- * rather than `AppStandardBom`. A line never weighed (issue #136) opens empty (`NaN`, as a
+ * rather than the MI's. A line never weighed (issue #136) opens empty (`NaN`, as a
  * re-sampling does) and is required like any other: this form saves measurements only. */
 function componentsFromBom(bom: AppBom): BomComponentLineFormModel[] {
   return bom.components.map((component) => ({
@@ -793,7 +768,7 @@ function toComponentsDto(components: readonly BomComponentLineFormModel[]) {
 
 function toRegisterBomDto(model: BomFormModel): RegisterBomDto {
   return {
-    standardBomMiCode: model.standardBomMiCode,
+    miCode: model.miCode,
     orderNumber: model.orderNumber,
     trackingNumber: model.trackingNumber,
     // Sent unconditionally, unlike `standard-bom-form-dialog`'s optional-when-non-empty
@@ -814,7 +789,7 @@ function toUpdateBomDto(model: BomFormModel, openedSampleLength: number | null):
   const changedLength =
     isSampleLength(model.sampleLength) && model.sampleLength !== openedSampleLength;
   return {
-    standardBomMiCode: model.standardBomMiCode,
+    miCode: model.miCode,
     orderNumber: model.orderNumber,
     trackingNumber: model.trackingNumber,
     description: model.description,

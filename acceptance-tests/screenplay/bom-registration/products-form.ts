@@ -37,6 +37,7 @@ import { ChooseFromSearchableSelect } from '../common/searchable-select';
 import { RegisterComponent } from './register-component';
 import { RegisterMaterial } from './register-material';
 import {
+  anyIsVisible,
   theDialogWasNotAnswered,
   theOpenDialogShowsAnAlert,
 } from '../common/dialog-answer';
@@ -262,6 +263,11 @@ export const WaitForTheProductFormToBeAnswered = (): Interaction =>
         }
         const error = await actor.answer(ProductsPage.formError());
         if (await error.isVisible()) {
+          return;
+        }
+        if (
+          await anyIsVisible(await actor.answer(ProductsPage.fieldErrors()))
+        ) {
           return;
         }
         await new Promise((resolve) =>

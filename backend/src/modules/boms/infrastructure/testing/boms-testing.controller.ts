@@ -25,14 +25,4 @@ export class BomsTestingController {
   ): Promise<{ id: string }> {
     return { id: await this.fixtures.legacyDailyBom(body) };
   }
-
-  @Post('order-backfill')
-  @HttpCode(HttpStatus.NO_CONTENT)
-  @ApiOperation({
-    summary:
-      "Carry the daily BOMs' order numbers over to orders, as the order_backfill migration did (idempotent; touches no daily BOM)",
-  })
-  async backfillOrders(): Promise<void> {
-    await this.fixtures.backfillOrders();
-  }
 }

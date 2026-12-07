@@ -3,20 +3,24 @@ import {
   ManufacturingInstructionMustHaveAtLeastOneComponent,
 } from '@manufacturing-instructions/application/exceptions';
 
-import { RegisterManufacturingInstructionComponentInput } from './manufacturing-instruction-component.input';
-
-// Shared by `RegisterManufacturingInstructionHandler` and `EditManufacturingInstructionHandler`, and
-// checked before either dispatches `GetProductQuery`: a request that would
-// violate either invariant is rejected on its own content before anything
-// else is looked up.
+/**
+ * An MI's two composition invariants, as the request's own 400s — checked
+ * before anything is read: at least one component, each with at least one
+ * material.
+ */
 export function assertCompositionInvariants(
-  components: RegisterManufacturingInstructionComponentInput[],
+  components: readonly {
+    readonly componentId: string;
+    readonly materials?: readonly unknown[];
+    readonly materialIds?: readonly unknown[];
+  }[],
 ): void {
   if (components.length === 0) {
     throw ManufacturingInstructionMustHaveAtLeastOneComponent.create();
   }
   for (const component of components) {
-    if (component.materials.length === 0) {
+    const materials = component.materials ?? component.materialIds ?? [];
+    if (materials.length === 0) {
       throw ManufacturingInstructionComponentMustHaveAtLeastOneMaterial.forComponent(
         component.componentId,
       );

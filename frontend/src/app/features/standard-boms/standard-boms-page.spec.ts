@@ -29,38 +29,64 @@ const filterOptions = {
   miCodes: ['1001', '1002'],
 };
 
-const products = [
+/** The MIs the create form's picker offers, as `GET /manufacturing-instructions` answers. */
+const misResponse = {
+  items: [
+    {
+      id: 'mi-1',
+      miCode: '1001',
+      standardLength: 305,
+      productId: 'product-1',
+      productName: 'کابل شبکه U/UTP 0.42 LEGRAND',
+      productCode: '02/003/7',
+      components: [],
+      standardBomCount: 1,
+      currentStandardBomId: '1',
+    },
+  ],
+};
+
+/** The same MI as the page hands it to the form. */
+const mis = [
   {
-    id: 'product-1',
-    name: 'LEGRAND',
-    naming: 'path',
-    code: '7',
-    folderId: 'f1',
-    fullName: 'کابل شبکه U/UTP 0.42 LEGRAND',
-    fullCode: '02/003/7',
+    id: 'mi-1',
+    miCode: '1001',
+    standardLength: 305,
+    productId: 'product-1',
+    productName: 'کابل شبکه U/UTP 0.42 LEGRAND',
+    productCode: '02/003/7',
     components: [],
+    standardBomCount: 1,
+    currentStandardBomId: '1',
   },
 ];
 
 /** What `GET /standard-boms` answers for `row1` — the superset the edit form works from. A report
- * row carries neither `productId` nor the composition, so the form can only start from this. */
+ * row carries no composition, so the form can only start from this. */
 const standardBoms = [
   {
     id: '1',
+    manufacturingInstructionId: 'mi-1',
     miCode: '1001',
     standardLength: 305,
     active: true,
     description: '',
     productId: 'product-1',
+    productName: 'کابل شبکه U/UTP 0.42 LEGRAND',
+    registeredAt: '2026-12-01T08:00:00.000Z',
+    isCurrent: true,
     components: [],
   },
 ];
 
 const row1 = {
   id: '1',
+  manufacturingInstructionId: 'mi-1',
   miCode: '1001',
   productName: 'کابل شبکه U/UTP 0.42 LEGRAND',
   active: true,
+  registeredAt: '2026-12-01T08:00:00.000Z',
+  isCurrent: true,
 };
 
 /**
@@ -100,7 +126,7 @@ function tick(): void {
 
 /**
  * The three requests the page fires on load besides the report itself: the filter panel's distinct
- * values, the standard BOMs an edit starts from, and the products the create form's picker offers.
+ * values, the standard BOMs an edit starts from, and the MIs the create form's picker offers.
  */
 function flushSupportingRequests(
   httpMock: HttpTestingController,
@@ -110,7 +136,7 @@ function flushSupportingRequests(
     .expectOne({ method: 'GET', url: '/api/standard-boms/report/filter-options' })
     .flush(filterOptions);
   httpMock.expectOne({ method: 'GET', url: '/api/standard-boms' }).flush(standardBomsResponse);
-  httpMock.expectOne({ method: 'GET', url: '/api/products' }).flush(products);
+  httpMock.expectOne({ method: 'GET', url: '/api/manufacturing-instructions' }).flush(misResponse);
 }
 
 function expectReportRequest(httpMock: HttpTestingController) {
@@ -220,8 +246,7 @@ describe('StandardBomsPage', () => {
     flushInitial(httpMock, [{ ...row1, active: false }], 1);
     await fixture.whenStable();
 
-    expect(root.textContent).toContain('خیر');
-    expect(root.textContent).not.toContain('بله');
+    expect(root.querySelector('td.mat-column-active')?.textContent?.trim()).toBe('خیر');
   });
 
   it('shows the active flag as an icon-and-word pill whose text is exactly the word', async () => {
@@ -236,7 +261,7 @@ describe('StandardBomsPage', () => {
     expect(cells[1]?.querySelector('.active-flag--off svg[aria-hidden="true"]')).not.toBeNull();
   });
 
-  it('shows exactly the three business columns plus the actions column, in order', async () => {
+  it('shows exactly the five business columns plus the actions column, in order', async () => {
     const { fixture, httpMock, root } = await setUp();
 
     flushInitial(httpMock);
@@ -246,7 +271,29 @@ describe('StandardBomsPage', () => {
     // The trailing «عملیات» is the actions column's screen-reader-only header, not a business
     // column: it holds no data and renders no visible text. It leads the row because dir="rtl" puts
     // the first column at the visual right edge.
-    expect(headers).toEqual(['کد MI', 'نام محصول', 'فعال', 'عملیات']);
+    expect(headers).toEqual(['کد MI', 'نام محصول', 'تاریخ ثبت', 'جاری', 'فعال', 'عملیات']);
+  });
+
+  // MI design: one MI's standard BOMs are told apart by when they were registered and which is
+  // current.
+  it('shows each row’s registration time in Jalali and whether it is its MI’s current one', async () => {
+    const { fixture, httpMock, root } = await setUp();
+
+    flushInitial(httpMock, [
+      row1,
+      { ...row1, id: '2', registeredAt: '2026-11-30T08:00:00.000Z', isCurrent: false },
+    ]);
+    await fixture.whenStable();
+
+    const registered = Array.from(root.querySelectorAll('td.mat-column-registeredAt')).map((cell) =>
+      cell.textContent?.trim(),
+    );
+    const current = Array.from(root.querySelectorAll('td.mat-column-isCurrent')).map((cell) =>
+      cell.textContent?.trim(),
+    );
+    expect(registered[0]).toMatch(/^۱۴۰۵\/۰۹\/۱۰ /);
+    expect(registered[1]).toMatch(/^۱۴۰۵\/۰۹\/۰۹ /);
+    expect(current).toEqual(['بله', 'خیر']);
   });
 
   it('shows an empty-state message when nothing matches', async () => {
@@ -600,7 +647,7 @@ describe('StandardBomsPage', () => {
     tick();
 
     expect(openSpy).toHaveBeenCalledWith(StandardBomFormDialog, {
-      data: { mode: 'create', products },
+      data: { mode: 'create', mis },
     });
 
     expectReportRequest(httpMock).flush({ items: [row1], total: 1 });
@@ -624,7 +671,7 @@ describe('StandardBomsPage', () => {
     chooseRowAction(root, '1001', 'ویرایش');
 
     expect(openSpy).toHaveBeenCalledWith(StandardBomFormDialog, {
-      data: { mode: 'edit', standardBom: standardBoms[0], products },
+      data: { mode: 'edit', standardBom: standardBoms[0] },
     });
   });
 
@@ -684,7 +731,7 @@ describe('StandardBomsPage', () => {
     tick();
 
     expect(openSpy).toHaveBeenCalledWith(StandardBomFormDialog, {
-      data: { mode: 'edit', standardBom: standardBoms[0], products },
+      data: { mode: 'edit', standardBom: standardBoms[0] },
     });
   });
 
@@ -736,7 +783,7 @@ describe('StandardBomsPage', () => {
       chooseRowAction(root, '1001', 'تعریف آنالیز مشابه');
 
       expect(openSpy).toHaveBeenCalledWith(StandardBomFormDialog, {
-        data: { mode: 'create', products, source: standardBoms[0] },
+        data: { mode: 'create', mis, source: standardBoms[0] },
         restoreFocus: root.querySelector('[aria-label="عملیات بیشتر برای 1001"]'),
       });
     });
@@ -781,13 +828,13 @@ describe('StandardBomsPage', () => {
     'withholds every write action from %s, and tells the card to withhold them too',
     async (_label, role) => {
       const { fixture, httpMock, root } = await setUp(role);
-      // Only two requests, not four: the standard BOMs and the products feed the create/edit form,
+      // Only two requests, not four: the standard BOMs and the MIs feed the create/edit form,
       // and neither role ever opens it.
       httpMock
         .expectOne({ method: 'GET', url: '/api/standard-boms/report/filter-options' })
         .flush(filterOptions);
       httpMock.expectNone({ method: 'GET', url: '/api/standard-boms' });
-      httpMock.expectNone({ method: 'GET', url: '/api/products' });
+      httpMock.expectNone({ method: 'GET', url: '/api/manufacturing-instructions' });
       expectReportRequest(httpMock).flush({ items: [row1], total: 1 });
       await fixture.whenStable();
 

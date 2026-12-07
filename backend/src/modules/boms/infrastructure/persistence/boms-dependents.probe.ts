@@ -12,12 +12,15 @@ import { Prisma } from '@prisma/client';
 
 /**
  * `boms`' answer to "which of my records reference this one?" (issue #94): a
- * daily BOM references its standard BOM (`standard_bom_id`) and every material
- * and component on its composition lines, and a re-sample references the
- * daily BOM it re-samples (`resampled_from_id`). Each is named by its order
- * number. Issue #101 adds the orders: an order references every standard BOM
- * it assigns (kind `order`, named by its number), and is referenced by the
- * daily BOMs registered for it — those whose `order_number` is the order's.
+ * daily BOM references the MI it is made by (`manufacturing_instruction_id`),
+ * the standard BOM it is pinned to (`standard_bom_id`, ADR 0011) and every
+ * material and component on its composition lines, and a re-sample
+ * references the daily BOM it re-samples (`resampled_from_id`). Each is
+ * named by its order number. Issue #101 adds the orders: an order references
+ * every MI it assigns (kind `order`, named by its number), and is referenced
+ * by the daily BOMs registered for it — those whose `order_number` is the
+ * order's. A standard BOM is referenced by its pinned daily BOMs alone: the
+ * orders and daily BOMs of its MI do not lock it.
  * Found by `RecordDependenciesModule` because it extends `DependentsProbe`.
  * On `txHost.tx`, like every read on the write path.
  */
@@ -47,13 +50,18 @@ export class PrismaBomsDependentsProbe extends DependentsProbe {
           components: { some: { componentId: reference.id } },
         });
       }
-      case 'StandardBom': {
+      case 'ManufacturingInstruction': {
         return [
           ...(await this.ordersAssigning(reference.id)),
           ...(await this.dailyBomsWhere('daily-bom', {
-            standardBomId: reference.id,
+            manufacturingInstructionId: reference.id,
           })),
         ];
+      }
+      case 'StandardBom': {
+        return this.dailyBomsWhere('daily-bom', {
+          standardBomId: reference.id,
+        });
       }
       case 'Bom': {
         return this.dailyBomsWhere('resampled-daily-bom', {
@@ -70,10 +78,10 @@ export class PrismaBomsDependentsProbe extends DependentsProbe {
   }
 
   private async ordersAssigning(
-    standardBomId: string,
+    manufacturingInstructionId: string,
   ): Promise<DependentRecord[]> {
     const orders = await this.txHost.tx.order.findMany({
-      where: { miCodes: { some: { standardBomId } } },
+      where: { miCodes: { some: { manufacturingInstructionId } } },
       select: { orderNumber: true },
     });
     return orders.map(({ orderNumber }) => ({

@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { rxResource } from '@angular/core/rxjs-interop';
 import { MatButton } from '@angular/material/button';
 import {
   MAT_DIALOG_DATA,
@@ -7,10 +8,31 @@ import {
   MatDialogRef,
 } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
+import { MatProgressBar } from '@angular/material/progress-bar';
+import {
+  MatCell,
+  MatCellDef,
+  MatColumnDef,
+  MatHeaderCell,
+  MatHeaderCellDef,
+  MatHeaderRow,
+  MatHeaderRowDef,
+  MatRow,
+  MatRowDef,
+  MatTable,
+} from '@angular/material/table';
 
-import { AppProduct, AppProductComponent } from '../../core/products/products-gateway';
+import {
+  AppManufacturingInstruction,
+  ManufacturingInstructionsGateway,
+} from '../../core/manufacturing-instructions/manufacturing-instructions-gateway';
+import { AppProduct } from '../../core/products/products-gateway';
 import { DialogHead } from '../../ui/dialog-head/dialog-head';
+import { ErrorBanner } from '../../ui/error-banner/error-banner';
 import { Icon } from '../../ui/icon/icon';
+import { PersianNumberPipe } from '../../ui/persian-number/persian-number-pipe';
+
+const MI_COLUMNS = ['miCode', 'standardLength'];
 
 export interface ProductDetailsDialogData {
   readonly product: AppProduct;
@@ -27,9 +49,10 @@ export type ProductDetailsOutcome = 'edit' | 'duplicate' | undefined;
 const NO_CODE = '-';
 
 /**
- * One product in full (issue #139), opened by clicking its row in the product tree and read
- * straight off the tree's data (no request): its full name, its own name and code, its full code,
- * the folder it is filed in, and its components in order, each with its materials.
+ * One product in full (issue #139), opened by clicking its row in the product tree: its full name,
+ * its own name and code, its full code and the folder it is filed in, read off the tree's data —
+ * then its MIs (MI design), each MI code with its standard length, read with
+ * `GET /manufacturing-instructions?productId=`.
  *
  * It only shows; a writer chooses «ویرایش» or «تعریف محصول مشابه», which close it with
  * `'edit'` / `'duplicate'`, and the page opens the same form its row menu does — so every rule of
@@ -38,12 +61,32 @@ const NO_CODE = '-';
  */
 @Component({
   selector: 'app-product-details-dialog',
-  imports: [DialogHead, Icon, MatButton, MatDialogActions, MatDialogContent, MatIcon],
+  imports: [
+    DialogHead,
+    ErrorBanner,
+    Icon,
+    MatButton,
+    MatCell,
+    MatCellDef,
+    MatColumnDef,
+    MatDialogActions,
+    MatDialogContent,
+    MatHeaderCell,
+    MatHeaderCellDef,
+    MatHeaderRow,
+    MatHeaderRowDef,
+    MatIcon,
+    MatProgressBar,
+    MatRow,
+    MatRowDef,
+    MatTable,
+    PersianNumberPipe,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <app-dialog-head heading="جزئیات محصول" [showClose]="false" />
 
-    <!-- Focusable: a long composition makes it scroll, and nothing in it takes focus. -->
+    <!-- Focusable: a long list of MIs makes it scroll, and nothing in it takes focus. -->
     <mat-dialog-content class="stack" tabindex="0">
       <dl class="detail-fields">
         <div class="detail-fields__tile detail-fields__tile--wide stack stack--hair">
@@ -72,18 +115,36 @@ const NO_CODE = '-';
         </div>
       </dl>
 
-      <section class="stack stack--tight" aria-labelledby="product-details-components">
-        <h3 id="product-details-components" class="components__heading">اجزا</h3>
-        <ol class="components" aria-label="اجزای محصول">
-          @for (component of product.components; track component.id) {
-            <li class="components__item">
-              <span class="components__name">{{ component.name }}</span
-              >&ngsp;<span class="components__materials"
-                >مواد اولیه: {{ materialsOf(component) }}</span
-              >
-            </li>
-          }
-        </ol>
+      <section class="stack stack--tight" aria-labelledby="product-details-mis">
+        <h3 id="product-details-mis" class="mis__heading">روش‌های تولید</h3>
+        @if (misResource.isLoading()) {
+          <mat-progress-bar mode="indeterminate" aria-label="در حال بارگذاری روش‌های تولید" />
+        } @else if (misResource.error()) {
+          <app-error-banner
+            message="روش‌های تولید این محصول بارگذاری نشد."
+            retryLabel="تلاش دوباره"
+            (retry)="misResource.reload()"
+          />
+        } @else if (mis().length === 0) {
+          <p class="mis__none">برای این محصول هنوز روش تولیدی تعریف نشده است.</p>
+        } @else {
+          <table mat-table class="mis" [dataSource]="mis()" aria-label="روش‌های تولید">
+            <ng-container matColumnDef="miCode">
+              <th mat-header-cell *matHeaderCellDef>کد MI</th>
+              <td mat-cell *matCellDef="let mi" class="cell-id">{{ mi.miCode }}</td>
+            </ng-container>
+            <ng-container matColumnDef="standardLength">
+              <th mat-header-cell *matHeaderCellDef>
+                <span class="cell-end">متراژ استاندارد</span>
+              </th>
+              <td mat-cell *matCellDef="let mi">
+                <span class="cell-end">{{ mi.standardLength | persianNumber }}</span>
+              </td>
+            </ng-container>
+            <tr mat-header-row *matHeaderRowDef="miColumns"></tr>
+            <tr mat-row *matRowDef="let row; columns: miColumns"></tr>
+          </table>
+        }
       </section>
     </mat-dialog-content>
 
@@ -108,15 +169,21 @@ const NO_CODE = '-';
 export class ProductDetailsDialog {
   private readonly dialogRef = inject(MatDialogRef<ProductDetailsDialog, ProductDetailsOutcome>);
   protected readonly data = inject<ProductDetailsDialogData>(MAT_DIALOG_DATA);
+  private readonly misGateway = inject(ManufacturingInstructionsGateway);
 
   protected readonly product = this.data.product;
   protected readonly noCode = NO_CODE;
 
-  protected materialsOf(component: AppProductComponent): string {
-    return component.materials.length === 0
-      ? NO_CODE
-      : component.materials.map((material) => material.name).join('، ');
-  }
+  protected readonly miColumns = MI_COLUMNS;
+
+  protected readonly misResource = rxResource({
+    stream: () => this.misGateway.list(this.product.id),
+    defaultValue: [] as AppManufacturingInstruction[],
+  });
+
+  protected readonly mis = computed(() =>
+    this.misResource.hasValue() ? this.misResource.value() : [],
+  );
 
   protected close(outcome: ProductDetailsOutcome): void {
     this.dialogRef.close(outcome);

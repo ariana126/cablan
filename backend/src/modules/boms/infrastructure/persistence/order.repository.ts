@@ -16,7 +16,7 @@ import { TransactionalAdapterPrisma } from '@nestjs-cls/transactional-adapter-pr
 import { Prisma } from '@prisma/client';
 
 export interface OrderMiCodeRecord {
-  standardBomId: string;
+  manufacturingInstructionId: string;
   miCode: string;
   productId: string;
   productName: string;
@@ -44,7 +44,7 @@ function toRecord(order: OrderWithMiCodes): OrderRecord {
     id: order.id,
     orderNumber: order.orderNumber,
     miCodes: order.miCodes.map((miCode) => ({
-      standardBomId: miCode.standardBomId,
+      manufacturingInstructionId: miCode.manufacturingInstructionId,
       miCode: miCode.miCode,
       productId: miCode.productId,
       productName: miCode.productName,
@@ -63,7 +63,7 @@ export function toDomain(record: OrderRecord): Order {
     OrderNumber.fromString(record.orderNumber),
     record.miCodes.map((miCode) =>
       OrderMiCode.of(
-        Identity.fromString(miCode.standardBomId),
+        Identity.fromString(miCode.manufacturingInstructionId),
         miCode.miCode,
         Identity.fromString(miCode.productId),
         miCode.productName,
@@ -78,7 +78,9 @@ export function toPersistence(order: Order): OrderRecord {
     id: order.id.asString(),
     orderNumber: order.orderNumber().asString(),
     miCodes: order.miCodes().map((miCode) => ({
-      standardBomId: miCode.standardBomId().asString(),
+      manufacturingInstructionId: miCode
+        .manufacturingInstructionId()
+        .asString(),
       miCode: miCode.miCode(),
       productId: miCode.productId().asString(),
       productName: miCode.productName(),

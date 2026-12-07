@@ -30,35 +30,25 @@ const filterOptions = {
   orderNumbers: ['ORD-2001', 'ORD-2002'],
   trackingNumbers: ['TRK-3001', 'TRK-3002'],
   componentNames: ['مغزی', 'روکش'],
-  standardBomMiCodes: ['1001', '1002'],
+  miCodes: ['1001', '1002'],
   productNames: ['کابل شبکه U/UTP 0.42 LEGRAND'],
   registeredByUsers: ['نیکروش', 'مصطفی'],
   approvalStatuses: ['approved', 'pending', 'rejected'],
   reviewers: ['مصطفی'],
 };
 
-const standardBoms = [
+/** The MIs the create/edit form picks from, as the page hands them over. */
+const mis = [
   {
-    id: 'standard-bom-1',
+    id: 'mi-1',
     miCode: '1001',
     standardLength: 305,
-    active: true,
-    description: '',
     productId: 'product-1',
+    productName: 'کابل شبکه U/UTP 0.42 LEGRAND',
+    productCode: '02/003/7',
     components: [],
-  },
-];
-
-const products = [
-  {
-    id: 'product-1',
-    name: 'LEGRAND',
-    naming: 'path',
-    code: '7',
-    folderId: 'f1',
-    fullName: 'کابل شبکه U/UTP 0.42 LEGRAND',
-    fullCode: '02/003/7',
-    components: [],
+    standardBomCount: 1,
+    currentStandardBomId: 'standard-bom-1',
   },
 ];
 
@@ -66,7 +56,7 @@ const products = [
 const bom1Detail = {
   id: '1',
   standardBomId: 'standard-bom-1',
-  standardBomMiCode: '1001',
+  miCode: '1001',
   productName: 'کابل شبکه U/UTP 0.42 LEGRAND',
   standardLength: 305,
   orderNumber: 'ORD-2001',
@@ -84,6 +74,7 @@ const bom1Detail = {
 /** The same daily BOM as the form dialog receives it — `bom1Detail` minus its display-only fields. */
 const bom1 = {
   id: '1',
+  miCode: '1001',
   standardBomId: 'standard-bom-1',
   orderNumber: 'ORD-2001',
   trackingNumber: 'TRK-3001',
@@ -100,7 +91,7 @@ const row1 = {
   trackingNumber: 'TRK-3001',
   registeredAt: '2024-06-21T08:30:00.000Z',
   registeredBy: 'نیکروش',
-  standardBomMiCode: '1001',
+  miCode: '1001',
   productName: 'کابل شبکه U/UTP 0.42 LEGRAND',
   productCode: '02/003/7' as string | null,
   approvalStatus: 'approved',
@@ -164,16 +155,16 @@ function tick(): void {
 }
 
 /**
- * The three requests the page fires on load besides the report itself: the filter panel's distinct
- * values, the standard BOMs the create/edit form's picker is built from, and the products that
- * form names the chosen standard BOM's product from.
+ * The two requests the page fires on load besides the report itself: the filter panel's distinct
+ * values, and the MIs the create/edit form's «کد MI» is built from.
  */
 function flushSupportingRequests(httpMock: HttpTestingController): void {
   httpMock
     .expectOne({ method: 'GET', url: '/api/boms/report/filter-options' })
     .flush(filterOptions);
-  httpMock.expectOne({ method: 'GET', url: '/api/standard-boms' }).flush(standardBoms);
-  httpMock.expectOne({ method: 'GET', url: '/api/products' }).flush(products);
+  httpMock
+    .expectOne({ method: 'GET', url: '/api/manufacturing-instructions' })
+    .flush({ items: mis });
 }
 
 function expectReportRequest(httpMock: HttpTestingController) {
@@ -1006,7 +997,7 @@ describe('BomsPage', () => {
     tick();
 
     expect(openSpy).toHaveBeenCalledWith(BomFormDialog, {
-      data: { mode: 'create', standardBoms, products },
+      data: { mode: 'create', mis },
     });
 
     expectReportRequest(httpMock).flush({ items: [row1], total: 1 });
@@ -1081,7 +1072,7 @@ describe('BomsPage', () => {
     tick();
 
     expect(openSpy).toHaveBeenLastCalledWith(BomFormDialog, {
-      data: { mode: 'edit', bom: bom1, approvalStatus: 'pending', standardBoms, products },
+      data: { mode: 'edit', bom: bom1, approvalStatus: 'pending', mis },
     });
     // The edit saved, so the list re-reads — the same handling as a row edit.
     tick();
@@ -1138,7 +1129,7 @@ describe('BomsPage', () => {
     tick();
 
     expect(openSpy).toHaveBeenCalledWith(BomFormDialog, {
-      data: { mode: 'edit', bom: bom1, approvalStatus: 'pending', standardBoms, products },
+      data: { mode: 'edit', bom: bom1, approvalStatus: 'pending', mis },
     });
   });
 
@@ -1206,7 +1197,7 @@ describe('BomsPage', () => {
     // The card had already fetched it to render the composition — no second `GET /boms/:id`.
     // (This fixture's card detail carries no review status, so the form is told none.)
     expect(openSpy).toHaveBeenCalledWith(BomFormDialog, {
-      data: { mode: 'edit', bom: bom1, approvalStatus: undefined, standardBoms, products },
+      data: { mode: 'edit', bom: bom1, approvalStatus: undefined, mis },
     });
   });
 
@@ -1245,13 +1236,12 @@ describe('BomsPage', () => {
 
   it('withholds every write action from a Reporter, and the list from nobody', async () => {
     const { fixture, httpMock, root } = await setUp(Role.reporter);
-    // Only the filter options: the standard BOMs and products feed the create/edit form, and a
+    // Only the filter options: the MIs feed the create/edit form, and a
     // Reporter never opens it.
     httpMock
       .expectOne({ method: 'GET', url: '/api/boms/report/filter-options' })
       .flush(filterOptions);
-    httpMock.expectNone({ method: 'GET', url: '/api/standard-boms' });
-    httpMock.expectNone({ method: 'GET', url: '/api/products' });
+    httpMock.expectNone({ method: 'GET', url: '/api/manufacturing-instructions' });
     expectReportRequest(httpMock).flush({ items: [row1], total: 1 });
     await fixture.whenStable();
 
@@ -1371,10 +1361,9 @@ describe('BomsPage', () => {
             id: '3',
             orderNumber: 'ORD-2003',
             trackingNumber: 'TRK-3003',
-            standardBomMiCode: '1001',
+            miCode: '1001',
           },
-          standardBoms,
-          products,
+          mis,
         },
       });
       expect(openSpy).toHaveBeenCalledWith(BomPreviewDialog, { data: { id: 'new-bom' } });
@@ -1527,7 +1516,7 @@ describe('BomsPage', () => {
 
       expect(openSpy).toHaveBeenCalledTimes(1);
       expect(openSpy).toHaveBeenCalledWith(BomFormDialog, {
-        data: { mode: 'create', standardBoms, products },
+        data: { mode: 'create', mis },
       });
     });
 

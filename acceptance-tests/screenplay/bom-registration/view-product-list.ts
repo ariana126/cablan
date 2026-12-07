@@ -4,7 +4,8 @@ import { ProductNaming } from './product-details';
 
 /**
  * Matches the dispatch's HTTP surface for `GET /api/products` — a list read model shaped like
- * `{ id, name, components: [...] }[]`, each component itself carrying its own `materials`. No
+ * `{ id, name, code, folderId, fullName, fullCode, naming }[]` — with no composition since MIs
+ * (plan `2026-12-07-manufacturing-information.md`). No
  * `products` backend module exists yet at the time this was written (it's being built in parallel
  * against the same dispatch), so this is a contract to build against, not a confirmed one — unlike
  * `screenplay/bom-registration/view-component-list.ts#ComponentSummary`, which was written against
@@ -25,7 +26,6 @@ export interface ProductSummary {
   id: string;
   /** The product's own name — its last path segment (product tree). */
   name: string;
-  components: ComponentInProductSummary[];
   /** Product tree (`docs/superpowers/plans/2026-11-28-product-tree.md`, Contract): the own code,
    * the folder (null at the root), and the full name and code built from the path. `code` and
    * `fullCode` are null only for a product from before the tree, until the carry-over runs. */

@@ -18,7 +18,6 @@ import {
   EnsureNoNewProductWasRegistered,
   EnsureNoNewProductNamedWasRegistered,
   EnsureProductFullCodeIs,
-  EnsureProductIsAtTheRootWithCode,
   EnsureTheProductOfTheScenarioHasFullCode,
   EnsureTheProductOfTheScenarioEndsWithCode,
   EnsureThereIsAProductWithFullName,
@@ -33,7 +32,6 @@ import {
   EnsureToldAProductCannotHaveChildren,
   EnsureToldTheCodeMayNotHoldASlash,
   EnsureToldTheFieldIsEmpty,
-  EnsureProductHasNoStandardBomInTheTree,
   forgetTheProductTreeNotes,
   NoteTheProductTree,
   NoteTheTreeProduct,
@@ -42,6 +40,7 @@ import {
   RegisterFolderPath,
   RegisterFolderIn,
   RegisterProductsAtTheRoot,
+  EnsureProductHasNoMiInTheTree,
 } from '../../screenplay/bom-registration/product-tree';
 import {
   AttemptToDeleteFolder,
@@ -53,17 +52,16 @@ import {
   ConfirmTheFolderDeletion,
   EditFolder,
   EnsureFolderIsStillIn,
-  EnsureFolderIsUnchangedSinceNoted,
   EnsureFolderAndItsSubfoldersAreGone,
   EnsureNoFolderOfThePathWasDeleted,
   EnsureToldAFolderCannotMoveIntoItself,
   EnsureToldHowManyFoldersWillBeDeleted,
   EnsureToldTheFolderHoldsAProduct,
-  EnsureToldTheFolderHoldsAProductInUse,
   forgetTheNotedFolders,
   MoveFolder,
   NoteTheFolder,
   RegisterFolder,
+  EnsureToldTheFolderHoldsAProductInUse,
 } from '../../screenplay/bom-registration/product-folders';
 import {
   AttemptToChangeTreeProduct,
@@ -77,25 +75,20 @@ import {
   EnsureOnlyTheProductAndItsFoldersAreShown,
   EnsureTheDailyBomListShowsTheProductOf,
   EnsureTheExportedRowShowsTheProductOf,
-  EnsureTheStandardBomPickerOffers,
+  EnsureTheMiProductPickerOffers,
   ExportTheDailyBomList,
   SearchTheProductTree,
-  SearchTheStandardBomProductPicker,
+  SearchTheMiProductPicker,
   ViewTheDailyBomList,
 } from '../../screenplay/bom-registration/product-tree-search';
 import {
   CorrectFolder,
-  EnsureStandardAndDailyBomBelongToProductWithCode,
-  EnsureStandardAndDailyBomShowFullCode,
-  EnsureStandardBomBelongsToProduct,
+  EnsureMiAndDailyBomBelongToProduct,
+  EnsureMiAndDailyBomShowFullCode,
+  EnsureMiBelongsToTreeProduct,
   MoveProductInUse,
 } from '../../screenplay/bom-registration/product-tree-correction';
-import {
-  RegisterLegacyProducts,
-  RegisterLegacyStandardBom,
-  SetUpTheProductTree,
-} from '../../screenplay/bom-registration/product-tree-carry-over';
-import { RegisterStandardBomForProductNamed } from '../../screenplay/bom-registration/record-dependencies';
+import { RegisterMiUnlessRegistered } from '../../screenplay/bom-registration/manufacturing-instruction';
 import { DeclineTheCorrection } from '../../screenplay/common/correction-confirmation';
 import {
   ChangeTheNamingOfProduct,
@@ -214,47 +207,38 @@ Given(
   productWithFullCode,
 );
 
-/** A product at `path` (with `code` its own, or `fullCode` its path's), then standard BOM
- * `miCode` for it. */
-const standardBomForTreeProduct = async (
+/** A product at `path` (with `code` its own, or `fullCode` its path's), then MI `miCode` for it. */
+const miForTreeProduct = async (
   miCode: string,
   placement: Activity,
   path: string,
 ) => {
   await asTheSystemAdmin(placement);
-  return asTheSystemAdmin(RegisterStandardBomForProductNamed(path, miCode));
+  return asTheSystemAdmin(
+    RegisterMiUnlessRegistered({ miCode, productName: path }),
+  );
 };
 
-const standardBomForProductWithCode = (
-  miCode: string,
-  path: string,
-  code: string,
-) =>
-  standardBomForTreeProduct(
-    miCode,
-    PlaceProductInTheTree.atPath(path, code),
-    path,
-  );
+const miForProductWithCode = (miCode: string, path: string, code: string) =>
+  miForTreeProduct(miCode, PlaceProductInTheTree.atPath(path, code), path);
+
+const miForProduct = (miCode: string, path: string) =>
+  miForTreeProduct(miCode, PlaceProductInTheTree.atPath(path), path);
 
 Given(
-  'اینکه آنالیز استاندارد {string} برای محصول {string} با کد {string} ثبت شده باشد',
-  standardBomForProductWithCode,
+  '(اینکه )روش تولید {string} برای محصول {string} ثبت شده باشد',
+  miForProduct,
 );
 
 Given(
-  'آنالیز استاندارد {string} برای محصول {string} با کد {string} ثبت شده باشد',
-  standardBomForProductWithCode,
+  'روش تولید {string} برای محصول {string} با کد {string} (در ریشه درخت )ثبت شده باشد',
+  miForProductWithCode,
 );
 
 Given(
-  'آنالیز استاندارد {string} برای محصول {string} با کد {string} در ریشه درخت ثبت شده باشد',
-  standardBomForProductWithCode,
-);
-
-Given(
-  'اینکه آنالیز استاندارد {string} برای محصول {string} با کد کامل {string} ثبت شده باشد',
+  'اینکه روش تولید {string} برای محصول {string} با کد کامل {string} ثبت شده باشد',
   (miCode: string, path: string, fullCode: string) =>
-    standardBomForTreeProduct(
+    miForTreeProduct(
       miCode,
       PlaceProductInTheTree.atPathWithFullCode(path, fullCode),
       path,
@@ -262,8 +246,8 @@ Given(
 );
 
 // Checked, not arranged: no step before it registers one.
-Given('برای آن محصول هیچ آنالیز استانداردی ثبت نشده باشد', () =>
-  asTheSystemAdmin(EnsureProductHasNoStandardBomInTheTree()),
+Given('برای آن محصول هیچ روش تولیدی ثبت نشده باشد', () =>
+  asTheSystemAdmin(EnsureProductHasNoMiInTheTree()),
 );
 
 Given(
@@ -567,10 +551,6 @@ When(
   },
 );
 
-Then('پوشه {string} تغییر نکرده باشد', (path: string) =>
-  asAnObserver(EnsureFolderIsUnchangedSinceNoted(path)),
-);
-
 Then(
   'پوشه {string} همچنان در پوشه {string} باشد',
   (path: string, parentPath: string) =>
@@ -579,14 +559,6 @@ Then(
 
 Then('پوشه {string} همچنان در ریشه درخت باشد', (path: string) =>
   asAnObserver(EnsureFolderIsStillIn(path, '')),
-);
-
-Then(
-  'به او گفته شود که محصول {string} زیر این پوشه در {int} آنالیز استاندارد {string} استفاده شده است',
-  (productFullName: string, count: number, miCode: string) =>
-    actorInTheSpotlight().attemptsTo(
-      EnsureToldTheFolderHoldsAProductInUse(productFullName, count, miCode),
-    ),
 );
 
 Then('پیغام خطای عدم امکان انتقال پوشه به زیرمجموعه خودش نشان داده شود', () =>
@@ -673,37 +645,10 @@ Then('کد کامل محصول {string} {string} باشد', (path: string, fullC
   asAnObserver(EnsureProductFullCodeIs(path, fullCode)),
 );
 
-Then(
-  'آنالیز استاندارد {string} و آنالیز روزانه {string} کد کامل محصول را {string} نشان دهند',
-  (miCode: string, orderNumber: string, fullCode: string) =>
-    asAnObserver(
-      EnsureStandardAndDailyBomShowFullCode(miCode, orderNumber, fullCode),
-    ),
-);
-
-Then(
-  'آنالیز استاندارد {string} مربوط به محصول {string} باشد',
-  (miCode: string, fullName: string) =>
-    asAnObserver(EnsureStandardBomBelongsToProduct(miCode, fullName)),
-);
-
 When(
   '{actor} محصول {string} را به پوشه {string} منتقل می کند و اعمال آن در اطلاعات و سوابق مرتبط را تایید می کند',
   (actor: Actor, path: string, destinationPath: string) =>
     actor.attemptsTo(MoveProductInUse.using(path, destinationPath)),
-);
-
-Then(
-  'آنالیز استاندارد {string} و آنالیز روزانه {string} مربوط به محصول {string} با کد {string} باشند',
-  (miCode: string, orderNumber: string, fullName: string, fullCode: string) =>
-    asAnObserver(
-      EnsureStandardAndDailyBomBelongToProductWithCode(
-        miCode,
-        orderNumber,
-        fullName,
-        fullCode,
-      ),
-    ),
 );
 
 // ---------------------------------------------------------------------------------------------
@@ -731,16 +676,16 @@ Then(
 );
 
 When(
-  '{actor} در فرم ثبت آنالیز استاندارد محصول را با {string} جستجو می کند',
+  '{actor} در فرم ثبت روش تولید محصول را با {string} جستجو می کند',
   (actor: Actor, term: string) =>
-    actor.attemptsTo(SearchTheStandardBomProductPicker(term)),
+    actor.attemptsTo(SearchTheMiProductPicker(term)),
 );
 
 Then(
   'محصول {string} با کد {string} برای انتخاب نشان داده شود',
   (fullName: string, fullCode: string) =>
     actorInTheSpotlight().attemptsTo(
-      EnsureTheStandardBomPickerOffers(fullName, fullCode),
+      EnsureTheMiProductPickerOffers(fullName, fullCode),
     ),
 );
 
@@ -766,31 +711,6 @@ Then(
     actorInTheSpotlight().attemptsTo(
       EnsureTheExportedRowShowsTheProductOf(orderNumber, fullName, fullCode),
     ),
-);
-
-// ---------------------------------------------------------------------------------------------
-// قانون: محصولات موجود پیش از درخت … — the carry-over (test-only endpoints)
-
-Given(
-  'اینکه پیش از درخت محصولات، محصول {string} و سپس محصول {string} ثبت شده باشند',
-  (first: string, second: string) =>
-    asTheSystemAdmin(RegisterLegacyProducts([first, second])),
-);
-
-Given(
-  'اینکه پیش از درخت محصولات، آنالیز استاندارد {string} برای محصول {string} ثبت شده باشد',
-  (miCode: string, productName: string) =>
-    asTheSystemAdmin(RegisterLegacyStandardBom(miCode, productName)),
-);
-
-When('درخت محصولات راه اندازی می شود', () =>
-  asTheSystemAdmin(SetUpTheProductTree()),
-);
-
-Then(
-  'محصول {string} با کد {string} در ریشه درخت باشد',
-  (name: string, code: string) =>
-    asAnObserver(EnsureProductIsAtTheRootWithCode(name, code)),
 );
 
 // ---------------------------------------------------------------------------------------------
@@ -848,12 +768,6 @@ When(
   '{actor} نام پوشه {string} را به {string} تغییر می دهد و اعمال آن در اطلاعات و سوابق مرتبط را تایید می کند',
   (actor: Actor, path: string, name: string) =>
     actor.attemptsTo(CorrectFolder.renaming(path, name)),
-);
-
-Then(
-  'آنالیز استاندارد {string} همچنان مربوط به محصول {string} باشد',
-  (miCode: string, fullName: string) =>
-    asAnObserver(EnsureStandardBomBelongsToProduct(miCode, fullName)),
 );
 
 When(
@@ -917,4 +831,51 @@ When('امکان نام گذاری دستی راه اندازی می شود', ()
 
 Then('محصول {string} بر اساس مسیر نام گذاری شده باشد', (path: string) =>
   asAnObserver(EnsureProductAtIsPathNamed(path)),
+);
+
+// ---------------------------------------------------------------------------------------------
+// The MI («روش تولید») of a tree product — preconditions above; the in-use refusals and what the
+// corrections carry into it (plan `2026-12-07-manufacturing-information.md`, Q2)
+
+Then(
+  'به او گفته شود که محصول {string} زیر این پوشه در {int} روش تولید {string} استفاده شده است',
+  (productFullName: string, count: number, miCode: string) =>
+    actorInTheSpotlight().attemptsTo(
+      EnsureToldTheFolderHoldsAProductInUse(productFullName, count, miCode),
+    ),
+);
+
+Then(
+  'روش تولید {string} و آنالیز روزانه {string} کد کامل محصول را {string} نشان دهند',
+  (miCode: string, orderNumber: string, fullCode: string) =>
+    asAnObserver(
+      EnsureMiAndDailyBomShowFullCode(miCode, orderNumber, fullCode),
+    ),
+);
+
+Then(
+  'روش تولید {string} (همچنان )مربوط به محصول {string} باشد',
+  (miCode: string, fullName: string) =>
+    asAnObserver(EnsureMiBelongsToTreeProduct(miCode, fullName)),
+);
+
+Then(
+  'روش تولید {string} و آنالیز روزانه {string} مربوط به محصول {string} باشند',
+  (miCode: string, orderNumber: string, fullName: string) =>
+    asAnObserver(
+      EnsureMiAndDailyBomBelongToProduct(miCode, orderNumber, fullName),
+    ),
+);
+
+Then(
+  'روش تولید {string} و آنالیز روزانه {string} مربوط به محصول {string} با کد {string} باشند',
+  (miCode: string, orderNumber: string, fullName: string, fullCode: string) =>
+    asAnObserver(
+      EnsureMiAndDailyBomBelongToProduct(
+        miCode,
+        orderNumber,
+        fullName,
+        fullCode,
+      ),
+    ),
 );

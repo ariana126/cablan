@@ -1,3 +1,5 @@
+import { Role } from '@framework/domain';
+
 import { ApplyToRelatedRecords } from './apply-to-related-records';
 import {
   CompositionChange,
@@ -44,6 +46,17 @@ export interface EditOfRecordInUse {
    * the `CompositionChangePropagator`s.
    */
   readonly compositionChange?: CompositionChange;
+}
+
+/**
+ * An edit of a record whose every editable field is correctable (issue
+ * #126's standard BOM), as `correctWithoutConfirmation()` takes it.
+ */
+export interface CorrectionWithoutConfirmation {
+  /** The editor's current role: only the System Admin's edit passes the rule. */
+  readonly editorRole: Role | null;
+  readonly before: CorrectableFields;
+  readonly after: CorrectableFields;
 }
 
 /**
@@ -168,6 +181,33 @@ export class RecordDependencies {
   }
 
   /**
+   * An edit of a record that may be in use and whose every editable field is
+   * correctable (issue #126's standard BOM): the System Admin's passes
+   * whatever references the record, unasked — there is nothing to confirm —
+   * and what it changed is carried into every related record; anyone else's
+   * is held to `assertNoDependents()` and writes nothing. Call it inside the
+   * handler's unit of work, as `editRecordInUse()`.
+   */
+  async correctWithoutConfirmation(
+    reference: RecordReference,
+    edit: CorrectionWithoutConfirmation,
+    write: () => Promise<void>,
+  ): Promise<void> {
+    const correcting = edit.editorRole === Role.SystemAdmin;
+    if (!correcting) {
+      await this.assertNoDependents(reference);
+    }
+    await write();
+    if (correcting) {
+      await this.propagate(
+        reference,
+        RecordDependencies.correctionOf(edit),
+        edit.before,
+      );
+    }
+  }
+
+  /**
    * One propagator at a time (they write on the caller's transaction). A
    * correction that changed nothing asks none of them.
    */
@@ -191,7 +231,7 @@ export class RecordDependencies {
   private static correctionOf({
     before,
     after,
-  }: EditOfRecordInUse): RecordCorrection {
+  }: Pick<EditOfRecordInUse, 'before' | 'after'>): RecordCorrection {
     return {
       ...(after.name === before.name ? {} : { name: after.name }),
       ...RecordDependencies.changed('code', before, after),

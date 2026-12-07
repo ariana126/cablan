@@ -1,4 +1,5 @@
 import { d, Interaction, Question, Task } from '@serenity-js/core';
+import { readTheManufacturingInstructions } from './manufacturing-instruction-records';
 import { Ensure, endsWith, equals, includes } from '@serenity-js/assertions';
 import { LastResponse } from '@serenity-js/rest';
 import { Text } from '@serenity-js/web';
@@ -32,7 +33,6 @@ import {
 } from './product-folder-records';
 import { RegisterProductUnlessRegistered } from './register-product';
 import { ProductSummary } from './view-product-list';
-import { StandardBomSummary } from './view-standard-bom-list';
 
 export {
   RegisterFolderAt,
@@ -194,24 +194,16 @@ export const RegisterProductsAtTheRoot = (
     ),
   );
 
-/** «برای آن محصول هیچ آنالیز استانداردی ثبت نشده باشد» — checked, not arranged. */
-export const EnsureProductHasNoStandardBomInTheTree = (): Interaction =>
-  Interaction.where(
-    '#actor ensures that product has no standard BOM',
-    async (actor) => {
-      const product = theLastRegisteredProduct();
-      const standardBoms = await read<StandardBomSummary[]>(
-        actor,
-        'standard-boms',
-      );
-      await Ensure.that(
-        standardBoms.filter(
-          (standardBom) => standardBom.productId === product.id,
-        ).length,
-        equals(0),
-      ).performAs(actor);
-    },
-  );
+/** «برای آن محصول هیچ روش تولیدی ثبت نشده باشد» — checked, not arranged. */
+export const EnsureProductHasNoMiInTheTree = (): Interaction =>
+  Interaction.where('#actor ensures that product has no MI', async (actor) => {
+    const product = theLastRegisteredProduct();
+    const mis = await readTheManufacturingInstructions(actor);
+    await Ensure.that(
+      mis.filter((mi) => mi.productId === product.id).length,
+      equals(0),
+    ).performAs(actor);
+  });
 
 // ---------------------------------------------------------------------------------------------
 // Facts about products
@@ -307,32 +299,6 @@ export const EnsureProductFullCodeIs = (
         d`the full code of "${path}"`,
         product.fullCode,
         fullCode,
-      );
-    },
-  );
-
-/** «محصول «X» با کد «C» در ریشه درخت باشد» */
-export const EnsureProductIsAtTheRootWithCode = (
-  name: string,
-  code: string,
-): Interaction =>
-  Interaction.where(
-    d`#actor ensures product "${name}" is at the root with code "${code}"`,
-    async (actor) => {
-      const product = (await readProducts(actor)).find(
-        (candidate) => candidate.name === name,
-      );
-      await ensuring(
-        actor,
-        d`product "${name}"`,
-        product && {
-          name: product.name,
-          folderId: product.folderId,
-          code: product.code,
-          fullName: product.fullName,
-          fullCode: product.fullCode,
-        },
-        { name, folderId: null, code, fullName: name, fullCode: code },
       );
     },
   );

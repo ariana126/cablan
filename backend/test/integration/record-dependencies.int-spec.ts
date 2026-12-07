@@ -9,6 +9,7 @@ import { BomEditContext } from '@boms/domain/value/bom-edit-context.vo';
 import { BomEditSource } from '@boms/domain/value/bom-edit-source';
 import { BomEditor } from '@boms/domain/value/bom-editor.vo';
 import { BomMaterialLine } from '@boms/domain/value/bom-material-line.vo';
+import { MiClone } from '@boms/domain/value/mi-clone';
 import { OrderNumber } from '@boms/domain/value/order-number.vo';
 import { SampleLength } from '@boms/domain/value/sample-length.vo';
 import { TrackingNumber } from '@boms/domain/value/tracking-number.vo';
@@ -43,7 +44,7 @@ import { EquipmentName } from '@maintenance/domain/value/equipment-name.vo';
 import { IntervalUnit } from '@maintenance/domain/value/interval-unit';
 import { MaintenanceActivityName } from '@maintenance/domain/value/maintenance-activity-name.vo';
 import { MaintenanceModule } from '@maintenance/infrastructure/maintenance.module';
-import { EditManufacturingInstructionCommand } from '@manufacturing-instructions/application/commands/edit-manufacturing-instruction/edit-manufacturing-instruction.command';
+import { EditStandardBomCommand } from '@manufacturing-instructions/application/commands/edit-standard-bom/edit-standard-bom.command';
 import { ManufacturingInstructionsModule } from '@manufacturing-instructions/infrastructure/manufacturing-instructions.module';
 import { ConfigModule } from '@nestjs/config';
 import { CommandBus, CqrsModule } from '@nestjs/cqrs';
@@ -60,6 +61,13 @@ import { MaterialCode } from '@products/domain/value/material-code.vo';
 import { MaterialName } from '@products/domain/value/material-name.vo';
 import { ProductsModule } from '@products/infrastructure/products.module';
 
+import {
+  madeBy,
+  MiRow,
+  removeMiRows,
+  seedMi,
+  seedStandardBom,
+} from './support/mi-rows';
 import { productRowAtRoot } from './support/product-tree-rows';
 
 // Issue #94 against Postgres: a record another record references can be
@@ -87,13 +95,18 @@ function refusalOf(work: Promise<unknown>): Promise<RecordHasDependents> {
   );
 }
 
+const DAILY_BOM_MI = MiClone.of({
+  manufacturingInstructionId: Identity.new(),
+  miCode: 'MI',
+  productName: 'کابل',
+  productCode: 'P-1',
+  standardLength: 305,
+});
+
 function dailyBom(orderNumber: string, registeredBy = 'نیکروش'): Bom {
   return Bom.registerUnsampled(
+    DAILY_BOM_MI,
     Identity.new(),
-    'MI',
-    'کابل',
-    'P-1',
-    305,
     OrderNumber.fromString(orderNumber),
     TrackingNumber.fromString(`TRK-${randomUUID()}`),
     undefined,
@@ -120,7 +133,7 @@ describe('record dependencies: a referenced record is locked', () => {
   let materialIds: string[] = [];
   let componentIds: string[] = [];
   let productIds: string[] = [];
-  let standardBomIds: string[] = [];
+  let miIds: string[] = [];
   let bomIds: string[] = [];
   let equipmentIds: string[] = [];
   let activityIds: string[] = [];
@@ -149,80 +162,68 @@ describe('record dependencies: a referenced record is locked', () => {
     return component;
   }
 
-  // The three referencing records, written straight into each owning
-  // module's tables — the probes read rows, whichever path wrote them.
-  async function productUsing(
-    componentId: string,
-    materialId: string,
-    name = `کابل ${randomUUID()}`,
-  ): Promise<string> {
+  // The referencing records, written straight into each owning module's
+  // tables — the probes read rows, whichever path wrote them. Since ADR 0011
+  // the recipe is the MI's: a product holds no composition, its MI does.
+  async function productNamed(name = `کابل ${randomUUID()}`): Promise<string> {
     const { id } = await prisma.product.create({
-      data: {
-        ...productRowAtRoot(name),
-        components: {
-          create: [
-            {
-              componentId,
-              name: 'مغزی',
-              materials: { create: [{ materialId, name: 'مس' }] },
-            },
-          ],
-        },
-      },
+      data: productRowAtRoot(name),
     });
     productIds.push(id);
     return id;
   }
 
-  async function standardBomOf(
+  async function miOf(
     productId: string,
     componentId: string,
     materialId: string,
     miCode = `MI-${randomUUID()}`,
-  ): Promise<string> {
-    const { id } = await prisma.manufacturingInstruction.create({
-      data: {
-        miCode,
-        standardLength: 305,
-        active: true,
-        productId,
-        productName: 'کابل',
-        components: {
-          create: [
-            {
-              componentId,
-              name: 'مغزی',
-              materials: { create: [{ materialId, name: 'مس', weight: 12 }] },
-            },
-          ],
+  ): Promise<MiRow> {
+    const mi = await seedMi(prisma, {
+      miCode,
+      productId,
+      productName: 'کابل',
+      components: [
+        {
+          componentId,
+          name: 'مغزی',
+          materials: [{ materialId, name: 'مس' }],
         },
-      },
+      ],
     });
-    standardBomIds.push(id);
+    miIds.push(mi.id);
+    return mi;
+  }
+
+  async function standardBomOf(mi: MiRow): Promise<string> {
+    const { id } = await seedStandardBom(prisma, mi, { grams: 12 });
     return id;
   }
 
   async function dailyBomOf(
-    standardBomId: string,
-    componentId: string,
-    materialId: string,
+    mi: MiRow,
+    standardBomId: string | null,
     orderNumber = `ORD-${randomUUID()}`,
   ): Promise<string> {
+    const [line] = mi.components;
     const { id } = await prisma.bom.create({
       data: {
-        standardBomId,
-        standardBomMiCode: 'MI',
-        productName: 'کابل',
-        standardLength: 305,
+        ...madeBy(mi, standardBomId),
         orderNumber,
         trackingNumber: `TRK-${randomUUID()}`,
         registeredBy: 'نیکروش',
         components: {
           create: [
             {
-              componentId,
-              name: 'مغزی',
-              materials: { create: [{ materialId, name: 'مس', weight: 12 }] },
+              componentId: line.componentId,
+              name: line.name,
+              materials: {
+                create: line.materials.map(({ materialId, name }) => ({
+                  materialId,
+                  name,
+                  weight: 12,
+                })),
+              },
             },
           ],
         },
@@ -326,9 +327,7 @@ describe('record dependencies: a referenced record is locked', () => {
 
   afterEach(async () => {
     await prisma.bom.deleteMany({ where: { id: { in: bomIds } } });
-    await prisma.manufacturingInstruction.deleteMany({
-      where: { id: { in: standardBomIds } },
-    });
+    await removeMiRows(prisma, miIds);
     await prisma.product.deleteMany({ where: { id: { in: productIds } } });
     await prisma.component.deleteMany({ where: { id: { in: componentIds } } });
     await prisma.material.deleteMany({ where: { id: { in: materialIds } } });
@@ -343,7 +342,7 @@ describe('record dependencies: a referenced record is locked', () => {
     materialIds = [];
     componentIds = [];
     productIds = [];
-    standardBomIds = [];
+    miIds = [];
     bomIds = [];
     equipmentIds = [];
     activityIds = [];
@@ -357,24 +356,17 @@ describe('record dependencies: a referenced record is locked', () => {
   it("refuses deleting a material that another module's records use, naming each, and allows it once they are gone", async () => {
     const material = await registeredMaterial();
     const component = await registeredComponent();
-    const productId = await productUsing(
-      component.id.asString(),
-      material.id.asString(),
-      'کابل NYY',
-    );
-    const standardBomId = await standardBomOf(
+    const productId = await productNamed();
+    const miCode = `MI-100-${randomUUID()}`;
+    const mi = await miOf(
       productId,
       component.id.asString(),
       material.id.asString(),
-      `MI-100-${randomUUID()}`,
+      miCode,
     );
+    const standardBomId = await standardBomOf(mi);
     const orderNumber = `ORD-${randomUUID()}`;
-    const bomId = await dailyBomOf(
-      standardBomId,
-      component.id.asString(),
-      material.id.asString(),
-      orderNumber,
-    );
+    const bomId = await dailyBomOf(mi, standardBomId, orderNumber);
 
     const refusal = await refusalOf(
       execute(new DeleteMaterialCommand(material.id)),
@@ -384,17 +376,18 @@ describe('record dependencies: a referenced record is locked', () => {
       type: 'Material',
       id: material.id.asString(),
     });
+    // ADR 0011: the MI holds the recipe; its standard BOM's lines mirror it
+    // and are no reference of their own.
     expect(refusal.dependents.map((dependent) => dependent.kind)).toEqual([
-      'product',
-      'standard-bom',
+      'manufacturing-instruction',
       'daily-bom',
     ]);
     expect(refusal.dependents[0]).toEqual({
-      kind: 'product',
+      kind: 'manufacturing-instruction',
       count: 1,
-      names: ['کابل NYY'],
+      names: [miCode],
     });
-    expect(refusal.dependents[2]).toEqual({
+    expect(refusal.dependents[1]).toEqual({
       kind: 'daily-bom',
       count: 1,
       names: [orderNumber],
@@ -404,9 +397,7 @@ describe('record dependencies: a referenced record is locked', () => {
     // Free again once every reference is gone — and deleting it deletes
     // nothing else.
     await prisma.bom.delete({ where: { id: bomId } });
-    await prisma.manufacturingInstruction.delete({
-      where: { id: standardBomId },
-    });
+    await removeMiRows(prisma, [mi.id]);
     await prisma.product.delete({ where: { id: productId } });
     await execute(new DeleteMaterialCommand(material.id));
 
@@ -414,23 +405,15 @@ describe('record dependencies: a referenced record is locked', () => {
     expect(await components.find(component.id)).not.toBeNull();
   });
 
-  it('refuses renaming a component a product, a standard BOM and a daily BOM use', async () => {
+  it('refuses renaming a component an MI and a daily BOM use', async () => {
     const material = await registeredMaterial();
     const component = await registeredComponent();
-    const productId = await productUsing(
+    const mi = await miOf(
+      await productNamed(),
       component.id.asString(),
       material.id.asString(),
     );
-    const standardBomId = await standardBomOf(
-      productId,
-      component.id.asString(),
-      material.id.asString(),
-    );
-    await dailyBomOf(
-      standardBomId,
-      component.id.asString(),
-      material.id.asString(),
-    );
+    await dailyBomOf(mi, await standardBomOf(mi));
 
     const refusal = await refusalOf(
       execute(
@@ -441,22 +424,19 @@ describe('record dependencies: a referenced record is locked', () => {
       ),
     );
 
-    expect(refusal.dependents.map((dependent) => dependent.count)).toEqual([
-      1, 1, 1,
-    ]);
+    expect(
+      refusal.dependents.map(({ kind, count }) => `${kind}:${count}`),
+    ).toEqual(['manufacturing-instruction:1', 'daily-bom:1']);
     const kept = await components.get(component.id);
     expect(kept.name().asString()).toBe(component.name().asString());
   });
 
-  it("refuses deleting a product a standard BOM references, keeping the product's row", async () => {
+  it("refuses deleting a product an MI is of, keeping the product's row", async () => {
     const material = await registeredMaterial();
     const component = await registeredComponent();
-    const productId = await productUsing(
-      component.id.asString(),
-      material.id.asString(),
-    );
+    const productId = await productNamed();
     const miCode = `MI-${randomUUID()}`;
-    await standardBomOf(
+    await miOf(
       productId,
       component.id.asString(),
       material.id.asString(),
@@ -468,40 +448,30 @@ describe('record dependencies: a referenced record is locked', () => {
     );
 
     expect(refusal.dependents).toEqual([
-      { kind: 'standard-bom', count: 1, names: [miCode] },
+      { kind: 'manufacturing-instruction', count: 1, names: [miCode] },
     ]);
     expect(
       await prisma.product.findUnique({ where: { id: productId } }),
     ).not.toBeNull();
   });
 
-  it('refuses switching off a standard BOM a daily BOM references', async () => {
+  it('refuses switching off a standard BOM a daily BOM is pinned to', async () => {
     const material = await registeredMaterial();
     const component = await registeredComponent();
-    const productId = await productUsing(
+    const mi = await miOf(
+      await productNamed(),
       component.id.asString(),
       material.id.asString(),
     );
-    const standardBomId = await standardBomOf(
-      productId,
-      component.id.asString(),
-      material.id.asString(),
-    );
+    const standardBomId = await standardBomOf(mi);
     const orderNumber = `ORD-${randomUUID()}`;
-    await dailyBomOf(
-      standardBomId,
-      component.id.asString(),
-      material.id.asString(),
-      orderNumber,
-    );
+    await dailyBomOf(mi, standardBomId, orderNumber);
 
     const refusal = await refusalOf(
       execute(
-        new EditManufacturingInstructionCommand(
+        new EditStandardBomCommand(
           Identity.fromString(standardBomId),
           Role.Management,
-          undefined,
-          undefined,
           undefined,
           false,
         ),
@@ -511,7 +481,7 @@ describe('record dependencies: a referenced record is locked', () => {
     expect(refusal.dependents).toEqual([
       { kind: 'daily-bom', count: 1, names: [orderNumber] },
     ]);
-    const stored = await prisma.manufacturingInstruction.findUniqueOrThrow({
+    const stored = await prisma.standardBom.findUniqueOrThrow({
       where: { id: standardBomId },
     });
     expect(stored.active).toBe(true);
@@ -525,10 +495,10 @@ describe('record dependencies: a referenced record is locked', () => {
     const resample = await savedBom(
       source.resample(
         true,
-        source.standardBomId(),
-        'کابل',
-        'P-1',
-        305,
+        {
+          mi: DAILY_BOM_MI,
+          currentStandardBomId: source.standardBomId(),
+        },
         SampleLength.ofCentimetres(100),
         source.components(),
         undefined,

@@ -1,10 +1,11 @@
 import { DomainEventDispatcher } from '@framework/application';
-import { Clock } from '@framework/domain';
+import { Clock, EntityNotFound, Identity } from '@framework/domain';
 import {
   ModelDelegate,
   PrismaEntityRepository,
   PrismaService,
 } from '@framework/infrastructure';
+import { MiCodeAlreadyExists } from '@manufacturing-instructions/application/exceptions';
 import { ManufacturingInstruction } from '@manufacturing-instructions/domain/manufacturing-instruction.aggregate';
 import { ManufacturingInstructionRepository } from '@manufacturing-instructions/domain/service/manufacturing-instruction.repository';
 import { MiCode } from '@manufacturing-instructions/domain/value/mi-code.vo';
@@ -14,39 +15,29 @@ import { TransactionalAdapterPrisma } from '@nestjs-cls/transactional-adapter-pr
 import { Prisma } from '@prisma/client';
 
 import {
-  ManufacturingInstructionComponentRecord,
   ManufacturingInstructionMapper,
   ManufacturingInstructionRecord,
+  MiComponentRecord,
 } from './manufacturing-instruction.mapper';
 
-// The full row shape `manufacturingInstruction.findUnique`/`upsert`/`delete` return once
-// `components`/`materials` are included — used only inside this file to
-// reshape a Prisma result into the flat `ManufacturingInstructionRecord` the domain
-// mapper expects.
-type ManufacturingInstructionWithComposition =
-  Prisma.ManufacturingInstructionGetPayload<{
-    include: { components: { include: { materials: true } } };
-  }>;
+type MiWithComposition = Prisma.ManufacturingInstructionGetPayload<{
+  include: { components: { include: { materials: true } } };
+}>;
 
-// Components and materials come back in the order the aggregate's arrays
-// defined, recorded as `position` by `toNestedCreate` below — Prisma
-// guarantees no order on an `include` without an `orderBy`.
-const COMPOSITION_INCLUDE = {
+// In the order the aggregate's arrays defined, recorded as `position` —
+// Prisma guarantees no order on an `include` without an `orderBy`.
+export const MI_COMPOSITION_INCLUDE = {
   components: {
     orderBy: { position: 'asc' },
     include: { materials: { orderBy: { position: 'asc' } } },
   },
 } as const;
 
-function toRecord(
-  record: ManufacturingInstructionWithComposition,
-): ManufacturingInstructionRecord {
+function toRecord(record: MiWithComposition): ManufacturingInstructionRecord {
   return {
     id: record.id,
     miCode: record.miCode,
     standardLength: record.standardLength,
-    active: record.active,
-    description: record.description,
     productId: record.productId,
     productName: record.productName,
     productCode: record.productCode,
@@ -56,13 +47,12 @@ function toRecord(
       materials: component.materials.map((material) => ({
         materialId: material.materialId,
         name: material.name,
-        weight: material.weight,
       })),
     })),
   };
 }
 
-function toNestedCreate(components: ManufacturingInstructionComponentRecord[]) {
+function toNestedCreate(components: MiComponentRecord[]) {
   return components.map((component, componentPosition) => ({
     componentId: component.componentId,
     name: component.name,
@@ -71,49 +61,19 @@ function toNestedCreate(components: ManufacturingInstructionComponentRecord[]) {
       create: component.materials.map((material, materialPosition) => ({
         materialId: material.materialId,
         name: material.name,
-        weight: material.weight,
         position: materialPosition,
       })),
     },
   }));
 }
 
-// `created_at` carries `@default(now())` in the schema as a fallback for any
-// path that doesn't set it explicitly, but a Standard BOM's registration must
-// not rely on it: Postgres' own `now()` is wall-clock time, which bypasses
-// the injected `Clock` port entirely (a `TunableClock` under `NODE_ENV=test`)
-// — the same gap `boms/infrastructure/persistence/bom.repository.ts` had for
-// `Bom.createdAt` (see its comment). So `createdAt` is stamped here, from the
-// clock, on every `create` — never on `update`, since a Standard BOM's
-// registration instant is immutable. Pulled out as a pure function (mirroring
-// `toNestedCreate` above) so the stamping can be unit-tested without a real
-// database.
-export function toCreateInput(
-  record: ManufacturingInstructionRecord,
-  createdAt: Date,
-) {
-  return {
-    id: record.id,
-    miCode: record.miCode,
-    standardLength: record.standardLength,
-    active: record.active,
-    description: record.description,
-    productId: record.productId,
-    productName: record.productName,
-    productCode: record.productCode,
-    createdAt,
-    components: { create: toNestedCreate(record.components) },
-  };
-}
-
 /**
- * `ModelDelegate<ManufacturingInstructionRecord>` implemented by hand rather than returned
- * as `tx.manufacturingInstruction` directly, unlike `PrismaComponentRepository`/
- * `PrismaMaterialRepository`: a manufacturing instruction's aggregate spans three tables
- * (`standard_bom`, `standard_bom_component`, `standard_bom_material`) — the
- * same reason `PrismaProductRepository` needs one. This adapter loads/saves
- * the nested shape `ManufacturingInstructionMapper` expects. See
- * `src/modules/manufacturing-instructions/CLAUDE.md`.
+ * `ModelDelegate<ManufacturingInstructionRecord>` by hand: an MI's aggregate
+ * spans three tables (`manufacturing_instruction`, `…_component`,
+ * `…_material`). Built per call from `txHost.tx`, so it runs inside the
+ * transaction `PrismaEntityRepository.save()` opened (ADR 0007). Its
+ * registration instant is stamped from the `Clock` (a `TunableClock` on the
+ * test stack), never the database's `now()`.
  */
 class ManufacturingInstructionDelegate implements ModelDelegate<ManufacturingInstructionRecord> {
   constructor(
@@ -126,7 +86,7 @@ class ManufacturingInstructionDelegate implements ModelDelegate<ManufacturingIns
   }): Promise<ManufacturingInstructionRecord | null> {
     const record = await this.db.manufacturingInstruction.findUnique({
       where: args.where,
-      include: COMPOSITION_INCLUDE,
+      include: MI_COMPOSITION_INCLUDE,
     });
     return record ? toRecord(record) : null;
   }
@@ -137,29 +97,32 @@ class ManufacturingInstructionDelegate implements ModelDelegate<ManufacturingIns
     update: Omit<ManufacturingInstructionRecord, 'id'>;
   }): Promise<ManufacturingInstructionRecord> {
     const { where, create, update } = args;
-    // `ManufacturingInstruction.edit()` discards the previous composition
-    // in full rather than merging with it — this mirrors that literally,
-    // deleting the existing `standard_bom_component` rows (cascading to
-    // `standard_bom_material`) before recreating the composition the
-    // aggregate now holds. Runs on the transaction
-    // `PrismaEntityRepository.save()` opened (ADR 0007).
+    // The aggregate holds its composition whole: the stored one is replaced
+    // by it, rows cascading.
     await this.db.manufacturingInstructionComponent.deleteMany({
       where: { manufacturingInstructionId: where.id },
     });
     const saved = await this.db.manufacturingInstruction.upsert({
       where,
-      create: toCreateInput(create, this.clock.now()),
+      create: {
+        id: create.id,
+        miCode: create.miCode,
+        standardLength: create.standardLength,
+        productId: create.productId,
+        productName: create.productName,
+        productCode: create.productCode,
+        createdAt: this.clock.now(),
+        components: { create: toNestedCreate(create.components) },
+      },
       update: {
         miCode: update.miCode,
         standardLength: update.standardLength,
-        active: update.active,
-        description: update.description,
         productId: update.productId,
         productName: update.productName,
         productCode: update.productCode,
         components: { create: toNestedCreate(update.components) },
       },
-      include: COMPOSITION_INCLUDE,
+      include: MI_COMPOSITION_INCLUDE,
     });
     return toRecord(saved);
   }
@@ -167,13 +130,9 @@ class ManufacturingInstructionDelegate implements ModelDelegate<ManufacturingIns
   async delete(args: {
     where: { id: string };
   }): Promise<ManufacturingInstructionRecord> {
-    // `onDelete: Cascade` on `standard_bom_component`/`standard_bom_material`
-    // removes the rest of the composition; the master `Component`/`Material`
-    // rows (and the `Product`) those lines/ids point at are untouched — they
-    // are standalone aggregates with their own lifecycle.
     const record = await this.db.manufacturingInstruction.delete({
       where: args.where,
-      include: COMPOSITION_INCLUDE,
+      include: MI_COMPOSITION_INCLUDE,
     });
     return toRecord(record);
   }
@@ -199,6 +158,21 @@ export class PrismaManufacturingInstructionRepository
     return new ManufacturingInstructionDelegate(this.txHost.tx, this.clock);
   }
 
+  /**
+   * The unique index on `mi_code` is the backstop for the handlers' check:
+   * an MI code another MI took past it is the same `MiCodeAlreadyExists`.
+   */
+  async save(entity: ManufacturingInstruction): Promise<void> {
+    try {
+      await super.save(entity);
+    } catch (error) {
+      if (isUniqueViolationOnMiCode(error)) {
+        throw MiCodeAlreadyExists.withMiCode(entity.miCode());
+      }
+      throw error;
+    }
+  }
+
   protected toDomain(
     record: ManufacturingInstructionRecord,
   ): ManufacturingInstruction {
@@ -214,15 +188,45 @@ export class PrismaManufacturingInstructionRepository
   async findByMiCode(miCode: MiCode): Promise<ManufacturingInstruction | null> {
     const record = await this.txHost.tx.manufacturingInstruction.findUnique({
       where: { miCode: miCode.asString() },
-      include: COMPOSITION_INCLUDE,
+      include: MI_COMPOSITION_INCLUDE,
     });
     return record ? this.toDomain(toRecord(record)) : null;
   }
 
-  async list(): Promise<ManufacturingInstruction[]> {
-    const records = await this.txHost.tx.manufacturingInstruction.findMany({
-      include: COMPOSITION_INCLUDE,
-    });
-    return records.map((record) => this.toDomain(toRecord(record)));
+  // `FOR UPDATE` on the caller's transaction (its unit of work), then read
+  // on it: what registering or deleting a standard BOM, and editing or
+  // deleting the MI, hold — against which pinning a daily BOM reads the MI
+  // `FOR SHARE` (`PrismaManufacturingInstructionReadRepository`).
+  async getLocked(id: Identity): Promise<ManufacturingInstruction> {
+    const locked = await this.txHost.tx.$queryRaw<{ id: string }[]>`
+      SELECT "id" FROM "manufacturing_instruction"
+       WHERE "id" = ${id.asString()}
+         FOR UPDATE`;
+    if (locked.length === 0) {
+      throw EntityNotFound.withId(id);
+    }
+    return this.get(id);
   }
+}
+
+// Through the `PrismaPg` driver adapter, P2002 names the columns at
+// `meta.driverAdapterError.cause.constraint.fields` (as `boms`'
+// `isUniqueViolationOnOrderNumber` reads it).
+function isUniqueViolationOnMiCode(error: unknown): boolean {
+  if (
+    !(error instanceof Prisma.PrismaClientKnownRequestError) ||
+    error.code !== 'P2002'
+  ) {
+    return false;
+  }
+  const meta = error.meta as
+    | {
+        driverAdapterError?: {
+          cause?: { constraint?: { fields?: string[] } };
+        };
+      }
+    | undefined;
+  return (meta?.driverAdapterError?.cause?.constraint?.fields ?? []).some(
+    (field) => field.replaceAll('"', '') === 'mi_code',
+  );
 }

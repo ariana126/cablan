@@ -43,6 +43,8 @@ import { ProductsExceptionMapper } from '@products/infrastructure/http/exception
 import { ProductsModule } from '@products/infrastructure/products.module';
 import { Request, Response } from 'express';
 
+import { madeBy, removeMiRows, seedMi } from './support/mi-rows';
+
 // The product tree against Postgres, through the app's real module graph (no
 // HTTP): the shared sibling namespace under concurrent writes (the parent's
 // advisory lock, the indexes behind it), a folder correction carried into
@@ -96,7 +98,7 @@ describe('the product tree', () => {
   // Deleted in reverse: a folder after the folders and products below it.
   let folderIds: string[] = [];
   let productIds: string[] = [];
-  let standardBomIds: string[] = [];
+  let miIds: string[] = [];
   let bomIds: string[] = [];
   let orderIds: string[] = [];
   let componentIds: string[] = [];
@@ -135,8 +137,8 @@ describe('the product tree', () => {
     return id;
   }
 
-  /** A composition both registered and unique to the case. */
-  async function composition() {
+  /** A component and a material both registered and unique to the case. */
+  async function catalogLine() {
     const component = await prisma.component.create({
       data: { name: `مغزی ${randomUUID()}` },
     });
@@ -145,7 +147,7 @@ describe('the product tree', () => {
     });
     componentIds.push(component.id);
     materialIds.push(material.id);
-    return [{ name: component.name, materials: [{ name: material.name }] }];
+    return { componentId: component.id, materialIds: [material.id] };
   }
 
   async function product(
@@ -171,36 +173,28 @@ describe('the product tree', () => {
         ProductName.fromString(name),
         TreeNodeCode.fromString(code),
         folderId === null ? null : Identity.fromString(folderId),
-        await composition(),
         naming,
       ),
     );
   }
 
   /**
-   * A standard BOM, an approved daily BOM of it and an order assigning it —
-   * written straight into their modules' tables with the product's full name
-   * and code as their snapshots, as registering them through the API would.
+   * An MI of the product, an approved daily BOM of it and an order assigning
+   * it — written straight into their modules' tables with the product's full
+   * name and code as their snapshots, as registering them through the API
+   * would. Since ADR 0011 the MI, not a standard BOM, holds the product's
+   * snapshot.
    */
   async function inUse(registered: ProductReadModel) {
-    const standardBom = await prisma.manufacturingInstruction.create({
-      data: {
-        miCode: `MI-${randomUUID()}`,
-        standardLength: 305,
-        active: true,
-        productId: registered.id,
-        productName: registered.fullName,
-        productCode: registered.fullCode,
-      },
+    const mi = await seedMi(prisma, {
+      productId: registered.id,
+      productName: registered.fullName,
+      productCode: registered.fullCode,
     });
-    standardBomIds.push(standardBom.id);
+    miIds.push(mi.id);
     const bom = await prisma.bom.create({
       data: {
-        standardBomId: standardBom.id,
-        standardBomMiCode: standardBom.miCode,
-        productName: registered.fullName,
-        productCode: registered.fullCode,
-        standardLength: 305,
+        ...madeBy(mi, null),
         orderNumber: `ORD-${randomUUID()}`,
         trackingNumber: `TRK-${randomUUID()}`,
         registeredBy: 'نیکروش',
@@ -215,8 +209,8 @@ describe('the product tree', () => {
         miCodes: {
           create: [
             {
-              standardBomId: standardBom.id,
-              miCode: standardBom.miCode,
+              manufacturingInstructionId: mi.id,
+              miCode: mi.miCode,
               productId: registered.id,
               productName: registered.fullName,
               productCode: registered.fullCode,
@@ -227,17 +221,17 @@ describe('the product tree', () => {
       },
     });
     orderIds.push(order.id);
-    return { standardBom, bom, order };
+    return { mi, bom, order };
   }
 
-  // No foreign key crosses modules: a daily BOM names its standard BOM by id.
+  // No foreign key crosses modules: a daily BOM names its MI by id.
   async function snapshotsOf(productId: string) {
-    const standardBoms = await prisma.manufacturingInstruction.findMany({
+    const mis = await prisma.manufacturingInstruction.findMany({
       where: { productId },
       select: { id: true, productName: true, productCode: true },
     });
     const boms = await prisma.bom.findMany({
-      where: { standardBomId: { in: standardBoms.map(({ id }) => id) } },
+      where: { manufacturingInstructionId: { in: mis.map(({ id }) => id) } },
       select: { productName: true, productCode: true, updatedAt: true },
     });
     const orderMiCodes = await prisma.orderMiCode.findMany({
@@ -245,7 +239,7 @@ describe('the product tree', () => {
       select: { productName: true, productCode: true },
     });
     return {
-      standardBoms: standardBoms.map(({ productName, productCode }) => ({
+      mis: mis.map(({ productName, productCode }) => ({
         productName,
         productCode,
       })),
@@ -324,14 +318,12 @@ describe('the product tree', () => {
   afterEach(async () => {
     await prisma.auditLogEntry.deleteMany({
       where: {
-        recordId: { in: [...folderIds, ...productIds, ...standardBomIds] },
+        recordId: { in: [...folderIds, ...productIds, ...miIds] },
       },
     });
     await prisma.order.deleteMany({ where: { id: { in: orderIds } } });
     await prisma.bom.deleteMany({ where: { id: { in: bomIds } } });
-    await prisma.manufacturingInstruction.deleteMany({
-      where: { id: { in: standardBomIds } },
-    });
+    await removeMiRows(prisma, miIds);
     await prisma.product.deleteMany({ where: { id: { in: productIds } } });
     for (const id of folderIds.toReversed()) {
       await prisma.productFolder.deleteMany({ where: { id } });
@@ -340,7 +332,7 @@ describe('the product tree', () => {
     await prisma.material.deleteMany({ where: { id: { in: materialIds } } });
     folderIds = [];
     productIds = [];
-    standardBomIds = [];
+    miIds = [];
     bomIds = [];
     orderIds = [];
     componentIds = [];
@@ -438,14 +430,14 @@ describe('the product tree', () => {
         productName: legrandFullName,
         productCode: legrandFullCode,
       };
-      expect(legrandSnapshots.standardBoms).toEqual([snapshot]);
+      expect(legrandSnapshots.mis).toEqual([snapshot]);
       expect(legrandSnapshots.orderMiCodes).toEqual([snapshot]);
       expect(legrandSnapshots.boms).toEqual([
         { ...snapshot, updatedAt: bomUpdatedAt },
       ]);
       const nexansSnapshots = await snapshotsOf(tree.nexans.id);
 
-      expect(nexansSnapshots.standardBoms).toEqual([
+      expect(nexansSnapshots.mis).toEqual([
         {
           productName: `شبکه‌ها ${run} UTP مس NEXANS`,
           productCode: `M-${run}/003/4/8`,
@@ -456,7 +448,7 @@ describe('the product tree', () => {
       });
       const elsewhereSnapshots = await snapshotsOf(tree.elsewhere.id);
 
-      expect(elsewhereSnapshots.standardBoms).toEqual([
+      expect(elsewhereSnapshots.mis).toEqual([
         { productName: `کابل NYY ${run}`, productCode: `E-${run}` },
       ]);
     });
@@ -530,7 +522,7 @@ describe('the product tree', () => {
       });
       const legrandSnapshotsAfter = await snapshotsOf(tree.legrand.id);
 
-      expect(legrandSnapshotsAfter.standardBoms).toEqual([
+      expect(legrandSnapshotsAfter.mis).toEqual([
         {
           productName: `شبکه ${run} UTP مس 0.42 LEGRAND`,
           productCode: `N-${run}/003/4/001/7`,
@@ -541,17 +533,17 @@ describe('the product tree', () => {
     });
   });
 
-  // A standard BOM copies its product's full name and code; nothing may land
-  // between that read and its commit. The two sides take the product's row:
-  // a snapshot `FOR SHARE`, an edit `FOR UPDATE`, each before it reads.
-  describe('a standard BOM registered while its product is edited', () => {
+  // An MI copies its product's full name and code (ADR 0011); nothing may
+  // land between that read and its commit. The two sides take the product's
+  // row: a snapshot `FOR SHARE`, an edit `FOR UPDATE`, each before it reads.
+  describe('an MI registered while its product is edited', () => {
     it('is carried along by a folder correction that waited for it to commit', async () => {
       const network = await folder(`شبکه ${run}`, `N-${run}`);
       const legrand = await product('LEGRAND', '7', network);
-      let standardBomId = '';
+      let miId = '';
 
-      // A standard BOM registration in flight: it has read the product (and
-      // holds its row) but not yet committed.
+      // An MI registration in flight: it has read the product (and holds its
+      // row) but not yet committed.
       const readProductGate = gate();
       const commitGate = gate();
       const registration = prisma.$transaction(
@@ -564,13 +556,12 @@ describe('the product tree', () => {
             data: {
               miCode: `MI-${randomUUID()}`,
               standardLength: 305,
-              active: true,
               productId: legrand.id,
               productName: legrand.fullName,
               productCode: legrand.fullCode,
             },
           });
-          standardBomId = row.id;
+          miId = row.id;
         },
         { timeout: 20_000 },
       );
@@ -589,12 +580,12 @@ describe('the product tree', () => {
       await settle();
       commitGate.open();
       await registration;
-      standardBomIds.push(standardBomId);
+      miIds.push(miId);
       await correction;
 
       expect(
         await prisma.manufacturingInstruction.findUniqueOrThrow({
-          where: { id: standardBomId },
+          where: { id: miId },
           select: { productName: true },
         }),
       ).toEqual({ productName: `شبکه‌ها ${run} LEGRAND` });
@@ -603,7 +594,7 @@ describe('the product tree', () => {
     it('copies the product as an edit that held it left it', async () => {
       const network = await folder(`شبکه ${run}`, `N-${run}`);
       const legrand = await product('LEGRAND', '7', network);
-      const component = legrand.components[0];
+      const line = await catalogLine();
 
       // An edit of the product in flight: it holds the row and has written
       // the new full name, not yet committed.
@@ -633,16 +624,7 @@ describe('the product tree', () => {
             Identity.fromString(legrand.id),
             MiCode.fromString(`MI-${randomUUID()}`),
             StandardLength.of(305),
-            true,
-            undefined,
-            [
-              {
-                componentId: component.id,
-                materials: [
-                  { materialId: component.materials[0].id, weight: 10 },
-                ],
-              },
-            ],
+            [line],
           ),
         ),
       );
@@ -650,7 +632,7 @@ describe('the product tree', () => {
       commitGate.open();
       await edit;
       const registered = await registration;
-      standardBomIds.push(registered.id);
+      miIds.push(registered.id);
 
       expect(registered.productName).toBe(`شبکه ${run} NEXANS`);
     });

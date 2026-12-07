@@ -50,7 +50,7 @@ export class GetBomHandler implements IQueryHandler<GetBomQuery> {
     return new BomDetail(
       record.id,
       record.standardBomId,
-      record.standardBomMiCode,
+      record.miCode,
       record.productName,
       record.standardLength,
       record.orderNumber,

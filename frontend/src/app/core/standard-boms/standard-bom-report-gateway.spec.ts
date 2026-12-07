@@ -46,9 +46,12 @@ describe('StandardBomReportGateway', () => {
         items: [
           {
             id: '1',
+            manufacturingInstructionId: 'mi-1',
             miCode: '1001',
             productName: 'کابل شبکه U/UTP 0.42 LEGRAND',
             active: true,
+            registeredAt: '2026-12-01T08:00:00.000Z',
+            isCurrent: true,
           },
         ],
         total: 4,
@@ -58,9 +61,12 @@ describe('StandardBomReportGateway', () => {
         items: [
           {
             id: '1',
+            manufacturingInstructionId: 'mi-1',
             miCode: '1001',
             productName: 'کابل شبکه U/UTP 0.42 LEGRAND',
             active: true,
+            registeredAt: '2026-12-01T08:00:00.000Z',
+            isCurrent: true,
           },
         ],
         total: 4,
@@ -79,9 +85,12 @@ describe('StandardBomReportGateway', () => {
         items: [
           {
             id: '',
+            manufacturingInstructionId: '',
             miCode: '',
             productName: '',
             active: false,
+            registeredAt: '',
+            isCurrent: false,
           },
         ],
         total: 0,
@@ -264,17 +273,20 @@ describe('StandardBomReportGateway', () => {
   });
 
   describe('getDetail', () => {
-    it("fetches a single standard BOM's full detail by MI code", () => {
+    it("fetches a single standard BOM's full detail by its id", () => {
       let detail: unknown;
-      gateway.getDetail('1001').subscribe((value) => (detail = value));
+      gateway.getDetail('1').subscribe((value) => (detail = value));
 
       const request = httpMock.expectOne({
         method: 'GET',
-        url: '/api/standard-boms/report/detail/1001',
+        url: '/api/standard-boms/report/detail/1',
       });
       request.flush({
         id: '1',
+        manufacturingInstructionId: 'mi-1',
         miCode: '1001',
+        registeredAt: '2026-12-01T08:00:00.000Z',
+        isCurrent: false,
         productName: 'کابل شبکه U/UTP 0.42 LEGRAND',
         standardLength: 305,
         active: true,
@@ -299,7 +311,10 @@ describe('StandardBomReportGateway', () => {
 
       expect(detail).toEqual({
         id: '1',
+        manufacturingInstructionId: 'mi-1',
         miCode: '1001',
+        registeredAt: '2026-12-01T08:00:00.000Z',
+        isCurrent: false,
         productName: 'کابل شبکه U/UTP 0.42 LEGRAND',
         standardLength: 305,
         active: true,
@@ -331,7 +346,10 @@ describe('StandardBomReportGateway', () => {
 
       expect(detail).toEqual({
         id: '',
+        manufacturingInstructionId: '',
         miCode: '',
+        registeredAt: '',
+        isCurrent: false,
         productName: '',
         standardLength: 0,
         active: false,
@@ -341,7 +359,7 @@ describe('StandardBomReportGateway', () => {
       });
     });
 
-    it('encodes the MI code in the URL path', () => {
+    it('encodes the id in the URL path', () => {
       gateway.getDetail('1001/ABC').subscribe();
 
       const request = httpMock.expectOne({

@@ -20,23 +20,21 @@ import {
   xlsxAttachment,
   xlsxDownloadResponse,
 } from '@framework/infrastructure';
-import { DeleteManufacturingInstructionCommand } from '@manufacturing-instructions/application/commands/delete-manufacturing-instruction/delete-manufacturing-instruction.command';
-import { EditManufacturingInstructionCommand } from '@manufacturing-instructions/application/commands/edit-manufacturing-instruction/edit-manufacturing-instruction.command';
-import { RegisterManufacturingInstructionCommand } from '@manufacturing-instructions/application/commands/register-manufacturing-instruction/register-manufacturing-instruction.command';
-import { ExportManufacturingInstructionsQuery } from '@manufacturing-instructions/application/queries/export-manufacturing-instructions/export-manufacturing-instructions.query';
-import { ManufacturingInstructionExportResult } from '@manufacturing-instructions/application/queries/export-manufacturing-instructions/manufacturing-instruction-export.read-model';
-import { GetManufacturingInstructionDetailQuery } from '@manufacturing-instructions/application/queries/get-manufacturing-instruction-detail/get-manufacturing-instruction-detail.query';
-import { ManufacturingInstructionDetail } from '@manufacturing-instructions/application/queries/get-manufacturing-instruction-detail/manufacturing-instruction-detail.read-model';
-import { ListManufacturingInstructionsQuery } from '@manufacturing-instructions/application/queries/list-manufacturing-instructions/list-manufacturing-instructions.query';
-import { ManufacturingInstructionReadModel } from '@manufacturing-instructions/application/queries/list-manufacturing-instructions/manufacturing-instruction.read-model';
-import { ManufacturingInstructionFilterOptionsQuery } from '@manufacturing-instructions/application/queries/manufacturing-instruction-filter-options/manufacturing-instruction-filter-options.query';
-import { ManufacturingInstructionFilterOptions } from '@manufacturing-instructions/application/queries/manufacturing-instruction-filter-options/manufacturing-instruction-filter-options.read-model';
-import { ManufacturingInstructionReportPage } from '@manufacturing-instructions/application/queries/report-manufacturing-instructions/manufacturing-instruction-report.read-model';
-import { ReportManufacturingInstructionsQuery } from '@manufacturing-instructions/application/queries/report-manufacturing-instructions/report-manufacturing-instructions.query';
-import { MiCode } from '@manufacturing-instructions/domain/value/mi-code.vo';
-import { StandardLength } from '@manufacturing-instructions/domain/value/standard-length.vo';
+import { DeleteStandardBomCommand } from '@manufacturing-instructions/application/commands/delete-standard-bom/delete-standard-bom.command';
+import { EditStandardBomCommand } from '@manufacturing-instructions/application/commands/edit-standard-bom/edit-standard-bom.command';
+import { RegisterStandardBomCommand } from '@manufacturing-instructions/application/commands/register-standard-bom/register-standard-bom.command';
+import { ExportStandardBomsQuery } from '@manufacturing-instructions/application/queries/export-standard-boms/export-standard-boms.query';
+import { StandardBomExportResult } from '@manufacturing-instructions/application/queries/export-standard-boms/standard-bom-export.read-model';
+import { GetStandardBomReportDetailQuery } from '@manufacturing-instructions/application/queries/get-standard-bom-report-detail/get-standard-bom-report-detail.query';
+import { StandardBomReportDetail } from '@manufacturing-instructions/application/queries/get-standard-bom-report-detail/standard-bom-report-detail.read-model';
+import { ListStandardBomsQuery } from '@manufacturing-instructions/application/queries/list-standard-boms/list-standard-boms.query';
+import { StandardBomReadModel } from '@manufacturing-instructions/application/queries/list-standard-boms/standard-bom.read-model';
+import { ReportStandardBomsQuery } from '@manufacturing-instructions/application/queries/report-standard-boms/report-standard-boms.query';
+import { StandardBomReportPage } from '@manufacturing-instructions/application/queries/report-standard-boms/standard-bom-report.read-model';
+import { StandardBomFilterOptionsQuery } from '@manufacturing-instructions/application/queries/standard-bom-filter-options/standard-bom-filter-options.query';
+import { StandardBomFilterOptions } from '@manufacturing-instructions/application/queries/standard-bom-filter-options/standard-bom-filter-options.read-model';
 import {
-  buildManufacturingInstructionExportGrid,
+  buildStandardBomExportGrid,
   STANDARD_BOM_EXPORT_FILE_NAME,
 } from '@manufacturing-instructions/infrastructure/spreadsheet/standard-bom-export-grid';
 import {
@@ -47,8 +45,10 @@ import {
   HttpCode,
   HttpStatus,
   Param,
+  ParseUUIDPipe,
   Patch,
   Post,
+  Query,
   StreamableFile,
   UseGuards,
 } from '@nestjs/common';
@@ -63,6 +63,7 @@ import {
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
+  ApiQuery,
   ApiTags,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
@@ -72,7 +73,7 @@ import { RegisterStandardBomDto } from './dto/register-standard-bom.dto';
 import { ReportStandardBomsDto } from './dto/report-standard-boms.dto';
 import { UpdateStandardBomDto } from './dto/update-standard-bom.dto';
 
-const ManufacturingInstructionCompositionSchema = {
+const StandardBomCompositionSchema = {
   type: 'array',
   items: {
     properties: {
@@ -95,11 +96,18 @@ const ManufacturingInstructionCompositionSchema = {
   },
 } as const;
 
-const ManufacturingInstructionSchema = {
+// A standard BOM weighs its MI's lines (ADR 0011): its MI code, standard
+// length and product are read through its MI. `isCurrent` is «جاری» — the
+// newest registered of its MI — never `active` («فعال», the sales flag).
+const StandardBomSchema = {
   properties: {
     id: {
       type: 'string',
       example: '550e8400-e29b-41d4-a716-446655440003',
+    },
+    manufacturingInstructionId: {
+      type: 'string',
+      example: '550e8400-e29b-41d4-a716-446655440004',
     },
     miCode: { type: 'string', example: '1234' },
     standardLength: { type: 'number', example: 305 },
@@ -109,15 +117,21 @@ const ManufacturingInstructionSchema = {
       type: 'string',
       example: '550e8400-e29b-41d4-a716-446655440000',
     },
-    // The product's full name and full code (the product tree), cloned at
-    // registration; the code is null only before the tree's carry-over.
+    // Its MI's product's full name and full code (the product tree); the
+    // code is null only before the tree's carry-over.
     productName: { type: 'string', example: 'شبکه UTP مس 0.42 LEGRAND' },
     productCode: { type: 'string', nullable: true, example: '02/003/4/001/7' },
-    components: ManufacturingInstructionCompositionSchema,
+    components: StandardBomCompositionSchema,
+    registeredAt: {
+      type: 'string',
+      format: 'date-time',
+      example: '2026-12-01T08:00:00.000Z',
+    },
+    isCurrent: { type: 'boolean', example: true },
   },
 } as const;
 
-const ManufacturingInstructionReportItemSchema = {
+const StandardBomReportItemSchema = {
   properties: {
     id: { type: 'string', example: '550e8400-e29b-41d4-a716-446655440003' },
     miCode: { type: 'string', example: '1001' },
@@ -126,17 +140,27 @@ const ManufacturingInstructionReportItemSchema = {
       example: 'کابل شبکه U/UTP 0.42 LEGRAND',
     },
     active: { type: 'boolean', example: true },
+    manufacturingInstructionId: {
+      type: 'string',
+      example: '550e8400-e29b-41d4-a716-446655440004',
+    },
+    registeredAt: {
+      type: 'string',
+      format: 'date-time',
+      example: '2026-12-01T08:00:00.000Z',
+    },
+    isCurrent: { type: 'boolean', example: true },
   },
 } as const;
 
-const ManufacturingInstructionReportPageSchema = {
+const StandardBomReportPageSchema = {
   properties: {
-    items: { type: 'array', items: ManufacturingInstructionReportItemSchema },
+    items: { type: 'array', items: StandardBomReportItemSchema },
     total: { type: 'number', example: 4 },
   },
 } as const;
 
-const ManufacturingInstructionFilterOptionsSchema = {
+const StandardBomFilterOptionsSchema = {
   properties: {
     activeStatuses: {
       type: 'array',
@@ -161,9 +185,13 @@ const ManufacturingInstructionFilterOptionsSchema = {
   },
 } as const;
 
-const ManufacturingInstructionDetailSchema = {
+const StandardBomDetailSchema = {
   properties: {
     id: { type: 'string', example: '550e8400-e29b-41d4-a716-446655440003' },
+    manufacturingInstructionId: {
+      type: 'string',
+      example: '550e8400-e29b-41d4-a716-446655440004',
+    },
     miCode: { type: 'string', example: '1001' },
     productName: {
       type: 'string',
@@ -171,95 +199,93 @@ const ManufacturingInstructionDetailSchema = {
     },
     standardLength: { type: 'number', example: 305 },
     active: { type: 'boolean', example: true },
-    description: { type: 'string', example: 'بررسی کیفیت اولیه' },
-    components: ManufacturingInstructionCompositionSchema,
+    description: {
+      type: 'string',
+      nullable: true,
+      example: 'بررسی کیفیت اولیه',
+    },
+    registeredAt: {
+      type: 'string',
+      format: 'date-time',
+      example: '2026-12-01T08:00:00.000Z',
+    },
+    isCurrent: { type: 'boolean', example: true },
+    components: StandardBomCompositionSchema,
     totalWeight: { type: 'number', example: 23 },
   },
 } as const;
 
-const ManufacturingInstructionMiCodeAlreadyExistsResponse = {
-  schema: domainErrorSchema(
-    'standard-bom-mi-code-already-exists',
-    'Standard BOM MI Code Already Exists',
-    409,
-    'A standard BOM already exists with MI code 1234',
-    { miCode: { type: 'string', example: '1234' } },
-  ),
-};
-
-const ManufacturingInstructionMustHaveAtLeastOneComponentResponse = {
-  schema: domainErrorSchema(
-    'standard-bom-must-have-at-least-one-component',
-    'Standard BOM Must Have At Least One Component',
-    400,
-    'A standard BOM must have at least one component',
-  ),
-};
-
-const ManufacturingInstructionComponentMustHaveAtLeastOneMaterialResponse = {
-  schema: domainErrorSchema(
-    'standard-bom-component-must-have-at-least-one-material',
-    'Standard BOM Component Must Have At Least One Material',
-    400,
-    'Component 550e8400-e29b-41d4-a716-446655440001 must have at least one material',
-    {
-      componentId: {
-        type: 'string',
-        example: '550e8400-e29b-41d4-a716-446655440001',
-      },
-    },
-  ),
-};
-
-// Thrown while registering or editing: the given `productId` doesn't resolve
-// to an existing product. See `ManufacturingInstructionCompositionFactory` and
-// src/modules/manufacturing-instructions/CLAUDE.md.
-const ManufacturingInstructionProductNotFoundResponse = {
-  schema: domainErrorSchema(
-    'standard-bom-product-not-found',
-    'Standard BOM Product Not Found',
-    400,
-    'No product exists with id 550e8400-e29b-41d4-a716-446655440000',
-    {
-      productId: {
-        type: 'string',
-        example: '550e8400-e29b-41d4-a716-446655440000',
-      },
-    },
-  ),
-};
-
-// Thrown while registering or editing: a requested (componentId, materialId)
-// pair isn't part of the referenced product's *current* composition.
-const ManufacturingInstructionCompositionEntryNotFoundResponse = {
-  schema: domainErrorSchema(
-    'standard-bom-composition-entry-not-found',
-    'Standard BOM Composition Entry Not Found',
-    400,
-    "No component with id 550e8400-e29b-41d4-a716-446655440001 exists in the referenced product's current composition",
-    {
-      entryId: {
-        type: 'string',
-        example: '550e8400-e29b-41d4-a716-446655440001',
-      },
-    },
-  ),
-};
-
-// An edit is refused too while a daily BOM references the standard BOM.
-const ManufacturingInstructionEditConflictResponse = {
+// Registering or editing: the weights must weigh exactly its MI's lines.
+const StandardBomWeightsProblemResponse = {
   description:
-    'The MI code is already taken by another standard BOM, or a daily BOM references the standard BOM',
+    'The body is malformed, names no MI, or its weights miss, repeat or stray from its MI’s lines',
   schema: {
     oneOf: [
-      ManufacturingInstructionMiCodeAlreadyExistsResponse.schema,
-      RecordHasDependentsSchema,
+      ValidationErrorSchema,
+      domainErrorSchema(
+        'standard-bom-manufacturing-instruction-not-found',
+        'Standard BOM Manufacturing Instruction Not Found',
+        400,
+        'No manufacturing instruction with id 550e8400-e29b-41d4-a716-446655440004 exists',
+        {
+          manufacturingInstructionId: {
+            type: 'string',
+            example: '550e8400-e29b-41d4-a716-446655440004',
+          },
+        },
+      ),
+      domainErrorSchema(
+        'standard-bom-weight-missing',
+        'Standard BOM Weight Missing',
+        400,
+        'A standard BOM weighs every line of its MI; missing: مغزی/مس',
+        {
+          missing: {
+            type: 'array',
+            example: [{ componentName: 'مغزی', materialName: 'مس' }],
+          },
+        },
+      ),
+      domainErrorSchema(
+        'standard-bom-line-not-in-mi',
+        'Standard BOM Line Not In MI',
+        400,
+        "Material 550e8400-e29b-41d4-a716-446655440002 of component 550e8400-e29b-41d4-a716-446655440001 is not a line of the standard BOM's MI",
+        {
+          componentId: {
+            type: 'string',
+            example: '550e8400-e29b-41d4-a716-446655440001',
+          },
+          materialId: {
+            type: 'string',
+            example: '550e8400-e29b-41d4-a716-446655440002',
+          },
+        },
+      ),
+      domainErrorSchema(
+        'standard-bom-weight-repeated',
+        'Standard BOM Weight Repeated',
+        400,
+        'Material 550e8400-e29b-41d4-a716-446655440002 of component 550e8400-e29b-41d4-a716-446655440001 is weighed twice',
+        {
+          componentId: {
+            type: 'string',
+            example: '550e8400-e29b-41d4-a716-446655440001',
+          },
+          materialId: {
+            type: 'string',
+            example: '550e8400-e29b-41d4-a716-446655440002',
+          },
+        },
+      ),
     ],
   },
 };
 
+// An edit is refused while a daily BOM is pinned to it — but for the System
+// Admin's (issue #126), unless it names another MI; a delete always is.
 const RecordHasDependentsResponse = {
-  description: 'A daily BOM references the standard BOM',
+  description: 'A daily BOM is pinned to the standard BOM',
   schema: RecordHasDependentsSchema,
 };
 
@@ -284,37 +310,24 @@ export class StandardBomController {
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
     summary:
-      "Register a new Standard BOM, cloning the referenced product's current composition",
+      "Register a new standard BOM of an MI, weighing each of the MI's lines — the MI's current standard BOM from now, which pins the MI's daily BOMs still waiting for one",
   })
   @ApiCreatedResponse({
     description: 'Standard BOM registered successfully',
-    schema: ManufacturingInstructionSchema,
+    schema: StandardBomSchema,
   })
-  @ApiBadRequestResponse({ schema: ValidationErrorSchema })
-  @ApiBadRequestResponse(
-    ManufacturingInstructionMustHaveAtLeastOneComponentResponse,
-  )
-  @ApiBadRequestResponse(
-    ManufacturingInstructionComponentMustHaveAtLeastOneMaterialResponse,
-  )
-  @ApiBadRequestResponse(ManufacturingInstructionProductNotFoundResponse)
-  @ApiBadRequestResponse(
-    ManufacturingInstructionCompositionEntryNotFoundResponse,
-  )
+  @ApiBadRequestResponse(StandardBomWeightsProblemResponse)
   @ApiUnauthorizedResponse({ schema: JwtUnauthorizedSchema })
   @ApiForbiddenResponse(ForbiddenResponse)
-  @ApiConflictResponse(ManufacturingInstructionMiCodeAlreadyExistsResponse)
   async register(
     @Body() body: RegisterStandardBomDto,
-  ): Promise<ManufacturingInstructionReadModel> {
+  ): Promise<StandardBomReadModel> {
     return this.commandBus.execute(
-      new RegisterManufacturingInstructionCommand(
-        Identity.fromString(body.productId),
-        MiCode.fromString(body.miCode),
-        StandardLength.of(body.standardLength),
+      new RegisterStandardBomCommand(
+        Identity.fromString(body.manufacturingInstructionId),
         body.active,
         body.description,
-        body.components,
+        body.weights,
       ),
     );
   }
@@ -325,24 +338,37 @@ export class StandardBomController {
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({
     summary:
-      "Edit an existing Standard BOM's fields and/or composition, replacing its components wholesale",
+      "Edit a standard BOM's weights, description and active flag — the System Admin's even while a daily BOM is pinned to it",
   })
   @ApiNoContentResponse({ description: 'Standard BOM updated successfully' })
-  @ApiBadRequestResponse({ schema: ValidationErrorSchema })
-  @ApiBadRequestResponse(
-    ManufacturingInstructionMustHaveAtLeastOneComponentResponse,
-  )
-  @ApiBadRequestResponse(
-    ManufacturingInstructionComponentMustHaveAtLeastOneMaterialResponse,
-  )
-  @ApiBadRequestResponse(ManufacturingInstructionProductNotFoundResponse)
-  @ApiBadRequestResponse(
-    ManufacturingInstructionCompositionEntryNotFoundResponse,
-  )
+  @ApiBadRequestResponse({
+    description: `${StandardBomWeightsProblemResponse.description}, or names another MI`,
+    schema: {
+      oneOf: [
+        ...StandardBomWeightsProblemResponse.schema.oneOf,
+        domainErrorSchema(
+          'standard-bom-manufacturing-instruction-immutable',
+          'Standard BOM Manufacturing Instruction Immutable',
+          400,
+          'Standard BOM 550e8400-e29b-41d4-a716-446655440003 cannot move to manufacturing instruction 550e8400-e29b-41d4-a716-446655440004',
+          {
+            standardBomId: {
+              type: 'string',
+              example: '550e8400-e29b-41d4-a716-446655440003',
+            },
+            manufacturingInstructionId: {
+              type: 'string',
+              example: '550e8400-e29b-41d4-a716-446655440004',
+            },
+          },
+        ),
+      ],
+    },
+  })
   @ApiUnauthorizedResponse({ schema: JwtUnauthorizedSchema })
   @ApiForbiddenResponse(ForbiddenResponse)
   @ApiNotFoundResponse({ schema: EntityNotFoundSchema })
-  @ApiConflictResponse(ManufacturingInstructionEditConflictResponse)
+  @ApiConflictResponse(RecordHasDependentsResponse)
   async update(
     @Param('id') id: string,
     @Body() body: UpdateStandardBomDto,
@@ -352,16 +378,15 @@ export class StandardBomController {
     // it: the System Admin may correct a standard BOM in use (issue #126).
     const editorRole = await this.userRoleProvider.getRole(user.id);
     await this.commandBus.execute(
-      new EditManufacturingInstructionCommand(
+      new EditStandardBomCommand(
         Identity.fromString(id),
         editorRole,
-        body.miCode === undefined ? undefined : MiCode.fromString(body.miCode),
-        body.standardLength === undefined
-          ? undefined
-          : StandardLength.of(body.standardLength),
         body.description,
         body.active,
-        body.components,
+        body.weights,
+        body.manufacturingInstructionId === undefined
+          ? undefined
+          : Identity.fromString(body.manufacturingInstructionId),
       ),
     );
   }
@@ -378,7 +403,7 @@ export class StandardBomController {
   @ApiConflictResponse(RecordHasDependentsResponse)
   async delete(@Param('id') id: string): Promise<void> {
     await this.commandBus.execute(
-      new DeleteManufacturingInstructionCommand(Identity.fromString(id)),
+      new DeleteStandardBomCommand(Identity.fromString(id)),
     );
   }
 
@@ -388,13 +413,26 @@ export class StandardBomController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(...PRODUCTION_ROLES)
   @ApiForbiddenResponse({ description: 'Not a production role' })
-  @ApiOperation({ summary: 'List every registered Standard BOM' })
+  @ApiOperation({
+    summary:
+      "List the registered standard BOMs — every one, or one MI's — by MI code, then in registration order («به ترتیب ثبت»)",
+  })
+  @ApiQuery({
+    name: 'manufacturingInstructionId',
+    required: false,
+    description: "Only this MI's standard BOMs",
+  })
   @ApiUnauthorizedResponse({ schema: JwtUnauthorizedSchema })
   @ApiOkResponse({
-    schema: { type: 'array', items: ManufacturingInstructionSchema },
+    schema: { type: 'array', items: StandardBomSchema },
   })
-  async list(): Promise<ManufacturingInstructionReadModel[]> {
-    return this.queryBus.execute(new ListManufacturingInstructionsQuery());
+  async list(
+    @Query('manufacturingInstructionId', new ParseUUIDPipe({ optional: true }))
+    manufacturingInstructionId?: string,
+  ): Promise<StandardBomReadModel[]> {
+    return this.queryBus.execute(
+      new ListStandardBomsQuery(manufacturingInstructionId),
+    );
   }
 
   // The report, its export, filter options and detail are open to the
@@ -412,14 +450,14 @@ export class StandardBomController {
     summary:
       'Search standard BOMs with pagination, Excel-style filters and productName sort, paginated and projected to the list view',
   })
-  @ApiOkResponse({ schema: ManufacturingInstructionReportPageSchema })
+  @ApiOkResponse({ schema: StandardBomReportPageSchema })
   @ApiBadRequestResponse({ schema: ValidationErrorSchema })
   @ApiUnauthorizedResponse({ schema: JwtUnauthorizedSchema })
   async report(
     @Body() body: ReportStandardBomsDto,
-  ): Promise<ManufacturingInstructionReportPage> {
+  ): Promise<StandardBomReportPage> {
     return this.queryBus.execute(
-      new ReportManufacturingInstructionsQuery(
+      new ReportStandardBomsQuery(
         body.page,
         body.pageSize,
         undefined,
@@ -453,17 +491,16 @@ export class StandardBomController {
   @ApiBadRequestResponse({ schema: ValidationErrorSchema })
   @ApiUnauthorizedResponse({ schema: JwtUnauthorizedSchema })
   async export(@Body() body: ExportStandardBomsDto): Promise<StreamableFile> {
-    const result: ManufacturingInstructionExportResult =
-      await this.queryBus.execute(
-        new ExportManufacturingInstructionsQuery({
-          activeStatuses: body.filters?.activeStatuses,
-          productNames: body.filters?.productNames,
-          componentNames: body.filters?.componentNames,
-          miCodes: body.filters?.miCodes,
-        }),
-      );
+    const result: StandardBomExportResult = await this.queryBus.execute(
+      new ExportStandardBomsQuery({
+        activeStatuses: body.filters?.activeStatuses,
+        productNames: body.filters?.productNames,
+        componentNames: body.filters?.componentNames,
+        miCodes: body.filters?.miCodes,
+      }),
+    );
     const workbook = await renderXlsxWorkbook(
-      buildManufacturingInstructionExportGrid(result.items, body.format),
+      buildStandardBomExportGrid(result.items, body.format),
     );
     return xlsxAttachment(workbook, STANDARD_BOM_EXPORT_FILE_NAME);
   }
@@ -478,15 +515,13 @@ export class StandardBomController {
     summary:
       'List every distinct filterable value across all registered standard BOMs, unfiltered',
   })
-  @ApiOkResponse({ schema: ManufacturingInstructionFilterOptionsSchema })
+  @ApiOkResponse({ schema: StandardBomFilterOptionsSchema })
   @ApiUnauthorizedResponse({ schema: JwtUnauthorizedSchema })
-  async filterOptions(): Promise<ManufacturingInstructionFilterOptions> {
-    return this.queryBus.execute(
-      new ManufacturingInstructionFilterOptionsQuery(),
-    );
+  async filterOptions(): Promise<StandardBomFilterOptions> {
+    return this.queryBus.execute(new StandardBomFilterOptionsQuery());
   }
 
-  @Get('report/detail/:miCode')
+  @Get('report/detail/:id')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(...PRODUCTION_OVERSIGHT_ROLES)
   @ApiForbiddenResponse({
@@ -494,16 +529,14 @@ export class StandardBomController {
   })
   @ApiOperation({
     summary:
-      "Get a single standard BOM's full detail by MI code, including its composition and total weight",
+      "Get a single standard BOM's full detail by its id, including its weighed composition, total weight and whether it is current",
   })
-  @ApiOkResponse({ schema: ManufacturingInstructionDetailSchema })
+  @ApiOkResponse({ schema: StandardBomDetailSchema })
   @ApiUnauthorizedResponse({ schema: JwtUnauthorizedSchema })
   @ApiNotFoundResponse({ schema: EntityNotFoundSchema })
-  async detail(
-    @Param('miCode') miCode: string,
-  ): Promise<ManufacturingInstructionDetail> {
+  async detail(@Param('id') id: string): Promise<StandardBomReportDetail> {
     return this.queryBus.execute(
-      new GetManufacturingInstructionDetailQuery(miCode),
+      new GetStandardBomReportDetailQuery(Identity.fromString(id)),
     );
   }
 }

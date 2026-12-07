@@ -1,9 +1,9 @@
 import {
   BomComponentMustHaveAtLeastOneMaterial,
   BomCompositionEntryNotFound,
+  BomManufacturingInstructionNotFound,
   BomMustHaveAtLeastOneComponent,
   BomOrderNotDefined,
-  BomStandardBomNotFound,
   OrderMiCodeNotFound,
   OrderNumberTaken,
 } from '@boms/application/exceptions';
@@ -25,7 +25,7 @@ export class BomsExceptionMapper implements ExceptionMapper {
     return (
       exception instanceof BomMustHaveAtLeastOneComponent ||
       exception instanceof BomComponentMustHaveAtLeastOneMaterial ||
-      exception instanceof BomStandardBomNotFound ||
+      exception instanceof BomManufacturingInstructionNotFound ||
       exception instanceof BomCompositionEntryNotFound ||
       exception instanceof BomAlreadyReviewed ||
       exception instanceof RejectionReasonRequired ||
@@ -64,7 +64,7 @@ export class BomsExceptionMapper implements ExceptionMapper {
         );
       }
 
-      case exception instanceof BomStandardBomNotFound: {
+      case exception instanceof BomManufacturingInstructionNotFound: {
         return new ProblemDetail(
           'bom-standard-bom-not-found',
           'BOM Standard BOM Not Found',

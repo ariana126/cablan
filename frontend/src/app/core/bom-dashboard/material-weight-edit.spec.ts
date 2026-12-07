@@ -5,12 +5,13 @@ import { materialWeightEdit } from './material-weight-edit';
 
 const dailyBom: AppBomDashboardDailyBom = {
   id: 'bom-1',
+  standardBomId: 'standard-bom-1',
   orderNumber: 'ORD-5002',
   trackingNumber: 'TRK-6002',
   registeredAt: '2026-06-22T04:00:00.000Z',
   registeredBy: 'نیکروش',
   description: '',
-  standardBomMiCode: '1001',
+  miCode: '1001',
   approvalStatus: 'approved',
   reviewedBy: 'مصطفی',
   managementNote: null,
@@ -51,7 +52,7 @@ describe('materialWeightEdit', () => {
     const edit = materialWeightEdit(dailyBom, { componentId: 'c2', materialId: 'm2' }, 6);
 
     expect(edit).toEqual({
-      standardBomMiCode: '1001',
+      miCode: '1001',
       components: [
         {
           componentId: 'c1',
@@ -100,6 +101,6 @@ describe('materialWeightEdit', () => {
   it('sends nothing else — no order number, tracking number or description to overwrite', () => {
     const edit = materialWeightEdit(dailyBom, { componentId: 'c1', materialId: 'm1' }, 2);
 
-    expect(Object.keys(edit).sort()).toEqual(['components', 'standardBomMiCode']);
+    expect(Object.keys(edit).sort()).toEqual(['components', 'miCode']);
   });
 });

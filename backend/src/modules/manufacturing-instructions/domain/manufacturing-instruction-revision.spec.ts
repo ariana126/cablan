@@ -1,0 +1,255 @@
+import { Identity } from '@framework/domain';
+
+import { ManufacturingInstructionEdited } from './events/manufacturing-instruction-edited.event';
+import { ManufacturingInstruction } from './manufacturing-instruction.aggregate';
+import { MiCode } from './value/mi-code.vo';
+import { MiComponentLine } from './value/mi-component-line.vo';
+import { MiMaterialLine } from './value/mi-material-line.vo';
+import { MiProduct } from './value/mi-product.vo';
+import {
+  RevisedComponentLine,
+  RevisedMaterialLine,
+} from './value/revised-component-line.vo';
+import { StandardLength } from './value/standard-length.vo';
+
+// Telling what an edit of an MI is (ADR 0011, issues #122, #126, #136) —
+// what decides whether it passes the lock on an MI in use — and applying it
+// as told.
+const core = Identity.new();
+const sheath = Identity.new();
+const armour = Identity.new();
+const copper = Identity.new();
+const pvc = Identity.new();
+const tin = Identity.new();
+const steel = Identity.new();
+const product = MiProduct.of(Identity.new(), 'کابل', 'P-1');
+
+const kept = (id: Identity, name: string) =>
+  RevisedMaterialLine.kept(MiMaterialLine.of(id, name));
+const keptCore = (...extra: RevisedMaterialLine[]) =>
+  RevisedComponentLine.kept(core, 'مغزی', [kept(copper, 'مس'), ...extra]);
+const keptSheath = () =>
+  RevisedComponentLine.kept(sheath, 'روکش', [kept(pvc, 'PVC')]);
+
+/** MI-100 of «کابل»: مغزی (مس), روکش (PVC). */
+function cable(): ManufacturingInstruction {
+  const mi = ManufacturingInstruction.register({
+    miCode: MiCode.fromString('MI-100'),
+    standardLength: StandardLength.of(305),
+    product,
+    components: [
+      MiComponentLine.of(core, 'مغزی', [MiMaterialLine.of(copper, 'مس')]),
+      MiComponentLine.of(sheath, 'روکش', [MiMaterialLine.of(pvc, 'PVC')]),
+    ],
+  });
+  mi.releaseEvents();
+  return mi;
+}
+
+function request(
+  overrides: {
+    miCode?: string;
+    standardLength?: number;
+    productId?: Identity;
+    components?: RevisedComponentLine[] | null;
+  } = {},
+) {
+  return {
+    miCode: MiCode.fromString(overrides.miCode ?? 'MI-100'),
+    standardLength: StandardLength.of(overrides.standardLength ?? 305),
+    productId: overrides.productId ?? product.productId(),
+    components: overrides.components,
+  };
+}
+
+describe('ManufacturingInstruction — telling an edit apart', () => {
+  it('is unchanged in composition when none is sent, and correctable when only the standard length changes', () => {
+    const revision = cable().classifyRevision(
+      request({ standardLength: 310 }),
+      false,
+    );
+
+    expect([revision.kind(), revision.changesOnlyCorrectableFields()]).toEqual([
+      'unchanged',
+      true,
+    ]);
+  });
+
+  it('is unchanged in composition when its own lines are resent in order', () => {
+    const revision = cable().classifyRevision(
+      request({ components: [keptCore(), keptSheath()] }),
+      false,
+    );
+
+    expect([revision.kind(), revision.changesOnlyCorrectableFields()]).toEqual([
+      'unchanged',
+      true,
+    ]);
+  });
+
+  it('changes more than correctable fields for another MI code or another product', () => {
+    const sut = cable();
+
+    expect(
+      [
+        sut.classifyRevision(request({ miCode: 'MI-200' }), true),
+        sut.classifyRevision(request({ productId: Identity.new() }), true),
+      ].map((revision) => revision.changesOnlyCorrectableFields()),
+    ).toEqual([false, false]);
+  });
+
+  it('is a reordering for its own lines in another order, naming the new order', () => {
+    const revision = cable().classifyRevision(
+      request({ components: [keptSheath(), keptCore()] }),
+      false,
+    );
+
+    expect([
+      revision.kind(),
+      revision.changesOnlyCorrectableFields(),
+      revision.reorderedComponentIds(),
+    ]).toEqual(['reorder', true, [sheath.asString(), core.asString()]]);
+  });
+
+  it('is a correction for an addition the System Admin was granted, carrying what it changes', () => {
+    const revision = cable().classifyRevision(
+      request({
+        components: [
+          keptCore(RevisedMaterialLine.added(MiMaterialLine.of(tin, 'قلع'))),
+          keptSheath(),
+        ],
+      }),
+      true,
+    );
+
+    expect([
+      revision.kind(),
+      revision.changesOnlyCorrectableFields(),
+      revision.correction()?.added.map((line) => line.materialName),
+    ]).toEqual(['correction', true, ['قلع']]);
+  });
+
+  it('is a replacement for the same addition not granted as a correction', () => {
+    const revision = cable().classifyRevision(
+      request({
+        components: [
+          keptCore(RevisedMaterialLine.added(MiMaterialLine.of(tin, 'قلع'))),
+          keptSheath(),
+        ],
+      }),
+      false,
+    );
+
+    expect([
+      revision.kind(),
+      revision.changesOnlyCorrectableFields(),
+      revision.correction(),
+    ]).toEqual(['replacement', false, null]);
+  });
+
+  it('is a replacement for a removal, granted or not', () => {
+    const revision = cable().classifyRevision(
+      request({ components: [keptCore()] }),
+      true,
+    );
+
+    expect([revision.kind(), revision.changesOnlyCorrectableFields()]).toEqual([
+      'replacement',
+      false,
+    ]);
+  });
+
+  it('is a replacement for a composition sent but not resolvable', () => {
+    const revision = cable().classifyRevision(
+      request({ components: null }),
+      true,
+    );
+
+    expect([revision.kind(), revision.changesOnlyCorrectableFields()]).toEqual([
+      'replacement',
+      false,
+    ]);
+  });
+});
+
+describe('ManufacturingInstruction — applying an edit as told', () => {
+  it('applies a correction keeping the names its kept lines recorded', () => {
+    const sut = cable();
+    const revision = sut.classifyRevision(
+      request({
+        components: [
+          RevisedComponentLine.kept(core, 'نام دیگر', [
+            kept(copper, 'مس'),
+            RevisedMaterialLine.added(MiMaterialLine.of(tin, 'قلع')),
+          ]),
+          keptSheath(),
+        ],
+      }),
+      true,
+    );
+
+    sut.revise(revision, product);
+
+    expect(sut.components()[0].name()).toBe('مغزی');
+    expect(
+      sut
+        .components()[0]
+        .materials()
+        .map((line) => line.name()),
+    ).toEqual(['مس', 'قلع']);
+  });
+
+  it('applies a replacement wholesale', () => {
+    const sut = cable();
+    const revision = sut.classifyRevision(
+      request({
+        components: [
+          RevisedComponentLine.added(armour, 'زره', [
+            RevisedMaterialLine.added(MiMaterialLine.of(steel, 'فولاد')),
+          ]),
+        ],
+      }),
+      false,
+    );
+
+    sut.revise(revision, product);
+
+    expect(sut.components().map((line) => line.name())).toEqual(['زره']);
+  });
+
+  it('applies a reordering as one componentOrder line', () => {
+    const sut = cable();
+    const revision = sut.classifyRevision(
+      request({ components: [keptSheath(), keptCore()] }),
+      false,
+    );
+
+    sut.revise(revision, product);
+
+    expect(
+      (sut.releaseEvents()[0] as ManufacturingInstructionEdited).changes,
+    ).toEqual([
+      {
+        field: 'componentOrder',
+        previousValue: 'مغزی، روکش',
+        newValue: 'روکش، مغزی',
+      },
+    ]);
+  });
+
+  it('refuses to apply a composition that was never resolved', () => {
+    const sut = cable();
+    const revision = sut.classifyRevision(request({ components: null }), true);
+
+    expect(() => sut.revise(revision, product)).toThrow('never resolved');
+  });
+
+  it('refuses another product than the one the edit was told with', () => {
+    const sut = cable();
+    const revision = sut.classifyRevision(request(), false);
+
+    expect(() =>
+      sut.revise(revision, MiProduct.of(Identity.new(), 'دیگر', null)),
+    ).toThrow('was told with product');
+  });
+});

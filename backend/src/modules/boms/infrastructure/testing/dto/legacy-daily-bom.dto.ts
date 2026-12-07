@@ -7,11 +7,11 @@ import { RegisterBomDto } from '../../http/controllers/bom/dto/register-bom.dto'
 // order to take its MI code from. And without a sample length (issue #143):
 // it is registered as before, its weights stored as given.
 export class LegacyDailyBomDto extends OmitType(RegisterBomDto, [
-  'standardBomMiCode',
+  'miCode',
   'sampleLength',
 ] as const) {
   @IsString()
   @IsNotEmpty()
-  @ApiProperty({ example: '0001', description: "The standard BOM's MI code" })
-  standardBomMiCode: string;
+  @ApiProperty({ example: '0001', description: 'The MI code' })
+  miCode: string;
 }

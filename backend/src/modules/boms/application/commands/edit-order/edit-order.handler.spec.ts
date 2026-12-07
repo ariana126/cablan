@@ -2,10 +2,10 @@ import {
   OrderMiCodeNotFound,
   OrderNumberTaken,
 } from '@boms/application/exceptions';
-import { StandardBomLookup } from '@boms/application/service/standard-bom-lookup';
+import { ManufacturingInstructionLookup } from '@boms/application/service/manufacturing-instruction-lookup';
 import { InMemoryOrderRepository } from '@boms/application/support/in-memory-order-repository';
+import { stubManufacturingInstructions } from '@boms/application/support/stub-manufacturing-instructions';
 import { StubQueryBus } from '@boms/application/support/stub-query-bus';
-import { stubStandardBoms } from '@boms/application/support/stub-standard-boms';
 import { OrderEdited } from '@boms/domain/events/order-edited.event';
 import { Order } from '@boms/domain/order.aggregate';
 import { OrderMiCode } from '@boms/domain/value/order-mi-code.vo';
@@ -28,7 +28,7 @@ const ADMIN_CORRECTION = ApplyToRelatedRecords.askedBy(Role.SystemAdmin, true);
 
 function miCode(code: string): OrderMiCode {
   return OrderMiCode.of(
-    Identity.fromString(`standard-bom-${code}`),
+    Identity.fromString(`mi-${code}`),
     code,
     Identity.fromString('product-cable-2.5'),
     'کابل 2.5',
@@ -38,14 +38,16 @@ function miCode(code: string): OrderMiCode {
 
 function makeSut() {
   const queryBus = new StubQueryBus();
-  stubStandardBoms(
+  const unitOfWork = new ImmediateUnitOfWork();
+  stubManufacturingInstructions(
     queryBus,
     ['1001', '1002', '1003'].map((code) => ({
-      id: `standard-bom-${code}`,
+      id: `mi-${code}`,
       miCode: code,
       productId: 'product-cable-2.5',
       productName: 'کابل 2.5',
     })),
+    unitOfWork,
   );
   const orderRepository = new InMemoryOrderRepository();
   const order = orderRepository.seed(
@@ -58,9 +60,9 @@ function makeSut() {
   const propagator = new StubCorrectionPropagator();
   const sut = new EditOrderHandler(
     orderRepository,
-    new StandardBomLookup(queryBus as unknown as QueryBus),
+    new ManufacturingInstructionLookup(queryBus as unknown as QueryBus),
     new RecordDependencies([probe], [propagator]),
-    new ImmediateUnitOfWork(),
+    unitOfWork,
   );
   const inUse = () =>
     probe.given({ type: 'order', id: order.id.asString() }, [
@@ -86,6 +88,18 @@ async function numberOf(
 }
 
 describe('EditOrderHandler', () => {
+  // Review: its MIs are read FOR SHARE inside the unit of work that saves
+  // the order, so an MI deleted meanwhile is never left named by it.
+  it('reads its MIs FOR SHARE inside the unit of work that saves the order', async () => {
+    const { sut, orderRepository, order } = makeSut();
+
+    await sut.execute(
+      new EditOrderCommand(order.id, undefined, ['1002', '1003']),
+    );
+
+    expect(await codesOf(orderRepository, order)).toEqual(['1002', '1003']);
+  });
+
   describe('an order without daily BOMs', () => {
     it('renumbers it and replaces its MI codes', async () => {
       const { sut, orderRepository, order, propagator } = makeSut();

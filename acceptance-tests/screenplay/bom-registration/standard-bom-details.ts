@@ -35,6 +35,8 @@ export interface NewStandardBomDetails {
    * شود" rule requires the field be given explicitly, with no default. */
   active: boolean | undefined;
   description?: string;
+  /** The MI it is registered under (MI, plan `2026-12-07-manufacturing-information.md`). */
+  manufacturingInstructionId?: string;
   components: NewComponentInStandardBom[];
 }
 

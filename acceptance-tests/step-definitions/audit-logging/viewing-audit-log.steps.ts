@@ -1,6 +1,15 @@
 import { Given, When, Then, DataTable } from '@cucumber/cucumber';
 import { Actor, actorInTheSpotlight } from '@serenity-js/core';
 import { realNameFor } from '../../screenplay/common/personas';
+import {
+  changeMiStandardLengthForTheAuditLog,
+  deleteMiForTheAuditLog,
+  ensureTheListHoldsAnEventOfType,
+  registerMiForTheAuditLog,
+  reorderMiForTheAuditLog,
+  replaceMaterialOfMiForTheAuditLog,
+} from '../../screenplay/audit-logging/mi-audit';
+import { namesFrom } from '../../screenplay/bom-registration/manufacturing-instruction';
 import { parseJalaliDateTime } from '../../screenplay/common/jalali-datetime';
 import {
   everyAuditRow,
@@ -53,7 +62,7 @@ import {
   ensureNoMaterialIsNamed,
   ensureTheMaterialsAreAsBeforeTheFirstImport,
   registerMaterialsAsAPrecondition,
-  useMaterialInAProductAsAPrecondition,
+  useMaterialInAnMiAsAPrecondition,
 } from '../../screenplay/bom-registration/registered-materials';
 import {
   attemptToRevert,
@@ -85,8 +94,6 @@ import {
   ReactivateEquipment,
 } from '../../screenplay/maintenance-management/equipment-lifecycle';
 import { DeleteMaintenanceExecution } from '../../screenplay/maintenance-management/pm-execution-deletion';
-import { reorderProductForTheAuditLog } from '../../screenplay/audit-logging/product-order-audit';
-import { componentOrderFrom } from '../../screenplay/bom-registration/component-order';
 
 const NOT_SET = '-';
 
@@ -514,10 +521,6 @@ Then('مواد اولیه سیستم به حالت پیش از بارگذاری 
   ensureTheMaterialsAreAsBeforeTheFirstImport(),
 );
 
-Given('مواد اولیه {string} در یک محصول استفاده شده باشد', (name: string) =>
-  useMaterialInAProductAsAPrecondition(name),
-);
-
 Given(
   '{actorName} کد مواد اولیه {string} را به {string} تغییر داده باشد',
   (editorName: string, name: string, code: string) =>
@@ -629,16 +632,6 @@ Given(
 // the `Edited` entry it caused, so the shared «… جزئیات آن رویداد را مشاهده می کند» and «جزئیات
 // تغییرات آن رویداد به صورت زیر نمایش داده شود» above read it; «ترتیب اجزا» is `componentOrder`.
 
-Given(
-  '{actorName} ترتیب اجزای محصول {string} را به {string} تغییر داده باشد',
-  (editorName: string, productName: string, order: string) =>
-    reorderProductForTheAuditLog(
-      editorName,
-      productName,
-      componentOrderFrom(order),
-    ),
-);
-
 Then(
   'رویداد {string} توسط {actorName} در لیست رویدادهای سیستم باشد',
   (label: string, personaName: string) =>
@@ -646,5 +639,75 @@ Then(
       actorInTheSpotlight(),
       label,
       personaName,
+    ),
+);
+
+// ---------------------------------------------------------------------------------------------
+// The MI («روش تولید», plan `2026-12-07-manufacturing-information.md`): its registration, edits —
+// component order and composition included — and deletion, under the record type
+// `ManufacturingInstruction`. Each precondition is made over HTTP as the persona named, and the
+// `Edited` entry it caused is targeted for «… آن رویداد …» (`audit-logging/mi-audit.ts`).
+
+Given(
+  '{actorName} ترتیب اجزای روش تولید {string} را به {string} تغییر داده باشد',
+  (personaName: string, miCode: string, order: string) =>
+    reorderMiForTheAuditLog(personaName, miCode, namesFrom(order)),
+);
+
+Given(
+  '{actorName} مواد اولیه {string} را در جز {string} روش تولید {string} با {string} جایگزین کرده باشد',
+  (
+    personaName: string,
+    materialName: string,
+    componentName: string,
+    miCode: string,
+    replacementName: string,
+  ) =>
+    replaceMaterialOfMiForTheAuditLog(
+      personaName,
+      miCode,
+      componentName,
+      materialName,
+      replacementName,
+    ),
+);
+
+Given(
+  '{actorName} روش تولید {string} را برای محصول {string} ثبت کرده باشد',
+  (personaName: string, miCode: string, productName: string) =>
+    registerMiForTheAuditLog(personaName, miCode, productName),
+);
+
+Given(
+  '{actorName} متراژ استاندارد روش تولید {string} را از {string} به {string} تغییر داده باشد',
+  (personaName: string, miCode: string, from: string, to: string) =>
+    changeMiStandardLengthForTheAuditLog(
+      personaName,
+      miCode,
+      Number(from),
+      Number(to),
+    ),
+);
+
+Given(
+  '{actorName} روش تولید {string} را حذف کرده باشد',
+  (personaName: string, miCode: string) =>
+    deleteMiForTheAuditLog(personaName, miCode),
+);
+
+Given('مواد اولیه {string} در یک روش تولید استفاده شده باشد', (name: string) =>
+  useMaterialInAnMiAsAPrecondition(name),
+);
+
+// The label carries quotes of its own («ثبت روش تولید جدید با کد MI "MI-100"»), hence a regular
+// expression: the label is everything between the first and the last quote before «توسط».
+Then(
+  /^رویداد "(.*)" توسط (\S+) با نوع رکورد "([^"]*)" در لیست رویدادهای سیستم باشد$/,
+  (label: string, personaName: string, recordTypeLabel: string) =>
+    ensureTheListHoldsAnEventOfType(
+      actorInTheSpotlight(),
+      label,
+      personaName,
+      recordTypeLabel,
     ),
 );

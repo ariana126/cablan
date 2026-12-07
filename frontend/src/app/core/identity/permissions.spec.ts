@@ -11,6 +11,7 @@ import {
   canDeleteQcRecords,
   canImportPmPlans,
   canManageProductTree,
+  canManageManufacturingInstructions,
   canManageProducts,
   canReactivateEquipment,
   canRevertMaterialImports,
@@ -127,6 +128,20 @@ describe('permissions', () => {
     [null, false],
   ] as const)('lets %s edit products and define similar ones: %s', (role, allowed) => {
     expect(canManageProducts(role)).toBe(allowed);
+  });
+
+  // MI design: the MI writers — Management, the Factory Manager and the System Admin.
+  it.each([
+    [Role.system_admin, true],
+    [Role.management, true],
+    [Role.factory_manager, true],
+    [Role.qc_inspector, false],
+    [Role.reporter, false],
+    [Role.technical_manager, false],
+    [Role.pm_inspector, false],
+    [null, false],
+  ] as const)('lets %s write MIs: %s', (role, allowed) => {
+    expect(canManageManufacturingInstructions(role)).toBe(allowed);
   });
 
   // Issue #110: the System Admin's exceptions to issue #94's rule — nobody else's, Technical Manager

@@ -26,32 +26,25 @@ import { toEditHistory } from './edit-history.column';
 //
 // Two query shapes here, both pushed into SQL:
 //
-// 1. `listDashboardProducts` does a `GROUP BY (productName, standardBomId)`
-//    over `bom` (filtered by the date range and the approval filters),
-//    then a second `prisma.manufacturingInstruction.findMany` lookup to translate each
-//    `(productName, standardBomId)` to a `productId`. A daily BOM does
-//    **not** store `productId` directly — it stores `productName` as a
-//    denormalised clone of the referenced standard BOM's `productName`,
-//    and `standardBomId` as a plain (non-Prisma) reference. The standard
-//    BOM, in turn, owns `productId` (a foreign key into `product`, also
-//    not a Prisma relation). The two-step query keeps the join in
-//    Postgres-ish land without resorting to raw SQL or a new Prisma
-//    relation that would cross the module boundary at the schema level.
-//    `boms/` imports nothing from `src/modules/manufacturing-instructions/` — the join
-//    goes through `prisma.manufacturingInstruction` purely as a Prisma client model.
-//    The productId/productName pair is stable: a standard BOM's product
-//    is fixed at registration and never changes, so each `(productName,
-//    standardBomId)` row in `bom` always maps to exactly one
-//    `(productId, productName)` on `standard_bom`.
+// 1. `listDashboardProducts` does a `GROUP BY manufacturingInstructionId`
+//    over `bom` (filtered by the date range and the approval filters), then
+//    a second `prisma.manufacturingInstruction.findMany` to translate each
+//    MI to its product (ADR 0011). A daily BOM does **not** store
+//    `productId`: it stores the MI it is made by, and the MI owns its
+//    product and that product's current full name and code. The two-step
+//    query keeps the join in Postgres without raw SQL or a Prisma relation
+//    crossing the module boundary at the schema level — `boms/` imports
+//    nothing from `src/modules/manufacturing-instructions/`; the join goes
+//    through `prisma.manufacturingInstruction` purely as a Prisma client
+//    model. Every daily BOM is counted, pinned or waiting for a standard BOM.
 //
 // 2. `listProductDailyBoms` does a `prisma.bom.findMany` filtered by
-//    `standardBomId IN (product's standard BOMs)` and the filters, with
+//    `manufacturingInstructionId IN (product's MIs)` and the filters, with
 //    `components.materials` included. The result is reshaped to the flat
-//    per-material row shape the handler joins to the standard BOM's
-//    *current* composition (read separately through `StandardBomWeights`,
-//    the read-side mirror of `BomCompositionFactory` — see
-//    `standard-bom-weights-reuse-is-narrow` in `.dependency-cruiser.cjs`). Repository order is implementation
-//    detail; the handler sorts the returned records by score desc.
+//    per-material row shape the handler joins to each daily BOM's pinned
+//    standard BOM (read separately through `StandardBomWeights` — see
+//    `.dependency-cruiser.cjs`); an unpinned one has nothing to compare.
+//    Repository order is implementation detail; the handler sorts.
 //
 // Filtering — the inclusive date range and the approval filters — is the
 // report's own `toWhereInput` (see `toBomWhere` below): a filter absent from
@@ -68,7 +61,7 @@ export class PrismaBomDashboardRepository implements BomDashboardRepository {
     filters: BomDashboardFilters,
   ): Promise<ProductDashboardSummaryRecord[]> {
     const rows = await this.prisma.bom.groupBy({
-      by: ['productName', 'standardBomId'],
+      by: ['manufacturingInstructionId'],
       where: toBomWhere(filters),
       _count: { _all: true },
       _max: { createdAt: true },
@@ -78,9 +71,8 @@ export class PrismaBomDashboardRepository implements BomDashboardRepository {
       return [];
     }
 
-    const standardBomIds = rows.map((row) => row.standardBomId);
-    const standardBoms = await this.prisma.manufacturingInstruction.findMany({
-      where: { id: { in: standardBomIds } },
+    const mis = await this.prisma.manufacturingInstruction.findMany({
+      where: { id: { in: rows.map((row) => row.manufacturingInstructionId) } },
       select: {
         id: true,
         productId: true,
@@ -88,52 +80,39 @@ export class PrismaBomDashboardRepository implements BomDashboardRepository {
         productCode: true,
       },
     });
+    const productByMiId = new Map(
+      mis.map((mi) => [
+        mi.id,
+        {
+          productId: mi.productId,
+          productName: mi.productName,
+          productCode: mi.productCode,
+        },
+      ]),
+    );
 
-    const productByStandardBomId = new Map<
-      string,
-      { productId: string; productName: string; productCode: string | null }
-    >();
-    for (const standardBom of standardBoms) {
-      productByStandardBomId.set(standardBom.id, {
-        productId: standardBom.productId,
-        productName: standardBom.productName,
-        productCode: standardBom.productCode,
-      });
-    }
-
-    const grouped = new Map<
-      string,
-      {
-        productId: string;
-        productName: string;
-        productCode: string | null;
-        dailyBomCount: number;
-        lastRegisteredAt: Date;
-      }
-    >();
+    const grouped = new Map<string, ProductDashboardSummaryRecord>();
     for (const row of rows) {
-      const product = productByStandardBomId.get(row.standardBomId);
+      const product = productByMiId.get(row.manufacturingInstructionId);
       if (!product) {
         continue;
       }
-      const key = product.productId;
       // A group always holds at least one BOM, so its newest creation time is never null.
       const lastRegisteredAt = row._max.createdAt as Date;
-      const existing = grouped.get(key);
-      if (existing) {
-        existing.dailyBomCount += row._count._all;
-        if (lastRegisteredAt > existing.lastRegisteredAt) {
-          existing.lastRegisteredAt = lastRegisteredAt;
-        }
-      } else {
-        grouped.set(key, {
-          productId: product.productId,
-          productName: product.productName,
-          productCode: product.productCode,
-          dailyBomCount: row._count._all,
-          lastRegisteredAt,
-        });
-      }
+      const existing = grouped.get(product.productId);
+      grouped.set(
+        product.productId,
+        existing === undefined
+          ? { ...product, dailyBomCount: row._count._all, lastRegisteredAt }
+          : {
+              ...existing,
+              dailyBomCount: existing.dailyBomCount + row._count._all,
+              lastRegisteredAt: later(
+                lastRegisteredAt,
+                existing.lastRegisteredAt,
+              ),
+            },
+      );
     }
 
     return [...grouped.values()].toSorted((a, b) =>
@@ -145,21 +124,18 @@ export class PrismaBomDashboardRepository implements BomDashboardRepository {
     productId: Identity,
     filters: BomDashboardFilters,
   ): Promise<ProductDailyBomRecord[]> {
-    const standardBoms = await this.prisma.manufacturingInstruction.findMany({
+    const mis = await this.prisma.manufacturingInstruction.findMany({
       where: { productId: productId.asString() },
-      select: { id: true, productName: true },
+      select: { id: true },
     });
 
-    if (standardBoms.length === 0) {
+    if (mis.length === 0) {
       return [];
     }
 
-    const productName = standardBoms[0].productName;
-    const standardBomIds = standardBoms.map((row) => row.id);
-
     const boms = await this.prisma.bom.findMany({
       where: {
-        standardBomId: { in: standardBomIds },
+        manufacturingInstructionId: { in: mis.map(({ id }) => id) },
         ...toBomWhere(filters),
       },
       include: {
@@ -170,7 +146,7 @@ export class PrismaBomDashboardRepository implements BomDashboardRepository {
       },
     });
 
-    return boms.map((bom) => toProductDailyBomRecord(bom, productName));
+    return boms.map((bom) => toProductDailyBomRecord(bom));
   }
 }
 
@@ -210,38 +186,31 @@ function containing(text: string): Prisma.StringFilter {
   return { contains: text, mode: 'insensitive' };
 }
 
-function toProductDailyBomRecord(
-  bom: {
-    id: string;
-    orderNumber: string;
-    trackingNumber: string;
-    createdAt: Date;
-    registeredBy: string;
-    description: string | null;
-    standardBomMiCode: string;
-    sampleLength: number | null;
-    approvalStatus: string;
-    reviewedBy: string | null;
-    managementNote: string | null;
-    editHistory: unknown;
-    components: Array<{
-      componentId: string;
+function toProductDailyBomRecord(bom: {
+  id: string;
+  orderNumber: string;
+  trackingNumber: string;
+  createdAt: Date;
+  registeredBy: string;
+  description: string | null;
+  standardBomId: string | null;
+  miCode: string;
+  sampleLength: number | null;
+  approvalStatus: string;
+  reviewedBy: string | null;
+  managementNote: string | null;
+  editHistory: unknown;
+  components: Array<{
+    componentId: string;
+    name: string;
+    materials: Array<{
+      materialId: string;
       name: string;
-      materials: Array<{
-        materialId: string;
-        name: string;
-        // `null` for a line never weighed (issue #136).
-        weight: number | null;
-      }>;
+      // `null` for a line never weighed (issue #136).
+      weight: number | null;
     }>;
-  },
-  // Verified above by the standard_bom join: every component row cloned
-  // into this BOM at registration carried the same `productName` the
-  // standard BOM already stored (the `BomCompositionFactory` clones
-  // `productName` once and only once at the BOM's own registration), so a
-  // single canonical value is what every per-material row needs.
-  _productName: string,
-): ProductDailyBomRecord {
+  }>;
+}): ProductDailyBomRecord {
   const materials: ProductDailyBomMaterialRecord[] = [];
   for (const component of bom.components) {
     for (const material of component.materials) {
@@ -262,7 +231,8 @@ function toProductDailyBomRecord(
     registeredAt: bom.createdAt,
     registeredBy: bom.registeredBy,
     description: bom.description,
-    standardBomMiCode: bom.standardBomMiCode,
+    standardBomId: bom.standardBomId,
+    miCode: bom.miCode,
     sampleLength: bom.sampleLength,
     approvalStatus: toApprovalStatus(bom.approvalStatus),
     reviewedBy: bom.reviewedBy,
@@ -270,4 +240,9 @@ function toProductDailyBomRecord(
     editHistory: toEditHistory(bom.editHistory),
     materials,
   };
+}
+
+/** The later of two instants. */
+function later(a: Date, b: Date): Date {
+  return a.getTime() >= b.getTime() ? a : b;
 }

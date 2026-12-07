@@ -136,3 +136,13 @@ const PRODUCT_WRITERS: readonly Role[] = [Role.system_admin, Role.management, Ro
 export function canManageProducts(role: Role | null): boolean {
   return role !== null && PRODUCT_WRITERS.includes(role);
 }
+
+/** Who writes MIs (MI design) — the API's `@Roles()` on the MI writes: Management, the Factory
+ * Manager and the System Admin. Every production role reads them. Its own list, so it never moves
+ * with the products'. */
+const MI_WRITERS: readonly Role[] = [Role.system_admin, Role.management, Role.factory_manager];
+
+/** Whether this role may register, edit or delete an MI, and is offered one after a product. */
+export function canManageManufacturingInstructions(role: Role | null): boolean {
+  return role !== null && MI_WRITERS.includes(role);
+}

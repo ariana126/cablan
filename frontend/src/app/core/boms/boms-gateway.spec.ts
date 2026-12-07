@@ -29,6 +29,7 @@ describe('BomsGateway', () => {
     httpMock.expectOne({ method: 'GET', url: '/api/boms' }).flush([
       {
         id: '1',
+        miCode: 'MI-100',
         standardBomId: 'standard-bom-1',
         orderNumber: 'SO-1234',
         trackingNumber: 'TN-5678',
@@ -47,6 +48,7 @@ describe('BomsGateway', () => {
     expect(boms).toEqual([
       {
         id: '1',
+        miCode: 'MI-100',
         standardBomId: 'standard-bom-1',
         orderNumber: 'SO-1234',
         trackingNumber: 'TN-5678',
@@ -72,7 +74,8 @@ describe('BomsGateway', () => {
     expect(boms).toEqual([
       {
         id: '',
-        standardBomId: '',
+        miCode: '',
+        standardBomId: null,
         orderNumber: '',
         trackingNumber: '',
         description: '',
@@ -86,7 +89,7 @@ describe('BomsGateway', () => {
     let registeredId: string | undefined;
     gateway
       .register({
-        standardBomMiCode: '0001',
+        miCode: '0001',
         orderNumber: 'SO-1234',
         trackingNumber: 'TN-5678',
         description: '',
@@ -99,7 +102,7 @@ describe('BomsGateway', () => {
 
     const request = httpMock.expectOne({ method: 'POST', url: '/api/boms' });
     expect(request.request.body).toEqual({
-      standardBomMiCode: '0001',
+      miCode: '0001',
       orderNumber: 'SO-1234',
       trackingNumber: 'TN-5678',
       description: '',
@@ -145,7 +148,7 @@ describe('BomsGateway', () => {
     let completed = false;
     gateway
       .update('1', {
-        standardBomMiCode: '0001',
+        miCode: '0001',
         orderNumber: 'SO-9999',
         trackingNumber: 'TN-0000',
         description: '',
@@ -157,7 +160,7 @@ describe('BomsGateway', () => {
 
     const request = httpMock.expectOne({ method: 'PATCH', url: '/api/boms/1' });
     expect(request.request.body).toEqual({
-      standardBomMiCode: '0001',
+      miCode: '0001',
       orderNumber: 'SO-9999',
       trackingNumber: 'TN-0000',
       description: '',
@@ -272,10 +275,22 @@ describe('BomsGateway', () => {
         materialId: '',
         materialName: '',
         actualWeight: 0,
-        standardWeight: 0,
+        standardWeight: null,
         difference: 0,
       },
     ]);
     expect(none).toEqual([]);
+  });
+
+  it('reads a daily BOM with no standard BOM: no standard weight, no difference', () => {
+    let lines: unknown[] | undefined;
+    gateway.weightDifferences('1').subscribe((value) => (lines = value));
+
+    httpMock.expectOne('/api/boms/1/weight-differences').flush({
+      standardBomId: null,
+      lines: [{ actualWeight: 12, standardWeight: null, difference: null }],
+    });
+
+    expect(lines?.[0]).toMatchObject({ actualWeight: 12, standardWeight: null, difference: null });
   });
 });

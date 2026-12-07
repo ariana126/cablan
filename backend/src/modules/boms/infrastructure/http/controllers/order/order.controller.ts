@@ -78,7 +78,7 @@ const OrderSchema = {
       description: 'In assignment order',
       items: {
         properties: {
-          standardBomId: {
+          manufacturingInstructionId: {
             type: 'string',
             example: '550e8400-e29b-41d4-a716-446655440000',
           },
@@ -141,7 +141,7 @@ const OrderMiCodeNotFoundResponse = {
     'order-mi-code-not-found',
     'Order MI Code Not Found',
     400,
-    'No standard BOM exists with MI code 9999',
+    'No manufacturing instruction exists with MI code 9999',
     { miCode: { type: 'string', example: '9999' } },
   ),
 };

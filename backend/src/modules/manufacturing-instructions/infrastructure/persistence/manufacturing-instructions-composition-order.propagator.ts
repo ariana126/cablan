@@ -9,10 +9,10 @@ import { TransactionHost } from '@nestjs-cls/transactional';
 import { TransactionalAdapterPrisma } from '@nestjs-cls/transactional-adapter-prisma';
 
 /**
- * `manufacturing-instructions`' snapshots of a product's component order
- * (issue #122): the `position` of every standard BOM's components, for each
- * standard BOM of the reordered product, matched by component id (a component
- * the product no longer has keeps its relative place after the others).
+ * `manufacturing-instructions`' copies of an MI's component order (issue
+ * #122, ADR 0011): the `position` of the components of every standard BOM of
+ * the reordered MI, matched by component id (a component the MI no longer
+ * has keeps its relative place after the others).
  * Materials, weights, the MI code and the active flag never move. Rewritten
  * directly, on `txHost.tx`, in the edit's transaction — no aggregate, no
  * event, no audit entry; `standard_bom_component` carries no `updated_at`.
@@ -33,15 +33,15 @@ export class PrismaManufacturingInstructionsCompositionOrderPropagator extends C
     reference: RecordReference,
     orderedComponentIds: readonly string[],
   ): Promise<void> {
-    if (reference.type !== 'Product') {
+    if (reference.type !== 'ManufacturingInstruction') {
       return;
     }
     const db = this.txHost.tx;
-    const lines = await db.manufacturingInstructionComponent.findMany({
-      where: { manufacturingInstruction: { productId: reference.id } },
+    const lines = await db.standardBomComponent.findMany({
+      where: { standardBom: { manufacturingInstructionId: reference.id } },
       select: {
         id: true,
-        manufacturingInstructionId: true,
+        standardBomId: true,
         componentId: true,
         position: true,
       },
@@ -49,14 +49,14 @@ export class PrismaManufacturingInstructionsCompositionOrderPropagator extends C
     const moves = repositionedComponentLines(
       lines.map((line) => ({
         id: line.id,
-        parentId: line.manufacturingInstructionId,
+        parentId: line.standardBomId,
         componentId: line.componentId,
         position: line.position,
       })),
       orderedComponentIds,
     );
     for (const { id, position } of moves) {
-      await db.manufacturingInstructionComponent.update({
+      await db.standardBomComponent.update({
         where: { id },
         data: { position },
       });

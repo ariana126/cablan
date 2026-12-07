@@ -47,6 +47,12 @@ import { MaterialName } from '@products/domain/value/material-name.vo';
 import { ProductName } from '@products/domain/value/product-name.vo';
 import { ProductsModule } from '@products/infrastructure/products.module';
 
+import {
+  madeBy,
+  removeMiRows,
+  seedMi,
+  seedStandardBom,
+} from './support/mi-rows';
 import { productRowAtRoot } from './support/product-tree-rows';
 
 // Issue #110 against Postgres, through the app's real module graph (no
@@ -75,7 +81,7 @@ describe('the System Admin’s exceptions to the dependency rule', () => {
   let materialIds: string[] = [];
   let componentIds: string[] = [];
   let productIds: string[] = [];
-  let standardBomIds: string[] = [];
+  let miIds: string[] = [];
   let bomIds: string[] = [];
   let equipmentIds: string[] = [];
   let activityIds: string[] = [];
@@ -96,9 +102,10 @@ describe('the System Admin’s exceptions to the dependency rule', () => {
   }
 
   /**
-   * A product using `material`, a standard BOM of it and an approved daily BOM
-   * of that, each holding its own snapshot of the names — written straight
-   * into each owning module's tables.
+   * A product, an MI of it using `material` (ADR 0011: the recipe is the
+   * MI's), a standard BOM of that MI and an approved daily BOM pinned to it,
+   * each holding its own snapshot of the names — written straight into each
+   * owning module's tables.
    */
   async function chainUsing(materialId: string) {
     const componentId = randomUUID();
@@ -107,39 +114,19 @@ describe('the System Admin’s exceptions to the dependency rule', () => {
       data: { id: componentId, name: `مغزی ${randomUUID()}` },
     });
     const product = await prisma.product.create({
-      data: {
-        ...productRowAtRoot(`کابل ${randomUUID()}`),
-        components: {
-          create: [
-            {
-              componentId,
-              name: 'مغزی',
-              materials: { create: [{ materialId, name: 'مس' }] },
-            },
-          ],
-        },
-      },
+      data: productRowAtRoot(`کابل ${randomUUID()}`),
     });
     productIds.push(product.id);
-    const standardBom = await prisma.manufacturingInstruction.create({
-      data: {
-        miCode: `MI-${randomUUID()}`,
-        standardLength: 305,
-        active: true,
-        productId: product.id,
-        productName: product.name,
-        components: {
-          create: [
-            {
-              componentId,
-              name: 'مغزی',
-              materials: { create: [{ materialId, name: 'مس', weight: 12 }] },
-            },
-          ],
-        },
-      },
+    const mi = await seedMi(prisma, {
+      productId: product.id,
+      productName: product.name,
+      productCode: product.code,
+      components: [
+        { componentId, name: 'مغزی', materials: [{ materialId, name: 'مس' }] },
+      ],
     });
-    standardBomIds.push(standardBom.id);
+    miIds.push(mi.id);
+    const standardBom = await seedStandardBom(prisma, mi, { grams: 12 });
     const editHistory = [
       {
         editedBy: 'نیکروش',
@@ -150,10 +137,7 @@ describe('the System Admin’s exceptions to the dependency rule', () => {
     ];
     const bom = await prisma.bom.create({
       data: {
-        standardBomId: standardBom.id,
-        standardBomMiCode: standardBom.miCode,
-        productName: product.name,
-        standardLength: 305,
+        ...madeBy(mi, standardBom.id),
         orderNumber: `ORD-${randomUUID()}`,
         trackingNumber: `TRK-${randomUUID()}`,
         registeredBy: 'نیکروش',
@@ -173,20 +157,26 @@ describe('the System Admin’s exceptions to the dependency rule', () => {
       },
     });
     bomIds.push(bom.id);
-    return { productId: product.id, standardBomId: standardBom.id, bom };
+    return {
+      productId: product.id,
+      miId: mi.id,
+      standardBomId: standardBom.id,
+      bom,
+    };
   }
 
   async function snapshotsOf(materialId: string) {
-    const [productMaterial, standardBomMaterial, bomMaterial] =
-      await Promise.all([
-        prisma.productMaterial.findFirstOrThrow({ where: { materialId } }),
-        prisma.manufacturingInstructionMaterial.findFirstOrThrow({
-          where: { materialId },
-        }),
-        prisma.bomMaterial.findFirstOrThrow({ where: { materialId } }),
-      ]);
+    const [miMaterial, standardBomMaterial, bomMaterial] = await Promise.all([
+      prisma.manufacturingInstructionMaterial.findFirstOrThrow({
+        where: { materialId },
+      }),
+      prisma.standardBomMaterial.findFirstOrThrow({
+        where: { materialId },
+      }),
+      prisma.bomMaterial.findFirstOrThrow({ where: { materialId } }),
+    ]);
     return {
-      product: productMaterial.name,
+      mi: miMaterial.name,
       standardBom: standardBomMaterial.name,
       dailyBom: bomMaterial.name,
       dailyBomWeight: bomMaterial.weight,
@@ -285,9 +275,7 @@ describe('the System Admin’s exceptions to the dependency rule', () => {
 
   afterEach(async () => {
     await prisma.bom.deleteMany({ where: { id: { in: bomIds } } });
-    await prisma.manufacturingInstruction.deleteMany({
-      where: { id: { in: standardBomIds } },
-    });
+    await removeMiRows(prisma, miIds);
     await prisma.product.deleteMany({ where: { id: { in: productIds } } });
     await prisma.component.deleteMany({ where: { id: { in: componentIds } } });
     await prisma.material.deleteMany({ where: { id: { in: materialIds } } });
@@ -302,7 +290,7 @@ describe('the System Admin’s exceptions to the dependency rule', () => {
     materialIds = [];
     componentIds = [];
     productIds = [];
-    standardBomIds = [];
+    miIds = [];
     bomIds = [];
     equipmentIds = [];
     activityIds = [];
@@ -314,7 +302,7 @@ describe('the System Admin’s exceptions to the dependency rule', () => {
   });
 
   describe('correcting a record in use', () => {
-    it("carries a material's corrected name into the product, the standard BOM and the daily BOM, leaving everything else of them alone", async () => {
+    it("carries a material's corrected name into the MI, the standard BOM and the daily BOM, leaving everything else of them alone", async () => {
       const material = await registeredMaterial();
       const { bom } = await chainUsing(material.id.asString());
       const newCode = `INT-${randomUUID()}`;
@@ -334,7 +322,7 @@ describe('the System Admin’s exceptions to the dependency rule', () => {
       });
       expect([stored.name, stored.code]).toEqual([newName, newCode]);
       expect(await snapshotsOf(material.id.asString())).toEqual({
-        product: newName,
+        mi: newName,
         standardBom: newName,
         dailyBom: newName,
         dailyBomWeight: 12,
@@ -412,15 +400,12 @@ describe('the System Admin’s exceptions to the dependency rule', () => {
       expect(await snapshotsOf(material.id.asString())).toEqual(before);
     });
 
-    it("carries a product's corrected name into its standard and daily BOMs, their updated_at untouched", async () => {
+    it("carries a product's corrected name into its MI and daily BOMs, their updated_at untouched", async () => {
       const material = await registeredMaterial();
-      const { productId, standardBomId, bom } = await chainUsing(
-        material.id.asString(),
-      );
-      const standardBom =
-        await prisma.manufacturingInstruction.findUniqueOrThrow({
-          where: { id: standardBomId },
-        });
+      const { productId, miId, bom } = await chainUsing(material.id.asString());
+      const mi = await prisma.manufacturingInstruction.findUniqueOrThrow({
+        where: { id: miId },
+      });
       const newName = `کابل NYY ${randomUUID()}`;
 
       await execute(
@@ -428,24 +413,23 @@ describe('the System Admin’s exceptions to the dependency rule', () => {
           Identity.fromString(productId),
           Role.SystemAdmin,
           ProductName.fromString(newName),
-          undefined,
           ADMIN,
         ),
       );
 
-      const [product, correctedStandardBom, dailyBom] = await Promise.all([
+      const [product, correctedMi, dailyBom] = await Promise.all([
         prisma.product.findUniqueOrThrow({ where: { id: productId } }),
         prisma.manufacturingInstruction.findUniqueOrThrow({
-          where: { id: standardBomId },
+          where: { id: miId },
         }),
         prisma.bom.findUniqueOrThrow({ where: { id: bom.id } }),
       ]);
       expect([
         product.name,
-        correctedStandardBom.productName,
+        correctedMi.productName,
         dailyBom.productName,
       ]).toEqual([newName, newName, newName]);
-      expect(correctedStandardBom.updatedAt).toEqual(standardBom.updatedAt);
+      expect(correctedMi.updatedAt).toEqual(mi.updatedAt);
       expect(dailyBom.updatedAt).toEqual(bom.updatedAt);
       expect(dailyBom.approvalStatus).toBe('approved');
     });

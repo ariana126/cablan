@@ -5,7 +5,7 @@ import { ManufacturingInstructionSnapshot } from './manufacturing-instruction.sn
 export class ManufacturingInstructionRegistered implements DomainEvent {
   constructor(
     public readonly manufacturingInstructionId: string,
-    // Everything the standard BOM was registered with, composition included.
+    // Everything the MI was registered with, composition included.
     public readonly snapshot: ManufacturingInstructionSnapshot,
   ) {}
 }

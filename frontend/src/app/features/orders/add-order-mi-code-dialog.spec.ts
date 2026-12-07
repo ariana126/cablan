@@ -13,7 +13,14 @@ import { MI_CODE_OPTIONS, order } from './testing/orders-fixtures';
 const POST = { method: 'POST', url: '/api/orders/o1/mi-codes' };
 const DATA: AddOrderMiCodeDialogData = {
   order: order({
-    miCodes: [{ standardBomId: 's1', miCode: '1001', productId: 'p1', productName: 'کابل 2.5' }],
+    miCodes: [
+      {
+        manufacturingInstructionId: 's1',
+        miCode: '1001',
+        productId: 'p1',
+        productName: 'کابل 2.5',
+      },
+    ],
   }),
   miCodeOptions: MI_CODE_OPTIONS,
 };

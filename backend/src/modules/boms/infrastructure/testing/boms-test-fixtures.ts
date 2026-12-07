@@ -2,27 +2,23 @@ import { RegisterLegacyBomCommand } from '@boms/application/commands/register-le
 import { OrderNumber } from '@boms/domain/value/order-number.vo';
 import { TrackingNumber } from '@boms/domain/value/tracking-number.vo';
 import { ActorContext, DisplayNameProvider } from '@framework/domain';
-import { PrismaService } from '@framework/infrastructure';
 import { Injectable } from '@nestjs/common';
 import { CommandBus } from '@nestjs/cqrs';
 
 import { LegacyDailyBomDto } from './dto/legacy-daily-bom.dto';
-import { orderBackfillSql } from './order-backfill';
 
 // Who registered a legacy daily BOM sent with no bearer token.
 const NO_REGISTRANT = '-';
 
 /**
  * State no client can reach any more (issue #101), set up for an external
- * test runner: daily BOMs registered before orders existed, and the legacy
- * carry-over that turns their order numbers into orders. Mounted only at
+ * test runner: daily BOMs registered before orders existed. Mounted only at
  * `NODE_ENV=test` (`BomsTestingModule`).
  */
 @Injectable()
 export class BomsTestFixtures {
   constructor(
     private readonly commandBus: CommandBus,
-    private readonly prisma: PrismaService,
     private readonly actorContext: ActorContext,
     private readonly displayNameProvider: DisplayNameProvider,
   ) {}
@@ -41,7 +37,7 @@ export class BomsTestFixtures {
         : await this.displayNameProvider.getName(actor);
     return this.commandBus.execute(
       new RegisterLegacyBomCommand(
-        body.standardBomMiCode,
+        body.miCode,
         OrderNumber.fromString(body.orderNumber),
         TrackingNumber.fromString(body.trackingNumber),
         body.description,
@@ -49,10 +45,5 @@ export class BomsTestFixtures {
         registeredBy,
       ),
     );
-  }
-
-  /** The `order_backfill` migration's SQL, run again: idempotent. */
-  async backfillOrders(): Promise<void> {
-    await this.prisma.$executeRawUnsafe(orderBackfillSql());
   }
 }

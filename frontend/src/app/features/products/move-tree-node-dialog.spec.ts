@@ -47,7 +47,6 @@ const LEGRAND: AppProduct = {
   folderId: 'utp',
   fullName: 'شبکه UTP LEGRAND',
   fullCode: 'net/utp/7',
-  components: [],
 };
 
 const NO_CONTENT = { status: 204, statusText: 'No Content' } as const;

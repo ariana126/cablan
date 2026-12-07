@@ -11,9 +11,9 @@ import { TransactionHost } from '@nestjs-cls/transactional';
 import { TransactionalAdapterPrisma } from '@nestjs-cls/transactional-adapter-prisma';
 
 /**
- * `manufacturing-instructions`' snapshots of a product's composition, brought
- * along the System Admin's correction of it (issue #136): every standard BOM
- * of the product gets each added line with *its own* standard weight (as
+ * `manufacturing-instructions`' copies of an MI's composition, brought along
+ * the System Admin's correction of it (issue #136, ADR 0011): every standard
+ * BOM of the MI gets each added line with *its own* standard weight (as
  * `AddedLineWeights` checked it — every weight is checked before anything is
  * written, and a refusal rolls the whole edit back), the replaced components'
  * and materials' ids and names swapped in place (weights kept), and its lines
@@ -41,16 +41,16 @@ export class PrismaManufacturingInstructionsCompositionChangePropagator extends 
     reference: RecordReference,
     change: CompositionChange,
   ): Promise<void> {
-    if (reference.type !== 'Product') {
+    if (reference.type !== 'ManufacturingInstruction') {
       return;
     }
     const db = this.txHost.tx;
-    const standardBoms = await db.manufacturingInstruction.findMany({
-      where: { productId: reference.id },
-      orderBy: { miCode: 'asc' },
+    const standardBoms = await db.standardBom.findMany({
+      where: { manufacturingInstructionId: reference.id },
+      orderBy: [{ createdAt: 'desc' }, { registrationSequence: 'desc' }],
       select: {
         id: true,
-        miCode: true,
+        createdAt: true,
         components: {
           select: {
             id: true,
@@ -64,26 +64,32 @@ export class PrismaManufacturingInstructionsCompositionChangePropagator extends 
       },
     });
     // Before any write: a missing weight refuses the whole correction.
-    const weights = AddedLineWeights.of(change, standardBoms);
+    const weights = AddedLineWeights.of(
+      change,
+      standardBoms.map(({ id, createdAt }) => ({
+        id,
+        registeredAt: createdAt,
+      })),
+    );
 
     for (const standardBom of standardBoms) {
       const plan = planCompositionChange(standardBom.components, change);
       for (const { id, componentId, name } of plan.replacedComponents) {
-        await db.manufacturingInstructionComponent.update({
+        await db.standardBomComponent.update({
           where: { id },
           data: { componentId, name },
         });
       }
       for (const { id, materialId, name } of plan.replacedMaterials) {
-        await db.manufacturingInstructionMaterial.update({
+        await db.standardBomMaterial.update({
           where: { id },
           data: { materialId, name },
         });
       }
       for (const component of plan.addedComponents) {
-        await db.manufacturingInstructionComponent.create({
+        await db.standardBomComponent.create({
           data: {
-            manufacturingInstructionId: standardBom.id,
+            standardBomId: standardBom.id,
             componentId: component.componentId,
             name: component.name,
             position: component.position,
@@ -99,9 +105,9 @@ export class PrismaManufacturingInstructionsCompositionChangePropagator extends 
         });
       }
       for (const { componentRowId, position, line } of plan.addedMaterials) {
-        await db.manufacturingInstructionMaterial.create({
+        await db.standardBomMaterial.create({
           data: {
-            manufacturingInstructionComponentId: componentRowId,
+            standardBomComponentId: componentRowId,
             materialId: line.materialId,
             name: line.materialName,
             weight: weights.weightFor(standardBom.id, line),
@@ -110,13 +116,13 @@ export class PrismaManufacturingInstructionsCompositionChangePropagator extends 
         });
       }
       for (const { id, position } of plan.movedComponents) {
-        await db.manufacturingInstructionComponent.update({
+        await db.standardBomComponent.update({
           where: { id },
           data: { position },
         });
       }
       for (const { id, position } of plan.movedMaterials) {
-        await db.manufacturingInstructionMaterial.update({
+        await db.standardBomMaterial.update({
           where: { id },
           data: { position },
         });

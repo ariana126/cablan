@@ -265,7 +265,7 @@ const selectGroupCompositionWithStandardWeights =
  *
  * Tracks the (MI code) → (registered standard BOM) mapping so the daily-BOM step can look up
  * the right standard BOM by its MI code when registering each daily BOM — the daily BOM's
- * `standardBomMiCode` is what `RegisterBomDto` actually takes on the wire
+ * `miCode` is what `RegisterBomDto` actually takes on the wire
  * (`screenplay/bom-registration/register-bom.ts#registerRequestBody`'s own comment).
  *
  * Exported separately from `registerDailyBomDashboardFixturesOnly` so the step definitions
@@ -414,6 +414,24 @@ export const registerDailyBomDashboardFixturesOnly = async (
       ),
     );
     productNameByOrderNumber.set(orderNumber, standardBom.productName);
+  }
+
+  // The table is not in time order (1403/06/14's rows come last), so the clock would be left on
+  // the day before «امروز» and a daily BOM a scenario registers afterwards would fall outside the
+  // panel's «بازه زمانی امروز». Left instead at the newest registration — «امروز» — with نیکروش's
+  // session renewed for it.
+  const newest = [...groups.values()]
+    .map(({ registeredAtText }) => parseJalaliDateTime(registeredAtText))
+    .sort((a, b) => b.getTime() - a.getTime())[0];
+  if (newest !== undefined) {
+    const controller = actorCalled('نیکروش');
+    await controller.attemptsTo(
+      FreezeTimeAt(newest),
+      LogIn.viaApiUsing(
+        notes<AuthNotes>().get('username'),
+        notes<PersonaCredentialsNotes>().get('password'),
+      ),
+    );
   }
 };
 

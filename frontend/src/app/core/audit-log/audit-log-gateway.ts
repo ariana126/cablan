@@ -20,6 +20,8 @@ export type AppRecordType =
   | 'Product'
   | 'Component'
   | 'Material'
+  /** An MI («روش تولید»), the recipe of one product variation. */
+  | 'ManufacturingInstruction'
   | 'StandardBom'
   | 'Bom'
   /** An order and the MI codes assigned to it (issue #101). */

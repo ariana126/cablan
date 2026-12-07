@@ -13,11 +13,15 @@ import { ConfirmDeleteStandardBomDialog } from './confirm-delete-standard-bom-di
 
 const standardBom: AppStandardBom = {
   id: 'bom-1',
+  manufacturingInstructionId: 'mi-1',
   miCode: '1234',
   standardLength: 305,
   active: true,
   description: '',
   productId: 'product-1',
+  productName: 'کابل شبکه',
+  registeredAt: '2026-12-01T08:00:00.000Z',
+  isCurrent: true,
   components: [],
 };
 

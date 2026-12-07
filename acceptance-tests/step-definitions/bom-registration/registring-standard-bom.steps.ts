@@ -6,52 +6,62 @@ import {
   Task,
 } from '@serenity-js/core';
 import {
-  NewComponentInProduct,
-  theLastRegisteredProduct,
-  theProductRegisteredWithName,
-} from '../../screenplay/bom-registration/product-details';
-import {
   NewStandardBomDetails,
-  freshMiCode,
-  freshStandardLength,
   rememberAttempt,
   theAttempt,
   theLastRegisteredStandardBom,
 } from '../../screenplay/bom-registration/standard-bom-details';
 import { freshOrderNumber } from '../../screenplay/bom-registration/bom-details';
 import {
-  AttemptToRegisterLeavingMiCodeEmpty,
-  AttemptToRegisterLeavingStandardLengthEmpty,
-  AttemptToRegisterStandardBomForProductViaApi,
-  AttemptToRegisterWithMiCode,
+  AttemptToRegisterStandardBomForMiViaApi,
   AttemptToRegisterWithoutSpecifyingActive,
   EnsureNewStandardBomWasNotRegistered,
-  EnsureStandardBomWasRegistered,
-  EnsureStandardBomWasStoredWithMiCode,
   EnterNewStandardBomDetails,
   RegisterStandardBom,
-  RegisterStandardBomAndRememberIt,
+  RegisterStandardBomForMi,
+  noteTheStandardBomCount,
 } from '../../screenplay/bom-registration/register-standard-bom';
 import {
-  EnsureActiveNotSpecifiedErrorShown,
-  EnsureDuplicateMiCodeErrorShown,
-  EnsureStandardLengthErrorShown,
-} from '../../screenplay/bom-registration/standard-bom-form';
+  AttemptToMoveTheStandardBomToAnotherMi,
+  currentFrom,
+  DeleteTheStandardBomOfMi,
+  EnsureTheFormAsksForTheWeightsOf,
+  EnsureTheListShowsTheRowsOfMi,
+  EnsureTheStandardBomAimedAtIsStillRegistered,
+  EnsureTheStandardBomOfMiHolds,
+  EnsureTheStandardBomShowsItsMi,
+  EnsureTheStandardBomsOfMiAre,
+  EnsureTheStandardWeightErrorIsShownFor,
+  EnsureToldTheLineIsNotInTheMi,
+  AttemptToRegisterStandardBomWithALineOutsideTheMi,
+  lineNamedByTheHeader,
+  MiLine,
+  noteTheStandardBomOfMi,
+  OpenTheNewStandardBomFormForMi,
+  RegisterStandardBomWithOnlyTheWeightsOf,
+  StatedStandardBom,
+  ViewTheStandardBomList,
+} from '../../screenplay/bom-registration/standard-boms-under-mi';
+import { WhichStandardBom } from '../../screenplay/bom-registration/standard-boms-of-mi';
 import {
-  ChangeMiCodeToADuplicate,
+  EnsureMiStandardBomCount,
+  RegisterMiUnlessRegistered,
+} from '../../screenplay/bom-registration/manufacturing-instruction';
+import { EnsureTheCompositionOfTheStandardBomFormIsLocked } from '../../screenplay/bom-registration/standard-bom-offer';
+import { EnsureDailyBomHasMiCode } from '../../screenplay/bom-registration/daily-bom-pinning';
+import { LetTimePass } from '../../screenplay/common/clock';
+import { renewTheSessionInTheSpotlight } from '../../screenplay/common/personas';
+import { asTheSystemAdminOn } from '../../screenplay/maintenance-management/maintenance-records';
+import { EnsureActiveNotSpecifiedErrorShown } from '../../screenplay/bom-registration/standard-bom-form';
+import {
   EditStandardBom,
-  EnsureAllRegisteredComponentsBelongToStandardBom,
   EnsureStandardBomWasNotEdited,
-  AttemptToClearMiCode,
-  AttemptToClearStandardLength,
-  RegisterStandardBomForProductWithMultipleComponents,
 } from '../../screenplay/bom-registration/edit-standard-bom';
 import {
   DeleteStandardBom,
   EnsureStandardBomWasDeleted,
   EnsureStandardBomWasNotDeleted,
 } from '../../screenplay/bom-registration/delete-standard-bom';
-import { setCurrentComponentOwner } from '../../screenplay/common/composition-context';
 import { setCurrentEditTarget } from '../../screenplay/common/edit-target';
 import {
   ChangeAStandardWeightOf,
@@ -66,7 +76,6 @@ import {
 } from '../../screenplay/common/observer';
 import { triedThrough } from '../../screenplay/common/refusal-door-context';
 import { EnsureToldTheRecordIsUsedIn } from '../../screenplay/common/record-dependents';
-import { theMiCodeErrorIsAbout } from '../../screenplay/common/mi-code-error-context';
 import { EnsureNoDailyBomIsOnStandardBom } from '../../screenplay/bom-registration/daily-bom-order';
 import {
   AttemptToChangeTheMaterialsOfStandardBom,
@@ -76,9 +85,7 @@ import {
   correctableItemFor,
   correctStandardBomAsAPrecondition,
   EnsureDailyBomShowsStandardLength,
-  EnsureOrderAndDailyBomStillHoldMiCode,
   EnsureStandardBomWasCorrected,
-  RegisterStandardBomWithStandardLength,
   RegisterStandardBomWithStandardWeight,
 } from '../../screenplay/bom-registration/standard-bom-correction';
 import {
@@ -91,12 +98,14 @@ import {
   reviewedDailyBomsWereRegisteredOn,
 } from '../../screenplay/bom-registration/standard-bom-correction-effects';
 import {
-  AttemptToRegisterSimilarStandardBomKeepingItsMiCode,
-  EnsureStandardBomCarriesTheInformationOf,
+  EnsureTheMiFieldErrorIsShown,
+  EnsureTheMiFormShowsAnError,
+} from '../../screenplay/bom-registration/manufacturing-instruction';
+import {
+  EnsureThePreviousStandardBomIsAsNoted,
   EnsureTheNewStandardBomFormShowsStandardBom,
   OpenTheSimilarStandardBomFormOf,
   RegisterSimilarStandardBom,
-  RegisterStandardBomWithInformationForProduct,
 } from '../../screenplay/bom-registration/similar-standard-bom';
 
 // سناریو: ثبت آنالیز استاندارد جدید
@@ -104,12 +113,6 @@ import {
 // The When ("{actor} آنالیز استاندارد جدید برای محصول {string} ثبت می کند") is defined in
 // step-definitions/common.steps.ts, since it was already stubbed there (shared, at least in
 // principle, with the sibling bom-reporting features that reference the same precondition text).
-
-Then('آنالیز استاندارد جدیدی اضافه شده باشد', () =>
-  actorInTheSpotlight().attemptsTo(
-    EnsureStandardBomWasRegistered(theAttempt<NewStandardBomDetails>().miCode),
-  ),
-);
 
 // سناریو: ویرایش آنالیز استاندارد
 //
@@ -120,7 +123,10 @@ Then('آنالیز استاندارد جدیدی اضافه شده باشد', ()
 When('{actor} آنالیز استاندارد را ویرایش میکند', (actor: Actor) => {
   setCurrentEditTarget('standard-bom');
   const target = theLastRegisteredStandardBom();
-  const changes: Partial<NewStandardBomDetails> = { miCode: freshMiCode() };
+  // A standard BOM's own fields are its description, active flag and weights since the MI.
+  const changes: Partial<NewStandardBomDetails> = {
+    description: `توضیحات ویرایش شده ${freshOrderNumber()}`,
+  };
   rememberAttempt<Partial<NewStandardBomDetails>>(changes);
   return actor.attemptsTo(EditStandardBom.using(target.miCode, changes));
 });
@@ -145,16 +151,6 @@ Then('آنالیز استاندارد از سیستم حذف شده باشد', (
 // قانون: فقط مدیریت و مدیر سیستم مجاز به ثبت، ویرایش یا حذف آنالیز استاندارد هستند
 // (پیغام خطای عدم دسترسی نشان داده شود — تعریف شده در step-definitions/common.steps.ts)
 
-When(
-  '{actor} تلاش می کند آنالیز استاندارد جدید برای محصول {string} ثبت کند',
-  (actor: Actor, productName: string) => {
-    const product = theProductRegisteredWithName(productName);
-    return actor.attemptsTo(
-      AttemptToRegisterStandardBomForProductViaApi(product),
-    );
-  },
-);
-
 Then('آنالیز استاندارد جدیدی ثبت نشده باشد', () =>
   actorInTheSpotlight().attemptsTo(EnsureNewStandardBomWasNotRegistered()),
 );
@@ -162,7 +158,7 @@ Then('آنالیز استاندارد جدیدی ثبت نشده باشد', () =
 When('{actor} تلاش می کند آنالیز استاندارد را ویرایش کند', (actor: Actor) =>
   actor.attemptsTo(
     EditStandardBom.viaApiUsing(theLastRegisteredStandardBom().id, {
-      miCode: 'تلاش-بدون-دسترسی',
+      description: 'تلاش-بدون-دسترسی',
     }),
   ),
 );
@@ -183,34 +179,6 @@ Then('آنالیز استاندارد از سیستم حذف نشده باشد',
 
 // قانون: وضعیت فعال بودن آنالیز استاندارد باید هنگام ثبت توسط کاربر مشخص شود
 
-// This shared step also backs the "کد MI یکتا است"/"کد MI نمیتواند خالی باشد"/"متراژ استاندارد
-// نمیتواند خالی باشد" rules below — every one of their "اما ..." follow-ups
-// still needs `active` explicitly selected for the form to be valid enough to reach *their own*
-// target error, so each of those attempt tasks (register-standard-bom.ts) selects it itself, right
-// before submitting. `active` starts `undefined` here — never selected during this shared entering
-// step — because a `mat-select` can't be unselected once chosen: if this defaulted to `true` the
-// way `RegisterStandardBom.using`'s own draft does, this rule's own negative example below could
-// never leave it unspecified.
-When(
-  '{actor} اطلاعات آنالیز استاندارد جدید برای محصول {string} وارد میکند',
-  (actor: Actor, productName: string) => {
-    const product = theProductRegisteredWithName(productName);
-    const details: NewStandardBomDetails = {
-      productId: product.id,
-      productName: product.name,
-      miCode: freshMiCode(),
-      standardLength: freshStandardLength(),
-      active: undefined,
-      // The UI-driven draft never needs real master ids: the "new standard BOM" form is assumed
-      // to clone the chosen product's own composition once it's selected — see
-      // `register-standard-bom.ts#EnterNewStandardBomDetails`'s own comment.
-      components: [],
-    };
-    rememberAttempt<NewStandardBomDetails>(details);
-    return actor.attemptsTo(EnterNewStandardBomDetails(product, details));
-  },
-);
-
 When('وضعیت فعال بودن را مشخص نمی کند', () => {
   const changes: NewStandardBomDetails = {
     ...theAttempt<NewStandardBomDetails>(),
@@ -226,177 +194,25 @@ Then('پیغام خطای عدم تعیین وضعیت فعال بودن نشا�
   actorInTheSpotlight().attemptsTo(EnsureActiveNotSpecifiedErrorShown()),
 );
 
-// قانون: کد MI با رقم انگلیسی ثبت می شود، حتی اگر با رقم فارسی وارد شود
-//
-// Its scenario repeats the background's «اینکه محصول ... در سیستم ثبت شده باشد» and «مصطفی وارد
-// سیستم شده باشد» — both idempotent (`step-definitions/common.steps.ts`). The When is active, so the
-// form; the Then reads the stored MI code back over HTTP.
-
-When(
-  '{actor} آنالیز استاندارد جدیدی با کد MI {string} برای محصول {string} ثبت می کند',
-  (actor: Actor, miCode: string, productName: string) => {
-    const product = theProductRegisteredWithName(productName);
-    const details: NewStandardBomDetails = {
-      productId: product.id,
-      productName: product.name,
-      miCode,
-      standardLength: freshStandardLength(),
-      active: true,
-      components: [],
-    };
-    rememberAttempt<NewStandardBomDetails>(details);
-    return actor.attemptsTo(RegisterStandardBom.using(product, details));
-  },
-);
-
-Then(
-  'آنالیز استاندارد جدیدی با کد MI {string} ثبت شده باشد',
-  (miCode: string) =>
-    actorInTheSpotlight().attemptsTo(
-      EnsureStandardBomWasStoredWithMiCode(
-        theAttempt<NewStandardBomDetails>(),
-        miCode,
-      ),
-    ),
-);
-
-// قانون: کد MI یکتا است
-//
-// «ثبت کد MI تکراری با رقم فارسی» reuses «کد MI را ... وارد میکند» with «۱۲۳۴»; its «ثبت نشده باشد»
-// counts «۱۲۳۴» and «1234» as one MI code (`register-standard-bom.ts#sameMiCode`).
-
-const aStandardBomIsRegisteredWithMiCode = (miCode: string) => {
-  const product = theLastRegisteredProduct();
-  return actorInTheSpotlight().attemptsTo(
-    RegisterStandardBomAndRememberIt(product, { miCode }),
-  );
-};
-
-Given(
-  'اینکه یک آنالیز استاندارد با کد MI {string} در سیستم ثبت شده باشد',
-  aStandardBomIsRegisteredWithMiCode,
-);
-
-// The same precondition as an «و» continuation, without «اینکه» — see the top of
-// `step-definitions/common.steps.ts`.
-Given(
-  'یک آنالیز استاندارد با کد MI {string} در سیستم ثبت شده باشد',
-  aStandardBomIsRegisteredWithMiCode,
-);
-
-When('کد MI را {string} وارد میکند', (miCode: string) => {
-  const changes: NewStandardBomDetails = {
-    ...theAttempt<NewStandardBomDetails>(),
-    miCode,
-  };
-  rememberAttempt<NewStandardBomDetails>(changes);
-  return actorInTheSpotlight().attemptsTo(AttemptToRegisterWithMiCode(miCode));
-});
-
+// Said of the MI form now (registring-mi: a duplicate code registered, edited in or kept by a similar
+// MI) — the form's alert or field error.
 Then('پیغام خطای کد MI تکراری نشان داده شود', () =>
-  actorInTheSpotlight().attemptsTo(EnsureDuplicateMiCodeErrorShown()),
+  actorInTheSpotlight().attemptsTo(
+    EnsureTheMiFormShowsAnError(
+      '#actor ensures the duplicate MI code error is shown',
+    ),
+  ),
 );
-
-// This Given (note the "در سیستم" this text carries, unlike the shorter one in
-// step-definitions/common.steps.ts) backs "ویرایش با کد MI تکراری", "پاک کردن کد MI" and "پاک کردن
-// متراژ استاندارد" below.
-Given(
-  'اینکه یک آنالیز استاندارد برای محصول {string} در سیستم ثبت شده باشد',
-  (productName: string) => {
-    const product = theProductRegisteredWithName(productName);
-    return actorInTheSpotlight().attemptsTo(
-      RegisterStandardBomAndRememberIt(product),
-    );
-  },
-);
-
-When('{actor} کد MI آن را به کدی تکراری تغییر می دهد', (actor: Actor) =>
-  actor.attemptsTo(ChangeMiCodeToADuplicate()),
-);
-
-// قانون: کد MI نمیتواند خالی باشد
-
-When('کد MI را خالی میگذارد', () => {
-  theMiCodeErrorIsAbout('standard-bom-form');
-  const changes: NewStandardBomDetails = {
-    ...theAttempt<NewStandardBomDetails>(),
-    miCode: '',
-  };
-  rememberAttempt<NewStandardBomDetails>(changes);
-  return actorInTheSpotlight().attemptsTo(
-    AttemptToRegisterLeavingMiCodeEmpty(),
-  );
-});
 
 // «پیغام خطای کد MI نشان داده شود» is said in registring-bom too (issue #101), so it lives in
-// step-definitions/bom-registration/common.steps.ts, dispatched on `common/mi-code-error-context.ts`,
-// which the two steps here set to `standard-bom-form`.
+// step-definitions/bom-registration/common.steps.ts, dispatched on `common/mi-code-error-context.ts`.
 
-When('{actor} کد MI آن را پاک می کند', (actor: Actor) => {
-  theMiCodeErrorIsAbout('standard-bom-form');
-  return actor.attemptsTo(
-    AttemptToClearMiCode(theLastRegisteredStandardBom().miCode),
-  );
-});
-
-// قانون: متراژ استاندارد نمیتواند خالی باشد
-
-When('متراژ استاندارد را خالی میگذارد', () => {
-  const changes: NewStandardBomDetails = {
-    ...theAttempt<NewStandardBomDetails>(),
-    standardLength: '',
-  };
-  rememberAttempt<NewStandardBomDetails>(changes);
-  return actorInTheSpotlight().attemptsTo(
-    AttemptToRegisterLeavingStandardLengthEmpty(),
-  );
-});
-
+// Said of the MI form now (registring-mi's empty-field outline).
 Then('پیغام خطای متراژ استاندارد نشان داده شود', () =>
-  actorInTheSpotlight().attemptsTo(EnsureStandardLengthErrorShown()),
-);
-
-When('{actor} متراژ استاندارد آن را پاک می کند', (actor: Actor) =>
-  actor.attemptsTo(
-    AttemptToClearStandardLength(theLastRegisteredStandardBom().miCode),
-  ),
-);
-
-// قانون: یک آنالیز استاندارد می تواند بیش از یک جز داشته باشد
-//
-// The Given ("اینکه یک آنالیز استاندارد برای محصول X ثبت شده باشد") registers a standard BOM for
-// the background's single-component product; since a standard BOM's composition is cloned
-// wholesale and can never grow a component afterwards, the When below registers a *second* standard
-// BOM — for a fresh product built with several components — and that becomes "the last registered
-// standard BOM" the Then checks. See RegisterStandardBomForProductWithMultipleComponents's own
-// comment for the full reasoning.
-
-When('{actor} چند جز برای آن آنالیز استاندارد ثبت می کند', (actor: Actor) =>
-  actor.attemptsTo(RegisterStandardBomForProductWithMultipleComponents()),
-);
-
-Then('تمام اجزای ثبت شده به آنالیز استاندارد مربوط باشند', () =>
   actorInTheSpotlight().attemptsTo(
-    EnsureAllRegisteredComponentsBelongToStandardBom(
-      theAttempt<NewComponentInProduct[]>().map((component) => component.name),
-    ),
+    EnsureTheMiFieldErrorIsShown('متراژ استاندارد'),
   ),
 );
-
-// قانون: یک جز می تواند بیش از یک مواد اولیه داشته باشد
-//
-// The When ("{actor} چند مواد اولیه برای آن جز ثبت می کند") and its Then ("تمام مواد اولیه ثبت شده
-// به جز مربوط باشند") are defined in step-definitions/bom-registration/common.steps.ts, shared
-// byte-for-byte with registring-product.feature's own rule of the same name — see
-// screenplay/common/composition-context.ts for why.
-
-Given('اینکه یک جز برای یک آنالیز استاندارد در سیستم ثبت شده باشد', () => {
-  setCurrentComponentOwner('standard-bom');
-  const product = theLastRegisteredProduct();
-  return actorInTheSpotlight().attemptsTo(
-    RegisterStandardBomAndRememberIt(product),
-  );
-});
 
 // قانون: آنالیز استانداردی که بر اساس آن آنالیز روزانه ثبت شده باشد قابل حذف یا ویرایش نیست
 // (issue #94)
@@ -448,26 +264,6 @@ When(
   '{actor} تلاش می کند وزن های استاندارد آنالیز استاندارد {string} را تغییر دهد',
   (actor: Actor, miCode: string) =>
     triesToEditTheStandardBom(actor, miCode, ChangeAStandardWeightOf(miCode)),
-);
-
-When(
-  '{actor} تلاش می کند کد MI آنالیز استاندارد {string} را تغییر دهد',
-  (actor: Actor, miCode: string) =>
-    triesToEditTheStandardBom(
-      actor,
-      miCode,
-      EditStandardBom.using(miCode, { miCode: freshMiCode() }),
-    ),
-);
-
-When(
-  '{actor} تلاش می کند متراژ استاندارد آنالیز استاندارد {string} را تغییر دهد',
-  (actor: Actor, miCode: string) =>
-    triesToEditTheStandardBom(
-      actor,
-      miCode,
-      EditStandardBom.using(miCode, { standardLength: freshStandardLength() }),
-    ),
 );
 
 // Read by an observer other than the actor: issue #126 has یاشار himself attempt over the API,
@@ -564,18 +360,6 @@ Then(
     performAsTheSystemAdmin(EnsureStandardBomWasCorrected(miCode)),
 );
 
-Then(
-  'سفارش {string} و آنالیز روزانه {string} همچنان با کد MI {string} باشند',
-  (orderNumber: string, dailyBomOrderNumber: string, miCode: string) =>
-    performAsTheSystemAdmin(
-      EnsureOrderAndDailyBomStillHoldMiCode(
-        orderNumber,
-        dailyBomOrderNumber,
-        miCode,
-      ),
-    ),
-);
-
 /** A composition attempt over HTTP: the standard BOM noted first, then the change sent. */
 const triesToChangeTheMaterialsOf = async (
   actor: Actor,
@@ -609,26 +393,6 @@ When(
 
 // «آنالیز روزانه قبلی برند و متراژ استاندارد اصلاح شده را نشان می دهد» — the brand is part of the
 // product name since issue #142, so only the standard length is corrected.
-
-Given(
-  'اینکه آنالیز استاندارد {string} با متراژ استاندارد {string} ثبت شده باشد',
-  (miCode: string, standardLength: string) =>
-    performAsTheSystemAdmin(
-      RegisterStandardBomWithStandardLength(miCode, standardLength),
-    ),
-);
-
-When(
-  '{actor} متراژ استاندارد آنالیز استاندارد {string} را به {string} اصلاح می کند',
-  async (actor: Actor, miCode: string, standardLength: string) => {
-    await performAsTheSystemAdmin(NoteTheStandardBom(miCode));
-    return actor.attemptsTo(
-      CorrectStandardBom.using(miCode, {
-        standardLength: Number(standardLength),
-      }),
-    );
-  },
-);
 
 Then(
   'آنالیز روزانه {string} متراژ استاندارد {string} داشته باشد',
@@ -757,22 +521,6 @@ Then('هیچ رویداد ویرایشی برای آن آنالیز های رو�
 // خطای کد MI تکراری …» this feature's own, and «… بدون ذخیره از فرم ثبت آنالیز استاندارد انصراف می
 // دهد» registring-product's (issue #128) — the same dialog, whichever page opened it.
 
-Given(
-  'اینکه آنالیز استاندارد {string} با متراژ استاندارد {string} و توضیحات {string} برای محصول {string} ثبت شده باشد',
-  (
-    miCode: string,
-    standardLength: string,
-    description: string,
-    productName: string,
-  ) =>
-    performAsTheSystemAdmin(
-      RegisterStandardBomWithInformationForProduct(miCode, productName, {
-        standardLength,
-        description,
-      }),
-    ),
-);
-
 /** Every similar-standard-BOM action: the source noted, the attempt remembered. */
 const actsOnTheSimilarStandardBomOf = async (
   actor: Actor,
@@ -781,6 +529,7 @@ const actsOnTheSimilarStandardBomOf = async (
   action: Task,
 ) => {
   await performAsTheSystemAdmin(NoteTheStandardBom(sourceMiCode));
+  await noteTheStandardBomCount();
   rememberAttempt<Pick<NewStandardBomDetails, 'miCode'>>({
     miCode: attemptedMiCode,
   });
@@ -799,45 +548,449 @@ When(
 );
 
 Then(
-  'فرم ثبت آنالیز استاندارد جدید با اطلاعات آنالیز استاندارد {string} باز شود',
-  (sourceMiCode: string) =>
-    actorInTheSpotlight().attemptsTo(
-      EnsureTheNewStandardBomFormShowsStandardBom(sourceMiCode),
-    ),
-);
-
-When(
-  '{actor} آنالیز مشابه {string} را با کد MI {string} ثبت می کند',
-  (actor: Actor, sourceMiCode: string, miCode: string) =>
-    actsOnTheSimilarStandardBomOf(
-      actor,
-      sourceMiCode,
-      miCode,
-      RegisterSimilarStandardBom(sourceMiCode, { miCode }),
-    ),
-);
-
-When(
-  '{actor} تلاش می کند آنالیز مشابه {string} را بدون تغییر کد MI ثبت کند',
-  (actor: Actor, sourceMiCode: string) =>
-    actsOnTheSimilarStandardBomOf(
-      actor,
-      sourceMiCode,
-      sourceMiCode,
-      AttemptToRegisterSimilarStandardBomKeepingItsMiCode(sourceMiCode),
-    ),
-);
-
-Then(
-  'آنالیز استاندارد {string} با همان اطلاعات آنالیز استاندارد {string} در سیستم ثبت شده باشد',
-  (miCode: string, sourceMiCode: string) =>
-    performAsTheSystemAdmin(
-      EnsureStandardBomCarriesTheInformationOf(miCode, sourceMiCode),
-    ),
-);
-
-Then(
   'آنالیز استاندارد {string} بدون تغییر در سیستم ثبت شده باشد',
   (miCode: string) =>
     performAsTheSystemAdmin(EnsureStandardBomIsUnchanged(miCode)),
+);
+
+// ---------------------------------------------------------------------------------------------
+// Standard BOMs under the MI (plan `2026-12-07-manufacturing-information.md`): registered for an
+// MI, a weight for every line of it, the newest the MI's current («جاری»), «فعال» the sales flag
+// only, locked by the daily BOMs pinned to it. **UI** for the plain actions on `/standard-boms` —
+// the form (MI chosen, its composition read-only, a weight per material) and the list's rows, told
+// apart by «تاریخ ثبت» and «جاری»; **API** for every «تلاش …» the form can't express (an access
+// attempt, a line outside the MI, a change of MI), every precondition (as یاشار) and every fact.
+// A registration in a `When` lets a minute pass first, so it is the newest on the frozen clock.
+// «(اینکه )آنالیز استاندارد … ثبت شده باشد», «… با وزن …», «آنالیز استاندارد جدیدی برای روش تولید
+// … با وزن …» and «وزن استاندارد … برابر … باشد» are step-definitions/common.steps.ts's.
+
+const ONE_MINUTE = 60_000;
+
+const aMinutePasses = () => performAsTheSystemAdmin(LetTimePass(ONE_MINUTE));
+
+When(
+  '{actor} برای روش تولید {string} آنالیز استانداردی با وزن استاندارد مواد اولیه {string} جز {string} برابر {string} ثبت می کند',
+  async (
+    actor: Actor,
+    miCode: string,
+    materialName: string,
+    _componentName: string,
+    weight: string,
+  ) => {
+    await aMinutePasses();
+    return actor.attemptsTo(
+      RegisterStandardBom.using(miCode, { active: true }, [
+        { materialName, weight: Number(weight) },
+      ]),
+    );
+  },
+);
+
+When(
+  '{actor} برای روش تولید {string} آنالیز استاندارد جدیدی با وضعیت {string} ثبت می کند',
+  async (actor: Actor, miCode: string, status: string) => {
+    await aMinutePasses();
+    return actor.attemptsTo(
+      RegisterStandardBom.using(miCode, { active: status === 'فعال' }),
+    );
+  },
+);
+
+Then(
+  'آنالیز استاندارد {string} محصول {string} و متراژ استاندارد {string} را از روش تولید خود نشان دهد',
+  (miCode: string, productName: string, standardLength: string) =>
+    performAsAnObserverOtherThanTheActor(
+      EnsureTheStandardBomShowsItsMi(
+        miCode,
+        productName,
+        Number(standardLength),
+      ),
+    ),
+);
+
+Given(
+  'اینکه یک آنالیز استاندارد برای روش تولید {string} ثبت شده باشد',
+  (miCode: string) =>
+    performAsTheSystemAdmin(
+      RegisterMiUnlessRegistered({ miCode }),
+      RegisterStandardBomForMi(miCode),
+    ),
+);
+
+Given(
+  'آنالیز استاندارد جدیدی برای روش تولید {string} ثبت شده باشد',
+  (miCode: string) =>
+    performAsTheSystemAdmin(
+      RegisterMiUnlessRegistered({ miCode }),
+      LetTimePass(ONE_MINUTE),
+      RegisterStandardBomForMi(miCode),
+    ),
+);
+
+Given(
+  'اینکه آنالیز استاندارد {string} با وزن استاندارد مواد اولیه {string} جز {string} برابر {string} و توضیحات {string} ثبت شده باشد',
+  (
+    miCode: string,
+    materialName: string,
+    componentName: string,
+    weight: string,
+    description: string,
+  ) =>
+    performAsTheSystemAdmin(
+      RegisterMiUnlessRegistered({ miCode }),
+      RegisterStandardBomForMi(miCode, { description }, [
+        { componentName, materialName, weight: Number(weight) },
+      ]),
+    ),
+);
+
+Given(
+  'اینکه آنالیز استاندارد {string} با وضعیت {string} ثبت شده باشد',
+  (miCode: string, status: string) =>
+    performAsTheSystemAdmin(
+      RegisterMiUnlessRegistered({ miCode }),
+      RegisterStandardBomForMi(miCode, { active: status === 'فعال' }),
+    ),
+);
+
+/** On a Jalali day: the clock moved there (10:00 Tehran), the standard BOM registered by یاشار,
+ * then the spotlight's session renewed — the jump expired it. */
+const aStandardBomIsRegisteredOn = async (miCode: string, date: string) => {
+  await asTheSystemAdminOn(
+    date,
+    RegisterMiUnlessRegistered({ miCode }),
+    RegisterStandardBomForMi(miCode),
+  );
+  await renewTheSessionInTheSpotlight();
+};
+
+Given(
+  'اینکه آنالیز استاندارد {string} در {string} ثبت شده باشد',
+  aStandardBomIsRegisteredOn,
+);
+
+Given(
+  'آنالیز استاندارد جدیدی برای روش تولید {string} در {string} ثبت شده باشد',
+  aStandardBomIsRegisteredOn,
+);
+
+// The access-denied attempt goes over HTTP (the 403 is the backend's), counted first.
+When(
+  '{actor} تلاش می کند آنالیز استاندارد جدید برای روش تولید {string} ثبت کند',
+  async (actor: Actor, miCode: string) => {
+    await noteTheStandardBomCount();
+    return actor.attemptsTo(AttemptToRegisterStandardBomForMiViaApi(miCode));
+  },
+);
+
+// «اما وضعیت فعال بودن را مشخص نمی کند» (above) then submits the form this left open.
+When(
+  '{actor} اطلاعات آنالیز استاندارد جدید برای روش تولید {string} وارد میکند',
+  async (actor: Actor, miCode: string) => {
+    await noteTheStandardBomCount();
+    rememberAttempt<Partial<NewStandardBomDetails>>({ miCode });
+    return actor.attemptsTo(
+      EnterNewStandardBomDetails(miCode, { active: undefined }),
+    );
+  },
+);
+
+// قانون: آنالیز استاندارد برای همه مواد اولیه روش تولید خود وزن استاندارد دارد و مواد اولیه ای بیرون
+// از آن ندارد
+
+When(
+  '{actor} فرم ثبت آنالیز استاندارد جدید را برای روش تولید {string} باز می کند',
+  (actor: Actor, miCode: string) =>
+    actor.attemptsTo(OpenTheNewStandardBomFormForMi(miCode)),
+);
+
+/** «مواد اولیه "A" و "B" جز "C" و مواد اولیه "D" جز "E"» — each group's last quote its component. */
+const linesNamedIn = (text: string): MiLine[] =>
+  text
+    .replace(/^مواد اولیه /, '')
+    .split(' و مواد اولیه ')
+    .flatMap((group) => {
+      const quoted = [...group.matchAll(/"([^"]*)"/g)].map((match) => match[1]);
+      const componentName = quoted[quoted.length - 1];
+      return quoted
+        .slice(0, -1)
+        .map((materialName) => ({ componentName, materialName }));
+    });
+
+Then(/^فرم برای (مواد اولیه .+) وزن استاندارد بخواهد$/, (lines: string) =>
+  actorInTheSpotlight().attemptsTo(
+    EnsureTheFormAsksForTheWeightsOf(linesNamedIn(lines)),
+  ),
+);
+
+Then('اجزا و مواد اولیه آن فرم قابل تغییر نباشند', () =>
+  actorInTheSpotlight().attemptsTo(
+    EnsureTheCompositionOfTheStandardBomFormIsLocked(),
+  ),
+);
+
+When(
+  '{actor} برای روش تولید {string} آنالیز استانداردی فقط با وزن استاندارد مواد اولیه {string} جز {string} ثبت می کند',
+  async (
+    actor: Actor,
+    miCode: string,
+    materialName: string,
+    componentName: string,
+  ) => {
+    await noteTheStandardBomCount();
+    return actor.attemptsTo(
+      RegisterStandardBomWithOnlyTheWeightsOf(miCode, [
+        { componentName, materialName },
+      ]),
+    );
+  },
+);
+
+Then(
+  'پیغام خطای وزن استاندارد مواد اولیه {string} جز {string} نشان داده شود',
+  (materialName: string, componentName: string) =>
+    actorInTheSpotlight().attemptsTo(
+      EnsureTheStandardWeightErrorIsShownFor({ componentName, materialName }),
+    ),
+);
+
+When(
+  '{actor} تلاش می کند برای روش تولید {string} آنالیز استانداردی با وزن استاندارد مواد اولیه {string} جز {string} ثبت کند',
+  async (
+    actor: Actor,
+    miCode: string,
+    materialName: string,
+    componentName: string,
+  ) => {
+    await noteTheStandardBomCount();
+    return actor.attemptsTo(
+      AttemptToRegisterStandardBomWithALineOutsideTheMi(miCode, {
+        componentName,
+        materialName,
+      }),
+    );
+  },
+);
+
+Then(
+  'پیغام خطای نبودن مواد اولیه {string} جز {string} در روش تولید {string} نشان داده شود',
+  (_materialName: string, _componentName: string, _miCode: string) =>
+    actorInTheSpotlight().attemptsTo(EnsureToldTheLineIsNotInTheMi()),
+);
+
+// قانون: آخرین آنالیز استاندارد ثبت شده هر روش تولید، آنالیز استاندارد جاری آن است
+
+Then(
+  'آنالیزهای استاندارد روش تولید {string} به صورت زیر باشند:',
+  (miCode: string, table: DataTable) => {
+    const [weightColumn] = table.raw()[0];
+    return performAsAnObserverOtherThanTheActor(
+      EnsureTheStandardBomsOfMiAre(
+        miCode,
+        lineNamedByTheHeader(weightColumn),
+        table.hashes().map((row) => ({
+          weight: Number(row[weightColumn]),
+          current: currentFrom(row['جاری']),
+        })),
+      ),
+    );
+  },
+);
+
+When('{actor} لیست آنالیزهای استاندارد را مشاهده می کند', (actor: Actor) =>
+  actor.attemptsTo(ViewTheStandardBomList()),
+);
+
+Then(
+  'در لیست آنالیزهای استاندارد ردیف های زیر برای کد MI {string} دیده شود:',
+  (miCode: string, table: DataTable) =>
+    actorInTheSpotlight().attemptsTo(
+      EnsureTheListShowsTheRowsOfMi(miCode, table.hashes()),
+    ),
+);
+
+/** A deletion of the current or previous standard BOM of an MI, through its list row — the
+ * standard BOM noted first, for «… از سیستم حذف نشده باشد». */
+const deletesTheStandardBomOfMi = async (
+  actor: Actor,
+  miCode: string,
+  which: WhichStandardBom,
+) => {
+  await noteTheStandardBomOfMi(miCode, which);
+  triedThrough('browser');
+  return actor.attemptsTo(DeleteTheStandardBomOfMi(miCode, which));
+};
+
+When(
+  '{actor} آنالیز استاندارد جاری روش تولید {string} را حذف می کند',
+  (actor: Actor, miCode: string) =>
+    deletesTheStandardBomOfMi(actor, miCode, 'current'),
+);
+
+When(
+  '{actor} آنالیز استاندارد قبلی روش تولید {string} را حذف می کند',
+  (actor: Actor, miCode: string) =>
+    deletesTheStandardBomOfMi(actor, miCode, 'previous'),
+);
+
+When(
+  '{actor} تلاش می کند آنالیز استاندارد قبلی روش تولید {string} را حذف کند',
+  (actor: Actor, miCode: string) =>
+    deletesTheStandardBomOfMi(actor, miCode, 'previous'),
+);
+
+Then(
+  'آنالیز استاندارد قبلی روش تولید {string} از سیستم حذف نشده باشد',
+  (_miCode: string) =>
+    performAsAnObserverOtherThanTheActor(
+      EnsureTheStandardBomAimedAtIsStillRegistered(),
+    ),
+);
+
+Then(
+  'به او گفته شود که آنالیز استاندارد در {int} آنالیز روزانه {string} استفاده شده است',
+  (count: number, orderNumber: string) =>
+    actorInTheSpotlight().attemptsTo(
+      EnsureToldTheRecordIsUsedIn({
+        kind: 'daily-bom',
+        count,
+        name: orderNumber,
+      }),
+    ),
+);
+
+Then(
+  'روش تولید {string} فقط یک آنالیز استاندارد داشته باشد',
+  (miCode: string) =>
+    performAsAnObserverOtherThanTheActor(EnsureMiStandardBomCount(miCode, 1)),
+);
+
+const holds = (
+  miCode: string,
+  which: WhichStandardBom,
+  stated: StatedStandardBom,
+) =>
+  performAsAnObserverOtherThanTheActor(
+    EnsureTheStandardBomOfMiHolds(miCode, which, stated),
+  );
+
+Then(
+  'آنالیز استاندارد جاری روش تولید {string} وزن استاندارد مواد اولیه {string} جز {string} برابر {string} داشته باشد',
+  (
+    miCode: string,
+    materialName: string,
+    componentName: string,
+    weight: string,
+  ) =>
+    holds(miCode, 'current', {
+      line: { componentName, materialName, weight: Number(weight) },
+    }),
+);
+
+Then(
+  'آنالیز استاندارد جاری روش تولید {string} وزن استاندارد مواد اولیه {string} جز {string} برابر {string} و توضیحات {string} داشته باشد',
+  (
+    miCode: string,
+    materialName: string,
+    componentName: string,
+    weight: string,
+    description: string,
+  ) =>
+    holds(miCode, 'current', {
+      line: { componentName, materialName, weight: Number(weight) },
+      description,
+    }),
+);
+
+// قانون: وضعیت فعال بودن، که برای فروش است، مستقل از جاری بودن آنالیز استاندارد است
+
+Then(
+  'آنالیز استاندارد جاری روش تولید {string} {string} باشد',
+  (miCode: string, status: string) =>
+    holds(miCode, 'current', { active: status === 'فعال' }),
+);
+
+Then(
+  'آنالیز استاندارد قبلی روش تولید {string} همچنان {string} باشد',
+  (miCode: string, status: string) =>
+    holds(miCode, 'previous', { active: status === 'فعال' }),
+);
+
+// قانون: آنالیز استانداردی که هیچ آنالیز روزانه ای با آن مقایسه نمی شود، حتی اگر روش تولید آن در
+// سفارش باشد، قابل ویرایش و حذف است — the plain edit dialog, saved directly.
+
+When(
+  '{actor} وزن استاندارد مواد اولیه {string} جز {string} آنالیز استاندارد {string} را به {string} تغییر می دهد',
+  async (
+    actor: Actor,
+    materialName: string,
+    componentName: string,
+    miCode: string,
+    weight: string,
+  ) => {
+    await performAsTheSystemAdmin(NoteTheStandardBom(miCode));
+    return actor.attemptsTo(
+      CorrectStandardBom.using(miCode, {
+        weights: [{ componentName, materialName, weight: Number(weight) }],
+      }),
+    );
+  },
+);
+
+Then(
+  'آنالیز روزانه {string} همچنان با کد MI {string} باشد',
+  (orderNumber: string, miCode: string) =>
+    performAsAnObserverOtherThanTheActor(
+      EnsureDailyBomHasMiCode(orderNumber, miCode),
+    ),
+);
+
+// «مدیر سیستم هم روش تولید … آنالیز استاندارد استفاده شده را نمی تواند تغییر دهد» — the form has no
+// control for the MI, so `PATCH standard-boms/:id` naming another MI, over HTTP.
+When(
+  '{actor} تلاش می کند روش تولید آنالیز استاندارد {string} را تغییر دهد',
+  async (actor: Actor, miCode: string) => {
+    await performAsTheSystemAdmin(NoteTheStandardBom(miCode));
+    triedThrough('api');
+    return actor.attemptsTo(AttemptToMoveTheStandardBomToAnotherMi(miCode));
+  },
+);
+
+// قانون: تعریف آنالیز مشابه … (the MI's new current standard BOM)
+
+When(
+  '{actor} آنالیز مشابه {string} را با وزن استاندارد مواد اولیه {string} جز {string} برابر {string} ثبت می کند',
+  async (
+    actor: Actor,
+    sourceMiCode: string,
+    materialName: string,
+    componentName: string,
+    weight: string,
+  ) => {
+    await aMinutePasses();
+    return actsOnTheSimilarStandardBomOf(
+      actor,
+      sourceMiCode,
+      sourceMiCode,
+      RegisterSimilarStandardBom(sourceMiCode, {
+        componentName,
+        materialName,
+        weight,
+      }),
+    );
+  },
+);
+
+Then(
+  'فرم ثبت آنالیز استاندارد جدید برای روش تولید {string} با اطلاعات آنالیز استاندارد {string} باز شود',
+  (miCode: string, sourceMiCode: string) =>
+    actorInTheSpotlight().attemptsTo(
+      EnsureTheNewStandardBomFormShowsStandardBom(miCode, sourceMiCode),
+    ),
+);
+
+Then(
+  'آنالیز استاندارد قبلی روش تولید {string} بدون تغییر در سیستم ثبت شده باشد',
+  (miCode: string) =>
+    performAsTheSystemAdmin(EnsureThePreviousStandardBomIsAsNoted(miCode)),
 );

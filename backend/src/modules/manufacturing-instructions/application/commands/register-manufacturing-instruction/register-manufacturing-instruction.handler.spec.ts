@@ -1,223 +1,151 @@
-import { ImmediateUnitOfWork } from '@framework/application/support/immediate-unit-of-work';
 import { Identity } from '@framework/domain';
 import {
   ManufacturingInstructionComponentMustHaveAtLeastOneMaterial,
-  ManufacturingInstructionMiCodeAlreadyExists,
+  ManufacturingInstructionComponentNotFound,
   ManufacturingInstructionMustHaveAtLeastOneComponent,
+  ManufacturingInstructionProductNotFound,
+  MiCodeAlreadyExists,
 } from '@manufacturing-instructions/application/exceptions';
-import { ManufacturingInstructionCompositionFactory } from '@manufacturing-instructions/application/service/manufacturing-instruction-composition.factory';
-import { InMemoryManufacturingInstructionRepository } from '@manufacturing-instructions/application/support/in-memory-manufacturing-instruction-repository';
-import { StubQueryBus } from '@manufacturing-instructions/application/support/stub-query-bus';
-import { ManufacturingInstruction } from '@manufacturing-instructions/domain/manufacturing-instruction.aggregate';
-import { ManufacturingInstructionComponentLine } from '@manufacturing-instructions/domain/value/manufacturing-instruction-component-line.vo';
-import { ManufacturingInstructionMaterialLine } from '@manufacturing-instructions/domain/value/manufacturing-instruction-material-line.vo';
+import {
+  catalogIds,
+  ManufacturingInstructionsHarness,
+} from '@manufacturing-instructions/application/support/manufacturing-instructions-harness';
+import { ManufacturingInstructionRegistered } from '@manufacturing-instructions/domain/events/manufacturing-instruction-registered.event';
 import { MiCode } from '@manufacturing-instructions/domain/value/mi-code.vo';
 import { StandardLength } from '@manufacturing-instructions/domain/value/standard-length.vo';
-import { Weight } from '@manufacturing-instructions/domain/value/weight.vo';
-import { QueryBus } from '@nestjs/cqrs';
-import { GetProductQuery } from '@products/application/queries/get-product/get-product.query';
-import { ProductReadModel } from '@products/application/queries/list-products/product.read-model';
 
 import { RegisterManufacturingInstructionCommand } from './register-manufacturing-instruction.command';
 import { RegisterManufacturingInstructionHandler } from './register-manufacturing-instruction.handler';
 
-function productReadModel(): ProductReadModel {
-  return new ProductReadModel(
-    'product-1',
-    'Widget',
-    [
-      {
-        id: 'component-1',
-        name: 'Bolt',
-        materials: [{ id: 'material-1', name: 'Steel Rod' }],
-      },
-    ],
-    'P-1',
-    null,
-    'Widget',
-    'P-1',
-    'path',
+const { conductor, sheath, copper, tin, pvc } = catalogIds;
+
+function errorOf(promise: Promise<unknown>): Promise<unknown> {
+  return promise.then(
+    () => {},
+    (error: unknown) => error,
   );
 }
 
-/** A pass-through unit of work that tells whether one is open. */
-class OpenUnitOfWork extends ImmediateUnitOfWork {
-  open = false;
-
-  async run<T>(work: () => Promise<T>): Promise<T> {
-    this.open = true;
-    try {
-      return await work();
-    } finally {
-      this.open = false;
-    }
-  }
-}
-
-function makeSut() {
-  const queryBus = new StubQueryBus();
-  queryBus.respondTo(GetProductQuery.name, productReadModel());
-  const manufacturingInstructionRepository =
-    new InMemoryManufacturingInstructionRepository();
-  const compositionFactory = new ManufacturingInstructionCompositionFactory(
-    queryBus as unknown as QueryBus,
-  );
-  const unitOfWork = new OpenUnitOfWork();
+function setUp() {
+  const harness = new ManufacturingInstructionsHarness();
   const sut = new RegisterManufacturingInstructionHandler(
-    manufacturingInstructionRepository,
-    compositionFactory,
-    unitOfWork,
+    harness.mis,
+    harness.compositionFactory,
+    harness.reads.manufacturingInstructions,
+    harness.unitOfWork,
   );
-  return { sut, manufacturingInstructionRepository, queryBus, unitOfWork };
-}
-
-function standardBomWithMiCode(miCode: string): ManufacturingInstruction {
-  return ManufacturingInstruction.register(
-    MiCode.fromString(miCode),
-    StandardLength.of(305),
-    true,
-    undefined,
-    Identity.new(),
-    'Widget',
-    'P-1',
-    [
-      ManufacturingInstructionComponentLine.of(Identity.new(), 'Bolt', [
-        ManufacturingInstructionMaterialLine.of(
-          Identity.new(),
-          'Steel Rod',
-          Weight.ofGrams(150),
-        ),
-      ]),
-    ],
-  );
-}
-
-function registerCommandWithMiCode(
-  miCode: string,
-): RegisterManufacturingInstructionCommand {
-  return new RegisterManufacturingInstructionCommand(
-    Identity.new(),
-    MiCode.fromString(miCode),
-    StandardLength.of(305),
-    true,
-    undefined,
-    [
-      {
-        componentId: 'component-1',
-        materials: [{ materialId: 'material-1', weight: 150 }],
-      },
-    ],
-  );
+  const command = (
+    overrides: Partial<{
+      productId: Identity;
+      miCode: string;
+      components: { componentId: string; materialIds: string[] }[];
+    }> = {},
+  ) =>
+    new RegisterManufacturingInstructionCommand(
+      overrides.productId ?? harness.productId,
+      MiCode.fromString(overrides.miCode ?? 'MI-100'),
+      StandardLength.of(305),
+      overrides.components ?? [
+        { componentId: conductor, materialIds: [copper, tin] },
+        { componentId: sheath, materialIds: [pvc] },
+      ],
+    );
+  return { harness, sut, command };
 }
 
 describe('RegisterManufacturingInstructionHandler', () => {
-  it('registers a new standard BOM, cloning the referenced composition and attaching the given weight', async () => {
-    const { sut, manufacturingInstructionRepository } = makeSut();
-    const productId = Identity.new();
+  it('registers the MI of the product with its composition, read back with no standard BOM', async () => {
+    const { sut, command } = setUp();
 
-    const result = await sut.execute(
-      new RegisterManufacturingInstructionCommand(
-        productId,
-        MiCode.fromString('1234'),
-        StandardLength.of(305),
-        true,
-        undefined,
-        [
-          {
-            componentId: 'component-1',
-            materials: [{ materialId: 'material-1', weight: 150 }],
-          },
-        ],
-      ),
-    );
+    const registered = await sut.execute(command());
 
-    expect(result.miCode).toBe('1234');
-    expect(result.standardLength).toBe(305);
-    expect(result.active).toBe(true);
-    expect(result.productId).toBe(productId.asString());
-    expect(result.productName).toBe('Widget');
-    expect(result.components).toEqual([
-      {
-        id: 'component-1',
-        name: 'Bolt',
-        materials: [{ id: 'material-1', name: 'Steel Rod', weight: 150 }],
-      },
-    ]);
-    const saved = await manufacturingInstructionRepository.get(
-      Identity.fromString(result.id),
-    );
-    expect(saved.miCode().asString()).toBe('1234');
-  });
-
-  it('rejects registering a standard BOM with no components', async () => {
-    const { sut } = makeSut();
-
-    await expect(
-      sut.execute(
-        new RegisterManufacturingInstructionCommand(
-          Identity.new(),
-          MiCode.fromString('1234'),
-          StandardLength.of(305),
-          true,
-          undefined,
-          [],
-        ),
-      ),
-    ).rejects.toBeInstanceOf(
-      ManufacturingInstructionMustHaveAtLeastOneComponent,
-    );
-  });
-
-  it('rejects registering a standard BOM whose component has no materials', async () => {
-    const { sut } = makeSut();
-
-    await expect(
-      sut.execute(
-        new RegisterManufacturingInstructionCommand(
-          Identity.new(),
-          MiCode.fromString('1234'),
-          StandardLength.of(305),
-          true,
-          undefined,
-          [{ componentId: 'component-1', materials: [] }],
-        ),
-      ),
-    ).rejects.toBeInstanceOf(
-      ManufacturingInstructionComponentMustHaveAtLeastOneMaterial,
-    );
-  });
-
-  it('rejects registering a standard BOM with an already-used MI code', async () => {
-    const { sut, manufacturingInstructionRepository } = makeSut();
-    manufacturingInstructionRepository.seed(standardBomWithMiCode('1234'));
-
-    await expect(
-      sut.execute(registerCommandWithMiCode('1234')),
-    ).rejects.toBeInstanceOf(ManufacturingInstructionMiCodeAlreadyExists);
-  });
-
-  it('rejects registering an MI code typed with Persian digits that is already used in English digits', async () => {
-    const { sut, manufacturingInstructionRepository } = makeSut();
-    manufacturingInstructionRepository.seed(standardBomWithMiCode('1234'));
-
-    await expect(
-      sut.execute(registerCommandWithMiCode('۱۲۳۴')),
-    ).rejects.toBeInstanceOf(ManufacturingInstructionMiCodeAlreadyExists);
-  });
-
-  // The product's row is held against edits only while the registration's
-  // unit of work lasts: the product is read inside it, so an edit cannot
-  // land between the read and the standard BOM's commit.
-  it('reads the product inside its unit of work', async () => {
-    const { sut, queryBus, unitOfWork } = makeSut();
-    let readInsideUnitOfWork = false;
-    queryBus.answerWith(GetProductQuery.name, () => {
-      readInsideUnitOfWork = unitOfWork.open;
-      return productReadModel();
+    expect(registered).toMatchObject({
+      miCode: 'MI-100',
+      standardLength: 305,
+      productName: 'کابل NYY',
+      productCode: 'P-1',
+      components: [
+        {
+          componentId: conductor,
+          name: 'هادی',
+          materials: [
+            { materialId: copper, name: 'مسی' },
+            { materialId: tin, name: 'قلع' },
+          ],
+        },
+        { componentId: sheath, name: 'روکش', materials: [{ materialId: pvc }] },
+      ],
+      standardBomCount: 0,
+      currentStandardBomId: null,
+      createdAt: '2026-12-01T08:00:00.000Z',
     });
+  });
 
-    await sut.execute(registerCommandWithMiCode('1234'));
+  it('records its registration for the audit log', async () => {
+    const { harness, sut, command } = setUp();
 
-    expect(readInsideUnitOfWork).toBe(true);
+    await sut.execute(command());
+
+    expect(harness.mis.dispatchedEvents()).toEqual([
+      expect.any(ManufacturingInstructionRegistered),
+    ]);
+  });
+
+  it('refuses an MI code another MI has, written in Persian digits, as mi-code-already-exists', async () => {
+    const { harness, sut, command } = setUp();
+    harness.mi('1001');
+
+    expect(await errorOf(sut.execute(command({ miCode: '۱۰۰۱' })))).toEqual(
+      MiCodeAlreadyExists.withMiCode(MiCode.fromString('1001')),
+    );
+  });
+
+  it('refuses a product that does not exist', async () => {
+    const { sut, command } = setUp();
+    const unknown = Identity.new();
+
+    expect(await errorOf(sut.execute(command({ productId: unknown })))).toEqual(
+      ManufacturingInstructionProductNotFound.withId(unknown.asString()),
+    );
+  });
+
+  it('refuses an MI with no component', async () => {
+    const { sut, command } = setUp();
+
+    expect(
+      await errorOf(sut.execute(command({ components: [] }))),
+    ).toBeInstanceOf(ManufacturingInstructionMustHaveAtLeastOneComponent);
+  });
+
+  it('refuses a component with no material', async () => {
+    const { sut, command } = setUp();
+
+    expect(
+      await errorOf(
+        sut.execute(
+          command({ components: [{ componentId: sheath, materialIds: [] }] }),
+        ),
+      ),
+    ).toEqual(
+      ManufacturingInstructionComponentMustHaveAtLeastOneMaterial.forComponent(
+        sheath,
+      ),
+    );
+  });
+
+  it('refuses an unregistered component, registering nothing', async () => {
+    const { harness, sut, command } = setUp();
+    const unknown = Identity.new().asString();
+
+    expect(
+      await errorOf(
+        sut.execute(
+          command({
+            components: [{ componentId: unknown, materialIds: [pvc] }],
+          }),
+        ),
+      ),
+    ).toEqual(ManufacturingInstructionComponentNotFound.withId(unknown));
+    expect(harness.mis.all()).toEqual([]);
   });
 });

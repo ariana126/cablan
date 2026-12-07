@@ -447,21 +447,21 @@ export const EnsureNoFolderOfThePathWasDeleted = (path: string): Interaction =>
 export const EnsureToldAFolderCannotMoveIntoItself = (): Task =>
   EnsureProblemDetail(409, 'product-folder-move-into-itself');
 
-/** «به او گفته شود که محصول «…» زیر این پوشه در N آنالیز استاندارد «…» استفاده شده است» — issue
- * #94's 409 for a folder in use: the product below it, and the standard BOMs using that. */
+/** «به او گفته شود که محصول «…» زیر این پوشه در N روش تولید «…» استفاده شده است» — issue #94's 409
+ * for a folder in use: the product below it, and the MIs using that. */
 export const EnsureToldTheFolderHoldsAProductInUse = (
   productFullName: string,
   count: number,
   miCode: string,
 ): Task =>
   Task.where(
-    d`#actor ensures they were told product "${productFullName}" below the folder is used in ${count} standard BOM "${miCode}"`,
+    d`#actor ensures they were told product "${productFullName}" below the folder is used in ${count} MI "${miCode}"`,
     EnsureToldTheRecordHasDependents.viaApi({
       kind: 'product-in-use',
       name: productFullName,
     }),
     EnsureToldTheRecordHasDependents.viaApi({
-      kind: 'standard-bom',
+      kind: 'manufacturing-instruction',
       count,
       name: miCode,
     }),

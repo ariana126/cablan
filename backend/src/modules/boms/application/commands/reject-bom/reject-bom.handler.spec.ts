@@ -5,6 +5,7 @@ import { RejectionReasonRequired } from '@boms/domain/exceptions/rejection-reaso
 import { ApprovalStatus } from '@boms/domain/value/approval-status';
 import { BomComponentLine } from '@boms/domain/value/bom-component-line.vo';
 import { BomMaterialLine } from '@boms/domain/value/bom-material-line.vo';
+import { MiClone } from '@boms/domain/value/mi-clone';
 import { OrderNumber } from '@boms/domain/value/order-number.vo';
 import { TrackingNumber } from '@boms/domain/value/tracking-number.vo';
 import { Weight } from '@boms/domain/value/weight.vo';
@@ -16,11 +17,14 @@ import { RejectBomHandler } from './reject-bom.handler';
 function seedBom(bomRepository: InMemoryBomRepository): Bom {
   return bomRepository.seed(
     Bom.registerUnsampled(
+      MiClone.of({
+        manufacturingInstructionId: Identity.new(),
+        miCode: '1234',
+        productName: 'Product 1',
+        productCode: 'P-1',
+        standardLength: 305,
+      }),
       Identity.new(),
-      '1234',
-      'Product 1',
-      'P-1',
-      305,
       OrderNumber.fromString('ORD-5002'),
       TrackingNumber.fromString('TRK-5002'),
       undefined,

@@ -12,10 +12,10 @@ import { ProductTree } from './product-tree';
 /**
  * What locks a folder of the product tree (issue #94, the product tree): a
  * folder is in use while any product below it, at any depth, is. Nothing
- * references a folder directly — standard BOMs reference products — so this
- * probe asks the framework what references each product below, through the
- * other modules' probes, and answers one `product-in-use` per product in use
- * (by its full name) and that product's own dependents (its standard BOMs).
+ * references a folder directly — MIs reference products — so this probe
+ * asks the framework what references each product below, through the other
+ * modules' probes, and answers one `product-in-use` per product in use (by
+ * its full name) and that product's own dependents (its MIs).
  *
  * It answers only for `ProductFolder`, so asking the framework about a
  * product never comes back here. Deleting a folder is held to a stricter

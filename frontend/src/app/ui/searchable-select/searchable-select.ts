@@ -14,6 +14,7 @@ import {
 import { FieldTree } from '@angular/forms/signals';
 import {
   MatAutocomplete,
+  MatAutocompleteOrigin,
   MatAutocompleteSelectedEvent,
   MatAutocompleteTrigger,
 } from '@angular/material/autocomplete';
@@ -62,6 +63,7 @@ export interface SearchableSelectOption {
   selector: 'app-searchable-select',
   imports: [
     MatAutocomplete,
+    MatAutocompleteOrigin,
     MatAutocompleteTrigger,
     MatError,
     MatFormField,
@@ -72,7 +74,9 @@ export interface SearchableSelectOption {
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <mat-form-field appearance="outline">
+    <!-- While an error shows, the list opens below the whole field, error line included: focus
+         opens it, and a refused submit focuses this box to show that very error. -->
+    <mat-form-field appearance="outline" matAutocompleteOrigin>
       <mat-label>{{ label() }}</mat-label>
       <input
         #textInput
@@ -81,6 +85,7 @@ export interface SearchableSelectOption {
         autocomplete="off"
         [placeholder]="placeholder()"
         [matAutocomplete]="auto"
+        [matAutocompleteConnectedTo]="listOrigin()"
         [value]="text()"
         (input)="onInput($event)"
         (blur)="onBlur()"
@@ -116,7 +121,7 @@ export interface SearchableSelectOption {
           <mat-option disabled>موردی یافت نشد</mat-option>
         }
       </mat-autocomplete>
-      @if (state().touched() && state().errors().length) {
+      @if (showsError()) {
         <mat-error>{{ state().errors()[0].message }}</mat-error>
       }
     </mat-form-field>
@@ -137,6 +142,19 @@ export class SearchableSelect {
   private readonly trigger = viewChild.required(MatAutocompleteTrigger);
 
   protected readonly state = computed(() => this.field()());
+  protected readonly showsError = computed(
+    () => this.state().touched() && this.state().errors().length > 0,
+  );
+
+  private readonly fieldOrigin = viewChild.required(MatAutocompleteOrigin);
+  /**
+   * Where the list opens: below the whole field while its error shows, so it never covers it;
+   * otherwise Material's own anchor, the box. Material types the input without `undefined`, but
+   * reads an unset origin as "use the box" — hence the one cast.
+   */
+  protected readonly listOrigin = computed(
+    () => (this.showsError() ? this.fieldOrigin() : undefined) as unknown as MatAutocompleteOrigin,
+  );
 
   /** What the box shows: the selection's label, or whatever the visitor is typing. */
   protected readonly text = signal('');
@@ -162,7 +180,7 @@ export class SearchableSelect {
     // The text box has no `NgControl`, so Material would never flag it invalid on its own; this
     // hands it the field's verdict, which is what turns the outline red and reveals `mat-error`.
     effect(() => {
-      const invalid = this.state().touched() && this.state().errors().length > 0;
+      const invalid = this.showsError();
       const control = this.matInput();
       untracked(() => {
         if (control.errorState !== invalid) {

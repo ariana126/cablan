@@ -22,7 +22,7 @@ describe('ProductsGateway', () => {
     httpMock.verify();
   });
 
-  it('lists every registered product, its naming, components and materials included', () => {
+  it('lists every registered product, with its naming, place and codes', () => {
     let products: unknown;
     gateway.list().subscribe((value) => (products = value));
 
@@ -35,13 +35,6 @@ describe('ProductsGateway', () => {
         folderId: 'f1',
         fullName: 'شبکه ویجت',
         fullCode: '02/7',
-        components: [
-          {
-            id: '2',
-            name: 'پیچ شش‌گوش',
-            materials: [{ id: '3', name: 'میلگرد فولادی' }],
-          },
-        ],
       },
     ]);
 
@@ -54,13 +47,6 @@ describe('ProductsGateway', () => {
         folderId: 'f1',
         fullName: 'شبکه ویجت',
         fullCode: '02/7',
-        components: [
-          {
-            id: '2',
-            name: 'پیچ شش‌گوش',
-            materials: [{ id: '3', name: 'میلگرد فولادی' }],
-          },
-        ],
       },
     ]);
   });
@@ -80,7 +66,6 @@ describe('ProductsGateway', () => {
         folderId: null,
         fullName: '',
         fullCode: null,
-        components: [],
       },
     ]);
   });
@@ -91,7 +76,7 @@ describe('ProductsGateway', () => {
 
     httpMock
       .expectOne('/api/products')
-      .flush([{ id: '1', name: 'کابل NYY', code: null, fullCode: null, components: [] }]);
+      .flush([{ id: '1', name: 'کابل NYY', code: null, fullCode: null }]);
 
     expect(products).toEqual([
       {
@@ -102,19 +87,17 @@ describe('ProductsGateway', () => {
         folderId: null,
         fullName: 'کابل NYY',
         fullCode: null,
-        components: [],
       },
     ]);
   });
 
-  it('registers a new product with its components and materials, answering the registered product', () => {
+  it('registers a new product, answering the registered product', () => {
     let registered: unknown;
     gateway
       .register({
         name: 'ویجت',
         code: '7',
         folderId: 'f1',
-        components: [{ name: 'پیچ شش‌گوش', materials: [{ name: 'میلگرد فولادی' }] }],
       })
       .subscribe((value) => (registered = value));
 
@@ -123,7 +106,6 @@ describe('ProductsGateway', () => {
       name: 'ویجت',
       code: '7',
       folderId: 'f1',
-      components: [{ name: 'پیچ شش‌گوش', materials: [{ name: 'میلگرد فولادی' }] }],
     });
     request.flush(
       {
@@ -133,9 +115,6 @@ describe('ProductsGateway', () => {
         folderId: 'f1',
         fullName: 'شبکه ویجت',
         fullCode: '02/7',
-        components: [
-          { id: '2', name: 'پیچ شش‌گوش', materials: [{ id: '3', name: 'میلگرد فولادی' }] },
-        ],
       },
       { status: 201, statusText: 'Created' },
     );
@@ -148,20 +127,16 @@ describe('ProductsGateway', () => {
       folderId: 'f1',
       fullName: 'شبکه ویجت',
       fullCode: '02/7',
-      components: [
-        { id: '2', name: 'پیچ شش‌گوش', materials: [{ id: '3', name: 'میلگرد فولادی' }] },
-      ],
     });
   });
 
-  it('edits an existing product, replacing its composition wholesale', () => {
+  it('edits an existing product', () => {
     let completed = false;
     gateway
       .update('1', {
         name: 'ویجت جدید',
         code: '8',
         folderId: null,
-        components: [{ name: 'مهرهٔ فلزی', materials: [{ name: 'فولاد ضدزنگ' }] }],
       })
       .subscribe(() => (completed = true));
 
@@ -170,7 +145,6 @@ describe('ProductsGateway', () => {
       name: 'ویجت جدید',
       code: '8',
       folderId: null,
-      components: [{ name: 'مهرهٔ فلزی', materials: [{ name: 'فولاد ضدزنگ' }] }],
     });
     request.flush(null, { status: 204, statusText: 'No Content' });
 

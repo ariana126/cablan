@@ -121,6 +121,15 @@ export type BomPreviewDialogResult = 'edit';
         </div>
       </div>
 
+      <!-- MI design: a daily BOM whose MI had no standard BOM when it was registered has nothing
+           to be compared with — said in words rather than left as empty difference cells. -->
+      @if (bomResource.hasValue() && bomResource.value().standardBomId === null) {
+        <p class="dialog-notice preview__no-standard">
+          <mat-icon appIcon="info" />بدون آنالیز استاندارد — روش تولید این آنالیز روزانه هنگام ثبت
+          آنالیز استانداردی نداشت؛ اختلاف وزنی برای نمایش نیست.
+        </p>
+      }
+
       @if (linesResource.isLoading()) {
         <mat-progress-bar mode="indeterminate" aria-label="در حال بارگذاری اختلاف وزن مواد اولیه" />
       } @else if (linesResource.error()) {
@@ -215,7 +224,7 @@ export class BomPreviewDialog {
   /** Only asked of a measured line with a non-zero difference; an exact match — or a line never
    * weighed (issue #136) — renders no pill at all. */
   protected deviationOf(line: AppBomWeightDifference): 'above' | 'below' {
-    return (line.actualWeight ?? 0) > line.standardWeight ? 'above' : 'below';
+    return (line.actualWeight ?? 0) > (line.standardWeight ?? 0) ? 'above' : 'below';
   }
 
   protected onClose(): void {

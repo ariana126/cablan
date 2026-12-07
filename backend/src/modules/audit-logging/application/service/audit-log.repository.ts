@@ -11,6 +11,8 @@ export enum AuditRecordType {
   Product = 'Product',
   Component = 'Component',
   Material = 'Material',
+  // An MI («روش تولید», ADR 0011): the recipe a product variation is made by.
+  ManufacturingInstruction = 'ManufacturingInstruction',
   StandardBom = 'StandardBom',
   Bom = 'Bom',
   // An order and the MI codes assigned to it (issue #101).
@@ -70,7 +72,7 @@ export enum AuditAction {
 
 // A single field-level line — the shape every `*Edited`/`*Renamed` domain
 // event this module subscribes to either already carries
-// (`ManufacturingInstructionEdited.changes`, `BomEdited.changes`) or can be built from
+// (`StandardBomEdited.changes`, `BomEdited.changes`) or can be built from
 // directly, and the shape `AuditSnapshot` renders a `*Registered`/`*Deleted`
 // event's snapshot into (`''` → value, value → `''`). See
 // `AuditLogProjector` and `audit-snapshot.ts`.

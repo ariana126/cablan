@@ -48,6 +48,7 @@ const EVERY_PATH = [
   'qc-inspection',
   'boms/dashboard',
   'qc-executions',
+  'manufacturing-instructions',
   'products',
   'components',
   'materials',
@@ -89,6 +90,20 @@ describe('navigation', () => {
   describe('breadcrumbFor', () => {
     const labels = (path: string): string[] =>
       breadcrumbFor(NAVIGATION, path).map((crumb) => crumb.label);
+
+    // MI design: «روش تولید» sits in «اطلاعات پایه», directly above «محصولات».
+    it('puts the MIs in master data, directly above the products', () => {
+      const labelsInMasterData = category(NAVIGATION, 'master-data').children.map(
+        (entry) => entry.label,
+      );
+
+      expect(labelsInMasterData.slice(0, 2)).toEqual(['روش تولید', 'محصولات']);
+      expect(labels('manufacturing-instructions')).toEqual([
+        'صفحهٔ اصلی',
+        'اطلاعات پایه',
+        'روش تولید',
+      ]);
+    });
 
     it('leads from home through the categories down to a page, for the toolbar', () => {
       expect(labels('products')).toEqual(['صفحهٔ اصلی', 'اطلاعات پایه', 'محصولات']);
@@ -161,6 +176,7 @@ describe('navigation', () => {
       '-گزارشات',
       '--داشبورد مدیریتی فنی',
       'اطلاعات پایه',
+      '-روش تولید',
       '-محصولات',
       '-اجزا',
       '-مواد اولیه',
@@ -186,6 +202,7 @@ describe('navigation', () => {
       '--داشبورد روزانه',
       '--پایش بازرسی حین تولید',
       'اطلاعات پایه',
+      '-روش تولید',
       '-محصولات',
       '-اجزا',
       '-مواد اولیه',
@@ -434,6 +451,7 @@ describe('navigation', () => {
         'qc-inspection',
         'boms/dashboard',
         'qc-executions',
+        'manufacturing-instructions',
         'products',
         'components',
         'materials',

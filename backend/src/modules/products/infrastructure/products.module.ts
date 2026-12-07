@@ -1,9 +1,10 @@
+import { RecordDependencies } from '@framework/application';
 import { RecordDependenciesModule } from '@framework/infrastructure';
 import { Module } from '@nestjs/common';
 import { CommandHandlers } from '@products/application/commands';
 import { QueryHandlers } from '@products/application/queries';
+import { DependentsMaterialUsage } from '@products/application/service/dependents-material-usage';
 import { MaterialImportSheetReader } from '@products/application/service/material-import-sheet-reader';
-import { ProductCompositionFactory } from '@products/application/service/product-composition.factory';
 import { ProductFolderDependentsProbe } from '@products/application/service/product-folder-dependents.probe';
 import { ProductTree } from '@products/application/service/product-tree';
 import { ProductTreeLock } from '@products/application/service/product-tree-lock';
@@ -21,8 +22,6 @@ import { PrismaMaterialImportRepository } from './persistence/material-import.re
 import { PrismaProductRepository } from './persistence/product.repository';
 import { PrismaProductFolderRepository } from './persistence/product-folder.repository';
 import { PrismaProductTreeLock } from './persistence/product-tree.lock';
-import { PrismaProductsCorrectionPropagator } from './persistence/products-correction.propagator';
-import { PrismaProductsDependentsProbe } from './persistence/products-dependents.probe';
 import { XlsxMaterialImportSheetReader } from './spreadsheet/xlsx-material-import-sheet-reader';
 
 @Module({
@@ -30,17 +29,13 @@ import { XlsxMaterialImportSheetReader } from './spreadsheet/xlsx-material-impor
   imports: [RecordDependenciesModule],
   controllers: [...Controllers],
   providers: [
-    // Which of this module's records reference another (issue #94) —
-    // found by `RecordDependenciesModule`, never named by framework.
-    PrismaProductsDependentsProbe,
-    // The product tree: a folder is in use while a product below it is.
+    // The product tree: a folder is in use while a product below it is
+    // (issue #94) — found by `RecordDependenciesModule`, never named by
+    // framework. A product references no other record since ADR 0011: its
+    // MIs reference it, the catalog's components and materials.
     ProductFolderDependentsProbe,
-    // Where this module's snapshots of a corrected name are rewritten
-    // (issue #110) — found by `RecordDependenciesModule` the same way.
-    PrismaProductsCorrectionPropagator,
     ...CommandHandlers,
     ...QueryHandlers,
-    ProductCompositionFactory,
     ProductTree,
     { provide: MaterialRepository, useClass: PrismaMaterialRepository },
     { provide: ComponentRepository, useClass: PrismaComponentRepository },
@@ -59,14 +54,25 @@ import { XlsxMaterialImportSheetReader } from './spreadsheet/xlsx-material-impor
       useClass: XlsxMaterialImportSheetReader,
     },
     // A domain service carries no Nest decorator, so it is built here.
+    // A material is in use while any record references it — an MI, a
+    // standard BOM or a daily BOM, whichever module holds it (issue #94).
     {
       provide: MaterialImportReversion,
       useFactory: (
         materialImports: MaterialImportRepository,
         materials: MaterialRepository,
-        products: ProductRepository,
-      ) => new MaterialImportReversion(materialImports, materials, products),
-      inject: [MaterialImportRepository, MaterialRepository, ProductRepository],
+        recordDependencies: RecordDependencies,
+      ) =>
+        new MaterialImportReversion(
+          materialImports,
+          materials,
+          new DependentsMaterialUsage(recordDependencies),
+        ),
+      inject: [
+        MaterialImportRepository,
+        MaterialRepository,
+        RecordDependencies,
+      ],
     },
   ],
 })

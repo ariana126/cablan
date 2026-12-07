@@ -1,71 +1,57 @@
 import { plainToInstance } from 'class-transformer';
-import { validate, ValidationError } from 'class-validator';
+import { validate } from 'class-validator';
 
 import { UpdateStandardBomDto } from './update-standard-bom.dto';
 
-function validationErrors(
-  body: Record<string, unknown>,
-): Promise<ValidationError[]> {
-  return validate(plainToInstance(UpdateStandardBomDto, body));
+async function refusedProperties(body: Record<string, unknown>) {
+  const errors = await validate(plainToInstance(UpdateStandardBomDto, body), {
+    whitelist: true,
+    forbidNonWhitelisted: true,
+  });
+  return errors.map((error) => error.property);
 }
 
+// ADR 0011: an edit of a standard BOM changes its weights, description and
+// «فعال» flag only. Its MI may be sent — the handler refuses another.
 describe('UpdateStandardBomDto', () => {
-  // A `type="number"` edit-form input reports an empty value as `NaN`, which
-  // `JSON.stringify` turns into `null` on the wire — a legitimate "clear this
-  // field" gesture, not a malformed request (see this module's CLAUDE.md).
-  // `standardLength` cannot be empty, on edit exactly as on registration, so
-  // this must be an ordinary validation error rather than reaching
-  // `StandardLength.of()` unvalidated.
-  it('rejects a standard length explicitly cleared to null', async () => {
-    const errors = await validationErrors({ standardLength: null });
-
-    expect(errors.some((error) => error.property === 'standardLength')).toBe(
-      true,
-    );
+  it('accepts an empty edit, each field left as it is', async () => {
+    expect(await refusedProperties({})).toEqual([]);
   });
 
-  it('leaves the standard length unchanged when the field is omitted entirely', async () => {
-    const errors = await validationErrors({ miCode: '5678' });
-
-    expect(errors).toHaveLength(0);
+  it('accepts new weights, a description and the active flag', async () => {
+    expect(
+      await refusedProperties({
+        active: false,
+        description: 'اصلاح شده',
+        weights: [
+          {
+            componentId: '550e8400-e29b-41d4-a716-446655440001',
+            materialId: '550e8400-e29b-41d4-a716-446655440002',
+            weight: 105,
+          },
+        ],
+      }),
+    ).toEqual([]);
   });
 
-  it('accepts a well-formed standard length', async () => {
-    const errors = await validationErrors({ standardLength: 500 });
-
-    expect(errors).toHaveLength(0);
+  // Weighing no line is a change of its lines: the handler refuses it — a
+  // 409 on a standard BOM in use, the weight-missing 400 otherwise.
+  it('accepts weighing no line at all, leaving the refusal to the edit', async () => {
+    expect(await refusedProperties({ weights: [] })).toEqual([]);
   });
 
-  it('accepts a fractional standard length between zero and one', async () => {
-    const errors = await validationErrors({ standardLength: 0.1 });
-
-    expect(errors).toHaveLength(0);
+  it('accepts its MI, as an id', async () => {
+    expect(
+      await refusedProperties({
+        manufacturingInstructionId: '550e8400-e29b-41d4-a716-446655440004',
+      }),
+    ).toEqual([]);
   });
 
-  it('rejects a zero standard length', async () => {
-    const errors = await validationErrors({ standardLength: 0 });
-
-    expect(errors.some((error) => error.property === 'standardLength')).toBe(
-      true,
-    );
-  });
-
-  it('rejects a non-positive standard length', async () => {
-    const errors = await validationErrors({ standardLength: -1 });
-
-    expect(errors.some((error) => error.property === 'standardLength')).toBe(
-      true,
-    );
-  });
-});
-
-describe('UpdateStandardBomDto without a brand (issue #142)', () => {
-  it('refuses a body that still carries a brand', async () => {
-    const errors = await validate(
-      plainToInstance(UpdateStandardBomDto, { brand: 'Legrand' }),
-      { whitelist: true, forbidNonWhitelisted: true },
-    );
-
-    expect(errors.map((error) => error.property)).toEqual(['brand']);
-  });
+  it.each(['miCode', 'standardLength', 'components', 'brand'])(
+    'refuses %s',
+    async (property) => {
+      expect(await refusedProperties({ [property]: 'x' })).toEqual([property]);
+    },
+  );
 });

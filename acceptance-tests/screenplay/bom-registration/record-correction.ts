@@ -47,7 +47,8 @@ import {
   ViewMaterialList,
 } from './view-material-list';
 import { taskDependingOn } from '../common/task-depending-on';
-import { ProductSummary } from './view-product-list';
+import { readTheMiWithCode } from './manufacturing-instruction-records';
+import { theStandardBomWithMiCodeIn } from './standard-boms-of-mi';
 import { BomSummary } from './view-bom-list';
 import { StandardBomSummary } from './view-standard-bom-list';
 
@@ -98,17 +99,6 @@ const theMaterialNamed = async (
     `material named "${name}"`,
   );
 
-const theProductNamed = async (
-  actor: Reader,
-  name: string,
-): Promise<ProductSummary> =>
-  theOne(
-    (await read<ProductSummary[]>(actor, 'products')).filter((product) =>
-      isTheProductNamed(product, name),
-    ),
-    `product named "${name}"`,
-  );
-
 /** `GET boms/:id` — the detail view, which names the product and carries the review. */
 interface DailyBomDetail {
   id: string;
@@ -131,20 +121,22 @@ const theDailyBomWithOrderNumber = async (
   return read<DailyBomDetail>(actor, `boms/${id}`);
 };
 
-/** `GET standard-boms` also names each standard BOM's product (a snapshot the correction rewrites). */
+/** `GET standard-boms` also names each standard BOM's product (through its MI). */
 type StandardBomWithProductName = StandardBomSummary & { productName: string };
 
 const theStandardBomWithMiCode = async (
   actor: Reader,
   miCode: string,
-): Promise<StandardBomWithProductName> =>
-  theOne(
-    (await read<StandardBomWithProductName[]>(actor, 'standard-boms')).filter(
-      (standardBom) =>
-        withLatinDigits(standardBom.miCode) === withLatinDigits(miCode),
-    ),
-    `standard BOM with MI code "${miCode}"`,
+): Promise<StandardBomWithProductName> => {
+  const standardBom = theStandardBomWithMiCodeIn(
+    await read<StandardBomWithProductName[]>(actor, 'standard-boms'),
+    miCode,
   );
+  if (!standardBom) {
+    throw new Error(`No standard BOM with MI code "${miCode}" is registered.`);
+  }
+  return standardBom as StandardBomWithProductName;
+};
 
 /** Every (id, name) a composition names as a material. */
 const materialsOf = (
@@ -361,26 +353,30 @@ export const NoteTheWeightsOfDailyBom = (orderNumber: string): Interaction =>
 // Facts
 
 /**
- * «محصول «…» (همچنان) مواد اولیه «…» با کد «…» را داشته باشد» — the product's composition names
- * the material by that name, and that line is the material registered with that code. The
- * composition carries no code of its own (`GET products`), so the code is the referenced
- * material's.
+ * «روش تولید «…» (همچنان) مواد اولیه «…» با کد «…» را داشته باشد» — the MI's composition names the
+ * material by that name, and that line is the material registered with that code. The composition
+ * carries no code of its own, so the code is the referenced material's.
  */
-export const EnsureProductUsesMaterial = (
-  productName: string,
+export const EnsureMiUsesMaterial = (
+  miCode: string,
   materialName: string,
   code: string,
 ): Interaction =>
   Interaction.where(
-    d`#actor ensures product "${productName}" uses material "${materialName}" with code "${code}"`,
+    d`#actor ensures MI "${miCode}" uses material "${materialName}" with code "${code}"`,
     async (actor) => {
       const material = await theMaterialNamed(actor, materialName);
       await Ensure.that(material.code, equals<string | null>(code)).performAs(
         actor,
       );
-      const product = await theProductNamed(actor, productName);
+      const mi = await readTheMiWithCode(actor, miCode);
       await Ensure.that(
-        materialsOf(product.components),
+        mi.components.flatMap((component) =>
+          component.materials.map(({ materialId, name }) => ({
+            id: materialId,
+            name,
+          })),
+        ),
         contain({ id: material.id, name: materialName }),
       ).performAs(actor);
     },
@@ -446,42 +442,64 @@ export const EnsureDailyBomIsStillApprovedBy = (
     },
   );
 
-/** «محصول «…» جز «…» را داشته باشد» — its composition names the component. */
-export const EnsureProductHasComponent = (
-  productName: string,
+/** «روش تولید «…» جز «…» را داشته باشد» — its composition names the component. */
+export const EnsureMiHasComponent = (
+  miCode: string,
   componentName: string,
 ): Interaction =>
   Interaction.where(
-    d`#actor ensures product "${productName}" has component "${componentName}"`,
+    d`#actor ensures MI "${miCode}" has component "${componentName}"`,
     async (actor) => {
-      const product = await theProductNamed(actor, productName);
+      const mi = await readTheMiWithCode(actor, miCode);
       await Ensure.that(
-        product.components.map((component) => component.name),
+        mi.components.map((component) => component.name),
         contain(componentName),
       ).performAs(actor);
     },
   );
 
 /**
- * «آنالیز استاندارد «…» و آنالیز روزانه «…» مربوط به محصول «…» باشند» — the standard BOM still
- * belongs to the product of that name and names it so, and the daily BOM names it so too.
+ * «روش تولید «…»، آنالیز استاندارد «…»، سفارش «…» و آنالیز روزانه «…» مربوط به محصول «…» باشند» —
+ * the MI still belongs to the product of that name and names it so; its current standard BOM, the
+ * order's entry for the MI (`OrderReadModel.miCodes[].productName`) and the daily BOM name it so too.
  */
-export const EnsureStandardAndDailyBomBelongToProduct = (
+export const EnsureTheRecordsOfMiBelongToProduct = (
   miCode: string,
   orderNumber: string,
   productName: string,
 ): Interaction =>
   Interaction.where(
-    d`#actor ensures standard BOM "${miCode}" and daily BOM "${orderNumber}" belong to product "${productName}"`,
+    d`#actor ensures MI "${miCode}", its standard BOM, order "${orderNumber}" and daily BOM "${orderNumber}" belong to product "${productName}"`,
     async (actor) => {
-      const product = await theProductNamed(actor, productName);
-      const standardBom = await theStandardBomWithMiCode(actor, miCode);
+      const product = theOne(
+        (
+          await read<Array<{ id: string; name: string; fullName?: string }>>(
+            actor,
+            'products',
+          )
+        ).filter((candidate) => isTheProductNamed(candidate, productName)),
+        `product named "${productName}"`,
+      );
+      const mi = await readTheMiWithCode(actor, miCode);
       await Ensure.that(
-        {
-          productId: standardBom.productId,
-          productName: standardBom.productName,
-        },
+        { productId: mi.productId, productName: mi.productName },
         equals({ productId: product.id, productName }),
+      ).performAs(actor);
+      const standardBom = await theStandardBomWithMiCode(actor, miCode);
+      await Ensure.that(standardBom.productName, equals(productName)).performAs(
+        actor,
+      );
+      const order = await read<{
+        miCodes: Array<{ miCode: string; productName: string }>;
+      }>(actor, `orders/by-number/${encodeURIComponent(orderNumber)}`);
+      await Ensure.that(
+        order.miCodes
+          .filter(
+            (entry) =>
+              withLatinDigits(entry.miCode) === withLatinDigits(miCode),
+          )
+          .map((entry) => entry.productName),
+        equals([productName]),
       ).performAs(actor);
       const bom = await theDailyBomWithOrderNumber(actor, orderNumber);
       await Ensure.that(bom.productName, equals(productName)).performAs(actor);

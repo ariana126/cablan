@@ -11,7 +11,7 @@ function validationErrors(
 
 function withWeight(weight: unknown): Promise<ValidationError[]> {
   return validationErrors({
-    standardBomMiCode: '1001',
+    miCode: '1001',
     components: [
       { componentId: 'c', materials: [{ materialId: 'm', weight }] },
     ],
@@ -64,19 +64,17 @@ describe('UpdateBomDto', () => {
     expect(errors).toHaveLength(0);
   });
 
-  it('rejects components given without a standardBomMiCode to reclone from', async () => {
+  it('rejects components given without a miCode to reclone from', async () => {
     const errors = await validationErrors({
       components: [{ componentId: 'component-1', materials: [] }],
     });
 
-    expect(errors.some((error) => error.property === 'standardBomMiCode')).toBe(
-      true,
-    );
+    expect(errors.some((error) => error.property === 'miCode')).toBe(true);
   });
 
-  it('accepts components given alongside a standardBomMiCode', async () => {
+  it('accepts components given alongside a miCode', async () => {
     const errors = await validationErrors({
-      standardBomMiCode: '0001',
+      miCode: '0001',
       components: [
         {
           componentId: 'component-1',

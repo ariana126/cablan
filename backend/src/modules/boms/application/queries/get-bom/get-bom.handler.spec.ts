@@ -29,7 +29,7 @@ describe('GetBomHandler', () => {
     bomReportRepository.seedDetail({
       id: bomId.asString(),
       standardBomId: 'standard-bom-1',
-      standardBomMiCode: '1001',
+      miCode: '1001',
       productName: 'Product 1',
       productCode: 'P-1',
       sampleLength: 50,
@@ -67,7 +67,7 @@ describe('GetBomHandler', () => {
     expect(result).toEqual({
       id: bomId.asString(),
       standardBomId: 'standard-bom-1',
-      standardBomMiCode: '1001',
+      miCode: '1001',
       productName: 'Product 1',
       productCode: 'P-1',
       sampleLength: 50,
@@ -107,7 +107,7 @@ describe('GetBomHandler', () => {
     bomReportRepository.seedDetail({
       id: bomId.asString(),
       standardBomId: 'standard-bom-1',
-      standardBomMiCode: '1001',
+      miCode: '1001',
       productName: 'Product 1',
       productCode: 'P-1',
       sampleLength: null,
@@ -160,7 +160,7 @@ describe('GetBomHandler', () => {
     bomReportRepository.seedDetail({
       id: bomId.asString(),
       standardBomId: 'standard-bom-1',
-      standardBomMiCode: '1001',
+      miCode: '1001',
       productName: 'Product 1',
       productCode: 'P-1',
       sampleLength: null,
@@ -184,13 +184,43 @@ describe('GetBomHandler', () => {
     expect(result.editHistory).toEqual([CORRECTION_READ_MODEL]);
   });
 
+  it('gets a BOM pinned to no standard BOM as such (ADR 0011)', async () => {
+    const bomReportRepository = new InMemoryBomReportRepository();
+    const bomId = Identity.new();
+    bomReportRepository.seedDetail({
+      id: bomId.asString(),
+      standardBomId: null,
+      miCode: '1001',
+      productName: 'Product 1',
+      productCode: 'P-1',
+      sampleLength: null,
+      standardLength: 305,
+      orderNumber: 'ORD-2001',
+      trackingNumber: 'TRK-3001',
+      registeredBy: 'Sina',
+      registeredAt: new Date('2026-06-22T04:00:00.000Z'),
+      description: null,
+      approvalStatus: ApprovalStatus.Pending,
+      reviewedBy: null,
+      managementNote: null,
+      editHistory: [],
+      isLatestOfTrackingNumber: true,
+      components: [],
+    });
+    const sut = new GetBomHandler(bomReportRepository);
+
+    const result = await sut.execute(new GetBomQuery(bomId));
+
+    expect(result.standardBomId).toBeNull();
+  });
+
   it('gets a pending BOM with no reviewer and no management note', async () => {
     const bomReportRepository = new InMemoryBomReportRepository();
     const bomId = Identity.new();
     bomReportRepository.seedDetail({
       id: bomId.asString(),
       standardBomId: 'standard-bom-1',
-      standardBomMiCode: '1001',
+      miCode: '1001',
       productName: 'Product 1',
       productCode: 'P-1',
       sampleLength: null,
@@ -227,7 +257,7 @@ describe('GetBomHandler', () => {
       bomReportRepository.seedDetail({
         id: bomId.asString(),
         standardBomId: 'standard-bom-1',
-        standardBomMiCode: '1001',
+        miCode: '1001',
         productName: 'Product 1',
         productCode: 'P-1',
         sampleLength: null,

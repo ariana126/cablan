@@ -26,6 +26,7 @@ const PAGE_ICONS: Readonly<Record<string, IconName>> = {
   'pm-plans': 'calendar-days',
   'pm-schedule/daily': 'checklist',
   'pm-schedule/overview': 'calendar',
+  'manufacturing-instructions': 'recipe',
   products: 'package',
   components: 'layers',
   materials: 'flask',

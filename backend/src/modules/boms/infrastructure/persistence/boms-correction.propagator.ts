@@ -14,8 +14,8 @@ import { TransactionalAdapterPrisma } from '@nestjs-cls/transactional-adapter-pr
  * `product_name`, and its composition's component and material names; an
  * order's MI codes' `product_name`; — issue #101 — a daily BOM's
  * `order_number`, when the System Admin renumbers its order; and — issue
- * #126 — a daily BOM's `standard_length`, when the System Admin corrects its
- * standard BOM.
+ * #126, ADR 0011 — a daily BOM's `standard_length`, when the System Admin
+ * corrects its MI's.
  * Nothing else of a daily BOM moves — not its weights, its review (status,
  * reviewer, note, pending review edits) or its edit history, whose stored
  * lines are history and keep the names they were written with. A reviewed
@@ -25,8 +25,8 @@ import { TransactionalAdapterPrisma } from '@nestjs-cls/transactional-adapter-pr
  * so `bom.updated_at` (which a pre-#73 pending review edit is dated by)
  * keeps its value.
  *
- * A daily BOM stores its standard BOM's id, not its product's, so the product
- * is found through `standard_bom.product_id` — a read of
+ * A daily BOM stores its MI's id, not its product's, so the product is found
+ * through `manufacturing_instruction.product_id` — a read of
  * `manufacturing-instructions`' table, like the dashboard's (see this
  * module's CLAUDE.md); dependency-cruiser cannot see it. And it stores its
  * order's number, not its id, so the daily BOMs of a renumbered order are
@@ -48,8 +48,8 @@ export class PrismaBomsCorrectionPropagator extends CorrectionPropagator {
     correction: RecordCorrection,
     before: CorrectableFields,
   ): Promise<void> {
-    if (reference.type === 'StandardBom') {
-      await this.propagateStandardBomCorrection(reference.id, correction);
+    if (reference.type === 'ManufacturingInstruction') {
+      await this.propagateMiCorrection(reference.id, correction);
       return;
     }
     if (reference.type === 'Product') {
@@ -102,8 +102,9 @@ export class PrismaBomsCorrectionPropagator extends CorrectionPropagator {
     if (name !== undefined) {
       await db.$executeRaw`
         UPDATE "bom" SET "product_name" = ${name}
-        WHERE "standard_bom_id" IN (
-          SELECT "id" FROM "standard_bom" WHERE "product_id" = ${productId}
+        WHERE "manufacturing_instruction_id" IN (
+          SELECT "id" FROM "manufacturing_instruction"
+          WHERE "product_id" = ${productId}
         )`;
       await db.orderMiCode.updateMany({
         where: { productId },
@@ -113,8 +114,9 @@ export class PrismaBomsCorrectionPropagator extends CorrectionPropagator {
     if (code !== undefined) {
       await db.$executeRaw`
         UPDATE "bom" SET "product_code" = ${code}
-        WHERE "standard_bom_id" IN (
-          SELECT "id" FROM "standard_bom" WHERE "product_id" = ${productId}
+        WHERE "manufacturing_instruction_id" IN (
+          SELECT "id" FROM "manufacturing_instruction"
+          WHERE "product_id" = ${productId}
         )`;
       await db.orderMiCode.updateMany({
         where: { productId },
@@ -124,21 +126,30 @@ export class PrismaBomsCorrectionPropagator extends CorrectionPropagator {
   }
 
   /**
-   * Issue #126: the System Admin's correction of a standard BOM in use
-   * rewrites the standard length its daily BOMs copied at
-   * registration — through raw SQL, so `updated_at` keeps its value — and
-   * nothing else of them. Its MI code cannot change while it is in use, so
-   * neither the daily BOMs' MI code nor any order needs anything.
+   * Issue #126, ADR 0011: the System Admin's correction of an MI in use
+   * rewrites the standard length its daily BOMs cloned — through raw SQL, so
+   * `updated_at` keeps its value — and nothing else of them. An MI code never
+   * changes on an MI in use; were one ever carried, its daily BOMs and order
+   * lines would follow it the same way.
    */
-  private async propagateStandardBomCorrection(
-    standardBomId: string,
-    { standardLength }: RecordCorrection,
+  private async propagateMiCorrection(
+    manufacturingInstructionId: string,
+    { name, standardLength }: RecordCorrection,
   ): Promise<void> {
     const db = this.txHost.tx;
     if (standardLength !== undefined) {
       await db.$executeRaw`
         UPDATE "bom" SET "standard_length" = ${standardLength}
-        WHERE "standard_bom_id" = ${standardBomId}`;
+        WHERE "manufacturing_instruction_id" = ${manufacturingInstructionId}`;
+    }
+    if (name !== undefined) {
+      await db.$executeRaw`
+        UPDATE "bom" SET "mi_code" = ${name}
+        WHERE "manufacturing_instruction_id" = ${manufacturingInstructionId}`;
+      await db.orderMiCode.updateMany({
+        where: { manufacturingInstructionId },
+        data: { miCode: name },
+      });
     }
   }
 }

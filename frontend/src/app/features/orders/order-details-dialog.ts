@@ -77,7 +77,7 @@ export interface OrderDetailsChoice {
       <mat-dialog-content class="order-details" tabindex="0">
         <h3 class="order-details__subtitle" [id]="codesHeadingId">کدهای MI</h3>
         <ul class="order-codes" [attr.aria-labelledby]="codesHeadingId">
-          @for (code of shown.miCodes; track code.standardBomId) {
+          @for (code of shown.miCodes; track code.manufacturingInstructionId) {
             <li>
               <bdi class="order-codes__code cell-id">{{ code.miCode }}</bdi>
               <span class="order-codes__product">{{ code.productName }}</span>

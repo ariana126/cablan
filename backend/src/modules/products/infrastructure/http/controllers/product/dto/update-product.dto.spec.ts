@@ -4,7 +4,6 @@ import { validate, ValidationError } from 'class-validator';
 import { UpdateProductDto } from './update-product.dto';
 
 const UUID = '550e8400-e29b-41d4-a716-446655440001';
-const OTHER_UUID = '550e8400-e29b-41d4-a716-446655440002';
 
 function errorsFor(body: Record<string, unknown>): Promise<ValidationError[]> {
   return validate(plainToInstance(UpdateProductDto, body), {
@@ -13,89 +12,15 @@ function errorsFor(body: Record<string, unknown>): Promise<ValidationError[]> {
   });
 }
 
-// The product tree made `code` required on every edit.
-function withComponent(component: Record<string, unknown>) {
-  return errorsFor({ code: '7', components: [{ name: 'مغزی', ...component }] });
-}
-
-function withMaterial(material: Record<string, unknown>) {
-  return withComponent({ materials: [{ name: 'قلع', ...material }] });
-}
-
-// Issue #136: the System Admin's correction of a product's composition in use
-// — `replacesId` on component and material entries, `standardWeights` on an
-// added material.
-describe('UpdateProductDto — composition correction entries', () => {
-  it('accepts an added material with a standard weight for each standard BOM', async () => {
-    expect(
-      await withMaterial({
-        standardWeights: [
-          { standardBomId: UUID, weight: 20 },
-          { standardBomId: OTHER_UUID, weight: 25.5 },
-        ],
-      }),
-    ).toHaveLength(0);
-  });
-
-  it('accepts a component replacing another and a material replacing another', async () => {
-    expect(
-      await withComponent({
-        replacesId: UUID,
-        materials: [{ name: 'آلومینیوم', replacesId: OTHER_UUID }],
-      }),
-    ).toHaveLength(0);
-  });
-
-  it.each([
-    ['a replacesId that is no uuid', { replacesId: 'core' }],
-    ['a replacesId with an id', { id: UUID, replacesId: OTHER_UUID }],
-  ])('refuses a component entry with %s', async (_label, entry) => {
-    expect(
-      await withComponent({ ...entry, materials: [{ name: 'مس' }] }),
-    ).not.toHaveLength(0);
-  });
-
-  it.each([
-    ['a replacesId that is no uuid', { replacesId: 'copper' }],
-    ['a replacesId with an id', { id: UUID, replacesId: OTHER_UUID }],
-    [
-      'standard weights on a kept material',
-      { id: UUID, standardWeights: [{ standardBomId: UUID, weight: 20 }] },
-    ],
-    [
-      'standard weights on a replacing material',
-      {
-        replacesId: UUID,
-        standardWeights: [{ standardBomId: UUID, weight: 20 }],
-      },
-    ],
-    [
-      'a standard weight of zero',
-      { standardWeights: [{ standardBomId: UUID, weight: 0 }] },
-    ],
-    [
-      'a negative standard weight',
-      { standardWeights: [{ standardBomId: UUID, weight: -1 }] },
-    ],
-    [
-      'a standard weight without its standard BOM',
-      { standardWeights: [{ weight: 20 }] },
-    ],
-    [
-      'a standard weight for a standard BOM id that is no uuid',
-      { standardWeights: [{ standardBomId: 'MI-100', weight: 20 }] },
-    ],
-    [
-      'two standard weights for one standard BOM',
-      {
-        standardWeights: [
-          { standardBomId: UUID, weight: 20 },
-          { standardBomId: UUID, weight: 25 },
-        ],
-      },
-    ],
-  ])('refuses a material entry with %s', async (_label, entry) => {
-    expect(await withMaterial(entry)).not.toHaveLength(0);
+// ADR 0011: the recipe is the MI's (`UpdateManufacturingInstructionDto`);
+// a product's edit carries no composition.
+describe('UpdateProductDto — no composition', () => {
+  it('refuses components', async () => {
+    const errors = await errorsFor({
+      code: '7',
+      components: [{ name: 'مغزی', materials: [{ name: 'مس' }] }],
+    });
+    expect(errors.map((error) => error.property)).toEqual(['components']);
   });
 });
 

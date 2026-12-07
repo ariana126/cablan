@@ -1,3 +1,4 @@
+import { GetCompositionCatalogHandler } from '@products/application/queries/get-composition-catalog/get-composition-catalog.handler';
 import { GetProductHandler } from '@products/application/queries/get-product/get-product.handler';
 import { GetProductFolderDeletionHandler } from '@products/application/queries/get-product-folder-deletion/get-product-folder-deletion.handler';
 import { ListComponentsHandler } from '@products/application/queries/list-components/list-components.handler';
@@ -12,6 +13,8 @@ export const QueryHandlers = [
   PreviewMaterialImportHandler,
   // components
   ListComponentsHandler,
+  // the catalog an MI's composition is built from
+  GetCompositionCatalogHandler,
   // products
   ListProductsHandler,
   GetProductHandler,

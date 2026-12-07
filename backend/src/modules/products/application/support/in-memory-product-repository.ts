@@ -42,14 +42,6 @@ export class InMemoryProductRepository extends ProductRepository {
     return Promise.resolve([...this.productsById.values()]);
   }
 
-  anyUsesMaterial(materialIds: readonly Identity[]): Promise<boolean> {
-    return Promise.resolve(
-      [...this.productsById.values()].some((product) =>
-        materialIds.some((id) => product.usesMaterial(id)),
-      ),
-    );
-  }
-
   inFolder(folderId: Identity | null): Promise<Product[]> {
     return Promise.resolve(
       [...this.productsById.values()].filter((product) => {

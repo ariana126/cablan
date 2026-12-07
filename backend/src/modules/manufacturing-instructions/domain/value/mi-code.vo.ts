@@ -2,7 +2,7 @@ import { toAsciiDigits, ValueObject } from '@framework/domain';
 
 // The unique business code identifying a standard BOM. Uniqueness is not a
 // property of the value itself — it's an application-layer invariant,
-// enforced by `ManufacturingInstructionRepository.findByMiCode` (see the register/edit
+// enforced by `StandardBomRepository.findByMiCode` (see the register/edit
 // handlers) — this value object only guards non-emptiness.
 export class MiCode extends ValueObject {
   private constructor(private readonly value: string) {

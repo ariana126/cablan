@@ -1,0 +1,98 @@
+/* 32rem is the design system's form-dialog width. */
+:host {
+  display: block;
+  inline-size: 32rem;
+  max-inline-size: 100%;
+}
+
+mat-dialog-content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cablan-space-4);
+  overflow-y: auto;
+}
+
+/* The root error sits between the head and the scrolling content (see the template comment on why it
+   lives outside that element), so these paddings line it up with both. */
+.form-error-slot {
+  padding-inline: var(--cablan-space-6);
+  padding-block-end: var(--cablan-space-4);
+}
+
+.components {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cablan-space-4);
+}
+
+.component-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cablan-space-3);
+  padding: var(--cablan-space-4);
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: var(--mat-sys-corner-medium);
+  background-color: var(--mat-sys-surface-container-low);
+
+  > legend {
+    padding-inline: var(--cablan-space-2);
+    color: var(--mat-sys-on-surface-variant);
+    font: var(--mat-sys-label-large);
+  }
+}
+
+/* The picker and its row's move buttons side by side; the buttons' inset centres the 32px buttons
+   on the 48px field. */
+.component-row-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--cablan-space-2);
+}
+
+.component-row-order {
+  display: flex;
+  gap: var(--cablan-space-1);
+  padding-block-start: var(--cablan-space-2);
+}
+
+.materials {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cablan-space-3);
+}
+
+.material-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cablan-space-2);
+  padding: var(--cablan-space-3);
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: var(--mat-sys-corner-medium);
+  background-color: var(--mat-sys-surface-container);
+
+  > legend {
+    padding-inline: var(--cablan-space-2);
+    color: var(--mat-sys-on-surface-variant);
+    font: var(--mat-sys-label-large);
+  }
+}
+
+.component-row-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--cablan-space-2);
+}
+
+/* The product fixed by whoever opened the form, as plain text. */
+.locked-product {
+  margin: 0;
+  font: var(--mat-sys-body-medium);
+}
+
+/* «کد MI» beside «متراژ استاندارد»: two short fields; they stack on a phone. */
+.field-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: var(--cablan-space-4);
+}

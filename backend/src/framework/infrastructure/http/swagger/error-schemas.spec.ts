@@ -21,4 +21,13 @@ describe('RecordHasDependentsSchema', () => {
 
     expect(recordType.enum).toContain('ProductFolder');
   });
+
+  // ADR 0011: an MI is refused as a record in use like any other.
+  it('documents the manufacturing instruction as a record type', () => {
+    const { recordType } = RecordHasDependentsSchema.properties as unknown as {
+      recordType: { enum: string[] };
+    };
+
+    expect(recordType.enum).toContain('ManufacturingInstruction');
+  });
 });

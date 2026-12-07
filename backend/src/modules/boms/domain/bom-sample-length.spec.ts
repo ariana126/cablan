@@ -1,3 +1,4 @@
+import { MiClone } from '@boms/domain/value/mi-clone';
 import { Identity, Role } from '@framework/domain';
 
 import { Bom } from './bom.aggregate';
@@ -56,11 +57,14 @@ function registerSample(
   sample: BomComponentLine[],
 ): Bom {
   return Bom.register(
+    MiClone.of({
+      manufacturingInstructionId: Identity.new(),
+      miCode: 'MI-100',
+      productName: 'کابل NYY',
+      productCode: 'P-1',
+      standardLength: 305,
+    }),
     Identity.new(),
-    'MI-100',
-    'کابل NYY',
-    'P-1',
-    305,
     OrderNumber.fromString('ORD-5001'),
     TrackingNumber.fromString('TRK-5001'),
     undefined,
@@ -82,11 +86,14 @@ function registered(
   const bom =
     sampleLength === null
       ? Bom.registerUnsampled(
+          MiClone.of({
+            manufacturingInstructionId: Identity.new(),
+            miCode: 'MI-100',
+            productName: 'کابل NYY',
+            productCode: 'P-1',
+            standardLength: 305,
+          }),
           Identity.new(),
-          'MI-100',
-          'کابل NYY',
-          'P-1',
-          305,
           OrderNumber.fromString('ORD-5001'),
           TrackingNumber.fromString('TRK-5001'),
           undefined,
@@ -107,11 +114,14 @@ function registered(
 function storedWithUnmeasuredTin(sampleLength: SampleLength | null): Bom {
   return Bom.fromPersistence(
     Identity.new(),
+    MiClone.of({
+      manufacturingInstructionId: Identity.new(),
+      miCode: 'MI-100',
+      productName: 'کابل NYY',
+      productCode: 'P-1',
+      standardLength: 305,
+    }),
     Identity.new(),
-    'MI-100',
-    'کابل NYY',
-    'P-1',
-    305,
     OrderNumber.fromString('ORD-5001'),
     TrackingNumber.fromString('TRK-5001'),
     undefined,
@@ -202,10 +212,16 @@ describe('a daily BOM’s sample length (issue #143)', () => {
 
     const sut = source.resample(
       true,
-      Identity.new(),
-      'کابل NYY',
-      'P-1',
-      305,
+      {
+        mi: MiClone.of({
+          manufacturingInstructionId: source.manufacturingInstructionId(),
+          miCode: source.miCode(),
+          productName: 'کابل NYY',
+          productCode: 'P-1',
+          standardLength: 305,
+        }),
+        currentStandardBomId: Identity.new(),
+      },
       cm(25),
       [coreLine(1.5, 1)],
       undefined,

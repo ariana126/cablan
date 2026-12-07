@@ -30,7 +30,7 @@ function product(
   fullName: string,
   fullCode: string | null,
 ): AppProduct {
-  return { id, folderId, name, naming: 'path', code, fullName, fullCode, components: [] };
+  return { id, folderId, name, naming: 'path', code, fullName, fullCode };
 }
 
 /** product-tree.feature's search outline: «شبکه › UTP › مس › LEGRAND» (02/003/4/7) and

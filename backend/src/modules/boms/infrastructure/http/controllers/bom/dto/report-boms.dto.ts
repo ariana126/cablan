@@ -44,7 +44,7 @@ export class BomReportFiltersDto {
   @IsArray()
   @IsString({ each: true })
   @ApiPropertyOptional({ type: String, isArray: true, example: ['1001'] })
-  standardBomMiCodes?: string[];
+  miCodes?: string[];
 
   @IsOptional()
   @IsArray()

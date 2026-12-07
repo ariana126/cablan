@@ -9,13 +9,15 @@ import { TransactionHost } from '@nestjs-cls/transactional';
 import { TransactionalAdapterPrisma } from '@nestjs-cls/transactional-adapter-prisma';
 
 /**
- * `manufacturing-instructions`' snapshots of a corrected name (issue #110): a
- * standard BOM's `product_name`, and its composition's component and material
- * names. Weights, MI codes and the active flag are never touched. Rewritten
- * directly, on `txHost.tx`, in the correction's transaction — no aggregate,
- * no event. The product name goes through raw SQL so `standard_bom.updated_at`
- * keeps its value: a correction is not an edit of the standard BOM. Found by
- * `RecordDependenciesModule` because it extends `CorrectionPropagator`.
+ * `manufacturing-instructions`' snapshots of a corrected name (issue #110,
+ * ADR 0011): an MI's `product_name`/`product_code` (its product's full name
+ * and code, carried by the product tree's corrections too), and the
+ * component and material names of every MI's and standard BOM's
+ * composition. Weights, MI codes and the active flag are never touched.
+ * Rewritten directly, on `txHost.tx`, in the correction's transaction — no
+ * aggregate, no event. The MI's product snapshot goes through raw SQL so its
+ * `updated_at` keeps its value: a correction is not an edit of the MI. Found
+ * by `RecordDependenciesModule` because it extends `CorrectionPropagator`.
  */
 @Injectable()
 export class PrismaManufacturingInstructionsCorrectionPropagator extends CorrectionPropagator {
@@ -34,16 +36,15 @@ export class PrismaManufacturingInstructionsCorrectionPropagator extends Correct
     const db = this.txHost.tx;
     if (reference.type === 'Product') {
       // A product's correction carries its full name and full code (the
-      // product tree): `name` is the full name its standard BOMs show,
-      // `code` the full code — each only when it changed.
+      // product tree), each only when it changed.
       if (name !== undefined) {
         await db.$executeRaw`
-          UPDATE "standard_bom" SET "product_name" = ${name}
+          UPDATE "manufacturing_instruction" SET "product_name" = ${name}
           WHERE "product_id" = ${reference.id}`;
       }
       if (code !== undefined) {
         await db.$executeRaw`
-          UPDATE "standard_bom" SET "product_code" = ${code}
+          UPDATE "manufacturing_instruction" SET "product_code" = ${code}
           WHERE "product_id" = ${reference.id}`;
       }
       return;
@@ -57,10 +58,18 @@ export class PrismaManufacturingInstructionsCorrectionPropagator extends Correct
           where: { componentId: reference.id },
           data: { name },
         });
+        await db.standardBomComponent.updateMany({
+          where: { componentId: reference.id },
+          data: { name },
+        });
         return;
       }
       case 'Material': {
         await db.manufacturingInstructionMaterial.updateMany({
+          where: { materialId: reference.id },
+          data: { name },
+        });
+        await db.standardBomMaterial.updateMany({
           where: { materialId: reference.id },
           data: { name },
         });

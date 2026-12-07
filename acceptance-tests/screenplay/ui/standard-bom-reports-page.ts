@@ -118,6 +118,43 @@ export const StandardBomReportsPage = {
     ).describedAs('active status cells, in rendered order'),
 
   /**
+   * ASSUMPTION (MI, plan `2026-12-07-manufacturing-information.md`): the «جاری» column («بله» /
+   * «خیر»), a `mat-column-isCurrent` cell per row — a structural column-def class the accessibility
+   * gate does not protect.
+   */
+  currentCells: () =>
+    PageElements.located(
+      By.css('.mat-mdc-row td.mat-column-isCurrent'),
+    ).describedAs('current cells, in rendered order'),
+
+  /** The report's rows (structural, ungated) — for reaching one of several rows of one MI code. */
+  rows: () =>
+    PageElements.located(By.css('.mat-mdc-row')).describedAs(
+      'standard BOM report rows',
+    ),
+
+  /** A row's «جاری» cell — see `currentCells`. */
+  currentCellOfRow: () =>
+    PageElement.located(By.css('td.mat-column-isCurrent')).describedAs(
+      "the row's current cell",
+    ),
+
+  /** A row's MI code cell. */
+  miCodeCellOfRow: () =>
+    PageElement.located(By.css('td.mat-column-miCode')).describedAs(
+      "the row's MI code cell",
+    ),
+
+  /**
+   * ASSUMPTION: a row's detail button, named «جزئیات <MI code>» like `detailButton` — two rows of
+   * one MI share that name, so it is reached through its row.
+   */
+  detailButtonOfRow: () =>
+    PageElement.located(By.role('button', { name: /^جزئیات / })).describedAs(
+      "the row's detail button",
+    ),
+
+  /**
    * Detail button for a standard BOM with specific MI code.
    * Located in the actions column.
    */

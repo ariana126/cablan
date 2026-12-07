@@ -8,6 +8,7 @@ import {
   Task,
 } from '@serenity-js/core';
 import { WaitUntil } from '../common/polling';
+import { withLatinDigits } from '../common/persian-digits';
 import {
   Ensure,
   equals,
@@ -36,7 +37,11 @@ import {
   rememberRegisteredBom,
   theAttempt,
 } from './bom-details';
-import { StandardBomSummary } from './view-standard-bom-list';
+import {
+  findTheMiWithCode,
+  ManufacturingInstructionReadModel,
+  readTheMiWithCode,
+} from './manufacturing-instruction-records';
 import { TheBomList, ViewBomList } from './view-bom-list';
 
 /** What the daily-BOM form is filled with, besides the weights. */
@@ -63,9 +68,7 @@ const legacyRegisterRequestBody = (details: NewBomDetails) => ({
   // `standard-boms`' own id-keyed lookup (see `backend/src/modules/boms/CLAUDE.md`'s "Why the
   // cross-module query is keyed by MI code, not by id"). `standardBomId` is a real field on
   // `NewBomDetails`/the read model, but only ever the *response*'s shape, never the request's.
-  ...(details.standardBomMiCode !== ''
-    ? { standardBomMiCode: details.standardBomMiCode }
-    : {}),
+  ...(details.miCode !== '' ? { miCode: details.miCode } : {}),
   orderNumber: details.orderNumber,
   trackingNumber: details.trackingNumber,
   ...(details.description !== undefined
@@ -81,19 +84,15 @@ const legacyRegisterRequestBody = (details: NewBomDetails) => ({
 });
 
 /**
- * Reads the given standard BOM's CURRENT composition off an already-fetched `GET /standard-boms`
- * response (`LastResponse`) and turns it into a fresh, cloned composition (with real master
- * component/material ids, each material given a fresh weight) — the API-door equivalent of what
- * the real "new daily BOM" form is assumed to do automatically once a standard BOM is chosen by
- * its MI code (`bom-form.ts#ChooseMiCode`, `BomsPage.miCodeSelect`).
- * Mirrors `screenplay/bom-registration/register-standard-bom.ts#cloneProductComposition` exactly,
- * one level up the clone chain. Assumes a `Send.a(GetRequest.to('standard-boms'))` was already
- * performed by the same actor immediately before this runs.
+ * Reads the MI's composition off an already-fetched `GET manufacturing-instructions` response
+ * (`LastResponse`) and turns it into a fresh daily BOM composition (catalog ids, a weight per
+ * material) — the API-door equivalent of what the new daily BOM form does once the MI is chosen
+ * (`bom-form.ts#ChooseMiCode`). Since MIs a daily BOM clones its MI's composition, whether or not
+ * the MI has a standard BOM yet.
  */
-const cloneStandardBomComposition = async (
+const cloneMiComposition = async (
   actor: AnswersQuestions,
-  standardBomId: string,
-  standardBomMiCode: string,
+  miCode: string,
   // Defaults to a fresh, arbitrary weight — every existing call site (registring-bom.feature's own
   // automation) leaves this unset, since no scenario there asserts a specific value. Given an
   // explicit lookup instead (keyed by BOTH component and material name, since a daily BOM can
@@ -106,23 +105,26 @@ const cloneStandardBomComposition = async (
     materialName: string,
   ) => number = () => freshWeightInGrams(),
 ): Promise<NewComponentInBom[]> => {
-  const standardBoms = await actor.answer(
-    LastResponse.body<StandardBomSummary[]>(),
-  );
-  const found = standardBoms.find(
-    (standardBom) => standardBom.id === standardBomId,
+  // Since MIs the composition a daily BOM clones is its MI's (plan
+  // `2026-12-07-manufacturing-information.md`), read off `GET manufacturing-instructions`.
+  const found = findTheMiWithCode(
+    (
+      await actor.answer(
+        LastResponse.body<{ items: ManufacturingInstructionReadModel[] }>(),
+      )
+    ).items,
+    miCode,
   );
   if (!found) {
     throw new Error(
-      `Standard BOM with MI code "${standardBomMiCode}" (${standardBomId}) was not found while ` +
-        'cloning its composition into a new daily BOM.',
+      `MI "${miCode}" was not found while cloning its composition into a new daily BOM.`,
     );
   }
   return found.components.map((component) => ({
-    componentId: component.id,
+    componentId: component.componentId,
     componentName: component.name,
     materials: component.materials.map((material) => ({
-      materialId: material.id,
+      materialId: material.materialId,
       materialName: material.name,
       weightInGrams: weightForMaterial(component.name, material.name),
     })),
@@ -144,17 +146,7 @@ const ForEachClonedMaterialWeightField = (
   valueFor: (componentName: string, materialName: string) => string,
 ): Interaction =>
   Interaction.where(description, async (actor) => {
-    await Send.a(GetRequest.to('standard-boms')).performAs(actor);
-    const standardBoms = await actor.answer(
-      LastResponse.body<StandardBomSummary[]>(),
-    );
-    const found = standardBoms.find((s) => s.id === standardBom.id);
-    if (!found) {
-      throw new Error(
-        `Standard BOM with MI code "${standardBom.miCode}" (${standardBom.id}) was not found ` +
-          'while reaching its cloned material weight fields.',
-      );
-    }
+    const found = await readTheMiWithCode(actor, standardBom.miCode);
     for (const component of found.components) {
       for (const material of component.materials) {
         // The composition is cloned once the order's MI code is chosen — after a lookup.
@@ -174,7 +166,7 @@ const ForEachClonedMaterialWeightField = (
 /**
  * Fills in a weight for every material the open daily BOM form has cloned from `standardBom` —
  * right after the standard BOM has been selected. A fresh, arbitrary one unless `weightForMaterial`
- * names it (see `cloneStandardBomComposition`'s parameter of the same name). Mirrors
+ * names it (see `cloneMiComposition`'s parameter of the same name). Mirrors
  * `screenplay/bom-registration/register-standard-bom.ts#FillInClonedMaterialWeights`.
  */
 const FillInClonedMaterialWeights = (
@@ -306,7 +298,7 @@ export const RegisterBom = {
   /** The API door — used for background test-data setup and the access-denied "تلاش می کند" rule. */
   viaApiUsing: (details: NewBomDetails): Task =>
     Task.where(
-      d`#actor registers a new daily BOM for standard BOM "${details.standardBomMiCode}" (via API)`,
+      d`#actor registers a new daily BOM for standard BOM "${details.miCode}" (via API)`,
       Send.a(PostRequest.to('boms').with(registerRequestBody(details))),
     ),
 };
@@ -322,9 +314,9 @@ export const RegisterBom = {
 export const RegisterBomAndRememberIt = (
   standardBom: { id: string; miCode: string },
   overrides: Partial<
-    Omit<NewBomDetails, 'standardBomId' | 'standardBomMiCode' | 'components'>
+    Omit<NewBomDetails, 'standardBomId' | 'miCode' | 'components'>
   > = {},
-  /** See `cloneStandardBomComposition`'s own comment above — left unset by every
+  /** See `cloneMiComposition`'s own comment above — left unset by every
    * bom-registration call site, given explicitly by bom-reporting's own fixture setup. */
   weightForMaterial?: (componentName: string, materialName: string) => number,
 ): Task =>
@@ -336,15 +328,15 @@ export const RegisterBomAndRememberIt = (
   );
 
 /**
- * «پیش از تعریف سفارشات، آنالیزهای روزانه زیر ثبت شده باشند» (issue #101): a daily BOM as it was
- * registered before orders existed — through the test-only `POST testing/boms/legacy-daily-boms`
+ * A daily BOM as it was registered before orders and sample lengths existed (issues #101, #143) —
+ * through the test-only `POST testing/boms/legacy-daily-boms`
  * (body as `POST boms`, MI code required, the order rule bypassed; sent with the actor's token, so
  * it is registered by them). No order is defined for it.
  */
 export const RegisterLegacyBomAndRememberIt = (
   standardBom: { id: string; miCode: string },
   overrides: Partial<
-    Omit<NewBomDetails, 'standardBomId' | 'standardBomMiCode' | 'components'>
+    Omit<NewBomDetails, 'standardBomId' | 'miCode' | 'components'>
   > = {},
   /** The weights it is stored with, verbatim — it predates the sample length (issue #143). */
   weightForMaterial?: (componentName: string, materialName: string) => number,
@@ -360,20 +352,19 @@ const RegisterDraftedBomAndRememberIt = (
   route: 'boms' | 'testing/boms/legacy-daily-boms',
   standardBom: { id: string; miCode: string },
   overrides: Partial<
-    Omit<NewBomDetails, 'standardBomId' | 'standardBomMiCode' | 'components'>
+    Omit<NewBomDetails, 'standardBomId' | 'miCode' | 'components'>
   >,
   weightForMaterial?: (componentName: string, materialName: string) => number,
 ): Task => {
   let details!: NewBomDetails;
   return Task.where(
     d`#actor registers a new daily BOM for standard BOM "${standardBom.miCode}" (via ${route}) and remembers it`,
-    Send.a(GetRequest.to('standard-boms')),
+    Send.a(GetRequest.to('manufacturing-instructions')),
     Interaction.where(
       '#actor clones the standard BOM composition into fresh daily BOM details',
       async (actor) => {
-        const composition = await cloneStandardBomComposition(
+        const composition = await cloneMiComposition(
           actor,
-          standardBom.id,
           standardBom.miCode,
           weightForMaterial,
         );
@@ -409,7 +400,7 @@ const RegisterDraftedBomAndRememberIt = (
         rememberRegisteredBom({
           id: body.id,
           standardBomId: standardBom.id,
-          standardBomMiCode: standardBom.miCode,
+          miCode: standardBom.miCode,
           orderNumber: details.orderNumber,
           trackingNumber: details.trackingNumber,
         });
@@ -423,7 +414,7 @@ const RegisterDraftedBomAndRememberIt = (
  * Issue #101's registration attempts, over HTTP: «… تلاش می کند آنالیز روزانه جدیدی برای سفارش …
  * با کد MI … / بدون انتخاب کد MI ثبت کند». The composition is cloned from `compositionOf` — the
  * standard BOM the MI code names, or, with none chosen, one of the order's — so only the order
- * rule can refuse it. `miCode` undefined sends no `standardBomMiCode`. No expectation on the answer.
+ * rule can refuse it. `miCode` undefined sends no `miCode`. No expectation on the answer.
  */
 export const AttemptToRegisterBomForOrderViaApi = (
   orderNumber: string,
@@ -433,13 +424,12 @@ export const AttemptToRegisterBomForOrderViaApi = (
   let details!: NewBomDetails;
   return Task.where(
     d`#actor attempts to register a daily BOM for order "${orderNumber}" with MI code "${miCode ?? '—'}" (via API)`,
-    Send.a(GetRequest.to('standard-boms')),
+    Send.a(GetRequest.to('manufacturing-instructions')),
     Interaction.where(
       '#actor clones the standard BOM composition into fresh daily BOM details',
       async (actor) => {
-        const composition = await cloneStandardBomComposition(
+        const composition = await cloneMiComposition(
           actor,
-          compositionOf.id,
           compositionOf.miCode,
         );
         details = {
@@ -447,7 +437,7 @@ export const AttemptToRegisterBomForOrderViaApi = (
             orderNumber,
             trackingNumber: freshTrackingNumber(),
           }),
-          standardBomMiCode: miCode ?? '',
+          miCode: miCode ?? '',
         };
         rememberAttempt<NewBomDetails>(details);
       },
@@ -473,15 +463,11 @@ export const AttemptToRegisterBomForMiCodeViaApi = (standardBom: {
   let details!: NewBomDetails;
   return Task.where(
     d`#actor attempts to register a new daily BOM for standard BOM "${standardBom.miCode}" (via API)`,
-    Send.a(GetRequest.to('standard-boms')),
+    Send.a(GetRequest.to('manufacturing-instructions')),
     Interaction.where(
       '#actor clones the standard BOM composition into fresh daily BOM details',
       async (actor) => {
-        const composition = await cloneStandardBomComposition(
-          actor,
-          standardBom.id,
-          standardBom.miCode,
-        );
+        const composition = await cloneMiComposition(actor, standardBom.miCode);
         details = freshBomDetailsFor(standardBom, composition);
         rememberAttempt<NewBomDetails>(details);
       },
@@ -550,8 +536,8 @@ export const EnsureBomWasRegisteredFor = (
     d`#actor ensures daily BOM "${orderNumber}" was registered for MI code "${standardBom.miCode}"`,
     ViewBomList(),
     Ensure.that(
-      StoredValueOfTheBomWith('orderNumber', orderNumber, 'standardBomId'),
-      equals(standardBom.id),
+      StoredValueOfTheBomWith('orderNumber', orderNumber, 'miCode'),
+      equals(withLatinDigits(standardBom.miCode)),
     ),
   );
 
@@ -560,7 +546,7 @@ export const EnsureBomWasRegisteredFor = (
 const StoredValueOfTheBomWith = (
   identifiedBy: 'orderNumber' | 'trackingNumber',
   identifier: string,
-  field: 'orderNumber' | 'trackingNumber' | 'description' | 'standardBomId',
+  field: 'orderNumber' | 'trackingNumber' | 'description' | 'miCode',
 ): QuestionAdapter<string | undefined> =>
   Question.about(
     `the stored ${field} of the daily BOM with ${identifiedBy} "${identifier}"`,

@@ -44,6 +44,12 @@ export class InMemoryComponentRepository extends ComponentRepository {
     return Promise.resolve([...this.componentsById.values()]);
   }
 
+  findByIds(ids: readonly Identity[]): Promise<Component[]> {
+    return Promise.resolve(
+      ids.flatMap((id) => this.componentsById.get(id.asString()) ?? []),
+    );
+  }
+
   seed(component: Component): Component {
     this.componentsById.set(component.id.asString(), component);
     component.releaseEvents();

@@ -19,11 +19,12 @@ import {
 import { ExportBomsQuery } from './export-boms.query';
 
 // The daily-BOM export set. Besides the filtered records it weighs each daily
-// BOM — one metre, its standard length, and the signed difference from its
-// standard BOM's *current* total at that length — reading each distinct
-// standard BOM once through `StandardBomWeights`. A standard BOM that can no
-// longer be found (its MI code renamed, say) leaves only that BOM's difference
-// empty rather than failing the whole export. See src/modules/boms/CLAUDE.md.
+// BOM — one metre, its standard length, and the signed difference from the
+// total of the standard BOM it is pinned to (ADR 0011) at that length —
+// reading each distinct standard BOM once through `StandardBomWeights`. A
+// daily BOM pinned to none, or to one that can no longer be found, leaves
+// only its own difference empty (the grid writes «-») rather than failing the
+// whole export. See src/modules/boms/CLAUDE.md.
 @QueryHandler(ExportBomsQuery)
 export class ExportBomsHandler implements IQueryHandler<ExportBomsQuery> {
   constructor(
@@ -34,13 +35,17 @@ export class ExportBomsHandler implements IQueryHandler<ExportBomsQuery> {
   async execute(query: ExportBomsQuery): Promise<BomExportResult> {
     const records = await this.bomReportRepository.exportRecords(query.filters);
 
-    const tablesByMiCode = new Map<string, StandardWeightTable | null>();
+    const tablesById = new Map<string, StandardWeightTable | null>();
     const items: BomExportItem[] = [];
     for (const record of records) {
-      let table = tablesByMiCode.get(record.standardBomMiCode);
-      if (table === undefined) {
-        table = await this.standardTableOf(record.standardBomMiCode);
-        tablesByMiCode.set(record.standardBomMiCode, table);
+      // ADR 0011: pinned to no standard BOM, it has nothing to differ from.
+      let table: StandardWeightTable | null | undefined = null;
+      if (record.standardBomId !== null) {
+        table = tablesById.get(record.standardBomId);
+        if (table === undefined) {
+          table = await this.standardTableOf(record.standardBomId);
+          tablesById.set(record.standardBomId, table);
+        }
       }
       items.push(
         toExportItem(
@@ -53,10 +58,10 @@ export class ExportBomsHandler implements IQueryHandler<ExportBomsQuery> {
   }
 
   private async standardTableOf(
-    standardBomMiCode: string,
+    standardBomId: string,
   ): Promise<StandardWeightTable | null> {
     try {
-      return await this.standardBomWeights.ofMiCode(standardBomMiCode);
+      return await this.standardBomWeights.ofStandardBom(standardBomId);
     } catch (error) {
       if (error instanceof EntityNotFound) {
         return null;
@@ -107,7 +112,7 @@ function toExportItem(
     record.trackingNumber,
     record.registeredAt.toISOString(),
     record.registeredBy,
-    record.standardBomMiCode,
+    record.miCode,
     record.standardLength,
     record.productName,
     record.description,

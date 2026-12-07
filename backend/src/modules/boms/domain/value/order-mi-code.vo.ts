@@ -1,16 +1,16 @@
 import { Identity, ValueObject } from '@framework/domain';
 
 /**
- * One MI code assigned to an order («تخصیص کد MI»): the standard BOM it
- * names, and a snapshot of that standard BOM's MI code and its product's id
- * and name, taken when it was assigned (ADR 0004) — so the orders list reads
- * without a live join into `manufacturing-instructions`, and a daily BOM's
- * MI-code change can be held to the same product. The standard BOM's id is
- * what identifies it: an order holds a standard BOM at most once.
+ * One MI code assigned to an order («تخصیص کد MI»): the MI it names (ADR
+ * 0011), and a snapshot of its MI code and its product's id and name, taken
+ * when it was assigned (ADR 0004) — so the orders list reads without a live
+ * join into `manufacturing-instructions`, and a daily BOM's MI-code change
+ * can be held to the same product. The MI's id is what identifies it: an
+ * order holds an MI at most once.
  */
 export class OrderMiCode extends ValueObject {
   private constructor(
-    private readonly _standardBomId: Identity,
+    private readonly _manufacturingInstructionId: Identity,
     private readonly _miCode: string,
     private readonly _productId: Identity,
     private readonly _productName: string,
@@ -20,14 +20,14 @@ export class OrderMiCode extends ValueObject {
   }
 
   static of(
-    standardBomId: Identity,
+    manufacturingInstructionId: Identity,
     miCode: string,
     productId: Identity,
     productName: string,
     productCode: string | null,
   ): OrderMiCode {
     return new OrderMiCode(
-      standardBomId,
+      manufacturingInstructionId,
       miCode,
       productId,
       productName,
@@ -35,8 +35,8 @@ export class OrderMiCode extends ValueObject {
     );
   }
 
-  public standardBomId(): Identity {
-    return this._standardBomId;
+  public manufacturingInstructionId(): Identity {
+    return this._manufacturingInstructionId;
   }
 
   public miCode(): string {
@@ -57,7 +57,7 @@ export class OrderMiCode extends ValueObject {
     return this._productCode;
   }
 
-  public isOfStandardBom(standardBomId: Identity): boolean {
-    return this._standardBomId.equals(standardBomId);
+  public isOfMi(manufacturingInstructionId: Identity): boolean {
+    return this._manufacturingInstructionId.equals(manufacturingInstructionId);
   }
 }

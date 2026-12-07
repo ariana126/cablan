@@ -19,6 +19,7 @@ import {
   Reader,
 } from './product-folder-records';
 import { EditFolder, FolderChanges, MoveTreeNode } from './product-folders';
+import { readTheMiWithCode } from './manufacturing-instruction-records';
 import { ownNameOf, parentPathOf, pathOf, segmentsOf } from './product-path';
 
 /**
@@ -172,37 +173,6 @@ export const EnsureStandardAndDailyBomShowFullCode = (
     },
   );
 
-/** «آنالیز استاندارد «…» مربوط به محصول «…» باشد» — it names the product by that full name, and
- * the product it points at (`productId`) is the one of that full name (issue #142's carry-over
- * re-points standard BOMs as well as rewriting their snapshots). */
-export const EnsureStandardBomBelongsToProduct = (
-  miCode: string,
-  fullName: string,
-): Interaction =>
-  Interaction.where(
-    d`#actor ensures standard BOM "${miCode}" belongs to product "${fullName}"`,
-    async (actor) => {
-      const standardBom = await theStandardBomNamed(actor, miCode);
-      await ensuring(
-        actor,
-        d`the product standard BOM "${miCode}" names`,
-        standardBom.productName,
-        fullName,
-      );
-      const products = await read<Array<{ id: string; fullName: string }>>(
-        actor,
-        'products',
-      );
-      await ensuring(
-        actor,
-        d`the full name of the product standard BOM "${miCode}" points at`,
-        products.find((product) => product.id === standardBom.productId)
-          ?.fullName,
-        fullName,
-      );
-    },
-  );
-
 /** «آنالیز استاندارد «…» و آنالیز روزانه «…» مربوط به محصول «…» با کد «…» باشند» */
 export const EnsureStandardAndDailyBomBelongToProductWithCode = (
   miCode: string,
@@ -228,6 +198,103 @@ export const EnsureStandardAndDailyBomBelongToProductWithCode = (
         d`the product daily BOM "${orderNumber}" names`,
         await theDailyBomSnapshot(actor, orderNumber),
         expected,
+      );
+    },
+  );
+
+/** The product an MI names (MI, plan `2026-12-07-manufacturing-information.md`). */
+const theMiSnapshot = async (
+  actor: Reader,
+  miCode: string,
+): Promise<ProductSnapshot & { productId: string }> => {
+  const mi = await readTheMiWithCode(actor, miCode);
+  return {
+    productName: mi.productName,
+    productCode: mi.productCode ?? '',
+    productId: mi.productId,
+  };
+};
+
+/** «روش تولید «…» و آنالیز روزانه «…» کد کامل محصول را «…» نشان دهند» */
+export const EnsureMiAndDailyBomShowFullCode = (
+  miCode: string,
+  orderNumber: string,
+  fullCode: string,
+): Interaction =>
+  Interaction.where(
+    d`#actor ensures MI "${miCode}" and daily BOM "${orderNumber}" show full code "${fullCode}"`,
+    async (actor) => {
+      await ensuring(
+        actor,
+        d`the product code MI "${miCode}" shows`,
+        (await theMiSnapshot(actor, miCode)).productCode,
+        fullCode,
+      );
+      await ensuring(
+        actor,
+        d`the product code daily BOM "${orderNumber}" shows`,
+        (await theDailyBomSnapshot(actor, orderNumber)).productCode,
+        fullCode,
+      );
+    },
+  );
+
+/** «روش تولید «…» (همچنان) مربوط به محصول «…» باشد» — it names the product by that full name, and
+ * points at the product of that full name. */
+export const EnsureMiBelongsToTreeProduct = (
+  miCode: string,
+  fullName: string,
+): Interaction =>
+  Interaction.where(
+    d`#actor ensures MI "${miCode}" belongs to product "${fullName}"`,
+    async (actor) => {
+      const mi = await theMiSnapshot(actor, miCode);
+      await ensuring(
+        actor,
+        d`the product MI "${miCode}" names`,
+        mi.productName,
+        fullName,
+      );
+      const products = await read<Array<{ id: string; fullName: string }>>(
+        actor,
+        'products',
+      );
+      await ensuring(
+        actor,
+        d`the full name of the product MI "${miCode}" points at`,
+        products.find((product) => product.id === mi.productId)?.fullName,
+        fullName,
+      );
+    },
+  );
+
+/** «روش تولید «…» و آنالیز روزانه «…» مربوط به محصول «…» (با کد «…») باشند» */
+export const EnsureMiAndDailyBomBelongToProduct = (
+  miCode: string,
+  orderNumber: string,
+  fullName: string,
+  fullCode?: string,
+): Interaction =>
+  Interaction.where(
+    d`#actor ensures MI "${miCode}" and daily BOM "${orderNumber}" belong to "${fullName}"`,
+    async (actor) => {
+      const { productName, productCode } = await theMiSnapshot(actor, miCode);
+      const daily = await theDailyBomSnapshot(actor, orderNumber);
+      await ensuring(
+        actor,
+        d`the product MI "${miCode}" names`,
+        fullCode === undefined ? productName : { productName, productCode },
+        fullCode === undefined
+          ? fullName
+          : { productName: fullName, productCode: fullCode },
+      );
+      await ensuring(
+        actor,
+        d`the product daily BOM "${orderNumber}" names`,
+        fullCode === undefined ? daily.productName : daily,
+        fullCode === undefined
+          ? fullName
+          : { productName: fullName, productCode: fullCode },
       );
     },
   );

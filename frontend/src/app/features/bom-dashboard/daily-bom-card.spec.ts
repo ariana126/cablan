@@ -15,12 +15,13 @@ import { DailyBomRejectionDialog, DailyBomRejectionOutcome } from './daily-bom-r
 
 const pendingBom: AppBomDashboardDailyBom = {
   id: 'bom-2',
+  standardBomId: 'standard-bom-1',
   orderNumber: 'ORD-5002',
   trackingNumber: 'TRK-6002',
   registeredAt: '2024-06-21T10:00:00.000Z',
   registeredBy: 'نیکروش',
   description: 'نوسان دستگاه شماره ۲',
-  standardBomMiCode: '1001',
+  miCode: '1001',
   approvalStatus: 'pending',
   reviewedBy: null,
   managementNote: null,
@@ -479,7 +480,7 @@ describe('DailyBomCard', () => {
         bomId: 'bom-2',
         orderNumber: 'ORD-5002',
         changes: {
-          standardBomMiCode: '1001',
+          miCode: '1001',
           components: [
             { componentId: 'c1', materials: [{ materialId: 'm1', weight: 2 }] },
             { componentId: 'c2', materials: [{ materialId: 'm2', weight: 6 }] },

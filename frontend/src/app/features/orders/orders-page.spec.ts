@@ -15,28 +15,26 @@ import { OrderDetailsDialog } from './order-details-dialog';
 import { OrderFormDialog } from './order-form-dialog';
 import { OrdersPage } from './orders-page';
 import { fieldLabelled } from './testing/autocomplete';
-import { order, standardBom } from './testing/orders-fixtures';
+import { manufacturingInstruction, order } from './testing/orders-fixtures';
 
 const FIRST = order();
 const SECOND = order({
   id: 'o2',
   orderNumber: 'ORD-5002',
   miCodes: [
-    { standardBomId: 's3', miCode: '2001', productId: 'p2', productName: 'کابل 4' },
-    { standardBomId: 's1', miCode: '1001', productId: 'p1', productName: 'کابل 2.5' },
+    { manufacturingInstructionId: 's3', miCode: '2001', productId: 'p2', productName: 'کابل 4' },
+    { manufacturingInstructionId: 's1', miCode: '1001', productId: 'p1', productName: 'کابل 2.5' },
   ],
   dailyBomCount: 3,
 });
 const ORDERS = { items: [FIRST, SECOND] };
 
-const STANDARD_BOMS_RESPONSE = [
-  standardBom('s1', '1001'),
-  { ...standardBom('s3', '2001'), productId: 'p2' },
-];
-const PRODUCTS_RESPONSE = [
-  { id: 'p1', name: 'کابل 2.5', components: [] },
-  { id: 'p2', name: 'کابل 4', components: [] },
-];
+const MIS_RESPONSE = {
+  items: [
+    { ...manufacturingInstruction('s1', '1001'), components: [] },
+    { ...manufacturingInstruction('s3', '2001', 'کابل 4'), components: [] },
+  ],
+};
 
 const HINT = 'برای مشاهده جزئیات هر سفارش روی ردیف آن کلیک کنید.';
 const RESET = 'پاک کردن جست‌وجو';
@@ -62,9 +60,8 @@ async function load(context: Context, writes: boolean) {
   context.httpMock.expectOne({ method: 'GET', url: '/api/orders' }).flush(ORDERS);
   if (writes) {
     context.httpMock
-      .expectOne({ method: 'GET', url: '/api/standard-boms' })
-      .flush(STANDARD_BOMS_RESPONSE);
-    context.httpMock.expectOne({ method: 'GET', url: '/api/products' }).flush(PRODUCTS_RESPONSE);
+      .expectOne({ method: 'GET', url: '/api/manufacturing-instructions' })
+      .flush(MIS_RESPONSE);
   }
   await context.fixture.whenStable();
 }

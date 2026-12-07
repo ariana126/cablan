@@ -6,9 +6,9 @@ import { DefineOrderDto, OrderControllerGet200, UpdateOrderDto } from '../../api
 import { OrdersService } from '../../api/orders/orders.service';
 import { toLatinDigits } from '../i18n/persian-numerals';
 
-/** One MI code assigned to an order: the standard BOM it names, and that BOM's product. */
+/** One MI code assigned to an order: the MI it names, and that MI's product. */
 export interface AppOrderMiCode {
-  readonly standardBomId: string;
+  readonly manufacturingInstructionId: string;
   readonly miCode: string;
   readonly productId: string;
   readonly productName: string;
@@ -29,7 +29,7 @@ function toAppOrder(item: OrderControllerGet200): AppOrder {
     id: item.id ?? '',
     orderNumber: item.orderNumber ?? '',
     miCodes: (item.miCodes ?? []).map((code) => ({
-      standardBomId: code.standardBomId ?? '',
+      manufacturingInstructionId: code.manufacturingInstructionId ?? '',
       miCode: code.miCode ?? '',
       productId: code.productId ?? '',
       productName: code.productName ?? '',

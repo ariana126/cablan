@@ -755,8 +755,8 @@ paths:
                     example: 550e8400-e29b-41d4-a716-446655440000
         '409':
           description: >-
-            The name or the code is already taken by another material, or a
-            product, standard BOM or daily BOM references the material
+            The name or the code is already taken by another material, or an MI,
+            a standard BOM or a daily BOM references the material
           content:
             application/json:
               schema:
@@ -818,6 +818,7 @@ paths:
                           - Component
                           - Product
                           - ProductFolder
+                          - ManufacturingInstruction
                           - StandardBom
                           - Bom
                           - Equipment
@@ -839,6 +840,7 @@ paths:
                               enum:
                                 - product
                                 - product-in-use
+                                - manufacturing-instruction
                                 - standard-bom
                                 - order
                                 - daily-bom
@@ -922,7 +924,7 @@ paths:
                     type: string
                     example: 550e8400-e29b-41d4-a716-446655440000
         '409':
-          description: A product, standard BOM or daily BOM references the material
+          description: An MI, a standard BOM or a daily BOM references the material
           content:
             application/json:
               schema:
@@ -949,6 +951,7 @@ paths:
                       - Component
                       - Product
                       - ProductFolder
+                      - ManufacturingInstruction
                       - StandardBom
                       - Bom
                       - Equipment
@@ -970,6 +973,7 @@ paths:
                           enum:
                             - product
                             - product-in-use
+                            - manufacturing-instruction
                             - standard-bom
                             - order
                             - daily-bom
@@ -1230,8 +1234,8 @@ paths:
                     example: 550e8400-e29b-41d4-a716-446655440000
         '409':
           description: >-
-            The name is already taken by another component, or a product,
-            standard BOM or daily BOM references the component
+            The name is already taken by another component, or an MI, a standard
+            BOM or a daily BOM references the component
           content:
             application/json:
               schema:
@@ -1276,6 +1280,7 @@ paths:
                           - Component
                           - Product
                           - ProductFolder
+                          - ManufacturingInstruction
                           - StandardBom
                           - Bom
                           - Equipment
@@ -1297,6 +1302,7 @@ paths:
                               enum:
                                 - product
                                 - product-in-use
+                                - manufacturing-instruction
                                 - standard-bom
                                 - order
                                 - daily-bom
@@ -1380,7 +1386,7 @@ paths:
                     type: string
                     example: 550e8400-e29b-41d4-a716-446655440000
         '409':
-          description: A product, standard BOM or daily BOM references the component
+          description: An MI, a standard BOM or a daily BOM references the component
           content:
             application/json:
               schema:
@@ -1407,6 +1413,7 @@ paths:
                       - Component
                       - Product
                       - ProductFolder
+                      - ManufacturingInstruction
                       - StandardBom
                       - Bom
                       - Equipment
@@ -1428,6 +1435,7 @@ paths:
                           enum:
                             - product
                             - product-in-use
+                            - manufacturing-instruction
                             - standard-bom
                             - order
                             - daily-bom
@@ -1496,26 +1504,6 @@ paths:
                     type: string
                     nullable: true
                     example: 02/003/4/001/7
-                  components:
-                    type: array
-                    items:
-                      properties:
-                        id:
-                          type: string
-                          example: 550e8400-e29b-41d4-a716-446655440001
-                        name:
-                          type: string
-                          example: Bolt
-                        materials:
-                          type: array
-                          items:
-                            properties:
-                              id:
-                                type: string
-                                example: 550e8400-e29b-41d4-a716-446655440002
-                              name:
-                                type: string
-                                example: Steel Rod
         '400':
           description: ''
           content:
@@ -1672,9 +1660,7 @@ paths:
                         example: 550e8400-e29b-41d4-a716-446655440000
       security:
         - bearer: []
-      summary: >-
-        Register a new product, resolving every listed component and material to
-        a row already registered in components/materials
+      summary: Register a new product in the product tree — its composition is its MIs'
       tags:
         - Products
     get:
@@ -1716,26 +1702,6 @@ paths:
                       type: string
                       nullable: true
                       example: 02/003/4/001/7
-                    components:
-                      type: array
-                      items:
-                        properties:
-                          id:
-                            type: string
-                            example: 550e8400-e29b-41d4-a716-446655440001
-                          name:
-                            type: string
-                            example: Bolt
-                          materials:
-                            type: array
-                            items:
-                              properties:
-                                id:
-                                  type: string
-                                  example: 550e8400-e29b-41d4-a716-446655440002
-                                name:
-                                  type: string
-                                  example: Steel Rod
         '401':
           description: ''
           content:
@@ -1777,157 +1743,34 @@ paths:
         '204':
           description: Product updated successfully
         '400':
-          description: >-
-            The body is malformed, or its composition is: an unregistered name,
-            an entry not of this product, and — issue #136 — a duplicate entry,
-            a current line claimed twice, or a standard weight missing
+          description: ''
           content:
             application/json:
               schema:
-                oneOf:
-                  - properties:
-                      type:
-                        type: string
-                        example: https://my-api-doc.dev/problems/validation-error
-                      title:
-                        type: string
-                        example: Validation Error
-                      status:
-                        type: number
-                        example: 400
-                      detail:
-                        type: string
-                        example: One or more fields failed validation.
-                      errors:
-                        type: array
-                        items:
-                          type: object
-                          properties:
-                            field:
-                              type: string
-                              example: email
-                            message:
-                              type: string
-                              example: email must be an email
-                  - properties:
-                      type:
-                        type: string
-                        example: >-
-                          https://my-api-doc.dev/problems/product-composition-entry-not-found
-                      title:
-                        type: string
-                        example: Product Composition Entry Not Found
-                      status:
-                        type: number
-                        example: 400
-                      detail:
-                        type: string
-                        example: >-
-                          No component with id
-                          550e8400-e29b-41d4-a716-446655440001 exists in this
-                          product's current composition
-                      entryId:
-                        type: string
-                        example: 550e8400-e29b-41d4-a716-446655440001
-                  - properties:
-                      type:
-                        type: string
-                        example: >-
-                          https://my-api-doc.dev/problems/component-not-registered
-                      title:
-                        type: string
-                        example: Component Not Registered
-                      status:
-                        type: number
-                        example: 400
-                      detail:
-                        type: string
-                        example: No component named "Bolt" is registered
-                      componentName:
-                        type: string
-                        example: Bolt
-                  - properties:
-                      type:
-                        type: string
-                        example: >-
-                          https://my-api-doc.dev/problems/material-not-registered
-                      title:
-                        type: string
-                        example: Material Not Registered
-                      status:
-                        type: number
-                        example: 400
-                      detail:
-                        type: string
-                        example: No material named "Steel Rod" is registered
-                      materialName:
-                        type: string
-                        example: Steel Rod
-                  - properties:
-                      type:
-                        type: string
-                        example: >-
-                          https://my-api-doc.dev/problems/product-composition-duplicate-entry
-                      title:
-                        type: string
-                        example: Product Composition Duplicate Entry
-                      status:
-                        type: number
-                        example: 400
-                      detail:
-                        type: string
-                        example: Material مس would be in component مغزی twice
-                      componentName:
-                        type: string
-                        example: مغزی
-                      materialName:
-                        type: string
-                        example: مس
-                  - properties:
-                      type:
-                        type: string
-                        example: >-
-                          https://my-api-doc.dev/problems/product-composition-entry-claimed-twice
-                      title:
-                        type: string
-                        example: Product Composition Entry Claimed Twice
-                      status:
-                        type: number
-                        example: 400
-                      detail:
-                        type: string
-                        example: >-
-                          Material 550e8400-e29b-41d4-a716-446655440002 of a
-                          component is kept or replaced by more than one entry
-                      entryId:
-                        type: string
-                        example: 550e8400-e29b-41d4-a716-446655440002
-                  - properties:
-                      type:
-                        type: string
-                        example: >-
-                          https://my-api-doc.dev/problems/standard-weight-required
-                      title:
-                        type: string
-                        example: Standard Weight Required
-                      status:
-                        type: number
-                        example: 400
-                      detail:
-                        type: string
-                        example: >-
-                          Standard weights are required: standard BOM MI-200 has
-                          no standard weight for material قلع of component مغزی
-                      missing:
-                        type: array
-                        example:
-                          - miCode: MI-200
-                            componentName: مغزی
-                            materialName: قلع
-                      unknownStandardBomIds:
-                        type: array
-                        example:
-                          - 550e8400-e29b-41d4-a716-446655440010
+                properties:
+                  type:
+                    type: string
+                    example: https://my-api-doc.dev/problems/validation-error
+                  title:
+                    type: string
+                    example: Validation Error
+                  status:
+                    type: number
+                    example: 400
+                  detail:
+                    type: string
+                    example: One or more fields failed validation.
+                  errors:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        field:
+                          type: string
+                          example: email
+                        message:
+                          type: string
+                          example: email must be an email
         '401':
           description: ''
           content:
@@ -2100,6 +1943,7 @@ paths:
                           - Component
                           - Product
                           - ProductFolder
+                          - ManufacturingInstruction
                           - StandardBom
                           - Bom
                           - Equipment
@@ -2121,6 +1965,7 @@ paths:
                               enum:
                                 - product
                                 - product-in-use
+                                - manufacturing-instruction
                                 - standard-bom
                                 - order
                                 - daily-bom
@@ -2143,8 +1988,8 @@ paths:
       security:
         - bearer: []
       summary: >-
-        Edit an existing product's name, code, folder (a move, the System
-        Admin's alone) and/or composition, replacing its components wholesale
+        Edit an existing product's name, naming, code and/or folder (a move, the
+        System Admin's alone)
       tags:
         - Products
     delete:
@@ -2206,7 +2051,7 @@ paths:
                     type: string
                     example: 550e8400-e29b-41d4-a716-446655440000
         '409':
-          description: A standard BOM references the product
+          description: An MI references the product
           content:
             application/json:
               schema:
@@ -2233,6 +2078,7 @@ paths:
                       - Component
                       - Product
                       - ProductFolder
+                      - ManufacturingInstruction
                       - StandardBom
                       - Bom
                       - Equipment
@@ -2254,6 +2100,7 @@ paths:
                           enum:
                             - product
                             - product-in-use
+                            - manufacturing-instruction
                             - standard-bom
                             - order
                             - daily-bom
@@ -3028,6 +2875,7 @@ paths:
                           - Component
                           - Product
                           - ProductFolder
+                          - ManufacturingInstruction
                           - StandardBom
                           - Bom
                           - Equipment
@@ -3049,6 +2897,7 @@ paths:
                               enum:
                                 - product
                                 - product-in-use
+                                - manufacturing-instruction
                                 - standard-bom
                                 - order
                                 - daily-bom
@@ -3161,6 +3010,7 @@ paths:
                       - Component
                       - Product
                       - ProductFolder
+                      - ManufacturingInstruction
                       - StandardBom
                       - Bom
                       - Equipment
@@ -3182,6 +3032,7 @@ paths:
                           enum:
                             - product
                             - product-in-use
+                            - manufacturing-instruction
                             - standard-bom
                             - order
                             - daily-bom
@@ -3419,6 +3270,7 @@ paths:
                           - Component
                           - Product
                           - ProductFolder
+                          - ManufacturingInstruction
                           - StandardBom
                           - Bom
                           - Equipment
@@ -3440,6 +3292,7 @@ paths:
                               enum:
                                 - product
                                 - product-in-use
+                                - manufacturing-instruction
                                 - standard-bom
                                 - order
                                 - daily-bom
@@ -3539,38 +3392,128 @@ paths:
         below it
       tags:
         - product-folders
-  /api/standard-boms:
+  /api/manufacturing-instructions:
+    get:
+      operationId: ManufacturingInstructionController_list
+      parameters:
+        - name: productId
+          required: false
+          in: query
+          description: Only this product's manufacturing instructions
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                properties:
+                  items:
+                    type: array
+                    items:
+                      properties:
+                        id:
+                          type: string
+                          example: 550e8400-e29b-41d4-a716-446655440000
+                        miCode:
+                          type: string
+                          example: MI-100
+                        standardLength:
+                          type: number
+                          example: 305
+                        productId:
+                          type: string
+                          example: 550e8400-e29b-41d4-a716-446655440000
+                        productName:
+                          type: string
+                          example: شبکه UTP مس 0.42 LEGRAND
+                        productCode:
+                          type: string
+                          nullable: true
+                          example: 02/003/4/001/7
+                        components:
+                          type: array
+                          items:
+                            properties:
+                              componentId:
+                                type: string
+                                example: 550e8400-e29b-41d4-a716-446655440000
+                              name:
+                                type: string
+                                example: مغزی
+                              materials:
+                                type: array
+                                items:
+                                  properties:
+                                    materialId:
+                                      type: string
+                                      example: 550e8400-e29b-41d4-a716-446655440000
+                                    name:
+                                      type: string
+                                      example: مس
+                        standardBomCount:
+                          type: number
+                          example: 2
+                        currentStandardBomId:
+                          type: string
+                          nullable: true
+                          example: 550e8400-e29b-41d4-a716-446655440000
+                        createdAt:
+                          type: string
+                          format: date-time
+                        updatedAt:
+                          type: string
+                          format: date-time
+        '401':
+          description: ''
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: about:blank
+                  title:
+                    type: string
+                    example: Unauthorized
+                  status:
+                    type: number
+                    example: 401
+        '403':
+          description: Not a production role
+      security:
+        - bearer: []
+      summary: >-
+        List the manufacturing instructions — every one, or one product's — by
+        MI code
+      tags:
+        - Manufacturing Instructions
     post:
-      operationId: StandardBomController_register
+      operationId: ManufacturingInstructionController_register
       parameters: []
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/RegisterStandardBomDto'
+              $ref: '#/components/schemas/RegisterManufacturingInstructionDto'
       responses:
         '201':
-          description: Standard BOM registered successfully
+          description: ''
           content:
             application/json:
               schema:
                 properties:
                   id:
                     type: string
-                    example: 550e8400-e29b-41d4-a716-446655440003
+                    example: 550e8400-e29b-41d4-a716-446655440000
                   miCode:
                     type: string
-                    example: '1234'
+                    example: MI-100
                   standardLength:
                     type: number
                     example: 305
-                  active:
-                    type: boolean
-                    example: true
-                  description:
-                    type: string
-                    example: Standard for network cables
                   productId:
                     type: string
                     example: 550e8400-e29b-41d4-a716-446655440000
@@ -3585,54 +3528,185 @@ paths:
                     type: array
                     items:
                       properties:
-                        id:
+                        componentId:
                           type: string
-                          example: 550e8400-e29b-41d4-a716-446655440001
+                          example: 550e8400-e29b-41d4-a716-446655440000
                         name:
                           type: string
-                          example: Bolt
+                          example: مغزی
                         materials:
                           type: array
                           items:
                             properties:
-                              id:
+                              materialId:
                                 type: string
-                                example: 550e8400-e29b-41d4-a716-446655440002
+                                example: 550e8400-e29b-41d4-a716-446655440000
                               name:
                                 type: string
-                                example: Steel Rod
-                              weight:
-                                type: number
-                                example: 150
+                                example: مس
+                  standardBomCount:
+                    type: number
+                    example: 2
+                  currentStandardBomId:
+                    type: string
+                    nullable: true
+                    example: 550e8400-e29b-41d4-a716-446655440000
+                  createdAt:
+                    type: string
+                    format: date-time
+                  updatedAt:
+                    type: string
+                    format: date-time
         '400':
-          description: ''
+          description: >-
+            The body is malformed, or names a product or catalog entry that does
+            not exist, or a composition the MI cannot hold
           content:
             application/json:
               schema:
-                properties:
-                  type:
-                    type: string
-                    example: https://my-api-doc.dev/problems/validation-error
-                  title:
-                    type: string
-                    example: Validation Error
-                  status:
-                    type: number
-                    example: 400
-                  detail:
-                    type: string
-                    example: One or more fields failed validation.
-                  errors:
-                    type: array
-                    items:
-                      type: object
-                      properties:
-                        field:
-                          type: string
-                          example: email
-                        message:
-                          type: string
-                          example: email must be an email
+                oneOf:
+                  - properties:
+                      type:
+                        type: string
+                        example: https://my-api-doc.dev/problems/validation-error
+                      title:
+                        type: string
+                        example: Validation Error
+                      status:
+                        type: number
+                        example: 400
+                      detail:
+                        type: string
+                        example: One or more fields failed validation.
+                      errors:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            field:
+                              type: string
+                              example: email
+                            message:
+                              type: string
+                              example: email must be an email
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/manufacturing-instruction-product-not-found
+                      title:
+                        type: string
+                        example: Manufacturing Instruction Product Not Found
+                      status:
+                        type: number
+                        example: 400
+                      detail:
+                        type: string
+                        example: >-
+                          No product with id
+                          550e8400-e29b-41d4-a716-446655440000 exists
+                      productId:
+                        type: string
+                        example: 550e8400-e29b-41d4-a716-446655440000
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/manufacturing-instruction-must-have-at-least-one-component
+                      title:
+                        type: string
+                        example: >-
+                          Manufacturing Instruction Must Have At Least One
+                          Component
+                      status:
+                        type: number
+                        example: 400
+                      detail:
+                        type: string
+                        example: >-
+                          A manufacturing instruction must have at least one
+                          component
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/manufacturing-instruction-component-must-have-at-least-one-material
+                      title:
+                        type: string
+                        example: >-
+                          Manufacturing Instruction Component Must Have At Least
+                          One Material
+                      status:
+                        type: number
+                        example: 400
+                      detail:
+                        type: string
+                        example: >-
+                          Component 550e8400-e29b-41d4-a716-446655440000 must
+                          have at least one material
+                      componentId:
+                        type: string
+                        example: 550e8400-e29b-41d4-a716-446655440000
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/manufacturing-instruction-component-not-found
+                      title:
+                        type: string
+                        example: Manufacturing Instruction Component Not Found
+                      status:
+                        type: number
+                        example: 400
+                      detail:
+                        type: string
+                        example: >-
+                          No component with id
+                          550e8400-e29b-41d4-a716-446655440000 is registered
+                      componentId:
+                        type: string
+                        example: 550e8400-e29b-41d4-a716-446655440000
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/manufacturing-instruction-material-not-found
+                      title:
+                        type: string
+                        example: Manufacturing Instruction Material Not Found
+                      status:
+                        type: number
+                        example: 400
+                      detail:
+                        type: string
+                        example: >-
+                          No material with id
+                          550e8400-e29b-41d4-a716-446655440000 is registered
+                      materialId:
+                        type: string
+                        example: 550e8400-e29b-41d4-a716-446655440000
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/mi-composition-duplicate-entry
+                      title:
+                        type: string
+                        example: MI Composition Duplicate Entry
+                      status:
+                        type: number
+                        example: 400
+                      detail:
+                        type: string
+                        example: >-
+                          Component مغزی would be in the manufacturing
+                          instruction twice
+                      componentName:
+                        type: string
+                        example: مغزی
+                      materialName:
+                        type: string
+                        example: مس
         '401':
           description: ''
           content:
@@ -3665,87 +3739,94 @@ paths:
                 properties:
                   type:
                     type: string
-                    example: >-
-                      https://my-api-doc.dev/problems/standard-bom-mi-code-already-exists
+                    example: https://my-api-doc.dev/problems/mi-code-already-exists
                   title:
                     type: string
-                    example: Standard BOM MI Code Already Exists
+                    example: MI Code Already Exists
                   status:
                     type: number
                     example: 409
                   detail:
                     type: string
-                    example: A standard BOM already exists with MI code 1234
+                    example: >-
+                      A manufacturing instruction already exists with MI code
+                      MI-100
                   miCode:
                     type: string
-                    example: '1234'
+                    example: MI-100
       security:
         - bearer: []
-      summary: >-
-        Register a new Standard BOM, cloning the referenced product's current
-        composition
+      summary: Register a manufacturing instruction
       tags:
-        - Standard BOMs
+        - Manufacturing Instructions
+  /api/manufacturing-instructions/{id}:
     get:
-      operationId: StandardBomController_list
-      parameters: []
+      operationId: ManufacturingInstructionController_get
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
       responses:
         '200':
           description: ''
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  properties:
-                    id:
-                      type: string
-                      example: 550e8400-e29b-41d4-a716-446655440003
-                    miCode:
-                      type: string
-                      example: '1234'
-                    standardLength:
-                      type: number
-                      example: 305
-                    active:
-                      type: boolean
-                      example: true
-                    description:
-                      type: string
-                      example: Standard for network cables
-                    productId:
-                      type: string
-                      example: 550e8400-e29b-41d4-a716-446655440000
-                    productName:
-                      type: string
-                      example: شبکه UTP مس 0.42 LEGRAND
-                    productCode:
-                      type: string
-                      nullable: true
-                      example: 02/003/4/001/7
-                    components:
-                      type: array
-                      items:
-                        properties:
-                          id:
-                            type: string
-                            example: 550e8400-e29b-41d4-a716-446655440001
-                          name:
-                            type: string
-                            example: Bolt
-                          materials:
-                            type: array
-                            items:
-                              properties:
-                                id:
-                                  type: string
-                                  example: 550e8400-e29b-41d4-a716-446655440002
-                                name:
-                                  type: string
-                                  example: Steel Rod
-                                weight:
-                                  type: number
-                                  example: 150
+                properties:
+                  id:
+                    type: string
+                    example: 550e8400-e29b-41d4-a716-446655440000
+                  miCode:
+                    type: string
+                    example: MI-100
+                  standardLength:
+                    type: number
+                    example: 305
+                  productId:
+                    type: string
+                    example: 550e8400-e29b-41d4-a716-446655440000
+                  productName:
+                    type: string
+                    example: شبکه UTP مس 0.42 LEGRAND
+                  productCode:
+                    type: string
+                    nullable: true
+                    example: 02/003/4/001/7
+                  components:
+                    type: array
+                    items:
+                      properties:
+                        componentId:
+                          type: string
+                          example: 550e8400-e29b-41d4-a716-446655440000
+                        name:
+                          type: string
+                          example: مغزی
+                        materials:
+                          type: array
+                          items:
+                            properties:
+                              materialId:
+                                type: string
+                                example: 550e8400-e29b-41d4-a716-446655440000
+                              name:
+                                type: string
+                                example: مس
+                  standardBomCount:
+                    type: number
+                    example: 2
+                  currentStandardBomId:
+                    type: string
+                    nullable: true
+                    example: 550e8400-e29b-41d4-a716-446655440000
+                  createdAt:
+                    type: string
+                    format: date-time
+                  updatedAt:
+                    type: string
+                    format: date-time
         '401':
           description: ''
           content:
@@ -3763,14 +3844,36 @@ paths:
                     example: 401
         '403':
           description: Not a production role
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: https://my-api-doc.dev/problems/entity-not-found
+                  title:
+                    type: string
+                    example: Entity not found
+                  status:
+                    type: number
+                    example: 404
+                  detail:
+                    type: string
+                    example: >-
+                      Entity not found with id
+                      550e8400-e29b-41d4-a716-446655440000
+                  entityId:
+                    type: string
+                    example: 550e8400-e29b-41d4-a716-446655440000
       security:
         - bearer: []
-      summary: List every registered Standard BOM
+      summary: Get one manufacturing instruction
       tags:
-        - Standard BOMs
-  /api/standard-boms/{id}:
+        - Manufacturing Instructions
     patch:
-      operationId: StandardBomController_update
+      operationId: ManufacturingInstructionController_update
       parameters:
         - name: id
           required: true
@@ -3782,39 +3885,285 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/UpdateStandardBomDto'
+              $ref: '#/components/schemas/UpdateManufacturingInstructionDto'
       responses:
-        '204':
-          description: Standard BOM updated successfully
-        '400':
+        '200':
           description: ''
           content:
             application/json:
               schema:
                 properties:
-                  type:
+                  id:
                     type: string
-                    example: https://my-api-doc.dev/problems/validation-error
-                  title:
+                    example: 550e8400-e29b-41d4-a716-446655440000
+                  miCode:
                     type: string
-                    example: Validation Error
-                  status:
+                    example: MI-100
+                  standardLength:
                     type: number
-                    example: 400
-                  detail:
+                    example: 305
+                  productId:
                     type: string
-                    example: One or more fields failed validation.
-                  errors:
+                    example: 550e8400-e29b-41d4-a716-446655440000
+                  productName:
+                    type: string
+                    example: شبکه UTP مس 0.42 LEGRAND
+                  productCode:
+                    type: string
+                    nullable: true
+                    example: 02/003/4/001/7
+                  components:
                     type: array
                     items:
-                      type: object
                       properties:
-                        field:
+                        componentId:
                           type: string
-                          example: email
-                        message:
+                          example: 550e8400-e29b-41d4-a716-446655440000
+                        name:
                           type: string
-                          example: email must be an email
+                          example: مغزی
+                        materials:
+                          type: array
+                          items:
+                            properties:
+                              materialId:
+                                type: string
+                                example: 550e8400-e29b-41d4-a716-446655440000
+                              name:
+                                type: string
+                                example: مس
+                  standardBomCount:
+                    type: number
+                    example: 2
+                  currentStandardBomId:
+                    type: string
+                    nullable: true
+                    example: 550e8400-e29b-41d4-a716-446655440000
+                  createdAt:
+                    type: string
+                    format: date-time
+                  updatedAt:
+                    type: string
+                    format: date-time
+        '400':
+          description: >-
+            As registering, or a correction names a line the MI does not hold,
+            claims one twice, or leaves an added line unweighed in a standard
+            BOM
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - properties:
+                      type:
+                        type: string
+                        example: https://my-api-doc.dev/problems/validation-error
+                      title:
+                        type: string
+                        example: Validation Error
+                      status:
+                        type: number
+                        example: 400
+                      detail:
+                        type: string
+                        example: One or more fields failed validation.
+                      errors:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            field:
+                              type: string
+                              example: email
+                            message:
+                              type: string
+                              example: email must be an email
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/manufacturing-instruction-product-not-found
+                      title:
+                        type: string
+                        example: Manufacturing Instruction Product Not Found
+                      status:
+                        type: number
+                        example: 400
+                      detail:
+                        type: string
+                        example: >-
+                          No product with id
+                          550e8400-e29b-41d4-a716-446655440000 exists
+                      productId:
+                        type: string
+                        example: 550e8400-e29b-41d4-a716-446655440000
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/manufacturing-instruction-must-have-at-least-one-component
+                      title:
+                        type: string
+                        example: >-
+                          Manufacturing Instruction Must Have At Least One
+                          Component
+                      status:
+                        type: number
+                        example: 400
+                      detail:
+                        type: string
+                        example: >-
+                          A manufacturing instruction must have at least one
+                          component
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/manufacturing-instruction-component-must-have-at-least-one-material
+                      title:
+                        type: string
+                        example: >-
+                          Manufacturing Instruction Component Must Have At Least
+                          One Material
+                      status:
+                        type: number
+                        example: 400
+                      detail:
+                        type: string
+                        example: >-
+                          Component 550e8400-e29b-41d4-a716-446655440000 must
+                          have at least one material
+                      componentId:
+                        type: string
+                        example: 550e8400-e29b-41d4-a716-446655440000
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/manufacturing-instruction-component-not-found
+                      title:
+                        type: string
+                        example: Manufacturing Instruction Component Not Found
+                      status:
+                        type: number
+                        example: 400
+                      detail:
+                        type: string
+                        example: >-
+                          No component with id
+                          550e8400-e29b-41d4-a716-446655440000 is registered
+                      componentId:
+                        type: string
+                        example: 550e8400-e29b-41d4-a716-446655440000
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/manufacturing-instruction-material-not-found
+                      title:
+                        type: string
+                        example: Manufacturing Instruction Material Not Found
+                      status:
+                        type: number
+                        example: 400
+                      detail:
+                        type: string
+                        example: >-
+                          No material with id
+                          550e8400-e29b-41d4-a716-446655440000 is registered
+                      materialId:
+                        type: string
+                        example: 550e8400-e29b-41d4-a716-446655440000
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/mi-composition-duplicate-entry
+                      title:
+                        type: string
+                        example: MI Composition Duplicate Entry
+                      status:
+                        type: number
+                        example: 400
+                      detail:
+                        type: string
+                        example: >-
+                          Component مغزی would be in the manufacturing
+                          instruction twice
+                      componentName:
+                        type: string
+                        example: مغزی
+                      materialName:
+                        type: string
+                        example: مس
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/manufacturing-instruction-composition-entry-not-found
+                      title:
+                        type: string
+                        example: Manufacturing Instruction Composition Entry Not Found
+                      status:
+                        type: number
+                        example: 400
+                      detail:
+                        type: string
+                        example: >-
+                          No component with id
+                          550e8400-e29b-41d4-a716-446655440000 exists in this
+                          manufacturing instruction's composition
+                      entryId:
+                        type: string
+                        example: 550e8400-e29b-41d4-a716-446655440000
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/mi-composition-entry-claimed-twice
+                      title:
+                        type: string
+                        example: MI Composition Entry Claimed Twice
+                      status:
+                        type: number
+                        example: 400
+                      detail:
+                        type: string
+                        example: >-
+                          Component 550e8400-e29b-41d4-a716-446655440000 of the
+                          manufacturing instruction is kept or replaced by more
+                          than one entry
+                      entryId:
+                        type: string
+                        example: 550e8400-e29b-41d4-a716-446655440000
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/standard-weight-required
+                      title:
+                        type: string
+                        example: Standard Weight Required
+                      status:
+                        type: number
+                        example: 400
+                      detail:
+                        type: string
+                        example: >-
+                          Standard weights are required: standard BOM
+                          550e8400-e29b-41d4-a716-446655440000 has no standard
+                          weight for material قلع of component مغزی
+                      missing:
+                        type: array
+                        example:
+                          - standardBomId: 550e8400-e29b-41d4-a716-446655440000
+                            registeredAt: '2026-12-01T08:00:00.000Z'
+                            componentName: مغزی
+                            materialName: قلع
+                      unknownStandardBomIds:
+                        type: array
+                        example:
+                          - 550e8400-e29b-41d4-a716-446655440000
         '401':
           description: ''
           content:
@@ -3864,8 +4213,8 @@ paths:
                     example: 550e8400-e29b-41d4-a716-446655440000
         '409':
           description: >-
-            The MI code is already taken by another standard BOM, or a daily BOM
-            references the standard BOM
+            The MI code is another MI’s, or the MI is in use and the edit is not
+            a correction granted
           content:
             application/json:
               schema:
@@ -3873,20 +4222,21 @@ paths:
                   - properties:
                       type:
                         type: string
-                        example: >-
-                          https://my-api-doc.dev/problems/standard-bom-mi-code-already-exists
+                        example: https://my-api-doc.dev/problems/mi-code-already-exists
                       title:
                         type: string
-                        example: Standard BOM MI Code Already Exists
+                        example: MI Code Already Exists
                       status:
                         type: number
                         example: 409
                       detail:
                         type: string
-                        example: A standard BOM already exists with MI code 1234
+                        example: >-
+                          A manufacturing instruction already exists with MI
+                          code MI-100
                       miCode:
                         type: string
-                        example: '1234'
+                        example: MI-100
                   - properties:
                       type:
                         type: string
@@ -3910,6 +4260,7 @@ paths:
                           - Component
                           - Product
                           - ProductFolder
+                          - ManufacturingInstruction
                           - StandardBom
                           - Bom
                           - Equipment
@@ -3931,6 +4282,7 @@ paths:
                               enum:
                                 - product
                                 - product-in-use
+                                - manufacturing-instruction
                                 - standard-bom
                                 - order
                                 - daily-bom
@@ -3953,8 +4305,752 @@ paths:
       security:
         - bearer: []
       summary: >-
-        Edit an existing Standard BOM's fields and/or composition, replacing its
-        components wholesale
+        Edit a manufacturing instruction — on one in use, a reorder is every
+        writer's; anything else is the System Admin's correction, confirmed with
+        applyToRelatedRecords
+      tags:
+        - Manufacturing Instructions
+    delete:
+      operationId: ManufacturingInstructionController_delete
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '204':
+          description: Manufacturing instruction deleted
+        '401':
+          description: ''
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: about:blank
+                  title:
+                    type: string
+                    example: Unauthorized
+                  status:
+                    type: number
+                    example: 401
+        '403':
+          description: Not a System Admin, Management or Factory Manager user
+          content:
+            application/json:
+              schema:
+                properties:
+                  title:
+                    type: string
+                    example: Forbidden
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: https://my-api-doc.dev/problems/entity-not-found
+                  title:
+                    type: string
+                    example: Entity not found
+                  status:
+                    type: number
+                    example: 404
+                  detail:
+                    type: string
+                    example: >-
+                      Entity not found with id
+                      550e8400-e29b-41d4-a716-446655440000
+                  entityId:
+                    type: string
+                    example: 550e8400-e29b-41d4-a716-446655440000
+        '409':
+          description: A standard BOM, order or daily BOM uses the MI
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: https://my-api-doc.dev/problems/record-has-dependents
+                  title:
+                    type: string
+                    example: Record has dependents
+                  status:
+                    type: number
+                    example: 409
+                  detail:
+                    type: string
+                    example: >-
+                      Material 550e8400-e29b-41d4-a716-446655440000 cannot be
+                      edited or deleted: it is referenced by 1 product, 1
+                      standard-bom.
+                  recordType:
+                    type: string
+                    enum:
+                      - Material
+                      - Component
+                      - Product
+                      - ProductFolder
+                      - ManufacturingInstruction
+                      - StandardBom
+                      - Bom
+                      - Equipment
+                      - MaintenanceActivity
+                      - order
+                      - qc-activity
+                    example: Material
+                  dependents:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                        - kind
+                        - count
+                        - names
+                      properties:
+                        kind:
+                          type: string
+                          enum:
+                            - product
+                            - product-in-use
+                            - manufacturing-instruction
+                            - standard-bom
+                            - order
+                            - daily-bom
+                            - resampled-daily-bom
+                            - equipment-pm-plan
+                            - qc-assigned-equipment
+                            - qc-assigned-activity
+                            - qc-activity-execution
+                            - qc-equipment-execution
+                          example: product
+                        count:
+                          type: number
+                          example: 1
+                        names:
+                          type: array
+                          items:
+                            type: string
+                          example:
+                            - کابل NYY
+      security:
+        - bearer: []
+      summary: >-
+        Delete a manufacturing instruction no standard BOM, order or daily BOM
+        uses
+      tags:
+        - Manufacturing Instructions
+  /api/standard-boms:
+    post:
+      operationId: StandardBomController_register
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterStandardBomDto'
+      responses:
+        '201':
+          description: Standard BOM registered successfully
+          content:
+            application/json:
+              schema:
+                properties:
+                  id:
+                    type: string
+                    example: 550e8400-e29b-41d4-a716-446655440003
+                  manufacturingInstructionId:
+                    type: string
+                    example: 550e8400-e29b-41d4-a716-446655440004
+                  miCode:
+                    type: string
+                    example: '1234'
+                  standardLength:
+                    type: number
+                    example: 305
+                  active:
+                    type: boolean
+                    example: true
+                  description:
+                    type: string
+                    example: Standard for network cables
+                  productId:
+                    type: string
+                    example: 550e8400-e29b-41d4-a716-446655440000
+                  productName:
+                    type: string
+                    example: شبکه UTP مس 0.42 LEGRAND
+                  productCode:
+                    type: string
+                    nullable: true
+                    example: 02/003/4/001/7
+                  components:
+                    type: array
+                    items:
+                      properties:
+                        id:
+                          type: string
+                          example: 550e8400-e29b-41d4-a716-446655440001
+                        name:
+                          type: string
+                          example: Bolt
+                        materials:
+                          type: array
+                          items:
+                            properties:
+                              id:
+                                type: string
+                                example: 550e8400-e29b-41d4-a716-446655440002
+                              name:
+                                type: string
+                                example: Steel Rod
+                              weight:
+                                type: number
+                                example: 150
+                  registeredAt:
+                    type: string
+                    format: date-time
+                    example: '2026-12-01T08:00:00.000Z'
+                  isCurrent:
+                    type: boolean
+                    example: true
+        '400':
+          description: >-
+            The body is malformed, names no MI, or its weights miss, repeat or
+            stray from its MI’s lines
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - properties:
+                      type:
+                        type: string
+                        example: https://my-api-doc.dev/problems/validation-error
+                      title:
+                        type: string
+                        example: Validation Error
+                      status:
+                        type: number
+                        example: 400
+                      detail:
+                        type: string
+                        example: One or more fields failed validation.
+                      errors:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            field:
+                              type: string
+                              example: email
+                            message:
+                              type: string
+                              example: email must be an email
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/standard-bom-manufacturing-instruction-not-found
+                      title:
+                        type: string
+                        example: Standard BOM Manufacturing Instruction Not Found
+                      status:
+                        type: number
+                        example: 400
+                      detail:
+                        type: string
+                        example: >-
+                          No manufacturing instruction with id
+                          550e8400-e29b-41d4-a716-446655440004 exists
+                      manufacturingInstructionId:
+                        type: string
+                        example: 550e8400-e29b-41d4-a716-446655440004
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/standard-bom-weight-missing
+                      title:
+                        type: string
+                        example: Standard BOM Weight Missing
+                      status:
+                        type: number
+                        example: 400
+                      detail:
+                        type: string
+                        example: >-
+                          A standard BOM weighs every line of its MI; missing:
+                          مغزی/مس
+                      missing:
+                        type: array
+                        example:
+                          - componentName: مغزی
+                            materialName: مس
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/standard-bom-line-not-in-mi
+                      title:
+                        type: string
+                        example: Standard BOM Line Not In MI
+                      status:
+                        type: number
+                        example: 400
+                      detail:
+                        type: string
+                        example: >-
+                          Material 550e8400-e29b-41d4-a716-446655440002 of
+                          component 550e8400-e29b-41d4-a716-446655440001 is not
+                          a line of the standard BOM's MI
+                      componentId:
+                        type: string
+                        example: 550e8400-e29b-41d4-a716-446655440001
+                      materialId:
+                        type: string
+                        example: 550e8400-e29b-41d4-a716-446655440002
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/standard-bom-weight-repeated
+                      title:
+                        type: string
+                        example: Standard BOM Weight Repeated
+                      status:
+                        type: number
+                        example: 400
+                      detail:
+                        type: string
+                        example: >-
+                          Material 550e8400-e29b-41d4-a716-446655440002 of
+                          component 550e8400-e29b-41d4-a716-446655440001 is
+                          weighed twice
+                      componentId:
+                        type: string
+                        example: 550e8400-e29b-41d4-a716-446655440001
+                      materialId:
+                        type: string
+                        example: 550e8400-e29b-41d4-a716-446655440002
+        '401':
+          description: ''
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: about:blank
+                  title:
+                    type: string
+                    example: Unauthorized
+                  status:
+                    type: number
+                    example: 401
+        '403':
+          description: Not a System Admin, Management or Factory Manager user
+          content:
+            application/json:
+              schema:
+                properties:
+                  title:
+                    type: string
+                    example: Forbidden
+      security:
+        - bearer: []
+      summary: >-
+        Register a new standard BOM of an MI, weighing each of the MI's lines —
+        the MI's current standard BOM from now, which pins the MI's daily BOMs
+        still waiting for one
+      tags:
+        - Standard BOMs
+    get:
+      operationId: StandardBomController_list
+      parameters:
+        - name: manufacturingInstructionId
+          required: false
+          in: query
+          description: Only this MI's standard BOMs
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  properties:
+                    id:
+                      type: string
+                      example: 550e8400-e29b-41d4-a716-446655440003
+                    manufacturingInstructionId:
+                      type: string
+                      example: 550e8400-e29b-41d4-a716-446655440004
+                    miCode:
+                      type: string
+                      example: '1234'
+                    standardLength:
+                      type: number
+                      example: 305
+                    active:
+                      type: boolean
+                      example: true
+                    description:
+                      type: string
+                      example: Standard for network cables
+                    productId:
+                      type: string
+                      example: 550e8400-e29b-41d4-a716-446655440000
+                    productName:
+                      type: string
+                      example: شبکه UTP مس 0.42 LEGRAND
+                    productCode:
+                      type: string
+                      nullable: true
+                      example: 02/003/4/001/7
+                    components:
+                      type: array
+                      items:
+                        properties:
+                          id:
+                            type: string
+                            example: 550e8400-e29b-41d4-a716-446655440001
+                          name:
+                            type: string
+                            example: Bolt
+                          materials:
+                            type: array
+                            items:
+                              properties:
+                                id:
+                                  type: string
+                                  example: 550e8400-e29b-41d4-a716-446655440002
+                                name:
+                                  type: string
+                                  example: Steel Rod
+                                weight:
+                                  type: number
+                                  example: 150
+                    registeredAt:
+                      type: string
+                      format: date-time
+                      example: '2026-12-01T08:00:00.000Z'
+                    isCurrent:
+                      type: boolean
+                      example: true
+        '401':
+          description: ''
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: about:blank
+                  title:
+                    type: string
+                    example: Unauthorized
+                  status:
+                    type: number
+                    example: 401
+        '403':
+          description: Not a production role
+      security:
+        - bearer: []
+      summary: >-
+        List the registered standard BOMs — every one, or one MI's — by MI code,
+        then in registration order («به ترتیب ثبت»)
+      tags:
+        - Standard BOMs
+  /api/standard-boms/{id}:
+    patch:
+      operationId: StandardBomController_update
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateStandardBomDto'
+      responses:
+        '204':
+          description: Standard BOM updated successfully
+        '400':
+          description: >-
+            The body is malformed, names no MI, or its weights miss, repeat or
+            stray from its MI’s lines, or names another MI
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - properties:
+                      type:
+                        type: string
+                        example: https://my-api-doc.dev/problems/validation-error
+                      title:
+                        type: string
+                        example: Validation Error
+                      status:
+                        type: number
+                        example: 400
+                      detail:
+                        type: string
+                        example: One or more fields failed validation.
+                      errors:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            field:
+                              type: string
+                              example: email
+                            message:
+                              type: string
+                              example: email must be an email
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/standard-bom-manufacturing-instruction-not-found
+                      title:
+                        type: string
+                        example: Standard BOM Manufacturing Instruction Not Found
+                      status:
+                        type: number
+                        example: 400
+                      detail:
+                        type: string
+                        example: >-
+                          No manufacturing instruction with id
+                          550e8400-e29b-41d4-a716-446655440004 exists
+                      manufacturingInstructionId:
+                        type: string
+                        example: 550e8400-e29b-41d4-a716-446655440004
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/standard-bom-weight-missing
+                      title:
+                        type: string
+                        example: Standard BOM Weight Missing
+                      status:
+                        type: number
+                        example: 400
+                      detail:
+                        type: string
+                        example: >-
+                          A standard BOM weighs every line of its MI; missing:
+                          مغزی/مس
+                      missing:
+                        type: array
+                        example:
+                          - componentName: مغزی
+                            materialName: مس
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/standard-bom-line-not-in-mi
+                      title:
+                        type: string
+                        example: Standard BOM Line Not In MI
+                      status:
+                        type: number
+                        example: 400
+                      detail:
+                        type: string
+                        example: >-
+                          Material 550e8400-e29b-41d4-a716-446655440002 of
+                          component 550e8400-e29b-41d4-a716-446655440001 is not
+                          a line of the standard BOM's MI
+                      componentId:
+                        type: string
+                        example: 550e8400-e29b-41d4-a716-446655440001
+                      materialId:
+                        type: string
+                        example: 550e8400-e29b-41d4-a716-446655440002
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/standard-bom-weight-repeated
+                      title:
+                        type: string
+                        example: Standard BOM Weight Repeated
+                      status:
+                        type: number
+                        example: 400
+                      detail:
+                        type: string
+                        example: >-
+                          Material 550e8400-e29b-41d4-a716-446655440002 of
+                          component 550e8400-e29b-41d4-a716-446655440001 is
+                          weighed twice
+                      componentId:
+                        type: string
+                        example: 550e8400-e29b-41d4-a716-446655440001
+                      materialId:
+                        type: string
+                        example: 550e8400-e29b-41d4-a716-446655440002
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/standard-bom-manufacturing-instruction-immutable
+                      title:
+                        type: string
+                        example: Standard BOM Manufacturing Instruction Immutable
+                      status:
+                        type: number
+                        example: 400
+                      detail:
+                        type: string
+                        example: >-
+                          Standard BOM 550e8400-e29b-41d4-a716-446655440003
+                          cannot move to manufacturing instruction
+                          550e8400-e29b-41d4-a716-446655440004
+                      standardBomId:
+                        type: string
+                        example: 550e8400-e29b-41d4-a716-446655440003
+                      manufacturingInstructionId:
+                        type: string
+                        example: 550e8400-e29b-41d4-a716-446655440004
+        '401':
+          description: ''
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: about:blank
+                  title:
+                    type: string
+                    example: Unauthorized
+                  status:
+                    type: number
+                    example: 401
+        '403':
+          description: Not a System Admin, Management or Factory Manager user
+          content:
+            application/json:
+              schema:
+                properties:
+                  title:
+                    type: string
+                    example: Forbidden
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: https://my-api-doc.dev/problems/entity-not-found
+                  title:
+                    type: string
+                    example: Entity not found
+                  status:
+                    type: number
+                    example: 404
+                  detail:
+                    type: string
+                    example: >-
+                      Entity not found with id
+                      550e8400-e29b-41d4-a716-446655440000
+                  entityId:
+                    type: string
+                    example: 550e8400-e29b-41d4-a716-446655440000
+        '409':
+          description: A daily BOM is pinned to the standard BOM
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: https://my-api-doc.dev/problems/record-has-dependents
+                  title:
+                    type: string
+                    example: Record has dependents
+                  status:
+                    type: number
+                    example: 409
+                  detail:
+                    type: string
+                    example: >-
+                      Material 550e8400-e29b-41d4-a716-446655440000 cannot be
+                      edited or deleted: it is referenced by 1 product, 1
+                      standard-bom.
+                  recordType:
+                    type: string
+                    enum:
+                      - Material
+                      - Component
+                      - Product
+                      - ProductFolder
+                      - ManufacturingInstruction
+                      - StandardBom
+                      - Bom
+                      - Equipment
+                      - MaintenanceActivity
+                      - order
+                      - qc-activity
+                    example: Material
+                  dependents:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                        - kind
+                        - count
+                        - names
+                      properties:
+                        kind:
+                          type: string
+                          enum:
+                            - product
+                            - product-in-use
+                            - manufacturing-instruction
+                            - standard-bom
+                            - order
+                            - daily-bom
+                            - resampled-daily-bom
+                            - equipment-pm-plan
+                            - qc-assigned-equipment
+                            - qc-assigned-activity
+                            - qc-activity-execution
+                            - qc-equipment-execution
+                          example: product
+                        count:
+                          type: number
+                          example: 1
+                        names:
+                          type: array
+                          items:
+                            type: string
+                          example:
+                            - کابل NYY
+      security:
+        - bearer: []
+      summary: >-
+        Edit a standard BOM's weights, description and active flag — the System
+        Admin's even while a daily BOM is pinned to it
       tags:
         - Standard BOMs
     delete:
@@ -4016,7 +5112,7 @@ paths:
                     type: string
                     example: 550e8400-e29b-41d4-a716-446655440000
         '409':
-          description: A daily BOM references the standard BOM
+          description: A daily BOM is pinned to the standard BOM
           content:
             application/json:
               schema:
@@ -4043,6 +5139,7 @@ paths:
                       - Component
                       - Product
                       - ProductFolder
+                      - ManufacturingInstruction
                       - StandardBom
                       - Bom
                       - Equipment
@@ -4064,6 +5161,7 @@ paths:
                           enum:
                             - product
                             - product-in-use
+                            - manufacturing-instruction
                             - standard-bom
                             - order
                             - daily-bom
@@ -4119,6 +5217,16 @@ paths:
                           type: string
                           example: کابل شبکه U/UTP 0.42 LEGRAND
                         active:
+                          type: boolean
+                          example: true
+                        manufacturingInstructionId:
+                          type: string
+                          example: 550e8400-e29b-41d4-a716-446655440004
+                        registeredAt:
+                          type: string
+                          format: date-time
+                          example: '2026-12-01T08:00:00.000Z'
+                        isCurrent:
                           type: boolean
                           example: true
                   total:
@@ -4317,11 +5425,11 @@ paths:
         BOMs, unfiltered
       tags:
         - Standard BOMs
-  /api/standard-boms/report/detail/{miCode}:
+  /api/standard-boms/report/detail/{id}:
     get:
       operationId: StandardBomController_detail
       parameters:
-        - name: miCode
+        - name: id
           required: true
           in: path
           schema:
@@ -4336,6 +5444,9 @@ paths:
                   id:
                     type: string
                     example: 550e8400-e29b-41d4-a716-446655440003
+                  manufacturingInstructionId:
+                    type: string
+                    example: 550e8400-e29b-41d4-a716-446655440004
                   miCode:
                     type: string
                     example: '1001'
@@ -4350,7 +5461,15 @@ paths:
                     example: true
                   description:
                     type: string
+                    nullable: true
                     example: بررسی کیفیت اولیه
+                  registeredAt:
+                    type: string
+                    format: date-time
+                    example: '2026-12-01T08:00:00.000Z'
+                  isCurrent:
+                    type: boolean
+                    example: true
                   components:
                     type: array
                     items:
@@ -4420,8 +5539,8 @@ paths:
       security:
         - bearer: []
       summary: >-
-        Get a single standard BOM's full detail by MI code, including its
-        composition and total weight
+        Get a single standard BOM's full detail by its id, including its weighed
+        composition, total weight and whether it is current
       tags:
         - Standard BOMs
   /api/boms:
@@ -4448,8 +5567,15 @@ paths:
                   id:
                     type: string
                     example: 550e8400-e29b-41d4-a716-446655440003
+                  manufacturingInstructionId:
+                    type: string
+                    example: 550e8400-e29b-41d4-a716-446655440004
+                  miCode:
+                    type: string
+                    example: '1001'
                   standardBomId:
                     type: string
+                    nullable: true
                     example: 550e8400-e29b-41d4-a716-446655440000
                   orderNumber:
                     type: string
@@ -4571,8 +5697,15 @@ paths:
                     id:
                       type: string
                       example: 550e8400-e29b-41d4-a716-446655440003
+                    manufacturingInstructionId:
+                      type: string
+                      example: 550e8400-e29b-41d4-a716-446655440004
+                    miCode:
+                      type: string
+                      example: '1001'
                     standardBomId:
                       type: string
+                      nullable: true
                       example: 550e8400-e29b-41d4-a716-446655440000
                     orderNumber:
                       type: string
@@ -4805,7 +5938,7 @@ paths:
                         example: 400
                       detail:
                         type: string
-                        example: No standard BOM exists with MI code 0001
+                        example: No manufacturing instruction exists with MI code 0001
                       standardBomMiCode:
                         type: string
                         example: '0001'
@@ -4942,6 +6075,7 @@ paths:
                       - Component
                       - Product
                       - ProductFolder
+                      - ManufacturingInstruction
                       - StandardBom
                       - Bom
                       - Equipment
@@ -4963,6 +6097,7 @@ paths:
                           enum:
                             - product
                             - product-in-use
+                            - manufacturing-instruction
                             - standard-bom
                             - order
                             - daily-bom
@@ -5075,6 +6210,7 @@ paths:
                       - Component
                       - Product
                       - ProductFolder
+                      - ManufacturingInstruction
                       - StandardBom
                       - Bom
                       - Equipment
@@ -5096,6 +6232,7 @@ paths:
                           enum:
                             - product
                             - product-in-use
+                            - manufacturing-instruction
                             - standard-bom
                             - order
                             - daily-bom
@@ -5140,8 +6277,9 @@ paths:
                     example: 550e8400-e29b-41d4-a716-446655440003
                   standardBomId:
                     type: string
+                    nullable: true
                     example: 550e8400-e29b-41d4-a716-446655440000
-                  standardBomMiCode:
+                  miCode:
                     type: string
                     example: '1001'
                   productName:
@@ -5678,7 +6816,11 @@ paths:
                         registeredBy:
                           type: string
                           example: نیکروش
-                        standardBomMiCode:
+                        standardBomId:
+                          type: string
+                          nullable: true
+                          example: 550e8400-e29b-41d4-a716-446655440000
+                        miCode:
                           type: string
                           example: '1001'
                         productName:
@@ -5906,7 +7048,7 @@ paths:
                       type: string
                     example:
                       - مغزی
-                  standardBomMiCodes:
+                  miCodes:
                     type: array
                     items:
                       type: string
@@ -5985,6 +7127,10 @@ paths:
             application/json:
               schema:
                 properties:
+                  standardBomId:
+                    type: string
+                    nullable: true
+                    example: 550e8400-e29b-41d4-a716-446655440000
                   lines:
                     type: array
                     items:
@@ -6010,11 +7156,13 @@ paths:
                             line never weighed (issue #136)
                         standardWeight:
                           type: number
+                          nullable: true
                           example: 10
                           description: >-
-                            The weight on the standard BOM's current
-                            composition; 0 when the component/material pair is
-                            no longer on it
+                            The weight on the pinned standard BOM; 0 when the
+                            component/material pair is not on it; `null` when
+                            the daily BOM is pinned to no standard BOM (ADR
+                            0011)
                         difference:
                           type: number
                           nullable: true
@@ -6214,9 +7362,13 @@ paths:
                         description:
                           type: string
                           example: بررسی کیفیت اولیه
-                        standardBomMiCode:
+                        miCode:
                           type: string
                           example: '1001'
+                        standardBomId:
+                          type: string
+                          nullable: true
+                          example: 550e8400-e29b-41d4-a716-446655440000
                         sampleLength:
                           type: integer
                           nullable: true
@@ -6263,6 +7415,7 @@ paths:
                             then its `changes`, one line each
                         score:
                           type: number
+                          nullable: true
                           example: 3
                         lines:
                           type: array
@@ -6289,11 +7442,13 @@ paths:
                                   for a line never weighed (issue #136)
                               standardWeight:
                                 type: number
+                                nullable: true
                                 example: 10
                                 description: >-
-                                  The weight on the standard BOM's current
-                                  composition; 0 when the component/material
-                                  pair is no longer on it
+                                  The weight on the pinned standard BOM; 0 when
+                                  the component/material pair is not on it;
+                                  `null` when the daily BOM is pinned to no
+                                  standard BOM (ADR 0011)
                               difference:
                                 type: number
                                 nullable: true
@@ -6385,7 +7540,7 @@ paths:
                           description: In assignment order
                           items:
                             properties:
-                              standardBomId:
+                              manufacturingInstructionId:
                                 type: string
                                 example: 550e8400-e29b-41d4-a716-446655440000
                               miCode:
@@ -6578,7 +7733,7 @@ paths:
                     description: In assignment order
                     items:
                       properties:
-                        standardBomId:
+                        manufacturingInstructionId:
                           type: string
                           example: 550e8400-e29b-41d4-a716-446655440000
                         miCode:
@@ -6679,7 +7834,7 @@ paths:
                     description: In assignment order
                     items:
                       properties:
-                        standardBomId:
+                        manufacturingInstructionId:
                           type: string
                           example: 550e8400-e29b-41d4-a716-446655440000
                         miCode:
@@ -6875,6 +8030,7 @@ paths:
                           - Component
                           - Product
                           - ProductFolder
+                          - ManufacturingInstruction
                           - StandardBom
                           - Bom
                           - Equipment
@@ -6896,6 +8052,7 @@ paths:
                               enum:
                                 - product
                                 - product-in-use
+                                - manufacturing-instruction
                                 - standard-bom
                                 - order
                                 - daily-bom
@@ -7043,6 +8200,7 @@ paths:
                       - Component
                       - Product
                       - ProductFolder
+                      - ManufacturingInstruction
                       - StandardBom
                       - Bom
                       - Equipment
@@ -7064,6 +8222,7 @@ paths:
                           enum:
                             - product
                             - product-in-use
+                            - manufacturing-instruction
                             - standard-bom
                             - order
                             - daily-bom
@@ -7527,6 +8686,7 @@ paths:
                           - Component
                           - Product
                           - ProductFolder
+                          - ManufacturingInstruction
                           - StandardBom
                           - Bom
                           - Equipment
@@ -7548,6 +8708,7 @@ paths:
                               enum:
                                 - product
                                 - product-in-use
+                                - manufacturing-instruction
                                 - standard-bom
                                 - order
                                 - daily-bom
@@ -8553,6 +9714,7 @@ paths:
                           - Component
                           - Product
                           - ProductFolder
+                          - ManufacturingInstruction
                           - StandardBom
                           - Bom
                           - Equipment
@@ -8574,6 +9736,7 @@ paths:
                               enum:
                                 - product
                                 - product-in-use
+                                - manufacturing-instruction
                                 - standard-bom
                                 - order
                                 - daily-bom
@@ -10997,6 +12160,7 @@ paths:
                           - Component
                           - Product
                           - ProductFolder
+                          - ManufacturingInstruction
                           - StandardBom
                           - Bom
                           - Equipment
@@ -11018,6 +12182,7 @@ paths:
                               enum:
                                 - product
                                 - product-in-use
+                                - manufacturing-instruction
                                 - standard-bom
                                 - order
                                 - daily-bom
@@ -11158,6 +12323,7 @@ paths:
                       - Component
                       - Product
                       - ProductFolder
+                      - ManufacturingInstruction
                       - StandardBom
                       - Bom
                       - Equipment
@@ -11179,6 +12345,7 @@ paths:
                           enum:
                             - product
                             - product-in-use
+                            - manufacturing-instruction
                             - standard-bom
                             - order
                             - daily-bom
@@ -12804,6 +13971,7 @@ paths:
                             - Product
                             - Component
                             - Material
+                            - ManufacturingInstruction
                             - StandardBom
                             - Bom
                             - Order
@@ -12925,6 +14093,7 @@ paths:
                         - Product
                         - Component
                         - Material
+                        - ManufacturingInstruction
                         - StandardBom
                         - Bom
                         - Order
@@ -13211,27 +14380,6 @@ components:
           example: true
       required:
         - name
-    RegisterProductMaterialDto:
-      type: object
-      properties:
-        name:
-          type: string
-          example: Steel Rod
-      required:
-        - name
-    RegisterProductComponentDto:
-      type: object
-      properties:
-        name:
-          type: string
-          example: Bolt
-        materials:
-          type: array
-          items:
-            $ref: '#/components/schemas/RegisterProductMaterialDto'
-      required:
-        - name
-        - materials
     RegisterProductDto:
       type: object
       properties:
@@ -13267,86 +14415,9 @@ components:
             for the root
           format: uuid
           example: 550e8400-e29b-41d4-a716-446655440000
-        components:
-          type: array
-          items:
-            $ref: '#/components/schemas/RegisterProductComponentDto'
       required:
         - name
         - code
-        - components
-    ProductMaterialStandardWeightDto:
-      type: object
-      properties:
-        standardBomId:
-          type: string
-          format: uuid
-          example: 550e8400-e29b-41d4-a716-446655440010
-        weight:
-          type: number
-          minimum: 0
-          example: 20
-          exclusiveMinimum: true
-          description: Standard weight in grams, more than zero
-      required:
-        - standardBomId
-        - weight
-    EditProductMaterialDto:
-      type: object
-      properties:
-        id:
-          type: string
-          example: 550e8400-e29b-41d4-a716-446655440002
-        replacesId:
-          type: string
-          format: uuid
-          example: 550e8400-e29b-41d4-a716-446655440003
-          description: >-
-            Issue #136: the id of the current material of this component this
-            entry replaces in place, resolved by `name` like a new one. Never
-            with `id`. An unknown id is a 400
-            `product-composition-entry-not-found`.
-        standardWeights:
-          description: >-
-            Issue #136: for an added material (neither `id` nor `replacesId`) of
-            a product in use, its standard weight for each of the product's
-            standard BOMs, carried into them by the System Admin's correction.
-            One missing (or naming a standard BOM not of the product) is a 400
-            `standard-weight-required`.
-          type: array
-          items:
-            $ref: '#/components/schemas/ProductMaterialStandardWeightDto'
-        name:
-          type: string
-          example: Steel Rod
-      required:
-        - name
-    EditProductComponentDto:
-      type: object
-      properties:
-        id:
-          type: string
-          example: 550e8400-e29b-41d4-a716-446655440001
-        replacesId:
-          type: string
-          format: uuid
-          example: 550e8400-e29b-41d4-a716-446655440004
-          description: >-
-            Issue #136: the id of the product's current component this entry
-            replaces in place, resolved by `name` like a new one; its material
-            entries' `id`s refer to the replaced component's materials. Never
-            with `id`. An unknown id is a 400
-            `product-composition-entry-not-found`.
-        name:
-          type: string
-          example: Bolt
-        materials:
-          type: array
-          items:
-            $ref: '#/components/schemas/EditProductMaterialDto'
-      required:
-        - name
-        - materials
     UpdateProductDto:
       type: object
       properties:
@@ -13381,17 +14452,11 @@ components:
             is, null is the root, another folder moves it
           format: uuid
           example: 550e8400-e29b-41d4-a716-446655440000
-        components:
-          type: array
-          items:
-            $ref: '#/components/schemas/EditProductComponentDto'
         applyToRelatedRecords:
           type: boolean
           description: >-
-            System Admin only: apply the correction of its name, code or folder,
-            and of its composition (components or materials added or replaced,
-            never removed), to every related record and history. Ignored for
-            other roles.
+            System Admin only: apply the correction of its name, code or folder
+            to every related record and history. Ignored for other roles.
           example: true
       required:
         - code
@@ -13551,83 +14616,220 @@ components:
           example: 550e8400-e29b-41d4-a716-446655440000
       required:
         - parentId
-    RegisterStandardBomMaterialDto:
-      type: object
-      properties:
-        materialId:
-          type: string
-          example: 550e8400-e29b-41d4-a716-446655440002
-        weight:
-          type: number
-          minimum: 1
-          example: 150
-          description: Weight in grams
-      required:
-        - materialId
-        - weight
-    RegisterStandardBomComponentDto:
+    RegisterMiComponentDto:
       type: object
       properties:
         componentId:
           type: string
+          format: uuid
           example: 550e8400-e29b-41d4-a716-446655440001
-        materials:
+        materialIds:
+          minItems: 1
+          example:
+            - 550e8400-e29b-41d4-a716-446655440002
           type: array
           items:
-            $ref: '#/components/schemas/RegisterStandardBomMaterialDto'
+            type: string
+            format: uuid
       required:
         - componentId
-        - materials
-    RegisterStandardBomDto:
+        - materialIds
+    RegisterManufacturingInstructionDto:
       type: object
       properties:
         productId:
           type: string
+          format: uuid
           example: 550e8400-e29b-41d4-a716-446655440000
         miCode:
           type: string
-          example: '1234'
+          example: MI-100
         standardLength:
           type: number
-          minimum: 1
+          minimum: 0
           example: 305
-          description: Cable length per drum
-        active:
-          type: boolean
-          example: true
-        description:
-          type: string
-          example: Standard for network cables
+          exclusiveMinimum: true
+          description: Cable length per drum, more than zero
         components:
+          minItems: 1
+          description: Its components, each with its materials, in this order
           type: array
           items:
-            $ref: '#/components/schemas/RegisterStandardBomComponentDto'
+            $ref: '#/components/schemas/RegisterMiComponentDto'
       required:
         - productId
         - miCode
         - standardLength
-        - active
         - components
-    UpdateStandardBomDto:
+    EditMiMaterialDto:
+      type: object
+      properties:
+        materialId:
+          type: string
+          format: uuid
+          example: 550e8400-e29b-41d4-a716-446655440002
+        replacesMaterialId:
+          type: string
+          format: uuid
+          description: >-
+            The material of the MI this one replaces (issue #136, the System
+            Admin’s correction of an MI in use)
+      required:
+        - materialId
+    EditMiComponentDto:
+      type: object
+      properties:
+        componentId:
+          type: string
+          format: uuid
+          example: 550e8400-e29b-41d4-a716-446655440001
+        replacesComponentId:
+          type: string
+          format: uuid
+          description: 'The component of the MI this one replaces (issue #136)'
+        materials:
+          minItems: 1
+          type: array
+          items:
+            $ref: '#/components/schemas/EditMiMaterialDto'
+      required:
+        - componentId
+        - materials
+    StandardWeightDto:
+      type: object
+      properties:
+        standardBomId:
+          type: string
+          format: uuid
+          example: 550e8400-e29b-41d4-a716-446655440003
+        componentId:
+          type: string
+          format: uuid
+          example: 550e8400-e29b-41d4-a716-446655440001
+        materialId:
+          type: string
+          format: uuid
+          example: 550e8400-e29b-41d4-a716-446655440002
+        weight:
+          type: number
+          minimum: 0
+          example: 12.5
+          exclusiveMinimum: true
+      required:
+        - standardBomId
+        - componentId
+        - materialId
+        - weight
+    UpdateManufacturingInstructionDto:
       type: object
       properties:
         miCode:
           type: string
-          example: '5678'
+          example: MI-101
         standardLength:
           type: number
-          minimum: 1
+          minimum: 0
           example: 500
+          exclusiveMinimum: true
+        productId:
+          type: string
+          format: uuid
+          description: Never changes on an MI in use
+          example: 550e8400-e29b-41d4-a716-446655440000
+        components:
+          minItems: 1
+          description: The whole composition, in its new order
+          type: array
+          items:
+            $ref: '#/components/schemas/EditMiComponentDto'
+        standardWeights:
+          description: >-
+            A correction’s added line weighed in every standard BOM of the MI
+            (issue #136)
+          type: array
+          items:
+            $ref: '#/components/schemas/StandardWeightDto'
+        applyToRelatedRecords:
+          type: boolean
+          description: >-
+            The System Admin's confirmation that a correction of an MI in use is
+            carried into the records using it
+    StandardBomWeightDto:
+      type: object
+      properties:
+        componentId:
+          type: string
+          format: uuid
+          example: 550e8400-e29b-41d4-a716-446655440001
+        materialId:
+          type: string
+          format: uuid
+          example: 550e8400-e29b-41d4-a716-446655440002
+        weight:
+          type: number
+          minimum: 0
+          example: 150
+          exclusiveMinimum: true
+          description: Weight in grams per metre, more than zero
+      required:
+        - componentId
+        - materialId
+        - weight
+    RegisterStandardBomDto:
+      type: object
+      properties:
+        manufacturingInstructionId:
+          type: string
+          format: uuid
+          example: 550e8400-e29b-41d4-a716-446655440000
+        active:
+          type: boolean
+          description: >-
+            «فعال»: the sales flag. Never whether it is its MI’s current
+            standard BOM («جاری»)
+          example: true
+        description:
+          type: string
+          example: Standard for network cables
+        weights:
+          minItems: 1
+          description: >-
+            A weight for exactly each of its MI's lines: one missing is a 400
+            standard-bom-weight-missing, a line not of the MI a 400
+            standard-bom-line-not-in-mi
+          type: array
+          items:
+            $ref: '#/components/schemas/StandardBomWeightDto'
+      required:
+        - manufacturingInstructionId
+        - active
+        - weights
+    UpdateStandardBomDto:
+      type: object
+      properties:
+        manufacturingInstructionId:
+          type: string
+          format: uuid
+          example: 550e8400-e29b-41d4-a716-446655440004
+          description: >-
+            Its own MI is no change; another is a 400
+            standard-bom-manufacturing-instruction-immutable, or a 409
+            record-has-dependents while a daily BOM is pinned to it
         description:
           type: string
           example: Updated description
         active:
           type: boolean
           example: false
-        components:
+          description: '«فعال»: the sales flag'
+        weights:
+          description: >-
+            New weights, again for exactly each of its MI's lines. Another set
+            of lines (none included) is a 409 record-has-dependents on a
+            standard BOM in use, a 400 otherwise
           type: array
           items:
-            $ref: '#/components/schemas/RegisterStandardBomComponentDto'
+            $ref: '#/components/schemas/StandardBomWeightDto'
     StandardBomReportFiltersDto:
       type: object
       properties:
@@ -13781,11 +14983,11 @@ components:
     RegisterBomDto:
       type: object
       properties:
-        standardBomMiCode:
+        miCode:
           type: string
           example: '0001'
           description: >-
-            The standard BOM's MI code: one of the order's MI codes (else 400
+            The MI code: one of the order's MI codes (else 400
             `bom-mi-code-not-in-order`). May be left out when the order has
             exactly one, which is then used; required when it has several (400
             `bom-mi-code-required`).
@@ -13887,17 +15089,18 @@ components:
             per-metre weights. A daily BOM registered without a length is given
             one, nothing rescaled. Read as the first change line, `طول نمونه از
             {old} به {new} تغییر کرد`.
-        standardBomMiCode:
+        miCode:
           type: string
           example: '0001'
           description: >-
-            The standard BOM's MI code the composition is cloned from (required
-            with `components`). Another MI code than the daily BOM's changes it
+            The MI code the composition is cloned from (required with
+            `components`). Another MI code than the daily BOM's changes it
             (issue #101): it must be one of its order's MI codes, of the same
             product (else 400 `bom-mi-code-not-in-order`), and needs
-            `components`, cloned from the new standard BOM — the daily BOM's
-            standard BOM, product name and standard length follow it, and a
-            reviewed daily BOM returns to pending.
+            `components`, cloned from the new MI — the daily BOM's MI, product
+            name and standard length follow it, and it is pinned to the new MI's
+            current standard BOM (none while it has none), and a reviewed daily
+            BOM returns to pending.
         components:
           type: array
           items:
@@ -13980,7 +15183,7 @@ components:
           type: array
           items:
             type: string
-        standardBomMiCodes:
+        miCodes:
           example:
             - '1001'
           type: array
@@ -14161,9 +15364,9 @@ components:
             - '1001'
             - '1002'
           description: >-
-            The MI codes of the standard BOMs assigned to the order, at least
-            one, in assignment order (else 400 `order-mi-code-not-found` for one
-            naming no standard BOM)
+            The MI codes of the MIs assigned to the order, at least one, in
+            assignment order (else 400 `order-mi-code-not-found` for one naming
+            no MI). An MI without a standard BOM is assignable
           type: array
           items:
             type: string
@@ -14947,6 +16150,7 @@ components:
               - Product
               - Component
               - Material
+              - ManufacturingInstruction
               - StandardBom
               - Bom
               - Order

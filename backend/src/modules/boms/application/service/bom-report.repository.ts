@@ -19,7 +19,7 @@ export interface BomReportFilters {
   readonly orderNumbers?: string[];
   readonly trackingNumbers?: string[];
   readonly componentNames?: string[];
-  readonly standardBomMiCodes?: string[];
+  readonly miCodes?: string[];
   readonly productNames?: string[];
   readonly registeredByUsers?: string[];
   readonly approvalStatuses?: ApprovalStatus[];
@@ -44,7 +44,9 @@ export interface BomReportItemRecord {
   readonly trackingNumber: string;
   readonly registeredAt: Date;
   readonly registeredBy: string;
-  readonly standardBomMiCode: string;
+  /** The standard BOM it is pinned to (ADR 0011) — `null` while its MI has none. */
+  readonly standardBomId: string | null;
+  readonly miCode: string;
   readonly productName: string;
   /** The product's full code — `null` only before the product tree's carry-over. */
   readonly productCode: string | null;
@@ -71,7 +73,7 @@ export interface BomFilterOptionsRecord {
   readonly orderNumbers: string[];
   readonly trackingNumbers: string[];
   readonly componentNames: string[];
-  readonly standardBomMiCodes: string[];
+  readonly miCodes: string[];
   readonly productNames: string[];
   readonly registeredByUsers: string[];
   readonly approvalStatuses: ApprovalStatus[];
@@ -94,8 +96,9 @@ export interface BomDetailComponentRecord {
 
 export interface BomDetailRecord {
   readonly id: string;
-  readonly standardBomId: string;
-  readonly standardBomMiCode: string;
+  /** The standard BOM it is pinned to (ADR 0011) — `null` while its MI has none. */
+  readonly standardBomId: string | null;
+  readonly miCode: string;
   readonly productName: string;
   /** The product's full code — `null` only before the product tree's carry-over. */
   readonly productCode: string | null;
@@ -121,9 +124,11 @@ export interface BomDetailRecord {
 }
 
 // The export set's own shape ("خروجی اکسل آنالیز های روزانه"): every
-// filtered daily BOM, unpaginated, with its full composition — but no `id`/
-// `standardBomId`, since nothing downstream (the spreadsheet shaping in
-// `infrastructure/spreadsheet/`) needs either. See src/modules/boms/CLAUDE.md.
+// filtered daily BOM, unpaginated, with its full composition — but no `id`,
+// since nothing downstream (the spreadsheet shaping in
+// `infrastructure/spreadsheet/`) needs it. Its `standardBomId` is the pin the
+// «اختلاف با استاندارد» cell is computed against (ADR 0011). See
+// src/modules/boms/CLAUDE.md.
 // The cloned `materialId`/`componentId` pair is carried so the export can
 // leave an unmeasured line's standard weight out of the comparison (issue
 // #136); neither reaches the spreadsheet.
@@ -144,7 +149,9 @@ export interface BomExportRecord {
   readonly trackingNumber: string;
   readonly registeredAt: Date;
   readonly registeredBy: string;
-  readonly standardBomMiCode: string;
+  /** The standard BOM it is pinned to (ADR 0011) — `null` while its MI has none. */
+  readonly standardBomId: string | null;
+  readonly miCode: string;
   readonly standardLength: number;
   readonly productName: string;
   /** The product's full code — `null` only before the product tree's carry-over. */

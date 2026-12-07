@@ -12,7 +12,7 @@ export class BomReportItem {
     public readonly trackingNumber: string,
     public readonly registeredAt: string,
     public readonly registeredBy: string,
-    public readonly standardBomMiCode: string,
+    public readonly miCode: string,
     public readonly productName: string,
     public readonly approvalStatus: ApprovalStatus,
     public readonly reviewedBy: string | null,
@@ -29,6 +29,9 @@ export class BomReportItem {
     // The sample's length in centimetres (issue #143); null for a daily BOM
     // registered before it was asked.
     public readonly sampleLength: number | null,
+    // The standard BOM it is pinned to (ADR 0011) — `null` while its MI has
+    // none.
+    public readonly standardBomId: string | null,
   ) {}
 }
 

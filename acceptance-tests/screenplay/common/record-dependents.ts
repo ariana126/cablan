@@ -38,6 +38,9 @@ export type DependentKind =
    * name. Read over the API only. */
   | 'product-in-use'
   | 'standard-bom'
+  /** MI (plan `2026-12-07-manufacturing-information.md`): the MIs using a product, component or
+   * material, named by MI code — «… در ۱ روش تولید («MI-100») …». */
+  | 'manufacturing-instruction'
   | 'daily-bom'
   | 'resampled-daily-bom'
   | 'equipment-pm-plan'
@@ -80,6 +83,7 @@ const PERSIAN_LABELS: Record<DependentKind, string> = {
   product: 'محصول',
   'product-in-use': 'محصول',
   'standard-bom': 'آنالیز استاندارد',
+  'manufacturing-instruction': 'روش تولید',
   'daily-bom': 'آنالیز روزانه',
   'resampled-daily-bom': 'از این آنالیز روزانه نمونه گیری مجدد شده است',
   'equipment-pm-plan': 'برنامه PM',

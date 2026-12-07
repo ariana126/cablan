@@ -8,8 +8,8 @@ import { StubQueryBus } from '@boms/application/support/stub-query-bus';
 import { ApprovalStatus } from '@boms/domain/value/approval-status';
 import { BomEditRecord } from '@boms/domain/value/bom-edit-record.vo';
 import { Identity } from '@framework/domain';
-import { GetManufacturingInstructionDetailQuery } from '@manufacturing-instructions/application/queries/get-manufacturing-instruction-detail/get-manufacturing-instruction-detail.query';
-import { ManufacturingInstructionDetail } from '@manufacturing-instructions/application/queries/get-manufacturing-instruction-detail/manufacturing-instruction-detail.read-model';
+import { GetStandardBomDetailQuery } from '@manufacturing-instructions/application/queries/get-standard-bom-detail/get-standard-bom-detail.query';
+import { StandardBomDetail } from '@manufacturing-instructions/application/queries/get-standard-bom-detail/standard-bom-detail.read-model';
 import { QueryBus } from '@nestjs/cqrs';
 
 import { GetProductDailyBomsHandler } from './get-product-daily-boms.handler';
@@ -60,7 +60,7 @@ class InMemoryBomDashboardRepository extends BomDashboardRepository {
 }
 
 function standardBomDetailFor(
-  standardBomMiCode: string,
+  miCode: string,
   rows: Array<{
     componentId: string;
     componentName: string;
@@ -68,14 +68,10 @@ function standardBomDetailFor(
     materialName: string;
     weight: number;
   }>,
-): ManufacturingInstructionDetail {
-  return new ManufacturingInstructionDetail(
-    `std-${standardBomMiCode}`,
-    standardBomMiCode,
-    'Product 1',
-    305,
-    true,
-    null,
+): StandardBomDetail {
+  return new StandardBomDetail(
+    `std-${miCode}`,
+    `mi-${miCode}`,
     rows.map((row) => ({
       componentId: row.componentId,
       name: row.componentName,
@@ -105,7 +101,8 @@ async function dailyBomWith(
       registeredAt: new Date('2026-06-22T04:00:00.000Z'),
       registeredBy: 'نیکروش',
       description: null,
-      standardBomMiCode: '2002',
+      standardBomId: 'std-2002',
+      miCode: '2002',
       sampleLength: null,
       approvalStatus: ApprovalStatus.Pending,
       reviewedBy: null,
@@ -122,7 +119,7 @@ async function dailyBomWith(
   ]);
   const queryBus = new StubQueryBus();
   queryBus.respondTo(
-    GetManufacturingInstructionDetailQuery.name,
+    GetStandardBomDetailQuery.name,
     standardBomDetailFor(
       '2002',
       lines.map((line, index) => ({
@@ -143,6 +140,38 @@ async function dailyBomWith(
   return bom;
 }
 
+// One daily BOM of MI 1001, pinned to `standardBomId` or to nothing.
+function unpinnedOrPinnedBom(
+  id: string,
+  standardBomId: string | null,
+  registeredAt: string,
+): ProductDailyBomRecord {
+  return {
+    id,
+    orderNumber: 'ORD-1',
+    trackingNumber: `TRK-${id}`,
+    registeredAt: new Date(registeredAt),
+    registeredBy: 'نیکروش',
+    description: null,
+    standardBomId,
+    miCode: '1001',
+    sampleLength: null,
+    approvalStatus: ApprovalStatus.Pending,
+    reviewedBy: null,
+    managementNote: null,
+    editHistory: [],
+    materials: [
+      {
+        componentId: 'c1',
+        componentName: 'Core',
+        materialId: 'm1',
+        materialName: 'Copper',
+        actualWeight: 12,
+      },
+    ],
+  };
+}
+
 describe('GetProductDailyBomsHandler', () => {
   it("looks up the standard BOM's composition for each daily BOM, joining the standard weight by componentId+materialId and computing the score", async () => {
     const productId = Identity.new();
@@ -155,7 +184,8 @@ describe('GetProductDailyBomsHandler', () => {
         registeredAt: new Date('2026-06-22T04:00:00.000Z'),
         registeredBy: 'نیکروش',
         description: 'Initial quality check',
-        standardBomMiCode: '1001',
+        standardBomId: 'std-1001',
+        miCode: '1001',
         sampleLength: 50,
         approvalStatus: ApprovalStatus.Pending,
         reviewedBy: null,
@@ -181,7 +211,7 @@ describe('GetProductDailyBomsHandler', () => {
     ]);
     const queryBus = new StubQueryBus();
     queryBus.respondTo(
-      GetManufacturingInstructionDetailQuery.name,
+      GetStandardBomDetailQuery.name,
       standardBomDetailFor('1001', [
         {
           componentId: 'component-1',
@@ -216,7 +246,8 @@ describe('GetProductDailyBomsHandler', () => {
         registeredAt: '2026-06-22T04:00:00.000Z',
         registeredBy: 'نیکروش',
         description: 'Initial quality check',
-        standardBomMiCode: '1001',
+        standardBomId: 'std-1001',
+        miCode: '1001',
         sampleLength: 50,
         approvalStatus: 'pending',
         reviewedBy: null,
@@ -258,7 +289,8 @@ describe('GetProductDailyBomsHandler', () => {
         registeredAt: new Date('2026-06-22T04:00:00.000Z'),
         registeredBy: 'نیکروش',
         description: null,
-        standardBomMiCode: '1001',
+        standardBomId: 'std-1001',
+        miCode: '1001',
         sampleLength: null,
         approvalStatus: ApprovalStatus.Pending,
         reviewedBy: null,
@@ -281,7 +313,8 @@ describe('GetProductDailyBomsHandler', () => {
         registeredAt: new Date('2026-06-23T04:00:00.000Z'),
         registeredBy: 'نیکروش',
         description: null,
-        standardBomMiCode: '1001',
+        standardBomId: 'std-1001',
+        miCode: '1001',
         sampleLength: null,
         approvalStatus: ApprovalStatus.Pending,
         reviewedBy: null,
@@ -304,7 +337,8 @@ describe('GetProductDailyBomsHandler', () => {
         registeredAt: new Date('2026-06-24T04:00:00.000Z'),
         registeredBy: 'نیکروش',
         description: null,
-        standardBomMiCode: '1001',
+        standardBomId: 'std-1001',
+        miCode: '1001',
         sampleLength: null,
         approvalStatus: ApprovalStatus.Pending,
         reviewedBy: null,
@@ -323,7 +357,7 @@ describe('GetProductDailyBomsHandler', () => {
     ]);
     const queryBus = new StubQueryBus();
     queryBus.respondTo(
-      GetManufacturingInstructionDetailQuery.name,
+      GetStandardBomDetailQuery.name,
       standardBomDetailFor('1001', [
         {
           componentId: 'c1',
@@ -387,7 +421,8 @@ describe('GetProductDailyBomsHandler', () => {
         registeredAt: new Date('2026-06-22T04:00:00.000Z'),
         registeredBy: 'نیکروش',
         description: null,
-        standardBomMiCode: '1001',
+        standardBomId: 'std-1001',
+        miCode: '1001',
         sampleLength: null,
         approvalStatus: ApprovalStatus.Pending,
         reviewedBy: null,
@@ -406,7 +441,7 @@ describe('GetProductDailyBomsHandler', () => {
     ]);
     const queryBus = new StubQueryBus();
     queryBus.respondTo(
-      GetManufacturingInstructionDetailQuery.name,
+      GetStandardBomDetailQuery.name,
       standardBomDetailFor('1001', [
         {
           componentId: 'c1',
@@ -434,7 +469,8 @@ describe('GetProductDailyBomsHandler', () => {
         registeredAt: '2026-06-22T04:00:00.000Z',
         registeredBy: 'نیکروش',
         description: undefined,
-        standardBomMiCode: '1001',
+        standardBomId: 'std-1001',
+        miCode: '1001',
         sampleLength: null,
         approvalStatus: 'pending',
         reviewedBy: null,
@@ -505,6 +541,62 @@ describe('GetProductDailyBomsHandler', () => {
     });
   });
 
+  // Review focus 5 (ADR 0011): a daily BOM whose MI has no standard BOM yet
+  // has nothing to be compared to. It never fails the request, and is listed
+  // after the scored ones, newest first.
+  it('lists the unpinned daily BOMs after the scored ones, newest first, with no score and no standard to compare to', async () => {
+    const productId = Identity.new();
+    const dashboardRepository = new InMemoryBomDashboardRepository();
+    dashboardRepository.respondToProductDailyBoms(productId, [
+      unpinnedOrPinnedBom('unpinned-older', null, '2026-06-21T04:00:00.000Z'),
+      unpinnedOrPinnedBom('scored', 'std-1001', '2026-06-20T04:00:00.000Z'),
+      unpinnedOrPinnedBom('unpinned-newer', null, '2026-06-23T04:00:00.000Z'),
+    ]);
+    const queryBus = new StubQueryBus();
+    queryBus.respondTo(
+      GetStandardBomDetailQuery.name,
+      standardBomDetailFor('1001', [
+        {
+          componentId: 'c1',
+          componentName: 'Core',
+          materialId: 'm1',
+          materialName: 'Copper',
+          weight: 10,
+        },
+      ]),
+    );
+    const sut = new GetProductDailyBomsHandler(
+      dashboardRepository,
+      new StandardBomWeights(queryBus as unknown as QueryBus),
+    );
+
+    const result = await sut.execute(
+      new GetProductDailyBomsQuery(productId, {}),
+    );
+
+    expect(result.map((bom) => [bom.id, bom.standardBomId, bom.score])).toEqual(
+      [
+        ['scored', 'std-1001', 2],
+        ['unpinned-newer', null, null],
+        ['unpinned-older', null, null],
+      ],
+    );
+    expect(result[1].lines).toEqual([
+      {
+        componentId: 'c1',
+        componentName: 'Core',
+        materialId: 'm1',
+        materialName: 'Copper',
+        actualWeight: 12,
+        standardWeight: null,
+        difference: null,
+      },
+    ]);
+    expect(queryBus.executedQueries).toEqual([
+      new GetStandardBomDetailQuery('std-1001'),
+    ]);
+  });
+
   it('returns an empty list when the product has no daily BOMs in the range', async () => {
     const productId = Identity.new();
     const dashboardRepository = new InMemoryBomDashboardRepository();
@@ -522,7 +614,7 @@ describe('GetProductDailyBomsHandler', () => {
     expect(queryBus.executedQueries).toEqual([]);
   });
 
-  it('dispatches one GetManufacturingInstructionDetailQuery per daily BOM, keyed by the cloned standardBomMiCode', async () => {
+  it('dispatches one GetStandardBomDetailQuery per standard BOM the daily BOMs are pinned to', async () => {
     const productId = Identity.new();
     const dashboardRepository = new InMemoryBomDashboardRepository();
     dashboardRepository.respondToProductDailyBoms(productId, [
@@ -533,7 +625,8 @@ describe('GetProductDailyBomsHandler', () => {
         registeredAt: new Date('2026-06-22T04:00:00.000Z'),
         registeredBy: 'نیکروش',
         description: null,
-        standardBomMiCode: '1001',
+        standardBomId: 'std-1001',
+        miCode: '1001',
         sampleLength: null,
         approvalStatus: ApprovalStatus.Pending,
         reviewedBy: null,
@@ -548,7 +641,8 @@ describe('GetProductDailyBomsHandler', () => {
         registeredAt: new Date('2026-06-23T04:00:00.000Z'),
         registeredBy: 'نیکروش',
         description: null,
-        standardBomMiCode: '1002',
+        standardBomId: 'std-1002',
+        miCode: '1002',
         sampleLength: null,
         approvalStatus: ApprovalStatus.Pending,
         reviewedBy: null,
@@ -559,7 +653,7 @@ describe('GetProductDailyBomsHandler', () => {
     ]);
     const queryBus = new StubQueryBus();
     queryBus.respondTo(
-      GetManufacturingInstructionDetailQuery.name,
+      GetStandardBomDetailQuery.name,
       standardBomDetailFor('1001', []),
     );
     const sut = new GetProductDailyBomsHandler(
@@ -570,8 +664,8 @@ describe('GetProductDailyBomsHandler', () => {
     await sut.execute(new GetProductDailyBomsQuery(productId, {}));
 
     expect(queryBus.executedQueries).toEqual([
-      new GetManufacturingInstructionDetailQuery('1001'),
-      new GetManufacturingInstructionDetailQuery('1002'),
+      new GetStandardBomDetailQuery('std-1001'),
+      new GetStandardBomDetailQuery('std-1002'),
     ]);
   });
 
@@ -586,7 +680,8 @@ describe('GetProductDailyBomsHandler', () => {
         registeredAt: new Date('2026-06-22T04:00:00.000Z'),
         registeredBy: 'نیکروش',
         description: null,
-        standardBomMiCode: '1001',
+        standardBomId: 'std-1001',
+        miCode: '1001',
         sampleLength: null,
         approvalStatus: ApprovalStatus.Pending,
         reviewedBy: null,
@@ -597,7 +692,7 @@ describe('GetProductDailyBomsHandler', () => {
     ]);
     const queryBus = new StubQueryBus();
     queryBus.respondTo(
-      GetManufacturingInstructionDetailQuery.name,
+      GetStandardBomDetailQuery.name,
       standardBomDetailFor('1001', []),
     );
     const sut = new GetProductDailyBomsHandler(
@@ -623,7 +718,8 @@ describe('GetProductDailyBomsHandler', () => {
         registeredAt: new Date('2026-06-22T04:00:00.000Z'),
         registeredBy: 'نیکروش',
         description: null,
-        standardBomMiCode: '1001',
+        standardBomId: 'std-1001',
+        miCode: '1001',
         sampleLength: null,
         approvalStatus: ApprovalStatus.Approved,
         reviewedBy: 'مصطفی',
@@ -634,7 +730,7 @@ describe('GetProductDailyBomsHandler', () => {
     ]);
     const queryBus = new StubQueryBus();
     queryBus.respondTo(
-      GetManufacturingInstructionDetailQuery.name,
+      GetStandardBomDetailQuery.name,
       standardBomDetailFor('1001', []),
     );
     const sut = new GetProductDailyBomsHandler(

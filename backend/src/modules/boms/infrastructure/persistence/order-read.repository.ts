@@ -76,7 +76,7 @@ export class PrismaOrderReadRepository extends OrderReadRepository {
       id: order.id,
       orderNumber: order.orderNumber,
       miCodes: order.miCodes.map((miCode) => ({
-        standardBomId: miCode.standardBomId,
+        manufacturingInstructionId: miCode.manufacturingInstructionId,
         miCode: miCode.miCode,
         productId: miCode.productId,
         productName: miCode.productName,

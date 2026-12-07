@@ -142,8 +142,15 @@ const BomSchema = {
       type: 'string',
       example: '550e8400-e29b-41d4-a716-446655440003',
     },
+    manufacturingInstructionId: {
+      type: 'string',
+      example: '550e8400-e29b-41d4-a716-446655440004',
+    },
+    miCode: { type: 'string', example: '1001' },
+    // The standard BOM it is pinned to (ADR 0011) — null while its MI has none.
     standardBomId: {
       type: 'string',
+      nullable: true,
       example: '550e8400-e29b-41d4-a716-446655440000',
     },
     orderNumber: { type: 'string', example: 'SO-1234' },
@@ -196,7 +203,13 @@ const BomReportItemSchema = {
     trackingNumber: { type: 'string', example: 'TRK-3001' },
     registeredAt: { type: 'string', example: '2026-06-22T04:00:00.000Z' },
     registeredBy: { type: 'string', example: 'نیکروش' },
-    standardBomMiCode: { type: 'string', example: '1001' },
+    // The standard BOM it is pinned to (ADR 0011) — null while its MI has none.
+    standardBomId: {
+      type: 'string',
+      nullable: true,
+      example: '550e8400-e29b-41d4-a716-446655440000',
+    },
+    miCode: { type: 'string', example: '1001' },
     productName: {
       type: 'string',
       example: 'کابل شبکه U/UTP 0.42 LEGRAND',
@@ -237,7 +250,7 @@ const BomFilterOptionsSchema = {
       items: { type: 'string' },
       example: ['مغزی'],
     },
-    standardBomMiCodes: {
+    miCodes: {
       type: 'array',
       items: { type: 'string' },
       example: ['1001'],
@@ -270,11 +283,14 @@ const BomFilterOptionsSchema = {
 const BomDetailSchema = {
   properties: {
     id: { type: 'string', example: '550e8400-e29b-41d4-a716-446655440003' },
+    // The standard BOM it is pinned to (ADR 0011) — null while its MI has
+    // none, and then every comparison field is null too.
     standardBomId: {
       type: 'string',
+      nullable: true,
       example: '550e8400-e29b-41d4-a716-446655440000',
     },
-    standardBomMiCode: { type: 'string', example: '1001' },
+    miCode: { type: 'string', example: '1001' },
     productName: {
       type: 'string',
       example: 'کابل شبکه U/UTP 0.42 LEGRAND',
@@ -299,6 +315,12 @@ const BomDetailSchema = {
 
 const BomWeightDifferencesSchema = {
   properties: {
+    // The standard BOM it is pinned to (ADR 0011) — null while its MI has none.
+    standardBomId: {
+      type: 'string',
+      nullable: true,
+      example: '550e8400-e29b-41d4-a716-446655440000',
+    },
     lines: { type: 'array', items: MaterialWeightDifferenceSchema },
   },
 } as const;
@@ -327,15 +349,16 @@ const BomComponentMustHaveAtLeastOneMaterialResponse = {
   ),
 };
 
-// Thrown while registering or editing: the given `standardBomMiCode` doesn't
-// resolve to an existing standard BOM. See `BomCompositionFactory` and
+// Thrown while registering or editing: the given `miCode` names no MI. The
+// problem type and its `standardBomMiCode` member are kept from before ADR
+// 0011, as a stable contract. See `BomCompositionFactory` and
 // src/modules/boms/CLAUDE.md.
-const BomStandardBomNotFoundResponse = {
+const BomManufacturingInstructionNotFoundResponse = {
   schema: domainErrorSchema(
     'bom-standard-bom-not-found',
     'BOM Standard BOM Not Found',
     400,
-    'No standard BOM exists with MI code 0001',
+    'No manufacturing instruction exists with MI code 0001',
     {
       standardBomMiCode: { type: 'string', example: '0001' },
     },
@@ -536,7 +559,7 @@ export class BomController {
   @ApiBadRequestResponse({ schema: ValidationErrorSchema })
   @ApiBadRequestResponse(BomMustHaveAtLeastOneComponentResponse)
   @ApiBadRequestResponse(BomComponentMustHaveAtLeastOneMaterialResponse)
-  @ApiBadRequestResponse(BomStandardBomNotFoundResponse)
+  @ApiBadRequestResponse(BomManufacturingInstructionNotFoundResponse)
   @ApiBadRequestResponse(BomCompositionEntryNotFoundResponse)
   @ApiBadRequestResponse(BomOrderNotDefinedResponse)
   @ApiBadRequestResponse(BomMiCodeRequiredResponse)
@@ -551,7 +574,7 @@ export class BomController {
     const registeredBy = await this.displayNameProvider.getName(actingUser.id);
     return this.commandBus.execute(
       new RegisterBomCommand(
-        body.standardBomMiCode,
+        body.miCode,
         OrderNumber.fromString(body.orderNumber),
         TrackingNumber.fromString(body.trackingNumber),
         body.description,
@@ -591,7 +614,7 @@ export class BomController {
         ValidationErrorSchema,
         BomMustHaveAtLeastOneComponentResponse.schema,
         BomComponentMustHaveAtLeastOneMaterialResponse.schema,
-        BomStandardBomNotFoundResponse.schema,
+        BomManufacturingInstructionNotFoundResponse.schema,
         BomCompositionEntryNotFoundResponse.schema,
         BomOrderNotDefinedResponse.schema,
         BomMiCodeNotInOrderResponse.schema,
@@ -630,7 +653,7 @@ export class BomController {
           : TrackingNumber.fromString(body.trackingNumber),
         body.description,
         body.components,
-        body.standardBomMiCode,
+        body.miCode,
         body.sampleLength === undefined
           ? undefined
           : SampleLength.ofCentimetres(body.sampleLength),
@@ -739,7 +762,7 @@ export class BomController {
   @ApiBadRequestResponse({ schema: ValidationErrorSchema })
   @ApiBadRequestResponse(BomMustHaveAtLeastOneComponentResponse)
   @ApiBadRequestResponse(BomComponentMustHaveAtLeastOneMaterialResponse)
-  @ApiBadRequestResponse(BomStandardBomNotFoundResponse)
+  @ApiBadRequestResponse(BomManufacturingInstructionNotFoundResponse)
   @ApiBadRequestResponse(BomCompositionEntryNotFoundResponse)
   @ApiBadRequestResponse(MaterialWeightTooSmallResponse)
   @ApiUnauthorizedResponse({ schema: JwtUnauthorizedSchema })
@@ -894,7 +917,7 @@ function toReportFilters(
     orderNumbers: filters?.orderNumbers,
     trackingNumbers: filters?.trackingNumbers,
     componentNames: filters?.componentNames,
-    standardBomMiCodes: filters?.standardBomMiCodes,
+    miCodes: filters?.miCodes,
     productNames: filters?.productNames,
     registeredByUsers: filters?.registeredByUsers,
     approvalStatuses: filters?.approvalStatuses,

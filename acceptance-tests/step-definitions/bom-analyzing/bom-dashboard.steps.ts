@@ -25,6 +25,8 @@ import {
   EnsureWeightDifferenceIs,
   OpenProductDailyBomList,
   OpenThatDailyBomListInTheDashboard,
+  OpenTheDailyBomInTheDashboard,
+  EnsureThatDailyBomShowsInsteadOfItsComparison,
   theProductInFocusOnTheDashboard,
 } from '../../screenplay/bom-analyzing/bom-dashboard-product-details';
 import {
@@ -38,6 +40,9 @@ import {
   theProductRegisteredWithName,
 } from '../../screenplay/bom-registration/product-details';
 import { AttemptToViewTheDailyBomDashboard } from '../../screenplay/bom-analyzing/bom-dashboard-access';
+
+/** What the page and the Gherkin say where a daily BOM with no standard BOM has no score. */
+const NO_STANDARD_BOM = 'بدون آنالیز استاندارد';
 
 /** A comma-separated cell as a list; an empty cell is an empty list (the outline's «عدم تایید»
  * example that expects no product at all). */
@@ -173,29 +178,6 @@ When(
       OpenProductDailyBomList(productName, {
         range: { from, to },
         numberSearches: [NumberSearch.of(field, text)],
-      }),
-    ),
-);
-
-When(
-  '{actor} محصول {string} را از داشبورد با تاریخ و زمان ثبت بین {string} و {string} و جست و جوی {string} در فیلتر {string} و جست و جوی {string} در فیلتر {string} انتخاب می کند',
-  (
-    actor: Actor,
-    productName: string,
-    from: string,
-    to: string,
-    firstText: string,
-    firstField: string,
-    secondText: string,
-    secondField: string,
-  ) =>
-    actor.attemptsTo(
-      OpenProductDailyBomList(productName, {
-        range: { from, to },
-        numberSearches: [
-          NumberSearch.of(firstField, firstText),
-          NumberSearch.of(secondField, secondText),
-        ],
       }),
     ),
 );
@@ -432,7 +414,8 @@ Then(
         theProductRegisteredWithName('کابل شبکه U/UTP 0.42 LEGRAND'),
         table.hashes().map((row) => ({
           orderNumber: row['شماره سفارش'],
-          score: Number(row['امتیاز']),
+          score:
+            row['امتیاز'] === NO_STANDARD_BOM ? null : Number(row['امتیاز']),
         })),
       ),
     ),
@@ -461,4 +444,23 @@ When(
   '{actor} تلاش می کند داشبورد آنالیز های روزانه را مشاهده کند',
   (actor: Actor) =>
     actor.attemptsTo(AttemptToViewTheDailyBomDashboard.viaApi()),
+);
+
+// قانون: آنالیز روزانه ای که آنالیز استاندارد ندارد، بدون وزن استاندارد، اختلاف وزن و امتیاز و پس از
+// آنالیز های روزانه دارای امتیاز نمایش داده می شود (plan `2026-12-07-manufacturing-information.md`).
+// The ordering example reuses «آنالیز های روزانه به ترتیب زیر …» above, its «بدون آنالیز استاندارد»
+// cell a `null` score.
+
+When(
+  '{actor} آنالیز روزانه {string} را در داشبورد مشاهده می کند',
+  (actor: Actor, orderNumber: string) =>
+    actor.attemptsTo(OpenTheDailyBomInTheDashboard(orderNumber)),
+);
+
+Then(
+  'به جای وزن استاندارد، اختلاف وزن و امتیاز آن آنالیز روزانه {string} نمایش داده شود',
+  (note: string) =>
+    actorInTheSpotlight().attemptsTo(
+      EnsureThatDailyBomShowsInsteadOfItsComparison(note),
+    ),
 );

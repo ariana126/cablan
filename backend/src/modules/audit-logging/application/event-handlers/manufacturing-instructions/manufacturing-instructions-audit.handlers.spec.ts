@@ -3,28 +3,28 @@ import {
   AuditRecordType,
 } from '@audit-logging/application/service/audit-log.repository';
 import { AuditLogProjector } from '@audit-logging/application/service/audit-log-projector.service';
-import { ManufacturingInstructionSnapshot } from '@manufacturing-instructions/domain/events/manufacturing-instruction.snapshot';
-import { ManufacturingInstructionDeleted } from '@manufacturing-instructions/domain/events/manufacturing-instruction-deleted.event';
-import { ManufacturingInstructionEdited } from '@manufacturing-instructions/domain/events/manufacturing-instruction-edited.event';
-import { ManufacturingInstructionRegistered } from '@manufacturing-instructions/domain/events/manufacturing-instruction-registered.event';
+import { StandardBomSnapshot } from '@manufacturing-instructions/domain/events/standard-bom.snapshot';
+import { StandardBomDeleted } from '@manufacturing-instructions/domain/events/standard-bom-deleted.event';
+import { StandardBomEdited } from '@manufacturing-instructions/domain/events/standard-bom-edited.event';
+import { StandardBomRegistered } from '@manufacturing-instructions/domain/events/standard-bom-registered.event';
 
-import { ManufacturingInstructionDeletedAuditHandler } from './manufacturing-instruction-deleted.handler';
-import { ManufacturingInstructionEditedAuditHandler } from './manufacturing-instruction-edited.handler';
-import { ManufacturingInstructionRegisteredAuditHandler } from './manufacturing-instruction-registered.handler';
+import { StandardBomDeletedAuditHandler } from './standard-bom-deleted.handler';
+import { StandardBomEditedAuditHandler } from './standard-bom-edited.handler';
+import { StandardBomRegisteredAuditHandler } from './standard-bom-registered.handler';
 
 function fakeProjector() {
   return { project: jest.fn().mockResolvedValue() };
 }
 
-function manufacturingInstructionSnapshot(
-  overrides: Partial<ManufacturingInstructionSnapshot> = {},
-): ManufacturingInstructionSnapshot {
+function standardBomSnapshot(
+  overrides: Partial<StandardBomSnapshot> = {},
+): StandardBomSnapshot {
   return {
     miCode: '1001',
     standardLength: 305,
     active: true,
     description: 'Network cable',
-    productId: 'product-1',
+    manufacturingInstructionId: 'mi-1',
     productName: 'Cat6',
     components: [
       {
@@ -40,17 +40,14 @@ function manufacturingInstructionSnapshot(
 }
 
 describe('manufacturing-instructions audit handlers', () => {
-  it('projects a ManufacturingInstructionRegistered event as a ManufacturingInstruction Registered entry showing every registered field and one line per component', async () => {
+  it('projects a StandardBomRegistered event as a StandardBom Registered entry showing every registered field and one line per component', async () => {
     const projector = fakeProjector();
-    const sut = new ManufacturingInstructionRegisteredAuditHandler(
+    const sut = new StandardBomRegisteredAuditHandler(
       projector as unknown as AuditLogProjector,
     );
 
     await sut.handle(
-      new ManufacturingInstructionRegistered(
-        'standard-bom-1',
-        manufacturingInstructionSnapshot(),
-      ),
+      new StandardBomRegistered('standard-bom-1', standardBomSnapshot()),
     );
 
     expect(projector.project).toHaveBeenCalledWith(
@@ -72,9 +69,9 @@ describe('manufacturing-instructions audit handlers', () => {
     );
   });
 
-  it("projects a ManufacturingInstructionEdited event as a ManufacturingInstruction Edited entry, passing the event's own changes through unchanged", async () => {
+  it("projects a StandardBomEdited event as a StandardBom Edited entry, passing the event's own changes through unchanged", async () => {
     const projector = fakeProjector();
-    const sut = new ManufacturingInstructionEditedAuditHandler(
+    const sut = new StandardBomEditedAuditHandler(
       projector as unknown as AuditLogProjector,
     );
     const changes = [
@@ -83,7 +80,7 @@ describe('manufacturing-instructions audit handlers', () => {
     ];
 
     await sut.handle(
-      new ManufacturingInstructionEdited(
+      new StandardBomEdited(
         'standard-bom-1',
         '1001',
         310,
@@ -101,14 +98,14 @@ describe('manufacturing-instructions audit handlers', () => {
     );
   });
 
-  it('projects a ManufacturingInstructionEdited event that replaced the composition with its field changes followed by the components that differ', async () => {
+  it('projects a StandardBomEdited event that replaced the composition with its field changes followed by the components that differ', async () => {
     const projector = fakeProjector();
-    const sut = new ManufacturingInstructionEditedAuditHandler(
+    const sut = new StandardBomEditedAuditHandler(
       projector as unknown as AuditLogProjector,
     );
 
     await sut.handle(
-      new ManufacturingInstructionEdited(
+      new StandardBomEdited(
         'standard-bom-1',
         '1001',
         305,
@@ -153,14 +150,14 @@ describe('manufacturing-instructions audit handlers', () => {
   // Issue #126: the System Admin's correction of a standard BOM in use
   // changes its weights, never its components or materials — each changed
   // weight reads before → after, as a daily BOM's weight edit does.
-  it('projects a ManufacturingInstructionEdited event that only moved weights with one line per changed material weight', async () => {
+  it('projects a StandardBomEdited event that only moved weights with one line per changed material weight', async () => {
     const projector = fakeProjector();
-    const sut = new ManufacturingInstructionEditedAuditHandler(
+    const sut = new StandardBomEditedAuditHandler(
       projector as unknown as AuditLogProjector,
     );
 
     await sut.handle(
-      new ManufacturingInstructionEdited(
+      new StandardBomEdited(
         'standard-bom-1',
         '1001',
         305,
@@ -204,16 +201,16 @@ describe('manufacturing-instructions audit handlers', () => {
     );
   });
 
-  it('projects a ManufacturingInstructionDeleted event as a ManufacturingInstruction Deleted entry showing every field as it stood, leaving out an empty description', async () => {
+  it('projects a StandardBomDeleted event as a StandardBom Deleted entry showing every field as it stood, leaving out an empty description', async () => {
     const projector = fakeProjector();
-    const sut = new ManufacturingInstructionDeletedAuditHandler(
+    const sut = new StandardBomDeletedAuditHandler(
       projector as unknown as AuditLogProjector,
     );
 
     await sut.handle(
-      new ManufacturingInstructionDeleted(
+      new StandardBomDeleted(
         'standard-bom-1',
-        manufacturingInstructionSnapshot({
+        standardBomSnapshot({
           active: false,
           description: undefined,
         }),

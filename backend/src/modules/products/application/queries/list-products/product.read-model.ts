@@ -1,31 +1,16 @@
 import { Product } from '@products/domain/product.aggregate';
 import type { ProductNamingValue } from '@products/domain/value/product-naming.vo';
 
-export class ProductMaterialItem {
-  constructor(
-    public readonly id: string,
-    public readonly name: string,
-  ) {}
-}
-
-export class ProductComponentItem {
-  constructor(
-    public readonly id: string,
-    public readonly name: string,
-    public readonly materials: ProductMaterialItem[],
-  ) {}
-}
-
 // Shared by `RegisterProductHandler` (built from the just-registered
 // aggregate) and `ListProductsHandler` (built from every stored aggregate) —
 // one read model for both, since both hand the client the same shape.
 // `name` and `code` are the product's own segment of the product tree;
-// `fullName`/`fullCode` its whole path, what other modules snapshot.
+// `fullName`/`fullCode` its whole path, what other modules snapshot. Its
+// recipe is its MIs' (ADR 0011), so it carries no composition.
 export class ProductReadModel {
   constructor(
     public readonly id: string,
     public readonly name: string,
-    public readonly components: ProductComponentItem[],
     /** `null` only for a product not yet carried over (`Product.code()`). */
     public readonly code: string | null,
     /** `null` for a product at the root. */
@@ -44,22 +29,6 @@ export class ProductReadModel {
     return new ProductReadModel(
       product.id.asString(),
       product.name().asString(),
-      product.components().map(
-        (component) =>
-          new ProductComponentItem(
-            component.componentId().asString(),
-            component.name(),
-            component
-              .materials()
-              .map(
-                (material) =>
-                  new ProductMaterialItem(
-                    material.materialId().asString(),
-                    material.name(),
-                  ),
-              ),
-          ),
-      ),
       product.code()?.asString() ?? null,
       product.folderId()?.asString() ?? null,
       product.fullName(),

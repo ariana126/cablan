@@ -1,26 +1,12 @@
 import { Identity } from '@framework/domain';
-import {
-  ComponentNotRegistered,
-  MaterialNotRegistered,
-  ProductComponentMustHaveAtLeastOneMaterial,
-  ProductFolderNotFound,
-  ProductMustHaveAtLeastOneComponent,
-} from '@products/application/exceptions';
-import { ProductCompositionFactory } from '@products/application/service/product-composition.factory';
-import { InMemoryComponentRepository } from '@products/application/support/in-memory-component-repository';
-import { InMemoryMaterialRepository } from '@products/application/support/in-memory-material-repository';
+import { ProductFolderNotFound } from '@products/application/exceptions';
 import { productTreeWorld } from '@products/application/support/product-tree-fixtures';
 import { RecordingProductTreeLock } from '@products/application/support/recording-product-tree-lock';
-import { Component } from '@products/domain/component.aggregate';
 import { ProductCannotHaveChildren } from '@products/domain/exceptions/product-cannot-have-children.exception';
 import { ProductFullNameEmpty } from '@products/domain/exceptions/product-full-name-empty.exception';
 import { ProductFullNameTaken } from '@products/domain/exceptions/product-full-name-taken.exception';
 import { ProductTreeCodeTaken } from '@products/domain/exceptions/product-tree-code-taken.exception';
 import { ProductTreeNameTaken } from '@products/domain/exceptions/product-tree-name-taken.exception';
-import { Material } from '@products/domain/material.aggregate';
-import { ComponentName } from '@products/domain/value/component-name.vo';
-import { MaterialCode } from '@products/domain/value/material-code.vo';
-import { MaterialName } from '@products/domain/value/material-name.vo';
 import { ProductName } from '@products/domain/value/product-name.vo';
 import { ProductNaming } from '@products/domain/value/product-naming.vo';
 import { TreeNodeCode } from '@products/domain/value/tree-node-code.vo';
@@ -31,40 +17,20 @@ import { RegisterProductHandler } from './register-product.handler';
 function makeSut() {
   const world = productTreeWorld();
   const productRepository = world.products;
-  const componentRepository = new InMemoryComponentRepository();
-  const materialRepository = new InMemoryMaterialRepository();
-  const compositionFactory = new ProductCompositionFactory(
-    componentRepository,
-    materialRepository,
-  );
   const sut = new RegisterProductHandler(
     productRepository,
-    compositionFactory,
     world.tree,
     world.lock,
     world.unitOfWork,
   );
-  const registeredComponent = (name: string): Component =>
-    componentRepository.seed(
-      Component.register(ComponentName.fromString(name)),
-    );
-  const registeredMaterial = (name: string): Material =>
-    materialRepository.seed(
-      Material.register(
-        MaterialName.fromString(name),
-        MaterialCode.fromString(`RM-${name}`),
-      ),
-    );
   return {
     ...world,
     sut,
     productRepository,
-    registeredComponent,
-    registeredMaterial,
   };
 }
 
-/** A product «name», coded `code`, in `folderId`, of «Bolt»: «Steel Rod» — both registered. */
+/** A product «name», coded `code`, in `folderId`. */
 function registering(
   world: ReturnType<typeof makeSut>,
   name: string,
@@ -72,13 +38,10 @@ function registering(
   folderId: Identity | null,
   naming: ProductNaming = ProductNaming.path(),
 ) {
-  world.registeredComponent('Bolt');
-  world.registeredMaterial('Steel Rod');
   return new RegisterProductCommand(
     ProductName.fromString(name),
     TreeNodeCode.fromString(code),
     folderId,
-    [{ name: 'Bolt', materials: [{ name: 'Steel Rod' }] }],
     naming,
   );
 }
@@ -92,99 +55,31 @@ function utpFolder(world: ReturnType<typeof makeSut>) {
 }
 
 describe('RegisterProductHandler', () => {
-  it('registers a new product, resolving its component and material to already-registered rows', async () => {
-    const { sut, productRepository, registeredComponent, registeredMaterial } =
-      makeSut();
-    const bolt = registeredComponent('Bolt');
-    const steelRod = registeredMaterial('Steel Rod');
+  it("registers a new product, without a composition — its recipe is its MIs'", async () => {
+    const { sut, productRepository } = makeSut();
 
     const result = await sut.execute(
       new RegisterProductCommand(
         ProductName.fromString('Widget'),
         TreeNodeCode.fromString('P-1'),
         null,
-        [{ name: 'Bolt', materials: [{ name: 'Steel Rod' }] }],
         ProductNaming.path(),
       ),
     );
 
-    expect(result.name).toBe('Widget');
-    expect(result.components).toEqual([
-      {
-        id: bolt.id.asString(),
-        name: 'Bolt',
-        materials: [{ id: steelRod.id.asString(), name: 'Steel Rod' }],
-      },
-    ]);
+    expect(result).toEqual({
+      id: result.id,
+      name: 'Widget',
+      code: 'P-1',
+      folderId: null,
+      fullName: 'Widget',
+      fullCode: 'P-1',
+      naming: 'path',
+    });
     const saved = await productRepository.get(Identity.fromString(result.id));
     expect(saved.name().asString()).toBe('Widget');
   });
 
-  it('rejects registering a product with no components', async () => {
-    const { sut } = makeSut();
-
-    await expect(
-      sut.execute(
-        new RegisterProductCommand(
-          ProductName.fromString('Widget'),
-          TreeNodeCode.fromString('P-1'),
-          null,
-          [],
-          ProductNaming.path(),
-        ),
-      ),
-    ).rejects.toBeInstanceOf(ProductMustHaveAtLeastOneComponent);
-  });
-
-  it('rejects registering a product whose component has no materials', async () => {
-    const { sut } = makeSut();
-
-    await expect(
-      sut.execute(
-        new RegisterProductCommand(
-          ProductName.fromString('Widget'),
-          TreeNodeCode.fromString('P-1'),
-          null,
-          [{ name: 'Bolt', materials: [] }],
-          ProductNaming.path(),
-        ),
-      ),
-    ).rejects.toBeInstanceOf(ProductComponentMustHaveAtLeastOneMaterial);
-  });
-
-  it('rejects registering a product with a component that is not already registered', async () => {
-    const { sut } = makeSut();
-
-    await expect(
-      sut.execute(
-        new RegisterProductCommand(
-          ProductName.fromString('Widget'),
-          TreeNodeCode.fromString('P-1'),
-          null,
-          [{ name: 'Bolt', materials: [{ name: 'Steel Rod' }] }],
-          ProductNaming.path(),
-        ),
-      ),
-    ).rejects.toBeInstanceOf(ComponentNotRegistered);
-  });
-
-  it('rejects registering a product with a material that is not already registered', async () => {
-    const { sut, registeredComponent } = makeSut();
-    registeredComponent('Bolt');
-
-    await expect(
-      sut.execute(
-        new RegisterProductCommand(
-          ProductName.fromString('Widget'),
-          TreeNodeCode.fromString('P-1'),
-          null,
-          [{ name: 'Bolt', materials: [{ name: 'Steel Rod' }] }],
-          ProductNaming.path(),
-        ),
-      ),
-    ).rejects.toBeInstanceOf(MaterialNotRegistered);
-  });
-  // The product tree.
   describe('in the product tree', () => {
     it('registers a product at the root as its own full name and code', async () => {
       const world = makeSut();

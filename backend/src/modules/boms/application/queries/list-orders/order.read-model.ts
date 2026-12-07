@@ -1,8 +1,8 @@
 // An order as every order read answers it (issue #101's pinned contract):
-// its MI codes in assignment order, each with its standard BOM and product,
+// its MI codes in assignment order, each with its MI (ADR 0011) and product,
 // and how many daily BOMs are registered for it.
 export interface OrderMiCodeItem {
-  readonly standardBomId: string;
+  readonly manufacturingInstructionId: string;
   readonly miCode: string;
   readonly productId: string;
   /** The product's full name (the product tree). */

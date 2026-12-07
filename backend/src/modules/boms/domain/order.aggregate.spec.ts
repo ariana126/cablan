@@ -258,12 +258,10 @@ describe('Order', () => {
 
     it('must keep to a standard BOM the order holds', () => {
       expect(() =>
-        order.assertHoldsStandardBom(standardBomOf('1001'), '1001'),
+        order.assertHoldsMi(standardBomOf('1001'), '1001'),
       ).not.toThrow();
       expect(
-        errorThrownBy(() =>
-          order.assertHoldsStandardBom(standardBomOf('3001'), '3001'),
-        ),
+        errorThrownBy(() => order.assertHoldsMi(standardBomOf('3001'), '3001')),
       ).toBeInstanceOf(BomMiCodeNotInOrder);
     });
 
@@ -315,12 +313,10 @@ describe('Order', () => {
 
     it('finds an assigned MI code by its standard BOM', () => {
       expect(
-        order
-          .miCodeOfStandardBom(Identity.fromString('standard-bom-2001'))
-          ?.productId(),
+        order.miCodeOfMi(Identity.fromString('standard-bom-2001'))?.productId(),
       ).toEqual(CABLE_4);
       expect(
-        order.miCodeOfStandardBom(Identity.fromString('standard-bom-9')),
+        order.miCodeOfMi(Identity.fromString('standard-bom-9')),
       ).toBeNull();
     });
   });

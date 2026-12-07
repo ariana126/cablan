@@ -160,6 +160,8 @@ const ICONS = {
     'M9 12h6M9 16h4',
   ],
   receipt: ['M6 3h12v18l-3-2-3 2-3-2-3 2z', 'M9 8h6M9 12h6M9 16h3'],
+  // An MI («روش تولید»): a bound recipe book, its steps listed.
+  recipe: ['M5 4a1 1 0 0 1 1-1h13v18H6a1 1 0 0 1-1-1z', 'M9 3v18', 'M12 8h4M12 12h4M12 16h2'],
   // Production QC (issue #119): the QC catalog a list with its ticks on the right (RTL), an
   // equipment's QC folder a folder with a tick, the in-production inspection and the equipment's
   // sticker a QR code, and its download an arrow into a tray.

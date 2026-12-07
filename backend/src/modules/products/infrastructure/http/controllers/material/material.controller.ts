@@ -76,7 +76,7 @@ const MaterialAlreadyExistsResponse = {
 // An edit is refused too while another record references the material.
 const MaterialEditConflictResponse = {
   description:
-    'The name or the code is already taken by another material, or a product, standard BOM or daily BOM references the material',
+    'The name or the code is already taken by another material, or an MI, a standard BOM or a daily BOM references the material',
   schema: {
     oneOf: [
       ...MaterialAlreadyExistsResponse.schema.oneOf,
@@ -86,7 +86,7 @@ const MaterialEditConflictResponse = {
 };
 
 const RecordHasDependentsResponse = {
-  description: 'A product, standard BOM or daily BOM references the material',
+  description: 'An MI, a standard BOM or a daily BOM references the material',
   schema: RecordHasDependentsSchema,
 };
 

@@ -6,7 +6,7 @@ import {
   QuestionAdapter,
   Task,
 } from '@serenity-js/core';
-import { Ensure, equals, isGreaterThan } from '@serenity-js/assertions';
+import { Ensure, equals } from '@serenity-js/assertions';
 import { Click, Enter, isSelected, isVisible, Value } from '@serenity-js/web';
 import { WaitUntil } from '../common/polling';
 import { isGone } from '../common/is-gone';
@@ -22,7 +22,7 @@ import {
 import { freshProductCode } from './product-details';
 import { fullNameOf, ownNameOf } from './product-path';
 import { productsNamed } from './product-folder-records';
-import { DeclineTheStandardBomOffer } from './standard-bom-offer';
+import { DeclineTheMiOffer } from './mi-offer';
 import { OpenTheSimilarProductFormFromTheDetailsOf } from './product-details-dialog';
 import {
   ProductSummary,
@@ -103,8 +103,9 @@ export const OpenTheSimilarProductFormOf = (sourceName: string): Task =>
     WaitUntil(ProductsPage.newProductFormHeading(), isVisible()),
   );
 
-/** The same, and then waits until the form holds the source — its own name and at least one
- * component row — so what the actor changes next is not overwritten by the form filling itself in.
+/** The same, and then waits until the form holds the source — its own name (a product has no
+ * composition since the MI) — so what the actor changes next is not overwritten by the form filling
+ * itself in.
  * The form is opened through the node menu unless `opening` names another door (issue #139's
  * product details). */
 const OpenTheFilledSimilarProductFormOf = (
@@ -118,7 +119,6 @@ const OpenTheFilledSimilarProductFormOf = (
       Value.of(ProductsPage.nameField()),
       equals(ownNameOf(sourceName)),
     ),
-    WaitUntil(ProductsPage.componentRows().count(), isGreaterThan(0)),
   );
 
 /**
@@ -212,7 +212,7 @@ const SaveTheProductForm = (): Task =>
     WaitForTheProductFormToBeAnswered(),
     Check.whether(ProductsPage.nameField(), isVisible())
       .andIfSo()
-      .otherwise(DeclineTheStandardBomOffer()),
+      .otherwise(DeclineTheMiOffer()),
   );
 
 export const RegisterSimilarProduct = {

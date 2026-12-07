@@ -15,7 +15,7 @@ const ORDER: OrderReadModel = {
   orderNumber: 'ORD-5001',
   miCodes: [
     {
-      standardBomId: 'standard-bom-1001',
+      manufacturingInstructionId: 'mi-1001',
       miCode: '1001',
       productId: 'product-cable-2.5',
       productName: 'کابل 2.5',

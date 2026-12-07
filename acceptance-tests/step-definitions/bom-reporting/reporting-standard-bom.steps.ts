@@ -8,7 +8,12 @@ import {
   EnsureStandardBomsShownInOrder,
   ViewStandardBomReportList,
 } from '../../screenplay/bom-reporting/standard-bom-report-list';
-import { OpenStandardBomReportDetails } from '../../screenplay/bom-reporting/standard-bom-report-details';
+import {
+  EnsureTheDetailWeightIs,
+  OpenStandardBomReportDetails,
+  OpenThePreviousStandardBomReportDetailsOf,
+} from '../../screenplay/bom-reporting/standard-bom-report-details';
+import { EnsureTheReportRowsAre } from '../../screenplay/bom-reporting/standard-bom-report-list';
 import { theBackgroundMiCodes } from '../../screenplay/bom-reporting/standard-bom-report-fixtures';
 import {
   AttemptToExportTheStandardBomList,
@@ -128,4 +133,36 @@ When(
   '{actor} تلاش می کند از لیست آنالیز های استاندارد خروجی بگیرد',
   (actor: Actor) =>
     actor.attemptsTo(AttemptToExportTheStandardBomList.viaApi()),
+);
+
+// قانون: آنالیز های استاندارد یک روش تولید با تاریخ ثبت و نشان «جاری» از هم تشخیص داده می شوند (MI,
+// plan `2026-12-07-manufacturing-information.md`). «آنالیز استاندارد جدیدی برای روش تولید … با وزن …
+// ثبت شده باشد» is step-definitions/common.steps.ts's; the list and the details are the browser's.
+
+Then(
+  'آنالیز های استاندارد زیر به ترتیب ثبت نمایش داده شود',
+  (table: DataTable) =>
+    actorInTheSpotlight().attemptsTo(
+      EnsureTheReportRowsAre(
+        table.hashes().map((row) => ({
+          miCode: row['کد MI'],
+          productName: row['نام محصول'],
+          current: row['جاری'],
+        })),
+      ),
+    ),
+);
+
+When(
+  '{actor} جزئیات آنالیز استاندارد قبلی روش تولید {string} را باز می کند',
+  (actor: Actor, miCode: string) =>
+    actor.attemptsTo(OpenThePreviousStandardBomReportDetailsOf(miCode)),
+);
+
+Then(
+  'وزن مواد اولیه {string} جز {string} در جزئیات {string} نمایش داده شود',
+  (materialName: string, componentName: string, weight: string) =>
+    actorInTheSpotlight().attemptsTo(
+      EnsureTheDetailWeightIs(componentName, materialName, weight),
+    ),
 );

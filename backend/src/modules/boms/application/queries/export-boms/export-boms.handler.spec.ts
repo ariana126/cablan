@@ -4,24 +4,18 @@ import { InMemoryBomReportRepository } from '@boms/application/support/in-memory
 import { StubQueryBus } from '@boms/application/support/stub-query-bus';
 import { ApprovalStatus } from '@boms/domain/value/approval-status';
 import { EntityNotFound, Identity } from '@framework/domain';
-import { GetManufacturingInstructionDetailQuery } from '@manufacturing-instructions/application/queries/get-manufacturing-instruction-detail/get-manufacturing-instruction-detail.query';
-import { ManufacturingInstructionDetail } from '@manufacturing-instructions/application/queries/get-manufacturing-instruction-detail/manufacturing-instruction-detail.read-model';
+import { GetStandardBomDetailQuery } from '@manufacturing-instructions/application/queries/get-standard-bom-detail/get-standard-bom-detail.query';
+import { StandardBomDetail } from '@manufacturing-instructions/application/queries/get-standard-bom-detail/standard-bom-detail.read-model';
 import { QueryBus } from '@nestjs/cqrs';
 
 import { ExportBomsHandler } from './export-boms.handler';
 import { ExportBomsQuery } from './export-boms.query';
 
 // A standard BOM whose current materials weigh `weights`, one component each.
-function standardBomWeighing(
-  ...weights: number[]
-): ManufacturingInstructionDetail {
-  return new ManufacturingInstructionDetail(
+function standardBomWeighing(...weights: number[]): StandardBomDetail {
+  return new StandardBomDetail(
     'std-1001',
-    '1001',
-    'Product 1',
-    305,
-    true,
-    null,
+    'mi-1001',
     weights.map((weight, index) => ({
       componentId: `component-${index}`,
       name: `Component ${index}`,
@@ -39,7 +33,8 @@ function exportRecord(
     trackingNumber: 'TRK-3001',
     registeredAt: new Date('2026-06-22T04:00:00.000Z'),
     registeredBy: 'Sina',
-    standardBomMiCode: '1001',
+    standardBomId: 'std-1001',
+    miCode: '1001',
     standardLength: 305,
     productName: 'Product 1',
     productCode: 'P-1',
@@ -73,7 +68,7 @@ function handlerOver(
 function standardBomsWeighing(...weights: number[]): StubQueryBus {
   const queryBus = new StubQueryBus();
   queryBus.respondTo(
-    GetManufacturingInstructionDetailQuery.name,
+    GetStandardBomDetailQuery.name,
     standardBomWeighing(...weights),
   );
   return queryBus;
@@ -113,7 +108,7 @@ describe('ExportBomsHandler', () => {
           trackingNumber: 'TRK-3001',
           registeredAt: '2026-06-22T04:00:00.000Z',
           registeredBy: 'Sina',
-          standardBomMiCode: '1001',
+          miCode: '1001',
           standardLength: 305,
           productName: 'Product 1',
           productCode: 'P-1',
@@ -261,7 +256,7 @@ describe('ExportBomsHandler', () => {
     bomReportRepository.respondToExportWith([exportRecord()]);
     const queryBus = new StubQueryBus();
     queryBus.rejectWith(
-      GetManufacturingInstructionDetailQuery.name,
+      GetStandardBomDetailQuery.name,
       EntityNotFound.withId(Identity.fromString('1001')),
     );
     const sut = handlerOver(bomReportRepository, queryBus);
@@ -280,7 +275,7 @@ describe('ExportBomsHandler', () => {
     bomReportRepository.respondToExportWith([exportRecord()]);
     const queryBus = new StubQueryBus();
     queryBus.rejectWith(
-      GetManufacturingInstructionDetailQuery.name,
+      GetStandardBomDetailQuery.name,
       new Error('connection lost'),
     );
     const sut = handlerOver(bomReportRepository, queryBus);
@@ -293,9 +288,9 @@ describe('ExportBomsHandler', () => {
   it('reads each distinct standard BOM once', async () => {
     const bomReportRepository = new InMemoryBomReportRepository();
     bomReportRepository.respondToExportWith([
-      exportRecord({ standardBomMiCode: '1001' }),
-      exportRecord({ standardBomMiCode: '1001' }),
-      exportRecord({ standardBomMiCode: '1002' }),
+      exportRecord({ standardBomId: 'std-1001' }),
+      exportRecord({ standardBomId: 'std-1001' }),
+      exportRecord({ standardBomId: 'std-1002' }),
     ]);
     const queryBus = standardBomsWeighing(0.4);
     const sut = handlerOver(bomReportRepository, queryBus);
@@ -303,9 +298,29 @@ describe('ExportBomsHandler', () => {
     await sut.execute(new ExportBomsQuery({}));
 
     expect(queryBus.executedQueries).toEqual([
-      new GetManufacturingInstructionDetailQuery('1001'),
-      new GetManufacturingInstructionDetailQuery('1002'),
+      new GetStandardBomDetailQuery('std-1001'),
+      new GetStandardBomDetailQuery('std-1002'),
     ]);
+  });
+
+  // Review focus 5 (ADR 0011): a daily BOM whose MI has no standard BOM yet
+  // has no difference — the grid writes «-» — and never fails the export.
+  it('leaves the difference empty for a daily BOM pinned to no standard BOM, reading none', async () => {
+    const bomReportRepository = new InMemoryBomReportRepository();
+    bomReportRepository.respondToExportWith([
+      exportRecord({ standardBomId: null }),
+    ]);
+    const queryBus = standardBomsWeighing(0.4);
+    const sut = handlerOver(bomReportRepository, queryBus);
+
+    const result = await sut.execute(new ExportBomsQuery({}));
+
+    expect(result.items[0]).toMatchObject({
+      weightPerMeter: 0.4237,
+      standardLengthWeight: 129.2285,
+      differenceFromStandard: null,
+    });
+    expect(queryBus.executedQueries).toEqual([]);
   });
 
   it('carries a null description through unchanged', async () => {

@@ -45,7 +45,7 @@ export class EditProductFolderHandler implements ICommandHandler<EditProductFold
         parentLocation.extendedWith({ id: folder.id.asString(), name, code }),
       );
       // Every product below, before anything asks whether one is in use: a
-      // standard BOM registered meanwhile either commits first or waits.
+      // MI registered meanwhile either commits first or waits.
       await this.products.lockForEdit(
         relocations.map(({ product }) => product.id),
       );

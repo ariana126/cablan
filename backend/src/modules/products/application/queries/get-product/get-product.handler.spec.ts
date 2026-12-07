@@ -2,8 +2,6 @@ import { EntityNotFound, Identity } from '@framework/domain';
 import { InMemoryProductRepository } from '@products/application/support/in-memory-product-repository';
 import { productAt } from '@products/application/support/product-tree-fixtures';
 import { Product } from '@products/domain/product.aggregate';
-import { ProductComponentLine } from '@products/domain/value/product-component-line.vo';
-import { ProductMaterialLine } from '@products/domain/value/product-material-line.vo';
 import { ProductName } from '@products/domain/value/product-name.vo';
 import { ProductNaming } from '@products/domain/value/product-naming.vo';
 import { TreeNodeCode } from '@products/domain/value/tree-node-code.vo';
@@ -21,11 +19,6 @@ describe('GetProductHandler', () => {
         ProductName.fromString('Widget'),
         TreeNodeCode.fromString('P-1'),
         TreePath.root(),
-        [
-          ProductComponentLine.of(Identity.new(), 'Bolt', [
-            ProductMaterialLine.of(Identity.new(), 'Steel Rod'),
-          ]),
-        ],
         ProductNaming.path(),
       ),
     );
@@ -36,12 +29,6 @@ describe('GetProductHandler', () => {
       expect.objectContaining({
         id: product.id.asString(),
         name: 'Widget',
-        components: [
-          expect.objectContaining({
-            name: 'Bolt',
-            materials: [expect.objectContaining({ name: 'Steel Rod' })],
-          }),
-        ],
       }),
     );
   });
@@ -57,11 +44,6 @@ describe('GetProductHandler', () => {
         ProductName.fromString('LEGRAND'),
         TreeNodeCode.fromString('7'),
         TreePath.of([network]),
-        [
-          ProductComponentLine.of(Identity.new(), 'Bolt', [
-            ProductMaterialLine.of(Identity.new(), 'Steel Rod'),
-          ]),
-        ],
         ProductNaming.path(),
       ),
     );

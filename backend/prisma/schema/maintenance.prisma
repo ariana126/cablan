@@ -168,13 +168,12 @@ model QcExecution {
   equipment  Equipment  @relation(fields: [equipmentId], references: [id], onDelete: Restrict)
   qcActivity QcActivity @relation(fields: [qcActivityId], references: [id], onDelete: Restrict)
 
+  // At most one record per activity of a submission: a resend makes none.
+  // NULLs never collide, so records made on their own are unconstrained.
+  @@unique([submissionId, qcActivityId])
   // Each pair's records in order — the interval and last-execution reads.
   @@index([equipmentId, qcActivityId, performedAt, sequence])
   @@index([qcActivityId])
   @@index([performedAt, sequence])
-  // At most one record per activity of a submission: a resend makes none.
-  // NULLs never collide, so records made on their own are unconstrained.
-  @@unique([submissionId, qcActivityId])
   @@map("qc_execution")
 }
-

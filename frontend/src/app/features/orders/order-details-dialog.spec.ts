@@ -9,9 +9,9 @@ import { order } from './testing/orders-fixtures';
 
 const MIXED = order({
   miCodes: [
-    { standardBomId: 's1', miCode: '1001', productId: 'p1', productName: 'کابل 2.5' },
+    { manufacturingInstructionId: 's1', miCode: '1001', productId: 'p1', productName: 'کابل 2.5' },
     {
-      standardBomId: 's3',
+      manufacturingInstructionId: 's3',
       miCode: '2001',
       productId: 'p2',
       productName: 'کابل مسی افشان دو رشته با روکش PVC و عایق XLPE',

@@ -75,18 +75,20 @@ module.exports = {
       comment:
         'A feature module must not import another module internally. Cross-module ' +
         'interaction goes over HTTP, not by importing code. The documented exceptions are ' +
-        '`ManufacturingInstructionCompositionFactory`, which reuses products\' own ' +
-        'GetProductQuery through the QueryBus to read a product\'s current composition, ' +
-        '`BomCompositionFactory`, which reuses manufacturing-instructions\' own ' +
-        'GetManufacturingInstructionByMiCodeQuery through the QueryBus to read a manufacturing ' +
-        'instruction\'s current composition, `StandardBomWeights`, which reuses ' +
-        'manufacturing-instructions\' own GetManufacturingInstructionDetailQuery through the ' +
-        'QueryBus to read a daily BOM\'s referenced manufacturing instruction\'s current ' +
-        'composition for the weight differences (dashboard score and registration preview), ' +
-        '`StandardBomLookup`, which reuses the same GetManufacturingInstructionByMiCodeQuery to ' +
-        'resolve the MI codes assigned to an order (issue #101), ' +
-        'and `audit-logging`\'s own application/event-handlers/**, ' +
-        'which subscribe directly to the domain events the four other modules already emit ' +
+        "`MiCompositionFactory`, which reuses products' own GetProductQuery and " +
+        "GetCompositionCatalogQuery through the QueryBus to snapshot an MI's product and " +
+        'resolve its components and materials (ADR 0011), ' +
+        "`BomCompositionFactory`, which reuses manufacturing-instructions' own " +
+        "GetManufacturingInstructionByMiCodeQuery through the QueryBus to read an MI's " +
+        'composition and current standard BOM, `StandardBomWeights`, which reuses ' +
+        "manufacturing-instructions' own GetStandardBomDetailQuery through the " +
+        'QueryBus to read the weights of the standard BOM a daily BOM is pinned to ' +
+        '(dashboard score, registration preview, export), ' +
+        '`ManufacturingInstructionLookup`, which reuses the same ' +
+        'GetManufacturingInstructionByMiCodeQuery to resolve the MI codes assigned to an ' +
+        'order (issue #101), ' +
+        "and `audit-logging`'s own application/event-handlers/**, " +
+        'which subscribe directly to the domain events the other modules already emit ' +
         'rather than reusing a command/query — see ' +
         'src/modules/manufacturing-instructions/CLAUDE.md, src/modules/boms/CLAUDE.md and ' +
         'src/modules/audit-logging/CLAUDE.md, and the narrower rules below that bound exactly ' +
@@ -95,32 +97,34 @@ module.exports = {
       from: {
         path: '^src/modules/([^/]+)/',
         pathNot:
-          '^src/modules/(manufacturing-instructions/application/service/manufacturing-instruction-composition\\.factory\\.ts|boms/application/service/bom-composition\\.factory\\.ts|boms/application/service/standard-bom-weights\\.ts|boms/application/service/standard-bom-lookup\\.ts|audit-logging/application/event-handlers/[^/]+/[^/]+\\.ts)$',
+          '^src/modules/(manufacturing-instructions/application/service/mi-composition\\.factory\\.ts|boms/application/service/bom-composition\\.factory\\.ts|boms/application/service/standard-bom-weights\\.ts|boms/application/service/manufacturing-instruction-lookup\\.ts|audit-logging/application/event-handlers/[^/]+/[^/]+\\.ts)$',
       },
       to: { path: '^src/modules/([^/]+)/', pathNot: '^src/modules/$1/' },
     },
     {
-      name: 'manufacturing-instruction-composition-factory-reuse-is-narrow',
+      name: 'mi-composition-factory-reuse-is-narrow',
       comment:
-        '`ManufacturingInstructionCompositionFactory` may reuse only products\' own GetProductQuery ' +
-        '(dispatched through the QueryBus, never its handler or repository) and the ' +
-        'ProductReadModel type it returns — nothing else from that module.',
+        "`MiCompositionFactory` may reuse only products' own GetProductQuery and " +
+        'GetCompositionCatalogQuery (dispatched through the QueryBus, never their handlers or ' +
+        'repositories) and the ProductReadModel and CompositionCatalog types they return — ' +
+        'nothing else from that module.',
       severity: 'error',
       from: {
-        path: '^src/modules/manufacturing-instructions/application/service/manufacturing-instruction-composition\\.factory\\.ts$',
+        path: '^src/modules/manufacturing-instructions/application/service/mi-composition\\.factory\\.ts$',
       },
       to: {
         path: '^src/modules/products/',
         pathNot:
-          '^src/modules/products/application/queries/(get-product/get-product\\.query\\.ts|list-products/product\\.read-model\\.ts)$',
+          '^src/modules/products/application/queries/(get-product/get-product\\.query\\.ts|list-products/product\\.read-model\\.ts|get-composition-catalog/(get-composition-catalog\\.query|composition-catalog\\.read-model)\\.ts)$',
       },
     },
     {
       name: 'bom-composition-factory-reuse-is-narrow',
       comment:
-        '`BomCompositionFactory` may reuse only manufacturing-instructions\' own GetManufacturingInstructionByMiCodeQuery ' +
-        '(dispatched through the QueryBus, never its handler or repository) and the ' +
-        'ManufacturingInstructionReadModel type it returns — nothing else from that module.',
+        "`BomCompositionFactory` may reuse only manufacturing-instructions' own " +
+        'GetManufacturingInstructionByMiCodeQuery (dispatched through the QueryBus, never its ' +
+        'handler or repository) and the ManufacturingInstructionReadModel type it returns — ' +
+        'nothing else from that module.',
       severity: 'error',
       from: {
         path: '^src/modules/boms/application/service/bom-composition\\.factory\\.ts$',
@@ -134,12 +138,12 @@ module.exports = {
     {
       name: 'standard-bom-weights-reuse-is-narrow',
       comment:
-        '`StandardBomWeights` may reuse only manufacturing-instructions\' own GetManufacturingInstructionDetailQuery ' +
+        "`StandardBomWeights` may reuse only manufacturing-instructions' own GetStandardBomDetailQuery " +
         '(dispatched through the QueryBus, never its handler or repository) and the ' +
-        'ManufacturingInstructionDetail read model it returns — nothing else from that module. It is the ' +
-        'read-side crossing behind every "deviation from standard" read (the dashboard\'s score and the ' +
-        'post-registration preview), the read-side mirror of `BomCompositionFactory`\'s own crossing; the ' +
-        'two carve-outs are kept separate so neither widens the other\'s reach.',
+        'StandardBomDetail read model it returns — nothing else from that module. It is the ' +
+        'read-side crossing behind every "deviation from standard" read (the dashboard\'s score, the ' +
+        "post-registration preview and the export), the read-side mirror of `BomCompositionFactory`'s " +
+        "own crossing; the two carve-outs are kept separate so neither widens the other's reach.",
       severity: 'error',
       from: {
         path: '^src/modules/boms/application/service/standard-bom-weights\\.ts$',
@@ -147,20 +151,20 @@ module.exports = {
       to: {
         path: '^src/modules/manufacturing-instructions/',
         pathNot:
-          '^src/modules/manufacturing-instructions/application/queries/get-manufacturing-instruction-detail/(get-manufacturing-instruction-detail\\.query\\.ts|manufacturing-instruction-detail\\.read-model\\.ts)$',
+          '^src/modules/manufacturing-instructions/application/queries/get-standard-bom-detail/(get-standard-bom-detail\\.query\\.ts|standard-bom-detail\\.read-model\\.ts)$',
       },
     },
     {
-      name: 'standard-bom-lookup-reuse-is-narrow',
+      name: 'manufacturing-instruction-lookup-reuse-is-narrow',
       comment:
-        '`StandardBomLookup` may reuse only manufacturing-instructions\' own GetManufacturingInstructionByMiCodeQuery ' +
-        '(dispatched through the QueryBus, never its handler or repository) and the ' +
-        'ManufacturingInstructionReadModel type it returns — nothing else from that module. It names the ' +
-        'standard BOMs an order assigns (issue #101); kept apart from `BomCompositionFactory`\'s carve-out ' +
-        'so neither widens the other\'s reach.',
+        "`ManufacturingInstructionLookup` may reuse only manufacturing-instructions' own " +
+        'GetManufacturingInstructionByMiCodeQuery (dispatched through the QueryBus, never its ' +
+        'handler or repository) and the ManufacturingInstructionReadModel type it returns — ' +
+        'nothing else from that module. It names the MIs an order assigns (issue #101); kept ' +
+        "apart from `BomCompositionFactory`'s carve-out so neither widens the other's reach.",
       severity: 'error',
       from: {
-        path: '^src/modules/boms/application/service/standard-bom-lookup\\.ts$',
+        path: '^src/modules/boms/application/service/manufacturing-instruction-lookup\\.ts$',
       },
       to: {
         path: '^src/modules/manufacturing-instructions/',
@@ -175,10 +179,10 @@ module.exports = {
         'src/modules/audit-logging/CLAUDE.md): its application/event-handlers/** subscribe to ' +
         'the mutating domain events `identity`, `products`, `manufacturing-instructions`, ' +
         '`boms` and `maintenance` already emit, and writes its own denormalized read tables. ' +
-        'Knowing another module\'s event *shape* is the one legitimate exception to module ' +
+        "Knowing another module's event *shape* is the one legitimate exception to module " +
         'isolation here — the same category of justified exception as the composition-factory ' +
         'reuse carve-outs above — so this rule pins those handlers to importing only the five ' +
-        'modules\' own domain/events/*.ts files: no aggregates, no repositories, no application ' +
+        "modules' own domain/events/*.ts files: no aggregates, no repositories, no application " +
         'code, no read models.',
       severity: 'error',
       from: { path: '^src/modules/audit-logging/application/event-handlers/' },

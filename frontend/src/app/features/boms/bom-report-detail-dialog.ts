@@ -163,9 +163,18 @@ function toRows(detail: AppBomDetail): ComponentMaterialRow[] {
           <div class="detail-fields__tile stack stack--hair">
             <dt>کد MI</dt>
             <dd class="detail-fields__value detail-fields__value--id">
-              {{ detail.standardBomMiCode }}
+              {{ detail.miCode }}
             </dd>
           </div>
+
+          <!-- MI design: a daily BOM whose MI had no standard BOM at registration is compared with
+               nothing; said so here, where the others need no word. -->
+          @if (detail.standardBomId === null) {
+            <div class="detail-fields__tile stack stack--hair">
+              <dt>آنالیز استاندارد</dt>
+              <dd class="detail-fields__value">بدون آنالیز استاندارد</dd>
+            </div>
+          }
 
           <div class="detail-fields__tile stack stack--hair">
             <dt>شماره ردیابی</dt>

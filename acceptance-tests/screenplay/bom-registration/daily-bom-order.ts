@@ -44,7 +44,7 @@ interface DailyBomDetail {
   orderNumber: string;
   trackingNumber: string;
   standardBomId: string;
-  standardBomMiCode: string;
+  miCode: string;
   approvalStatus: string;
   components: {
     id: string;
@@ -89,7 +89,7 @@ export const dailyBomsAreRegisteredForOrder = async (
 
 /**
  * «{actor} تلاش می کند کد MI آن آنالیز روزانه را با دلیل … به … تغییر دهد» — `PATCH boms/:id` with
- * the new `standardBomMiCode` and the composition cloned from that standard BOM (the API changes a
+ * the new `miCode` and the composition cloned from that standard BOM (the API changes a
  * composition only as a whole), each line keeping the weight it had where component and material
  * match. No expectation on the answer.
  */
@@ -118,7 +118,7 @@ export const AttemptToChangeMiCodeOfDailyBom = (
           ?.weight ?? freshWeightInGrams();
       await Send.a(
         PatchRequest.to(`boms/${bom.id}`).with({
-          standardBomMiCode: newMiCode,
+          miCode: newMiCode,
           components: standardBom.components.map((component) => ({
             componentId: component.id,
             materials: component.materials.map((material) => ({
@@ -161,10 +161,7 @@ export const EnsureDailyBomHasMiCode = (
 ): Task =>
   Task.where(
     d`#actor ensures daily BOM ${bom.id} has MI code "${miCode}"`,
-    Ensure.that(
-      TheDailyBom(bom.id).standardBomMiCode,
-      equals(withLatinDigits(miCode)),
-    ),
+    Ensure.that(TheDailyBom(bom.id).miCode, equals(withLatinDigits(miCode))),
   );
 
 /** «آن آنالیز روزانه ویرایش نشده باشد» — still the order number and MI code it was registered with. */
@@ -172,10 +169,7 @@ export const EnsureDailyBomIsAsRegistered = (bom: RegisteredBom): Task =>
   Task.where(
     d`#actor ensures daily BOM "${bom.orderNumber}" was not edited`,
     Ensure.that(TheDailyBom(bom.id).orderNumber, equals(bom.orderNumber)),
-    Ensure.that(
-      TheDailyBom(bom.id).standardBomMiCode,
-      equals(bom.standardBomMiCode),
-    ),
+    Ensure.that(TheDailyBom(bom.id).miCode, equals(bom.miCode)),
   );
 
 /**
@@ -206,10 +200,9 @@ export const EnsureNewBomWasRegisteredForOrder = (
     d`#actor ensures a daily BOM was registered for order "${orderNumber}" with MI code "${miCode}"`,
     ViewBomList(),
     Ensure.that(theOne.orderNumber, equals(withLatinDigits(orderNumber))),
-    Ensure.that(
-      theOne.standardBomId,
-      equals(theStandardBomRegisteredWithMiCode(miCode).id),
-    ),
+    // Registered for the MI; which standard BOM it is compared with — if any — is the pin, judged
+    // by its own steps (`daily-bom-pinning.ts`), since an MI may have none yet.
+    Ensure.that(theOne.miCode, equals(withLatinDigits(miCode))),
   );
 };
 
@@ -242,7 +235,7 @@ export const EnsureEveryDailyBomOfOrder = (
           for (const bom of boms) {
             const detail = await actor.answer(TheDailyBom(bom.id));
             details.push({
-              miCode: detail.standardBomMiCode,
+              miCode: detail.miCode,
               status: detail.approvalStatus,
             });
           }

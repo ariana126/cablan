@@ -1,6 +1,6 @@
 import { MaterialWeightDifference } from '@boms/application/queries/material-weight-difference.read-model';
-import { GetManufacturingInstructionDetailQuery } from '@manufacturing-instructions/application/queries/get-manufacturing-instruction-detail/get-manufacturing-instruction-detail.query';
-import { ManufacturingInstructionDetail } from '@manufacturing-instructions/application/queries/get-manufacturing-instruction-detail/manufacturing-instruction-detail.read-model';
+import { GetStandardBomDetailQuery } from '@manufacturing-instructions/application/queries/get-standard-bom-detail/get-standard-bom-detail.query';
+import { StandardBomDetail } from '@manufacturing-instructions/application/queries/get-standard-bom-detail/standard-bom-detail.read-model';
 import { Injectable } from '@nestjs/common';
 import { QueryBus } from '@nestjs/cqrs';
 
@@ -36,7 +36,7 @@ export class StandardWeightTable {
     private readonly total: number,
   ) {}
 
-  static of(standardBom: ManufacturingInstructionDetail): StandardWeightTable {
+  static of(standardBom: StandardBomDetail): StandardWeightTable {
     const weightsByPair = new Map<string, number>();
     let total = 0;
     for (const component of standardBom.components) {
@@ -92,27 +92,47 @@ export class StandardWeightTable {
   }
 }
 
+/**
+ * A line of a daily BOM pinned to no standard BOM (ADR 0011: its MI has none
+ * yet): nothing to compare it to, so its standard weight and difference are
+ * `null`.
+ */
+export function uncomparedLine(
+  material: ActualMaterialWeight,
+): MaterialWeightDifference {
+  return new MaterialWeightDifference(
+    material.componentId,
+    material.componentName,
+    material.materialId,
+    material.materialName,
+    material.actualWeight,
+    null,
+    null,
+  );
+}
+
 function pairKey(componentId: string, materialId: string): string {
   return `${componentId}::${materialId}`;
 }
 
 // The read-side crossing into `manufacturing-instructions` that every
-// "deviation from standard" read shares: the dashboard's per-product rows and
-// the post-registration preview. It dispatches
-// `GetManufacturingInstructionDetailQuery` on the `QueryBus` — the only thing
-// the `standard-bom-weights-reuse-is-narrow` carve-out in
-// `.dependency-cruiser.cjs` lets this file import from that module. An MI code
-// that no longer exists propagates the query's `EntityNotFound`. See
-// src/modules/boms/CLAUDE.md.
+// "deviation from standard" read shares: the dashboard's per-product rows,
+// the post-registration preview and the export. It dispatches
+// `GetStandardBomDetailQuery` on the `QueryBus` — the only thing the
+// `standard-bom-weights-reuse-is-narrow` carve-out in `.dependency-cruiser.cjs`
+// lets this file import from that module — for the standard BOM a daily BOM
+// is pinned to (ADR 0011), never "the MI's current one". A standard BOM that
+// no longer exists propagates the query's `EntityNotFound`; a pinned one
+// cannot be deleted (issue #94). See src/modules/boms/CLAUDE.md.
 @Injectable()
 export class StandardBomWeights {
   constructor(private readonly queryBus: QueryBus) {}
 
-  async ofMiCode(standardBomMiCode: string): Promise<StandardWeightTable> {
+  async ofStandardBom(standardBomId: string): Promise<StandardWeightTable> {
     const standardBom = await this.queryBus.execute<
-      GetManufacturingInstructionDetailQuery,
-      ManufacturingInstructionDetail
-    >(new GetManufacturingInstructionDetailQuery(standardBomMiCode));
+      GetStandardBomDetailQuery,
+      StandardBomDetail
+    >(new GetStandardBomDetailQuery(standardBomId));
     return StandardWeightTable.of(standardBom);
   }
 }

@@ -22,7 +22,7 @@ import {
   MatTreeNodePadding,
   MatTreeNodeToggle,
 } from '@angular/material/tree';
-import { Observable } from 'rxjs';
+import { EMPTY, Observable, switchMap } from 'rxjs';
 
 import { ComponentsGateway } from '../../core/components/components-gateway';
 import { MaterialsGateway } from '../../core/materials/materials-gateway';
@@ -30,6 +30,7 @@ import { CurrentUserStore } from '../../core/identity/current-user-store';
 import {
   canManageProducts,
   canManageProductTree,
+  canManageManufacturingInstructions,
   canManageStandardBoms,
 } from '../../core/identity/permissions';
 import {
@@ -52,11 +53,10 @@ import { ErrorBanner } from '../../ui/error-banner/error-banner';
 import { Icon } from '../../ui/icon/icon';
 import { PageHeader } from '../../ui/page-header/page-header';
 import { TableSearch } from '../../ui/table-search/table-search';
-import { StandardBomFormDialog } from '../standard-boms/standard-bom-form-dialog';
+import { askOffer, MI_OFFER, registerMi } from '../manufacturing-instructions/mi-offers';
 import { ConfirmDeleteFolderDialog } from './confirm-delete-folder-dialog';
 import { ConfirmDeleteProductDialog } from './confirm-delete-product-dialog';
 import { MoveTreeNodeDialog } from './move-tree-node-dialog';
-import { OfferStandardBomDialog } from './offer-standard-bom-dialog';
 import { ProductDetailsDialog, ProductDetailsOutcome } from './product-details-dialog';
 import { ProductFolderDialog, ProductFolderDialogData } from './product-folder-dialog';
 import { ProductFormDialog, ProductFormDialogResult } from './product-form-dialog';
@@ -355,7 +355,7 @@ export class ProductsPage {
     defaultValue: [] as AppProduct[],
   });
 
-  /** The registered components and materials the product form's pickers are built from. */
+  /** The registered components and materials the MI form offered after a registration picks from. */
   private readonly componentsResource = rxResource({
     stream: () => this.componentsGateway.list(),
     defaultValue: [],
@@ -514,7 +514,7 @@ export class ProductsPage {
   /**
    * «محصول جدید» (the root), a folder's «محصول جدید در اینجا» (`folderId`), or a product's «تعریف
    * محصول مشابه» (`source`, issue #133): the same registration, pre-filled from the source — its
-   * folder included — and offering the new product's standard BOM afterwards (issue #128).
+   * folder included — and offering the new product's MI afterwards (MI design).
    */
   protected openCreateDialog(
     source?: AppProduct,
@@ -528,8 +528,6 @@ export class ProductsPage {
           mode: 'create',
           ...(source !== undefined ? { source } : {}),
           ...(folderId !== undefined ? { folderId } : {}),
-          components: this.componentsResource.value(),
-          materials: this.materialsResource.value(),
           folders: this.folders(),
         },
         ...(fromMenu ? { restoreFocus } : {}),
@@ -543,24 +541,34 @@ export class ProductsPage {
           this.toOpen.set([`folder:${registered.folderId}`]);
         }
         this.reload();
-        if (canManageStandardBoms(this.currentUser.role())) {
-          this.offerStandardBom(registered);
+        if (canManageManufacturingInstructions(this.currentUser.role())) {
+          this.offerManufacturingInstruction(registered);
         }
       });
   }
 
-  /** Issue #128: define the product's standard BOM right away, the product already chosen. */
-  private offerStandardBom(product: AppProduct): void {
-    this.dialog
-      .open(OfferStandardBomDialog)
-      .afterClosed()
-      .subscribe((accepted) => {
-        if (accepted === true) {
-          this.dialog.open(StandardBomFormDialog, {
-            data: { mode: 'create', products: [product], lockedProductId: product.id },
-          });
-        }
-      });
+  /** MI design: define the product's MI right away, the product fixed — and, once registered, its
+   * standard BOM (issue #128's offer, now one step on). */
+  private offerManufacturingInstruction(product: AppProduct): void {
+    askOffer(this.dialog, MI_OFFER)
+      .pipe(
+        switchMap((accepted) =>
+          accepted
+            ? registerMi(
+                this.dialog,
+                {
+                  mode: 'create',
+                  lockedProductId: product.id,
+                  products: [product],
+                  components: this.componentsResource.value(),
+                  materials: this.materialsResource.value(),
+                },
+                canManageStandardBoms(this.currentUser.role()),
+              )
+            : EMPTY,
+        ),
+      )
+      .subscribe();
   }
 
   protected openEditDialog(
@@ -574,8 +582,6 @@ export class ProductsPage {
             mode: 'edit',
             product,
             canMove: this.canManageTree(),
-            components: this.componentsResource.value(),
-            materials: this.materialsResource.value(),
             folders: this.folders(),
           },
           restoreFocus,

@@ -1,26 +1,30 @@
-import { Identity, Role } from '@framework/domain';
+import { ApplyToRelatedRecords } from '@framework/application';
+import { Identity } from '@framework/domain';
 import { MiCode } from '@manufacturing-instructions/domain/value/mi-code.vo';
 import { StandardLength } from '@manufacturing-instructions/domain/value/standard-length.vo';
 
-import { RegisterManufacturingInstructionComponentInput } from '../manufacturing-instruction-component.input';
+import {
+  EditMiComponentInput,
+  StandardWeightInput,
+} from '../manufacturing-instruction-component.input';
 
-// `editorRole` is the acting user's current role, looked up by the controller
-// through `UserRoleProvider` (`null` for an unknown user): the System Admin
-// may correct a standard BOM in use (issue #126), anyone else may not.
-//
-// Every field after it is optional: `undefined` means "leave unchanged", the
-// same convention `EditProductCommand` uses for `name`. The referenced product
-// itself is not editable (see `ManufacturingInstruction.edit()`'s doc
-// comment), so there is no `productId` here — `components`, when given, is
-// still cloned from the standard BOM's *existing* `productId`.
+/**
+ * An edit of an MI: every field absent is left as it is. Its MI code,
+ * product and the removal of a composition line are locked while it is in
+ * use; a reordering is allowed to every writer; additions and replacements
+ * (issue #136) and a standard length (issue #126) only to the System
+ * Admin's confirmed correction — `applyToRelatedRecords`, resolved by the
+ * controller against the caller's current role. `standardWeights` gives an
+ * added line its weight in each standard BOM of the MI.
+ */
 export class EditManufacturingInstructionCommand {
   constructor(
     public readonly manufacturingInstructionId: Identity,
-    public readonly editorRole: Role | null,
+    public readonly applyToRelatedRecords: ApplyToRelatedRecords = ApplyToRelatedRecords.notAsked(),
     public readonly miCode?: MiCode,
     public readonly standardLength?: StandardLength,
-    public readonly description?: string,
-    public readonly active?: boolean,
-    public readonly components?: RegisterManufacturingInstructionComponentInput[],
+    public readonly productId?: Identity,
+    public readonly components?: readonly EditMiComponentInput[],
+    public readonly standardWeights?: readonly StandardWeightInput[],
   ) {}
 }

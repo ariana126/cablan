@@ -62,7 +62,7 @@ describe('ReportBomsDto', () => {
         orderNumbers: ['ORD-2001'],
         trackingNumbers: ['TRK-3001'],
         componentNames: ['مغزی'],
-        standardBomMiCodes: ['1001'],
+        miCodes: ['1001'],
         productNames: ['کابل شبکه U/UTP 0.42 LEGRAND'],
         registeredByUsers: ['نیکروش'],
         registeredAtFrom: '2026-06-21T00:00:00.000Z',

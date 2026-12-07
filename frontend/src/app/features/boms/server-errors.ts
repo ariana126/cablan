@@ -22,7 +22,7 @@ export interface BomComponentLineFormModel {
 }
 
 export interface BomFormModel {
-  readonly standardBomMiCode: string;
+  readonly miCode: string;
   readonly orderNumber: string;
   readonly trackingNumber: string;
   readonly description: string;
@@ -50,7 +50,7 @@ export const SAMPLE_LENGTH_REQUIRED = 'طول نمونه را وارد کنید.
 export const SAMPLE_LENGTH_INVALID = 'طول نمونه را به صورت عدد صحیح بزرگ‌تر از صفر وارد کنید.';
 
 const FIELD_MESSAGES: Readonly<Record<string, string>> = {
-  standardBomMiCode: MI_CODE_REQUIRED,
+  miCode: MI_CODE_REQUIRED,
   sampleLength: SAMPLE_LENGTH_INVALID,
   orderNumber: 'شماره سفارش را وارد کنید.',
   trackingNumber: 'شماره ردیابی را وارد کنید.',
@@ -108,7 +108,7 @@ export function mapBomFormError(
   if (problem.type === PROBLEM.bomMiCodeRequired) {
     return [
       {
-        fieldTree: form.standardBomMiCode,
+        fieldTree: form.miCode,
         kind: 'server',
         message: 'این سفارش چند کد MI دارد؛ کد MI را انتخاب کنید.',
       },
@@ -119,7 +119,7 @@ export function mapBomFormError(
   if (problem.type === PROBLEM.bomMiCodeNotInOrder) {
     return [
       {
-        fieldTree: form.standardBomMiCode,
+        fieldTree: form.miCode,
         kind: 'server',
         message: 'این کد MI به این سفارش تخصیص داده نشده یا از محصول دیگری است.',
       },
@@ -129,7 +129,7 @@ export function mapBomFormError(
   if (problem.type === PROBLEM.bomStandardBomNotFound) {
     return [
       {
-        fieldTree: form.standardBomMiCode,
+        fieldTree: form.miCode,
         kind: 'server',
         message: 'آنالیز استانداردی با این کد MI یافت نشد. فهرست را تازه‌سازی کنید.',
       },
@@ -186,8 +186,8 @@ function toFieldError(
     GENERIC_MESSAGE;
 
   switch (fieldError.field) {
-    case 'standardBomMiCode':
-      return { fieldTree: form.standardBomMiCode, kind: 'server', message };
+    case 'miCode':
+      return { fieldTree: form.miCode, kind: 'server', message };
     case 'orderNumber':
       return { fieldTree: form.orderNumber, kind: 'server', message };
     case 'trackingNumber':

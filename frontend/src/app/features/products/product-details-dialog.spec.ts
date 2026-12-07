@@ -1,11 +1,14 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { ApplicationRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { AppProduct } from '../../core/products/products-gateway';
 import { ProductDetailsDialog, ProductDetailsDialogData } from './product-details-dialog';
 
-/** «شبکه › UTP › مس › LEGRAND» (02/003/4/7), two components, the second with two materials. */
+/** «شبکه › UTP › مس › LEGRAND» (02/003/4/7). */
 const legrand: AppProduct = {
   id: 'legrand',
   folderId: 'cu',
@@ -14,23 +17,26 @@ const legrand: AppProduct = {
   code: '7',
   fullName: 'شبکه UTP مس LEGRAND',
   fullCode: '02/003/4/7',
-  components: [
-    { id: 'c1', name: 'هادی', materials: [{ id: 'm1', name: 'مس' }] },
-    {
-      id: 'c2',
-      name: 'عایق',
-      materials: [
-        { id: 'm2', name: 'PVC' },
-        { id: 'm3', name: 'رنگدانه' },
-      ],
-    },
-  ],
 };
 
-async function setUp(data: Partial<ProductDetailsDialogData> = {}) {
+const MI_READ = {
+  id: 'mi-1',
+  miCode: 'MI-100',
+  standardLength: 305,
+  productId: 'legrand',
+  productName: 'شبکه UTP مس LEGRAND',
+  components: [],
+  standardBomCount: 0,
+  currentStandardBomId: null,
+};
+
+/** Opens the dialog and answers its MIs read with `mis` (none by default). */
+async function setUp(data: Partial<ProductDetailsDialogData> = {}, mis: unknown[] = []) {
   const close = vi.fn();
   TestBed.configureTestingModule({
     providers: [
+      provideHttpClient(),
+      provideHttpClientTesting(),
       { provide: MatDialogRef, useValue: { close } },
       {
         provide: MAT_DIALOG_DATA,
@@ -39,6 +45,10 @@ async function setUp(data: Partial<ProductDetailsDialogData> = {}) {
     ],
   });
   const fixture = TestBed.createComponent(ProductDetailsDialog);
+  TestBed.inject(ApplicationRef).tick();
+  TestBed.inject(HttpTestingController)
+    .expectOne((request) => request.url === '/api/manufacturing-instructions')
+    .flush({ items: mis });
   await fixture.whenStable();
   return { close, root: fixture.nativeElement as HTMLElement };
 }
@@ -57,12 +67,9 @@ const button = (root: HTMLElement, text: string) =>
     (candidate) => candidate.textContent?.trim() === text,
   );
 
-const components = (root: HTMLElement) =>
-  Array.from(root.querySelectorAll('ol[aria-label="اجزای محصول"] > li')).map((item) =>
-    item.textContent?.replace(/\s+/g, ' ').trim(),
-  );
-
 describe('ProductDetailsDialog', () => {
+  afterEach(() => TestBed.inject(HttpTestingController).verify());
+
   it('is titled «جزئیات محصول», the dialog’s accessible name', async () => {
     const { root } = await setUp();
 
@@ -107,13 +114,54 @@ describe('ProductDetailsDialog', () => {
     expect(facts(root)).toMatchObject({ کد: '-', 'کد کامل': '-', پوشه: 'ریشه' });
   });
 
-  it('lists the components in order under «اجزا», each with its materials', async () => {
+  // MI design: a product has no composition of its own; its MIs carry one each.
+  it('lists the product’s MIs in a table «روش‌های تولید», each MI code with its standard length', async () => {
+    const { root } = await setUp({}, [
+      MI_READ,
+      { ...MI_READ, id: 'mi-2', miCode: 'MI-200', standardLength: 500 },
+    ]);
+
+    const table = root.querySelector('table[aria-label="روش‌های تولید"]');
+    const headers = Array.from(table?.querySelectorAll('th') ?? []).map((cell) =>
+      cell.textContent?.trim(),
+    );
+    const rows = Array.from(table?.querySelectorAll('tbody tr') ?? []).map((row) =>
+      Array.from(row.querySelectorAll('td')).map((cell) => cell.textContent?.trim()),
+    );
+    expect(headers).toEqual(['کد MI', 'متراژ استاندارد']);
+    expect(rows).toEqual([
+      ['MI-100', '۳۰۵'],
+      ['MI-200', '۵۰۰'],
+    ]);
+  });
+
+  it('asks the API for this product’s MIs alone', async () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: MatDialogRef, useValue: { close: vi.fn() } },
+        {
+          provide: MAT_DIALOG_DATA,
+          useValue: { product: legrand, folderName: null, canManage: false },
+        },
+      ],
+    });
+    TestBed.createComponent(ProductDetailsDialog);
+    TestBed.inject(ApplicationRef).tick();
+
+    const request = TestBed.inject(HttpTestingController).expectOne(
+      (candidate) => candidate.url === '/api/manufacturing-instructions',
+    );
+    expect(request.request.params.get('productId')).toBe('legrand');
+    request.flush({ items: [] });
+  });
+
+  it('says so when the product has no MI yet', async () => {
     const { root } = await setUp();
 
-    expect(
-      Array.from(root.querySelectorAll('h3')).map((heading) => heading.textContent?.trim()),
-    ).toContain('اجزا');
-    expect(components(root)).toEqual(['هادی مواد اولیه: مس', 'عایق مواد اولیه: PVC، رنگدانه']);
+    expect(root.querySelector('table[aria-label="روش‌های تولید"]')).toBeNull();
+    expect(root.textContent).toContain('برای این محصول هنوز روش تولیدی تعریف نشده است.');
   });
 
   it('offers «ویرایش» and «تعریف محصول مشابه», closing with what was chosen', async () => {

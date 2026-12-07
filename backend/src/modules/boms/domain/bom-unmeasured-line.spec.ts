@@ -1,3 +1,4 @@
+import { MiClone } from '@boms/domain/value/mi-clone';
 import { Identity, Role } from '@framework/domain';
 
 import { Bom } from './bom.aggregate';
@@ -46,11 +47,14 @@ function coreLine(tinWeight: Weight | null): BomComponentLine {
 function withUnmeasuredTin(review = BomReview.pending()): Bom {
   return Bom.fromPersistence(
     Identity.new(),
+    MiClone.of({
+      manufacturingInstructionId: Identity.new(),
+      miCode: 'MI-100',
+      productName: 'کابل NYY',
+      productCode: 'P-1',
+      standardLength: 305,
+    }),
     Identity.new(),
-    'MI-100',
-    'کابل NYY',
-    'P-1',
-    305,
     OrderNumber.fromString('ORD-5001'),
     TrackingNumber.fromString('TRK-5001'),
     undefined,
@@ -76,11 +80,14 @@ function edit(bom: Bom, components: BomComponentLine[]): void {
 
 function registered(components: BomComponentLine[]): Bom {
   return Bom.registerUnsampled(
+    MiClone.of({
+      manufacturingInstructionId: Identity.new(),
+      miCode: 'MI-100',
+      productName: 'کابل NYY',
+      productCode: 'P-1',
+      standardLength: 305,
+    }),
     Identity.new(),
-    'MI-100',
-    'کابل NYY',
-    'P-1',
-    305,
     OrderNumber.fromString('ORD-5001'),
     TrackingNumber.fromString('TRK-5001'),
     undefined,
@@ -122,10 +129,16 @@ describe('a daily BOM line left unmeasured (issue #136)', () => {
       errorThrownBy(() =>
         source.resample(
           true,
-          Identity.new(),
-          'کابل NYY',
-          'P-1',
-          305,
+          {
+            mi: MiClone.of({
+              manufacturingInstructionId: source.manufacturingInstructionId(),
+              miCode: source.miCode(),
+              productName: 'کابل NYY',
+              productCode: 'P-1',
+              standardLength: 305,
+            }),
+            currentStandardBomId: Identity.new(),
+          },
           SampleLength.ofCentimetres(100),
           [coreLine(null)],
           undefined,

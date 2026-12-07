@@ -36,29 +36,26 @@ import {
   EnsureMaterialWasNotDeleted,
 } from '../../screenplay/bom-registration/delete-material';
 import {
-  DeleteProductNamed,
   EnsureMaterialIsGone,
   EnsureMaterialIsRegistered,
+  RegisterDailyBomOnStandardBom,
   RegisterMaterialNamed,
-  RegisterProductsUsingMaterial,
-  RegisterStandardBomUsing,
 } from '../../screenplay/bom-registration/record-dependencies';
+import {
+  DeleteMiAsAPrecondition,
+  RegisterMiUnlessRegistered,
+} from '../../screenplay/bom-registration/manufacturing-instruction';
 import { freshComponentInProduct } from '../../screenplay/bom-registration/product-details';
 import {
   CorrectMaterial,
-  forgetTheNotedDailyBomWeights,
-  EnsureDailyBomIsStillApprovedBy,
   EnsureDailyBomUsesMaterial,
-  EnsureProductUsesMaterial,
-  EnsureWeightsOfDailyBomAreUnchanged,
+  EnsureMiUsesMaterial,
   NoteTheWeightsOfDailyBom,
   RegisterMaterialWithCodeUnlessRegistered,
+  forgetTheNotedDailyBomWeights,
+  EnsureDailyBomIsStillApprovedBy,
+  EnsureWeightsOfDailyBomAreUnchanged,
 } from '../../screenplay/bom-registration/record-correction';
-import {
-  RegisterDailyBomOnStandardBom,
-  RegisterStandardBomForProductNamed,
-} from '../../screenplay/bom-registration/record-dependencies';
-import { freshMiCode } from '../../screenplay/bom-registration/standard-bom-details';
 import {
   approveDailyBomAsAPrecondition,
   theDailyBomWithOrderNumber,
@@ -331,73 +328,6 @@ Then('مواد اولیه {string} از سیستم حذف شده باشد', (nam
   performAsTheSystemAdmin(EnsureMaterialIsGone(name)),
 );
 
-Given(
-  'اینکه مواد اولیه {string} فقط در محصول {string} استفاده شده باشد',
-  (materialName: string, productName: string) =>
-    performAsTheSystemAdmin(
-      RegisterProductsUsingMaterial(materialName, [productName]),
-    ),
-);
-
-Given(
-  'اینکه مواد اولیه {string} در محصول {string} استفاده شده باشد',
-  (materialName: string, productName: string) =>
-    performAsTheSystemAdmin(
-      RegisterProductsUsingMaterial(materialName, [productName]),
-    ),
-);
-
-// «فقط در آنالیز استاندارد» cannot be arranged through the public API: a standard BOM clones its
-// product's composition, and that product then stays — so it is a product and a standard BOM
-// cloning it, and the `Then` asserts the standard-BOM entry among the dependents.
-Given(
-  'اینکه مواد اولیه {string} فقط در آنالیز استاندارد {string} استفاده شده باشد',
-  (materialName: string, miCode: string) =>
-    performAsTheSystemAdmin(
-      RegisterStandardBomUsing(
-        freshComponentInProduct().name,
-        materialName,
-        miCode,
-      ),
-    ),
-);
-
-// Also viewing-audit-log's issue #110 correction example, whose background already registered
-// «مسی» with «M-100» (row 5) — hence «unless registered». It opens its scenario, so it owns the
-// statement flag (`material-statement-context.ts`): a following «و مواد اولیه … با کد … در سیستم
-// ثبت شده باشد» (the duplicate-code example) is a precondition too.
-Given(
-  'اینکه مواد اولیه {string} با کد {string} در محصول {string} استفاده شده باشد',
-  (materialName: string, code: string, productName: string) => {
-    statementsAboutMaterialsAre('precondition');
-    return performAsTheSystemAdmin(
-      RegisterMaterialWithCodeUnlessRegistered(materialName, code),
-      RegisterProductsUsingMaterial(materialName, [productName]),
-    );
-  },
-);
-
-Given(
-  'اینکه مواد اولیه {string} در محصولات {string} و {string} استفاده شده باشد',
-  (materialName: string, first: string, second: string) =>
-    performAsTheSystemAdmin(
-      RegisterProductsUsingMaterial(materialName, [first, second]),
-    ),
-);
-
-Given('محصول {string} حذف شده باشد', (productName: string) =>
-  performAsTheSystemAdmin(DeleteProductNamed(productName)),
-);
-
-Given(
-  'محصولات {string} و {string} حذف شده باشند',
-  (first: string, second: string) =>
-    performAsTheSystemAdmin(
-      DeleteProductNamed(first),
-      DeleteProductNamed(second),
-    ),
-);
-
 When(
   '{actor} تلاش می کند مواد اولیه {string} را حذف کند',
   (actor: Actor, name: string) => {
@@ -451,26 +381,6 @@ Then(
 // (step-definitions/common.steps.ts).
 
 Given(
-  'اینکه مواد اولیه {string} با کد {string} در محصول {string} و آنالیز روزانه {string} استفاده شده باشد',
-  (
-    materialName: string,
-    code: string,
-    productName: string,
-    orderNumber: string,
-  ) => {
-    statementsAboutMaterialsAre('precondition');
-    const miCode = freshMiCode();
-    return performAsTheSystemAdmin(
-      RegisterMaterialWithCodeUnlessRegistered(materialName, code),
-      RegisterProductsUsingMaterial(materialName, [productName]),
-      RegisterStandardBomForProductNamed(productName, miCode),
-      RegisterDailyBomOnStandardBom(orderNumber, miCode),
-      NoteTheWeightsOfDailyBom(orderNumber),
-    );
-  },
-);
-
-Given(
   'آنالیز روزانه {string} توسط {actorName} تایید شده باشد',
   (orderNumber: string, approverName: string) =>
     approveDailyBomAsAPrecondition(
@@ -485,15 +395,6 @@ When(
     statementsAboutMaterialsAre('outcome');
     return actor.attemptsTo(CorrectMaterial.using(currentName, { name, code }));
   },
-);
-
-Then(
-  'محصول {string} و آنالیز روزانه {string} مواد اولیه {string} با کد {string} را داشته باشند',
-  (productName: string, orderNumber: string, name: string, code: string) =>
-    performAsTheSystemAdmin(
-      EnsureProductUsesMaterial(productName, name, code),
-      EnsureDailyBomUsesMaterial(orderNumber, name, code),
-    ),
 );
 
 Then('وزن های آنالیز روزانه {string} تغییر نکرده باشد', (orderNumber: string) =>
@@ -518,12 +419,6 @@ When(
   },
 );
 
-Then(
-  'محصول {string} همچنان مواد اولیه {string} با کد {string} را داشته باشد',
-  (productName: string, name: string, code: string) =>
-    performAsTheSystemAdmin(EnsureProductUsesMaterial(productName, name, code)),
-);
-
 When(
   '{actor} کد مواد اولیه {string} را به {string} تغییر می دهد و اعمال آن در اطلاعات و سوابق مرتبط را تایید می کند',
   (actor: Actor, currentName: string, code: string) => {
@@ -532,4 +427,87 @@ When(
       CorrectMaterial.evenIfRefusedUsing(currentName, { code }),
     );
   },
+);
+
+// قانون: مواد اولیه ای که در روش تولیدی استفاده شده باشد قابل ویرایش یا حذف نیست, and the
+// System Admin's correction — re-targeted at the MI (Q2). The shared sentences live in
+// ./common.steps.ts.
+
+/** An MI whose one (fresh) component uses the material. */
+const anMiUsing = (materialName: string, miCode: string) =>
+  RegisterMiUnlessRegistered({
+    miCode,
+    recipe: [
+      { name: freshComponentInProduct().name, materials: [materialName] },
+    ],
+  });
+
+Given(
+  'اینکه مواد اولیه {string} (فقط )در روش تولید {string} استفاده شده باشد',
+  (materialName: string, miCode: string) =>
+    performAsTheSystemAdmin(anMiUsing(materialName, miCode)),
+);
+
+Given(
+  'اینکه مواد اولیه {string} در روش های تولید {string} و {string} استفاده شده باشد',
+  (materialName: string, first: string, second: string) =>
+    performAsTheSystemAdmin(
+      anMiUsing(materialName, first),
+      anMiUsing(materialName, second),
+    ),
+);
+
+Given('روش تولید {string} حذف شده باشد', (miCode: string) =>
+  performAsTheSystemAdmin(DeleteMiAsAPrecondition(miCode)),
+);
+
+Given(
+  'روش های تولید {string} و {string} حذف شده باشند',
+  (first: string, second: string) =>
+    performAsTheSystemAdmin(
+      DeleteMiAsAPrecondition(first),
+      DeleteMiAsAPrecondition(second),
+    ),
+);
+
+// Also viewing-audit-log's issue #110 correction example, whose background already registered
+// «مسی» with «M-100» — hence «unless registered». It opens its scenario, so it owns the statement
+// flag (`material-statement-context.ts`).
+Given(
+  'اینکه مواد اولیه {string} با کد {string} در روش تولید {string} استفاده شده باشد',
+  (materialName: string, code: string, miCode: string) => {
+    statementsAboutMaterialsAre('precondition');
+    return performAsTheSystemAdmin(
+      RegisterMaterialWithCodeUnlessRegistered(materialName, code),
+      anMiUsing(materialName, miCode),
+    );
+  },
+);
+
+Given(
+  'اینکه مواد اولیه {string} با کد {string} در روش تولید {string} و آنالیز روزانه {string} استفاده شده باشد',
+  (materialName: string, code: string, miCode: string, orderNumber: string) => {
+    statementsAboutMaterialsAre('precondition');
+    return performAsTheSystemAdmin(
+      RegisterMaterialWithCodeUnlessRegistered(materialName, code),
+      anMiUsing(materialName, miCode),
+      RegisterDailyBomOnStandardBom(orderNumber, miCode),
+      NoteTheWeightsOfDailyBom(orderNumber),
+    );
+  },
+);
+
+Then(
+  'روش تولید {string} و آنالیز روزانه {string} مواد اولیه {string} با کد {string} را داشته باشند',
+  (miCode: string, orderNumber: string, name: string, code: string) =>
+    performAsTheSystemAdmin(
+      EnsureMiUsesMaterial(miCode, name, code),
+      EnsureDailyBomUsesMaterial(orderNumber, name, code),
+    ),
+);
+
+Then(
+  'روش تولید {string} همچنان مواد اولیه {string} با کد {string} را داشته باشد',
+  (miCode: string, name: string, code: string) =>
+    performAsTheSystemAdmin(EnsureMiUsesMaterial(miCode, name, code)),
 );

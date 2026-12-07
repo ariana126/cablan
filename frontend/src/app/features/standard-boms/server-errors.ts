@@ -1,12 +1,16 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { FieldTree, ValidationError } from '@angular/forms/signals';
 
-import { FieldProblem, PROBLEM, toProblemDetails } from '../../core/http/problem-details';
+import {
+  FieldProblem,
+  MissingStandardWeightProblem,
+  PROBLEM,
+  toProblemDetails,
+} from '../../core/http/problem-details';
 import { recordHasDependentsMessage } from '../../core/http/record-has-dependents';
 
 export interface StandardBomMaterialLineFormModel {
-  /** The id of the `AppProductMaterial` this line clones — always present, since a material line is
-   * never freely typed by the user; it is always one of the chosen product's own current materials. */
+  /** The catalog material of this line of the MI — never typed, always one of the MI's own. */
   readonly materialId: string;
   readonly name: string;
   readonly weight: number;
@@ -20,9 +24,8 @@ export interface StandardBomComponentLineFormModel {
 }
 
 export interface StandardBomFormModel {
-  readonly productId: string;
-  readonly miCode: string;
-  readonly standardLength: number;
+  /** The MI the standard BOM weighs (MI design); its composition is the MI's, read-only here. */
+  readonly manufacturingInstructionId: string;
   /**
    * `''` when the user has not made a choice yet — a plain `boolean` would default to `false`,
    * indistinguishable from an explicit "غیرفعال" choice, which is exactly the distinction the
@@ -37,10 +40,14 @@ export interface StandardBomFormModel {
 const GENERIC_MESSAGE = 'خطایی غیرمنتظره رخ داد. دوباره تلاش کنید.';
 
 const FIELD_MESSAGES: Readonly<Record<string, string>> = {
-  miCode: 'کد MI را وارد کنید.',
-  standardLength: 'متراژ استاندارد را به صورت عدد مثبت وارد کنید.',
+  manufacturingInstructionId: 'روش تولید را انتخاب کنید.',
   active: 'وضعیت فعال بودن را مشخص کنید.',
 };
+
+/** The MI's composition changed under the form (a System Admin's correction): its lines are not
+ * those the form weighs any more. */
+const COMPOSITION_CHANGED =
+  'اجزا و مواد اولیهٔ این روش تولید در این فاصله تغییر کرده است. فرم را ببندید و دوباره باز کنید.';
 
 /**
  * Turns whatever the standard BOMs gateway threw into the errors `submit()` applies to a create or
@@ -73,38 +80,18 @@ export function mapStandardBomFormError(
     return (problem.errors ?? []).map((fieldError) => toFieldError(fieldError, form));
   }
 
-  if (problem.type === PROBLEM.standardBomMiCodeAlreadyExists) {
-    return [
-      {
-        fieldTree: form.miCode,
-        kind: 'server',
-        message: 'این کد MI قبلاً برای آنالیز استاندارد دیگری ثبت شده است.',
-      },
-    ];
-  }
-
-  // The client always clones its composition from a product's current, non-empty structure — see
-  // `standard-bom-form-dialog.ts` — so these are a defensive fallback, not the primary path.
-  if (problem.type === PROBLEM.standardBomMustHaveAtLeastOneComponent) {
-    return [rootError('این آنالیز استاندارد باید حداقل یک جز داشته باشد.')];
-  }
-
-  if (problem.type === PROBLEM.standardBomComponentMustHaveAtLeastOneMaterial) {
-    return [rootError('هر جز باید حداقل یک مواد اولیه داشته باشد.')];
-  }
-
-  if (problem.type === PROBLEM.standardBomProductNotFound) {
-    return [
-      {
-        fieldTree: form.productId,
-        kind: 'server',
-        message: 'این محصول دیگر وجود ندارد. فهرست را تازه‌سازی کنید.',
-      },
-    ];
-  }
-
-  if (problem.type === PROBLEM.standardBomCompositionEntryNotFound) {
-    return [rootError('ترکیب انتخاب‌شده دیگر با محصول همخوانی ندارد. فرم را دوباره باز کنید.')];
+  switch (problem.type) {
+    // At the root: a form fixed to one MI shows no picker to put it under.
+    case PROBLEM.standardBomManufacturingInstructionNotFound:
+      return [rootError('این روش تولید دیگر وجود ندارد. فهرست را تازه‌سازی کنید.')];
+    // The form never changes an MI; reachable only if the standard BOM moved meanwhile.
+    case PROBLEM.standardBomManufacturingInstructionImmutable:
+      return [rootError('روش تولید آنالیز استاندارد قابل تغییر نیست.')];
+    case PROBLEM.standardBomWeightMissing:
+      return [rootError(weightMissingMessage(problem.missing ?? []))];
+    case PROBLEM.standardBomWeightRepeated:
+    case PROBLEM.standardBomLineNotInMi:
+      return [rootError(COMPOSITION_CHANGED)];
   }
 
   if (problem.type === PROBLEM.entityNotFound) {
@@ -123,10 +110,8 @@ function toFieldError(
     GENERIC_MESSAGE;
 
   switch (fieldError.field) {
-    case 'miCode':
-      return { fieldTree: form.miCode, kind: 'server', message };
-    case 'standardLength':
-      return { fieldTree: form.standardLength, kind: 'server', message };
+    case 'manufacturingInstructionId':
+      return { fieldTree: form.manufacturingInstructionId, kind: 'server', message };
     case 'active':
       return { fieldTree: form.active, kind: 'server', message };
     default:
@@ -135,6 +120,19 @@ function toFieldError(
       // error the backend might still report, so this falls through to the form root.
       return rootError(message);
   }
+}
+
+/** «وزن استاندارد «مسی» جز «مغزی» وارد نشده است.» — every line of the MI the request left
+ * unweighed; without names, the MI changed meanwhile. */
+function weightMissingMessage(missing: readonly MissingStandardWeightProblem[]): string {
+  const lines = missing.flatMap((line) =>
+    line.componentName === undefined || line.materialName === undefined
+      ? []
+      : [`«${line.materialName}» جز «${line.componentName}»`],
+  );
+  return lines.length === 0
+    ? COMPOSITION_CHANGED
+    : `وزن استاندارد ${lines.join('، ')} وارد نشده است.`;
 }
 
 function rootError(message: string): ValidationError.WithOptionalFieldTree {

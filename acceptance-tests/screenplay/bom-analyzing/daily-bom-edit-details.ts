@@ -357,7 +357,7 @@ interface DailyBomComposition {
   orderNumber: string;
   trackingNumber: string;
   standardBomId: string;
-  standardBomMiCode: string;
+  miCode: string;
   /** Issue #143: whole centimetres, `null` before the sample length. */
   sampleLength?: number | null;
   components: {
@@ -566,7 +566,7 @@ const replaceThatDailyBomUnless = (
       Send.a(DeleteRequest.to(`boms/${id}`)),
       Ensure.that(LastResponse.status(), equals(204)),
       RegisterBomAndRememberIt(
-        { id: current.standardBomId, miCode: current.standardBomMiCode },
+        { id: current.standardBomId, miCode: current.miCode },
         {
           orderNumber: current.orderNumber,
           trackingNumber,

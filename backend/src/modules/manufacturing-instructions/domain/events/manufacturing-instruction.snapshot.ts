@@ -1,28 +1,35 @@
-// Plain-data snapshots of a standard BOM, as carried by its domain events —
-// so a subscriber (e.g. audit-logging) can show what was registered,
-// replaced or removed without reaching into this module's value objects.
-export interface ManufacturingInstructionMaterialSnapshot {
+// Plain-data snapshots of an MI, as carried by its domain events — so a
+// subscriber (audit-logging) can show what was registered, replaced or
+// removed without reaching into this module's value objects.
+export interface MiMaterialSnapshot {
   readonly name: string;
-  readonly weightInGrams: number;
 }
 
-export interface ManufacturingInstructionComponentSnapshot {
+export interface MiComponentSnapshot {
   readonly name: string;
-  readonly materials: readonly ManufacturingInstructionMaterialSnapshot[];
+  readonly materials: readonly MiMaterialSnapshot[];
 }
 
 export interface ManufacturingInstructionSnapshot {
   readonly miCode: string;
   readonly standardLength: number;
-  readonly active: boolean;
-  readonly description: string | undefined;
   readonly productId: string;
+  /** The product's full name. */
   readonly productName: string;
-  readonly components: readonly ManufacturingInstructionComponentSnapshot[];
+  /** The product's full code — `null` only before the product tree. */
+  readonly productCode: string | null;
+  readonly components: readonly MiComponentSnapshot[];
 }
 
-// The composition before and after an edit that replaced it wholesale.
-export interface ManufacturingInstructionCompositionReplacement {
-  readonly previous: readonly ManufacturingInstructionComponentSnapshot[];
-  readonly current: readonly ManufacturingInstructionComponentSnapshot[];
+/** One field an edit really changed — never one resent unchanged. */
+export interface MiFieldChange {
+  readonly field: string;
+  readonly previousValue: string;
+  readonly newValue: string;
+}
+
+/** The composition before and after an edit that replaced or corrected it. */
+export interface MiCompositionReplacement {
+  readonly previous: readonly MiComponentSnapshot[];
+  readonly current: readonly MiComponentSnapshot[];
 }

@@ -13,6 +13,7 @@ import { ConfirmDeleteBomDialog } from './confirm-delete-bom-dialog';
 
 const bom: AppBom = {
   id: 'bom-1',
+  miCode: '1234',
   standardBomId: 'standard-bom-1',
   orderNumber: 'SO-1234',
   trackingNumber: 'TN-5678',

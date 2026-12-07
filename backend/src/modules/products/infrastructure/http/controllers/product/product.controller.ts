@@ -8,7 +8,6 @@ import {
 import {
   AuthenticatedUser,
   CurrentUser,
-  domainErrorSchema,
   EntityNotFoundSchema,
   JwtAuthGuard,
   JwtUnauthorizedSchema,
@@ -62,28 +61,6 @@ import {
 import { RegisterProductDto } from './dto/register-product.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
 
-const ProductCompositionSchema = {
-  type: 'array',
-  items: {
-    properties: {
-      id: { type: 'string', example: '550e8400-e29b-41d4-a716-446655440001' },
-      name: { type: 'string', example: 'Bolt' },
-      materials: {
-        type: 'array',
-        items: {
-          properties: {
-            id: {
-              type: 'string',
-              example: '550e8400-e29b-41d4-a716-446655440002',
-            },
-            name: { type: 'string', example: 'Steel Rod' },
-          },
-        },
-      },
-    },
-  },
-} as const;
-
 // `name` and `code` are the product's own segment of the product tree;
 // `fullName`/`fullCode` its whole path. `code`/`fullCode` are null only for
 // a product stored before the tree and not yet carried over (test stack).
@@ -109,107 +86,11 @@ const ProductSchema = {
     },
     fullName: { type: 'string', example: 'شبکه UTP مس 0.42 LEGRAND' },
     fullCode: { type: 'string', nullable: true, example: '02/003/4/001/7' },
-    components: ProductCompositionSchema,
   },
 } as const;
 
-// A component/material name given in the request must already be registered
-// as a `Component`/`Material`: `ProductCompositionFactory` only
-// ever resolves an existing master row by exact name, it never creates one
-// on this product's behalf. See src/modules/products/CLAUDE.md.
-const ComponentNotRegisteredResponse = {
-  schema: domainErrorSchema(
-    'component-not-registered',
-    'Component Not Registered',
-    400,
-    'No component named "Bolt" is registered',
-    { componentName: { type: 'string', example: 'Bolt' } },
-  ),
-};
-
-const MaterialNotRegisteredResponse = {
-  schema: domainErrorSchema(
-    'material-not-registered',
-    'Material Not Registered',
-    400,
-    'No material named "Steel Rod" is registered',
-    { materialName: { type: 'string', example: 'Steel Rod' } },
-  ),
-};
-
-// Editing a product: a composition entry's `id` must belong to this
-// product's *current* composition (see
-// `ProductCompositionFactory.reconcileComponentLines`); otherwise the edit
-// is rejected outright rather than silently registering it as new.
-// Issue #136: the System Admin's correction of a product's composition in use.
-const ProductCompositionDuplicateEntryResponse = {
-  schema: domainErrorSchema(
-    'product-composition-duplicate-entry',
-    'Product Composition Duplicate Entry',
-    400,
-    'Material مس would be in component مغزی twice',
-    {
-      componentName: { type: 'string', example: 'مغزی' },
-      materialName: { type: 'string', example: 'مس' },
-    },
-  ),
-};
-
-const ProductCompositionEntryClaimedTwiceResponse = {
-  schema: domainErrorSchema(
-    'product-composition-entry-claimed-twice',
-    'Product Composition Entry Claimed Twice',
-    400,
-    'Material 550e8400-e29b-41d4-a716-446655440002 of a component is kept or replaced by more than one entry',
-    {
-      entryId: {
-        type: 'string',
-        example: '550e8400-e29b-41d4-a716-446655440002',
-      },
-    },
-  ),
-};
-
-// Raised by `manufacturing-instructions` while the correction is carried
-// into the product's standard BOMs, so it answers this route.
-const StandardWeightRequiredResponse = {
-  schema: domainErrorSchema(
-    'standard-weight-required',
-    'Standard Weight Required',
-    400,
-    'Standard weights are required: standard BOM MI-200 has no standard weight for material قلع of component مغزی',
-    {
-      missing: {
-        type: 'array',
-        example: [
-          { miCode: 'MI-200', componentName: 'مغزی', materialName: 'قلع' },
-        ],
-      },
-      unknownStandardBomIds: {
-        type: 'array',
-        example: ['550e8400-e29b-41d4-a716-446655440010'],
-      },
-    },
-  ),
-};
-
-const ProductCompositionEntryNotFoundResponse = {
-  schema: domainErrorSchema(
-    'product-composition-entry-not-found',
-    'Product Composition Entry Not Found',
-    400,
-    "No component with id 550e8400-e29b-41d4-a716-446655440001 exists in this product's current composition",
-    {
-      entryId: {
-        type: 'string',
-        example: '550e8400-e29b-41d4-a716-446655440001',
-      },
-    },
-  ),
-};
-
 const RecordHasDependentsResponse = {
-  description: 'A standard BOM references the product',
+  description: 'An MI references the product',
   schema: RecordHasDependentsSchema,
 };
 
@@ -258,15 +139,13 @@ export class ProductController {
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
     summary:
-      'Register a new product, resolving every listed component and material to a row already registered in components/materials',
+      "Register a new product in the product tree — its composition is its MIs'",
   })
   @ApiCreatedResponse({
     description: 'Product registered successfully',
     schema: ProductSchema,
   })
   @ApiBadRequestResponse({ schema: ValidationErrorSchema })
-  @ApiBadRequestResponse(ComponentNotRegisteredResponse)
-  @ApiBadRequestResponse(MaterialNotRegisteredResponse)
   @ApiUnauthorizedResponse({ schema: JwtUnauthorizedSchema })
   @ApiForbiddenResponse(ForbiddenResponse)
   @ApiNotFoundResponse({ schema: ProductFolderNotFoundSchema })
@@ -288,7 +167,6 @@ export class ProductController {
         body.folderId === undefined || body.folderId === null
           ? null
           : Identity.fromString(body.folderId),
-        body.components,
         // Issue #141: an older client sends none — named by path, as before.
         body.naming === undefined
           ? ProductNaming.path()
@@ -303,26 +181,10 @@ export class ProductController {
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({
     summary:
-      "Edit an existing product's name, code, folder (a move, the System Admin's alone) and/or composition, replacing its components wholesale",
+      "Edit an existing product's name, naming, code and/or folder (a move, the System Admin's alone)",
   })
   @ApiNoContentResponse({ description: 'Product updated successfully' })
-  // One 400 response, every problem it may be: stacked decorators of one
-  // status keep only one of them in the generated spec.
-  @ApiBadRequestResponse({
-    description:
-      'The body is malformed, or its composition is: an unregistered name, an entry not of this product, and — issue #136 — a duplicate entry, a current line claimed twice, or a standard weight missing',
-    schema: {
-      oneOf: [
-        ValidationErrorSchema,
-        ProductCompositionEntryNotFoundResponse.schema,
-        ComponentNotRegisteredResponse.schema,
-        MaterialNotRegisteredResponse.schema,
-        ProductCompositionDuplicateEntryResponse.schema,
-        ProductCompositionEntryClaimedTwiceResponse.schema,
-        StandardWeightRequiredResponse.schema,
-      ],
-    },
-  })
+  @ApiBadRequestResponse({ schema: ValidationErrorSchema })
   @ApiUnauthorizedResponse({ schema: JwtUnauthorizedSchema })
   @ApiForbiddenResponse(MoveForbiddenResponse)
   @ApiNotFoundResponse({
@@ -343,7 +205,6 @@ export class ProductController {
         Identity.fromString(id),
         editorRole,
         body.name === undefined ? undefined : ProductName.fromString(body.name),
-        body.components,
         ApplyToRelatedRecords.askedBy(
           editorRole,
           body.applyToRelatedRecords === true,

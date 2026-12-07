@@ -23,7 +23,7 @@ export class BomDeletedAuditHandler implements DomainEventHandlerOf<BomDeleted> 
         {
           orderNumber: event.snapshot.orderNumber,
           trackingNumber: event.snapshot.trackingNumber,
-          miCode: event.snapshot.standardBomMiCode,
+          miCode: event.snapshot.miCode,
           productName: event.snapshot.productName,
           standardLength: event.snapshot.standardLength,
           sampleLength: event.snapshot.sampleLength,

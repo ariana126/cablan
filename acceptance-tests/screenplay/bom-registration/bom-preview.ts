@@ -7,7 +7,7 @@ import {
 } from '@serenity-js/core';
 import { WaitUntil } from '../common/polling';
 import { isGone } from '../common/is-gone';
-import { Ensure, equals } from '@serenity-js/assertions';
+import { Ensure, equals, includes } from '@serenity-js/assertions';
 import { Click, isVisible, Text } from '@serenity-js/web';
 import { BomsPage } from '../ui/boms-page';
 import { LetTimePass } from '../common/clock';
@@ -167,7 +167,7 @@ let registeredBomAsItWas: BomSummary | undefined;
  * hands the suite the new id, so this is how it learns it.
  */
 export const RememberTheBomRegisteredWithOrderNumber = (
-  standardBomMiCode: string,
+  miCode: string,
   orderNumber: string,
 ): Task =>
   Task.where(
@@ -187,8 +187,9 @@ export const RememberTheBomRegisteredWithOrderNumber = (
         registeredBomAsItWas = found;
         rememberRegisteredBom({
           id: found.id,
-          standardBomId: found.standardBomId,
-          standardBomMiCode,
+          // An unpinned daily BOM (its MI had no standard BOM) is remembered with no standard BOM id.
+          standardBomId: found.standardBomId ?? '',
+          miCode,
           orderNumber: found.orderNumber,
           trackingNumber: found.trackingNumber,
         });
@@ -298,3 +299,18 @@ export const EnsureRegisteredThenEditedInTheAuditLog = (
     ]),
   );
 };
+
+/**
+ * «در پیش نمایش آن آنالیز روزانه به جای اختلاف وزن «…» نشان داده شود» — a daily BOM with no standard
+ * BOM (plan `2026-12-07-manufacturing-information.md`): the preview says so where the differences
+ * would be. ASSUMPTION: read as the open preview's text, wherever in it the note sits.
+ */
+export const EnsurePreviewSaysInsteadOfTheDifferences = (note: string): Task =>
+  Task.where(
+    d`#actor ensures the preview says "${note}" instead of the weight differences`,
+    EnsurePreviewShown(),
+    WaitUntil(
+      Text.of(BomsPage.previewDialog()).replace(/\s+/g, ' '),
+      includes(note),
+    ),
+  );

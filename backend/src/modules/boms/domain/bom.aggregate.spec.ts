@@ -19,6 +19,7 @@ import { BomEditSource } from './value/bom-edit-source';
 import { BomEditor } from './value/bom-editor.vo';
 import { BomMaterialLine } from './value/bom-material-line.vo';
 import { BomReview } from './value/bom-review.vo';
+import { BomRepointing, MiClone } from './value/mi-clone';
 import { OrderNumber } from './value/order-number.vo';
 import { PendingReviewEdits } from './value/pending-review-edits.vo';
 import { SampleLength } from './value/sample-length.vo';
@@ -36,13 +37,26 @@ function componentLine(
   ]);
 }
 
-function registerBom(standardBomId: Identity = Identity.new()): Bom {
+/** MI 1234 of «Product 1», 305 m — what `registerBom()` is made by. */
+function mi1234(
+  manufacturingInstructionId: Identity = Identity.new(),
+): MiClone {
+  return MiClone.of({
+    manufacturingInstructionId,
+    miCode: '1234',
+    productName: 'Product 1',
+    productCode: 'P-1',
+    standardLength: 305,
+  });
+}
+
+function registerBom(
+  standardBomId: Identity | null = Identity.new(),
+  manufacturingInstructionId: Identity = Identity.new(),
+): Bom {
   return Bom.registerUnsampled(
+    mi1234(manufacturingInstructionId),
     standardBomId,
-    '1234',
-    'Product 1',
-    'P-1',
-    305,
     OrderNumber.fromString('SO-1234'),
     TrackingNumber.fromString('TN-5678'),
     'Daily BOM for order 1234',
@@ -148,12 +162,14 @@ function reweighed(bom: Bom, grams: number): BomComponentLine[] {
 }
 
 describe('Bom', () => {
-  it('registering a BOM sets its fields and components', () => {
+  it('registering a BOM sets its fields and components, made by its MI and pinned to its standard BOM', () => {
     const standardBomId = Identity.new();
-    const sut = registerBom(standardBomId);
+    const miId = Identity.new();
+    const sut = registerBom(standardBomId, miId);
 
-    expect(sut.standardBomId().equals(standardBomId)).toBe(true);
-    expect(sut.standardBomMiCode()).toBe('1234');
+    expect(sut.manufacturingInstructionId()).toEqual(miId);
+    expect(sut.standardBomId()).toEqual(standardBomId);
+    expect(sut.miCode()).toBe('1234');
     expect(sut.productName()).toBe('Product 1');
     expect(sut.standardLength()).toBe(305);
     expect(sut.orderNumber().asString()).toBe('SO-1234');
@@ -164,14 +180,25 @@ describe('Bom', () => {
     expect(sut.components()[0].name()).toBe('Bolt');
   });
 
+  it('registers a daily BOM of an MI without a standard BOM, waiting to be pinned', () => {
+    const sut = registerBom(null);
+
+    expect(sut.standardBomId()).toBeNull();
+    expect(sut.releaseEvents()).toEqual([
+      expect.objectContaining({
+        snapshot: expect.objectContaining({
+          standardBomId: null,
+        }) as unknown,
+      }),
+    ]);
+  });
+
   it('registering a BOM records a BomRegistered event carrying everything it was registered with', () => {
     const standardBomId = Identity.new();
+    const miId = Identity.new();
     const sut = Bom.registerUnsampled(
+      mi1234(miId),
       standardBomId,
-      '1234',
-      'Product 1',
-      'P-1',
-      305,
       OrderNumber.fromString('SO-1234'),
       TrackingNumber.fromString('TN-5678'),
       undefined,
@@ -186,8 +213,9 @@ describe('Bom', () => {
 
     expect(sut.releaseEvents()).toEqual([
       new BomRegistered(sut.id.asString(), {
+        manufacturingInstructionId: miId.asString(),
         standardBomId: standardBomId.asString(),
-        standardBomMiCode: '1234',
+        miCode: '1234',
         productName: 'Product 1',
         standardLength: 305,
         orderNumber: 'SO-1234',
@@ -210,11 +238,14 @@ describe('Bom', () => {
 
   it('a description registered with Persian or Arabic-Indic digits keeps English digits and its letters', () => {
     const sut = Bom.registerUnsampled(
+      MiClone.of({
+        manufacturingInstructionId: Identity.new(),
+        miCode: '1234',
+        productName: 'Product 1',
+        productCode: 'P-1',
+        standardLength: 305,
+      }),
       Identity.new(),
-      '1234',
-      'Product 1',
-      'P-1',
-      305,
       OrderNumber.fromString('SO-1234'),
       TrackingNumber.fromString('TN-5678'),
       'سفارش ۱۲٣٤',
@@ -242,11 +273,14 @@ describe('Bom', () => {
   it('rejects registering a BOM with no components', () => {
     expect(() =>
       Bom.registerUnsampled(
+        MiClone.of({
+          manufacturingInstructionId: Identity.new(),
+          miCode: '1234',
+          productName: 'Product 1',
+          productCode: 'P-1',
+          standardLength: 305,
+        }),
         Identity.new(),
-        '1234',
-        'Product 1',
-        'P-1',
-        305,
         OrderNumber.fromString('SO-1234'),
         TrackingNumber.fromString('TN-5678'),
         undefined,
@@ -271,7 +305,7 @@ describe('Bom', () => {
     expect(sut.orderNumber().asString()).toBe('SO-9999');
     expect(sut.trackingNumber().asString()).toBe('TN-0000');
     expect(sut.description()).toBe('Updated description');
-    expect(sut.standardBomMiCode()).toBe('1234');
+    expect(sut.miCode()).toBe('1234');
     expect(sut.productName()).toBe('Product 1');
     expect(sut.standardLength()).toBe(305);
     expect(sut.registeredBy()).toBe('Sina');
@@ -434,7 +468,8 @@ describe('Bom', () => {
 
   it('deleting a BOM records a BomDeleted event carrying the BOM as it stood at deletion', () => {
     const standardBomId = Identity.new();
-    const sut = registerBom(standardBomId);
+    const miId = Identity.new();
+    const sut = registerBom(standardBomId, miId);
     sut.edit(
       sut.orderNumber(),
       TrackingNumber.fromString('TN-0000'),
@@ -448,8 +483,9 @@ describe('Bom', () => {
 
     expect(sut.releaseEvents()).toEqual([
       new BomDeleted(sut.id.asString(), {
+        manufacturingInstructionId: miId.asString(),
         standardBomId: standardBomId.asString(),
-        standardBomMiCode: '1234',
+        miCode: '1234',
         productName: 'Product 1',
         standardLength: 305,
         orderNumber: 'SO-1234',
@@ -476,11 +512,14 @@ describe('Bom', () => {
       expect(() =>
         Bom.fromPersistence(
           Identity.new(),
+          MiClone.of({
+            manufacturingInstructionId: Identity.new(),
+            miCode: '1234',
+            productName: 'Product 1',
+            productCode: 'P-1',
+            standardLength: 305,
+          }),
           Identity.new(),
-          '1234',
-          'Product 1',
-          'P-1',
-          305,
           OrderNumber.fromString('SO-1234'),
           TrackingNumber.fromString('TN-5678'),
           undefined,
@@ -509,11 +548,14 @@ describe('Bom', () => {
 
     const sut = Bom.fromPersistence(
       id,
+      MiClone.of({
+        manufacturingInstructionId: standardBomId,
+        miCode: '1234',
+        productName: 'Product 1',
+        productCode: 'P-1',
+        standardLength: 305,
+      }),
       standardBomId,
-      '1234',
-      'Product 1',
-      'P-1',
-      305,
       OrderNumber.fromString('SO-1234'),
       TrackingNumber.fromString('TN-5678'),
       undefined,
@@ -538,11 +580,14 @@ describe('Bom', () => {
 
     const sut = Bom.fromPersistence(
       Identity.new(),
+      MiClone.of({
+        manufacturingInstructionId: Identity.new(),
+        miCode: '1234',
+        productName: 'Product 1',
+        productCode: 'P-1',
+        standardLength: 305,
+      }),
       Identity.new(),
-      '1234',
-      'Product 1',
-      'P-1',
-      305,
       OrderNumber.fromString('SO-1234'),
       TrackingNumber.fromString('TN-5678'),
       undefined,
@@ -1304,11 +1349,14 @@ describe('Bom', () => {
           'Copper Wire',
         );
         const sut = Bom.registerUnsampled(
+          MiClone.of({
+            manufacturingInstructionId: Identity.new(),
+            miCode: '1234',
+            productName: 'Product 1',
+            productCode: 'P-1',
+            standardLength: 305,
+          }),
           Identity.new(),
-          '1234',
-          'Product 1',
-          'P-1',
-          305,
           OrderNumber.fromString('SO-1234'),
           TrackingNumber.fromString('TN-5678'),
           undefined,
@@ -1407,16 +1455,37 @@ describe('re-sampling a daily BOM («نمونه گیری مجدد»)', () => {
   function resampleOf(source: Bom, isLatestOfTrackingNumber = true): Bom {
     return source.resample(
       isLatestOfTrackingNumber,
-      RESAMPLED_STANDARD_BOM_ID,
-      'Product 1',
-      'P-1',
-      305,
+      {
+        mi: MiClone.of({
+          manufacturingInstructionId: source.manufacturingInstructionId(),
+          miCode: source.miCode(),
+          productName: 'Product 1',
+          productCode: 'P-1',
+          standardLength: 305,
+        }),
+        currentStandardBomId: RESAMPLED_STANDARD_BOM_ID,
+      },
       SampleLength.ofCentimetres(100),
       [COPPER_LINE],
       'نمونه دوم',
       'یاشار',
     );
   }
+
+  it('is made by its own MI alone, cloned afresh', () => {
+    const source = rejectedBom();
+
+    expect(() =>
+      source.resample(
+        true,
+        { mi: mi1234(), currentStandardBomId: RESAMPLED_STANDARD_BOM_ID },
+        SampleLength.ofCentimetres(100),
+        [COPPER_LINE],
+        undefined,
+        'یاشار',
+      ),
+    ).toThrow('is made by its own MI');
+  });
 
   it('registers a new pending daily BOM for the rejected one’s order number, tracking number and MI code', () => {
     const source = rejectedBom();
@@ -1426,7 +1495,10 @@ describe('re-sampling a daily BOM («نمونه گیری مجدد»)', () => {
     expect(sut.id.equals(source.id)).toBe(false);
     expect(sut.orderNumber().asString()).toBe('SO-1234');
     expect(sut.trackingNumber().asString()).toBe('TN-5678');
-    expect(sut.standardBomMiCode()).toBe('1234');
+    expect(sut.miCode()).toBe('1234');
+    expect(sut.manufacturingInstructionId()).toEqual(
+      source.manufacturingInstructionId(),
+    );
     expect(sut.standardBomId()).toBe(RESAMPLED_STANDARD_BOM_ID);
     expect(sut.components()).toEqual([COPPER_LINE]);
     expect(sut.description()).toBe('نمونه دوم');
@@ -1494,29 +1566,93 @@ describe('re-sampling a daily BOM («نمونه گیری مجدد»)', () => {
   );
 
   describe('changing the MI code (issue #101)', () => {
-    const OTHER_STANDARD_BOM = {
-      standardBomId: Identity.fromString('standard-bom-1235'),
+    const OTHER_MI = MiClone.of({
+      manufacturingInstructionId: Identity.fromString('mi-1235'),
       miCode: '1235',
       productName: 'Product 1',
       productCode: 'P-1',
       standardLength: 500,
-    };
+    });
+    const OTHER_MIS_CURRENT_STANDARD_BOM =
+      Identity.fromString('standard-bom-9');
+    const toOtherMi = (sut: Bom): BomRepointing => ({
+      mi: OTHER_MI,
+      currentStandardBomId: OTHER_MIS_CURRENT_STANDARD_BOM,
+      components: reweighed(sut, 150),
+    });
 
-    it('re-points the daily BOM at the other standard BOM, cloning its reporting fields', () => {
+    it('re-points the daily BOM at the other MI, cloning its reporting fields', () => {
       const sut = registerBom();
 
       sut.editRepointed(
         sut.orderNumber(),
         sut.trackingNumber(),
         sut.description(),
-        { standardBom: OTHER_STANDARD_BOM, components: reweighed(sut, 150) },
+        toOtherMi(sut),
         CORRECTION,
       );
 
-      expect(sut.standardBomId()).toEqual(OTHER_STANDARD_BOM.standardBomId);
-      expect(sut.standardBomMiCode()).toBe('1235');
+      expect(sut.manufacturingInstructionId()).toEqual(
+        OTHER_MI.manufacturingInstructionId(),
+      );
+      expect(sut.miCode()).toBe('1235');
       expect(sut.productName()).toBe('Product 1');
       expect(sut.standardLength()).toBe(500);
+      // What lets its save replace the pin, where any other save keeps it.
+      expect(sut.isRepointed()).toBe(true);
+    });
+
+    // Review focus 3: a daily BOM moved to another MI is measured against
+    // that MI's current standard BOM.
+    it('pins it to the other MI’s current standard BOM', () => {
+      const sut = registerBom();
+
+      sut.editRepointed(
+        sut.orderNumber(),
+        sut.trackingNumber(),
+        sut.description(),
+        toOtherMi(sut),
+        CORRECTION,
+      );
+
+      expect(sut.standardBomId()).toEqual(OTHER_MIS_CURRENT_STANDARD_BOM);
+    });
+
+    it('leaves it waiting for a standard BOM when the other MI has none', () => {
+      const sut = registerBom();
+
+      sut.editRepointed(
+        sut.orderNumber(),
+        sut.trackingNumber(),
+        sut.description(),
+        { ...toOtherMi(sut), currentStandardBomId: null },
+        CORRECTION,
+      );
+
+      expect(sut.standardBomId()).toBeNull();
+    });
+
+    // Review focus 3: any other edit keeps the pin, however many standard
+    // BOMs its MI has had registered since.
+    it('keeps its pin when its own MI is given again, a newer standard BOM of it current now', () => {
+      const pinned = Identity.fromString('standard-bom-1');
+      const sut = registerBom(pinned, Identity.fromString('mi-1234'));
+      sut.releaseEvents();
+
+      sut.editRepointed(
+        sut.orderNumber(),
+        sut.trackingNumber(),
+        sut.description(),
+        {
+          mi: mi1234(Identity.fromString('mi-1234')),
+          currentStandardBomId: Identity.fromString('standard-bom-2'),
+          components: reweighed(sut, 150),
+        },
+        CORRECTION,
+      );
+
+      expect(sut.standardBomId()).toEqual(pinned);
+      expect(sut.releaseEvents()).toEqual([]);
     });
 
     it('is a real change: an MI-code line after the order number, recorded in the event and the edit details', () => {
@@ -1527,7 +1663,7 @@ describe('re-sampling a daily BOM («نمونه گیری مجدد»)', () => {
         OrderNumber.fromString('SO-9999'),
         sut.trackingNumber(),
         sut.description(),
-        { standardBom: OTHER_STANDARD_BOM, components: reweighed(sut, 150) },
+        toOtherMi(sut),
         CORRECTION,
       );
 
@@ -1550,15 +1686,16 @@ describe('re-sampling a daily BOM («نمونه گیری مجدد»)', () => {
         sut.orderNumber(),
         sut.trackingNumber(),
         sut.description(),
-        { standardBom: OTHER_STANDARD_BOM, components: reweighed(sut, 150) },
+        toOtherMi(sut),
         CORRECTION,
       );
 
       expect(sut.approvalStatus()).toBe(ApprovalStatus.Pending);
     });
 
-    it('needs a reason, and a refused change leaves the standard BOM as it was', () => {
+    it('needs a reason, and a refused change leaves its MI and pin as they were', () => {
       const sut = registerBom();
+      const miId = sut.manufacturingInstructionId();
       const standardBomId = sut.standardBomId();
 
       expect(
@@ -1567,10 +1704,7 @@ describe('re-sampling a daily BOM («نمونه گیری مجدد»)', () => {
             sut.orderNumber(),
             sut.trackingNumber(),
             sut.description(),
-            {
-              standardBom: OTHER_STANDARD_BOM,
-              components: reweighed(sut, 150),
-            },
+            toOtherMi(sut),
             BomEditContext.of(
               'نیکروش',
               BomEditor.withRole(Role.QcInspector),
@@ -1581,30 +1715,42 @@ describe('re-sampling a daily BOM («نمونه گیری مجدد»)', () => {
           ),
         ),
       ).toBeInstanceOf(EditReasonRequired);
+      expect(sut.manufacturingInstructionId()).toEqual(miId);
       expect(sut.standardBomId()).toEqual(standardBomId);
-      expect(sut.standardBomMiCode()).toBe('1234');
+      expect(sut.miCode()).toBe('1234');
     });
+  });
+});
 
-    it('the same standard BOM given again is no change', () => {
-      const sut = registerBom(Identity.fromString('standard-bom-1234'));
-      sut.releaseEvents();
+// Review: a late pin committed while a daily BOM was loaded for an edit,
+// approval or rejection is never undone or replaced by that save — only an
+// explicit re-pointing changes a pin.
+describe('pinning a daily BOM to its MI’s standard BOM (ADR 0011)', () => {
+  it('pins a daily BOM waiting for a standard BOM, recording nothing', () => {
+    const sut = registerBom(null);
+    sut.releaseEvents();
+    const standardBomId = Identity.new();
 
-      sut.editRepointed(
-        sut.orderNumber(),
-        sut.trackingNumber(),
-        sut.description(),
-        {
-          standardBom: {
-            ...OTHER_STANDARD_BOM,
-            standardBomId: sut.standardBomId(),
-            miCode: '1234',
-          },
-          components: reweighed(sut, 150),
-        },
-        CORRECTION,
-      );
+    sut.pinTo(standardBomId);
 
-      expect(sut.releaseEvents()).toEqual([]);
-    });
+    expect(sut.standardBomId()).toEqual(standardBomId);
+    expect(sut.releaseEvents()).toEqual([]);
+  });
+
+  it('refuses to re-pin a daily BOM already pinned', () => {
+    const sut = registerBom(Identity.new());
+
+    expect(() => sut.pinTo(Identity.new())).toThrow('already pinned');
+  });
+
+  it('is re-pointed only by an edit moving it to another MI', () => {
+    const edited = registerBom();
+    edited.approve('مصطفی');
+    const loaded = registerBom();
+
+    expect([edited.isRepointed(), loaded.isRepointed()]).toEqual([
+      false,
+      false,
+    ]);
   });
 });

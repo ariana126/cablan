@@ -63,6 +63,20 @@ export const RowActions = {
       By.role('menuitem', { name: 'تعریف آنالیز مشابه', exact: true }),
     ).describedAs('create similar standard BOM menu item'),
 
+  /** «تعریف روش تولید مشابه» — an MI row's menu item opening the new MI form filled from that MI
+   * (plan `2026-12-07-manufacturing-information.md`; frontend built in parallel). */
+  createSimilarMiMenuItem: () =>
+    PageElement.located(
+      By.role('menuitem', { name: 'تعریف روش تولید مشابه', exact: true }),
+    ).describedAs('create similar MI menu item'),
+
+  /** «تعریف آنالیز استاندارد» — an MI row's menu item opening the new standard BOM form for that MI
+   * (plan; frontend built in parallel). */
+  defineStandardBomMenuItem: () =>
+    PageElement.located(
+      By.role('menuitem', { name: 'تعریف آنالیز استاندارد', exact: true }),
+    ).describedAs('define standard BOM menu item'),
+
   /**
    * ASSUMPTION (issue #135, frontend built in parallel): «جزئیات ویرایش» — a `/boms` row's menu item,
    * present only when its daily BOM has edit details, opening the edit-details dialog. It used to
@@ -81,6 +95,8 @@ export type RowAction =
   | 'delete-all-executions'
   | 'create-similar-product'
   | 'create-similar-standard-bom'
+  | 'create-similar-mi'
+  | 'define-standard-bom'
   | 'edit-details';
 
 const menuItemFor = (action: RowAction) => {
@@ -97,13 +113,18 @@ const menuItemFor = (action: RowAction) => {
       return RowActions.createSimilarProductMenuItem();
     case 'create-similar-standard-bom':
       return RowActions.createSimilarStandardBomMenuItem();
+    case 'create-similar-mi':
+      return RowActions.createSimilarMiMenuItem();
+    case 'define-standard-bom':
+      return RowActions.defineStandardBomMenuItem();
     case 'edit-details':
       return RowActions.editDetailsMenuItem();
   }
 };
 
 /** Opens one row's actions menu and chooses «ویرایش», «حذف», «غیرفعال‌سازی», «حذف همه سوابق»,
- * «تعریف محصول مشابه», «تعریف آنالیز مشابه» or «جزئیات ویرایش» in it. */
+ * «تعریف محصول مشابه», «تعریف آنالیز مشابه», «تعریف روش تولید مشابه», «تعریف آنالیز استاندارد» or
+ * «جزئیات ویرایش» in it. */
 export const ChooseRowAction = (record: string, action: RowAction): Task => {
   const item = menuItemFor(action);
 

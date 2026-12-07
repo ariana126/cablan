@@ -23,7 +23,7 @@ export class DefineOrderDto {
     isArray: true,
     example: ['1001', '1002'],
     description:
-      'The MI codes of the standard BOMs assigned to the order, at least one, in assignment order (else 400 `order-mi-code-not-found` for one naming no standard BOM)',
+      'The MI codes of the MIs assigned to the order, at least one, in assignment order (else 400 `order-mi-code-not-found` for one naming no MI). An MI without a standard BOM is assignable',
   })
   miCodes: string[];
 }

@@ -10,7 +10,9 @@
 // sends back through `PATCH /boms/:id` to rebuild the full composition.
 //
 // A line never weighed (issue #136: added by the System Admin's correction of
-// the product) has `actualWeight` and `difference` `null`.
+// the product) has `actualWeight` and `difference` `null`. A line of a daily
+// BOM pinned to no standard BOM (ADR 0011) has `standardWeight` and
+// `difference` `null`.
 export class MaterialWeightDifference {
   constructor(
     public readonly componentId: string,
@@ -18,7 +20,7 @@ export class MaterialWeightDifference {
     public readonly materialId: string,
     public readonly materialName: string,
     public readonly actualWeight: number | null,
-    public readonly standardWeight: number,
+    public readonly standardWeight: number | null,
     public readonly difference: number | null,
   ) {}
 }

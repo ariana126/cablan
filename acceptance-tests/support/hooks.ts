@@ -9,6 +9,11 @@ import { configure, engage, serenity } from '@serenity-js/core';
 import { Photographer, TakePhotosOfFailures } from '@serenity-js/web';
 import * as playwright from 'playwright';
 import { forgetEveryProvisionedPersona } from '../screenplay/common/provisioned-personas';
+import { forgetTheMiDeclarations } from '../screenplay/bom-registration/manufacturing-instruction-records';
+import { forgetTheStandardBomAimedAt } from '../screenplay/bom-registration/standard-boms-under-mi';
+import { forgetTheMiAttempts } from '../screenplay/bom-registration/manufacturing-instruction';
+import { forgetTheStandardBomCount } from '../screenplay/bom-registration/register-standard-bom';
+import { forgetTheLastMiWeightsAttempt } from '../screenplay/bom-registration/mi-composition-correction';
 import { Actors } from './actors';
 import { apiBaseUrl, appBaseUrl } from './config';
 import { scenarioStartInstant, systemClock } from './system-clock';
@@ -62,6 +67,12 @@ Before(async function () {
   await callTestingEndpoint('truncate');
   // The memo of provisioned personas must never outlive the rows it describes.
   forgetEveryProvisionedPersona();
+  // The MI vocabulary's scenario-scoped memos (plan `2026-12-07-manufacturing-information.md`).
+  forgetTheMiDeclarations();
+  forgetTheStandardBomAimedAt();
+  forgetTheMiAttempts();
+  forgetTheStandardBomCount();
+  forgetTheLastMiWeightsAttempt();
 
   // Back to the same frozen instant, so every scenario starts from the same point in time and
   // scenario order never matters. Frozen at an instant the suite names rather than through

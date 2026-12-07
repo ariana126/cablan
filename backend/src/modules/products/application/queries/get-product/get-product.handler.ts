@@ -4,11 +4,10 @@ import { ProductRepository } from '@products/domain/service/product.repository';
 
 import { GetProductQuery } from './get-product.query';
 
-// Read-side counterpart to `ProductCompositionFactory`'s write-side crossing
-// (see src/modules/products/CLAUDE.md): the one query another module
-// (`manufacturing-instructions`) is allowed to dispatch through the `QueryBus` to read a
-// product's current composition, rather than reaching into this module's
-// repository directly.
+// One of the two queries another module (`manufacturing-instructions`'
+// `MiCompositionFactory`) may dispatch through the `QueryBus` — the product
+// an MI snapshots, its full name and code — rather than reaching into this
+// module's repository (see src/modules/products/CLAUDE.md).
 @QueryHandler(GetProductQuery)
 export class GetProductHandler implements IQueryHandler<GetProductQuery> {
   constructor(private readonly productRepository: ProductRepository) {}

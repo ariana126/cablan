@@ -54,11 +54,10 @@ import { BomExportFormat } from '../../api/model';
 import { FileSaver } from '../../core/files/file-saver';
 import { CurrentUserStore } from '../../core/identity/current-user-store';
 import { canManageBoms } from '../../core/identity/permissions';
-import { AppProduct, ProductsGateway } from '../../core/products/products-gateway';
 import {
-  AppStandardBom,
-  StandardBomsGateway,
-} from '../../core/standard-boms/standard-boms-gateway';
+  AppManufacturingInstruction,
+  ManufacturingInstructionsGateway,
+} from '../../core/manufacturing-instructions/manufacturing-instructions-gateway';
 import {
   ActiveFilterChip,
   multiValueFilterChips,
@@ -104,7 +103,7 @@ const DISPLAYED_COLUMNS = [
   'trackingNumber',
   'registeredAt',
   'registeredBy',
-  'standardBomMiCode',
+  'miCode',
   'productName',
   'productCode',
   'approvalStatus',
@@ -127,7 +126,7 @@ type CheckboxFilterKey =
   | 'orderNumbers'
   | 'trackingNumbers'
   | 'componentNames'
-  | 'standardBomMiCodes'
+  | 'miCodes'
   | 'productNames'
   | 'registeredByUsers'
   | 'approvalStatuses'
@@ -137,7 +136,7 @@ const CHECKBOX_FILTER_FIELDS: readonly { key: CheckboxFilterKey; label: string }
   { key: 'orderNumbers', label: 'شماره سفارش' },
   { key: 'trackingNumbers', label: 'شماره ردیابی' },
   { key: 'componentNames', label: 'نام جز' },
-  { key: 'standardBomMiCodes', label: 'کد MI' },
+  { key: 'miCodes', label: 'کد MI' },
   { key: 'productNames', label: 'نام محصول' },
   { key: 'registeredByUsers', label: 'کنترلگر' },
   { key: 'approvalStatuses', label: 'وضعیت تایید' },
@@ -162,7 +161,7 @@ const NO_CHECKBOX_FILTERS: CheckboxFilterSelections = {
   orderNumbers: undefined,
   trackingNumbers: undefined,
   componentNames: undefined,
-  standardBomMiCodes: undefined,
+  miCodes: undefined,
   productNames: undefined,
   registeredByUsers: undefined,
   approvalStatuses: undefined,
@@ -171,13 +170,14 @@ const NO_CHECKBOX_FILTERS: CheckboxFilterSelections = {
 
 /**
  * Narrows the detail read model to what the form dialog edits. `AppBomDetail` is a superset —
- * `standardBomMiCode`, `productName`, `registeredBy`, `registeredAt`, `totalWeight` are all
+ * `miCode`, `productName`, `registeredBy`, `registeredAt`, `totalWeight` are all
  * display-only fields the form neither shows nor sends — so this is a projection, not a conversion,
  * and it is the reason editing needs no `GET /boms` and no second endpoint.
  */
 function toAppBom(detail: AppBomDetail): AppBom {
   return {
     id: detail.id,
+    miCode: detail.miCode,
     standardBomId: detail.standardBomId,
     orderNumber: detail.orderNumber,
     trackingNumber: detail.trackingNumber,
@@ -474,10 +474,10 @@ function toAppBom(detail: AppBomDetail): AppBom {
               </td>
             </ng-container>
 
-            <ng-container matColumnDef="standardBomMiCode">
+            <ng-container matColumnDef="miCode">
               <th mat-header-cell *matHeaderCellDef class="column--secondary">کد MI</th>
               <td mat-cell *matCellDef="let row" class="column--secondary">
-                <span class="cell-id">{{ row.standardBomMiCode }}</span>
+                <span class="cell-id">{{ row.miCode }}</span>
               </td>
             </ng-container>
 
@@ -545,7 +545,7 @@ function toAppBom(detail: AppBomDetail): AppBom {
                       class="button--small button--compact"
                       type="button"
                       [attr.aria-describedby]="orderNumberId(row)"
-                      [disabled]="standardBomsResource.isLoading()"
+                      [disabled]="misResource.isLoading()"
                       (click)="openResampleDialog(row)"
                     >
                       <mat-icon appIcon="resample" />
@@ -675,8 +675,7 @@ function toAppBom(detail: AppBomDetail): AppBom {
 })
 export class BomsPage {
   private readonly gateway = inject(BomReportGateway);
-  private readonly standardBomsGateway = inject(StandardBomsGateway);
-  private readonly productsGateway = inject(ProductsGateway);
+  private readonly misGateway = inject(ManufacturingInstructionsGateway);
   private readonly currentUser = inject(CurrentUserStore);
   private readonly dialog = inject(MatDialog);
   private readonly fileSaver = inject(FileSaver);
@@ -773,29 +772,18 @@ export class BomsPage {
   protected readonly canManage = computed(() => canManageBoms(this.currentUser.role()));
 
   /**
-   * The create/edit form's standard-BOM picker needs every standard BOM's *current* composition —
-   * see `bom-form-dialog.ts` — and the form is opened from a click, not from a navigation, so it
-   * cannot fetch it itself without making the dialog wait. Fetched eagerly here instead: standard
-   * BOMs are master data, bounded by the product catalogue, unlike the daily BOMs this page's list
-   * deliberately never holds in full.
+   * The create/edit form's «کد MI» needs every MI's composition and product — see
+   * `bom-form-dialog.ts` — and the form is opened from a click, not from a navigation, so it cannot
+   * fetch them itself without making the dialog wait. Fetched eagerly here instead: MIs are master
+   * data, unlike the daily BOMs this page's list deliberately never holds in full.
    *
-   * Only for a role that can open that form, though — `params` returning `undefined` leaves the
-   * resource idle. `GET /standard-boms` would not refuse a گزارشگیر, so this is not about a 403;
-   * it is a request for a dialog they will never see.
+   * Only for a role that can open that form — `params` returning `undefined` leaves the resource
+   * idle: it is a request for a dialog they would never see.
    */
-  protected readonly standardBomsResource = rxResource({
+  protected readonly misResource = rxResource({
     params: () => (this.canManage() ? {} : undefined),
-    stream: () => this.standardBomsGateway.list(),
-    defaultValue: [] as AppStandardBom[],
-  });
-
-  /** The same form names the chosen standard BOM's product, which a standard BOM knows only by id
-   * — so the product list is fetched alongside it, eagerly and for the same roles, for the same
-   * reasons. `GET /products` carries no role restriction either. */
-  protected readonly productsResource = rxResource({
-    params: () => (this.canManage() ? {} : undefined),
-    stream: () => this.productsGateway.list(),
-    defaultValue: [] as AppProduct[],
+    stream: () => this.misGateway.list(),
+    defaultValue: [] as AppManufacturingInstruction[],
   });
 
   protected readonly filterOptionsResource = rxResource({
@@ -804,7 +792,7 @@ export class BomsPage {
       orderNumbers: [],
       trackingNumbers: [],
       componentNames: [],
-      standardBomMiCodes: [],
+      miCodes: [],
       productNames: [],
       registeredByUsers: [],
       approvalStatuses: [],
@@ -838,10 +826,7 @@ export class BomsPage {
       const canRegister = this.canManage();
       // The form's standard-BOM picker is built from these two lists, handed over as they stand at
       // opening — the button cannot be pressed before they arrive, and neither may this.
-      if (
-        canRegister &&
-        (this.standardBomsResource.isLoading() || this.productsResource.isLoading())
-      ) {
+      if (canRegister && this.misResource.isLoading()) {
         return;
       }
       this.registerHandled = true;
@@ -988,8 +973,7 @@ export class BomsPage {
       .open(BomFormDialog, {
         data: {
           mode: 'create',
-          standardBoms: this.standardBomsResource.value(),
-          products: this.productsResource.value(),
+          mis: this.misResource.value(),
         },
       })
       .afterClosed()
@@ -1003,15 +987,14 @@ export class BomsPage {
       id: row.id,
       orderNumber: row.orderNumber,
       trackingNumber: row.trackingNumber,
-      standardBomMiCode: row.standardBomMiCode,
+      miCode: row.miCode,
     };
     this.dialog
       .open(BomFormDialog, {
         data: {
           mode: 'resample',
           source,
-          standardBoms: this.standardBomsResource.value(),
-          products: this.productsResource.value(),
+          mis: this.misResource.value(),
         },
       })
       .afterClosed()
@@ -1071,8 +1054,7 @@ export class BomsPage {
           mode: 'edit',
           bom,
           approvalStatus,
-          standardBoms: this.standardBomsResource.value(),
-          products: this.productsResource.value(),
+          mis: this.misResource.value(),
         },
       })
       .afterClosed()

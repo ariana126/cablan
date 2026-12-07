@@ -1,5 +1,7 @@
 import { ApplicationException } from '@framework/application';
 
+// A 400 `manufacturing-instruction-component-must-have-at-least-one-material`
+// carrying the component's id.
 export class ManufacturingInstructionComponentMustHaveAtLeastOneMaterial extends ApplicationException {
   private constructor(
     message: string,

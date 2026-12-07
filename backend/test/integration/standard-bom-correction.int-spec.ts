@@ -16,8 +16,9 @@ import {
   PrismaTransactionsModule,
 } from '@framework/infrastructure';
 import { IdentityModule } from '@identity/infrastructure/identity.module';
-import { EditManufacturingInstructionCommand } from '@manufacturing-instructions/application/commands/edit-manufacturing-instruction/edit-manufacturing-instruction.command';
-import { StandardLength } from '@manufacturing-instructions/domain/value/standard-length.vo';
+import { EditStandardBomCommand } from '@manufacturing-instructions/application/commands/edit-standard-bom/edit-standard-bom.command';
+import { StandardBomLineNotInMi } from '@manufacturing-instructions/domain/exceptions/standard-bom-line-not-in-mi.exception';
+import { StandardBomWeightMissing } from '@manufacturing-instructions/domain/exceptions/standard-bom-weight-missing.exception';
 import { ManufacturingInstructionsModule } from '@manufacturing-instructions/infrastructure/manufacturing-instructions.module';
 import { ConfigModule } from '@nestjs/config';
 import { CommandBus, CqrsModule } from '@nestjs/cqrs';
@@ -26,13 +27,21 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { ProductsModule } from '@products/infrastructure/products.module';
 import { Request, Response } from 'express';
 
-import { productRowAtRoot } from './support/product-tree-rows';
+import {
+  madeBy,
+  MiRow,
+  removeMiRows,
+  seedMi,
+  seedStandardBom,
+} from './support/mi-rows';
 
-// Issue #126 against Postgres, through the app's real module graph (no HTTP):
-// the System Admin's correction of a standard BOM in use — its weights,
-// standard length, description and active flag — saved with its one audit
-// entry, the standard length carried by `boms`' correction propagator into
-// its daily BOMs in the edit's one transaction, nothing else of them touched; and a change of its composition refused, changing nothing.
+// Issue #126 against Postgres, through the app's real module graph (no HTTP),
+// as ADR 0011 leaves it: the System Admin's correction of a standard BOM in
+// use — its weights, description and active flag (the standard length is its
+// MI's now) — saved with its one audit entry, its daily BOMs untouched; and
+// weights for another set of lines, or a move to another MI, refused as any
+// edit of a record in use, the System Admin too (a line its MI lacks is a 400
+// only on a standard BOM nothing uses).
 // Every case uses fresh ids and names and deletes its own rows; nothing
 // truncates.
 
@@ -46,8 +55,7 @@ describe("the System Admin's correction of a standard BOM in use", () => {
   let actorMiddleware: ActorContextMiddleware;
 
   let adminId: string;
-  let productIds: string[] = [];
-  let standardBomIds: string[] = [];
+  let miIds: string[] = [];
   let bomIds: string[] = [];
 
   // Runs `work` the way a request does: through the real
@@ -69,58 +77,47 @@ describe("the System Admin's correction of a standard BOM in use", () => {
   const pvc = { materialId: randomUUID(), name: 'PVC' };
 
   /**
-   * A product «مغزی (مسی)، روکش (PVC)» and a standard BOM of it — LEGRAND,
-   * 500, مسی weighing 100 and PVC 7 — written straight into each owning
-   * module's tables.
+   * An MI «مغزی (مسی)، روکش (PVC)» of 500 and a standard BOM of it — مسی
+   * weighing 100 and PVC 7 — written straight into the module's tables.
    */
-  async function standardBom() {
-    const product = await prisma.product.create({
-      data: {
-        ...productRowAtRoot(`کابل ${randomUUID()}`),
-        components: {
-          create: [
-            { ...core, position: 0, materials: { create: [{ ...copper }] } },
-            { ...sheath, position: 1, materials: { create: [{ ...pvc }] } },
-          ],
-        },
-      },
+  async function standardBom(): Promise<{
+    mi: MiRow;
+    id: string;
+    updatedAt: Date;
+  }> {
+    const mi = await seedMi(prisma, {
+      standardLength: 500,
+      components: [
+        { ...core, materials: [copper] },
+        { ...sheath, materials: [pvc] },
+      ],
     });
-    productIds.push(product.id);
-    const created = await prisma.manufacturingInstruction.create({
-      data: {
-        miCode: `MI-${randomUUID()}`,
-        standardLength: 500,
-        active: true,
-        description: 'شرح اولیه',
-        productId: product.id,
-        productName: product.name,
-        components: {
-          create: [
-            {
-              ...core,
-              position: 0,
-              materials: { create: [{ ...copper, weight: 100 }] },
-            },
-            {
-              ...sheath,
-              position: 1,
-              materials: { create: [{ ...pvc, weight: 7 }] },
-            },
-          ],
-        },
+    miIds.push(mi.id);
+    const { id } = await seedStandardBom(prisma, mi);
+    await prisma.standardBomMaterial.updateMany({
+      where: {
+        materialId: copper.materialId,
+        standardBomComponent: { standardBomId: id },
       },
+      data: { weight: 100 },
     });
-    standardBomIds.push(created.id);
-    return created;
+    await prisma.standardBomMaterial.updateMany({
+      where: {
+        materialId: pvc.materialId,
+        standardBomComponent: { standardBomId: id },
+      },
+      data: { weight: 7 },
+    });
+    const { updatedAt } = await prisma.standardBom.update({
+      where: { id },
+      data: { description: 'شرح اولیه' },
+    });
+    return { mi, id, updatedAt };
   }
 
-  /** A daily BOM of `standardBomId` under review state `review`. */
+  /** A daily BOM pinned to `standard` under review state `review`. */
   async function dailyBomOf(
-    {
-      id,
-      miCode,
-      productName,
-    }: { id: string; miCode: string; productName: string },
+    standard: { mi: MiRow; id: string },
     review: {
       approvalStatus: string;
       reviewedBy?: string;
@@ -129,10 +126,7 @@ describe("the System Admin's correction of a standard BOM in use", () => {
   ) {
     const bom = await prisma.bom.create({
       data: {
-        standardBomId: id,
-        standardBomMiCode: miCode,
-        productName,
-        standardLength: 500,
+        ...madeBy(standard.mi, standard.id),
         orderNumber: `ORD-${randomUUID()}`,
         trackingNumber: `TRK-${randomUUID()}`,
         registeredBy: 'نیکروش',
@@ -183,27 +177,43 @@ describe("the System Admin's correction of a standard BOM in use", () => {
     });
   }
 
+  function standardBomRow(id: string) {
+    return prisma.standardBom.findUniqueOrThrow({
+      where: { id },
+      include: {
+        components: {
+          orderBy: { position: 'asc' },
+          include: { materials: { orderBy: { position: 'asc' } } },
+        },
+      },
+    });
+  }
+
   function correction(
     standardBomId: string,
-    components = [
+    weights = [
       {
         componentId: core.componentId,
-        materials: [{ materialId: copper.materialId, weight: 105 }],
+        materialId: copper.materialId,
+        weight: 105,
       },
       {
         componentId: sheath.componentId,
-        materials: [{ materialId: pvc.materialId, weight: 7 }],
+        materialId: pvc.materialId,
+        weight: 7,
       },
     ],
+    manufacturingInstructionId?: string,
   ) {
-    return new EditManufacturingInstructionCommand(
+    return new EditStandardBomCommand(
       Identity.fromString(standardBomId),
       Role.SystemAdmin,
-      undefined,
-      StandardLength.of(480),
       'شرح اصلاح شده',
       false,
-      components,
+      weights,
+      manufacturingInstructionId === undefined
+        ? undefined
+        : Identity.fromString(manufacturingInstructionId),
     );
   }
 
@@ -247,16 +257,18 @@ describe("the System Admin's correction of a standard BOM in use", () => {
   });
 
   afterEach(async () => {
+    const standardBoms = await prisma.standardBom.findMany({
+      where: { manufacturingInstructionId: { in: miIds } },
+      select: { id: true },
+    });
     await prisma.auditLogEntry.deleteMany({
-      where: { recordId: { in: [...standardBomIds, ...bomIds] } },
+      where: {
+        recordId: { in: [...standardBoms.map(({ id }) => id), ...bomIds] },
+      },
     });
     await prisma.bom.deleteMany({ where: { id: { in: bomIds } } });
-    await prisma.manufacturingInstruction.deleteMany({
-      where: { id: { in: standardBomIds } },
-    });
-    await prisma.product.deleteMany({ where: { id: { in: productIds } } });
-    productIds = [];
-    standardBomIds = [];
+    await removeMiRows(prisma, miIds);
+    miIds = [];
     bomIds = [];
   });
 
@@ -271,26 +283,16 @@ describe("the System Admin's correction of a standard BOM in use", () => {
 
     await asSystemAdmin(() => commandBus.execute(correction(corrected.id)));
 
-    const stored = await prisma.manufacturingInstruction.findUniqueOrThrow({
-      where: { id: corrected.id },
-      include: {
-        components: {
-          orderBy: { position: 'asc' },
-          include: { materials: true },
-        },
-      },
-    });
+    const stored = await standardBomRow(corrected.id);
     expect({
-      miCode: stored.miCode,
-      standardLength: stored.standardLength,
+      manufacturingInstructionId: stored.manufacturingInstructionId,
       description: stored.description,
       active: stored.active,
       weights: stored.components.map(
         ({ name, materials }) => `${name}:${materials[0].weight}`,
       ),
     }).toEqual({
-      miCode: corrected.miCode,
-      standardLength: 480,
+      manufacturingInstructionId: corrected.mi.id,
       description: 'شرح اصلاح شده',
       active: false,
       weights: ['مغزی:105', 'روکش:7'],
@@ -316,7 +318,6 @@ describe("the System Admin's correction of a standard BOM in use", () => {
         action: 'Edited',
         actorName: `یاشار ${adminId}`,
         changes: [
-          { field: 'standardLength', previousValue: '500', newValue: '480' },
           {
             field: 'description',
             previousValue: 'شرح اولیه',
@@ -333,7 +334,7 @@ describe("the System Admin's correction of a standard BOM in use", () => {
     ]);
   });
 
-  it('carries the standard length into its daily BOMs, nothing else of them moving and none of them audited', async () => {
+  it('leaves its daily BOMs exactly as they were, none of them audited', async () => {
     const corrected = await standardBom();
     const daily = await Promise.all([
       dailyBomOf(corrected, {
@@ -352,12 +353,8 @@ describe("the System Admin's correction of a standard BOM in use", () => {
 
     await asSystemAdmin(() => commandBus.execute(correction(corrected.id)));
 
-    const after = await Promise.all(daily.map(({ id }) => dailyBomRow(id)));
-    expect(after).toEqual(
-      before.map((row) => ({
-        ...row,
-        standardLength: 480,
-      })),
+    expect(await Promise.all(daily.map(({ id }) => dailyBomRow(id)))).toEqual(
+      before,
     );
     expect(
       await prisma.auditLogEntry.count({
@@ -366,65 +363,159 @@ describe("the System Admin's correction of a standard BOM in use", () => {
     ).toBe(0);
   });
 
-  it("leaves another standard BOM's daily BOMs as they were", async () => {
-    const corrected = await standardBom();
-    await dailyBomOf(corrected, { approvalStatus: 'pending' });
-    const other = await standardBom();
-    const othersDailyBom = await dailyBomOf(other, {
-      approvalStatus: 'approved',
-      reviewedBy: 'رضایی',
-    });
-    const before = await dailyBomRow(othersDailyBom.id);
+  // Weighing another set of lines changes its composition — never a
+  // correction, so the System Admin gets the in-use refusal, naming the daily
+  // BOM, before any line is checked.
+  it.each([
+    [
+      'one line too many',
+      [
+        {
+          componentId: core.componentId,
+          materialId: copper.materialId,
+          weight: 105,
+        },
+        {
+          componentId: sheath.componentId,
+          materialId: pvc.materialId,
+          weight: 7,
+        },
+        {
+          componentId: sheath.componentId,
+          materialId: copper.materialId,
+          weight: 1,
+        },
+      ],
+    ],
+    [
+      'one line too few',
+      [
+        {
+          componentId: core.componentId,
+          materialId: copper.materialId,
+          weight: 105,
+        },
+      ],
+    ],
+    ['no line at all', []],
+  ])(
+    'is refused as a record in use when it weighs %s, changing nothing anywhere',
+    async (_label, weights) => {
+      const corrected = await standardBom();
+      const dailyBom = await dailyBomOf(corrected, {
+        approvalStatus: 'pending',
+      });
+      const standardBomBefore = await standardBomRow(corrected.id);
+      const dailyBomBefore = await dailyBomRow(dailyBom.id);
 
-    await asSystemAdmin(() => commandBus.execute(correction(corrected.id)));
+      const refusal: unknown = await asSystemAdmin(() =>
+        commandBus.execute<EditStandardBomCommand, void>(
+          correction(corrected.id, weights),
+        ),
+      ).catch((error: unknown) => error);
 
-    expect(await dailyBomRow(othersDailyBom.id)).toEqual(before);
-  });
+      expect(refusal).toBeInstanceOf(RecordHasDependents);
+      expect((refusal as RecordHasDependents).dependents).toEqual([
+        { kind: 'daily-bom', count: 1, names: [dailyBom.orderNumber] },
+      ]);
+      expect(await standardBomRow(corrected.id)).toEqual(standardBomBefore);
+      expect(await dailyBomRow(dailyBom.id)).toEqual(dailyBomBefore);
+      expect(
+        await prisma.auditLogEntry.count({
+          where: { recordId: { in: [corrected.id, dailyBom.id] } },
+        }),
+      ).toBe(0);
+    },
+  );
 
-  it('is refused when it also adds a material to a component, changing nothing anywhere', async () => {
+  it('is refused as a record in use when it weighs a material registered but in no line of its MI, under its first component', async () => {
     const corrected = await standardBom();
     const dailyBom = await dailyBomOf(corrected, { approvalStatus: 'pending' });
-    const dailyBomBefore = await dailyBomRow(dailyBom.id);
+    const tin = await prisma.material.create({
+      data: { name: `قلع ${randomUUID()}`, code: `RM-${randomUUID()}` },
+    });
+
+    const refusal: unknown = await asSystemAdmin(() =>
+      commandBus.execute<EditStandardBomCommand, void>(
+        correction(corrected.id, [
+          {
+            componentId: core.componentId,
+            materialId: copper.materialId,
+            weight: 100,
+          },
+          {
+            componentId: sheath.componentId,
+            materialId: pvc.materialId,
+            weight: 7,
+          },
+          { componentId: core.componentId, materialId: tin.id, weight: 1 },
+        ]),
+      ),
+    )
+      .catch((error: unknown) => error)
+      .finally(() => prisma.material.delete({ where: { id: tin.id } }));
+
+    expect(refusal).toBeInstanceOf(RecordHasDependents);
+    expect((refusal as RecordHasDependents).dependents).toEqual([
+      { kind: 'daily-bom', count: 1, names: [dailyBom.orderNumber] },
+    ]);
+  });
+
+  it('is refused for weighing no line at all when nothing uses it, naming every line it lacks', async () => {
+    const unused = await standardBom();
+    const before = await standardBomRow(unused.id);
+
+    const refusal: unknown = await asSystemAdmin(() =>
+      commandBus.execute<EditStandardBomCommand, void>(
+        correction(unused.id, []),
+      ),
+    ).catch((error: unknown) => error);
+
+    expect(refusal).toBeInstanceOf(StandardBomWeightMissing);
+    expect(await standardBomRow(unused.id)).toEqual(before);
+  });
+
+  it('is refused for a line its MI lacks when nothing uses it', async () => {
+    const unused = await standardBom();
 
     await expect(
       asSystemAdmin(() =>
         commandBus.execute(
-          correction(corrected.id, [
+          correction(unused.id, [
             {
               componentId: core.componentId,
-              materials: [{ materialId: copper.materialId, weight: 105 }],
+              materialId: copper.materialId,
+              weight: 105,
             },
             {
               componentId: sheath.componentId,
-              materials: [
-                { materialId: pvc.materialId, weight: 7 },
-                { materialId: copper.materialId, weight: 1 },
-              ],
+              materialId: pvc.materialId,
+              weight: 7,
+            },
+            {
+              componentId: sheath.componentId,
+              materialId: copper.materialId,
+              weight: 1,
             },
           ]),
         ),
       ),
+    ).rejects.toBeInstanceOf(StandardBomLineNotInMi);
+  });
+
+  it('is refused as a record in use when it moves the standard BOM to another MI, the System Admin too', async () => {
+    const corrected = await standardBom();
+    await dailyBomOf(corrected, { approvalStatus: 'pending' });
+    const other = await seedMi(prisma);
+    miIds.push(other.id);
+    const before = await standardBomRow(corrected.id);
+
+    await expect(
+      asSystemAdmin(() =>
+        commandBus.execute(correction(corrected.id, undefined, other.id)),
+      ),
     ).rejects.toBeInstanceOf(RecordHasDependents);
 
-    const stored = await prisma.manufacturingInstruction.findUniqueOrThrow({
-      where: { id: corrected.id },
-      include: { components: { include: { materials: true } } },
-    });
-    expect(stored.standardLength).toBe(500);
-    expect(stored.updatedAt).toEqual(corrected.updatedAt);
-    expect(
-      stored.components.flatMap(({ materials }) =>
-        materials.map(({ name, weight }) => `${name}:${weight}`),
-      ),
-    ).toEqual(expect.arrayContaining(['مسی:100', 'PVC:7']));
-    expect(
-      stored.components.flatMap(({ materials }) => materials),
-    ).toHaveLength(2);
-    expect(await dailyBomRow(dailyBom.id)).toEqual(dailyBomBefore);
-    expect(
-      await prisma.auditLogEntry.count({
-        where: { recordId: { in: [corrected.id, dailyBom.id] } },
-      }),
-    ).toBe(0);
+    expect(await standardBomRow(corrected.id)).toEqual(before);
   });
 });

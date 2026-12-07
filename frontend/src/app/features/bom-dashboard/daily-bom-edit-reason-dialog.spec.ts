@@ -17,7 +17,7 @@ const data: DailyBomEditReasonDialogData = {
   bomId: 'bom-2',
   orderNumber: 'ORD-5002',
   changes: {
-    standardBomMiCode: '1001',
+    miCode: '1001',
     components: [{ componentId: 'c1', materials: [{ materialId: 'm1', weight: 2 }] }],
   },
 };
@@ -116,7 +116,7 @@ describe('DailyBomEditReasonDialog', () => {
 
     const request = httpMock.expectOne({ method: 'PATCH', url: '/api/boms/bom-2' });
     expect(request.request.body).toEqual({
-      standardBomMiCode: '1001',
+      miCode: '1001',
       components: [{ componentId: 'c1', materials: [{ materialId: 'm1', weight: 2 }] }],
       editReason: 'اندازه گیری مجدد',
       editSource: 'dashboard',

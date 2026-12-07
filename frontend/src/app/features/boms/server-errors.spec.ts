@@ -12,7 +12,7 @@ function problemResponse(status: number, body: unknown): HttpErrorResponse {
 }
 
 const baseModel: BomFormModel = {
-  standardBomMiCode: '0001',
+  miCode: '0001',
   orderNumber: 'SO-1234',
   trackingNumber: 'TN-5678',
   description: '',
@@ -99,37 +99,37 @@ describe('mapBomFormError', () => {
     ]);
   });
 
-  it('attaches a validation error for the standardBomMiCode field onto that field', () => {
+  it('attaches a validation error for the miCode field onto that field', () => {
     const formTree = bomForm();
 
     const errors = mapBomFormError(
       problemResponse(400, {
         type: PROBLEM.validationError,
-        errors: [{ field: 'standardBomMiCode', message: 'standardBomMiCode should not be empty' }],
+        errors: [{ field: 'miCode', message: 'miCode should not be empty' }],
       }),
       formTree,
     );
 
     expect(errors).toEqual([
       {
-        fieldTree: formTree.standardBomMiCode,
+        fieldTree: formTree.miCode,
         kind: 'server',
         message: 'کد MI را انتخاب کنید.',
       },
     ]);
   });
 
-  it('reports an unresolved standard BOM MI code on the standardBomMiCode field', () => {
+  it('reports an unresolved standard BOM MI code on the miCode field', () => {
     const formTree = bomForm();
 
     const errors = mapBomFormError(
-      problemResponse(400, { type: PROBLEM.bomStandardBomNotFound, standardBomMiCode: '0001' }),
+      problemResponse(400, { type: PROBLEM.bomStandardBomNotFound, miCode: '0001' }),
       formTree,
     );
 
     expect(errors).toEqual([
       {
-        fieldTree: formTree.standardBomMiCode,
+        fieldTree: formTree.miCode,
         kind: 'server',
         message: 'آنالیز استانداردی با این کد MI یافت نشد. فهرست را تازه‌سازی کنید.',
       },

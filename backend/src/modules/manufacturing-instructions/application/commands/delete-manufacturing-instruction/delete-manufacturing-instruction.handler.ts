@@ -1,33 +1,37 @@
-import { RecordDependencies } from '@framework/application';
+import { RecordDependencies, UnitOfWork } from '@framework/application';
 import { ManufacturingInstructionRepository } from '@manufacturing-instructions/domain/service/manufacturing-instruction.repository';
 import { CommandHandler, ICommandHandler } from '@nestjs/cqrs';
 
 import { DeleteManufacturingInstructionCommand } from './delete-manufacturing-instruction.command';
 
+/**
+ * Deletes an MI nothing references — no standard BOM, order or daily BOM
+ * (issue #94); never cascades.
+ */
 @CommandHandler(DeleteManufacturingInstructionCommand)
 export class DeleteManufacturingInstructionHandler implements ICommandHandler<DeleteManufacturingInstructionCommand> {
   constructor(
-    private readonly manufacturingInstructionRepository: ManufacturingInstructionRepository,
+    private readonly repository: ManufacturingInstructionRepository,
     private readonly recordDependencies: RecordDependencies,
+    private readonly unitOfWork: UnitOfWork,
   ) {}
 
+  /**
+   * Held `FOR UPDATE` with the check and the delete in one unit of work, so
+   * a standard BOM, order or daily BOM taking the MI meanwhile is either
+   * seen and refuses the delete, or waits for it.
+   */
   async execute(command: DeleteManufacturingInstructionCommand): Promise<void> {
-    const manufacturingInstruction =
-      await this.manufacturingInstructionRepository.get(
+    await this.unitOfWork.run(async () => {
+      const mi = await this.repository.getLocked(
         command.manufacturingInstructionId,
       );
-    // A record another record references can be neither edited nor
-    // deleted (issue #94) — checked before anything changes.
-    await this.recordDependencies.assertNoDependents({
-      type: 'StandardBom',
-      id: manufacturingInstruction.id.asString(),
+      await this.recordDependencies.assertNoDependents({
+        type: 'ManufacturingInstruction',
+        id: mi.id.asString(),
+      });
+      mi.delete();
+      await this.repository.delete(mi);
     });
-    manufacturingInstruction.delete();
-    // Hard delete: nothing references the standard BOM any more, so the row
-    // is removed outright rather than upserted behind a flag. Its product is
-    // not deleted with it.
-    await this.manufacturingInstructionRepository.delete(
-      manufacturingInstruction,
-    );
   }
 }

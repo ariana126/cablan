@@ -12,8 +12,8 @@ export interface MaterialLineKey {
  *
  * The API edits a daily BOM's composition only as a whole — `components` replaces the old list —
  * so the body re-sends every line the dashboard holds, grouped by component in the order the lines
- * arrived, with exactly the edited line's weight replaced. `standardBomMiCode` names the standard
- * BOM the composition is checked against. Nothing else is sent, so the order number, tracking
+ * arrived, with exactly the edited line's weight replaced. `miCode` names the MI the
+ * composition is checked against. Nothing else is sent, so the order number, tracking
  * number and description are left as they are. Another line never weighed (issue #136) goes back
  * as `weight: null`, which the API keeps unmeasured; the edited line gets the weight typed.
  */
@@ -21,7 +21,7 @@ export function materialWeightEdit(
   bom: AppBomDashboardDailyBom,
   edited: MaterialLineKey,
   weight: number,
-): UpdateBomDto & Required<Pick<UpdateBomDto, 'standardBomMiCode' | 'components'>> {
+): UpdateBomDto & Required<Pick<UpdateBomDto, 'miCode' | 'components'>> {
   const byComponent = new Map<string, { materialId: string; weight: number | null }[]>();
   for (const line of bom.lines) {
     const isEdited =
@@ -32,7 +32,7 @@ export function materialWeightEdit(
   }
 
   return {
-    standardBomMiCode: bom.standardBomMiCode,
+    miCode: bom.miCode,
     components: [...byComponent].map(([componentId, materials]) => ({ componentId, materials })),
   };
 }

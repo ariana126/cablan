@@ -36,40 +36,57 @@ export const PROBLEM = {
   materialCodeAlreadyExists: 'https://my-api-doc.dev/problems/material-code-already-exists',
   /** `POST /api/components`, `PATCH /api/components/{id}` — the chosen name is already in use. */
   componentNameAlreadyExists: 'https://my-api-doc.dev/problems/component-name-already-exists',
-  /** `POST /api/products`, `PATCH /api/products/{id}` — the submitted product has no components. */
-  productMustHaveAtLeastOneComponent:
-    'https://my-api-doc.dev/problems/product-must-have-at-least-one-component',
-  /** `POST /api/products`, `PATCH /api/products/{id}` — one of the submitted components has no materials. */
-  productComponentMustHaveAtLeastOneMaterial:
-    'https://my-api-doc.dev/problems/product-component-must-have-at-least-one-material',
-  /** `POST /api/products`, `PATCH /api/products/{id}` — a component name in the request doesn't
-   * resolve to an already-registered `Component` row (see `backend/src/modules/products/CLAUDE.md`'s
-   * "The one place this module crosses another module's boundary"). */
-  componentNotRegistered: 'https://my-api-doc.dev/problems/component-not-registered',
-  /** `POST /api/products`, `PATCH /api/products/{id}` — a material name in the request doesn't
-   * resolve to an already-registered `Material` row. */
-  materialNotRegistered: 'https://my-api-doc.dev/problems/material-not-registered',
-  /** `POST /api/standard-boms`, `PATCH /api/standard-boms/{id}` — the chosen MI code is already in use. */
-  standardBomMiCodeAlreadyExists:
-    'https://my-api-doc.dev/problems/standard-bom-mi-code-already-exists',
-  /** `POST /api/standard-boms`, `PATCH /api/standard-boms/{id}` — the submitted standard BOM has no components. */
-  standardBomMustHaveAtLeastOneComponent:
-    'https://my-api-doc.dev/problems/standard-bom-must-have-at-least-one-component',
-  /** `POST /api/standard-boms`, `PATCH /api/standard-boms/{id}` — one of the submitted components has no materials. */
-  standardBomComponentMustHaveAtLeastOneMaterial:
-    'https://my-api-doc.dev/problems/standard-bom-component-must-have-at-least-one-material',
-  /** `POST /api/standard-boms`, `PATCH /api/standard-boms/{id}` — the request's own `productId` does not resolve to an existing product. */
-  standardBomProductNotFound: 'https://my-api-doc.dev/problems/standard-bom-product-not-found',
-  /** `POST /api/standard-boms`, `PATCH /api/standard-boms/{id}` — a chosen `(componentId, materialId)` pair isn't part of the referenced product's current composition. */
-  standardBomCompositionEntryNotFound:
-    'https://my-api-doc.dev/problems/standard-bom-composition-entry-not-found',
+  /** `POST`/`PATCH /api/manufacturing-instructions` — another MI has the code (Persian and Latin
+   * digits are one code; `miCode`). */
+  miCodeAlreadyExists: 'https://my-api-doc.dev/problems/mi-code-already-exists',
+  /** `POST`/`PATCH /api/manufacturing-instructions` — the `productId` names no product. */
+  manufacturingInstructionProductNotFound:
+    'https://my-api-doc.dev/problems/manufacturing-instruction-product-not-found',
+  /** `POST`/`PATCH /api/manufacturing-instructions` — no component. */
+  manufacturingInstructionMustHaveAtLeastOneComponent:
+    'https://my-api-doc.dev/problems/manufacturing-instruction-must-have-at-least-one-component',
+  /** `POST`/`PATCH /api/manufacturing-instructions` — a component without a material. */
+  manufacturingInstructionComponentMustHaveAtLeastOneMaterial:
+    'https://my-api-doc.dev/problems/manufacturing-instruction-component-must-have-at-least-one-material',
+  /** `POST`/`PATCH /api/manufacturing-instructions` — a `componentId` names no registered
+   * component (deleted meanwhile; `componentId`). */
+  manufacturingInstructionComponentNotFound:
+    'https://my-api-doc.dev/problems/manufacturing-instruction-component-not-found',
+  /** The same, for a material (`materialId`). */
+  manufacturingInstructionMaterialNotFound:
+    'https://my-api-doc.dev/problems/manufacturing-instruction-material-not-found',
+  /** `PATCH /api/manufacturing-instructions/{id}` — a `replaces…Id` names no line of the MI's
+   * current composition (`entryId`). */
+  manufacturingInstructionCompositionEntryNotFound:
+    'https://my-api-doc.dev/problems/manufacturing-instruction-composition-entry-not-found',
+  /** `POST`/`PATCH /api/manufacturing-instructions` — a component would be in the MI twice, or a
+   * material twice in one component (`componentName`, and `materialName` for a material). */
+  miCompositionDuplicateEntry: 'https://my-api-doc.dev/problems/mi-composition-duplicate-entry',
+  /** `PATCH /api/manufacturing-instructions/{id}` (issue #136) — one current line is kept or
+   * replaced by more than one entry (`entryId`). */
+  miCompositionEntryClaimedTwice:
+    'https://my-api-doc.dev/problems/mi-composition-entry-claimed-twice',
+  /** `POST /api/standard-boms` — the `manufacturingInstructionId` names no MI. */
+  standardBomManufacturingInstructionNotFound:
+    'https://my-api-doc.dev/problems/standard-bom-manufacturing-instruction-not-found',
+  /** `PATCH /api/standard-boms/{id}` — another MI than its own; a standard BOM's MI never changes. */
+  standardBomManufacturingInstructionImmutable:
+    'https://my-api-doc.dev/problems/standard-bom-manufacturing-instruction-immutable',
+  /** `POST`/`PATCH /api/standard-boms` — a line of the MI has no weight (`missing`:
+   * `componentName`, `materialName`). */
+  standardBomWeightMissing: 'https://my-api-doc.dev/problems/standard-bom-weight-missing',
+  /** `POST`/`PATCH /api/standard-boms` — one line weighed twice. */
+  standardBomWeightRepeated: 'https://my-api-doc.dev/problems/standard-bom-weight-repeated',
+  /** `POST`/`PATCH /api/standard-boms` — a weight names a line that is not the MI's (its MI
+   * changed meanwhile). */
+  standardBomLineNotInMi: 'https://my-api-doc.dev/problems/standard-bom-line-not-in-mi',
   /** `POST /api/boms`, `PATCH /api/boms/{id}` — the submitted daily BOM has no components. */
   bomMustHaveAtLeastOneComponent:
     'https://my-api-doc.dev/problems/bom-must-have-at-least-one-component',
   /** `POST /api/boms`, `PATCH /api/boms/{id}` — one of the submitted components has no materials. */
   bomComponentMustHaveAtLeastOneMaterial:
     'https://my-api-doc.dev/problems/bom-component-must-have-at-least-one-material',
-  /** `POST /api/boms`, `PATCH /api/boms/{id}` — the request's own `standardBomMiCode` does not resolve to an existing standard BOM. */
+  /** `POST /api/boms`, `PATCH /api/boms/{id}` — the request's own `miCode` does not resolve to an existing standard BOM. */
   bomStandardBomNotFound: 'https://my-api-doc.dev/problems/bom-standard-bom-not-found',
   /** `POST /api/boms`, `PATCH /api/boms/{id}` — a chosen `(componentId, materialId)` pair isn't part of the referenced standard BOM's current composition. */
   bomCompositionEntryNotFound: 'https://my-api-doc.dev/problems/bom-composition-entry-not-found',
@@ -171,21 +188,9 @@ export const PROBLEM = {
   /** `POST /api/pm-plan-imports` — the file has errors, nothing was added; the `errors` extension
    * lists them in the preview's own shape (`PmPlanImportError`). */
   pmPlanImportHasErrors: 'https://my-api-doc.dev/problems/pm-plan-import-has-errors',
-  /** `PATCH /api/products/{id}` — an `id` or `replacesId` names no line of the product's current
-   * composition (`entryId`). */
-  productCompositionEntryNotFound:
-    'https://my-api-doc.dev/problems/product-composition-entry-not-found',
-  /** `PATCH /api/products/{id}` (issue #136) — a component would be in the product twice, or a
-   * material twice in one component (`componentName`, and `materialName` for a material). */
-  productCompositionDuplicateEntry:
-    'https://my-api-doc.dev/problems/product-composition-duplicate-entry',
-  /** `PATCH /api/products/{id}` (issue #136) — one current line is kept or replaced by more than
-   * one entry (`entryId`). */
-  productCompositionEntryClaimedTwice:
-    'https://my-api-doc.dev/problems/product-composition-entry-claimed-twice',
-  /** `PATCH /api/products/{id}` (issue #136) — the System Admin's correction adds a material
-   * without a positive standard weight for each of the product's standard BOMs (`missing`), or
-   * names a standard BOM not of the product (`unknownStandardBomIds`). */
+  /** `PATCH /api/manufacturing-instructions/{id}` (issue #136) — the System Admin's correction adds
+   * a line without a positive standard weight for each of the MI's standard BOMs (`missing`), or
+   * names a standard BOM not of the MI (`unknownStandardBomIds`). */
   standardWeightRequired: 'https://my-api-doc.dev/problems/standard-weight-required',
   /** Product tree: a `parentId` / `folderId` (or the path's id) names no folder (`folderId`). */
   productFolderNotFound: 'https://my-api-doc.dev/problems/product-folder-not-found',
@@ -233,24 +238,28 @@ export interface ProblemDetails {
   readonly code?: string;
   /** `product-full-name-taken` — the colliding full name. */
   readonly fullName?: string;
-  /** `product-component-must-have-at-least-one-material`, `component-not-registered` — the
-   * offending/attempted component's name. */
+  /** `mi-code-already-exists` — the colliding MI code. */
+  readonly miCode?: string;
+  /** `mi-composition-duplicate-entry` — the component named twice (or holding the material). */
   readonly componentName?: string;
-  /** `material-not-registered` only — the attempted material's name. */
+  /** `mi-composition-duplicate-entry` — the material named twice in one component. */
   readonly materialName?: string;
   /** `material-import-has-invalid-rows` only — each refused row with its error codes. */
   readonly rows?: readonly InvalidImportRowProblem[];
   /** `record-has-dependents` only — which kinds of record reference the refused one. */
   readonly dependents?: readonly DependentsProblem[];
-  /** `standard-weight-required` only — each standard BOM an added material lacks a weight on. */
+  /** `standard-weight-required` — each standard BOM an added line lacks a weight on;
+   * `standard-bom-weight-missing` — each line of the MI without a weight. */
   readonly missing?: readonly MissingStandardWeightProblem[];
-  /** `standard-weight-required` only — weights naming a standard BOM not of the product. */
+  /** `standard-weight-required` only — weights naming a standard BOM not of the MI. */
   readonly unknownStandardBomIds?: readonly string[];
 }
 
-/** One entry of `standard-weight-required`'s `missing`. */
+/** One entry of `standard-weight-required`'s `missing` (a standard BOM named by when it was
+ * registered), or of `standard-bom-weight-missing`'s (no standard BOM: the line alone). */
 export interface MissingStandardWeightProblem {
-  readonly miCode?: string;
+  readonly standardBomId?: string;
+  readonly registeredAt?: string;
   readonly componentName?: string;
   readonly materialName?: string;
 }

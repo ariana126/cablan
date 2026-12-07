@@ -1,6 +1,15 @@
 import { d, Question, QuestionAdapter, Task } from '@serenity-js/core';
 import { Ensure, equals } from '@serenity-js/assertions';
-import { Click, Enter, isVisible, Text, Value } from '@serenity-js/web';
+import {
+  By,
+  Click,
+  Enter,
+  isVisible,
+  PageElements,
+  Text,
+  Value,
+} from '@serenity-js/web';
+import { fromRenderedNumber, withLatinDigits } from '../common/persian-digits';
 import { WaitUntil } from '../common/polling';
 import { isGone } from '../common/is-gone';
 import { ProductDetailsDialog } from '../ui/product-details-dialog';
@@ -179,4 +188,60 @@ export const EnsureTheProductDetailsOfferEditAndSimilarProduct = (): Task =>
     '#actor ensures the product details offer editing and a similar product',
     WaitUntil(ProductDetailsDialog.editButton(), isVisible()),
     WaitUntil(ProductDetailsDialog.similarProductButton(), isVisible()),
+  );
+
+/** One MI as the details list it. */
+export interface DetailsMi {
+  miCode: string;
+  standardLength: string;
+}
+
+/** The details' MI table, a row per MI, by column header; lengths compared as numbers. */
+const TheMisOfTheDetails = (): QuestionAdapter<DetailsMi[]> =>
+  Question.about("the product details' MIs", async (actor) => {
+    const headers = (
+      await actor.answer(Text.ofAll(ProductDetailsDialog.miHeaders()))
+    ).map(collapsed);
+    const codeAt = headers.indexOf('کد MI');
+    const lengthAt = headers.indexOf('متراژ استاندارد');
+    const rows = await actor.answer(ProductDetailsDialog.miRows());
+    const mis: DetailsMi[] = [];
+    for (const row of rows) {
+      const cells = (
+        await actor.answer(
+          Text.ofAll(PageElements.located(By.role('cell')).of(row)),
+        )
+      ).map(collapsed);
+      mis.push({
+        miCode: withLatinDigits(cells[codeAt] ?? ''),
+        // `persianNumber` groups thousands («۱٬۰۰۰»).
+        standardLength: String(
+          Number(fromRenderedNumber(cells[lengthAt] ?? '')),
+        ),
+      });
+    }
+    return mis;
+  });
+
+/** «روش های تولید جزئیات محصول به صورت زیر باشند:» — exactly those MIs, in that order. */
+export const EnsureTheProductDetailsListTheMis = (
+  expected: DetailsMi[],
+): Task => {
+  const normalised = expected.map((mi) => ({
+    miCode: withLatinDigits(mi.miCode),
+    standardLength: String(Number(withLatinDigits(mi.standardLength))),
+  }));
+  return Task.where(
+    d`#actor ensures the product details list the MIs ${expected}`,
+    WaitUntil(ProductDetailsDialog.miTable(), isVisible()),
+    WaitUntil(TheMisOfTheDetails(), equals(normalised)),
+    Ensure.that(TheMisOfTheDetails(), equals(normalised)),
+  );
+};
+
+/** «در جزئیات محصول گفته شود که برای این محصول هنوز روش تولیدی تعریف نشده است». */
+export const EnsureTheProductDetailsSayThereIsNoMi = (): Task =>
+  Task.where(
+    '#actor ensures the product details say the product has no MI yet',
+    WaitUntil(ProductDetailsDialog.noMiNote(), isVisible()),
   );

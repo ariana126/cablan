@@ -75,7 +75,7 @@ export class UpdateBomComponentDto {
 // verbatim — there is no id-optional "new vs. reused" variant, since this
 // module never creates a new `Component`/`Material` master row.
 //
-// `standardBomMiCode` is guarded the other way around: it is only validated
+// `miCode` is guarded the other way around: it is only validated
 // — and so only required — when `components` is also given, mirroring
 // `EditBomCommand`'s own "required in practice, not in type" note (see
 // src/modules/boms/CLAUDE.md). Supplying `components` without it is an
@@ -128,9 +128,9 @@ export class UpdateBomDto {
   @ApiPropertyOptional({
     example: '0001',
     description:
-      "The standard BOM's MI code the composition is cloned from (required with `components`). Another MI code than the daily BOM's changes it (issue #101): it must be one of its order's MI codes, of the same product (else 400 `bom-mi-code-not-in-order`), and needs `components`, cloned from the new standard BOM — the daily BOM's standard BOM, product name and standard length follow it, and a reviewed daily BOM returns to pending.",
+      "The MI code the composition is cloned from (required with `components`). Another MI code than the daily BOM's changes it (issue #101): it must be one of its order's MI codes, of the same product (else 400 `bom-mi-code-not-in-order`), and needs `components`, cloned from the new MI — the daily BOM's MI, product name and standard length follow it, and it is pinned to the new MI's current standard BOM (none while it has none), and a reviewed daily BOM returns to pending.",
   })
-  standardBomMiCode?: string;
+  miCode?: string;
 
   @IsOptional()
   @IsArray()

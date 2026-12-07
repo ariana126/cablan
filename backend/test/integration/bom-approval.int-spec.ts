@@ -16,6 +16,7 @@ import { BomComponentLine } from '@boms/domain/value/bom-component-line.vo';
 import { BomEditRecord } from '@boms/domain/value/bom-edit-record.vo';
 import { BomEditSource } from '@boms/domain/value/bom-edit-source';
 import { BomMaterialLine } from '@boms/domain/value/bom-material-line.vo';
+import { MiClone } from '@boms/domain/value/mi-clone';
 import { OrderNumber } from '@boms/domain/value/order-number.vo';
 import { TrackingNumber } from '@boms/domain/value/tracking-number.vo';
 import { Weight } from '@boms/domain/value/weight.vo';
@@ -120,11 +121,14 @@ describe('daily BOM review', () => {
     trackingNumber = `TRK-${randomUUID()}`,
   ): Promise<Bom> {
     const bom = Bom.registerUnsampled(
+      MiClone.of({
+        manufacturingInstructionId: Identity.new(),
+        miCode,
+        productName: `Integration product ${randomUUID()}`,
+        productCode: 'P-1',
+        standardLength: 305,
+      }),
       Identity.new(),
-      miCode,
-      `Integration product ${randomUUID()}`,
-      'P-1',
-      305,
       OrderNumber.fromString(`ORD-${randomUUID()}`),
       TrackingNumber.fromString(trackingNumber),
       undefined,
@@ -468,7 +472,7 @@ describe('daily BOM review', () => {
     const { items } = await reports.search({
       page: 1,
       pageSize: 10,
-      filters: { standardBomMiCodes: [miCode] },
+      filters: { miCodes: [miCode] },
     });
     expect(row).toEqual({
       editHistory: expected.map((record) => ({
@@ -623,12 +627,12 @@ describe('daily BOM review', () => {
     const onlyPending = await reports.search({
       page: 1,
       pageSize: 10,
-      filters: { standardBomMiCodes: [miCode], reviewers: [''] },
+      filters: { miCodes: [miCode], reviewers: [''] },
     });
     const byReviewer = await reports.search({
       page: 1,
       pageSize: 10,
-      filters: { standardBomMiCodes: [miCode], reviewers: [actor.name] },
+      filters: { miCodes: [miCode], reviewers: [actor.name] },
     });
 
     expect(onlyPending.items.map((item) => item.id)).toEqual([

@@ -33,7 +33,7 @@ function setUp(data: BomReportDetailDialogData) {
 const detailResponse = {
   id: '1',
   standardBomId: 'standard-bom-1',
-  standardBomMiCode: '1001',
+  miCode: '1001',
   productName: 'کابل شبکه U/UTP 0.42 LEGRAND',
   standardLength: 305,
   orderNumber: 'ORD-2001',

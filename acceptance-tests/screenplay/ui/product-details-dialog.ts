@@ -53,6 +53,46 @@ export const ProductDetailsDialog = {
       .of(componentList())
       .describedAs('product details components'),
 
+  /**
+   * ASSUMPTION (MI, plan `2026-12-07-manufacturing-information.md`): the product's MIs, a table
+   * named «روش‌های تولید» (`aria-label`) with the column headers «کد MI» and «متراژ استاندارد».
+   */
+  miTable: () =>
+    PageElement.located(
+      By.role('table', { name: 'روش‌های تولید', exact: true }),
+    )
+      .of(dialog())
+      .describedAs('product details MI table'),
+
+  /** ASSUMPTION: the MI table's body rows (`role="row"` holding cells, not headers). */
+  miRows: () =>
+    PageElements.located(By.css('tbody tr, [role="row"]:has([role="cell"])'))
+      .of(
+        PageElement.located(
+          By.role('table', { name: 'روش‌های تولید', exact: true }),
+        ).of(dialog()),
+      )
+      .describedAs('product details MI rows'),
+
+  /** ASSUMPTION: the MI table's header cells, in order. */
+  miHeaders: () =>
+    PageElements.located(By.role('columnheader'))
+      .of(
+        PageElement.located(
+          By.role('table', { name: 'روش‌های تولید', exact: true }),
+        ).of(dialog()),
+      )
+      .describedAs('product details MI headers'),
+
+  /** ASSUMPTION: where the product has no MI, the dialog's text says «برای این محصول هنوز روش
+   * تولیدی تعریف نشده است». Located by that text, so it is ungated. */
+  noMiNote: () =>
+    PageElement.located(
+      By.cssContainingText('p', 'هنوز روش تولیدی تعریف نشده است'),
+    )
+      .of(dialog())
+      .describedAs('product details note that there is no MI'),
+
   /** ASSUMPTION: «ویرایش» — closes the details and opens the product edit form. */
   editButton: () => buttonNamed('ویرایش'),
 

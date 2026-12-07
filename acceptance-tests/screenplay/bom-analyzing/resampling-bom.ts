@@ -530,7 +530,7 @@ interface ReportedDailyBom {
   id: string;
   orderNumber: string;
   trackingNumber: string;
-  standardBomMiCode: string;
+  miCode: string;
   approvalStatus: ApprovalStatus;
 }
 
@@ -642,7 +642,7 @@ export const EnsureANewDailyBomWasRegisteredWith = (expected: {
           return {
             orderNumber: bom.orderNumber,
             trackingNumber: bom.trackingNumber,
-            miCode: bom.standardBomMiCode,
+            miCode: bom.miCode,
           };
         },
       ),

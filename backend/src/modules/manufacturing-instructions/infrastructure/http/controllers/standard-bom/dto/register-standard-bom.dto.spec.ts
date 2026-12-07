@@ -3,51 +3,68 @@ import { validate } from 'class-validator';
 
 import { RegisterStandardBomDto } from './register-standard-bom.dto';
 
-function body(standardLength: number, weight: number) {
+const MI_ID = '550e8400-e29b-41d4-a716-446655440000';
+const COMPONENT_ID = '550e8400-e29b-41d4-a716-446655440001';
+const MATERIAL_ID = '550e8400-e29b-41d4-a716-446655440002';
+
+function body(overrides: Record<string, unknown> = {}) {
   return {
-    productId: 'p',
-    miCode: '1234',
-    standardLength,
+    manufacturingInstructionId: MI_ID,
     active: true,
-    components: [
-      { componentId: 'c', materials: [{ materialId: 'm', weight }] },
+    weights: [
+      { componentId: COMPONENT_ID, materialId: MATERIAL_ID, weight: 150 },
     ],
+    ...overrides,
   };
 }
 
-async function isValid(standardLength: number, weight: number) {
-  const errors = await validate(
-    plainToInstance(RegisterStandardBomDto, body(standardLength, weight)),
-  );
-  return errors.length === 0;
-}
-
-describe('RegisterStandardBomDto numeric fields', () => {
-  it('accepts a standard length and weight between zero and one', async () => {
-    expect(await isValid(0.1, 0.1)).toBe(true);
-  });
-
-  it.each([0, -1, -0.1])('rejects a standard length of %s', async (value) => {
-    expect(await isValid(value, 150)).toBe(false);
-  });
-
-  it.each([0, -1, -0.1])('rejects a weight of %s', async (value) => {
-    expect(await isValid(305, value)).toBe(false);
-  });
-});
-
 // The global ValidationPipe runs with `whitelist` and `forbidNonWhitelisted`
 // (configure-app.ts), so a property the DTO does not declare is a 400.
-describe('RegisterStandardBomDto without a brand (issue #142)', () => {
-  it('refuses a body that still carries a brand', async () => {
-    const errors = await validate(
-      plainToInstance(RegisterStandardBomDto, {
-        ...body(305, 150),
-        brand: 'Legrand',
-      }),
-      { whitelist: true, forbidNonWhitelisted: true },
-    );
+async function refusedProperties(overrides: Record<string, unknown> = {}) {
+  const errors = await validate(
+    plainToInstance(RegisterStandardBomDto, body(overrides)),
+    { whitelist: true, forbidNonWhitelisted: true },
+  );
+  return errors.map((error) => error.property);
+}
 
-    expect(errors.map((error) => error.property)).toEqual(['brand']);
+// ADR 0011: a standard BOM weighs its MI's lines — its MI, flag,
+// description and weights are all it is registered with.
+describe('RegisterStandardBomDto', () => {
+  it('accepts its MI, active flag and weights, a weight between zero and one included', async () => {
+    expect(
+      await refusedProperties({
+        weights: [
+          { componentId: COMPONENT_ID, materialId: MATERIAL_ID, weight: 0.1 },
+        ],
+      }),
+    ).toEqual([]);
   });
+
+  it.each([0, -1])('refuses a weight of %s', async (weight) => {
+    expect(
+      await refusedProperties({
+        weights: [
+          { componentId: COMPONENT_ID, materialId: MATERIAL_ID, weight },
+        ],
+      }),
+    ).toEqual(['weights']);
+  });
+
+  it('requires the active flag, which has no default', async () => {
+    expect(await refusedProperties({ active: undefined })).toEqual(['active']);
+  });
+
+  it('requires its MI as an id', async () => {
+    expect(
+      await refusedProperties({ manufacturingInstructionId: 'MI-100' }),
+    ).toEqual(['manufacturingInstructionId']);
+  });
+
+  it.each(['productId', 'miCode', 'standardLength', 'components', 'brand'])(
+    'refuses a body still carrying %s, now its MI’s',
+    async (property) => {
+      expect(await refusedProperties({ [property]: 'x' })).toEqual([property]);
+    },
+  );
 });

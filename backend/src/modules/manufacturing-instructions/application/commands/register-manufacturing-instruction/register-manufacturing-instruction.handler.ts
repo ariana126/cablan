@@ -1,7 +1,8 @@
 import { UnitOfWork } from '@framework/application';
-import { ManufacturingInstructionMiCodeAlreadyExists } from '@manufacturing-instructions/application/exceptions';
+import { MiCodeAlreadyExists } from '@manufacturing-instructions/application/exceptions';
 import { ManufacturingInstructionReadModel } from '@manufacturing-instructions/application/queries/list-manufacturing-instructions/manufacturing-instruction.read-model';
-import { ManufacturingInstructionCompositionFactory } from '@manufacturing-instructions/application/service/manufacturing-instruction-composition.factory';
+import { ManufacturingInstructionReadRepository } from '@manufacturing-instructions/application/service/manufacturing-instruction-read.repository';
+import { MiCompositionFactory } from '@manufacturing-instructions/application/service/mi-composition.factory';
 import { ManufacturingInstruction } from '@manufacturing-instructions/domain/manufacturing-instruction.aggregate';
 import { ManufacturingInstructionRepository } from '@manufacturing-instructions/domain/service/manufacturing-instruction.repository';
 import { CommandHandler, ICommandHandler } from '@nestjs/cqrs';
@@ -15,8 +16,9 @@ export class RegisterManufacturingInstructionHandler implements ICommandHandler<
   ManufacturingInstructionReadModel
 > {
   constructor(
-    private readonly manufacturingInstructionRepository: ManufacturingInstructionRepository,
-    private readonly compositionFactory: ManufacturingInstructionCompositionFactory,
+    private readonly repository: ManufacturingInstructionRepository,
+    private readonly compositionFactory: MiCompositionFactory,
+    private readonly reads: ManufacturingInstructionReadRepository,
     private readonly unitOfWork: UnitOfWork,
   ) {}
 
@@ -26,43 +28,29 @@ export class RegisterManufacturingInstructionHandler implements ICommandHandler<
     assertCompositionInvariants(command.components);
     // One transaction from reading the product to saving its snapshot: the
     // product's row is held against an edit throughout (the product tree).
-    return this.unitOfWork.run(() => this.register(command));
-  }
-
-  private async register(
-    command: RegisterManufacturingInstructionCommand,
-  ): Promise<ManufacturingInstructionReadModel> {
-    const existingManufacturingInstruction =
-      await this.manufacturingInstructionRepository.findByMiCode(
-        command.miCode,
-      );
-    if (existingManufacturingInstruction) {
-      throw ManufacturingInstructionMiCodeAlreadyExists.withMiCode(
-        command.miCode,
-      );
-    }
-
-    const { productName, productCode, componentLines } =
-      await this.compositionFactory.buildComponentLines(
+    const id = await this.unitOfWork.run(async () => {
+      if (await this.repository.findByMiCode(command.miCode)) {
+        throw MiCodeAlreadyExists.withMiCode(command.miCode);
+      }
+      const product = await this.compositionFactory.productOf(
         command.productId,
+      );
+      const components = await this.compositionFactory.componentLines(
         command.components,
       );
-    const manufacturingInstruction = ManufacturingInstruction.register(
-      command.miCode,
-      command.standardLength,
-      command.active,
-      command.description,
-      command.productId,
-      productName,
-      productCode,
-      componentLines,
-    );
-    await this.manufacturingInstructionRepository.save(
-      manufacturingInstruction,
-    );
-
-    return ManufacturingInstructionReadModel.fromDomain(
-      manufacturingInstruction,
-    );
+      const mi = ManufacturingInstruction.register({
+        miCode: command.miCode,
+        standardLength: command.standardLength,
+        product,
+        components,
+      });
+      await this.repository.save(mi);
+      return mi.id;
+    });
+    const registered = await this.reads.findById(id.asString());
+    if (registered === null) {
+      throw new Error(`MI ${id.asString()} cannot be read back`);
+    }
+    return registered;
   }
 }

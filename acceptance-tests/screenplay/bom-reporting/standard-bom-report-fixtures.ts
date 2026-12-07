@@ -1,21 +1,22 @@
 import { DataTable } from '@cucumber/cucumber';
 import { actorCalled } from '@serenity-js/core';
-import { GetRequest, LastResponse, PostRequest, Send } from '@serenity-js/rest';
 import {
   freshMaterialInComponent,
-  freshProductCode,
+  freshProductDetails,
   RegisteredProduct,
+  theLastRegisteredProduct,
 } from '../bom-registration/product-details';
-import { RegisterUnderlyingComponentsAndMaterials } from '../bom-registration/products-form';
-import { rememberRegisteredStandardBom } from '../bom-registration/standard-bom-details';
+import { RegisterProductAndRememberIt } from '../bom-registration/register-product';
+import { RegisterStandardBomAndRememberIt } from '../bom-registration/register-standard-bom';
+import { NewComponentInStandardBom } from '../bom-registration/standard-bom-details';
 import { LogInAsPersona } from '../common/personas';
 
 /**
  * Test-data setup for `reporting-standard-bom.feature`'s own background — "اینکه آنالیز های استاندارد زیر
  * با اجزا و مواد اولیه شان در سیستم ثبت شده باشند".
  *
- * Mirrors `bom-report-fixtures.ts` for the daily BOM feature, but stops at two tiers (product + standard
- * BOM) instead of three — there are no daily BOMs in this feature, only the registered standard BOMs
+ * Mirrors `bom-report-fixtures.ts` for the daily BOM feature, but stops at three tiers (product, MI,
+ * standard BOM) instead of three — there are no daily BOMs in this feature, only the registered standard BOMs
  * themselves. Products are unique by name (`registring-product.feature`'s own rule), so a name already
  * seen by an earlier group is the SAME product, registered once with the union of that product's
  * components across all groups that share it.
@@ -117,76 +118,35 @@ const unionComponentsByProductName = (
   return unions;
 };
 
-interface ProductResponseBody {
-  id: string;
-  name: string;
-  components: Array<{
-    id: string;
-    name: string;
-    materials: Array<{ id: string; name: string }>;
-  }>;
-}
-
-interface StandardBomCompositionLine {
-  componentId: string;
-  componentName: string;
-  materials: Array<{
-    materialId: string;
-    materialName: string;
-    weight: number;
-  }>;
-}
-
-const fetchProduct = async (
-  actor: ReturnType<typeof actorCalled>,
-  productId: string,
-): Promise<ProductResponseBody> => {
-  await actor.attemptsTo(Send.a(GetRequest.to('products')));
-  const products = await actor.answer(
-    LastResponse.body<ProductResponseBody[]>(),
-  );
-  const found = products.find((p) => p.id === productId);
-  if (!found) {
-    throw new Error(`Product "${productId}" not found in product list.`);
-  }
-  return found;
-};
-
-const buildGroupComposition = (
-  product: ProductResponseBody,
-  group: BackgroundBomGroup,
-): StandardBomCompositionLine[] => {
-  return group.components.map((groupComponent) => {
-    const clonedComponent = product.components.find(
-      (c) => c.name === groupComponent.name,
-    );
-    if (!clonedComponent) {
-      throw new Error(
-        `Component "${groupComponent.name}" not found on product "${product.name}".`,
+/** The group's own lines, in the table's order, each with the table's standard weight — picked
+ * out of the product's recipe the standard BOM registration drafts from. */
+const theGroupsLinesWithItsWeights =
+  (group: BackgroundBomGroup) =>
+  (composition: NewComponentInStandardBom[]): NewComponentInStandardBom[] =>
+    group.components.map((groupComponent) => {
+      const component = composition.find(
+        (c) => c.componentName === groupComponent.name,
       );
-    }
-    const materials = groupComponent.materials.map((groupMaterial) => {
-      const clonedMaterial = clonedComponent.materials.find(
-        (m) => m.name === groupMaterial.name,
-      );
-      if (!clonedMaterial) {
+      if (!component) {
         throw new Error(
-          `Material "${groupMaterial.name}" of component "${groupComponent.name}" not found on product.`,
+          `Component "${groupComponent.name}" is not in the recipe of "${group.productName}".`,
         );
       }
       return {
-        materialId: clonedMaterial.id,
-        materialName: clonedMaterial.name,
-        weight: groupMaterial.weight,
+        ...component,
+        materials: groupComponent.materials.map((groupMaterial) => {
+          const material = component.materials.find(
+            (m) => m.materialName === groupMaterial.name,
+          );
+          if (!material) {
+            throw new Error(
+              `Material "${groupMaterial.name}" of "${groupComponent.name}" is not in the recipe of "${group.productName}".`,
+            );
+          }
+          return { ...material, weightInGrams: groupMaterial.weight };
+        }),
       };
     });
-    return {
-      componentId: clonedComponent.id,
-      componentName: clonedComponent.name,
-      materials,
-    };
-  });
-};
 
 /** Converts the table's "بله"/"خیر" active string to a boolean. */
 const parseActive = (value: string): boolean => {
@@ -218,88 +178,45 @@ export const registerStandardBomReportFixtures = async (
   await admin.attemptsTo(LogInAsPersona('یاشار'));
 
   for (const group of groups) {
-    // Register product (once per distinct name)
+    // The product once per distinct name, carrying the union of its groups' compositions as the
+    // recipe its MIs are drawn from (products themselves have no composition since the MI).
     let product = productsByName.get(group.productName);
     if (!product) {
-      const productComponents = componentUnionsByProductName.get(
-        group.productName,
-      )!;
-      const composition = productComponents.map((c) => ({
-        name: c.name,
-        materials: c.materials.map((m) =>
-          freshMaterialInComponent({ name: m }),
-        ),
-      }));
-      // `POST /products` now rejects a component/material name that doesn't already resolve to a
-      // registered `components`/`materials` master row (`component-not-registered`/
-      // `material-not-registered` — see `backend/src/modules/products/CLAUDE.md`), the same
-      // requirement `bom-registration/products-form.ts#RegisterUnderlyingComponentsAndMaterials`
-      // exists for. Reused directly rather than duplicated: must run BEFORE the product itself is
-      // posted, for the same reason it must run before that module's own product form ever opens.
       await admin.attemptsTo(
-        RegisterUnderlyingComponentsAndMaterials(composition),
-      );
-      await admin.attemptsTo(
-        Send.a(
-          PostRequest.to('products').with({
+        RegisterProductAndRememberIt(
+          freshProductDetails({
             name: group.productName,
-            // Required since the product tree; the background names no code.
-            code: freshProductCode(),
-            // A product references its materials by name only — a material's code is master
-            // data, registered above, and not part of the product's request body.
-            components: composition.map((component) => ({
-              name: component.name,
-              materials: component.materials.map(({ name }) => ({ name })),
-            })),
+            components: componentUnionsByProductName
+              .get(group.productName)!
+              .map((component) => ({
+                name: component.name,
+                materials: component.materials.map((m) =>
+                  freshMaterialInComponent({ name: m }),
+                ),
+              })),
           }),
         ),
       );
-      const productResponse = await admin.answer(
-        LastResponse.body<{ id: string; name: string }>(),
-      );
-      product = { id: productResponse.id, name: productResponse.name };
+      product = theLastRegisteredProduct();
       productsByName.set(group.productName, product);
     }
 
-    // Fetch product to get real component/material IDs
-    const productWithComponents = await fetchProduct(admin, product.id);
-    const groupComposition = buildGroupComposition(
-      productWithComponents,
-      group,
-    );
-
-    // Register the standard BOM
+    // The group's MI (its own lines, in the table's order, with its standard length) and its
+    // standard BOM with the table's weights, description and «فعال».
     await admin.attemptsTo(
-      Send.a(
-        PostRequest.to('standard-boms').with({
-          productId: product.id,
+      RegisterStandardBomAndRememberIt(
+        product,
+        {
           miCode: group.miCode,
-          standardLength: Number(group.standardLength),
+          standardLength: group.standardLength,
           active: parseActive(group.active),
           ...(group.description !== ''
             ? { description: group.description }
             : {}),
-          components: groupComposition.map((c) => ({
-            componentId: c.componentId,
-            materials: c.materials.map((m) => ({
-              materialId: m.materialId,
-              weight: m.weight,
-            })),
-          })),
-        }),
+        },
+        theGroupsLinesWithItsWeights(group),
       ),
     );
-
-    // Remember as the "last registered" standard BOM
-    const standardBomResponse = await admin.answer(
-      LastResponse.body<{ id: string }>(),
-    );
-    rememberRegisteredStandardBom({
-      id: standardBomResponse.id,
-      miCode: group.miCode,
-      productId: product.id,
-      productName: group.productName,
-    });
 
     miCodes.push(group.miCode);
   }

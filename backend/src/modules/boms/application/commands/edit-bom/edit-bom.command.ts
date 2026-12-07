@@ -15,21 +15,15 @@ import { Identity, Role } from '@framework/domain';
 // is why, as typed — required in substance only when the edit changes
 // something, which only the aggregate can tell.
 //
-// Every field after those is optional: `undefined` means "leave unchanged",
-// the same convention `EditManufacturingInstructionCommand` uses for its own scalar
-// fields. The referenced standard BOM itself is not editable (see
-// `Bom.edit()`'s doc comment) — there is no `standardBomId` here for the same
-// reason `EditManufacturingInstructionCommand` has no `productId` — but unlike
-// `manufacturing-instructions`, `boms` has no stored MI code of its own to refetch the
-// current composition from when only its own `standardBomId: Identity` is on
-// hand (see `BomCompositionFactory`, which reads by MI code, not by id).
-// `standardBomMiCode` exists for that reason alone: it is required *in
-// practice* whenever `components` is also given, to reclone the current
-// composition — enforced by the HTTP DTO (`@ValidateIf` on `components`) and,
-// defensively, by `EditBomHandler` itself for any caller that bypasses the
-// DTO — but it never changes what the `Bom`'s own `standardBomId` resolves
-// to: `Bom.edit()` never reassigns it. See
-// src/modules/boms/CLAUDE.md.
+// Every field after those is optional: `undefined` means "leave unchanged".
+// There is no MI id here: `boms` reads an MI by its code (see
+// `BomCompositionFactory`), so `miCode` is required *in practice* whenever
+// `components` is also given, to reclone the MI's composition — enforced by
+// the HTTP DTO (`@ValidateIf` on `components`) and, defensively, by
+// `EditBomHandler` itself for any caller that bypasses the DTO. Another MI
+// code of the same product on the order re-points the daily BOM at that MI
+// and its current standard BOM (issue #101, ADR 0011); its own keeps its
+// pin. See src/modules/boms/CLAUDE.md.
 //
 // `components`' weights are per-metre weights, edited directly. A corrected
 // `sampleLength` (issue #143) rescales the stored ones when `components` is
@@ -46,7 +40,7 @@ export class EditBomCommand {
     public readonly trackingNumber?: TrackingNumber,
     public readonly description?: string,
     public readonly components?: BomComponentInput[],
-    public readonly standardBomMiCode?: string,
+    public readonly miCode?: string,
     public readonly sampleLength?: SampleLength,
   ) {}
 }

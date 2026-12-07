@@ -4,7 +4,7 @@ import { Enter, isVisible, Text } from '@serenity-js/web';
 import { WaitUntil } from '../common/polling';
 import { BomReportsPage } from '../ui/bom-reports-page';
 import { ProductTreePage } from '../ui/product-tree-page';
-import { StandardBomsPage } from '../ui/standard-boms-page';
+import { ManufacturingInstructionsPage } from '../ui/manufacturing-instructions-page';
 import { ViewBomReportList } from '../bom-reporting/bom-report-list';
 import {
   ExportDailyBomReportList,
@@ -12,7 +12,7 @@ import {
 } from '../bom-reporting/bom-report-export';
 import { ownNameOf, segmentsOf } from './product-path';
 import { LocateProductsPage } from './products-form';
-import { OpenNewStandardBomForm } from './standard-bom-form';
+import { OpenNewMiForm } from './mi-form';
 
 /**
  * product-tree.feature's search rule (R13) and its display rule (R14), all in the browser: the
@@ -78,18 +78,18 @@ export const EnsureOnlyTheProductAndItsFoldersAreShown = (
 export const EnsureOnlyTheseProductsAreShown = (paths: string[]): Task =>
   EnsureTheTreeShowsExactly(paths.map(ownNameOf));
 
-/** «… در فرم ثبت آنالیز استاندارد محصول را با «…» جستجو می کند» — typed into the picker. */
-export const SearchTheStandardBomProductPicker = (term: string): Task =>
+/** «… در فرم ثبت روش تولید محصول را با «…» جستجو می کند» — typed into the MI form's picker. */
+export const SearchTheMiProductPicker = (term: string): Task =>
   Task.where(
-    d`#actor searches the standard BOM form's product picker for "${term}"`,
-    OpenNewStandardBomForm(),
-    Enter.theValue(term).into(StandardBomsPage.productSelect()),
+    d`#actor searches the MI form's product picker for "${term}"`,
+    OpenNewMiForm(),
+    Enter.theValue(term).into(ManufacturingInstructionsPage.productSelect()),
   );
 
 const asOneLine = (text: string): string => text.replace(/[\s‌]+/g, ' ').trim();
 
 /** «محصول «…» با کد «…» برای انتخاب نشان داده شود» — offered as «<full name> — <full code>». */
-export const EnsureTheStandardBomPickerOffers = (
+export const EnsureTheMiProductPickerOffers = (
   fullName: string,
   fullCode: string,
 ): Task =>
@@ -97,9 +97,11 @@ export const EnsureTheStandardBomPickerOffers = (
     d`#actor ensures the product picker offers "${fullName}" with code "${fullCode}"`,
     WaitUntil(
       Question.about('the products the picker offers', async (actor) =>
-        (await actor.answer(Text.ofAll(StandardBomsPage.productOptions()))).map(
-          asOneLine,
-        ),
+        (
+          await actor.answer(
+            Text.ofAll(ManufacturingInstructionsPage.productOptions()),
+          )
+        ).map(asOneLine),
       ),
       contain(`${fullName} — ${fullCode}`),
     ),

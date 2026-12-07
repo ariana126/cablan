@@ -1,4 +1,4 @@
-import { Given, When, Then, DataTable } from '@cucumber/cucumber';
+import { BeforeStep, Given, When, Then, DataTable } from '@cucumber/cucumber';
 import { Actor, actorCalled, actorInTheSpotlight } from '@serenity-js/core';
 import {
   LogInAsPersona,
@@ -12,7 +12,7 @@ import {
   rejectDailyBomAsAPrecondition,
   theDailyBomWithOrderNumber,
 } from '../screenplay/bom-analyzing/daily-bom-approval';
-import { LetItBeNow } from '../screenplay/common/clock';
+import { LetItBeNow, LetTimePass } from '../screenplay/common/clock';
 import { keepingTheSpotlight } from '../screenplay/common/spotlight';
 import {
   EnsureDailyBomApprovalsShownInPanel,
@@ -31,20 +31,10 @@ import {
 } from '../screenplay/authentication/logging-in';
 import { EnsureListIsEmpty } from '../screenplay/common/data-table';
 import {
+  freshMaterialInComponent,
   freshProductDetails,
-  theProductRegisteredWithName,
 } from '../screenplay/bom-registration/product-details';
 import { RegisterProductUnlessRegistered } from '../screenplay/bom-registration/register-product';
-import {
-  NewStandardBomDetails,
-  freshMiCode,
-  freshStandardLength,
-  rememberAttempt,
-} from '../screenplay/bom-registration/standard-bom-details';
-import {
-  RegisterStandardBom,
-  RegisterStandardBomAndRememberIt,
-} from '../screenplay/bom-registration/register-standard-bom';
 import {
   ensureCodeOfMaterialIs,
   ensureMaterialIsRegisteredWith,
@@ -56,7 +46,21 @@ import {
   performAsAnObserverOtherThanTheActor,
   performAsTheSystemAdmin,
 } from '../screenplay/common/observer';
-import { RegisterStandardBomWithMiCodeUnlessRegistered } from '../screenplay/bom-registration/register-standard-bom';
+import {
+  RegisterStandardBomForMi,
+  RegisterStandardBomWithMiCodeUnlessRegistered,
+} from '../screenplay/bom-registration/register-standard-bom';
+import {
+  EnsureMiStandardBomCount,
+  MiSpec,
+  namesFrom,
+  RegisterMiUnlessRegistered,
+} from '../screenplay/bom-registration/manufacturing-instruction';
+import { declareTheMiHasNoStandardBom } from '../screenplay/bom-registration/manufacturing-instruction-records';
+import {
+  EnsureStandardWeightIs,
+  RegisterStandardBomWeighing,
+} from '../screenplay/bom-registration/mi-correction-effects';
 import { DefineOrderUnlessDefined } from '../screenplay/planning/define-order';
 import {
   dailyBomsAreRegisteredForOrder,
@@ -154,48 +158,6 @@ Given('اینکه محصول {string} در سیستم ثبت شده باشد', (
     LogInAsPersona('یاشار'),
     RegisterProductUnlessRegistered(freshProductDetails({ name: productName })),
   ),
-);
-
-/**
- * registring-standard-bom.feature's top-level "ثبت آنالیز استاندارد جدید" scenario — the UI door,
- * per the dispatch this automation was written against. Drafts fresh MI code/standard
- * length/active(=true) and drives the real "new standard BOM" form, which is assumed to clone
- * `productName`'s current composition once selected (see
- * `register-standard-bom.ts#RegisterStandardBom.using`'s own comment).
- */
-When(
-  '{actor} آنالیز استاندارد جدید برای محصول {string} ثبت می کند',
-  (actor: Actor, productName: string) => {
-    const product = theProductRegisteredWithName(productName);
-    const details: NewStandardBomDetails = {
-      productId: product.id,
-      productName: product.name,
-      miCode: freshMiCode(),
-      standardLength: freshStandardLength(),
-      active: true,
-      components: [],
-    };
-    rememberAttempt<NewStandardBomDetails>(details);
-    return actor.attemptsTo(RegisterStandardBom.using(product, details));
-  },
-);
-
-/**
- * Backs registring-standard-bom.feature's "ویرایش آنالیز استاندارد" scenario as well as its own
- * access-denied edit/delete outlines — all three precede this with a background that's already
- * registered `productName` and logged an actor in, so `actorInTheSpotlight()` is safe here. Kept
- * byte-for-byte distinct from the "در سیستم"-carrying Given of the same shape in
- * `step-definitions/bom-registration/registring-standard-bom.steps.ts`, which backs a different set
- * of examples in the same feature — see that file's own comment.
- */
-Given(
-  'اینکه یک آنالیز استاندارد برای محصول {string} ثبت شده باشد',
-  (productName: string) => {
-    const product = theProductRegisteredWithName(productName);
-    return actorInTheSpotlight().attemptsTo(
-      RegisterStandardBomAndRememberIt(product),
-    );
-  },
 );
 
 // "... توسط مصطفی تایید شده باشد" — the approval precondition approving-bom, bom-dashboard,
@@ -463,4 +425,254 @@ When('{actor} لیست سفارشات را مشاهده می کند', (actor: Ac
 
 Then('لیست سفارشات به او نشان داده شود', () =>
   actorInTheSpotlight().attemptsTo(EnsureOrderListWasShown()),
+);
+
+// ---------------------------------------------------------------------------------------------
+// The MI («روش تولید») and its standard BOMs as preconditions — stated alike by registring-mi and
+// the features re-targeted at it (registring-product, -standard-bom, -bom, -material, -component,
+// registring-order, bom-dashboard, resampling-bom, the reports and exports, viewing-audit-log). Made
+// true by the system admin over HTTP, idempotently (`manufacturing-instruction.ts#ensureTheMi`), so
+// a Background and a Given repeating it can both state it. Several also read as outcomes after
+// «انتظار می رود» — told apart by the keyword (`BeforeStep`, `pickleStep.type`).
+
+let theStepStatesAnOutcome = false;
+
+BeforeStep(({ pickleStep }) => {
+  theStepStatesAnOutcome = String(pickleStep.type) === 'Outcome';
+});
+
+const miIsRegistered = (spec: MiSpec) =>
+  performAsTheSystemAdmin(RegisterMiUnlessRegistered(spec));
+
+const component = (name: string, ...materials: string[]) => ({
+  name,
+  materials,
+});
+
+/** A component a step names without its material: a fresh one. */
+const componentOfAFreshMaterial = (name: string) =>
+  component(name, freshMaterialInComponent().name);
+
+Given(
+  '(اینکه )روش تولید {string} برای محصول {string} با جز {string} از مواد اولیه {string} ثبت شده باشد',
+  (
+    miCode: string,
+    productName: string,
+    componentName: string,
+    material: string,
+  ) =>
+    miIsRegistered({
+      miCode,
+      productName,
+      recipe: [component(componentName, material)],
+    }),
+);
+
+Given(
+  '(اینکه )روش تولید {string} برای محصول {string} با جز {string} از مواد اولیه {string} و {string} ثبت شده باشد',
+  (
+    miCode: string,
+    productName: string,
+    componentName: string,
+    first: string,
+    second: string,
+  ) =>
+    miIsRegistered({
+      miCode,
+      productName,
+      recipe: [component(componentName, first, second)],
+    }),
+);
+
+Given(
+  '(اینکه )روش تولید {string} برای محصول {string} با جز {string} از مواد اولیه {string} و {string} و جز {string} از مواد اولیه {string} ثبت شده باشد',
+  (
+    miCode: string,
+    productName: string,
+    firstComponent: string,
+    first: string,
+    second: string,
+    secondComponent: string,
+    third: string,
+  ) =>
+    miIsRegistered({
+      miCode,
+      productName,
+      recipe: [
+        component(firstComponent, first, second),
+        component(secondComponent, third),
+      ],
+    }),
+);
+
+Given(
+  '(اینکه )روش تولید {string} با متراژ استاندارد {string} برای محصول {string} ثبت شده باشد',
+  (miCode: string, standardLength: string, productName: string) =>
+    miIsRegistered({
+      miCode,
+      productName,
+      standardLength: Number(standardLength),
+    }),
+);
+
+Given(
+  'اینکه روش تولید {string} با متراژ استاندارد {string} برای محصول {string} با جز {string} از مواد اولیه {string} ثبت شده باشد',
+  (
+    miCode: string,
+    standardLength: string,
+    productName: string,
+    componentName: string,
+    material: string,
+  ) =>
+    miIsRegistered({
+      miCode,
+      productName,
+      standardLength: Number(standardLength),
+      recipe: [component(componentName, material)],
+    }),
+);
+
+Given(
+  '(اینکه )روش تولید {string} با ترتیب اجزای {string} (در سیستم )ثبت شده باشد',
+  (miCode: string, order: string) =>
+    miIsRegistered({
+      miCode,
+      recipe: namesFrom(order).map(componentOfAFreshMaterial),
+    }),
+);
+
+Given(
+  'اینکه روش تولید {string} با ترتیب اجزای {string} از مواد اولیه {string}، {string} از مواد اولیه {string} و {string} از مواد اولیه {string} ثبت شده باشد',
+  (
+    miCode: string,
+    first: string,
+    firstMaterial: string,
+    second: string,
+    secondMaterial: string,
+    third: string,
+    thirdMaterial: string,
+  ) =>
+    miIsRegistered({
+      miCode,
+      recipe: [
+        component(first, firstMaterial),
+        component(second, secondMaterial),
+        component(third, thirdMaterial),
+      ],
+    }),
+);
+
+Given(
+  'اینکه روش تولید {string} با متراژ استاندارد {string} و ترتیب اجزای {string} از مواد اولیه {string}، {string} از مواد اولیه {string} و {string} از مواد اولیه {string} برای محصول {string} ثبت شده باشد',
+  (
+    miCode: string,
+    standardLength: string,
+    first: string,
+    firstMaterial: string,
+    second: string,
+    secondMaterial: string,
+    third: string,
+    thirdMaterial: string,
+    productName: string,
+  ) =>
+    miIsRegistered({
+      miCode,
+      productName,
+      standardLength: Number(standardLength),
+      recipe: [
+        component(first, firstMaterial),
+        component(second, secondMaterial),
+        component(third, thirdMaterial),
+      ],
+    }),
+);
+
+Given(
+  '(اینکه )روش تولیدی با کد MI {string} برای محصول {string} در سیستم ثبت شده باشد',
+  (miCode: string, productName: string) =>
+    miIsRegistered({ miCode, productName }),
+);
+
+// A precondition after a `Given`: the MI made true and declared to have none, so no later
+// precondition registers one for it (`manufacturing-instruction-records.ts`'s declaration; a daily
+// BOM registered on it then waits, unpinned). An outcome after «انتظار می رود».
+Then(
+  'برای روش تولید {string} هیچ آنالیز استانداردی ثبت نشده باشد',
+  async (miCode: string) => {
+    if (theStepStatesAnOutcome) {
+      return performAsAnObserverOtherThanTheActor(
+        EnsureMiStandardBomCount(miCode, 0),
+      );
+    }
+    await miIsRegistered({ miCode });
+    declareTheMiHasNoStandardBom(miCode);
+    return performAsTheSystemAdmin(EnsureMiStandardBomCount(miCode, 0));
+  },
+);
+
+// «آنالیز استاندارد «X»» is the current standard BOM of the MI with code X.
+Given('(اینکه )آنالیز استاندارد {string} ثبت شده باشد', (miCode: string) =>
+  performAsTheSystemAdmin(
+    RegisterMiUnlessRegistered({ miCode }),
+    RegisterStandardBomWithMiCodeUnlessRegistered(miCode),
+  ),
+);
+
+Given(
+  '(اینکه )آنالیز استاندارد {string} با وزن استاندارد مواد اولیه {string} جز {string} برابر {string} ثبت شده باشد',
+  (
+    miCode: string,
+    materialName: string,
+    componentName: string,
+    weight: string,
+  ) =>
+    performAsTheSystemAdmin(
+      RegisterStandardBomWeighing(miCode, {
+        componentName,
+        materialName,
+        weight: Number(weight),
+      }),
+    ),
+);
+
+/** A minute between standard BOMs, so «جاری» — the newest registered — is decided by the clock. */
+const ONE_MINUTE = 60_000;
+
+Given(
+  '(اینکه )آنالیز استاندارد جدیدی برای روش تولید {string} با وزن استاندارد مواد اولیه {string} جز {string} برابر {string} ثبت شده باشد',
+  (
+    miCode: string,
+    materialName: string,
+    componentName: string,
+    weight: string,
+  ) =>
+    performAsTheSystemAdmin(
+      RegisterMiUnlessRegistered({
+        miCode,
+        recipe: [component(componentName, materialName)],
+      }),
+      LetTimePass(ONE_MINUTE),
+      RegisterStandardBomForMi(miCode, {}, [
+        { componentName, materialName, weight: Number(weight) },
+      ]),
+    ),
+);
+
+// A precondition after a `Given` (the MI's current standard BOM weighing the line so, a newer one
+// registered if it weighs it otherwise); an outcome after «انتظار می رود».
+Then(
+  'وزن استاندارد مواد اولیه {string} جز {string} آنالیز استاندارد {string} برابر {string} باشد',
+  (
+    materialName: string,
+    componentName: string,
+    miCode: string,
+    weight: string,
+  ) => {
+    const line = { componentName, materialName, weight: Number(weight) };
+    return theStepStatesAnOutcome
+      ? performAsAnObserverOtherThanTheActor(
+          EnsureStandardWeightIs(miCode, line),
+        )
+      : performAsTheSystemAdmin(RegisterStandardBomWeighing(miCode, line));
+  },
 );

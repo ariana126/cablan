@@ -26,7 +26,7 @@ export interface AppBomReportRow {
   readonly trackingNumber: string;
   readonly registeredAt: string;
   readonly registeredBy: string;
-  readonly standardBomMiCode: string;
+  readonly miCode: string;
   /** The product's full name, as the daily BOM recorded it. */
   readonly productName: string;
   /** «کد محصول» — the product's full code; `null` for a product the tree's carry-over has not
@@ -61,7 +61,7 @@ export interface AppBomReportFilters {
   readonly orderNumbers?: string[];
   readonly trackingNumbers?: string[];
   readonly componentNames?: string[];
-  readonly standardBomMiCodes?: string[];
+  readonly miCodes?: string[];
   readonly productNames?: string[];
   readonly registeredByUsers?: string[];
   readonly approvalStatuses?: AppApprovalStatus[];
@@ -74,7 +74,7 @@ export interface AppBomReportFilterOptions {
   readonly orderNumbers: string[];
   readonly trackingNumbers: string[];
   readonly componentNames: string[];
-  readonly standardBomMiCodes: string[];
+  readonly miCodes: string[];
   readonly productNames: string[];
   readonly registeredByUsers: string[];
   readonly approvalStatuses: AppApprovalStatus[];
@@ -97,8 +97,10 @@ export interface AppBomDetailComponent {
 
 export interface AppBomDetail {
   readonly id: string;
-  readonly standardBomId: string;
-  readonly standardBomMiCode: string;
+  /** The standard BOM it is compared against; `null` — «بدون آنالیز استاندارد» — when its MI had
+   * none at registration and none has been registered since. */
+  readonly standardBomId: string | null;
+  readonly miCode: string;
   readonly productName: string;
   readonly standardLength: number;
   /** See `AppBomReportRow.sampleLength`. */
@@ -140,8 +142,8 @@ function toFiltersDto(filters: AppBomReportFilters): BomReportFiltersDto {
   if (filters.componentNames !== undefined) {
     dto.componentNames = filters.componentNames;
   }
-  if (filters.standardBomMiCodes !== undefined) {
-    dto.standardBomMiCodes = filters.standardBomMiCodes;
+  if (filters.miCodes !== undefined) {
+    dto.miCodes = filters.miCodes;
   }
   if (filters.productNames !== undefined) {
     dto.productNames = filters.productNames;
@@ -172,7 +174,7 @@ function toAppBomReportRow(item: BomControllerReport200ItemsItem): AppBomReportR
     trackingNumber: item.trackingNumber ?? '',
     registeredAt: item.registeredAt ?? '',
     registeredBy: item.registeredBy ?? '',
-    standardBomMiCode: item.standardBomMiCode ?? '',
+    miCode: item.miCode ?? '',
     productName: item.productName ?? '',
     productCode: item.productCode ?? null,
     approvalStatus: item.approvalStatus ?? 'pending',
@@ -197,7 +199,7 @@ function toAppBomReportFilterOptions(
     orderNumbers: response.orderNumbers ?? [],
     trackingNumbers: response.trackingNumbers ?? [],
     componentNames: response.componentNames ?? [],
-    standardBomMiCodes: response.standardBomMiCodes ?? [],
+    miCodes: response.miCodes ?? [],
     productNames: response.productNames ?? [],
     registeredByUsers: response.registeredByUsers ?? [],
     approvalStatuses: response.approvalStatuses ?? [],
@@ -222,8 +224,8 @@ function toAppBomDetailComponent(
 function toAppBomDetail(item: BomControllerGet200): AppBomDetail {
   return {
     id: item.id ?? '',
-    standardBomId: item.standardBomId ?? '',
-    standardBomMiCode: item.standardBomMiCode ?? '',
+    standardBomId: item.standardBomId ?? null,
+    miCode: item.miCode ?? '',
     productName: item.productName ?? '',
     standardLength: item.standardLength ?? 0,
     sampleLength: item.sampleLength ?? null,

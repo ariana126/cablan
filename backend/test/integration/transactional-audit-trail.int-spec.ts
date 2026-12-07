@@ -19,6 +19,19 @@ import {
   PrismaTransactionsModule,
 } from '@framework/infrastructure';
 import { IdentityModule } from '@identity/infrastructure/identity.module';
+import { ManufacturingInstructionEdited } from '@manufacturing-instructions/domain/events/manufacturing-instruction-edited.event';
+import { ManufacturingInstruction } from '@manufacturing-instructions/domain/manufacturing-instruction.aggregate';
+import { ManufacturingInstructionRepository } from '@manufacturing-instructions/domain/service/manufacturing-instruction.repository';
+import { MiCode } from '@manufacturing-instructions/domain/value/mi-code.vo';
+import { MiComponentLine } from '@manufacturing-instructions/domain/value/mi-component-line.vo';
+import { MiMaterialLine } from '@manufacturing-instructions/domain/value/mi-material-line.vo';
+import { MiProduct } from '@manufacturing-instructions/domain/value/mi-product.vo';
+import {
+  RevisedComponentLine,
+  RevisedMaterialLine,
+} from '@manufacturing-instructions/domain/value/revised-component-line.vo';
+import { StandardLength } from '@manufacturing-instructions/domain/value/standard-length.vo';
+import { ManufacturingInstructionsModule } from '@manufacturing-instructions/infrastructure/manufacturing-instructions.module';
 import { Injectable, Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { CqrsModule } from '@nestjs/cqrs';
@@ -26,19 +39,10 @@ import { JwtService } from '@nestjs/jwt';
 import { Test, TestingModule } from '@nestjs/testing';
 import { MaterialDeleted } from '@products/domain/events/material-deleted.event';
 import { MaterialRegistered } from '@products/domain/events/material-registered.event';
-import { ProductComponentsUpdated } from '@products/domain/events/product-components-updated.event';
 import { Material } from '@products/domain/material.aggregate';
-import { Product } from '@products/domain/product.aggregate';
 import { MaterialRepository } from '@products/domain/service/material.repository';
-import { ProductRepository } from '@products/domain/service/product.repository';
 import { MaterialCode } from '@products/domain/value/material-code.vo';
 import { MaterialName } from '@products/domain/value/material-name.vo';
-import { ProductComponentLine } from '@products/domain/value/product-component-line.vo';
-import { ProductMaterialLine } from '@products/domain/value/product-material-line.vo';
-import { ProductName } from '@products/domain/value/product-name.vo';
-import { ProductNaming } from '@products/domain/value/product-naming.vo';
-import { TreeNodeCode } from '@products/domain/value/tree-node-code.vo';
-import { TreePath } from '@products/domain/value/tree-path.vo';
 import { ProductsModule } from '@products/infrastructure/products.module';
 import { Request, Response } from 'express';
 
@@ -89,8 +93,8 @@ class MaterialDeletedTripwire implements DomainEventHandlerOf<MaterialDeleted> {
   }
 }
 
-@DomainEventHandler(ProductComponentsUpdated)
-class ProductComponentsUpdatedTripwire implements DomainEventHandlerOf<ProductComponentsUpdated> {
+@DomainEventHandler(ManufacturingInstructionEdited)
+class MiEditedTripwire implements DomainEventHandlerOf<ManufacturingInstructionEdited> {
   constructor(private readonly tripwire: Tripwire) {}
 
   handle(): Promise<void> {
@@ -110,19 +114,48 @@ class ProductComponentsUpdatedTripwire implements DomainEventHandlerOf<ProductCo
     Tripwire,
     MaterialRegisteredTripwire,
     MaterialDeletedTripwire,
-    ProductComponentsUpdatedTripwire,
+    MiEditedTripwire,
   ],
   exports: [Tripwire],
 })
 class TripwireModule {}
 
+// A composition holds its lines in nested rows since ADR 0011 an MI's, not
+// a product's: one component of one material, under fresh ids.
 function compositionLine(
   componentName: string,
   materialName: string,
-): ProductComponentLine {
-  return ProductComponentLine.of(Identity.new(), componentName, [
-    ProductMaterialLine.of(Identity.new(), materialName),
+): MiComponentLine {
+  return MiComponentLine.of(Identity.new(), componentName, [
+    MiMaterialLine.of(Identity.new(), materialName),
   ]);
+}
+
+const MI_PRODUCT = MiProduct.of(Identity.new(), 'Integration product', null);
+
+// An MI no other record uses re-made with `lines` in place of all its own.
+function recomposed(
+  mi: ManufacturingInstruction,
+  lines: MiComponentLine[],
+): void {
+  const revision = mi.classifyRevision(
+    {
+      miCode: mi.miCode(),
+      standardLength: mi.standardLength(),
+      productId: MI_PRODUCT.productId(),
+      components: lines.map((line) =>
+        RevisedComponentLine.added(
+          line.componentId(),
+          line.name(),
+          line
+            .materials()
+            .map((material) => RevisedMaterialLine.added(material)),
+        ),
+      ),
+    },
+    false,
+  );
+  mi.revise(revision, MI_PRODUCT);
 }
 
 interface Actor {
@@ -134,7 +167,7 @@ describe('transactional audit trail', () => {
   let moduleRef: TestingModule;
   let prisma: PrismaService;
   let materials: MaterialRepository;
-  let products: ProductRepository;
+  let mis: ManufacturingInstructionRepository;
   let auditLog: AuditLogRepository;
   let tripwire: Tripwire;
   let jwt: JwtService;
@@ -143,7 +176,7 @@ describe('transactional audit trail', () => {
   let actor: Actor;
   let otherActor: Actor;
   let createdMaterialIds: string[] = [];
-  let createdProductIds: string[] = [];
+  let createdMiIds: string[] = [];
 
   // Runs `work` the way a request does: through the real
   // ActorContextMiddleware, carrying a bearer token whose `sub` is `userId`.
@@ -183,17 +216,16 @@ describe('transactional audit trail', () => {
     return material;
   }
 
-  async function savedProduct(): Promise<Product> {
-    const product = Product.register(
-      ProductName.fromString(`Integration product ${randomUUID()}`),
-      TreeNodeCode.fromString(`P-${randomUUID()}`),
-      TreePath.root(),
-      [compositionLine('Core', 'Copper')],
-      ProductNaming.path(),
-    );
-    createdProductIds.push(product.id.asString());
-    await products.save(product);
-    return product;
+  async function savedMi(): Promise<ManufacturingInstruction> {
+    const mi = ManufacturingInstruction.register({
+      miCode: MiCode.fromString(`MI-${randomUUID()}`),
+      standardLength: StandardLength.of(305),
+      product: MI_PRODUCT,
+      components: [compositionLine('Core', 'Copper')],
+    });
+    createdMiIds.push(mi.id.asString());
+    await mis.save(mi);
+    return mi;
   }
 
   function materialRow(material: Material) {
@@ -206,9 +238,9 @@ describe('transactional audit trail', () => {
     return prisma.auditLogEntry.findMany({ where: { recordId } });
   }
 
-  async function compositionOf(productId: string) {
-    const rows = await prisma.productComponent.findMany({
-      where: { productId },
+  async function compositionOf(manufacturingInstructionId: string) {
+    const rows = await prisma.manufacturingInstructionComponent.findMany({
+      where: { manufacturingInstructionId },
       include: { materials: { orderBy: { name: 'asc' } } },
       orderBy: { name: 'asc' },
     });
@@ -233,6 +265,7 @@ describe('transactional audit trail', () => {
         DomainEventsModule,
         IdentityModule,
         ProductsModule,
+        ManufacturingInstructionsModule,
         AuditLoggingModule,
         // Must stay after AuditLoggingModule; see TripwireModule.
         TripwireModule,
@@ -242,7 +275,9 @@ describe('transactional audit trail', () => {
 
     prisma = moduleRef.get(PrismaService, { strict: false });
     materials = moduleRef.get(MaterialRepository, { strict: false });
-    products = moduleRef.get(ProductRepository, { strict: false });
+    mis = moduleRef.get(ManufacturingInstructionRepository, {
+      strict: false,
+    });
     auditLog = moduleRef.get(AuditLogRepository, { strict: false });
     tripwire = moduleRef.get(Tripwire, { strict: false });
     jwt = moduleRef.get(JwtService, { strict: false });
@@ -257,17 +292,17 @@ describe('transactional audit trail', () => {
     jest.restoreAllMocks();
     await prisma.auditLogEntry.deleteMany({
       where: {
-        recordId: { in: [...createdMaterialIds, ...createdProductIds] },
+        recordId: { in: [...createdMaterialIds, ...createdMiIds] },
       },
     });
     await prisma.material.deleteMany({
       where: { id: { in: createdMaterialIds } },
     });
-    await prisma.product.deleteMany({
-      where: { id: { in: createdProductIds } },
+    await prisma.manufacturingInstruction.deleteMany({
+      where: { id: { in: createdMiIds } },
     });
     createdMaterialIds = [];
-    createdProductIds = [];
+    createdMiIds = [];
   });
 
   afterAll(async () => {
@@ -326,16 +361,16 @@ describe('transactional audit trail', () => {
 
   // Case 4 (spec): nested write rolls back.
   it('keeps the original composition rows when a subscriber fails while replacing them', async () => {
-    const product = await savedProduct();
-    const stored = await products.get(product.id);
-    stored.updateComponents([compositionLine('Sheath', 'PVC')]);
+    const mi = await savedMi();
+    const stored = await mis.get(mi.id);
+    recomposed(stored, [compositionLine('Sheath', 'PVC')]);
     tripwire.arm();
 
-    await expect(runAs(actor.id, () => products.save(stored))).rejects.toThrow(
+    await expect(runAs(actor.id, () => mis.save(stored))).rejects.toThrow(
       TRIPWIRE_FAILURE,
     );
 
-    expect(await compositionOf(product.id.asString())).toEqual([
+    expect(await compositionOf(mi.id.asString())).toEqual([
       { name: 'Core', materials: ['Copper'] },
     ]);
   });
@@ -399,16 +434,16 @@ describe('transactional audit trail', () => {
   // Case 9 (Review Focus 3): the delegates' delete-and-recreate, now on the
   // repository's transaction, still replaces the composition in full.
   it('replaces the composition rows in full when an edit commits', async () => {
-    const product = await savedProduct();
-    const stored = await products.get(product.id);
-    stored.updateComponents([
+    const mi = await savedMi();
+    const stored = await mis.get(mi.id);
+    recomposed(stored, [
       compositionLine('Sheath', 'PVC'),
       compositionLine('Jacket', 'Rubber'),
     ]);
 
-    await runAs(actor.id, () => products.save(stored));
+    await runAs(actor.id, () => mis.save(stored));
 
-    expect(await compositionOf(product.id.asString())).toEqual([
+    expect(await compositionOf(mi.id.asString())).toEqual([
       { name: 'Jacket', materials: ['Rubber'] },
       { name: 'Sheath', materials: ['PVC'] },
     ]);

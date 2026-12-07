@@ -2,6 +2,7 @@ import { Bom } from '@boms/domain/bom.aggregate';
 import { BomComponentLine } from '@boms/domain/value/bom-component-line.vo';
 import { BomMaterialLine } from '@boms/domain/value/bom-material-line.vo';
 import { BomReview } from '@boms/domain/value/bom-review.vo';
+import { MiClone } from '@boms/domain/value/mi-clone';
 import { OrderNumber } from '@boms/domain/value/order-number.vo';
 import { SampleLength } from '@boms/domain/value/sample-length.vo';
 import { TrackingNumber } from '@boms/domain/value/tracking-number.vo';
@@ -16,7 +17,7 @@ import {
 } from './pending-review-changes.column';
 
 // The persistence shape carries only what the domain owns, mirroring
-// `ManufacturingInstructionMapper`'s comment. `createdAt`/`updatedAt` are managed entirely
+// `StandardBomMapper`'s comment. `createdAt`/`updatedAt` are managed entirely
 // by the database and are never written through this mapper (`updatedAt` is
 // only read — see below). Nested `id`s (the
 // `bom_component`/`bom_material` row ids) are deliberately absent: the
@@ -38,8 +39,17 @@ export interface BomComponentRecord {
 
 export interface BomRecord {
   id: string;
-  standardBomId: string;
-  standardBomMiCode: string;
+  // The MI it is made by (ADR 0011), and its clone of the MI's code, its
+  // product's full name and code and its standard length.
+  manufacturingInstructionId: string;
+  // The pin: the standard BOM it is compared against, `null` while its MI
+  // has none (late pinning, `StandardBomPinPropagator`).
+  standardBomId: string | null;
+  // Write-only: whether an edit re-pointed it at another MI — the one save
+  // that writes the pin outright (`toUpdateInput`). Any other save keeps the
+  // pin storage has, which a late pin may have set since it was loaded.
+  repointed?: boolean;
+  miCode: string;
   productName: string;
   productCode: string | null;
   standardLength: number;
@@ -72,11 +82,18 @@ export const BomMapper = {
   toDomain(record: BomRecord): Bom {
     return Bom.fromPersistence(
       Identity.fromString(record.id),
-      Identity.fromString(record.standardBomId),
-      record.standardBomMiCode,
-      record.productName,
-      record.productCode,
-      record.standardLength,
+      MiClone.of({
+        manufacturingInstructionId: Identity.fromString(
+          record.manufacturingInstructionId,
+        ),
+        miCode: record.miCode,
+        productName: record.productName,
+        productCode: record.productCode,
+        standardLength: record.standardLength,
+      }),
+      record.standardBomId === null
+        ? null
+        : Identity.fromString(record.standardBomId),
       OrderNumber.fromString(record.orderNumber),
       TrackingNumber.fromString(record.trackingNumber),
       record.description ?? undefined,
@@ -123,8 +140,12 @@ export const BomMapper = {
   toPersistence(entity: Bom): BomRecord {
     return {
       id: entity.id.asString(),
-      standardBomId: entity.standardBomId().asString(),
-      standardBomMiCode: entity.standardBomMiCode(),
+      manufacturingInstructionId: entity
+        .manufacturingInstructionId()
+        .asString(),
+      standardBomId: entity.standardBomId()?.asString() ?? null,
+      repointed: entity.isRepointed(),
+      miCode: entity.miCode(),
       productName: entity.productName(),
       productCode: entity.productCode(),
       standardLength: entity.standardLength(),

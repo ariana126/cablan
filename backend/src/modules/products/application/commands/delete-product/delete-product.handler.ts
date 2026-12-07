@@ -19,8 +19,8 @@ export class DeleteProductHandler implements ICommandHandler<DeleteProductComman
       // Shared, before reading: a folder edit loading this product to give
       // it a new full name would otherwise save it back after the delete.
       await this.lock.lockStructureShared();
-      // Before asking what references it: a standard BOM registered
-      // meanwhile either commits first (and refuses the delete) or waits.
+      // Before asking what references it: an MI registered meanwhile either
+      // commits first (and refuses the delete) or waits.
       await this.productRepository.lockForEdit([command.productId]);
       const product = await this.productRepository.get(command.productId);
       // A record another record references can be neither edited nor
@@ -31,8 +31,7 @@ export class DeleteProductHandler implements ICommandHandler<DeleteProductComman
       });
       product.delete();
       // Hard delete: nothing references the product any more, so the row is
-      // removed outright (its own composition rows with it) rather than
-      // upserted behind a flag. No material or component is deleted with it.
+      // removed outright rather than upserted behind a flag.
       await this.productRepository.delete(product);
     });
   }

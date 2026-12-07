@@ -153,25 +153,6 @@ export const EnsureOrderIsUnchanged = (orderNumber: string): Task =>
     ),
   );
 
-/** «سفارشات زیر در سیستم ثبت شده باشند» — exactly these orders, each with exactly these codes. */
-export const EnsureTheOrdersAre = (
-  expected: { orderNumber: string; miCodes: string[] }[],
-): Task =>
-  Task.where(
-    d`#actor ensures the orders are ${expected.map((order) => order.orderNumber).join(', ')}`,
-    Ensure.that(
-      TheOrdersNow(),
-      equals(
-        expected
-          .map((order) => ({
-            orderNumber: withLatinDigits(order.orderNumber),
-            miCodes: asSortedCodes(order.miCodes),
-          }))
-          .sort(byOrderNumber),
-      ),
-    ),
-  );
-
 // ---------------------------------------------------------------------------------------------
 // What the actor was told
 

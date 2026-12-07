@@ -3,7 +3,7 @@ import { Clock, Identity } from '@framework/domain';
 import { MaterialImportNotFound } from '@products/application/exceptions';
 import { InMemoryMaterialImportRepository } from '@products/application/support/in-memory-material-import-repository';
 import { InMemoryMaterialRepository } from '@products/application/support/in-memory-material-repository';
-import { InMemoryProductRepository } from '@products/application/support/in-memory-product-repository';
+import { InMemoryMaterialUsage } from '@products/application/support/in-memory-material-usage';
 import { MaterialImportReverted } from '@products/domain/events/material-import-reverted.event';
 import { MaterialImportNotLatest } from '@products/domain/exceptions/material-import-not-latest.exception';
 import { Material } from '@products/domain/material.aggregate';
@@ -37,7 +37,7 @@ function makeSut() {
     new MaterialImportReversion(
       materialImportRepository,
       materialRepository,
-      new InMemoryProductRepository(),
+      new InMemoryMaterialUsage(),
     ),
     unitOfWork,
     new FixedClock(),

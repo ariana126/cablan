@@ -18,7 +18,6 @@ import { IdentityModule } from '@identity/infrastructure/identity.module';
 import { MaintenanceModule } from '@maintenance/infrastructure/maintenance.module';
 import { MaintenanceTestingModule } from '@maintenance/infrastructure/testing/maintenance-testing.module';
 import { ManufacturingInstructionsModule } from '@manufacturing-instructions/infrastructure/manufacturing-instructions.module';
-import { ManufacturingInstructionsTestingModule } from '@manufacturing-instructions/infrastructure/testing/manufacturing-instructions-testing.module';
 import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
@@ -91,7 +90,6 @@ import { LoggerModule } from 'nestjs-pino';
           MaintenanceTestingModule,
           BomsTestingModule,
           ProductsTestingModule,
-          ManufacturingInstructionsTestingModule,
           AuditLoggingTestingModule,
         ]
       : []),

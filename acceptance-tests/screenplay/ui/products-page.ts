@@ -2,9 +2,10 @@ import { Answerable } from '@serenity-js/core';
 import { equals, isPresent } from '@serenity-js/assertions';
 import { By, PageElement, PageElements, Value } from '@serenity-js/web';
 
-/** Issue #128's offer buttons — the accessible names the plan gives the frontend. */
-const ACCEPT_STANDARD_BOM_OFFER = 'بله، تعریف آنالیز استاندارد';
-const DECLINE_STANDARD_BOM_OFFER = 'خیر';
+/** The offer a product registration opens — issue #128's, which offers an MI since products lost
+ * their composition (plan `2026-12-07-manufacturing-information.md`, Global Constraints). */
+const ACCEPT_MI_OFFER = 'بله، تعریف روش تولید';
+const DECLINE_MI_OFFER = 'خیر';
 
 /** Issue #141's two choices of «نحوه نام‌گذاری». */
 export type ProductNamingLabel = 'بر اساس مسیر' | 'دستی';
@@ -137,6 +138,13 @@ export const ProductsPage = {
     PageElement.located(By.role('alert')).describedAs(
       'product form error message',
     ),
+
+  /** A field's `mat-error` in the open dialog — what refuses a form whose only fault is a field
+   * (an empty name), now that a product has no composition to raise the form's alert. */
+  fieldErrors: () =>
+    PageElements.located(By.css('mat-error'))
+      .of(PageElement.located(By.role('dialog')))
+      .describedAs('product form field errors'),
 
   /** ASSUMPTION: appends a new, empty component row to the open product form. */
   addComponentButton: () =>
@@ -309,37 +317,35 @@ export const ProductsPage = {
     ).describedAs('confirm delete button'),
 
   /**
-   * Issue #128: the dialog a successful registration opens, offering to define the new product's
-   * standard BOM — found as the open `role="dialog"` holding the offer's «بله» button, so the
-   * question it asks is read off it rather than assumed into the locator. ASSUMPTION (frontend
-   * built in parallel): a Material dialog whose text carries the question «محصول با موفقیت ثبت شد.
-   * آیا می‌خواهید برای این محصول آنالیز استاندارد تعریف کنید؟», as its heading or its content.
+   * The dialog a successful registration opens, offering to define the new product's MI — found as
+   * the open `role="dialog"` holding the offer's «بله» button, so the question it asks is read off
+   * it rather than assumed into the locator. ASSUMPTION (frontend built in parallel): a Material
+   * dialog whose text carries «محصول با موفقیت ثبت شد. آیا می‌خواهید برای این محصول روش تولید
+   * تعریف کنید؟».
    */
-  standardBomOffer: () =>
+  miOffer: () =>
     PageElements.located(By.role('dialog'))
       .where(
         PageElement.located(
-          By.role('button', { name: ACCEPT_STANDARD_BOM_OFFER, exact: true }),
+          By.role('button', { name: ACCEPT_MI_OFFER, exact: true }),
         ),
         isPresent(),
       )
       .first()
-      .describedAs('standard BOM offer'),
+      .describedAs('MI offer'),
 
-  /** ASSUMPTION: the offer's `<button>` «بله، تعریف آنالیز استاندارد». Unique on the page. */
-  acceptStandardBomOfferButton: () =>
+  /** ASSUMPTION: the offer's `<button>` «بله، تعریف روش تولید». Unique on the page. */
+  acceptMiOfferButton: () =>
     PageElement.located(
-      By.role('button', { name: ACCEPT_STANDARD_BOM_OFFER, exact: true }),
-    ).describedAs('accept standard BOM offer button'),
+      By.role('button', { name: ACCEPT_MI_OFFER, exact: true }),
+    ).describedAs('accept MI offer button'),
 
-  /**
-   * ASSUMPTION: the offer's `<button>` «خیر» — scoped to the offer, since «خیر» is a word another
-   * dialog could use.
-   */
-  declineStandardBomOfferButton: () =>
+  /** ASSUMPTION: the offer's «خیر» — scoped to the offer, since «خیر» is a word another dialog could
+   * use. */
+  declineMiOfferButton: () =>
     PageElement.located(
-      By.role('button', { name: DECLINE_STANDARD_BOM_OFFER, exact: true }),
+      By.role('button', { name: DECLINE_MI_OFFER, exact: true }),
     )
-      .of(ProductsPage.standardBomOffer())
-      .describedAs('decline standard BOM offer button'),
+      .of(ProductsPage.miOffer())
+      .describedAs('decline MI offer button'),
 };

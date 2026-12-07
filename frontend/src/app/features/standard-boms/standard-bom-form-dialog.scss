@@ -12,8 +12,14 @@ mat-dialog-content {
   overflow-y: auto;
 }
 
-.product-name {
+.mi-name,
+.mi-length {
+  margin: 0;
   font: var(--mat-sys-body-medium);
+}
+
+.mi-length {
+  color: var(--mat-sys-on-surface-variant);
 }
 
 .components {

@@ -1,594 +1,503 @@
 import {
-  RecordDependencies,
+  ApplyToRelatedRecords,
   RecordHasDependents,
 } from '@framework/application';
-import { ImmediateUnitOfWork } from '@framework/application/support/immediate-unit-of-work';
-import { StubCorrectionPropagator } from '@framework/application/support/stub-correction-propagator';
-import { StubDependentsProbe } from '@framework/application/support/stub-dependents-probe';
-import { EntityNotFound, Identity, Role } from '@framework/domain';
+import { Identity, Role } from '@framework/domain';
 import {
   ManufacturingInstructionCompositionEntryNotFound,
-  ManufacturingInstructionMiCodeAlreadyExists,
-  ManufacturingInstructionMustHaveAtLeastOneComponent,
+  MiCodeAlreadyExists,
+  StandardWeightRequired,
 } from '@manufacturing-instructions/application/exceptions';
-import { ManufacturingInstructionCompositionFactory } from '@manufacturing-instructions/application/service/manufacturing-instruction-composition.factory';
-import { InMemoryManufacturingInstructionRepository } from '@manufacturing-instructions/application/support/in-memory-manufacturing-instruction-repository';
-import { StubQueryBus } from '@manufacturing-instructions/application/support/stub-query-bus';
-import { ManufacturingInstruction } from '@manufacturing-instructions/domain/manufacturing-instruction.aggregate';
-import { ManufacturingInstructionComponentLine } from '@manufacturing-instructions/domain/value/manufacturing-instruction-component-line.vo';
-import { ManufacturingInstructionMaterialLine } from '@manufacturing-instructions/domain/value/manufacturing-instruction-material-line.vo';
+import {
+  catalogIds,
+  ManufacturingInstructionsHarness,
+} from '@manufacturing-instructions/application/support/manufacturing-instructions-harness';
+import { ManufacturingInstructionEdited } from '@manufacturing-instructions/domain/events/manufacturing-instruction-edited.event';
 import { MiCode } from '@manufacturing-instructions/domain/value/mi-code.vo';
 import { StandardLength } from '@manufacturing-instructions/domain/value/standard-length.vo';
-import { Weight } from '@manufacturing-instructions/domain/value/weight.vo';
-import { QueryBus } from '@nestjs/cqrs';
-import { GetProductQuery } from '@products/application/queries/get-product/get-product.query';
-import { ProductReadModel } from '@products/application/queries/list-products/product.read-model';
 
+import { EditMiComponentInput } from '../manufacturing-instruction-component.input';
 import { EditManufacturingInstructionCommand } from './edit-manufacturing-instruction.command';
 import { EditManufacturingInstructionHandler } from './edit-manufacturing-instruction.handler';
 
-function productReadModel(): ProductReadModel {
-  return new ProductReadModel(
-    'product-1',
-    'Widget',
-    [
-      {
-        id: 'component-1',
-        name: 'Bolt',
-        materials: [{ id: 'material-1', name: 'Steel Rod' }],
-      },
-      {
-        id: 'component-2',
-        name: 'Nut',
-        materials: [{ id: 'material-2', name: 'Copper Wire' }],
-      },
-    ],
-    'P-1',
-    null,
-    'Widget',
-    'P-1',
-    'path',
+const { conductor, sheath, armour, copper, aluminium, tin, pvc, steel } =
+  catalogIds;
+
+const systemAdminConfirmed = ApplyToRelatedRecords.askedBy(
+  Role.SystemAdmin,
+  true,
+);
+const managementConfirmed = ApplyToRelatedRecords.askedBy(
+  Role.Management,
+  true,
+);
+
+/** هادی (مسی، قلع), روکش (PVC) — the harness MI's composition, as an edit sends it. */
+const asItIs = (): EditMiComponentInput[] => [
+  {
+    componentId: conductor,
+    materials: [{ materialId: copper }, { materialId: tin }],
+  },
+  { componentId: sheath, materials: [{ materialId: pvc }] },
+];
+
+function errorOf(promise: Promise<unknown>): Promise<unknown> {
+  return promise.then(
+    () => {},
+    (error: unknown) => error,
   );
 }
 
-function makeSut() {
-  const queryBus = new StubQueryBus();
-  queryBus.respondTo(GetProductQuery.name, productReadModel());
-  const manufacturingInstructionRepository =
-    new InMemoryManufacturingInstructionRepository();
-  const compositionFactory = new ManufacturingInstructionCompositionFactory(
-    queryBus as unknown as QueryBus,
-  );
-  const probe = new StubDependentsProbe();
-  const propagator = new StubCorrectionPropagator();
+function setUp() {
+  const harness = new ManufacturingInstructionsHarness();
   const sut = new EditManufacturingInstructionHandler(
-    manufacturingInstructionRepository,
-    compositionFactory,
-    new RecordDependencies([probe], [propagator]),
-    new ImmediateUnitOfWork(),
+    harness.mis,
+    harness.standardBoms,
+    harness.compositionFactory,
+    harness.recordDependencies,
+    harness.reads.manufacturingInstructions,
+    harness.unitOfWork,
   );
-  return { sut, manufacturingInstructionRepository, probe, propagator };
+  const mi = harness.mi();
+  const edit = (
+    fields: {
+      applyToRelatedRecords?: ApplyToRelatedRecords;
+      miCode?: string;
+      standardLength?: number;
+      productId?: Identity;
+      components?: EditMiComponentInput[];
+      standardWeights?: {
+        standardBomId: string;
+        componentId: string;
+        materialId: string;
+        weight: number;
+      }[];
+    } = {},
+  ) =>
+    new EditManufacturingInstructionCommand(
+      mi.id,
+      fields.applyToRelatedRecords,
+      fields.miCode === undefined
+        ? undefined
+        : MiCode.fromString(fields.miCode),
+      fields.standardLength === undefined
+        ? undefined
+        : StandardLength.of(fields.standardLength),
+      fields.productId,
+      fields.components,
+      fields.standardWeights,
+    );
+  return { harness, sut, mi, edit };
 }
 
-function seedManufacturingInstruction(
-  manufacturingInstructionRepository: InMemoryManufacturingInstructionRepository,
-  miCode: string,
-  productId: Identity = Identity.new(),
-): ManufacturingInstruction {
-  return manufacturingInstructionRepository.seed(
-    ManufacturingInstruction.register(
-      MiCode.fromString(miCode),
-      StandardLength.of(305),
-      true,
-      'Original description',
-      productId,
-      'Widget',
-      'P-1',
-      [
-        ManufacturingInstructionComponentLine.of(Identity.new(), 'Bolt', [
-          ManufacturingInstructionMaterialLine.of(
-            Identity.new(),
-            'Steel Rod',
-            Weight.ofGrams(150),
-          ),
-        ]),
-      ],
-    ),
+function inUse() {
+  const context = setUp();
+  context.harness.inUse(
+    { type: 'ManufacturingInstruction', id: context.mi.id },
+    'daily-bom',
   );
+  return context;
 }
 
-// A standard BOM cloned from `productReadModel()`'s composition, so an edit
-// can resend its own (component, material) pairs.
-function seedClonedManufacturingInstruction(
-  manufacturingInstructionRepository: InMemoryManufacturingInstructionRepository,
-): ManufacturingInstruction {
-  return manufacturingInstructionRepository.seed(
-    ManufacturingInstruction.register(
-      MiCode.fromString('MI-100'),
-      StandardLength.of(500),
-      true,
-      'Original description',
-      Identity.fromString('product-1'),
-      'Widget',
-      'P-1',
-      [
-        ManufacturingInstructionComponentLine.of(
-          Identity.fromString('component-1'),
-          'Bolt',
-          [
-            ManufacturingInstructionMaterialLine.of(
-              Identity.fromString('material-1'),
-              'Steel Rod',
-              Weight.ofGrams(100),
-            ),
-          ],
-        ),
-        ManufacturingInstructionComponentLine.of(
-          Identity.fromString('component-2'),
-          'Nut',
-          [
-            ManufacturingInstructionMaterialLine.of(
-              Identity.fromString('material-2'),
-              'Copper Wire',
-              Weight.ofGrams(20),
-            ),
-          ],
-        ),
-      ],
-    ),
+function withStandardBoms() {
+  const context = setUp();
+  const first = context.harness.standardBom(
+    context.mi,
+    '2026-11-01T08:00:00.000Z',
   );
+  const second = context.harness.standardBom(
+    context.mi,
+    '2026-11-02T08:00:00.000Z',
+  );
+  context.harness.inUse(
+    { type: 'ManufacturingInstruction', id: context.mi.id },
+    'standard-bom',
+    'MI-100',
+  );
+  return { ...context, first, second };
 }
 
-function inUse(
-  probe: StubDependentsProbe,
-  manufacturingInstruction: ManufacturingInstruction,
-): void {
-  probe.given(
-    { type: 'StandardBom', id: manufacturingInstruction.id.asString() },
-    [{ kind: 'daily-bom', name: 'ORD-5002' }],
-  );
-}
+const addingAluminium = (): EditMiComponentInput[] => {
+  const [conductorLine, sheathLine] = asItIs();
+  return [
+    {
+      ...conductorLine,
+      materials: [...conductorLine.materials, { materialId: aluminium }],
+    },
+    sheathLine,
+  ];
+};
 
 describe('EditManufacturingInstructionHandler', () => {
-  describe("the System Admin's correction of a standard BOM in use (issue #126)", () => {
-    it('saves its weights, standard length, description and active flag', async () => {
-      const { sut, manufacturingInstructionRepository, probe } = makeSut();
-      const manufacturingInstruction = seedClonedManufacturingInstruction(
-        manufacturingInstructionRepository,
-      );
-      inUse(probe, manufacturingInstruction);
+  // Review: the weights check reads the MI's standard BOMs under the MI's
+  // lock, as registering a standard BOM takes it — so none is registered
+  // between the check and the correction.
+  it('edits its MI held locked, inside its unit of work', async () => {
+    const { harness, sut, mi, edit } = setUp();
 
-      await sut.execute(
-        new EditManufacturingInstructionCommand(
-          manufacturingInstruction.id,
-          Role.SystemAdmin,
-          MiCode.fromString('MI-100'),
-          StandardLength.of(480),
-          'Corrected description',
-          false,
-          [
-            {
-              componentId: 'component-2',
-              materials: [{ materialId: 'material-2', weight: 25 }],
-            },
-            {
-              componentId: 'component-1',
-              materials: [{ materialId: 'material-1', weight: 105 }],
-            },
-          ],
-        ),
-      );
+    await sut.execute(edit({ standardLength: 310 }));
 
-      const saved = await manufacturingInstructionRepository.get(
-        manufacturingInstruction.id,
-      );
-      expect(saved.miCode().asString()).toBe('MI-100');
-      expect(saved.standardLength().asNumber()).toBe(480);
-      expect(saved.description()).toBe('Corrected description');
-      expect(saved.active()).toBe(false);
-      expect(
-        saved
-          .components()
-          .map((component) => [
-            component.componentId().asString(),
-            component.materials()[0].weight().asGrams(),
-          ]),
-      ).toEqual([
-        ['component-2', 25],
-        ['component-1', 105],
-      ]);
-    });
-
-    it('carries the corrected standard length into the records holding them', async () => {
-      const { sut, manufacturingInstructionRepository, probe, propagator } =
-        makeSut();
-      const manufacturingInstruction = seedClonedManufacturingInstruction(
-        manufacturingInstructionRepository,
-      );
-      inUse(probe, manufacturingInstruction);
-
-      await sut.execute(
-        new EditManufacturingInstructionCommand(
-          manufacturingInstruction.id,
-          Role.SystemAdmin,
-          undefined,
-          StandardLength.of(480),
-        ),
-      );
-
-      expect(propagator.propagated).toEqual([
-        {
-          reference: {
-            type: 'StandardBom',
-            id: manufacturingInstruction.id.asString(),
-          },
-          correction: { standardLength: 480 },
-        },
-      ]);
-    });
-
-    it('carries nothing when only its weights change', async () => {
-      const { sut, manufacturingInstructionRepository, probe, propagator } =
-        makeSut();
-      const manufacturingInstruction = seedClonedManufacturingInstruction(
-        manufacturingInstructionRepository,
-      );
-      inUse(probe, manufacturingInstruction);
-
-      await sut.execute(
-        new EditManufacturingInstructionCommand(
-          manufacturingInstruction.id,
-          Role.SystemAdmin,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          [
-            {
-              componentId: 'component-1',
-              materials: [{ materialId: 'material-1', weight: 105 }],
-            },
-            {
-              componentId: 'component-2',
-              materials: [{ materialId: 'material-2', weight: 20 }],
-            },
-          ],
-        ),
-      );
-
-      const saved = await manufacturingInstructionRepository.get(
-        manufacturingInstruction.id,
-      );
-      expect(saved.components()[0].materials()[0].weight().asGrams()).toBe(105);
-      expect(propagator.propagated).toEqual([]);
-    });
-
-    it.each([
-      ['its MI code', { miCode: 'MI-200' }],
-      [
-        'a material added to a component',
-        {
-          components: [
-            {
-              componentId: 'component-1',
-              materials: [
-                { materialId: 'material-1', weight: 100 },
-                { materialId: 'material-2', weight: 5 },
-              ],
-            },
-            {
-              componentId: 'component-2',
-              materials: [{ materialId: 'material-2', weight: 20 }],
-            },
-          ],
-        },
-      ],
-      [
-        'a component removed',
-        {
-          components: [
-            {
-              componentId: 'component-1',
-              materials: [{ materialId: 'material-1', weight: 100 }],
-            },
-          ],
-        },
-      ],
-    ])(
-      'refuses a change of %s, leaving it unchanged and carrying nothing',
-      async (
-        _label,
-        change: {
-          miCode?: string;
-          components?: {
-            componentId: string;
-            materials: { materialId: string; weight: number }[];
-          }[];
-        },
-      ) => {
-        const { sut, manufacturingInstructionRepository, probe, propagator } =
-          makeSut();
-        const manufacturingInstruction = seedClonedManufacturingInstruction(
-          manufacturingInstructionRepository,
-        );
-        inUse(probe, manufacturingInstruction);
-
-        await expect(
-          sut.execute(
-            new EditManufacturingInstructionCommand(
-              manufacturingInstruction.id,
-              Role.SystemAdmin,
-              change.miCode === undefined
-                ? undefined
-                : MiCode.fromString(change.miCode),
-              undefined,
-              undefined,
-              undefined,
-              change.components,
-            ),
-          ),
-        ).rejects.toEqual(
-          RecordHasDependents.of(
-            {
-              type: 'StandardBom',
-              id: manufacturingInstruction.id.asString(),
-            },
-            [{ kind: 'daily-bom', count: 1, names: ['ORD-5002'] }],
-          ),
-        );
-        const kept = await manufacturingInstructionRepository.get(
-          manufacturingInstruction.id,
-        );
-        expect(kept.miCode().asString()).toBe('MI-100');
-        expect(kept.components()).toEqual(
-          manufacturingInstruction.components(),
-        );
-        expect(propagator.propagated).toEqual([]);
-      },
-    );
+    expect(harness.mis.locked).toEqual([mi.id.asString()]);
   });
 
-  // Issue #130: the factory manager has none of the System Admin's
-  // exceptions — held to issue #94's rule like Management.
-  it.each(
-    [Role.Management, Role.FactoryManager].flatMap((role) =>
-      (
-        [
-          [
-            'its weights',
-            {
-              components: [
-                {
-                  componentId: 'component-1',
-                  materials: [{ materialId: 'material-1', weight: 200 }],
-                },
-              ],
-            },
-          ],
-          ['its MI code', { miCode: '5678' }],
-          ['its standard length', { standardLength: 480 }],
-          ['its active flag', { active: false }],
-        ] as [string, object][]
-      ).map(([field, change]) => [role, field, change] as const),
-    ),
-  )(
-    'refuses %s editing %s of a standard BOM a daily BOM references, leaving it unchanged',
-    async (
-      role: Role,
-      _field,
-      change: {
-        miCode?: string;
-        standardLength?: number;
-        active?: boolean;
-        components?: {
-          componentId: string;
-          materials: { materialId: string; weight: number }[];
-        }[];
-      },
-    ) => {
-      const { sut, manufacturingInstructionRepository, probe } = makeSut();
-      const manufacturingInstruction = seedManufacturingInstruction(
-        manufacturingInstructionRepository,
-        '1234',
-      );
-      probe.given(
-        { type: 'StandardBom', id: manufacturingInstruction.id.asString() },
-        [{ kind: 'daily-bom', name: 'ORD-1' }],
+  describe('an MI nothing references', () => {
+    it('takes a new code, length and product, read back as the edit leaves it', async () => {
+      const { harness, sut, edit } = setUp();
+
+      const edited = await sut.execute(
+        edit({
+          miCode: 'MI-200',
+          standardLength: 310,
+          productId: harness.otherProductId,
+        }),
       );
 
-      await expect(
-        sut.execute(
-          new EditManufacturingInstructionCommand(
-            manufacturingInstruction.id,
-            role,
-            change.miCode === undefined
-              ? undefined
-              : MiCode.fromString(change.miCode),
-            change.standardLength === undefined
-              ? undefined
-              : StandardLength.of(change.standardLength),
-            undefined,
-            change.active,
-            change.components,
-          ),
-        ),
-      ).rejects.toBeInstanceOf(RecordHasDependents);
-      const kept = await manufacturingInstructionRepository.get(
-        manufacturingInstruction.id,
+      expect(edited).toMatchObject({
+        miCode: 'MI-200',
+        standardLength: 310,
+        productId: harness.otherProductId.asString(),
+        productName: 'کابل افشان',
+        productCode: 'P-2',
+      });
+    });
+
+    it('takes a new composition, wholesale', async () => {
+      const { sut, edit } = setUp();
+
+      const edited = await sut.execute(
+        edit({
+          components: [
+            { componentId: armour, materials: [{ materialId: steel }] },
+          ],
+        }),
       );
-      expect(kept.miCode().asString()).toBe('1234');
-      expect(kept.active()).toBe(true);
-      expect(kept.components()).toEqual(manufacturingInstruction.components());
+
+      expect(edited.components).toEqual([
+        {
+          componentId: armour,
+          name: 'زره',
+          materials: [{ materialId: steel, name: 'فولاد' }],
+        },
+      ]);
+    });
+
+    it('refuses an MI code another MI has', async () => {
+      const { harness, sut, edit } = setUp();
+      harness.mi('MI-200');
+
+      expect(await errorOf(sut.execute(edit({ miCode: 'MI-200' })))).toEqual(
+        MiCodeAlreadyExists.withMiCode(MiCode.fromString('MI-200')),
+      );
+    });
+  });
+
+  describe.each(['standard-bom', 'order', 'daily-bom'] as const)(
+    'an MI referenced by a %s',
+    (kind) => {
+      it('refuses another MI code, for the System Admin too', async () => {
+        const { harness, sut, mi, edit } = setUp();
+        harness.inUse({ type: 'ManufacturingInstruction', id: mi.id }, kind);
+
+        const refusal = await errorOf(
+          sut.execute(
+            edit({
+              miCode: 'MI-200',
+              applyToRelatedRecords: systemAdminConfirmed,
+            }),
+          ),
+        );
+
+        expect(refusal).toBeInstanceOf(RecordHasDependents);
+        expect((refusal as RecordHasDependents).reference).toEqual({
+          type: 'ManufacturingInstruction',
+          id: mi.id.asString(),
+        });
+        const stored = await harness.mis.get(mi.id);
+        expect(stored.miCode().asString()).toBe('MI-100');
+      });
     },
   );
 
-  it('edits a standard BOM’s scalar fields, leaving its components untouched', async () => {
-    const { sut, manufacturingInstructionRepository } = makeSut();
-    const manufacturingInstruction = seedManufacturingInstruction(
-      manufacturingInstructionRepository,
-      '1234',
-    );
-    const originalComponents = manufacturingInstruction.components();
+  describe('an MI in use', () => {
+    it('refuses another product, for the System Admin too', async () => {
+      const { harness, sut, edit } = inUse();
 
-    await sut.execute(
-      new EditManufacturingInstructionCommand(
-        manufacturingInstruction.id,
-        Role.Management,
-        MiCode.fromString('5678'),
-        StandardLength.of(500),
-        'Updated description',
-        false,
-      ),
-    );
-
-    const saved = await manufacturingInstructionRepository.get(
-      manufacturingInstruction.id,
-    );
-    expect(saved.miCode().asString()).toBe('5678');
-    expect(saved.standardLength().asNumber()).toBe(500);
-    expect(saved.description()).toBe('Updated description');
-    expect(saved.active()).toBe(false);
-    expect(saved.components()).toEqual(originalComponents);
-  });
-
-  it('replaces a standard BOM’s composition wholesale, leaving its scalar fields untouched', async () => {
-    const { sut, manufacturingInstructionRepository } = makeSut();
-    const productId = Identity.new();
-    const manufacturingInstruction = seedManufacturingInstruction(
-      manufacturingInstructionRepository,
-      '1234',
-      productId,
-    );
-
-    await sut.execute(
-      new EditManufacturingInstructionCommand(
-        manufacturingInstruction.id,
-        Role.Management,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        [
-          {
-            componentId: 'component-2',
-            materials: [{ materialId: 'material-2', weight: 200 }],
-          },
-        ],
-      ),
-    );
-
-    const saved = await manufacturingInstructionRepository.get(
-      manufacturingInstruction.id,
-    );
-    expect(saved.miCode().asString()).toBe('1234');
-    expect(saved.components()).toHaveLength(1);
-    expect(saved.components()[0].componentId().asString()).toBe('component-2');
-    expect(saved.components()[0].name()).toBe('Nut');
-    expect(saved.components()[0].materials()[0].weight().asGrams()).toBe(200);
-  });
-
-  it('rejects editing a standard BOM to have no components', async () => {
-    const { sut, manufacturingInstructionRepository } = makeSut();
-    const manufacturingInstruction = seedManufacturingInstruction(
-      manufacturingInstructionRepository,
-      '1234',
-    );
-
-    await expect(
-      sut.execute(
-        new EditManufacturingInstructionCommand(
-          manufacturingInstruction.id,
-          Role.Management,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          [],
+      expect(
+        await errorOf(
+          sut.execute(
+            edit({
+              productId: harness.otherProductId,
+              applyToRelatedRecords: systemAdminConfirmed,
+            }),
+          ),
         ),
-      ),
-    ).rejects.toBeInstanceOf(
-      ManufacturingInstructionMustHaveAtLeastOneComponent,
-    );
-  });
+      ).toBeInstanceOf(RecordHasDependents);
+    });
 
-  it('rejects editing a standard BOM that does not exist', async () => {
-    const { sut } = makeSut();
+    it('lets any writer reorder its components, carried into the snapshots and audited as one componentOrder line', async () => {
+      const { harness, sut, mi, edit } = inUse();
+      const [conductorLine, sheathLine] = asItIs();
 
-    await expect(
-      sut.execute(
-        new EditManufacturingInstructionCommand(
-          Identity.new(),
-          Role.Management,
-          MiCode.fromString('1234'),
-        ),
-      ),
-    ).rejects.toBeInstanceOf(EntityNotFound);
-  });
+      const edited = await sut.execute(
+        edit({ components: [sheathLine, conductorLine] }),
+      );
 
-  it('rejects editing a standard BOM’s MI code to one already used by another standard BOM', async () => {
-    const { sut, manufacturingInstructionRepository } = makeSut();
-    seedManufacturingInstruction(manufacturingInstructionRepository, '1234');
-    const other = seedManufacturingInstruction(
-      manufacturingInstructionRepository,
-      '5678',
-    );
-
-    await expect(
-      sut.execute(
-        new EditManufacturingInstructionCommand(
-          other.id,
-          Role.Management,
-          MiCode.fromString('1234'),
-        ),
-      ),
-    ).rejects.toBeInstanceOf(ManufacturingInstructionMiCodeAlreadyExists);
-  });
-
-  it('allows resending a standard BOM’s own current MI code unchanged', async () => {
-    const { sut, manufacturingInstructionRepository } = makeSut();
-    const manufacturingInstruction = seedManufacturingInstruction(
-      manufacturingInstructionRepository,
-      '1234',
-    );
-
-    await sut.execute(
-      new EditManufacturingInstructionCommand(
-        manufacturingInstruction.id,
-        Role.Management,
-        MiCode.fromString('1234'),
-      ),
-    );
-
-    const saved = await manufacturingInstructionRepository.get(
-      manufacturingInstruction.id,
-    );
-    expect(saved.miCode().asString()).toBe('1234');
-  });
-
-  it("rejects a componentId that isn't part of the referenced product's current composition", async () => {
-    const { sut, manufacturingInstructionRepository } = makeSut();
-    const manufacturingInstruction = seedManufacturingInstruction(
-      manufacturingInstructionRepository,
-      '1234',
-    );
-
-    await expect(
-      sut.execute(
-        new EditManufacturingInstructionCommand(
-          manufacturingInstruction.id,
-          Role.Management,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
+      expect(edited.components.map((c) => c.componentId)).toEqual([
+        sheath,
+        conductor,
+      ]);
+      expect(harness.orders.propagated).toEqual([
+        {
+          reference: { type: 'ManufacturingInstruction', id: mi.id.asString() },
+          orderedComponentIds: [sheath, conductor],
+        },
+      ]);
+      expect(harness.mis.dispatchedEvents()).toEqual([
+        new ManufacturingInstructionEdited(
+          mi.id.asString(),
+          'MI-100',
           [
             {
-              componentId: 'unknown-component',
-              materials: [{ materialId: 'material-1', weight: 150 }],
+              field: 'componentOrder',
+              previousValue: 'هادی، روکش',
+              newValue: 'روکش، هادی',
             },
           ],
+          null,
         ),
-      ),
-    ).rejects.toBeInstanceOf(ManufacturingInstructionCompositionEntryNotFound);
+      ]);
+    });
+
+    it('refuses Management another standard length', async () => {
+      const { sut, edit } = inUse();
+
+      expect(
+        await errorOf(
+          sut.execute(
+            edit({
+              standardLength: 310,
+              applyToRelatedRecords: managementConfirmed,
+            }),
+          ),
+        ),
+      ).toBeInstanceOf(RecordHasDependents);
+    });
+
+    it('lets the System Admin correct its standard length, carried into the daily BOMs', async () => {
+      const { harness, sut, mi, edit } = inUse();
+
+      const edited = await sut.execute(
+        edit({
+          standardLength: 310,
+          applyToRelatedRecords: systemAdminConfirmed,
+        }),
+      );
+
+      expect(edited.standardLength).toBe(310);
+      expect(harness.corrections.propagated).toEqual([
+        {
+          reference: { type: 'ManufacturingInstruction', id: mi.id.asString() },
+          correction: { standardLength: 310 },
+        },
+      ]);
+    });
+
+    it('refuses the System Admin’s correction without confirmation', async () => {
+      const { sut, edit } = inUse();
+
+      expect(
+        await errorOf(sut.execute(edit({ standardLength: 310 }))),
+      ).toBeInstanceOf(RecordHasDependents);
+    });
+
+    it('refuses removing a line, for the System Admin too', async () => {
+      const { sut, edit } = inUse();
+
+      expect(
+        await errorOf(
+          sut.execute(
+            edit({
+              components: [asItIs()[0]],
+              applyToRelatedRecords: systemAdminConfirmed,
+            }),
+          ),
+        ),
+      ).toBeInstanceOf(RecordHasDependents);
+    });
+
+    it('refuses Management an addition', async () => {
+      const { sut, edit } = inUse();
+      const [conductorLine, sheathLine] = asItIs();
+
+      expect(
+        await errorOf(
+          sut.execute(
+            edit({
+              components: [
+                conductorLine,
+                {
+                  ...sheathLine,
+                  materials: [{ materialId: pvc }, { materialId: steel }],
+                },
+              ],
+            }),
+          ),
+        ),
+      ).toBeInstanceOf(RecordHasDependents);
+    });
+
+    it('refuses a replacement of a line it does not hold as the request’s own 400, before any 409', async () => {
+      const { sut, edit } = inUse();
+
+      expect(
+        await errorOf(
+          sut.execute(
+            edit({
+              components: [
+                {
+                  componentId: armour,
+                  replacesComponentId: steel,
+                  materials: [{ materialId: steel }],
+                },
+              ],
+              applyToRelatedRecords: systemAdminConfirmed,
+            }),
+          ),
+        ),
+      ).toEqual(
+        ManufacturingInstructionCompositionEntryNotFound.forComponent(steel),
+      );
+    });
+  });
+
+  describe('the System Admin’s correction of the composition of an MI with standard BOMs', () => {
+    it('adds a material weighed for every standard BOM, carried into them with those weights', async () => {
+      const { harness, sut, mi, edit, first, second } = withStandardBoms();
+
+      const edited = await sut.execute(
+        edit({
+          components: addingAluminium(),
+          standardWeights: [
+            {
+              standardBomId: first.id.asString(),
+              componentId: conductor,
+              materialId: aluminium,
+              weight: 7,
+            },
+            {
+              standardBomId: second.id.asString(),
+              componentId: conductor,
+              materialId: aluminium,
+              weight: 8,
+            },
+          ],
+          applyToRelatedRecords: systemAdminConfirmed,
+        }),
+      );
+
+      expect(edited.components[0].materials.map((m) => m.name)).toEqual([
+        'مسی',
+        'قلع',
+        'آلومینیوم',
+      ]);
+      expect(harness.changes.propagated).toHaveLength(1);
+      expect(harness.changes.propagated[0].reference).toEqual({
+        type: 'ManufacturingInstruction',
+        id: mi.id.asString(),
+      });
+      expect(harness.changes.propagated[0].change.added).toEqual([
+        expect.objectContaining({
+          componentId: conductor,
+          materialId: aluminium,
+          standardWeights: [
+            { standardBomId: first.id.asString(), weight: 7 },
+            { standardBomId: second.id.asString(), weight: 8 },
+          ],
+        }),
+      ]);
+    });
+
+    it('refuses an added material lacking a weight for one standard BOM, naming it by its registration, changing nothing', async () => {
+      const { harness, sut, mi, edit, first, second } = withStandardBoms();
+
+      const refusal = await errorOf(
+        sut.execute(
+          edit({
+            components: addingAluminium(),
+            standardWeights: [
+              {
+                standardBomId: first.id.asString(),
+                componentId: conductor,
+                materialId: aluminium,
+                weight: 7,
+              },
+            ],
+            applyToRelatedRecords: systemAdminConfirmed,
+          }),
+        ),
+      );
+
+      expect(refusal).toBeInstanceOf(StandardWeightRequired);
+      expect((refusal as StandardWeightRequired).missing).toEqual([
+        {
+          standardBomId: second.id.asString(),
+          registeredAt: '2026-11-02T08:00:00.000Z',
+          componentName: 'هادی',
+          materialName: 'آلومینیوم',
+        },
+      ]);
+      const stored = await harness.mis.get(mi.id);
+      expect(stored.components()[0].materials()).toHaveLength(2);
+      expect(harness.changes.propagated).toEqual([]);
+    });
+
+    it('replaces a material in place, its weights kept by the propagators', async () => {
+      const { harness, sut, edit } = withStandardBoms();
+      const [conductorLine, sheathLine] = asItIs();
+
+      await sut.execute(
+        edit({
+          components: [
+            {
+              ...conductorLine,
+              materials: [
+                { materialId: aluminium, replacesMaterialId: copper },
+                { materialId: tin },
+              ],
+            },
+            sheathLine,
+          ],
+          applyToRelatedRecords: systemAdminConfirmed,
+        }),
+      );
+
+      expect(harness.changes.propagated[0].change.replacedMaterials).toEqual([
+        {
+          componentId: conductor,
+          previousMaterialId: copper,
+          materialId: aluminium,
+          name: 'آلومینیوم',
+        },
+      ]);
+    });
+  });
+
+  it('lets the System Admin add to an MI in use with no standard BOM, needing no weight', async () => {
+    const { harness, sut, mi, edit } = setUp();
+    harness.inUse({ type: 'ManufacturingInstruction', id: mi.id }, 'order');
+    const [conductorLine, sheathLine] = asItIs();
+
+    const edited = await sut.execute(
+      edit({
+        components: [
+          conductorLine,
+          sheathLine,
+          { componentId: armour, materials: [{ materialId: steel }] },
+        ],
+        applyToRelatedRecords: systemAdminConfirmed,
+      }),
+    );
+
+    expect(edited.components).toHaveLength(3);
   });
 });

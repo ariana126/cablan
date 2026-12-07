@@ -30,11 +30,11 @@ import { BomEditContext } from './value/bom-edit-context.vo';
 import { BomEditRecord } from './value/bom-edit-record.vo';
 import { BomMaterialLine } from './value/bom-material-line.vo';
 import { BomReview } from './value/bom-review.vo';
+import { BomRepointing, BomResampling, MiClone } from './value/mi-clone';
 import { OrderNumber } from './value/order-number.vo';
 import { PendingReviewEdits } from './value/pending-review-edits.vo';
 import { SampleLength } from './value/sample-length.vo';
 import { SampleLengthCorrection } from './value/sample-length-correction';
-import { BomRepointing, StandardBomClone } from './value/standard-bom-clone';
 import { TrackingNumber } from './value/tracking-number.vo';
 
 // A change line `edit()` records for one of its own scalar fields — every
@@ -52,19 +52,19 @@ interface MaterialLineEntry {
 export class Bom extends AggregateRoot {
   private constructor(
     id: Identity,
-    private _standardBomId: Identity,
-    // Cloned from the referenced standard BOM at registration, exactly like
-    // `_standardBomId` itself. Lets a report show "کد MI"/"نام
-    // محصول"/"متراژ استاندارد" without a live join back into
-    // `manufacturing-instructions` on every read. The five change together
-    // only when an edit re-points the daily BOM at another MI code of the
-    // same product on its order (issue #101, see `edit()`).
-    private _standardBomMiCode: string,
-    private _productName: string,
-    // The product's full code, copied from the standard BOM with its full
-    // name (the product tree) — `null` only before the tree's carry-over.
-    private _productCode: string | null,
-    private _standardLength: number,
+    // The MI it is made by (ADR 0011), with the reporting fields cloned
+    // from it at registration: lets a report show "کد MI"/"نام محصول"/
+    // "متراژ استاندارد" without a live join back into
+    // `manufacturing-instructions` on every read. They change together only
+    // when an edit re-points the daily BOM at another MI of the same product
+    // on its order (issue #101, see `editRepointed()`).
+    private _mi: MiClone,
+    // The standard BOM it is measured against — its pin: its MI's current
+    // standard BOM when it was registered, re-sampled or re-pointed, or
+    // `null` while its MI had none, until late pinning gives it the MI's
+    // first one (`StandardBomPinPropagator`). A newer standard BOM of the
+    // same MI never moves it.
+    private _standardBomId: Identity | null,
     private _orderNumber: OrderNumber,
     private _trackingNumber: TrackingNumber,
     private _description: string | undefined,
@@ -96,18 +96,20 @@ export class Bom extends AggregateRoot {
     super(id);
   }
 
+  // Set by `editRepointed()` alone, never stored: what tells its repository
+  // that this save may replace the pin (see `isRepointed()`).
+  private _repointed = false;
+
   /**
    * Registers a daily BOM from a sample (issue #143): `sample`'s weights are
    * the sample's, weighed on `sampleLength`, and the daily BOM keeps each
    * line's weight per metre — refused as `MaterialWeightTooSmall` when one
-   * rounds to nothing.
+   * rounds to nothing. It is made by `mi` and pinned to `standardBomId`,
+   * the MI's current standard BOM (`null` while it has none).
    */
   public static register(
-    standardBomId: Identity,
-    standardBomMiCode: string,
-    productName: string,
-    productCode: string | null,
-    standardLength: number,
+    mi: MiClone,
+    standardBomId: Identity | null,
     orderNumber: OrderNumber,
     trackingNumber: TrackingNumber,
     description: string | undefined,
@@ -116,11 +118,8 @@ export class Bom extends AggregateRoot {
     sample: BomComponentLine[],
   ): Bom {
     return Bom.registeredAs(
+      mi,
       standardBomId,
-      standardBomMiCode,
-      productName,
-      productCode,
-      standardLength,
       orderNumber,
       trackingNumber,
       description,
@@ -137,11 +136,8 @@ export class Bom extends AggregateRoot {
    * registers one so.
    */
   public static registerUnsampled(
-    standardBomId: Identity,
-    standardBomMiCode: string,
-    productName: string,
-    productCode: string | null,
-    standardLength: number,
+    mi: MiClone,
+    standardBomId: Identity | null,
     orderNumber: OrderNumber,
     trackingNumber: TrackingNumber,
     description: string | undefined,
@@ -149,11 +145,8 @@ export class Bom extends AggregateRoot {
     components: BomComponentLine[],
   ): Bom {
     return Bom.registeredAs(
+      mi,
       standardBomId,
-      standardBomMiCode,
-      productName,
-      productCode,
-      standardLength,
       orderNumber,
       trackingNumber,
       description,
@@ -165,11 +158,8 @@ export class Bom extends AggregateRoot {
   }
 
   private static registeredAs(
-    standardBomId: Identity,
-    standardBomMiCode: string,
-    productName: string,
-    productCode: string | null,
-    standardLength: number,
+    mi: MiClone,
+    standardBomId: Identity | null,
     orderNumber: OrderNumber,
     trackingNumber: TrackingNumber,
     description: string | undefined,
@@ -183,11 +173,8 @@ export class Bom extends AggregateRoot {
     Bom.assertMeasured(components, new Set());
     const bom = new Bom(
       Identity.new(),
+      mi,
       standardBomId,
-      standardBomMiCode,
-      productName,
-      productCode,
-      standardLength,
       orderNumber,
       trackingNumber,
       Bom.normalisedDescription(description),
@@ -210,11 +197,8 @@ export class Bom extends AggregateRoot {
    */
   public static fromPersistence(
     id: Identity,
-    standardBomId: Identity,
-    standardBomMiCode: string,
-    productName: string,
-    productCode: string | null,
-    standardLength: number,
+    mi: MiClone,
+    standardBomId: Identity | null,
     orderNumber: OrderNumber,
     trackingNumber: TrackingNumber,
     description: string | undefined,
@@ -236,11 +220,8 @@ export class Bom extends AggregateRoot {
     }
     return new Bom(
       id,
+      mi,
       standardBomId,
-      standardBomMiCode,
-      productName,
-      productCode,
-      standardLength,
       orderNumber,
       trackingNumber,
       description,
@@ -310,14 +291,15 @@ export class Bom extends AggregateRoot {
   }
 
   /**
-   * `edit()`, re-pointing the daily BOM at another standard BOM (issue
-   * #101) with the composition cloned from it: `standardBomId` and the
-   * cloned `standardBomMiCode`, `productName` and `standardLength`
-   * all move to it, read as one `standardBomMiCode` line after the order
-   * number — a real change, with its reason, edit record and return to
-   * pending. The same standard BOM given again re-points nothing. Whether the
-   * new MI code is on the order and of the same product is the `Order`'s
-   * rule (`assertPermitsRepointing`), checked by the caller.
+   * `edit()`, re-pointing the daily BOM at another MI (issue #101) with the
+   * composition cloned from it: the MI and its cloned MI code, product name
+   * and standard length all move to it, read as one `standardBomMiCode` line
+   * after the order number — a real change, with its reason, edit record and
+   * return to pending — and the daily BOM is pinned to that MI's current
+   * standard BOM (ADR 0011). Its own MI given again re-points nothing and
+   * keeps its pin, even when a newer standard BOM of that MI is current now.
+   * Whether the new MI code is on the order and of the same product is the
+   * `Order`'s rule (`assertPermitsRepointing`), checked by the caller.
    */
   public editRepointed(
     orderNumber: OrderNumber,
@@ -333,9 +315,11 @@ export class Bom extends AggregateRoot {
       typedDescription,
       repointing.components,
       context,
-      repointing.standardBom.standardBomId.equals(this._standardBomId)
+      repointing.mi
+        .manufacturingInstructionId()
+        .equals(this._mi.manufacturingInstructionId())
         ? null
-        : repointing.standardBom,
+        : repointing,
       sampleLength,
     );
   }
@@ -346,7 +330,7 @@ export class Bom extends AggregateRoot {
     typedDescription: string | undefined,
     typedComponents: BomComponentLine[] | undefined,
     context: BomEditContext,
-    repointedTo: StandardBomClone | null,
+    repointedTo: BomRepointing | null,
     typedSampleLength: SampleLength | undefined,
   ): void {
     const lengthCorrection = SampleLengthCorrection.of(
@@ -374,8 +358,8 @@ export class Bom extends AggregateRoot {
     if (repointedTo !== null) {
       fieldChanges.push({
         field: 'standardBomMiCode',
-        previousValue: this._standardBomMiCode,
-        newValue: repointedTo.miCode,
+        previousValue: this._mi.miCode(),
+        newValue: repointedTo.mi.miCode(),
       });
     }
     Bom.recordFieldChange(
@@ -514,9 +498,10 @@ export class Bom extends AggregateRoot {
   /**
    * Re-samples («نمونه گیری مجدد») this daily BOM: registers a new, ordinary
    * one — pending, `BomRegistered` — for the same work order, with this one's
-   * order number, tracking number and MI code, and the new sample's
-   * composition (cloned from that MI code's standard BOM by the caller),
-   * description and registrant. Only the latest daily BOM of its tracking
+   * order number, tracking number and MI, and the new sample's composition
+   * (cloned from that MI by the caller), made by `resampling`'s fresh clone
+   * of the same MI and pinned to its current standard BOM (`null` while it
+   * has none), with its own description and registrant. Only the latest daily BOM of its tracking
    * number can be re-sampled, once rejected (`resamplingRefusal`);
    * `isLatestOfTrackingNumber` is the repository's answer, since "latest"
    * depends on the other BOMs. This BOM itself is not changed and records
@@ -525,10 +510,7 @@ export class Bom extends AggregateRoot {
    */
   public resample(
     isLatestOfTrackingNumber: boolean,
-    standardBomId: Identity,
-    productName: string,
-    productCode: string | null,
-    standardLength: number,
+    resampling: BomResampling,
     sampleLength: SampleLength,
     sample: BomComponentLine[],
     description: string | undefined,
@@ -545,12 +527,14 @@ export class Bom extends AggregateRoot {
         this.approvalStatus(),
       );
     }
+    if (!resampling.mi.isOfTheSameMiAs(this._mi)) {
+      throw new Error(
+        `A re-sample of daily BOM ${this.id.asString()} is made by its own MI ${this._mi.manufacturingInstructionId().asString()}, not ${resampling.mi.manufacturingInstructionId().asString()}`,
+      );
+    }
     return Bom.registeredAs(
-      standardBomId,
-      this._standardBomMiCode,
-      productName,
-      productCode,
-      standardLength,
+      resampling.mi,
+      resampling.currentStandardBomId,
       this._orderNumber,
       this._trackingNumber,
       description,
@@ -565,8 +549,37 @@ export class Bom extends AggregateRoot {
     this.recordThat(new BomDeleted(this.id.asString(), this.snapshot()));
   }
 
-  public standardBomId(): Identity {
+  public manufacturingInstructionId(): Identity {
+    return this._mi.manufacturingInstructionId();
+  }
+
+  /** The standard BOM it is pinned to; `null` while its MI has none. */
+  public standardBomId(): Identity | null {
     return this._standardBomId;
+  }
+
+  /**
+   * Pins a daily BOM still waiting for a standard BOM to `standardBomId`,
+   * its MI's first (ADR 0011) — a late pin, not an edit: it records nothing
+   * and leaves its review and history as they are. A daily BOM already
+   * pinned is never re-pinned: only `editRepointed()` changes a pin.
+   */
+  public pinTo(standardBomId: Identity): void {
+    if (this._standardBomId !== null) {
+      throw new Error(
+        `Daily BOM ${this.id.asString()} is already pinned to standard BOM ${this._standardBomId.asString()}`,
+      );
+    }
+    this._standardBomId = standardBomId;
+  }
+
+  /**
+   * Whether an edit re-pointed it at another MI since it was loaded — the
+   * one save that may replace its pin. Any other save keeps the pin it has
+   * in storage, which a late pin may have set meanwhile.
+   */
+  public isRepointed(): boolean {
+    return this._repointed;
   }
 
   /** The daily BOM this one re-samples; null for an ordinary registration. */
@@ -574,21 +587,21 @@ export class Bom extends AggregateRoot {
     return this._resampledFromId;
   }
 
-  public standardBomMiCode(): string {
-    return this._standardBomMiCode;
+  public miCode(): string {
+    return this._mi.miCode();
   }
 
   public productName(): string {
-    return this._productName;
+    return this._mi.productName();
   }
 
   /** The product's full code, copied with its full name. */
   public productCode(): string | null {
-    return this._productCode;
+    return this._mi.productCode();
   }
 
   public standardLength(): number {
-    return this._standardLength;
+    return this._mi.standardLength();
   }
 
   public orderNumber(): OrderNumber {
@@ -636,12 +649,10 @@ export class Bom extends AggregateRoot {
     return this._editHistory;
   }
 
-  private repointAt(standardBom: StandardBomClone): void {
-    this._standardBomId = standardBom.standardBomId;
-    this._standardBomMiCode = standardBom.miCode;
-    this._productName = standardBom.productName;
-    this._productCode = standardBom.productCode;
-    this._standardLength = standardBom.standardLength;
+  private repointAt(repointing: BomRepointing): void {
+    this._mi = repointing.mi;
+    this._standardBomId = repointing.currentStandardBomId;
+    this._repointed = true;
   }
 
   private returnToPending(): void {
@@ -698,10 +709,13 @@ export class Bom extends AggregateRoot {
 
   private snapshot(): BomSnapshot {
     return {
-      standardBomId: this._standardBomId.asString(),
-      standardBomMiCode: this._standardBomMiCode,
-      productName: this._productName,
-      standardLength: this._standardLength,
+      manufacturingInstructionId: this._mi
+        .manufacturingInstructionId()
+        .asString(),
+      standardBomId: this._standardBomId?.asString() ?? null,
+      miCode: this._mi.miCode(),
+      productName: this._mi.productName(),
+      standardLength: this._mi.standardLength(),
       orderNumber: this._orderNumber.asString(),
       trackingNumber: this._trackingNumber.asString(),
       description: this._description,

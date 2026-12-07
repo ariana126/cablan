@@ -1,4 +1,5 @@
 import { editHistoryItemsOf } from '@boms/application/queries/bom-edit-record.read-model';
+import { MaterialWeightDifference } from '@boms/application/queries/material-weight-difference.read-model';
 import {
   BomDashboardRepository,
   ProductDailyBomRecord,
@@ -7,6 +8,7 @@ import {
   roundWeight,
   StandardBomWeights,
   StandardWeightTable,
+  uncomparedLine,
 } from '@boms/application/service/standard-bom-weights';
 import { IQueryHandler, QueryHandler } from '@nestjs/cqrs';
 
@@ -15,13 +17,14 @@ import { ProductDailyBom } from './product-daily-bom.read-model';
 
 // The per-product detail of the daily-BOM dashboard. For each daily BOM
 // returned by `BomDashboardRepository`, the handler compares every material
-// line with the referenced standard BOM's *current* composition through
+// line with the standard BOM it is pinned to (ADR 0011) through
 // `StandardBomWeights` (the module's one read-side crossing into
 // manufacturing-instructions for this, shared with the post-registration
-// preview — see src/modules/boms/CLAUDE.md), fetching each distinct MI code
-// once. The BOM's score is the sum of its lines' differences, rounded the same
-// way, and the result is sorted by score desc so the dashboard can render the
-// highest-deviation BOMs first.
+// preview — see src/modules/boms/CLAUDE.md), fetching each distinct standard
+// BOM once. The BOM's score is the sum of its lines' differences, rounded the
+// same way, and the result is sorted by score desc so the dashboard can render
+// the highest-deviation BOMs first. A daily BOM pinned to nothing has no
+// score and is listed after them, newest first — it never fails the request.
 @QueryHandler(GetProductDailyBomsQuery)
 export class GetProductDailyBomsHandler implements IQueryHandler<GetProductDailyBomsQuery> {
   constructor(
@@ -35,20 +38,27 @@ export class GetProductDailyBomsHandler implements IQueryHandler<GetProductDaily
       query.filters,
     );
 
-    const tablesByMiCode = new Map<string, StandardWeightTable>();
+    const tablesById = new Map<string, StandardWeightTable>();
     const scored: ProductDailyBom[] = [];
+    const unpinned: ProductDailyBom[] = [];
     for (const record of records) {
-      let standardWeights = tablesByMiCode.get(record.standardBomMiCode);
+      if (record.standardBomId === null) {
+        unpinned.push(buildUnpinnedDailyBom(record));
+        continue;
+      }
+      let standardWeights = tablesById.get(record.standardBomId);
       if (!standardWeights) {
-        standardWeights = await this.standardBomWeights.ofMiCode(
-          record.standardBomMiCode,
+        standardWeights = await this.standardBomWeights.ofStandardBom(
+          record.standardBomId,
         );
-        tablesByMiCode.set(record.standardBomMiCode, standardWeights);
+        tablesById.set(record.standardBomId, standardWeights);
       }
       scored.push(buildProductDailyBom(record, standardWeights));
     }
-    scored.sort((a, b) => b.score - a.score);
-    return scored;
+    scored.sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
+    // ISO 8601 in UTC sorts as text.
+    unpinned.sort((a, b) => b.registeredAt.localeCompare(a.registeredAt));
+    return [...scored, ...unpinned];
   }
 }
 
@@ -62,6 +72,24 @@ function buildProductDailyBom(
   // An unmeasured line (issue #136) adds nothing to the score.
   const score = lines.reduce((sum, line) => sum + (line.difference ?? 0), 0);
 
+  return productDailyBomOf(record, roundWeight(score), lines);
+}
+
+// ADR 0011: a daily BOM whose MI has no standard BOM yet is compared to
+// nothing — no score, every line's standard weight and difference `null`.
+function buildUnpinnedDailyBom(record: ProductDailyBomRecord): ProductDailyBom {
+  return productDailyBomOf(
+    record,
+    null,
+    record.materials.map((material) => uncomparedLine(material)),
+  );
+}
+
+function productDailyBomOf(
+  record: ProductDailyBomRecord,
+  score: number | null,
+  lines: MaterialWeightDifference[],
+): ProductDailyBom {
   return new ProductDailyBom(
     record.id,
     record.orderNumber,
@@ -69,13 +97,14 @@ function buildProductDailyBom(
     record.registeredAt.toISOString(),
     record.registeredBy,
     record.description ?? undefined,
-    record.standardBomMiCode,
+    record.miCode,
     record.sampleLength,
     record.approvalStatus,
     record.reviewedBy,
     record.managementNote,
     editHistoryItemsOf(record.editHistory),
-    roundWeight(score),
+    score,
     lines,
+    record.standardBomId,
   );
 }

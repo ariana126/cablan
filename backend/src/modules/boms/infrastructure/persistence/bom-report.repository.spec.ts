@@ -13,8 +13,9 @@ function bomWithComposition(
 ): Parameters<typeof toExportRecord>[0] {
   return {
     id: 'bom-1',
+    manufacturingInstructionId: 'mi-1',
     standardBomId: 'standard-bom-1',
-    standardBomMiCode: '1001',
+    miCode: '1001',
     productName: 'Product 1',
     productCode: 'P-1',
     standardLength: 305,
@@ -56,7 +57,7 @@ function bomWithComposition(
 }
 
 describe('toExportRecord', () => {
-  it('maps every field but id/standardBomId, and formats registeredAt as createdAt', () => {
+  it('maps every field but its own and its MI’s ids, and formats registeredAt as createdAt', () => {
     const result = toExportRecord(bomWithComposition());
 
     expect(result).toEqual({
@@ -64,7 +65,8 @@ describe('toExportRecord', () => {
       trackingNumber: 'TRK-3001',
       registeredAt: new Date('2026-06-22T04:00:00.000Z'),
       registeredBy: 'Sina',
-      standardBomMiCode: '1001',
+      standardBomId: 'standard-bom-1',
+      miCode: '1001',
       standardLength: 305,
       productName: 'Product 1',
       productCode: 'P-1',
@@ -82,6 +84,12 @@ describe('toExportRecord', () => {
         },
       ],
     });
+  });
+
+  it('carries a daily BOM waiting for a standard BOM as unpinned (ADR 0011)', () => {
+    expect(
+      toExportRecord(bomWithComposition({ standardBomId: null })).standardBomId,
+    ).toBeNull();
   });
 
   it('carries an unmeasured line’s weight as null (issue #136)', () => {
@@ -158,6 +166,12 @@ describe('toWhereInput reviewer filter', () => {
 });
 
 describe('toWhereInput order and tracking number filters', () => {
+  it('matches the selected MI codes against the MI code the daily BOM cloned', () => {
+    expect(toWhereInput({ miCodes: ['1001'] })).toEqual({
+      AND: [{ miCode: { in: ['1001'] } }],
+    });
+  });
+
   it('matches the selected order numbers', () => {
     expect(toWhereInput({ orderNumbers: ['ORD-2001', 'ORD-2003'] })).toEqual({
       AND: [{ orderNumber: { in: ['ORD-2001', 'ORD-2003'] } }],

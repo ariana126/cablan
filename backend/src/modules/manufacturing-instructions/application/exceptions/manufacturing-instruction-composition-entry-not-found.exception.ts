@@ -1,12 +1,10 @@
 import { ApplicationException } from '@framework/application';
 
-// Thrown while registering or editing a standard BOM when a requested
-// (componentId, materialId) pair does not exist in the referenced product's
-// *current* composition — either a component id the product doesn't
-// currently carry, or a material id that isn't currently one of the
-// referenced component's own materials. Deliberately a 400: the request
-// body itself references a state that doesn't exist, rather than
-// conflicting with one that does. See `ManufacturingInstructionCompositionFactory`.
+// Thrown while editing an MI when `replacesComponentId`/`replacesMaterialId`
+// names no line of its current composition (a material: of the component the
+// entry keeps or replaces). A 400
+// `manufacturing-instruction-composition-entry-not-found` carrying `entryId`:
+// the request refers to a line that does not exist.
 export class ManufacturingInstructionCompositionEntryNotFound extends ApplicationException {
   private constructor(
     message: string,
@@ -19,7 +17,7 @@ export class ManufacturingInstructionCompositionEntryNotFound extends Applicatio
     id: string,
   ): ManufacturingInstructionCompositionEntryNotFound {
     return new ManufacturingInstructionCompositionEntryNotFound(
-      `No component with id ${id} exists in the referenced product's current composition`,
+      `No component with id ${id} exists in this manufacturing instruction's composition`,
       id,
     );
   }
@@ -28,7 +26,7 @@ export class ManufacturingInstructionCompositionEntryNotFound extends Applicatio
     id: string,
   ): ManufacturingInstructionCompositionEntryNotFound {
     return new ManufacturingInstructionCompositionEntryNotFound(
-      `No material with id ${id} exists in the referenced component's current materials`,
+      `No material with id ${id} exists in this component of the manufacturing instruction`,
       id,
     );
   }

@@ -12,9 +12,7 @@ function problemResponse(status: number, body: unknown): HttpErrorResponse {
 }
 
 const baseModel: StandardBomFormModel = {
-  productId: 'product-1',
-  miCode: '1234',
-  standardLength: 305,
+  manufacturingInstructionId: 'mi-1',
   active: 'true',
   description: '',
   components: [
@@ -31,42 +29,6 @@ function standardBomForm(model: StandardBomFormModel = baseModel) {
 }
 
 describe('mapStandardBomFormError', () => {
-  it('attaches a validation error for a known field onto that field', () => {
-    const formTree = standardBomForm();
-
-    const errors = mapStandardBomFormError(
-      problemResponse(400, {
-        type: PROBLEM.validationError,
-        errors: [{ field: 'miCode', message: 'miCode should not be empty' }],
-      }),
-      formTree,
-    );
-
-    expect(errors).toEqual([
-      { fieldTree: formTree.miCode, kind: 'server', message: 'کد MI را وارد کنید.' },
-    ]);
-  });
-
-  it('attaches a validation error for the standardLength field onto that field', () => {
-    const formTree = standardBomForm();
-
-    const errors = mapStandardBomFormError(
-      problemResponse(400, {
-        type: PROBLEM.validationError,
-        errors: [{ field: 'standardLength', message: 'standardLength must be a positive number' }],
-      }),
-      formTree,
-    );
-
-    expect(errors).toEqual([
-      {
-        fieldTree: formTree.standardLength,
-        kind: 'server',
-        message: 'متراژ استاندارد را به صورت عدد مثبت وارد کنید.',
-      },
-    ]);
-  });
-
   it('attaches a validation error for the active field onto that field', () => {
     const formTree = standardBomForm();
 
@@ -87,86 +49,69 @@ describe('mapStandardBomFormError', () => {
     ]);
   });
 
-  it('reports a duplicate MI code conflict on the miCode field', () => {
+  it('attaches a validation error on the MI onto its picker', () => {
     const formTree = standardBomForm();
 
-    const errors = mapStandardBomFormError(
-      problemResponse(409, { type: PROBLEM.standardBomMiCodeAlreadyExists, miCode: '1234' }),
-      formTree,
-    );
-
-    expect(errors).toEqual([
-      {
-        fieldTree: formTree.miCode,
-        kind: 'server',
-        message: 'این کد MI قبلاً برای آنالیز استاندارد دیگری ثبت شده است.',
-      },
-    ]);
-  });
-
-  it('reports the at-least-one-component invariant on the form root', () => {
-    const formTree = standardBomForm();
-
-    const errors = mapStandardBomFormError(
-      problemResponse(400, { type: PROBLEM.standardBomMustHaveAtLeastOneComponent }),
-      formTree,
-    );
-
-    expect(errors).toEqual([
-      { kind: 'server', message: 'این آنالیز استاندارد باید حداقل یک جز داشته باشد.' },
-    ]);
-  });
-
-  it('reports the at-least-one-material invariant on the form root', () => {
-    const formTree = standardBomForm();
-
-    const errors = mapStandardBomFormError(
+    const [error] = mapStandardBomFormError(
       problemResponse(400, {
-        type: PROBLEM.standardBomComponentMustHaveAtLeastOneMaterial,
-        componentId: 'component-1',
+        type: PROBLEM.validationError,
+        errors: [{ field: 'manufacturingInstructionId', message: 'x' }],
       }),
       formTree,
     );
 
-    expect(errors).toEqual([
-      { kind: 'server', message: 'هر جز باید حداقل یک مواد اولیه داشته باشد.' },
-    ]);
+    expect(error).toEqual({
+      fieldTree: formTree.manufacturingInstructionId,
+      kind: 'server',
+      message: 'روش تولید را انتخاب کنید.',
+    });
   });
 
-  it('reports a since-deleted product on the productId field', () => {
+  it('reports a since-deleted MI at the form root', () => {
     const formTree = standardBomForm();
 
-    const errors = mapStandardBomFormError(
-      problemResponse(400, { type: PROBLEM.standardBomProductNotFound, productId: 'product-1' }),
+    const [error] = mapStandardBomFormError(
+      problemResponse(400, { type: PROBLEM.standardBomManufacturingInstructionNotFound }),
       formTree,
     );
 
-    expect(errors).toEqual([
-      {
-        fieldTree: formTree.productId,
-        kind: 'server',
-        message: 'این محصول دیگر وجود ندارد. فهرست را تازه‌سازی کنید.',
-      },
-    ]);
+    expect(error.fieldTree).toBeUndefined();
+    expect(error.message).toBe('این روش تولید دیگر وجود ندارد. فهرست را تازه‌سازی کنید.');
   });
 
-  it('reports a stale composition entry on the form root', () => {
-    const formTree = standardBomForm();
-
-    const errors = mapStandardBomFormError(
+  it('names every line of the MI left without a weight', () => {
+    const [error] = mapStandardBomFormError(
       problemResponse(400, {
-        type: PROBLEM.standardBomCompositionEntryNotFound,
-        entryId: 'component-1',
+        type: PROBLEM.standardBomWeightMissing,
+        missing: [{ componentName: 'مغزی', materialName: 'مسی' }],
       }),
-      formTree,
+      standardBomForm(),
     );
 
-    expect(errors).toEqual([
-      {
-        kind: 'server',
-        message: 'ترکیب انتخاب‌شده دیگر با محصول همخوانی ندارد. فرم را دوباره باز کنید.',
-      },
-    ]);
+    expect(error).toEqual({
+      kind: 'server',
+      message: 'وزن استاندارد «مسی» جز «مغزی» وارد نشده است.',
+    });
+  });
+
+  it.each([PROBLEM.standardBomWeightRepeated, PROBLEM.standardBomLineNotInMi])(
+    'says the MI changed under the form for %s',
+    (type) => {
+      const [error] = mapStandardBomFormError(problemResponse(400, { type }), standardBomForm());
+
+      expect(error.message).toContain(
+        'اجزا و مواد اولیهٔ این روش تولید در این فاصله تغییر کرده است.',
+      );
+    },
+  );
+
+  it('says an MI never changes', () => {
+    const [error] = mapStandardBomFormError(
+      problemResponse(400, { type: PROBLEM.standardBomManufacturingInstructionImmutable }),
+      standardBomForm(),
+    );
+
+    expect(error.message).toBe('روش تولید آنالیز استاندارد قابل تغییر نیست.');
   });
 
   it('reports a since-deleted standard BOM on the form root', () => {

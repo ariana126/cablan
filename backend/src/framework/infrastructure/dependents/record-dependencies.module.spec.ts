@@ -9,6 +9,8 @@ import {
   RecordCorrection,
   RecordDependencies,
   RecordReference,
+  RegisteredStandardBom,
+  StandardBomPinPropagator,
 } from '@framework/application';
 import { Role, UserRoleProvider } from '@framework/domain';
 import { Global, Injectable, Module, Scope } from '@nestjs/common';
@@ -228,6 +230,44 @@ class BomsFeature {}
 @Module({ imports: [RecordDependenciesModule], providers: [ProductsProbe] })
 class AnotherProductsFeature {}
 
+const pins: string[] = [];
+
+// The one module holding daily BOMs implements the pin propagator; the
+// module registering standard BOMs only injects the port.
+@Injectable()
+class DailyBomPins extends StandardBomPinPropagator {
+  pinWaitingDailyBoms(registered: RegisteredStandardBom): Promise<void> {
+    pins.push(
+      `${registered.manufacturingInstructionId}:${registered.standardBomId}`,
+    );
+    return Promise.resolve();
+  }
+}
+
+@Injectable()
+class OtherDailyBomPins extends StandardBomPinPropagator {
+  pinWaitingDailyBoms(): Promise<void> {
+    return Promise.resolve();
+  }
+}
+
+@Injectable()
+class StandardBomRegistration {
+  constructor(readonly pinPropagator: StandardBomPinPropagator) {}
+}
+
+@Module({
+  imports: [RecordDependenciesModule],
+  providers: [StandardBomRegistration],
+})
+class StandardBomRegistrations {}
+
+@Module({ imports: [RecordDependenciesModule], providers: [DailyBomPins] })
+class DailyBomPinning {}
+
+@Module({ imports: [RecordDependenciesModule], providers: [OtherDailyBomPins] })
+class OtherDailyBomPinning {}
+
 describe('RecordDependenciesModule', () => {
   let moduleRef: TestingModule | undefined;
 
@@ -408,5 +448,57 @@ describe('RecordDependenciesModule', () => {
     await expect(compiled.init()).rejects.toThrow(
       /RequestScopedProbe .*not a static singleton/,
     );
+  });
+
+  // Late pinning (ADR 0011): the module registering standard BOMs reaches the
+  // one holding daily BOMs only through the port.
+  it('hands a registered standard BOM to the one pin propagator, whichever module injects the port', async () => {
+    pins.length = 0;
+    moduleRef = await Test.createTestingModule({
+      imports: [Roles, StandardBomRegistrations, DailyBomPinning],
+    }).compile();
+    await moduleRef.init();
+
+    await moduleRef
+      .get(StandardBomRegistration)
+      .pinPropagator.pinWaitingDailyBoms({
+        manufacturingInstructionId: 'mi-1',
+        standardBomId: 'sb-1',
+      });
+
+    expect(pins).toEqual(['mi-1:sb-1']);
+  });
+
+  it('refuses to pin rather than leave daily BOMs waiting when no module pins them', async () => {
+    moduleRef = await Test.createTestingModule({
+      imports: [Roles, StandardBomRegistrations],
+    }).compile();
+    await moduleRef.init();
+
+    await expect(
+      moduleRef.get(StandardBomRegistration).pinPropagator.pinWaitingDailyBoms({
+        manufacturingInstructionId: 'mi-1',
+        standardBomId: 'sb-1',
+      }),
+    ).rejects.toThrow(/exactly one StandardBomPinPropagator, found 0/);
+  });
+
+  it('refuses to pin when two modules each claim to pin daily BOMs', async () => {
+    moduleRef = await Test.createTestingModule({
+      imports: [
+        Roles,
+        StandardBomRegistrations,
+        DailyBomPinning,
+        OtherDailyBomPinning,
+      ],
+    }).compile();
+    await moduleRef.init();
+
+    await expect(
+      moduleRef.get(StandardBomRegistration).pinPropagator.pinWaitingDailyBoms({
+        manufacturingInstructionId: 'mi-1',
+        standardBomId: 'sb-1',
+      }),
+    ).rejects.toThrow(/exactly one StandardBomPinPropagator, found 2/);
   });
 });

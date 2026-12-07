@@ -3,7 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { StandardBomsGateway } from './standard-boms-gateway';
+import { AppStandardBom, StandardBomsGateway } from './standard-boms-gateway';
 
 describe('StandardBomsGateway', () => {
   let gateway: StandardBomsGateway;
@@ -22,18 +22,23 @@ describe('StandardBomsGateway', () => {
     httpMock.verify();
   });
 
-  it('lists every registered standard BOM, components and materials included', () => {
-    let standardBoms: unknown;
+  it('lists every standard BOM with its MI, registration time and whether it is current', () => {
+    let standardBoms: AppStandardBom[] | undefined;
     gateway.list().subscribe((value) => (standardBoms = value));
 
     httpMock.expectOne({ method: 'GET', url: '/api/standard-boms' }).flush([
       {
         id: '1',
+        manufacturingInstructionId: 'mi-1',
         miCode: '1234',
         standardLength: 305,
         active: true,
         description: 'برای کابل شبکه',
         productId: 'product-1',
+        productName: 'کابل شبکه',
+        productCode: '02/7',
+        registeredAt: '2026-12-01T08:00:00.000Z',
+        isCurrent: true,
         components: [
           {
             id: '2',
@@ -47,11 +52,15 @@ describe('StandardBomsGateway', () => {
     expect(standardBoms).toEqual([
       {
         id: '1',
+        manufacturingInstructionId: 'mi-1',
         miCode: '1234',
         standardLength: 305,
         active: true,
         description: 'برای کابل شبکه',
         productId: 'product-1',
+        productName: 'کابل شبکه',
+        registeredAt: '2026-12-01T08:00:00.000Z',
+        isCurrent: true,
         components: [
           {
             id: '2',
@@ -63,17 +72,12 @@ describe('StandardBomsGateway', () => {
     ]);
   });
 
-  it("lists one product's standard BOMs, inactive ones included, in the API's order", () => {
-    let standardBoms: { miCode: string }[] | undefined;
-    gateway.listOfProduct('product-1').subscribe((value) => (standardBoms = value));
+  it("lists one MI's standard BOMs, asking the API for that MI alone", () => {
+    gateway.listOfMi('mi-1').subscribe();
 
-    httpMock.expectOne({ method: 'GET', url: '/api/standard-boms' }).flush([
-      { id: '1', miCode: 'MI-200', productId: 'product-1', active: true },
-      { id: '2', miCode: 'MI-300', productId: 'product-2', active: true },
-      { id: '3', miCode: 'MI-100', productId: 'product-1', active: false },
-    ]);
-
-    expect(standardBoms?.map((standardBom) => standardBom.miCode)).toEqual(['MI-200', 'MI-100']);
+    const request = httpMock.expectOne((candidate) => candidate.url === '/api/standard-boms');
+    expect(request.request.params.get('manufacturingInstructionId')).toBe('mi-1');
+    request.flush([]);
   });
 
   it('defaults missing fields on a list item', () => {
@@ -85,67 +89,46 @@ describe('StandardBomsGateway', () => {
     expect(standardBoms).toEqual([
       {
         id: '',
+        manufacturingInstructionId: '',
         miCode: '',
         standardLength: 0,
         active: false,
         description: '',
         productId: '',
+        productName: '',
+        registeredAt: '',
+        isCurrent: false,
         components: [],
       },
     ]);
   });
 
-  it('registers a new standard BOM, cloning the chosen product composition', () => {
+  it('registers a standard BOM for an MI with a weight per line', () => {
     let completed = false;
-    gateway
-      .register({
-        productId: 'product-1',
-        miCode: '1234',
-        standardLength: 305,
-        active: true,
-        components: [
-          { componentId: 'component-1', materials: [{ materialId: 'material-1', weight: 150 }] },
-        ],
-      })
-      .subscribe(() => (completed = true));
+    const body = {
+      manufacturingInstructionId: 'mi-1',
+      active: true,
+      weights: [{ componentId: 'component-1', materialId: 'material-1', weight: 150 }],
+    };
+    gateway.register(body).subscribe(() => (completed = true));
 
     const request = httpMock.expectOne({ method: 'POST', url: '/api/standard-boms' });
-    expect(request.request.body).toEqual({
-      productId: 'product-1',
-      miCode: '1234',
-      standardLength: 305,
-      active: true,
-      components: [
-        { componentId: 'component-1', materials: [{ materialId: 'material-1', weight: 150 }] },
-      ],
-    });
+    expect(request.request.body).toEqual(body);
     request.flush({ id: '1' }, { status: 201, statusText: 'Created' });
 
     expect(completed).toBe(true);
   });
 
-  it('edits an existing standard BOM, replacing its composition wholesale', () => {
+  it('edits a standard BOM', () => {
     let completed = false;
-    gateway
-      .update('1', {
-        miCode: '5678',
-        standardLength: 500,
-        active: false,
-        components: [
-          { componentId: 'component-1', materials: [{ materialId: 'material-1', weight: 200 }] },
-        ],
-      })
-      .subscribe(() => (completed = true));
+    const changes = {
+      active: false,
+      weights: [{ componentId: 'component-1', materialId: 'material-1', weight: 200 }],
+    };
+    gateway.update('1', changes).subscribe(() => (completed = true));
 
     const request = httpMock.expectOne({ method: 'PATCH', url: '/api/standard-boms/1' });
-    expect(request.request.body).toEqual({
-      miCode: '5678',
-      standardLength: 500,
-      active: false,
-      components: [
-        { componentId: 'component-1', materials: [{ materialId: 'material-1', weight: 200 }] },
-      ],
-    });
+    expect(request.request.body).toEqual(changes);
     request.flush(null, { status: 204, statusText: 'No Content' });
 
     expect(completed).toBe(true);
