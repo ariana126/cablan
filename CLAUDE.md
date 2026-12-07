@@ -71,16 +71,21 @@ in use, confirmed with `applyToRelatedRecords` and carried into every snapshot o
 executions, an inactive PM plan row with its executions, and retired equipment with everything
 under it; reactivating retired equipment; and (issue #126, design
 `docs/superpowers/specs/2026-11-19-system-admin-standard-bom-correction-design.md`) correcting a
-standard BOM in use — its weights, standard length, description and active flag, never its
-MI code or composition pairs — saved without confirmation, its standard length carried
-into its daily BOMs while their review, weights and history stay (a standard BOM has no brand
-since issue #142: the brand is part of the product's name, design
-`docs/superpowers/specs/2026-11-29-brand-in-product-name-design.md`); and (issue #136, design
-`docs/superpowers/specs/2026-11-28-system-admin-product-composition-correction-design.md`) adding
-components or materials to, or replacing one of, a product in use — never removing one —
-confirmed with `applyToRelatedRecords`, an added material taking a standard weight per standard BOM
-and appearing unmeasured (weight `null`) in the existing daily BOMs, replacements keeping every
-weight, review and history; and (product tree, design
+standard BOM in use — its weights, description and active flag, never its MI or its set of
+lines — saved without confirmation, its daily BOMs' review, weights and history staying; and (issue
+#136, design `docs/superpowers/specs/2026-11-28-system-admin-product-composition-correction-design.md`)
+adding components or materials to, or replacing one of, an **MI** (manufacturing information,
+«روش تولید») in use — never removing one — confirmed with `applyToRelatedRecords`, an added material
+taking a standard weight per standard BOM of that MI and appearing unmeasured (weight `null`) in its
+existing daily BOMs, replacements keeping every weight, review and history; reordering an MI's
+components (issue #122), carried into its standard and daily BOMs; and correcting an MI's standard
+length, carried into its daily BOMs — never its MI code or product. Since the MI design
+(`docs/superpowers/specs/2026-12-07-manufacturing-information-design.md`, ADR 0011) the recipe
+lives on the MI, not the product: products have no composition, a standard BOM belongs to an MI,
+orders list MIs, and a daily BOM is pinned to the standard BOM that was current when it was
+registered (or late-pinned to the next one) — a standard BOM is in use only once a daily BOM is
+pinned to it. (A standard BOM has no brand since issue #142: the brand is part of the product's
+name, design `docs/superpowers/specs/2026-11-29-brand-in-product-name-design.md`.) And (product tree, design
 `docs/superpowers/specs/2026-11-28-product-tree-design.md`) correcting the name or code of a
 product folder or product in use, confirmed with `applyToRelatedRecords` and carried into the full
 name and full code of every product below and their snapshots, and moving a product in use — never

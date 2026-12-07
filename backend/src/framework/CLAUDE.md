@@ -45,6 +45,7 @@ projector) inject the port and never import `identity`. Two consequences:
 ## Domain Layer
 
 ### `ValueObject`
+
 Base for all value objects. Equality is structural (deep JSON comparison of all properties).
 
 The convention every value object follows: **a private constructor and a static factory
@@ -58,30 +59,37 @@ fine; one built straight from untrusted request data needs DTO validation in fro
 mapped exception instead.
 
 ### `Entity`
+
 Base for domain entities. Equality is identity-based (compares `id` only).
 Constructor requires an `Identity`.
 
 ### `AggregateRoot` extends `Entity`
+
 - `recordThat(event: DomainEvent)` — appends to the internal event queue.
 - `releaseEvents(): DomainEvent[]` — returns all queued events and clears the queue.
 
 Call `recordThat` inside business methods (factory or mutation); the repository base calls `releaseEvents` on save and delete and dispatches them in the write's transaction.
 
 ### `DomainEvent`
+
 Marker interface — implement it on any event class. No required fields.
 
 ### `Identity`
+
 Core identifier value object wrapping a UUID string.
+
 - `Identity.new()` — generates a new UUID.
 - `Identity.fromString(id)` — creates from an existing string (validates non-empty only, so a
   non-UUID string such as an MI code is accepted — `EntityNotFound.withId` relies on that).
 - `.asString()` / `.toString()` — returns the raw value.
 
 ### `Email`
+
 - `Email.fromString(email)` — trims whitespace, lowercases, validates format; throws on invalid.
 - `.asString()` / `.toString()` — returns the normalised email.
 
 ### `toAsciiDigits` (`domain/ascii-digits.ts`)
+
 A pure function: every Persian (U+06F0–06F9) and Arabic-Indic (U+0660–0669) digit — what a
 Persian keyboard types — becomes its English digit; every other character is left alone. It is
 how «۱۲۳۴» and «1234» are one value (issue #62). The rule lives in the domain, not the client:
@@ -93,6 +101,7 @@ kind should apply it the same way. Rows stored before it were rewritten once by 
 `normalise_persian_digits` migration — see the module docs for the rows it left alone.
 
 ### `jalaliDateAndTime` / `formatJalaliDateTime` (`domain/jalali-date-time.ts`)
+
 Pure calendar conversion (`date-fns-jalali` + `@date-fns/tz`, no I/O): an instant as the Jalali
 date and the zero-padded 24-hour time of day in **Latin digits**, read in the IANA zone the caller
 passes — `jalaliDateAndTime(instant, timeZone)` → `{ date: '1403/04/01', time: '08:30' }`, and
@@ -102,13 +111,15 @@ too (the daily-BOM export's «تاریخ و زمان ثبت» cell, in the reade
 spreadsheet helpers and moved here for issue #73.
 
 ### `EntityRepository<T extends AggregateRoot>` (abstract)
-| Method | Behaviour |
-|--------|-----------|
-| `find(id: Identity)` | Returns `T \| null` |
-| `get(id: Identity)` | Returns `T` or throws `EntityNotFound` |
-| `save(entity: T)` | Persists and dispatches domain events, in one transaction |
+
+| Method               | Behaviour                                                 |
+| -------------------- | --------------------------------------------------------- |
+| `find(id: Identity)` | Returns `T \| null`                                       |
+| `get(id: Identity)`  | Returns `T` or throws `EntityNotFound`                    |
+| `save(entity: T)`    | Persists and dispatches domain events, in one transaction |
 
 ### `Role` (`domain/role.ts`)
+
 Seven roles. The four production roles are `SystemAdmin` (`system_admin`), `Management`,
 `QcInspector` and `Reporter`. The two maintenance roles, `TechnicalManager` (`technical_manager`)
 and `PmInspector` (`pm_inspector`), reach only the `maintenance` module (issue #69). The seventh,
@@ -129,6 +140,7 @@ module. Stored as a plain string column; ADR 0009 plans to replace the fixed enu
 permissions.
 
 ### `Clock` (`domain/service/clock.ts`)
+
 The port for "what time is it": `abstract class Clock { abstract now(): Date }`.
 
 **Never call `new Date()` in an aggregate, a handler or a service.** Inject `Clock` and call
@@ -137,22 +149,24 @@ The port for "what time is it": `abstract class Clock { abstract now(): Date }`.
 Implementations live in `infrastructure/clock/` and are wired by `ClockModule`, which is `@Global()`
 and chooses on `NODE_ENV === 'test'`:
 
-| | `SystemClock` | `TunableClock` |
-|---|---|---|
-| Bound when | every other environment | `NODE_ENV=test` |
-| `now()` | the real time | a held instant, frozen until moved |
-| Starts at | — | `DEFAULT_INSTANT` (`2026-01-01T00:00:00.000Z`) |
+|            | `SystemClock`           | `TunableClock`                                 |
+| ---------- | ----------------------- | ---------------------------------------------- |
+| Bound when | every other environment | `NODE_ENV=test`                                |
+| `now()`    | the real time           | a held instant, frozen until moved             |
+| Starts at  | —                       | `DEFAULT_INSTANT` (`2026-01-01T00:00:00.000Z`) |
 
 In test the module binds `TunableClock` as a provider and `Clock` with `useExisting`, so consumers
 inject `Clock` while the testing endpoints inject the concrete `TunableClock` to call `set`,
 `advanceBy` and `reset` on the same singleton. A `TunableClock` never advances on its own.
 
 ### `ActorContext` (`domain/service/actor-context.ts`)
+
 "Who is making this request": `currentUserId(): Identity | null`. `null` whenever there is no
 request in flight, no bearer token, or an undecodable one — callers must handle it. Bound to
 `ActorContextMiddleware` (below). Its only reader today is `audit-logging`'s projector.
 
 ### `UserRoleProvider` / `DisplayNameProvider` / `PostTruncateHook` (`domain/service/`)
+
 - `UserRoleProvider.getRole(userId): Promise<Role | null>` — the user's **current** role; `null`
   for an unknown or deleted user. Consumed by `RolesGuard`.
 - `DisplayNameProvider.getName(userId): Promise<string>` — the user's current display name, for a
@@ -166,11 +180,14 @@ request in flight, no bearer token, or an undecodable one — callers must handl
 All three are bound by `identity` — see [Ports here, bindings in a module](#ports-here-bindings-in-a-module).
 
 ### `DomainException`
+
 Abstract base for domain-layer exceptions — an empty `extends Error`, so it imposes no message or
 type contract of its own. Extend for invariant violations.
 
 ### `EntityNotFound`
+
 Extends `DomainException`.
+
 - `EntityNotFound.withId(id: Identity)` — static factory. It stores the value as `identifier`, but
   `FrameworkExceptionMapper` emits it under the extension member key **`entityId`**; that is the
   name a client sees on the wire.
@@ -180,15 +197,18 @@ Extends `DomainException`.
 ## Application Layer
 
 ### `ApplicationException`
+
 Abstract base for use-case exceptions (not domain invariants) — like `DomainException`, an empty
 `extends Error`. Extend for business-rule failures surfaced at the application layer (e.g. a
 duplicate username, invalid credentials).
 
 ### `EmailSender` / `EmailMessage` (`application/service/email-sender.ts`)
+
 The port for "deliver this message", and the message itself (`recipient: Email`, `subject`, `body`).
 Nothing here names a transport. See `InMemoryEmailOutbox` below for the only binding.
 
 ### `UnitOfWork` (`application/service/unit-of-work.ts`)
+
 The port a command handler uses to group several aggregates' writes in one transaction without
 naming Prisma: `run(work)` runs `work` in one transaction (joining one already open), so every
 `save()`/`delete()` inside — and the event handlers they dispatch, the audit projection among them
@@ -199,6 +219,7 @@ material import uses it to run confirming and reverting one at a time. Bound by
 (`ImmediateUnitOfWork`, `application/support/`).
 
 ### `RecordDependencies` / `DependentsProbe` / `RecordHasDependents` (`application/dependents/`)
+
 Issue #94's one rule: a record another record **directly** references can be neither edited (any
 change, even a no-op save) nor deleted, System Admin included; deleting never cascades. The
 protected records live upstream of their referrers (`boms` → `manufacturing-instructions` →
@@ -213,7 +234,8 @@ protected records live upstream of their referrers (`boms` → `manufacturing-in
   module doesn't own doesn't count it.
 - `RecordDependencies` — asks every probe, one at a time (a probe reads on `txHost.tx`), groups by
   kind in `DEPENDENT_KINDS` order (`product`, the product tree's `product-in-use` — a product in
-  use below a `ProductFolder`, by its full name — `standard-bom`, `order`, `daily-bom`,
+  use below a `ProductFolder`, by its full name — `manufacturing-instruction` (an MI made of the
+  record or of its product, by its MI code, ADR 0011), `standard-bom`, `order`, `daily-bom`,
   `resampled-daily-bom`, `equipment-pm-plan`, then issue #119's `qc-assigned-equipment`,
   `qc-assigned-activity`, `qc-activity-execution`, `qc-equipment-execution`), names sorted
   (`localeCompare(…, 'fa')`), one name per record (two products sharing a name count 2). `count`
@@ -223,15 +245,18 @@ protected records live upstream of their referrers (`boms` → `manufacturing-in
   handler calls it right after loading the record (so an unknown id is still the 404) and before
   any other check or mutation. Check-then-act, no lock — accepted in the design. (The product
   tree closes it for products itself: their editors lock the product rows `FOR UPDATE` before
-  asking, and a standard BOM's snapshot read locks the row `FOR SHARE` — see
-  `src/modules/products/CLAUDE.md`. The framework still takes no lock.)
+  asking, and an MI's snapshot read locks the row `FOR SHARE` — see
+  `src/modules/products/CLAUDE.md`. `manufacturing-instructions` closes it for standard BOMs the
+  same way, on the MI's row. The framework still takes no lock.)
 - `FrameworkExceptionMapper` maps it to **409 `record-has-dependents`**, title "Record has
   dependents", an English `detail`, and extension members `recordType` and
   `dependents: [{ kind, count, names }]`. `recordType` is the `ReferencedRecordType`
   (`record-reference.ts`): the audit log's record-type names (`Material`, `StandardBom`, …), all
   but **`order`** (issue #101) and **`qc-activity`** (issue #119), lower-case because their
   contracts pinned them so. The product tree added `ProductFolder` (a folder is referenced through
-  the products below it: `products`' `ProductFolderDependentsProbe`). That shape is a pinned contract with the frontend and the
+  the products below it: `products`' `ProductFolderDependentsProbe`), and ADR 0011
+  `ManufacturingInstruction` (referenced by its standard BOMs, the orders assigning it and its
+  daily BOMs). That shape is a pinned contract with the frontend and the
   acceptance suite. `RecordHasDependentsSchema` (Swagger helpers) documents it: its `kind` enum is
   `DEPENDENT_KINDS` itself, but its `recordType` enum is written out by hand — a new
   `ReferencedRecordType` must be added there too, or the spec under-documents it.
@@ -256,8 +281,8 @@ design `docs/superpowers/specs/2026-11-04-system-admin-dependency-exceptions-des
   `boms`' daily BOMs hold their order's number, not its id (issue #101). Most implementations
   ignore it.
 - `RecordDependencies.editRecordInUse(reference, edit, write)` — the **one entry point** for the
-  seven correctable edits (material, component, product, equipment, maintenance activity, an
-  order's number — issue #101 — and a standard BOM — issue #126), so a
+  confirmed correctable edits (material, component, product, product folder, equipment,
+  maintenance activity, QC activity, an order's number — issue #101 — and an MI — ADR 0011), so a
   handler cannot guard without propagating or the other way round. `edit` is
   `{ applyToRelatedRecords, changesOnlyCorrectableFields, before, after }` — the middle one the
   aggregate's own answer (`changesOnlyCorrectableFields(...)`), the last two the
@@ -269,24 +294,26 @@ design `docs/superpowers/specs/2026-11-04-system-admin-dependency-exceptions-des
   each propagator gets the fields that actually changed (none asked when nothing did). Call it
   inside the handler's `UnitOfWork`, so the save, the propagators and the audit entry commit or
   roll back together. The guard and the propagation are private.
-- **A standard BOM's correction (issue #126)** rides the same entry point, design
-  `docs/superpowers/specs/2026-11-19-system-admin-standard-bom-correction-design.md`.
-  `CorrectableFields`/`RecordCorrection` also carry `standardLength?` — a standard BOM's (its
-  `name` is its MI code; its `brand?` went with issue #142) — and `editRecordInUse()` hands each
-  propagator the one that changed, like the code. `EditManufacturingInstructionHandler` passes
-  `ApplyToRelatedRecords.askedBy(editorRole, true)`: the System Admin's correction needs no
-  confirmation, so there is no `applyToRelatedRecords` on that route. Its
-  `changesOnlyCorrectableFields` is the aggregate's "same MI code, same (component, material)
-  pairs" — weights, standard length, description and active flag are the correctable part.
-  A propagator not holding a standard BOM's fields ignores the type, as for any other.
+- **Issue #126's standard length is an MI's now** (ADR 0011). `CorrectableFields`/
+  `RecordCorrection` carry `standardLength?` — the MI's (its `name` is its MI code) — and
+  `editRecordInUse()` hands each propagator the one that changed, like the code: `boms` rewrites
+  its daily BOMs' `standard_length`. The MI's correction is confirmed with `applyToRelatedRecords`
+  like any other. A propagator not holding an MI's fields ignores the type.
+- `RecordDependencies.correctWithoutConfirmation(reference, edit, write)` — the entry point for a
+  record **every editable field of which is correctable**: a standard BOM (issue #126's weights,
+  description and «فعال»). The System Admin's edit passes whatever references the record, unasked —
+  there is nothing to confirm — and anyone else's is held to `assertNoDependents()` and writes
+  nothing. `EditStandardBomHandler` calls it with the caller's current role, after its own
+  `assertNoDependents()` for what is never a correction (another set of lines, another MI). Call
+  it inside the handler's unit of work, as `editRecordInUse()`.
 - `StubCorrectionPropagator` (`application/support/`) notes every correction it was handed
   (`propagated`), and the `before` of each (`previousFields`, kept apart so the many
   `propagated` assertions need not spell it out): `new RecordDependencies([probe], [propagator])`.
 
 **A reordering of a composition (issue #122).** Design
-`docs/superpowers/specs/2026-11-18-product-component-order-design.md`. The order of a product's
-components may change while it is in use, for anyone allowed to edit it, and every snapshot of the
-composition follows.
+`docs/superpowers/specs/2026-11-18-product-component-order-design.md`. The order of an MI's
+components (a product's, before ADR 0011) may change while it is in use, for anyone allowed to
+edit it, and every snapshot of the composition follows.
 
 - `EditOfRecordInUse.reorderedComposition?: readonly string[]` — the new order of component ids,
   given only when the edit's composition change is a pure reordering;
@@ -298,20 +325,20 @@ composition follows.
 - `CompositionOrderPropagator` (`dependents/composition-order-propagator.ts`, the port) —
   `propagate(reference, orderedComponentIds)`. **Each module holding a snapshot of a record's
   composition implements one** (`manufacturing-instructions`' standard BOMs, `boms`' daily BOMs,
-  for `Product`), rewriting only its own component `position`s on `txHost.tx`: no aggregate, no
+  for `ManufacturingInstruction`), rewriting only its own component `position`s on `txHost.tx`: no aggregate, no
   event, no audit entry, nothing else of the row. The pure helpers beside it
   (`dependents/composition-order.ts`) do the matching: `orderedByComponentIds(lines, ids)` lays
   lines out by component id (occurrence by occurrence for a repeated one; lines not in the order
   keep their relative order after the matched ones), and `repositionedComponentLines(storedLines,
-  ids)` turns a propagator's stored `{ id, parentId, componentId, position }` rows into the
+ids)` turns a propagator's stored `{ id, parentId, componentId, position }` rows into the
   `{ id, position }` updates of the lines that move, per snapshot.
 - `StubCompositionOrderPropagator` (`application/support/`) notes each order it was handed:
   `new RecordDependencies([probe], [propagator], [orderPropagator])`.
 
 **A correction of a composition (issue #136).** Design
 `docs/superpowers/specs/2026-11-28-system-admin-product-composition-correction-design.md`. The
-System Admin may add to, and replace in, the composition of a product in use — never remove — and
-every snapshot of it follows.
+System Admin may add to, and replace in, the composition of an MI in use (a product's, before ADR
+0011) — never remove — and every snapshot of it follows.
 
 - `EditOfRecordInUse.compositionChange?: CompositionChange` — what the edit adds and replaces,
   given only when it removes nothing; like a reordering, `changesOnlyCorrectableFields` answers for
@@ -327,9 +354,9 @@ every snapshot of it follows.
   composition, and the editor's `standardWeights: [{ standardBomId, weight }]`),
   `replacedComponents`, `replacedMaterials` (`componentId` after any replacement) and the
   `finalComposition`. **Deliberate:** the standard weights ride through the framework port as
-  given, unchecked — the owner of the corrected record (`products`) may not read the standard BOMs
-  they are for, so the propagator holding those snapshots (`manufacturing-instructions`) checks
-  them and may refuse; every other propagator ignores them.
+  given; `manufacturing-instructions`, which owns both the MI and its standard BOMs, checks them
+  before the edit is written (`AddedLineWeights`, 400 `standard-weight-required`), and its
+  propagator applies them. Every other propagator ignores them.
 - `planCompositionChange(storedRows, change)` (`dependents/composition-change-plan.ts`, pure) —
   what one snapshot must do to follow: rows swapped in place, rows inserted (into the snapshot's
   row of the component, or a new component row), rows moved to the corrected order (rows the change
@@ -337,6 +364,24 @@ every snapshot of it follows.
   is removed. Both propagators apply it, so standard and daily BOMs lay out alike.
 - `StubCompositionChangePropagator` (`application/support/`) notes each change:
   `new RecordDependencies([probe], [propagator], [orderPropagator], [changePropagator])`.
+
+**Late pinning (ADR 0011).** Design
+`docs/superpowers/specs/2026-12-07-manufacturing-information-design.md`.
+
+- `StandardBomPinPropagator` (`dependents/standard-bom-pin-propagator.ts`, the port) —
+  `pinWaitingDailyBoms({ manufacturingInstructionId, standardBomId })`. The counterpart of a
+  `CorrectionPropagator` for a registration: `manufacturing-instructions` registers a standard
+  BOM, and the daily BOMs waiting for one (`boms`, downstream) must be pinned to it in the same
+  transaction, without the upstream module importing them. It runs on the ambient transaction
+  (`txHost.tx`), directly: no aggregate, no event, no audit entry, nothing else of a daily BOM
+  changes, and a daily BOM already pinned is never re-pinned.
+- **Exactly one implementation**, unlike the other ports: `boms`'
+  `PrismaBomsStandardBomPinPropagator`. `RecordDependenciesModule` discovers it
+  (`DiscoveredStandardBomPinPropagators`) and provides `DelegatingStandardBomPinPropagator`, which
+  modules inject as `StandardBomPinPropagator`. It deliberately does not extend the port, so
+  discovery never mistakes it for the implementation. It **fails closed**: with none, or more than
+  one, it throws rather than pin nothing.
+- `StubStandardBomPinPropagator` (`application/support/`) notes every registration it was handed.
 
 **Registration.** `RecordDependenciesModule` (`infrastructure/dependents/`, not global) provides
 `RecordDependencies` over `DiscoveredDependentsProbes`, `DiscoveredCorrectionPropagators`,
@@ -363,6 +408,7 @@ test module building `RecordDependenciesModule` without `identity` must provide 
 module's spec stubs it).
 
 ### `DomainEventDispatcher` (`application/domain-event-dispatcher.ts`) and `@DomainEventHandler` (`application/domain-event-handler.decorator.ts`)
+
 The port that delivers an aggregate's released domain events, and the decorator that subscribes
 a provider to one event class: `@DomainEventHandler(MaterialRegistered)` on a class implementing
 `DomainEventHandlerOf<MaterialRegistered>` (`handle(event): Promise<void>`). The decorator also
@@ -376,7 +422,9 @@ event with no handler is a no-op, and the first error propagates. This replaces
 ## Infrastructure Layer
 
 ### `PrismaEntityRepository<T, PModel>` extends `EntityRepository<T>`
+
 Concrete Prisma implementation. Subclasses must implement:
+
 - `delegate(): ModelDelegate<PModel>` — this aggregate's delegate, built from `this.txHost.tx` on
   **every** call (`return this.txHost.tx.material;`, or a hand-written delegate constructed with
   `this.txHost.tx`). Never cache it.
@@ -401,9 +449,11 @@ declaring `delete` on its own repository port; every aggregate but `User` (soft-
 ordinary `save()`) does.
 
 ### `PrismaService`
+
 Extends `PrismaClient`. Provided globally by `PrismaModule` — never instantiate directly.
 
 ### `PrismaTransactionsModule` (`infrastructure/persistence/prisma-transactions.module.ts`)
+
 Registers `nestjs-cls` globally (`middleware: { mount: true }`) with `ClsPluginTransactional` and
 `TransactionalAdapterPrisma({ prismaInjectionToken: PrismaService })`. `txHost.tx` is the
 transaction client inside `withTransaction()` and `PrismaService` outside it. `AppModule` and the
@@ -417,6 +467,7 @@ It is `@Global()` and binds `UnitOfWork` to `PrismaUnitOfWork`
 at commit or rollback. `material-import.int-spec.ts` proves the lock serialises.
 
 ### `DomainEventsModule` / `DiscoveredDomainEventDispatcher` (`infrastructure/events/`)
+
 Global; binds `DomainEventDispatcher`. On module init the dispatcher uses Nest's
 `DiscoveryService` and `Reflector` to map each event class to its `@DomainEventHandler`
 singletons. A provider also bound with `useExisting` is not registered twice. A
@@ -424,6 +475,7 @@ singletons. A provider also bound with `useExisting` is not registered twice. A
 such a provider) makes module init throw, naming the provider, rather than being silently skipped.
 
 ### `InMemoryEmailOutbox` / `EmailModule` (`infrastructure/email/`)
+
 The only `EmailSender` the app binds. **No email provider has been chosen**, so nothing is
 delivered: `send()` appends a `SentEmail` (recipient, subject, body, `sentAt` from the injected
 `Clock`) to an in-process array, and `sentTo(recipient)` reads them back **newest first**.
@@ -438,7 +490,9 @@ the timestamp, because under `NODE_ENV=test` the clock is pinned and several mes
 share an identical `sentAt`.
 
 ### `ProblemDetail`
+
 RFC 9457 problem detail builder.
+
 - `ProblemDetail.forUnknownError()` — 500 fallback, with `about:blank` as its type.
 - `ProblemDetail.fromHttpException(ex)` — wraps a NestJS `HttpException`.
 - Constructor: `(typeUri, title, status, detail?, instance?, extensionMembers?)`.
@@ -454,13 +508,16 @@ copied once more outside this project, with no shared constant. Changing one bre
 silently.
 
 ### `ExceptionMapper` (interface)
+
 Strategy for mapping exceptions to `ProblemDetail`:
+
 ```ts
 canMap(exception: unknown): boolean
 toProblemDetail(exception: unknown): ProblemDetail
 ```
 
 ### `HttpExceptionFilter`
+
 Global `@Catch()` filter. Walks a chain of `ExceptionMapper`s; the first whose `canMap()` is true
 wins, otherwise `ProblemDetail.forUnknownError()`. Sets `Content-Type: application/problem+json`.
 
@@ -478,6 +535,7 @@ through, e.g. the guards' 401/403), `EntityNotFound` (→ 404 `entity-not-found`
 and `RecordHasDependents` (→ 409 `record-has-dependents` with `recordType` and `dependents`).
 
 ### `JwtAuthGuard`
+
 Validates the `Authorization: Bearer <token>` header and sets `{ sub: userId }` on the request.
 Throws `UnauthorizedException` on missing or invalid tokens.
 
@@ -487,6 +545,7 @@ test-controlled time**. Issuance has to stamp `iat` from the same clock for this
 `identity`'s `JwtTokenService`.
 
 ### `@Roles(...roles)` / `ROLES_KEY` / `RolesGuard` (`http/decorators/roles.decorator.ts`, `http/roles.guard.ts`)
+
 `@Roles(Role.SystemAdmin, …)` sets `ROLES_KEY` metadata on a handler or controller. `RolesGuard`
 reads it (handler overrides class) and, when present, asks `UserRoleProvider` for the caller's
 **current** role on every request — never a token claim, since a role can change or the account be
@@ -500,16 +559,19 @@ only identity's `me`. Every other signed-in route names its roles, which `src/ro
 enforces.
 
 ### `AuthModule` (`http/auth.module.ts`)
+
 `@Global()`, imported once in `AppModule`. Registers `JwtModule` via
 `ConfigService.getOrThrow('JWT_SECRET')` (1h expiry) and provides and exports `JwtAuthGuard`,
 `RolesGuard` and `JwtModule`. `RolesGuard`'s `UserRoleProvider` is not bound here — it resolves
 from `identity`'s global module.
 
 ### `AuthenticatedUser` + `@CurrentUser()` decorator
+
 `AuthenticatedUser` holds `id: Identity`. `@CurrentUser()` wraps `request.user.sub` in one; use it
 only behind `JwtAuthGuard`.
 
 ### `ActorContextMiddleware` / `ActorContextModule` (`http/actor-context.*.ts`)
+
 The `ActorContext` binding. `AppModule.configure()` applies the middleware to every route; it
 `decode()`s — never verifies; `JwtAuthGuard` remains the gate — a bearer token's `sub` and runs the
 rest of the request inside an `AsyncLocalStorage` holding it. It never rejects a request: no
@@ -526,14 +588,17 @@ first instance recorded" pins this. Any future class with the same dual role nee
 module-scope state.
 
 ### `HealthModule` / `HealthController` (`http/health/`)
+
 `GET /health` (reached at `/api/health`) returns `200 {"status":"ok"}`. It is the Compose
 healthcheck for `app`, and deliberately dependency-free: it reports whether HTTP is answering, not
 whether Postgres is (`db` has its own `pg_isready` check). Mounted in every environment.
 
 ### `TestingModule` / `TestingController` / `TestingService` (`http/testing/`)
+
 Testing-support endpoints, consumed only by an external black-box test runner — never by
 application code. Reached under `/api/testing/*`; the controller is `@SkipThrottle()`. The five
 writing ones answer **204 No Content**:
+
 - `POST /testing/migrations` — runs `prisma migrate deploy` via `execFile`.
 - `POST /testing/truncate` — `TestingService.truncateAll()`, the clean slate, in three steps:
   truncate every `public` table but `_prisma_migrations` (`RESTART IDENTITY CASCADE`), clear the
@@ -544,6 +609,7 @@ writing ones answer **204 No Content**:
 - `POST /testing/clock/reset` — returns it to `DEFAULT_INSTANT`.
 
 The sixth reads, and answers **200** with `SentEmailView[]`:
+
 - `GET /testing/emails?to=<address>` — what the outbox holds for that address, **newest first**,
   as `{to, subject, body, sentAt}` with `sentAt` an ISO string. `ListEmailsDto` puts `@IsEmail()`
   on `to`, so a malformed address is a 400 rather than a 500 out of `Email.fromString`.
@@ -557,7 +623,9 @@ back what the rest of the app may only write.
 dedicated test stack.
 
 ### Swagger Helpers (`infrastructure/http/swagger/`)
+
 Pre-built schemas for `@ApiResponse` decorators (`error-schemas.ts`):
+
 - `ValidationErrorSchema` — 400 validation errors
 - `EntityNotFoundSchema` — 404 with entity ID
 - `JwtUnauthorizedSchema` — 401 unauthorized
@@ -569,6 +637,7 @@ Pre-built schemas for `@ApiResponse` decorators (`error-schemas.ts`):
 `.xlsx` download, a binary body.
 
 ### Spreadsheet export (`infrastructure/spreadsheet/`)
+
 What every `.xlsx` download is built from. A feature module shapes its rows into a plain
 `SpreadsheetGrid` (`(string | number)[][]`, header row first) and hands it on:
 

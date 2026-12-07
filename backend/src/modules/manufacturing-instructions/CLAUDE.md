@@ -1,297 +1,328 @@
 # Manufacturing Instructions (`src/modules/manufacturing-instructions/`)
 
-A Standard BOM ("آنالیز استاندارد") registers a fixed bill of materials for an existing product: an
-MI code, a standard length (cable footage per drum), an active flag, an optional description, and
-a composition of components/materials cloned from that product at the moment of
-registration. Nothing is versioned: an edit overwrites the record in place (ADR 0009 leaves MI
-revisions open). Follows the vertical-slice layout in `backend/CLAUDE.md`'s "Architecture" section.
+Two aggregates, one module (ADR 0011, design
+`docs/superpowers/specs/2026-12-07-manufacturing-information-design.md`):
 
-## Names that still say "standard BOM", and why
+- **`ManufacturingInstruction`** (MI, «روش تولید») owns the **recipe**: an MI code, a standard
+  length (cable footage per drum), the product it makes (a snapshot of its full name and code) and
+  a composition of components and materials cloned from `products`' catalog.
+- **`StandardBom`** («آنالیز استاندارد») **weighs** one MI's recipe: a weight per
+  `(component, material)` line of its MI, an active flag and an optional description. It holds no
+  MI code, product or standard length of its own; every read takes them through its MI.
 
-This module was renamed from `standard-boms` (ADR 0009). Inside the backend it speaks of
-Manufacturing Instructions; everything a client or a stored row can observe kept its old name,
-to be renamed together with the routes when the MI feature work lands:
-
-- The HTTP edge: `StandardBomController`, `@Controller('standard-boms')`,
-  `@ApiTags('Standard BOMs')`, and every request DTO and `StandardBomExportFormat`. Their class
-  names are the OpenAPI operationIds and schema names the frontend's client is generated from.
-- Problem-type URIs and titles (`standard-bom-…`).
-- Tables and columns (`standard_bom*`), through `@@map`/`@map` on the renamed Prisma models.
-- The audit `recordType` `'StandardBom'`, stored in `audit_log_entry`.
+A product holds no composition any more: one product may have several MIs, and one MI several
+standard BOMs. Nothing is versioned: an edit overwrites the record in place. The vertical-slice
+layout is the one in `backend/CLAUDE.md`'s "Architecture" section.
 
 ## Endpoints
 
-| Route | Guard | Handler |
-|---|---|---|
-| `POST /standard-boms` | `@Roles(SystemAdmin, Management, FactoryManager)` | `RegisterManufacturingInstructionHandler` |
-| `PATCH /standard-boms/:id` | same | `EditManufacturingInstructionHandler` |
-| `DELETE /standard-boms/:id` | same | `DeleteManufacturingInstructionHandler` (hard delete) |
-| `GET /standard-boms` | `@Roles(...PRODUCTION_ROLES)` (the four production roles and the factory manager) | `ListManufacturingInstructionsHandler` |
-| `POST /standard-boms/report` | `@Roles(...PRODUCTION_OVERSIGHT_ROLES)` (every production role but the QC inspector) | `ReportManufacturingInstructionsHandler` |
-| `POST /standard-boms/report/export` | same | `ExportManufacturingInstructionsHandler` |
-| `GET /standard-boms/report/filter-options` | same | `ManufacturingInstructionFilterOptionsHandler` |
-| `GET /standard-boms/report/detail/:miCode` | same | `GetManufacturingInstructionDetailHandler` |
+| Route                                      | Guard                                                                                | Handler                                       |
+| ------------------------------------------ | ------------------------------------------------------------------------------------ | --------------------------------------------- |
+| `GET /manufacturing-instructions`          | `@Roles(...PRODUCTION_ROLES)`; `?productId=` narrows to one product's MIs             | `ListManufacturingInstructionsHandler`        |
+| `GET /manufacturing-instructions/:id`      | same                                                                                 | `GetManufacturingInstructionHandler`          |
+| `POST /manufacturing-instructions`         | `@Roles(SystemAdmin, Management, FactoryManager)`                                    | `RegisterManufacturingInstructionHandler`     |
+| `PATCH /manufacturing-instructions/:id`    | same                                                                                 | `EditManufacturingInstructionHandler`         |
+| `DELETE /manufacturing-instructions/:id`   | same                                                                                 | `DeleteManufacturingInstructionHandler`       |
+| `POST /standard-boms`                      | `@Roles(SystemAdmin, Management, FactoryManager)`                                    | `RegisterStandardBomHandler`                  |
+| `PATCH /standard-boms/:id`                 | same                                                                                 | `EditStandardBomHandler`                      |
+| `DELETE /standard-boms/:id`                | same                                                                                 | `DeleteStandardBomHandler` (hard delete)      |
+| `GET /standard-boms`                       | `@Roles(...PRODUCTION_ROLES)` (the four production roles and the factory manager)    | `ListStandardBomsHandler`                     |
+| `POST /standard-boms/report`               | `@Roles(...PRODUCTION_OVERSIGHT_ROLES)` (every production role but the QC inspector) | `ReportStandardBomsHandler`                   |
+| `POST /standard-boms/report/export`        | same                                                                                 | `ExportStandardBomsHandler`                   |
+| `GET /standard-boms/report/filter-options` | same                                                                                 | `StandardBomFilterOptionsHandler`             |
+| `GET /standard-boms/report/detail/:id`     | same (by the standard BOM's id, no longer by MI code)                                | `GetStandardBomReportDetailHandler`           |
 
-The read endpoints are open to the production roles on purpose: the Reporter role
-("گزارشگیر"), excluded from every write, is who the report exists for. The QC inspector keeps only
-`GET /standard-boms`, which the daily-BOM form reads the chosen MI code's composition from; the
-report family is closed to it (issue #130). The factory manager writes like Management and, like
-Management, is held to issue #94's lock: the in-use correction below is the System Admin's alone. The maintenance roles are
-excluded (issue #69). The reasoning is the same as in `boms/CLAUDE.md`.
+Two controllers: `ManufacturingInstructionController` (tag `Manufacturing Instructions`) and
+`StandardBomController` (tag `Standard BOMs`). The read endpoints are open to the production roles
+on purpose: the Reporter role («گزارشگیر»), excluded from every write, is who the report exists
+for. The QC inspector keeps the two list reads, which the daily-BOM form reads an MI's composition
+from; the report family is closed to it (issue #130). The factory manager writes like Management
+and, like Management, is held to issue #94's lock. The maintenance roles are excluded (issue #69).
+
+The MI read model (`ManufacturingInstructionReadModel`) carries `standardBomCount` and
+`currentStandardBomId` (`null` while it has none). The standard BOM read model
+(`StandardBomReadModel`, also each report row and the detail) carries `manufacturingInstructionId`,
+`registeredAt` and `isCurrent`, and reads `miCode`, `productName`, `productCode` and
+`standardLength` through its MI. Its composition is its own lines, each with its weight.
+
+## «جاری» is not «فعال»
+
+**Current («جاری», `isCurrent`) is an MI's newest standard BOM still in existence.** The rule
+is `StandardBomRegistrationOrder` (`domain/value/standard-bom-registration-order.ts`): by
+registration instant (`created_at`, stamped from the `Clock`), then by `registration_sequence` (a
+`SERIAL`), so two registered in the same instant still leave exactly one current. Deleting the
+current one makes the next newest current. The SQL side (`current-standard-boms.ts`, the read
+repositories, the report) applies the same order (`created_at DESC, registration_sequence DESC`).
+An index on `(manufacturing_instruction_id, created_at, registration_sequence)` serves it.
+
+**`active` («فعال») is the sales flag and nothing else.** It never means current: no code, read
+model or UI copy uses `active`/`isActive` for "current". Registering a daily BOM never checks it,
+so a deactivated standard BOM still takes new daily BOMs if it is current.
+
+`RegisterStandardBomCommand.active` is required with no default: a register request that omits it
+is a 400, distinct from one that sends `false` (`@IsBoolean()` without `@IsOptional()`). On an
+edit it is optional, like every edit field (`undefined` = leave unchanged).
 
 ## Cloning, not referencing
 
-Registering (or editing) a Standard BOM takes a `productId` and a list of
-`(componentId, materialId, weight)` triples. Every `componentId`/`materialId` must already exist in
-the referenced product's **current** composition; `ManufacturingInstructionCompositionFactory`
-(`application/service/manufacturing-instruction-composition.factory.ts`) looks each one up and
-clones its id and name — plus the caller's `weight` — into the Standard BOM's own
-`ManufacturingInstructionComponentLine`/`ManufacturingInstructionMaterialLine` value objects, along
-with the product's name.
+**The MI's recipe comes from the catalog.** Registering an MI takes a `productId`, an MI code, a
+standard length and `components: [{ componentId, materialIds }]`. `MiCompositionFactory`
+(`application/service/mi-composition.factory.ts`) resolves the product through `GetProductQuery`
+and the names of every component and material through `GetCompositionCatalogQuery`, both on the
+`QueryBus`. It then clones ids and names into the MI's own `MiComponentLine`/`MiMaterialLine`
+value objects. This is a real copy (ADR 0004): the MI holds no link back to the catalog rows, so
+only a System Admin correction (below) rewrites its names. `.dependency-cruiser.cjs`'s
+`mi-composition-factory-reuse-is-narrow` pins the factory to those two queries and their read
+models.
 
-This is a real copy (ADR 0004). Once built, those value objects hold no link back to the product: a
-later change to the product's composition never retroactively changes a registered Standard BOM.
-No scenario asserts this directly — it is a backend-only design constraint — but it is why the
-composition is cloned rather than stored as a foreign key into `products`' tables.
+- An unknown product is `ManufacturingInstructionProductNotFound`, a 400
+  `manufacturing-instruction-product-not-found`.
+- An unregistered component or material is a 400 `manufacturing-instruction-component-not-found`
+  or `…-material-not-found`. Nothing here, or in `products`, registers a catalog entry on the fly.
+- `assertCompositionInvariants` raises `…-must-have-at-least-one-component` and
+  `…-component-must-have-at-least-one-material` before any query is dispatched.
+- A component twice, or a material twice in one component, is `MiCompositionDuplicateEntry`
+  (400 `mi-composition-duplicate-entry`).
 
-## The read-side crossing into `products`
-
-`ManufacturingInstructionCompositionFactory` reads a product's current composition through
-`GetProductQuery` (`products/application/queries/get-product/`), dispatched on the `QueryBus` —
-never a direct call into `products`' repository or domain layer. `.dependency-cruiser.cjs`'s
-`manufacturing-instruction-composition-factory-reuse-is-narrow` pins the factory to importing
-exactly `GetProductQuery` and the `ProductReadModel` it returns.
-
-A `productId` that doesn't resolve surfaces as `products`' `EntityNotFound` (a 404 from `products`'
-point of view); the factory catches it and re-throws `ManufacturingInstructionProductNotFound`, a
-400 from *this* module's — the request body's own `productId` is what's wrong. A
-`componentId`/`materialId` pair missing from the product's current composition is
-`ManufacturingInstructionCompositionEntryNotFound`, also 400. Both are checked before anything is
-created or touched.
-
-**The product tree: the snapshot is the full name and code, read under a lock.** A standard BOM
-snapshots its product's **full** name as `productName` and its full code as `productCode`
-(`standard_bom.product_code`, NULL only for a product not yet carried over into the tree — the
-`product_tree_backfill` migration fills it). The factory dispatches
+**The product snapshot is the full name and code, read under a lock.** The factory dispatches
 `GetProductQuery(productId, forSnapshot = true)`, which locks the product's row `FOR SHARE`, and
-`RegisterManufacturingInstructionHandler` runs inside a `UnitOfWork`, so that lock lasts until the
-standard BOM commits. `products`' edits — a product edit or delete, a folder edit or move above it —
-lock the row `FOR UPDATE` before asking what references it, so a standard BOM registered meanwhile
+the MI handlers run in a `UnitOfWork`, so the lock lasts until the MI commits. `products`' edits
+lock the row `FOR UPDATE` before asking what references it. A racing registration therefore
 either commits first (and is seen: refused, or carried along by a correction) or waits and copies
-the edited product. Without it, a registration racing an edit kept a stale full name or code. See
-`products/CLAUDE.md`. The standard-BOM report, filter options and Excel export have **no** product
-code column.
+the edited product. See `products/CLAUDE.md`.
 
-## Registering vs. editing composition: one shape
+**A standard BOM's lines are its MI's.** `StandardBom.register()` takes the MI's recipe
+(`mi.recipe()`) and one weight per line. It refuses a weight missing for a line
+(`StandardBomWeightMissing`, 400 `standard-bom-weight-missing`, `missing: [{ componentName,
+materialName }]`), a weight for a line its MI lacks (`StandardBomLineNotInMi`, 400
+`standard-bom-line-not-in-mi`, `componentId`, `materialId`) and a line weighed twice
+(`StandardBomWeightRepeated`, 400 `standard-bom-weight-repeated`). An unknown MI is
+`StandardBomManufacturingInstructionNotFound` (400 `standard-bom-manufacturing-instruction-not-found`).
+`standard_bom_component`/`standard_bom_material` store the lines with their names and positions,
+mirroring the MI's; the MI propagators below keep them in step.
 
-Nothing here ever creates a `Component`/`Material` row — and neither does `products` any more,
-whose composition resolves only already-registered names. So registering and editing validate and
-clone triples identically: `RegisterManufacturingInstructionComponentInput`/
-`RegisterManufacturingInstructionMaterialInput`
-(`application/commands/manufacturing-instruction-component.input.ts`) are the one shape both
-commands use. There is no id-carrying "reuse this line" branch like `products`' edit has.
+**A standard BOM never moves to another MI.** `UpdateStandardBomDto` accepts
+`manufacturingInstructionId`, but only its own: another is
+`StandardBomManufacturingInstructionImmutable` (400
+`standard-bom-manufacturing-instruction-immutable`). On a standard BOM in use it is the 409 first.
 
-`PATCH` replaces the whole composition when `components` is given, mirroring
-`Product.updateComponents()`. The product cannot be changed through an edit — it keeps a Standard
-BOM traceable to one clone origin — so `components` on an edit is cloned from the already-recorded
-`productId`.
+## MI codes
 
-## MI code uniqueness and the multiplicity invariants
+`miCode` is required, non-empty and unique. `MiCode.fromString` applies `toAsciiDigits`
+(`@framework/domain`), so Persian and Arabic-Indic digits are stored as English ones: «۱۲۳۴» is a
+duplicate of «1234», and every by-MI-code lookup finds MI «0001» from «۰۰۰۱».
+`ManufacturingInstructionRepository.findByMiCode` is the handlers' check: a taken code is
+`MiCodeAlreadyExists`, a 409 `mi-code-already-exists` carrying `miCode`. On an edit the check
+excludes the MI itself. The `mi_code` unique index is the backstop, and
+`PrismaManufacturingInstructionRepository.save()` translates its P2002 into the same
+`MiCodeAlreadyExists`, so a race past the check is the 409, not a 500.
 
-`miCode` is required, non-empty (`MiCode.fromString`, a plain `Error` on empty — the DTO rejects
-it first) and unique. `ManufacturingInstructionRepository.findByMiCode` is the check: a taken code
-is `ManufacturingInstructionMiCodeAlreadyExists`, a 409 `standard-bom-mi-code-already-exists`
-carrying `miCode`. On edit the check excludes the record itself, so resending its own code is fine.
-`mi_code` is `@unique` as a backstop, but unlike `products`' material codes the repository does not
-translate its P2002, so a race past the pre-check is a 500.
+## Pinning and late pinning
 
-**Digits are normalised.** `MiCode.fromString` applies `toAsciiDigits`
-(`@framework/domain`): Persian/Arabic-Indic digits are stored as English ones, so «۱۲۳۴» is a
-duplicate of «1234» (the 409 above), and both by-MI-code queries — which build an `MiCode` from
-their plain string — find standard BOM «0001» from «۰۰۰۱». Case-sensitivity is unchanged.
+A daily BOM (`boms`) is made by an MI and **pinned** to one standard BOM (`bom.standard_bom_id`),
+the one its comparisons read. A pin never moves to a later standard BOM. It is set only by:
 
-**Trap: an MI code the `normalise_persian_digits` migration skipped.** That migration rewrote
-stored brands, product names and composition names unconditionally, but an MI code only where its
-English form collided with no other standard BOM's; a colliding one kept its Persian digits and was
-named in a `NOTICE`. Because lookups normalise, such a row can't be found by its stored code — a
-lookup for it lands on the *other* standard BOM, the one that already has the English code — and
-saving it would hit the unique index (a 500). It needs resolving by hand.
+- **registration** and **re-sampling**: the MI's current standard BOM, or none;
+- **re-pointing** a daily BOM to another MI (an edit of its MI code): the target's current, or
+  none;
+- **late pinning**: a daily BOM registered while its MI had no standard BOM waits (`null`) and is
+  pinned to the **next** standard BOM registered for its MI, whatever its review status.
 
-**A standard BOM a daily BOM or an order references is locked (issue #94).** It can be neither
-edited (any field: weights, MI code, active flag …) nor deleted — 409
-`record-has-dependents`, kinds `order`/`daily-bom` — except for the System Admin's correction
-below. Delete stays refused for everyone. `DeleteManufacturingInstructionHandler` calls
-`assertNoDependents()` right after loading it; `EditManufacturingInstructionHandler` goes through
-`RecordDependencies.editRecordInUse()` inside a `UnitOfWork`.
+**Late pinning goes through a framework port.** `RegisterStandardBomHandler` calls
+`StandardBomPinPropagator.pinWaitingDailyBoms({ manufacturingInstructionId, standardBomId })`
+(`@framework/application`) in the registration's transaction. `boms` implements it
+(`PrismaBomsStandardBomPinPropagator`): raw SQL setting the pin where it is still `NULL`, with no
+event, no audit entry and `updated_at` untouched. This module never imports `boms`. The framework
+delegate fails closed: with no implementation, or more than one, the registration throws rather
+than leave daily BOMs waiting. See `src/framework/CLAUDE.md`.
 
-**The System Admin may correct a standard BOM in use (issue #126)**, design
-`docs/superpowers/specs/2026-11-19-system-admin-standard-bom-correction-design.md`: its standard
-weights, standard length, description and active flag — never its MI code (compared after
-digit normalisation) or which materials each component holds. No confirmation and no
-`applyToRelatedRecords`: `StandardBomController.update()` looks the caller's **current** role up
-through `UserRoleProvider` and passes it as `EditManufacturingInstructionCommand.editorRole`; the
-handler turns it into `ApplyToRelatedRecords.askedBy(editorRole, true)`, so only `SystemAdmin` is
-granted. `ManufacturingInstruction.changesOnlyCorrectableFields(miCode, entries?)` is the
-aggregate's answer: the same MI code and, when `components` is sent, the same multiset of
-`(componentId, materialId)` pairs in any order (weights free). Anything else — a material added,
-removed or moved, a component dropped, another MI code — is the ordinary 409 with the same
-`dependents`, for the System Admin too, and nothing is written. Management is held to the rule as
-before. A correction sending its components in another order stores that order (the edit replaces
-the composition wholesale, as always).
+**The locks.** Each write that decides or depends on "current" serialises on the MI's row:
 
-The corrected `standardLength` reaches `CorrectableFields` (`name` is the MI code), so
-`boms`' `PrismaBomsCorrectionPropagator` rewrites its daily BOMs' snapshot of it in the edit's
-transaction (see `boms/CLAUDE.md`). Weights need no propagation — every comparison reads the
-standard BOM's current weights through `GetManufacturingInstructionDetailQuery`. Orders hold only
-MI codes, which cannot change here. The audit record is the ordinary `ManufacturingInstructionEdited`
-entry: a weight-only composition change reads as `materialWeight:<component>:<material>` lines
-(`100` → `105`), as a daily BOM's does (`audit-logging/CLAUDE.md`). Registering a daily BOM never
-checks `active`, so a deactivated standard BOM still takes new daily BOMs.
-`PrismaManufacturingInstructionsDependentsProbe`
-(`infrastructure/persistence/manufacturing-instructions-dependents.probe.ts`) answers for the
-references this module holds: composition lines → Material, Component, and `product_id` →
-Product, each standard BOM named by its MI code. See `src/framework/CLAUDE.md`.
+- `RegisterStandardBomHandler` holds the MI `FOR UPDATE` (`getLocked`) before it registers and
+  late-pins. Two registrations for one MI therefore run one after the other: one ends up current
+  and the waiting daily BOMs are pinned to the first committed.
+- `DeleteStandardBomHandler` and `EditStandardBomHandler` hold it `FOR UPDATE` before their
+  dependents check and keep it until they commit.
+- `boms`' daily-BOM registration, and every order write naming an MI, read the MI `FOR SHARE`
+  (`GetManufacturingInstructionByMiCodeQuery(miCode, forShare = true)`) in their own unit of work.
 
-**A System Admin's correction rewrites the snapshots (issue #110).** When a product, component or
-material in use is corrected with `applyToRelatedRecords`,
-`PrismaManufacturingInstructionsCorrectionPropagator`
-(`infrastructure/persistence/manufacturing-instructions-correction.propagator.ts`) rewrites, in the
-correction's transaction, `standard_bom.product_name` and — since the product tree —
-`standard_bom.product_code` (by `product_id`; a `Product` correction's `name` and `code` are its
-full name and full code, each written only when it changed) and the composition's
-`standard_bom_component.name`/`standard_bom_material.name` (by `component_id`/`material_id`) —
-nothing else: weights, MI codes and the active flag stay. No event and no audit entry of a standard
-BOM's. **The product name goes through raw SQL** (`$executeRaw`), because `standard_bom.updated_at`
-is `@updatedAt` and a Prisma `updateMany` would bump it: a correction is not an edit of the
-standard BOM.
+Whichever commits second sees the other. A daily BOM registered during a standard BOM's
+registration is pinned either way, and one registered during a delete or an edit is either seen
+by its check (a 409) or waits and pins to what the other leaves. There is never a pin to a deleted
+standard BOM, and never one to weights that change after it.
 
-**The MI code is editable, and daily BOMs keep the old one.** `boms` clones the code at
-registration and looks the Standard BOM up by it again later — see `boms/CLAUDE.md` for what a
-rename breaks there.
+## Issue #94: what is locked, and the System Admin's exceptions
 
-`ManufacturingInstructionMustHaveAtLeastOneComponent`/`…ComponentMustHaveAtLeastOneMaterial`
-mirror `products`' own two composition invariants and are checked by `assertCompositionInvariants`
-*before* a single `GetProductQuery` is dispatched.
+The dependents probe (`PrismaManufacturingInstructionsDependentsProbe`) answers for the
+references this module holds:
 
-## `active` has no default
+- an MI references its product and every component and material of its composition: kind
+  `manufacturing-instruction`, named by its MI code;
+- a standard BOM references its MI: kind `standard-bom`, named by its MI's code.
 
-`RegisterManufacturingInstructionCommand.active` is a required argument with no default. A
-register request that omits it must be rejected — distinctly from one that sends `false` — which
-the DTO enforces with `@IsBoolean()` and no `@IsOptional()`. `EditManufacturingInstructionCommand.active`
-stays optional (`undefined` means "leave unchanged", like every edit field here).
+`boms` answers for the rest: an order assigning an MI (`order`), a daily BOM of an MI and one
+pinned to a standard BOM (`daily-bom`). Every refusal is the 409 `record-has-dependents`.
+
+**An MI in use** (`recordType: 'ManufacturingInstruction'`) is referenced by a standard BOM, an
+order or a daily BOM. `DeleteManufacturingInstructionHandler` holds the MI `FOR UPDATE` and is
+refused while it is in use; deleting never cascades. `EditManufacturingInstructionHandler` holds
+it `FOR UPDATE` and lets `ManufacturingInstruction.classifyRevision()` say what the edit is. It
+then goes through `RecordDependencies.editRecordInUse()` in one transaction:
+
+| Edit of an MI in use                                   | Who                                            | Carried into                                                                 |
+| ------------------------------------------------------ | ---------------------------------------------- | ---------------------------------------------------------------------------- |
+| Reordering its components (issue #122)                 | every writer, no confirmation                  | its standard BOMs and daily BOMs (`CompositionOrderPropagator`)              |
+| Its standard length (issue #126)                       | System Admin, with `applyToRelatedRecords`     | its daily BOMs' `standard_length` (`boms`' `CorrectionPropagator`)           |
+| Adding a component or material, or replacing one (#136) | System Admin, with `applyToRelatedRecords`     | its standard BOMs (with weights) and daily BOMs (`CompositionChangePropagator`) |
+| Its MI code, its product, removing a line              | nobody, the System Admin included              | (the 409)                                                                    |
+
+An MI nothing references takes any edit, a new product included (re-snapshotted through the
+factory).
+
+**Adding to or replacing in an MI's composition (issue #136).** `UpdateManufacturingInstructionDto`'s
+`components` entries may carry `replacesComponentId`/`replacesMaterialId`. A line naming none of
+the current lines is `ManufacturingInstructionCompositionEntryNotFound` (400
+`manufacturing-instruction-composition-entry-not-found`), and two entries claiming one line is
+`MiCompositionEntryClaimedTwice` (400 `mi-composition-entry-claimed-twice`). Each added line needs
+`standardWeights: [{ standardBomId, componentId, materialId, weight }]` with a positive weight for
+**every** standard BOM of the MI. `AddedLineWeights` checks them before anything is written. A
+missing weight or an unknown standard BOM is `StandardWeightRequired`, a 400
+`standard-weight-required` with `missing` and, only when there are some, `unknownStandardBomIds`.
+The whole edit then rolls back. The System Admin's confirmed edit resolves the composition
+strictly, so its 400s come before any 409; anyone else's edit of an MI in use is refused before
+its composition's own 400s.
+
+**A standard BOM in use** (`recordType: 'StandardBom'`) has a daily BOM pinned to it. Orders do
+not lock it: they reference the MI.
+
+- Delete: refused for everyone.
+- Weights, description and «فعال»: the System Admin may correct them without confirmation
+  (issue #126). `EditStandardBomHandler` goes through
+  `RecordDependencies.correctWithoutConfirmation()`, granted to the role
+  `StandardBomController.update()` looks up through `UserRoleProvider`. Nothing of a standard
+  BOM is snapshotted elsewhere (every comparison reads its current weights), so nothing
+  propagates.
+- **Another set of lines, `weights: []` included, or another MI:** never a correction, so it is
+  the 409 for everyone, the System Admin included. The check runs before the lines are
+  validated: on a standard BOM nothing uses, the same request is the 400
+  `standard-bom-weight-missing` or `standard-bom-line-not-in-mi`. For this reason
+  `UpdateStandardBomDto.weights` has no `@ArrayMinSize`; the POST DTO keeps it.
+
+The audit record of a standard BOM edit is `StandardBomEdited`: a weight change reads as
+`materialWeight:<component>:<material>` lines (`100` → `105`). Its event names its MI by the MI's
+code as the MI stands.
+
+## The System Admin's name corrections (issue #110)
+
+When a product, component or material in use is corrected with `applyToRelatedRecords`,
+`PrismaManufacturingInstructionsCorrectionPropagator` rewrites, in the correction's transaction:
+
+- the MI's `product_name`/`product_code` (a `Product` correction's `name` and `code` are its full
+  name and full code, each written only when it changed);
+- the component and material names of every MI's and standard BOM's composition.
+
+Weights, MI codes and the active flag are never touched. There is no event and no audit entry of
+an MI's or a standard BOM's. The MI's product snapshot goes through raw SQL so
+`manufacturing_instruction.updated_at` keeps its value: a correction is not an edit of the MI.
+
+## Composition order is stored, not implied
+
+An MI's components, and each component's materials, are in the order the caller sent them.
+`manufacturing_instruction_component`/`…_material` and `standard_bom_component`/`…_material`
+record it as `position` (0-based, per parent), written from the array index, and **every read
+that includes a composition orders by it** (`MI_COMPOSITION_INCLUDE`, the standard BOM's
+include, the export). Prisma guarantees no order for an `include` without an `orderBy`, so a new
+read of a composition must add one. On the wire the order is plain array order.
+
+**The propagators for an MI's composition edits are driven by this module's handler**, keyed by
+the MI's id. `products` no longer drives them:
+
+- **Reorder (issue #122):** `PrismaManufacturingInstructionsCompositionOrderPropagator`
+  rewrites `standard_bom_component.position` of every standard BOM of the MI, matched by
+  `component_id`.
+- **Add or replace (issue #136):** `PrismaManufacturingInstructionsCompositionChangePropagator`
+  runs the framework's `planCompositionChange` per standard BOM. It inserts added lines with that
+  standard BOM's weight (a component it lacks as a new component row), swaps replaced ids and
+  names in place (weights kept) and lays every line out in the corrected order.
+
+Both write only `standard_bom_component`/`standard_bom_material` rows, so `standard_bom.updated_at`
+stays. There is no event and no audit entry of a standard BOM's. `boms`' propagators carry the
+same edits into the daily BOMs.
 
 ## Queries `boms` reads through the `QueryBus`
 
-Two of this module's queries exist mostly for `boms`, each pinned by its own dependency-cruiser
-carve-out on the `boms` side:
+Each is pinned by its own dependency-cruiser carve-out on the `boms` side:
 
-- `GetManufacturingInstructionByMiCodeQuery` → `ManufacturingInstructionReadModel` — what
-  `BomCompositionFactory` clones a daily BOM's composition from.
-- `GetManufacturingInstructionDetailQuery` → `ManufacturingInstructionDetail` (components with
-  weights, plus `totalWeight`) — the dashboard's standard weights. It also serves
-  `GET /standard-boms/report/detail/:miCode`.
+- `GetManufacturingInstructionByMiCodeQuery(miCode, forShare = false)` →
+  `ManufacturingInstructionReadModel`. `BomCompositionFactory` clones a daily BOM's composition
+  from it and pins to its `currentStandardBomId`; `ManufacturingInstructionLookup` names the MIs
+  an order assigns. Both ask `forShare = true`, inside the unit of work that saves, so the MI's
+  row is held `FOR SHARE` until it commits. Throws `EntityNotFound` with the code. The MI code is
+  a plain string (`boms` may not import `MiCode`), normalised here.
+- `GetStandardBomDetailQuery(standardBomId)` → `StandardBomDetail` (`manufacturingInstructionId`,
+  components with weights, `totalWeight`). It is behind `boms`' `StandardWeights`, the standard
+  side of every comparison (dashboard, preview, export).
 
-Both are keyed by the business MI code as a plain string — `boms` may not import `MiCode` — and
-both throw `EntityNotFound` with the MI code as its `entityId` when nothing matches. Changing
-either read model changes `boms`.
+Changing either read model changes `boms`.
 
 ## Reporting
 
 `POST /standard-boms/report`, its filter options and the export go through
-`ManufacturingInstructionReportRepository` (`application/service/`), a read-model port implemented
-by `PrismaManufacturingInstructionReportRepository`, which queries `standard_bom*` directly for a
-projected shape and never loads an aggregate — the same reason `boms` has its own report port.
+`StandardBomReportRepository` (`application/service/`), a read-model port implemented by
+`PrismaStandardBomReportRepository`. It queries `standard_bom*` and `manufacturing_instruction`
+directly for a projected shape and never loads an aggregate.
 
 - `page` is **1-based** (`@IsPositive()`; `skip = (page - 1) * pageSize`).
-- Filters `activeStatuses`, `productNames`, `componentNames`, `miCodes` follow the
-  reporting rule: absent is unfiltered, `[]` matches nothing. `activeStatuses` can't use Prisma's
-  `in` on a boolean, so it is special-cased: `[]` matches nothing, one value is an equality, both
-  values add no condition.
-- Sort is `miCode` ascending by default; `sortBy: 'productName'` sorts by product name then MI
-  code, both in `sortDir`.
-- The port also declares `findDetailById`, which no handler calls.
+- Filters `activeStatuses`, `productNames`, `componentNames`, `miCodes` follow the reporting
+  rule: absent is unfiltered, `[]` matches nothing. `activeStatuses` can't use Prisma's `in` on a
+  boolean: `[]` matches nothing, one value is an equality, both add no condition.
+- Rows sort by MI code, then in registration order, **oldest first** («به ترتیب ثبت»). With
+  `sortBy: 'productName'` they sort by product name, then the same key. `sortDir: 'desc'` is the
+  ascending order **fully reversed**, ties included (MI code and registration order descend too).
+  The export follows the report's order.
+- Each row carries `isCurrent`. The standard-BOM report, filter options and export have **no**
+  product code column.
 
-The query class's own doc comments ("zero-based", "empty array means no filter") are stale; the
-repository is the behaviour.
-
-## Composition order is stored, not implied
-
-A standard BOM's components, and each component's materials, are in the order the caller sent
-them. `standard_bom_component` and `standard_bom_material` record it as `position` (0-based, per
-parent), written from the array index by `toNestedCreate` in
-`manufacturing-instruction.repository.ts`, and **every read that includes the composition orders by
-it** — the aggregate's load (`COMPOSITION_INCLUDE`) and the export (`ORDERED_COMPOSITION` in
-`manufacturing-instruction-report.repository.ts`). Prisma guarantees no order for an `include`
-without an `orderBy`, so a new read of the composition must add one. On the wire the order is plain
-array order. The migration that introduced `position` backfilled existing rows from physical
-insertion order (`ctid`).
-
-**A product's reordering is carried in (issue #122).** When a product's components are reordered
-(see `products/CLAUDE.md`), `PrismaManufacturingInstructionsCompositionOrderPropagator`
-(`infrastructure/persistence/manufacturing-instructions-composition-order.propagator.ts`), a
-`CompositionOrderPropagator`, rewrites in the edit's transaction the `standard_bom_component.position`
-of every standard BOM of that product, matched by `component_id`; a line whose component the product
-no longer has keeps its relative place after the others. Only the rows that move are updated;
-materials, weights, the MI code, the active flag and `standard_bom.updated_at` stay. No event and no
-audit entry of a standard BOM's. This and a product's composition correction (below) are the only
-ways a standard BOM's composition changes other than its own edit.
-
-**A product's composition correction is carried in (issue #136).** When the System Admin adds to
-or replaces in the composition of a product in use (see `products/CLAUDE.md`),
-`PrismaManufacturingInstructionsCompositionChangePropagator`
-(`infrastructure/persistence/manufacturing-instructions-composition-change.propagator.ts`), a
-`CompositionChangePropagator`, brings every standard BOM of the product along, in the edit's
-transaction:
-
-- **Weights first.** `AddedLineWeights.of(change, standardBoms)`
-  (`application/service/added-line-weights.ts`, pure) checks, before this propagator writes any
-  standard BOM row — the product itself is already saved by then, in the same transaction — that each
-  added line carries a positive standard weight for **every** standard BOM of the product and none
-  for a standard BOM not of it. Otherwise `StandardWeightRequired` (`application/exceptions/`) →
-  **400 `standard-weight-required`** with `missing: [{ miCode, componentName, materialName }]`
-  (standard BOM by standard BOM in MI-code order, line by line) and, only when there are some,
-  `unknownStandardBomIds`; the whole edit — the product included — rolls back, which relies on the
-  product handler's one transaction. It answers `PATCH /products/:id`, which documents it.
-- **Known race, not locked:** a standard BOM of the product registered concurrently and committing
-  after this propagator's read misses the correction, and so do its daily BOMs (see
-  `products/CLAUDE.md`).
-- **Then the plan**, the framework's `planCompositionChange` per standard BOM: added lines inserted
-  with *that* standard BOM's weight (a component it lacks as a new component row), replaced
-  components' and materials' ids and names swapped in place (weights kept), every line laid out in
-  the corrected order. Only `standard_bom_component`/`standard_bom_material` rows are written, so
-  `standard_bom.updated_at` stays; no event, no audit entry of a standard BOM's. It reads only this
-  module's tables, so `boms`' propagator neither depends on it nor on running after it.
-
-## The Excel export is rendered here, not by the client
-
-`POST /standard-boms/report/export` answers with the `.xlsx` file itself, mirroring `boms`' export:
-the handler returns `ManufacturingInstructionExportResult`, and `StandardBomController.export()`
-shapes it with `buildManufacturingInstructionExportGrid`
+**The Excel export is rendered here, not by the client.** `POST /standard-boms/report/export`
+answers with the `.xlsx` file itself, mirroring `boms`' export: the handler returns
+`StandardBomExportResult`, and the controller shapes it with `buildStandardBomExportGrid`
 (`infrastructure/spreadsheet/standard-bom-export-grid.ts`) and renders it with the framework's
-spreadsheet helpers. The request takes `format` (`perMaterial` | `perBom`) and no time zone —
-nothing in this export is a point in time. `active` is written بله/خیر, a missing description `-`,
-and the file is named `گزارش-آنالیز-های-استاندارد.xlsx`.
+spreadsheet helpers. The request takes `format` (`perMaterial` | `perBom`) and no time zone.
+Both formats write «جاری» (`isCurrent`) right before «فعال» (`active`), each as بله/خیر. A
+missing description is `-`, and the file is named `گزارش-آنالیز-های-استاندارد.xlsx`.
 
-## The brand moved into the product's name (issue #142)
+## The migrations (ADR 0011)
 
-Design: `docs/superpowers/specs/2026-11-29-brand-in-product-name-design.md`. A standard BOM has no
-brand any more: a product with another brand is another product, its brand at the end of its name.
-Nothing here — aggregate, commands, read models, report, filter options, either export format —
-carries one, and a request body still sending `brand` is a 400 like any unknown property.
+Three, in order. Each was written and reviewed for this module and is never edited once it has
+run anywhere.
 
-- **`standard_bom.legacy_brand`** (Prisma `legacyBrand String?`) is the old `brand` column, renamed
-  and nullable by `…_brand_into_product_name_schema`. **No domain code reads it**: only the
-  carry-over does, and only the test stack writes it. NULL everywhere after the carry-over.
-- **The carry-over** is `products`' migration `…_brand_into_product_name` (one idempotent `DO`
-  block, see `products/CLAUDE.md`): it moves each standard BOM's brand into its product's name,
-  splitting a product with several brands, re-points the standard BOMs and rewrites their
-  `product_name`/`product_code` and their daily BOMs' and orders' snapshots, then sets
-  `legacy_brand` to NULL.
-- **`ManufacturingInstructionsTestingModule`** (`infrastructure/testing/`, mounted by `AppModule`
-  at `NODE_ENV === 'test'` only; no sign-in, `@SkipThrottle()`):
-  `POST /api/testing/standard-boms/legacy-standard-boms` — the body of `POST /standard-boms` plus
-  `brand` (`LegacyStandardBomDto`) → **201 `{ id }`**. It registers the standard BOM exactly as the
-  real route does, through the `CommandBus` (snapshots, clone, audit entry as the bearer token's
-  user), then writes `legacy_brand` (English digits, as the old `Brand` stored them) with raw SQL,
-  so `updated_at` stays.
-- Old audit entries keep their `brand` lines; new ones never have one.
+1. **`…_manufacturing_instruction_schema`** (additive): it creates the three
+   `manufacturing_instruction*` tables, adds `standard_bom.manufacturing_instruction_id` and
+   `registration_sequence` (`SERIAL`), adds `bom.manufacturing_instruction_id` and makes
+   `bom.standard_bom_id` nullable (the pin), and adds
+   `bom_order_mi_code.manufacturing_instruction_id`.
+2. **`…_manufacturing_instruction_carry_over`**: one idempotent `DO` block, so a stop rolls back
+   everything. It gives each standard BOM an MI of its own (its MI code with English digits, its
+   standard length, product snapshot and composition), points the standard BOM at it, and moves
+   order lines and daily BOMs to the MI of their standard BOM, which stays the daily BOM's pin.
+   A daily BOM or order line whose standard BOM was deleted (before issue #94) is attached by its
+   MI code, compared after digit normalisation, and the daily BOM is pinned to that standard BOM.
+   It writes no audit entry and leaves every `updated_at` as it was. **Before anything is
+   written, it stops with `RAISE EXCEPTION`, naming the rows for a fix by hand, at:**
+   - two standard BOMs whose MI codes are equal only after digit normalisation;
+   - daily BOMs, and order lines, whose standard BOM is gone and whose MI code no standard BOM
+     carries;
+   - orders that would assign one MI twice, which the cleanup's unique index would otherwise
+     refuse unnamed;
+   - standard BOMs whose product, component or material no longer exists, which would become
+     MIs naming nothing.
+3. **`…_manufacturing_instruction_cleanup`**: drops the columns the carry-over moved
+   (`standard_bom.mi_code`, `standard_length`, `product_*`, `legacy_brand`,
+   `bom_order_mi_code.standard_bom_id`), drops `product_component`/`product_material`, makes the
+   new MI columns `NOT NULL`, renames `bom.standard_bom_mi_code` to `mi_code` (hand-amended from
+   Prisma's drop-and-add, which would have lost the data) and adds unique
+   `(order_id, manufacturing_instruction_id)`.
+
+`test/integration/manufacturing-instruction-carry-over.int-spec.ts` replays the migrations up to
+the schema one into a scratch Postgres schema inside a transaction it rolls back, then runs the
+carry-over against seeded legacy rows. It covers each case above.

@@ -264,14 +264,15 @@ banner, so it is the dialog's `role="alert"` and the dialog stays open (the acce
 there). Specs flush `recordHasDependentsBody()` from `core/http/testing/`.
 
 **The System Admin's correction is the one exception** (issue #110): the name (and a material's
-code) of a material, product, component, equipment or activity in use may be corrected, the change
+code) of a material, product, component, equipment or activity in use, and an MI's composition
+(below), may be corrected, the change
 carried into every related record and history. The edit routes take one optional
 `applyToRelatedRecords`; the 409 above **is** the prompt. Every one of those five edit dialogs saves
-through `CorrectionConfirmation.save(send, correctable, returnFocusTo)`
+(and `MiFormDialog`) through `CorrectionConfirmation.save(send, correctable, returnFocusTo)`
 (`ui/correction-confirmation/`): it sends the edit without the flag; on a `record-has-dependents`
 refusal, **only** when the role passes `canCorrectRecordsInUse` and `correctable` is true (the
-dialog's own judgement: a product's composition removing nothing, an activity's specialty
-unchanged), it opens
+dialog's own judgement: an MI's edit removing no line and keeping its MI code and product, an
+activity's specialty unchanged), it opens
 `CorrectionConfirmationDialog` — stacked over the edit dialog, titled «اعمال در اطلاعات و سوابق
 مرتبط», worded by `correctionConfirmationMessage()` (the same "where it is used" clause as the
 refusal, plus that the change reaches every related record and history), «انصراف» / «تایید». «تایید»
@@ -289,30 +290,36 @@ dialog's `send(true)` closure reads (issue #136, below). Specs drive it with
 `ui/correction-confirmation/testing/`, after `signInAs(role, httpMock)`
 (`core/identity/testing/sign-in-as.ts`).
 
-**A product's composition in use** (issue #136) is the one correction beyond a name: the System
-Admin may add components and materials, and replace a component or a material, never remove one.
-`ProductFormDialog`'s edit body comes from `features/products/composition-edit.ts`: every row keeps
-the id it opened with, so a row whose picker still names what it opened with is sent with its `id`,
-one whose picker now names something else is a **replacement** — no `id`, `replacesId` = the id it
-opened with, the new `name` (a replaced component's material rows keep their own `id`s) — and a row
-with no id is an addition. `correctable` is `removesNothing` (every component and material it
-opened with is still on a row, by id; removed and added back by name is still a removal). When the
-edit adds materials (an added component's included), `beforeConfirming` reads the product's
-standard BOMs (`StandardBomsGateway.listOfProduct`, `GET /standard-boms` narrowed by `productId`,
-inactive ones included) and opens **`StandardWeightsDialog`** stacked over the edit dialog; its
-answer rides on the confirmed re-send as each added material's `standardWeights:
-[{ standardBomId, weight }]` (`withStandardWeights`). A product with no standard BOM skips it.
-The dialog's markup is the acceptance suite's contract: titled «وزن استاندارد مواد اولیه تازه»
-(`app-dialog-head`, so that is its name); one outline `mat-form-field` per added material × standard
-BOM, materials' order then standard BOMs', its `mat-label` exactly «وزن استاندارد {material} جز
-{component} آنالیز استاندارد {miCode}» (`<label for>`; the unit «گرم» is a `matTextSuffix`, outside
-the label); `type="text"` `inputmode="decimal"`, Persian digits and «٫» read
-(`parseStandardWeight`); required and positive, a wrong field's `mat-error` «وزن استاندارد را وارد
-کنید.» on submit, «ادامه» never disabled; footer «انصراف» (closes with nothing) / «ادامه» (closes
-with `result[i]` = the `i`-th added material's weights). `server-errors.ts` words
-`standard-weight-required` (the MI codes of `missing`, each once), `product-composition-duplicate-entry`
-and, as "reopen the form", `product-composition-entry-claimed-twice` / `-entry-not-found` at the
-form root.
+**An MI's composition in use** (issue #136, moved from the product to the MI by the MI design,
+`docs/superpowers/specs/2026-12-07-manufacturing-information-design.md`) is the one correction beyond
+a name: the System Admin may add components and materials to an MI, and replace a component or a
+material, never remove one — and never change its MI code or product (the API refuses both, so the
+dialog offers no confirmation for them and the refusal is the alert). `MiFormDialog`'s edit body
+comes from `features/manufacturing-instructions/composition-edit.ts` (`toUpdateMiDto`): MI code,
+standard length and product only when changed, and the whole composition in its order on screen.
+Every row keeps the catalog id it opened with (`openedId`), so a row whose picker still names it is
+**kept** (`{ componentId }` / `{ materialId }`), one naming something else is a **replacement** (the
+new id plus `replacesComponentId` / `replacesMaterialId`), and a row with no opened id is an
+**addition**. `correctable` is `removesNothing` (every component and material it opened with still on
+a row, by id; removed and added back is still a removal) **and** MI code and product unchanged. When
+the edit adds lines (an added component's included), `beforeConfirming` reads the MI's standard BOMs
+(`StandardBomsGateway.listOfMi`, `GET /standard-boms?manufacturingInstructionId=…`, inactive ones
+included) and opens **`StandardWeightsDialog`** (`features/manufacturing-instructions/`) stacked
+over the edit dialog; its answer rides on the confirmed re-send as `standardWeights: [{
+standardBomId, componentId, materialId, weight }]` (`withStandardWeights`). An MI with no standard
+BOM skips it. The dialog's markup is the acceptance suite's contract: titled «وزن استاندارد مواد
+اولیه تازه» (`app-dialog-head`, so that is its name); one outline `mat-form-field` per added line ×
+standard BOM, its `mat-label` exactly «وزن استاندارد {material} جز {component} آنالیز استاندارد
+{registeredAt}» — the standard BOMs of one MI share its code, so each is named by when it was
+registered, `formatTehranJalaliDateTime` (Tehran clock, Persian digits); `<label for>`, the unit
+«گرم» a `matTextSuffix` outside the label; `type="text"` `inputmode="decimal"`, Persian digits and
+«٫» read (`parseStandardWeight`); required and positive, a wrong field's `mat-error` «وزن استاندارد
+را وارد کنید.» on submit, «ادامه» never disabled; footer «انصراف» (closes with nothing) / «ادامه».
+`features/manufacturing-instructions/server-errors.ts` words `standard-weight-required` (the MI
+codes of `missing`, each once), `mi-composition-duplicate-entry` and, as "reopen the form",
+`mi-composition-entry-claimed-twice` / `manufacturing-instruction-composition-entry-not-found` at the
+form root. **A product has no composition any more**: `ProductFormDialog` edits naming, code and
+folder only, and the `product-composition-*` problem types are gone.
 
 **Authentication is not generated.** The `bearer` scheme is `accessTokenInterceptor`, registered via
 `provideHttpClient(withInterceptors([...]))` in `app.config.ts` — see [Authentication](#authentication).
@@ -422,7 +429,8 @@ src/
       forms/       shared signal-form validators (positiveNumber)
       i18n/        Persian numerals, search normalizer, approval/role/active/PM-status labels
       material/    Material providers: Jalali date adapter, Persian paginator and datepicker intl
-      users/ materials/ components/ products/ boms/ standard-boms/ orders/ bom-dashboard/ audit-log/
+      users/ materials/ components/ products/ manufacturing-instructions/ boms/ standard-boms/
+      orders/ bom-dashboard/ audit-log/
       maintenance/ one gateway per domain (plus material-weight-edit.ts in bom-dashboard/);
                    maintenance/ has six: equipment, maintenance-activities, pm-plans, pm-schedule,
                    pm-dashboard, pm-plan-import (issue #127)
@@ -435,25 +443,32 @@ src/
     api/         GENERATED. Off-limits.
 ```
 
-`features/`: `home`, `login`, `not-found`, `orders`, `boms`, `standard-boms`, `products`, `materials`,
+`features/`: `home`, `login`, `not-found`, `orders`, `boms`, `standard-boms`, `products`,
+`manufacturing-instructions` (see [Manufacturing information](#manufacturing-information-mi)), `materials`,
 `components`, `users`, `audit-log`, `bom-dashboard`, and the maintenance group `equipment`,
 `maintenance-activities`, `pm-plans`, `pm-schedule` (see [Maintenance](#maintenance-cmms)), and the QC group
 `qc-activities`, `qc-equipment`, `qc-inspection`, `qc-executions` (see [Production QC](#production-qc)). This mirrors the backend's
 `framework/` vs `modules/<domain>/` vocabulary.
 
-**A page may chain one feature's dialog into another's.** After a product is registered
-(issue #128), `ProductsPage` opens `OfferStandardBomDialog` («خیر» / «بله، تعریف آنالیز
-استاندارد», only for `canManageStandardBoms`) and, on «بله», `standard-boms`'
-`StandardBomFormDialog` in create mode with `lockedProductId` — the product preselected and shown as
-edit mode's plain «محصول:» label, no picker. That is why `ProductsGateway.register` returns the
-registered `AppProduct` and `ProductFormDialog` closes with it in create mode (edit still closes
-with `true`). The standard-BOMs page's own create flow never passes `lockedProductId`.
+**A page may chain one feature's dialog into another's**, product → MI → standard BOM (issue #128,
+reshaped by the MI design). Each offer is the generic `OfferDialog` (`ui/offer-dialog/`, data `{
+question, acceptLabel }`, «خیر» / the accept label, closing `true` only on accept); the offers and
+the chain live in `features/manufacturing-instructions/mi-offers.ts`. After a product is registered,
+`ProductsPage` asks `MI_OFFER` («… روش تولید تعریف کنید؟», «بله، تعریف روش تولید», only for
+`canManageManufacturingInstructions`) and, on accept, opens `MiFormDialog` in create mode with
+`lockedProductId` — the product shown as a plain «محصول:» line, no picker. Once an MI is registered
+— from that offer or the MI page's «روش تولید جدید» (`registerMi`) — it asks `STANDARD_BOM_OFFER`
+(«بله، تعریف آنالیز استاندارد», only for `canManageStandardBoms`) and opens `StandardBomFormDialog`
+with `{ mode: 'create', mis: [mi], lockedMiId }`, the MI shown as «روش تولید: <MI code> — <product>».
+That is why `ProductsGateway.register` and `ManufacturingInstructionsGateway.register` return the
+registered record and both forms close with it in create mode (edit still closes with `true`).
 
-**«تعریف … مشابه» is a pre-filled create, never an edit** (issue #133). The products and
-standard-BOMs row menus offer «تعریف محصول مشابه» / «تعریف آنالیز مشابه» (same gating as each
-page's «افزودن …» button); each opens its form dialog in **create** mode with a `source`
-(`ProductFormDialogData` / `StandardBomFormDialogData`) that pre-fills every field and the
-composition. It saves through the ordinary create path, so none of edit mode's in-use locks or
+**«تعریف … مشابه» is a pre-filled create, never an edit** (issue #133). The products, MI and
+standard-BOMs row menus offer «تعریف محصول مشابه» / «تعریف روش تولید مشابه» / «تعریف آنالیز مشابه»
+(same gating as each page's «افزودن …» button); each opens its form dialog in **create** mode with a
+`source` (`ProductFormDialogData` / `MiFormDialogData` / `StandardBomFormDialogData`) that pre-fills
+every field and the composition. A similar standard BOM is always for its source's MI (fixed, no
+picker), weighing the MI's current lines with the source's weights. It saves through the ordinary create path, so none of edit mode's in-use locks or
 System Admin correction confirmation apply, and a source in use is only read. A dialog opened from
 a menu item passes `restoreFocus` the row's «عملیات بیشتر» trigger, since the item itself is gone.
 
@@ -642,7 +657,7 @@ each role sees only its own shortcuts there.
   drawer.
 - **`/boms?register=true` opens the registration form** — the target of the «ثبت آنالیز روزانه
   جدید» shortcut. `BomsPage`'s `register` input opens the same `BomFormDialog` as «افزودن آنالیز
-  روزانه», once, only for `canManageBoms` and only after the standard BOMs and products it picks from
+  روزانه», once, only for `canManageBoms` and only after the MIs it picks from
   have loaded; then it drops the parameter with `replaceUrl`, so a reload or back does not reopen
   it (for every role).
 - **`/qc-inspection?scan=true` starts the QR scan** — the target of the QC Inspector's «اسکن QR
@@ -1174,6 +1189,51 @@ shortcuts (issue #130): the QC Inspector's «بازرسی حین تولید» an
 - **Audit log**: record types `QcActivity` «فعالیت QC», `QcExecution` «انجام QC» (`Deleted` «حذف سابقه
   انجام QC»); an assignment is an `Equipment` edit with field `qcActivity` «فعالیت QC».
 
+## Manufacturing information (MI)
+
+An MI («روش تولید») is a product's recipe: a unique MI code, a standard length («متراژ
+استاندارد») and the composition (components, each with its materials, in order) — the composition
+moved here from the product (design `docs/superpowers/specs/2026-12-07-manufacturing-information-design.md`,
+ADR 0011). A product may have several MIs; standard BOMs, orders and daily BOMs all refer to an MI.
+`core/manufacturing-instructions/` holds `ManufacturingInstructionsGateway` (`list(productId?)` —
+`GET /manufacturing-instructions`, `{ items }`, optionally narrowed by `productId` — `register`,
+`update` (`PATCH` answers the read model), `delete`). Writers are `canManageManufacturingInstructions`
+(مدیر سیستم، مدیریت، مدیر کارخانه); the API lets every production role read.
+
+- **`/manufacturing-instructions`** (`features/manufacturing-instructions/`), menu «روش تولید» under
+  «اطلاعات پایه», directly above «محصولات», for `MANAGERS`. h1 «مدیریت روش‌های تولید», filled «روش
+  تولید جدید» (writers), a data sheet «فهرست روش‌های تولید» searched by «جستجوی کد MI یا محصول»;
+  columns «کد MI», «محصول» (full name), «کد محصول» («-» when null), «متراژ استاندارد» (Persian
+  digits), and the row menu «عملیات بیشتر برای {miCode}»: «ویرایش», «تعریف روش تولید مشابه»,
+  «تعریف آنالیز استاندارد» (`canManageStandardBoms`), then «حذف» under a divider. Writers also read
+  products, components and materials for the form. After a delete the list re-reads and focus goes
+  to «روش تولید جدید».
+- **`MiFormDialog`** («ثبت روش تولید جدید» / «ویرایش روش تولید {miCode}», submit «ثبت روش تولید»):
+  the product picker («<full name> — <full code>», the full name once chosen; a fixed product is a
+  plain «محصول:» line), «کد MI» (taken: `mi-code-already-exists` on the field), «متراژ استاندارد»
+  (blank until typed, above zero), then the composition editor: «افزودن جز», per component a
+  material list with «افزودن مواد اولیه», and «انتقال {name} به بالا/پایین» buttons to reorder
+  (focus follows the moved row). An MI with no component is refused at the form root before sending.
+  In use, edits are refused (`recordHasDependentsMessage()` at the form root), except the System
+  Admin's composition correction — see [Gateways](#gateways-how-features-reach-the-api).
+- **`ConfirmDeleteMiDialog`** names the MI; an MI in use shows the refusal in the dialog.
+- **Products**: `ProductDetailsDialog` lists the product's MIs (below); a new product is offered its
+  MI (the chain under [Directory layout](#directory-layout)).
+- **Standard BOMs** pick an MI («روش تولید», a searchable select of «<MI code> — <product>»), and
+  their composition is the MI's, read-only, with only the weights typed; the MI is locked in the edit
+  form, which never sends `manufacturingInstructionId`. The list adds «تاریخ ثبت» (Jalali, viewer's
+  zone) and «جاری» («بله»/«خیر»: the MI's newest standard BOM is its current one), and is ordered by MI code, then
+  registration, oldest first; the report's detail shows both facts. Refusals
+  `standard-bom-manufacturing-instruction-not-found` / `-immutable`, `standard-bom-weight-repeated`
+  and `standard-bom-line-not-in-mi` are worded at the form root.
+- **Daily BOMs carry `miCode` and `standardBomId`** — the standard BOM pinned at registration, or
+  `null` when the MI had none. Unpinned, the analysis is **«بدون آنالیز استاندارد»**: the preview
+  says so in a `.dialog-notice` instead of differences, the dashboard card in a
+  `p.analysis__no-standard` (its standard weights «-», no pills), the report detail in an «آنالیز
+  استاندارد» fact; the dashboard's `score`, `standardWeight` and `difference` are nullable for it.
+  `BomFormDialog` picks from the MIs (`GET /manufacturing-instructions`), not standard BOMs and
+  products; the daily-BOM report filters by `miCodes`.
+
 ## The product tree
 
 `/products` files products in a tree of folders (design
@@ -1219,7 +1279,9 @@ snapshots, which now hold the full name.
   `docs/superpowers/specs/2026-11-29-product-details-dialog-design.md`): a click on the row — not on
   a button inside it — or Enter on the focused tree item opens `ProductDetailsDialog` («جزئیات
   محصول»: a `dl` of «نام کامل», «نام», «کد», «کد کامل», «پوشه» (the folder's `fullName`, «ریشه» at
-  the root), then `<ol aria-label="اجزای محصول">`, each item «<component> مواد اولیه: <m1>، <m2>»).
+  the root), then the section «روش‌های تولید»: a `mat-table` `aria-label="روش‌های تولید"` of the
+  product's MIs («کد MI», «متراژ استاندارد»), read with `list(productId)`, with its own progress bar,
+  retry banner and empty line «برای این محصول هنوز روش تولیدی تعریف نشده است.»).
   Its «ویرایش» / «تعریف محصول مشابه» (only with `canManageProducts`) close it with `'edit'` /
   `'duplicate'`, and the page opens the same `ProductFormDialog` the row menu does, focus returning
   to the tree item. Its head's own close button is off, so the footer «بستن» is the only one by
@@ -1263,8 +1325,14 @@ snapshots, which now hold the full name.
   delete refused by products below is worded for a folder in `mapFolderDeleteError` («… زیرا ۱ محصول
   («…») زیر آن ثبت شده است.»).
 - **`SearchableSelectOption.chosenLabel`**: what the box shows once the option is picked, when
-  shorter than the list's `label`. The standard BOM form lists «<fullName> — <fullCode>» (filtered by
+  shorter than the list's `label`. The MI form lists «<fullName> — <fullCode>» (filtered by
   either) and shows the full name alone once chosen.
+- **`app-searchable-select` anchors its list below its error.** Focus opens the autocomplete list,
+  and Material anchors it under the box — over the field's `mat-error`. So while an error shows
+  (`showsError`: touched and invalid) `matAutocompleteConnectedTo` is the whole `mat-form-field`
+  (`matAutocompleteOrigin`), error line included; otherwise it is unset and Material uses the box.
+  It matters because `appRevealFormErrors` focuses the first invalid picker after a refused submit.
+  Material types the input without `undefined`, hence the one commented cast in `listOrigin`.
 - **A product from before the tree has `code`/`fullCode` `null`** until the carry-over reaches it
   (`AppProduct`, the snapshots' `productCode`): shown as «-», matched by its full name alone, and its
   move dialog asks for a code (a `.dialog-notice` and a required «کد»), since a move must send one.
@@ -1288,7 +1356,7 @@ snapshots, which now hold the full name.
 
 ## Orders and the daily-BOM form
 
-An order («سفارش», issue #101) is a unique number with the MI codes (standard BOMs) assigned to it;
+An order («سفارش», issue #101) is a unique number with the MI codes (MIs) assigned to it;
 a daily BOM is registered only for a defined order, with one of its codes. `core/orders/` holds
 `OrdersGateway` (`list`, `findByNumber` — `null` on 404, the number trimmed, its digits Latin and
 URI-encoded — `define`, `addMiCode`, `update`, `delete`).
@@ -1332,9 +1400,9 @@ URI-encoded — `define`, `addMiCode`, `update`, `delete`).
     with `disabledInteractive` (focusable, `aria-disabled`; the click handlers ignore them) and
     `aria-describedby` → the visible reason `orderInUseReason(n)` (which still states the count — a
     warning, not a statistic). «افزودن کد MI» stays open.
-  - Writers also read `GET /standard-boms` and `GET /products`: `miCodeOptions()`
-    (`mi-code-option.ts`) names each MI code by its **product** («1001 — کابل 2.5»), and the dialogs
-    take those options, not standard BOMs.
+  - Writers also read `GET /manufacturing-instructions`: `miCodeOptions()` (`mi-code-option.ts`)
+    names each MI code by its **product** («1001 — کابل 2.5») — every MI, one without a standard BOM
+    included — and the dialogs take those options, not MIs.
 - **`OrderFormDialog`** («تعریف سفارش» / «ویرایش سفارش …»): «شماره سفارش» and «کدهای MI», a
   `mat-chip-grid` (bound with `[formField]` — signal forms' CVA interop) whose input is a
   `matAutocomplete` combobox: typing narrows the options by code or product (`offeredMiCodes`), a
@@ -1359,7 +1427,7 @@ URI-encoded — `define`, `addMiCode`, `update`, `delete`).
   composition), and an undefined order is an `app-error-banner` in the form. In edit mode it offers
   the order's codes of the daily BOM's own product plus the current code (so a changed number never
   blanks the select); choosing one re-clones the composition, keeping each weight whose
-  component/material pair both share, and the PATCH carries `standardBomMiCode` and `components`.
+  component/material pair both share, and the PATCH carries `miCode` and `components`.
   `bom-order-not-defined` lands on «شماره سفارش», `bom-mi-code-required` and
   `bom-mi-code-not-in-order` on «کد MI». A `mat-select`'s label has no `for`: specs find its field
   by `mat-label` text. **Layout is load-bearing**, because the acceptance suite's `isVisible()` is
@@ -1480,7 +1548,7 @@ show the result.
   vanish — its expansion header, and focuses it once the new `bom` input has rendered.
 - **The inline weight edit sends the whole composition** — `PATCH /boms/:id` replaces `components`
   wholesale, so `core/bom-dashboard/material-weight-edit.ts` rebuilds it from the card's lines,
-  grouped by component, plus `standardBomMiCode`. **«ذخیره» does not send it**: a valid weight opens
+  grouped by component, plus `miCode`. **«ذخیره» does not send it**: a valid weight opens
   `DailyBomEditReasonDialog` (textarea «دلیل ویرایش», «انصراف» / «ثبت»), which sends that body plus
   `editReason` and `editSource: 'dashboard'`. It closes with `true` on success — the card then closes
   its input, focuses the pencil and emits `changed`; cancelling leaves the input as typed. Its
@@ -1528,8 +1596,8 @@ show the result.
 
 ## Unmeasured daily-BOM lines
 
-The System Admin's correction of a product in use (issue #136) adds its new materials to every
-daily BOM of the product **unmeasured**: `weight: null` on `GET /boms/:id` and `GET /boms`
+The System Admin's correction of an MI in use (issue #136, now on the MI) adds its new lines to
+every daily BOM of the MI **unmeasured**: `weight: null` on `GET /boms/:id` and `GET /boms`
 materials, `actualWeight` and `difference` `null` on the weight-difference and dashboard lines. The
 `App*` types carry it as `number | null` (`measuredOrNull` in `core/boms/unmeasured-weight.ts`:
 absent still reads `0`, `null` stays `null`).
@@ -1620,9 +1688,11 @@ for exactly this. This proves each page's _markup_, not any real payload; a form
 not reachable by `goto`** and is left to the manual pass — unless a click-reached audit drives it
 there (`auditRoute`'s `reachState`). Those exist for the dashboard's open panel, its rejection
 dialog submitted empty, its edit-reason dialog refused (a test-local `PATCH /api/boms/*` stub
-answering `edit-reason-required`), `/products`' `StandardWeightsDialog` refused empty (issue
-#136: a test-local `PATCH /api/products/1` stub answering `record-has-dependents`, a second
-material stubbed for the picker), the `/boms` preview, the `/boms` edit-details dialog, `/orders`' details panel (desktop and
+answering `edit-reason-required`), `/manufacturing-instructions`' registration form refused
+empty, its edit form, its standard-BOM offer after a registration and its `StandardWeightsDialog`
+refused empty (issue #136: a test-local `PATCH /api/manufacturing-instructions/mi-1` stub answering
+`record-has-dependents`, a second material stubbed for the picker), `/products`' MI offer after a
+registration, the MI form it opens and the details dialog's MI table, the `/boms` preview, the `/boms` edit-details dialog, `/orders`' details panel (desktop and
 phone) and its «افزودن کد MI» autocomplete, and
 `/pm-schedule/overview`'s table view, occurrence details dialog and busy-day list, and the QC
 pages' define dialog refusing a blank title, a record's details dialog, the scan dialog, the
@@ -1638,7 +1708,9 @@ Chromium's `--use-fake-device-for-media-stream --use-fake-ui-for-media-stream
 --use-file-for-fake-video-capture=<a Y4M showing a QR>` and the camera permission granted. **Requests with
 query parameters need a predicate, not a glob**: `'**/api/pm-schedule/overview'` does not match
 `…/overview?from=…`, so the two schedule reads (and the folder's history, which takes `from`/`to`
-since issue #114 and holds a missed row to grade) are stubbed by `url.pathname`, and their rows are
+since issue #114 and holds a missed row to grade) are stubbed by `url.pathname`, as are
+`/api/manufacturing-instructions` (the product details dialog asks `?productId=`) and
+`/api/standard-boms` (the MI correction asks `?manufacturingInstructionId=`), and their rows are
 generated from the request's own `from` (`pmOccurrencesFrom`) — every status, and five occurrences on
 one day — so whatever month the browser's clock opens on, the calendar has chips and a «+N مورد
 دیگر» to grade. One

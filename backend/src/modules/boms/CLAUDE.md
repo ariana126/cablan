@@ -1,32 +1,33 @@
 # Daily BOMs (`src/modules/boms/`)
 
-A daily BOM ("آنالیز روزانه") registers, against a specific work order, a snapshot of a standard
-BOM's composition: an order number, a tracking number, an optional description, and a composition
-of components/materials with the weights actually measured, cloned from a **standard BOM** at
-registration — one level down the clone chain Product → ManufacturingInstruction → Bom. This module
+A daily BOM ("آنالیز روزانه") registers, against a specific work order, the weights actually
+measured for an **MI** («روش تولید»): an order number, a tracking number, an optional description,
+and a composition of components/materials cloned from the MI at registration, the catalog →
+ManufacturingInstruction → Bom clone chain (ADR 0011). It is **pinned** to one standard BOM of
+its MI, the one its comparisons read, or to none while the MI has none. This module
 also owns the review (approve / reject), each edit's reason and edit details, re-sampling a rejected one, the report and its export, and the daily dashboard — and the **orders** («سفارشات», issue #101) a daily BOM is registered for (see [Orders](#orders-سفارشات-issue-101)). Follows the vertical-slice
 layout in `backend/CLAUDE.md`'s "Architecture" section.
 
 ## Endpoints
 
-| Route | Guard | Handler |
-|---|---|---|
-| `POST /boms` | `@Roles(QcInspector, Management, SystemAdmin, FactoryManager)` | `RegisterBomHandler` |
-| `PATCH /boms/:id` | same | `EditBomHandler` |
-| `DELETE /boms/:id` | same | `DeleteBomHandler` (hard delete) |
-| `POST /boms/:id/approval` / `POST /boms/:id/rejection` | `@Roles(...BOM_REVIEWER_ROLES)` (Management, SystemAdmin, FactoryManager) | `ApproveBomHandler` / `RejectBomHandler` |
-| `POST /boms/:id/resampling` | `@Roles(QcInspector, Management, SystemAdmin, FactoryManager)` | `ResampleBomHandler` |
-| `GET /boms` | `@Roles(...PRODUCTION_ROLES)` (the four production roles and the factory manager) | `ListBomsHandler` |
-| `GET /boms/:id` | same | `GetBomHandler` |
-| `GET /boms/:id/weight-differences` | same | `GetBomWeightDifferencesHandler` |
-| `POST /boms/report` | same | `ReportBomsHandler` |
-| `POST /boms/report/export` | same | `ExportBomsHandler` |
-| `GET /boms/report/filter-options` | same | `BomFilterOptionsHandler` |
-| `POST /boms/dashboard` | `@Roles(...PRODUCTION_OVERSIGHT_ROLES)` (every production role but the QC inspector) | `ListDashboardProductsHandler` |
-| `POST /boms/dashboard/:productId/daily-boms` | same | `GetProductDailyBomsHandler` |
-| `GET /orders` / `GET /orders/:id` | `@Roles(...PRODUCTION_OVERSIGHT_ROLES)` | `ListOrdersHandler` / `GetOrderHandler` |
-| `GET /orders/by-number/:orderNumber` | `@Roles(...PRODUCTION_ROLES)` — the daily-BOM form's order lookup | `GetOrderByNumberHandler` |
-| `POST /orders` / `POST /orders/:id/mi-codes` / `PATCH /orders/:id` / `DELETE /orders/:id` | `@Roles(...ORDER_WRITER_ROLES)` (Management, SystemAdmin, FactoryManager) | `DefineOrderHandler` / `AddOrderMiCodeHandler` / `EditOrderHandler` / `DeleteOrderHandler` |
+| Route                                                                                     | Guard                                                                                | Handler                                                                                    |
+| ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------ |
+| `POST /boms`                                                                              | `@Roles(QcInspector, Management, SystemAdmin, FactoryManager)`                       | `RegisterBomHandler`                                                                       |
+| `PATCH /boms/:id`                                                                         | same                                                                                 | `EditBomHandler`                                                                           |
+| `DELETE /boms/:id`                                                                        | same                                                                                 | `DeleteBomHandler` (hard delete)                                                           |
+| `POST /boms/:id/approval` / `POST /boms/:id/rejection`                                    | `@Roles(...BOM_REVIEWER_ROLES)` (Management, SystemAdmin, FactoryManager)            | `ApproveBomHandler` / `RejectBomHandler`                                                   |
+| `POST /boms/:id/resampling`                                                               | `@Roles(QcInspector, Management, SystemAdmin, FactoryManager)`                       | `ResampleBomHandler`                                                                       |
+| `GET /boms`                                                                               | `@Roles(...PRODUCTION_ROLES)` (the four production roles and the factory manager)    | `ListBomsHandler`                                                                          |
+| `GET /boms/:id`                                                                           | same                                                                                 | `GetBomHandler`                                                                            |
+| `GET /boms/:id/weight-differences`                                                        | same                                                                                 | `GetBomWeightDifferencesHandler`                                                           |
+| `POST /boms/report`                                                                       | same                                                                                 | `ReportBomsHandler`                                                                        |
+| `POST /boms/report/export`                                                                | same                                                                                 | `ExportBomsHandler`                                                                        |
+| `GET /boms/report/filter-options`                                                         | same                                                                                 | `BomFilterOptionsHandler`                                                                  |
+| `POST /boms/dashboard`                                                                    | `@Roles(...PRODUCTION_OVERSIGHT_ROLES)` (every production role but the QC inspector) | `ListDashboardProductsHandler`                                                             |
+| `POST /boms/dashboard/:productId/daily-boms`                                              | same                                                                                 | `GetProductDailyBomsHandler`                                                               |
+| `GET /orders` / `GET /orders/:id`                                                         | `@Roles(...PRODUCTION_OVERSIGHT_ROLES)`                                              | `ListOrdersHandler` / `GetOrderHandler`                                                    |
+| `GET /orders/by-number/:orderNumber`                                                      | `@Roles(...PRODUCTION_ROLES)` — the daily-BOM form's order lookup                    | `GetOrderByNumberHandler`                                                                  |
+| `POST /orders` / `POST /orders/:id/mi-codes` / `PATCH /orders/:id` / `DELETE /orders/:id` | `@Roles(...ORDER_WRITER_ROLES)` (Management, SystemAdmin, FactoryManager)            | `DefineOrderHandler` / `AddOrderMiCodeHandler` / `EditOrderHandler` / `DeleteOrderHandler` |
 
 The first eleven rows are `BomController` (`@Controller('boms')`); the dashboard pair is
 `BomDashboardController` (`@Controller('boms/dashboard')`, tag `boms-dashboard`); the order rows
@@ -44,53 +45,65 @@ alone, so a new role reaches nothing by default.
 ## Layout, and where it departs from ADR 0009
 
 The tree is flat and layered like every module. ADR 0009 asks for capture, reporting and the
-dashboard to be separate component directories inside `boms`, and for the registration and
-dashboard carve-outs into `manufacturing-instructions` to become one. Neither has happened: the
-three concerns are told apart by file names and their own read ports (`BomReportRepository`,
-`BomDashboardRepository`) and two controllers, and `.dependency-cruiser.cjs` still has two separate
-rules, `bom-composition-factory-reuse-is-narrow` and `standard-bom-weights-reuse-is-narrow`.
+dashboard to be separate component directories inside `boms`, and for its carve-outs into
+`manufacturing-instructions` to become one. Neither has happened: the three concerns are told
+apart by file names and their own read ports (`BomReportRepository`, `BomDashboardRepository`)
+and two controllers, and `.dependency-cruiser.cjs` keeps three separate rules,
+`bom-composition-factory-reuse-is-narrow`, `standard-bom-weights-reuse-is-narrow` and
+`manufacturing-instruction-lookup-reuse-is-narrow`.
 
-## Cloning from the standard BOM
+## Cloning from the MI, pinned to its current standard BOM
 
-Registering (or editing) a composition takes a standard BOM's MI code and
-`(componentId, materialId, weight)` triples. `BomCompositionFactory`
-(`application/service/bom-composition.factory.ts`) reads the standard BOM's **current**
-composition, rejects any pair not on it, and clones each pair's ids and names plus the caller's
-weight into the daily BOM's own `BomComponentLine`/`BomMaterialLine`. It works exactly like
-`manufacturing-instructions`' own factory one level up (see that module's `CLAUDE.md`), including
-the single input shape for register and edit, and `PATCH` replacing the whole composition when
-`components` is given.
+Registering (or editing) a composition takes an MI code and `(componentId, materialId, weight)`
+triples. `BomCompositionFactory` (`application/service/bom-composition.factory.ts`) reads the MI,
+rejects any pair not in its composition, and clones each pair's ids and names plus the caller's
+weight into the daily BOM's own `BomComponentLine`/`BomMaterialLine`, laid out in the MI's order.
+`PATCH` replaces the whole composition when `components` is given.
 
 - **The read goes through the `QueryBus`**: `GetManufacturingInstructionByMiCodeQuery`, the only
   thing (with its `ManufacturingInstructionReadModel`) the
-  `bom-composition-factory-reuse-is-narrow` carve-out lets the factory import.
-- **Keyed by MI code, as a plain string**, because that is how a person identifies a standard BOM.
-  `boms` may not import `MiCode`, so the string crosses the boundary and becomes one only inside
-  `manufacturing-instructions`. `buildComposition()` returns the resolved `standardBomId` along
-  with the lines, in one round trip.
+  `bom-composition-factory-reuse-is-narrow` carve-out lets the factory import. The read model
+  carries the MI's `currentStandardBomId`, so one query serves the clone **and the pin**
+  (`BomComposition.currentStandardBomId`, `null` while the MI has no standard BOM).
+- **It reads the MI held `FOR SHARE`** (`forShare = true`), inside the unit of work that saves the
+  daily BOM: `RegisterBomHandler`, `ResampleBomHandler` and `EditBomHandler` all run in a
+  `UnitOfWork`. A standard BOM registered meanwhile (its MI held `FOR UPDATE`) either commits
+  first and is read as current, or waits and late-pins the daily BOM — never a daily BOM left
+  waiting beside a standard BOM it should be pinned to. See
+  `src/modules/manufacturing-instructions/CLAUDE.md`, "Pinning and late pinning".
+- **Keyed by MI code, as a plain string**: `boms` may not import `MiCode`, so the string becomes
+  one only inside `manufacturing-instructions`, which normalises its digits («۰۰۰۱» finds «0001»).
 - **Errors are re-thrown as this module's 400s**: an unknown MI code's `EntityNotFound` becomes
-  `BomStandardBomNotFound`, and a pair not on the standard BOM is `BomCompositionEntryNotFound`.
+  `BomManufacturingInstructionNotFound` (problem type `bom-standard-bom-not-found` and extension
+  `standardBomMiCode`, both kept from before the MI because they are on the wire), and a pair not
+  in the MI's composition is `BomCompositionEntryNotFound`.
+
+**The pin.** `bom.standard_bom_id` is nullable: `null` means the daily BOM waits for its MI's first
+standard BOM. It is set by registration and re-sampling (the MI's current one), by an edit that
+re-points the daily BOM at another MI (that MI's current one, or none), and by **late pinning**:
+`PrismaBomsStandardBomPinPropagator`, this module's implementation of the framework's
+`StandardBomPinPropagator`, pins every waiting daily BOM of an MI, whatever its review status, in
+the transaction that registers the MI's next standard BOM — raw SQL `WHERE standard_bom_id IS
+NULL`, no event, no audit entry, `updated_at` untouched. **A pin never moves to a later standard
+BOM**: an edit that keeps the MI keeps its pin, even when a newer standard BOM is current.
+**An ordinary save never writes the pin** (`toUpdateInput` in `bom.repository.ts`): a late pin
+may have set it since the daily BOM was loaded, and only a re-point writes it outright. Storage
+always holds the pin a loaded daily BOM holds, since only a late pin or a re-point ever sets one.
 
 ### Editing composition: the MI code comes from the request
 
-`EditBomHandler` reclones from the MI code **in the command**, not the one the aggregate already
-stores (`standardBomMiCode` was added to `Bom` for reporting after this edit path was written). So
-`EditBomCommand.standardBomMiCode` is required whenever `components` is given: `UpdateBomDto`
-enforces it with `@ValidateIf((dto) => dto.components !== undefined)` (a 400), and `EditBomHandler`
-throws a plain `Error` if another caller bypasses the DTO. A scalar-only edit never touches the
-factory. The dashboard's inline weight edit is this same `PATCH /boms/:id`, sending
-`standardBomMiCode` and the lines' `componentId`/`materialId` back.
+`EditBomHandler` reclones from the MI code **in the command**, not the one the aggregate stores.
+So `EditBomCommand.miCode` is required whenever `components` is given: `UpdateBomDto` enforces it
+with `@ValidateIf((dto) => dto.components !== undefined)` (a 400), and `EditBomHandler` throws a
+plain `Error` if another caller bypasses the DTO. A scalar-only edit never touches the factory.
+The dashboard's inline weight edit is this same `PATCH /boms/:id`, sending `miCode` and the
+lines' `componentId`/`materialId` back.
 
-Usually the code only locates the composition to clone from. Since issue #101 it can also **change
-the daily BOM's MI code** — see [Orders](#orders-سفارشات-issue-101): when the composition's
-standard BOM is another one *and* its code differs from the stored one, the daily BOM is re-pointed.
-The same standard BOM under a renamed code, or another standard BOM found under the stored code (one
-the digit normalisation left behind, below), is still no change.
-
-**A renamed MI code breaks re-lookup.** `manufacturing-instructions` lets an MI code be edited, and
-a daily BOM keeps the code it cloned. After a rename, an edit with `components` that sends the
-stored code is `BomStandardBomNotFound`, and the dashboard's per-product request for that product
-fails outright with a 404 (see below).
+The code usually only locates the composition to clone from. Since issue #101 it can also
+**re-point the daily BOM at another MI of its order** — see [Orders](#orders-سفارشات-issue-101):
+when the MI found is another one, the daily BOM moves to it (`Bom.editRepointed()`). Its own MI,
+however typed, is no change. An MI's code cannot change while a daily BOM uses it (issue #94), so
+the code a daily BOM stores always finds its MI.
 
 ## Field validation
 
@@ -105,39 +118,35 @@ an ordinary 400 before a value object is built from untrusted input.
 (`@framework/domain`) in `fromString`, and the description — a plain string with no value object —
 is normalised in `Bom.register()` and `Bom.edit()` (so `BomEdited`'s change line carries the
 normalised value). Persian/Arabic-Indic digits are stored as English ones. The MI code a request
-sends to find the standard BOM needs nothing here: it becomes an `MiCode` inside
-`manufacturing-instructions`, which normalises it, so «۰۰۰۱» clones from standard BOM «0001». The
-`normalise_persian_digits` migration rewrote this module's stored rows once, unconditionally —
-order and tracking numbers, description, the cloned MI code, brand (a column dropped since, issue
-#142) and product name, and the composition names — since none of them is unique. A daily BOM whose standard BOM's MI code that
-migration skipped (see `manufacturing-instructions/CLAUDE.md`) re-looks-up the *other* standard BOM
-that already had the English code, on edit and on the dashboard.
+sends needs nothing here: it becomes an `MiCode` inside `manufacturing-instructions`, which
+normalises it. The `normalise_persian_digits` migration rewrote this module's stored rows once,
+unconditionally — order and tracking numbers, description, the cloned MI code, brand (a column
+dropped since, issue #142) and product name, and the composition names — since none of them is
+unique. ADR 0011's carry-over refused to run over MI codes equal only after normalisation, so
+none is left ambiguous.
 
 ## Fields cloned at registration for reporting
 
-`Bom.register()` fixes four fields alongside `standardBomId`: `standardBomMiCode`,
-`productName` and `standardLength` (from the `ManufacturingInstructionReadModel` the factory
-already fetched, so no extra round trip) and `registeredBy`. `registeredBy` never changes; the
-other three move together with `standardBomId` only when an edit re-points the daily BOM at another
-MI code of its order (issue #101, `Bom.editRepointed()` with a `BomRepointing` — the
-`StandardBomClone` and the composition cloned from it, one value, so a re-pointing without its
-composition cannot be built). A System Admin's correction
-rewrites `productName` in place, and — issue #126 — a correction of the standard BOM itself
-rewrites `standardLength` (below). A daily BOM has no brand of its own since issue #142: the brand
-is part of its product's name, and the `brand_into_product_name` carry-over rewrote every daily
-BOM's `product_name`/`product_code` from its re-pointed standard BOM (`bom.brand` is dropped).
-They let the reports read a filterable row per BOM without a live join into
-`manufacturing-instructions` or `products` (ADR 0004).
+`Bom.register()` fixes, alongside its MI (`manufacturing_instruction_id`) and its pin, a `MiClone`
+(`domain/value/mi-clone.ts`): the MI code (`bom.mi_code`, renamed from `standard_bom_mi_code` by
+ADR 0011's cleanup), `productName`, `productCode` and `standardLength`, from the
+`ManufacturingInstructionReadModel` the factory already fetched. It also fixes `registeredBy`.
+`registeredBy` never changes; the rest moves together only when an edit re-points the daily BOM
+at another MI of its order (issue #101, `Bom.editRepointed()` with a `BomRepointing` — the
+`MiClone` and the composition cloned from it, one value, so a re-pointing without its
+composition cannot be built). A System Admin's correction rewrites `productName`/`productCode`
+in place, and a correction of its MI's standard length (issue #126) rewrites `standardLength`
+(below). A daily BOM has no brand of its own since issue #142: the brand is part of its
+product's name. These snapshots let the reports read a filterable row per BOM without a live
+join into `manufacturing-instructions` or `products` (ADR 0004).
 
-**The product tree added `productCode`.** A daily BOM copies it from its standard BOM with
-`productName` — the product's **full** name and full code (`bom.product_code`, carried in the
-`StandardBomClone` and moved with the rest on a re-pointing) — and so does an order's MI-code
-snapshot (`bom_order_mi_code.product_code`, through `StandardBomLookup`). It is NULL only for a
-snapshot taken before the tree's carry-over: products' `product_tree_backfill` migration rewrites
-`product_name`/`product_code` of every `bom` (from its standard BOM) and `bom_order_mi_code` (from
-its product) row **where `product_code IS NULL`**, and leaves the rest. Every daily BOM read — the
-detail, the report rows, the dashboard's product rows — and every order MI-code entry carries
-`productCode`, nullable on the wire for that reason.
+**`productCode`** is the product's full code (the product tree), copied with its full name. It is
+NULL only for a snapshot taken before the tree's carry-over, so every daily BOM read — the detail,
+the report rows, the dashboard's product rows — and every order MI-code entry carries
+`productCode`, nullable on the wire.
+
+**Every daily BOM read carries `standardBomId`** (the pin, `null` while waiting): `GET /boms/:id`,
+the report rows, the dashboard's `ProductDailyBom` and the preview.
 
 `registeredBy` is the acting user's display name, resolved by `BomController.register()` through
 `DisplayNameProvider` (`@framework/domain`, bound by `identity`) and passed into
@@ -160,7 +169,7 @@ and Prisma's `{ in: [] }` matches nothing), and the DTOs keep it at the boundary
 `@IsOptional()` with no default, so `transform: true` never coerces one into the other).
 
 `componentNames` is the one filter across the `bom`/`bom_component` join;
-`standardBomMiCodes`, `productNames`, `registeredByUsers` and the inclusive
+`miCodes`, `productNames`, `registeredByUsers` and the inclusive
 `registeredAtFrom`/`registeredAtTo` range on `createdAt` are plain columns. Sort is fixed, on the
 report and the export alike: registration order descending — `createdAt`, then
 `registrationSequence` (see Re-sampling, below) for BOMs registered at one instant.
@@ -197,47 +206,45 @@ on both reads, counts and newest registration included. The search text is **not
 
 **`POST /boms/dashboard`** returns only products with at least one daily BOM in range matching the
 filters, each with `dailyBomCount` and `lastRegisteredAt` computed over **the matching daily BOMs
-only** (the filter is the `groupBy`'s `where`), sorted by product name ascending. The handler is a
-1:1 mapping; the repository does the work. A daily BOM stores `productName` and `standardBomId`, not
-`productId`, so it groups `bom` by `(productName, standardBomId)` in SQL, then resolves each
-`standardBomId` to its `productId` with a second query and merges and sorts the groups in JS.
+only** (the filter is the `groupBy`'s `where`), pinned or waiting alike, sorted by product name
+ascending. The handler is a 1:1 mapping; the repository does the work. A daily BOM stores its MI,
+not its product, so the repository groups `bom` by `manufacturingInstructionId` in SQL, then
+resolves each MI to its product (id, current full name and code) with a second query on
+`manufacturing_instruction`, and merges and sorts the groups in JS.
 
 **`POST /boms/dashboard/:productId/daily-boms`** returns the product's daily BOMs in range matching
-the filters. The repository finds the product's standard BOMs, then their daily BOMs, flattened to
-one row per material. The handler, `GetProductDailyBomsHandler`, does the scoring:
+the filters: the daily BOMs of every MI of the product, flattened to one row per material. The
+handler, `GetProductDailyBomsHandler`, does the scoring:
 
 - It asks `StandardBomWeights` (`application/service/standard-bom-weights.ts`) once per
-  **distinct** MI code among the records. That service dispatches
-  `GetManufacturingInstructionDetailQuery` and returns a `StandardWeightTable`, the standard BOM's
-  `(componentId, materialId)` → weight map, and `differenceOf()` joins each material line to it —
-  the same pair `BomCompositionFactory` uses at registration. The service, not the handler, is the
-  file the `standard-bom-weights-reuse-is-narrow` carve-out lets import that query and its
-  `ManufacturingInstructionDetail`.
-- Each line, a `MaterialWeightDifference` (`application/queries/material-weight-difference.read-model.ts`), carries `actualWeight`, `standardWeight` and `difference`, the
-  **absolute** deviation (2 under and 2 over both read `2`). A line no longer on the standard BOM's
-  current composition is scored against `standardWeight: 0`, never skipped — surfacing exactly that
-  drift is the point. The BOM's `score` is Σ `difference`.
+  **distinct pinned standard BOM** among the records. That service dispatches
+  `GetStandardBomDetailQuery(standardBomId)` and returns a `StandardWeightTable`, the standard
+  BOM's `(componentId, materialId)` → weight map, and `differenceOf()` joins each material line to
+  it. The service, not the handler, is the file the `standard-bom-weights-reuse-is-narrow`
+  carve-out lets import that query and its `StandardBomDetail`.
+- Each line, a `MaterialWeightDifference`
+  (`application/queries/material-weight-difference.read-model.ts`), carries `actualWeight`,
+  `standardWeight` and `difference`, the **absolute** deviation (2 under and 2 over both read
+  `2`). A line not on the pinned standard BOM is scored against `standardWeight: 0`, never
+  skipped — surfacing exactly that drift is the point. The BOM's `score` is Σ `difference`.
+- **A daily BOM pinned to nothing** has no score: `score`, and every line's `standardWeight` and
+  `difference`, are `null`. It never fails the request.
 - Weights are `Float` doubles, so `difference` and `score` are rounded to 6 decimals
-  (`roundWeight`, in the same service file), which removes subtraction noise (`6.3 - 6.1` = `0.20000000000000018`) without
-  touching any weight a person enters.
-- The result is sorted by score descending **in the handler**, after the join.
+  (`roundWeight`, in the same service file), which removes subtraction noise (`6.3 - 6.1` =
+  `0.20000000000000018`) without touching any weight a person enters.
+- The result is sorted in the handler, after the join: scored daily BOMs by score descending, then
+  the unpinned ones, newest registration first.
 
-Each `ProductDailyBom` also carries `trackingNumber`, `registeredBy`, `description`,
-`standardBomMiCode`, `approvalStatus`/`reviewedBy`/`managementNote` and `editHistory`, so the page
-can show who registered it, its review and its edit details, and send an inline weight or
-description edit back through `PATCH /boms/:id` (with `editSource: 'dashboard'` and a reason; see
-Review, below). An unknown `productId` is
-a 200 with `items: []`, not a 404.
+Each `ProductDailyBom` also carries `trackingNumber`, `registeredBy`, `description`, `miCode`,
+`standardBomId`, `approvalStatus`/`reviewedBy`/`managementNote` and `editHistory`, so the page can
+show who registered it, its review and its edit details, and send an inline weight or description
+edit back through `PATCH /boms/:id` (with `editSource: 'dashboard'` and a reason; see Review,
+below). An unknown `productId` is a 200 with `items: []`, not a 404.
 
-**Two consequences of how this is built.**
-- `PrismaBomDashboardRepository` queries `prisma.manufacturingInstruction` — another module's
-  table — to map standard BOMs to products. ADR 0004 says only the owning module reads its tables;
-  this is one of the places that don't hold (the others are the correction, composition order and
-  composition change propagators, below), and dependency-cruiser cannot see any of them (no TypeScript import is
-  involved). Daily BOMs whose standard BOM has been deleted drop out of both endpoints.
-- `GetManufacturingInstructionDetailQuery` throws `EntityNotFound` for an MI code that no longer
-  exists, and the handler doesn't catch it — so one daily BOM whose standard BOM's code was renamed
-  makes the whole per-product request a 404.
+**`PrismaBomDashboardRepository` queries `prisma.manufacturingInstruction`**, another module's
+table, to map MIs to products. ADR 0004 says only the owning module reads its tables; this is one
+of the places that don't hold (the correction propagator, below, is the other), and
+dependency-cruiser cannot see it (no TypeScript import is involved).
 
 ## A System Admin's correction rewrites the snapshots (issue #110)
 
@@ -248,45 +255,42 @@ transaction, a daily BOM's `bom.product_name` and its composition's `bom_compone
 `bom_material.name` (by `component_id`/`material_id`) — and, for a product, the orders' MI-code
 snapshots' `bom_order_mi_code.product_name` (by `product_id`) — and, since the product tree,
 `bom.product_code`/`bom_order_mi_code.product_code` likewise: a `Product` correction's `name` and
-`code` are its full name and full code, each written only when it changed. For a **standard BOM** (issue #126,
-the System Admin's correction of one in use — see `manufacturing-instructions/CLAUDE.md`) it
-rewrites `bom.standard_length` of every daily BOM whose `standard_bom_id` is the corrected one,
-only when it changed; weights need nothing, since the dashboard, the preview and the export's
-«اختلاف با استاندارد» already read the standard BOM's current weights, and the export's متراژ
-استاندارد column and its «وزن متراژ استاندارد» read the row's own (now corrected)
-`standard_length`. This module's own correctable record,
-an order's number, is the [Orders](#orders-سفارشات-issue-101) section's. **Nothing else of a daily BOM moves**: not its
+`code` are its full name and full code, each written only when it changed. For an **MI** (issue
+#126's standard length, now the MI's — see `manufacturing-instructions/CLAUDE.md`) it rewrites
+`bom.standard_length` of every daily BOM of the MI, pinned or not, only when it changed. A standard
+BOM's own correction (weights, description, «فعال») needs nothing here, since the dashboard, the
+preview and the export's «اختلاف با استاندارد» read the pinned standard BOM's current weights,
+and the export's متراژ استاندارد column and its «وزن متراژ استاندارد» read the row's own
+`standard_length`. This module's own correctable record, an order's number, is the
+[Orders](#orders-سفارشات-issue-101) section's. **Nothing else of a daily BOM moves**: not its
 weights, not its review (`approval_status`, `reviewed_by`, `management_note`,
 `pending_review_changes` — a reviewed BOM is **not** returned to pending), not its `edit_history`,
 whose stored change lines are history and keep the names they were written with. No event, no
 `Bom` aggregate, no audit entry of a daily BOM's. Two traps:
 
-- **`bom.updated_at` must not move.** It is `@updatedAt`, and a pre-#73 pending review edit is dated
-  by it on read (`toPendingReviewEdits`, above). So the product name, the order number and the
-  standard length go through raw SQL
-  (`$executeRaw`), which leaves it alone; the composition tables carry no such column and use
-  `updateMany`.
-- **A daily BOM stores its standard BOM's id, not its product's.** The product's daily BOMs are
-  found with `standard_bom_id IN (SELECT id FROM standard_bom WHERE product_id = …)` — a second read
-  of `manufacturing-instructions`' table besides the dashboard's, equally invisible to
-  dependency-cruiser. A standard BOM a daily BOM references cannot be deleted (issue #94), so none
-  is missed.
+- **`bom.updated_at` must not move.** It is `@updatedAt`, and a pre-#73 pending review edit is
+  dated by it on read (`toPendingReviewEdits`, below). So the product name, the order number and
+  the standard length go through raw SQL (`$executeRaw`), which leaves it alone; the composition
+  tables carry no such column and use `updateMany`.
+- **A daily BOM stores its MI's id, not its product's.** The product's daily BOMs are found through
+  `manufacturing_instruction.product_id` — a read of `manufacturing-instructions`' table besides
+  the dashboard's, equally invisible to dependency-cruiser. An MI a daily BOM references cannot be
+  deleted (issue #94), so none is missed.
 
-## Unmeasured lines: a product's composition correction (issue #136)
+## Unmeasured lines: an MI's composition correction (issue #136)
 
-When the System Admin adds to or replaces in the composition of a product in use (see
-`products/CLAUDE.md`), `PrismaBomsCompositionChangePropagator`
+When the System Admin adds to or replaces in the composition of an MI in use (see
+`manufacturing-instructions/CLAUDE.md`), `PrismaBomsCompositionChangePropagator`
 (`infrastructure/persistence/boms-composition-change.propagator.ts`), a
-`CompositionChangePropagator`, brings every daily BOM of every standard BOM of the product along,
-in the edit's transaction, with the framework's `planCompositionChange` — the same plan the standard
+`CompositionChangePropagator`, brings every daily BOM of the MI along, pinned or not, in the
+edit's transaction, with the framework's `planCompositionChange` — the same plan the standard
 BOMs follow, computed from the change itself, so it neither depends on `manufacturing-instructions`'
 propagator nor on its order. Added lines go in **unmeasured** (`bom_material.weight` `NULL`, a
 component the daily BOM lacks as a new row), replaced ids and names are swapped in place (weights
 kept), lines are laid out in the corrected order. Only `bom_component`/`bom_material` rows are
 written: `bom.updated_at`, the review (a reviewed BOM is **not** returned to pending),
-`edit_history`, `registered_by`/`created_at` stay; no event, no audit entry; nothing is deleted. It
-finds the product's daily BOMs through `standard_bom.product_id`, another read invisible to
-dependency-cruiser.
+`edit_history`, `registered_by`/`created_at` stay; no event, no audit entry; nothing is deleted. A
+daily BOM stores its MI's id, so they are found on this module's own table.
 
 **An unmeasured line** is `BomMaterialLine.weight()` `null` (`grams()` likewise).
 
@@ -307,7 +311,8 @@ dependency-cruiser.
   (`StandardWeightTable.totalWeightWithout`, from the pair ids `BomExportRecord` now carries), so a
   line added since registration weighs on neither side, while a line it never had still counts as
   lighter. The export's weight cell for it is empty (both formats).
-- `test/integration/product-composition-correction.int-spec.ts` pins it against Postgres.
+- `test/integration/manufacturing-instruction-composition-correction.int-spec.ts` pins it against
+  Postgres.
 
 ## Sample length and weights per metre («طول نمونه», issue #143)
 
@@ -318,6 +323,7 @@ dashboard and its score, reports, the export) reads the stored per-metre weights
 `docs/superpowers/specs/2026-12-01-sample-length-design.md`; contract pinned in the plan beside it.
 
 **The contract.**
+
 - `POST /boms` and `POST /boms/:id/resampling`: `sampleLength` is **required** (`@IsInt() @Min(1)`,
   no upper bound — missing, `null`, `''`, 0, negative or fractional is a 400 `validation-error` on
   field `sampleLength`); `components[].materials[].weight` is the **sample** weight (still required
@@ -344,6 +350,7 @@ dashboard and its score, reports, the export) reads the stored per-metre weights
   `material-weight-too-small`** (`componentName`, `materialName`), nothing changed.
 
 **The domain pieces** — one owner of the rule:
+
 - `SampleLength` (`domain/value/sample-length.vo.ts`, whole centimetres > 0, a plain `Error`
   otherwise) owns the arithmetic: `perMetreOf(sample: Weight): Weight` and
   `rescaledWeight(perMetre: Weight, corrected: SampleLength): Weight`. A result below 0.01 throws
@@ -352,7 +359,7 @@ dashboard and its score, reports, the export) reads the stored per-metre weights
   (unmeasured lines stay unmeasured). The component line turns `WeightRoundsToNothing` into the named
   `MaterialWeightTooSmall`.
 - `Bom.register(…, sampleLength: SampleLength, sample)` and `source.resample(…, sampleLength, sample,
-  …)` convert the sample inside the aggregate, so `BomRegistered` and the stored rows only ever see
+…)` convert the sample inside the aggregate, so `BomRegistered` and the stored rows only ever see
   per-metre weights. `Bom.registerUnsampled(…)` is the separate factory for the legacy door (no
   length, weights kept as given). `Bom.sampleLength(): SampleLength | null`.
 - `Bom.edit(…, context, sampleLength?)` (and `editRepointed`) build a `SampleLengthCorrection`
@@ -388,37 +395,30 @@ BOM: every material line, in composition order, with `actualWeight`, `standardWe
 `difference` — the same per-line numbers the dashboard shows, because `GetBomWeightDifferencesHandler`
 reads the BOM through `BomReportRepository.findDetailById()` (as `GET /boms/:id` does) and compares
 it through the same `StandardBomWeights`. It is read-only: no aggregate, no write, no audit entry.
-An unknown id is the usual 404 `entity-not-found`; and, as on the dashboard, a standard BOM whose MI
-code was renamed after registration also surfaces as a 404 (with the MI code as `entityId`), since
-`GetManufacturingInstructionDetailQuery`'s `EntityNotFound` is not caught. The standard weight is
-the standard BOM's **current** one, not a registration-time snapshot.
+An unknown id is the usual 404 `entity-not-found`. The standard weight is the pinned standard
+BOM's **current** one, not a registration-time snapshot. A daily BOM pinned to nothing answers
+every line with `standardWeight` and `difference` `null`.
 
-## Composition order follows the standard BOM
+## Composition order follows the MI
 
-A daily BOM's components, and each component's materials, are laid out in **the standard BOM's
-defined order**, whatever order the request listed them in: `BomCompositionFactory` sorts the
-cloned lines by their counterparts' index in the `ManufacturingInstructionReadModel` (which
-`manufacturing-instructions` returns in its stored order). `bom_component` and `bom_material` store
-that as `position`, written from the array index by `toNestedCreate` in `bom.repository.ts`, and
-every read that includes the composition orders by it — the aggregate load, `GET /boms/:id`, the
-export, and the dashboard. Prisma guarantees no order for an `include` without an `orderBy`, so a
-new read must add one. On the wire the order is plain array order.
+A daily BOM's components, and each component's materials, are laid out in **its MI's order**,
+whatever order the request listed them in: `BomCompositionFactory` sorts the cloned lines by their
+counterparts' index in the `ManufacturingInstructionReadModel` (which `manufacturing-instructions`
+returns in its stored order). `bom_component` and `bom_material` store that as `position`,
+written from the array index by `toNestedCreate` in `bom.repository.ts`, and every read that
+includes the composition orders by it — the aggregate load, `GET /boms/:id`, the export, and the
+dashboard. Prisma guarantees no order for an `include` without an `orderBy`, so a new read must
+add one. On the wire the order is plain array order.
 
-The order is a clone too: editing the standard BOM later does not reorder a registered daily
-BOM. The migration that introduced `position` backfilled daily BOMs from their standard BOM's
-positions, with lines no longer on the standard BOM last, in insertion order.
-
-**The exceptions: a product's reordering (issue #122), and its composition correction (issue
-#136, above), which follows the same corrected order.** When a product's components are
-reordered (see `products/CLAUDE.md`), `PrismaBomsCompositionOrderPropagator`
-(`infrastructure/persistence/boms-composition-order.propagator.ts`), a `CompositionOrderPropagator`,
-rewrites in the edit's transaction the `bom_component.position` of every daily BOM of every
-standard BOM of that product, matched by `component_id` — a line whose component the product no
-longer has keeps its relative place after the others. Only the rows that move are updated: no
-weight, review, edit history or `bom.updated_at` changes, no event, no audit entry of a daily
-BOM's, a reviewed BOM is not returned to pending. Like the correction propagator, it finds the
-product's daily BOMs through `standard_bom.product_id` — another read of
-`manufacturing-instructions`' table, invisible to dependency-cruiser.
+The order is a clone too: an ordinary edit of the MI cannot reorder a registered daily BOM. **The
+exceptions: an MI's reordering (issue #122), and its composition correction (issue #136, above),
+which follows the same corrected order.** When an MI's components are reordered,
+`PrismaBomsCompositionOrderPropagator` (`infrastructure/persistence/boms-composition-order.propagator.ts`),
+a `CompositionOrderPropagator`, rewrites in the edit's transaction the `bom_component.position` of
+every daily BOM of the MI, pinned or not, matched by `component_id` — a line whose component the
+MI no longer has keeps its relative place after the others. Only the rows that move are updated:
+no weight, review, edit history or `bom.updated_at` changes, no event, no audit entry of a daily
+BOM's, a reviewed BOM is not returned to pending.
 
 ## The Excel export is rendered here, not by the client
 
@@ -450,13 +450,13 @@ and the component/material/weight triples. The three computed weights are fields
 
 - `weightPerMeter` = Σ every material weight of the daily BOM, across components;
 - `standardLengthWeight` = `weightPerMeter` × `standardLength`;
-- `differenceFromStandard` = `standardLengthWeight` − (the standard BOM's **current** total ×
-  `standardLength`) — signed: heavier is positive, lighter negative.
+- `differenceFromStandard` = `standardLengthWeight` − (the pinned standard BOM's **current** total
+  × `standardLength`) — signed: heavier is positive, lighter negative.
 
-The handler reads each **distinct** MI code's standard BOM once through `StandardBomWeights`
-(`StandardWeightTable.totalWeight()`). If that throws `EntityNotFound` (a renamed MI code), the
-difference is `null` and its cell shows `-` — unlike the dashboard and the preview, one missing
-standard BOM does not fail the export; any other error still does. Values in the read model are
+The handler reads each **distinct** pinned standard BOM once through `StandardBomWeights`
+(`StandardWeightTable.totalWeight()`). A daily BOM pinned to nothing, or to a standard BOM that
+throws `EntityNotFound`, has the difference `null` and its cell shows `-`: one daily BOM without a
+standard never fails the export, while any other error still does. Values in the read model are
 exact apart from `roundWeight`'s noise removal; only the cell rounds them to 2 decimals, still as
 numbers (`23`, not `23.00`).
 
@@ -494,7 +494,7 @@ exactly like `registeredBy`.
   edit it loaded before (both pinned in `bom-approval.int-spec.ts`).
 - **An effective edit (one with change lines — see below) sends an approved or rejected BOM back
   to pending** as two events, in this order: `BomEdited` (only the edit's own changes), then
-  `BomReturnedToPending(bomId, trackingNumber, changes)` — its tracking number taken *after* the
+  `BomReturnedToPending(bomId, trackingNumber, changes)` — its tracking number taken _after_ the
   edit. Both dispatch in the edit's one transaction, so the audit log gets `Edited` then
   `ReturnedToPending`. A no-change edit records nothing and leaves the review alone; an edit of a
   pending BOM records `BomEdited` alone; an edit refused (by a guard, or for a missing reason)
@@ -512,7 +512,7 @@ it is.
 
 - **`PATCH /boms/:id` body**: `editReason?: string` (`@IsOptional() @IsString()` only, like
   `RejectBomDto.reason`, so a blank one reaches the domain) and `editSource?: 'dailyBoms' |
-  'dashboard'` (`BomEditSource`, `@IsEnum`, default `dailyBoms`; the preview's «ویرایش» is
+'dashboard'` (`BomEditSource`, `@IsEnum`, default `dailyBoms`; the preview's «ویرایش» is
   `dailyBoms`). `BomController.update()` resolves `editedBy` through `DisplayNameProvider` (as
   `registeredBy`) and the role through `UserRoleProvider`; `EditBomHandler` takes `editedAt` from
   `Clock` and builds a `BomEditContext` (`domain/value/bom-edit-context.vo.ts`) for `Bom.edit()`.
@@ -542,7 +542,7 @@ it is.
   - `مواد اولیه {material} با وزن {w} به جز {component} اضافه شد` / `... از جز {component} حذف شد`
     (a swapped component reads as one removal plus one addition).
 - **Heading** (`BomEditRecord.heading()`): `کاربر {editedBy} در {yyyy/MM/dd} ساعت {HH:mm} به علت
-  {reason} تغییرات زیر را انجام داد` — Jalali, Latin digits, 24-hour, always in **Asia/Tehran**
+{reason} تغییرات زیر را انجام داد` — Jalali, Latin digits, 24-hour, always in **Asia/Tehran**
   (a stored record of when the plant saw the edit, not the reader's zone), via the framework's
   `jalaliDateAndTime`. It is rendered, never stored, so the edit details and the note can't
   disagree.
@@ -560,7 +560,7 @@ it is.
   `null`) — and clears them; rejecting uses the reason and clears them. There is no merging across
   edits any more (issue #73 dropped the per-field merge: with a reason per edit, folding two into
   one line would lose whose reason it was). A correction leaves them alone. A review edit of a
-  reviewed BOM is appended *after* the return to pending, so it is the first of the next review.
+  reviewed BOM is appended _after_ the return to pending, so it is the first of the next review.
 - `BomEdited` and its audit entry are unchanged (no reason); `BomApproved`'s `managementNote`
   carries the rendered note.
 - `Bom.fromPersistence()` refuses a reviewed BOM that still holds pending review edits.
@@ -629,15 +629,15 @@ caller. Issue #72.
   on every `POST /boms/report` item and on `GET /boms/:id`, through `isResamplable`. The frontend
   shows the button from it and never re-derives the rule. Export and dashboard rows do not carry it.
 - **`POST /boms/:id/resampling`** — body `ResampleBomDto` = `PickType(RegisterBomDto,
-  ['sampleLength', 'components', 'description'])` (a new sample's length and sample weights, issue
+['sampleLength', 'components', 'description'])` (a new sample's length and sample weights, issue
   #143, converted to per-metre weights as at registration), so the same nested
   `components: [{ componentId, materials: [{ materialId, weight }] }]` and validation as
   registration (weight required and positive → 400 `validation-error`; `orderNumber`,
-  `trackingNumber` or `standardBomMiCode` in the body is a 400 too, via `forbidNonWhitelisted`).
+  `trackingNumber` or `miCode` in the body is a 400 too, via `forbidNonWhitelisted`).
   `registeredBy` is the acting user, resolved like registration's. **201 `{ id }`** — the new BOM's
   id, not registration's full `BomReadModel`. Unknown id → 404 `entity-not-found`.
 - **The aggregate decides:** `source.resample(isLatestOfTrackingNumber, standardBomId,
-  productName, productCode, standardLength, sampleLength, sample, description, registeredBy): Bom` takes the order
+productName, productCode, standardLength, sampleLength, sample, description, registeredBy): Bom` takes the order
   number, tracking number and MI code from the source and delegates to `Bom.register()` — pending,
   `BomRegistered`, the usual audit entry. On a refusal it throws `BomNotResamplable`, a
   `DomainException` in `domain/exceptions/` like `BomAlreadyReviewed` → **409
@@ -652,16 +652,17 @@ caller. Issue #72.
   `EditBomHandler` and `DeleteBomHandler` call the framework's `RecordDependencies` right after
   the 404 check. Approve, reject and resample are **not** guarded.
   `PrismaBomsDependentsProbe` (`infrastructure/persistence/boms-dependents.probe.ts`) answers
-  for every reference this module holds: composition lines → Material, Component (`daily-bom`),
-  `standard_bom_id` → StandardBom (`daily-bom`), `resampled_from_id` → Bom
-  (`resampled-daily-bom`), and issue #101's two: an order's MI codes → StandardBom (`order`, named
-  by the order number) and `order_number` → `order` (`daily-bom`). See `src/framework/CLAUDE.md`.
-- **`ResampleBomHandler`**: load the source, ask `isLatestOfItsTrackingNumber`, check the
-  composition invariants, clone the composition from the **source's stored `standardBomMiCode`**
-  through `BomCompositionFactory` (so a renamed MI code is `bom-standard-bom-not-found`, as on an
-  edit), call `source.resample(...)`, save the new BOM. Because the composition is built before
-  the aggregate decides, an empty or invalid composition is its 400 even on a BOM that is not
-  re-samplable.
+  for every reference this module holds: composition lines → Material, Component (`daily-bom`);
+  `manufacturing_instruction_id` → ManufacturingInstruction (`daily-bom`) and an order's MI codes
+  → ManufacturingInstruction (`order`, named by the order number); `standard_bom_id` (the pin) →
+  StandardBom (`daily-bom`); `resampled_from_id` → Bom (`resampled-daily-bom`); and
+  `order_number` → `order` (`daily-bom`). See `src/framework/CLAUDE.md`.
+- **`ResampleBomHandler`**: in one unit of work, load the source, ask
+  `isLatestOfItsTrackingNumber`, check the composition invariants, clone the composition from the
+  **source's stored MI code** through `BomCompositionFactory` (its MI read `FOR SHARE`), call
+  `source.resample(...)`, save the new BOM — pinned to the MI's standard BOM current **now**, not
+  the one the source was pinned to. Because the composition is built before the aggregate
+  decides, an empty or invalid composition is its 400 even on a BOM that is not re-samplable.
 - **No lock**: two concurrent re-samples of one rejected BOM can both pass the check. Accepted in
   the design — the duplicate is an ordinary, deletable daily BOM, and the flag turns off after one.
 - `test/integration/bom-resampling.int-spec.ts` pins "latest" against Postgres on both sides:
@@ -670,20 +671,21 @@ caller. Issue #72.
 
 ## Orders («سفارشات», issue #101)
 
-An order is a unique order number with the MI codes (standard BOMs) assigned to it; a daily BOM is
-registered only for a defined order, with one of its MI codes. Design:
+An order is a unique order number with the MI codes (MIs, ADR 0011) assigned to it; a daily BOM is
+registered only for a defined order, with one of its MI codes. An MI without a standard BOM is
+assignable. Design:
 `docs/superpowers/specs/2026-11-05-order-management-design.md`; the HTTP contract (routes, bodies,
 `OrderReadModel`, problem types) is pinned in the plan beside it. It is an aggregate of this
 module, not a module of its own: every order rule touches daily-BOM data (counting them, rewriting
 their `order_number`, deleting them), which inside one module are plain same-transaction calls.
 
 - **`Order`** (`domain/order.aggregate.ts`): `orderNumber` (this module's `OrderNumber`, Persian
-  digits normalised) and `miCodes: OrderMiCode[]` in assignment order — each the standard BOM's id
-  and a snapshot of its MI code and its product's id and name (`domain/value/order-mi-code.vo.ts`).
+  digits normalised) and `miCodes: OrderMiCode[]` in assignment order — each the MI's id and a
+  snapshot of its MI code and its product's id, name and code (`domain/value/order-mi-code.vo.ts`).
   Invariants: at least one MI code (a plain `Error`; the DTOs' `@ArrayMinSize(1)` makes it a 400
-  `validation-error` on `miCodes` first), no standard BOM twice (`OrderMiCodeAlreadyAssigned` →
+  `validation-error` on `miCodes` first), no MI twice (`OrderMiCodeAlreadyAssigned` →
   **409 `order-mi-code-already-assigned`**). `define`, `addMiCode`, `edit(orderNumber, miCodes)`
-  (miCodes replaced wholesale — but MI codes naming the same **set** of standard BOMs, in any order,
+  (miCodes replaced wholesale — but MI codes naming the same **set** of MIs, in any order,
   are no change: the order keeps its own `OrderMiCode`s and records no `miCodes` line; no event when
   nothing changed), `delete` (also marks it `isDeleted()`); events `OrderDefined`,
   `OrderMiCodeAdded`, `OrderEdited` (`orderNumber`/`miCodes` lines, the codes `, `-joined),
@@ -691,9 +693,9 @@ their `order_number`, deleting them), which inside one module are plain same-tra
 - **The daily-BOM rules live on `Order`**, the handlers only load, delegate and save:
   `miCodeForDailyBom(typed?)` (the order's only code when none is chosen, else
   `BomMiCodeRequired`; a chosen one not on the order `BomMiCodeNotInOrder` — both
-  `DomainException`s in `domain/exceptions/`), `assertHoldsStandardBom(id, miCode)` (a daily BOM moved
-  onto the order) and `assertPermitsRepointing(from, to, toMiCode)` (both the order's, of one product
-  by the order's own `productId` snapshots).
+  `DomainException`s in `domain/exceptions/`), `assertHoldsMi(id, miCode)` (a daily BOM moved
+  onto the order) and `assertPermitsRepointing(fromMiId, toMiId, toMiCode)` (both the order's, of
+  one product by the order's own `productId` snapshots).
 - **Every change to an existing order goes through `OrderRepository.modify(id, change)`**:
   `SELECT … FOR UPDATE` on the `bom_order` row, load, the (async) change, then save — or delete, when
   the change `delete()`d it — in one transaction, like `BomRepository.modify()`. A save rewrites
@@ -703,17 +705,24 @@ their `order_number`, deleting them), which inside one module are plain same-tra
   forced to load at once.
 - **Uniqueness** of the number is the handlers' check (`OrderRepository.findByOrderNumber`) with
   the unique index on `bom_order.order_number` as backstop, both → **409 `order-number-taken`**.
-- **MI codes are resolved** by `StandardBomLookup` (`application/service/standard-bom-lookup.ts`)
-  through `GetManufacturingInstructionByMiCodeQuery` — its own dependency-cruiser carve-out,
-  `standard-bom-lookup-reuse-is-narrow`, kept apart from the composition factory's. Unknown →
-  **400 `order-mi-code-not-found`** (`miCode` as typed).
+- **MI codes are resolved** by `ManufacturingInstructionLookup`
+  (`application/service/manufacturing-instruction-lookup.ts`) through
+  `GetManufacturingInstructionByMiCodeQuery` — its own dependency-cruiser carve-out,
+  `manufacturing-instruction-lookup-reuse-is-narrow`, kept apart from the composition factory's.
+  Unknown → **400 `order-mi-code-not-found`** (`miCode` as typed). It reads each MI held
+  `FOR SHARE`, so `DefineOrderHandler`, `EditOrderHandler` and `AddOrderMiCodeHandler` call it
+  inside the unit of work that saves the order: an MI deleted meanwhile either waits and finds the
+  order its dependent, or commits first and its code is not found — never an order line naming an
+  MI that is gone.
 - **Reads** go through `OrderReadRepository` (`application/service/`, Prisma on `PrismaService`):
-  `{ id, orderNumber, miCodes: [{ standardBomId, miCode, productId, productName }], dailyBomCount }`,
+  `{ id, orderNumber, miCodes: [{ manufacturingInstructionId, miCode, productId, productName,
+  productCode }], dailyBomCount }`,
   the list `{ items }` sorted by order number, `dailyBomCount` a `groupBy` of `bom` by
   `order_number`. `GET /orders/by-number/:orderNumber` (declared before `:id`) normalises digits;
   unknown → 404 with the number as `entityId`.
 - **Storage**: `bom_order` (`order` is an SQL keyword) and `bom_order_mi_code` (unique
-  `(order_id, standard_bom_id)`, `position` = assignment order, cascade on the order's delete). A
+  `(order_id, manufacturing_instruction_id)`, `position` = assignment order, cascade on the
+  order's delete). A
   daily BOM links to its order **by the number it stores** — no foreign key, no order id on `bom`
   (ADR 0004's snapshot convention).
 
@@ -723,14 +732,14 @@ their `order_number`, deleting them), which inside one module are plain same-tra
   contract pinned it — kind `daily-bom`, named by the order number). `EditOrderHandler` goes through
   `RecordDependencies.editRecordInUse()` and `DeleteOrderHandler` calls `assertNoDependents()`;
   `AddOrderMiCodeHandler` is **not** guarded (adding a code changes no daily BOM).
-- An order references each standard BOM it assigns (kind `order`, the `DEPENDENT_KINDS` entry
-  between `standard-bom` and `daily-bom`), so a standard BOM assigned to an order can be neither
-  edited nor deleted, even with no daily BOM.
+- An order references each MI it assigns (kind `order`, the `DEPENDENT_KINDS` entry between
+  `standard-bom` and `daily-bom`), so an MI assigned to an order can be neither edited nor
+  deleted, even with no daily BOM. Its standard BOMs are not locked by the order.
 - **Renumbering an order in use** is the System Admin's correction (`applyToRelatedRecords`,
   `CorrectableFields { name: orderNumber }`). `EditOrderHandler` resolves the typed MI codes first
-  (`StandardBomLookup`, so an unknown code is its 400 even on an order in use), then
-  `Order.changesOnlyCorrectableFields(miCodes)` compares the standard BOMs as a set — the same test
-  `edit()` applies — true when the MI codes are left out or name the same standard BOMs in any order.
+  (`ManufacturingInstructionLookup`, so an unknown code is its 400 even on an order in use), then
+  `Order.changesOnlyCorrectableFields(miCodes)` compares the MIs as a set — the same test `edit()`
+  applies — true when the MI codes are left out or name the same MIs in any order.
   Any other change of the MI codes of an order in use is never a correction: 409 for the System
   Admin too. A taken number is
   `order-number-taken`, checked inside `write`, so nothing is propagated. The propagator rewrites
@@ -745,53 +754,52 @@ their `order_number`, deleting them), which inside one module are plain same-tra
 
 ### Daily BOM registration and edit
 
-- **Register** (`RegisterBomHandler`): no order with the (normalised) number → **400
-  `bom-order-not-defined`**; then `Order.miCodeForDailyBom()`: `standardBomMiCode` left out → the
-  order's only MI code, or **400 `bom-mi-code-required`** when it has several; given but not on the
-  order (digits normalised) → **400 `bom-mi-code-not-in-order`**. The order's stored code is what clones the
-  composition and is stored as `standardBomMiCode`. `RegisterBomDto.standardBomMiCode` is optional
-  (`@ValidateIf`, so `''`/`null` are still refused).
-- **Edit** (`EditBomHandler`, after the re-sample guard): a changed `orderNumber` must name a
-  defined order (`bom-order-not-defined`) holding the daily BOM's standard BOM
-  (`Order.assertHoldsStandardBom` → `bom-mi-code-not-in-order`). A new MI code (see "Editing
-  composition" above) goes to `Order.assertPermitsRepointing` on the (possibly new) order: it must
-  hold both the old and the new standard BOM, of one product by its own `productId` snapshots (a
-  daily BOM keeps only its product's name) — else `bom-mi-code-not-in-order`; so moving to another
-  order *and* MI code in one edit needs an order holding both. A new code needs `components` (without
-  them it is `bom-must-have-at-least-one-component`). `Bom.editRepointed()` then re-points
-  `standardBomId`, `standardBomMiCode`, `productName`, `productCode`, `standardLength` with a `کد MI`
-  change line, the usual reason, edit history and return to pending. Fields left unchanged are not checked, so a legacy daily BOM edits as before.
-- **Re-sampling** is unchanged: the new BOM keeps the source's order and MI code (an order never
-  loses a used MI code).
+- **Register** (`RegisterBomHandler`, one unit of work): no order with the (normalised) number →
+  **400 `bom-order-not-defined`**; then `Order.miCodeForDailyBom()`: `miCode` left out → the
+  order's only MI code, or **400 `bom-mi-code-required`** when it has several; given but not on
+  the order (digits normalised) → **400 `bom-mi-code-not-in-order`**. The order's stored code is
+  what clones the composition from the MI and is stored as the daily BOM's MI code; the daily BOM
+  is pinned to the MI's current standard BOM, or waits. `RegisterBomDto.miCode` (renamed from
+  `standardBomMiCode`) is optional (`@ValidateIf`, so `''`/`null` are still refused).
+- **Edit** (`EditBomHandler`, after the re-sample guard, one unit of work): a changed
+  `orderNumber` must name a defined order (`bom-order-not-defined`) holding the daily BOM's MI
+  (`Order.assertHoldsMi` → `bom-mi-code-not-in-order`). Another MI (see "Editing composition"
+  above) goes to `Order.assertPermitsRepointing` on the (possibly new) order: it must hold both
+  the old and the new MI, of one product by its own `productId` snapshots (a daily BOM keeps only
+  its product's name) — else `bom-mi-code-not-in-order`; so moving to another order _and_ MI in
+  one edit needs an order holding both. A new code needs `components` (without them it is
+  `bom-must-have-at-least-one-component`). `Bom.editRepointed()` then moves the MI, its MI code,
+  `productName`, `productCode` and `standardLength` and re-pins the daily BOM to the new MI's
+  current standard BOM (or none), with a `کد MI` change line (field key `standardBomMiCode`, kept
+  for the audit trail), the usual reason, edit history and return to pending. Fields left
+  unchanged are not checked, so a legacy daily BOM edits as before.
+- **Re-sampling**: the new BOM keeps the source's order and MI (an order never loses a used MI
+  code) and is pinned to the MI's standard BOM current at re-sampling.
 
 ### The legacy carry-over and the test-stack endpoints
 
 Migration `20261105095505_order_management` creates the two tables (Prisma's draft, purely
-additive). `20261105095534_order_backfill` is the carry-over, one idempotent `DO` block: one order
-per distinct `bom.order_number` (`ON CONFLICT DO NOTHING`), one assignment per distinct
-`(order_number, standard_bom_id)` it lacks, in first-use order (`registration_sequence`), the
-snapshot from `standard_bom` — a third read of `manufacturing-instructions`' table, invisible to
-dependency-cruiser. It touches no `bom` row; a daily BOM whose standard BOM is gone carries nothing
-over.
+additive). `20261105095534_order_backfill` carried existing daily BOMs over into orders once. It
+is history: ADR 0011's cleanup dropped the columns it reads, and
+`…_manufacturing_instruction_carry_over` (see `manufacturing-instructions/CLAUDE.md`) moved every
+order line and daily BOM to the MI of its standard BOM.
 
 `BomsTestingModule` (`infrastructure/testing/`, mounted by `AppModule` at `NODE_ENV === 'test'`
 only, like `MaintenanceTestingModule`; no sign-in, `@SkipThrottle()`):
 
 - `POST /api/testing/boms/legacy-daily-boms` — body `LegacyDailyBomDto` (`RegisterBomDto` with
-  `standardBomMiCode` required and **without `sampleLength`**) → **201 `{ id }`**: a daily BOM
+  `miCode` required and **without `sampleLength`**) → **201 `{ id }`**: a daily BOM
   registered as before issue #101, for any order number, by `RegisterLegacyBomHandler` (provided by
   this testing module only, never by `BomsModule`). It is registered as before issue #143 too,
   through `Bom.registerUnsampled()`: no sample length (`sampleLength: null`), its weights stored
   verbatim as per-metre weights. An optional bearer token names the registrant (and the audit entry's actor, through
   `ActorContext`); without one `registeredBy` is `-` and no audit entry is written.
-- `POST /api/testing/boms/order-backfill` → **204**: the `order_backfill` migration's SQL, read from
-  `prisma/migrations` at run time (`order-backfill.ts`), so the endpoint and a deploy cannot drift.
 
 `test/integration/orders.int-spec.ts` pins against Postgres: two MI codes added at once both
 kept (`modify()`'s lock); the correction carried into
 `bom.order_number` with the rest of the row (`updated_at` included) unchanged and only the order's
 `Edited` entry written; a taken number changing nothing; MI-code removal refused to the System
 Admin; Management's delete refused and the System Admin's taking every daily BOM (a re-sample and
-its source) with one `Deleted` entry each; a standard BOM locked by an order; the read side's sort,
-assignment order and counts; and the backfill re-run twice (idempotent, no `bom` row changed,
-missing assignments added to an order already defined).
+its source) with one `Deleted` entry each; an MI locked by an order (its standard BOMs not), an MI
+with no standard BOM assignable and an unknown MI code refused; and the read side's sort,
+assignment order and counts.

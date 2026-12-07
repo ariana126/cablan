@@ -1,9 +1,10 @@
 # Products (`src/modules/products/`)
 
-Raw materials, components and products: the definitions a bill of materials is built from. A
-material and a component are each a standalone, named record. A product is a name plus a
-composition of components, each carrying its own materials. Follows the vertical-slice layout
-described in `backend/CLAUDE.md`'s "Architecture" section.
+Raw materials, components and products: the catalog a bill of materials is built from. A
+material and a component are each a standalone, named record. A product is a named, coded leaf of
+the product tree. **It holds no composition** (ADR 0011): what it is made of is its MIs'
+(`manufacturing-instructions`), one product possibly made by several. Follows the vertical-slice
+layout described in `backend/CLAUDE.md`'s "Architecture" section.
 
 ## One module, three concepts
 
@@ -59,107 +60,53 @@ DTO schemas appear in `docs/openapi.json`, the same order the first three had as
 - **Digits are normalised in every name and code.** `MaterialCode`, `MaterialName`,
   `ComponentName` and `ProductName` apply `toAsciiDigits` (`@framework/domain`) in `fromString`, so
   Persian/Arabic-Indic digits are stored as English ones and «۱۲۳۴» is the same code or name as
-  «1234» — a duplicate (the 409s above), and the same name for the composition's by-name
-  resolution. "Compared exactly" means after that; nothing else (case, inner spaces) is folded.
+  «1234» — a duplicate (the 409s above). "Compared exactly" means after that; nothing else (case, inner spaces) is folded.
 - **Trap: rows the `normalise_persian_digits` migration skipped.** That migration rewrote stored
   digits once: unconditionally for `product.name` (not unique) and the composition copies in
-  `product_component`/`product_material`, but for `material.code`, `material.name` and
+  `product_component`/`product_material` (tables ADR 0011's cleanup dropped), but for `material.code`, `material.name` and
   `component.name` only where the English form collided with no other row — a colliding row kept
   its Persian digits and was named in a `NOTICE`. Such a row can't be found by its stored value (the
   lookup is normalised), and saving it would hit the unique index. It needs resolving by hand.
 - **Deletes are hard deletes**, for products too. `MaterialRepository.delete`,
-  `ComponentRepository.delete` and `ProductRepository.delete` remove the row outright (a product's
-  composition rows go with it, by cascade); nothing is kept behind a flag.
-- **A referenced record is locked (issue #94).** A material or component that a product, a standard
-  BOM or a daily BOM uses can be neither edited nor deleted, and a product a standard BOM references
-  neither edited (name **or** composition — all but a reordering of its components, issue #122,
-  and the System Admin's corrections, issues #110 and #136, below) nor deleted — 409
-  `record-has-dependents`, System Admin included. Each handler calls the framework's `RecordDependencies.assertNoDependents()` right after
-  loading the record (see `src/framework/CLAUDE.md`). `PrismaProductsDependentsProbe`
-  (`infrastructure/persistence/products-dependents.probe.ts`) answers for the references this module
-  holds: products' compositions → Material, Component. Deleting a product deletes nothing but its
-  own composition rows. A material **import** obeys the same lock (see `material-in-use` below);
-  only the import **reversion** keeps its own rules.
+  `ComponentRepository.delete` and `ProductRepository.delete` remove the row outright; nothing is
+  kept behind a flag.
+- **A referenced record is locked (issue #94).** A material or component that an MI, a standard
+  BOM or a daily BOM uses, and a product an MI makes (kind `manufacturing-instruction`), can be
+  neither edited nor deleted — 409 `record-has-dependents` — but for the System Admin's
+  corrections below. This module holds no reference to another record but a product's folder, so
+  it registers no probe of its own for materials, components or products: the answers come from
+  `manufacturing-instructions` and `boms` (see `src/framework/CLAUDE.md`). Each handler calls
+  `RecordDependencies.assertNoDependents()` or `editRecordInUse()` right after loading the record.
+  A material **import** obeys the same lock (see `material-in-use` below), asking through the
+  `MaterialUsage` port (`DependentsMaterialUsage`); only the import **reversion** keeps its own
+  rules.
 - **The System Admin's correction (issue #110).** `PATCH /materials/:id`, `/components/:id` and
   `/products/:id` take `applyToRelatedRecords?: boolean`. For a System Admin (the controller
   resolves it per request with the framework's `ApplyToRelatedRecordsResolver` — the product
   controller instead builds it from the role it already looked up, issue #137) whose edit changes
   only correctable fields, the lock does not apply: a material's name **and** code, a component's
-  name, a product's name — each aggregate answers `changesOnlyCorrectableFields(...)`, and for a
-  product that means no composition given, or one with the same component and material **ids** in
-  the same order (`Product.changesOnlyCorrectableFields(lines)`; the stored names play no part, and
-  an unchanged composition is left as it is). Otherwise, or for anyone else, the same 409. The three
+  name, a product's name, code and naming (and a move, below) — each aggregate answers
+  `changesOnlyCorrectableFields(...)`. Otherwise, or for anyone else, the same 409. The three
   handlers go through `RecordDependencies.editRecordInUse()` inside a `UnitOfWork`, so uniqueness
-  is checked before anything is written and a clash changes nothing anywhere. `EditProductHandler`
-  resolves the request's composition before the guard (to tell whether it changed, or was only
-  reordered — below); a composition that cannot be resolved counts as a change, so on a product
-  in use the 409 still comes before the composition's own 400. `PrismaProductsCorrectionPropagator`
-  (`infrastructure/persistence/products-correction.propagator.ts`) rewrites this module's
-  snapshots: `product_component.name` and `product_material.name`. No snapshot anywhere keeps a
-  material's code, so a code correction changes only the material. The audit entry is the record's
-  ordinary `MaterialEdited`/`ComponentRenamed`/`ProductRenamed`.
+  is checked before anything is written and a clash changes nothing anywhere. This module keeps
+  no snapshot of a name, so it has no `CorrectionPropagator`: `manufacturing-instructions` (MIs,
+  standard BOMs) and `boms` (daily BOMs, orders) rewrite theirs. No snapshot anywhere keeps a
+  material's code, so a code correction changes only the material. The audit entry is the
+  record's ordinary `MaterialEdited`/`ComponentRenamed`/`ProductRenamed`.
 
-## The System Admin's correction of a composition in use (issue #136)
+## A product has no composition (ADR 0011)
 
-Design: `docs/superpowers/specs/2026-11-28-system-admin-product-composition-correction-design.md`.
-No new route: `PATCH /products/:id` with `applyToRelatedRecords: true`, and two optional fields on
-the composition entries (`UpdateProductDto`): `replacesId` (uuid, on a component or material entry,
-never with `id` — the entry is resolved by name and replaces that current line in place; a replaced
-component's material entries refer to *its* materials) and `standardWeights:
-[{ standardBomId (uuid), weight (> 0) }]` (on an **added** material only — the DTO refuses it on an
-entry with `id` or `replacesId`, a 400 `validation-error`). A material of an added component is an
-added material too.
+Design: `docs/superpowers/specs/2026-12-07-manufacturing-information-design.md`. What a product
+used to own moved to the MI, unchanged in behaviour:
 
-- **The factory tells origins apart.** `ProductCompositionFactory.reviseComponentLines` returns
-  `RevisedComponentLine`/`RevisedMaterialLine`s (`domain/value/revised-component-line.vo.ts`): each
-  line kept (`id`), replacing (`replacesId`) or added. A line replacing itself is kept. An unknown
-  `replacesId` is `ProductCompositionEntryNotFound`. `reconcileComponentLines` is its lines, origins
-  set aside.
-- **The aggregate decides.** `Product.compositionCorrectionBy(revised)` answers the correction as
-  data (`ProductCompositionCorrection`, `domain/value/product-composition-correction.ts`: added lines
-  with positions, replaced components, replaced materials, the final composition) or `null` when the
-  edit removes anything — a current component neither kept nor replaced, or a current material of a
-  kept or replaced component neither kept nor replaced there; judged **by id**, so a line removed and
-  added again by name is still a removal — or adds and replaces nothing (unchanged, or a pure
-  reordering). `Product.correctComposition(name, revised, location, code, naming)` is the whole
-  edit — `location` the path the edit leaves it at, so a move in the same edit is part of it; the
-  full name is judged once, there, with the new naming, before anything changes (issue #141). It
-  applies the correction — kept lines keep the names they recorded — and records **one**
-  `ProductCompositionCorrected(productId, previous, current, previousName, newName,
-  previousNaming, naming)`, then lets `relocate()` record only what is left: a code change
-  (`ProductRenamed`) or a move (`ProductMoved`). **Deliberate:** a name or naming corrected in the
-  same edit rides in that event (equal pairs when unchanged) instead of a separate
-  `ProductRenamed`, so the edit is one audit entry; no
-  `ProductComponentsReordered`/`ProductComponentsUpdated` either. It
-  refuses, changing nothing, a current line two entries stand for (kept and replaced, or replaced
-  twice — `ProductCompositionEntryClaimedTwice`, 400 `product-composition-entry-claimed-twice`,
-  `entryId`) and a duplicate (below).
-- **`EditProductHandler`.** With a granted flag it resolves the composition strictly first, so an
-  unknown `replacesId` or an unregistered name is its 400 rather than the 409; otherwise it resolves
-  leniently as before. A correction goes to `editRecordInUse()` as `compositionChange` (each added
-  line with the `standardWeights` of the request entry at its position); the framework lets it past
-  the lock only as a granted correction, then hands it to every `CompositionChangePropagator`
-  (`manufacturing-instructions`, `boms`) in the same transaction. Without the flag, or for anyone
-  but the System Admin, an edit of a product in use is the ordinary 409; any removal is the 409 for
-  the System Admin too. A granted correction of a product **not** in use is recorded and propagated
-  the same way (there is nothing to carry it into); without the flag it is an ordinary edit.
-- **Standard weights are checked downstream, after the product is written.** `products` may not
-  read standard BOMs, so the `manufacturing-instructions` propagator checks them — it runs after
-  `write` has saved the product (and its audit entry), before it writes any standard BOM row — and
-  its 400 `standard-weight-required` relies on the edit's one transaction (the handler's
-  `UnitOfWork`) rolling the product back with everything else. See that module's `CLAUDE.md`. Two
-  entries for one standard BOM in `standardWeights` are a 400 `validation-error`.
-- **Known race, not locked.** The propagators read the product's standard BOMs (and their daily
-  BOMs) when they run. A standard BOM registered concurrently, committing after that read, is
-  missed: it keeps the composition it cloned, and so do its daily BOMs. Nothing locks the product's
-  standard BOMs during a correction today — the same check-then-act the dependents guard accepts.
-- `test/integration/product-composition-correction.int-spec.ts` pins it against Postgres.
-
-**No entry twice** — no component twice in a product, no material twice in one component — is the
-aggregate's invariant: `register`, `updateComponents` (after the "same lines" case, so a product
-stored with a duplicate before can still be resaved as it is) and `correctComposition` throw
-`ProductCompositionDuplicateEntry` (400 `product-composition-duplicate-entry`, `componentName` and,
-for a material, `materialName`). One material in two components is fine.
+- `components` is gone from `POST`/`PATCH /products` and from every product read; a body sending
+  it (or `replacesId`/`standardWeights`) is a 400 like any unknown property.
+- Issue #122's reorder and issue #136's System Admin composition correction are edits of an MI
+  now, and `standard-weight-required` answers `PATCH /manufacturing-instructions/:id`. See
+  `src/modules/manufacturing-instructions/CLAUDE.md`.
+- `product_component`/`product_material` were dropped by the `manufacturing_instruction_cleanup`
+  migration, after the carry-over had given each standard BOM an MI holding its composition.
+- What remains here for the MI is the catalog itself (below).
 
 ## The product tree
 
@@ -219,12 +166,12 @@ uniqueness is indexed on them) and recomputed whenever a folder above changes
   All four non-partial uniques are hand-amended in the `product_tree` migration. The advisory
   locks use Postgres' two-key form, `(namespace, key)`, with a namespace each for the structure
   and the parents, so they never meet `UnitOfWork.runExclusively`'s one-key locks or each other.
-- **Snapshots against edits (row locks).** A standard BOM copies its product's full name, code and
-  composition. `GetProductQuery(id, forSnapshot = true)` — what `manufacturing-instructions`'
-  composition factory dispatches, inside its registration's unit of work — locks the product row
+- **Snapshots against edits (row locks).** An MI copies its product's full name and code.
+  `GetProductQuery(id, forSnapshot = true)` — what `manufacturing-instructions`'
+  composition factory dispatches, inside the MI's unit of work — locks the product row
   `FOR SHARE`; every product edit and delete, and every folder edit or move above products, locks
   those rows `FOR UPDATE` (`ProductRepository.lockForEdit`, in id order) **before** asking what
-  references them. So a standard BOM registered during an edit either commits first and is seen
+  references them. So an MI registered during an edit either commits first and is seen
   (refused, or carried along by a correction), or waits and copies the edited product. Row locks
   rather than the structure lock, because a product's own rename takes the structure lock shared
   too, and so would never conflict with a snapshot holding it shared; and because the row is the
@@ -238,7 +185,7 @@ uniqueness is indexed on them) and recomputed whenever a folder above changes
   clause; amend such a draft by hand before applying it, as the `product_tree` migration was.
 - **In use (#94).** A folder is in use while any product below it is: `ProductFolderDependentsProbe`
   (application layer) asks the framework about each product below and answers `product-in-use`
-  plus their standard BOMs. Folder edit and move check it; **a folder delete is refused while any
+  plus their MIs. Folder edit and move check it; **a folder delete is refused while any
   product at all sits below** (kind `product`), checked in its handler — a probe cannot tell an
   edit from a delete. Deleting takes the empty subtree deepest first, one `ProductFolderDeleted`
   each.
@@ -246,23 +193,23 @@ uniqueness is indexed on them) and recomputed whenever a folder above changes
   `applyToRelatedRecords`) and correcting a product's name/code or **moving** a product in use. A
   folder in use is never moved, by anyone. (Since issue #137 nobody else moves a product or touches
   a folder at all, in use or not — see the role table above.) A `Product` correction's `name`/`code` reaching the propagators are
-  its **full** name and full code — `manufacturing-instructions` and `boms` write them into
-  `product_name`/`product_code`. A folder correction fans out by one `editRecordInUse()` per product
+  its **full** name and full code — `manufacturing-instructions` (its MIs) and `boms` (daily BOMs,
+  orders) write them into `product_name`/`product_code`. A folder correction fans out by one `editRecordInUse()` per product
   below, its write already done.
 - **Carry-over.** Products stored before the tree have `code`/`full_name`/`full_code` NULL
   (`Product.code()` is then `null`; reading works, editing needs a code). The
   `product_tree_backfill` migration (one idempotent `DO` block) gives them `TMP-<n>` and suffixes
-  duplicate names; the test stack's `ProductsTestingModule` re-runs it
-  (`POST /testing/products/tree-backfill`) and creates such rows
+  duplicate names. It cannot run again since ADR 0011's cleanup dropped the columns it reads, so
+  nothing re-runs it; the test stack's `ProductsTestingModule` still creates such rows
   (`POST /testing/products/legacy-products`).
-- `test/integration/product-tree.int-spec.ts` and `product-tree-backfill.int-spec.ts` pin it.
+- `test/integration/product-tree.int-spec.ts` pins the tree.
 
 ## Naming by path or by hand (issue #141)
 
 Design: `docs/superpowers/specs/2026-11-30-manual-product-naming-design.md`. A product's `naming`
 (`ProductNaming`, `domain/value/product-naming.vo.ts`) says how its full name is made;
 `ProductNaming.fullNameOf(path, name)` is the one place that computes it — the aggregate's
-`register`/`relocate`/`followLocation`/`correctComposition`, `Product.fullNameAt(path)` (what
+`register`/`relocate`/`followLocation`, `Product.fullNameAt(path)` (what
 `ProductTree.relocationsBelow` uses) and both product handlers go through it.
 
 - **`'path'`** (the default, and every product stored before): the folders' names and `name`,
@@ -295,8 +242,6 @@ Design: `docs/superpowers/specs/2026-11-30-manual-product-naming-design.md`. A p
   with an unchanged `name` still changes the full name, which is what propagates).
 - **Audit.** `ProductRenamed` gains `previousNaming`/`naming` and is recorded on a naming-only
   change too; audit-logging writes a `naming` line («بر اساس مسیر» / «دستی») when it differs.
-  In the System Admin's correction of a composition the naming rides in
-  `ProductCompositionCorrected` instead (one entry, a `naming` line after the `name` line).
   `ProductRegistered` carries no naming (its `fullName` line shows the result).
 - **Storage.** `product.naming` `TEXT NOT NULL DEFAULT 'path'` with `product_naming_check`
   (`'path'`/`'manual'`); migration `20261130110000_product_naming` (named after the latest
@@ -314,7 +259,7 @@ standard BOM's but part of the product's name; a product with another brand is a
 Migration `20261130100100_brand_into_product_name` (after `…_brand_into_product_name_schema`, which
 renamed `standard_bom.brand` to the nullable `legacy_brand` and dropped `bom.brand`) carries the
 existing data over once, in one idempotent `DO` block that writes `product`, `product_component`,
-`product_material`, `standard_bom`, `bom` and `bom_order_mi_code` directly — no aggregate, no
+`product_material` (since dropped), `standard_bom`, `bom` and `bom_order_mi_code` directly — no aggregate, no
 event, no audit entry, no `updated_at` moved. For every product **in the tree** (code set) with
 standard BOMs whose `legacy_brand` is set:
 
@@ -339,41 +284,8 @@ standard BOMs whose `legacy_brand` is set:
   by `standard_bom_id`. Nothing is deleted or merged; a daily BOM's review, weights and history stay.
 
 A product with no code (not yet carried over into the tree) is left for a run after the tree's own
-carry-over. `ProductsTestingModule` re-runs the SQL (`POST /testing/products/brand-backfill` → 204,
-read from the migration directory by `brand-backfill.ts`); the pre-carry-over standard BOMs it acts
-on come from `manufacturing-instructions`' `POST /testing/standard-boms/legacy-standard-boms`.
-`test/integration/brand-into-product-name.int-spec.ts` pins the rules against Postgres.
-
-## Component order (issue #122)
-
-Design: `docs/superpowers/specs/2026-11-18-product-component-order-design.md`. There is no endpoint
-or request field of its own: the order of `components` in `POST /products` and `PATCH /products/:id`
-**is** the order, and every read returns components — and each component's materials — in it.
-
-- **`Product.updateComponents(lines)` tells three cases apart**: the same lines (component and
-  material ids, in order) — nothing changes, no event; **a reordering** — the same lines as a
-  permutation, each component keeping its materials in their order
-  (`Product.reordersComponents(lines)`) — the product's *own* lines are laid out in the new order
-  (keeping the names they recorded) and `ProductComponentsReordered(productId, previousOrder,
-  newOrder, componentIds)` is recorded (names before/after, ids in the new order); anything else —
-  materials reordered within a component included — replaces the composition and records
-  `ProductComponentsUpdated`.
-- **The lock's one exemption.** A product edit whose name is unchanged and whose composition is a
-  reordering skips the dependents check — for Management and the System Admin alike (a rule, not a
-  System Admin exception). With a granted correction of the name the reorder rides along. Anything
-  else on a product in use (a reorder plus an added component, a reorder plus Management's rename)
-  is the ordinary 409 and nothing, order included, changes. `EditProductHandler` hands the new
-  order to `RecordDependencies.editRecordInUse()` as `reorderedComposition`, which decides and,
-  after the save, calls every `CompositionOrderPropagator` (see `src/framework/CLAUDE.md`):
-  `manufacturing-instructions` and `boms` re-lay their standard and daily BOMs in the same
-  transaction. audit-logging projects the event as the product's `Edited` entry with one
-  `componentOrder` line.
-- **Storage**: `product_component.position` and `product_material.position` (0-based, per
-  parent), written from the array index by `toNestedCreate` in `product.repository.ts`, and every
-  read of the composition orders by them (`COMPOSITION_INCLUDE`) — Prisma guarantees no order for
-  an `include` without an `orderBy`. Migration `20261117205511_product_composition_position`
-  backfilled existing rows from physical insertion order (`ctid`), best effort.
-- `test/integration/product-component-order.int-spec.ts` pins it against Postgres.
+carry-over. The migration is history: its re-run endpoint, fixtures and integration spec were
+retired with ADR 0011, whose cleanup dropped the columns it reads.
 
 ## Importing materials from the accounting Excel (issue #74)
 
@@ -409,7 +321,7 @@ What to know before touching it:
   **neither** name nor code — a shared one is already `duplicate-*-in-file`. Unchanged rows without
   errors are left out of the preview.
 - **`material-in-use` (issue #94).** A `changeCode` or `rename` row whose material another record
-  references (a product, standard BOM or daily BOM) gets the row error `material-in-use` — on the
+  references (an MI, a standard BOM or a daily BOM) gets the row error `material-in-use` — on the
   preview and on confirm alike, so confirm refuses the whole import with
   `material-import-has-invalid-rows`. The pure classifier takes the in-use material ids as an
   argument; `classifyMaterialImport` (`application/service/material-import-classification.ts`)
@@ -438,46 +350,23 @@ What to know before touching it:
 - `test/integration/material-import.int-spec.ts` proves the atomicity, the lock and the
   conditional write against Postgres.
 
-## Composition resolves inside this module
-
-A component or material name used in a product's composition must already be registered.
-Registering or editing a product never creates a new `Component`/`Material`.
-`ProductCompositionFactory` (`application/service/product-composition.factory.ts`) enforces this:
-- For each component name it calls `ComponentRepository.findByName`, and for each material name
-  `MaterialRepository.findByName`.
-- A match's id is reused, whether it was registered for this product or an earlier, unrelated one
-  (see below).
-- A miss rejects the whole registration or edit with `ComponentNotRegistered`/
-  `MaterialNotRegistered`, before any part of the request is persisted.
-
-The resulting ids, and the already-validated names, are what get linked into
-`ProductComponentLine`/`ProductMaterialLine`.
-
-Because materials, components and products are one module, the factory reads the two repositories
-directly. Until the merge, this lookup crossed a module boundary: it went through the `QueryBus`
-by-name queries under its own dependency-cruiser carve-out. The queries and the carve-out are both
-gone, and this module no longer reaches into any other.
-
-Real-world raw-material/component vocabulary — "Copper", "Core", "Jacket" — is exactly the kind of
-thing multiple products legitimately share rather than reinvent, so this by-name resolution is
-global: it is not scoped to the product being registered/edited, nor to the current request. It is,
-however, an *exact*-name match only — see "still resolves materials that only share a name with a
-material of a different casing" in `product-composition.factory.spec.ts`.
-
 ## The read-side crossing from `manufacturing-instructions`
 
-`manufacturing-instructions` clones a product's *current* composition when registering or editing
-a manufacturing instruction, rather than referencing it live (see
-`src/modules/manufacturing-instructions/CLAUDE.md` for why). It reads that composition through
-`GetProductQuery`/`GetProductHandler` (`application/queries/get-product/`), dispatched on the
-`QueryBus` and never through a direct call into this module's repository. The query returns the
-same `ProductReadModel` that `ListProductsHandler` already builds
-(`{ id, name, components: [{ id, name, materials: [{ id, name }] }] }`).
+`manufacturing-instructions`' `MiCompositionFactory` is the only code outside this module that
+reads it, through two queries dispatched on the `QueryBus`, never through this module's
+repositories:
 
-`.dependency-cruiser.cjs`'s `manufacturing-instruction-composition-factory-reuse-is-narrow` rule
-pins `manufacturing-instructions`' own factory to importing exactly `get-product.query.ts` and
-`product.read-model.ts` from this module, and nothing else. The only other code that knows this
-module's shape is `audit-logging`'s event handlers, and they may import only `domain/events/*.ts`.
+- `GetProductQuery(id, forSnapshot?)` → `ProductReadModel` (`{ id, name, code, folderId,
+  fullName, fullCode, naming }`): the product an MI snapshots. `forSnapshot` locks its row
+  `FOR SHARE` (above).
+- `GetCompositionCatalogQuery(componentIds, materialIds)` → `CompositionCatalog`: which of
+  those components and materials are registered, with their names. Ids that resolve to nothing
+  are left out; the MI factory turns them into its own 400s. Nothing registers a catalog entry on
+  the fly.
+
+`.dependency-cruiser.cjs`'s `mi-composition-factory-reuse-is-narrow` pins that factory to exactly
+those two queries and their read models. The only other code that knows this module's shape is
+`audit-logging`'s event handlers, and they may import only `domain/events/*.ts`.
 
 ## Exceptions this module's HTTP layer has to translate
 
@@ -489,22 +378,10 @@ module's exceptions. Their Problem Details are pinned by `exception.mapper.spec.
   as `name`: the request conflicts with existing state.
 - `MaterialCodeAlreadyExists` — the same for a material's code: `409 Conflict`, with the code as
   `code`. The two material 409s share one `oneOf` conflict response in the OpenAPI spec.
-- `ProductMustHaveAtLeastOneComponent` / `ProductComponentMustHaveAtLeastOneMaterial` — the
-  product's own invariants, checked by `assertCompositionInvariants` *before* any name resolution
-  happens. Both map to `400 Bad Request`: they're a defect in the request's own content, not a
-  conflict with existing state.
-- `ComponentNotRegistered` / `MaterialNotRegistered` — thrown by
-  `ProductCompositionFactory.resolveComponentId`/`resolveMaterialId` when a component/material name
-  given in the request isn't registered. Both map to `400 Bad Request` for the same reason as the
-  pair above: the request references something that doesn't exist, rather than conflicting with
-  something that does.
-- `ProductCompositionEntryNotFound` — see "Editing a product's composition" below. `400 Bad
-  Request`.
-- `ProductCompositionDuplicateEntry` / `ProductCompositionEntryClaimedTwice` (issue #136, domain
-  exceptions in `domain/exceptions/`) — `400 Bad Request`, see the correction section above.
-  `standard-weight-required` also answers `PATCH /products/:id`, but is `manufacturing-instructions`'
-  exception and mapper. The route documents every 400 in one `oneOf`, since stacked
-  `@ApiBadRequestResponse`s keep only one in the generated spec.
+- The product tree's: `ProductTreeNameTaken`/`ProductTreeCodeTaken`/`ProductFullNameTaken`
+  (409s), `ProductCannotHaveChildren`/`ProductFolderMoveIntoItself` (400s),
+  `ProductFolderNotFound` (404, `folderId`), `ProductMoveNotPermitted` (the guard's 403 body) and
+  `ProductFullNameEmpty` (a 400 `validation-error` on `name`) — see their sections above.
 - The material import's seven (see its section above): `MaterialImportFileUnreadable`,
   `MaterialImportHasInvalidRows` (`rows`) and `MaterialImportEmpty` are 400s;
   `MaterialImportNotFound` a 404; `MaterialImportNotLatest`, `MaterialImportAlreadyReverted` and
@@ -513,56 +390,16 @@ module's exceptions. Their Problem Details are pinned by `exception.mapper.spec.
 - **"name-empty" never reaches an exception at all.** `ComponentName.fromString`/
   `MaterialName.fromString` throw a plain `Error` on an empty name (see
   `src/framework/CLAUDE.md`'s note on `ValueObject`), which no `ExceptionMapper` matches — it would
-  fall through to an unhelpful 500. This module avoids that by validating every nested component
-  and material name with `class-validator` on `RegisterProductDto`/`UpdateProductDto` themselves,
-  the same way a top-level `RegisterComponentDto`/`RegisterMaterialDto` does — so an empty nested
-  name is rejected as an ordinary 400 validation error before `ProductCompositionFactory` ever
-  builds a `ComponentName`/`MaterialName` from it.
-
-## Editing a product's composition: reuse vs. by-name resolution
-
-`PATCH /products/:id` accepts an optional `id` on every component and material entry
-(`EditProductComponentInput`/`EditProductMaterialInput` in
-`application/commands/product-component.input.ts`; registration keeps its id-less inputs, having
-nothing to reconcile). `ProductCompositionFactory.reconcileComponentLines`, edit-only, branches per
-entry:
-
-- **No `id`** — resolved by name exactly like registration; an unregistered name is
-  `ComponentNotRegistered`/`MaterialNotRegistered`.
-- **An `id`** — must match an entry in *this* product's current composition (a material by id
-  **within that component's** current materials), or the whole edit is
-  `ProductCompositionEntryNotFound` (400) before any name resolution. A match reuses the existing
-  line verbatim, never re-resolved by name.
-
-- **A `replacesId`** (issue #136) — must match the current component (or a material of the
-  entry's component — for a replacing component, of the one it replaces), else
-  `ProductCompositionEntryNotFound`; the entry is resolved by name and replaces that line.
-
-That is what lets a client resend an unchanged component to keep it, or add a material to an
-existing one. **Renaming through a product edit is out of scope**: a reused entry keeps its recorded
-name whatever `name` the request carries (the DTOs still require it, so new and reused entries share
-one shape). Adding a rename would be a new capability, not a fix.
+  fall through to an unhelpful 500. The material and component DTOs therefore validate the name
+  with `class-validator`, so an empty one is an ordinary 400 validation error first.
 
 ## Persistence
 
-All seven tables live in `prisma/schema/products.prisma`: `material`, `component`, `product`,
-`product_component` and `product_material`, plus `material_import` and `material_import_change`
-(see the import section above). A product's composition is owned data, not a
-reference. `product_component` and `product_material` are child tables of `product`. They store a
-copy of the `componentId`/`name` and `materialId`/`name` that `ProductCompositionFactory`
-resolved, not a foreign key into `component`/`material`. Those rows outlive the product that once
-composed them (see `Product.delete()`'s doc comment). A product only ever remembers their id and
-name, mirroring how `ProductComponentLine`/`ProductMaterialLine` model it in the domain layer.
-
-`PrismaComponentRepository`/`PrismaMaterialRepository` pass `tx.component`/`tx.material`
-directly as their `ModelDelegate`, but `PrismaProductRepository` cannot pass `tx.product`:
-- A product's aggregate spans three tables, so its delegate is a small hand-written adapter. It
-  loads and saves the nested shape (`ProductRecord`) that `ProductMapper` expects.
-- A new composition is discarded in full, not merged (`Product.updateComponents()`). The
-  delegate's `upsert` mirrors that literally, on every save: it deletes the product's existing
-  `product_component` rows, which cascades to `product_material`, before recreating the
-  composition the aggregate now holds, `position` included.
-
-That delete-and-recreate opens no transaction of its own: the delegate is built per call from
-`txHost.tx`, so it runs inside the transaction `PrismaEntityRepository.save()` opened, and commits
-or rolls back together with the product's event subscribers (ADR 0007).
+Six tables live in `prisma/schema/products.prisma`: `material`, `component`, `product_folder`,
+`product`, `material_import` and `material_import_change` (see the import section above). There
+is no composition table any more. `PrismaComponentRepository`/`PrismaMaterialRepository` pass
+`tx.component`/`tx.material` directly as their `ModelDelegate`; `PrismaProductRepository` keeps a
+small hand-written delegate because the row carries timestamps the domain never sees. Every
+delegate is built per call from `txHost.tx`, so it runs inside the transaction
+`PrismaEntityRepository.save()` opened, and commits or rolls back together with the record's
+event subscribers (ADR 0007).

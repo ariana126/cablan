@@ -28,9 +28,9 @@ importing only `domain/events/*.ts` files — no aggregates, no repositories, no
 read models — from `identity`, `products`, `manufacturing-instructions`, `boms` and `maintenance`. Material and component events
 come from `products` (they were separate modules until ADR 0009), so their handlers live in
 `application/event-handlers/products/`.
-This is the same category of justified exception as the composition-factory reuse carve-outs
-(`ManufacturingInstructionCompositionFactory`, `BomCompositionFactory`,
-`StandardBomWeights`) already documented in those modules' own `CLAUDE.md`s: a module
+This is the same category of justified exception as the cross-module reuse carve-outs
+(`MiCompositionFactory`, `BomCompositionFactory`, `StandardBomWeights`,
+`ManufacturingInstructionLookup`) already documented in those modules' own `CLAUDE.md`s: a module
 occasionally has a real reason to know a fixed, narrow slice of another module's shape, and the rule
 says so explicitly rather than leaving it as an unenforced convention.
 
@@ -44,9 +44,9 @@ is correct, using a fake projector.
 
 ## Which events are wired up, and what each maps to
 
-`recordType` is one of `User | Product | Component | Material | StandardBom | Bom | Order |
-MaterialImport | Equipment | MaintenanceActivity | PmPlanItem | MaintenanceExecution | QcActivity |
-QcExecution | ProductFolder`; `action` is one of
+`recordType` is one of `User | Product | Component | Material | ManufacturingInstruction |
+StandardBom | Bom | Order | MaterialImport | Equipment | MaintenanceActivity | PmPlanItem |
+MaintenanceExecution | QcActivity | QcExecution | ProductFolder`; `action` is one of
 `Registered | Edited | Deleted | Approved | Rejected | ReturnedToPending | ApprovalRevoked |
 Imported | Reverted | Retired | Deactivated | Reactivated | Moved`. There is no separate action for a components-update.
 `Approved`…`ApprovalRevoked` exist for daily BOMs only, `Imported`/`Reverted` for material imports
@@ -56,7 +56,7 @@ migration.
 **Trap: a new record type or action needs a label on the frontend too.** The frontend's audit log
 labels translate each `recordType` and `action` into Persian, keyed by these exact strings; a value
 added here and not there shows raw (or blank) in the audit log, and no backend check notices. The
-product tree's `ProductFolder` and `Moved` were the latest.
+`ManufacturingInstruction` (ADR 0011) is the latest.
 `ApprovalRevoked` is **no longer written** (daily BOMs lost "revoke approval" in issue #61); it
 stays in the enum because older entries carry it and the list must still read and filter them. Every
 mutating event across the five source modules maps to exactly one `(recordType, action)` pair:
@@ -66,7 +66,7 @@ mutating event across the five source modules maps to exactly one `(recordType, 
 | `UserRegistered` | User | Registered | `name`, `username`, `role` — **never** the password or its hash |
 | `UserDeleted` | User | Deleted | `name`, `username`, `role` as they stood |
 | `UserEdited` | User | Edited | the event's own `changes` (one line per field that really changed) |
-| `ProductRegistered` / `ProductDeleted` | Product | Registered / Deleted | `name`, `code`, `fullName`, `fullCode` (the product tree; a code a product not yet carried over lacks is left out), then one `component` line per component |
+| `ProductRegistered` / `ProductDeleted` | Product | Registered / Deleted | `name`, `code`, `fullName`, `fullCode` (the product tree; a code a product not yet carried over lacks is left out). No `component` lines since ADR 0011 (a product holds no composition); older entries keep theirs |
 | `ComponentRegistered` / `ComponentDeleted` | Component | Registered / Deleted | `name` |
 | `MaterialRegistered` / `MaterialDeleted` | Material | Registered / Deleted | `name`, `code` |
 | `Product/ComponentRenamed` | Product/Component | Edited | one `name` line (never emitted when the name is unchanged). A product's carries its code too since the product tree, and its naming since issue #141: a `name`, `code` and/or `naming` line, one per field that really changed — `naming` read as «بر اساس مسیر» / «دستی», never the stored `path`/`manual` |
@@ -75,12 +75,12 @@ mutating event across the five source modules maps to exactly one `(recordType, 
 | `ProductFolderRegistered` / `ProductFolderDeleted` | ProductFolder | Registered / Deleted | `name`, `code`, `fullName`, then `fullCode` (registration only); a deleted subtree writes one `Deleted` entry per folder |
 | `ProductFolderEdited` | ProductFolder | Edited | a `name` and/or `code` line, one per field that changed |
 | `ProductFolderMoved` | ProductFolder | Moved | one `parent` line: the parent's full name before → after, the root read as `-` |
-| `ProductComponentsReordered` | Product | Edited | one `componentOrder` line: the component names before and after, joined by `، ` (`هادی، عایق، روکش` → `روکش، هادی، عایق`) (issue #122). The standard and daily BOMs re-laid in the same edit record none |
-| `ProductCompositionCorrected` | Product | Edited | the System Admin's correction of a product's composition in use (issue #136): a `name` line first when the same edit corrected the name, then a `naming` line when it changed the naming (issue #141, «بر اساس مسیر» / «دستی»), then the `component` lines of `compositionReplacementChanges()` (e.g. `مغزی: مسی` → `مغزی: آلومینیوم`, an added component `''` → its line). **One** entry for the edit — the rename rides in the event, so no separate `ProductRenamed` entry; the standard and daily BOMs it was carried into record none |
 | `MaterialEdited` | Material | Edited | the event's own `changes` — a `name` and/or `code` line, one per field that really changed |
-| `ManufacturingInstructionRegistered` / `ManufacturingInstructionDeleted` | StandardBom | Registered / Deleted | `miCode`, `productName`, `standardLength`, `active`, `description`, then one `component` line per component (a `brand` line, after `productName`, in entries written before issue #142) |
-| `BomRegistered` / `BomDeleted` | Bom | Registered / Deleted | `orderNumber`, `trackingNumber`, `miCode` (its standard BOM's), `productName`, `standardLength`, `description`, `registeredBy`, then one `component` line per component (a `brand` line, after `productName`, in entries written before issue #142) |
-| `ManufacturingInstructionEdited` / `BomEdited` | StandardBom / Bom | Edited | the event's own `changes`, then the composition lines when the same edit replaced the composition (see below — a weight-only change of either reads as `materialWeight:<component>:<material>` lines). Never review lines: an edit that sent a reviewed daily BOM back to pending is followed by its own `BomReturnedToPending` entry |
+| `ManufacturingInstructionRegistered` / `ManufacturingInstructionDeleted` | ManufacturingInstruction | Registered / Deleted | `miCode`, `productName`, `standardLength`, then one `component` line per component (materials without weights) |
+| `ManufacturingInstructionEdited` | ManufacturingInstruction | Edited | the event's own `changes` — `miCode`, `standardLength`, `productName`, and a reordering's one `componentOrder` line (the component names before and after, joined by `، `, issue #122) — then the composition lines of `compositionReplacementChanges()` when the edit replaced or corrected the composition (issue #136, e.g. `مغزی: مسی` → `مغزی: آلومینیوم`, an added component `''` → its line). One entry per edit; the standard and daily BOMs it was carried into record none |
+| `StandardBomRegistered` / `StandardBomDeleted` | StandardBom | Registered / Deleted | `miCode`, `productName`, `standardLength` (its MI's, as the MI stands), `active`, `description`, then one `component` line per component with weights (a `brand` line, after `productName`, in entries written before issue #142) |
+| `BomRegistered` / `BomDeleted` | Bom | Registered / Deleted | `orderNumber`, `trackingNumber`, `miCode` (its MI's), `productName`, `standardLength`, `description`, `registeredBy`, then one `component` line per component (a `brand` line, after `productName`, in entries written before issue #142) |
+| `StandardBomEdited` / `BomEdited` | StandardBom / Bom | Edited | the event's own `changes`, then the composition lines when the same edit replaced the composition (see below — a weight-only change of either reads as `materialWeight:<component>:<material>` lines). Never review lines: an edit that sent a reviewed daily BOM back to pending is followed by its own `BomReturnedToPending` entry. Late pinning (ADR 0011) writes no entry |
 | `BomApproved` / `BomRejected` / `BomReturnedToPending` | Bom | Approved / Rejected / ReturnedToPending | the event's own `changes`: `approvalStatus` (`pending` → `approved`/`rejected`, or back to `pending`), `reviewedBy` (`''` ↔ name), and `managementNote` only when it changed (an approval's note, a rejection's reason, or a reviewed BOM's note cleared on its return to pending). Subject: `trackingNumber` = the event's `trackingNumber` |
 | `OrderDefined` / `OrderDeleted` | Order | Registered / Deleted | `orderNumber`, then one `miCode` line per assigned MI code, in assignment order (issue #101) |
 | `OrderMiCodeAdded` | Order | Edited | one `miCode` line, `''` → the code |
@@ -111,7 +111,8 @@ Only the `Bom` review rows, `PmPlanItemIntervalChanged`, `MaintenanceActivitySpe
 
 **A correction of a record in use is its ordinary `Edited` entry** (issue #110). When the System
 Admin corrects a material's name/code, a component's, a product's, an equipment's or an activity's
-name with `applyToRelatedRecords`, or a standard BOM in use (issue #126, no flag), the record's own
+name with `applyToRelatedRecords`, an MI's standard length or composition with it, or a standard
+BOM in use (issue #126, no flag), the record's own
 `*Edited`/`*Renamed` event is the only one: the
 snapshots the propagators rewrite record no event, and earlier entries keep the names they were
 written with.
@@ -135,11 +136,11 @@ what they were written with: before issue #61 that pair was `Edited` + `Approval
 `approvedBy` lines and the status `unapproved`; before issue #58 the
 `approvalStatus`/`approvedBy` lines rode at the end of the `Edited` entry. None was backfilled.
 
-`UserPasswordChanged` and `ProductComponentsUpdated` (a *product's own* composition) are
-deliberately **not** wired up — neither appears in the acceptance scenario's list of tracked
-actions, and a password change carries no field a client is entitled to see. A product's
-composition merely **reordered** is the exception: it records `ProductComponentsReordered`
-instead, which is wired up (above).
+`UserPasswordChanged` is deliberately **not** wired up: it is not among the tracked actions, and a
+password change carries no field a client is entitled to see. Before ADR 0011 a product's own
+composition changes (`ProductComponentsUpdated`, `ProductComponentsReordered`,
+`ProductCompositionCorrected`) were events of `products`; those events are gone with the
+composition, and entries written by them keep the lines they were written with.
 
 **One update, one entry.** Each aggregate's `edit()` computes the diff itself, while old values are
 still on hand, and records a single `*Edited` event carrying only the fields that actually changed.
@@ -165,18 +166,20 @@ The keys of a Registered/Deleted entry are the same ones that record's `Edited` 
 
 To make that possible, every `*Registered`/`*Deleted` event carries a plain-data snapshot of its
 aggregate — flat fields for `User`, `Material`, `Component`, `Product`; a `snapshot` object for
-`ManufacturingInstruction`/`Bom`, typed in `domain/events/manufacturing-instruction.snapshot.ts` / `bom.snapshot.ts`; a
-product's composition in `domain/events/product-component.snapshot.ts`. Those snapshot files sit
+`ManufacturingInstruction`/`StandardBom`/`Bom`, typed in
+`domain/events/manufacturing-instruction.snapshot.ts`, `standard-bom.snapshot.ts` and
+`bom.snapshot.ts`. Those snapshot files sit
 under `domain/events/`, so the handlers still import nothing from the source modules but
 `domain/events/*.ts` and the `audit-logging-event-handlers-reuse-is-narrow` carve-out is unchanged.
-Internal ids (`productId`, `standardBomId`) travel in the snapshots but are not projected — the
+Internal ids (`productId`, `manufacturingInstructionId`, `standardBomId`) travel in the snapshots
+but are not projected — the
 `productName`/`miCode` beside them is what a reader can use.
 
 `application/service/audit-snapshot.ts` is the one place a snapshot becomes lines, so the rendering
-is identical across all six record types:
+is identical across every record type:
 
 - **Values are strings**: a number in its decimal form (`305.5`), a boolean as `'true'`/`'false'`
-  (as `ManufacturingInstructionEdited` already renders `active`), a role as its enum value (`system_admin`, …).
+  (as `StandardBomEdited` already renders `active`), a role as its enum value (`system_admin`, …).
 - **A field with no value** (`null`, `undefined`, `''` — a BOM without a description) is **left out**, not shown as an empty-to-empty line.
 - **Fields come first, in a fixed order, then the composition.**
 
@@ -184,7 +187,7 @@ is identical across all six record types:
 order:
 
 ```
-<component>: <material>، <material>                      (product — materials carry no weight)
+<component>: <material>، <material>                      (MI — materials carry no weight)
 <component>: <material> (<grams> گرم)، <material> (<grams> گرم)   (standard BOM, BOM)
 ```
 
@@ -193,7 +196,8 @@ grams with the Persian unit. A daily-BOM line never weighed (`weightInGrams: nul
 reads `قلع (ثبت نشده)`, and as `''` in a `materialWeight:` line. Every component line has at least one material (each module's
 component-line value object enforces it), so a line is never a bare name.
 
-**An edit that replaces a composition.** `ManufacturingInstructionEdited`/`BomEdited` carry
+**An edit that replaces a composition.** `ManufacturingInstructionEdited`, `StandardBomEdited` and
+`BomEdited` carry
 `replacedComposition: { previous, current } | null` (formerly a bare `componentsReplaced` boolean,
 which produced entries with empty `changes` when nothing else differed).
 `compositionReplacementChanges()` turns it into `component` lines appended after the field changes:
@@ -204,7 +208,7 @@ composition merely **reordered** has no name/content difference — in that case
 listed before → after instead, which is what guarantees the entry is never empty.
 
 **A weight-only edit of a daily or standard BOM reads per material.** `BomEditedAuditHandler`
-and `ManufacturingInstructionEditedAuditHandler` first ask
+and `StandardBomEditedAuditHandler` first ask
 `materialWeightChanges()` (`audit-snapshot.ts`): when the composition before and after holds the
 same components with the same materials in the same order and only weights moved, the edit is one
 line per changed material — field `materialWeight:<component>:<material>`, previous/new the two
