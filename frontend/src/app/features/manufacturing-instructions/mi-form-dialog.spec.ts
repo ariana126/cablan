@@ -612,6 +612,69 @@ describe('MiFormDialog', () => {
       );
     });
 
+    // Focus back on the product picker opened its list over «کد MI» and the error under it (CI,
+    // issue #147's duplicate-code scenario): it goes back to a plain field instead.
+    it('returns focus from the confirmation to «کد MI», never to a picker that opens on focus', async () => {
+      const { fixture, root, httpMock, open } = await editAsSystemAdmin([]);
+      setValue(findByLabel(root, 'کد MI'), 'MI-200');
+      await fixture.whenStable();
+
+      const submitted = submit(fixture);
+      httpMock.expectOne(PATCH).flush(IN_USE, CONFLICT);
+      (await vi.waitFor(() => httpMock.expectOne(PATCH))).flush(
+        { type: PROBLEM.miCodeAlreadyExists, miCode: 'MI-200' },
+        CONFLICT,
+      );
+      await submitted;
+
+      expect(open.mock.calls[0][1]?.restoreFocus).toBe(findByLabel(root, 'کد MI'));
+    });
+
+    it('says a taken MI code under its field, without asking, when the first send is refused for it', async () => {
+      const { fixture, root, close, httpMock, open } = await editAsSystemAdmin([]);
+      setValue(findByLabel(root, 'کد MI'), 'MI-200');
+      await fixture.whenStable();
+
+      const submitted = submit(fixture);
+      httpMock
+        .expectOne(PATCH)
+        .flush({ type: PROBLEM.miCodeAlreadyExists, miCode: 'MI-200' }, CONFLICT);
+      await submitted;
+      await fixture.whenStable();
+
+      expect(open).not.toHaveBeenCalled();
+      expect(close).not.toHaveBeenCalled();
+      expect(findByLabel(root, 'کد MI')?.closest('mat-form-field')?.textContent).toContain(
+        'این کد MI قبلاً برای روش تولید دیگری ثبت شده است.',
+      );
+    });
+
+    it.each([
+      [
+        PROBLEM.manufacturingInstructionMustHaveAtLeastOneComponent,
+        'هر روش تولید باید حداقل یک جز داشته باشد.',
+      ],
+      [
+        PROBLEM.manufacturingInstructionComponentMustHaveAtLeastOneMaterial,
+        'هر جز باید حداقل یک مواد اولیه داشته باشد.',
+      ],
+    ])('says the confirmed correction’s refusal %s in the alert', async (type, message) => {
+      const { fixture, root, close, httpMock } = await editAsSystemAdmin([]);
+      await click(fixture, buttonWithText(root, 'حذف جز'));
+
+      const submitted = submit(fixture);
+      httpMock.expectOne(PATCH).flush(IN_USE, CONFLICT);
+      (await vi.waitFor(() => httpMock.expectOne(PATCH))).flush(
+        { type },
+        { status: 400, statusText: 'Bad Request' },
+      );
+      await submitted;
+      await fixture.whenStable();
+
+      expect(close).not.toHaveBeenCalled();
+      expect(root.querySelector('[role="alert"]')?.textContent).toContain(message);
+    });
+
     it('says a taken MI code under its field when the confirmed correction is refused', async () => {
       const { fixture, root, close, httpMock } = await editAsSystemAdmin([]);
       setValue(findByLabel(root, 'کد MI'), 'MI-200');

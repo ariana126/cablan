@@ -7,6 +7,7 @@ import {
   inject,
   Injector,
   signal,
+  viewChild,
   viewChildren,
 } from '@angular/core';
 import { applyEach, form, FormField, required, submit, validate } from '@angular/forms/signals';
@@ -161,7 +162,7 @@ export type MiFormDialogResult = AppManufacturingInstruction | true | undefined;
         <div class="field-row">
           <mat-form-field appearance="outline">
             <mat-label>کد MI</mat-label>
-            <input matInput [formField]="miForm.miCode" autocomplete="off" />
+            <input matInput [formField]="miForm.miCode" autocomplete="off" #miCodeInput />
             @if (miForm.miCode().touched() && miForm.miCode().errors().length) {
               <mat-error>{{ miForm.miCode().errors()[0].message }}</mat-error>
             }
@@ -297,11 +298,12 @@ export class MiFormDialog {
   private readonly correction = inject(CorrectionConfirmation);
   private readonly dialog = inject(MatDialog);
   private readonly injector = inject(Injector);
-  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   /** A row appended below the visible scroll position is focused, which scrolls it into view. */
   private readonly componentSelects = viewChildren<SearchableSelect>('componentSelect');
   private readonly materialSelects = viewChildren<SearchableSelect>('materialSelect');
+  /** Where focus returns from the dialogs stacked over this one. */
+  private readonly miCodeInput = viewChild.required<ElementRef<HTMLInputElement>>('miCodeInput');
   private readonly moveUpButtons = viewChildren<string, ElementRef<HTMLButtonElement>>(
     'moveUpButton',
     { read: ElementRef },
@@ -449,7 +451,9 @@ export class MiFormDialog {
         }
         const { mi } = this.data;
         const changes = toUpdateMiDto(this.model(), this.initialModel);
-        const returnFocusTo = this.host.nativeElement.querySelector('input');
+        // A plain field: the product picker opens its list on focus, over «کد MI» and the error a
+        // refused correction shows under it.
+        const returnFocusTo = this.miCodeInput().nativeElement;
         let weights: readonly StandardWeightDto[] = [];
         const outcome = await this.correction.save(
           (applyToRelatedRecords) =>

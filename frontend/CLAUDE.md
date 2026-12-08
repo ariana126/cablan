@@ -279,7 +279,10 @@ re-sends with `withCorrection(body, true)` and the result is `'saved'`; anything
 `'declined'` — nothing is sent, the edit dialog stays open with no message. Any other refusal (and a
 refusal of the re-send, e.g. `material-code-taken`) is rethrown to the dialog's own mapper, so other
 roles see exactly the refusal above. `returnFocusTo` is a field of the edit dialog, since its submit
-button is disabled while the save is pending. Retired equipment nothing references answers
+button is disabled while the save is pending — **a plain field, never an `app-searchable-select`**:
+focus opens its list, which then covers the fields below it and the error a refused re-send puts
+there (the MI form returned focus to its product picker, and the acceptance suite's occlusion check
+read the «کد MI» error under the open list as not shown; it uses «کد MI» now). Retired equipment nothing references answers
 `equipment-retired` instead, so `EquipmentFormDialog` re-sends a System Admin's rename with the flag
 directly — there is nothing related to confirm. `save` takes an optional fourth argument,
 `{ beforeConfirming }`: a step of the edit dialog's own, run only once a correction is offered and
