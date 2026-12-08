@@ -1,0 +1,215 @@
+# Finance: sales commitments and receipts — big picture and breakdown
+
+- **Date:** 2026-12-08
+- **Status:** Approved 2026-12-08
+- **Source:** `.tmp/BRD_Cablan_Sales_Business_V2.md` (BRD v2.0, 16 Azar 1405), as amended by the
+  decisions below. Where this document and the BRD disagree, this document wins.
+- **Scope of this document:** the shape of the whole finance phase and its breakdown into areas.
+  Each area gets its own brainstorm, approved Gherkin and design before it is built.
+
+## 1. Intent
+
+Management plans the company's money in an Excel «تراز» (a dated schedule of sources and uses,
+not an accounting balance sheet). Phase 1 moves the **sales side** of it into the ERP: for every
+Jalali day and month, for all customers or one, how much was received, how much is owed for
+certain, and how much is only forecast — with **no amount ever counted twice** and with the cases
+that need someone's decision made visible.
+
+Nosa (the office accounting app) stays the system of record for every document: pro-formas,
+invoices, goods-issue slips, warehouse receipts, receipt vouchers, cheques and correction
+documents. The ERP never writes to Nosa. It adds what Nosa does not hold: a pro-forma's commercial
+status, its structured settlement terms, the obligations derived from them, which receipt pays
+which obligation, the customer's operational credit, and the report.
+
+Success (BRD §10): management can plan the timing and amount of future receipts from sales data;
+firm, forecast and received amounts are distinct; nothing is counted twice; mismatches and
+undecided items are identifiable. The Excel runs in parallel until the full تراز exists.
+
+## 2. Decisions taken in the brainstorm (amending the BRD)
+
+| # | Decision |
+|---|---|
+| D1 | **A new, isolated `finance` area.** One backend module, one frontend feature area, a new menu category «مالی». No QC module depends on it and it depends on no QC module. |
+| D2 | **Feature toggle, read at startup.** One backend setting (on for staging, off for production until published). When off: the «مالی» category and its routes are hidden, every finance endpoint answers 404, and nothing connects to Nosa. Staging and production run the same images, so the toggle cannot be a build-time flag. Publishing = flip the value in the Hamravesh panel and restart. |
+| D3 | **Roles.** The CEO is the existing System Admin. Two new roles: **sales accountant** (`حسابدار فروش`) and **sales manager** (`مدیر فروش`). There is no sales-expert role. Users keep **one role each** — no change to identity's model. «مالی» is reached by those three only: the System Admin may do every finance action; the two sales roles reach nothing outside finance (like the maintenance roles reach nothing outside maintenance); Management, Factory Manager and the QC roles do not see «مالی». Each area's Gherkin fixes which of the two sales roles may do what in it. |
+| D4 | **Nosa is read live, never copied.** No Nosa document, amount or status is stored in Postgres. The ERP's own records hold only a *reference* to a Nosa document (its identity in Nosa) and the customer's detail code. |
+| D5 | **Change detection in Nosa is dropped.** The BRD's "a backdated document changed a balance already seen must be detectable" and "a base document edited after an obligation was created" (§3.2, §3.4) are out. Mismatches that can be computed at read time stay (e.g. obligations of an invoice not adding up to its amount; a document of a customer without a detail code). No scheduler, no sync job — ADR 0005 holds. |
+| D6 | **Reviewing a past تراز is dropped** (BRD §8, "the balance as visible on a past date"). The report always shows Nosa as it is today. ERP records keep the usual created/updated times only — no bitemporal history. |
+| D7 | **Audit log unchanged.** Still "who changed what". The BRD's mandatory reasons (changing an obligation, moving a forecast date, voiding, closing, reopening, removing an allocation) are fields of the finance command and of its domain event, so they land in the existing audit log. Finance records are never deleted: void, close and exclude take a record out of the totals and keep it. |
+| D8 | **Nosa only in infrastructure.** Domain and application see sales data only through ports (interfaces) in the finance module, shaped in finance's own language. One infrastructure adapter implements them against Nosa's SQL Server; a different source later means a new adapter and nothing else. |
+| D9 | **No test connects to Nosa.** Unit, integration and acceptance tests run against a test implementation of the sales-data ports. The Nosa adapter is not tested in CI at all — not even against a Nosa-shaped SQL Server container. Its connection and mapping are verified **by hand on staging**, which reaches the real server. |
+| D11 | **A start date bounds everything read from Nosa.** Finance reads only Nosa documents dated on or after the start date (document date, not entry time); nothing before it exists for finance. It is a first-class rule from area 0 on, not a go-live detail: every sales-data port applies it, and the domain knows it, because rules depend on which side of it a document falls (obligations from before it are entered by hand as opening obligations; a receipt after it may pay one of those; a correction or return after it that refers to a document before it is flagged for a decision). Set per environment, like the toggle (proposal — see §7). |
+| D10 | **Gherkin is the PRD, one area at a time.** The BRD's open points (§11) are settled per area with Sina (sales manager) when that area is specified, not up front. Ali Agha and Sina accept the phase. |
+
+## 3. Goals, non-goals, anti-goals
+
+**Goals:** the areas in §6, in order; the report of §6 area 6; every BRD business rule not
+amended in §2.
+
+**Non-goals (BRD §2.4 plus D5/D6):** issuing, numbering, pricing or editing any sales document in
+the ERP; writing to Nosa; the full تراز (purchases, payments, payroll, bank and cash balances);
+customer scoring; CRM; Nosa's "detail-code sets"; storing receipt/cheque images; Excel export or
+print of the report; detecting changes made in Nosa; reviewing a past تراز.
+
+**Anti-goals — it fails even if it "works" when:**
+- any receipt is counted more than once in sources (allocation, credit transfer, re-allocation,
+  return, forecast-to-firm conversion all move money between buckets, never create it);
+- a firm obligation from a real sale disappears without a recorded, reasoned decision;
+- a cheque appears as cash, or at a date other than its own due date;
+- goods settlement (e.g. copper) reads as cash in the plan;
+- the QC side breaks, slows or changes because finance exists, or finance leaks into production
+  before it is published;
+- Nosa table or column names appear anywhere outside the finance module's infrastructure layer.
+
+## 4. Constraints
+
+- **Nosa:** SQL Server 2017 RTM on the office Windows server, database `_AccXP_14055` (it stays
+  the live database in later fiscal years). Read-only login. The server needs **TLS 1.2 at most and
+  SHA-1 handshake signatures** (OpenSSL `@SECLEVEL=0`); the Node driver must be configured
+  accordingly. The team server (staging) and the production (Hamravesh) IP are whitelisted;
+  GitHub runners are not. A read-only explorer lives in `~/cablan-windows-server-right-hand/`.
+  Tables seen so far (names only, not yet mapped): `_Proformas`, `_ProformaTranses`,
+  `_ProformaTransDueDates`, `_SalesArts`, `_SalesTranses`, `_InvArts`/`_InvTranses`,
+  `_CFCDocs`, `_Dets`, `_Arts`/`_Transes`, `_Rcts`. Queries must stay light — it is production.
+- **Nosa availability:** when Nosa is unreachable, finance pages show an error; nothing else in
+  the ERP is affected.
+- **Existing rules apply to finance:** modular monolith (ADR 0003), module-owned tables (0004),
+  in-process buses (0005), fitness functions (0006), transactional audit trail (0007), flat modules
+  (0009); the repo-wide "records in use can't be edited or deleted" rule (root `CLAUDE.md`) — in
+  finance it is stricter still, since nothing is deleted at all; Persian RTL UI on Material tokens.
+- **Calendar and money:** reporting periods are Jalali days and months. Amounts must be exact
+  integers (Rial or Toman — settled in area 1 against what Nosa stores); never floating point.
+- **Data at go-live:** no history migration. From the start date (D11), Nosa documents dated on
+  or after it are in scope; remaining obligations from before are entered once, by hand; customer credit
+  starts at zero unless an opening balance is entered.
+
+## 5. Architecture
+
+### 5.1 Approaches considered
+
+**Partitioning the backend**
+
+| Option | Trade-off | Decision |
+|---|---|---|
+| **A. One `finance` module, a component directory per area** | Areas share one vocabulary (تعهد، پیش‌بینی، تخصیص، اعتبار) and one invariant — each receipt counted once — that spans allocations, credit, returns and conversions; keeping it inside one boundary avoids cross-module carve-outs on every write. Same reasoning as ADR 0009 for `products`; a module directory is cheap to split later, a context boundary is not (Vernon, ch. 9) | **Chosen** |
+| B. Four or five modules (`sales-agreements`, `receivables`, `collections`, `sales-reports`) | Clearer seams on paper; the no-double-count rule crosses boundaries through query carve-outs on nearly every write — the coupling ADR 0009 removed from `products` | Rejected |
+| C. A generic ledger (accounts and postings, Evans ch. 11) | "Counted once" by construction, stretches to payables later; speculative and heavy for phase 1, and the BRD says not to design for suppliers yet | Rejected |
+
+**The toggle**
+
+| Option | Trade-off | Decision |
+|---|---|---|
+| **1. Backend setting read at startup; frontend asks the backend; finance endpoints 404 when off** | Real isolation (the API is off too); one value to flip, no rebuild | **Chosen** |
+| 2. A switch the CEO flips in the app | No restart; a screen, a stored setting and audit entries for a one-time developer decision | Rejected |
+| 3. Frontend-only config served by nginx | Hides the menu but leaves the API live in production | Rejected |
+
+### 5.2 Shape
+
+```
+backend/src/modules/finance/
+  domain/
+    sales-data/        ← ports: what finance needs to know about sales documents, in finance's language
+    proformas/         ← commercial status, settlement terms, delivery schedule, links
+    obligations/       ← forecast and firm obligations, invoice conversion
+    receipts/          ← allocation, customer credit account, cheques
+    ...                  (component directories grow per area; names fixed in each area's design)
+  application/
+  infrastructure/
+    nosa/              ← the ONLY place Nosa exists: SQL, table mapping, legacy TLS, connection
+    testing/           ← in-memory sales-data implementation + FinanceTestingModule seeding endpoint
+```
+
+- **Sales-data ports (D8).** The domain/application layer defines interfaces such as "the
+  pro-formas of series 20 for a customer", "the invoices linked to a pro-forma (through the goods
+  request slip)", "the receipts in a customer's detail ledger", "the cheques with their due dates
+  and bounce state". They return finance's own value types (document reference, customer detail
+  code, Jalali date, money, lines), never Nosa rows. Exactly which ports exist is decided area by
+  area — a port appears when an area needs it.
+- **Binding.** Which implementation backs the ports is chosen at startup: the Nosa adapter on
+  staging and production; the in-memory one under `NODE_ENV=test` (the acceptance suite seeds it
+  through a `FinanceTestingModule` endpoint, as other modules' testing modules do). For the dev
+  stack the default is the in-memory one, with Nosa selectable by setting (builder's call, below).
+- **Nosa credentials** are runtime settings: staging's env file on the team server and the
+  Hamravesh panel for production. Never committed.
+- **ERP-owned records** (aggregates in Postgres, owned by `finance`) hold references to Nosa
+  documents, never their amounts. Anything shown from a Nosa document is read live.
+- **Isolation fitness function:** a dependency-cruiser rule that `finance` imports no QC module
+  and no QC module imports `finance`; a second rule that nothing outside
+  `finance/infrastructure/nosa` mentions the Nosa adapter. `finance` reaches identity and audit
+  only through the existing framework ports (`ActorContext`, domain events), like every module.
+- **Frontend:** `features/finance/*` pages and `core/finance/*` gateways and stores, a new
+  `NavigationCategory` «مالی» in `core/identity/navigation.ts`, shown only when the backend says
+  finance is enabled and the user's role reaches a page inside it. Routes are guarded on the same
+  two conditions.
+
+### 5.3 Domain language (first cut — each area refines it)
+
+| فارسی | English (code) | Meaning |
+|---|---|---|
+| پیش‌فاکتور | pro-forma | A Nosa document (series 20) offering a sale. External, read live. |
+| وضعیت تجاری | commercial status | ERP-owned: awaiting approval, approved, void, closed. Reopen and step back allowed, with a reason. |
+| شرایط تسویه | settlement terms | ERP-owned: prepayment (amount or share), installments, due basis (fixed date or relative to approval / delivery / invoice), payment methods; per pro-forma or per line; must sum exactly to the document's final amount incl. VAT. |
+| تعهد پیش‌بینی | forecast obligation | Expected from an approved pro-forma, not yet firm. Never negative. |
+| تعهد قطعی | firm obligation | Owed now: a dated prepayment after approval, or derived from an invoice. |
+| تعهد انجام‌شده | settled portion | The part of an obligation settled by a valid allocation (not necessarily cash — a cheque may not be due yet). |
+| دریافت | receipt | A Nosa entry in the customer's detail ledger: cash/transfer, one cheque, or goods settlement. External, read live. |
+| تخصیص | allocation | ERP-owned: which part of a receipt pays which obligation. Many-to-many; one cheque is the unit. |
+| حساب مشتری | customer credit account | ERP-owned operational credit keyed by detail code; not Nosa's ledger balance. Moving credit never creates money. |
+| مغایرت / نیازمند تعیین تکلیف | mismatch / needs a decision | A computed work item: excluded from the current تراز until someone decides, never hidden or deleted. |
+| تراز فروش | sales cash plan | The report: per Jalali day or month, received / cheques by due date / firm / forecast / unallocated / owner-unknown, goods settlement shown apart. |
+
+Aggregate boundaries are **not** fixed here. Each area's design picks them with Vernon's rules:
+true invariants inside one aggregate, reference others by identity, one aggregate per
+transaction, eventual consistency only where the experts accept a delay ("whose job is it?").
+
+## 6. Breakdown
+
+Each area below goes through the repo's usual path: brainstorm with the user → Gherkin settled
+with Sina (the area's PRD, D10) → design doc → `/develop-feature` (QA, backend, frontend). Each
+area also maps the Nosa tables it needs with the read-only explorer before its Gherkin is
+written, so the scenarios use data Nosa can really provide; the mapping is recorded in the area's
+design. The Nosa adapter's part is verified by hand on staging after the area lands.
+
+| # | Area | Contents | Depends on |
+|---|---|---|---|
+| 0 | **Finance shell** | ADR 0012 (finance module, sales-data ports, toggle); `finance` module skeleton with isolation rules; the toggle end to end (setting, enabled endpoint, hidden menu and routes, 404s); two new roles in identity and the frontend; the start date (D11) as a setting applied by every port; the sales-data port with its Nosa adapter (connection with legacy TLS, credentials) and its in-memory test implementation with seeding endpoint. Walking skeleton: **a read-only list of series-20 pro-formas** read live from Nosa (customer, number, date, amount, validity date) — proves the whole path on staging. | — |
+| 1 | **Pro-forma status** | Commercial status (awaiting → approved / void / closed; reopen and step back with reason); approval date by the user; validity: flagged from three days before expiry, never auto-voided; missing validity date flagged as incomplete; customer without detail code flagged. Settles Rial vs Toman. | 0 |
+| 2 | **Settlement terms and obligations** | Terms per pro-forma or line, all payment methods, mixed-method installments, due basis fixed or relative to approval/delivery/invoice; staged delivery dates, changing one with a reason moves dependent forecasts; on approval: firm prepayment obligations and forecast obligations; approved-with-incomplete-terms flagged. | 1 |
+| 3 | **Invoice conversion** | Link invoices to pro-formas (via the goods-request slip; one-to-many both ways); convert to firm obligations by the invoice's amount and terms, prepayment share deducted pro rata even if unpaid, surplus beyond the prepayment share spread by the installment ratio; the user picks which forecasts shrink, forecast never negative, remainder's date kept or moved with a reason; invoice without a pro-forma (terms set by an authorised user); fixing a wrong link re-derives obligations, decisions kept. | 2 |
+| 4 | **Receipts and customer credit** | Read receipts from the detail ledger (cash, transfer, each cheque, goods settlement); allocate many-to-many by authorised users; surplus to customer credit; spend credit on obligations; exclude non-sales receipts (reversible); owner-unknown deposits shown apart, original deposit date kept once the customer is set; goods settlement (copper) valued at the customer's invoice and kept distinct from cash; opening credit per customer. | 2 (3 for invoice obligations) |
+| 5 | **Cheques** | Cheque allocation counts as settled at receipt, but sits in the plan at the cheque's due date as a cheque; bounced cheques detected from the ledger, the user notified and deciding whether the obligation goes back to unpaid (never automatic); replacement payments matched; what the plan shows between bounce and decision (settled with Sina). | 4 |
+| 6 | **Sales cash plan (تراز فروش)** | Per Jalali day and per month, each period on its own (no running balance), all customers or one, open-ended into the future; received, cheques by due date, firm, forecast, unallocated, owner-unknown, goods settlement distinct; overdue unpaid firm obligations and overdue forecasts without an invoice left out of the current plan and listed for a decision. Can ship a first cut right after area 3 and grow with 4–5. | 3 (grows with 4, 5) |
+| 7 | **Corrections and changes of agreement** | Void (unpaid obligations out, prior receipts to customer credit) vs close (forecasts dropped, firm obligations stay); replacement pro-forma linked to the old one with a reason, each old obligation and receipt decided by the user, nothing carried over automatically; add-on pro-forma for extra items (own delivery date, original terms proposed); price correction documents (the user picks the obligation affected); sales returns (deducted from the chosen obligation of the same invoice; if already settled: to credit or to other obligations; on an open pro-forma: back to forecast only if the user says so); stepping back with invoices present. | 3, 4 |
+| 8 | **Follow-up work and customer statement** | One place for everything needing a decision: pro-formas near or past expiry, approved with incomplete terms, overdue obligations and forecasts, unallocated receipts, bounced cheques awaiting a decision, computed mismatches; a customer's statement of obligations; the cheque list by due date, filterable by customer, period and status. | 1–7 (can start after 2 and grow) |
+| 9 | **Go-live** | Start date with the business; entering remaining pre-start obligations and opening credit once (by the development team); validating them; how post-start corrections to pre-start sales are handled; parallel run against the Excel; publishing = turning the toggle on in production. | all |
+
+Outside the code, alongside area 0–1: the **Nosa operating protocol** (BRD §3.3) — series 20 for
+every in-scope pro-forma, a validity date always set, never editing an issued document in place
+(new pro-forma or a correction document instead), detail code per customer — written by the team
+from what the Nosa mapping shows and handed to management to announce.
+
+## 7. Calls made while writing this (open to correction)
+
+- **This document is the roadmap, not area 0's design.** The next plan covers area 0 only and
+  starts by writing its Gherkin (the read-only pro-forma list, and the menu being absent when the
+  toggle is off), then builds it.
+- **The start date is a runtime setting per environment**, read at startup like the toggle:
+  staging can use a recent date to work against real recent data, production gets the agreed
+  go-live date. Changing it is a developer action, not an in-app one.
+- **No caching of Nosa reads at first** (D4 asks for live reads). Ports are shaped so one query
+  serves a whole period or all customers, not one query per customer. An in-memory cache in the
+  adapter is added only if staging shows the report is slow or Nosa feels the load.
+- **The toggle's off state is tested below acceptance level**: backend and frontend tests cover
+  hidden menu, guarded routes and 404s with the setting off. No second acceptance stack in CI. After
+  each production deploy before publishing, check by hand that «مالی» is absent.
+
+## 8. Left to the builder
+
+- Names of ports, aggregates, component directories, endpoints and settings.
+- The Node SQL Server driver and how the legacy TLS options are passed to it (prefer the
+  established package, per root `CLAUDE.md`).
+- Whether the dev stack defaults to the in-memory sales data or to Nosa (proposal: in-memory by
+  default; this machine is whitelisted, so Nosa can be selected by setting).
+- Exact role-to-action matrix per area — proposed in each area's Gherkin and approved with Sina.
+- How the «مالی» category is hidden when the toggle is off (as long as menu, routes and API all
+  agree).
