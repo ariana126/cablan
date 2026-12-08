@@ -1,3 +1,6 @@
+// Before anything loads `AppModule`, which reads the startup toggles.
+import './every-feature-on';
+
 import * as fs from 'node:fs';
 import path from 'node:path';
 

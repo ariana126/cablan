@@ -1,4 +1,5 @@
 import { Role } from '../../api/model';
+import { AppFeatures, Feature, NO_FEATURES } from '../features/features-gateway';
 import { canManageBoms } from './permissions';
 
 /** A routed page: one link in the menu, and one row of the access rules. */
@@ -14,6 +15,12 @@ export interface NavigationPage {
    * breadcrumb. A `:param` segment matches any one non-empty segment.
    */
   readonly within?: readonly string[];
+  /**
+   * The startup-toggled section this page belongs to (`GET /api/features`), if any. While that
+   * section is off the page exists for no role — not in the drawer, not on home, and its route
+   * sends a bookmark home (`guardedRoute`).
+   */
+  readonly feature?: Feature;
 }
 
 /**
@@ -65,6 +72,12 @@ const PM_STAFF = [...TECHNICAL_MANAGERS, Role.pm_inspector] as const;
 /** Who records production QC (issue #119) — the API's `QC_RECORDER_ROLES`. Keeping the QC catalog,
  * the assignments and reading the records is `MANAGERS`' (the API's `QC_MANAGER_ROLES`). */
 const QC_RECORDERS = [...MANAGERS, Role.qc_inspector] as const;
+/**
+ * Who reaches finance (ADR 0012) — the API's finance roles: the two sales roles, who reach nothing
+ * outside it (like the maintenance roles outside maintenance), and the System Admin. No other role,
+ * the Factory Manager included.
+ */
+const FINANCE_STAFF = [Role.system_admin, Role.sales_accountant, Role.sales_manager] as const;
 /** Every signed-in role, whatever it may reach. */
 const ANY_ROLE = Object.values(Role);
 
@@ -73,12 +86,14 @@ const page = (
   label: string,
   roles: readonly Role[],
   within: readonly string[] = [],
+  feature?: Feature,
 ): NavigationPage => ({
   kind: 'page',
   path,
   label,
   roles,
   within,
+  ...(feature === undefined ? {} : { feature }),
 });
 
 const category = (
@@ -127,6 +142,10 @@ const WORK_AREAS: readonly NavigationCategory[] = [
       // The technical manager's overview (issue #89).
       page('pm-dashboard', 'داشبورد مدیریتی فنی', TECHNICAL_MANAGERS),
     ]),
+  ]),
+  // Finance area 0 (ADR 0012): switched on and off at startup (`FINANCE_ENABLED`) as a whole.
+  category('finance', 'مالی', [
+    page('finance/proformas', 'پیش‌فاکتورها', FINANCE_STAFF, [], 'finance'),
   ]),
 ];
 
@@ -184,20 +203,37 @@ function flatten(entries: readonly NavigationEntry[]): readonly NavigationPage[]
 /** Every page that carries a rule, home included. */
 const PAGES: readonly NavigationPage[] = [HOME, ...flatten(NAVIGATION)];
 
-/**
- * The tree as this role sees it: pages it cannot reach are removed, and so is any category left
- * with nothing in it. `null` means anonymous, who sees nothing.
- */
-export function navigationFor(role: Role | null): readonly NavigationEntry[] {
-  return prune(NAVIGATION, role);
+/** Whether a page is offered to this role while these sections are on. */
+function offers(page: NavigationPage, role: Role | null, features: AppFeatures): boolean {
+  return (
+    role !== null &&
+    page.roles.includes(role) &&
+    (page.feature === undefined || features[page.feature])
+  );
 }
 
-function prune(entries: readonly NavigationEntry[], role: Role | null): readonly NavigationEntry[] {
+/**
+ * The tree as this role sees it while these sections are on: pages it cannot reach are removed,
+ * and so is any category left with nothing in it. `null` means anonymous, who sees nothing. A
+ * page of a section that is off is removed for every role.
+ */
+export function navigationFor(
+  role: Role | null,
+  features: AppFeatures = NO_FEATURES,
+): readonly NavigationEntry[] {
+  return prune(NAVIGATION, role, features);
+}
+
+function prune(
+  entries: readonly NavigationEntry[],
+  role: Role | null,
+  features: AppFeatures,
+): readonly NavigationEntry[] {
   return entries.flatMap((entry): NavigationEntry[] => {
     if (entry.kind === 'page') {
-      return role !== null && entry.roles.includes(role) ? [entry] : [];
+      return offers(entry, role, features) ? [entry] : [];
     }
-    const children = prune(entry.children, role);
+    const children = prune(entry.children, role, features);
     return children.length > 0 ? [{ ...entry, children }] : [];
   });
 }
@@ -280,17 +316,28 @@ export function breadcrumbFor(entries: readonly NavigationEntry[], path: string)
 }
 
 /**
- * Whether this role may reach this path. An unknown path is denied — a path with no page here has
- * no rule, and falling open would make every future route public by omission.
+ * Whether this role may reach this path while these sections are on (every section off unless
+ * told). An unknown path is denied — a path with no page here has no rule, and falling open would
+ * make every future route public by omission.
  */
-export function canReach(path: string, role: Role | null): boolean {
-  if (role === null) {
-    return false;
-  }
-
+export function canReach(
+  path: string,
+  role: Role | null,
+  features: AppFeatures = NO_FEATURES,
+): boolean {
   const target = PAGES.find((candidate) => standsAt(candidate, path));
 
-  return target !== undefined && target.roles.includes(role);
+  return target !== undefined && offers(target, role, features);
+}
+
+/**
+ * Whether the page at this path belongs to a section that is off — for every role alike, which is
+ * why `guardedRoute` sends it home rather than rendering not-found. A path no page declares, or a
+ * page of no section, never is.
+ */
+export function isSwitchedOff(path: string, features: AppFeatures): boolean {
+  const feature = PAGES.find((candidate) => standsAt(candidate, path))?.feature;
+  return feature !== undefined && !features[feature];
 }
 
 /** One shortcut on the home page: a page to open, worded for the task it starts. */
@@ -378,7 +425,11 @@ const SHORTCUTS: Readonly<Record<Role, readonly ShortcutRule[]>> = {
     to('boms/dashboard'),
     to('standard-boms'),
     to('pm-schedule/overview', { label: 'وضعیت تعمیرات و نگهداری' }),
+    to('finance/proformas'),
   ],
+  // Finance area 0 (ADR 0012): shown only while finance is on, like the System Admin's.
+  [Role.sales_accountant]: [to('finance/proformas')],
+  [Role.sales_manager]: [to('finance/proformas')],
   // Issue #130.
   [Role.factory_manager]: [
     to('orders'),
@@ -395,12 +446,15 @@ const SHORTCUTS: Readonly<Record<Role, readonly ShortcutRule[]>> = {
  * The home page's shortcuts for this role, grouped under the top-level categories that hold their
  * pages, in menu order. A group with nothing in it is left out; `null` (anonymous) gets nothing.
  */
-export function shortcutsFor(role: Role | null): readonly ShortcutGroup[] {
+export function shortcutsFor(
+  role: Role | null,
+  features: AppFeatures = NO_FEATURES,
+): readonly ShortcutGroup[] {
   if (role === null) {
     return [];
   }
   const offered = SHORTCUTS[role].filter(
-    (rule) => canReach(rule.path, role) && (rule.allows?.(role) ?? true),
+    (rule) => canReach(rule.path, role, features) && (rule.allows?.(role) ?? true),
   );
   return NAVIGATION.flatMap((top): ShortcutGroup[] => {
     if (top.kind !== 'category') {

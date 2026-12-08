@@ -12,6 +12,7 @@ const CATEGORY_ICONS: Readonly<Record<string, IconName>> = {
   technical: 'wrench',
   // «فنی»'s «گزارشات» (issue #108): the same folder as quality control's, so the same glyph.
   'technical-reports': 'bar-chart',
+  finance: 'wallet',
   'master-data': 'database',
   'system-administration': 'shield',
 };
@@ -37,6 +38,8 @@ const PAGE_ICONS: Readonly<Record<string, IconName>> = {
   'qc-equipment': 'folder-check',
   'qc-inspection': 'qr-code',
   'qc-executions': 'history',
+  // Finance area 0 (ADR 0012).
+  'finance/proformas': 'invoice',
   'audit-log': 'activity',
   users: 'users',
 };

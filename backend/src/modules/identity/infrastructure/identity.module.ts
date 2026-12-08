@@ -1,8 +1,4 @@
-import {
-  DisplayNameProvider,
-  PostTruncateHook,
-  UserRoleProvider,
-} from '@framework/domain';
+import { DisplayNameProvider, UserRoleProvider } from '@framework/domain';
 import { CommandHandlers } from '@identity/application/commands';
 import { QueryHandlers } from '@identity/application/queries';
 import { AccessTokenIssuer } from '@identity/domain/service/access-token-issuer';
@@ -43,13 +39,10 @@ import { IdentityUserRoleProvider } from './user-role-provider';
     { provide: AccessTokenIssuer, useClass: JwtTokenService },
     { provide: UserRoleProvider, useClass: IdentityUserRoleProvider },
     { provide: DisplayNameProvider, useClass: IdentityDisplayNameProvider },
+    // A `PostTruncateHook`: `TestingModule` discovers it (and every other
+    // provider extending the port), so listing it here is its registration.
     DefaultAdminSeeder,
-    // `useExisting`, not a second `useClass`, so `TestingService`'s
-    // `PostTruncateHook` and this module's own `DefaultAdminSeeder` provider
-    // resolve to the exact same singleton — the same trick `ClockModule`/
-    // `EmailModule` use for `Clock`/`EmailSender`.
-    { provide: PostTruncateHook, useExisting: DefaultAdminSeeder },
   ],
-  exports: [UserRoleProvider, DisplayNameProvider, PostTruncateHook],
+  exports: [UserRoleProvider, DisplayNameProvider],
 })
 export class IdentityModule {}

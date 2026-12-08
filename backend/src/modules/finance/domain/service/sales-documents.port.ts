@@ -1,0 +1,21 @@
+import { FinanceStartDate } from '@finance/domain/value/finance-start-date.vo';
+import { ProformaSummary } from '@finance/domain/value/proforma-summary';
+
+/** Injection token of the `SalesDocuments` port. */
+export const SALES_DOCUMENTS = Symbol('SalesDocuments');
+
+/**
+ * The sales documents finance reads live from where they are kept (Nosa,
+ * ADR 0012), in finance's own words. Only an adapter knows the source.
+ *
+ * Every method may throw `SalesDataUnavailable`.
+ */
+export interface SalesDocuments {
+  /**
+   * The series-20 pro-formas dated on or after `start`, in no particular
+   * order — an adapter bounds its read by `start`, though callers apply
+   * `FinanceStartDate.includes` themselves too. A pro-forma whose customer is
+   * unknown is kept, its customer `null`.
+   */
+  proformasSince(start: FinanceStartDate): Promise<ProformaSummary[]>;
+}

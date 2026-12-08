@@ -16,8 +16,8 @@ const DEFAULT_ADMIN_NAME = 'System Admin';
  * register endpoint.
  *
  * Runs on two triggers that share one method: `main.ts` calls `seed()`
- * explicitly after `app.listen()`, and `run()` (the `PostTruncateHook`
- * binding) covers the test stack's `POST /testing/truncate`, which runs
+ * explicitly after `app.listen()`, and `run()` (it is a `PostTruncateHook`,
+ * which `TestingModule` discovers) covers the test stack's `POST /testing/truncate`, which runs
  * inside an already-started process and would otherwise leave it without its
  * seeded admin for the rest of the run. `run()` is awaited by
  * `TestingService.truncateAll()` itself, not dispatched through `EventBus` —
@@ -45,14 +45,16 @@ const DEFAULT_ADMIN_NAME = 'System Admin';
  * failure just means "seeded a little later" rather than "never seeded".
  */
 @Injectable()
-export class DefaultAdminSeeder implements PostTruncateHook {
+export class DefaultAdminSeeder extends PostTruncateHook {
   private readonly logger = new Logger(DefaultAdminSeeder.name);
 
   constructor(
     private readonly userRepository: UserRepository,
     private readonly passwordHasher: PasswordHasher,
     private readonly config: ConfigService,
-  ) {}
+  ) {
+    super();
+  }
 
   async run(): Promise<void> {
     await this.seed();

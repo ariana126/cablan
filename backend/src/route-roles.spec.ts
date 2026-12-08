@@ -4,8 +4,10 @@ import { Controllers as BomsControllers } from '@boms/infrastructure/http/contro
 import { BomController } from '@boms/infrastructure/http/controllers/bom/bom.controller';
 import { BomDashboardController } from '@boms/infrastructure/http/controllers/bom-dashboard/bom-dashboard.controller';
 import { OrderController } from '@boms/infrastructure/http/controllers/order/order.controller';
-import { PRODUCTION_ROLES, Role } from '@framework/domain';
+import { Controllers as FinanceControllers } from '@finance/infrastructure/http/controllers';
+import { FINANCE_ROLES, PRODUCTION_ROLES, Role } from '@framework/domain';
 import { JwtAuthGuard, ROLES_KEY } from '@framework/infrastructure';
+import { FeaturesController } from '@framework/infrastructure/http/features/features.controller';
 import { Controllers as IdentityControllers } from '@identity/infrastructure/http/controllers';
 import { UserController } from '@identity/infrastructure/http/controllers/user/user.controller';
 import { Controllers as MaintenanceControllers } from '@maintenance/infrastructure/http/controllers';
@@ -341,6 +343,40 @@ describe('route roles', () => {
     expect(routes).toEqual([
       `${BomController.name}.approve`,
       `${BomController.name}.reject`,
+    ]);
+  });
+
+  // ADR 0012: finance is the system admin's and the two sales roles', who
+  // reach nothing else — no route outside finance names a sales role.
+  it('restricts every finance route to the system admin and the two sales roles', () => {
+    const routes = guardedRoutes(FinanceControllers);
+
+    expect(routes.length).toBeGreaterThan(0);
+    for (const route of routes) {
+      expect([route.name, route.roles]).toEqual([route.name, FINANCE_ROLES]);
+    }
+  });
+
+  it('opens no route outside finance to a sales role', () => {
+    const salesRoles = new Set([Role.SalesAccountant, Role.SalesManager]);
+
+    const reachable = guardedRoutes([
+      ...OUTSIDE_MAINTENANCE,
+      ...(MaintenanceControllers as ControllerClass[]),
+    ])
+      .filter((route) =>
+        (route.roles ?? []).some((role) => salesRoles.has(role)),
+      )
+      .map((route) => route.name);
+
+    expect(reachable).toEqual([]);
+  });
+
+  // Which sections are on is asked by whoever is signed in, before the
+  // client knows what to show — like identity's `me`.
+  it('opens which sections are on to every signed-in user', () => {
+    expect(guardedRoutes([FeaturesController])).toEqual([
+      { name: `${FeaturesController.name}.features`, roles: undefined },
     ]);
   });
 });

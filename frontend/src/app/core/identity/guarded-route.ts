@@ -1,9 +1,12 @@
 import { inject, Type } from '@angular/core';
-import { Route } from '@angular/router';
+import { CanActivateFn, Route, Router } from '@angular/router';
 
+import { FeatureFlagsStore } from '../features/feature-flags-store';
+import { NO_FEATURES } from '../features/features-gateway';
 import { authGuard } from './auth-guard';
 import { CurrentUserStore } from './current-user-store';
-import { canReach } from './navigation';
+import { canReach, isSwitchedOff } from './navigation';
+import { SessionStore } from './session-store';
 
 /** The title a withheld page wears, identical to the one a genuinely missing page wears. */
 export const NOT_FOUND_TITLE = 'صفحه پیدا نشد · کابلان';
@@ -41,18 +44,49 @@ interface GuardedRouteConfig {
  * table ships in the bundle. The API refuses the data; this only refuses the page.
  */
 export function guardedRoute({ path, title, load }: GuardedRouteConfig): Route {
+  // Both stores fetch once per session and cache, so a navigation costs at most these two reads.
   const allowed = async (): Promise<boolean> => {
-    const user = await inject(CurrentUserStore).load();
-    return canReach(path, user?.role ?? null);
+    const [user, features] = await Promise.all([
+      inject(CurrentUserStore).load(),
+      inject(FeatureFlagsStore).load(),
+    ]);
+    return canReach(path, user?.role ?? null, features);
   };
 
   return {
     path,
-    canActivate: [authGuard],
+    canActivate: [authGuard, switchedOnGuard(path)],
     title: async () => ((await allowed()) ? title : NOT_FOUND_TITLE),
     // `notFoundPage()` is an `import()` like every other page loader, so a withheld route pulls
     // down the same chunk a nonexistent one would.
     loadComponent: async () => ((await allowed()) ? load() : notFoundPage()),
+  };
+}
+
+/**
+ * Sends a signed-in visitor home from a page of a section switched off at startup (finance area 0,
+ * ADR 0012). Unlike a page withheld from a role, this is a redirect and not a not-found in place: a
+ * section that is off is off for every role alike, so landing home tells nobody anything about
+ * their own access — and it is where the stale bookmark's owner wants to be.
+ *
+ * Without a session it lets `authGuard` decide (it runs beside this one), and on a page of no
+ * section it asks nothing at all.
+ */
+function switchedOnGuard(path: string): CanActivateFn {
+  return async () => {
+    const session = inject(SessionStore);
+    const features = inject(FeatureFlagsStore);
+    const router = inject(Router);
+
+    // With every section off, only a page of no section is still on: nothing to ask about.
+    if (!isSwitchedOff(path, NO_FEATURES)) {
+      return true;
+    }
+    session.discardIfExpired();
+    if (!session.isAuthenticated()) {
+      return true;
+    }
+    return isSwitchedOff(path, await features.load()) ? router.createUrlTree(['/']) : true;
   };
 }
 

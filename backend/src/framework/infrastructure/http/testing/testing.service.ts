@@ -2,11 +2,12 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
 import { Email, PostTruncateHook } from '@framework/domain';
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 
 import { TunableClock } from '../../clock/tunable-clock';
 import { InMemoryEmailOutbox } from '../../email/in-memory-email-outbox';
 import { PrismaService } from '../../persistence/prisma.service';
+import { DiscoveredPostTruncateHooks } from './discovered-post-truncate-hooks';
 import { SentEmailView } from './sent-email.view';
 
 const execFileAsync = promisify(execFile);
@@ -17,7 +18,8 @@ export class TestingService {
     private readonly prisma: PrismaService,
     private readonly clock: TunableClock,
     private readonly outbox: InMemoryEmailOutbox,
-    private readonly postTruncateHook: PostTruncateHook,
+    @Inject(DiscoveredPostTruncateHooks)
+    private readonly postTruncateHooks: Iterable<PostTruncateHook>,
   ) {}
 
   async runMigrations(): Promise<void> {
@@ -27,8 +29,8 @@ export class TestingService {
   /**
    * Hands a test runner a clean slate: every application table, and the in-memory
    * outbox. Sent mail is state a scenario left behind like any other, so clearing it
-   * belongs here rather than crossing into the next run. `postTruncateHook.run()`
-   * is awaited — not published as a fire-and-forget event — precisely so this
+   * belongs here rather than crossing into the next run. Every
+   * `PostTruncateHook`'s `run()`, one at a time, is awaited — not published as a fire-and-forget event — precisely so this
    * method (and therefore the 204 response) doesn't resolve until whatever a
    * module needs re-seeded after a truncate (e.g. identity's default admin)
    * actually has been, or the very next request could race it.
@@ -36,7 +38,9 @@ export class TestingService {
   async truncateAll(): Promise<void> {
     await this.truncateAllTables();
     this.outbox.clear();
-    await this.postTruncateHook.run();
+    for (const hook of this.postTruncateHooks) {
+      await hook.run();
+    }
   }
 
   private async truncateAllTables(): Promise<void> {

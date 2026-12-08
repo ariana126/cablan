@@ -2,6 +2,9 @@ import { AuditLoggingModule } from '@audit-logging/infrastructure/audit-logging.
 import { AuditLoggingTestingModule } from '@audit-logging/infrastructure/testing/audit-logging-testing.module';
 import { BomsModule } from '@boms/infrastructure/boms.module';
 import { BomsTestingModule } from '@boms/infrastructure/testing/boms-testing.module';
+import { FinanceModule } from '@finance/infrastructure/finance.module';
+import { FinanceSettings } from '@finance/infrastructure/finance-settings';
+import { FinanceTestingModule } from '@finance/infrastructure/testing/finance-testing.module';
 import {
   ActorContextMiddleware,
   ActorContextModule,
@@ -9,6 +12,8 @@ import {
   ClockModule,
   DomainEventsModule,
   EmailModule,
+  FeatureFlags,
+  FeaturesModule,
   HealthModule,
   PrismaModule,
   PrismaTransactionsModule,
@@ -26,6 +31,15 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { ProductsModule } from '@products/infrastructure/products.module';
 import { ProductsTestingModule } from '@products/infrastructure/testing/products-testing.module';
 import { LoggerModule } from 'nestjs-pino';
+
+// The startup toggles (ADR 0012), read once at boot. Finance off means its
+// module is not imported at all: every `/api/finance/*` route is a 404 and
+// Nosa is never reached. Finance on reads its own settings here, so a
+// missing or unreadable one stops the boot with a message naming it.
+const features = FeatureFlags.fromEnvironment(process.env);
+const finance = features.finance
+  ? FinanceModule.register(FinanceSettings.fromEnvironment(process.env))
+  : null;
 
 @Module({
   imports: [
@@ -76,12 +90,14 @@ import { LoggerModule } from 'nestjs-pino';
     PrismaTransactionsModule,
     DomainEventsModule,
     HealthModule,
+    FeaturesModule.register(features),
     IdentityModule,
     ProductsModule,
     ManufacturingInstructionsModule,
     BomsModule,
     MaintenanceModule,
     AuditLoggingModule,
+    ...(finance ? [finance] : []),
     // The testing-support endpoints: framework's, and the feature modules'
     // own (framework names no feature module, so it cannot mount them).
     ...(process.env.NODE_ENV === 'test'
@@ -91,6 +107,9 @@ import { LoggerModule } from 'nestjs-pino';
           BomsTestingModule,
           ProductsTestingModule,
           AuditLoggingTestingModule,
+          // Handed the very module imported above, so both share its
+          // in-memory sales data and start date.
+          ...(finance ? [FinanceTestingModule.register(finance)] : []),
         ]
       : []),
   ],

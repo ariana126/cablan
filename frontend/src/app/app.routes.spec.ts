@@ -14,6 +14,8 @@ import { ACCESS_TOKEN_STORAGE_KEY } from './core/identity/access-token-storage-k
 import { SessionStore } from './core/identity/session-store';
 import { moveClock } from './core/identity/testing/clock';
 import { fakeAccessToken } from './core/identity/testing/fake-access-token';
+import { ProformasPage } from './features/finance/proformas-page';
+import { HomePage } from './features/home/home-page';
 import { LoginPage } from './features/login/login-page';
 import { NotFoundPage } from './features/not-found/not-found-page';
 import { OrdersPage } from './features/orders/orders-page';
@@ -54,6 +56,18 @@ describe('routes', () => {
     vi.useRealTimers();
   });
 
+  /**
+   * Answers the `GET /api/features` a guarded route makes once `GET /api/users/me` is answered, if
+   * it made one (the not-found catch-all does not). The macrotask lets the router get from the
+   * guards to the route's own loader, which is what asks.
+   */
+  async function answerFeatures(features = { finance: false }): Promise<void> {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    for (const request of httpMock.match({ method: 'GET', url: '/api/features' })) {
+      request.flush(features);
+    }
+  }
+
   /** Navigates, answering the one `GET /api/users/me` the navigation makes, then lets it settle. */
   async function visit(
     harness: RouterTestingHarness,
@@ -68,6 +82,7 @@ describe('routes', () => {
       request.flush(null, { status: 401, statusText: 'Unauthorized' });
     } else {
       request.flush({ id: '1', name: 'Sina Ghadrdan', username: 'sina.q', role: me.role });
+      await answerFeatures();
     }
 
     await navigation;
@@ -161,6 +176,7 @@ describe('routes', () => {
       httpMock
         .expectOne({ method: 'GET', url: '/api/users/me' })
         .flush({ id: '1', name: 'سینا', username: 'sina', role: Role.reporter });
+      await answerFeatures();
       await navigation;
       httpMock.expectOne({ method: 'GET', url: '/api/orders' }).flush({ items: [] });
       await harness.fixture.whenStable();
@@ -179,6 +195,7 @@ describe('routes', () => {
       httpMock
         .expectOne({ method: 'GET', url: '/api/users/me' })
         .flush({ id: '1', name: 'مسلمی', username: 'moslemi', role: Role.pm_inspector });
+      await answerFeatures();
       await navigation;
       httpMock.expectOne({ method: 'GET', url: '/api/pm-schedule/daily' }).flush([]);
       await harness.fixture.whenStable();
@@ -196,6 +213,7 @@ describe('routes', () => {
       httpMock
         .expectOne({ method: 'GET', url: '/api/users/me' })
         .flush({ id: '1', name: 'مسلمی', username: 'moslemi', role: Role.pm_inspector });
+      await answerFeatures();
       await navigation;
       httpMock.expectOne({ method: 'GET', url: '/api/pm-schedule/filter-options' }).flush({});
       httpMock.expectOne((request) => request.url === '/api/pm-schedule/calendar').flush([]);
@@ -215,6 +233,7 @@ describe('routes', () => {
       httpMock
         .expectOne({ method: 'GET', url: '/api/users/me' })
         .flush({ id: '1', name: 'فنی', username: 'tm', role: Role.technical_manager });
+      await answerFeatures();
       await navigation;
       await new Promise((resolve) => setTimeout(resolve, 0));
       TestBed.inject(ApplicationRef).tick();
@@ -263,6 +282,7 @@ describe('routes', () => {
       httpMock
         .expectOne({ method: 'GET', url: '/api/users/me' })
         .flush({ id: '1', name: 'فنی', username: 'tm', role: Role.technical_manager });
+      await answerFeatures();
       await navigation;
       httpMock
         .expectOne({ method: 'GET', url: '/api/equipment/e1' })
@@ -278,6 +298,37 @@ describe('routes', () => {
       expect(harness.routeNativeElement?.querySelector('h1')?.textContent?.trim()).toBe(
         'اکسترودر 1',
       );
+    });
+
+    // Finance area 0 (ADR 0012).
+    it('renders «پیش‌فاکتورها» for a Sales Accountant while finance is on', async () => {
+      session.store(fakeAccessToken());
+      const harness = await RouterTestingHarness.create('/login');
+
+      const navigation = harness.navigateByUrl('/finance/proformas');
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      httpMock
+        .expectOne({ method: 'GET', url: '/api/users/me' })
+        .flush({ id: '1', name: 'فرهادی', username: 'farhadi', role: Role.sales_accountant });
+      await answerFeatures({ finance: true });
+      await navigation;
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      TestBed.inject(ApplicationRef).tick();
+      httpMock.expectOne({ method: 'GET', url: '/api/finance/proformas' }).flush({ items: [] });
+      await harness.fixture.whenStable();
+
+      expect(harness.routeDebugElement?.componentInstance).toBeInstanceOf(ProformasPage);
+      expect(TestBed.inject(Title).getTitle()).toBe('پیش‌فاکتورها · کابلان');
+    });
+
+    it('sends a bookmark to «پیش‌فاکتورها» home while finance is off', async () => {
+      session.store(fakeAccessToken());
+      const harness = await RouterTestingHarness.create('/login');
+
+      await visit(harness, '/finance/proformas', { role: Role.system_admin });
+
+      expect(router.url).toBe('/');
+      expect(harness.routeDebugElement?.componentInstance).toBeInstanceOf(HomePage);
     });
 
     it('withholds an equipment’s folder from a PM Inspector', async () => {

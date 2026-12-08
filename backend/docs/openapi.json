@@ -28,6 +28,56 @@
         ]
       }
     },
+    "/api/features": {
+      "get": {
+        "operationId": "FeaturesController_features",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeaturesView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "about:blank"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Unauthorized"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 401
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Which startup-toggled sections are on",
+        "tags": [
+          "Features"
+        ]
+      }
+    },
     "/api/users": {
       "post": {
         "operationId": "UserController_register",
@@ -214,7 +264,9 @@
                           "reporter",
                           "technical_manager",
                           "pm_inspector",
-                          "factory_manager"
+                          "factory_manager",
+                          "sales_accountant",
+                          "sales_manager"
                         ]
                       }
                     }
@@ -579,7 +631,9 @@
                         "reporter",
                         "technical_manager",
                         "pm_inspector",
-                        "factory_manager"
+                        "factory_manager",
+                        "sales_accountant",
+                        "sales_manager"
                       ]
                     }
                   }
@@ -20244,6 +20298,86 @@
           "Audit Log"
         ]
       }
+    },
+    "/api/finance/proformas": {
+      "get": {
+        "operationId": "ProformaController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProformaListView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "about:blank"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Unauthorized"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 401
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in user’s role may not do this"
+          },
+          "503": {
+            "description": "Nosa, where the sales documents are kept, cannot be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "https://my-api-doc.dev/problems/sales-data-unavailable"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Sales Data Unavailable"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 503
+                    },
+                    "detail": {
+                      "type": "string",
+                      "example": "اطلاعات نوسا در دسترس نیست"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The series-20 pro-formas from the finance start date on, newest first",
+        "tags": [
+          "Finance"
+        ]
+      }
     }
   },
   "info": {
@@ -20263,6 +20397,18 @@
       }
     },
     "schemas": {
+      "FeaturesView": {
+        "type": "object",
+        "properties": {
+          "finance": {
+            "type": "boolean",
+            "description": "Whether the finance section («مالی») is on (FINANCE_ENABLED)"
+          }
+        },
+        "required": [
+          "finance"
+        ]
+      },
       "Role": {
         "type": "string",
         "enum": [
@@ -20272,7 +20418,9 @@
           "reporter",
           "technical_manager",
           "pm_inspector",
-          "factory_manager"
+          "factory_manager",
+          "sales_accountant",
+          "sales_manager"
         ]
       },
       "RegisterUserDto": {
@@ -22635,6 +22783,84 @@
         "required": [
           "page",
           "pageSize"
+        ]
+      },
+      "ProformaCustomerView": {
+        "type": "object",
+        "properties": {
+          "detailCode": {
+            "type": "string",
+            "nullable": true,
+            "example": "02/1/001"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true,
+            "example": "بازرگانی آرین سیم"
+          }
+        },
+        "required": [
+          "detailCode",
+          "name"
+        ]
+      },
+      "ProformaView": {
+        "type": "object",
+        "properties": {
+          "reference": {
+            "type": "string",
+            "description": "The source’s key for the document — opaque, never parsed"
+          },
+          "number": {
+            "type": "string",
+            "example": "1405091401"
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-12-05"
+          },
+          "validUntil": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "example": null
+          },
+          "customer": {
+            "description": "Both null when the customer matches no detail account",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ProformaCustomerView"
+              }
+            ]
+          },
+          "finalAmount": {
+            "type": "number",
+            "description": "In Rial, as Nosa stores it",
+            "example": 168520000
+          }
+        },
+        "required": [
+          "reference",
+          "number",
+          "date",
+          "validUntil",
+          "customer",
+          "finalAmount"
+        ]
+      },
+      "ProformaListView": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProformaView"
+            }
+          }
+        },
+        "required": [
+          "items"
         ]
       }
     }

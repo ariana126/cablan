@@ -205,6 +205,9 @@ export const PROBLEM = {
   productCannotHaveChildren: 'https://my-api-doc.dev/problems/product-cannot-have-children',
   /** `POST /api/product-folders/{id}/move` — the destination is the folder or one below it. */
   productFolderMoveIntoItself: 'https://my-api-doc.dev/problems/product-folder-move-into-itself',
+  /** `GET /api/finance/proformas` (503) — Nosa, where the sales documents are kept, cannot be read
+   * (finance area 0, ADR 0012). */
+  salesDataUnavailable: 'https://my-api-doc.dev/problems/sales-data-unavailable',
 } as const;
 
 /** One entry of a validation error's `errors` array. `field` matches the DTO property name. */

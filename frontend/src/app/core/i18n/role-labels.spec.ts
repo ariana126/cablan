@@ -14,6 +14,12 @@ describe('ROLE_LABELS', () => {
     expect(ROLE_LABELS[Role.factory_manager]).toBe('مدیر کارخانه');
   });
 
+  // Finance area 0 (ADR 0012).
+  it('names the two sales roles in Persian', () => {
+    expect(ROLE_LABELS[Role.sales_accountant]).toBe('حسابدار فروش');
+    expect(ROLE_LABELS[Role.sales_manager]).toBe('مدیر فروش');
+  });
+
   it('labels every role the API knows about', () => {
     for (const role of Object.values(Role)) {
       expect(ROLE_LABELS[role]).toBeTruthy();

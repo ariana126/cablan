@@ -5,6 +5,7 @@ import { provideRouter, Router } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { Role } from '../../api/model';
+import { FeatureFlagsStore } from '../../core/features/feature-flags-store';
 import { CurrentUserStore } from '../../core/identity/current-user-store';
 import { SessionStore } from '../../core/identity/session-store';
 import { AppShell } from './app-shell';
@@ -21,6 +22,7 @@ const PAGE_PATHS = [
   'users',
   'pm-plans',
   'pm-plans/:equipmentId',
+  'finance/proformas',
 ];
 
 describe('AppShell', () => {
@@ -101,6 +103,52 @@ describe('AppShell', () => {
   async function settle(): Promise<void> {
     await new Promise((resolve) => setTimeout(resolve, 0));
   }
+
+  /** As `guardedRoute` does before a page renders: the startup-toggled sections, read once. */
+  async function switchOn(features: { finance: boolean }): Promise<void> {
+    const loaded = TestBed.inject(FeatureFlagsStore).load();
+    httpMock.expectOne({ method: 'GET', url: '/api/features' }).flush(features);
+    await loaded;
+  }
+
+  // Finance area 0 (ADR 0012).
+  describe('«مالی»', () => {
+    it('offers a Sales Accountant only «مالی», a disclosure holding «پیش‌فاکتورها», while finance is on', async () => {
+      session.store(fakeAccessToken());
+      await switchOn({ finance: true });
+      const shell = await renderShellFor(Role.sales_accountant);
+
+      expect(visibleLabels(shell)).toEqual(['مالی']);
+      const finance = categoryButton(shell, 'مالی');
+      expect(finance.getAttribute('aria-expanded')).toBe('false');
+
+      finance.click();
+      await settle();
+
+      expect(visibleLabels(shell)).toEqual(['مالی', 'پیش‌فاکتورها']);
+      const link = visibleEntries(shell).find((entry) => entry.tagName === 'A');
+      expect(link?.getAttribute('href')).toBe('/finance/proformas');
+    });
+
+    it('offers it to a System Admin while finance is on', async () => {
+      session.store(fakeAccessToken());
+      await switchOn({ finance: true });
+      const shell = await renderShellFor(Role.system_admin);
+
+      expect(visibleLabels(shell)).toContain('مالی');
+    });
+
+    it.each([Role.system_admin, Role.sales_manager])(
+      'offers a %s no «مالی» while finance is off',
+      async (role) => {
+        session.store(fakeAccessToken());
+        await switchOn({ finance: false });
+        const shell = await renderShellFor(role);
+
+        expect(visibleLabels(shell)).not.toContain('مالی');
+      },
+    );
+  });
 
   it('offers a System Admin every top-level category, collapsed, in menu order', async () => {
     const shell = await renderShellFor(Role.system_admin);

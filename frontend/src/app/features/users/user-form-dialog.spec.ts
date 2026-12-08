@@ -58,7 +58,7 @@ describe('UserFormDialog', () => {
       expect(findByLabel(root, 'رمز عبور')?.value).toBe('');
     });
 
-    it('offers every role, the two maintenance roles and the factory manager included', async () => {
+    it('offers every role, the maintenance, factory and sales roles included', async () => {
       const { fixture, root } = setUp({ mode: 'create' });
       await fixture.whenStable();
 
@@ -73,6 +73,8 @@ describe('UserFormDialog', () => {
         'بازرس کنترل کیفیت',
         'بازرس PM',
         'مدیر فنی',
+        'حسابدار فروش',
+        'مدیر فروش',
         'مدیریت',
         'مدیر کارخانه',
         'مدیر سیستم',

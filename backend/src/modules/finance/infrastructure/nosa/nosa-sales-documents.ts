@@ -1,0 +1,146 @@
+import { SalesDataUnavailable } from '@finance/domain/exceptions/sales-data-unavailable.exception';
+import { SalesDocuments } from '@finance/domain/service/sales-documents.port';
+import { CalendarDate } from '@finance/domain/value/calendar-date.vo';
+import { FinanceStartDate } from '@finance/domain/value/finance-start-date.vo';
+import { ProformaSummary } from '@finance/domain/value/proforma-summary';
+import { Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { config as SqlConfig, ConnectionPool, Int, VarChar } from 'mssql';
+
+import { NosaConnectionSettings } from './nosa-connection-settings';
+import { ProformaRow, PROFORMAS_SINCE_SQL } from './proformas-since.sql';
+
+const PROFORMA_SERIES = 20;
+
+/**
+ * The sales documents read live from Nosa (SQL Server 2017, ADR 0012) — the
+ * only code that knows Nosa's tables or its driver. Read only. It connects
+ * lazily, on the first read, never at boot (warning once at startup when
+ * the server's certificate is not pinned); any failure to connect or to
+ * query is `SalesDataUnavailable`. Verified by hand on staging, never by an
+ * automated test.
+ */
+export class NosaSalesDocuments
+  implements SalesDocuments, OnModuleInit, OnModuleDestroy
+{
+  private readonly logger = new Logger(NosaSalesDocuments.name);
+  private pool: Promise<ConnectionPool> | null = null;
+
+  constructor(private readonly connection: NosaConnectionSettings) {}
+
+  onModuleInit(): void {
+    if (this.connection.tls === null) {
+      this.logger.warn(
+        "Nosa's certificate is not verified (NOSA_TLS_INSECURE=true): the " +
+          'connection is encrypted but could be intercepted, with the SQL ' +
+          'password on it. Pin it with NOSA_TLS_CA.',
+      );
+    }
+  }
+
+  async proformasSince(start: FinanceStartDate): Promise<ProformaSummary[]> {
+    const rows = await this.rowsSince(start);
+    try {
+      return rows.map((row) => toProforma(row));
+    } catch (error) {
+      // Nosa answered, but with a row the mapping cannot read: a changed
+      // column, an unexpected value — the mapping needs a look, not the link.
+      const reason = error instanceof Error ? error.message : String(error);
+      this.logger.error(
+        `Nosa answered a pro-forma finance cannot read: ${reason}`,
+      );
+      throw SalesDataUnavailable.because(reason);
+    }
+  }
+
+  private async rowsSince(start: FinanceStartDate): Promise<ProformaRow[]> {
+    try {
+      const pool = await this.connected();
+      const result = await pool
+        .request()
+        .input('series', Int, PROFORMA_SERIES)
+        .input('start', VarChar(10), start.asString())
+        .query<ProformaRow>(PROFORMAS_SINCE_SQL);
+      return result.recordset;
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      this.logger.error(`Connecting to Nosa or querying it failed: ${reason}`);
+      throw SalesDataUnavailable.because(reason);
+    }
+  }
+
+  async onModuleDestroy(): Promise<void> {
+    const pool = this.pool;
+    this.pool = null;
+    if (pool) {
+      await pool.then((connected) => connected.close()).catch(() => {});
+    }
+  }
+
+  private connected(): Promise<ConnectionPool> {
+    this.pool ??= new ConnectionPool(this.sqlConfig())
+      .connect()
+      .catch((error: unknown) => {
+        this.pool = null;
+        throw error;
+      });
+    return this.pool;
+  }
+
+  private sqlConfig(): SqlConfig {
+    const tls = this.connection.tls;
+    return {
+      server: this.connection.host,
+      port: this.connection.port,
+      user: this.connection.user,
+      password: this.connection.password,
+      database: this.connection.database,
+      connectionTimeout: 15_000,
+      requestTimeout: 30_000,
+      options: {
+        encrypt: true,
+        readOnlyIntent: true,
+        // With NOSA_TLS_CA the server is verified against that one pinned
+        // (self-signed) certificate; without it, it is accepted unverified.
+        trustServerCertificate: tls === null,
+        ...(tls?.serverName ? { serverName: tls.serverName } : {}),
+        cryptoCredentialsDetails: {
+          // Nosa's SQL Server 2017 speaks TLS 1.2 at most.
+          maxVersion: 'TLSv1.2',
+          // Do NOT raise this. Nosa's server signs the TLS handshake with
+          // SHA-1 only, which OpenSSL rejects at SECLEVEL 1 and above — the
+          // handshake then fails outright (verified against the server with
+          // the read-only explorer, 2026-12-08). SECLEVEL=0 allows SHA-1.
+          ciphers: 'DEFAULT:@SECLEVEL=0',
+          ...(tls ? { ca: tls.ca } : {}),
+        },
+      },
+    };
+  }
+}
+
+function toProforma(row: ProformaRow): ProformaSummary {
+  try {
+    return readProforma(row);
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    throw new Error(`row ${row.reference}: ${reason}`);
+  }
+}
+
+function readProforma(row: ProformaRow): ProformaSummary {
+  return {
+    reference: row.reference,
+    number: row.number.trim(),
+    date: CalendarDate.fromString(row.date),
+    validUntil:
+      row.validUntil === null ? null : CalendarDate.fromString(row.validUntil),
+    customer:
+      row.customerKnown === 1
+        ? {
+            detailCode: (row.detailCode ?? '').trim(),
+            name: (row.customerName ?? '').trim(),
+          }
+        : null,
+    finalAmount: BigInt(row.finalAmount),
+  };
+}

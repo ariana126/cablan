@@ -26,7 +26,7 @@ import { equipmentQrPayload } from '../src/app/core/qc/equipment-qr';
  * rather than a trimmed one. Visiting a page opens the categories that hold it, so between them the
  * routes below grade every branch of the drawer expanded.
  *
- * On `/` that role's home shortcuts render three of the four groups (issue #79) — the section,
+ * On `/` that role's home shortcuts render four groups (issue #79; «مالی» with finance on) — the section,
  * heading and link markup every role's home shares.
  */
 const publicRoutes = ['/login'];
@@ -61,6 +61,9 @@ const authenticatedRoutes: string[] = [
   '/qc-equipment/e2',
   '/qc-inspection',
   '/qc-executions',
+  // Finance area 0 (ADR 0012), with finance switched on by the `/api/features` stub: a pro-forma
+  // with no validity date and one whose customer matches no detail account are among its rows.
+  '/finance/proformas',
 ];
 
 /**
@@ -237,6 +240,32 @@ async function seedAuthenticatedPage(page: Page): Promise<void> {
   await page.route('**/api/users/me', (route) =>
     route.fulfill({
       json: { id: '1', name: 'کاربر نمونه', username: 'sample.user', role: 'system_admin' },
+    }),
+  );
+  // Every startup-toggled section on, so the drawer grades «مالی» and its page renders.
+  await page.route('**/api/features', (route) => route.fulfill({ json: { finance: true } }));
+  await page.route('**/api/finance/proformas', (route) =>
+    route.fulfill({
+      json: {
+        items: [
+          {
+            reference: '1',
+            number: '1405091401',
+            date: '2026-12-05',
+            validUntil: null,
+            customer: { detailCode: '02/1/001', name: 'بازرگانی نمونه' },
+            finalAmount: 168520000,
+          },
+          {
+            reference: '2',
+            number: '1405090801',
+            date: '2026-11-29',
+            validUntil: '2026-12-11',
+            customer: { detailCode: null, name: null },
+            finalAmount: 165920000,
+          },
+        ],
+      },
     }),
   );
   await page.route('**/api/materials', (route) =>

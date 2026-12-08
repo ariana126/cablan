@@ -6,6 +6,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { Role } from '../../api/model';
+import { FeatureFlagsStore } from '../../core/features/feature-flags-store';
 import { CurrentUserStore } from '../../core/identity/current-user-store';
 import { SessionStore } from '../../core/identity/session-store';
 import { HomePage } from './home-page';
@@ -23,6 +24,7 @@ const PAGE_PATHS = [
   'pm-plans',
   'pm-schedule/daily',
   'pm-schedule/overview',
+  'finance/proformas',
 ];
 
 describe('HomePage', () => {
@@ -53,12 +55,19 @@ describe('HomePage', () => {
   /** Opens home for a signed-in user of the given role. */
   async function openHomeAs(
     role: Role,
+    features?: { finance: boolean },
   ): Promise<{ harness: RouterTestingHarness; page: HTMLElement }> {
     const pending = TestBed.inject(CurrentUserStore).load();
     httpMock
       .expectOne({ method: 'GET', url: '/api/users/me' })
       .flush({ id: '1', name: 'Sina Ghadrdan', username: 'sina.q', role });
     await pending;
+    // As `guardedRoute` does before it renders home: the startup-toggled sections, read once.
+    if (features !== undefined) {
+      const loaded = TestBed.inject(FeatureFlagsStore).load();
+      httpMock.expectOne({ method: 'GET', url: '/api/features' }).flush(features);
+      await loaded;
+    }
 
     const harness = await RouterTestingHarness.create();
     await harness.navigateByUrl('/', HomePage);
@@ -171,6 +180,38 @@ describe('HomePage', () => {
       'مدیریت سیستم: رویداد های سیستم',
     ]);
   });
+
+  // Finance area 0 (ADR 0012): «مالی» after the System Admin's work areas, before system administration.
+  it('adds «مالی › پیش‌فاکتورها» to a System Admin’s shortcuts while finance is on', async () => {
+    const { page } = await openHomeAs(Role.system_admin, { finance: true });
+
+    expect(shortcutLines(page)).toEqual([
+      'کنترل کیفیت: داشبورد روزانه',
+      'کنترل کیفیت: آنالیز های استاندارد',
+      'فنی: وضعیت تعمیرات و نگهداری',
+      'مالی: پیش‌فاکتورها',
+      'مدیریت سیستم: رویداد های سیستم',
+    ]);
+    expect(shortcut(page, 'پیش‌فاکتورها').getAttribute('href')).toBe('/finance/proformas');
+  });
+
+  it.each([Role.sales_accountant, Role.sales_manager])(
+    'offers a %s exactly «مالی › پیش‌فاکتورها» while finance is on',
+    async (role) => {
+      const { page } = await openHomeAs(role, { finance: true });
+
+      expect(shortcutLines(page)).toEqual(['مالی: پیش‌فاکتورها']);
+    },
+  );
+
+  it.each([Role.system_admin, Role.sales_accountant])(
+    'offers a %s no finance shortcut while finance is off',
+    async (role) => {
+      const { page } = await openHomeAs(role, { finance: false });
+
+      expect(shortcutLines(page).some((line) => line.startsWith('مالی:'))).toBe(false);
+    },
+  );
 
   it('names each group with a level-two heading holding exactly the category label', async () => {
     const { page } = await openHomeAs(Role.management);

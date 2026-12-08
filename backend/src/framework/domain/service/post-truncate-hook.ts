@@ -8,9 +8,11 @@
 // failure with no code visibly wrong. This port exists so `TestingService`
 // can genuinely `await` the work instead.
 //
-// `framework` can't know the concrete binding (only `identity` knows how to
-// re-seed its default admin) — the same "abstract port lives in framework, a
-// feature module supplies the binding" shape `UserRoleProvider` already uses.
+// `framework` can't know the implementations (only `identity` knows how to
+// re-seed its default admin, only `finance` how to clear its in-memory test
+// data), so `TestingModule` discovers every provider that *extends* this
+// class and runs each in turn, as `RecordDependenciesModule` finds its
+// probes: listing one in a module's `providers` is its registration.
 export abstract class PostTruncateHook {
   abstract run(): Promise<void>;
 }

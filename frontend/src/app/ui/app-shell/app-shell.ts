@@ -20,6 +20,7 @@ import { NavigationEnd, Router, RouterLink } from '@angular/router';
 import { filter, map } from 'rxjs';
 
 import { AuthGateway } from '../../core/identity/auth-gateway';
+import { FeatureFlagsStore } from '../../core/features/feature-flags-store';
 import { CurrentUserStore } from '../../core/identity/current-user-store';
 import {
   breadcrumbFor,
@@ -303,7 +304,12 @@ export class AppShell {
 
   protected readonly isAuthenticated = this.session.isAuthenticated;
 
-  protected readonly navigation = computed(() => navigationFor(this.currentUser.role()));
+  private readonly featureFlags = inject(FeatureFlagsStore);
+
+  /** The tree as this role sees it, with the startup-toggled sections `guardedRoute` has read. */
+  protected readonly navigation = computed(() =>
+    navigationFor(this.currentUser.role(), this.featureFlags.features()),
+  );
 
   protected readonly userName = computed(() => this.currentUser.user()?.name ?? '');
 

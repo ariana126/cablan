@@ -15,6 +15,10 @@ export enum Role {
   // managing users, never a System-Admin-only power, never one of the System
   // Admin's dependency exceptions.
   FactoryManager = 'factory_manager',
+  // Finance (ADR 0012) only: «حسابدار فروش» and «مدیر فروش» reach the
+  // finance module and nothing else; the system admin reaches it too.
+  SalesAccountant = 'sales_accountant',
+  SalesManager = 'sales_manager',
 }
 
 /**
@@ -41,3 +45,13 @@ export const PRODUCTION_ROLES: readonly Role[] = [
  */
 export const PRODUCTION_OVERSIGHT_ROLES: readonly Role[] =
   PRODUCTION_ROLES.filter((role) => role !== Role.QcInspector);
+
+/**
+ * Who reaches finance (ADR 0012): the system admin and the two sales roles,
+ * who reach nothing else.
+ */
+export const FINANCE_ROLES: readonly Role[] = [
+  Role.SystemAdmin,
+  Role.SalesAccountant,
+  Role.SalesManager,
+];

@@ -120,6 +120,21 @@ const personas: Record<string, Persona> = {
     password: 'Kamrani-P@ss1',
     role: 'مدیر کارخانه',
   },
+  // Finance, area 0 (ADR 0012): the sales accountant and the sales manager. Both reach the «مالی»
+  // area and nothing outside it — which is why every older «تلاش کاربر بدون دسترسی …» outline of
+  // registring-user lists them too.
+  فرهادی: {
+    displayName: 'فرهادی',
+    username: 'farhadi',
+    password: 'Farhadi-P@ss1',
+    role: 'حسابدار فروش',
+  },
+  کریمی: {
+    displayName: 'کریمی',
+    username: 'karimi',
+    password: 'Karimi-P@ss1',
+    role: 'مدیر فروش',
+  },
 };
 
 /**

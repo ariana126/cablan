@@ -1,0 +1,13 @@
+table {
+  inline-size: 100%;
+}
+
+/* A row tints on hover; the attribute selector keeps this clear of Material's own class names. */
+tr[mat-row]:hover {
+  background-color: var(--mat-sys-surface-container-low);
+}
+
+/* What Nosa does not record («ثبت نشده», «نامشخص», «—») reads as absent, not as data. */
+.cell-missing {
+  color: var(--mat-sys-on-surface-variant);
+}

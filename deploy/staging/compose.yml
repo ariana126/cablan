@@ -40,6 +40,18 @@ services:
       JWT_SECRET: ${JWT_SECRET:?set in the staging env file}
       DEFAULT_ADMIN_USERNAME: ${DEFAULT_ADMIN_USERNAME:?set in the staging env file}
       DEFAULT_ADMIN_PASSWORD: ${DEFAULT_ADMIN_PASSWORD:?set in the staging env file}
+      # Finance (ADR 0012). Unset in the env file = finance off, so an older env file still deploys.
+      FINANCE_ENABLED: ${FINANCE_ENABLED:-}
+      FINANCE_START_DATE: ${FINANCE_START_DATE:-}
+      SALES_DATA_SOURCE: ${SALES_DATA_SOURCE:-}
+      NOSA_HOST: ${NOSA_HOST:-}
+      NOSA_PORT: ${NOSA_PORT:-}
+      NOSA_USER: ${NOSA_USER:-}
+      NOSA_PASSWORD: ${NOSA_PASSWORD:-}
+      NOSA_DATABASE: ${NOSA_DATABASE:-}
+      NOSA_TLS_CA: ${NOSA_TLS_CA:-}
+      NOSA_TLS_SERVER_NAME: ${NOSA_TLS_SERVER_NAME:-}
+      NOSA_TLS_INSECURE: ${NOSA_TLS_INSECURE:-}
     depends_on:
       db:
         condition: service_healthy

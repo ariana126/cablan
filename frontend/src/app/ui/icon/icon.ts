@@ -178,6 +178,14 @@ const ICONS = {
     'M14 14h2v2h-2zM18 14h2M14 18v2M18 18h2v2h-2z',
   ],
   download: ['M12 4v11', 'M7 10l5 5 5-5', 'M4 20h16'],
+  // Finance (ADR 0012): the category a wallet, a pro-forma a priced sheet — its lines on the right
+  // (RTL) and its total underlined at the foot.
+  wallet: [
+    'M4 7a2 2 0 0 1 2-2h12v4',
+    'M4 7v11a2 2 0 0 0 2 2h14V9H6a2 2 0 0 1-2-2z',
+    'M16 14.5h.01',
+  ],
+  invoice: ['M5 3h14v18H5z', 'M10 7h6M10 11h6', 'M8 16h8', 'M8 18.5h8'],
   camera: [
     'M4 8a2 2 0 0 1 2-2h2l2-2h4l2 2h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z',
     circle(12, 13, 3.5),

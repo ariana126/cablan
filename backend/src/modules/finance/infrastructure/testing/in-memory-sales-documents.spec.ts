@@ -1,0 +1,97 @@
+import { CalendarDate } from '@finance/domain/value/calendar-date.vo';
+import { FinanceStartDate } from '@finance/domain/value/finance-start-date.vo';
+
+import {
+  HeldProforma,
+  InMemorySalesDocuments,
+} from './in-memory-sales-documents';
+
+// The Gherkin's four pro-formas in Nosa, Jalali dates as Gregorian.
+const ARIAN_SIM: HeldProforma = {
+  series: 20,
+  number: '1405091401',
+  date: '2026-12-05', // 1405/09/14
+  validUntil: null,
+  customer: { detailCode: '02/1/001', name: 'بازرگانی آرین سیم' },
+  finalAmount: 168_520_000n,
+};
+const ELECTRIC_PARS: HeldProforma = {
+  series: 20,
+  number: '1405090801',
+  date: '2026-11-29', // 1405/09/08
+  validUntil: '2026-12-11', // 1405/09/20
+  customer: { detailCode: '02/1/002', name: 'الکتریک پارس' },
+  finalAmount: 165_920_000n,
+};
+const NOOR_TABAN_SERIES_10: HeldProforma = {
+  series: 10,
+  number: '1405090501',
+  date: '2026-11-26', // 1405/09/05
+  validUntil: '2026-12-06',
+  customer: { detailCode: '02/1/003', name: 'نور تابان' },
+  finalAmount: 50_000_000n,
+};
+const NOOR_TABAN_BEFORE_START: HeldProforma = {
+  series: 20,
+  number: '1405072001',
+  date: '2026-10-12', // 1405/07/20
+  validUntil: '2026-10-22',
+  customer: { detailCode: '02/1/003', name: 'نور تابان' },
+  finalAmount: 99_000_000n,
+};
+
+const START = FinanceStartDate.fromString('2026-10-23'); // 1405/08/01
+
+describe('InMemorySalesDocuments', () => {
+  it('answers the series-20 pro-formas from the start on', async () => {
+    const sut = new InMemorySalesDocuments();
+    sut.replaceWith([
+      ARIAN_SIM,
+      ELECTRIC_PARS,
+      NOOR_TABAN_SERIES_10,
+      NOOR_TABAN_BEFORE_START,
+    ]);
+
+    const answered = await sut.proformasSince(START);
+
+    expect(answered.map((proforma) => proforma.number)).toEqual([
+      '1405091401',
+      '1405090801',
+    ]);
+  });
+
+  it('answers a pro-forma with its dates and exact amount', async () => {
+    const sut = new InMemorySalesDocuments();
+    sut.replaceWith([ELECTRIC_PARS]);
+
+    expect(await sut.proformasSince(START)).toEqual([
+      {
+        reference: 'in-memory-1',
+        number: '1405090801',
+        date: CalendarDate.fromString('2026-11-29'),
+        validUntil: CalendarDate.fromString('2026-12-11'),
+        customer: { detailCode: '02/1/002', name: 'الکتریک پارس' },
+        finalAmount: 165_920_000n,
+      },
+    ]);
+  });
+
+  it('keeps a pro-forma whose customer is unknown', async () => {
+    const sut = new InMemorySalesDocuments();
+    sut.replaceWith([{ ...ARIAN_SIM, customer: null }]);
+
+    const [answered] = await sut.proformasSince(START);
+
+    expect(answered.customer).toBeNull();
+  });
+
+  it('forgets what it held once replaced', async () => {
+    const sut = new InMemorySalesDocuments();
+    sut.replaceWith([ARIAN_SIM]);
+    sut.replaceWith([ELECTRIC_PARS]);
+
+    const answered = await sut.proformasSince(START);
+
+    expect(answered.map((proforma) => proforma.number)).toEqual(['1405090801']);
+  });
+});

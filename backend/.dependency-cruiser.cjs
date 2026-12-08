@@ -192,6 +192,46 @@ module.exports = {
           '^src/modules/(identity|products|manufacturing-instructions|boms|maintenance)/domain/events/[^/]+\\.ts$',
       },
     },
+    {
+      name: 'finance-apart-from-production-and-maintenance',
+      comment:
+        'Finance (ADR 0012) depends on no production or maintenance module (QC included) — ' +
+        'not even through a carve-out of modules-isolated. It reaches identity and audit ' +
+        "only through the framework's ports.",
+      severity: 'error',
+      from: { path: '^src/modules/finance/' },
+      to: {
+        path: '^src/modules/(products|manufacturing-instructions|boms|maintenance)/',
+      },
+    },
+    {
+      name: 'production-and-maintenance-apart-from-finance',
+      comment:
+        'No production or maintenance module (QC included) depends on finance (ADR 0012).',
+      severity: 'error',
+      from: {
+        path: '^src/modules/(products|manufacturing-instructions|boms|maintenance)/',
+      },
+      to: { path: '^src/modules/finance/' },
+    },
+    {
+      name: 'sql-server-driver-only-in-nosa',
+      comment:
+        "Only finance's Nosa adapter talks to SQL Server (ADR 0012): the driver is " +
+        'imported nowhere outside src/modules/finance/infrastructure/nosa/.',
+      severity: 'error',
+      from: { pathNot: '^src/modules/finance/infrastructure/nosa/' },
+      to: { path: 'node_modules/(@types/)?(mssql|tedious)/' },
+    },
+    {
+      name: 'nosa-only-from-finance-infrastructure',
+      comment:
+        "Nosa's adapter is known only to finance's infrastructure, which wires it " +
+        '(ADR 0012); its domain and application see the sales data through ports.',
+      severity: 'error',
+      from: { pathNot: '^src/modules/finance/infrastructure/' },
+      to: { path: '^src/modules/finance/infrastructure/nosa/' },
+    },
   ],
   options: {
     doNotFollow: { path: 'node_modules' },

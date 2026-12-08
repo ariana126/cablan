@@ -15,6 +15,8 @@ export { Roles, ROLES_KEY } from './http/decorators/roles.decorator';
 export { HttpExceptionFilter } from './http/exception.filter';
 export { FrameworkExceptionMapper } from './http/exception.mapper';
 export type { ExceptionMapper } from './http/exception-mapper.interface';
+export { FeatureFlags } from './http/features/feature-flags';
+export { FeaturesModule } from './http/features/features.module';
 export { HealthModule } from './http/health/health.module';
 export { JwtAuthGuard } from './http/jwt-auth.guard';
 export { ProblemDetail } from './http/problem-detail';

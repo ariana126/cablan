@@ -54,6 +54,7 @@
     "decimal.js": "^10.6.0",
     "helmet": "^8.3.0",
     "js-yaml": "^4.1.1",
+    "mssql": "^12.8.4",
     "nestjs-cls": "^7.0.1",
     "nestjs-pino": "^4.6.1",
     "pino-http": "^11.0.0",
@@ -75,6 +76,7 @@
     "@types/express": "^5.0.0",
     "@types/jest": "^30.0.0",
     "@types/js-yaml": "^4.0.9",
+    "@types/mssql": "^12.3.2",
     "@types/node": "^24.12.3",
     "@types/supertest": "^7.2.0",
     "dependency-cruiser": "^18.1.0",
@@ -116,7 +118,8 @@
       "^@products/(.*)$": "<rootDir>/modules/products/$1",
       "^@manufacturing-instructions/(.*)$": "<rootDir>/modules/manufacturing-instructions/$1",
       "^@boms/(.*)$": "<rootDir>/modules/boms/$1",
-      "^@maintenance/(.*)$": "<rootDir>/modules/maintenance/$1"
+      "^@maintenance/(.*)$": "<rootDir>/modules/maintenance/$1",
+      "^@finance/(.*)$": "<rootDir>/modules/finance/$1"
     },
     "transform": {
       "^.+\\.(t|j)s$": "ts-jest"

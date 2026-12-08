@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/c
 import { MatIcon } from '@angular/material/icon';
 import { RouterLink } from '@angular/router';
 
+import { FeatureFlagsStore } from '../../core/features/feature-flags-store';
 import { CurrentUserStore } from '../../core/identity/current-user-store';
 import { Shortcut, ShortcutGroup, shortcutsFor } from '../../core/identity/navigation';
 import { Icon, IconName } from '../../ui/icon/icon';
@@ -84,7 +85,11 @@ export class HomePage {
     return name ? `خوش آمدید، ${name}` : 'خوش آمدید';
   });
 
-  protected readonly groups = computed(() => shortcutsFor(this.currentUser.role()));
+  private readonly featureFlags = inject(FeatureFlagsStore);
+
+  protected readonly groups = computed(() =>
+    shortcutsFor(this.currentUser.role(), this.featureFlags.features()),
+  );
 
   protected headingId(group: ShortcutGroup): string {
     return `home-group-${group.id}`;

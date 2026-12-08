@@ -155,6 +155,12 @@ export const routes: Routes = [
     title: 'برنامه PM · کابلان',
     load: () => import('./features/pm-schedule/pm-overview-page').then((m) => m.PmOverviewPage),
   }),
+  // Finance area 0 (ADR 0012): while finance is off, a bookmark here lands home (`guardedRoute`).
+  guardedRoute({
+    path: 'finance/proformas',
+    title: 'پیش‌فاکتورها · کابلان',
+    load: () => import('./features/finance/proformas-page').then((m) => m.ProformasPage),
+  }),
   guardedRoute({
     path: 'audit-log',
     title: 'رویداد های سیستم · کابلان',

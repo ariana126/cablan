@@ -5,7 +5,7 @@ import { TestBed } from '@angular/core/testing';
 import { Title } from '@angular/platform-browser';
 import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { Role } from '../../api/model';
 import { NotFoundPage } from '../../features/not-found/not-found-page';
@@ -20,6 +20,20 @@ import { fakeAccessToken } from './testing/fake-access-token';
 })
 class FakeUsersPage {}
 
+@Component({
+  selector: 'app-fake-proformas-page',
+  template: '<h1>fake proformas page</h1>',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+class FakeProformasPage {}
+
+@Component({
+  selector: 'app-fake-home-page',
+  template: '<h1>fake home page</h1>',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+class FakeHomePage {}
+
 describe('guardedRoute', () => {
   let httpMock: HttpTestingController;
   let harness: RouterTestingHarness;
@@ -32,6 +46,16 @@ describe('guardedRoute', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         provideRouter([
+          guardedRoute({
+            path: '',
+            title: 'صفحهٔ اصلی · کابلان',
+            load: () => Promise.resolve(FakeHomePage),
+          }),
+          guardedRoute({
+            path: 'finance/proformas',
+            title: 'پیش‌فاکتورها · کابلان',
+            load: () => Promise.resolve(FakeProformasPage),
+          }),
           guardedRoute({
             path: 'users',
             title: 'مدیریت کاربران · کابلان',
@@ -47,19 +71,32 @@ describe('guardedRoute', () => {
     harness = await RouterTestingHarness.create();
   });
 
+  afterEach(() => {
+    httpMock.verify();
+  });
+
   /**
-   * Answers the one `GET /api/users/me` the store makes, then lets the navigation settle.
+   * Answers the one `GET /api/users/me` the store makes, then the one `GET /api/features`, then lets
+   * the navigation settle.
    *
    * The `setTimeout` is load-bearing: the route's loader only reaches its HTTP call after the
    * router has resolved the guard, so the request does not exist yet at the moment `navigateByUrl`
    * returns. Yielding a macrotask drains the microtask queue it is waiting behind.
    */
-  async function signedInAs(role: Role, navigation: Promise<unknown>): Promise<void> {
+  async function signedInAs(
+    role: Role,
+    navigation: Promise<unknown>,
+    features = { finance: false },
+  ): Promise<void> {
     await new Promise((resolve) => setTimeout(resolve, 0));
     httpMock
       .expectOne({ method: 'GET', url: '/api/users/me' })
       .flush({ id: '1', name: 'Sina Ghadrdan', username: 'sina.q', role });
+    // The route's loader asks once the guards have passed; a page of a section asked already.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    httpMock.expectOne({ method: 'GET', url: '/api/features' }).flush(features);
     await navigation;
+    await new Promise((resolve) => setTimeout(resolve, 0));
   }
 
   it('renders the page for a role the destination allows', async () => {
@@ -97,6 +134,36 @@ describe('guardedRoute', () => {
     await signedInAs(Role.system_admin, navigation);
 
     expect(TestBed.inject(Title).getTitle()).toBe('مدیریت کاربران · کابلان');
+  });
+
+  // Finance area 0 (ADR 0012): a section switched off at startup exists for no one, so a bookmark to
+  // one of its pages lands home — for every role, the System Admin included.
+  describe('a page of a section switched off at startup', () => {
+    it.each([Role.system_admin, Role.sales_accountant])('sends a %s home from it', async (role) => {
+      const navigation = harness.navigateByUrl('/finance/proformas');
+      await signedInAs(role, navigation);
+
+      expect(TestBed.inject(Router).url).toBe('/');
+      expect(harness.routeDebugElement?.componentInstance).toBeInstanceOf(FakeHomePage);
+    });
+  });
+
+  describe('a page of a section switched on', () => {
+    it('renders it for a role the page allows', async () => {
+      const navigation = harness.navigateByUrl('/finance/proformas');
+      await signedInAs(Role.sales_manager, navigation, { finance: true });
+
+      expect(harness.routeDebugElement?.componentInstance).toBeInstanceOf(FakeProformasPage);
+      expect(TestBed.inject(Title).getTitle()).toBe('پیش‌فاکتورها · کابلان');
+    });
+
+    it('renders the not-found page in place for a role the page withholds', async () => {
+      const navigation = harness.navigateByUrl('/finance/proformas');
+      await signedInAs(Role.management, navigation, { finance: true });
+
+      expect(TestBed.inject(Router).url).toBe('/finance/proformas');
+      expect(harness.routeDebugElement?.componentInstance).toBeInstanceOf(NotFoundPage);
+    });
   });
 
   it('sends an anonymous visitor to log in rather than rendering anything', async () => {

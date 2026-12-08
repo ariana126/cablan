@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import { Role } from '../../api/model';
+import { AppFeatures, NO_FEATURES } from '../features/features-gateway';
 import {
   breadcrumbFor,
   canReach,
   containsPath,
+  isSwitchedOff,
   NavigationCategory,
   NavigationEntry,
   NAVIGATION,
@@ -39,6 +41,9 @@ function shortcutLines(groups: readonly ShortcutGroup[]): string[] {
   );
 }
 
+/** Every startup-toggled section on, as `GET /api/features` answers where finance is enabled. */
+const FINANCE_ON: AppFeatures = { finance: true };
+
 const EVERY_PATH = [
   '',
   'orders',
@@ -59,6 +64,7 @@ const EVERY_PATH = [
   'pm-plans',
   'pm-schedule/daily',
   'pm-schedule/overview',
+  'finance/proformas',
   'audit-log',
   'users',
 ];
@@ -77,7 +83,7 @@ describe('navigation', () => {
     for (const role of Object.values(Role)) {
       it(`keeps system administration last and master data after every other category for ${role}`, () => {
         const closing = ['master-data', 'system-administration'];
-        const ids = topLevelIds(navigationFor(role));
+        const ids = topLevelIds(navigationFor(role, FINANCE_ON));
 
         expect(ids).toEqual([
           ...ids.filter((id) => !closing.includes(id)),
@@ -158,7 +164,7 @@ describe('navigation', () => {
   });
 
   it('offers a System Admin the whole tree, in menu order', () => {
-    expect(outline(navigationFor(Role.system_admin))).toEqual([
+    expect(outline(navigationFor(Role.system_admin, FINANCE_ON))).toEqual([
       'برنامه ریزی',
       '-سفارشات',
       'کنترل کیفیت',
@@ -175,6 +181,8 @@ describe('navigation', () => {
       '-برنامه PM',
       '-گزارشات',
       '--داشبورد مدیریتی فنی',
+      'مالی',
+      '-پیش‌فاکتورها',
       'اطلاعات پایه',
       '-روش تولید',
       '-محصولات',
@@ -288,6 +296,36 @@ describe('navigation', () => {
     expect(navigationFor(null)).toEqual([]);
   });
 
+  // Finance area 0 (ADR 0012): the two sales roles reach nothing outside «مالی».
+  it.each([Role.sales_accountant, Role.sales_manager])(
+    'offers a %s only «مالی» and its pro-formas while finance is on',
+    (role) => {
+      expect(outline(navigationFor(role, FINANCE_ON))).toEqual(['مالی', '-پیش‌فاکتورها']);
+    },
+  );
+
+  // A startup toggle, not a role rule: while it is off the category exists for no one.
+  it.each(Object.values(Role))('offers %s no «مالی» while finance is off', (role) => {
+    expect(outline(navigationFor(role, NO_FEATURES))).not.toContain('مالی');
+    expect(outline(navigationFor(role))).not.toContain('مالی');
+  });
+
+  it('offers «مالی» to exactly the System Admin and the two sales roles while finance is on', () => {
+    expect(
+      Object.values(Role).filter((role) =>
+        outline(navigationFor(role, FINANCE_ON)).includes('مالی'),
+      ),
+    ).toEqual([Role.system_admin, Role.sales_accountant, Role.sales_manager]);
+  });
+
+  it('leads from home through «مالی» to the pro-formas', () => {
+    expect(
+      breadcrumbFor(navigationFor(Role.sales_accountant, FINANCE_ON), 'finance/proformas').map(
+        (crumb) => crumb.label,
+      ),
+    ).toEqual(['صفحهٔ اصلی', 'مالی', 'پیش‌فاکتورها']);
+  });
+
   it('lists the pages under a category, nested ones included, in menu order', () => {
     const qualityControl = category(navigationFor(Role.system_admin), 'quality-control');
 
@@ -351,13 +389,23 @@ describe('navigation', () => {
         'کنترل کیفیت: داشبورد روزانه',
         'کنترل کیفیت: آنالیز های استاندارد',
         'فنی: وضعیت تعمیرات و نگهداری',
+        'مالی: پیش‌فاکتورها',
         'مدیریت سیستم: رویداد های سیستم',
       ],
+      // Finance area 0.
+      [Role.sales_accountant]: ['مالی: پیش‌فاکتورها'],
+      [Role.sales_manager]: ['مالی: پیش‌فاکتورها'],
     };
 
     for (const role of Object.values(Role)) {
       it(`offers ${role} exactly its approved shortcuts, grouped in menu order`, () => {
-        expect(shortcutLines(shortcutsFor(role))).toEqual(expected[role]);
+        expect(shortcutLines(shortcutsFor(role, FINANCE_ON))).toEqual(expected[role]);
+      });
+
+      it(`offers ${role} no finance shortcut while finance is off`, () => {
+        expect(shortcutLines(shortcutsFor(role))).toEqual(
+          expected[role].filter((line) => !line.startsWith('مالی:')),
+        );
       });
     }
 
@@ -418,9 +466,13 @@ describe('navigation', () => {
     });
 
     it('never offers a shortcut to a page the role cannot reach', () => {
-      for (const role of Object.values(Role)) {
-        const paths = shortcutsFor(role).flatMap((group) => group.shortcuts.map((s) => s.path));
-        expect(paths.every((path) => canReach(path, role))).toBe(true);
+      for (const features of [NO_FEATURES, FINANCE_ON]) {
+        for (const role of Object.values(Role)) {
+          const paths = shortcutsFor(role, features).flatMap((group) =>
+            group.shortcuts.map((s) => s.path),
+          );
+          expect(paths.every((path) => canReach(path, role, features))).toBe(true);
+        }
       }
     });
 
@@ -459,14 +511,27 @@ describe('navigation', () => {
       ],
       // Issue #130: no orders, no standard BOMs, no reports.
       [Role.qc_inspector]: ['', 'boms', 'qc-inspection'],
-      // Issue #130: every page but the users.
-      [Role.factory_manager]: EVERY_PATH.filter((path) => path !== 'users'),
+      // Issue #130: every page but the users — and finance, which is no factory role's.
+      [Role.factory_manager]: EVERY_PATH.filter(
+        (path) => path !== 'users' && path !== 'finance/proformas',
+      ),
       [Role.reporter]: ['', 'orders', 'boms', 'standard-boms', 'boms/dashboard'],
+      // Finance area 0: the sales roles reach nothing outside «مالی».
+      [Role.sales_accountant]: ['', 'finance/proformas'],
+      [Role.sales_manager]: ['', 'finance/proformas'],
     };
 
     for (const role of Object.values(Role)) {
-      it(`lets ${role} reach exactly its pages`, () => {
-        expect(EVERY_PATH.filter((path) => canReach(path, role))).toEqual(expected[role]);
+      it(`lets ${role} reach exactly its pages while finance is on`, () => {
+        expect(EVERY_PATH.filter((path) => canReach(path, role, FINANCE_ON))).toEqual(
+          expected[role],
+        );
+      });
+
+      it(`lets ${role} reach no finance page while finance is off`, () => {
+        expect(EVERY_PATH.filter((path) => canReach(path, role))).toEqual(
+          expected[role].filter((path) => path !== 'finance/proformas'),
+        );
       });
     }
 
@@ -507,7 +572,23 @@ describe('navigation', () => {
     // An anonymous visitor has no role: `authGuard` sends them to log in before this is consulted,
     // but nothing may fall open in the window before it does.
     it('denies every page when there is no role', () => {
-      expect(EVERY_PATH.some((path) => canReach(path, null))).toBe(false);
+      expect(EVERY_PATH.some((path) => canReach(path, null, FINANCE_ON))).toBe(false);
+    });
+  });
+
+  describe('switchedOff', () => {
+    it('names a page of a section that is off', () => {
+      expect(isSwitchedOff('finance/proformas', NO_FEATURES)).toBe(true);
+    });
+
+    it('leaves a page of a section that is on', () => {
+      expect(isSwitchedOff('finance/proformas', FINANCE_ON)).toBe(false);
+    });
+
+    it('never names a page that belongs to no section, nor a path no page declares', () => {
+      expect(isSwitchedOff('orders', NO_FEATURES)).toBe(false);
+      expect(isSwitchedOff('', NO_FEATURES)).toBe(false);
+      expect(isSwitchedOff('no-such-page', NO_FEATURES)).toBe(false);
     });
   });
 });

@@ -21,7 +21,8 @@
       "@products/*": ["src/modules/products/*"],
       "@manufacturing-instructions/*": ["src/modules/manufacturing-instructions/*"],
       "@boms/*": ["src/modules/boms/*"],
-      "@maintenance/*": ["src/modules/maintenance/*"]
+      "@maintenance/*": ["src/modules/maintenance/*"],
+      "@finance/*": ["src/modules/finance/*"]
     },
     "incremental": true,
     "skipLibCheck": true,
