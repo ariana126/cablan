@@ -44,6 +44,10 @@ export interface PlannedMaterial {
  *   are laid out after every row kept, so a holder that deletes them (a
  *   standard BOM) leaves the rest numbered without gaps, and one that keeps
  *   them (a daily BOM) has them after the lines its record still has;
+ * - a replacement onto a line the snapshot still holds after an earlier
+ *   removal (a daily BOM keeps one) is not applied to it: the replaced row
+ *   stays as it is, laid out like a removed line, and the held row takes its
+ *   place — never one line held twice;
  * - a line removed and added again in the same change is the record's
  *   still: its row is kept — neither inserted again nor removed — and named
  *   re-added with the added line, for a holder that takes the new line's
@@ -202,7 +206,15 @@ function replacementsApplied(
     .toSorted((a, b) => a.position - b.position)
     .map((row) => {
       const replacement = change.replacedComponents.find(
-        (replaced) => replaced.previousComponentId === row.componentId,
+        (replaced) =>
+          replaced.previousComponentId === row.componentId &&
+          !holdsAfterReplacing(
+            snapshot.map((other) => other.componentId),
+            replaced.componentId,
+            change.replacedComponents.map(
+              ({ previousComponentId }) => previousComponentId,
+            ),
+          ),
       );
       if (replacement !== undefined) {
         replacedComponents.push({
@@ -219,7 +231,13 @@ function replacementsApplied(
         materials: row.materials
           .toSorted((a, b) => a.position - b.position)
           .map((material) =>
-            materialReplaced(material, componentId, change, replacedMaterials),
+            materialReplaced(
+              material,
+              row.materials,
+              componentId,
+              change,
+              replacedMaterials,
+            ),
           ),
       };
     });
@@ -227,14 +245,22 @@ function replacementsApplied(
 
 function materialReplaced(
   material: StoredSnapshotMaterial,
+  siblings: readonly StoredSnapshotMaterial[],
   componentId: string,
   change: CompositionChange,
   replacedMaterials: CompositionChangePlan['replacedMaterials'][number][],
 ): LaidOutMaterial {
-  const swap = change.replacedMaterials.find(
+  const replacedHere = change.replacedMaterials.filter(
+    (replaced) => replaced.componentId === componentId,
+  );
+  const swap = replacedHere.find(
     (replaced) =>
-      replaced.componentId === componentId &&
-      replaced.previousMaterialId === material.materialId,
+      replaced.previousMaterialId === material.materialId &&
+      !holdsAfterReplacing(
+        siblings.map((other) => other.materialId),
+        replaced.materialId,
+        replacedHere.map(({ previousMaterialId }) => previousMaterialId),
+      ),
   );
   if (swap !== undefined) {
     replacedMaterials.push({
@@ -248,6 +274,21 @@ function materialReplaced(
     stored: material,
     line: null,
   };
+}
+
+/**
+ * Whether a holder whose rows carry `heldIds` still holds `id` once the rows
+ * of `replacedIds` are swapped away — a line its record removed earlier and
+ * it kept (a daily BOM, issue #147). A replacement onto such a line is not
+ * applied to that holder: its replaced row stays as it is, read like a
+ * removed line, so it never holds one line twice.
+ */
+function holdsAfterReplacing(
+  heldIds: readonly string[],
+  id: string,
+  replacedIds: readonly string[],
+): boolean {
+  return heldIds.includes(id) && !replacedIds.includes(id);
 }
 
 /** `components` with every added line in the component it belongs to (a new one if need be). */

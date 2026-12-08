@@ -60,6 +60,35 @@ function change(overrides: Partial<CompositionChange>): CompositionChange {
   };
 }
 
+/** Issue #147: روکش replaced by زره, an earlier correction having removed زره. */
+const sheathByArmour = () =>
+  change({
+    replacedComponents: [
+      { previousComponentId: 'sheath', componentId: 'armour', name: 'زره' },
+    ],
+    finalComposition: [
+      { componentId: 'core', materialIds: ['copper', 'zinc'] },
+      { componentId: 'armour', materialIds: ['pvc'] },
+    ],
+  });
+
+/** Issue #147: روی replaced by قلع in مغزی, an earlier correction having removed قلع there. */
+const zincByTin = () =>
+  change({
+    replacedMaterials: [
+      {
+        componentId: 'core',
+        previousMaterialId: 'zinc',
+        materialId: 'tin',
+        name: 'قلع',
+      },
+    ],
+    finalComposition: [
+      { componentId: 'core', materialIds: ['copper', 'tin'] },
+      { componentId: 'sheath', materialIds: ['pvc'] },
+    ],
+  });
+
 describe('planCompositionChange', () => {
   it('adds a material to the snapshot’s row of a component it holds, at its place', () => {
     const tin = added({});
@@ -354,6 +383,99 @@ describe('planCompositionChange', () => {
         { componentRowId: 'row-sheath', position: 1, line: xlpe },
       ]);
       expect(plan.movedMaterials).toEqual([{ id: 'row-steel', position: 2 }]);
+    });
+  });
+
+  // Issue #147, code review: a daily BOM keeps a line its MI dropped; a later
+  // correction replacing another line by that one must not swap the other
+  // row onto it — the holder would hold it twice. That holder leaves the
+  // replaced row as it is (history, read like a removed line); a holder
+  // without the line (a standard BOM) swaps as ever.
+  describe('replacing a line by one a holder still holds after an earlier removal', () => {
+    it('leaves a daily BOM’s replaced component row as it is, its held row taking the place', () => {
+      const daily = [
+        ...snapshot(),
+        {
+          id: 'row-armour',
+          componentId: 'armour',
+          position: 2,
+          materials: [{ id: 'row-steel', materialId: 'steel', position: 0 }],
+        },
+      ];
+
+      const plan = planCompositionChange(daily, sheathByArmour());
+
+      expect(plan.replacedComponents).toEqual([]);
+      expect(plan.movedComponents).toEqual([
+        { id: 'row-armour', position: 1 },
+        { id: 'row-sheath', position: 2 },
+      ]);
+    });
+
+    it('swaps a standard BOM’s component row, which does not hold the line', () => {
+      const plan = planCompositionChange(snapshot(), sheathByArmour());
+
+      expect(plan.replacedComponents).toEqual([
+        { id: 'row-sheath', componentId: 'armour', name: 'زره' },
+      ]);
+    });
+
+    it('leaves a daily BOM’s replaced material row as it is, its held row taking the place', () => {
+      const daily = snapshot();
+      daily[0] = {
+        ...daily[0],
+        materials: [
+          ...daily[0].materials,
+          { id: 'row-tin', materialId: 'tin', position: 2 },
+        ],
+      };
+
+      const plan = planCompositionChange(daily, zincByTin());
+
+      expect(plan.replacedMaterials).toEqual([]);
+      expect(plan.movedMaterials).toEqual([
+        { id: 'row-tin', position: 1 },
+        { id: 'row-zinc', position: 2 },
+      ]);
+    });
+
+    it('swaps a standard BOM’s material row, which does not hold the line', () => {
+      const plan = planCompositionChange(snapshot(), zincByTin());
+
+      expect(plan.replacedMaterials).toEqual([
+        { id: 'row-zinc', materialId: 'tin', name: 'قلع' },
+      ]);
+    });
+
+    it('still swaps onto an id a row of the holder gives up in the same change', () => {
+      const plan = planCompositionChange(
+        snapshot(),
+        change({
+          replacedMaterials: [
+            {
+              componentId: 'core',
+              previousMaterialId: 'copper',
+              materialId: 'tin',
+              name: 'قلع',
+            },
+            {
+              componentId: 'core',
+              previousMaterialId: 'zinc',
+              materialId: 'copper',
+              name: 'مس',
+            },
+          ],
+          finalComposition: [
+            { componentId: 'core', materialIds: ['tin', 'copper'] },
+            { componentId: 'sheath', materialIds: ['pvc'] },
+          ],
+        }),
+      );
+
+      expect(plan.replacedMaterials).toEqual([
+        { id: 'row-copper', materialId: 'tin', name: 'قلع' },
+        { id: 'row-zinc', materialId: 'copper', name: 'مس' },
+      ]);
     });
   });
 });

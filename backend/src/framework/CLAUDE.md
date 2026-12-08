@@ -371,7 +371,9 @@ System Admin may add to, and replace in, the composition of an MI in use (a prod
   does not name kept after, in their stored order); a line already held is not added again. The
   rows of removed lines are named (`removedComponents`, `removedMaterials` — a removed component's
   row alone) and laid out after every row kept; a line removed and added again keeps its row and is
-  named in `readdedMaterials` with its added line. The plan deletes nothing itself: the standard
+  named in `readdedMaterials` with its added line. A replacement onto a line a snapshot still holds
+  after an earlier removal (a daily BOM keeps one) is not applied to that snapshot: its replaced
+  row stays as it is, laid out like a removed line, so no snapshot ever holds one line twice. The plan deletes nothing itself: the standard
   BOMs' propagator deletes the removed rows and re-weighs the re-added ones, the daily BOMs'
   applies neither. Both propagators apply it, so standard and daily BOMs lay out alike.
 - `StubCompositionChangePropagator` (`application/support/`) notes each change:
