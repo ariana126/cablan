@@ -17,6 +17,7 @@ records **why**, not only what: you can recover *how* by reading the code, but n
 | [0009](0009-module-structure.md) | Six flat modules, one per domain concept | Accepted |
 | [0010](0010-promote-through-environment-branches.md) | Promote through environment branches, building each image once | Accepted |
 | [0011](0011-manufacturing-information-owns-the-recipe.md) | The MI owns the recipe; standard BOMs are successive measuring standards under it | Accepted |
+| [0012](0012-finance-module-sales-data-port-and-toggle.md) | Finance is one isolated module that reads Nosa live through ports, behind a startup toggle | Accepted |
 
 ADRs 0001–0006 are recorded retroactively: they describe decisions the code already embodies.
 ADRs 0007 and 0009 were accepted on 2026-10-15. 0007 has since been implemented; 0009 is partly
