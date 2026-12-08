@@ -62,9 +62,15 @@ export class EditBomHandler implements ICommandHandler<EditBomCommand> {
       if (command.miCode === undefined) {
         throw new Error('miCode is required when components is provided');
       }
-      composition = await this.compositionFactory.buildComposition(
+      // A line the daily BOM holds that its MI no longer has (the System
+      // Admin removed it, issue #147) stays editable while it keeps its MI.
+      composition = await this.compositionFactory.buildEditedComposition(
         command.miCode,
         command.components,
+        {
+          manufacturingInstructionId: stored.manufacturingInstructionId(),
+          components: stored.components(),
+        },
       );
     } else if (
       command.miCode !== undefined &&

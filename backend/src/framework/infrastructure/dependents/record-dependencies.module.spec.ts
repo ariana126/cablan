@@ -386,6 +386,8 @@ describe('RecordDependenciesModule', () => {
           ],
           replacedComponents: [],
           replacedMaterials: [],
+          removedComponents: [],
+          removedMaterials: [],
           finalComposition: [{ componentId: 'core', materialIds: ['tin'] }],
         },
       },

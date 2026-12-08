@@ -17,7 +17,9 @@ import { TransactionalAdapterPrisma } from '@nestjs-cls/transactional-adapter-pr
  * kept), and its lines laid out in the corrected order — the same plan the
  * standard BOMs follow (`planCompositionChange`), computed from the change
  * itself, so this does not depend on `manufacturing-instructions`' propagator
- * running first.
+ * running first. A removed line (issue #147) is **kept** — a daily BOM is
+ * history, its measured weight stays — laid out after the lines the MI still
+ * has; the plan's removed and re-added rows are deliberately not applied.
  *
  * Only `bom_component`/`bom_material` rows are written: `bom` itself is never
  * touched, so its `updated_at`, review (`approval_status`, `reviewed_by`,

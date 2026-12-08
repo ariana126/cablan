@@ -21,6 +21,8 @@ import { DeleteManufacturingInstructionCommand } from '@manufacturing-instructio
 import { EditManufacturingInstructionCommand } from '@manufacturing-instructions/application/commands/edit-manufacturing-instruction/edit-manufacturing-instruction.command';
 import { RegisterManufacturingInstructionCommand } from '@manufacturing-instructions/application/commands/register-manufacturing-instruction/register-manufacturing-instruction.command';
 import { GetManufacturingInstructionQuery } from '@manufacturing-instructions/application/queries/get-manufacturing-instruction/get-manufacturing-instruction.query';
+import { GetManufacturingInstructionDependentsQuery } from '@manufacturing-instructions/application/queries/get-manufacturing-instruction-dependents/get-manufacturing-instruction-dependents.query';
+import { ManufacturingInstructionDependents } from '@manufacturing-instructions/application/queries/get-manufacturing-instruction-dependents/manufacturing-instruction-dependents.read-model';
 import { ListManufacturingInstructionsQuery } from '@manufacturing-instructions/application/queries/list-manufacturing-instructions/list-manufacturing-instructions.query';
 import {
   ManufacturingInstructionList,
@@ -205,6 +207,22 @@ const MiCodeAlreadyExistsSchema = domainErrorSchema(
   { miCode: { type: 'string', example: 'MI-100' } },
 );
 
+// Issue #147: the dependents the 409 `record-has-dependents` carries, the
+// very same shape, so the confirmation and the refusal read alike.
+const ManufacturingInstructionDependentsSchema = {
+  required: ['dependents'],
+  properties: {
+    dependents: {
+      ...RecordHasDependentsSchema.properties.dependents,
+      example: [
+        { kind: 'standard-bom', count: 1, names: ['MI-100'] },
+        { kind: 'order', count: 1, names: ['ORD-5001'] },
+        { kind: 'daily-bom', count: 2, names: ['ORD-5002', 'ORD-5003'] },
+      ],
+    },
+  },
+};
+
 const ForbiddenResponse = {
   description: 'Not a System Admin, Management or Factory Manager user',
   schema: { properties: { title: { type: 'string', example: 'Forbidden' } } },
@@ -271,6 +289,25 @@ export class ManufacturingInstructionController {
     );
   }
 
+  @Get(':id/dependents')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.SystemAdmin, Role.Management, Role.FactoryManager)
+  @ApiOperation({
+    summary:
+      'What uses a manufacturing instruction — its standard BOMs, orders and daily BOMs, as a correction of it would touch them; empty when nothing does',
+  })
+  @ApiOkResponse({ schema: ManufacturingInstructionDependentsSchema })
+  @ApiUnauthorizedResponse({ schema: JwtUnauthorizedSchema })
+  @ApiForbiddenResponse(ForbiddenResponse)
+  @ApiNotFoundResponse({ schema: EntityNotFoundSchema })
+  async dependents(
+    @Param('id') id: string,
+  ): Promise<ManufacturingInstructionDependents> {
+    return this.queryBus.execute(
+      new GetManufacturingInstructionDependentsQuery(Identity.fromString(id)),
+    );
+  }
+
   @Post()
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(Role.SystemAdmin, Role.Management, Role.FactoryManager)
@@ -318,7 +355,8 @@ export class ManufacturingInstructionController {
     @CurrentUser() user: AuthenticatedUser,
   ): Promise<ManufacturingInstructionReadModel> {
     // The caller's current role, never a token claim — as `RolesGuard` reads
-    // it: only the System Admin is granted a correction (issues #110, #136).
+    // it: only the System Admin is granted a correction (issues #110, #136,
+    // #147).
     const editorRole = await this.userRoleProvider.getRole(user.id);
     return this.commandBus.execute(
       new EditManufacturingInstructionCommand(

@@ -32,6 +32,8 @@ function changeAdding(...added: AddedCompositionLine[]): CompositionChange {
     added,
     replacedComponents: [],
     replacedMaterials: [],
+    removedComponents: [],
+    removedMaterials: [],
     finalComposition: [],
   };
 }

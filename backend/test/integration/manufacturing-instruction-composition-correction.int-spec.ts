@@ -2,10 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import { AuditLoggingModule } from '@audit-logging/infrastructure/audit-logging.module';
 import { BomsModule } from '@boms/infrastructure/boms.module';
-import {
-  ApplyToRelatedRecords,
-  RecordHasDependents,
-} from '@framework/application';
+import { ApplyToRelatedRecords } from '@framework/application';
 import { Identity, Role } from '@framework/domain';
 import {
   ActorContextMiddleware,
@@ -42,8 +39,9 @@ import { madeBy, removeMiRows, seedMi } from './support/mi-rows';
 // module's `CompositionChangePropagator` into its standard and daily BOMs in
 // the edit's one transaction (the daily BOM's added line unmeasured),
 // nothing else of those rows touched, with one audit entry on the MI and
-// none on the BOMs; a removal refused, and a missing standard weight rolling
-// back everything. Every case uses fresh ids and names and deletes its own
+// none on the BOMs; a removal (issue #147) deleting the line from the
+// standard BOMs and keeping it in the daily BOM; and a missing standard
+// weight rolling back everything. Every case uses fresh ids and names and deletes its own
 // rows; nothing truncates.
 
 const UNUSABLE_HASH = '$2b$10$integration.tests.never.log.in.with.this.x';
@@ -494,32 +492,49 @@ describe("the System Admin's correction of an MI's composition in use", () => {
     expect(renamed.name).toBe(conductor.name);
   });
 
-  it('refuses a removal, even by the System Admin with the flag, changing nothing', async () => {
+  // Issue #147: a removal is the System Admin's too — the standard BOMs
+  // mirror the MI and lose the line, the daily BOM keeps it, weight and
+  // review and all.
+  it('removes a component from every standard BOM, the daily BOM keeping it with its weight', async () => {
     const world = await nyyInUse();
-    const tin = await material('قلع');
-    const before = {
-      mi: await miLines(world.mi.id),
-      older: await standardBomLines(world.older.id),
-      bom: await dailyBomLines(world.bom.id),
-    };
 
-    await expect(
-      correct(
-        world.mi.id,
-        [world.coreEntry(tin.materialId)],
-        tinWeighed(world, tin.materialId, [
-          { id: world.older.id, weight: 20 },
-          { id: world.newer.id, weight: 25 },
-        ]),
-      ),
-    ).rejects.toBeInstanceOf(RecordHasDependents);
+    await correct(world.mi.id, [world.coreEntry()]);
 
-    expect({
-      mi: await miLines(world.mi.id),
-      older: await standardBomLines(world.older.id),
-      bom: await dailyBomLines(world.bom.id),
-    }).toEqual(before);
-    expect(await auditEntriesOf(world.mi.id)).toEqual([]);
+    const { core, sheath, copper, pvc } = world;
+    expect(await miLines(world.mi.id)).toEqual([
+      `${core.componentId}(${copper.materialId})`,
+    ]);
+    expect(await standardBomLines(world.older.id)).toEqual([
+      `0:${core.componentId}(${copper.materialId}=10)`,
+    ]);
+    expect(await standardBomLines(world.newer.id)).toEqual([
+      `0:${core.componentId}(${copper.materialId}=12)`,
+    ]);
+    expect(await dailyBomLines(world.bom.id)).toEqual([
+      `0:${core.componentId}(${copper.materialId}=11)`,
+      `1:${sheath.componentId}(${pvc.materialId}=12)`,
+    ]);
+    const bomAfter = await prisma.bom.findUniqueOrThrow({
+      where: { id: world.bom.id },
+    });
+    expect(bomAfter).toMatchObject({
+      updatedAt: world.bom.updatedAt,
+      approvalStatus: 'approved',
+      reviewedBy: 'رضایی',
+    });
+    expect(await auditEntriesOf(world.mi.id)).toEqual([
+      {
+        recordType: 'ManufacturingInstruction',
+        action: 'Edited',
+        changes: [
+          {
+            field: 'component',
+            previousValue: `${sheath.name}: ${pvc.name}`,
+            newValue: '',
+          },
+        ],
+      },
+    ]);
   });
 
   it('rolls everything back when a standard BOM lacks a weight for the added material', async () => {

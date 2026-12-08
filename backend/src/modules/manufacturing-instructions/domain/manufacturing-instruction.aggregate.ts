@@ -9,6 +9,7 @@ import {
 import { ManufacturingInstructionDeleted } from './events/manufacturing-instruction-deleted.event';
 import { ManufacturingInstructionEdited } from './events/manufacturing-instruction-edited.event';
 import { ManufacturingInstructionRegistered } from './events/manufacturing-instruction-registered.event';
+import { ManufacturingInstructionMustHaveAtLeastOneComponent } from './exceptions/manufacturing-instruction-must-have-at-least-one-component.exception';
 import { MiCompositionDuplicateEntry } from './exceptions/mi-composition-duplicate-entry.exception';
 import { MiCompositionEntryClaimedTwice } from './exceptions/mi-composition-entry-claimed-twice.exception';
 import { MiCode } from './value/mi-code.vo';
@@ -16,6 +17,8 @@ import { MiComponentLine } from './value/mi-component-line.vo';
 import {
   AddedMiLine,
   MiCompositionCorrection,
+  RemovedMiComponent,
+  RemovedMiMaterial,
   ReplacedMiComponent,
   ReplacedMiMaterial,
 } from './value/mi-composition-correction';
@@ -156,14 +159,17 @@ export class ManufacturingInstruction extends AggregateRoot {
   }
 
   /**
-   * The System Admin's correction of its composition in use (issue #136):
-   * the corrected composition — its kept lines keeping the names they
-   * recorded — and its fields as the same edit leaves them (a corrected
-   * standard length, issue #126), in one `ManufacturingInstructionEdited`. Refused when `revised` is no
-   * correction (`compositionCorrectionBy()`), as
-   * `MiCompositionEntryClaimedTwice` when two lines stand for one, and as
-   * `MiCompositionDuplicateEntry` when it would hold a component twice, or a
-   * material twice in one component; nothing changes then.
+   * The System Admin's correction of its composition in use (issues #136,
+   * #147): the corrected composition — its kept lines keeping the names they
+   * recorded, its removed lines gone — and its fields as the same edit
+   * leaves them (a corrected standard length, issue #126; another MI code or
+   * product, issue #147), in one `ManufacturingInstructionEdited`. Refused when `revised` is no
+   * correction (`compositionCorrectionBy()`, which also refuses two lines
+   * standing for one and a line replaced by one it removes), as
+   * `ManufacturingInstructionMustHaveAtLeastOneComponent` when its removals
+   * leave no component (issue #147), and as `MiCompositionDuplicateEntry`
+   * when it would hold a component twice, or a material twice in one
+   * component; nothing changes then.
    */
   public correctComposition(
     revised: readonly RevisedComponentLine[],
@@ -177,8 +183,8 @@ export class ManufacturingInstruction extends AggregateRoot {
     if (this.compositionCorrectionBy(revised) === null) {
       throw new Error('The edited composition is no correction');
     }
-    ManufacturingInstruction.assertEachLineStoodForOnce(revised);
     const corrected = this.correctedLines(revised);
+    ManufacturingInstruction.assertHasAtLeastOneComponent(corrected);
     ManufacturingInstruction.assertNoDuplicateEntry(corrected);
     const changes = this.fieldChangesTo(fields);
     const previous = this._components;
@@ -202,34 +208,39 @@ export class ManufacturingInstruction extends AggregateRoot {
   /**
    * What `request` does to it (`MiRevision`): its composition left as it is,
    * reordered, corrected — only when `correctionGranted`, the System Admin's
-   * confirmed correction — or replaced; and whether the edit keeps what an
-   * MI in use must keep (its MI code and product) with its composition
-   * changed, if at all, by a reordering or a correction. The one answer both
-   * the lock on an MI in use and `revise()` go by.
+   * confirmed correction — or replaced; and whether the edit changes only
+   * what may change on an MI in use, its composition changed, if at all, by
+   * a reordering or a correction. Its MI code and product may change on an
+   * MI in use only as the System Admin's correction (issue #147): anyone
+   * else's edit must keep them. The one answer both the lock on an MI in use
+   * and `revise()` go by.
    */
   public classifyRevision(
     request: MiRevisionRequest,
     correctionGranted: boolean,
   ): MiRevision {
-    const keepsIdentity =
-      request.miCode.equals(this._miCode) &&
-      request.productId.equals(this._product.productId());
+    const identity = {
+      keepsIdentity:
+        request.miCode.equals(this._miCode) &&
+        request.productId.equals(this._product.productId()),
+      correctionGranted,
+    };
     const revised = request.components;
     if (revised === undefined) {
-      return MiRevision.of(request, 'unchanged', keepsIdentity);
+      return MiRevision.of(request, 'unchanged', identity);
     }
     if (revised === null) {
-      return MiRevision.of(request, 'replacement', false);
+      return MiRevision.of(request, 'replacement', identity);
     }
     const lines = revised.map((line) => line.line());
     if (this.holdsTheSameLines(lines)) {
-      return MiRevision.of(request, 'unchanged', keepsIdentity);
+      return MiRevision.of(request, 'unchanged', identity);
     }
     if (this.ownLinesIn(lines) !== null) {
       return MiRevision.of(
         request,
         'reorder',
-        keepsIdentity,
+        identity,
         lines.map((line) => line.componentId().asString()),
       );
     }
@@ -240,12 +251,12 @@ export class ManufacturingInstruction extends AggregateRoot {
       return MiRevision.of(
         request,
         'correction',
-        keepsIdentity,
+        identity,
         undefined,
         correction,
       );
     }
-    return MiRevision.of(request, 'replacement', false);
+    return MiRevision.of(request, 'replacement', identity);
   }
 
   /**
@@ -293,20 +304,24 @@ export class ManufacturingInstruction extends AggregateRoot {
   }
 
   /**
-   * What the edited composition `revised` corrects (issue #136), or `null`
-   * when it is no correction: a correction adds or replaces at least one
-   * line — a reordering may ride along — and removes none. A removal is a
-   * current component neither kept (by id) nor replaced, or a current
-   * material of a kept or replaced component neither kept nor replaced
-   * there; a line removed and added again by name is still one. Names are
-   * those the corrected composition stores; positions are 0-based in it.
+   * What the edited composition `revised` corrects (issues #136, #147), or
+   * `null` when it is no correction: a correction adds, replaces or removes
+   * at least one line — a reordering may ride along. A removal is a current
+   * component neither kept (by id) nor replaced, or a current material of a
+   * kept or replaced component neither kept nor replaced there; a line
+   * removed and added again by name is both. A removed component's
+   * materials go with it and are not listed again. Names are those the
+   * corrected composition stores; positions are 0-based in it. Refused as
+   * `MiCompositionEntryClaimedTwice` when two lines stand for one, and as
+   * `MiCompositionDuplicateEntry` when a line is replaced by one the same
+   * correction removes — the daily BOMs, which keep a removed line, would
+   * hold it twice.
    */
   public compositionCorrectionBy(
     revised: readonly RevisedComponentLine[],
   ): MiCompositionCorrection | null {
-    if (this.removesAnyLine(revised)) {
-      return null;
-    }
+    ManufacturingInstruction.assertEachLineStoodForOnce(revised);
+    const { removedComponents, removedMaterials } = this.removalsBy(revised);
     const corrected = this.correctedLines(revised);
     const added: AddedMiLine[] = [];
     const replacedComponents: ReplacedMiComponent[] = [];
@@ -346,10 +361,17 @@ export class ManufacturingInstruction extends AggregateRoot {
         }
       }
     }
+    ManufacturingInstruction.assertNoneReplacedByARemovedLine(
+      corrected,
+      { replacedComponents, replacedMaterials },
+      { removedComponents, removedMaterials },
+    );
     if (
       added.length === 0 &&
       replacedComponents.length === 0 &&
-      replacedMaterials.length === 0
+      replacedMaterials.length === 0 &&
+      removedComponents.length === 0 &&
+      removedMaterials.length === 0
     ) {
       return null;
     }
@@ -357,6 +379,8 @@ export class ManufacturingInstruction extends AggregateRoot {
       added,
       replacedComponents,
       replacedMaterials,
+      removedComponents,
+      removedMaterials,
       finalComposition: corrected.map((line) => ({
         componentId: line.componentId().asString(),
         materialIds: line
@@ -427,6 +451,11 @@ export class ManufacturingInstruction extends AggregateRoot {
       revision.product.productId().asString(),
     );
     note('productName', this._product.name(), revision.product.name());
+    note(
+      'productCode',
+      this._product.code() ?? '',
+      revision.product.code() ?? '',
+    );
     return changes;
   }
 
@@ -477,25 +506,41 @@ export class ManufacturingInstruction extends AggregateRoot {
     return ordered;
   }
 
-  private removesAnyLine(revised: readonly RevisedComponentLine[]): boolean {
-    return this._components.some((current) => {
-      const standingFor = revised.filter((line) =>
+  /**
+   * The current lines `revised` removes: each current component no line
+   * stands for, and each current material of a component a line stands for
+   * (kept or replaced) that none of that line's materials stands for —
+   * named by the component's id after any replacement.
+   */
+  private removalsBy(revised: readonly RevisedComponentLine[]): {
+    removedComponents: RemovedMiComponent[];
+    removedMaterials: RemovedMiMaterial[];
+  } {
+    const removedComponents: RemovedMiComponent[] = [];
+    const removedMaterials: RemovedMiMaterial[] = [];
+    for (const current of this._components) {
+      const standingFor = revised.find((line) =>
         line.standsFor()?.equals(current.componentId()),
       );
-      return (
-        standingFor.length === 0 ||
-        current
+      if (standingFor === undefined) {
+        removedComponents.push({
+          componentId: current.componentId().asString(),
+        });
+        continue;
+      }
+      for (const material of current.materials()) {
+        const kept = standingFor
           .materials()
-          .some(
-            (material) =>
-              !standingFor
-                .flatMap((line) => line.materials())
-                .some((line) =>
-                  line.standsFor()?.equals(material.materialId()),
-                ),
-          )
-      );
-    });
+          .some((line) => line.standsFor()?.equals(material.materialId()));
+        if (!kept) {
+          removedMaterials.push({
+            componentId: standingFor.componentId().asString(),
+            materialId: material.materialId().asString(),
+          });
+        }
+      }
+    }
+    return { removedComponents, removedMaterials };
   }
 
   /**
@@ -560,6 +605,46 @@ export class ManufacturingInstruction extends AggregateRoot {
     }
   }
 
+  /**
+   * Refuses a line replaced by one the same correction removes (issue
+   * #147): the daily BOMs, which keep a removed line, would hold it twice.
+   */
+  private static assertNoneReplacedByARemovedLine(
+    corrected: readonly MiComponentLine[],
+    replaced: Pick<
+      MiCompositionCorrection,
+      'replacedComponents' | 'replacedMaterials'
+    >,
+    removed: Pick<
+      MiCompositionCorrection,
+      'removedComponents' | 'removedMaterials'
+    >,
+  ): void {
+    const named = (componentId: string) =>
+      corrected.find((line) => line.componentId().asString() === componentId);
+    const component = replaced.replacedComponents.find(({ componentId }) =>
+      removed.removedComponents.some(
+        (line) => line.componentId === componentId,
+      ),
+    );
+    if (component !== undefined) {
+      throw MiCompositionDuplicateEntry.forComponent(component.name);
+    }
+    const material = replaced.replacedMaterials.find(
+      ({ componentId, materialId }) =>
+        removed.removedMaterials.some(
+          (line) =>
+            line.componentId === componentId && line.materialId === materialId,
+        ),
+    );
+    if (material !== undefined) {
+      throw MiCompositionDuplicateEntry.forMaterial(
+        named(material.componentId)?.name() ?? '',
+        material.name,
+      );
+    }
+  }
+
   private static assertNoDuplicateEntry(
     components: readonly MiComponentLine[],
   ): void {
@@ -588,9 +673,7 @@ export class ManufacturingInstruction extends AggregateRoot {
     components: readonly MiComponentLine[],
   ): void {
     if (components.length === 0) {
-      throw new Error(
-        'A manufacturing instruction must have at least one component',
-      );
+      throw ManufacturingInstructionMustHaveAtLeastOneComponent.create();
     }
   }
 

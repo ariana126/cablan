@@ -3,6 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { RecordDependents } from '../http/record-has-dependents';
 import {
   AppManufacturingInstruction,
   ManufacturingInstructionsGateway,
@@ -132,6 +133,39 @@ describe('ManufacturingInstructionsGateway', () => {
     request.flush(READ_MODEL);
 
     expect(done).toBe(true);
+  });
+
+  // Issue #147: what a correction would touch, before the System Admin confirms it.
+  it('reads the records that use an MI, in the refusal’s vocabulary', () => {
+    let dependents: readonly RecordDependents[] | undefined;
+    gateway.dependents('mi-1').subscribe((value) => (dependents = value));
+
+    httpMock
+      .expectOne({ method: 'GET', url: '/api/manufacturing-instructions/mi-1/dependents' })
+      .flush({
+        dependents: [
+          { kind: 'standard-bom', count: 1, names: ['MI-100'] },
+          { kind: 'order', count: 1, names: ['ORD-5001'] },
+          { kind: 'daily-bom', count: 2, names: ['ORD-5002', 'ORD-5003'] },
+        ],
+      });
+
+    expect(dependents).toEqual([
+      { kind: 'standard-bom', count: 1, names: ['MI-100'] },
+      { kind: 'order', count: 1, names: ['ORD-5001'] },
+      { kind: 'daily-bom', count: 2, names: ['ORD-5002', 'ORD-5003'] },
+    ]);
+  });
+
+  it('defaults what a dependents read leaves out', () => {
+    let dependents: readonly RecordDependents[] | undefined;
+    gateway.dependents('mi-1').subscribe((value) => (dependents = value));
+
+    httpMock
+      .expectOne({ method: 'GET', url: '/api/manufacturing-instructions/mi-1/dependents' })
+      .flush({ dependents: [{ kind: 'order', names: ['ORD-5001'] }] });
+
+    expect(dependents).toEqual([{ kind: 'order', count: 1, names: ['ORD-5001'] }]);
   });
 
   it('deletes an MI', () => {

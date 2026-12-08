@@ -84,6 +84,46 @@ describe('manufacturing instruction audit handlers', () => {
     );
   });
 
+  // Issue #147: the System Admin's full correction of an MI in use is one
+  // entry too — a removed material reads in its component's line, a removed
+  // component as its line emptied.
+  it('records a correction of MI code, product and removals as one entry', async () => {
+    const projector = fakeProjector();
+    const sut = new ManufacturingInstructionEditedAuditHandler(
+      projector as unknown as AuditLogProjector,
+    );
+    const changes = [
+      { field: 'miCode', previousValue: 'MI-100', newValue: 'MI-101' },
+      {
+        field: 'productName',
+        previousValue: 'کابل NYY',
+        newValue: 'کابل افشان',
+      },
+    ];
+
+    await sut.handle(
+      new ManufacturingInstructionEdited('mi-1', 'MI-101', changes, {
+        previous: snapshot.components,
+        current: [{ name: 'مغزی', materials: [{ name: 'مسی' }] }],
+      }),
+    );
+
+    expect(projector.project).toHaveBeenCalledWith(
+      AuditRecordType.ManufacturingInstruction,
+      'mi-1',
+      AuditAction.Edited,
+      [
+        ...changes,
+        {
+          field: 'component',
+          previousValue: 'مغزی: مسی، قلع',
+          newValue: 'مغزی: مسی',
+        },
+        { field: 'component', previousValue: 'روکش: PVC', newValue: '' },
+      ],
+    );
+  });
+
   it('records a reordering as its one componentOrder line', async () => {
     const projector = fakeProjector();
     const sut = new ManufacturingInstructionEditedAuditHandler(

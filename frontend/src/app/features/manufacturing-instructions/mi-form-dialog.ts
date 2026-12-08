@@ -23,7 +23,7 @@ import { MatError, MatFormField, MatLabel } from '@angular/material/form-field';
 import { MatIcon } from '@angular/material/icon';
 import { MatInput } from '@angular/material/input';
 import { MatTooltip } from '@angular/material/tooltip';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, map } from 'rxjs';
 
 import { StandardWeightDto } from '../../api/model';
 import { AppComponent as AppComponentRecord } from '../../core/components/components-gateway';
@@ -52,11 +52,11 @@ import {
   AddedLine,
   addedLines,
   CatalogNames,
-  removesNothing,
   toRegisterMiDto,
   toUpdateMiDto,
   withStandardWeights,
 } from './composition-edit';
+import { correctionImpactSentence } from './correction-impact';
 import { MiFormModel } from './mi-form-model';
 import { productOptionLabel } from './product-option';
 import {
@@ -102,10 +102,11 @@ export type MiFormDialogResult = AppManufacturingInstruction | true | undefined;
  * composition — the composition editor that used to be the product form's (MI design). Every
  * component and material row is a picker over the registered catalog, holding its id. On an edit
  * every row keeps the id it opened with (`composition-edit.ts`), so the System Admin's correction
- * of an MI in use (issues #110, #136) reads as kept, replaced and added lines; one that adds lines
- * asks their standard weights per standard BOM of the MI (`StandardWeightsDialog`) before the
- * correction confirmation. Anyone else's edit of an MI in use is the API's refusal, said in the
- * dialog's alert.
+ * of an MI in use (issues #110, #136, #147) reads as kept, replaced, added and removed lines beside
+ * a changed MI code, product or standard length; one that adds lines asks their standard weights per
+ * standard BOM of the MI (`StandardWeightsDialog`) before the correction confirmation, which says
+ * what the correction affects (`correctionImpactSentence`). Anyone else's edit of an MI in use is
+ * the API's refusal, said in the dialog's alert.
  */
 @Component({
   selector: 'app-mi-form-dialog',
@@ -458,13 +459,12 @@ export class MiFormDialog {
                 ? withCorrection(withStandardWeights(changes, weights), true)
                 : changes,
             ),
-          // The System Admin may correct an MI in use by adding to its composition, never by
-          // removing a line or changing its MI code or product — those stay the refusal.
-          removesNothing(this.model(), this.initialModel) &&
-            this.model().miCode.trim() === this.initialModel.miCode.trim() &&
-            this.model().productId === this.initialModel.productId,
+          // The System Admin may correct anything of an MI in use (issue #147): its MI code, its
+          // product, and its composition — reordered, added to, replaced or removed from.
+          true,
           returnFocusTo,
           {
+            impact: () => this.gateway.dependents(mi.id).pipe(map(correctionImpactSentence)),
             beforeConfirming: async () => {
               const asked = await this.askStandardWeights(
                 mi.id,

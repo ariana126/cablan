@@ -328,7 +328,7 @@ Each is documented in `src/framework/CLAUDE.md`; this is the index.
 - **`DependentsProbe`** / **`RecordDependencies`** / **`RecordDependenciesModule`** — issue #94's lock: a record another record directly references can be neither edited nor deleted (409 `record-has-dependents`). Each module holding references registers a probe answering from its own tables; the guarded delete handlers call `assertNoDependents()`. It is how an upstream module learns about its consumers without importing them.
 - **`CorrectionPropagator`** / **`RecordDependencies.editRecordInUse()`** / **`ApplyToRelatedRecords`** / **`ApplyToRelatedRecordsResolver`** — issue #110's one way past that lock: the System Admin's correction of a record's name (and a material's code, an MI's code and standard length), confirmed with `applyToRelatedRecords`, carried into every snapshot of it by each snapshot-holding module's propagator, in the edit's transaction. The guarded edit handlers (an order's number since issue #101, an MI since ADR 0011) go through `editRecordInUse()` (guard, write, propagate in one call); the controllers resolve the flag against the caller's current role with `ApplyToRelatedRecordsResolver`. **`RecordDependencies.correctWithoutConfirmation()`** is issue #126's standard BOM: every field it can edit (weights, description, «فعال») is correctable, so the System Admin's correction of one in use needs no flag — never its MI or its lines; its standard length is its MI's since ADR 0011.
 - **`CompositionOrderPropagator`** — issue #122's exemption from that lock: reordering an MI's components is allowed while it is in use (to whoever may edit it), and `editRecordInUse()` hands the new order to each composition-holding module's propagator (standard and daily BOMs), in the edit's transaction.
-- **`CompositionChangePropagator`** / **`planCompositionChange`** — issue #136's System Admin exception: components or materials added to, or replaced in, an MI in use (never removed), confirmed with `applyToRelatedRecords` and carried into its standard BOMs (each added line with its own standard weight — 400 `standard-weight-required`) and daily BOMs (added lines **unmeasured**, `bom_material.weight` `NULL`), in the edit's transaction.
+- **`CompositionChangePropagator`** / **`planCompositionChange`** — issue #136's System Admin exception: components or materials added to, or replaced in, an MI in use — and since issue #147 removed from it — confirmed with `applyToRelatedRecords` and carried into its standard BOMs (each added line with its own standard weight — 400 `standard-weight-required`; a removed line deleted) and daily BOMs (added lines **unmeasured**, `bom_material.weight` `NULL`; a removed line kept with its weight), in the edit's transaction. Issue #147 also lets him correct an MI's code and product in use (`RecordCorrection.product`), carried into its daily BOMs and order lines.
 - **`StandardBomPinPropagator`** — late pinning (ADR 0011): a daily BOM registered while its MI had no standard BOM waits, and is pinned to the next one registered, in that registration's transaction, through this port, which `boms` implements (exactly one implementation; it fails closed).
 - **`EmailSender`** / **`InMemoryEmailOutbox`**, **`HealthModule`**, **`TestingModule`**, the spreadsheet helpers and the Swagger error schemas.
 
@@ -490,8 +490,15 @@ cases build a Nest testing module from the real modules (no HTTP), set the actor
   Admin's correction of an MI in use with two standard BOMs and an approved daily BOM — a material
   added to each standard BOM with its own weight and to the daily BOM unmeasured (`weight` `NULL`),
   a material and a component replaced in place with their weights kept, nothing else of the BOMs
-  moving, one MI `Edited` audit entry and none on the BOMs; a removal refused and a missing
+  moving, one MI `Edited` audit entry and none on the BOMs; a removed component deleted from the
+  standard BOMs and kept, weight and review and all, by the daily BOM (issue #147); and a missing
   standard weight rolling everything back.
+- `system-admin-full-mi-correction.int-spec.ts` — issue #147: the System Admin's MI code, product,
+  standard length and a removal in one edit, carried into the standard BOM, the daily BOM (MI code
+  and product rewritten, the removed line kept, review and `updated_at` untouched) and the order
+  line; the dashboard and the report showing the daily BOM under the new product; one MI audit
+  entry; all of it rolled back when the transaction fails; Management refused, changing nothing;
+  and the dependents preview (`GetManufacturingInstructionDependentsQuery`).
 - `manufacturing-instruction-carry-over.int-spec.ts` — the `manufacturing_instruction_carry_over`
   data migration, replayed into a scratch Postgres schema inside a transaction it rolls back: each
   standard BOM given an MI of its own, daily BOMs and order lines moved to it, idempotent; and each

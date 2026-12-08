@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 
 import {
   addedLines,
-  removesNothing,
   toRegisterMiDto,
   toUpdateMiDto,
   withStandardWeights,
@@ -133,40 +132,6 @@ describe('toUpdateMiDto', () => {
     );
 
     expect(dto.components?.map((component) => component.componentId)).toEqual(['sheath', 'core']);
-  });
-});
-
-describe('removesNothing', () => {
-  it('holds while every line it opened with is still on a row, kept or replaced', () => {
-    expect(removesNothing(original, original)).toBe(true);
-    expect(
-      removesNothing(
-        withCoreMaterials([
-          { openedId: 'copper', materialId: 'steel' },
-          { openedId: 'tin', materialId: 'tin' },
-          { materialId: 'pvc' },
-        ]),
-        original,
-      ),
-    ).toBe(true);
-  });
-
-  it('fails once a material row it opened with is gone', () => {
-    expect(removesNothing(withCoreMaterials([original.components[0].materials[0]]), original)).toBe(
-      false,
-    );
-  });
-
-  it('fails once a component row it opened with is gone, even added back by name', () => {
-    const readded: MiFormModel = {
-      ...original,
-      components: [
-        { componentId: 'core', materials: original.components[0].materials },
-        original.components[1],
-      ],
-    };
-
-    expect(removesNothing(readded, original)).toBe(false);
   });
 });
 

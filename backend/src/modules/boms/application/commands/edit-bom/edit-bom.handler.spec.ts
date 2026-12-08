@@ -326,6 +326,81 @@ describe('EditBomHandler', () => {
     expect(saved.components()[0].materials()[0].weight().asGrams()).toBe(200);
   });
 
+  // Issue #147: the System Admin removed «Washer» from MI 1234 after this
+  // daily BOM was registered; the daily BOM keeps it, weight and all, and an
+  // edit of its weights must not refuse it as unknown to the MI.
+  it('keeps a line its MI no longer has, its weight edited like any other', async () => {
+    const { sut, bomRepository } = makeSut();
+    const bom = bomRepository.seed(
+      Bom.registerUnsampled(
+        MiClone.of({
+          manufacturingInstructionId: Identity.fromString('mi-1234'),
+          miCode: '1234',
+          productName: 'Product 1',
+          productCode: 'P-1',
+          standardLength: 305,
+        }),
+        Identity.fromString('standard-bom-1234-a'),
+        OrderNumber.fromString('SO-1234'),
+        TrackingNumber.fromString('TN-5678'),
+        undefined,
+        'Sina',
+        [
+          BomComponentLine.of(Identity.fromString('component-1'), 'Bolt', [
+            BomMaterialLine.of(
+              Identity.fromString('material-1'),
+              'Steel Rod',
+              Weight.ofGrams(150),
+            ),
+          ]),
+          BomComponentLine.of(Identity.fromString('component-9'), 'Washer', [
+            BomMaterialLine.of(
+              Identity.fromString('material-9'),
+              'Zinc',
+              Weight.ofGrams(5),
+            ),
+          ]),
+        ],
+      ),
+    );
+
+    await sut.execute(
+      new EditBomCommand(
+        bom.id,
+        Role.QcInspector,
+        EDITOR_NAME,
+        BomEditSource.DailyBoms,
+        REASON,
+        undefined,
+        undefined,
+        undefined,
+        [
+          ...SAME_WEIGHTS,
+          {
+            componentId: 'component-9',
+            materials: [{ materialId: 'material-9', weight: 6 }],
+          },
+        ],
+        '1234',
+      ),
+    );
+
+    const saved = await bomRepository.get(bom.id);
+    expect(
+      saved
+        .components()
+        .map((line) => [
+          line.name(),
+          line
+            .materials()
+            .map((material) => [material.name(), material.grams()]),
+        ]),
+    ).toEqual([
+      ['Bolt', [['Steel Rod', 150]]],
+      ['Washer', [['Zinc', 6]]],
+    ]);
+  });
+
   it('rejects editing a BOM to have no components', async () => {
     const { sut, bomRepository } = makeSut();
     const bom = seedBom(bomRepository);

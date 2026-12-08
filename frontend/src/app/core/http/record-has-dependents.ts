@@ -75,6 +75,11 @@ export function recordHasDependentsMessage(
     : `امکان ${VERBS[change]} این اطلاعات وجود ندارد، زیرا ${reason}.`;
 }
 
+/** That a confirmed correction reaches every related record — the confirmation's closing sentence,
+ * and its whole message where a sentence of its own says what the correction affects (issue #147). */
+export const CORRECTION_APPLIES_EVERYWHERE =
+  'با تایید، این تغییر در همهٔ اطلاعات و سوابق مرتبط هم اعمال می‌شود.';
+
 /**
  * The System Admin's side of the same 409 (issue #110): the confirmation that a correction of a
  * record in use goes everywhere it is used — «این اطلاعات در ۱ محصول («کابل NYY») استفاده شده است. با
@@ -85,7 +90,7 @@ export function correctionConfirmationMessage(error: unknown): string | undefine
   const reason = dependentsReason(error);
   return reason === undefined
     ? undefined
-    : `این اطلاعات ${reason}. با تایید، این تغییر در همهٔ اطلاعات و سوابق مرتبط هم اعمال می‌شود.`;
+    : `این اطلاعات ${reason}. ${CORRECTION_APPLIES_EVERYWHERE}`;
 }
 
 /** «در ۱ محصول («کابل NYY») استفاده شده است» — where a `record-has-dependents` refusal says the

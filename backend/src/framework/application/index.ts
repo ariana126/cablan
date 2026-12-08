@@ -11,6 +11,8 @@ export type {
   AddedCompositionLine,
   CompositionChange,
   CompositionComponentLayout,
+  RemovedCompositionComponent,
+  RemovedCompositionMaterial,
   ReplacedCompositionComponent,
   ReplacedCompositionMaterial,
   StandardWeight,
@@ -24,6 +26,7 @@ export {
 export { CompositionOrderPropagator } from './dependents/composition-order-propagator';
 export type {
   CorrectableFields,
+  CorrectableProduct,
   RecordCorrection,
 } from './dependents/correction-propagator';
 export { CorrectionPropagator } from './dependents/correction-propagator';

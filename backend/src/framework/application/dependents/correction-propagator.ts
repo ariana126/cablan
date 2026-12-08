@@ -1,25 +1,38 @@
 import { RecordReference } from './record-reference';
 
 /**
+ * The product a record (an MI) is of, as the records holding a snapshot of
+ * it copy it (issue #147): its id, full name and full code — `null` only for
+ * a product not yet carried over into the product tree.
+ */
+export interface CorrectableProduct {
+  readonly id: string;
+  readonly name: string;
+  readonly code: string | null;
+}
+
+/**
  * The fields a correction may change that other records hold snapshots of: a
- * name and, for a material, a code (issue #110); for a standard BOM, whose
- * name is its MI code, its standard length too (issue #126).
+ * name and, for a material, a code (issue #110); for an MI, whose name is its
+ * MI code, its standard length (issue #126) and its product (issue #147).
  */
 export interface CorrectableFields {
   readonly name: string;
   readonly code?: string;
   readonly standardLength?: number;
+  readonly product?: CorrectableProduct;
 }
 
 /**
  * What a correction changed of a record in use (issue #110): its name, and —
- * a material's — its code; a standard BOM's standard length (issue #126). A
- * field left out did not change.
+ * a material's — its code; an MI's standard length (issue #126) and its
+ * product, whole (issue #147). A field left out did not change.
  */
 export interface RecordCorrection {
   readonly name?: string;
   readonly code?: string;
   readonly standardLength?: number;
+  readonly product?: CorrectableProduct;
 }
 
 /**

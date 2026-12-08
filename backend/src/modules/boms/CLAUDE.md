@@ -257,7 +257,13 @@ snapshots' `bom_order_mi_code.product_name` (by `product_id`) — and, since the
 `bom.product_code`/`bom_order_mi_code.product_code` likewise: a `Product` correction's `name` and
 `code` are its full name and full code, each written only when it changed. For an **MI** (issue
 #126's standard length, now the MI's — see `manufacturing-instructions/CLAUDE.md`) it rewrites
-`bom.standard_length` of every daily BOM of the MI, pinned or not, only when it changed. A standard
+`bom.standard_length` of every daily BOM of the MI, pinned or not, only when it changed; and (issue
+#147) its MI code into `bom.mi_code` and `bom_order_mi_code.mi_code`, and its new product — handed
+over whole, id, full name and full code — into `bom.product_name`/`product_code` and
+`bom_order_mi_code.product_id`/`product_name`/`product_code`, all by `manufacturing_instruction_id`.
+The dashboard groups by the MI's own `product_id` and the report, its filter options and the
+export read `bom.product_*`, so the MI's daily BOMs then show under the product it now makes
+(`system-admin-full-mi-correction.int-spec.ts` checks the dashboard and the report). A standard
 BOM's own correction (weights, description, «فعال») needs nothing here, since the dashboard, the
 preview and the export's «اختلاف با استاندارد» read the pinned standard BOM's current weights,
 and the export's متراژ استاندارد column and its «وزن متراژ استاندارد» read the row's own
@@ -270,16 +276,17 @@ whose stored change lines are history and keep the names they were written with.
 
 - **`bom.updated_at` must not move.** It is `@updatedAt`, and a pre-#73 pending review edit is
   dated by it on read (`toPendingReviewEdits`, below). So the product name, the order number and
-  the standard length go through raw SQL (`$executeRaw`), which leaves it alone; the composition
-  tables carry no such column and use `updateMany`.
+  the standard length, the MI code and an MI's product go through raw SQL (`$executeRaw`), which
+  leaves it alone; the composition tables and `bom_order_mi_code` carry no such column and use
+  `updateMany`.
 - **A daily BOM stores its MI's id, not its product's.** The product's daily BOMs are found through
   `manufacturing_instruction.product_id` — a read of `manufacturing-instructions`' table besides
   the dashboard's, equally invisible to dependency-cruiser. An MI a daily BOM references cannot be
   deleted (issue #94), so none is missed.
 
-## Unmeasured lines: an MI's composition correction (issue #136)
+## Unmeasured lines: an MI's composition correction (issues #136, #147)
 
-When the System Admin adds to or replaces in the composition of an MI in use (see
+When the System Admin adds to, replaces in or removes from the composition of an MI in use (see
 `manufacturing-instructions/CLAUDE.md`), `PrismaBomsCompositionChangePropagator`
 (`infrastructure/persistence/boms-composition-change.propagator.ts`), a
 `CompositionChangePropagator`, brings every daily BOM of the MI along, pinned or not, in the
@@ -291,6 +298,16 @@ kept), lines are laid out in the corrected order. Only `bom_component`/`bom_mate
 written: `bom.updated_at`, the review (a reviewed BOM is **not** returned to pending),
 `edit_history`, `registered_by`/`created_at` stay; no event, no audit entry; nothing is deleted. A
 daily BOM stores its MI's id, so they are found on this module's own table.
+
+**A removed line stays (issue #147).** A daily BOM is history: a line its MI no longer has keeps
+its row and its weight, laid out after the lines the MI still has; its review does not move. Every
+comparison (dashboard, preview, score, export) already reads a line its pinned standard BOM lacks
+as having no standard weight (0) and never fails on it. A daily BOM registered or re-sampled after
+the removal clones the MI without it. **An edit keeps it too:** `EditBomHandler` builds the edited
+composition with `BomCompositionFactory.buildEditedComposition(miCode, components, held)` — when
+the edit stays on the same MI, the lines the daily BOM already holds but the MI lacks are taken
+from the daily BOM itself (their stored names), after the MI's lines, their weights editable like
+any other; re-pointing to another MI clones that MI alone, as before.
 
 **An unmeasured line** is `BomMaterialLine.weight()` `null` (`grams()` likewise).
 

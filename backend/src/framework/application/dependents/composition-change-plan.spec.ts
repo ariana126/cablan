@@ -8,7 +8,8 @@ import {
 } from './composition-change-propagator';
 
 // Issue #136: what one snapshot of a product's composition (a standard BOM, a
-// daily BOM) must do to follow the System Admin's correction of it.
+// daily BOM) must do to follow the System Admin's correction of it — and,
+// issue #147, the rows of the lines it removes.
 
 /** A snapshot: مغزی (مس، روی), روکش (PVC), stored in that order. */
 function snapshot(): StoredSnapshotComponent[] {
@@ -49,6 +50,8 @@ function change(overrides: Partial<CompositionChange>): CompositionChange {
     added: [],
     replacedComponents: [],
     replacedMaterials: [],
+    removedComponents: [],
+    removedMaterials: [],
     finalComposition: [
       { componentId: 'core', materialIds: ['copper', 'zinc'] },
       { componentId: 'sheath', materialIds: ['pvc'] },
@@ -211,5 +214,146 @@ describe('planCompositionChange', () => {
 
     expect(plan.addedComponents).toHaveLength(1);
     expect(plan.addedComponents[0].position).toBe(0);
+  });
+
+  describe('a removal (issue #147)', () => {
+    it('names the row of a removed material, laid out after the lines kept', () => {
+      const plan = planCompositionChange(
+        snapshot(),
+        change({
+          removedMaterials: [{ componentId: 'core', materialId: 'copper' }],
+          finalComposition: [
+            { componentId: 'core', materialIds: ['zinc'] },
+            { componentId: 'sheath', materialIds: ['pvc'] },
+          ],
+        }),
+      );
+
+      expect(plan.removedMaterials).toEqual([{ id: 'row-copper' }]);
+      expect(plan.removedComponents).toEqual([]);
+      expect(plan.movedMaterials).toEqual([
+        { id: 'row-zinc', position: 0 },
+        { id: 'row-copper', position: 1 },
+      ]);
+    });
+
+    it('names the row of a removed component alone, not its materials, laid out after the components kept', () => {
+      const plan = planCompositionChange(
+        snapshot(),
+        change({
+          removedComponents: [{ componentId: 'core' }],
+          finalComposition: [{ componentId: 'sheath', materialIds: ['pvc'] }],
+        }),
+      );
+
+      expect(plan.removedComponents).toEqual([{ id: 'row-core' }]);
+      expect(plan.removedMaterials).toEqual([]);
+      expect(plan.movedComponents).toEqual([
+        { id: 'row-sheath', position: 0 },
+        { id: 'row-core', position: 1 },
+      ]);
+    });
+
+    it('matches a removed material by its component after replacement', () => {
+      const plan = planCompositionChange(
+        snapshot(),
+        change({
+          replacedComponents: [
+            {
+              previousComponentId: 'core',
+              componentId: 'conductor',
+              name: 'هادی',
+            },
+          ],
+          removedMaterials: [{ componentId: 'conductor', materialId: 'zinc' }],
+          finalComposition: [
+            { componentId: 'conductor', materialIds: ['copper'] },
+            { componentId: 'sheath', materialIds: ['pvc'] },
+          ],
+        }),
+      );
+
+      expect(plan.removedMaterials).toEqual([{ id: 'row-zinc' }]);
+    });
+
+    it('names nothing for a line the snapshot does not hold', () => {
+      const plan = planCompositionChange(
+        snapshot(),
+        change({
+          removedMaterials: [{ componentId: 'core', materialId: 'tin' }],
+          removedComponents: [{ componentId: 'armour' }],
+        }),
+      );
+
+      expect([plan.removedComponents, plan.removedMaterials]).toEqual([[], []]);
+    });
+
+    // Review (issue #147): a line removed and added again in one correction
+    // is still the record's — its row kept, never both skipped as held and
+    // deleted as removed.
+    it('keeps the row of a material removed and added again, naming it re-added with its line', () => {
+      const tin = added({ materialId: 'zinc', materialName: 'روی' });
+
+      const plan = planCompositionChange(
+        snapshot(),
+        change({
+          added: [tin],
+          removedMaterials: [{ componentId: 'core', materialId: 'zinc' }],
+        }),
+      );
+
+      expect([
+        plan.removedMaterials,
+        plan.addedMaterials,
+        plan.readdedMaterials,
+      ]).toEqual([[], [], [{ id: 'row-zinc', line: tin }]]);
+    });
+
+    it('keeps the row of a component removed and added again, its materials not added again removed', () => {
+      const pvc = added({
+        componentId: 'sheath',
+        componentName: 'روکش',
+        materialId: 'pvc',
+        materialName: 'PVC',
+        componentPosition: 1,
+        materialPosition: 0,
+      });
+      const xlpe = added({
+        componentId: 'sheath',
+        componentName: 'روکش',
+        materialId: 'xlpe',
+        materialName: 'XLPE',
+        componentPosition: 1,
+        materialPosition: 1,
+      });
+      const stored = snapshot();
+      stored[1] = {
+        ...stored[1],
+        materials: [
+          ...stored[1].materials,
+          { id: 'row-steel', materialId: 'steel', position: 1 },
+        ],
+      };
+
+      const plan = planCompositionChange(
+        stored,
+        change({
+          added: [pvc, xlpe],
+          removedComponents: [{ componentId: 'sheath' }],
+          finalComposition: [
+            { componentId: 'core', materialIds: ['copper', 'zinc'] },
+            { componentId: 'sheath', materialIds: ['pvc', 'xlpe'] },
+          ],
+        }),
+      );
+
+      expect(plan.removedComponents).toEqual([]);
+      expect(plan.removedMaterials).toEqual([{ id: 'row-steel' }]);
+      expect(plan.readdedMaterials).toEqual([{ id: 'row-pvc', line: pvc }]);
+      expect(plan.addedMaterials).toEqual([
+        { componentRowId: 'row-sheath', position: 1, line: xlpe },
+      ]);
+      expect(plan.movedMaterials).toEqual([{ id: 'row-steel', position: 2 }]);
+    });
   });
 });

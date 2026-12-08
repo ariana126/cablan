@@ -14,6 +14,7 @@ import { forgetTheStandardBomAimedAt } from '../screenplay/bom-registration/stan
 import { forgetTheMiAttempts } from '../screenplay/bom-registration/manufacturing-instruction';
 import { forgetTheStandardBomCount } from '../screenplay/bom-registration/register-standard-bom';
 import { forgetTheLastMiWeightsAttempt } from '../screenplay/bom-registration/mi-composition-correction';
+import { forgetTheMiCorrectionEntryInFocus } from '../screenplay/bom-registration/mi-correction-effects';
 import { Actors } from './actors';
 import { apiBaseUrl, appBaseUrl } from './config';
 import { scenarioStartInstant, systemClock } from './system-clock';
@@ -73,6 +74,7 @@ Before(async function () {
   forgetTheMiAttempts();
   forgetTheStandardBomCount();
   forgetTheLastMiWeightsAttempt();
+  forgetTheMiCorrectionEntryInFocus();
 
   // Back to the same frozen instant, so every scenario starts from the same point in time and
   // scenario order never matters. Frozen at an instant the suite names rather than through

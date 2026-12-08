@@ -4,7 +4,10 @@ import {
 } from '@framework/application';
 import { Identity, Role } from '@framework/domain';
 import {
+  ManufacturingInstructionComponentMustHaveAtLeastOneMaterial,
   ManufacturingInstructionCompositionEntryNotFound,
+  ManufacturingInstructionMustHaveAtLeastOneComponent,
+  ManufacturingInstructionProductNotFound,
   MiCodeAlreadyExists,
   StandardWeightRequired,
 } from '@manufacturing-instructions/application/exceptions';
@@ -194,7 +197,7 @@ describe('EditManufacturingInstructionHandler', () => {
   describe.each(['standard-bom', 'order', 'daily-bom'] as const)(
     'an MI referenced by a %s',
     (kind) => {
-      it('refuses another MI code, for the System Admin too', async () => {
+      it('refuses Management another MI code', async () => {
         const { harness, sut, mi, edit } = setUp();
         harness.inUse({ type: 'ManufacturingInstruction', id: mi.id }, kind);
 
@@ -202,7 +205,7 @@ describe('EditManufacturingInstructionHandler', () => {
           sut.execute(
             edit({
               miCode: 'MI-200',
-              applyToRelatedRecords: systemAdminConfirmed,
+              applyToRelatedRecords: managementConfirmed,
             }),
           ),
         );
@@ -215,11 +218,34 @@ describe('EditManufacturingInstructionHandler', () => {
         const stored = await harness.mis.get(mi.id);
         expect(stored.miCode().asString()).toBe('MI-100');
       });
+
+      it('lets the System Admin correct its MI code, carried into the snapshots (issue #147)', async () => {
+        const { harness, sut, mi, edit } = setUp();
+        harness.inUse({ type: 'ManufacturingInstruction', id: mi.id }, kind);
+
+        const edited = await sut.execute(
+          edit({
+            miCode: 'MI-200',
+            applyToRelatedRecords: systemAdminConfirmed,
+          }),
+        );
+
+        expect(edited.miCode).toBe('MI-200');
+        expect(harness.corrections.propagated).toEqual([
+          {
+            reference: {
+              type: 'ManufacturingInstruction',
+              id: mi.id.asString(),
+            },
+            correction: { name: 'MI-200' },
+          },
+        ]);
+      });
     },
   );
 
   describe('an MI in use', () => {
-    it('refuses another product, for the System Admin too', async () => {
+    it('refuses Management another product', async () => {
       const { harness, sut, edit } = inUse();
 
       expect(
@@ -227,11 +253,88 @@ describe('EditManufacturingInstructionHandler', () => {
           sut.execute(
             edit({
               productId: harness.otherProductId,
-              applyToRelatedRecords: systemAdminConfirmed,
+              applyToRelatedRecords: managementConfirmed,
             }),
           ),
         ),
       ).toBeInstanceOf(RecordHasDependents);
+    });
+
+    it('refuses Management an unknown product as the record in use, before the product’s own 400', async () => {
+      const { sut, edit } = inUse();
+
+      expect(
+        await errorOf(sut.execute(edit({ productId: Identity.new() }))),
+      ).toBeInstanceOf(RecordHasDependents);
+    });
+
+    it('lets the System Admin correct its product, re-snapshotted and carried into the snapshots whole (issue #147)', async () => {
+      const { harness, sut, mi, edit } = inUse();
+
+      const edited = await sut.execute(
+        edit({
+          productId: harness.otherProductId,
+          applyToRelatedRecords: systemAdminConfirmed,
+        }),
+      );
+
+      expect(edited).toMatchObject({
+        productId: harness.otherProductId.asString(),
+        productName: 'کابل افشان',
+        productCode: 'P-2',
+      });
+      expect(harness.corrections.propagated).toEqual([
+        {
+          reference: { type: 'ManufacturingInstruction', id: mi.id.asString() },
+          correction: {
+            product: {
+              id: harness.otherProductId.asString(),
+              name: 'کابل افشان',
+              code: 'P-2',
+            },
+          },
+        },
+      ]);
+    });
+
+    it('refuses the System Admin an unknown product as the request’s own 400, changing nothing', async () => {
+      const { harness, sut, mi, edit } = inUse();
+      const unknown = Identity.new();
+
+      expect(
+        await errorOf(
+          sut.execute(
+            edit({
+              productId: unknown,
+              applyToRelatedRecords: systemAdminConfirmed,
+            }),
+          ),
+        ),
+      ).toEqual(
+        ManufacturingInstructionProductNotFound.withId(unknown.asString()),
+      );
+      const stored = await harness.mis.get(mi.id);
+      expect(stored.product().productId()).toEqual(harness.productId);
+      expect(harness.corrections.propagated).toEqual([]);
+    });
+
+    it('refuses the System Admin an MI code another MI has, changing and carrying nothing', async () => {
+      const { harness, sut, mi, edit } = inUse();
+      harness.mi('MI-200');
+
+      expect(
+        await errorOf(
+          sut.execute(
+            edit({
+              miCode: 'MI-200',
+              applyToRelatedRecords: systemAdminConfirmed,
+            }),
+          ),
+        ),
+      ).toEqual(MiCodeAlreadyExists.withMiCode(MiCode.fromString('MI-200')));
+      const stored = await harness.mis.get(mi.id);
+      expect(stored.miCode().asString()).toBe('MI-100');
+      expect(harness.corrections.propagated).toEqual([]);
     });
 
     it('lets any writer reorder its components, carried into the snapshots and audited as one componentOrder line', async () => {
@@ -310,7 +413,7 @@ describe('EditManufacturingInstructionHandler', () => {
       ).toBeInstanceOf(RecordHasDependents);
     });
 
-    it('refuses removing a line, for the System Admin too', async () => {
+    it('refuses Management a removal', async () => {
       const { sut, edit } = inUse();
 
       expect(
@@ -318,12 +421,106 @@ describe('EditManufacturingInstructionHandler', () => {
           sut.execute(
             edit({
               components: [asItIs()[0]],
-              applyToRelatedRecords: systemAdminConfirmed,
+              applyToRelatedRecords: managementConfirmed,
             }),
           ),
         ),
       ).toBeInstanceOf(RecordHasDependents);
     });
+
+    it('lets the System Admin remove a component and a material, carried into the snapshots as removals (issue #147)', async () => {
+      const { harness, sut, mi, edit } = inUse();
+
+      const edited = await sut.execute(
+        edit({
+          components: [
+            { componentId: conductor, materials: [{ materialId: copper }] },
+          ],
+          applyToRelatedRecords: systemAdminConfirmed,
+        }),
+      );
+
+      expect(edited.components).toEqual([
+        {
+          componentId: conductor,
+          name: 'هادی',
+          materials: [{ materialId: copper, name: 'مسی' }],
+        },
+      ]);
+      expect(harness.changes.propagated).toEqual([
+        {
+          reference: { type: 'ManufacturingInstruction', id: mi.id.asString() },
+          change: {
+            added: [],
+            replacedComponents: [],
+            replacedMaterials: [],
+            removedComponents: [{ componentId: sheath }],
+            removedMaterials: [{ componentId: conductor, materialId: tin }],
+            finalComposition: [
+              { componentId: conductor, materialIds: [copper] },
+            ],
+          },
+        },
+      ]);
+    });
+
+    it('lets the System Admin correct MI code, product, standard length and composition in one edit, audited as one', async () => {
+      const { harness, sut, edit } = inUse();
+
+      await sut.execute(
+        edit({
+          miCode: 'MI-200',
+          standardLength: 310,
+          productId: harness.otherProductId,
+          components: [asItIs()[0]],
+          applyToRelatedRecords: systemAdminConfirmed,
+        }),
+      );
+
+      expect(harness.corrections.propagated.map((p) => p.correction)).toEqual([
+        {
+          name: 'MI-200',
+          standardLength: 310,
+          product: {
+            id: harness.otherProductId.asString(),
+            name: 'کابل افشان',
+            code: 'P-2',
+          },
+        },
+      ]);
+      expect(harness.changes.propagated).toHaveLength(1);
+      expect(harness.mis.dispatchedEvents()).toHaveLength(1);
+    });
+
+    it.each([
+      [
+        'no component',
+        [],
+        ManufacturingInstructionMustHaveAtLeastOneComponent.create(),
+      ],
+      [
+        'a component with no material',
+        [{ componentId: sheath, materials: [] }],
+        ManufacturingInstructionComponentMustHaveAtLeastOneMaterial.forComponent(
+          sheath,
+        ),
+      ],
+    ])(
+      'refuses the System Admin %s as the request’s own 400, before anything is written',
+      async (_, components, expected) => {
+        const { harness, sut, edit } = inUse();
+
+        expect(
+          await errorOf(
+            sut.execute(
+              edit({ components, applyToRelatedRecords: systemAdminConfirmed }),
+            ),
+          ),
+        ).toEqual(expected);
+        expect(harness.mis.dispatchedEvents()).toEqual([]);
+        expect(harness.changes.propagated).toEqual([]);
+      },
+    );
 
     it('refuses Management an addition', async () => {
       const { sut, edit } = inUse();

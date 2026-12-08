@@ -2,7 +2,10 @@ import { Injectable, inject } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
 import { firstValueFrom, Observable } from 'rxjs';
 
-import { correctionConfirmationMessage } from '../../core/http/record-has-dependents';
+import {
+  CORRECTION_APPLIES_EVERYWHERE,
+  correctionConfirmationMessage,
+} from '../../core/http/record-has-dependents';
 import { CurrentUserStore } from '../../core/identity/current-user-store';
 import { canCorrectRecordsInUse } from '../../core/identity/permissions';
 import { CorrectionConfirmationDialog } from './correction-confirmation-dialog';
@@ -42,13 +45,19 @@ export class CorrectionConfirmation {
    *   confirmation (issue #136: the standard weights of the materials a product correction adds).
    *   Run only once a correction is offered; `false` declines, and nothing more is asked or sent.
    *   Whatever it gathers, `send(true)` reads — it is the edit dialog's closure.
+   * @param options.impact what the correction affects, as one sentence (issue #147: an MI's
+   *   correction reads `GET …/dependents`). Called only once the confirmation opens, which shows it
+   *   — loading, then the sentence — in place of the refusal's "where it is used".
    * @throws whatever refused the edit, when no correction was offered or the corrected one failed.
    */
   async save(
     send: (applyToRelatedRecords: boolean) => Observable<unknown>,
     correctable: boolean,
     returnFocusTo?: HTMLElement | null,
-    options: { readonly beforeConfirming?: () => Promise<boolean> } = {},
+    options: {
+      readonly beforeConfirming?: () => Promise<boolean>;
+      readonly impact?: () => Observable<string>;
+    } = {},
   ): Promise<CorrectionOutcome> {
     try {
       await firstValueFrom(send(false));
@@ -68,7 +77,9 @@ export class CorrectionConfirmation {
       const confirmed = await firstValueFrom(
         this.dialog
           .open<CorrectionConfirmationDialog, unknown, boolean>(CorrectionConfirmationDialog, {
-            data: { message },
+            data: options.impact
+              ? { message: CORRECTION_APPLIES_EVERYWHERE, impact: options.impact() }
+              : { message },
             ...(returnFocusTo ? { restoreFocus: returnFocusTo } : {}),
           })
           .afterClosed(),

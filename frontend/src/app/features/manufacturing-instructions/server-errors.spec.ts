@@ -46,6 +46,22 @@ describe('validateMiComposition', () => {
 });
 
 describe('mapMiFormError', () => {
+  // Issue #147: the System Admin's removal may still empty the composition; the API refuses it.
+  it.each([
+    [
+      PROBLEM.manufacturingInstructionMustHaveAtLeastOneComponent,
+      'هر روش تولید باید حداقل یک جز داشته باشد.',
+    ],
+    [
+      PROBLEM.manufacturingInstructionComponentMustHaveAtLeastOneMaterial,
+      'هر جز باید حداقل یک مواد اولیه داشته باشد.',
+    ],
+  ])('says the composition rule %s at the form root', (type, message) => {
+    const [error] = mapMiFormError(refusal(400, { type }), miForm());
+
+    expect(error).toEqual({ kind: 'server', message });
+  });
+
   it('puts a taken MI code under «کد MI»', () => {
     const target = miForm();
     const [error] = mapMiFormError(

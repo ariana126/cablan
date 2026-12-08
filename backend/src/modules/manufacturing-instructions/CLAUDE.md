@@ -20,6 +20,7 @@ layout is the one in `backend/CLAUDE.md`'s "Architecture" section.
 | ------------------------------------------ | ------------------------------------------------------------------------------------ | --------------------------------------------- |
 | `GET /manufacturing-instructions`          | `@Roles(...PRODUCTION_ROLES)`; `?productId=` narrows to one product's MIs             | `ListManufacturingInstructionsHandler`        |
 | `GET /manufacturing-instructions/:id`      | same                                                                                 | `GetManufacturingInstructionHandler`          |
+| `GET /manufacturing-instructions/:id/dependents` | `@Roles(SystemAdmin, Management, FactoryManager)`                              | `GetManufacturingInstructionDependentsHandler` |
 | `POST /manufacturing-instructions`         | `@Roles(SystemAdmin, Management, FactoryManager)`                                    | `RegisterManufacturingInstructionHandler`     |
 | `PATCH /manufacturing-instructions/:id`    | same                                                                                 | `EditManufacturingInstructionHandler`         |
 | `DELETE /manufacturing-instructions/:id`   | same                                                                                 | `DeleteManufacturingInstructionHandler`       |
@@ -174,10 +175,31 @@ then goes through `RecordDependencies.editRecordInUse()` in one transaction:
 | Reordering its components (issue #122)                 | every writer, no confirmation                  | its standard BOMs and daily BOMs (`CompositionOrderPropagator`)              |
 | Its standard length (issue #126)                       | System Admin, with `applyToRelatedRecords`     | its daily BOMs' `standard_length` (`boms`' `CorrectionPropagator`)           |
 | Adding a component or material, or replacing one (#136) | System Admin, with `applyToRelatedRecords`     | its standard BOMs (with weights) and daily BOMs (`CompositionChangePropagator`) |
-| Its MI code, its product, removing a line              | nobody, the System Admin included              | (the 409)                                                                    |
+| Removing a component or material (#147)                | System Admin, with `applyToRelatedRecords`     | deleted from its standard BOMs; its daily BOMs keep it, weight and all       |
+| Its MI code (#147)                                     | System Admin, with `applyToRelatedRecords`     | its daily BOMs' and order lines' `mi_code` (`boms`' `CorrectionPropagator`)  |
+| Its product (#147)                                     | System Admin, with `applyToRelatedRecords`     | its daily BOMs' `product_name`/`product_code`, its order lines' `product_*`  |
 
-An MI nothing references takes any edit, a new product included (re-snapshotted through the
-factory).
+Every row of the System Admin's may combine in one PATCH, one MI `Edited` audit entry. Anyone
+else's edit of an MI in use, or his without the flag, that does more than reorder is the 409. An
+MI nothing references takes any edit, a new product included (re-snapshotted through the
+factory). The System Admin's confirmed edit resolves the new product (`GetProductQuery`
+`forSnapshot`) before the guard, so an unknown one is his 400; the guard passes the product to
+`RecordDependencies.editRecordInUse()` whole (`RecordCorrection.product`: id, full name, full
+code) whenever any of the three changed.
+
+**Removing a line (issue #147).** A removal is a current component no entry keeps or replaces, or
+a material of a kept or replaced component none of its entries keeps or replaces; a removed
+component's materials go with it. The invariants still hold for him and come first: the
+corrected composition needs a component (`ManufacturingInstructionMustHaveAtLeastOneComponent`,
+now a domain exception the aggregate raises too) and each component a material. A line replaced
+by one the same correction removes is `MiCompositionDuplicateEntry`: the daily BOMs, which keep
+the removed line, would hold it twice. The audit entry's composition lines read the removal
+(`مغزی: مسی، قلع` → `مغزی: مسی`; a removed component → `''`).
+
+**What uses an MI.** `GET /manufacturing-instructions/:id/dependents` answers `{ dependents }` —
+the very entries the 409 carries (`RecordDependencies.dependentsOf()`, the same probes: kinds
+`standard-bom`, `order`, `daily-bom`), empty when nothing uses it; 404 for an unknown MI. The
+frontend shows it in the correction's confirmation.
 
 **Adding to or replacing in an MI's composition (issue #136).** `UpdateManufacturingInstructionDto`'s
 `components` entries may carry `replacesComponentId`/`replacesMaterialId`. A line naming none of
@@ -240,10 +262,13 @@ the MI's id. `products` no longer drives them:
 - **Reorder (issue #122):** `PrismaManufacturingInstructionsCompositionOrderPropagator`
   rewrites `standard_bom_component.position` of every standard BOM of the MI, matched by
   `component_id`.
-- **Add or replace (issue #136):** `PrismaManufacturingInstructionsCompositionChangePropagator`
-  runs the framework's `planCompositionChange` per standard BOM. It inserts added lines with that
-  standard BOM's weight (a component it lacks as a new component row), swaps replaced ids and
-  names in place (weights kept) and lays every line out in the corrected order.
+- **Add, replace or remove (issues #136, #147):**
+  `PrismaManufacturingInstructionsCompositionChangePropagator` runs the framework's
+  `planCompositionChange` per standard BOM. It inserts added lines with that standard BOM's
+  weight (a component it lacks as a new component row), swaps replaced ids and names in place
+  (weights kept), lays every line out in the corrected order and, last, deletes the removed rows
+  (a component's materials by the cascade) — a standard BOM mirrors its MI. A line removed and
+  added again keeps its row and takes the weight given for it.
 
 Both write only `standard_bom_component`/`standard_bom_material` rows, so `standard_bom.updated_at`
 stays. There is no event and no audit entry of a standard BOM's. `boms`' propagators carry the

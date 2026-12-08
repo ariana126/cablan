@@ -1,5 +1,10 @@
 import { Given, When, Then } from '@cucumber/cucumber';
-import { Activity, Actor, actorInTheSpotlight } from '@serenity-js/core';
+import {
+  Activity,
+  Actor,
+  actorCalled,
+  actorInTheSpotlight,
+} from '@serenity-js/core';
 import {
   AcceptTheStandardBomOfferOfTheMi,
   CorrectTheMiStandardLength,
@@ -53,15 +58,42 @@ import {
   EnsureToldALineWasReplacedTwice,
 } from '../../screenplay/bom-registration/mi-composition-correction';
 import {
+  EnsureDailyBomBelongsToProduct,
+  EnsureDailyBomComponentIsMadeOf,
   EnsureDailyBomIsUnchanged,
   EnsureDailyBomLineIsUnmeasured,
   EnsureDailyBomWeightIs,
   EnsureNoEditWasLoggedFor,
+  EnsureOnlyOneMiCorrectionWasLogged,
+  EnsureStandardBomBelongsToProduct,
+  EnsureStandardBomComponentLacksMaterial,
+  EnsureStandardBomLacksComponent,
+  EnsureStandardBomOfMiHasMiCode,
   EnsureStandardWeightIs,
+  EnsureThatMiCorrectionEntryRecords,
   EnsureTheMiCompositionCorrectionWasLogged,
+  EnsureTheMiCorrectionWasLogged,
   NoteEveryDailyBom,
   RegisterDailyBomWeighing,
 } from '../../screenplay/bom-registration/mi-correction-effects';
+import {
+  ChangeInTheMiForm,
+  CorrectTheMi,
+  EnsureTheDailyBomIsSeenUnderProduct,
+  EnsureToldWhatTheCorrectionAffects,
+  RemoveFromTheMiComposition,
+} from '../../screenplay/bom-registration/mi-full-correction';
+import { EnsureDailyBomHasMiCode } from '../../screenplay/bom-registration/daily-bom-pinning';
+import { theStandardBomRegisteredWithMiCode } from '../../screenplay/bom-registration/standard-bom-details';
+import { freshBomDetailsFor } from '../../screenplay/bom-registration/bom-details';
+import { RegisterBom } from '../../screenplay/bom-registration/register-bom';
+import { defineOrderAsTheSystemAdminUnlessDefined } from '../../screenplay/planning/define-order';
+import { EnsureOrderHoldsExactly } from '../../screenplay/planning/order-facts';
+import {
+  LogInAsPersona,
+  LogInAsPersonaUnlessLoggedIn,
+} from '../../screenplay/common/personas';
+import { keepingTheSpotlight } from '../../screenplay/common/spotlight';
 import {
   EnsureComponentOrderOfDailyBom,
   EnsureComponentOrderOfStandardBom,
@@ -1399,5 +1431,331 @@ Then(
   (_subject: string, count: number) =>
     actorInTheSpotlight().attemptsTo(
       EnsureToldTheRecordIsUsedIn({ kind: 'standard-bom', count }),
+    ),
+);
+
+// ---------------------------------------------------------------------------------------------
+// Issue #147 — the System Admin's full correction of an MI in use: its MI code, its product and
+// removing a component or a material, each confirmed in issue #110's dialog, which first says what
+// the correction affects (design `2026-12-08-system-admin-full-mi-correction-design.md`).
+//
+// Doors: every active `When` drives the MI's edit form and the stacked confirmation
+// (`mi-full-correction.ts`); the passive removal is the `PATCH` a client would send; every fact is
+// read over HTTP by an observer, except «… در داشبورد، گزارش … و خروجی اکسل آن …», which reads the
+// three pages a visitor reads. A confirmed correction notes the audit log first («رویدادهای قبلی
+// تغییر نکرده باشند»); a declined one notes the MIs, the standard BOM and the daily BOMs («… ویرایش
+// نشده باشد»); the one left unconfirmed notes the MIs («… تا تایید او ویرایش نشده باشد»).
+
+const correctsTheMi = async (
+  actor: Actor,
+  miCode: string,
+  ...changes: Activity[]
+): Promise<void> => {
+  await performAsTheSystemAdmin(NoteTheAuditLogBeforeTheCorrection());
+  return actor.attemptsTo(CorrectTheMi.confirming(miCode, ...changes));
+};
+
+const declinesTheCorrection = async (
+  actor: Actor,
+  miCode: string,
+  ...changes: Activity[]
+): Promise<void> => {
+  await noteEveryMi();
+  await performAsTheSystemAdmin(
+    NoteTheStandardBom(miCode),
+    NoteEveryDailyBom(),
+  );
+  return actor.attemptsTo(CorrectTheMi.withoutConfirming(miCode, ...changes));
+};
+
+When(
+  '{actor} کد MI روش تولید {string} را به {string} تغییر می دهد و اعمال آن در اطلاعات و سوابق مرتبط را تایید می کند',
+  (actor: Actor, miCode: string, newMiCode: string) =>
+    correctsTheMi(actor, miCode, ChangeInTheMiForm.miCodeTo(newMiCode)),
+);
+
+When(
+  '{actor} محصول روش تولید {string} را به {string} تغییر می دهد و اعمال آن در اطلاعات و سوابق مرتبط را تایید می کند',
+  (actor: Actor, miCode: string, productName: string) =>
+    correctsTheMi(actor, miCode, ChangeInTheMiForm.productTo(productName)),
+);
+
+When(
+  '{actor} مواد اولیه {string} را از جز {string} روش تولید {string} حذف می کند و اعمال آن در اطلاعات و سوابق مرتبط را تایید می کند',
+  (actor: Actor, materialName: string, componentName: string, miCode: string) =>
+    correctsTheMi(
+      actor,
+      miCode,
+      ChangeInTheMiForm.removingMaterial(componentName, materialName),
+    ),
+);
+
+When(
+  '{actor} جز {string} را از روش تولید {string} حذف می کند و اعمال آن در اطلاعات و سوابق مرتبط را تایید می کند',
+  (actor: Actor, componentName: string, miCode: string) =>
+    correctsTheMi(
+      actor,
+      miCode,
+      ChangeInTheMiForm.removingComponent(componentName),
+    ),
+);
+
+When(
+  '{actor} در یک اصلاح کد MI روش تولید {string} را به {string} تغییر می دهد و مواد اولیه {string} را از جز {string} آن حذف می کند و اعمال آن در اطلاعات و سوابق مرتبط را تایید می کند',
+  (
+    actor: Actor,
+    miCode: string,
+    newMiCode: string,
+    materialName: string,
+    componentName: string,
+  ) =>
+    correctsTheMi(
+      actor,
+      miCode,
+      ChangeInTheMiForm.miCodeTo(newMiCode),
+      ChangeInTheMiForm.removingMaterial(componentName, materialName),
+    ),
+);
+
+When(
+  '{actor} کد MI روش تولید {string} را به {string} تغییر می دهد اما اعمال آن در اطلاعات و سوابق مرتبط را تایید نمی کند',
+  (actor: Actor, miCode: string, newMiCode: string) =>
+    declinesTheCorrection(actor, miCode, ChangeInTheMiForm.miCodeTo(newMiCode)),
+);
+
+When(
+  '{actor} محصول روش تولید {string} را به {string} تغییر می دهد اما اعمال آن در اطلاعات و سوابق مرتبط را تایید نمی کند',
+  (actor: Actor, miCode: string, productName: string) =>
+    declinesTheCorrection(
+      actor,
+      miCode,
+      ChangeInTheMiForm.productTo(productName),
+    ),
+);
+
+When(
+  '{actor} مواد اولیه {string} را از جز {string} روش تولید {string} حذف می کند اما اعمال آن در اطلاعات و سوابق مرتبط را تایید نمی کند',
+  (actor: Actor, materialName: string, componentName: string, miCode: string) =>
+    declinesTheCorrection(
+      actor,
+      miCode,
+      ChangeInTheMiForm.removingMaterial(componentName, materialName),
+    ),
+);
+
+// «گفتن سوابق اثرپذیر پیش از تایید» — submitted, the confirmation left open for the `Then`s.
+When(
+  '{actor} کد MI روش تولید {string} را به {string} تغییر می دهد',
+  async (actor: Actor, miCode: string, newMiCode: string) => {
+    await noteEveryMi();
+    return actor.attemptsTo(
+      CorrectTheMi.leavingTheConfirmationOpen(
+        miCode,
+        ChangeInTheMiForm.miCodeTo(newMiCode),
+      ),
+    );
+  },
+);
+
+Then(
+  'پیش از تایید به او گفته شود که این اصلاح روی {int} آنالیز استاندارد، {int} سفارش {string} و {int} آنالیز روزانه {string}، {string} اثر می گذارد',
+  (
+    standardBomCount: number,
+    orderCount: number,
+    orderNumber: string,
+    dailyBomCount: number,
+    firstDailyBom: string,
+    secondDailyBom: string,
+  ) =>
+    actorInTheSpotlight().attemptsTo(
+      EnsureToldWhatTheCorrectionAffects({
+        standardBomCount,
+        orderCount,
+        orderNumbers: [orderNumber],
+        dailyBomCount,
+        dailyBomOrderNumbers: [firstDailyBom, secondDailyBom],
+      }),
+    ),
+);
+
+Then('روش تولید {string} تا تایید او ویرایش نشده باشد', (miCode: string) =>
+  asAnObserver(EnsureMiIsAsNoted(miCode)),
+);
+
+// The passive removal, and the daily BOM registered after it.
+
+Given(
+  '{actorName} مواد اولیه {string} را از جز {string} روش تولید {string} حذف کرده باشد',
+  (
+    personaName: string,
+    materialName: string,
+    componentName: string,
+    miCode: string,
+  ) =>
+    keepingTheSpotlight(() =>
+      actorCalled(personaName).attemptsTo(
+        LogInAsPersona(personaName),
+        RemoveFromTheMiComposition.viaApiUsing(
+          miCode,
+          componentName,
+          materialName,
+        ),
+      ),
+    ),
+);
+
+// The order is the registration's precondition, defined by the System Admin unless it is (issue
+// #101); the form's sign-in reads the credentials a login noted, hence the login unless they are,
+// and the spotlight put back on the actor, since provisioning a persona borrows یاشار.
+When(
+  '{actor} آنالیز روزانه {string} را با کد MI {string} ثبت می کند',
+  async (actor: Actor, orderNumber: string, miCode: string) => {
+    const standardBom = theStandardBomRegisteredWithMiCode(miCode);
+    await defineOrderAsTheSystemAdminUnlessDefined(orderNumber, [miCode]);
+    await actor.attemptsTo(
+      LogInAsPersonaUnlessLoggedIn(actor.name),
+      RegisterBom.using(
+        standardBom,
+        freshBomDetailsFor(standardBom, [], { orderNumber }),
+      ),
+    );
+    actorCalled(actor.name);
+  },
+);
+
+// Facts — read over HTTP by an observer.
+
+Then(
+  'روش تولید {string} برای محصول {string} در سیستم ثبت شده باشد',
+  (miCode: string, productName: string) =>
+    asAnObserver(EnsureMiIsRegisteredWith(miCode, { productName })),
+);
+
+Then('روش تولیدی با کد MI {string} در سیستم نباشد', (miCode: string) =>
+  asAnObserver(EnsureNoMiHasCode(miCode)),
+);
+
+Then(
+  'سفارش {string} کد MI {string} داشته باشد',
+  (orderNumber: string, miCode: string) =>
+    asAnObserver(EnsureOrderHoldsExactly(orderNumber, [miCode])),
+);
+
+Then(
+  'آنالیز استاندارد روش تولید {string} کد MI {string} داشته باشد',
+  (miCode: string, expectedMiCode: string) =>
+    asAnObserver(EnsureStandardBomOfMiHasMiCode(miCode, expectedMiCode)),
+);
+
+Then(
+  'آنالیز روزانه {string} کد MI {string} داشته باشد',
+  (orderNumber: string, miCode: string) =>
+    asAnObserver(EnsureDailyBomHasMiCode(orderNumber, miCode)),
+);
+
+Then(
+  'آنالیز استاندارد {string} برای محصول {string} باشد',
+  (miCode: string, productName: string) =>
+    asAnObserver(EnsureStandardBomBelongsToProduct(miCode, productName)),
+);
+
+Then(
+  'آنالیز روزانه {string} برای محصول {string} باشد',
+  (orderNumber: string, productName: string) =>
+    asAnObserver(EnsureDailyBomBelongsToProduct(orderNumber, productName)),
+);
+
+Then(
+  'آنالیز روزانه {string} در داشبورد، گزارش آنالیز های روزانه و خروجی اکسل آن زیر محصول {string} دیده شود',
+  (orderNumber: string, productName: string) =>
+    actorInTheSpotlight().attemptsTo(
+      EnsureTheDailyBomIsSeenUnderProduct(orderNumber, productName),
+    ),
+);
+
+Then(
+  'جز {string} روش تولید {string} فقط از مواد اولیه {string} باشد',
+  (componentName: string, miCode: string, materialName: string) =>
+    asAnObserver(
+      EnsureMiComponentIsMadeOf(miCode, componentName, [materialName]),
+    ),
+);
+
+Then(
+  'جز {string} آنالیز استاندارد {string} مواد اولیه {string} نداشته باشد',
+  (componentName: string, miCode: string, materialName: string) =>
+    asAnObserver(
+      EnsureStandardBomComponentLacksMaterial(
+        miCode,
+        componentName,
+        materialName,
+      ),
+    ),
+);
+
+Then(
+  'آنالیز استاندارد {string} جز {string} نداشته باشد',
+  (miCode: string, componentName: string) =>
+    asAnObserver(EnsureStandardBomLacksComponent(miCode, componentName)),
+);
+
+Then(
+  'جز {string} آنالیز روزانه {string} فقط از مواد اولیه {string} باشد',
+  (componentName: string, orderNumber: string, materialName: string) =>
+    asAnObserver(
+      EnsureDailyBomComponentIsMadeOf(orderNumber, componentName, [
+        materialName,
+      ]),
+    ),
+);
+
+// The audit log — read as the System Admin.
+
+Then(
+  'فقط یک رویداد ویرایش روش تولید {string} توسط {actorName} ثبت شده باشد',
+  (miCode: string, personaName: string) =>
+    performAsTheSystemAdmin(
+      EnsureOnlyOneMiCorrectionWasLogged(miCode, personaName),
+    ),
+);
+
+Then(
+  'آن رویداد کد MI قبلی {string} و کد MI جدید {string} را داشته باشد',
+  (previousValue: string, newValue: string) =>
+    actorInTheSpotlight().attemptsTo(
+      EnsureThatMiCorrectionEntryRecords({
+        field: 'miCode',
+        previousValue,
+        newValue,
+      }),
+    ),
+);
+
+Then(
+  'آن رویداد ترکیب قبلی {string} و ترکیب جدید {string} را داشته باشد',
+  (previousValue: string, newValue: string) =>
+    actorInTheSpotlight().attemptsTo(
+      EnsureThatMiCorrectionEntryRecords({
+        field: 'component',
+        previousValue,
+        newValue,
+      }),
+    ),
+);
+
+Then(
+  'رویداد ویرایش روش تولید {string} توسط {actorName} با محصول قبلی {string} و محصول جدید {string} ثبت شده باشد',
+  (
+    miCode: string,
+    personaName: string,
+    previousValue: string,
+    newValue: string,
+  ) =>
+    performAsTheSystemAdmin(
+      EnsureTheMiCorrectionWasLogged(miCode, personaName, {
+        field: 'productName',
+        previousValue,
+        newValue,
+      }),
     ),
 );

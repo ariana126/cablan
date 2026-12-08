@@ -7,11 +7,12 @@ import {
   Task,
   UsesAbilities,
 } from '@serenity-js/core';
-import { contain, Ensure, equals } from '@serenity-js/assertions';
+import { contain, Ensure, equals, not } from '@serenity-js/assertions';
 import { GetRequest, LastResponse, Send } from '@serenity-js/rest';
 import { POLLING_INTERVAL_MS } from '../common/polling';
 import { taskDependingOn } from '../common/task-depending-on';
 import { realNameFor } from '../common/personas';
+import { withLatinDigits } from '../common/persian-digits';
 import { LetTimePass } from '../common/clock';
 import {
   RegisterStandardBomForMi,
@@ -85,6 +86,8 @@ interface DailyBomDetail {
   id: string;
   orderNumber: string;
   standardBomId: string | null;
+  /** The product's full name, as the daily BOM snapshots it (issue #147 rewrites it). */
+  productName: string;
   components: Array<{
     id: string;
     name: string;
@@ -318,6 +321,132 @@ export const EnsureDailyBomLineIsUnmeasured = (
     ),
   );
 
+// What issue #147's corrections — MI code, product, removal — leave in the standard and daily BOMs
+
+/** «آنالیز استاندارد روش تولید «…» کد MI «…» داشته باشد» — the MI's current standard BOM reads it. */
+export const EnsureStandardBomOfMiHasMiCode = (
+  miCode: string,
+  expectedMiCode: string,
+): Task =>
+  Task.where(
+    d`#actor ensures the standard BOM of MI "${miCode}" has MI code "${expectedMiCode}"`,
+    Ensure.that(
+      Question.about(
+        d`the MI code of the standard BOM of MI "${miCode}"`,
+        async (actor) =>
+          withLatinDigits(
+            (await readTheStandardBomOfMi(actor, miCode, 'current')).miCode,
+          ),
+      ),
+      equals(withLatinDigits(expectedMiCode)),
+    ),
+  );
+
+/** «آنالیز استاندارد «…» برای محصول «…» باشد» — by the product's full name. */
+export const EnsureStandardBomBelongsToProduct = (
+  miCode: string,
+  productName: string,
+): Task =>
+  Task.where(
+    d`#actor ensures standard BOM "${miCode}" belongs to product "${productName}"`,
+    Ensure.that(
+      Question.about(
+        d`the product of standard BOM "${miCode}"`,
+        async (actor) =>
+          (await theStandardBomWithMiCode(actor, miCode)).productName,
+      ),
+      equals<string | undefined>(productName),
+    ),
+  );
+
+/** «آنالیز استاندارد «…» جز «…» نداشته باشد» — the removal carried into the standard BOM. */
+export const EnsureStandardBomLacksComponent = (
+  miCode: string,
+  componentName: string,
+): Task =>
+  Task.where(
+    d`#actor ensures standard BOM "${miCode}" has no component "${componentName}"`,
+    Ensure.that(
+      Question.about(
+        d`the components of standard BOM "${miCode}"`,
+        async (actor) =>
+          (await theStandardBomWithMiCode(actor, miCode)).components.map(
+            (component) => component.name,
+          ),
+      ),
+      not(contain(componentName)),
+    ),
+  );
+
+/** «جز «…» آنالیز استاندارد «…» مواد اولیه «…» نداشته باشد» — the component still there, the line not. */
+export const EnsureStandardBomComponentLacksMaterial = (
+  miCode: string,
+  componentName: string,
+  materialName: string,
+): Task =>
+  Task.where(
+    d`#actor ensures component "${componentName}" of standard BOM "${miCode}" has no material "${materialName}"`,
+    Ensure.that(
+      Question.about(
+        d`the materials of component "${componentName}" of standard BOM "${miCode}"`,
+        async (actor) => {
+          const component = (
+            await theStandardBomWithMiCode(actor, miCode)
+          ).components.find((candidate) => candidate.name === componentName);
+          if (!component) {
+            throw new Error(
+              `Standard BOM "${miCode}" has no component "${componentName}".`,
+            );
+          }
+          return component.materials.map((material) => material.name);
+        },
+      ),
+      not(contain(materialName)),
+    ),
+  );
+
+/** «آنالیز روزانه «…» برای محصول «…» باشد» — the product its snapshot names, by full name. */
+export const EnsureDailyBomBelongsToProduct = (
+  orderNumber: string,
+  productName: string,
+): Task =>
+  Task.where(
+    d`#actor ensures daily BOM "${orderNumber}" belongs to product "${productName}"`,
+    Ensure.that(
+      Question.about(
+        d`the product of daily BOM "${orderNumber}"`,
+        async (actor) =>
+          (await theDailyBomWithOrderNumber(actor, orderNumber)).productName,
+      ),
+      equals(productName),
+    ),
+  );
+
+/** «جز «…» آنالیز روزانه «…» فقط از مواد اولیه «…» باشد» — exactly these materials, any order. */
+export const EnsureDailyBomComponentIsMadeOf = (
+  orderNumber: string,
+  componentName: string,
+  materials: string[],
+): Task =>
+  Task.where(
+    d`#actor ensures component "${componentName}" of daily BOM "${orderNumber}" is made of ${materials}`,
+    Ensure.that(
+      Question.about(
+        d`the materials of component "${componentName}" of daily BOM "${orderNumber}"`,
+        async (actor) =>
+          (
+            (
+              await theDailyBomWithOrderNumber(actor, orderNumber)
+            ).components.find((component) => component.name === componentName)
+              ?.materials ?? []
+          )
+            .map((material) => material.name)
+            .sort(),
+      ),
+      equals([...materials].sort()),
+    ),
+  );
+
 // ---------------------------------------------------------------------------------------------
 // The audit log
 
@@ -348,28 +477,49 @@ const changesOf = async (
     )
   ).changes;
 
+/** An `Edited` entry of the MI, with its change lines. */
+interface MiCorrectionEntry {
+  actorName: string;
+  changes: AuditChangeRow[];
+}
+
+/** The MI's own `Edited` entries not noted before the correction. */
+const theNewEditEntriesOf = async (
+  actor: Actor,
+  recordId: string,
+): Promise<AuditLogEntry[]> => {
+  const known = theAuditEntryIdsNotedBeforeTheCorrection();
+  return (await theEntriesOfRecord(actor, recordId)).filter(
+    (candidate) =>
+      candidate.action === 'Edited' && !known.includes(candidate.id),
+  );
+};
+
+const withItsChanges = async (
+  actor: Actor,
+  entry: AuditLogEntry,
+): Promise<MiCorrectionEntry> => ({
+  actorName: entry.actorName,
+  changes: await changesOf(actor, entry.id),
+});
+
+const pause = (milliseconds: number): Promise<void> =>
+  new Promise((resolve) => setTimeout(resolve, milliseconds));
+
 /** The MI's own new `Edited` entry — one not noted before the correction, polled for. */
-const TheCompositionCorrectionEntryOf = (miCode: string) =>
+const TheCorrectionEntryOf = (miCode: string) =>
   Question.about(
-    d`the audit entry of the composition correction of MI "${miCode}"`,
-    async (actor) => {
+    d`the audit entry of the correction of MI "${miCode}"`,
+    async (reader): Promise<MiCorrectionEntry> => {
+      const actor = reader as Actor;
       const mi = await readTheMiWithCode(actor, miCode);
-      const known = theAuditEntryIdsNotedBeforeTheCorrection();
       const deadline = Date.now() + 5_000;
       do {
-        const entry = (await theEntriesOfRecord(actor as Actor, mi.id)).find(
-          (candidate) =>
-            candidate.action === 'Edited' && !known.includes(candidate.id),
-        );
+        const [entry] = await theNewEditEntriesOf(actor, mi.id);
         if (entry) {
-          return {
-            actorName: entry.actorName,
-            changes: await changesOf(actor as Actor, entry.id),
-          };
+          return withItsChanges(actor, entry);
         }
-        await new Promise((resolve) =>
-          setTimeout(resolve, POLLING_INTERVAL_MS),
-        );
+        await pause(POLLING_INTERVAL_MS);
       } while (Date.now() < deadline);
       throw new Error(
         `No new "Edited" audit entry for MI "${miCode}" within 5 s.`,
@@ -378,33 +528,120 @@ const TheCompositionCorrectionEntryOf = (miCode: string) =>
   );
 
 /**
+ * Every new `Edited` entry of the MI — polled for until there is one, then watched for a moment
+ * more (projection is fire-and-forget), so a correction logged as two entries shows as two.
+ */
+const TheNewCorrectionEntriesOf = (miCode: string) =>
+  Question.about(
+    d`the new audit entries of the corrections of MI "${miCode}"`,
+    async (reader): Promise<MiCorrectionEntry[]> => {
+      const actor = reader as Actor;
+      const mi = await readTheMiWithCode(actor, miCode);
+      const deadline = Date.now() + 5_000;
+      while ((await theNewEditEntriesOf(actor, mi.id)).length === 0) {
+        if (Date.now() >= deadline) {
+          throw new Error(
+            `No new "Edited" audit entry for MI "${miCode}" within 5 s.`,
+          );
+        }
+        await pause(POLLING_INTERVAL_MS);
+      }
+      await pause(AUDIT_SETTLE_MILLISECONDS);
+      const entries: MiCorrectionEntry[] = [];
+      for (const entry of await theNewEditEntriesOf(actor, mi.id)) {
+        entries.push(await withItsChanges(actor, entry));
+      }
+      return entries;
+    },
+  );
+
+const comparableChangesOf = (entry: MiCorrectionEntry): AuditChangeRow[] =>
+  entry.changes.map(({ field, previousValue, newValue }) => ({
+    field,
+    previousValue,
+    newValue,
+  }));
+
+/**
+ * «رویداد ویرایش روش تولید «…» توسط {persona} با <مورد> قبلی «…» و <مورد> جدید «…» ثبت شده باشد» —
+ * the entry by that persona, holding that change line: `component` for the composition, `productName`
+ * for the product, `miCode` for the MI code (the plan's Contract for issue #147).
+ */
+export const EnsureTheMiCorrectionWasLogged = (
+  miCode: string,
+  personaName: string,
+  change: AuditChangeRow,
+): Task =>
+  taskDependingOn(
+    `#actor ensures the correction of ${change.field} of MI "${miCode}" by ${personaName} was logged`,
+    TheCorrectionEntryOf(miCode),
+    (entry) => [
+      Ensure.that(entry.actorName, equals(realNameFor(personaName))),
+      Ensure.that(comparableChangesOf(entry), contain<AuditChangeRow>(change)),
+    ],
+  );
+
+/**
  * «رویداد ویرایش روش تولید «…» توسط {persona} با ترکیب قبلی «…» و ترکیب جدید «…» ثبت شده باشد» —
- * the entry by that persona, with that `component` line. ASSUMPTION: the MI's audit entry words its
- * composition like the product's did (field `component`, «جز: مواد اولیه»).
+ * the `component` line («جز: مواد اولیه»), as the product's composition was worded.
  */
 export const EnsureTheMiCompositionCorrectionWasLogged = (
   miCode: string,
   personaName: string,
   composition: { previous: string; current: string },
 ): Task =>
+  EnsureTheMiCorrectionWasLogged(miCode, personaName, {
+    field: 'component',
+    previousValue: composition.previous,
+    newValue: composition.current,
+  });
+
+/** The entry «آن رویداد» names — the one «فقط یک رویداد ویرایش …» found. */
+let theCorrectionEntryInFocus: MiCorrectionEntry | undefined;
+
+/** Cleared before every scenario. */
+export const forgetTheMiCorrectionEntryInFocus = (): void => {
+  theCorrectionEntryInFocus = undefined;
+};
+
+/**
+ * «فقط یک رویداد ویرایش روش تولید «…» توسط {persona} ثبت شده باشد» — a correction changing several
+ * things at once is one entry (issue #147): exactly one new `Edited` entry on the MI, by that
+ * persona. It becomes «آن رویداد» for the steps after.
+ */
+export const EnsureOnlyOneMiCorrectionWasLogged = (
+  miCode: string,
+  personaName: string,
+): Task =>
   taskDependingOn(
-    `#actor ensures the composition correction of MI "${miCode}" by ${personaName} was logged`,
-    TheCompositionCorrectionEntryOf(miCode),
-    (entry) => [
-      Ensure.that(entry.actorName, equals(realNameFor(personaName))),
-      Ensure.that(
-        entry.changes.map(({ field, previousValue, newValue }) => ({
-          field,
-          previousValue,
-          newValue,
-        })),
-        contain<AuditChangeRow>({
-          field: 'component',
-          previousValue: composition.previous,
-          newValue: composition.current,
-        }),
-      ),
+    `#actor ensures exactly one edit of MI "${miCode}" by ${personaName} was logged`,
+    TheNewCorrectionEntriesOf(miCode),
+    (entries) => [
+      Ensure.that(entries.length, equals(1)),
+      Ensure.that(entries[0].actorName, equals(realNameFor(personaName))),
+      Interaction.where('#actor takes that entry as «آن رویداد»', () => {
+        theCorrectionEntryInFocus = entries[0];
+      }),
     ],
+  );
+
+/** «آن رویداد <مورد> قبلی «…» و <مورد> جدید «…» را داشته باشد» — a change line of that entry. */
+export const EnsureThatMiCorrectionEntryRecords = (
+  change: AuditChangeRow,
+): Task =>
+  Task.where(
+    d`#actor ensures that audit entry records ${change.field} "${change.previousValue}" → "${change.newValue}"`,
+    Ensure.that(
+      Question.about('the change lines of that audit entry', () => {
+        if (!theCorrectionEntryInFocus) {
+          throw new Error(
+            'No audit entry is in focus — expected «فقط یک رویداد ویرایش روش تولید …» first.',
+          );
+        }
+        return comparableChangesOf(theCorrectionEntryInFocus);
+      }),
+      contain<AuditChangeRow>(change),
+    ),
   );
 
 /** «هیچ رویداد ویرایشی برای آنالیز استاندارد «…» و آنالیز روزانه «…» ثبت نشده باشد» — watched for

@@ -192,6 +192,55 @@ describe('RecordDependencies — editing a record that may be in use (issue #110
     });
   });
 
+  describe("an MI's product (issue #147)", () => {
+    const mi: RecordReference = {
+      type: 'ManufacturingInstruction',
+      id: 'mi-1',
+    };
+    const cable = { id: 'product-1', name: 'کابل', code: 'P-1' };
+    const flexible = { id: 'product-2', name: 'کابل افشان', code: null };
+
+    function makeMiSut() {
+      return makeSut(
+        new StubDependentsProbe().given(mi, [
+          { kind: 'daily-bom', name: 'ORD-1' },
+        ]),
+      );
+    }
+
+    it('carries another product into every related record, whole', async () => {
+      const { sut, propagator, write } = makeMiSut();
+
+      await sut.editRecordInUse(
+        mi,
+        anEdit({
+          before: { name: 'MI-100', product: cable },
+          after: { name: 'MI-100', product: flexible },
+        }),
+        write,
+      );
+
+      expect(propagator.propagated).toEqual([
+        { reference: mi, correction: { product: flexible } },
+      ]);
+    });
+
+    it('carries nothing of the same product', async () => {
+      const { sut, propagator, write } = makeMiSut();
+
+      await sut.editRecordInUse(
+        mi,
+        anEdit({
+          before: { name: 'MI-100', product: cable },
+          after: { name: 'MI-100', product: { ...cable } },
+        }),
+        write,
+      );
+
+      expect(propagator.propagated).toEqual([]);
+    });
+  });
+
   it('reads the propagators registered after it was built', async () => {
     const propagators: StubCorrectionPropagator[] = [];
     const sut = new RecordDependencies([], propagators);

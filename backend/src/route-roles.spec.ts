@@ -302,7 +302,7 @@ describe('route roles', () => {
   // ADR 0011: the MIs are read by every production role — the QC inspector
   // reads an MI's composition on the daily-BOM form — and written by the
   // roles that write products and standard BOMs.
-  it('opens the MIs to every production role, their writes to Management, the factory manager and the system admin', () => {
+  it('opens the MIs to every production role, their writes and their dependents to Management, the factory manager and the system admin', () => {
     const roles = Object.fromEntries(
       guardedRoutes([ManufacturingInstructionController]).map((route) => [
         route.name.replace(`${ManufacturingInstructionController.name}.`, ''),
@@ -314,6 +314,8 @@ describe('route roles', () => {
     expect(roles).toEqual({
       list: [...PRODUCTION_ROLES],
       get: [...PRODUCTION_ROLES],
+      // Issue #147: what a correction would touch, previewed by its writers.
+      dependents: writers,
       register: writers,
       update: writers,
       delete: writers,

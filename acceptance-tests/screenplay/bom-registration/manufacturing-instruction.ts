@@ -71,6 +71,7 @@ import {
   RemoveEveryComponentRow,
   RemoveTheComponentRow,
   SubmitTheMiForm,
+  SubmitTheMiFormConfirmingTheCorrectionIfAsked,
   TheCompositionInTheMiForm,
 } from './mi-form';
 import { RegisterUnderlyingComponentsAndMaterials } from './products-form';
@@ -600,22 +601,23 @@ export const EditMi = {
       SubmitTheMiForm(),
     ),
 
-  /** The MI code, in the edit form. */
+  /** The MI code, in the edit form — a «تلاش …»: the System Admin's correction confirmation (issue
+   * #147) given if asked, so a duplicate code is refused whichever comes first. */
   miCode: (miCode: string, newMiCode: string): Task =>
     Task.where(
       d`#actor changes the MI code of "${miCode}" to "${newMiCode}"`,
       OpenEditMiForm(miCode),
       EnterTheMiCode(newMiCode),
-      SubmitTheMiForm(),
+      SubmitTheMiFormConfirmingTheCorrectionIfAsked(),
     ),
 
-  /** The product, in the edit form. */
+  /** The product, in the edit form — a «تلاش …», confirmed if asked like the MI code. */
   product: (miCode: string, productName: string): Task =>
     Task.where(
       d`#actor changes the product of MI "${miCode}" to "${productName}"`,
       OpenEditMiForm(miCode),
       ChooseTheProductOfTheMi(productName),
-      SubmitTheMiForm(),
+      SubmitTheMiFormConfirmingTheCorrectionIfAsked(),
     ),
 
   /** A component added at the end, with a fresh material unless one is given. */

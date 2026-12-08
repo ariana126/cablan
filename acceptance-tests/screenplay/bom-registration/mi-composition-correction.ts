@@ -21,7 +21,9 @@ import {
   AddComponentToTheMiForm,
   AddMaterialsToMiComponent,
   OpenEditMiForm,
-  SubmitTheMiForm,
+  RemoveTheComponentRow,
+  RemoveTheMaterialRow,
+  SubmitTheMiFormConfirmingTheCorrectionIfAsked,
 } from './mi-form';
 import { EnsureProblemDetail } from '../common/problem-detail';
 import { asProductComponents, PatchTheMi } from './manufacturing-instruction';
@@ -131,23 +133,14 @@ export const DraftTheMiCompositionChange = {
     Task.where(
       d`#actor removes material "${materialName}" of component "${componentName}" of MI "${miCode}"`,
       OpenEditMiForm(miCode),
-      Click.on(
-        MiPage.removeMaterialButton(
-          MiPage.materialRowNamed(
-            MiPage.componentRowNamed(componentName),
-            materialName,
-          ),
-        ),
-      ),
+      RemoveTheMaterialRow(componentName, materialName),
     ),
 
   removingComponent: (miCode: string, componentName: string): Task =>
     Task.where(
       d`#actor removes component "${componentName}" of MI "${miCode}"`,
       OpenEditMiForm(miCode),
-      Click.on(
-        MiPage.removeComponentButton(MiPage.componentRowNamed(componentName)),
-      ),
+      RemoveTheComponentRow(componentName),
     ),
 };
 
@@ -281,12 +274,17 @@ export const AttemptToAddMaterialWithSomeStandardWeights = (
   );
 };
 
-/** A refused composition change (#94): drafted, submitted, answered — the dialog left open. */
+/**
+ * A refused composition change: drafted, submitted, answered — the dialog left open. Refused by
+ * issue #94's rule for anyone but the System Admin; the System Admin's own attempt (issue #147's
+ * last component or last material) is a correction, so its confirmation is given if asked and the
+ * form's refusal judged after it.
+ */
 export const AttemptTheMiCompositionChange = (draft: Task): Task =>
   Task.where(
     '#actor tries to change the composition of the MI',
     draft,
-    SubmitTheMiForm(),
+    SubmitTheMiFormConfirmingTheCorrectionIfAsked(),
   );
 
 /** «پیغام خطای وزن استاندارد برای آنالیز استاندارد قبلی روش تولید «…» نشان داده شود». */

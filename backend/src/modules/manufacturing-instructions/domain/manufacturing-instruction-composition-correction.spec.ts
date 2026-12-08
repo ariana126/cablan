@@ -1,6 +1,7 @@
 import { Identity } from '@framework/domain';
 
 import { ManufacturingInstructionEdited } from './events/manufacturing-instruction-edited.event';
+import { ManufacturingInstructionMustHaveAtLeastOneComponent } from './exceptions/manufacturing-instruction-must-have-at-least-one-component.exception';
 import { MiCompositionDuplicateEntry } from './exceptions/mi-composition-duplicate-entry.exception';
 import { MiCompositionEntryClaimedTwice } from './exceptions/mi-composition-entry-claimed-twice.exception';
 import { ManufacturingInstruction } from './manufacturing-instruction.aggregate';
@@ -16,8 +17,8 @@ import { StandardLength } from './value/standard-length.vo';
 
 // Issue #136, moved from the product to the MI (ADR 0011): the System
 // Admin's correction of an MI's composition in use — additions and
-// replacements, never a removal — classified against the MI's current lines
-// by id.
+// replacements, and since issue #147 removals — classified against the MI's
+// current lines by id.
 const core = Identity.new();
 const sheath = Identity.new();
 const conductor = Identity.new();
@@ -96,6 +97,8 @@ describe('ManufacturingInstruction — the System Admin’s correction of its co
         ],
         replacedComponents: [],
         replacedMaterials: [],
+        removedComponents: [],
+        removedMaterials: [],
         finalComposition: [
           {
             componentId: core.asString(),
@@ -195,53 +198,72 @@ describe('ManufacturingInstruction — the System Admin’s correction of its co
       expect(correction?.added[0].componentPosition).toBe(1);
     });
 
-    it('is no correction when a component is removed, whatever else it adds', () => {
+    it('is a correction removing a component, its materials going with it (issue #147)', () => {
       const sut = cable();
 
-      expect(
-        sut.compositionCorrectionBy([
-          keptCore(added(tin, 'قلع')),
-          RevisedComponentLine.added(armour, 'زره', [added(steel, 'فولاد')]),
-        ]),
-      ).toBeNull();
+      const correction = sut.compositionCorrectionBy([keptCore()]);
+
+      expect(correction).toEqual({
+        added: [],
+        replacedComponents: [],
+        replacedMaterials: [],
+        removedComponents: [{ componentId: sheath.asString() }],
+        removedMaterials: [],
+        finalComposition: [
+          {
+            componentId: core.asString(),
+            materialIds: [copper.asString(), zinc.asString()],
+          },
+        ],
+      });
     });
 
-    it('is no correction when a material of a component it keeps is removed', () => {
+    it('is a correction removing a material of a component it keeps, whatever else it adds', () => {
       const sut = cable();
 
-      expect(
-        sut.compositionCorrectionBy([
-          RevisedComponentLine.kept(core, 'مغزی', [
-            kept(copper, 'مس'),
-            added(tin, 'قلع'),
-          ]),
-          keptSheath(),
+      const correction = sut.compositionCorrectionBy([
+        RevisedComponentLine.kept(core, 'مغزی', [
+          kept(copper, 'مس'),
+          added(tin, 'قلع'),
         ]),
-      ).toBeNull();
+        keptSheath(),
+      ]);
+
+      expect(correction?.removedMaterials).toEqual([
+        { componentId: core.asString(), materialId: zinc.asString() },
+      ]);
+      expect(correction?.added.map((line) => line.materialName)).toEqual([
+        'قلع',
+      ]);
     });
 
-    it('is no correction when a material of a component it replaces is removed', () => {
+    it('names a material removed from a component it replaces by the component after replacement', () => {
       const sut = cable();
 
-      expect(
-        sut.compositionCorrectionBy([
-          RevisedComponentLine.replacing(core, conductor, 'هادی', [
-            kept(copper, 'مس'),
-          ]),
-          keptSheath(),
+      const correction = sut.compositionCorrectionBy([
+        RevisedComponentLine.replacing(core, conductor, 'هادی', [
+          kept(copper, 'مس'),
         ]),
-      ).toBeNull();
+        keptSheath(),
+      ]);
+
+      expect(correction?.removedMaterials).toEqual([
+        { componentId: conductor.asString(), materialId: zinc.asString() },
+      ]);
     });
 
-    it('reads a component removed and added again by name as a removal', () => {
+    it('reads a component removed and added again by name as a removal and an addition', () => {
       const sut = cable();
 
-      expect(
-        sut.compositionCorrectionBy([
-          keptCore(),
-          RevisedComponentLine.added(sheath, 'روکش', [added(pvc, 'PVC')]),
-        ]),
-      ).toBeNull();
+      const correction = sut.compositionCorrectionBy([
+        keptCore(),
+        RevisedComponentLine.added(sheath, 'روکش', [added(pvc, 'PVC')]),
+      ]);
+
+      expect([
+        correction?.removedComponents,
+        correction?.added.map((line) => line.materialName),
+      ]).toEqual([[{ componentId: sheath.asString() }], ['PVC']]);
     });
 
     it('is no correction for its composition resent as it is', () => {
@@ -266,6 +288,47 @@ describe('ManufacturingInstruction — the System Admin’s correction of its co
           keptSheath(),
         ]),
       ).toBeNull();
+    });
+  });
+
+  // Issue #147: a removal may leave the corrected composition without the
+  // lines an MI must hold, or claim a line it removes.
+  describe('refusing a correction the MI cannot hold', () => {
+    it('refuses a correction removing every component', () => {
+      const sut = cable();
+
+      expect(errorThrownBy(() => sut.correctComposition([]))).toBeInstanceOf(
+        ManufacturingInstructionMustHaveAtLeastOneComponent,
+      );
+      expect(sut.components()).toHaveLength(2);
+    });
+
+    it('refuses a component replaced by one the same correction removes', () => {
+      const error = errorThrownBy(() =>
+        cable().compositionCorrectionBy([
+          RevisedComponentLine.replacing(core, sheath, 'روکش', [
+            kept(copper, 'مس'),
+            kept(zinc, 'روی'),
+          ]),
+        ]),
+      );
+
+      expect(error).toBeInstanceOf(MiCompositionDuplicateEntry);
+      expect((error as MiCompositionDuplicateEntry).componentName).toBe('روکش');
+    });
+
+    it('refuses a material replaced by one the same correction removes from its component', () => {
+      const error = errorThrownBy(() =>
+        cable().compositionCorrectionBy([
+          RevisedComponentLine.kept(core, 'مغزی', [
+            RevisedMaterialLine.replacing(copper, material(zinc, 'روی')),
+          ]),
+          keptSheath(),
+        ]),
+      );
+
+      expect(error).toBeInstanceOf(MiCompositionDuplicateEntry);
+      expect((error as MiCompositionDuplicateEntry).materialName).toBe('روی');
     });
   });
 
@@ -386,10 +449,28 @@ describe('ManufacturingInstruction — the System Admin’s correction of its co
       expect(sut.releaseEvents()).toEqual([]);
     });
 
+    it('removes a material and a component, recorded as the composition before and after', () => {
+      const sut = cable();
+
+      sut.correctComposition([
+        RevisedComponentLine.kept(core, 'مغزی', [kept(copper, 'مس')]),
+      ]);
+
+      expect(sut.releaseEvents()).toEqual([
+        new ManufacturingInstructionEdited(sut.id.asString(), 'MI-100', [], {
+          previous: [
+            { name: 'مغزی', materials: [{ name: 'مس' }, { name: 'روی' }] },
+            { name: 'روکش', materials: [{ name: 'PVC' }] },
+          ],
+          current: [{ name: 'مغزی', materials: [{ name: 'مس' }] }],
+        }),
+      ]);
+    });
+
     it('refuses an edit that is no correction', () => {
       const sut = cable();
 
-      expect(() => sut.correctComposition([keptCore()])).toThrow(
+      expect(() => sut.correctComposition([keptSheath(), keptCore()])).toThrow(
         'The edited composition is no correction',
       );
     });

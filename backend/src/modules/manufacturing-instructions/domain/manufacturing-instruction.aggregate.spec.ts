@@ -144,6 +144,7 @@ describe('ManufacturingInstruction', () => {
               previousValue: 'کابل NYY',
               newValue: 'کابل افشان',
             },
+            { field: 'productCode', previousValue: 'P-1', newValue: '' },
           ],
           null,
         ),

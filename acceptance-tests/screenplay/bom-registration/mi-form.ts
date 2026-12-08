@@ -1,11 +1,13 @@
 import {
   Answerable,
+  AnswersQuestions,
   d,
   Interaction,
   notes,
   Question,
   QuestionAdapter,
   Task,
+  UsesAbilities,
   Wait,
 } from '@serenity-js/core';
 import { equals } from '@serenity-js/assertions';
@@ -29,6 +31,7 @@ import {
   theDialogWasNotAnswered,
   theOpenDialogShowsAnAlert,
 } from '../common/dialog-answer';
+import { ConfirmTheCorrectionIfAsked } from '../common/correction-confirmation';
 import { ManufacturingInstructionsPage as MiPage } from '../ui/manufacturing-instructions-page';
 import { SelectOption } from './products-form';
 import { RecipeLine } from './manufacturing-instruction-records';
@@ -163,6 +166,23 @@ export const RemoveTheComponentRow = (componentName: string): Task =>
     ),
   );
 
+/** Removes the material row `materialName` of the component row `componentName` of the open form. */
+export const RemoveTheMaterialRow = (
+  componentName: string,
+  materialName: string,
+): Task =>
+  Task.where(
+    d`#actor removes material "${materialName}" of component "${componentName}" from the open MI form`,
+    Click.on(
+      MiPage.removeMaterialButton(
+        MiPage.materialRowNamed(
+          MiPage.componentRowNamed(componentName),
+          materialName,
+        ),
+      ),
+    ),
+  );
+
 /** Removes every component row of the open form. */
 export const RemoveEveryComponentRow = (): Interaction =>
   Interaction.where(
@@ -177,6 +197,14 @@ export const RemoveEveryComponentRow = (): Interaction =>
     },
   );
 
+/** Whether the MI form has had its answer: closed (saved), or showing a field error or its alert. */
+const theMiFormHasAnswered = async (
+  actor: AnswersQuestions & UsesAbilities,
+): Promise<boolean> =>
+  !(await (await actor.answer(MiPage.submitButton())).isVisible()) ||
+  (await anyIsVisible(await actor.answer(MiPage.fieldErrors()))) ||
+  (await theOpenDialogShowsAnAlert(actor));
+
 /**
  * Submitting means clicking *and* waiting for the answer: the dialog closed (saved), or the visitor
  * was told what was wrong (a field error, or the dialog's alert banner).
@@ -187,13 +215,7 @@ export const WaitForTheMiFormToBeAnswered = (): Interaction =>
     async (actor) => {
       const deadline = Date.now() + 5_000;
       do {
-        if (!(await (await actor.answer(MiPage.submitButton())).isVisible())) {
-          return;
-        }
-        if (await anyIsVisible(await actor.answer(MiPage.fieldErrors()))) {
-          return;
-        }
-        if (await theOpenDialogShowsAnAlert(actor)) {
+        if (await theMiFormHasAnswered(actor)) {
           return;
         }
         await new Promise((resolve) =>
@@ -208,6 +230,20 @@ export const SubmitTheMiForm = (): Task =>
   Task.where(
     '#actor submits the MI form',
     Click.on(MiPage.submitButton()),
+    WaitForTheMiFormToBeAnswered(),
+  );
+
+/**
+ * A «تلاش …» that may be the System Admin's correction of an MI in use (issue #147): submitted, the
+ * correction confirmation given if the site asks for it (it asks the System Admin only, and the
+ * design does not pin whether a duplicate MI code or an emptied composition is refused before or
+ * after it asks), then the form's own answer. For any other role it is `SubmitTheMiForm`.
+ */
+export const SubmitTheMiFormConfirmingTheCorrectionIfAsked = (): Task =>
+  Task.where(
+    '#actor submits the MI form, confirming the correction if asked',
+    Click.on(MiPage.submitButton()),
+    ConfirmTheCorrectionIfAsked(theMiFormHasAnswered),
     WaitForTheMiFormToBeAnswered(),
   );
 

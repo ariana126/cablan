@@ -38,8 +38,9 @@ export interface EditOfRecordInUse {
    */
   readonly reorderedComposition?: readonly string[];
   /**
-   * Issue #136: when the edit adds to or replaces in the record's
-   * composition and removes nothing, what it changes; absent otherwise.
+   * Issue #136: when the edit adds to, replaces in or — issue #147 —
+   * removes from the record's composition, what it changes; absent
+   * otherwise.
    * Like a reordering, `changesOnlyCorrectableFields` must then answer for
    * the rest of the edit, the composition change set aside. It passes only
    * as a granted correction, and is carried into every related record by
@@ -236,7 +237,23 @@ export class RecordDependencies {
       ...(after.name === before.name ? {} : { name: after.name }),
       ...RecordDependencies.changed('code', before, after),
       ...RecordDependencies.changed('standardLength', before, after),
+      ...RecordDependencies.changedProduct(before, after),
     };
+  }
+
+  /** `{ product: after.product }` when the edit gives one other than before's, whole, else `{}`. */
+  private static changedProduct(
+    before: CorrectableFields,
+    after: CorrectableFields,
+  ): Pick<RecordCorrection, 'product'> | Record<string, never> {
+    const { product } = after;
+    const same =
+      product === undefined ||
+      (before.product !== undefined &&
+        product.id === before.product.id &&
+        product.name === before.product.name &&
+        product.code === before.product.code);
+    return same ? {} : { product };
   }
 
   /** `{ [field]: after[field] }` when the edit gives it and changes it, else `{}`. */

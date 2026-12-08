@@ -37,6 +37,8 @@ const FIELD_LABELS: Readonly<Record<string, string>> = {
   standardLength: 'متراژ استاندارد',
   active: 'فعال',
   productId: 'محصول',
+  // An MI's product changed (issue #147): its code, as the MI list heads that column
+  productCode: 'کد محصول',
   // StandardBom / Bom — the product's name, as both BOM pages head that column
   productName: 'نام محصول',
   // Bom

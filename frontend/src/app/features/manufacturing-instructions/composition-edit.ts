@@ -16,8 +16,9 @@ import { MiFormModel } from './mi-form-model';
  *   else: the new id plus `replacesComponentId` / `replacesMaterialId` = the one it opened with;
  * - **added** — a row with no opened id: the id alone.
  *
- * A line the form opened with and no row carries any more is a **removal**, which the API refuses for
- * everyone once the MI is in use — removed and added back is still a removal.
+ * A line the form opened with and no row carries any more is a **removal** — removed and added back
+ * is still a removal. On an MI in use only the System Admin's confirmed correction may remove one
+ * (issue #147); the API refuses it for everyone else.
  */
 
 /** The POST body. Rebuilt rather than sent as `model()`: signal forms tag array items with
@@ -59,25 +60,6 @@ export function toUpdateMiDto(
       })),
     })),
   };
-}
-
-/**
- * Whether every component the form opened with, and every material of each, is still on a row —
- * kept or replaced, in any order. Only such an edit is the System Admin's to correct on an MI in
- * use; a removal stays refused, so he is not asked to confirm one.
- */
-export function removesNothing(model: MiFormModel, original: MiFormModel): boolean {
-  return original.components.every((openedComponent) => {
-    const row = model.components.find(
-      (component) => component.openedId === openedComponent.openedId,
-    );
-    return (
-      row !== undefined &&
-      openedComponent.materials.every((openedMaterial) =>
-        row.materials.some((material) => material.openedId === openedMaterial.openedId),
-      )
-    );
-  });
 }
 
 /** One line an edit adds, as the standard weights dialog names it and the body sends it. */

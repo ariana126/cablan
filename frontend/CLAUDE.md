@@ -264,15 +264,14 @@ banner, so it is the dialog's `role="alert"` and the dialog stays open (the acce
 there). Specs flush `recordHasDependentsBody()` from `core/http/testing/`.
 
 **The System Admin's correction is the one exception** (issue #110): the name (and a material's
-code) of a material, product, component, equipment or activity in use, and an MI's composition
+code) of a material, product, component, equipment or activity in use, and anything of an MI
 (below), may be corrected, the change
 carried into every related record and history. The edit routes take one optional
 `applyToRelatedRecords`; the 409 above **is** the prompt. Every one of those five edit dialogs saves
 (and `MiFormDialog`) through `CorrectionConfirmation.save(send, correctable, returnFocusTo)`
 (`ui/correction-confirmation/`): it sends the edit without the flag; on a `record-has-dependents`
 refusal, **only** when the role passes `canCorrectRecordsInUse` and `correctable` is true (the
-dialog's own judgement: an MI's edit removing no line and keeping its MI code and product, an
-activity's specialty unchanged), it opens
+dialog's own judgement: an activity's specialty unchanged; always true for an MI), it opens
 `CorrectionConfirmationDialog` — stacked over the edit dialog, titled «اعمال در اطلاعات و سوابق
 مرتبط», worded by `correctionConfirmationMessage()` (the same "where it is used" clause as the
 refusal, plus that the change reaches every related record and history), «انصراف» / «تایید». «تایید»
@@ -285,23 +284,34 @@ button is disabled while the save is pending. Retired equipment nothing referenc
 directly — there is nothing related to confirm. `save` takes an optional fourth argument,
 `{ beforeConfirming }`: a step of the edit dialog's own, run only once a correction is offered and
 before the confirmation (`false` declines — nothing more asked or sent); whatever it gathers, the
-dialog's `send(true)` closure reads (issue #136, below). Specs drive it with
+dialog's `send(true)` closure reads (issue #136, below) — and `{ impact }`, a
+`() => Observable<string>` called only when the confirmation opens: the dialog then shows a
+`mat-progress-bar` («در حال بارگذاری سوابق اثرپذیر») while it loads, the sentence, then only
+`CORRECTION_APPLIES_EVERYWHERE` in place of the "where it is used" clause; a failed read is a neutral
+`.dialog-notice` (not an alert), and «تایید»/«انصراف» never wait for it (issue #147). Specs drive it with
 `answerCorrectionConfirmation(answer)` / `askedToConfirm(spy)` from
 `ui/correction-confirmation/testing/`, after `signInAs(role, httpMock)`
 (`core/identity/testing/sign-in-as.ts`).
 
-**An MI's composition in use** (issue #136, moved from the product to the MI by the MI design,
-`docs/superpowers/specs/2026-12-07-manufacturing-information-design.md`) is the one correction beyond
-a name: the System Admin may add components and materials to an MI, and replace a component or a
-material, never remove one — and never change its MI code or product (the API refuses both, so the
-dialog offers no confirmation for them and the refusal is the alert). `MiFormDialog`'s edit body
+**An MI in use** (issue #136, moved from the product to the MI by the MI design,
+`docs/superpowers/specs/2026-12-07-manufacturing-information-design.md`; widened by issue #147,
+`docs/superpowers/specs/2026-12-08-system-admin-full-mi-correction-design.md`) is the one correction
+beyond a name: the System Admin may change its MI code, product and standard length, reorder, add,
+replace and remove components and materials — all one correction, confirmed. The form disables
+nothing; the at-least-one rules stay the form's own root error (and the API's 400s, worded the same).
+`MiFormDialog`'s edit body
 comes from `features/manufacturing-instructions/composition-edit.ts` (`toUpdateMiDto`): MI code,
 standard length and product only when changed, and the whole composition in its order on screen.
 Every row keeps the catalog id it opened with (`openedId`), so a row whose picker still names it is
 **kept** (`{ componentId }` / `{ materialId }`), one naming something else is a **replacement** (the
 new id plus `replacesComponentId` / `replacesMaterialId`), and a row with no opened id is an
-**addition**. `correctable` is `removesNothing` (every component and material it opened with still on
-a row, by id; removed and added back is still a removal) **and** MI code and product unchanged. When
+**addition**; a line it opened with that no row holds is a **removal** (the body omits it). The
+confirmation says what the correction affects: `impact` reads
+`ManufacturingInstructionsGateway.dependents` (`GET /manufacturing-instructions/{id}/dependents`) and
+words it with `correctionImpactSentence` (`correction-impact.ts`) — «این اصلاح روی ۱ آنالیز استاندارد،
+۱ سفارش «ORD-5001» و ۲ آنالیز روزانه «ORD-5002»، «ORD-5003» اثر می‌گذارد.»: standard BOMs by count,
+orders and daily BOMs by count and order number, an order a listed daily BOM names left out, empty
+kinds left out, the last part joined by « و ». When
 the edit adds lines (an added component's included), `beforeConfirming` reads the MI's standard BOMs
 (`StandardBomsGateway.listOfMi`, `GET /standard-boms?manufacturingInstructionId=…`, inactive ones
 included) and opens **`StandardWeightsDialog`** (`features/manufacturing-instructions/`) stacked
@@ -1215,7 +1225,7 @@ ADR 0011). A product may have several MIs; standard BOMs, orders and daily BOMs 
   material list with «افزودن مواد اولیه», and «انتقال {name} به بالا/پایین» buttons to reorder
   (focus follows the moved row). An MI with no component is refused at the form root before sending.
   In use, edits are refused (`recordHasDependentsMessage()` at the form root), except the System
-  Admin's composition correction — see [Gateways](#gateways-how-features-reach-the-api).
+  Admin's correction (issues #136, #147) — see [Gateways](#gateways-how-features-reach-the-api).
 - **`ConfirmDeleteMiDialog`** names the MI; an MI in use shows the refusal in the dialog.
 - **Products**: `ProductDetailsDialog` lists the product's MIs (below); a new product is offered its
   MI (the chain under [Directory layout](#directory-layout)).

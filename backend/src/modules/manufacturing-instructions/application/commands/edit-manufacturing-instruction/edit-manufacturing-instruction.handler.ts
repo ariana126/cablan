@@ -1,9 +1,11 @@
 import {
   ApplicationException,
   CompositionChange,
+  CorrectableProduct,
   RecordDependencies,
   UnitOfWork,
 } from '@framework/application';
+import { Identity } from '@framework/domain';
 import { MiCodeAlreadyExists } from '@manufacturing-instructions/application/exceptions';
 import { ManufacturingInstructionReadModel } from '@manufacturing-instructions/application/queries/list-manufacturing-instructions/manufacturing-instruction.read-model';
 import { AddedLineWeights } from '@manufacturing-instructions/application/service/added-line-weights';
@@ -27,9 +29,10 @@ import { EditManufacturingInstructionCommand } from './edit-manufacturing-instru
  * be neither edited nor deleted, except — through
  * `RecordDependencies.editRecordInUse()`, in the edit's one transaction —
  * a reordering of its components by any writer (issue #122), and the System
- * Admin's confirmed correction of its standard length (issue #126) or of
- * its composition by additions and replacements (issue #136), each carried
- * into the snapshots by the propagators.
+ * Admin's confirmed correction of anything of it: its standard length
+ * (issue #126), its composition by additions and replacements (issue #136)
+ * and removals, its MI code and its product (issue #147), each carried into
+ * the snapshots by the propagators.
  */
 @CommandHandler(EditManufacturingInstructionCommand)
 export class EditManufacturingInstructionHandler implements ICommandHandler<
@@ -93,22 +96,38 @@ export class EditManufacturingInstructionHandler implements ICommandHandler<
       },
       correctionGranted,
     );
-    const { miCode, standardLength } = revision.request();
+    const { miCode, standardLength, productId } = revision.request();
     const correction = revision.correction();
+    // The System Admin's confirmed edit resolves another product up front —
+    // its 400 before anything is written, and the snapshot its correction
+    // carries; anyone else's waits until the lock has let the edit through.
+    const resolvedProduct = correctionGranted
+      ? await this.productOf(productId, mi)
+      : undefined;
 
     await this.recordDependencies.editRecordInUse(
       { type: 'ManufacturingInstruction', id: mi.id.asString() },
       {
         applyToRelatedRecords: command.applyToRelatedRecords,
         changesOnlyCorrectableFields: revision.changesOnlyCorrectableFields(),
-        // Daily BOMs snapshot the MI's code and standard length.
+        // Daily BOMs and order lines snapshot the MI's code, standard
+        // length and product.
         before: {
           name: mi.miCode().asString(),
           standardLength: mi.standardLength().asNumber(),
+          product: EditManufacturingInstructionHandler.snapshotOf(mi.product()),
         },
         after: {
           name: miCode.asString(),
           standardLength: standardLength.asNumber(),
+          ...(resolvedProduct === undefined
+            ? {}
+            : {
+                product:
+                  EditManufacturingInstructionHandler.snapshotOf(
+                    resolvedProduct,
+                  ),
+              }),
         },
         reorderedComposition: revision.reorderedComponentIds(),
         compositionChange:
@@ -130,10 +149,8 @@ export class EditManufacturingInstructionHandler implements ICommandHandler<
           // Unresolvable on an MI nothing references: its own 400 now.
           await this.revisedLinesOf(command, mi);
         }
-        const productId = revision.request().productId;
-        const product: MiProduct = productId.equals(mi.product().productId())
-          ? mi.product()
-          : await this.compositionFactory.productOf(productId);
+        const product =
+          resolvedProduct ?? (await this.productOf(productId, mi));
         if (correction !== null) {
           await this.assertStandardWeightsGiven(mi, correction, command);
         }
@@ -141,6 +158,27 @@ export class EditManufacturingInstructionHandler implements ICommandHandler<
         await this.repository.save(mi);
       },
     );
+  }
+
+  /**
+   * The product the edit names: the MI's own snapshot when it is the same
+   * one, else read afresh (held `FOR SHARE` until the unit of work ends).
+   */
+  private async productOf(
+    productId: Identity,
+    mi: ManufacturingInstruction,
+  ): Promise<MiProduct> {
+    return productId.equals(mi.product().productId())
+      ? mi.product()
+      : this.compositionFactory.productOf(productId);
+  }
+
+  private static snapshotOf(product: MiProduct): CorrectableProduct {
+    return {
+      id: product.productId().asString(),
+      name: product.name(),
+      code: product.code(),
+    };
   }
 
   /**

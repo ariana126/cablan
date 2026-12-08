@@ -1,5 +1,6 @@
 import {
   CompositionChange,
+  CompositionChangePlan,
   CompositionChangePropagator,
   planCompositionChange,
   RecordReference,
@@ -12,12 +13,15 @@ import { TransactionalAdapterPrisma } from '@nestjs-cls/transactional-adapter-pr
 
 /**
  * `manufacturing-instructions`' copies of an MI's composition, brought along
- * the System Admin's correction of it (issue #136, ADR 0011): every standard
- * BOM of the MI gets each added line with *its own* standard weight (as
- * `AddedLineWeights` checked it — every weight is checked before anything is
- * written, and a refusal rolls the whole edit back), the replaced components'
- * and materials' ids and names swapped in place (weights kept), and its lines
- * laid out in the corrected order (`planCompositionChange`).
+ * the System Admin's correction of it (issues #136, #147, ADR 0011): every
+ * standard BOM of the MI gets each added line with *its own* standard weight
+ * (as `AddedLineWeights` checked it — every weight is checked before anything
+ * is written, and a refusal rolls the whole edit back), the replaced
+ * components' and materials' ids and names swapped in place (weights kept),
+ * its lines laid out in the corrected order (`planCompositionChange`), and —
+ * a standard BOM mirrors its MI — the rows of every removed line deleted (a
+ * removed component's materials with it, by the cascade). A line removed and
+ * added again keeps its row, taking the weight given for it.
  *
  * Only `standard_bom_component`/`standard_bom_material` rows are written —
  * they carry no `updated_at`, and `standard_bom` itself is never touched, so
@@ -127,6 +131,36 @@ export class PrismaManufacturingInstructionsCompositionChangePropagator extends 
           data: { position },
         });
       }
+      await this.removeLines(standardBom.id, plan, weights);
     }
+  }
+
+  /**
+   * Issue #147: the rows of the removed lines deleted — a component's
+   * materials by the cascade — and a line removed and added again re-weighed
+   * instead. Last, since the plan has laid the removed rows out after the
+   * kept ones.
+   */
+  private async removeLines(
+    standardBomId: string,
+    plan: CompositionChangePlan,
+    weights: AddedLineWeights,
+  ): Promise<void> {
+    const db = this.txHost.tx;
+    for (const { id, line } of plan.readdedMaterials) {
+      await db.standardBomMaterial.update({
+        where: { id },
+        data: {
+          name: line.materialName,
+          weight: weights.weightFor(standardBomId, line),
+        },
+      });
+    }
+    await db.standardBomMaterial.deleteMany({
+      where: { id: { in: plan.removedMaterials.map(({ id }) => id) } },
+    });
+    await db.standardBomComponent.deleteMany({
+      where: { id: { in: plan.removedComponents.map(({ id }) => id) } },
+    });
   }
 }

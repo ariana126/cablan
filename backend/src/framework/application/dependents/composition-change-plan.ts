@@ -38,9 +38,20 @@ export interface PlannedMaterial {
  * - components are laid out in the changed composition's order and each
  *   component's materials in its order, rows the change does not name kept
  *   after the named ones in their stored order; only rows that move are
- *   listed.
+ *   listed;
+ * - the rows of the lines the change removes (issue #147) are named — a
+ *   removed component's row alone, its material rows going with it. They
+ *   are laid out after every row kept, so a holder that deletes them (a
+ *   standard BOM) leaves the rest numbered without gaps, and one that keeps
+ *   them (a daily BOM) has them after the lines its record still has;
+ * - a line removed and added again in the same change is the record's
+ *   still: its row is kept — neither inserted again nor removed — and named
+ *   re-added with the added line, for a holder that takes the new line's
+ *   particulars (a standard BOM, its new weight). A component removed and
+ *   added again keeps its row likewise; its materials not added again are
+ *   removed.
  *
- * Nothing is removed: a change never removes a line. Pure.
+ * Pure.
  */
 export interface CompositionChangePlan {
   readonly replacedComponents: readonly {
@@ -66,6 +77,12 @@ export interface CompositionChangePlan {
   }[];
   readonly movedComponents: readonly { id: string; position: number }[];
   readonly movedMaterials: readonly { id: string; position: number }[];
+  readonly removedComponents: readonly { id: string }[];
+  readonly removedMaterials: readonly { id: string }[];
+  readonly readdedMaterials: readonly {
+    id: string;
+    line: AddedCompositionLine;
+  }[];
 }
 
 /** A row as the plan lays it out: stored (with an id) or about to be inserted. */
@@ -103,7 +120,72 @@ export function planCompositionChange(
     replacedComponents,
     replacedMaterials,
     ...laidOut(components, change),
+    ...removedRows(components, change),
   };
+}
+
+/**
+ * The rows of the lines `change` removes, among `components` as replaced —
+ * and of those it adds again, which stay.
+ */
+function removedRows(
+  components: readonly LaidOutComponent[],
+  change: CompositionChange,
+): Pick<
+  CompositionChangePlan,
+  'removedComponents' | 'removedMaterials' | 'readdedMaterials'
+> {
+  const removedComponents: { id: string }[] = [];
+  const removedMaterials: { id: string }[] = [];
+  const readdedMaterials: { id: string; line: AddedCompositionLine }[] = [];
+  for (const component of components) {
+    if (component.stored === null) {
+      continue;
+    }
+    const componentRemoved = change.removedComponents.some(
+      (removed) => removed.componentId === component.componentId,
+    );
+    const addedHere = change.added.filter(
+      (line) => line.componentId === component.componentId,
+    );
+    if (componentRemoved && addedHere.length === 0) {
+      removedComponents.push({ id: component.stored.id });
+      continue;
+    }
+    for (const { id, materialId } of storedMaterialsRemoved(
+      component,
+      componentRemoved,
+      change,
+    )) {
+      const readded = addedHere.find((line) => line.materialId === materialId);
+      if (readded === undefined) {
+        removedMaterials.push({ id });
+      } else {
+        readdedMaterials.push({ id, line: readded });
+      }
+    }
+  }
+  return { removedComponents, removedMaterials, readdedMaterials };
+}
+
+/** The stored material rows of `component` the change removes — all of them when it removes the component. */
+function storedMaterialsRemoved(
+  component: LaidOutComponent,
+  componentRemoved: boolean,
+  change: CompositionChange,
+): StoredSnapshotMaterial[] {
+  return component.materials
+    .map((material) => material.stored)
+    .filter(
+      (stored): stored is StoredSnapshotMaterial =>
+        stored !== null &&
+        (componentRemoved ||
+          change.removedMaterials.some(
+            (line) =>
+              line.componentId === component.componentId &&
+              line.materialId === stored.materialId,
+          )),
+    );
 }
 
 /**

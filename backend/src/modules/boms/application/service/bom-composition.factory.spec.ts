@@ -3,7 +3,10 @@ import {
   BomManufacturingInstructionNotFound,
 } from '@boms/application/exceptions';
 import { StubQueryBus } from '@boms/application/support/stub-query-bus';
+import { BomComponentLine } from '@boms/domain/value/bom-component-line.vo';
+import { BomMaterialLine } from '@boms/domain/value/bom-material-line.vo';
 import { MiClone } from '@boms/domain/value/mi-clone';
+import { Weight } from '@boms/domain/value/weight.vo';
 import { EntityNotFound, Identity } from '@framework/domain';
 import { GetManufacturingInstructionByMiCodeQuery } from '@manufacturing-instructions/application/queries/get-manufacturing-instruction-by-mi-code/get-manufacturing-instruction-by-mi-code.query';
 import {
@@ -14,6 +17,43 @@ import {
 import { QueryBus } from '@nestjs/cqrs';
 
 import { BomCompositionFactory } from './bom-composition.factory';
+
+/** Issue #147: MI-1 after the System Admin removed lines: Core (Copper). */
+function miAfterRemoval() {
+  return miWith([
+    new MiComponentItem('core', 'Core', [
+      new MiMaterialItem('copper', 'Copper'),
+    ]),
+  ]);
+}
+
+/** What a daily BOM of it registered before holds: Core (Copper, Tin), Sheath (PVC). */
+function held(manufacturingInstructionId = 'mi-1') {
+  return {
+    manufacturingInstructionId: Identity.fromString(manufacturingInstructionId),
+    components: [
+      BomComponentLine.of(Identity.fromString('core'), 'Core', [
+        BomMaterialLine.of(
+          Identity.fromString('copper'),
+          'Copper',
+          Weight.ofGrams(2),
+        ),
+        BomMaterialLine.of(
+          Identity.fromString('tin'),
+          'Tin',
+          Weight.ofGrams(1),
+        ),
+      ]),
+      BomComponentLine.of(Identity.fromString('sheath'), 'Sheath', [
+        BomMaterialLine.of(
+          Identity.fromString('pvc'),
+          'PVC',
+          Weight.ofGrams(4),
+        ),
+      ]),
+    ],
+  };
+}
 
 function makeSut() {
   const queryBus = new StubQueryBus();
@@ -241,5 +281,93 @@ describe('BomCompositionFactory', () => {
       { component: 'Core', materials: ['Copper', 'Tin'] },
       { component: 'Sheath', materials: ['PVC'] },
     ]);
+  });
+
+  // Issue #147: a line the System Admin removed from the MI stays on the
+  // daily BOMs registered before, with its weight — so editing one of them
+  // keeps it editable rather than refusing it as unknown to the MI.
+  describe('an edit of a daily BOM holding lines its MI no longer has (issue #147)', () => {
+    const everyLineReweighed = [
+      {
+        componentId: 'sheath',
+        materials: [{ materialId: 'pvc', weight: 5 }],
+      },
+      {
+        componentId: 'core',
+        materials: [
+          { materialId: 'tin', weight: 3 },
+          { materialId: 'copper', weight: 6 },
+        ],
+      },
+    ];
+
+    it('keeps them with their stored names and the weights given, after the lines the MI has', async () => {
+      const { sut, queryBus } = makeSut();
+      queryBus.respondTo(
+        GetManufacturingInstructionByMiCodeQuery.name,
+        miAfterRemoval(),
+      );
+
+      const result = await sut.buildEditedComposition(
+        '1234',
+        everyLineReweighed,
+        held(),
+      );
+
+      expect(
+        result.componentLines.map((line) => ({
+          component: line.name(),
+          materials: line
+            .materials()
+            .map((material) => [material.name(), material.grams()]),
+        })),
+      ).toEqual([
+        {
+          component: 'Core',
+          materials: [
+            ['Copper', 6],
+            ['Tin', 3],
+          ],
+        },
+        { component: 'Sheath', materials: [['PVC', 5]] },
+      ]);
+    });
+
+    it('still refuses a line neither the MI nor the daily BOM holds', async () => {
+      const { sut, queryBus } = makeSut();
+      queryBus.respondTo(
+        GetManufacturingInstructionByMiCodeQuery.name,
+        miAfterRemoval(),
+      );
+
+      await expect(
+        sut.buildEditedComposition(
+          '1234',
+          [
+            {
+              componentId: 'core',
+              materials: [{ materialId: 'zinc', weight: 1 }],
+            },
+          ],
+          held(),
+        ),
+      ).rejects.toBeInstanceOf(BomCompositionEntryNotFound);
+    });
+
+    it('keeps nothing of them when the edit moves the daily BOM to another MI', async () => {
+      const { sut, queryBus } = makeSut();
+      queryBus.respondTo(
+        GetManufacturingInstructionByMiCodeQuery.name,
+        miAfterRemoval(),
+      );
+
+      await expect(
+        sut.buildEditedComposition(
+          '1234',
+          everyLineReweighed,
+          held('another-mi'),
+        ),
+      ).rejects.toBeInstanceOf(BomCompositionEntryNotFound);
+    });
   });
 });

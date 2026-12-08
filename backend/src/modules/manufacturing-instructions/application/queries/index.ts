@@ -1,6 +1,7 @@
 import { ExportStandardBomsHandler } from '@manufacturing-instructions/application/queries/export-standard-boms/export-standard-boms.handler';
 import { GetManufacturingInstructionHandler } from '@manufacturing-instructions/application/queries/get-manufacturing-instruction/get-manufacturing-instruction.handler';
 import { GetManufacturingInstructionByMiCodeHandler } from '@manufacturing-instructions/application/queries/get-manufacturing-instruction-by-mi-code/get-manufacturing-instruction-by-mi-code.handler';
+import { GetManufacturingInstructionDependentsHandler } from '@manufacturing-instructions/application/queries/get-manufacturing-instruction-dependents/get-manufacturing-instruction-dependents.handler';
 import { GetStandardBomDetailHandler } from '@manufacturing-instructions/application/queries/get-standard-bom-detail/get-standard-bom-detail.handler';
 import { GetStandardBomReportDetailHandler } from '@manufacturing-instructions/application/queries/get-standard-bom-report-detail/get-standard-bom-report-detail.handler';
 import { ListManufacturingInstructionsHandler } from '@manufacturing-instructions/application/queries/list-manufacturing-instructions/list-manufacturing-instructions.handler';
@@ -13,6 +14,7 @@ export const QueryHandlers = [
   ListManufacturingInstructionsHandler,
   GetManufacturingInstructionHandler,
   GetManufacturingInstructionByMiCodeHandler,
+  GetManufacturingInstructionDependentsHandler,
   // standard BOMs
   ListStandardBomsHandler,
   GetStandardBomDetailHandler,

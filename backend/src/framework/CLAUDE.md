@@ -297,7 +297,12 @@ design `docs/superpowers/specs/2026-11-04-system-admin-dependency-exceptions-des
 - **Issue #126's standard length is an MI's now** (ADR 0011). `CorrectableFields`/
   `RecordCorrection` carry `standardLength?` — the MI's (its `name` is its MI code) — and
   `editRecordInUse()` hands each propagator the one that changed, like the code: `boms` rewrites
-  its daily BOMs' `standard_length`. The MI's correction is confirmed with `applyToRelatedRecords`
+  its daily BOMs' `standard_length`.
+- **Issue #147: an MI's product.** `CorrectableFields`/`RecordCorrection` carry `product?:
+  CorrectableProduct` (`{ id, name, code }` — the product's id, full name and full code), handed
+  over whole when any of the three changed: an MI moved to another product, `boms` rewriting its
+  daily BOMs' and order lines' product snapshots. An MI's code (`name`) is correctable in use
+  since the same issue. The MI's correction is confirmed with `applyToRelatedRecords`
   like any other. A propagator not holding an MI's fields ignores the type.
 - `RecordDependencies.correctWithoutConfirmation(reference, edit, write)` — the entry point for a
   record **every editable field of which is correctable**: a standard BOM (issue #126's weights,
@@ -338,10 +343,10 @@ ids)` turns a propagator's stored `{ id, parentId, componentId, position }` rows
 **A correction of a composition (issue #136).** Design
 `docs/superpowers/specs/2026-11-28-system-admin-product-composition-correction-design.md`. The
 System Admin may add to, and replace in, the composition of an MI in use (a product's, before ADR
-0011) — never remove — and every snapshot of it follows.
+0011) — and, since issue #147, remove from it — and every snapshot of it follows.
 
-- `EditOfRecordInUse.compositionChange?: CompositionChange` — what the edit adds and replaces,
-  given only when it removes nothing; like a reordering, `changesOnlyCorrectableFields` answers for
+- `EditOfRecordInUse.compositionChange?: CompositionChange` — what the edit adds, replaces and
+  removes; like a reordering, `changesOnlyCorrectableFields` answers for
   the rest of the edit. It passes the lock **only as a granted correction**; otherwise
   `assertNoDependents()`. After `write` it goes to every `CompositionChangePropagator`, after the
   correction and order propagators; a propagator that throws fails the edit — the record is already
@@ -352,16 +357,23 @@ System Admin may add to, and replace in, the composition of an MI in use (a prod
   (`dependents/composition-change-propagator.ts`, the port) — `propagate(reference, change)`, the
   change as data: `added` lines (component and material id/name, positions in the changed
   composition, and the editor's `standardWeights: [{ standardBomId, weight }]`),
-  `replacedComponents`, `replacedMaterials` (`componentId` after any replacement) and the
-  `finalComposition`. **Deliberate:** the standard weights ride through the framework port as
+  `replacedComponents`, `replacedMaterials` (`componentId` after any replacement),
+  `removedComponents` (`componentId`) and `removedMaterials` (`componentId` after any replacement,
+  `materialId`; a removed component's materials are not listed again) and the `finalComposition`.
+  A holder that mirrors the record (a standard BOM) deletes the removed lines; one that is history
+  (a daily BOM) keeps them. **Deliberate:** the standard weights ride through the framework port as
   given; `manufacturing-instructions`, which owns both the MI and its standard BOMs, checks them
   before the edit is written (`AddedLineWeights`, 400 `standard-weight-required`), and its
   propagator applies them. Every other propagator ignores them.
 - `planCompositionChange(storedRows, change)` (`dependents/composition-change-plan.ts`, pure) —
   what one snapshot must do to follow: rows swapped in place, rows inserted (into the snapshot's
   row of the component, or a new component row), rows moved to the corrected order (rows the change
-  does not name kept after, in their stored order); a line already held is not added again, nothing
-  is removed. Both propagators apply it, so standard and daily BOMs lay out alike.
+  does not name kept after, in their stored order); a line already held is not added again. The
+  rows of removed lines are named (`removedComponents`, `removedMaterials` — a removed component's
+  row alone) and laid out after every row kept; a line removed and added again keeps its row and is
+  named in `readdedMaterials` with its added line. The plan deletes nothing itself: the standard
+  BOMs' propagator deletes the removed rows and re-weighs the re-added ones, the daily BOMs'
+  applies neither. Both propagators apply it, so standard and daily BOMs lay out alike.
 - `StubCompositionChangePropagator` (`application/support/`) notes each change:
   `new RecordDependencies([probe], [propagator], [orderPropagator], [changePropagator])`.
 

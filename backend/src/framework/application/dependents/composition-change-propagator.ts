@@ -37,6 +37,17 @@ export interface ReplacedCompositionMaterial {
   readonly name: string;
 }
 
+/** A component the change removes, with every material of it (issue #147). */
+export interface RemovedCompositionComponent {
+  readonly componentId: string;
+}
+
+/** A material removed from one component it keeps or replaces; `componentId` is the component's id after any replacement (issue #147). */
+export interface RemovedCompositionMaterial {
+  readonly componentId: string;
+  readonly materialId: string;
+}
+
 /** One component of the changed composition, its materials in order. */
 export interface CompositionComponentLayout {
   readonly componentId: string;
@@ -44,14 +55,17 @@ export interface CompositionComponentLayout {
 }
 
 /**
- * What the System Admin's correction of a record's composition changed
- * (issue #136): lines added and lines replaced — never one removed — and the
- * whole composition as it now stands, in order.
+ * What the System Admin's correction of a record's composition changed:
+ * lines added and lines replaced (issue #136), lines removed (issue #147) —
+ * a removed component taking its materials with it, so they are not listed
+ * again — and the whole composition as it now stands, in order.
  */
 export interface CompositionChange {
   readonly added: readonly AddedCompositionLine[];
   readonly replacedComponents: readonly ReplacedCompositionComponent[];
   readonly replacedMaterials: readonly ReplacedCompositionMaterial[];
+  readonly removedComponents: readonly RemovedCompositionComponent[];
+  readonly removedMaterials: readonly RemovedCompositionMaterial[];
   readonly finalComposition: readonly CompositionComponentLayout[];
 }
 
@@ -66,9 +80,12 @@ export interface CompositionChange {
  * record types it holds — doing nothing for any other type: it adds the added
  * lines, swaps the replaced ids and names in place (keeping everything else
  * of the line, weights included) and lays its lines out in the changed order.
- * It writes in the caller's transaction, directly, never through an
- * aggregate: no domain event, no audit entry, nothing else of the snapshot
- * changes, nothing is deleted. It may refuse the change by throwing (a
+ * A removed line (issue #147) is the holder's to decide: a snapshot that
+ * mirrors the record (a standard BOM) deletes it; one that is history (a
+ * daily BOM, which keeps its measured weight) keeps it, after the lines the
+ * record still has. It writes in the caller's transaction, directly, never
+ * through an aggregate: no domain event, no audit entry, nothing else of the
+ * snapshot changes. It may refuse the change by throwing (a
  * standard weight missing, say), which rolls the whole edit back.
  * Registering it in the module's `providers` is the whole registration, as
  * for a probe.

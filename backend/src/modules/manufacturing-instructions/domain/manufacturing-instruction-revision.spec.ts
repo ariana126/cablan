@@ -1,6 +1,7 @@
 import { Identity } from '@framework/domain';
 
 import { ManufacturingInstructionEdited } from './events/manufacturing-instruction-edited.event';
+import { MiCompositionEntryClaimedTwice } from './exceptions/mi-composition-entry-claimed-twice.exception';
 import { ManufacturingInstruction } from './manufacturing-instruction.aggregate';
 import { MiCode } from './value/mi-code.vo';
 import { MiComponentLine } from './value/mi-component-line.vo';
@@ -12,7 +13,7 @@ import {
 } from './value/revised-component-line.vo';
 import { StandardLength } from './value/standard-length.vo';
 
-// Telling what an edit of an MI is (ADR 0011, issues #122, #126, #136) —
+// Telling what an edit of an MI is (ADR 0011, issues #122, #126, #136, #147) —
 // what decides whether it passes the lock on an MI in use — and applying it
 // as told.
 const core = Identity.new();
@@ -87,15 +88,40 @@ describe('ManufacturingInstruction — telling an edit apart', () => {
     ]);
   });
 
-  it('changes more than correctable fields for another MI code or another product', () => {
+  it('changes more than correctable fields for another MI code or another product not granted as a correction', () => {
+    const sut = cable();
+
+    expect(
+      [
+        sut.classifyRevision(request({ miCode: 'MI-200' }), false),
+        sut.classifyRevision(request({ productId: Identity.new() }), false),
+      ].map((revision) => revision.changesOnlyCorrectableFields()),
+    ).toEqual([false, false]);
+  });
+
+  it('corrects only correctable fields for another MI code or another product the System Admin was granted (issue #147)', () => {
     const sut = cable();
 
     expect(
       [
         sut.classifyRevision(request({ miCode: 'MI-200' }), true),
         sut.classifyRevision(request({ productId: Identity.new() }), true),
-      ].map((revision) => revision.changesOnlyCorrectableFields()),
-    ).toEqual([false, false]);
+        sut.classifyRevision(
+          request({
+            miCode: 'MI-200',
+            components: [keptSheath(), keptCore()],
+          }),
+          true,
+        ),
+      ].map((revision) => [
+        revision.kind(),
+        revision.changesOnlyCorrectableFields(),
+      ]),
+    ).toEqual([
+      ['unchanged', true],
+      ['unchanged', true],
+      ['reorder', true],
+    ]);
   });
 
   it('is a reordering for its own lines in another order, naming the new order', () => {
@@ -147,16 +173,56 @@ describe('ManufacturingInstruction — telling an edit apart', () => {
     ]).toEqual(['replacement', false, null]);
   });
 
-  it('is a replacement for a removal, granted or not', () => {
+  it('is a correction for a removal the System Admin was granted, with another MI code and product besides (issue #147)', () => {
+    const revision = cable().classifyRevision(
+      request({
+        miCode: 'MI-200',
+        productId: Identity.new(),
+        components: [keptCore()],
+      }),
+      true,
+    );
+
+    expect([
+      revision.kind(),
+      revision.changesOnlyCorrectableFields(),
+      revision.correction()?.removedComponents,
+    ]).toEqual(['correction', true, [{ componentId: sheath.asString() }]]);
+  });
+
+  it('is a replacement for the same removal not granted as a correction', () => {
     const revision = cable().classifyRevision(
       request({ components: [keptCore()] }),
-      true,
+      false,
     );
 
     expect([revision.kind(), revision.changesOnlyCorrectableFields()]).toEqual([
       'replacement',
       false,
     ]);
+  });
+
+  // Review (issue #147): a revision two lines of which stand for one is
+  // refused before the System Admin's correction is told apart.
+  it('refuses a revision two lines of which stand for one, before telling it apart', () => {
+    let refusal: unknown;
+    try {
+      cable().classifyRevision(
+        request({
+          components: [
+            keptCore(),
+            RevisedComponentLine.replacing(core, armour, 'زره', [
+              kept(copper, 'مس'),
+            ]),
+          ],
+        }),
+        true,
+      );
+    } catch (error) {
+      refusal = error;
+    }
+
+    expect(refusal).toBeInstanceOf(MiCompositionEntryClaimedTwice);
   });
 
   it('is a replacement for a composition sent but not resolvable', () => {
@@ -197,6 +263,53 @@ describe('ManufacturingInstruction — applying an edit as told', () => {
         .materials()
         .map((line) => line.name()),
     ).toEqual(['مس', 'قلع']);
+  });
+
+  it('applies the System Admin’s removal with another MI code and product, in one ManufacturingInstructionEdited', () => {
+    const sut = cable();
+    const flexible = MiProduct.of(Identity.new(), 'کابل افشان', 'P-2');
+    const revision = sut.classifyRevision(
+      request({
+        miCode: 'MI-200',
+        productId: flexible.productId(),
+        components: [keptCore()],
+      }),
+      true,
+    );
+
+    sut.revise(revision, flexible);
+
+    expect(sut.releaseEvents()).toEqual([
+      new ManufacturingInstructionEdited(
+        sut.id.asString(),
+        'MI-200',
+        [
+          { field: 'miCode', previousValue: 'MI-100', newValue: 'MI-200' },
+          {
+            field: 'productId',
+            previousValue: product.productId().asString(),
+            newValue: flexible.productId().asString(),
+          },
+          {
+            field: 'productName',
+            previousValue: 'کابل',
+            newValue: 'کابل افشان',
+          },
+          { field: 'productCode', previousValue: 'P-1', newValue: 'P-2' },
+        ],
+        {
+          previous: [
+            { name: 'مغزی', materials: [{ name: 'مس' }] },
+            { name: 'روکش', materials: [{ name: 'PVC' }] },
+          ],
+          current: [{ name: 'مغزی', materials: [{ name: 'مس' }] }],
+        },
+      ),
+    ]);
+    expect([sut.miCode().asString(), sut.product()]).toEqual([
+      'MI-200',
+      flexible,
+    ]);
   });
 
   it('applies a replacement wholesale', () => {

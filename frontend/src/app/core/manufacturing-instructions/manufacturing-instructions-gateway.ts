@@ -7,6 +7,7 @@ import {
   UpdateManufacturingInstructionDto,
 } from '../../api/model';
 import { ManufacturingInstructionsService } from '../../api/manufacturing-instructions/manufacturing-instructions.service';
+import { DependentKind, RecordDependents } from '../http/record-has-dependents';
 
 /** One material line of an MI, named by its catalog id. */
 export interface AppMiMaterial {
@@ -90,6 +91,22 @@ export class ManufacturingInstructionsGateway {
     return this.api
       .manufacturingInstructionControllerUpdate(id, changes)
       .pipe(map(() => undefined));
+  }
+
+  /**
+   * The records that use an MI (issue #147) — the entries a 409 `record-has-dependents` would carry,
+   * read before the System Admin confirms a correction so the confirmation can say what it touches.
+   */
+  dependents(id: string): Observable<readonly RecordDependents[]> {
+    return this.api.manufacturingInstructionControllerDependents(id).pipe(
+      map((answer) =>
+        (answer.dependents ?? []).map((entry) => ({
+          kind: entry.kind as DependentKind,
+          count: entry.count ?? entry.names?.length ?? 0,
+          names: entry.names ?? [],
+        })),
+      ),
+    );
   }
 
   delete(id: string): Observable<void> {

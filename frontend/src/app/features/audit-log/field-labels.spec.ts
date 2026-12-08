@@ -27,6 +27,11 @@ describe('fieldLabel', () => {
     expect(fieldLabel('productName')).toBe('نام محصول');
   });
 
+  // Issue #147: an MI's product changed — its code is recorded beside its id and name.
+  it("names a product's code as the MI list heads that column", () => {
+    expect(fieldLabel('productCode')).toBe('کد محصول');
+  });
+
   it("translates a daily BOM's registeredBy key with the BOM page's own column label", () => {
     expect(fieldLabel('registeredBy')).toBe('کنترلگر');
   });

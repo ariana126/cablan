@@ -13,9 +13,12 @@ import { TransactionalAdapterPrisma } from '@nestjs-cls/transactional-adapter-pr
  * `boms`' snapshots of a corrected name (issue #110): a daily BOM's
  * `product_name`, and its composition's component and material names; an
  * order's MI codes' `product_name`; — issue #101 — a daily BOM's
- * `order_number`, when the System Admin renumbers its order; and — issue
+ * `order_number`, when the System Admin renumbers its order; — issue
  * #126, ADR 0011 — a daily BOM's `standard_length`, when the System Admin
- * corrects its MI's.
+ * corrects its MI's; and — issue #147 — a daily BOM's `mi_code`,
+ * `product_name` and `product_code`, and its order lines' `mi_code` and
+ * `product_id`/`product_name`/`product_code`, when he corrects its MI's
+ * code or moves the MI to another product.
  * Nothing else of a daily BOM moves — not its weights, its review (status,
  * reviewer, note, pending review edits) or its edit history, whose stored
  * lines are history and keep the names they were written with. A reviewed
@@ -126,15 +129,17 @@ export class PrismaBomsCorrectionPropagator extends CorrectionPropagator {
   }
 
   /**
-   * Issue #126, ADR 0011: the System Admin's correction of an MI in use
-   * rewrites the standard length its daily BOMs cloned — through raw SQL, so
-   * `updated_at` keeps its value — and nothing else of them. An MI code never
-   * changes on an MI in use; were one ever carried, its daily BOMs and order
-   * lines would follow it the same way.
+   * Issues #126 and #147, ADR 0011: the System Admin's correction of an MI in
+   * use rewrites what its daily BOMs and order lines cloned of it — its
+   * standard length, its MI code, its product (id, full name and full code,
+   * whole) — through raw SQL on `bom`, so its `updated_at` keeps its value,
+   * and nothing else of them. The dashboard, the report and the export read
+   * these columns (and the MI's own `product_id`), so its daily BOMs show
+   * under the product it now makes.
    */
   private async propagateMiCorrection(
     manufacturingInstructionId: string,
-    { name, standardLength }: RecordCorrection,
+    { name, standardLength, product }: RecordCorrection,
   ): Promise<void> {
     const db = this.txHost.tx;
     if (standardLength !== undefined) {
@@ -149,6 +154,21 @@ export class PrismaBomsCorrectionPropagator extends CorrectionPropagator {
       await db.orderMiCode.updateMany({
         where: { manufacturingInstructionId },
         data: { miCode: name },
+      });
+    }
+    if (product !== undefined) {
+      await db.$executeRaw`
+        UPDATE "bom"
+        SET "product_name" = ${product.name}, "product_code" = ${product.code}
+        WHERE "manufacturing_instruction_id" = ${manufacturingInstructionId}`;
+      // `bom_order_mi_code` carries no `updated_at`.
+      await db.orderMiCode.updateMany({
+        where: { manufacturingInstructionId },
+        data: {
+          productId: product.id,
+          productName: product.name,
+          productCode: product.code,
+        },
       });
     }
   }

@@ -506,6 +506,26 @@ Given(
 );
 
 Given(
+  '(اینکه )روش تولید {string} برای محصول {string} با جز {string} از مواد اولیه {string} و جز {string} از مواد اولیه {string} ثبت شده باشد',
+  (
+    miCode: string,
+    productName: string,
+    firstComponent: string,
+    firstMaterial: string,
+    secondComponent: string,
+    secondMaterial: string,
+  ) =>
+    miIsRegistered({
+      miCode,
+      productName,
+      recipe: [
+        component(firstComponent, firstMaterial),
+        component(secondComponent, secondMaterial),
+      ],
+    }),
+);
+
+Given(
   '(اینکه )روش تولید {string} با متراژ استاندارد {string} برای محصول {string} ثبت شده باشد',
   (miCode: string, standardLength: string, productName: string) =>
     miIsRegistered({

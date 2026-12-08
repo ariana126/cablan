@@ -147,6 +147,39 @@ describe('CorrectionConfirmation', () => {
     });
   });
 
+  // Issue #147: an MI's correction says which records it touches, read only once it is asked.
+  describe('what the correction affects', () => {
+    it('hands the confirmation what the correction affects, with only that it goes everywhere', async () => {
+      await signInAs(Role.system_admin, httpMock);
+      const open = answerTheDialog(true);
+      const impact$ = of('این اصلاح روی ۱ آنالیز استاندارد اثر می‌گذارد.');
+      const impact = vi.fn(() => impact$);
+
+      const outcome = await confirmation.save(refusedUnlessApplied, true, undefined, { impact });
+
+      expect(outcome).toBe('saved');
+      expect(open).toHaveBeenCalledWith(
+        CorrectionConfirmationDialog,
+        expect.objectContaining({
+          data: {
+            message: 'با تایید، این تغییر در همهٔ اطلاعات و سوابق مرتبط هم اعمال می‌شود.',
+            impact: impact$,
+          },
+        }),
+      );
+    });
+
+    it('never reads it when no correction is offered', async () => {
+      await signInAs(Role.management, httpMock);
+      const impact = vi.fn(() => of(''));
+
+      await expect(
+        confirmation.save(refusedUnlessApplied, true, undefined, { impact }),
+      ).rejects.toBe(IN_USE);
+      expect(impact).not.toHaveBeenCalled();
+    });
+  });
+
   it('hands a refusal of the confirmed correction back to the caller', async () => {
     await signInAs(Role.system_admin, httpMock);
     answerTheDialog(true);

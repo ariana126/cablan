@@ -27,6 +27,8 @@ const change: CompositionChange = {
   ],
   replacedComponents: [],
   replacedMaterials: [],
+  removedComponents: [],
+  removedMaterials: [],
   finalComposition: [{ componentId: 'core', materialIds: ['copper', 'tin'] }],
 };
 

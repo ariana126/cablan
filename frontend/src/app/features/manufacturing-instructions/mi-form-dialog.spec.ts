@@ -4,7 +4,7 @@ import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatAutocompleteHarness } from '@angular/material/autocomplete/testing';
 import { MAT_DIALOG_DATA, MatDialog, MatDialogRef } from '@angular/material/dialog';
-import { of } from 'rxjs';
+import { Observable, of } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { Role } from '../../api/model';
@@ -15,6 +15,10 @@ import {
 } from '../../core/http/testing/record-has-dependents-problem';
 import { signInAs } from '../../core/identity/testing/sign-in-as';
 import { CorrectionConfirmationDialog } from '../../ui/correction-confirmation/correction-confirmation-dialog';
+import {
+  answerCorrectionConfirmation,
+  askedToConfirm,
+} from '../../ui/correction-confirmation/testing/answer-correction-confirmation';
 import { MiFormDialog, MiFormDialogData } from './mi-form-dialog';
 import { StandardWeightsDialog } from './standard-weights-dialog';
 import {
@@ -472,43 +476,102 @@ describe('MiFormDialog', () => {
       expect(close).not.toHaveBeenCalled();
     });
 
-    // registring-mi: not even the System Admin changes the MI code or the product of an MI in use,
-    // so the refusal is the answer — no confirmation offered.
-    it('still refuses, without asking, an edit that changes the MI code', async () => {
+    // Issue #147: the System Admin's full correction — MI code, product and removals too.
+    it('confirms a changed MI code, then re-sends it with the flag', async () => {
       const { fixture, root, close, httpMock, open } = await editAsSystemAdmin([]);
       setValue(findByLabel(root, 'کد MI'), 'MI-101');
       await fixture.whenStable();
 
       const submitted = submit(fixture);
       httpMock.expectOne(PATCH).flush(IN_USE, CONFLICT);
+      const corrected = await vi.waitFor(() => httpMock.expectOne(PATCH));
+      expect(corrected.request.body).toEqual({
+        miCode: 'MI-101',
+        components: [
+          { componentId: 'core', materials: [{ materialId: 'copper' }] },
+          { componentId: 'sheath', materials: [{ materialId: 'pvc' }] },
+        ],
+        applyToRelatedRecords: true,
+      });
+      corrected.flush(miReadModel({ ...MI, miCode: 'MI-101' }));
       await submitted;
-      await fixture.whenStable();
 
-      expect(open).not.toHaveBeenCalled();
-      expect(close).not.toHaveBeenCalled();
-      expect(root.querySelector('[role="alert"]')?.textContent).toContain(
-        'امکان ویرایش این اطلاعات وجود ندارد',
-      );
+      expect(open.mock.calls.map(([component]) => component)).toEqual([
+        CorrectionConfirmationDialog,
+      ]);
+      expect(close).toHaveBeenCalledWith(true);
     });
 
-    it('still refuses, without asking, an edit that changes the product', async () => {
-      const { fixture, root, close, httpMock, open } = await editAsSystemAdmin([]);
+    it('confirms a changed product, then re-sends it with the flag', async () => {
+      const { fixture, close, httpMock } = await editAsSystemAdmin([]);
       await pick(fixture, 0, 'کابل UTP — 02/8');
 
       const submitted = submit(fixture);
       httpMock.expectOne(PATCH).flush(IN_USE, CONFLICT);
+      const corrected = await vi.waitFor(() => httpMock.expectOne(PATCH));
+      expect(corrected.request.body).toMatchObject({
+        productId: 'p2',
+        applyToRelatedRecords: true,
+      });
+      corrected.flush(miReadModel({ ...MI, productId: 'p2' }));
       await submitted;
+
+      expect(close).toHaveBeenCalledWith(true);
+    });
+
+    it('confirms a removed component, sending the composition without it', async () => {
+      const { fixture, root, close, httpMock, open } = await editAsSystemAdmin([]);
+      await click(fixture, buttonWithText(root, 'حذف جز'));
+
+      const submitted = submit(fixture);
+      httpMock.expectOne(PATCH).flush(IN_USE, CONFLICT);
+      const corrected = await vi.waitFor(() => httpMock.expectOne(PATCH));
+      expect(corrected.request.body).toEqual({
+        components: [{ componentId: 'sheath', materials: [{ materialId: 'pvc' }] }],
+        applyToRelatedRecords: true,
+      });
+      corrected.flush(miReadModel());
+      await submitted;
+
+      // A removal adds nothing, so no standard weights are asked.
+      expect(open.mock.calls.map(([component]) => component)).toEqual([
+        CorrectionConfirmationDialog,
+      ]);
+      expect(close).toHaveBeenCalledWith(true);
+    });
+
+    it('tells the confirmation what the correction affects, read from the MI’s dependents', async () => {
+      const { fixture, root, httpMock, open } = await editAsSystemAdmin([]);
+      setValue(findByLabel(root, 'کد MI'), 'MI-101');
       await fixture.whenStable();
 
-      expect(open).not.toHaveBeenCalled();
-      expect(close).not.toHaveBeenCalled();
-      expect(root.querySelector('[role="alert"]')?.textContent).toContain(
-        'امکان ویرایش این اطلاعات وجود ندارد',
+      const submitted = submit(fixture);
+      httpMock.expectOne(PATCH).flush(IN_USE, CONFLICT);
+      (await vi.waitFor(() => httpMock.expectOne(PATCH))).flush(miReadModel());
+      await submitted;
+
+      const data = open.mock.calls[0][1]?.data as { impact: Observable<string> };
+      let sentence: string | undefined;
+      data.impact.subscribe((value) => (sentence = value));
+      httpMock
+        .expectOne({ method: 'GET', url: '/api/manufacturing-instructions/mi-1/dependents' })
+        .flush({
+          dependents: [
+            { kind: 'standard-bom', count: 1, names: ['MI-100'] },
+            { kind: 'order', count: 2, names: ['ORD-5001', 'ORD-5002'] },
+            { kind: 'daily-bom', count: 1, names: ['ORD-5002'] },
+          ],
+        });
+      expect(sentence).toBe(
+        'این اصلاح روی ۱ آنالیز استاندارد، ۱ سفارش «ORD-5001» و ۱ آنالیز روزانه «ORD-5002» اثر می‌گذارد.',
       );
     });
 
-    it('still refuses, without asking, an edit that removes a line', async () => {
-      const { fixture, root, close, httpMock, open } = await editAsSystemAdmin([]);
+    it('sends nothing more when the correction is declined', async () => {
+      localStorage.clear();
+      const { fixture, root, close, httpMock } = setUp({ mode: 'edit', mi: MI });
+      answerCorrectionConfirmation(false);
+      await signInAs(Role.system_admin, httpMock);
       await click(fixture, buttonWithText(root, 'حذف جز'));
 
       const submitted = submit(fixture);
@@ -516,11 +579,92 @@ describe('MiFormDialog', () => {
       await submitted;
       await fixture.whenStable();
 
+      expect(close).not.toHaveBeenCalled();
+      expect(root.querySelector('[role="alert"]')).toBeNull();
+    });
+
+    it('refuses, before sending anything, removing the last component', async () => {
+      const { fixture, root, close, open } = await editAsSystemAdmin([]);
+      await click(fixture, buttonWithText(root, 'حذف جز'));
+      await click(fixture, buttonWithText(root, 'حذف جز'));
+
+      await submit(fixture);
+      await fixture.whenStable();
+
       expect(open).not.toHaveBeenCalled();
       expect(close).not.toHaveBeenCalled();
       expect(root.querySelector('[role="alert"]')?.textContent).toContain(
-        'امکان ویرایش این اطلاعات وجود ندارد',
+        'هر روش تولید باید حداقل یک جز داشته باشد.',
       );
     });
+
+    it("refuses, before sending anything, removing a component's last material", async () => {
+      const { fixture, root, close, open } = await editAsSystemAdmin([]);
+      await click(fixture, buttonWithText(root, 'حذف مواد اولیه'));
+
+      await submit(fixture);
+      await fixture.whenStable();
+
+      expect(open).not.toHaveBeenCalled();
+      expect(close).not.toHaveBeenCalled();
+      expect(root.querySelector('[role="alert"]')?.textContent).toContain(
+        'هر جز باید حداقل یک مواد اولیه داشته باشد. جز «مغزی» هیچ مواد اولیه‌ای ندارد.',
+      );
+    });
+
+    it('says a taken MI code under its field when the confirmed correction is refused', async () => {
+      const { fixture, root, close, httpMock } = await editAsSystemAdmin([]);
+      setValue(findByLabel(root, 'کد MI'), 'MI-200');
+      await fixture.whenStable();
+
+      const submitted = submit(fixture);
+      httpMock.expectOne(PATCH).flush(IN_USE, CONFLICT);
+      (await vi.waitFor(() => httpMock.expectOne(PATCH))).flush(
+        { type: PROBLEM.miCodeAlreadyExists, miCode: 'MI-200' },
+        CONFLICT,
+      );
+      await submitted;
+      await fixture.whenStable();
+
+      expect(close).not.toHaveBeenCalled();
+      expect(findByLabel(root, 'کد MI')?.closest('mat-form-field')?.textContent).toContain(
+        'این کد MI قبلاً برای روش تولید دیگری ثبت شده است.',
+      );
+    });
+  });
+
+  // Issue #147 leaves every other role where it was: an MI in use is refused, never corrected.
+  describe("another role's edit of an MI in use", () => {
+    it.each([Role.management, Role.factory_manager])(
+      'refuses a changed MI code for %s, without asking',
+      async (role) => {
+        localStorage.clear();
+        const { fixture, root, close, httpMock } = setUp({ mode: 'edit', mi: MI });
+        const open = answerCorrectionConfirmation(true);
+        await signInAs(role, httpMock);
+        await fixture.whenStable();
+        setValue(findByLabel(root, 'کد MI'), 'MI-101');
+        await fixture.whenStable();
+
+        const submitted = submit(fixture);
+        httpMock
+          .expectOne(PATCH)
+          .flush(
+            recordHasDependentsBody(
+              [{ kind: 'standard-bom', count: 1, names: ['MI-100'] }],
+              'ManufacturingInstruction',
+            ),
+            CONFLICT,
+          );
+        await submitted;
+        await fixture.whenStable();
+
+        expect(askedToConfirm(open)).toBe(false);
+        expect(close).not.toHaveBeenCalled();
+        expect(root.querySelector('[role="alert"]')?.textContent).toContain(
+          'امکان ویرایش این اطلاعات وجود ندارد',
+        );
+      },
+    );
   });
 });
