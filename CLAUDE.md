@@ -75,11 +75,16 @@ standard BOM in use — its weights, description and active flag, never its MI o
 lines — saved without confirmation, its daily BOMs' review, weights and history staying; and (issue
 #136, design `docs/superpowers/specs/2026-11-28-system-admin-product-composition-correction-design.md`)
 adding components or materials to, or replacing one of, an **MI** (manufacturing information,
-«روش تولید») in use — never removing one — confirmed with `applyToRelatedRecords`, an added material
+«روش تولید») in use, confirmed with `applyToRelatedRecords`, an added material
 taking a standard weight per standard BOM of that MI and appearing unmeasured (weight `null`) in its
 existing daily BOMs, replacements keeping every weight, review and history; reordering an MI's
 components (issue #122), carried into its standard and daily BOMs; and correcting an MI's standard
-length, carried into its daily BOMs — never its MI code or product. Since the MI design
+length, carried into its daily BOMs; and (issue #147, design
+`docs/superpowers/specs/2026-12-08-system-admin-full-mi-correction-design.md`) changing an MI's code
+or product, carried into its daily BOMs and order lines, and removing a component or material,
+removed from its standard BOMs while existing daily BOMs keep the line and its measured weight — every
+one confirmed with `applyToRelatedRecords` after the confirmation names the affected records
+(`GET /manufacturing-instructions/:id/dependents`). Since the MI design
 (`docs/superpowers/specs/2026-12-07-manufacturing-information-design.md`, ADR 0011) the recipe
 lives on the MI, not the product: products have no composition, a standard BOM belongs to an MI,
 orders list MIs, and a daily BOM is pinned to the standard BOM that was current when it was
