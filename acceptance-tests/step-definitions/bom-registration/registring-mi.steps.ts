@@ -26,6 +26,8 @@ import {
   EnsureTheNewMiFormIsFilledWith,
   EnsureToldTheMiNamesAnUnregistered,
   AttemptToRegisterMiWithUnregistered,
+  AttemptToRepeatAnEntryOfTheMi,
+  EnsureToldTheMiRepeatsAn,
   asProductComponents,
   MiField,
   MiSpec,
@@ -44,9 +46,11 @@ import { OpenSimilarMiForm } from '../../screenplay/bom-registration/mi-form';
 import {
   AttemptTheMiCompositionChange,
   AttemptToAddMaterialWithSomeStandardWeights,
+  AttemptToReplaceAMaterialTwiceInOneCorrection,
   CorrectMiComposition,
   DraftTheMiCompositionChange,
   EnsureTheStandardWeightErrorIsShownFor,
+  EnsureToldALineWasReplacedTwice,
 } from '../../screenplay/bom-registration/mi-composition-correction';
 import {
   EnsureDailyBomIsUnchanged,
@@ -602,6 +606,101 @@ Then('پیغام خطای حداقل یک مواد اولیه برای جز نش
   ),
 );
 
+// قانون: در یک روش تولید هر جز فقط یک بار می آید و در هر جز هر مواد اولیه فقط یک بار (issue #146)
+// — the pickers offer every registered entry on every row, so a person can pick one twice; the
+// backend's 400 comes back as the dialog's alert, naming the entry.
+
+When(
+  '{actor} تلاش می کند روش تولید {string} را با دو بار جز {string} از مواد اولیه {string} برای محصول {string} ثبت کند',
+  (
+    actor: Actor,
+    miCode: string,
+    componentName: string,
+    materialName: string,
+    productName: string,
+  ) =>
+    attemptsInTheBrowser(
+      actor,
+      AttemptToRepeatAnEntryOfTheMi.registering(
+        {
+          miCode,
+          productName,
+          recipe: [
+            oneComponent(componentName, materialName),
+            oneComponent(componentName, materialName),
+          ],
+        },
+        { componentName },
+      ),
+    ),
+);
+
+When(
+  '{actor} تلاش می کند روش تولید {string} را با جز {string} از مواد اولیه {string} و {string} برای محصول {string} ثبت کند',
+  (
+    actor: Actor,
+    miCode: string,
+    componentName: string,
+    firstMaterial: string,
+    secondMaterial: string,
+    productName: string,
+  ) =>
+    attemptsInTheBrowser(
+      actor,
+      AttemptToRepeatAnEntryOfTheMi.registering(
+        {
+          miCode,
+          productName,
+          recipe: [oneComponent(componentName, firstMaterial, secondMaterial)],
+        },
+        { componentName, materialName: secondMaterial },
+      ),
+    ),
+);
+
+When(
+  '{actor} تلاش می کند جز {string} را دوباره به روش تولید {string} اضافه کند',
+  (actor: Actor, componentName: string, miCode: string) =>
+    attemptsInTheBrowser(
+      actor,
+      AttemptToRepeatAnEntryOfTheMi.addingTheComponentAgain(
+        miCode,
+        aComponentNamed(componentName),
+      ),
+    ),
+);
+
+When(
+  '{actor} روش تولید {string} را با جز {string} از مواد اولیه {string} و جز {string} از مواد اولیه {string} برای محصول {string} ثبت می کند',
+  (
+    actor: Actor,
+    miCode: string,
+    firstComponent: string,
+    firstMaterial: string,
+    secondComponent: string,
+    secondMaterial: string,
+    productName: string,
+  ) =>
+    actor.attemptsTo(
+      RegisterMi.using({
+        miCode,
+        productName,
+        recipe: [
+          oneComponent(firstComponent, firstMaterial),
+          oneComponent(secondComponent, secondMaterial),
+        ],
+      }),
+    ),
+);
+
+Then('پیغام خطای جز تکراری در روش تولید نشان داده شود', () =>
+  actorInTheSpotlight().attemptsTo(EnsureToldTheMiRepeatsAn('component')),
+);
+
+Then('پیغام خطای مواد اولیه تکراری در جز نشان داده شود', () =>
+  actorInTheSpotlight().attemptsTo(EnsureToldTheMiRepeatsAn('material')),
+);
+
 // قانون: اجزا و مواد اولیه روش تولید باید از قبل در سیستم ثبت شده باشند — the form's pickers can't
 // offer what is not registered, so the attempt is the request a client would send.
 
@@ -993,6 +1092,37 @@ When(
         ),
       ),
     ),
+);
+
+// قانون: در یک اصلاح مدیر سیستم، هر مواد اولیه روش تولیدی که استفاده شده فقط یک بار جایگزین می شود
+// (issue #146) — the form can't express two rows replacing one line, so it is the request a client
+// would send, over HTTP; the MIs noted first for «ترکیب … تغییر نکرده باشد».
+
+When(
+  '{actor} تلاش می کند در یک اصلاح مواد اولیه {string} را در جز {string} روش تولید {string} هم با {string} و هم با {string} جایگزین کند',
+  async (
+    actor: Actor,
+    materialName: string,
+    componentName: string,
+    miCode: string,
+    firstReplacement: string,
+    secondReplacement: string,
+  ) => {
+    await noteEveryMi();
+    triedThrough('api');
+    return actor.attemptsTo(
+      AttemptToReplaceAMaterialTwiceInOneCorrection(
+        miCode,
+        componentName,
+        materialName,
+        [firstReplacement, secondReplacement],
+      ),
+    );
+  },
+);
+
+Then('پیغام خطای جایگزینی دوباره یک مواد اولیه نشان داده شود', () =>
+  actorInTheSpotlight().attemptsTo(EnsureToldALineWasReplacedTwice()),
 );
 
 // What the corrections leave behind — read over HTTP as the system admin.

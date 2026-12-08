@@ -549,12 +549,19 @@ export const EnsureItSucceeded = (): Task =>
   );
 
 /**
- * «{actor} تلاش می کند روش تولید آنالیز استاندارد «…» را تغییر دهد» — `PATCH standard-boms/:id`
- * naming another MI (the first other one registered); the edit form has no control for it.
+ * «{actor} تلاش می کند روش تولید آنالیز استاندارد «…» را (به «…») تغییر دهد» — `PATCH
+ * standard-boms/:id` naming another MI (`toMiCode`, else the first other one registered); the edit
+ * form has no control for it. Refused with 409 `record-has-dependents` while a daily BOM is pinned to
+ * it, with 400 `standard-bom-manufacturing-instruction-immutable` otherwise (issue #146).
  */
-export const AttemptToMoveTheStandardBomToAnotherMi = (miCode: string): Task =>
+export const AttemptToMoveTheStandardBomToAnotherMi = (
+  miCode: string,
+  toMiCode?: string,
+): Task =>
   Task.where(
-    d`#actor attempts to move standard BOM "${miCode}" to another MI (via API)`,
+    toMiCode === undefined
+      ? d`#actor attempts to move standard BOM "${miCode}" to another MI (via API)`
+      : d`#actor attempts to move standard BOM "${miCode}" to MI "${toMiCode}" (via API)`,
     Interaction.where(
       d`#actor sends standard BOM "${miCode}" with another MI`,
       async (actor) => {
@@ -566,9 +573,17 @@ export const AttemptToMoveTheStandardBomToAnotherMi = (miCode: string): Task =>
           await readAsTheSystemAdmin<{
             items: ManufacturingInstructionReadModel[];
           }>('manufacturing-instructions')
-        ).items.find((mi) => !sameMiCode(mi.miCode, miCode));
+        ).items.find((mi) =>
+          toMiCode === undefined
+            ? !sameMiCode(mi.miCode, miCode)
+            : sameMiCode(mi.miCode, toMiCode),
+        );
         if (!another) {
-          throw new Error(`No MI other than "${miCode}" is registered.`);
+          throw new Error(
+            toMiCode === undefined
+              ? `No MI other than "${miCode}" is registered.`
+              : `No MI "${toMiCode}" is registered.`,
+          );
         }
         await Send.a(
           PatchRequest.to(`standard-boms/${standardBom.id}`).with({
@@ -578,6 +593,11 @@ export const AttemptToMoveTheStandardBomToAnotherMi = (miCode: string): Task =>
       },
     ),
   );
+
+/** «پیغام خطای ثابت بودن روش تولید آنالیز استاندارد نشان داده شود» — after the move above, on a
+ * standard BOM no daily BOM is pinned to. */
+export const EnsureToldTheStandardBomKeepsItsMi = (): Task =>
+  EnsureProblemDetail(400, 'standard-bom-manufacturing-instruction-immutable');
 
 /** «آنالیز استاندارد جدیدی برای روش تولید «…» با مجموع وزن مواد اولیه N ثبت شده باشد» — over HTTP,
  * the MI's lines weighed to that total (`weightsTotalling`). */

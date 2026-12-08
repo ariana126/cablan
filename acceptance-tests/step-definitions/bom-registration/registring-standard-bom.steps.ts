@@ -23,6 +23,7 @@ import {
 } from '../../screenplay/bom-registration/register-standard-bom';
 import {
   AttemptToMoveTheStandardBomToAnotherMi,
+  EnsureToldTheStandardBomKeepsItsMi,
   currentFrom,
   DeleteTheStandardBomOfMi,
   EnsureTheFormAsksForTheWeightsOf,
@@ -954,6 +955,24 @@ When(
     triedThrough('api');
     return actor.attemptsTo(AttemptToMoveTheStandardBomToAnotherMi(miCode));
   },
+);
+
+// قانون: روش تولید آنالیز استاندارد پس از ثبت تغییر نمی کند، حتی وقتی هیچ آنالیز روزانه ای با آن
+// مقایسه نمی شود (issue #146) — the same request, naming the MI; on a standard BOM nothing is pinned
+// to, a 400 rather than the 409, whoever asks.
+When(
+  '{actor} تلاش می کند روش تولید آنالیز استاندارد {string} را به {string} تغییر دهد',
+  async (actor: Actor, miCode: string, toMiCode: string) => {
+    await performAsTheSystemAdmin(NoteTheStandardBom(miCode));
+    triedThrough('api');
+    return actor.attemptsTo(
+      AttemptToMoveTheStandardBomToAnotherMi(miCode, toMiCode),
+    );
+  },
+);
+
+Then('پیغام خطای ثابت بودن روش تولید آنالیز استاندارد نشان داده شود', () =>
+  actorInTheSpotlight().attemptsTo(EnsureToldTheStandardBomKeepsItsMi()),
 );
 
 // قانون: تعریف آنالیز مشابه … (the MI's new current standard BOM)

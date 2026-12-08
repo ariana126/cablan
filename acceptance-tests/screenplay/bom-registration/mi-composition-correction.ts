@@ -23,8 +23,12 @@ import {
   OpenEditMiForm,
   SubmitTheMiForm,
 } from './mi-form';
-import { asProductComponents } from './manufacturing-instruction';
-import { RecipeLine } from './manufacturing-instruction-records';
+import { EnsureProblemDetail } from '../common/problem-detail';
+import { asProductComponents, PatchTheMi } from './manufacturing-instruction';
+import {
+  readTheCatalog,
+  RecipeLine,
+} from './manufacturing-instruction-records';
 import {
   theStandardBomOfMiAsTheSystemAdminReadsIt,
   WhichStandardBom,
@@ -319,3 +323,60 @@ export const EnsureTheStandardWeightErrorIsShownFor = (
     ),
   );
 };
+
+/**
+ * «یاشار تلاش می کند در یک اصلاح مواد اولیه «…» را در جز «…» روش تولید «…» هم با «…» و هم با «…»
+ * جایگزین کند» (issue #146) — two entries of one component both replacing the same material, in one
+ * confirmed correction. The form can't say it (each row carries only the id it opened with), so it
+ * is the request a client would send: `PATCH manufacturing-instructions/:id` with
+ * `applyToRelatedRecords: true`, every other line kept as it is. No standard weights: a replacement
+ * adds no line, and the System Admin's confirmed edit resolves the composition before the in-use
+ * check and the weights check, so the 400 `mi-composition-entry-claimed-twice` is what answers.
+ */
+export const AttemptToReplaceAMaterialTwiceInOneCorrection = (
+  miCode: string,
+  componentName: string,
+  materialName: string,
+  replacementNames: string[],
+): Task =>
+  Task.where(
+    d`#actor attempts to replace "${materialName}" of "${componentName}" of MI "${miCode}" with each of ${replacementNames} in one correction (via API)`,
+    Interaction.where(
+      d`#actor sends MI "${miCode}" with ${replacementNames} each replacing "${materialName}"`,
+      async (actor) => {
+        const catalog = await readTheCatalog(actor);
+        await PatchTheMi(miCode, (mi) => {
+          const component = mi.components.find(
+            (candidate) => candidate.name === componentName,
+          );
+          if (
+            !component?.materials.some(
+              (material) => material.name === materialName,
+            )
+          ) {
+            throw new Error(
+              `Component "${componentName}" of MI "${miCode}" holds no "${materialName}".`,
+            );
+          }
+          return {
+            applyToRelatedRecords: true,
+            components: mi.components.map((line) => ({
+              componentId: line.componentId,
+              materials: line.materials.flatMap((material) =>
+                line.name === componentName && material.name === materialName
+                  ? replacementNames.map((replacement) => ({
+                      materialId: catalog.materialId(replacement),
+                      replacesMaterialId: material.materialId,
+                    }))
+                  : [{ materialId: material.materialId }],
+              ),
+            })),
+          };
+        }).performAs(actor);
+      },
+    ),
+  );
+
+/** «پیغام خطای جایگزینی دوباره یک مواد اولیه نشان داده شود» — after the request above. */
+export const EnsureToldALineWasReplacedTwice = (): Task =>
+  EnsureProblemDetail(400, 'mi-composition-entry-claimed-twice');

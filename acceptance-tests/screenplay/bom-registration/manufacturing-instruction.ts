@@ -4,7 +4,9 @@ import {
   d,
   Duration,
   Interaction,
+  notes,
   Question,
+  QuestionAdapter,
   Task,
   Wait,
 } from '@serenity-js/core';
@@ -484,6 +486,82 @@ export const EnsureToldTheMiNamesAnUnregistered = (
   what: 'component' | 'material',
 ): Task =>
   EnsureProblemDetail(400, `manufacturing-instruction-${what}-not-found`);
+
+// ---------------------------------------------------------------------------------------------
+// A component twice in an MI, or a material twice in one component (issue #146) — the form lets a
+// person pick either, and the backend's 400 `mi-composition-duplicate-entry` comes back as the
+// dialog's alert, naming the entry. The attempt notes which entry it repeats, for the alert check.
+
+/** The entry an attempt repeats: a component, or a material within one. */
+export interface RepeatedMiEntry {
+  componentName: string;
+  materialName?: string;
+}
+
+interface MiRepetitionNotes {
+  repeatedEntry: RepeatedMiEntry;
+}
+
+export const AttemptToRepeatAnEntryOfTheMi = {
+  /** «… تلاش می کند روش تولید «…» را با دو بار جز … / … از مواد اولیه «X» و «X» … ثبت کند». */
+  registering: (spec: MiSpec, repeated: RepeatedMiEntry): Task =>
+    Task.where(
+      d`#actor attempts to register MI "${spec.miCode}" repeating ${repeated}`,
+      notes<MiRepetitionNotes>().set('repeatedEntry', repeated),
+      RegisterMi.attempting(spec),
+    ),
+
+  /** «… تلاش می کند جز «…» را دوباره به روش تولید «…» اضافه کند» — the edit form. */
+  addingTheComponentAgain: (miCode: string, component: RecipeLine): Task =>
+    Task.where(
+      d`#actor attempts to add component "${component.name}" to MI "${miCode}" again`,
+      notes<MiRepetitionNotes>().set('repeatedEntry', {
+        componentName: component.name,
+      }),
+      EditMi.addingComponent(miCode, component),
+    ),
+};
+
+/** Whitespace — ZWNJ included — as one space, so the frontend's «نمی‌تواند» compares plainly. */
+const asComparable = (text: string): string =>
+  text.replace(/[\s‌]+/g, ' ').trim();
+
+/** The alert of the open MI form, as the visitor reads it. */
+const TheMiFormAlert = (): QuestionAdapter<string> =>
+  Question.about('the alert of the MI form', async (actor) =>
+    asComparable(await actor.answer(Text.of(MiPage.formAlert()))),
+  );
+
+/** What the form says of the entry the attempt repeated
+ * (`frontend/…/manufacturing-instructions/server-errors.ts`'s wording). */
+const TheRepetitionMessage = (
+  kind: 'component' | 'material',
+): QuestionAdapter<string> =>
+  Question.about(d`the message about a repeated ${kind}`, async (actor) => {
+    const repeated = await actor.answer(
+      notes<MiRepetitionNotes>().get('repeatedEntry'),
+    );
+    if (kind === 'material' && repeated.materialName === undefined) {
+      throw new Error(
+        `The attempt repeated component "${repeated.componentName}", not a material in it.`,
+      );
+    }
+    return asComparable(
+      kind === 'component'
+        ? `جز «${repeated.componentName}» نمی‌تواند دو بار در روش تولید باشد.`
+        : `مواد اولیه «${repeated.materialName}» نمی‌تواند دو بار در جز «${repeated.componentName}» باشد.`,
+    );
+  });
+
+/** «پیغام خطای جز تکراری در روش تولید / مواد اولیه تکراری در جز نشان داده شود». */
+export const EnsureToldTheMiRepeatsAn = (
+  kind: 'component' | 'material',
+): Task =>
+  Task.where(
+    d`#actor ensures the MI form says the ${kind} is repeated`,
+    WaitUntil(MiPage.formAlert(), isVisible()),
+    Ensure.that(TheMiFormAlert(), equals(TheRepetitionMessage(kind))),
+  );
 
 /** «پیغام خطای …» the MI form shows — a field error or its alert banner. */
 export const EnsureTheMiFormShowsAnError = (description: string): Task =>
