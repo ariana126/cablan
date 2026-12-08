@@ -3,7 +3,8 @@
 Reusable base classes and ports for DDD + CQRS. Import via path aliases:
 
 - `@framework/domain` — `Entity`, `AggregateRoot`, `ValueObject`, `Identity`, `Email`, `DomainEvent`,
-  `EntityRepository`, `DomainException`/`EntityNotFound`, `Role`, `toAsciiDigits`,
+  `EntityRepository`, `DomainException`/`EntityNotFound`, `Role` (with `PRODUCTION_ROLES`,
+  `PRODUCTION_OVERSIGHT_ROLES`, `FINANCE_ROLES`), `toAsciiDigits`,
   `jalaliDateAndTime`/`formatJalaliDateTime`, and the ports
   `Clock`, `ActorContext`, `UserRoleProvider`, `DisplayNameProvider`, `PostTruncateHook`
 - `@framework/application` — `ApplicationException`, `DomainEventDispatcher`, `@DomainEventHandler`
@@ -28,8 +29,9 @@ taught us, and `no-own-package-barrel` in `.dependency-cruiser.cjs` is what now 
 ## Ports here, bindings in a module
 
 Several ports are abstract classes in `@framework/domain` whose only binding is supplied by a
-feature module, because only that module knows how: `UserRoleProvider`, `DisplayNameProvider` and
-`PostTruncateHook` are all bound by `identity` (`src/modules/identity/CLAUDE.md`). Framework
+feature module, because only that module knows how: `UserRoleProvider` and `DisplayNameProvider`
+are both bound by `identity` (`src/modules/identity/CLAUDE.md`). `PostTruncateHook` is different:
+any number of modules implement it, and `TestingModule` discovers them (below). Framework
 consumers (`RolesGuard`, `TestingService`) and other modules (`boms`' controller, `audit-logging`'s
 projector) inject the port and never import `identity`. Two consequences:
 
@@ -120,7 +122,7 @@ spreadsheet helpers and moved here for issue #73.
 
 ### `Role` (`domain/role.ts`)
 
-Seven roles. The four production roles are `SystemAdmin` (`system_admin`), `Management`,
+Nine roles. The four production roles are `SystemAdmin` (`system_admin`), `Management`,
 `QcInspector` and `Reporter`. The two maintenance roles, `TechnicalManager` (`technical_manager`)
 and `PmInspector` (`pm_inspector`), reach only the `maintenance` module (issue #69). The seventh,
 `FactoryManager` (`factory_manager`, issue #130), reaches everything Management, the technical
@@ -128,6 +130,10 @@ manager, both inspectors and the reporter do, plus the audit log's three reads �
 endpoints, never a route that is `@Roles(Role.SystemAdmin)` alone, and never a System Admin
 exception: every such check (`ApplyToRelatedRecords.askedBy`, `DeleteOrderHandler`) compares
 against `Role.SystemAdmin` itself, so the factory manager falls on Management's side of it.
+The two sales roles, `SalesAccountant` (`sales_accountant`, «حسابدار فروش») and `SalesManager`
+(`sales_manager`, «مدیر فروش»), reach only `finance` (ADR 0012); `FINANCE_ROLES` is them and the
+system admin, and every finance route names exactly that list. `role.spec.ts` pins their stored
+names and that neither is in a production list.
 `PRODUCTION_ROLES` (same file, exported from `@framework/domain`) lists the four production roles
 and the factory manager. `PRODUCTION_OVERSIGHT_ROLES` is that list without the QC inspector — the
 orders list and `GET orders/:id`, the standard-BOM report, export, filter options and detail, and
@@ -173,11 +179,14 @@ request in flight, no bearer token, or an undecodable one — callers must handl
   module that clones "who did this" onto its own record (`boms`' `registeredBy`/`reviewedBy`, the
   audit entry's `actorName`).
 - `PostTruncateHook.run(): Promise<void>` — awaited by `TestingService.truncateAll()` after the
-  tables are wiped. It is a port rather than an `EventBus` event because `@nestjs/cqrs`' publisher
+  tables are wiped, for **every** provider whose class extends it, one at a time
+  (`DiscoveredPostTruncateHooks`, a `DiscoveredProviders` like the probes, in `TestingModule`):
+  `identity`'s `DefaultAdminSeeder` and `finance`'s `FinanceTestDataReset`. Listing one in a
+  module's `providers` is its registration; it must `extend` the class, not `implement` it. It is a port rather than an `EventBus` event because `@nestjs/cqrs`' publisher
   is fire-and-forget: a re-seed dispatched through it could still be running after the 204, and
   the next request would race it.
 
-All three are bound by `identity` — see [Ports here, bindings in a module](#ports-here-bindings-in-a-module).
+The first two are bound by `identity` — see [Ports here, bindings in a module](#ports-here-bindings-in-a-module).
 
 ### `DomainException`
 
@@ -536,8 +545,8 @@ Global `@Catch()` filter. Walks a chain of `ExceptionMapper`s; the first whose `
 wins, otherwise `ProblemDetail.forUnknownError()`. Sets `Content-Type: application/problem+json`.
 
 **The chain is a hardcoded `const ExceptionMappers` array at the top of `exception.filter.ts`**:
-`FrameworkExceptionMapper` first, then `Identity`, `Products`, `ManufacturingInstructions` and
-`Boms` mappers (`audit-logging` throws nothing of its own). It is not DI: the filter is registered
+`FrameworkExceptionMapper` first, then `Identity`, `Products`, `ManufacturingInstructions`,
+`Boms`, `Maintenance` and `Finance` mappers (`audit-logging` throws nothing of its own). It is not DI: the filter is registered
 as `new HttpExceptionFilter()` in `configure-app.ts` and can inject nothing. Adding a module mapper
 means editing this framework file — the one place `framework` may name a feature module, and the
 one exception `framework-independent-of-modules` whitelists. Forget it and the module's exceptions
@@ -601,6 +610,22 @@ entry was silently skipped as "no actor" (a `warn`, invisible under the test sta
 first instance recorded" pins this. Any future class with the same dual role needs the same
 module-scope state.
 
+### `FeatureFlags` / `FeaturesModule` / `FeaturesController` (`http/features/`)
+
+The startup toggles (ADR 0012). `FeatureFlags.fromEnvironment(env)` reads `FINANCE_ENABLED`:
+`true`, or `false`/empty/unset for off; anything else throws, failing boot. `AppModule` reads it
+once at load time and imports a toggled module (`finance`) only when it is on.
+`FeaturesModule.register(flags)` mounts `GET /features` → `{ finance: boolean }`, `JwtAuthGuard`
+only — any signed-in user, like identity's `me` (`route-roles.spec.ts` pins it). It lives here, not
+in the toggled module, so it answers while that module is off.
+
+### `signedInTestApp()` (`http/support/signed-in-test-app.ts`)
+
+Test support for HTTP specs without a database, not wired into any module: builds an app from the
+given imports plus the real `AuthModule` and `ClockModule`, a stub `UserRoleProvider` with one
+user per `Role`, and `configureApp()`; returns it with `bearerFor(role)`. Used by the features and
+finance specs with `supertest`.
+
 ### `HealthModule` / `HealthController` (`http/health/`)
 
 `GET /health` (reached at `/api/health`) returns `200 {"status":"ok"}`. It is the Compose
@@ -616,8 +641,9 @@ writing ones answer **204 No Content**:
 - `POST /testing/migrations` — runs `prisma migrate deploy` via `execFile`.
 - `POST /testing/truncate` — `TestingService.truncateAll()`, the clean slate, in three steps:
   truncate every `public` table but `_prisma_migrations` (`RESTART IDENTITY CASCADE`), clear the
-  `InMemoryEmailOutbox`, then **await `PostTruncateHook.run()`** — which re-seeds `identity`'s
-  default admin, so the response doesn't return until that account exists again.
+  `InMemoryEmailOutbox`, then **await every `PostTruncateHook`'s `run()`** in turn — which
+  re-seeds `identity`'s default admin (so the response doesn't return until that account exists
+  again) and resets `finance`'s in-memory test data.
 - `POST /testing/clock` — pins the clock to the instant in the body (`SetClockDto`).
 - `POST /testing/clock/advance` — moves it forward by a duration (`AdvanceClockDto`).
 - `POST /testing/clock/reset` — returns it to `DEFAULT_INSTANT`.
@@ -629,7 +655,7 @@ The sixth reads, and answers **200** with `SentEmailView[]`:
   on `to`, so a malformed address is a 400 rather than a 500 out of `Email.fromString`.
 
 `TestingService` takes `(prisma: PrismaService, clock: TunableClock, outbox: InMemoryEmailOutbox,
-postTruncateHook: PostTruncateHook)` — the concrete clock and outbox, since only this module reads
+postTruncateHooks: Iterable<PostTruncateHook>)` (bound to `DiscoveredPostTruncateHooks`) — the concrete clock and outbox, since only this module reads
 back what the rest of the app may only write.
 
 `AppModule` imports `TestingModule` only when `process.env.NODE_ENV === 'test'` — an equality, not

@@ -116,7 +116,9 @@ DTO or `@Api*` decorator changes. `make lint-swagger` rebuilds the document in m
 `make generate-swagger` rewrites it. Both boot the app (`app.init()`, never `listen()`) but never
 query the database — the Prisma driver adapter connects lazily, and `DefaultAdminSeeder` is invoked
 only from `main.ts` for exactly this reason. Two more things: the spec is generated **without**
-`NODE_ENV=test`, so the testing endpoints are absent from it despite their `@ApiTags`; and
+`NODE_ENV=test`, so the testing endpoints are absent from it despite their `@ApiTags`; the
+generator turns finance **on** (in memory) before loading `AppModule`, so the spec documents
+finance's routes whatever the machine's `FINANCE_ENABLED` says; and
 `nest-cli.json` enables the `@nestjs/swagger` CLI plugin (`classValidatorShim`,
 `introspectComments`), which injects DTO types and doc comments at **compile** time — that is why
 both scripts go through `nest build` and cannot run under ts-node.
@@ -187,6 +189,8 @@ existing file. The examples hold working local defaults, which is why CI runs wi
 | `JWT_SECRET` | Read via `ConfigService.getOrThrow` in `AuthModule`; boot fails without it. |
 | `DEFAULT_ADMIN_USERNAME` / `DEFAULT_ADMIN_PASSWORD` | The System Admin `DefaultAdminSeeder` ensures exists, read via `getOrThrow` — a missing one crashes the process after `listen()`. See `src/modules/identity/CLAUDE.md`. |
 | `BCRYPT_COST` | Optional; bcrypt cost, 4-31, default 10. Below 10 only at `NODE_ENV=test` (`.env.test.example` sets 4), else boot fails. See `src/modules/identity/CLAUDE.md`. |
+| `FINANCE_ENABLED` | `true`/`false`, unset = off; anything else fails boot. Off, `FinanceModule` is not imported (every `/api/finance/*` route 404s). `.env.example`/`.env.test.example` set `true`. Read from `process.env` when `AppModule` loads — Compose's `env_file` sets it; `ConfigModule`'s `.env` loading comes too late, so a bare `npm run start` without it exported leaves finance off. |
+| `FINANCE_START_DATE`, `SALES_DATA_SOURCE`, `NOSA_*` | Finance's own, read only while it is on; a missing or bad one fails boot. See `src/modules/finance/CLAUDE.md`. |
 | `APP_PORT` | **Not in `.env.example`.** Defaults to 3000 via `${APP_PORT:-3000}` in Compose; `.env.test` sets 3001. |
 | `STUDIO_PORT` | **Not in `.env.example`.** Prisma Studio; defaults to 5555 the same way, test stack 5556. |
 | `LOG_LEVEL` | **Not in `.env.example`.** Overrides the pino level, defaulted in `app.module.ts`. The test stack sets `silent`. |
@@ -249,6 +253,7 @@ module follows the same vertical-slice pattern.
 | `boms` | Daily BOMs: capture, review (approve / reject), reporting, export, dashboard; the orders they are registered for | `src/modules/boms/CLAUDE.md` |
 | `maintenance` | CMMS: equipment, the activity catalog, PM plans, the daily schedule, executions; production QC (QC activities, their assignment to equipment, QC records) | `src/modules/maintenance/CLAUDE.md` |
 | `audit-logging` | The system-wide audit trail — a read-side projector, no aggregate | `src/modules/audit-logging/CLAUDE.md` |
+| `finance` | The sales side of the cash plan (ADR 0012): pro-formas read live from Nosa through ports, behind the `FINANCE_ENABLED` startup toggle | `src/modules/finance/CLAUDE.md` |
 
 The module structure is ADR 0009 and data ownership is ADR 0004 (repo-root `docs/adrs/`). How
 modules meet:
@@ -258,14 +263,15 @@ modules meet:
   carve-out that pins exactly which query and read-model files it may import (see
   [Architecture linting](#architecture-linting)). Nothing calls another module's repository.
   `maintenance` stands alone: it imports no feature module, and only `audit-logging`'s handlers
-  import its events.
+  import its events. `finance` stands alone too, and no production or maintenance module may
+  import it or be imported by it (ADR 0012).
 - **Data crosses as a snapshot, not a reference** (ADR 0004): an aggregate copies the names and
   fields it needs at write time (an MI's `productName` and composition names, a daily BOM's MI
   code, product name and composition names), so a later rename never rewrites history. There are no cross-module foreign
   keys.
 - **`identity` and `audit-logging` are reached through ports in `framework/`**, never by import:
-  `UserRoleProvider`, `DisplayNameProvider`, `PostTruncateHook` (bound by `identity`) and
-  `ActorContext`. `audit-logging` may import other modules' `domain/events/*.ts` and nothing else.
+  `UserRoleProvider`, `DisplayNameProvider` (bound by `identity`), `PostTruncateHook` (any
+  module's, discovered) and `ActorContext`. `audit-logging` may import other modules' `domain/events/*.ts` and nothing else.
 
 ### Layer Layout (per module)
 
@@ -319,10 +325,11 @@ Each is documented in `src/framework/CLAUDE.md`; this is the index.
 - **`DomainEventDispatcher`** / **`@DomainEventHandler(EventClass)`** — in-transaction domain-event delivery (ADR 0007).
 - **`PrismaTransactionsModule`** / **`PrismaService`** / **`PrismaModule`** — the connection and the `TransactionHost`.
 - **`Clock`** — **never call `new Date()` in a handler or an aggregate**; inject `Clock`. A `TunableClock` replaces it at `NODE_ENV=test`.
-- **`Role`**, **`PRODUCTION_ROLES`**, **`PRODUCTION_OVERSIGHT_ROLES`**, **`@Roles(...)`**, **`RolesGuard`**, **`UserRoleProvider`** — role-based access; the role is looked up per request, never read from the token. Seven roles: the four production ones, the two maintenance ones (`technical_manager`, `pm_inspector`), which reach only `maintenance`, and the factory manager (`factory_manager`, issue #130), who reaches everything Management, the technical manager, both inspectors and the reporter do plus the audit log's reads — never users, never a `@Roles(Role.SystemAdmin)`-only route, never a System Admin exception. Every signed-in route names its roles, the production reads included (`@Roles(...PRODUCTION_ROLES)`), except identity's `me`; the orders list and `GET orders/:id`, the standard-BOM report family and the daily-BOM dashboard name `PRODUCTION_OVERSIGHT_ROLES` (every production role but the QC inspector). `src/route-roles.spec.ts` fails on a route outside `maintenance` that is `JwtAuthGuard`-only or that admits a maintenance role, inside it on a PM route admitting a production role other than the factory manager or a QC route admitting a maintenance one (issue #119's QC routes are `maintenance`'s production-role exception), and on any drift in the factory manager's reach or the QC inspector's narrowing.
+- **`Role`**, **`PRODUCTION_ROLES`**, **`PRODUCTION_OVERSIGHT_ROLES`**, **`@Roles(...)`**, **`RolesGuard`**, **`UserRoleProvider`** — role-based access; the role is looked up per request, never read from the token. Nine roles: the four production ones, the two maintenance ones (`technical_manager`, `pm_inspector`), which reach only `maintenance`, the two sales ones (`sales_accountant`, `sales_manager`), which reach only `finance` (`FINANCE_ROLES`, with the system admin), and the factory manager (`factory_manager`, issue #130), who reaches everything Management, the technical manager, both inspectors and the reporter do plus the audit log's reads — never users, never a `@Roles(Role.SystemAdmin)`-only route, never a System Admin exception. Every signed-in route names its roles, the production reads included (`@Roles(...PRODUCTION_ROLES)`), except identity's `me`; the orders list and `GET orders/:id`, the standard-BOM report family and the daily-BOM dashboard name `PRODUCTION_OVERSIGHT_ROLES` (every production role but the QC inspector). `src/route-roles.spec.ts` fails on a route outside `maintenance` that is `JwtAuthGuard`-only or that admits a maintenance role, inside it on a PM route admitting a production role other than the factory manager or a QC route admitting a maintenance one (issue #119's QC routes are `maintenance`'s production-role exception), on any drift in the factory manager's reach or the QC inspector's narrowing, on a finance route admitting anyone but `FINANCE_ROLES`, and on a route outside finance admitting a sales role.
 - **`ActorContext`** / **`ActorContextMiddleware`** / **`ActorContextModule`** — "who is making this request", for application code (the audit projector).
 - **`DisplayNameProvider`** — a user's display name from an id, for cloning "who did this".
-- **`PostTruncateHook`** — work awaited after the test stack's truncate.
+- **`PostTruncateHook`** — work awaited after the test stack's truncate; every provider extending it is discovered and run (identity's admin re-seed, finance's test data).
+- **`FeatureFlags`** / **`FeaturesModule`** — the startup toggles (`FINANCE_ENABLED`) and `GET /api/features`, which tells any signed-in user which toggled sections are on.
 - **`AuthModule`** / **`JwtAuthGuard`** / **`@CurrentUser()`** — JWT verification against the injected `Clock`.
 - **`ProblemDetail`** / **`HttpExceptionFilter`** / **`ExceptionMapper`** — the RFC 9457 error pipeline; see [Exception Handling](#exception-handling).
 - **`DependentsProbe`** / **`RecordDependencies`** / **`RecordDependenciesModule`** — issue #94's lock: a record another record directly references can be neither edited nor deleted (409 `record-has-dependents`). Each module holding references registers a probe answering from its own tables; the guarded delete handlers call `assertNoDependents()`. It is how an upstream module learns about its consumers without importing them.
@@ -418,6 +425,12 @@ Layer and module boundaries are enforced by **dependency-cruiser** (`.dependency
   `StandardBomWeights` (boms) → `GetStandardBomDetailQuery` (+ its read model);
   `audit-logging/application/event-handlers/**` → the other modules' `domain/events/*.ts`
   (`maintenance` included, in `audit-logging-event-handlers-reuse-is-narrow`'s module list).
+- **Finance (ADR 0012)** — `finance-apart-from-production-and-maintenance` and
+  `production-and-maintenance-apart-from-finance` forbid any import between `finance` and
+  `products`/`manufacturing-instructions`/`boms`/`maintenance`, carve-out or not;
+  `sql-server-driver-only-in-nosa` keeps `mssql`/`tedious` inside
+  `finance/infrastructure/nosa/`, and `nosa-only-from-finance-infrastructure` keeps that directory
+  inside finance's infrastructure.
 
 A new cross-module dependency means a new carve-out pair, not a widened one. Mechanics worth knowing
 when a rule fires unexpectedly: `no-circular` ignores cycles routed through an `index.ts`;
@@ -430,7 +443,10 @@ its correction propagator, both reading `manufacturing_instruction` to find an M
 
 **Unit tests** — Jest, co-located `*.spec.ts` next to the code they test, across `src/framework/`
 and every module. Handlers are tested against the in-memory fakes in each module's
-`application/support/`. Run via `make run-unit-tests`.
+`application/support/`. Run via `make run-unit-tests`. An HTTP-level spec with no database
+(`GET /api/features`, `finance`'s routes) builds its app with framework's `signedInTestApp()`
+(`infrastructure/http/support/`): the real JWT and role guards, a stub role lookup with one user
+per role, and the app's own `configureApp()`, driven with `supertest`.
 
 **Integration tests** — Jest, `test/integration/**/*.int-spec.ts`, configured by
 `jest.integration.config.ts` (which reuses `package.json`'s `jest` block for the aliases and
@@ -569,16 +585,17 @@ truncates. The unit suite never picks these up (outside `src/`, and `.int-spec.t
 
 **Testing-support endpoints** (`TestingModule`) let an external test runner migrate and truncate the
 database, drive the clock, and read the email outbox; they exist only when `NODE_ENV === 'test'`.
-Truncate is a full clean slate: every table, the outbox, and then the awaited `PostTruncateHook` —
-which `identity` binds to `DefaultAdminSeeder`, so the default admin is re-seeded after every
-truncate. The endpoint list is in `src/framework/CLAUDE.md`. A module needing a precondition no
+Truncate is a full clean slate: every table, the outbox, and then every `PostTruncateHook`, awaited
+in turn — `identity`'s `DefaultAdminSeeder`, so the default admin is re-seeded after every
+truncate, and `finance`'s `FinanceTestDataReset`. The endpoint list is in `src/framework/CLAUDE.md`. A module needing a precondition no
 client can reach any more mounts its own testing module beside it, under the same
 `NODE_ENV === 'test'` condition in `AppModule`: `maintenance`'s `MaintenanceTestingModule`
 (`POST /api/testing/maintenance/legacy-activities`, see `src/modules/maintenance/CLAUDE.md`),
 `boms`' `BomsTestingModule` (`POST /api/testing/boms/legacy-daily-boms`, see
 `src/modules/boms/CLAUDE.md`), `products`' `ProductsTestingModule`
-(`POST /api/testing/products/legacy-products`) and `audit-logging`'s `AuditLoggingTestingModule` (`POST /api/testing/audit-log/legacy-entries`),
-each documented in its module's `CLAUDE.md`.
+(`POST /api/testing/products/legacy-products`), `audit-logging`'s `AuditLoggingTestingModule` (`POST /api/testing/audit-log/legacy-entries`)
+and — with finance on too — `finance`'s `FinanceTestingModule` (`POST /api/testing/finance/proformas`,
+`PUT /api/testing/finance/start-date`, standing in for Nosa), each documented in its module's `CLAUDE.md`.
 
 ### Prisma
 
@@ -621,7 +638,7 @@ awkward in Postgres. And annotate every `DateTime` with `@db.Timestamptz(N)`; th
 ### Path Aliases
 
 `@framework/*` → `src/framework/*`, and one per module: `@identity/*`, `@products/*`,
-`@manufacturing-instructions/*`, `@boms/*`, `@maintenance/*`, `@audit-logging/*` →
+`@manufacturing-instructions/*`, `@boms/*`, `@maintenance/*`, `@audit-logging/*`, `@finance/*` →
 `src/modules/<module>/*`. A new
 module adds its alias in both `tsconfig.json`'s `paths` and `package.json`'s Jest
 `moduleNameMapper`.

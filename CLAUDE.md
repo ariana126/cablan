@@ -292,7 +292,7 @@ Still no layer cache: CI's images build from scratch every run.
 
 The suite is **blended**: the browser where the browser is the point, HTTP everywhere else, chosen
 by each step's grammatical voice rather than by `@ui`/`@api` tags. Every Cablan feature file
-(audit-logging, authentication, bom-analyzing, bom-registration, bom-reporting, home, maintenance-management, planning, quality-control) is automated.
+(audit-logging, authentication, bom-analyzing, bom-registration, bom-reporting, finance, home, maintenance-management, planning, quality-control) is automated.
 Gherkin written ahead of automation *runs* as Pending (`strict: false` in `cucumber.cjs`) — that,
 not `@wip`, is how this repo writes specification ahead of implementation; `@wip` means the business
 hasn't settled the scenario and excludes it. `acceptance-tests/CLAUDE.md` owns the door split per
@@ -535,7 +535,9 @@ The stack's configuration is read from **`/home/github-runner/cablan-staging.env
 (mode 600, owner `github-runner`; override with `STAGING_ENV_FILE=`) — never committed.
 `deploy/staging/.env.example` lists its keys: `REGISTRY`, `BACKEND_APP_NAME`, `FRONTEND_APP_NAME`
 (the same values as the repo variables), `STAGING_PORT`, `POSTGRES_PASSWORD`, `JWT_SECRET`,
-`DEFAULT_ADMIN_USERNAME`, `DEFAULT_ADMIN_PASSWORD`. Being 600, a person on the server runs the
+`DEFAULT_ADMIN_USERNAME`, `DEFAULT_ADMIN_PASSWORD`, and finance's `FINANCE_ENABLED`, `FINANCE_START_DATE`,
+`SALES_DATA_SOURCE`, `NOSA_*` (see [Finance and Nosa](#finance-and-nosa)) — those default to off, so an env
+file without them still deploys. Being 600, a person on the server runs the
 `staging/*` targets with `sudo -u github-runner` (or passes a readable `STAGING_ENV_FILE`).
 
 **Server side, provisioned by hand, not by this repo** (log and revert steps in
@@ -614,6 +616,31 @@ server's side of staging and of `publish-living-documentation.yml`.
 
 **Rolling production back** has no dedicated mechanism, and a dispatch always deploys the branch
 tip, so roll forward: revert on `main` and promote the revert through staging.
+
+## Finance and Nosa
+
+The «مالی» area (ADR 0012, design `docs/superpowers/specs/2026-12-08-finance-sales-receivables-big-picture-design.md`)
+is the `finance` backend module and the frontend's `features/finance`, isolated from the QC and
+maintenance side both ways (dependency-cruiser). Phase 1 is built one area at a time; the design's §6
+lists them, each with its own Gherkin as its PRD.
+
+- **Toggle.** `FINANCE_ENABLED` on the backend, read at startup (default off). Off: `FinanceModule`
+  is not loaded, every `/api/finance/*` answers 404, the menu and routes are hidden (the frontend
+  asks `GET /api/features`), and nothing connects to Nosa. Dev, test and staging run it on;
+  **production stays off until the business publishes it** — then it is one value in the Hamravesh
+  panel plus a restart. Images are environment-agnostic, so it can never be a build-time flag.
+- **Nosa** (the office accounting app, SQL Server 2017, database `_AccXP_14055`, read-only login) is
+  read **live**; nothing from it is stored in Postgres. Only `finance/infrastructure/nosa/` knows it;
+  the domain sees the `SalesDocuments` port. `SALES_DATA_SOURCE=nosa` needs `NOSA_HOST`/`PORT`/
+  `USER`/`PASSWORD`/`DATABASE` and either `NOSA_TLS_CA` (its pinned certificate) or an explicit
+  `NOSA_TLS_INSECURE=true`. The team server and the production IP are whitelisted on the office
+  router; GitHub runners are not.
+- **No test connects to Nosa** — not unit, integration, acceptance, nor a Nosa-shaped container. The
+  test stack binds an in-memory source the suite seeds through `testing/finance/*`; the Nosa adapter
+  is checked **by hand on staging** after every change to it.
+- **`FINANCE_START_DATE`** bounds every read: nothing in Nosa dated before it exists for finance.
+- Roles: the CEO is the System Admin; `sales_accountant` and `sales_manager` reach finance only, and
+  no other role reaches finance.
 
 ## The dependency runs one way
 

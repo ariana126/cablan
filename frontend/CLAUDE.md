@@ -438,6 +438,7 @@ src/
                    permissions, testing/ helpers
       date/        Jalali formatting (instants and calendar dates), the date-range form schema,
                    `JalaliMonth`, `tehranToday`
+      features/    FeaturesGateway and FeatureFlagsStore — the startup-toggled sections (see Finance)
       files/       downloads (FileSaver, Content-Disposition)
       forms/       shared signal-form validators (positiveNumber)
       i18n/        Persian numerals, search normalizer, approval/role/active/PM-status labels
@@ -447,6 +448,7 @@ src/
       maintenance/ one gateway per domain (plus material-weight-edit.ts in bom-dashboard/);
                    maintenance/ has six: equipment, maintenance-activities, pm-plans, pm-schedule,
                    pm-dashboard, pm-plan-import (issue #127)
+      finance/     ProformasGateway (finance area 0, ADR 0012)
       qc/          production QC (issue #119): four gateways (qc-activities, qc-equipment,
                    qc-inspections, qc-executions), the QR payload, the QR sheet PDF, the
                    submission id (issue #132), the camera
@@ -460,7 +462,8 @@ src/
 `manufacturing-instructions` (see [Manufacturing information](#manufacturing-information-mi)), `materials`,
 `components`, `users`, `audit-log`, `bom-dashboard`, and the maintenance group `equipment`,
 `maintenance-activities`, `pm-plans`, `pm-schedule` (see [Maintenance](#maintenance-cmms)), and the QC group
-`qc-activities`, `qc-equipment`, `qc-inspection`, `qc-executions` (see [Production QC](#production-qc)). This mirrors the backend's
+`qc-activities`, `qc-equipment`, `qc-inspection`, `qc-executions` (see [Production QC](#production-qc)), and `finance` (see
+[Finance](#finance)). This mirrors the backend's
 `framework/` vs `modules/<domain>/` vocabulary.
 
 **A page may chain one feature's dialog into another's**, product → MI → standard BOM (issue #128,
@@ -629,13 +632,16 @@ The token carries no role claim (so a demotion applies at once), so `CurrentUser
 changed mid-session reaches the API at once (it reads the role per request) and the UI on the next
 sign-in or reload — the in-memory store is not re-read on navigation.
 
-**Seven roles** (labels in `core/i18n/role-labels.ts`, offered on the users page): the four BOM
+**Nine roles** (labels in `core/i18n/role-labels.ts`, offered on the users page): the four BOM
 roles — مدیر سیستم، مدیریت، بازرس کنترل کیفیت، گزارشگیر — the two maintenance roles,
 `technical_manager` «مدیر فنی» and `pm_inspector` «بازرس PM», which reach nothing outside
 maintenance (the API refuses them every BOM, product, material and component read), and
 `factory_manager` «مدیر کارخانه» (issue #130), who reaches **every page but `users`** — both sides,
 the audit log included — and writes and approves wherever Management, the Technical Manager and the
 inspectors do, but holds none of the System Admin's own powers (`permissions.ts`' admin-only lists).
+The two sales roles (ADR 0012), `sales_accountant` «حسابدار فروش» and `sales_manager` «مدیر فروش»,
+reach only home and «مالی» (`FINANCE_STAFF` in `navigation.ts`: them and the System Admin — no
+other role, the Factory Manager included); see [Finance](#finance).
 `navigation.ts`'s `EVERYONE` means the BOM-side roles (the four plus the Factory Manager), not every
 role — keep it that way; `OVERSEERS` is `EVERYONE` but the QC Inspector (the API's
 `PRODUCTION_OVERSIGHT_ROLES`): orders, standard BOMs and the daily dashboard. Since issue #130 the
@@ -704,6 +710,37 @@ mid-session. A page spec seeds the role the way `guardedRoute` does: `SessionSto
 `CurrentUserStore.load()` with `GET /api/users/me` flushed, then create the component
 (`boms-page.spec.ts`, `app-shell.spec.ts`) — `signInAs(role, httpMock)`
 (`core/identity/testing/sign-in-as.ts`) does exactly that.
+
+## Finance
+
+Finance area 0 (ADR 0012, design
+`docs/superpowers/specs/2026-12-08-finance-sales-receivables-big-picture-design.md`): one category
+«مالی» (`id: 'finance'`, in `WORK_AREAS` after «فنی») holding one page, `finance/proformas`
+«پیش‌فاکتورها», for `FINANCE_STAFF` — the System Admin and the two sales roles. Home shortcut
+«مالی › پیش‌فاکتورها» for all three; the System Admin's comes after its existing rows.
+
+- **The whole section is a startup toggle.** `GET /api/features` → `{ finance }` (any signed-in
+  user) is read by `FeatureFlagsStore` (`core/features/`), **once per session** (re-read when the
+  token changes). `guardedRoute` awaits it beside `CurrentUserStore.load()`, so every signed-in page
+  waits for it and the drawer and home (which read `features()`) know it by first render. A failed
+  read answers every section off and is not cached (the next navigation asks again); it keeps what
+  the same session already read but never the previous session's. A page carries its section as
+  `feature` in `navigation.ts`; `navigationFor`, `shortcutsFor` and `canReach` take the features
+  (default: all off), so while finance is off the category, page and shortcut exist for no role.
+- **A bookmark to a page of a section that is off redirects home** (`switchedOnGuard` in
+  `guarded-route.ts`, via `isSwitchedOff`) — for every role alike, so it reveals nothing about one's
+  own access. A role without access while it is on still gets not-found in place, like every page.
+- **Caveat:** the not-found catch-all does not read the features, so after a hard reload on an
+  unknown URL the drawer lacks «مالی» until a real page is opened.
+- **The page** (`features/finance/proformas-page.ts`, via `ProformasGateway`) is read-only: an `h1`
+  «پیش‌فاکتورها», a data sheet whose `<table mat-table>` is named «پیش‌فاکتورها» (`aria-label`),
+  columns «شماره» (Latin digits), «تاریخ», «اعتبار تا» (`null` → «ثبت نشده»), «مشتری» (unknown →
+  «نامشخص»), «کد تفصیلی» (unknown → «—»), «مبلغ نهایی» (`persianNumber`, no unit: area 1 settles the
+  currency); Jalali via `formatJalaliCalendarDate`; the API's order kept. Loading is the sheet's
+  progress bar; none is `app-empty-state` «پیش‌فاکتوری یافت نشد». **Two error alerts, by problem
+  type:** 503 `sales-data-unavailable` (`PROBLEM.salesDataUnavailable`) → «اطلاعات نوسا در دسترس
+  نیست.»; anything else (403, 404 once finance is switched off mid-session, 500, network) → «فهرست
+  پیش‌فاکتورها بارگذاری نشد.» — both `app-error-banner` with «تلاش دوباره».
 
 ## Maintenance (CMMS)
 
