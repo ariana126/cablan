@@ -120,6 +120,21 @@ verified by hand on staging (plan Task 6): the list against the query run by han
 amounts against Nosa's printed pro-forma (addition/deduction lines, `prtr_TransKind <> 0`, are
 that check's open question).
 
+**A dev stack may read the real Nosa** (`.env`, `NODE_ENV=development`, `SALES_DATA_SOURCE=nosa`),
+but only from a machine whose IP the office router whitelists (the team server's is).
+`.env.example` stays `in-memory`, so a fresh setup never reaches Nosa; the test stack is forced
+in-memory whatever its env says. Such a stack sets `NOSA_HOST=95.38.53.86`, `NOSA_PORT=1433`,
+`NOSA_DATABASE=_AccXP_14055`, the read-only login in `NOSA_USER`/`NOSA_PASSWORD` (never
+committed), `NOSA_TLS_CA` = Nosa's self-signed certificate `CN=WMSvc-SERVER` (valid to 2029-03-03;
+a SQL Server restart does not regenerate it) and `NOSA_TLS_SERVER_NAME=WMSvc-SERVER`, since the
+certificate names that while `NOSA_HOST` is an IP. Verified on the dev stack 2026-12-09: pinning
+that SHA-1, extension-less self-signed certificate is accepted. There, a 503
+`sales-data-unavailable` means Nosa is unreachable (its server or the line is down), not a bug; and
+it is the live accounting database on a read-only login, so keep exploratory calls light.
+`openssl s_client` cannot fetch the certificate, because SQL Server wraps TLS inside TDS PRELOGIN:
+it takes a small client that sends PRELOGIN with `ENCRYPTION=ON` and runs the TLS handshake inside
+TDS packets — no login needed.
+
 ## Testing support (`infrastructure/testing/`)
 
 `InMemorySalesDocuments` holds pro-formas as Nosa would (series included) and answers as the port

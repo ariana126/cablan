@@ -638,6 +638,13 @@ lists them, each with its own Gherkin as its PRD.
 - **No test connects to Nosa** — not unit, integration, acceptance, nor a Nosa-shaped container. The
   test stack binds an in-memory source the suite seeds through `testing/finance/*`; the Nosa adapter
   is checked **by hand on staging** after every change to it.
+- **A dev stack may read the real Nosa** (`SALES_DATA_SOURCE=nosa` in `backend/.env`, only on a
+  whitelisted machine such as the team server), which is how an agent checks finance against actual
+  data. `backend/.env.example` stays `in-memory`, so a fresh setup never reaches Nosa. Nosa's
+  certificate is self-signed `CN=WMSvc-SERVER` (valid to 2029-03-03), pinned with
+  `NOSA_TLS_SERVER_NAME=WMSvc-SERVER` since `NOSA_HOST` is an IP; details in
+  `backend/src/modules/finance/CLAUDE.md`. There a 503 `sales-data-unavailable` means Nosa is
+  unreachable, not a bug, and every call reads the live accounting database — keep them light.
 - **`FINANCE_START_DATE`** bounds every read: nothing in Nosa dated before it exists for finance.
 - Roles: the CEO is the System Admin; `sales_accountant` and `sales_manager` reach finance only, and
   no other role reaches finance.
