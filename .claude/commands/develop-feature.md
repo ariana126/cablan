@@ -20,7 +20,7 @@ dispatches below tell each subagent which to invoke.
 | Steps 2–5, every agent | `superpowers:test-driven-development` |
 | Step 6, any failure | `superpowers:systematic-debugging` (the owning agent, before it fixes) |
 | Steps 6 and 7, before any success claim | `superpowers:verification-before-completion` |
-| Step 7, diff review | `superpowers:requesting-code-review` |
+| Step 6 (before the first round) and step 7, diff review | `superpowers:requesting-code-review` |
 
 Where a skill's own process says to ask the user or wait for approval, **normal mode** does so at
 the checkpoints this file already names, and **auto mode** decides and continues — a skill never
@@ -57,10 +57,38 @@ adds a stop of its own. Subagents cannot ask anyone, so they take the default in
 - **Never cross project boundaries.** `qa-engineer` never edits backend code or `.feature`
   files; `backend-engineer` never references `acceptance-tests/`; `frontend-engineer` stays
   inside `frontend/` and never hand-edits the generated API client.
+- **Dispatches run asynchronously** even with `run_in_background: false`, so ordering between
+  steps rests on completion notifications. Don't send an agent its next step until its report
+  for the current one has arrived.
+- **Agents run their checks in one foreground command and report once.** Tell every agent this
+  in its dispatch: a subagent is never woken by its own background job, and each background
+  check it waits on wakes you for nothing.
+- **"Waiting on background work" may mean stalled.** If an agent says it is waiting and two
+  notifications (or ~10 minutes) pass with no new output, check the process yourself
+  (`ps -eo etime,args`, `docker ps`). If a build, install or check has hung or already ended, kill
+  what is hung and `SendMessage` the agent to re-run it in the foreground and report — don't wait.
+  A hung `npm ci` once sat for 87 minutes as "waiting".
+- **Shell commands: one command per call.** In a worktree session the isolation guard refuses
+  compound lines that mix `git` with `cd`, heredocs or pipes. Run each `git` command on its own,
+  from the worktree root, and write files with the Write tool, not heredocs.
+- **Heavy checks may be CI-only on this machine.** Where `CABLAN_HEAVY_CHECKS_IN_CI` is set,
+  `make run-guardrails`, the integration and acceptance suites and `lint-accessibility` refuse
+  locally; a refusal is not a failure. Every "run guardrails" below then means the dispatched
+  wip-branch CI run that `CLAUDE.local.md` describes, and agents can't run a scenario or an
+  integration spec themselves — see steps 3 and 6 for what that changes.
 
 ## Arguments and modes
 
-`$1` is the `.feature` file or area. In the rest of `$ARGUMENTS`:
+`$1` is the `.feature` file or area. **Several `.feature` paths may be given** when one issue
+changes them around one design: they share one design, one plan, one dispatch per agent and one
+guardrails round. Prefer that over one run per file. When the caller runs this once per file anyway,
+design the whole issue in the first run and say so in the design; later runs reuse that design.
+
+**Verification run.** If a CI or guardrails run on the current tree already shows every scenario of
+the target feature passing (none pending), and no file it covers has changed since, skip steps 1–8:
+cite that run, write the retro if `--retro` is set, and commit.
+
+In the rest of `$ARGUMENTS`:
 
 - **`--auto`**, anywhere, selects auto mode. Strip it before relaying anything.
 - **`--retro`**, anywhere, turns on step 9's run retrospective. Strip it too — flags are yours,
@@ -91,8 +119,16 @@ guessing one is worse than asking. Step 6's failure cap applies in both modes.
 - If `$1` is empty, stop and ask which `.feature` file or area to develop. Do not guess.
 - Read the target `.feature` under `acceptance-tests/specs/`. **Do not edit it** — it is
   read-only input authored by the team.
+- Check every new or changed example against the other rules of its feature file (who may act,
+  what is refused). Where two approved rules conflict, keep the older rule's actor or constraint,
+  and note the deviation in the design and the final report.
+- If this session authored or edited any `.feature` file, run the cucumber dry-run over the
+  whole suite (`npx cucumber-js --dry-run` in the acceptance-tests container) before anyone
+  approves it or any agent reads it: a parse error stops every scenario.
 - Get only the grounding the decisions below need: at most the root `CLAUDE.md` and one
-  module's. Do not survey the codebase — the owning agents do that inside their own projects.
+  module's, plus targeted reads the checklist below asks for (a `grep` of
+  `acceptance-tests/specs/`, the existing response DTOs the contract touches). Do not survey the
+  codebase — the owning agents do that inside their own projects.
 - Invoke `superpowers:brainstorming` to produce the **design**, and `superpowers:writing-plans`
   to produce the **plan**. Both are written as files, and both are committed in step 10:
   - design → `docs/superpowers/specs/<YYYY-MM-DD>-<feature>-design.md`
@@ -107,6 +143,44 @@ guessing one is worse than asking. Step 6's failure cap applies in both modes.
     module or a behaviour on an existing aggregate, the endpoints and their problem types,
     sync or async, what the read model looks like;
   - the risks, and how the user's notes constrain any of the above.
+
+  Before settling those decisions, go through this checklist. Each item cost an earlier run a
+  CI round or a rework; answer the ones that apply in the design, and skip the rest silently:
+  - **Pinned screens and exports.** Adding a column, field or line to anything an existing
+    page or export shows? `grep` `acceptance-tests/specs/` for that screen's header and field
+    tables. A table another feature pins exactly must not change: place the new value
+    elsewhere, or list the amendment for approval.
+  - **Where each refusal shows.** For every new problem type: a field error under which field,
+    or the dialog's `role="alert"` banner.
+  - **Implicit preconditions.** For every count or list a `Then` asserts: which records the
+    scenario's preconditions create implicitly (a daily BOM defines its order, say), so the
+    pinned numbers count what the scenario will actually hold.
+  - **Existing contract first.** Read the existing response DTOs (and the audit module's
+    change-line convention) for every endpoint the contract touches. Name only fields that
+    exist, or mark them **new**, and state each field's nullability.
+  - **"As X already does."** Name the file and symbol that does it. If you can't, say the
+    mechanism is new.
+  - **Dependency direction.** For every check placed "before the write", name the module that
+    can run it given the dependency direction (`backend/CLAUDE.md`, Modules). If only a
+    downstream module can, say the check relies on the transaction's rollback.
+  - **Bulk writes.** For a write that changes many rows at once (a fan-out, a move, a bulk
+    rename): which locks it takes, in what order, before or after its reads, and which unique
+    constraints must be deferred to commit.
+  - **Idempotency keys.** What a repeated key with *different* content means, and whether
+    earlier outcomes are answered before or after the current state is re-checked.
+  - **Precision.** Where a value is a time or a rounded number, its precision at both ends
+    (e.g. `to` is the end of the stated minute, `HH:mm:59.999`; averages are taken on
+    milliseconds and rounded once).
+  - **Optional-value filters.** How a row with no value is selected, and what "every option
+    ticked" sends.
+  - **Reads over growing tables.** Which existing reader a new read may reuse, and whether its
+    cost must scale with the filtered range rather than with all history.
+  - **Removed fields and test doors.** For every field or endpoint the feature removes, the
+    acceptance preconditions that use it and the door that will stage them afterwards (plan the
+    test endpoint if none exists). For every test-only endpoint, which domain/application value
+    it changes at runtime: a value tests can change is a port, not a constant.
+  - **Audit labels.** A new audit record type or action is a frontend task too (the audit-log
+    label maps), even when the feature's own UI never shows the audit log.
 
   The plan breaks that into tasks per agent (QA, backend, frontend), each with the exact field
   names of every new request/response body.
@@ -132,10 +206,22 @@ One dispatch, no stop in either mode. `Agent(qa-engineer, run_in_background: fal
 > First the **Business Flow** (Specification + Domain): the step→task mapping and the
 > task/question vocabulary. Then the **Technical** (Integration) layer — abilities,
 > interactions, test data — so those tasks execute. Typecheck clean. The suite will be red
-> until the backend exists, or `@wip` per your rules; that is expected. <User notes: …>
+> until the backend exists, or `@wip` per your rules; that is expected.
+> Every `When` that sends a request asserts the answer it got (status and the fields the
+> scenario is about); never leave the judgement only to `Then`s whose facts a precondition
+> could already have made true. Before reporting, grep the Technical layer for every request
+> field the plan removes or renames and list them with zero remaining hits, and name every
+> background fixture you did not touch with why it still holds — a dry-run proves step
+> binding, not that a fixture speaks the new contract. Run your checks in one foreground
+> command and report once. <User notes: …>
 
 ### 3. Backend — domain + application  *(normal: checkpoint)*
-- Every backend dispatch opens with: "Invoke `superpowers:test-driven-development`."
+- Every backend dispatch opens with: "Invoke `superpowers:test-driven-development`." and
+  carries these lines: "Run your checks in one foreground command and report once. ts-jest
+  does not type-check here: confirm a new spec's red is a behaviour failure, and run
+  `make backend/lint` (or `nest build`) before reporting. Where `CABLAN_HEAVY_CHECKS_IN_CI`
+  stops you running a new integration spec, trace each expected value back to the fixture or
+  handler that produces it, and list in your report every spec that has never run."
 - **Normal mode.** `Agent(backend-engineer, run_in_background: false)`: "Plan the **pure
   layers** for <scenario names> — <the behaviour and the decisions from the step-1 plan>.
   Domain: aggregate, value objects, domain events, port interfaces. Application: command/query
@@ -150,8 +236,14 @@ One dispatch, no stop in either mode. `Agent(qa-engineer, run_in_background: fal
   module against them: aggregate boundaries and invariants, value objects, domain events,
   ubiquitous language, repository ports, command/query handler responsibilities, CQRS read-model
   separation. Read-only; it returns findings ranked by severity, each with the book's reasoning.
-  `SendMessage` the findings that hold up to the `backend-engineer` to fix before step 4, and
-  drop the ones that contradict the plan or `backend/CLAUDE.md` (say which in the report).
+  `SendMessage` the findings that hold up to the `backend-engineer` as a message of their own,
+  and drop the ones that contradict the plan or `backend/CLAUDE.md` (say which in the report).
+  You may send step 4 while the reviewer runs, to save wall clock; if you do, tell the backend
+  agent its findings will follow and to hold domain/application edits until they arrive. Either
+  way, the review's fixes land before step 6's `make fix-violations`, never after it.
+- **Relay contract changes verbatim.** When the backend's report changes anything QA was given
+  (a field, a problem type, a nullability), `SendMessage` QA the backend's own words, quoted —
+  never your summary. A paraphrased delta once sent QA asserting the wrong refusal.
 
 ### 4. Backend — infrastructure
 - `SendMessage` to the same agent: "Write the **infrastructure** layer to support the domain +
@@ -174,13 +266,44 @@ One dispatch, no stop in either mode. `Agent(qa-engineer, run_in_background: fal
   > The `core/` layer (gateway methods, state) and the `features/` + `ui/` layer (routes, page
   > components, form model, error/empty/loading states, navigation), with co-located specs.
   > Register every new route in `a11y/accessibility.spec.ts`, then run the browser pass on the
-  > rendered page. <User notes: …>
+  > rendered page if you have a browser tool and a reachable dev backend; if not, say so first
+  > and list the states CI's accessibility audits must cover instead. Run your checks in one
+  > foreground command and report once. <User notes: …>
+- If the frontend's report names a risk only CI can check (a layout that may fail an
+  accessibility rule, say), ask the agent to remove the risk before step 6 rather than spend a
+  CI round confirming it.
 
 ### 6. Guardrails
+- **Review before the first round.** Run step 7's code review on the working tree first, and
+  route its Critical/Important findings to their owners before any full guardrails round. A
+  review after a green round always costs a second round: about 45 minutes of CI each time, which
+  happened in seven runs in a row before this ordering.
 - Run `make fix-violations` to converge auto-fixable issues, then `make run-guardrails` — the
-  local mirror of the nine CI jobs. **Do not run `make run-acceptance-tests` separately**:
-  `run-guardrails` ends with it, and the blended suite is the most expensive thing here.
+  local mirror of the ten CI jobs — or, where `CABLAN_HEAVY_CHECKS_IN_CI` is set, the dispatched
+  wip-branch CI run `CLAUDE.local.md` describes. **Do not run `make run-acceptance-tests`
+  separately**: `run-guardrails` ends with it, and the blended suite is the most expensive thing
+  here.
+  - Scope the fix-ups to what changed: if only `acceptance-tests/` changed, run
+    `make -C acceptance-tests fix-lint` instead of the root `make fix-violations` (about
+    10 minutes for nothing otherwise); CI's full run still covers the rest.
+  - If the backend's Prisma schema or npm dependencies changed this run, run
+    `make backend/build` before `fix-violations`: a stale shared image fails
+    `generate-swagger` on the old Prisma client.
+  - Take a CI run's ID from
+    `gh run list --workflow ci.yml --branch <wip> --limit 1 --json databaseId -q '.[0].databaseId'`,
+    never from the dispatch URL by hand. `gh run watch` can exit early on a queued run (404) or
+    on GitHub API 502s; confirm with `gh run view "$RUN" --json status,conclusion` before
+    reading the result.
+  - A follow-up run on the same work uses a new wip branch (`wip/<slug>-2`), not a force-push
+    of rewritten history to the old one.
 - Report the **actual** output; never claim a pass you didn't run.
+- **Diagnose an acceptance failure from the living documentation, not the log.** The CI log
+  shows the assertion; the run's `living-documentation` artifact
+  (`gh run download "$RUN" -n living-documentation -D <dir outside the repo>`) holds each
+  scenario's HTTP exchanges and a screenshot of a failing UI step. Quote the failing scenario's
+  title, its outline row, and the last request and response (or the screenshot's finding) in
+  the routed message. Never route from the log's `feature:line` alone: one run routed a scenario
+  three times because a line number was mapped to the wrong outline row.
 - Route each failure to its owner by `SendMessage` (reuse the `agentId` from that project's step
   2/3/5 dispatch — never open a fresh `Agent` call for a project already dispatched this run,
   per "How this works" above), telling it to invoke `superpowers:systematic-debugging` before
@@ -193,20 +316,26 @@ One dispatch, no stop in either mode. `Agent(qa-engineer, run_in_background: fal
   its own fix against a targeted, live check** — the specific failing scenario, a direct
   `curl`/API round-trip, a throwaway browser pass — rather than reporting done from a code read
   alone. A full round is the most expensive thing here; spend one confirming a fix that's
-  already been verified once, not discovering for the first time whether it worked.
+  already been verified once, not discovering for the first time whether it worked. Where the
+  check is CI-only on this machine (a scenario, an accessibility audit, an integration spec),
+  the agent confirms what it can locally and says what only the next round will prove.
 - **If one failure survives three routed fixes, stop and report it** with the output, in both
-  modes. Three agents taking turns at a wall is not progress.
+  modes. Three agents taking turns at a wall is not progress. The cap counts failed attempts at
+  the **same** failure: a chain of fixes that each landed and uncovered a different failure
+  does not count towards it.
 - `make down` once green.
 
 ### 7. Review and refactor
-- Invoke `superpowers:requesting-code-review` on the full diff of every touched project. The
-  owning agents already applied their own
+- The first review — `superpowers:requesting-code-review` on the full diff of every touched
+  project — ran at the start of step 6. Here, after the green round, review only what changed
+  since then, if anything did. The owning agents already applied their own
   skills — `handbook:screenplay-guideline`, `handbook:oop-guideline` /
   `handbook:architecture-guideline` / `handbook:test-guideline`, `angular-developer` /
   `frontend-design:frontend-design` — so you don't invoke them.
 - Apply improving refactors through the owning agent. Re-run `make run-guardrails` **only if
   you changed something** — and apply `superpowers:verification-before-completion`: report only
-  what you ran — then `make down`.
+  what you ran — then `make down`. A new CI dispatch on the same ref cancels the running one, so
+  batch everything that needs a round into one dispatch.
 
 ### 8. Update docs and CLAUDE.md files
 - Invoke `claude-md-management:claude-md-improver` on the root `CLAUDE.md` and the `CLAUDE.md`
@@ -216,6 +345,9 @@ One dispatch, no stop in either mode. `Agent(qa-engineer, run_in_background: fal
   sections. Respect the one-way dependency rule — `backend/` and `frontend/` docs never name
   `acceptance-tests/`.
 - Also update any other doc the feature made stale (READMEs, living-documentation notes).
+- A project or module `CLAUDE.md` may instead be updated by its owning agent, which already
+  holds the context: `SendMessage` it, and say outright that it is authorized to edit its
+  project's own `CLAUDE.md` in this step (an agent once refused, reading it as outside its remit).
 
 ### 9. Run retrospective  *(only with `--retro`)*
 
@@ -278,6 +410,7 @@ Record:
   | orchestrator (steps 1, 7, 8) | — | — | | | |
   | guardrails (step 6) | — | — | | | |
   | book reviewer (step 3) | | | | | |
+  | code reviewer (steps 6–7) | | | | | |
 
   A skipped agent is a `0 | 0 | — | — | —` row, not a missing one — three of these can be empty and
   that shape is itself the finding. Follow the table with a sentence on which step dominated and
@@ -306,12 +439,21 @@ report.
 
 ### 10. Commit
 - `git status` and `git diff` to review what will be committed.
-- Make separate Conventional Commits, in this order, each ending with:
-  `Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>`
-  1. `docs(<feature>): design and plan` — the step-1 files under `docs/superpowers/`.
+- Make separate Conventional Commits, in this order, each ending with the `Co-Authored-By`
+  trailer the session's attribution names (the running model, not a fixed one):
+  1. `docs(<feature>): design and plan` — the step-1 files under `docs/superpowers/`, **if not
+     already committed** (a brainstorm before the command may have committed them); skip it
+     otherwise.
   2. `feat(...)` — the implementation, tests, regenerated artifacts and, with `--retro`, the
      retro file.
   3. `docs(<feature>): update CLAUDE.md files` — step 8's changes (skip if none).
+- If any approved `.feature` file was edited after approval, list each edit (scenario and a
+  one-line reason) under "Gherkin changed after approval" in the `feat` commit body and in the
+  final report.
+- Where guardrails ran as a wip-branch CI dispatch, commit on the branch `CLAUDE.local.md`'s
+  flow lands on (squash from the wip branch onto `main`). In a background worktree session
+  where that flow doesn't apply, `git reset --soft` the temporary wip commit before making these
+  commits.
 - **Normal mode:** show the messages to the user and commit **only after they confirm**. Do not
   push — that is theirs to do.
 - **Auto mode:** commit, then `git push` on whatever branch is checked out, `main` included
