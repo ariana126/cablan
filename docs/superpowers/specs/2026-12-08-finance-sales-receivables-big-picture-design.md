@@ -213,3 +213,48 @@ from what the Nosa mapping shows and handed to management to announce.
 - Exact role-to-action matrix per area — proposed in each area's Gherkin and approved with Sina.
 - How the «مالی» category is hidden when the toggle is off (as long as menu, routes and API all
   agree).
+
+## 9. Where things stand (kept up to date as areas land)
+
+**Last updated 2026-12-09.**
+
+### Done
+
+- **Area 0 (finance shell)** — design §6 row 0, ADR 0012, plan
+  `docs/superpowers/plans/2026-12-08-finance-shell.md`, Gherkin `acceptance-tests/specs/finance/viewing-proformas.feature`,
+  retro `docs/retros/2026-12-09-finance-shell.md`. Commits `bef51f0`, `c6e282b` (and docs/CI after).
+  Deviations from the plan: no Prisma migration (the role column is a string); a wrong-role visitor
+  to a finance URL gets the not-found page.
+- **Nosa certificate pinned**: self-signed `CN=WMSvc-SERVER`, valid to 2029-03-03, not regenerated on
+  SQL Server restart; `NOSA_TLS_SERVER_NAME=WMSvc-SERVER` because `NOSA_HOST` is an IP. Pinning it
+  works (dev and staging, 2026-12-09). `NOSA_TLS_INSECURE` is only an emergency fallback for a changed
+  certificate (then `NOSA_TLS_CA` must be cleared).
+
+### Environments
+
+| Environment | Finance | Sales data | Notes |
+|---|---|---|---|
+| Dev on the team server (`backend/.env`) | on, from 2026-10-01 | **real Nosa** | so agents can check against actual data; a 503 `sales-data-unavailable` there = Nosa unreachable |
+| Test stacks (local, CI) | on, from 2026-10-23 | in-memory, forced by `NODE_ENV=test` | no test ever reaches Nosa (D-decision, user 2026-12-08) |
+| Staging | **on**, from 2026-10-01 | real Nosa | settings in `/home/github-runner/cablan-staging.env` (backup `…env.bak-2026-12-09`) |
+| Production | **off** | — | ships `34f1c66`. Decided: the finance settings may be pre-set in the Hamravesh panel with `FINANCE_ENABLED=false` (exactly `true`/`false`/empty — anything else stops the boot); while off, the other values are not even validated, so copy them from staging's working file |
+
+Before publishing in production, still unproven: that Nosa accepts connections from **production's**
+IP (never tried from Hamravesh), and the go-live start date (area 9).
+
+### Open questions carried into area 1
+
+- **Final amount vs Nosa's printed pro-forma**: the list sums lines (price − discount + tax + fare);
+  addition/deduction lines (`prtr_TransKind <> 0`) may change the printed total. The by-hand staging
+  comparison is the user's check, pending as of 2026-12-09.
+- **Rial vs Toman** — amounts are shown as Nosa stores them (Rial, apparently); area 1 settles it.
+- **No series-20 pro-forma has a validity date** (all 8 from 2026-10-29 to 2026-12-05) — area 1's
+  "incomplete" flag will fire on all of them; the operating protocol (BRD §3.3) should fix it at source.
+- **Pro-forma 1405061721** is dated 2026-10-29 (1405/08/07) in Nosa while its number suggests
+  1405/06/17 — late registration or a re-dated document; ask the sales accountant, since the start
+  date (D11) goes by Nosa's date.
+
+### Next
+
+Area 1 (pro-forma status). Path per §6: brainstorm with the user → map the Nosa tables it needs with
+the explorer → Gherkin settled with Sina (its PRD, D10) → design → `/develop-feature`. Not started.
