@@ -283,6 +283,14 @@ One dispatch, no stop in either mode. `Agent(qa-engineer, run_in_background: fal
   wip-branch CI run `CLAUDE.local.md` describes. **Do not run `make run-acceptance-tests`
   separately**: `run-guardrails` ends with it, and the blended suite is the most expensive thing
   here.
+  - **A scoped run may stand in for the full one** (root `CLAUDE.md`, Definition of done). Run
+    `make acceptance-scope` to get the floor. If it isn't `all`, add every area the feature
+    affects indirectly (a renamed record shown in another area's report, a new audit label), each
+    with a one-line reason, and never drop one; then dispatch `ci-scoped.yml` with those `areas`
+    and `reasons`. Use the full run when the floor is `all` or you're unsure. List the floor, the
+    added areas with reasons and the run link in the final report and the `feat` commit body. For a
+    fix loop on one failing scenario, `paths` plus `acceptance-only` gives a quick answer, but such a
+    run never counts as done.
   - Scope the fix-ups to what changed: if only `acceptance-tests/` changed, run
     `make -C acceptance-tests fix-lint` instead of the root `make fix-violations` (about
     10 minutes for nothing otherwise); CI's full run still covers the rest.

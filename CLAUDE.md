@@ -50,6 +50,24 @@ files at the repo root (this file, the root `Makefile`, `.github/`, `.claude/`).
   covers the automatable ones) and re-run — never report a task complete over a red guardrail, and
   if one genuinely cannot be run, say so rather than implying it passed. A sub-agent's "done" is
   not exempt: the orchestrator confirms the guardrails before accepting it.
+- **Only the acceptance suite may run partially** (design
+  `docs/superpowers/specs/2026-12-09-scoped-acceptance-ci-design.md`). A task is also done on a
+  green **scoped CI run** (`ci-scoped.yml`) on its wip branch, when all of these hold:
+  - the nine other gates ran in full: not `acceptance-only`, and no `paths`;
+  - its `areas` cover the floor `make acceptance-scope` printed for that tree (the run checks this
+    itself and fails otherwise). When the floor is empty and nothing was added, the skipped
+    acceptance job counts: there is nothing for it to test;
+  - the agent **added** any area it judges affected beyond the floor — indirect effects the map
+    can't see, like a renamed product shown in BOM reports — with a one-line reason each, and
+    **never removed** one;
+  - the final report and the `feat` commit body list the floor, the added areas with their
+    reasons, and the run's link.
+
+  Choose the full run instead when the floor is `all`, when the change is broad, or when in doubt;
+  a full run always counts. The scoped run is an option, not a requirement. The promotion to
+  `staging` always runs the full suite, and is the backstop for an area a selection missed.
+  `make acceptance-scope` reads the path→area map in `scripts/acceptance-scope/areas.json`: shared
+  code, and any path the map doesn't know, mean the full suite.
 - **Prefer stable, already-made packages over writing the code ourselves.** Before hand-rolling
   something a maintained library already solves (date handling, validation, auth, parsing, UI
   components, HTTP plumbing), reach for the established package — within a project that means the
@@ -137,9 +155,12 @@ make up                     # cold start every project (backend first, waits unt
 make build                  # rebuild every image
 make restart                # down, then up
 make migrate                # apply Prisma migrations to the dev stack (manual step, not part of `make up`)
-make run-unit-tests         # backend Jest + frontend Vitest unit tests (no running stack needed)
+make run-unit-tests         # backend Jest + frontend Vitest unit tests, plus the acceptance-scope selector's (no running stack needed)
 make run-integration-tests  # backend Jest integration tests against the backend test stack's Postgres
 make run-acceptance-tests   # start the test environment, then run the acceptance suite
+                            #   ACCEPTANCE_PATHS="specs/finance specs/x.feature:12" runs only those
+make acceptance-scope       # print the acceptance areas the current changes must run (BASE=origin/main)
+                            #   CHECK="finance home" exits non-zero unless the selection covers them
 make render-living-documentation  # render the living documentation from the last acceptance run
 make open-living-documentation    # render it and open it in the browser
 make run-guardrails         # run every check CI enforces, cheapest first
@@ -348,9 +369,27 @@ Worth knowing if branch protection is ever configured: with `pull_request` + `pa
 reports the skipped jobs as *not run* rather than as skipped-successes, so a docs-only PR would sit
 unmergeable behind any of the ten marked as required.
 
-A `concurrency` group of `ci-${{ github.ref }}` with `cancel-in-progress` means a new push to a PR
-— or a new promotion to `staging` — cancels the run it supersedes. A green CI run on `staging` is
-what triggers the staging deploy.
+A `concurrency` group of `ci-${{ github.workflow }}-${{ github.ref }}` with `cancel-in-progress`
+means a new push to a PR — or a new promotion to `staging` — cancels the run it supersedes. A green
+CI run on `staging` is what triggers the staging deploy.
+
+**Scoped runs.** `ci.yml` is also callable (`workflow_call`) with three inputs —
+`acceptance-paths`, `skip-acceptance`, `acceptance-only` — and `.github/workflows/ci-scoped.yml`
+(name **CI (scoped)**, dispatch only) is its one caller. `ci-scoped.yml` takes `areas`, `paths`,
+`acceptance-only` and `reasons`; its `scope` job refuses `staging` and `production`, runs
+`make acceptance-scope CHECK=<areas>` against `origin/main` and fails when the selection doesn't
+cover the floor, then calls `ci.yml` with `ACCEPTANCE_PATHS` set to `specs/<area>` per area. Every
+other trigger passes no inputs, so push, pull_request and a plain dispatch always run everything.
+Three things keep a scoped run from ever counting as a full one:
+- **It can't gate a staging deploy.** `deploy-staging.yml` listens for the workflow named `CI` and
+  looks up `ci.yml`'s own runs; a scoped run is recorded under `CI (scoped)` even though it calls
+  `ci.yml`'s jobs.
+- **It can't cancel a full run, or be cancelled by one.** Under `workflow_call`,
+  `github.workflow` is the caller's name, so the called jobs group as `ci-CI (scoped)-<ref>` while a
+  full run groups as `ci-CI-<ref>`. The caller's own group is the literal `ci-scoped-<ref>`; it must
+  never use `github.workflow`, or the call would share it and cancel its caller.
+- **Its summary says whether it counts as done**: a run with `paths` or `acceptance-only` is a fix
+  loop and never does.
 
 **A new gate means a new root target, a job that calls it, and a line in `run-guardrails`.**
 Never inline a command into the workflow: the Makefile stays the single source of truth, so what
