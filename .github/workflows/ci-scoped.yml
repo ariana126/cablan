@@ -1,0 +1,126 @@
+name: CI (scoped)
+
+# The ten CI jobs with the acceptance suite limited to the areas a change affects (design:
+# docs/superpowers/specs/2026-12-09-scoped-acceptance-ci-design.md). Dispatched by hand on a wip
+# branch; `make acceptance-scope` prints the areas the change must run, and the `scope` job fails
+# unless `areas` covers them.
+#
+# It can never gate a staging deploy: deploy-staging.yml listens for the workflow named "CI" and
+# looks up ci.yml's own runs, and this workflow's runs are neither — even though they call ci.yml.
+# Promotion to staging therefore always runs the full suite.
+run-name: >-
+  CI (scoped) — areas: ${{ inputs.areas || '(none)' }}${{ inputs.paths && format(' — paths: {0}', inputs.paths) || '' }}${{ inputs.acceptance-only && ' — acceptance only' || '' }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      areas:
+        description: Areas to run (folders under acceptance-tests/specs), space-separated; "all" for the whole suite
+        type: string
+        default: ''
+      paths:
+        description: Extra feature files or file:line under specs/ (a fix loop; such a run never counts as done)
+        type: string
+        default: ''
+      acceptance-only:
+        description: Run only the acceptance job (a fix loop; never counts as done)
+        type: boolean
+        default: false
+      reasons:
+        description: Why each area beyond the floor was added (shown in the run summary)
+        type: string
+        default: ''
+
+# A literal prefix, never github.workflow: the called ci.yml groups by github.workflow (this
+# workflow's name under workflow_call), and a shared group would make the call cancel its caller.
+concurrency:
+  group: ci-scoped-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scope:
+    name: Check the selection
+    runs-on: ubuntu-latest
+    outputs:
+      acceptance-paths: ${{ steps.select.outputs.acceptance-paths }}
+      skip-acceptance: ${{ steps.select.outputs.skip-acceptance }}
+    steps:
+      - name: Refuse staging and production
+        if: github.ref == 'refs/heads/staging' || github.ref == 'refs/heads/production'
+        run: |
+          echo "::error::A scoped run on ${GITHUB_REF_NAME} is always a mistake: promotion runs the full suite (ci.yml)."
+          exit 1
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Validate the inputs
+        env:
+          AREAS: ${{ inputs.areas }}
+          PATHS: ${{ inputs.paths }}
+        run: |
+          if ! [[ "$AREAS" =~ ^[a-z\ -]*$ ]]; then
+            echo "::error::areas may hold only lower-case area names and spaces: '$AREAS'"; exit 1
+          fi
+          for p in $PATHS; do
+            if ! [[ "$p" =~ ^specs/[A-Za-z0-9_./:-]+$ ]]; then
+              echo "::error::each path must start with specs/ and hold no other characters: '$p'"; exit 1
+            fi
+          done
+      - name: Check the selection covers the floor
+        if: inputs.paths == ''
+        env:
+          AREAS: ${{ inputs.areas }}
+        run: |
+          set -o pipefail
+          make acceptance-scope BASE=origin/main CHECK="$AREAS" | tee scope.txt
+      - name: Work out what the acceptance job runs
+        id: select
+        env:
+          AREAS: ${{ inputs.areas }}
+          PATHS: ${{ inputs.paths }}
+        run: |
+          read -r -a areas <<< "$AREAS"
+          read -r -a paths <<< "$PATHS"
+          selected=()
+          full=false
+          for area in "${areas[@]}"; do
+            if [ "$area" = all ]; then full=true; else selected+=("specs/$area"); fi
+          done
+          selected+=("${paths[@]}")
+          # "all" runs the whole suite (no paths); nothing selected skips the job.
+          skip=false
+          if [ "$full" = true ]; then selected=()
+          elif [ "${#selected[@]}" -eq 0 ]; then skip=true; fi
+          echo "acceptance-paths=${selected[*]}" >> "$GITHUB_OUTPUT"
+          echo "skip-acceptance=$skip" >> "$GITHUB_OUTPUT"
+      - name: Summarise the run
+        env:
+          AREAS: ${{ inputs.areas }}
+          PATHS: ${{ inputs.paths }}
+          REASONS: ${{ inputs.reasons }}
+          ACCEPTANCE_ONLY: ${{ inputs.acceptance-only }}
+          SELECTED: ${{ steps.select.outputs.acceptance-paths }}
+          SKIP: ${{ steps.select.outputs.skip-acceptance }}
+        run: |
+          {
+            echo "## Scoped CI"
+            if [ -n "$PATHS" ] || [ "$ACCEPTANCE_ONLY" = "true" ]; then
+              echo "**This run does not count as done**: it has \`paths\` or is acceptance-only (a fix loop)."
+            else
+              echo "**This run counts as done if every job is green**: nine gates in full, acceptance over the selected areas."
+            fi
+            echo
+            echo "- Areas: ${AREAS:-(none)}"
+            echo "- Acceptance runs: $([ "$SKIP" = true ] && echo 'nothing (no area affected)' || echo "${SELECTED:-the whole suite}")"
+            [ -n "$REASONS" ] && echo "- Areas added beyond the floor, and why: $REASONS"
+            if [ -f scope.txt ]; then echo; echo '```'; cat scope.txt; echo '```'; fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  ci:
+    name: CI
+    needs: scope
+    uses: ./.github/workflows/ci.yml
+    with:
+      acceptance-paths: ${{ needs.scope.outputs.acceptance-paths }}
+      skip-acceptance: ${{ needs.scope.outputs.skip-acceptance == 'true' }}
+      acceptance-only: ${{ inputs.acceptance-only }}
