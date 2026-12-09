@@ -1,0 +1,171 @@
+{
+  "areas": [
+    "audit-logging",
+    "authentication",
+    "bom-analyzing",
+    "bom-registration",
+    "bom-reporting",
+    "finance",
+    "home",
+    "maintenance-management",
+    "planning",
+    "quality-control"
+  ],
+  "rules": [
+    {
+      "comment": "Cannot change behaviour: docs, Claude settings, unit specs (their own gate), files derived from code the map already covers. Migrations are handled in select.mjs.",
+      "paths": [
+        "**/*.md",
+        "docs/**",
+        ".claude/**",
+        "**/.claude/**",
+        "**/*.spec.ts",
+        "backend/test/**",
+        "backend/prisma/migrations/**",
+        "backend/docs/openapi.*",
+        "frontend/api/openapi.json",
+        "frontend/a11y/**",
+        "frontend/design/**",
+        "frontend/docs/**"
+      ],
+      "areas": []
+    },
+    {
+      "comment": "Navigation and access; a new page's own area comes from its feature folder.",
+      "paths": ["frontend/src/app/app.routes.ts"],
+      "areas": ["authentication", "home"]
+    },
+    {
+      "comment": "Every scenario logs in, so identity and the login page are shared by all.",
+      "paths": [
+        "backend/src/modules/identity/**",
+        "backend/prisma/schema/identity.prisma",
+        "frontend/src/app/features/login/**",
+        "backend/prisma/schema/_config.prisma"
+      ],
+      "areas": "all"
+    },
+    {
+      "paths": ["backend/src/modules/finance/**", "backend/prisma/schema/finance.prisma"],
+      "areas": ["finance"]
+    },
+    {
+      "comment": "The audit log records every module's events.",
+      "paths": ["backend/src/modules/audit-logging/**", "backend/prisma/schema/audit-logging.prisma"],
+      "areas": ["audit-logging"]
+    },
+    {
+      "paths": ["backend/src/modules/maintenance/**", "backend/prisma/schema/maintenance.prisma"],
+      "areas": ["audit-logging", "home", "maintenance-management", "quality-control"]
+    },
+    {
+      "comment": "Products, MIs and BOMs (orders live in boms) feed every BOM area and planning.",
+      "paths": [
+        "backend/src/modules/products/**",
+        "backend/src/modules/manufacturing-instructions/**",
+        "backend/src/modules/boms/**",
+        "backend/prisma/schema/products.prisma",
+        "backend/prisma/schema/manufacturing-instructions.prisma",
+        "backend/prisma/schema/boms.prisma"
+      ],
+      "areas": ["audit-logging", "bom-analyzing", "bom-registration", "bom-reporting", "home", "planning"]
+    },
+    { "paths": ["frontend/src/app/features/finance/**"], "areas": ["finance"] },
+    { "paths": ["frontend/src/app/features/audit-log/**"], "areas": ["audit-logging"] },
+    { "paths": ["frontend/src/app/features/users/**"], "areas": ["authentication"] },
+    {
+      "paths": ["frontend/src/app/features/home/**", "frontend/src/app/features/not-found/**"],
+      "areas": ["authentication", "bom-analyzing", "bom-registration", "home"]
+    },
+    { "paths": ["frontend/src/app/features/orders/**"], "areas": ["planning"] },
+    {
+      "paths": [
+        "frontend/src/app/features/equipment/**",
+        "frontend/src/app/features/maintenance-activities/**",
+        "frontend/src/app/features/pm-dashboard/**",
+        "frontend/src/app/features/pm-plans/**",
+        "frontend/src/app/features/pm-schedule/**"
+      ],
+      "areas": ["maintenance-management"]
+    },
+    {
+      "paths": [
+        "frontend/src/app/features/qc-activities/**",
+        "frontend/src/app/features/qc-equipment/**",
+        "frontend/src/app/features/qc-executions/**",
+        "frontend/src/app/features/qc-inspection/**"
+      ],
+      "areas": ["quality-control"]
+    },
+    {
+      "paths": [
+        "frontend/src/app/features/materials/**",
+        "frontend/src/app/features/components/**",
+        "frontend/src/app/features/manufacturing-instructions/**",
+        "frontend/src/app/features/products/**"
+      ],
+      "areas": ["bom-analyzing", "bom-registration", "bom-reporting", "home", "planning"]
+    },
+    {
+      "paths": ["frontend/src/app/features/standard-boms/**", "frontend/src/app/features/boms/**"],
+      "areas": ["bom-analyzing", "bom-registration", "bom-reporting"]
+    },
+    { "paths": ["frontend/src/app/features/bom-dashboard/**"], "areas": ["bom-analyzing", "home"] },
+    {
+      "comment": "A feature file affects only its own scenarios.",
+      "paths": ["acceptance-tests/specs/*/**"],
+      "areas": "by-folder"
+    },
+    {
+      "comment": "finance and home are imported only by the areas listed; every other area's screenplay or steps is imported by screenplay/common, support or common.steps.ts, so it is shared.",
+      "paths": ["acceptance-tests/screenplay/finance/**", "acceptance-tests/step-definitions/finance/**"],
+      "areas": ["finance"]
+    },
+    {
+      "paths": ["acceptance-tests/screenplay/home/**", "acceptance-tests/step-definitions/home/**"],
+      "areas": ["authentication", "bom-analyzing", "bom-registration", "finance", "home"]
+    },
+    { "paths": ["acceptance-tests/screenplay/ui/proformas-page.ts"], "areas": ["finance"] },
+    { "paths": ["acceptance-tests/screenplay/ui/audit-log-page.ts"], "areas": ["audit-logging"] },
+    { "paths": ["acceptance-tests/screenplay/ui/orders-page.ts"], "areas": ["planning"] },
+    { "paths": ["acceptance-tests/screenplay/ui/users-page.ts"], "areas": ["authentication"] },
+    { "paths": ["acceptance-tests/screenplay/ui/standard-bom-reports-page.ts"], "areas": ["bom-reporting"] },
+    {
+      "paths": ["acceptance-tests/screenplay/ui/qc-activities-page.ts", "acceptance-tests/screenplay/ui/qc-inspection-page.ts"],
+      "areas": ["quality-control"]
+    },
+    {
+      "paths": [
+        "acceptance-tests/screenplay/ui/daily-pm-schedule-page.ts",
+        "acceptance-tests/screenplay/ui/equipment-page.ts",
+        "acceptance-tests/screenplay/ui/maintenance-activities-page.ts",
+        "acceptance-tests/screenplay/ui/pm-dashboard-page.ts",
+        "acceptance-tests/screenplay/ui/pm-overview-page.ts",
+        "acceptance-tests/screenplay/ui/pm-plan-import-dialog.ts",
+        "acceptance-tests/screenplay/ui/pm-plans-page.ts",
+        "acceptance-tests/screenplay/ui/specialty-assignment-dialog.ts"
+      ],
+      "areas": ["maintenance-management"]
+    },
+    {
+      "paths": [
+        "acceptance-tests/screenplay/ui/manufacturing-instructions-page.ts",
+        "acceptance-tests/screenplay/ui/materials-page.ts",
+        "acceptance-tests/screenplay/ui/product-details-dialog.ts",
+        "acceptance-tests/screenplay/ui/product-tree-page.ts",
+        "acceptance-tests/screenplay/ui/products-page.ts",
+        "acceptance-tests/screenplay/ui/standard-boms-page.ts",
+        "acceptance-tests/screenplay/ui/standard-weights-dialog.ts"
+      ],
+      "areas": ["bom-registration"]
+    },
+    { "paths": ["acceptance-tests/screenplay/ui/components-page.ts"], "areas": ["bom-registration", "home"] },
+    { "paths": ["acceptance-tests/screenplay/ui/boms-page.ts"], "areas": ["bom-analyzing", "bom-registration"] },
+    { "paths": ["acceptance-tests/screenplay/ui/bom-reports-page.ts"], "areas": ["bom-registration", "bom-reporting"] },
+    { "paths": ["acceptance-tests/screenplay/ui/bom-dashboard-page.ts"], "areas": ["bom-analyzing", "home"] },
+    {
+      "paths": ["acceptance-tests/screenplay/ui/home-page.ts"],
+      "areas": ["authentication", "bom-analyzing", "bom-registration", "home"]
+    }
+  ]
+}

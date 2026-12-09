@@ -16,10 +16,28 @@ on:
       - '.claude/**'
       - '**/.claude/**'
   workflow_dispatch:
+  # ci-scoped.yml calls this workflow to run the same ten jobs over a subset of the acceptance suite.
+  # Every other trigger passes no inputs, so push, pull_request and a plain dispatch run everything.
+  workflow_call:
+    inputs:
+      acceptance-paths:
+        description: Paths under acceptance-tests/ to run; empty runs the whole suite
+        type: string
+        default: ''
+      skip-acceptance:
+        description: Skip the acceptance job (the change selects no area)
+        type: boolean
+        default: false
+      acceptance-only:
+        description: Run only the acceptance job (a fix loop; never counts as done)
+        type: boolean
+        default: false
 
-# A new push to the same pull request cancels the run it supersedes.
+# A new push to the same pull request cancels the run it supersedes. Under workflow_call,
+# github.workflow is the caller's name ("CI (scoped)"), so a scoped run groups apart from a full one
+# on the same ref and neither cancels the other.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 # Every job is a checkout plus one root Make target. The Makefile stays the single
@@ -28,6 +46,7 @@ concurrency:
 jobs:
   format:
     name: Check format
+    if: ${{ !inputs.acceptance-only }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -35,6 +54,7 @@ jobs:
 
   lint:
     name: Check lint
+    if: ${{ !inputs.acceptance-only }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -42,6 +62,7 @@ jobs:
 
   lint-styles:
     name: Check design tokens
+    if: ${{ !inputs.acceptance-only }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -49,6 +70,7 @@ jobs:
 
   lint-architecture:
     name: Check architecture
+    if: ${{ !inputs.acceptance-only }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -56,6 +78,7 @@ jobs:
 
   lint-swagger:
     name: Check swagger
+    if: ${{ !inputs.acceptance-only }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -63,6 +86,7 @@ jobs:
 
   lint-api-contract:
     name: Check API contract
+    if: ${{ !inputs.acceptance-only }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -70,6 +94,7 @@ jobs:
 
   accessibility:
     name: Check accessibility
+    if: ${{ !inputs.acceptance-only }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -87,6 +112,7 @@ jobs:
 
   unit-tests:
     name: Run unit tests
+    if: ${{ !inputs.acceptance-only }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -94,6 +120,7 @@ jobs:
 
   integration-tests:
     name: Run integration tests
+    if: ${{ !inputs.acceptance-only }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -101,10 +128,27 @@ jobs:
 
   acceptance-tests:
     name: Run acceptance tests
+    if: ${{ !inputs.skip-acceptance }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+      # The paths reach a shell through Make, so refuse anything but plain spec paths, whoever calls.
+      - name: Validate acceptance paths
+        env:
+          ACCEPTANCE_PATHS: ${{ inputs.acceptance-paths }}
+        run: |
+          if [ "$(printf '%s' "$ACCEPTANCE_PATHS" | wc -l)" -ne 0 ]; then
+            echo "::error::acceptance-paths must be one line"; exit 1
+          fi
+          read -r -a paths <<< "$ACCEPTANCE_PATHS"
+          for p in "${paths[@]}"; do
+            if ! [[ "$p" =~ ^specs/[A-Za-z0-9_./:-]+$ ]]; then
+              echo "::error::each acceptance path must start with specs/ and hold no other characters: '$p'"; exit 1
+            fi
+          done
       - run: make run-acceptance-tests
+        env:
+          ACCEPTANCE_PATHS: ${{ inputs.acceptance-paths }}
       # A failing suite still publishes what it managed to record, so the failure can
       # be read as living documentation rather than scraped out of the job log.
       # continue-on-error: if the suite never got far enough to start its container,

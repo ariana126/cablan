@@ -127,6 +127,10 @@ make logs                # tail the container's logs
 make ps                  # container status
 make sh                  # open a shell in the container
 make run                 # run the full acceptance suite
+make run ACCEPTANCE_PATHS="specs/finance specs/home/role-based-home-page.feature:12"
+                         # run only these paths (space-separated, relative to this directory; folders,
+                         # feature files or file:line) via `npm test -- -p selected …`; also read from
+                         # the environment, and empty or unset runs everything
 make render-living-documentation   # render the living documentation from the last run
 make open-living-documentation     # render it, then open it in the browser
 make npm <script>        # run any package.json script inside the container

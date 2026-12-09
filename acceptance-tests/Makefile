@@ -28,9 +28,11 @@ ps: ## Show container status
 sh: ## Open a shell in the container
 	docker compose exec app bash
 
-run: ## Run the BDD acceptance suite (requires the backend and frontend test stacks to be running)
+# ACCEPTANCE_PATHS (optional, space-separated, relative to this directory: area folders, feature
+# files or file:line) narrows the run through cucumber.cjs's `selected` profile; empty runs it all.
+run: ## Run the BDD acceptance suite, or only ACCEPTANCE_PATHS (requires the backend and frontend test stacks to be running)
 	@if [ -n "$(CABLAN_HEAVY_CHECKS_IN_CI)" ]; then echo "make $@ runs in GitHub Actions on this machine (CABLAN_HEAVY_CHECKS_IN_CI is set). Dispatch CI on your wip branch: gh workflow run ci.yml --ref wip/<slug>. To run it here anyway: CABLAN_HEAVY_CHECKS_IN_CI= make $@" >&2; exit 1; fi
-	docker compose exec app npm test
+	docker compose exec app npm test$(if $(strip $(ACCEPTANCE_PATHS)), -- -p selected $(strip $(ACCEPTANCE_PATHS)))
 
 render-living-documentation: ## Render the living documentation from the last run into target/site/serenity
 	@if [ -n "$(CABLAN_HEAVY_CHECKS_IN_CI)" ]; then echo "make $@ runs in GitHub Actions on this machine (CABLAN_HEAVY_CHECKS_IN_CI is set). Dispatch CI on your wip branch: gh workflow run ci.yml --ref wip/<slug>. To run it here anyway: CABLAN_HEAVY_CHECKS_IN_CI= make $@" >&2; exit 1; fi

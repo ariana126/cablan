@@ -9,7 +9,7 @@ PROJECTS := backend frontend acceptance-tests
 # refusal names a target that exists here and nothing starts before it.
 REFUSE_HEAVY = @if [ -n "$(CABLAN_HEAVY_CHECKS_IN_CI)" ]; then echo "make $@ runs in GitHub Actions on this machine (CABLAN_HEAVY_CHECKS_IN_CI is set). Dispatch CI on your wip branch: gh workflow run ci.yml --ref wip/<slug>. To run it here anyway: CABLAN_HEAVY_CHECKS_IN_CI= make $@" >&2; exit 1; fi
 
-.PHONY: help setup up down restart build ps lint fix-lint lint-styles fix-lint-styles format fix-format lint-architecture lint-swagger generate-swagger lint-api-contract sync-api-contract lint-accessibility run-unit-tests run-integration-tests run-acceptance-tests run-guardrails fix-violations render-living-documentation open-living-documentation migrate reset promote-staging promote-production FORCE
+.PHONY: help setup up down restart build ps lint fix-lint lint-styles fix-lint-styles format fix-format lint-architecture lint-swagger generate-swagger lint-api-contract sync-api-contract lint-accessibility run-unit-tests test-acceptance-scope acceptance-scope run-integration-tests run-acceptance-tests run-guardrails fix-violations render-living-documentation open-living-documentation migrate reset promote-staging promote-production FORCE
 
 help: ## Show available commands
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-28s\033[0m %s\n", $$1, $$2}'
@@ -89,6 +89,24 @@ migrate: ## Apply Prisma migrations against the running backend
 run-unit-tests: ## Run the backend and frontend unit tests (no running stack needed)
 	@$(MAKE) -C backend run-unit-tests
 	@$(MAKE) -C frontend run-unit-tests
+	@$(MAKE) test-acceptance-scope
+
+# Scoped acceptance runs (design: docs/superpowers/specs/2026-12-09-scoped-acceptance-ci-design.md).
+# The selector lives at the root because its map names all three projects. It runs on Node's
+# built-ins in the same Node image the projects use, so it needs no project's node_modules.
+SCOPE_NODE = docker run --rm -i -v "$(CURDIR)":/repo -w /repo node:24-bookworm-slim node
+BASE ?= origin/main
+
+test-acceptance-scope: ## Run the acceptance-scope selector's tests
+	@$(SCOPE_NODE) --test 'scripts/acceptance-scope/*.test.mjs'
+
+# Changed files = the working tree (committed, staged, unstaged and untracked) against the merge base
+# with BASE. --no-renames lists a moved file under both paths, so moving one out of shared code can't
+# shrink the floor. CHECK given (even empty) verifies a selection against the floor instead.
+acceptance-scope: ## Print the acceptance areas the current changes must run (BASE=origin/main; CHECK="areas" verifies a selection)
+	@base=$$(git merge-base $(BASE) HEAD) || exit 1; \
+	{ git diff --name-only --no-renames "$$base"; git ls-files --others --exclude-standard; } \
+	  | $(SCOPE_NODE) scripts/acceptance-scope/acceptance-scope.mjs $(if $(filter undefined,$(origin CHECK)),,--check "$(CHECK)")
 
 # Backend-only, like lint-architecture. Unlike the other backend checks it needs a database, so it
 # starts the backend test stack — the same one run-acceptance-tests drives — and migrates it.
@@ -106,7 +124,7 @@ run-acceptance-tests: ## Start the test environment if needed, then run the BDD 
 	@$(MAKE) -C backend test-up
 	@$(MAKE) -C frontend test-up
 	@$(MAKE) -C acceptance-tests up
-	@$(MAKE) -C acceptance-tests run
+	@$(MAKE) -C acceptance-tests run ACCEPTANCE_PATHS="$(ACCEPTANCE_PATHS)"
 
 # One recipe line per gate, not prerequisites: prerequisites are free to run in parallel
 # under -j, and the cheapest-first ordering is the whole point. Make already stops at the
@@ -124,7 +142,7 @@ run-guardrails: ## Run every check CI enforces, cheapest first
 	@$(MAKE) run-unit-tests
 	@$(MAKE) run-integration-tests
 	@$(MAKE) lint-accessibility
-	@$(MAKE) run-acceptance-tests
+	@$(MAKE) run-acceptance-tests ACCEPTANCE_PATHS=  # always the whole suite, even if one is exported
 
 # Recipe lines, not prerequisites, for the same reason as run-guardrails: order matters and
 # prerequisites may run in parallel under -j. In the backend and acceptance-tests ESLint embeds

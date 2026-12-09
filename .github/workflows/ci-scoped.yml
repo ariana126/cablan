@@ -72,7 +72,7 @@ jobs:
           AREAS: ${{ inputs.areas }}
         run: |
           set -o pipefail
-          make acceptance-scope BASE=origin/main CHECK="$AREAS" | tee scope.txt
+          make acceptance-scope BASE=origin/main CHECK="$AREAS" | tee "$RUNNER_TEMP/scope.txt"   # outside the checkout: an untracked file there would join the floor
       - name: Work out what the acceptance job runs
         id: select
         env:
@@ -113,7 +113,7 @@ jobs:
             echo "- Areas: ${AREAS:-(none)}"
             echo "- Acceptance runs: $([ "$SKIP" = true ] && echo 'nothing (no area affected)' || echo "${SELECTED:-the whole suite}")"
             [ -n "$REASONS" ] && echo "- Areas added beyond the floor, and why: $REASONS"
-            if [ -f scope.txt ]; then echo; echo '```'; cat scope.txt; echo '```'; fi
+            if [ -f "$RUNNER_TEMP/scope.txt" ]; then echo; echo '```'; cat "$RUNNER_TEMP/scope.txt"; echo '```'; fi
           } >> "$GITHUB_STEP_SUMMARY"
 
   ci:
