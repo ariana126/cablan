@@ -57,11 +57,12 @@ jobs:
           fi
           echo "sha=$SHA" >> "$GITHUB_OUTPUT"
 
-  # The two builds run on GitHub-hosted runners, whose pushes to Hamravesh's registry have hung for
-  # 20+ minutes at a time (2026-12-07, 2026-12-09) while the team server reaches it fine. A build
-  # that hasn't pushed within 15 minutes fails, and its `-fallback` job below builds and pushes the
-  # same image from the team server instead. A run that fell back still shows red — the timed-out
-  # job sets the run's conclusion — so check whether the fallback and the deploy went green.
+  # Both images are built only here, on GitHub-hosted runners. Their pushes to Hamravesh's registry
+  # have hung for 20+ minutes at a time (2026-12-07, 2026-12-09) while the team server reaches it
+  # fine, so each build saves its image on the run (one day) before pushing; a build that hasn't
+  # pushed within 15 minutes fails, and its `push-*-fallback` job pushes that same saved image from
+  # the team server — the image is never rebuilt. A run that fell back still shows red (the
+  # timed-out job sets the run's conclusion), so check whether the fallback and the deploy went green.
   build-backend:
     name: Build backend
     needs: ci-passed
@@ -72,11 +73,22 @@ jobs:
         with:
           ref: ${{ needs.ci-passed.outputs.sha }}
 
-      # Reuses the same target a developer runs locally (see backend/Makefile) rather than
-      # re-implementing the build in the workflow — the Makefile stays the one place that knows
-      # how to build this image.
+      # Reuses the same target a developer runs locally rather than re-implementing the build in
+      # the workflow — the Makefile stays the one place that knows how to build this image.
       - name: Build the production image
         run: make backend/build-prod
+
+      # Kept on the run before the push is tried, so the fallback can push this very image.
+      - name: Save the image for the fallback
+        run: docker save cablan-backend:prod | gzip -1 > "$RUNNER_TEMP/backend-image.tar.gz"
+
+      - name: Keep the saved image on the run
+        uses: actions/upload-artifact@v7
+        with:
+          name: backend-image
+          path: ${{ runner.temp }}/backend-image.tar.gz
+          compression-level: 0 # already gzipped
+          retention-days: 1
 
       # Darkube resolves an app's image by tag from the registry that app was created against —
       # not from an arbitrary external registry — so this has to be Hamravesh's own registry, not
@@ -89,7 +101,7 @@ jobs:
           IMAGE: ${{ vars.HAMRAVESH_REGISTRY }}/${{ vars.DARKUBE_BACKEND_APP_NAME }}
           SHA: ${{ needs.ci-passed.outputs.sha }}
         run: |
-          docker login "$REGISTRY" -u "$REGISTRY_USER" -p "$REGISTRY_PASSWORD"
+          printf '%s' "$REGISTRY_PASSWORD" | docker login "$REGISTRY" -u "$REGISTRY_USER" --password-stdin
           SHORT_SHA="${SHA:0:7}"
           docker tag cablan-backend:prod "$IMAGE:$SHORT_SHA"
           docker push "$IMAGE:$SHORT_SHA"
@@ -104,9 +116,26 @@ jobs:
         with:
           ref: ${{ needs.ci-passed.outputs.sha }}
 
+      # Reuses the same target a developer runs locally rather than re-implementing the build in
+      # the workflow — the Makefile stays the one place that knows how to build this image.
       - name: Build the production image
         run: make frontend/build-prod
 
+      # Kept on the run before the push is tried, so the fallback can push this very image.
+      - name: Save the image for the fallback
+        run: docker save cablan-frontend-prod:latest | gzip -1 > "$RUNNER_TEMP/frontend-image.tar.gz"
+
+      - name: Keep the saved image on the run
+        uses: actions/upload-artifact@v7
+        with:
+          name: frontend-image
+          path: ${{ runner.temp }}/frontend-image.tar.gz
+          compression-level: 0 # already gzipped
+          retention-days: 1
+
+      # Darkube resolves an app's image by tag from the registry that app was created against —
+      # not from an arbitrary external registry — so this has to be Hamravesh's own registry, not
+      # GHCR. The staging server pulls from the same place.
       - name: Tag and push to the Hamravesh registry
         env:
           REGISTRY: ${{ vars.HAMRAVESH_REGISTRY }}
@@ -115,96 +144,104 @@ jobs:
           IMAGE: ${{ vars.HAMRAVESH_REGISTRY }}/${{ vars.DARKUBE_FRONTEND_APP_NAME }}
           SHA: ${{ needs.ci-passed.outputs.sha }}
         run: |
-          docker login "$REGISTRY" -u "$REGISTRY_USER" -p "$REGISTRY_PASSWORD"
+          printf '%s' "$REGISTRY_PASSWORD" | docker login "$REGISTRY" -u "$REGISTRY_USER" --password-stdin
           SHORT_SHA="${SHA:0:7}"
           docker tag cablan-frontend-prod:latest "$IMAGE:$SHORT_SHA"
           docker push "$IMAGE:$SHORT_SHA"
 
-  # The fallbacks: the same build and push, on the team server's self-hosted runner (`staging`
-  # label), only when the hosted job failed or timed out. A timeout reports `cancelled`, which is
-  # why both results count; `!cancelled()` keeps them from running when the whole run is cancelled.
-  build-backend-fallback:
-    name: Build backend (fallback)
+  # The fallbacks run only when the hosted job failed or timed out (a timeout reports `cancelled`,
+  # hence both); `!cancelled()` keeps them from running when the whole run is cancelled.
+  push-backend-fallback:
+    name: Push backend (fallback)
     needs: [ci-passed, build-backend]
     if: >-
       !cancelled() && needs.ci-passed.result == 'success' &&
       (needs.build-backend.result == 'failure' || needs.build-backend.result == 'cancelled')
     runs-on: [self-hosted, staging]
-    timeout-minutes: 30
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - name: Fetch the image the hosted job built
+        uses: actions/download-artifact@v8
         with:
-          ref: ${{ needs.ci-passed.outputs.sha }}
+          name: backend-image
+          path: ${{ runner.temp }}/backend-image
 
-      - name: Build the production image
-        run: make backend/build-prod
-
-      - name: Tag and push to the Hamravesh registry
+      - name: Load, tag and push to the Hamravesh registry
         env:
           REGISTRY: ${{ vars.HAMRAVESH_REGISTRY }}
           REGISTRY_USER: ${{ vars.HAMRAVESH_REGISTRY_USER }}
           REGISTRY_PASSWORD: ${{ secrets.HAMRAVESH_REGISTRY_PASSWORD }}
           IMAGE: ${{ vars.HAMRAVESH_REGISTRY }}/${{ vars.DARKUBE_BACKEND_APP_NAME }}
           SHA: ${{ needs.ci-passed.outputs.sha }}
+          ARCHIVE: ${{ runner.temp }}/backend-image/backend-image.tar.gz
         run: |
+          gunzip -c "$ARCHIVE" | docker load
           printf '%s' "$REGISTRY_PASSWORD" | docker login "$REGISTRY" -u "$REGISTRY_USER" --password-stdin
           SHORT_SHA="${SHA:0:7}"
           docker tag cablan-backend:prod "$IMAGE:$SHORT_SHA"
           docker push "$IMAGE:$SHORT_SHA"
+          docker rmi cablan-backend:prod
 
-      # The runner is long-lived and shared; don't leave registry credentials in its Docker config.
-      - name: Log out of the registry
+      # The runner is long-lived and shared: leave neither registry credentials nor the archive.
+      - name: Clean up
         if: always()
         env:
           REGISTRY: ${{ vars.HAMRAVESH_REGISTRY }}
-        run: docker logout "$REGISTRY"
+        run: |
+          docker logout "$REGISTRY"
+          rm -rf "$RUNNER_TEMP/backend-image"
 
-  build-frontend-fallback:
-    name: Build frontend (fallback)
+  push-frontend-fallback:
+    name: Push frontend (fallback)
     needs: [ci-passed, build-frontend]
     if: >-
       !cancelled() && needs.ci-passed.result == 'success' &&
       (needs.build-frontend.result == 'failure' || needs.build-frontend.result == 'cancelled')
     runs-on: [self-hosted, staging]
-    timeout-minutes: 30
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - name: Fetch the image the hosted job built
+        uses: actions/download-artifact@v8
         with:
-          ref: ${{ needs.ci-passed.outputs.sha }}
+          name: frontend-image
+          path: ${{ runner.temp }}/frontend-image
 
-      - name: Build the production image
-        run: make frontend/build-prod
-
-      - name: Tag and push to the Hamravesh registry
+      - name: Load, tag and push to the Hamravesh registry
         env:
           REGISTRY: ${{ vars.HAMRAVESH_REGISTRY }}
           REGISTRY_USER: ${{ vars.HAMRAVESH_REGISTRY_USER }}
           REGISTRY_PASSWORD: ${{ secrets.HAMRAVESH_REGISTRY_PASSWORD }}
           IMAGE: ${{ vars.HAMRAVESH_REGISTRY }}/${{ vars.DARKUBE_FRONTEND_APP_NAME }}
           SHA: ${{ needs.ci-passed.outputs.sha }}
+          ARCHIVE: ${{ runner.temp }}/frontend-image/frontend-image.tar.gz
         run: |
+          gunzip -c "$ARCHIVE" | docker load
           printf '%s' "$REGISTRY_PASSWORD" | docker login "$REGISTRY" -u "$REGISTRY_USER" --password-stdin
           SHORT_SHA="${SHA:0:7}"
           docker tag cablan-frontend-prod:latest "$IMAGE:$SHORT_SHA"
           docker push "$IMAGE:$SHORT_SHA"
+          docker rmi cablan-frontend-prod:latest
 
-      - name: Log out of the registry
+      # The runner is long-lived and shared: leave neither registry credentials nor the archive.
+      - name: Clean up
         if: always()
         env:
           REGISTRY: ${{ vars.HAMRAVESH_REGISTRY }}
-        run: docker logout "$REGISTRY"
+        run: |
+          docker logout "$REGISTRY"
+          rm -rf "$RUNNER_TEMP/frontend-image"
 
   # Runs on the team server's self-hosted runner under the `staging` label (the `hamravesh` label
   # stays reserved for deploy.yml's fallbacks). The stack's secrets live in an env file on the
   # server, outside the repo — see the root CLAUDE.md, "Branches and environments".
   deploy:
     name: Deploy to staging
-    needs: [ci-passed, build-backend, build-frontend, build-backend-fallback, build-frontend-fallback]
+    needs: [ci-passed, build-backend, build-frontend, push-backend-fallback, push-frontend-fallback]
     # Each image pushed by its hosted job or by that job's fallback.
     if: >-
       !cancelled() && needs.ci-passed.result == 'success' &&
-      (needs.build-backend.result == 'success' || needs.build-backend-fallback.result == 'success') &&
-      (needs.build-frontend.result == 'success' || needs.build-frontend-fallback.result == 'success')
+      (needs.build-backend.result == 'success' || needs.push-backend-fallback.result == 'success') &&
+      (needs.build-frontend.result == 'success' || needs.push-frontend-fallback.result == 'success')
     runs-on: [self-hosted, staging]
     # A stack that never becomes healthy must fail, not hold the concurrency group for hours
     # (staging/deploy's `up --wait` is bounded too).
