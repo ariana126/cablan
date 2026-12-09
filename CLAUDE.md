@@ -487,6 +487,12 @@ nothing. Its concurrency group `deploy-staging` does not cancel-in-progress, and
   Hamravesh's registry, not GHCR or any other external one — Darkube resolves an app's deployed
   image by tag from the registry that app was created against. **This is the only place images
   are built**: production later ships these exact tags.
+- `build-backend-fallback` / `build-frontend-fallback` run the same build and push on the team
+  server's self-hosted runner (`staging` label) when a hosted build failed or hit its
+  **`timeout-minutes: 15`** — GitHub-hosted pushes to Hamravesh's registry have hung for 20+ minutes
+  (2026-12-07, 2026-12-09) while the team server reaches it fine. `deploy` takes each image from
+  whichever job pushed it. As with production's fallbacks, a run that fell back still shows **red**;
+  check whether the fallback and `deploy` went green before assuming nothing was staged.
 - `deploy` runs on the team server's self-hosted runner under the **`staging`** label: checkout,
   registry login, `make staging/deploy IMAGE_TAG=<short-sha>`, then it sets a **`deploy/staging`
   success commit status** on the deployed SHA — the record the production gate reads — and logs
@@ -587,7 +593,7 @@ finishes rather than being cut off by the next promotion. It never builds. Its j
   running as a dedicated `github-runner` user in the `docker` group, installed under
   `/home/github-runner/actions-runner`; it is provisioned by hand, not by this repo. If the server
   is down a fallback (or staging) job just queues (GitHub fails it after 24 h). Its `hamravesh`
-  label belongs to these two jobs and its `staging` label to `deploy-staging.yml`'s deploy job;
+  label belongs to these two jobs and its `staging` label to `deploy-staging.yml`'s deploy and fallback build jobs;
   keep both off every other workflow: whatever targets them runs on the team server with Docker
   access.
 
