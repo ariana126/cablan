@@ -239,8 +239,8 @@ from what the Nosa mapping shows and handed to management to announce.
 | Staging | **on**, from 2026-10-01 | real Nosa | settings in `/home/github-runner/cablan-staging.env` (backup `…env.bak-2026-12-09`) |
 | Production | **off** | — | ships `34f1c66`. Decided: the finance settings may be pre-set in the Hamravesh panel with `FINANCE_ENABLED=false` (exactly `true`/`false`/empty — anything else stops the boot); while off, the other values are not even validated, so copy them from staging's working file |
 
-Before publishing in production, still unproven: that Nosa accepts connections from **production's**
-IP (never tried from Hamravesh), and the go-live start date (area 9).
+Production's connection to Nosa was tested by the user on 2026-12-09 and works. Still open before
+publishing: the go-live start date (area 9).
 
 ### Open questions carried into area 1
 
