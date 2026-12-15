@@ -46,17 +46,18 @@ is correct, using a fake projector.
 
 `recordType` is one of `User | Product | Component | Material | ManufacturingInstruction |
 StandardBom | Bom | Order | MaterialImport | Equipment | MaintenanceActivity | PmPlanItem |
-MaintenanceExecution | QcActivity | QcExecution | ProductFolder`; `action` is one of
+MaintenanceExecution | QcActivity | QcExecution | ProductFolder | ProductFamily |
+ProductAttribute`; `action` is one of
 `Registered | Edited | Deleted | Approved | Rejected | ReturnedToPending | ApprovalRevoked |
 Imported | Reverted | Retired | Deactivated | Reactivated | Moved`. There is no separate action for a components-update.
 `Approved`…`ApprovalRevoked` exist for daily BOMs only, `Imported`/`Reverted` for material imports
-only, `Retired` and `Reactivated` (issue #110) for equipment only, `Deactivated` for PM plan items only, and `Moved` (the product tree) for product folders and products only. Both are application enums over plain `String` columns, so a new value needs no
+only, `Retired` and `Reactivated` (issue #110) for equipment only, `Deactivated` for PM plan items only, and `Moved` for product folders and products only — **no longer written** since issue #149, kept because older entries carry it. Both are application enums over plain `String` columns, so a new value needs no
 migration.
 
 **Trap: a new record type or action needs a label on the frontend too.** The frontend's audit log
 labels translate each `recordType` and `action` into Persian, keyed by these exact strings; a value
 added here and not there shows raw (or blank) in the audit log, and no backend check notices. The
-`ManufacturingInstruction` (ADR 0011) is the latest.
+latest are `ProductFamily` and `ProductAttribute` (issue #149), whose field names need labels too.
 `ApprovalRevoked` is **no longer written** (daily BOMs lost "revoke approval" in issue #61); it
 stays in the enum because older entries carry it and the list must still read and filter them. Every
 mutating event across the five source modules maps to exactly one `(recordType, action)` pair:
@@ -66,15 +67,19 @@ mutating event across the five source modules maps to exactly one `(recordType, 
 | `UserRegistered` | User | Registered | `name`, `username`, `role` — **never** the password or its hash |
 | `UserDeleted` | User | Deleted | `name`, `username`, `role` as they stood |
 | `UserEdited` | User | Edited | the event's own `changes` (one line per field that really changed) |
-| `ProductRegistered` / `ProductDeleted` | Product | Registered / Deleted | `name`, `code`, `fullName`, `fullCode` (the product tree; a code a product not yet carried over lacks is left out). No `component` lines since ADR 0011 (a product holds no composition); older entries keep theirs |
+| `ProductRegistered` / `ProductDeleted` | Product | Registered / Deleted | `name` and `fullName` (both the full name), `code`, `fullCode`; a code a product stored before the tree lacks is left out. No `component` lines since ADR 0011; older entries keep theirs |
 | `ComponentRegistered` / `ComponentDeleted` | Component | Registered / Deleted | `name` |
 | `MaterialRegistered` / `MaterialDeleted` | Material | Registered / Deleted | `name`, `code` |
-| `Product/ComponentRenamed` | Product/Component | Edited | one `name` line (never emitted when the name is unchanged). A product's carries its code too since the product tree, and its naming since issue #141: a `name`, `code` and/or `naming` line, one per field that really changed — `naming` read as «بر اساس مسیر» / «دستی», never the stored `path`/`manual` |
-| `ProductMoved` | Product | Moved | `fullName` and `fullCode`, before → after (the product tree), then a `code` line when its new folder gave it another code (issue #148) |
-| `ProductFullNameChanged` | Product | Edited | `fullName` and/or `fullCode`, one line per field that changed — a folder above it was renamed, re-coded or moved; one entry per product below, in the folder's transaction |
-| `ProductFolderRegistered` / `ProductFolderDeleted` | ProductFolder | Registered / Deleted | `name`, `code`, `fullName`, then `fullCode` (registration only); a deleted subtree writes one `Deleted` entry per folder |
-| `ProductFolderEdited` | ProductFolder | Edited | a `name` and/or `code` line, one per field that changed |
-| `ProductFolderMoved` | ProductFolder | Moved | one `parent` line: the parent's full name before → after, the root read as `-`; then a `code` line when its new parent gave it another code (issue #148) |
+| `Product/ComponentRenamed` | Product/Component | Edited | a component's one `name` line; a product's `name` (its full name), `code` and/or `naming` line, one per field that really changed — `naming` in the reader's words (`PRODUCT_NAMING_LABELS`), never the stored value |
+| `ProductFullNameChanged` | Product | Edited | `fullName` and/or `fullCode`, one line per field that changed — its family, a value or a folder's code changed above it; one entry per product, in that change's transaction, after the entry of the record changed |
+| `ProductFolderEdited` | ProductFolder | Edited | one `code` line. Folders made or removed with their products write no entry |
+| `ProductAttributeRegistered` / `ProductAttributeDeleted` | ProductAttribute | Registered / Deleted | `name`; a deletion also `values`, joined by `، ` |
+| `ProductAttributeRenamed` | ProductAttribute | Edited | one `name` line |
+| `ProductAttributeValueAdded` / `…ValueRenamed` / `…ValueRemoved` | ProductAttribute | Edited | one `value:<attribute name>` line: `''` → name, old → new, name → `''` |
+| `ProductFamilyRegistered` / `ProductFamilyDeleted` | ProductFamily | Registered / Deleted | `name`, `treeOrder` and, on registration, `nameOrder` (attribute names joined by `، `) |
+| `ProductFamilyEdited` | ProductFamily | Edited | a `name`, `treeOrder` and/or `nameOrder` line, one per field that changed |
+| `ProductFamilyAttributeAdded` / `ProductFamilyAttributeRemoved` | ProductFamily | Edited | one `treeOrder` line |
+| `ProductFamilyAllowedValuesChanged` | ProductFamily | Edited | `allowedValues:<attribute>` for the default list, `allowedValues:<attribute>:<branch joined by " › ">` for one branch, then one line per branch list dropped with it. Values joined by `، `, one hidden from names followed by `(بدون نمایش در نام)`; «هیچ‌کدام» is a list of no values, `''` no list of its own |
 | `MaterialEdited` | Material | Edited | the event's own `changes` — a `name` and/or `code` line, one per field that really changed |
 | `ManufacturingInstructionRegistered` / `ManufacturingInstructionDeleted` | ManufacturingInstruction | Registered / Deleted | `miCode`, `productName`, `standardLength`, then one `component` line per component (materials without weights) |
 | `ManufacturingInstructionEdited` | ManufacturingInstruction | Edited | the event's own `changes` — `miCode`, `standardLength`, `productName`, and a reordering's one `componentOrder` line (the component names before and after, joined by `، `, issue #122) — then the composition lines of `compositionReplacementChanges()` when the edit replaced or corrected the composition (issue #136, e.g. `مغزی: مسی` → `مغزی: آلومینیوم`, an added component `''` → its line). One entry per edit; the standard and daily BOMs it was carried into record none |

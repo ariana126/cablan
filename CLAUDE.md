@@ -108,18 +108,19 @@ lives on the MI, not the product: products have no composition, a standard BOM b
 orders list MIs, and a daily BOM is pinned to the standard BOM that was current when it was
 registered (or late-pinned to the next one) — a standard BOM is in use only once a daily BOM is
 pinned to it. (A standard BOM has no brand since issue #142: the brand is part of the product's
-name, design `docs/superpowers/specs/2026-11-29-brand-in-product-name-design.md`.) And (product tree, design
-`docs/superpowers/specs/2026-11-28-product-tree-design.md`) correcting the name or code of a
-product folder or product in use, confirmed with `applyToRelatedRecords` and carried into the full
-name and full code of every product below and their snapshots, and moving a product in use — never
-moving a folder in use; and (issue #141, design
-`docs/superpowers/specs/2026-11-30-manual-product-naming-design.md`) changing a product in use
-between path naming (folder names plus an optional closing phrase) and manual naming (a full name
-typed whole, which no folder rename or move changes), or correcting its manual name — a name
-correction like any other, confirmed with `applyToRelatedRecords`. (Separately from the rule, issue #137 makes the product tree's structure —
-every folder write, and moving any product — System Admin only; other roles get a 403. And issue #148 makes every tree code the system's: a new or moved folder or
-product takes the smallest free `01`–`99` under its parent, and an edit may only set another free
-one; design `docs/superpowers/specs/2026-12-15-automatic-tree-codes-design.md`.) Anything else — Technical Manager included — still
+name, design `docs/superpowers/specs/2026-11-29-brand-in-product-name-design.md`.) And (product
+classification, issue #149, design
+`docs/superpowers/specs/2026-12-15-product-classification-design.md`) changing the classification of
+products in use — renaming a family or a value, what shows in names and in which order, the order of
+attributes in the tree, adding an attribute — which the Factory Manager may do only while no product
+it alters has an MI; every such change lists the products it alters and is applied once `confirmed`,
+carried into every snapshot. And, confirmed with `applyToRelatedRecords`, correcting the code of a
+folder or product in use, and a product's naming between automatic (its family's name and the values
+shown) and manual (typed whole). **Nobody** — the System Admin included — makes, renames, moves or
+deletes a folder (folders follow from the products), changes a registered product's family or values
+(it is deleted and registered again), removes a value a product uses, or an attribute from a family
+with products. Every tree code is the system's, the smallest free `01`–`99` under its parent (issue
+#148), and an edit may only set another free one. Anything else — Technical Manager included — still
 gets the 409. **A new feature gets no exception by default**: ask the product owner which System
 Admin exceptions, if any, apply, and until one is approved the System Admin follows the rule too.
 A new feature holding a snapshot of a correctable record (a name or code copied at write time)

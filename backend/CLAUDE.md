@@ -248,7 +248,7 @@ module follows the same vertical-slice pattern.
 | Module | Owns | Doc |
 |---|---|---|
 | `identity` | Users, login, JWT issuance; binds the framework's user-facing ports | `src/modules/identity/CLAUDE.md` |
-| `products` | Materials, components, products and the product tree — the catalog; a product holds no composition (ADR 0011) | `src/modules/products/CLAUDE.md` |
+| `products` | Materials, components, product families with their attributes, products and the product tree that follows from them — the catalog; a product holds no composition (ADR 0011) | `src/modules/products/CLAUDE.md` |
 | `manufacturing-instructions` | Manufacturing instructions (MIs, «روش تولید»), which own the recipe, and the standard BOMs («آنالیز استاندارد») that weigh it (ADR 0011) | `src/modules/manufacturing-instructions/CLAUDE.md` |
 | `boms` | Daily BOMs: capture, review (approve / reject), reporting, export, dashboard; the orders they are registered for | `src/modules/boms/CLAUDE.md` |
 | `maintenance` | CMMS: equipment, the activity catalog, PM plans, the daily schedule, executions; production QC (QC activities, their assignment to equipment, QC records) | `src/modules/maintenance/CLAUDE.md` |
@@ -339,8 +339,8 @@ Each is documented in `src/framework/CLAUDE.md`; this is the index.
 - **`StandardBomPinPropagator`** — late pinning (ADR 0011): a daily BOM registered while its MI had no standard BOM waits, and is pinned to the next one registered, in that registration's transaction, through this port, which `boms` implements (exactly one implementation; it fails closed).
 - **`EmailSender`** / **`InMemoryEmailOutbox`**, **`HealthModule`**, **`TestingModule`**, the spreadsheet helpers and the Swagger error schemas.
 
-`src/configure-app.ts` is the single wiring point for the global prefix, `helmet`, the validation
-pipe, the exception filter and Swagger. `main.ts` and the swagger generator both call it, which is
+`src/configure-app.ts` is the single wiring point for the global prefix, `helmet`, the 1 MB JSON
+body limit, the validation pipe, the exception filter and Swagger. `main.ts` and the swagger generator both call it, which is
 how the generated spec is guaranteed to describe the app that actually boots.
 
 ### Request Flow
@@ -380,7 +380,8 @@ at a time and the first error propagates, rolling the aggregate's write back too
 - A command that saves several aggregates wraps itself in `UnitOfWork.run()` (or
   `runExclusively()`, to serialise with others holding the same lock key) — the
   `@framework/application` port over `txHost.withTransaction()`, so a handler never names Prisma.
-  `products`' material import is the first to.
+  `products`' material import is the first to. A query joining several reads uses
+  `readOnSnapshot()`, so they all see one state of the data.
 
 ### Exception Handling
 
@@ -538,15 +539,19 @@ cases build a Nest testing module from the real modules (no HTTP), set the actor
   its daily BOMs untouched and unaudited; weights for another set of lines or a move to another MI
   refused as a record in use, the System Admin too; and, on a standard BOM nothing uses, the line
   errors as 400s.
-- `product-tree.int-spec.ts` — the product tree: two concurrent sibling registrations of one
-  name (folder/folder and folder/product) leaving exactly one, and of two names getting two different
-  codes; a moved folder and product re-coded by their destination (issue #148); the System Admin's correction of a
-  folder three levels above two products in use rewriting both products and every MI,
-  daily BOM and order MI-code snapshot (the daily BOM's `updated_at` untouched), audited per folder
-  and product, and refused without confirmation; the all-or-nothing folder delete; a full name
-  only the deferred unique can see refused as the same 409 with nothing left behind; and an
-  MI registered while its product is edited — held by the row locks, it is either
-  carried along by the folder correction that waited for it, or copies the edited product.
+- `product-tree.int-spec.ts` — the product classification and its tree (issue #149): concurrent
+  registrations in a new branch making each folder once with distinct codes; a confirmed reorder
+  moving every product and carrying its code into each snapshot, rolled back whole when its last
+  audit entry fails, and letting two products trade places; a renamed value and a corrected folder
+  code carried the same way; a full name or folder code only a deferred unique sees refused as the
+  ordinary 409; an MI registered while its product is edited, held by the row locks; and
+  `readOnSnapshot` reading one state whatever commits in between.
+- `product-classification-carry-over.int-spec.ts` — the `product_classification_carry_over` data
+  migration, replayed into a scratch Postgres schema inside a transaction it rolls back: every
+  product at the root, marked ` *` and coded `TMP-<n>`, every snapshot following, no folder left,
+  `updated_at` and the audit log untouched, namesakes from before the tree told apart. Three cases
+  commit to a scratch schema they drop: both migrations waiting for an old instance's write instead
+  of deadlocking, and products named by path accepted until the carry-over.
 - `automatic-tree-codes.int-spec.ts` — the `automatic_tree_codes` data migration (issue #148),
   replayed into a scratch Postgres schema inside a transaction it rolls back: every folder and
   product coded `tmp-<n>` even where siblings swap codes, full codes and the MI, daily BOM and order
@@ -598,7 +603,7 @@ client can reach any more mounts its own testing module beside it, under the sam
 (`POST /api/testing/maintenance/legacy-activities`, see `src/modules/maintenance/CLAUDE.md`),
 `boms`' `BomsTestingModule` (`POST /api/testing/boms/legacy-daily-boms`, see
 `src/modules/boms/CLAUDE.md`), `products`' `ProductsTestingModule`
-(`POST /api/testing/products/legacy-products`, `legacy-folders` and `tree-code-backfill`), `audit-logging`'s `AuditLoggingTestingModule` (`POST /api/testing/audit-log/legacy-entries`)
+(`POST /api/testing/products/legacy-products`, `legacy-folders` and `classification-carry-over`), `audit-logging`'s `AuditLoggingTestingModule` (`POST /api/testing/audit-log/legacy-entries`)
 and — with finance on too — `finance`'s `FinanceTestingModule` (`POST /api/testing/finance/proformas`,
 `PUT /api/testing/finance/start-date`, standing in for Nosa), each documented in its module's `CLAUDE.md`.
 

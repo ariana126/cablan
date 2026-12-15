@@ -223,7 +223,9 @@ naming Prisma: `run(work)` runs `work` in one transaction (joining one already o
 `save()`/`delete()` inside — and the event handlers they dispatch, the audit projection among them
 — commits or rolls back together (ADR 0007). `runExclusively(lockKey, work)` additionally waits for,
 and then holds until commit, a lock shared by every unit of work with the same key; `products`'
-material import uses it to run confirming and reverting one at a time. Bound by
+material import uses it to run confirming and reverting one at a time. `readOnSnapshot(work)` is for
+a query joining several reads: all see the data as it was at the first. Inside an open unit of work
+it joins that one, whose own locks must then see to it. Bound by
 `PrismaTransactionsModule` to `PrismaUnitOfWork` (below). Unit specs use a pass-through fake
 (`ImmediateUnitOfWork`, `application/support/`).
 
@@ -242,8 +244,9 @@ protected records live upstream of their referrers (`boms` → `manufacturing-in
   `ReferencedRecordType`s it references (`[]` for the rest). A probe that would need data its
   module doesn't own doesn't count it.
 - `RecordDependencies` — asks every probe, one at a time (a probe reads on `txHost.tx`), groups by
-  kind in `DEPENDENT_KINDS` order (`product`, the product tree's `product-in-use` — a product in
-  use below a `ProductFolder`, by its full name — `manufacturing-instruction` (an MI made of the
+  kind in `DEPENDENT_KINDS` order (`product`, `product-family` (one using a `ProductAttribute`, issue
+  #149), `product-in-use` — a product in use below a `ProductFolder` or altered with its
+  classification, by its full name — `manufacturing-instruction` (an MI made of the
   record or of its product, by its MI code, ADR 0011), `standard-bom`, `order`, `daily-bom`,
   `resampled-daily-bom`, `equipment-pm-plan`, then issue #119's `qc-assigned-equipment`,
   `qc-assigned-activity`, `qc-activity-execution`, `qc-equipment-execution`), names sorted
@@ -253,7 +256,7 @@ protected records live upstream of their referrers (`boms` → `manufacturing-in
   `ApplicationException`, carrying `reference` and `dependents`). Every guarded edit/delete
   handler calls it right after loading the record (so an unknown id is still the 404) and before
   any other check or mutation. Check-then-act, no lock — accepted in the design. (The product
-  tree closes it for products itself: their editors lock the product rows `FOR UPDATE` before
+  tree closes it for products itself: whatever alters products locks their rows `FOR UPDATE` before
   asking, and an MI's snapshot read locks the row `FOR SHARE` — see
   `src/modules/products/CLAUDE.md`. `manufacturing-instructions` closes it for standard BOMs the
   same way, on the MI's row. The framework still takes no lock.)
@@ -263,7 +266,8 @@ protected records live upstream of their referrers (`boms` → `manufacturing-in
   (`record-reference.ts`): the audit log's record-type names (`Material`, `StandardBom`, …), all
   but **`order`** (issue #101) and **`qc-activity`** (issue #119), lower-case because their
   contracts pinned them so. The product tree added `ProductFolder` (a folder is referenced through
-  the products below it: `products`' `ProductFolderDependentsProbe`), and ADR 0011
+  the products below it: `products`' `ProductFolderDependentsProbe`), issue #149 `ProductFamily`,
+  `ProductAttribute` and `ProductAttributeValue` (`ProductClassificationDependentsProbe`), and ADR 0011
   `ManufacturingInstruction` (referenced by its standard BOMs, the orders assigning it and its
   daily BOMs). That shape is a pinned contract with the frontend and the
   acceptance suite. `RecordHasDependentsSchema` (Swagger helpers) documents it: its `kind` enum is
@@ -487,7 +491,8 @@ It is `@Global()` and binds `UnitOfWork` to `PrismaUnitOfWork`
 (`persistence/prisma-unit-of-work.ts`): `txHost.withTransaction({ timeout: 60 s, maxWait: 10 s })`
 — Prisma's 5 s default is too short for a bulk import — and, for `runExclusively`, a
 `SELECT pg_advisory_xact_lock(hashtext(lockKey))` on that transaction first, which Postgres releases
-at commit or rollback. `material-import.int-spec.ts` proves the lock serialises.
+at commit or rollback. `material-import.int-spec.ts` proves the lock serialises. `readOnSnapshot` is a
+`REPEATABLE READ` transaction, proved by `product-tree.int-spec.ts`.
 
 ### `DomainEventsModule` / `DiscoveredDomainEventDispatcher` (`infrastructure/events/`)
 

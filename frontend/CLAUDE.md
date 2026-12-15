@@ -258,7 +258,8 @@ field (`kind: 'server'`) or the form root. 403 is matched by status (the contrac
 `record-has-dependents` with `dependents` (`kind`, `count`, `names`). One formatter words it,
 `recordHasDependentsMessage(error, 'edit' | 'delete')` in `core/http/record-has-dependents.ts` —
 «امکان حذف این اطلاعات وجود ندارد، زیرا در ۱ محصول («کابل NYY») استفاده شده است.», kinds joined with
-« و », a re-sampled daily BOM as its own clause — and answers `undefined` for anything else. Every
+« و », a re-sampled daily BOM as its own clause, a `ProductFamily` as _having_ its products («زیرا این
+خانواده ۲ محصول («…») دارد») — and answers `undefined` for anything else. Every
 edit and delete mapper calls it first and puts the sentence at the form root / the confirmation's
 banner, so it is the dialog's `role="alert"` and the dialog stays open (the acceptance suite reads it
 there). Specs flush `recordHasDependentsBody()` from `core/http/testing/`.
@@ -331,8 +332,8 @@ registered, `formatTehranJalaliDateTime` (Tehran clock, Persian digits); `<label
 `features/manufacturing-instructions/server-errors.ts` words `standard-weight-required` (the MI
 codes of `missing`, each once), `mi-composition-duplicate-entry` and, as "reopen the form",
 `mi-composition-entry-claimed-twice` / `manufacturing-instruction-composition-entry-not-found` at the
-form root. **A product has no composition any more**: `ProductFormDialog` edits naming, code and
-folder only, and the `product-composition-*` problem types are gone.
+form root. **A product has no composition any more**: on an edit `ProductFormDialog` takes naming,
+manual name and code only, and the `product-composition-*` problem types are gone.
 
 **Authentication is not generated.** The `bearer` scheme is `accessTokenInterceptor`, registered via
 `provideHttpClient(withInterceptors([...]))` in `app.config.ts` — see [Authentication](#authentication).
@@ -440,7 +441,8 @@ src/
                    `JalaliMonth`, `tehranToday`
       features/    FeaturesGateway and FeatureFlagsStore — the startup-toggled sections (see Finance)
       files/       downloads (FileSaver, Content-Disposition)
-      forms/       shared signal-form validators (positiveNumber)
+      forms/       shared signal-form validators (positiveNumber); submitOrRetry — submit() sends nothing
+                   while the server's last refusal stands, so a retry with nothing edited needs it
       i18n/        Persian numerals, search normalizer, approval/role/active/PM-status labels
       material/    Material providers: Jalali date adapter, Persian paginator and datepicker intl
       users/ materials/ components/ products/ manufacturing-instructions/ boms/ standard-boms/
@@ -459,6 +461,7 @@ src/
 ```
 
 `features/`: `home`, `login`, `not-found`, `orders`, `boms`, `standard-boms`, `products`,
+`product-classification` (see [Product classification](#product-classification)),
 `manufacturing-instructions` (see [Manufacturing information](#manufacturing-information-mi)), `materials`,
 `components`, `users`, `audit-log`, `bom-dashboard`, and the maintenance group `equipment`,
 `maintenance-activities`, `pm-plans`, `pm-schedule` (see [Maintenance](#maintenance-cmms)), and the QC group
@@ -699,8 +702,9 @@ each role sees only its own shortcuts there.
   confirm a correction, above), `canDeleteMaintenanceRecords` (PM executions, deactivated plan rows,
   retired equipment) and `canReactivateEquipment`. Separate functions over one list, like the BOM
   pair. `canImportPmPlans` (issue #127, «بارگذاری از اکسل» on `/pm-plans`) is مدیر سیستم alone too,
-  on its own list — not one of issue #110's exceptions. `canManageProductTree` (issue #137, the
-  product tree's folders and a product's move) is مدیر سیستم alone, on its own list too.
+  on its own list — not one of issue #110's exceptions. `canManageProductTree` (a product tree
+  folder's «ویرایش کد») is مدیر سیستم alone, on its own list too. `/product-classification` needs no
+  per-action check: who reaches it (مدیر سیستم، مدیر کارخانه, in `navigation.ts`) may do everything on it.
   `canManageProducts` (issue #139) is the product writers — مدیریت، مدیر کارخانه، مدیر سیستم, the
   same three who reach `/products` today — and gates the details dialog's two actions.
 
@@ -1286,106 +1290,80 @@ ADR 0011). A product may have several MIs; standard BOMs, orders and daily BOMs 
 
 ## The product tree
 
-`/products` files products in a tree of folders (design
-`docs/superpowers/specs/2026-11-28-product-tree-design.md`). Folders and products sit side by side
-under any folder or the root; a product is always a leaf. A node's `name`/`code` are its **own**
-segment; `fullName` (the path's names, space-joined — or, for a manually named product, its
-`name` whole; see below) and `fullCode` (the codes, «/»-joined) are the
-server's, stored, never derived here. **Every other page shows a product by its `fullName`** —
-pickers, the daily-BOM form, MI-code options — through `AppProduct.fullName` or the `productName`
-snapshots, which now hold the full name.
+`/products` shows products in a tree of folders that is a **projection of the product
+classification** (issue #149, [below](#product-classification)): a folder per family, then one per
+value in the family's tree order. Nothing on the page creates, names, moves or deletes a folder. A
+product is always a leaf. `fullName` and `fullCode` (the codes, «/»-joined) are the server's, stored,
+never derived here. **Every other page shows a product by its `fullName`** — pickers, the daily-BOM
+form, MI-code options — through `AppProduct.fullName` or the `productName` snapshots.
 
-- **Core.** `ProductFoldersGateway` (`core/products/product-folders-gateway.ts`: list, register,
-  update, move, `deletionCount` → `GET …/:id/deletion`, delete) beside `ProductsGateway`. The tree is
-  pure functions in `core/products/product-tree.ts`: `buildProductTree(folders, products)` (folders
-  and products of one parent together, by code — see the codes below; a node whose parent is unknown lands at the root, never lost;
-  keys `folder:<id>` / `product:<id>` so a folder and a product never collide) and
-  `filterProductTree(tree, term)` — the products whose `fullName` or `fullCode` holds the term
-  (`matchesSearch`), with their ancestor folders; **a folder never matches on its own**. A blank term
-  returns the same tree.
-- **The server assigns every code** (issue #148, design
-  `docs/superpowers/specs/2026-12-15-automatic-tree-codes-design.md`): the smallest free of 01–99
-  among the folders and products of one parent, on registration and on a move. So no create form
-  (similar product included) has «کد» or sends one — the API answers 400 to it — and each says in a
-  hint that the system assigns it; `MoveTreeNodeDialog` asks «مقصد» alone. The edit forms keep «کد»,
-  **checked and sent only when changed** (`changedTreeNodeCode`, `core/products/tree-node-code.ts`:
-  trimmed, digits made Latin), because a node from before the rule is coded `tmp-<n>`, which nobody
-  may type but which must survive a rename. A changed code is two digits, 01–99 (`CODE_REFUSED`). In the
-  product edit form, choosing another «پوشه» swaps «کد» for a note that the destination assigns it,
-  and no code goes out; the field is signal forms' `hidden()`, so a wrong code typed before the
-  folder changed blocks nothing. A full parent is 409 `product-tree-parent-full` (`folderId`, `null` =
-  the root), worded by `parentFullMessage`. **Order**, in the tree and the folder pickers alike
-  (`compareTreeNodeCodes`): two-digit codes, `tmp-<n>` by `n`, any other code, none; ties by name.
+- **Unclassified products** are the ones from before families: `familyId` `null`, no `attributes`, at
+  the root, a manual name ending in « *», code `TMP-<n>`. They can be edited and cloned; nothing puts
+  one in a family.
+- **Core.** `ProductFoldersGateway` (`core/products/product-folders-gateway.ts`) only lists, and
+  updates a code. The tree is pure functions in `core/products/product-tree.ts`:
+  `buildProductTree(folders, products)` (siblings by code; a node whose parent is unknown lands at
+  the root, never lost; keys `folder:<id>` / `product:<id>` so the two never collide; a product with
+  no name of its own shows its `fullName`) and `filterProductTree(tree, term)` — the products whose
+  `fullName` or `fullCode` holds the term (`matchesSearch`), with their ancestor folders; **a folder
+  never matches on its own**. A blank term returns the same tree.
+- **The server assigns every code** (issue #148): the smallest free of 01–99 under one parent, so the
+  create form neither has «کد» nor sends one. The two edit forms keep it, **checked and sent only when
+  changed** (`changedTreeNodeCode`, `core/products/tree-node-code.ts`: trimmed, digits made Latin),
+  because `TMP-<n>` may not be typed but must survive a rename. A changed code is two digits, 01–99
+  (`CODE_REFUSED`). **Order** (`compareTreeNodeCodes`): two-digit codes, any other code, none, then
+  `TMP-<n>` last by `n`; ties by name.
 - **The page is a flat `mat-tree`** (`childrenAccessor`, `expansionKey`/`trackBy` = the node key):
   only open folders' children are in the DOM, so a collapsed node is not a `treeitem` at all. Each
   `treeitem` carries `aria-label` = its own name — its content would otherwise add the code, the full
-  code and the buttons' names. A search opens every folder above its matches (`tree.expand` on their
-  keys); those stay open after the search clears. A reload after a write keeps the tree on screen
+  code and the buttons' names. A search opens every folder above its matches with one
+  `expandAll()` after the render — never `expand()` in a loop, since each call lays the whole tree out
+  again; those stay open after the search clears. A product just registered has every folder above it
+  opened (`productTreePath`). A reload after a write keeps the tree on screen
   (`firstLoad` is `status() === 'loading'`, not `isLoading()`), so open folders and focus survive.
   Arrow keys are the CDK's and follow `dir`: in RTL **ArrowLeft opens** a folder and ArrowRight
   closes it.
 - **The search box «جستجو در محصولات» renders only once the tree has a node**, like the old list's
   search; it is `app-table-search` with `type="text"` (a textbox, not a searchbox).
-- **Toolbar and menus.** «پوشه جدید» (outlined) and «محصول جدید» (filled), **each in its own
-  `@if`**: a control-flow block with two root elements is not projected into
-  `[pageHeaderActions]` and renders nothing. Each node's «گزینه‌های <name>» menu: a folder's «پوشه
-  جدید در اینجا», «محصول جدید در اینجا», «ویرایش», «انتقال», «حذف»; a product's «ویرایش», «انتقال»,
-  «تعریف محصول مشابه», «کپی شناسه», «حذف». Every dialog opened from it gets that button as
-  `restoreFocus`. **The tree's structure is the System Admin's alone** (issue #137, design
-  `docs/superpowers/specs/2026-11-29-product-tree-system-admin-structure-design.md`;
-  `canManageProductTree`): «پوشه جدید», every folder action but «محصول جدید در اینجا», and a
-  product's «انتقال». Management and the Factory Manager keep the rest, so a folder's menu always
-  holds at least «محصول جدید در اینجا» and its button always renders. Their product edit opens
-  without «پوشه» (`ProductFormDialog`'s edit-mode `canMove`, unset = hidden), so it never sends a
-  `folderId`; registering — «تعریف محصول مشابه» included — still picks any existing folder.
+- **Menus.** A product's «گزینه‌های <name>»: «ویرایش», «تعریف محصول مشابه», «کپی شناسه», «حذف». A
+  folder's holds «ویرایش کد» alone, so its button renders only with `canManageProductTree`. Every
+  dialog opened from a menu gets its button as `restoreFocus`.
+- **Project one element per `@if` into `[pageHeaderActions]`**: a control-flow block with two root
+  elements is not projected and renders nothing.
 - **A product row opens its details** (issue #139, design
   `docs/superpowers/specs/2026-11-29-product-details-dialog-design.md`): a click on the row — not on
   a button inside it — or Enter on the focused tree item opens `ProductDetailsDialog` («جزئیات
-  محصول»: a `dl` of «نام کامل», «نام», «کد», «کد کامل», «پوشه» (the folder's `fullName`, «ریشه» at
-  the root), then the section «روش‌های تولید»: a `mat-table` `aria-label="روش‌های تولید"` of the
+  محصول»: a `dl` of «نام کامل», «نام» («-» when named automatically), «کد», «کد کامل», «پوشه» (the
+  folder's `fullName`, «ریشه» at the root), «خانواده محصول» («-» when unclassified) and one entry per
+  attribute, then the section «روش‌های تولید»: a `mat-table` `aria-label="روش‌های تولید"` of the
   product's MIs («کد MI», «متراژ استاندارد»), read with `list(productId)`, with its own progress bar,
   retry banner and empty line «برای این محصول هنوز روش تولیدی تعریف نشده است.»).
   Its «ویرایش» / «تعریف محصول مشابه» (only with `canManageProducts`) close it with `'edit'` /
   `'duplicate'`, and the page opens the same `ProductFormDialog` the row menu does, focus returning
   to the tree item. Its head's own close button is off, so the footer «بستن» is the only one by
   that name. The row menu is unchanged — the dialog is a second door, not a replacement.
-- **Dialogs.** `ProductFolderDialog` («پوشه جدید» / «ویرایش پوشه», «نام», «کد» on an edit, «ثبت»; an edit saves
-  through `CorrectionConfirmation`, always correctable). `MoveTreeNodeDialog` («انتقال <name>»,
-  «مقصد» = «ریشه» plus every folder but the moved one and those below it). A product move is a
-  `PATCH /products/:id` `{ folderId }` through `CorrectionConfirmation`; a folder move
-  `POST …/move`, never a correction — a folder in use is moved by no one.
-  `ConfirmDeleteFolderDialog` reads the count first — «۴ پوشه حذف خواهند شد.», «۱ پوشه حذف خواهد
-  شد.» — «حذف» disabled until it has. `ProductFormDialog` has «پوشه» and, on an edit, «کد»;
-  «محصول جدید در اینجا» opens it in that folder, and a similar product starts in its source's folder.
-- **How a product's full name is made** (issue #141, design
-  `docs/superpowers/specs/2026-11-30-manual-product-naming-design.md`): `AppProduct.naming` is
-  `'path'` (the default, and what a read without it means) or `'manual'`. `ProductFormDialog` —
-  register, edit and similar product alike — opens with the product's naming and name and carries
-  a `mat-radio-group` named «نحوه نام‌گذاری» (`aria-labelledby` a visible label; ZWNJ in the word)
-  with «بر اساس مسیر» / «دستی», bound by `[value]` + `(change)` rather than `[formField]` so a switch
-  can carry the text over (`nameForNaming`: to manual, the full name the path made; to path, what
-  follows the folder's names). The one text field is labelled «عبارت تکمیلی» in path naming
-  (optional, required only at the root) and «نام کامل» in manual naming (required) — **the old
-  «اسم محصول» is gone**. Below «کد»/«پوشه», an `<output>` labelled «نام کامل محصول» previews the
-  full name the save will store (`features/products/product-naming.ts`, the server's rule: folder
-  `fullName` and trimmed phrase, space-joined, empty parts skipped). Both bodies always send
-  `naming`. A naming change is a name change, so a product in use goes through the same
-  `CorrectionConfirmation` as a rename. The API's 400 on `name` (an empty full name) is worded for
-  the field's label, under it. The tree and the details dialog show a product with no name of its
-  own (a path-named product with no phrase) by its `fullName` / «-».
-- **Folder pickers** (`features/products/folder-options.ts`): options named by the folder's
-  `fullName` alone, findable by `fullCode` (`searchTerms`), «ریشه» first as the value `ROOT_FOLDER`
-  (`'root'`), since `app-searchable-select` keeps `''` for "nothing chosen"; `folderIdOf` reads both
-  as `null`. They follow the tree's order, each folder before those below it.
-- **Product-tree refusals go to the form-level alert, never a field `mat-error`.** A taken name,
-  code or full name, a full parent, a folder gone, a parent that is a product, a move into itself — all the form
-  root's `role="alert"` banner, in the product form, the folder dialog and the move dialog alike
-  (`productTreeRefusal` in `server-errors.ts`). A `mat-error` is no alert: a save refused under a
-  field looked unanswered to anything waiting for the dialog to close or alert. Client-side
-  validation and the server's 400 field errors still sit under their fields. `record-has-dependents`
-  gained `recordType: 'ProductFolder'` and kind `product-in-use` «N محصول زیر این پوشه»; a folder
-  delete refused by products below is worded for a folder in `mapFolderDeleteError` («… زیرا ۱ محصول
-  («…») زیر آن ثبت شده است.»).
+- **`ProductFolderDialog`** («ویرایش کد پوشه») asks «کد» alone and saves through
+  `CorrectionConfirmation`, always correctable: it changes the full code of every product below.
+- **`ProductFormDialog`, creating**: «خانواده محصول», then one `mat-select` per attribute, labelled by
+  the attribute's name, in tree order. Each offers what the choices before it allow
+  (`valuesAllowedIn`) and stays disabled until they are all made. `settleChoices` drops a value the
+  new branch no longer allows and keeps the ones another family shares. A similar product opens with
+  its source's choices; an unclassified source leaves the family to choose, and keeps its manual name.
+- **`ProductFormDialog`, editing**: family and attributes are read-only facts — another combination is
+  «تعریف محصول مشابه». Only naming, name and «کد» are sent, through `CorrectionConfirmation`.
+- **Naming** (issue #141): `AppProduct.naming` is `'automatic'` (what a read without it means) or
+  `'manual'`. The `mat-radio-group` «نحوه نام‌گذاری» (ZWNJ in the word) has «خودکار» / «دستی», bound by
+  `[value]` + `(change)` rather than `[formField]` so a switch to manual can start from the automatic
+  name. «نام کامل» is an `<output>` in automatic naming (`automaticProductName`, the server's rule: the
+  family's name, then the values shown in names, in name order) and the required text field in manual.
+  `name` is sent only in manual naming. An unclassified product's edit has no radios: always manual.
+- **Product-tree refusals go to the form-level alert, never a field `mat-error`** — a taken code or
+  full name, a full parent, a value missing or not allowed. A `mat-error` is no alert: a save refused
+  under a field looked unanswered to anything waiting for the dialog to close or alert. Client-side
+  validation and the server's 400 field errors still sit under their fields. Wording shared with the
+  classification is `classificationRefusal` (`core/products/classification-refusal.ts`). Kind
+  `product-in-use` reads «N محصول زیر این پوشه» for `recordType: 'ProductFolder'` only, and «N محصول
+  دارای روش تولید» otherwise.
 - **`SearchableSelectOption.chosenLabel`**: what the box shows once the option is picked, when
   shorter than the list's `label`. The MI form lists «<fullName> — <fullCode>» (filtered by
   either) and shows the full name alone once chosen.
@@ -1395,8 +1373,8 @@ snapshots, which now hold the full name.
   (`matAutocompleteOrigin`), error line included; otherwise it is unset and Material uses the box.
   It matters because `appRevealFormErrors` focuses the first invalid picker after a refused submit.
   Material types the input without `undefined`, hence the one commented cast in `listOrigin`.
-- **`code`/`fullCode` may still be `null`** (`AppProduct`, the snapshots' `productCode`), for a
-  product from before the tree: shown as «-», listed last, matched by its full name alone.
+- **`code`/`fullCode` may still be `null`** (`AppProduct`, the snapshots' `productCode`): shown as
+  «-», listed after every code but `TMP-<n>`, matched by its full name alone.
 - **The 48px touch-target trap on phones.** A 32px in-row icon button keeps Material's 48px touch
   target, which overhangs it by 8px each side. Flush with a scroll container's edge, it makes that
   container scroll sideways (the tree's sheet held 333px in 325px at 375px wide). The tree sits
@@ -1409,11 +1387,53 @@ snapshots, which now hold the full name.
   58rem and 64rem of sheet width the cells condense to `--cablan-space-1` a side, the outer edges
   keeping `--cablan-space-4` — **a deliberate deviation from issue #131's `--cablan-space-2`**, in
   that band only.
-- **Audit log**: record type `ProductFolder` «پوشه محصولات», action `Moved` «انتقال» («منتقل‌شده»,
-  update-toned), fields `fullName` «نام کامل», `fullCode` «کد کامل», `parent` «پوشه والد». A new
+- **Audit log**: record types `ProductFolder` «پوشه محصولات», `ProductFamily` «خانواده محصول» and
+  `ProductAttribute` «ویژگی محصول». Two kinds of field names carry data and are matched by pattern in
+  `field-labels.ts`: `value:<attribute>`, and `allowedValues:<attribute>[:<branch>]`, the branch
+  joined with « › ». Keep the labels nothing writes any more — folder registrations, deletions,
+  `Moved` «انتقال», `parent` «پوشه والد» — old entries still need them. A new
   audit record type or action needs an entry in every label map — `RECORD_TYPE_LABELS`,
   `ACTION_LABELS`, the changes dialog's `ACTED_LABELS` and the page's `ACTION_KINDS`; once it is in
   the gateway's `AppRecordType` / `AppAuditAction` union, a missing entry is a compile error.
+
+## Product classification
+
+Issue #149, design `docs/superpowers/specs/2026-12-15-product-classification-design.md`: a product is
+registered by a **family** and a value for each of its **attributes**. `/product-classification` lists
+the families and the attributes with their values, which every family shares;
+`/product-classification/families/:id` is one family's structure. The second has no menu entry of its
+own (`within` in `navigation.ts`).
+
+- **Rules are pure functions over `AppProductFamily`**, in `core/products/product-family-rules.ts`. A
+  **branch** is one value id per attribute _before_ this one, in tree order; `null` is all branches. A
+  branch's own list **replaces** the general one, never adds to it, so an empty own list closes the
+  branch. `valueCoverage` names the first branch left without a value. Branches multiply: list them
+  with `branchesOf`, which is capped and says `more` — never enumerate them in a template.
+- **`product-classification-change-unconfirmed` is a prompt, not an error.** Every structure change
+  that can alter products saves through `ClassificationConfirmation.save(send, returnFocusTo)`: the 409
+  names the products, «تایید تغییر محصولات» shows what becomes of each, and «تایید و اعمال» sends the
+  same body with `confirmed: true`. Any other refusal is thrown to the caller. It is not
+  `CorrectionConfirmation`: the flag is `confirmed`, and the Factory Manager is asked too.
+- **Refusals** are worded by `classificationErrorMessage(error, 'edit' | 'delete')`
+  (`features/product-classification/server-errors.ts`) and shown in the alert of the open dialog, or of
+  the section that was saved. In `NameDialog` and the new-family dialog only a 400 on `name` goes
+  under the field (`mapNamedFormError`).
+- **A family page's sections save separately and lose nothing.** An order, and each attribute-and-branch
+  list, keeps its draft through a refusal, a declined confirmation and the reload another section
+  causes. List drafts are dropped only when the family's attributes or tree order change, since a
+  branch is then no longer the same one.
+- **Trap: give such a `linkedSignal` a `computed` as its `source`, and read nothing else tracked in
+  `computation`.** With an inline `source: () => …join()`, or a signal read in `computation`, every
+  reload recomputes it and wipes the draft, even when the joined value is equal.
+- **Trap: `disabledInteractive` does not stop a click.** The button keeps focus after a save that
+  leaves nothing to save, but still fires, so its handler must check for itself.
+- **Trap: reset a `mat-select` used as "add to the list" by hand** (`select.value = null`). `[value]`
+  bound to a constant `null` never changes, so the option chosen last could not be chosen again after
+  being removed.
+- **Names on the page are a contract**: a family's link is named exactly by the family; buttons carry
+  what they act on («تغییر نام مقدار مس», «بالا بردن مارک»); the sections are regions «مقادیر مجاز»,
+  «ترتیب در درخت» and «ترتیب در نام»; an allowed value's checkbox is named exactly by the value, beside
+  «نمایش <value> در نام».
 
 ## Orders and the daily-BOM form
 
@@ -1753,8 +1773,10 @@ answering `edit-reason-required`), `/manufacturing-instructions`' registration f
 empty, its edit form, its standard-BOM offer after a registration and its `StandardWeightsDialog`
 refused empty (issue #136: a test-local `PATCH /api/manufacturing-instructions/mi-1` stub answering
 `record-has-dependents`, a second material stubbed for the picker), `/products`' MI offer after a
-registration, the MI form it opens, the details dialog's MI table, a folder edit with its code
-refused and a product edit whose folder changed (issue #148), the `/boms` preview, the `/boms` edit-details dialog, `/orders`' details panel (desktop and
+registration, the MI form it opens, the details dialog's MI table, the create form with every
+attribute chosen, the edit of an unclassified product and a folder's code refused under its field and
+by the server, the product classification's dialogs, change confirmation and refusals
+(`classificationStates`, desktop and phone), the `/boms` preview, the `/boms` edit-details dialog, `/orders`' details panel (desktop and
 phone) and its «افزودن کد MI» autocomplete, and
 `/pm-schedule/overview`'s table view, occurrence details dialog and busy-day list, and the QC
 pages' define dialog refusing a blank title, a record's details dialog, the scan dialog, the

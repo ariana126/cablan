@@ -1,12 +1,13 @@
 # Products (`src/modules/products/`)
 
 Raw materials, components and products: the catalog a bill of materials is built from. A
-material and a component are each a standalone, named record. A product is a named, coded leaf of
-the product tree. **It holds no composition** (ADR 0011): what it is made of is its MIs'
+material and a component are each a standalone, named record. A product belongs to a product family
+and has a value for each of its attributes; its place in the product tree follows from them (issue
+#149). **It holds no composition** (ADR 0011): what it is made of is its MIs'
 (`manufacturing-instructions`), one product possibly made by several. Follows the vertical-slice
 layout described in `backend/CLAUDE.md`'s "Architecture" section.
 
-## One module, three concepts
+## One module, several concepts
 
 `materials` and `components` were modules of their own until ADR 0009
 (`docs/adrs/0009-module-structure.md`) merged them into this one, so that the strongest coupling in
@@ -17,6 +18,9 @@ layer:
 - `material.aggregate.ts` / `component.aggregate.ts` / `product.aggregate.ts`
 - `commands/register-material/` / `commands/register-component/` / `commands/register-product/`
 - `controllers/material/` / `controllers/component/` / `controllers/product/`
+
+Product families, attributes and folders (`product-family`, `product-attribute`, `product-folder`)
+are laid out the same way.
 
 A new file for one concept follows the same prefixing, rather than going into a per-concept
 sub-directory. ADR 0009's Consequences ask for materials and components to "stay as their own
@@ -32,8 +36,9 @@ What the merge deliberately left alone, because a client or a stored row can obs
 - the audit `recordType` values `'Material'` and `'Component'`.
 
 `infrastructure/http/controllers/index.ts` lists the controllers as materials, components,
-products, then the material import. That order is load-bearing: it is the order their routes and
-DTO schemas appear in `docs/openapi.json`, the same order the first three had as three modules.
+products, the material import, product folders, product attributes, then product families. That
+order is load-bearing: it is the order their routes and DTO schemas appear in `docs/openapi.json`.
+Add a new one last.
 
 **The three list reads** (`GET /materials`, `GET /components`, `GET /products`) are
 `@Roles(...PRODUCTION_ROLES)`, the four production roles and the factory manager from
@@ -58,7 +63,7 @@ DTO schemas appear in `docs/openapi.json`, the same order the first three had as
   P2002 names its columns at `meta.driverAdapterError.cause.constraint.fields`, not `meta.target`.
   A `PATCH /materials/:id` must send both `name` and `code`.
 - **Digits are normalised in every name and code.** `MaterialCode`, `MaterialName`,
-  `ComponentName` and `ProductName` apply `toAsciiDigits` (`@framework/domain`) in `fromString`, so
+  `ComponentName`, `ProductName` and `TreeNodeName` (families, attributes, values) apply `toAsciiDigits` (`@framework/domain`) in `fromString`, so
   Persian/Arabic-Indic digits are stored as English ones and «۱۲۳۴» is the same code or name as
   «1234» — a duplicate (the 409s above). "Compared exactly" means after that; nothing else (case, inner spaces) is folded.
 - **Trap: rows the `normalise_persian_digits` migration skipped.** That migration rewrote stored
@@ -73,20 +78,20 @@ DTO schemas appear in `docs/openapi.json`, the same order the first three had as
 - **A referenced record is locked (issue #94).** A material or component that an MI, a standard
   BOM or a daily BOM uses, and a product an MI makes (kind `manufacturing-instruction`), can be
   neither edited nor deleted — 409 `record-has-dependents` — but for the System Admin's
-  corrections below. This module holds no reference to another record but a product's folder, so
-  it registers no probe of its own for materials, components or products: the answers come from
-  `manufacturing-instructions` and `boms` (see `src/framework/CLAUDE.md`). Each handler calls
+  corrections below. Nothing in this module references a material, a component or a product, so it
+  has no probe for them: the answers come from `manufacturing-instructions` and `boms` (see
+  `src/framework/CLAUDE.md`). Its own two probes are for folders and for families, attributes and
+  values (below). Each handler calls
   `RecordDependencies.assertNoDependents()` or `editRecordInUse()` right after loading the record.
   A material **import** obeys the same lock (see `material-in-use` below), asking through the
   `MaterialUsage` port (`DependentsMaterialUsage`); only the import **reversion** keeps its own
   rules.
 - **The System Admin's correction (issue #110).** `PATCH /materials/:id`, `/components/:id` and
   `/products/:id` take `applyToRelatedRecords?: boolean`. For a System Admin (the controller
-  resolves it per request with the framework's `ApplyToRelatedRecordsResolver` — the product
-  controller instead builds it from the role it already looked up, issue #137) whose edit changes
+  resolves it per request with the framework's `ApplyToRelatedRecordsResolver`) whose edit changes
   only correctable fields, the lock does not apply: a material's name **and** code, a component's
-  name, a product's name, code and naming (and a move, below) — each aggregate answers
-  `changesOnlyCorrectableFields(...)`. Otherwise, or for anyone else, the same 409. The three
+  name — each aggregate answers `changesOnlyCorrectableFields(...)` — and a product's name, naming
+  and code, which are all its edit can change. Otherwise, or for anyone else, the same 409. The three
   handlers go through `RecordDependencies.editRecordInUse()` inside a `UnitOfWork`, so uniqueness
   is checked before anything is written and a clash changes nothing anywhere. This module keeps
   no snapshot of a name, so it has no `CorrectionPropagator`: `manufacturing-instructions` (MIs,
@@ -108,187 +113,164 @@ used to own moved to the MI, unchanged in behaviour:
   migration, after the carry-over had given each standard BOM an MI holding its composition.
 - What remains here for the MI is the catalog itself (below).
 
+## Product classification (issue #149)
+
+Design: `docs/superpowers/specs/2026-12-15-product-classification-design.md`. People define
+families, attributes and values; products and the folder tree follow from them.
+
+- **`ProductAttribute`** («جنس هادی») holds its values («مس»), shared by every family using it.
+- **`ProductFamily`** («کابل شبکه») holds one `ProductFamilyDefinition`: its name, its attributes
+  in tree order and in name order, and the values it allows (`AllowedValues`).
+- **`Product`** has a family and one value per attribute of it (`ProductClassification`), fixed
+  at registration. Only adding an attribute to the family gives it another value.
+  `classification()` is `null` for a carried-over product, and no route gives one a family.
+
+### Names
+
+`ProductFullName` is the stored full name with its `naming`:
+
+- **`automatic`** (the default on `POST`): the family's name, then the values its branch shows
+  (`showInName`), in name order, joined by a space. Sending a `name` too is a 400 on `name`.
+- **`manual`**: typed whole; empty is a 400 on `name`. No classification change alters it, but
+  its folders and full code still follow. A product without a family can only be manual (400 on
+  `naming`).
+
+`name` on the wire and in the table is what was typed: `''` when automatic, the full name when
+manual. Full names are unique across all products.
+
+### Allowed values
+
+Each attribute has a default list (`branch: null`, «همه شاخه‌ها»), and may have a list for one
+exact branch: the value ids chosen for every attribute before it, in tree order. A branch's own
+list **replaces** the default there. An empty list allows nothing; `values: null` drops the
+branch's own list, which is different.
+
+- **Unreachable lists are dropped.** Disallowing a value takes the lists of the branches through
+  it along. The event names them (`droppedLists`), so the audit entry shows them.
+- **A value a product has can't leave its list**, for anyone, the System Admin included: 409
+  `record-has-dependents`, `recordType` `ProductAttributeValue` (`SetAllowedValuesHandler`).
+- **Adding an attribute** repeats every later branch list once per new value. Without values it
+  can't go before an attribute with branch lists: 400 on `values`. Every product of the family
+  needs an allowed value in `productValues` (409 `product-family-attribute-values-missing`).
+- **Removing an attribute** (only from a family without products) merges the branches only it told
+  apart, allowing what any of them allowed.
+
+**Reordering the tree.** With default lists only, each list moves with its attribute. With any
+branch list, the levels that change place are worked out again from the allowed combinations, so
+exactly the same combinations stay allowed. That needs every branch to reach the last attribute:
+otherwise 409 `product-family-structure-incomplete`, `branches` naming at most 10 dead ends. Over
+`COMBINATION_LIMIT` (200,000) combinations is 409 `product-family-structure-too-large`.
+
+### Routes and roles
+
+| Route | Roles |
+|---|---|
+| `GET /product-families`, `/product-attributes`, `/product-folders`, `/products` | `PRODUCTION_ROLES` |
+| Every write under `/product-families` and `/product-attributes` | System Admin, Factory Manager |
+| `POST /products`, `PATCH`/`DELETE /products/:id` | System Admin, Management, Factory Manager |
+| `PATCH /product-folders/:id` (`code` only) | System Admin |
+
+`src/route-roles.spec.ts` pins them. Nobody makes, names, moves or deletes a folder, and
+`folderId` in a product's body is a 400 like any unknown property.
+
+### Changing the classification: `ProductStructureChanges`
+
+The one way a change reaches products: renaming a family or value, reordering, `showInName`,
+adding an attribute. `ProductStructurePlan` (domain, pure) works the whole change out first, then
+it is refused or applied whole. `carryOut()` refuses in this order:
+
+1. an altered product is in use and the caller isn't the System Admin: `record-has-dependents`.
+   `confirmed` grants nobody else anything;
+2. two products would have one full name: `product-full-names-clash`;
+3. the record's own new name is taken;
+4. a folder would hold over 99: `product-tree-parent-full`;
+5. it alters a product and `confirmed` is not true: `product-classification-change-unconfirmed`,
+   listing each with its name, code and path before and after.
+
+What the domain refuses about the request itself (a bad order, a dead end, a value not allowed)
+comes before all five. A change altering no product needs no confirmation.
+
+- Each altered product goes through `RecordDependencies.editRecordInUse()`, so the new full name
+  and code reach every snapshot (MIs, daily BOMs, orders).
+- **Trap: change nothing before `carryOut()`.** It must run under the exclusive structure lock, and
+  the handler changes and saves its own records inside the `save` callback only.
+- Renaming an **attribute** touches no product: its name is in no path or full name.
+- `ProductClassificationDependentsProbe` answers what blocks a **removal**: a family's products,
+  the families using an attribute, the products having a value. Whether a change alters a product
+  in use is `carryOut()`'s question, not the probe's.
+
 ## The product tree
 
-Design: `docs/superpowers/specs/2026-11-28-product-tree-design.md`. Folders (`ProductFolder`,
-`product_folder`) and products sit side by side under any folder or at the root; a product is a
-leaf. Every node has a name and a code (`TreeNodeName`/`TreeNodeCode`; `ProductName` and
-`TreeNodeName` share `normaliseTreeNodeName`, so the namespace has one normalisation: trimmed,
-English digits — `TreeNodeName` refuses an empty result, `ProductName` allows it,
-issue #141).
-A product's **full name** is its path's names and its own joined by one space — or, named by hand
-(issue #141, below), its own name — its **full code** the codes joined by `/` (`TreePath`); both
-are **stored** on `product` (other modules snapshot them,
-uniqueness is indexed on them) and recomputed whenever a folder above changes
-(`Product.followLocation`, recording `ProductFullNameChanged`). A folder's are computed on read.
+A folder (`ProductFolder`) exists exactly while a product is below it: the family's at the root,
+then one per value in tree order, the product a leaf in the last. `ProductTree.placeFor()` finds or
+makes them at registration; `pruneFrom()` removes the empty ones after a delete, upwards. Making or
+removing a folder records no event.
 
-- **Routes.** `GET/POST /product-folders`, `PATCH /product-folders/:id`,
-  `POST /product-folders/:id/move`, `GET /product-folders/:id/deletion` (`{ folderCount }`),
-  `DELETE /product-folders/:id` (`ProductFolderController`, registered last in the barrel).
-  `POST /products` takes `folderId?` and no code; `PATCH /products/:id` takes `code?` and
-  `folderId?` (absent = unchanged, `null` = root, else a move) — see [Codes](#codes-issue-148). Every product read carries
-  `code`, `folderId`, `fullName`, `fullCode` and (issue #141) `naming`; `name` stays the own
-  segment. Both write routes take `naming?: 'path' | 'manual'` (POST default `'path'`).
-- **Who may do what (issue #137,** design
-  `docs/superpowers/specs/2026-11-29-product-tree-system-admin-structure-design.md`**).** The
-  tree's structure is the System Admin's alone:
+- **Codes (issue #148).** Every node takes the smallest free `01`…`99` under its parent
+  (`ProductTreePlacement.smallestFreeCode`), folders and products sharing the numbers. All taken is
+  409 `product-tree-parent-full` (`folderId`, `null` for the root). `PATCH code` sets another free
+  one (409 `product-tree-code-taken`); anything but two digits from 01 to 99, `null` included, is a
+  400 on `code`. A product keeps its own code when its folders change; folders made by a reorder
+  are coded anew.
+- **The full code** is the path's codes and the product's own joined by `/`. `full_name` and
+  `full_code` are stored on `product`, because other modules copy them.
+- **Two ways into `TreeNodeCode`.** `fromString` is what a person may set; `fromStored` is
+  rehydration, any text without `/`. A mapper using `fromString` would turn every read of a
+  `TMP-<n>` product into a 500.
+- **In use (issue #94).** A folder is in use while a product below it is
+  (`ProductFolderDependentsProbe`, kind `product-in-use`). Only the System Admin corrects its code,
+  with `applyToRelatedRecords`; each product below is then corrected as itself.
 
-  | Route | Roles |
-  |---|---|
-  | `GET /product-folders`, `GET /products` | `PRODUCTION_ROLES` |
-  | `POST /product-folders`, `PATCH /product-folders/:id`, `POST /product-folders/:id/move`, `GET /product-folders/:id/deletion`, `DELETE /product-folders/:id` | `Role.SystemAdmin` only |
-  | `POST /products` (into any existing folder), `DELETE /products/:id` | System Admin, Management, Factory Manager |
-  | `PATCH /products/:id` | the same three — but a **move** (a `folderId` other than its current folder, `null` = root) the System Admin only |
+### Locks and deferred uniques
 
-  The move check is not a `@Roles` one: the controller looks the caller's current role up once
-  (`UserRoleProvider`, as `RolesGuard` reads it) and passes it both as
-  `EditProductCommand.editorRole` (required, second, as `EditBomCommand` takes it) and into
-  `ApplyToRelatedRecords.askedBy(role, flag)`. Right after loading the product,
-  `EditProductHandler` asks the aggregate `product.wouldMoveTo(folderId)` and, for anyone but the
-  System Admin, throws `ProductMoveNotPermitted` — **before** the destination is resolved, the
-  in-use 409 and any uniqueness check. `ProductsExceptionMapper` maps it to exactly the guard's 403 body
-  (`about:blank`, "You do not have permission to perform this action"). A `folderId` absent or
-  equal to the current folder is no move, so a non-admin client editing a product must resend its
-  current folder or none. `src/route-roles.spec.ts` pins the routes' roles.
-- **Rules, in check order:** sibling name → the code given (`ProductTree.codeFor`, 409
-  `product-tree-parent-full`) or, on an edit setting one, the sibling code (folders and products
-  share one namespace, `ProductTreePlacement.assertFree`) → product full name (`assertFullNameFree`, unique tree-wide).
-  `ProductCannotHaveChildren`, `ProductFolderMoveIntoItself`, `ProductFolderNotFound` (404
-  `folderId`, never `entity-not-found`). Problem types are in the mapper.
-- **Locks (`ProductTreeLock`, `pg_advisory_xact_lock*`).** Every tree write takes the structure lock
-  **first, before reading anything** — shared for writes deriving a full name (register a folder,
-  register/edit/delete a product), exclusive for folder edit/move/delete — then the per-parent locks
-  (sorted) for the sibling namespace. The backstops: unique `(parent_id, name|code)` on folders and
-  `(folder_id, name|code)` on products, `NULLS NOT DISTINCT` (the product ones partial,
-  `WHERE code IS NOT NULL`), and `full_name`/`full_code` as constraints **`DEFERRABLE INITIALLY
-  DEFERRED`** (a folder edit may briefly swap full names below). A sibling clash past the lock is
-  translated in the repositories' `save()`; a full-name clash surfaces only **at commit**, outside
-  any repository, and `ProductsExceptionMapper` recognises it (`fullPathClashIn`) as the same 409.
-  All four non-partial uniques are hand-amended in the `product_tree` migration. The advisory
-  locks use Postgres' two-key form, `(namespace, key)`, with a namespace each for the structure
-  and the parents, so they never meet `UnitOfWork.runExclusively`'s one-key locks or each other.
-- **Snapshots against edits (row locks).** An MI copies its product's full name and code.
-  `GetProductQuery(id, forSnapshot = true)` — what `manufacturing-instructions`'
-  composition factory dispatches, inside the MI's unit of work — locks the product row
-  `FOR SHARE`; every product edit and delete, and every folder edit or move above products, locks
-  those rows `FOR UPDATE` (`ProductRepository.lockForEdit`, in id order) **before** asking what
-  references them. So an MI registered during an edit either commits first and is seen
-  (refused, or carried along by a correction), or waits and copies the edited product. Row locks
-  rather than the structure lock, because a product's own rename takes the structure lock shared
-  too, and so would never conflict with a snapshot holding it shared; and because the row is the
-  record both sides are about.
-- **Trap: Prisma does not model these uniques' kind.** `prisma migrate diff` (migrations → schema,
-  replayed on a shadow database) is empty: Prisma reads the deferrable `full_name`/`full_code`
-  constraints as the schema's plain `@unique` and the `NULLS NOT DISTINCT` folder uniques as
-  `@@unique`, and ignores the partial product indexes altogether — so the next `migrate dev` keeps
-  them. But a draft that touches one of those declarations (renames, re-scopes or drops it) is
-  regenerated in Prisma's plain form, losing `DEFERRABLE`, `NULLS NOT DISTINCT` or the `WHERE`
-  clause; amend such a draft by hand before applying it, as the `product_tree` migration was.
-- **In use (#94).** A folder is in use while any product below it is: `ProductFolderDependentsProbe`
-  (application layer) asks the framework about each product below and answers `product-in-use`
-  plus their MIs. Folder edit and move check it; **a folder delete is refused while any
-  product at all sits below** (kind `product`), checked in its handler — a probe cannot tell an
-  edit from a delete. Deleting takes the empty subtree deepest first, one `ProductFolderDeleted`
-  each.
-- **System Admin exceptions.** Correcting the name/code of a folder in use (with
-  `applyToRelatedRecords`) and correcting a product's name/code or **moving** a product in use. A
-  folder in use is never moved, by anyone. (Since issue #137 nobody else moves a product or touches
-  a folder at all, in use or not — see the role table above.) A `Product` correction's `name`/`code` reaching the propagators are
-  its **full** name and full code — `manufacturing-instructions` (its MIs) and `boms` (daily BOMs,
-  orders) write them into `product_name`/`product_code`. A folder correction fans out by one `editRecordInUse()` per product
-  below, its write already done.
-- **Carry-over.** Products stored before the tree have `code`/`full_name`/`full_code` NULL
-  (`Product.code()` is then `null`; reading works, and an edit gives one a code). The
-  `product_tree_backfill` migration (one idempotent `DO` block) gives them `TMP-<n>` and suffixes
-  duplicate names. It cannot run again since ADR 0011's cleanup dropped the columns it reads, so
-  nothing re-runs it; the test stack's `ProductsTestingModule` still creates such rows
-  (`POST /testing/products/legacy-products`).
-- `test/integration/product-tree.int-spec.ts` pins the tree.
+- **Structure lock first, before reading anything** (`ProductTreeLock`, Postgres advisory locks):
+  exclusive for every write that makes or removes folders or touches the classification
+  (registering and deleting a product, every family or attribute write, a folder's code); shared
+  only for `PATCH /products/:id`, which then takes `lockParents` for the codes beside it.
+- **Row locks against snapshots.** An MI copies the full name and code.
+  `GetProductQuery(id, forSnapshot = true)` locks the product `FOR SHARE`; every edit, delete and
+  classification change locks the products it alters `FOR UPDATE` (`lockForEdit`) **before** asking
+  what references them. So a racing MI commits first and is seen, or waits and copies the result.
+- **Uniques checked at commit** (`DEFERRABLE INITIALLY DEFERRED`): a product's `full_name` and
+  `full_code`, and a folder's `(parent_id, name)` and `(parent_id, code)` (`NULLS NOT DISTINCT`).
+  A reorder makes new folders while the old ones stand, and products may trade places. A clash
+  therefore surfaces outside every repository: `deferredClashIn` recognises it and
+  `ProductsExceptionMapper` answers the ordinary 409.
+- **Trap: no unique sees a folder and a product sharing a code.** Only the locks prevent it, so
+  read the siblings after taking them.
+- **Trap: Prisma can't express these constraints.** It sees them as plain uniques, so
+  `migrate dev` leaves them alone, but a draft touching one regenerates it in the plain form.
+  Amend such a draft by hand before applying it.
+- **The reads use one snapshot.** `GET /products`, `GET /product-families` and `GetProductQuery`
+  join several records, so they run in `UnitOfWork.readOnSnapshot()`; otherwise a concurrent
+  removal leaves an id without a name. `forSnapshot` must not: it reads after its lock.
 
-## Codes (issue #148)
+### The carry-over
 
-Design: `docs/superpowers/specs/2026-12-15-automatic-tree-codes-design.md`. The system codes every
-folder and product: the smallest of `01`…`99` no folder **or** product under the same parent holds
-(`ProductTreePlacement.smallestFreeCode`), each parent and the root on its own.
+`product_classification_carry_over` put every existing product at the root: no family, manual, its
+full name followed by ` *`, coded `TMP-<n>` in registration order. The MI, daily BOM and order
+snapshots followed, and every folder was deleted. No event, audit entry or `updated_at` change.
 
-- **Given** at registration (`code` on either `POST` is a 400 like any unknown property) and at a
-  move, where the destination gives it: a `code` sent in the `PATCH /products/:id` that moves the
-  product is validated, then ignored. The parent it already has is no move and keeps the code. All
-  99 taken is `ProductTreeParentFull`, a 409 `product-tree-parent-full` with `folderId` (`null` =
-  the root).
-- **Edited** through `PATCH` `code?`: absent keeps it, present it is `01`–`99` after trimming and
-  digit normalisation (`asTypedCode` and `codeIsSent` in
-  `infrastructure/http/controllers/tree-node-code.validation.ts`; else a 400 on `code`, `null` and
-  `''` included) and free among its siblings (409 `product-tree-code-taken`).
-- **Two ways into `TreeNodeCode`.** `fromString` is what a person may set, two digits only;
-  `fromStored` is rehydration, any text without `/`, kept as it is. A mapper using `fromString`
-  would turn every read of a `tmp` node into a 500.
-- **`tmp-<n>`** is what the `automatic_tree_codes` migration gave **every** node that existed, `n`
-  unique across the whole tree. It holds no number, can't be typed, survives a rename, and goes when
-  the code is edited or the node moves. The migration writes rows directly (no event, no audit
-  entry, no `updated_at`) and carries the full codes into `manufacturing_instruction`, `bom` and
-  `bom_order_mi_code`. It is **not idempotent**: a second run re-codes the whole tree.
-- **Trap: read the siblings only after `lockParents`.** `codeFor` reads, then the insert takes the
-  code; read before the lock, two registrations get one code. The unique indexes catch only
-  folder/folder and product/product, never a folder and a product.
-- **A product in use, moved:** `codeFor` runs before `editRecordInUse()`, since the correction needs
-  the new full code — so a taken name or a full destination is refused before the in-use 409.
-- **Audit.** `ProductMoved`/`ProductFolderMoved` carry the code before and after; a move's entry
-  gains a `code` line when it changed. A code changed by a move is never a `ProductRenamed`.
-- **Test doors** (`ProductsTestingModule`, `NODE_ENV=test` only): `POST
-  /testing/products/legacy-products` `{ name, code?, folderId? }` and `/legacy-folders`
-  `{ name, code, parentId? }` store a node with any code, past every rule; `/tree-code-backfill`
-  runs the migration's own SQL file again.
-- `test/integration/automatic-tree-codes.int-spec.ts` pins the migration in a scratch schema;
-  `product-tree.int-spec.ts` the codes under concurrent registrations and moves.
+- **Not idempotent:** each run adds another ` *` and takes every product's family away.
+- A product stored before the tree had no full name: `name` stands in, and a namesake gets
+  ` (TMP-<n>)` before the mark.
+- **Trap: a deadlock with the old instance aborts a migration, and that blocks every later boot.**
+  Both migrations take the structure lock first. The carry-over then locks every table it writes at
+  once or not at all (`NOWAIT`, retried), since MI and daily-BOM edits lock rows in other orders.
+- The carry-over swaps `product_naming_check`, so the old instance can register products by path
+  until it commits. It is added `NOT VALID` and validated by a third migration, since a table with
+  checks pending can't be altered in the same transaction.
+- A folder an old instance makes after it, during a rollout, stays; nothing removes it.
 
-## Naming by path or by hand (issue #141)
+**Test endpoints** (`ProductsTestingModule`, `NODE_ENV=test` only), writing rows past every rule:
+`POST /testing/products/legacy-folders` `{ name, code, parentId? }`; `legacy-products`
+`{ name, code?, folderId? }` (manual, no family, its full name the path's names and its own; without
+a `code`, a row from before the tree); `classification-carry-over` re-runs the migration's own SQL
+file.
 
-Design: `docs/superpowers/specs/2026-11-30-manual-product-naming-design.md`. A product's `naming`
-(`ProductNaming`, `domain/value/product-naming.vo.ts`) says how its full name is made;
-`ProductNaming.fullNameOf(path, name)` is the one place that computes it — the aggregate's
-`register`/`relocate`/`followLocation`, `Product.fullNameAt(path)` (what
-`ProductTree.relocationsBelow` uses) and both product handlers go through it.
-
-- **`'path'`** (the default, and every product stored before): the folders' names and `name`,
-  joined by a space, **empty parts dropped** (`TreePath.fullNameOf`). `name` — a "closing phrase" —
-  may be `''` (`ProductName` allows empty since #141; a folder's `TreeNodeName` still does not).
-- **`'manual'`**: `name`, whole. The full code is still the path's codes.
-- **An empty full name** (path at the root with `''`, or manual `''`) is
-  `ProductFullNameEmpty` (domain), which `ProductsExceptionMapper` turns into a **400
-  `validation-error` on field `name`**, the pipe's own shape — the DTOs no longer refuse `''`
-  (`@IsString()` only). The handlers compute the full name right after resolving the location,
-  so it is the request's 400 before any 409.
-- **A manual product's full name does not follow its path**: a folder renamed, re-coded or
-  moved above it, the System Admin's folder correction, and a move of the product change only
-  its full code (`ProductFullNameChanged`/`ProductMoved` still recorded, with the full name equal
-  before and after; a folder correction propagates only `code` for it).
-- **Uniqueness is unchanged**, with one consequence: the sibling namespace compares the stored
-  `name`, so a manual «legrand» beside a path «legrand» is `product-tree-name-taken`;
-  a product without a closing phrase is placed as a `TreeCandidate` with `name: null` (set from
-  `ProductName.isEmpty()` by `ProductTree.siblingNameOf`, as a product sibling's is), which `ProductTreePlacement.assertFree`
-  checks against no sibling name, and the DB's unique
-  `(folder_id, name)` is partial on `name <> ''` too, so two empty-phrase siblings (one full name)
-  are always the full-name 409 — under a race too, through the deferred `full_name` constraint.
-  `ProductTree.assertFullNamesFree` exempts only the relocated products whose full name actually
-  changes (and each product from itself), since a manual product below a changed folder keeps its
-  full name and may not be taken.
-- **A naming change is an edit of the name.** `PATCH` `naming` absent keeps it. The full name it
-  produces is the `name` in `editRecordInUse()`'s `before`/`after`, so on a product in use it is the
-  409 `record-has-dependents`, and the System Admin's confirmed correction carries the new full
-  name into every snapshot — no new exception, the issue-#110 path as it was (a naming change
-  with an unchanged `name` still changes the full name, which is what propagates).
-- **Audit.** `ProductRenamed` gains `previousNaming`/`naming` and is recorded on a naming-only
-  change too; audit-logging writes a `naming` line («بر اساس مسیر» / «دستی») when it differs.
-  `ProductRegistered` carries no naming (its `fullName` line shows the result).
-- **Storage.** `product.naming` `TEXT NOT NULL DEFAULT 'path'` with `product_naming_check`
-  (`'path'`/`'manual'`); migration `20261130110000_product_naming` (named after the latest
-  migration by hand — Prisma's draft took the container's UTC clock and sorted before it), which
-  also re-creates `product_folder_id_name_key` as `… WHERE code IS NOT NULL AND name <> ''`. Rows
-  written by the carry-over SQL (`product_tree_backfill`, `brand_into_product_name`) take the
-  default. Read model: `naming` on every product read.
-- `test/integration/product-tree.int-spec.ts` pins the partial index (two concurrent empty-phrase
-  registrations in one folder → one, the other the full-name 409) and the manual round trip.
+**Pinned by** `test/integration/product-tree.int-spec.ts` (concurrency, atomicity, trading places),
+`product-classification-carry-over.int-spec.ts` and `automatic-tree-codes.int-spec.ts` (each
+migration in a scratch schema).
 
 ## The brand in the product's name (issue #142)
 
@@ -328,7 +310,7 @@ retired with ADR 0011, whose cleanup dropped the columns it reads.
 ## Importing materials from the accounting Excel (issue #74)
 
 Design: `docs/superpowers/specs/2026-10-29-importing-materials-design.md`. Three routes on
-`MaterialImportController` (registered **last** in the controllers barrel, so the older routes' part
+`MaterialImportController` (registered after the first three in the controllers barrel, so the older routes' part
 of `docs/openapi.json` didn't move):
 
 - `POST /materials/import-preview` (Management, System Admin) — multipart field `file`, 5 MB
@@ -395,7 +377,7 @@ reads it, through two queries dispatched on the `QueryBus`, never through this m
 repositories:
 
 - `GetProductQuery(id, forSnapshot?)` → `ProductReadModel` (`{ id, name, code, folderId,
-  fullName, fullCode, naming }`): the product an MI snapshots. `forSnapshot` locks its row
+  fullName, fullCode, naming, familyId, familyName, attributes }`): the product an MI snapshots. `forSnapshot` locks its row
   `FOR SHARE` (above).
 - `GetCompositionCatalogQuery(componentIds, materialIds)` → `CompositionCatalog`: which of
   those components and materials are registered, with their names. Ids that resolve to nothing
@@ -416,10 +398,15 @@ module's exceptions. Their Problem Details are pinned by `exception.mapper.spec.
   as `name`: the request conflicts with existing state.
 - `MaterialCodeAlreadyExists` — the same for a material's code: `409 Conflict`, with the code as
   `code`. The two material 409s share one `oneOf` conflict response in the OpenAPI spec.
-- The product tree's: `ProductTreeNameTaken`/`ProductTreeCodeTaken`/`ProductTreeParentFull`/
-  `ProductFullNameTaken`/`ProductCannotHaveChildren`/`ProductFolderMoveIntoItself` (409s),
-  `ProductFolderNotFound` (404, `folderId`), `ProductMoveNotPermitted` (the guard's 403 body) and
-  `ProductFullNameEmpty` (a 400 `validation-error` on `name`) — see their sections above.
+- The product tree's: `ProductTreeCodeTaken`/`ProductTreeParentFull`/`ProductFullNameTaken` (409s),
+  `ProductFolderNotFound` (404, `folderId`) and `ProductFullNameEmpty` (a 400 `validation-error` on
+  `name`).
+- The classification's: `ClassificationInputInvalid` is a 400 `validation-error` on its `field`,
+  `ProductAttributeValueMissing`/`ProductAttributeValueNotAllowed` are 400s,
+  `ProductFamilyNotFound`/`ProductAttributeNotFound` 404s, and the rest 409s: the three
+  `…NameTaken`, `ProductFullNamesClash`, `ProductClassificationChangeUnconfirmed`,
+  `ProductFamilyAttributeValuesMissing`, `ProductFamilyStructureIncomplete` and
+  `ProductFamilyStructureTooLarge`.
 - The material import's seven (see its section above): `MaterialImportFileUnreadable`,
   `MaterialImportHasInvalidRows` (`rows`) and `MaterialImportEmpty` are 400s;
   `MaterialImportNotFound` a 404; `MaterialImportNotLatest`, `MaterialImportAlreadyReverted` and
@@ -433,8 +420,12 @@ module's exceptions. Their Problem Details are pinned by `exception.mapper.spec.
 
 ## Persistence
 
-Six tables live in `prisma/schema/products.prisma`: `material`, `component`, `product_folder`,
-`product`, `material_import` and `material_import_change` (see the import section above). There
+The tables live in `prisma/schema/products.prisma`: `material`, `component`, `product_folder`,
+`product`, `material_import` and `material_import_change` (see the import section above), and the
+classification's: `product_attribute`, `product_attribute_option` (an attribute's values),
+`product_family`, `product_family_attribute` (both orders), `product_family_allowed_list` (`branch`
+empty for the default list), `product_family_allowed_value` and `product_attribute_value` (the
+value a **product** has). A family's orders and lists are deleted and written again on each save. There
 is no composition table any more. `PrismaComponentRepository`/`PrismaMaterialRepository` pass
 `tx.component`/`tx.material` directly as their `ModelDelegate`; `PrismaProductRepository` keeps a
 small hand-written delegate because the row carries timestamps the domain never sees. Every
