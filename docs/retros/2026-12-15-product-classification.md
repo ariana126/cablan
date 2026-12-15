@@ -63,6 +63,8 @@ The first pass was not green. No failure needed a second fix.
 - **Two races were invisible to every local check.** A dry-run binds steps and a unit test has no
   animation. QA settled the second by driving the real dialog in a throwaway headless Chromium: the old
   wait stuck 10 times out of 10, the new one 0 out of 70. The same could have been done before round 1.
+- **`areas="all"` makes `ci-scoped.yml` ignore `paths`** (step 6). A fix-loop run meant for three
+  feature files beside round 3 ran the whole suite instead. `paths` needs `areas` left empty.
 - **A refused or repeated save in a dialog** was only found in review: signal forms send nothing while
   the last refusal stands. 28 other files call `submit()` the same way and were left alone.
 
@@ -99,3 +101,6 @@ every failure in them, and all but one in the first, came from code no browser h
 5. **Docs authorization** (step 8). Replace the last bullet's "`SendMessage` it, and say outright that
    it is authorized" with "`SendMessage` it for a draft outside the repo, each change as the exact
    current passage and its replacement, and apply the draft yourself".
+6. **Fix-loop runs** (step 6, the scoped-run bullet). Change "`paths` plus `acceptance-only` gives a
+   quick answer" to "`paths` plus `acceptance-only`, with `areas` left empty (`all` overrides
+   `paths`), gives a quick answer".
