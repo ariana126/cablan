@@ -231,9 +231,9 @@ jobs:
           docker logout "$REGISTRY"
           rm -rf "$RUNNER_TEMP/frontend-image"
 
-  # Runs on the team server's self-hosted runner under the `staging` label (the `hamravesh` label
-  # stays reserved for deploy.yml's fallbacks). The stack's secrets live in an env file on the
-  # server, outside the repo — see the root CLAUDE.md, "Branches and environments".
+  # Runs on the team server's self-hosted runner under the `staging` label. The stack's secrets
+  # live in an env file on the server, outside the repo — see the root CLAUDE.md, "Branches and
+  # environments".
   deploy:
     name: Deploy to staging
     needs: [ci-passed, build-backend, build-frontend, push-backend-fallback, push-frontend-fallback]

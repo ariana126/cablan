@@ -531,13 +531,20 @@ nothing. Its concurrency group `deploy-staging` does not cancel-in-progress, and
   hung for 20+ minutes (2026-12-07, 2026-12-09) while the team server reaches it fine. When a build
   job fails or times out, `push-backend-fallback` / `push-frontend-fallback` download that saved
   image on the team server's self-hosted runner (`staging` label), load it and push it — the image
-  is never rebuilt off GitHub. `deploy` takes each image from whichever job pushed it. As with
-  production's fallbacks, a run that fell back still shows **red**; check whether the fallback and
-  `deploy` went green before assuming nothing was staged.
+  is never rebuilt off GitHub. `deploy` takes each image from whichever job pushed it. A run
+  that fell back still shows **red** — the failed hosted job sets the run's conclusion — so check
+  whether the fallback and `deploy` went green before assuming nothing was staged.
 - `deploy` runs on the team server's self-hosted runner under the **`staging`** label: checkout,
   registry login, `make staging/deploy IMAGE_TAG=<short-sha>`, then it sets a **`deploy/staging`
   success commit status** on the deployed SHA — the record the production gate reads — and logs
   out of the registry. It never posts that status unless the stack came up healthy.
+- **The self-hosted runner** is a systemd service
+  (`actions.runner.ariana126-cablan.<host>-hamravesh.service`) running as a dedicated
+  `github-runner` user in the `docker` group, installed under `/home/github-runner/actions-runner`;
+  it is provisioned by hand, not by this repo. If the server is down its jobs just queue (GitHub
+  fails them after 24 h). Its `staging` label belongs to this workflow's deploy and fallback push
+  jobs; keep it off every other workflow: whatever targets it runs on the team server with Docker
+  access.
 
 The images are environment-agnostic (the backend reads its database and secrets at runtime, the
 frontend's nginx reads `API_PROXY_TARGET` at start), which is what lets one tag serve both
@@ -590,8 +597,8 @@ file without them still deploys. Being 600, a person on the server runs the
 **Server side, provisioned by hand, not by this repo** (log and revert steps in
 `~/auth-gateway/staging-setup.md` on the server, beside `living-doc-setup.md`):
 
-- the runner carries a `staging` label besides `hamravesh` (`.github/actionlint.yaml` declares
-  both, so `actionlint` accepts them);
+- the runner carries a `staging` label (`.github/actionlint.yaml` declares it, so `actionlint`
+  accepts it);
 - the env file above;
 - `/etc/nginx/conf.d/cablan-staging.conf`: `listen 18091 ssl`, the same certificate,
   `/_authelia` `auth_request` block and 401 → `:19091` redirect as the living documentation's
@@ -624,19 +631,11 @@ finishes rather than being cut off by the next promotion. It never builds. Its j
   `docker-entrypoint.prod.sh` running `prisma migrate deploy` on every backend boot (see
   `backend/CLAUDE.md`) is what makes the rollout self-migrating; the workflow has no separate
   migration step.
-- `deploy-backend-fallback` / `deploy-frontend-fallback` re-run the same rollout on the
-  **self-hosted runner on the team server** (labels `self-hosted, hamravesh`), and only when the
-  gate passed but the hosted rollout failed. Hamravesh's API has dropped TLS handshakes from
-  GitHub's hosted runners (`SSLEOFError … api.console.hamravesh.ir`, ~10 min of CLI retries) while
-  still answering from inside Iran. A run that fell back still shows **red** — the failed hosted job
-  sets the run's conclusion — so check whether the fallback job went green before assuming nothing
-  shipped. The runner is a systemd service (`actions.runner.ariana126-cablan.<host>-hamravesh.service`)
-  running as a dedicated `github-runner` user in the `docker` group, installed under
-  `/home/github-runner/actions-runner`; it is provisioned by hand, not by this repo. If the server
-  is down a fallback (or staging) job just queues (GitHub fails it after 24 h). Its `hamravesh`
-  label belongs to these two jobs and its `staging` label to `deploy-staging.yml`'s deploy and fallback push jobs;
-  keep both off every other workflow: whatever targets them runs on the team server with Docker
-  access.
+
+Production has **no self-hosted fallback**: both rollouts run only on GitHub's hosted runners.
+Hamravesh's API has dropped TLS handshakes from those before (`SSLEOFError …
+api.console.hamravesh.ir`, ~10 min of CLI retries); when that fails a rollout, re-run the failed job
+(`gh run rerun <run-id> --failed`) or dispatch `deploy.yml` on `production`.
 
 This needs eight repository-level configuration values that live outside this repo and are **not**
 committed anywhere — GitHub Settings → Secrets and variables → Actions. The registry three are used
