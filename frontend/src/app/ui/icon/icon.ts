@@ -58,17 +58,8 @@ const ICONS = {
   // Moving an item within an ordered list (a product's components): vertical, so the same both ways.
   'move-up': ['M12 19V5', 'M6 11l6-6 6 6'],
   'move-down': ['M12 5v14', 'M6 13l6 6 6-6'],
-  // The product tree: a folder opened (chevron down) or closed (chevron toward the end edge, left),
-  // a new folder (a folder with a plus), and «انتقال» (an arrow into a folder, pointing left).
+  // The product tree: a folder opened (chevron down) or closed (`next`, toward the end edge).
   'chevron-down': ['M6 9l6 6 6-6'],
-  'folder-add': [
-    'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
-    'M12 10v6M9 13h6',
-  ],
-  'move-to-folder': [
-    'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
-    'M15 13H9M11 11l-2 2 2 2',
-  ],
   home: ['M3 11l9-8 9 8', 'M5 10v10h14V10', 'M10 20v-6h4v6'],
   login: ['M9 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h4', 'M21 12H10', 'M14 8l-4 4 4 4'],
   details: ['M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z', circle(12, 12, 3)],
@@ -124,6 +115,8 @@ const ICONS = {
     'M17 18l1.5 1.5L21 17',
   ],
   package: ['M12 3l8 4.5v9L12 21l-8-4.5v-9z', 'M12 12l8-4.5M12 12L4 7.5M12 12v9'],
+  // The product classification: a family over the values its tree branches by.
+  hierarchy: ['M9 3h6v5H9z', 'M3 16h6v5H3z', 'M15 16h6v5h-6z', 'M12 8v4M6 16v-4h12v4'],
   layers: ['M12 3l9 4.5-9 4.5-9-4.5z', 'M3 12l9 4.5 9-4.5', 'M3 16.5l9 4.5 9-4.5'],
   flask: [
     'M9 3h6',

@@ -1,20 +1,21 @@
 import { RecordDependencies, UnitOfWork } from '@framework/application';
-import { Identity, Role } from '@framework/domain';
 import { CommandHandler, ICommandHandler } from '@nestjs/cqrs';
-import { ProductMoveNotPermitted } from '@products/application/exceptions';
+import { ProductClassifications } from '@products/application/service/product-classifications';
 import { ProductTree } from '@products/application/service/product-tree';
 import { ProductTreeLock } from '@products/application/service/product-tree-lock';
+import { ClassificationInputInvalid } from '@products/domain/exceptions/classification-input-invalid.exception';
 import { Product } from '@products/domain/product.aggregate';
 import { ProductRepository } from '@products/domain/service/product.repository';
-import { ProductName } from '@products/domain/value/product-name.vo';
-import { TreeNodeCode } from '@products/domain/value/tree-node-code.vo';
+import { ProductFullName } from '@products/domain/value/product-full-name.vo';
 
 import { EditProductCommand } from './edit-product.command';
 
+/** Changes a product's name, how it is named and/or its code — nothing else of it. */
 @CommandHandler(EditProductCommand)
 export class EditProductHandler implements ICommandHandler<EditProductCommand> {
   constructor(
     private readonly productRepository: ProductRepository,
+    private readonly classifications: ProductClassifications,
     private readonly tree: ProductTree,
     private readonly lock: ProductTreeLock,
     private readonly recordDependencies: RecordDependencies,
@@ -29,85 +30,72 @@ export class EditProductHandler implements ICommandHandler<EditProductCommand> {
       // meanwhile either commits first or waits for this edit.
       await this.productRepository.lockForEdit([command.productId]);
       const product = await this.productRepository.get(command.productId);
-      // Issue #137: a folder other than its own is a move, the System
-      // Admin's alone — refused before anything is checked against the tree
-      // or against what references it.
-      if (
-        product.wouldMoveTo(command.folderId) &&
-        command.editorRole !== Role.SystemAdmin
-      ) {
-        throw ProductMoveNotPermitted.of(product.id.asString());
-      }
-      // Where the edit leaves it in the product tree: its folder, unless it
-      // is moved — locking the children of the folder it leaves and of the
-      // one it goes to, whose namespaces it is checked against.
-      const folderId =
-        command.folderId === undefined ? product.folderId() : command.folderId;
+      const folderId = product.folderId();
+      await this.lock.lockParents([folderId]);
       const location = await this.tree.locationIn(folderId);
-      await this.lock.lockParents([product.folderId(), folderId]);
-      const name = command.name ?? product.name();
-      // Issue #141: its naming is part of its name — a change of it changes
-      // its full name, and is edited (and corrected) as the name is. An
-      // empty full name is the request's own 400, before anything else.
-      const naming = command.naming ?? product.naming();
-      const fullName = naming.fullNameOf(location, name);
-      const code = await this.codeOf(product, command, folderId, name);
-      const fullCode = location.fullCodeOf(code.asString());
-      // A record another record references — an MI (ADR 0011) — can be
-      // neither edited nor deleted (issue #94), unless it is the System
-      // Admin's correction of its name, code, folder or naming (issues #110,
-      // #141), carried into the snapshots of its full name and code. Its
-      // recipe is its MIs', so everything an edit can send is correctable.
+      const fullName = await this.fullNameOf(product, command);
+      const code =
+        command.changes.code ??
+        product.code() ??
+        (await this.tree.codeIn(folderId));
+      // A product an MI references can't be edited (issue #94), unless it is
+      // the System Admin's correction (issue #110), carried into the
+      // snapshots of its full name and code — all an edit can change.
       await this.recordDependencies.editRecordInUse(
         { type: 'Product', id: product.id.asString() },
         {
           applyToRelatedRecords: command.applyToRelatedRecords,
           changesOnlyCorrectableFields: true,
-          // Other modules snapshot the product's full name and code.
           before: {
-            name: product.fullName(),
+            name: product.fullName().asString(),
             code: product.fullCode() ?? undefined,
           },
-          after: { name: fullName, code: fullCode },
+          after: {
+            name: fullName.asString(),
+            code: location.fullCodeOf(code.asString()),
+          },
         },
         async () => {
-          // Sibling name, then sibling code — unless it keeps the one it
-          // has — then the full name.
-          await this.tree.assertFree(folderId, {
-            id: product.id.asString(),
-            name: ProductTree.siblingNameOf(name),
-            code: command.code === undefined ? undefined : code.asString(),
-          });
-          await this.tree.assertFullNameFree(fullName, [product.id]);
-          product.relocate(name, code, location, naming);
+          if (command.changes.code !== undefined) {
+            await this.tree.assertCodeFree(folderId, product.id, code);
+          }
+          await this.tree.assertFullNameFree(fullName.asString(), product.id);
+          product.edit(fullName, code, location);
           await this.productRepository.save(product);
         },
       );
     });
   }
 
-  /**
-   * The code the edit leaves it with (issue #148): given by the folder it
-   * moves to, whatever the command asks for; else the one asked for; else its
-   * own — or, not yet carried over and so without one, given by the folder it
-   * sits in. A code given is the smallest free one there, its name checked
-   * first; a folder with none left refuses it.
-   */
-  private async codeOf(
+  /** The full name the edit leaves it with; a manual one not given stays. */
+  private async fullNameOf(
     product: Product,
-    command: EditProductCommand,
-    folderId: Identity | null,
-    name: ProductName,
-  ): Promise<TreeNodeCode> {
-    const kept = product.wouldMoveTo(folderId)
-      ? null
-      : (command.code ?? product.code());
-    return (
-      kept ??
-      this.tree.codeFor(folderId, {
-        id: product.id.asString(),
-        name: ProductTree.siblingNameOf(name),
-      })
+    { changes }: EditProductCommand,
+  ): Promise<ProductFullName> {
+    const current = product.fullName();
+    const naming = changes.naming ?? current.naming();
+    if (
+      naming === 'manual' &&
+      !current.isAutomatic() &&
+      changes.name === undefined
+    ) {
+      return current;
+    }
+    const classification = product.classification();
+    if (naming === 'automatic' && classification === null) {
+      throw ClassificationInputInvalid.on(
+        'naming',
+        'A product without a family is named by hand',
+      );
+    }
+    const family =
+      classification &&
+      (await this.classifications.familyWithId(classification.familyId()));
+    const names = await this.classifications.names();
+    return ProductFullName.chosen(naming, changes.name, () =>
+      family && classification
+        ? family.definition().automaticNameOf(classification, names)
+        : '',
     );
   }
 }

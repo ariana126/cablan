@@ -7,7 +7,7 @@ import { ProductRepository } from '@products/domain/service/product.repository';
 // simplified) implementation rather than asserting on calls made to it.
 export class InMemoryProductRepository extends ProductRepository {
   private readonly productsById = new Map<string, Product>();
-  /** Every event a save released, in order — what the write dispatched. */
+  /** Every event a save or delete released, in order — what the write dispatched. */
   readonly savedEvents: DomainEvent[] = [];
 
   find(id: Identity): Promise<Product | null> {
@@ -34,7 +34,7 @@ export class InMemoryProductRepository extends ProductRepository {
 
   delete(product: Product): Promise<void> {
     this.productsById.delete(product.id.asString());
-    product.releaseEvents();
+    this.savedEvents.push(...product.releaseEvents());
     return Promise.resolve();
   }
 
@@ -63,9 +63,39 @@ export class InMemoryProductRepository extends ProductRepository {
   findByFullName(fullName: string): Promise<Product | null> {
     return Promise.resolve(
       [...this.productsById.values()].find(
-        (product) => product.fullName() === fullName,
+        (product) => product.fullName().asString() === fullName,
       ) ?? null,
     );
+  }
+
+  withFullNames(fullNames: readonly string[]): Promise<Product[]> {
+    return Promise.resolve(
+      [...this.productsById.values()].filter((product) =>
+        fullNames.includes(product.fullName().asString()),
+      ),
+    );
+  }
+
+  inFamilies(familyIds: readonly Identity[]): Promise<Product[]> {
+    return Promise.resolve(
+      [...this.productsById.values()].filter((product) => {
+        const family = product.classification()?.familyId();
+        return (
+          family !== undefined && familyIds.some((id) => id.equals(family))
+        );
+      }),
+    );
+  }
+
+  countByFamily(): Promise<ReadonlyMap<string, number>> {
+    const counts = new Map<string, number>();
+    for (const product of this.productsById.values()) {
+      const family = product.classification()?.familyId().asString();
+      if (family !== undefined) {
+        counts.set(family, (counts.get(family) ?? 0) + 1);
+      }
+    }
+    return Promise.resolve(counts);
   }
 
   /** Every product locked against snapshots, in order (`lockForEdit`). */

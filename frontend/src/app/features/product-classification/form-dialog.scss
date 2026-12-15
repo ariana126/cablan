@@ -1,0 +1,30 @@
+/* 32rem is the design system's form-dialog width. */
+:host {
+  display: block;
+  inline-size: 32rem;
+  max-inline-size: 100%;
+}
+
+mat-dialog-content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cablan-space-4);
+}
+
+/* A part of the form with a heading of its own over it. */
+.part {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cablan-space-3);
+}
+
+.part__heading {
+  margin: 0;
+  font: var(--cablan-card-title);
+}
+
+.part__note {
+  margin: 0;
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--cablan-meta);
+}

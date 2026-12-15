@@ -22,6 +22,8 @@ describe('RECORD_TYPE_LABELS', () => {
     ['QcExecution', 'انجام QC'],
     // The product tree's folders.
     ['ProductFolder', 'پوشه محصولات'],
+    ['ProductFamily', 'خانواده محصول'],
+    ['ProductAttribute', 'ویژگی محصول'],
   ] as const)("names the '%s' record type in Persian", (recordType, label) => {
     expect(RECORD_TYPE_LABELS[recordType]).toBe(label);
   });

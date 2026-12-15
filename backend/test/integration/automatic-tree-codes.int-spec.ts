@@ -1,33 +1,13 @@
-import { randomBytes } from 'node:crypto';
-import { readdirSync, readFileSync } from 'node:fs';
-import path from 'node:path';
-
 import { PrismaService } from '@framework/infrastructure';
-import { treeCodeMigrationSql } from '@products/infrastructure/testing/tree-code-migration';
+import { migrationSql } from '@products/infrastructure/testing/migration-sql';
+
+import { onSchemaBefore, Tx } from './support/scratch-schema';
 
 // The `automatic_tree_codes` migration (issue #148) against real Postgres, on
 // the schema it ran on. Each case creates a scratch schema in one transaction,
 // replays every earlier migration into it, seeds rows, runs the migration's
 // own SQL, reads the result, and rolls everything back — so `n` counts only
 // the case's rows and nothing of the test stack's database is touched.
-
-const MIGRATIONS = path.join(process.cwd(), 'prisma', 'migrations');
-const ROLLED_BACK = 'tree-code case rolled back';
-
-function earlierMigrations(): string[] {
-  const directories = readdirSync(MIGRATIONS, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory())
-    .map((entry) => entry.name)
-    .toSorted((a, b) => a.localeCompare(b));
-  const last = directories.findIndex((name) =>
-    name.endsWith('_automatic_tree_codes'),
-  );
-  return directories
-    .slice(0, last)
-    .map((name) =>
-      readFileSync(path.join(MIGRATIONS, name, 'migration.sql'), 'utf8'),
-    );
-}
 
 // Registered in this order: «شبکه» (tmp-5), «UTP» in it (04), «LEGRAND» in
 // «UTP» (07), in use; «نگزنس» in «شبکه» (tmp-7, named by hand); «قدرت» at the
@@ -55,11 +35,9 @@ const TREE = `
     VALUES ('ol-1', 'o-1', 'mi-1', 'MI-1', 'p-legrand', 'شبکه UTP LEGRAND', 'tmp-5/04/07', 0);
 `;
 
-type Tx = Parameters<Parameters<PrismaService['$transaction']>[0]>[0];
-
 /** Runs the migration, then checks the deferred uniques as its commit would. */
 async function migrate(tx: Tx): Promise<void> {
-  await tx.$executeRawUnsafe(treeCodeMigrationSql());
+  await tx.$executeRawUnsafe(migrationSql('automatic_tree_codes'));
   await tx.$executeRawUnsafe('SET CONSTRAINTS ALL IMMEDIATE');
   await tx.$executeRawUnsafe('SET CONSTRAINTS ALL DEFERRED');
 }
@@ -67,22 +45,8 @@ async function migrate(tx: Tx): Promise<void> {
 describe('the automatic_tree_codes migration', () => {
   const prisma = new PrismaService();
 
-  async function inScratchSchema(work: (tx: Tx) => Promise<void>) {
-    const schema = `tree_codes_${randomBytes(6).toString('hex')}`;
-    const run = prisma.$transaction(
-      async (tx) => {
-        await tx.$executeRawUnsafe(`CREATE SCHEMA "${schema}"`);
-        await tx.$executeRawUnsafe(`SET LOCAL search_path TO "${schema}"`);
-        for (const sql of earlierMigrations()) {
-          await tx.$executeRawUnsafe(sql);
-        }
-        await work(tx);
-        throw new Error(ROLLED_BACK);
-      },
-      { timeout: 120_000, maxWait: 10_000 },
-    );
-    await expect(run).rejects.toThrow(ROLLED_BACK);
-  }
+  const inScratchSchema = (work: (tx: Tx) => Promise<void>) =>
+    onSchemaBefore(prisma, 'automatic_tree_codes', work);
 
   afterAll(async () => {
     await prisma.$disconnect();

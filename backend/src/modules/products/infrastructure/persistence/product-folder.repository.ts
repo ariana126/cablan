@@ -8,8 +8,6 @@ import {
 import { Injectable } from '@nestjs/common';
 import { TransactionHost } from '@nestjs-cls/transactional';
 import { TransactionalAdapterPrisma } from '@nestjs-cls/transactional-adapter-prisma';
-import { ProductTreeCodeTaken } from '@products/domain/exceptions/product-tree-code-taken.exception';
-import { ProductTreeNameTaken } from '@products/domain/exceptions/product-tree-name-taken.exception';
 import { ProductFolder } from '@products/domain/product-folder.aggregate';
 import { ProductFolderRepository } from '@products/domain/service/product-folder.repository';
 import { TreePath, TreeSegment } from '@products/domain/value/tree-path.vo';
@@ -18,10 +16,14 @@ import {
   ProductFolderMapper,
   ProductFolderRecord,
 } from './product-folder.mapper';
-import { isUniqueViolationOn } from './product-tree-unique-violation';
 
 const SELECT = { id: true, parentId: true, name: true, code: true } as const;
 
+/**
+ * Names and codes are unique under a parent in the database too, deferred to
+ * commit — outside any `save()`: `ProductsExceptionMapper` translates that
+ * refusal.
+ */
 @Injectable()
 export class PrismaProductFolderRepository
   extends PrismaEntityRepository<ProductFolder, ProductFolderRecord>
@@ -32,25 +34,6 @@ export class PrismaProductFolderRepository
     dispatcher: DomainEventDispatcher,
   ) {
     super(txHost, dispatcher);
-  }
-
-  /**
-   * The backstop for a sibling write past the parent's lock: the unique
-   * indexes on (parent_id, name) and (parent_id, code), NULLS NOT DISTINCT,
-   * refuse it as the same 409 the check gives.
-   */
-  async save(entity: ProductFolder): Promise<void> {
-    try {
-      await super.save(entity);
-    } catch (error) {
-      if (isUniqueViolationOn(error, ['parent_id', 'name'])) {
-        throw ProductTreeNameTaken.of(entity.name().asString());
-      }
-      if (isUniqueViolationOn(error, ['parent_id', 'code'])) {
-        throw ProductTreeCodeTaken.of(entity.code().asString());
-      }
-      throw error;
-    }
   }
 
   protected delegate(): ModelDelegate<ProductFolderRecord> {

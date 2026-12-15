@@ -10,6 +10,11 @@
  * this one commits or rolls back. For commands whose checks read state that a
  * concurrent run of a command sharing the key could change underneath them.
  *
+ * `readOnSnapshot(work)` is for a query putting several reads together: they
+ * all see the data as it was at the first, so none refers to what a command
+ * committing in between has deleted. Inside an open unit of work it joins that
+ * one, whose own locks then have to see to it.
+ *
  * Bound in infrastructure, over the same transaction host the repositories
  * write through.
  */
@@ -20,4 +25,6 @@ export abstract class UnitOfWork {
     lockKey: string,
     work: () => Promise<T>,
   ): Promise<T>;
+
+  abstract readOnSnapshot<T>(work: () => Promise<T>): Promise<T>;
 }

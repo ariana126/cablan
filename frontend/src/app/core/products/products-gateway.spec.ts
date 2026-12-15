@@ -35,6 +35,11 @@ describe('ProductsGateway', () => {
         folderId: 'f1',
         fullName: 'شبکه ویجت',
         fullCode: '02/07',
+        familyId: 'family-1',
+        familyName: 'شبکه',
+        attributes: [
+          { attributeId: 'a1', attributeName: 'جنس هادی', valueId: 'v1', valueName: 'مس' },
+        ],
       },
     ]);
 
@@ -47,11 +52,16 @@ describe('ProductsGateway', () => {
         folderId: 'f1',
         fullName: 'شبکه ویجت',
         fullCode: '02/07',
+        familyId: 'family-1',
+        familyName: 'شبکه',
+        attributes: [
+          { attributeId: 'a1', attributeName: 'جنس هادی', valueId: 'v1', valueName: 'مس' },
+        ],
       },
     ]);
   });
 
-  it('defaults missing fields on a list item — a product with no naming is named by its path', () => {
+  it('defaults missing fields on a list item — a product with no naming is named automatically', () => {
     let products: unknown;
     gateway.list().subscribe((value) => (products = value));
 
@@ -61,11 +71,14 @@ describe('ProductsGateway', () => {
       {
         id: '',
         name: '',
-        naming: 'path',
+        naming: 'automatic',
         code: null,
         folderId: null,
         fullName: '',
         fullCode: null,
+        familyId: null,
+        familyName: null,
+        attributes: [],
       },
     ]);
   });
@@ -82,68 +95,45 @@ describe('ProductsGateway', () => {
       {
         id: '1',
         name: 'کابل NYY',
-        naming: 'path',
+        naming: 'automatic',
         code: null,
         folderId: null,
         fullName: 'کابل NYY',
         fullCode: null,
+        familyId: null,
+        familyName: null,
+        attributes: [],
       },
     ]);
   });
 
-  it('registers a new product, answering the registered product', () => {
+  it('registers a product of a family with a value per attribute, answering it', () => {
     let registered: unknown;
-    gateway
-      .register({
-        name: 'ویجت',
-        folderId: 'f1',
-      })
-      .subscribe((value) => (registered = value));
+    const product = {
+      familyId: 'family-1',
+      values: [{ attributeId: 'a1', valueId: 'v1' }],
+      naming: 'automatic' as const,
+    };
+    gateway.register(product).subscribe((value) => (registered = value));
 
     const request = httpMock.expectOne({ method: 'POST', url: '/api/products' });
-    expect(request.request.body).toEqual({
-      name: 'ویجت',
-      folderId: 'f1',
-    });
+    expect(request.request.body).toEqual(product);
     request.flush(
-      {
-        id: '1',
-        name: 'ویجت',
-        code: '07',
-        folderId: 'f1',
-        fullName: 'شبکه ویجت',
-        fullCode: '02/07',
-      },
+      { id: '1', naming: 'automatic', familyId: 'family-1', fullName: 'شبکه مس' },
       { status: 201, statusText: 'Created' },
     );
 
-    expect(registered).toEqual({
-      id: '1',
-      name: 'ویجت',
-      naming: 'path',
-      code: '07',
-      folderId: 'f1',
-      fullName: 'شبکه ویجت',
-      fullCode: '02/07',
-    });
+    expect(registered).toMatchObject({ id: '1', familyId: 'family-1', fullName: 'شبکه مس' });
   });
 
   it('edits an existing product', () => {
     let completed = false;
     gateway
-      .update('1', {
-        name: 'ویجت جدید',
-        code: '08',
-        folderId: null,
-      })
+      .update('1', { naming: 'manual', name: 'ویجت جدید', code: '08' })
       .subscribe(() => (completed = true));
 
     const request = httpMock.expectOne({ method: 'PATCH', url: '/api/products/1' });
-    expect(request.request.body).toEqual({
-      name: 'ویجت جدید',
-      code: '08',
-      folderId: null,
-    });
+    expect(request.request.body).toEqual({ naming: 'manual', name: 'ویجت جدید', code: '08' });
     request.flush(null, { status: 204, statusText: 'No Content' });
 
     expect(completed).toBe(true);

@@ -411,8 +411,7 @@ describe('the System Admin’s exceptions to the dependency rule', () => {
       await execute(
         new EditProductCommand(
           Identity.fromString(productId),
-          Role.SystemAdmin,
-          ProductName.fromString(newName),
+          { name: ProductName.fromString(newName) },
           ADMIN,
         ),
       );

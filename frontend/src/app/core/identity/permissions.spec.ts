@@ -100,8 +100,8 @@ describe('permissions', () => {
     expect(canImportPmPlans(role)).toBe(allowed);
   });
 
-  // Issue #137: the product tree's folders, and where a product sits in it, are the System Admin's
-  // alone — Management and the Factory Manager keep registering, editing and deleting products.
+  // Issue #137: the product tree is the classification's projection, and all that is left to edit
+  // in it — a folder's code — is the System Admin's alone.
   it.each([
     [Role.system_admin, true],
     [Role.management, false],
@@ -111,7 +111,7 @@ describe('permissions', () => {
     [Role.technical_manager, false],
     [Role.pm_inspector, false],
     [null, false],
-  ] as const)('lets %s manage the product tree’s structure: %s', (role, allowed) => {
+  ] as const)('lets %s edit a product tree folder’s code: %s', (role, allowed) => {
     expect(canManageProductTree(role)).toBe(allowed);
   });
 

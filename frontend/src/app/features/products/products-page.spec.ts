@@ -1,3 +1,4 @@
+import { SelectionModel } from '@angular/cdk/collections';
 import { Clipboard } from '@angular/cdk/clipboard';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
@@ -12,13 +13,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Role } from '../../api/model';
 import { AppProductFolder } from '../../core/products/product-folders-gateway';
 import { AppProduct } from '../../core/products/products-gateway';
+import { aProduct } from '../../core/products/testing/classification-fixtures';
 import { signInAs } from '../../core/identity/testing/sign-in-as';
 import { MiFormDialog } from '../manufacturing-instructions/mi-form-dialog';
 import { MI } from '../manufacturing-instructions/testing/mi-fixtures';
 import { StandardBomFormDialog } from '../standard-boms/standard-bom-form-dialog';
-import { ConfirmDeleteFolderDialog } from './confirm-delete-folder-dialog';
 import { ConfirmDeleteProductDialog } from './confirm-delete-product-dialog';
-import { MoveTreeNodeDialog } from './move-tree-node-dialog';
 import { OfferDialog } from '../../ui/offer-dialog/offer-dialog';
 import { ProductDetailsDialog } from './product-details-dialog';
 import { ProductFolderDialog } from './product-folder-dialog';
@@ -26,7 +26,7 @@ import { ProductFormDialog } from './product-form-dialog';
 import { ProductsPage } from './products-page';
 
 /** product-tree.feature's search outline: «شبکه › UTP › مس › LEGRAND» (02/03/04/07) and
- * «کواکسیال › RG6» (05/01), and at the root «کابل NYY», still coded tmp-1. */
+ * «کواکسیال › RG6» (05/01), and at the root «کابل NYY», still coded TMP-1. */
 const folders: AppProductFolder[] = [
   { id: 'net', parentId: null, name: 'شبکه', code: '02', fullName: 'شبکه', fullCode: '02' },
   {
@@ -62,20 +62,12 @@ const product = (
   code: string,
   fullName: string,
   fullCode: string,
-): AppProduct => ({
-  id,
-  folderId,
-  name,
-  naming: 'path',
-  code,
-  fullName,
-  fullCode,
-});
+): AppProduct => aProduct({ id, folderId, name, naming: 'manual', code, fullName, fullCode });
 
 const products: AppProduct[] = [
   product('legrand', 'cu', 'LEGRAND', '07', 'شبکه UTP مس LEGRAND', '02/03/04/07'),
   product('rg6', 'coax', 'RG6', '01', 'کواکسیال RG6', '05/01'),
-  product('nyy', null, 'کابل NYY', 'tmp-1', 'کابل NYY', 'tmp-1'),
+  product('nyy', null, 'کابل NYY', 'TMP-1', 'کابل NYY', 'TMP-1'),
 ];
 
 const registeredComponents = [{ id: 'c1', name: 'پیچ شش‌گوش' }];
@@ -215,7 +207,7 @@ describe('ProductsPage', () => {
       expect(root.querySelector('[role="tree"]')?.getAttribute('aria-label')).toBe('درخت محصولات');
     });
 
-    it('shows the root, its «tmp» code last, with everything below folded away', async () => {
+    it('shows the root, its «TMP» code last, with everything below folded away', async () => {
       const { root } = await openPage();
 
       expect(shownNodes(root)).toEqual(['شبکه', 'کواکسیال', 'کابل NYY']);
@@ -236,7 +228,7 @@ describe('ProductsPage', () => {
     it('shows a product with its own code and its full code, a folder with its code', async () => {
       const { root } = await openPage();
 
-      expect(treeitem(root, 'کابل NYY')?.textContent).toContain('tmp-1');
+      expect(treeitem(root, 'کابل NYY')?.textContent).toContain('TMP-1');
       expect(treeitem(root, 'شبکه')?.textContent).toContain('02');
     });
 
@@ -250,6 +242,17 @@ describe('ProductsPage', () => {
 
       expect(shownNodes(root)).toEqual(['شبکه', 'UTP', 'کواکسیال', 'کابل NYY']);
       expect(treeitem(root, 'شبکه')?.getAttribute('aria-expanded')).toBe('true');
+    });
+
+    it('opens all the folders of a search in one update, however many', async () => {
+      const { fixture, root } = await openPage();
+      const select = vi.spyOn(SelectionModel.prototype, 'select');
+
+      await search(fixture, root, 'LEGRAND');
+
+      expect(shownNodes(root)).toEqual(['شبکه', 'UTP', 'مس', 'LEGRAND']);
+      expect(treeitem(root, 'LEGRAND')?.hasAttribute('aria-expanded')).toBe(false);
+      expect(select).toHaveBeenCalledTimes(1);
     });
 
     it('shows a product from before the tree, with no code yet, as «-»', async () => {
@@ -298,9 +301,9 @@ describe('ProductsPage', () => {
       });
 
       it('shows a single-segment code with no separator', async () => {
-        const fullCode = await openWithFullCode('tmp-1');
+        const fullCode = await openWithFullCode('TMP-1');
 
-        expect(fullCode?.textContent).toBe('tmp-1');
+        expect(fullCode?.textContent).toBe('TMP-1');
         expect(fullCode?.querySelector('.tree-row__code-separator')).toBeNull();
       });
     });
@@ -310,7 +313,7 @@ describe('ProductsPage', () => {
       flushTree(page.httpMock, [], []);
       await page.fixture.whenStable();
 
-      expect(page.root.textContent).toContain('هیچ پوشه یا محصولی ثبت نشده است.');
+      expect(page.root.textContent).toContain('هیچ محصولی ثبت نشده است.');
       expect(page.root.querySelector('[role="tree"]')).toBeNull();
     });
 
@@ -380,105 +383,34 @@ describe('ProductsPage', () => {
     });
   });
 
+  // Issue #149: the folders are the families' and their values' — nobody makes, names, moves or
+  // deletes one. Its code stays the System Admin's to edit.
   describe('folders', () => {
-    it('opens «پوشه جدید» at the root and reloads the tree once registered', async () => {
-      const { fixture, httpMock, root } = await openPage(Role.system_admin);
-      const openSpy = answerDialogs(new Map([[ProductFolderDialog, true]]));
-
-      buttonWithText(root, 'پوشه جدید')?.dispatchEvent(new Event('click'));
-      tick();
-
-      expect(openSpy).toHaveBeenCalledWith(ProductFolderDialog, {
-        data: { mode: 'create', parent: null },
-      });
-      flushTree(httpMock);
-      await fixture.whenStable();
-    });
-
-    it('offers a folder’s own menu', async () => {
+    it('offers the System Admin a folder’s code to edit, and nothing else', async () => {
       const { root } = await openPage(Role.system_admin);
 
       menuButton(root, 'شبکه')?.dispatchEvent(new Event('click'));
       tick();
 
-      expect(menuItems()).toEqual([
-        'پوشه جدید در اینجا',
-        'محصول جدید در اینجا',
-        'ویرایش',
-        'انتقال',
-        'حذف',
-      ]);
+      expect(menuItems()).toEqual(['ویرایش کد']);
+      expect(buttonWithText(root, 'پوشه جدید')).toBeUndefined();
     });
 
-    it('registers a folder inside the one its menu was opened on, focus back on that menu', async () => {
+    it.each([Role.management, Role.factory_manager])('offers %s no folder menu', async (role) => {
+      const { root } = await openPage(role);
+
+      expect(menuButton(root, 'شبکه')).toBeNull();
+      expect(menuButton(root, 'کابل NYY')).not.toBeNull();
+    });
+
+    it('edits a folder’s code and reloads, focus back on its menu', async () => {
       const { fixture, httpMock, root } = await openPage(Role.system_admin);
       const openSpy = answerDialogs(new Map([[ProductFolderDialog, true]]));
 
-      chooseNodeAction(root, 'شبکه', 'پوشه جدید در اینجا');
+      chooseNodeAction(root, 'کواکسیال', 'ویرایش کد');
       tick();
 
       expect(openSpy).toHaveBeenCalledWith(ProductFolderDialog, {
-        data: { mode: 'create', parent: folders[0] },
-        restoreFocus: menuButton(root, 'شبکه'),
-      });
-      flushTree(httpMock);
-      await fixture.whenStable();
-      await fixture.whenStable();
-
-      expect(treeitem(root, 'شبکه')?.getAttribute('aria-expanded')).toBe('true');
-    });
-
-    it('opens a product form in the folder for «محصول جدید در اینجا»', async () => {
-      const { root } = await openPage();
-      const openSpy = answerDialogs(new Map());
-
-      chooseNodeAction(root, 'شبکه', 'محصول جدید در اینجا');
-
-      expect(openSpy).toHaveBeenCalledWith(ProductFormDialog, {
-        data: {
-          mode: 'create',
-          folderId: 'net',
-          folders,
-        },
-        restoreFocus: menuButton(root, 'شبکه'),
-      });
-    });
-
-    it('edits a folder and reloads', async () => {
-      const { fixture, httpMock, root } = await openPage(Role.system_admin);
-      const openSpy = answerDialogs(new Map([[ProductFolderDialog, true]]));
-
-      chooseNodeAction(root, 'کواکسیال', 'ویرایش');
-      tick();
-
-      expect(openSpy).toHaveBeenCalledWith(ProductFolderDialog, {
-        data: { mode: 'edit', folder: folders[3] },
-        restoreFocus: menuButton(root, 'کواکسیال'),
-      });
-      flushTree(httpMock);
-      await fixture.whenStable();
-    });
-
-    it('moves a folder, given every folder to choose from', async () => {
-      const { root } = await openPage(Role.system_admin);
-      const openSpy = answerDialogs(new Map());
-
-      chooseNodeAction(root, 'کواکسیال', 'انتقال');
-
-      expect(openSpy).toHaveBeenCalledWith(MoveTreeNodeDialog, {
-        data: { kind: 'folder', folder: folders[3], folders },
-        restoreFocus: menuButton(root, 'کواکسیال'),
-      });
-    });
-
-    it('confirms deleting a folder, and reloads once deleted', async () => {
-      const { fixture, httpMock, root } = await openPage(Role.system_admin);
-      const openSpy = answerDialogs(new Map([[ConfirmDeleteFolderDialog, true]]));
-
-      chooseNodeAction(root, 'کواکسیال', 'حذف');
-      tick();
-
-      expect(openSpy).toHaveBeenCalledWith(ConfirmDeleteFolderDialog, {
         data: { folder: folders[3] },
         restoreFocus: menuButton(root, 'کواکسیال'),
       });
@@ -486,11 +418,11 @@ describe('ProductsPage', () => {
       await fixture.whenStable();
     });
 
-    it('reloads nothing when a folder dialog is cancelled', async () => {
+    it('reloads nothing when the code is left as it was', async () => {
       const { fixture, httpMock, root } = await openPage(Role.system_admin);
-      answerDialogs(new Map([[ConfirmDeleteFolderDialog, false]]));
+      answerDialogs(new Map([[ProductFolderDialog, false]]));
 
-      chooseNodeAction(root, 'کواکسیال', 'حذف');
+      chooseNodeAction(root, 'کواکسیال', 'ویرایش کد');
       tick();
       await fixture.whenStable();
 
@@ -505,10 +437,10 @@ describe('ProductsPage', () => {
       menuButton(root, 'کابل NYY')?.dispatchEvent(new Event('click'));
       tick();
 
-      expect(menuItems()).toEqual(['ویرایش', 'انتقال', 'تعریف محصول مشابه', 'کپی شناسه', 'حذف']);
+      expect(menuItems()).toEqual(['ویرایش', 'تعریف محصول مشابه', 'کپی شناسه', 'حذف']);
     });
 
-    it('opens «محصول جدید» at the root, and reloads the tree once registered', async () => {
+    it('opens «محصول جدید», and reloads the tree once registered', async () => {
       const { fixture, httpMock, root } = await openPage(Role.reporter);
       const openSpy = answerDialogs(new Map([[ProductFormDialog, registeredProduct]]));
 
@@ -518,13 +450,47 @@ describe('ProductsPage', () => {
       expect(openSpy).toHaveBeenCalledWith(ProductFormDialog, {
         data: {
           mode: 'create',
-          folders,
         },
       });
       flushTree(httpMock, folders, [...products, registeredProduct]);
       await fixture.whenStable();
 
       expect(shownNodes(root)).toContain('کابل تازه');
+    });
+
+    it('opens every folder above a product just registered, new ones included', async () => {
+      const { fixture, httpMock, root } = await openPage(Role.reporter);
+      const registered = product(
+        'new',
+        'al',
+        'تازه',
+        '01',
+        'شبکه UTP آلومینیوم تازه',
+        '02/03/05/01',
+      );
+      answerDialogs(new Map([[ProductFormDialog, registered]]));
+
+      buttonWithText(root, 'محصول جدید')?.dispatchEvent(new Event('click'));
+      tick();
+      flushTree(
+        httpMock,
+        [
+          ...folders,
+          {
+            id: 'al',
+            parentId: 'utp',
+            name: 'آلومینیوم',
+            code: '05',
+            fullName: 'شبکه UTP آلومینیوم',
+            fullCode: '02/03/05',
+          },
+        ],
+        [...products, registered],
+      );
+      await fixture.whenStable();
+
+      expect(shownNodes(root)).toContain('تازه');
+      expect(treeitem(root, 'مس')?.getAttribute('aria-expanded')).toBe('false');
     });
 
     it('edits a product', async () => {
@@ -537,26 +503,12 @@ describe('ProductsPage', () => {
         data: {
           mode: 'edit',
           product: products[2],
-          canMove: true,
-          folders,
         },
         restoreFocus: menuButton(root, 'کابل NYY'),
       });
     });
 
-    it('moves a product', async () => {
-      const { root } = await openPage(Role.system_admin);
-      const openSpy = answerDialogs(new Map());
-
-      chooseNodeAction(root, 'کابل NYY', 'انتقال');
-
-      expect(openSpy).toHaveBeenCalledWith(MoveTreeNodeDialog, {
-        data: { kind: 'product', product: products[2], folders },
-        restoreFocus: menuButton(root, 'کابل NYY'),
-      });
-    });
-
-    it('defines a similar product from the source, in its folder (R12)', async () => {
+    it('defines a similar product from the source', async () => {
       const { fixture, root } = await openPage();
       await search(fixture, root, 'LEGRAND');
       const openSpy = answerDialogs(new Map());
@@ -567,7 +519,6 @@ describe('ProductsPage', () => {
         data: {
           mode: 'create',
           source: products[0],
-          folders,
         },
         restoreFocus: menuButton(root, 'LEGRAND'),
       });
@@ -669,8 +620,6 @@ describe('ProductsPage', () => {
         data: {
           mode: 'edit',
           product: products[2],
-          canMove: false,
-          folders,
         },
         restoreFocus: treeitem(root, 'کابل NYY'),
       });
@@ -686,7 +635,6 @@ describe('ProductsPage', () => {
         data: {
           mode: 'create',
           source: products[2],
-          folders,
         },
         restoreFocus: treeitem(root, 'کابل NYY'),
       });
@@ -701,55 +649,6 @@ describe('ProductsPage', () => {
       expect(openedDialogs(openSpy)).toEqual([ProductDetailsDialog]);
     });
   });
-
-  // Issue #137: the tree's structure is the System Admin's alone. Management and the Factory
-  // Manager keep the tree, the search and every product action but a move.
-  describe.each([Role.management, Role.factory_manager])(
-    'the tree’s structure, for %s (issue #137)',
-    (role) => {
-      it('offers «محصول جدید» but not «پوشه جدید»', async () => {
-        const { root } = await openPage(role);
-
-        expect(buttonWithText(root, 'محصول جدید')).toBeDefined();
-        expect(buttonWithText(root, 'پوشه جدید')).toBeUndefined();
-      });
-
-      it('offers a folder’s menu with only «محصول جدید در اینجا»', async () => {
-        const { root } = await openPage(role);
-
-        menuButton(root, 'شبکه')?.dispatchEvent(new Event('click'));
-        tick();
-
-        expect(menuItems()).toEqual(['محصول جدید در اینجا']);
-      });
-
-      it('offers a product’s menu without «انتقال»', async () => {
-        const { root } = await openPage(role);
-
-        menuButton(root, 'کابل NYY')?.dispatchEvent(new Event('click'));
-        tick();
-
-        expect(menuItems()).toEqual(['ویرایش', 'تعریف محصول مشابه', 'کپی شناسه', 'حذف']);
-      });
-
-      it('edits a product with no move offered', async () => {
-        const { root } = await openPage(role);
-        const openSpy = answerDialogs(new Map());
-
-        chooseNodeAction(root, 'کابل NYY', 'ویرایش');
-
-        expect(openSpy).toHaveBeenCalledWith(ProductFormDialog, {
-          data: {
-            mode: 'edit',
-            product: products[2],
-            canMove: false,
-            folders,
-          },
-          restoreFocus: menuButton(root, 'کابل NYY'),
-        });
-      });
-    },
-  );
 
   describe('offering an MI for the product just registered (MI design)', () => {
     async function register(role: Role, answers: Map<unknown, unknown>) {

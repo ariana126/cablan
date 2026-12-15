@@ -44,7 +44,7 @@ export type {
   RecordReference,
   ReferencedRecordType,
 } from './dependents/record-reference';
-export { DEPENDENT_KINDS } from './dependents/record-reference';
+export { DEPENDENT_KINDS, groupedByKind } from './dependents/record-reference';
 export type { RegisteredStandardBom } from './dependents/standard-bom-pin-propagator';
 export { StandardBomPinPropagator } from './dependents/standard-bom-pin-propagator';
 export { DomainEventDispatcher } from './domain-event-dispatcher';

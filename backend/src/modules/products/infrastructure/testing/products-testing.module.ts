@@ -5,8 +5,8 @@ import { ProductsTestingController } from './products-testing.controller';
 
 /**
  * The products module's testing-support endpoints (folders and products as
- * stored before the system gave codes, and before the product tree). `AppModule` mounts it only at `NODE_ENV === 'test'`, beside
- * framework's `TestingModule`, like `BomsTestingModule`.
+ * stored before families, and the migration that carried them over).
+ * `AppModule` mounts it only at `NODE_ENV === 'test'`, beside framework's `TestingModule`, like `BomsTestingModule`.
  */
 @Module({
   controllers: [ProductsTestingController],

@@ -35,38 +35,56 @@ export function isUniqueViolationOn(
   );
 }
 
-/** Which deferred product-tree unique a clash broke, and the value taken. */
-export interface FullPathClash {
-  readonly column: 'full_name' | 'full_code';
+/** What a clash found at commit says is taken, and the value. */
+export interface DeferredClash {
+  readonly taken: 'full-name' | 'code';
   readonly value: string;
 }
 
-const CONSTRAINTS = {
-  full_name: 'product_full_name_key',
-  full_code: 'product_full_code_key',
-} as const;
+/** The product tree's uniques checked only when the unit of work commits. */
+const DEFERRED_UNIQUES = [
+  {
+    taken: 'full-name',
+    constraint: 'product_full_name_key',
+    columns: ['full_name'],
+    detail: /Key \(full_name\)=\((.*)\) already exists/,
+  },
+  {
+    taken: 'code',
+    constraint: 'product_full_code_key',
+    columns: ['full_code'],
+    detail: /Key \(full_code\)=\((.*)\) already exists/,
+  },
+  {
+    taken: 'code',
+    constraint: 'product_folder_parent_id_code_key',
+    columns: ['parent_id', 'code'],
+    detail: /Key \(parent_id, code\)=\(.*, (.*)\) already exists/,
+  },
+] as const;
 
 /**
- * A clash on `product.full_name` or `product.full_code`. Those two uniques
- * are `DEFERRABLE INITIALLY DEFERRED` (the `product_tree` migration), so
+ * A clash of two products' full names or full codes, or of two folders' codes
+ * under one parent. Those uniques are `DEFERRABLE INITIALLY DEFERRED`, so
  * Postgres refuses them only when the unit of work **commits** — outside any
  * repository's `save()`, which therefore cannot translate them. Whatever
- * shape the refusal takes by then (a P2002 naming the column, or the commit's
- * own error, carrying the constraint's name and Postgres' "Key (full_name)=
- * (…) already exists" detail somewhere along its `cause` chain), this finds
- * it, for `ProductsExceptionMapper` to turn into the 409.
+ * shape the refusal takes by then (a P2002 naming the columns, or the
+ * commit's own error, carrying the constraint's name and Postgres' "Key
+ * (full_name)=(…) already exists" detail somewhere along its `cause` chain),
+ * this finds it, for `ProductsExceptionMapper` to turn into the 409. Two
+ * folders' *names* clashing is no request's fault: the locks keep one folder
+ * from being made twice.
  */
-export function fullPathClashIn(error: unknown): FullPathClash | null {
-  for (const column of ['full_name', 'full_code'] as const) {
-    if (isUniqueViolationOn(error, [column])) {
-      return { column, value: valueIn(error, column) ?? '' };
-    }
-    const text = textOf(error);
+export function deferredClashIn(error: unknown): DeferredClash | null {
+  const text = textOf(error);
+  for (const { taken, constraint, columns, detail } of DEFERRED_UNIQUES) {
+    const match = detail.exec(text);
     if (
-      text.includes(CONSTRAINTS[column]) ||
-      text.includes(`Key (${column})=`)
+      match !== null ||
+      text.includes(constraint) ||
+      isUniqueViolationOn(error, columns)
     ) {
-      return { column, value: valueIn(error, column) ?? '' };
+      return { taken, value: match?.[1] ?? '' };
     }
   }
   return null;
@@ -87,17 +105,4 @@ function textOf(error: unknown, depth = 0): string {
     textOf(record.cause, depth + 1),
     meta === undefined ? '' : JSON.stringify(meta),
   ].join('\n');
-}
-
-const DETAILS = {
-  full_name: /Key \(full_name\)=\((.*)\) already exists/,
-  full_code: /Key \(full_code\)=\((.*)\) already exists/,
-} as const;
-
-function valueIn(
-  error: unknown,
-  column: 'full_name' | 'full_code',
-): string | null {
-  const match = DETAILS[column].exec(textOf(error));
-  return match === null ? null : match[1];
 }

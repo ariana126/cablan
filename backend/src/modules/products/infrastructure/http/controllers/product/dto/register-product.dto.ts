@@ -1,55 +1,66 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import type { ProductNamingValue } from '@products/domain/value/product-naming.vo';
 import {
-  IsDefined,
+  PRODUCT_NAMINGS,
+  type ProductNaming,
+} from '@products/domain/value/product-naming.vo';
+import { Type } from 'class-transformer';
+import {
+  IsArray,
   IsEnum,
-  IsOptional,
   IsString,
   IsUUID,
+  ValidateIf,
+  ValidateNested,
 } from 'class-validator';
 
-/** The two ways a product's full name is made (issue #141). */
-export const PRODUCT_NAMINGS: Readonly<
-  Record<ProductNamingValue, ProductNamingValue>
-> = { path: 'path', manual: 'manual' };
+import { whenSent } from '../../classification.validation';
 
-// A product's place and name in the product tree. It holds no composition
-// since ADR 0011 — its recipe is its MIs' — so a body sending `components`
-// is a 400 like any unknown property (`forbidNonWhitelisted`), and so is one
-// sending `code`: the system gives it (issue #148).
+/** The value the product has for one attribute of its family. */
+export class ChosenValueDto {
+  @IsUUID()
+  @ApiProperty({ example: '550e8400-e29b-41d4-a716-446655440001' })
+  attributeId: string;
+
+  @IsUUID()
+  @ApiProperty({ example: '550e8400-e29b-41d4-a716-446655440002' })
+  valueId: string;
+}
+
+// What a product is: its folders, its code and, unless typed, its name follow
+// from it. A body sending `folderId`, `code` or `components` is a 400 like
+// any unknown property (`forbidNonWhitelisted`).
 export class RegisterProductDto {
-  // Issue #141: may be empty — a path-named product without a closing
-  // phrase. An empty full name (at the root, or named by hand) is refused by
-  // the domain as the same 400 `validation-error` on `name`.
-  @IsDefined()
-  @IsString()
-  @ApiProperty({
-    example: 'LEGRAND',
-    description:
-      "Named by path: its closing phrase after its folders' names, possibly empty (not at the root). Named by hand: its whole full name, never empty",
-  })
-  name: string;
+  @IsUUID()
+  @ApiProperty({ example: '550e8400-e29b-41d4-a716-446655440000' })
+  familyId: string;
 
-  /** How its full name is made (issue #141) — by path unless given. */
-  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => ChosenValueDto)
+  @ApiProperty({
+    type: ChosenValueDto,
+    isArray: true,
+    description: 'One for every attribute of the family',
+  })
+  values: ChosenValueDto[];
+
+  @ValidateIf(whenSent)
   @IsEnum(PRODUCT_NAMINGS)
   @ApiPropertyOptional({
-    enum: Object.values(PRODUCT_NAMINGS),
-    default: 'path',
+    enum: PRODUCT_NAMINGS,
+    default: 'automatic',
     description:
-      "How its full name is made: 'path' — its folders' names and its name, joined by a space; 'manual' — its name, whole. Its full code is its path's either way",
+      "How its full name is made: 'automatic' — its family's name and its values; 'manual' — `name`, whole",
   })
-  naming?: ProductNamingValue;
+  naming?: ProductNaming;
 
-  /** The folder to register it in — absent or `null` for the root. */
-  @IsOptional()
-  @IsUUID()
+  // Empty or missing when needed, or sent when not, is refused by the domain
+  // as the same 400 `validation-error` on `name`.
+  @ValidateIf(whenSent)
+  @IsString()
   @ApiPropertyOptional({
-    type: String,
-    nullable: true,
-    description:
-      'The folder of the product tree to register it in — absent or null for the root',
-    example: '550e8400-e29b-41d4-a716-446655440000',
+    example: 'کابل شبکه ویژه',
+    description: 'The full name of a manually named product, and only of one',
   })
-  folderId?: string | null;
+  name?: string;
 }

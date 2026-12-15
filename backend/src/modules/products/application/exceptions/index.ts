@@ -6,5 +6,10 @@ export type { InvalidMaterialImportRow } from './material-import-has-invalid-row
 export { MaterialImportHasInvalidRows } from './material-import-has-invalid-rows.exception';
 export { MaterialImportNotFound } from './material-import-not-found.exception';
 export { MaterialNameAlreadyExists } from './material-name-already-exists.exception';
+export { ProductAttributeNameTaken } from './product-attribute-name-taken.exception';
+export { ProductAttributeNotFound } from './product-attribute-not-found.exception';
+export type { AffectedProduct } from './product-classification-change-unconfirmed.exception';
+export { ProductClassificationChangeUnconfirmed } from './product-classification-change-unconfirmed.exception';
+export { ProductFamilyNameTaken } from './product-family-name-taken.exception';
+export { ProductFamilyNotFound } from './product-family-not-found.exception';
 export { ProductFolderNotFound } from './product-folder-not-found.exception';
-export { ProductMoveNotPermitted } from './product-move-not-permitted.exception';

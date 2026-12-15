@@ -25,7 +25,12 @@ const FIELD_LABELS: Readonly<Record<string, string>> = {
   role: 'نقش',
   // Material, and a product tree folder's or product's own code
   code: 'کد',
-  // The product tree: a folder's or product's path-built name and code, and a folder move's parent
+  // The product classification (issue #149): an attribute's values as registered, a family's orders
+  values: 'مقادیر',
+  treeOrder: 'ترتیب در درخت',
+  nameOrder: 'ترتیب در نام',
+  // The product tree: a folder's or product's full name and code, and the parent of a folder moved
+  // by hand, before the tree was the classification's projection
   fullName: 'نام کامل',
   fullCode: 'کد کامل',
   parent: 'پوشه والد',
@@ -95,6 +100,13 @@ const MATERIAL_WEIGHT_FIELD = /^materialWeight:([^:]*):(.*)$/;
  * date (issue #110); the activity keeps any colon of its own. */
 const RESCHEDULED_FIRST_DUE_DATE_FIELD = /^firstDueDate:(.*)$/;
 
+/** `value:<attribute>` — one value of an attribute added, renamed or removed. */
+const ATTRIBUTE_VALUE_FIELD = /^value:(.*)$/;
+
+/** `allowedValues:<attribute>[:<branch>]` — the values a family allows, in all branches or in one
+ * («مس › 0.52»). The attribute is everything up to the first colon after the prefix. */
+const ALLOWED_VALUES_FIELD = /^allowedValues:([^:]*)(?::(.*))?$/;
+
 /** Translates a technical field key into its Persian label, or returns the key itself when this map
  * has no translation for it yet. A material-weight line reads «وزن جز {component} مواد اولیه
  * {material}». */
@@ -106,6 +118,17 @@ export function fieldLabel(field: string): string {
   const rescheduled = RESCHEDULED_FIRST_DUE_DATE_FIELD.exec(field);
   if (rescheduled) {
     return `اولین موعد تازه ${rescheduled[1]}`;
+  }
+  const attributeValue = ATTRIBUTE_VALUE_FIELD.exec(field);
+  if (attributeValue) {
+    return `مقدار ${attributeValue[1]}`;
+  }
+  const allowed = ALLOWED_VALUES_FIELD.exec(field);
+  if (allowed) {
+    const [, attribute, branch] = allowed;
+    return branch === undefined
+      ? `مقادیر مجاز ${attribute}`
+      : `مقادیر مجاز ${attribute} در شاخه ${branch}`;
   }
   return FIELD_LABELS[field] ?? field;
 }

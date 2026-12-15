@@ -59,8 +59,8 @@ describe('products audit handlers', () => {
         'Gadget',
         'P-1',
         'P-1',
-        'path',
-        'path',
+        'automatic',
+        'automatic',
       ),
     );
 

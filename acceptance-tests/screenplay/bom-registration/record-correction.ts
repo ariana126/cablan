@@ -473,10 +473,7 @@ export const EnsureTheRecordsOfMiBelongToProduct = (
     async (actor) => {
       const product = theOne(
         (
-          await read<Array<{ id: string; name: string; fullName?: string }>>(
-            actor,
-            'products',
-          )
+          await read<Array<{ id: string; fullName: string }>>(actor, 'products')
         ).filter((candidate) => isTheProductNamed(candidate, productName)),
         `product named "${productName}"`,
       );

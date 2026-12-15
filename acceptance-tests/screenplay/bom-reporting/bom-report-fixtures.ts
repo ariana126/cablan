@@ -295,7 +295,7 @@ const registerTheRows = async (
             name: group.productName,
             ...(group.productCode === undefined
               ? {}
-              : { code: group.productCode }),
+              : { legacyCode: group.productCode }),
             components: componentUnionsByProductName
               .get(group.productName)!
               .map((component) => ({

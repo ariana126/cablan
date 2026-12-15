@@ -1,14 +1,15 @@
 import { Identity } from '@framework/domain';
+import type { ChosenValue } from '@products/domain/value/product-classification.vo';
 import { ProductName } from '@products/domain/value/product-name.vo';
-import { ProductNaming } from '@products/domain/value/product-naming.vo';
+import type { ProductNaming } from '@products/domain/value/product-naming.vo';
 
-/** Its code is the system's to give (issue #148). */
+/** Its folders and its code are the system's to make. */
 export class RegisterProductCommand {
   constructor(
-    public readonly name: ProductName,
-    /** The folder of the product tree to register it in — `null` for the root. */
-    public readonly folderId: Identity | null,
-    /** How its full name is made (issue #141). */
-    public readonly naming: ProductNaming,
+    public readonly familyId: Identity,
+    public readonly values: readonly ChosenValue[],
+    public readonly naming: ProductNaming = 'automatic',
+    /** The full name of a manually named product; an automatic one has none. */
+    public readonly name?: ProductName,
   ) {}
 }

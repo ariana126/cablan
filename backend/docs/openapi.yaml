@@ -853,6 +853,9 @@ paths:
                           - Component
                           - Product
                           - ProductFolder
+                          - ProductFamily
+                          - ProductAttribute
+                          - ProductAttributeValue
                           - ManufacturingInstruction
                           - StandardBom
                           - Bom
@@ -874,6 +877,7 @@ paths:
                               type: string
                               enum:
                                 - product
+                                - product-family
                                 - product-in-use
                                 - manufacturing-instruction
                                 - standard-bom
@@ -986,6 +990,9 @@ paths:
                       - Component
                       - Product
                       - ProductFolder
+                      - ProductFamily
+                      - ProductAttribute
+                      - ProductAttributeValue
                       - ManufacturingInstruction
                       - StandardBom
                       - Bom
@@ -1007,6 +1014,7 @@ paths:
                           type: string
                           enum:
                             - product
+                            - product-family
                             - product-in-use
                             - manufacturing-instruction
                             - standard-bom
@@ -1315,6 +1323,9 @@ paths:
                           - Component
                           - Product
                           - ProductFolder
+                          - ProductFamily
+                          - ProductAttribute
+                          - ProductAttributeValue
                           - ManufacturingInstruction
                           - StandardBom
                           - Bom
@@ -1336,6 +1347,7 @@ paths:
                               type: string
                               enum:
                                 - product
+                                - product-family
                                 - product-in-use
                                 - manufacturing-instruction
                                 - standard-bom
@@ -1448,6 +1460,9 @@ paths:
                       - Component
                       - Product
                       - ProductFolder
+                      - ProductFamily
+                      - ProductAttribute
+                      - ProductAttributeValue
                       - ManufacturingInstruction
                       - StandardBom
                       - Bom
@@ -1469,6 +1484,7 @@ paths:
                           type: string
                           enum:
                             - product
+                            - product-family
                             - product-in-use
                             - manufacturing-instruction
                             - standard-bom
@@ -1517,13 +1533,14 @@ paths:
                     example: 550e8400-e29b-41d4-a716-446655440000
                   name:
                     type: string
-                    example: LEGRAND
+                    description: Empty when named automatically, else the full name
+                    example: ''
                   naming:
                     type: string
                     enum:
-                      - path
+                      - automatic
                       - manual
-                    example: path
+                    example: automatic
                   code:
                     type: string
                     nullable: true
@@ -1534,40 +1551,109 @@ paths:
                     example: 550e8400-e29b-41d4-a716-446655440003
                   fullName:
                     type: string
-                    example: شبکه UTP مس 0.42 LEGRAND
+                    example: کابل شبکه مس 0.52
                   fullCode:
                     type: string
                     nullable: true
-                    example: 02/03/04/01/07
+                    example: 01/01/02/01
+                  familyId:
+                    type: string
+                    nullable: true
+                    example: 550e8400-e29b-41d4-a716-446655440004
+                  familyName:
+                    type: string
+                    nullable: true
+                    example: کابل شبکه
+                  attributes:
+                    type: array
+                    description: Its values, in the order the product tree branches by
+                    items:
+                      type: object
+                      required:
+                        - attributeId
+                        - attributeName
+                        - valueId
+                        - valueName
+                      properties:
+                        attributeId:
+                          type: string
+                          example: 550e8400-e29b-41d4-a716-446655440001
+                        attributeName:
+                          type: string
+                          example: جنس هادی
+                        valueId:
+                          type: string
+                          example: 550e8400-e29b-41d4-a716-446655440002
+                        valueName:
+                          type: string
+                          example: مس
         '400':
           description: ''
           content:
             application/json:
               schema:
-                properties:
-                  type:
-                    type: string
-                    example: https://my-api-doc.dev/problems/validation-error
-                  title:
-                    type: string
-                    example: Validation Error
-                  status:
-                    type: number
-                    example: 400
-                  detail:
-                    type: string
-                    example: One or more fields failed validation.
-                  errors:
-                    type: array
-                    items:
-                      type: object
-                      properties:
-                        field:
-                          type: string
-                          example: email
-                        message:
-                          type: string
-                          example: email must be an email
+                oneOf:
+                  - properties:
+                      type:
+                        type: string
+                        example: https://my-api-doc.dev/problems/validation-error
+                      title:
+                        type: string
+                        example: Validation Error
+                      status:
+                        type: number
+                        example: 400
+                      detail:
+                        type: string
+                        example: One or more fields failed validation.
+                      errors:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            field:
+                              type: string
+                              example: email
+                            message:
+                              type: string
+                              example: email must be an email
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/product-attribute-value-missing
+                      title:
+                        type: string
+                        example: Product Attribute Value Missing
+                      status:
+                        type: number
+                        example: 400
+                      detail:
+                        type: string
+                        example: No value is given for the attribute "مارک"
+                      attributeName:
+                        type: string
+                        example: مارک
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/product-attribute-value-not-allowed
+                      title:
+                        type: string
+                        example: Product Attribute Value Not Allowed
+                      status:
+                        type: number
+                        example: 400
+                      detail:
+                        type: string
+                        example: '"0.60" is not allowed for "مقطع هادی" in this branch'
+                      attributeName:
+                        type: string
+                        example: مقطع هادی
+                      valueName:
+                        type: string
+                        example: '0.60'
         '401':
           description: ''
           content:
@@ -1597,67 +1683,50 @@ paths:
           content:
             application/json:
               schema:
-                properties:
-                  type:
-                    type: string
-                    example: https://my-api-doc.dev/problems/product-folder-not-found
-                  title:
-                    type: string
-                    example: Product Folder Not Found
-                  status:
-                    type: number
-                    example: 404
-                  detail:
-                    type: string
-                    example: >-
-                      No product folder has the id
-                      550e8400-e29b-41d4-a716-446655440000
-                  folderId:
-                    type: string
-                    example: 550e8400-e29b-41d4-a716-446655440000
+                oneOf:
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/product-family-not-found
+                      title:
+                        type: string
+                        example: Product Family Not Found
+                      status:
+                        type: number
+                        example: 404
+                      detail:
+                        type: string
+                        example: >-
+                          No product family has the id
+                          550e8400-e29b-41d4-a716-446655440000
+                      familyId:
+                        type: string
+                        example: 550e8400-e29b-41d4-a716-446655440000
+                  - properties:
+                      type:
+                        type: string
+                        example: https://my-api-doc.dev/problems/entity-not-found
+                      title:
+                        type: string
+                        example: Entity not found
+                      status:
+                        type: number
+                        example: 404
+                      detail:
+                        type: string
+                        example: >-
+                          Entity not found with id
+                          550e8400-e29b-41d4-a716-446655440000
+                      entityId:
+                        type: string
+                        example: 550e8400-e29b-41d4-a716-446655440000
         '409':
           description: ''
           content:
             application/json:
               schema:
                 oneOf:
-                  - properties:
-                      type:
-                        type: string
-                        example: >-
-                          https://my-api-doc.dev/problems/product-tree-name-taken
-                      title:
-                        type: string
-                        example: Product Tree Name Taken
-                      status:
-                        type: number
-                        example: 409
-                      detail:
-                        type: string
-                        example: Another folder or product here is already named "مس"
-                      name:
-                        type: string
-                        example: مس
-                  - properties:
-                      type:
-                        type: string
-                        example: >-
-                          https://my-api-doc.dev/problems/product-tree-parent-full
-                      title:
-                        type: string
-                        example: Product Tree Parent Full
-                      status:
-                        type: number
-                        example: 409
-                      detail:
-                        type: string
-                        example: >-
-                          Every code from 01 to 99 is taken in folder
-                          550e8400-e29b-41d4-a716-446655440000
-                      folderId:
-                        type: string
-                        nullable: true
-                        example: 550e8400-e29b-41d4-a716-446655440000
                   - properties:
                       type:
                         type: string
@@ -1679,26 +1748,28 @@ paths:
                       type:
                         type: string
                         example: >-
-                          https://my-api-doc.dev/problems/product-cannot-have-children
+                          https://my-api-doc.dev/problems/product-tree-parent-full
                       title:
                         type: string
-                        example: Product Cannot Have Children
+                        example: Product Tree Parent Full
                       status:
                         type: number
                         example: 409
                       detail:
                         type: string
                         example: >-
-                          Product 550e8400-e29b-41d4-a716-446655440000 is not a
-                          folder: nothing can be placed in it
-                      productId:
+                          Every code from 01 to 99 is taken in folder
+                          550e8400-e29b-41d4-a716-446655440000
+                      folderId:
                         type: string
+                        nullable: true
                         example: 550e8400-e29b-41d4-a716-446655440000
       security:
         - bearer: []
       summary: >-
-        Register a new product in the product tree, coded with the smallest free
-        code there — its composition is its MIs'
+        Register a new product of a family, by a value for each of the family's
+        attributes — its folders, its code and, unless typed, its name follow
+        from them
       tags:
         - Products
     get:
@@ -1718,13 +1789,14 @@ paths:
                       example: 550e8400-e29b-41d4-a716-446655440000
                     name:
                       type: string
-                      example: LEGRAND
+                      description: Empty when named automatically, else the full name
+                      example: ''
                     naming:
                       type: string
                       enum:
-                        - path
+                        - automatic
                         - manual
-                      example: path
+                      example: automatic
                     code:
                       type: string
                       nullable: true
@@ -1735,11 +1807,42 @@ paths:
                       example: 550e8400-e29b-41d4-a716-446655440003
                     fullName:
                       type: string
-                      example: شبکه UTP مس 0.42 LEGRAND
+                      example: کابل شبکه مس 0.52
                     fullCode:
                       type: string
                       nullable: true
-                      example: 02/03/04/01/07
+                      example: 01/01/02/01
+                    familyId:
+                      type: string
+                      nullable: true
+                      example: 550e8400-e29b-41d4-a716-446655440004
+                    familyName:
+                      type: string
+                      nullable: true
+                      example: کابل شبکه
+                    attributes:
+                      type: array
+                      description: Its values, in the order the product tree branches by
+                      items:
+                        type: object
+                        required:
+                          - attributeId
+                          - attributeName
+                          - valueId
+                          - valueName
+                        properties:
+                          attributeId:
+                            type: string
+                            example: 550e8400-e29b-41d4-a716-446655440001
+                          attributeName:
+                            type: string
+                            example: جنس هادی
+                          valueId:
+                            type: string
+                            example: 550e8400-e29b-41d4-a716-446655440002
+                          valueName:
+                            type: string
+                            example: مس
         '401':
           description: ''
           content:
@@ -1825,9 +1928,7 @@ paths:
                     type: number
                     example: 401
         '403':
-          description: >-
-            Not a System Admin, Management or Factory Manager user — or not the
-            System Admin, moving it to another folder
+          description: Not a System Admin, Management or Factory Manager user
           content:
             application/json:
               schema:
@@ -1840,70 +1941,32 @@ paths:
           content:
             application/json:
               schema:
-                oneOf:
-                  - properties:
-                      type:
-                        type: string
-                        example: https://my-api-doc.dev/problems/entity-not-found
-                      title:
-                        type: string
-                        example: Entity not found
-                      status:
-                        type: number
-                        example: 404
-                      detail:
-                        type: string
-                        example: >-
-                          Entity not found with id
-                          550e8400-e29b-41d4-a716-446655440000
-                      entityId:
-                        type: string
-                        example: 550e8400-e29b-41d4-a716-446655440000
-                  - properties:
-                      type:
-                        type: string
-                        example: >-
-                          https://my-api-doc.dev/problems/product-folder-not-found
-                      title:
-                        type: string
-                        example: Product Folder Not Found
-                      status:
-                        type: number
-                        example: 404
-                      detail:
-                        type: string
-                        example: >-
-                          No product folder has the id
-                          550e8400-e29b-41d4-a716-446655440000
-                      folderId:
-                        type: string
-                        example: 550e8400-e29b-41d4-a716-446655440000
+                properties:
+                  type:
+                    type: string
+                    example: https://my-api-doc.dev/problems/entity-not-found
+                  title:
+                    type: string
+                    example: Entity not found
+                  status:
+                    type: number
+                    example: 404
+                  detail:
+                    type: string
+                    example: >-
+                      Entity not found with id
+                      550e8400-e29b-41d4-a716-446655440000
+                  entityId:
+                    type: string
+                    example: 550e8400-e29b-41d4-a716-446655440000
         '409':
           description: >-
-            The name or code is taken beside it, its full name elsewhere, the
-            folder it moves to is a product or has no code left — or the product
-            is in use
+            Another product has the full name, a sibling the code — or the
+            product is in use
           content:
             application/json:
               schema:
                 oneOf:
-                  - properties:
-                      type:
-                        type: string
-                        example: >-
-                          https://my-api-doc.dev/problems/product-tree-name-taken
-                      title:
-                        type: string
-                        example: Product Tree Name Taken
-                      status:
-                        type: number
-                        example: 409
-                      detail:
-                        type: string
-                        example: Another folder or product here is already named "مس"
-                      name:
-                        type: string
-                        example: مس
                   - properties:
                       type:
                         type: string
@@ -1927,26 +1990,6 @@ paths:
                       type:
                         type: string
                         example: >-
-                          https://my-api-doc.dev/problems/product-tree-parent-full
-                      title:
-                        type: string
-                        example: Product Tree Parent Full
-                      status:
-                        type: number
-                        example: 409
-                      detail:
-                        type: string
-                        example: >-
-                          Every code from 01 to 99 is taken in folder
-                          550e8400-e29b-41d4-a716-446655440000
-                      folderId:
-                        type: string
-                        nullable: true
-                        example: 550e8400-e29b-41d4-a716-446655440000
-                  - properties:
-                      type:
-                        type: string
-                        example: >-
                           https://my-api-doc.dev/problems/product-full-name-taken
                       title:
                         type: string
@@ -1960,25 +2003,6 @@ paths:
                       fullName:
                         type: string
                         example: شبکه UTP مس
-                  - properties:
-                      type:
-                        type: string
-                        example: >-
-                          https://my-api-doc.dev/problems/product-cannot-have-children
-                      title:
-                        type: string
-                        example: Product Cannot Have Children
-                      status:
-                        type: number
-                        example: 409
-                      detail:
-                        type: string
-                        example: >-
-                          Product 550e8400-e29b-41d4-a716-446655440000 is not a
-                          folder: nothing can be placed in it
-                      productId:
-                        type: string
-                        example: 550e8400-e29b-41d4-a716-446655440000
                   - properties:
                       type:
                         type: string
@@ -2002,6 +2026,9 @@ paths:
                           - Component
                           - Product
                           - ProductFolder
+                          - ProductFamily
+                          - ProductAttribute
+                          - ProductAttributeValue
                           - ManufacturingInstruction
                           - StandardBom
                           - Bom
@@ -2023,6 +2050,7 @@ paths:
                               type: string
                               enum:
                                 - product
+                                - product-family
                                 - product-in-use
                                 - manufacturing-instruction
                                 - standard-bom
@@ -2046,9 +2074,7 @@ paths:
                                 - کابل NYY
       security:
         - bearer: []
-      summary: >-
-        Edit an existing product's name, naming, code and/or folder (a move, the
-        System Admin's alone, its destination giving it its code)
+      summary: Edit a product's naming, its name when named manually, and/or its code
       tags:
         - Products
     delete:
@@ -2137,6 +2163,9 @@ paths:
                       - Component
                       - Product
                       - ProductFolder
+                      - ProductFamily
+                      - ProductAttribute
+                      - ProductAttributeValue
                       - ManufacturingInstruction
                       - StandardBom
                       - Bom
@@ -2158,6 +2187,7 @@ paths:
                           type: string
                           enum:
                             - product
+                            - product-family
                             - product-in-use
                             - manufacturing-instruction
                             - standard-bom
@@ -2565,13 +2595,13 @@ paths:
                       example: null
                     name:
                       type: string
-                      example: UTP
+                      example: مس
                     code:
                       type: string
                       example: '03'
                     fullName:
                       type: string
-                      example: شبکه UTP
+                      example: کابل شبکه مس
                     fullCode:
                       type: string
                       example: 02/03
@@ -2595,170 +2625,6 @@ paths:
       security:
         - bearer: []
       summary: List every folder of the product tree, flat, ordered by full name
-      tags:
-        - product-folders
-    post:
-      operationId: ProductFolderController_register
-      parameters: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CreateProductFolderDto'
-      responses:
-        '201':
-          description: ''
-          content:
-            application/json:
-              schema:
-                properties:
-                  id:
-                    type: string
-                    example: 550e8400-e29b-41d4-a716-446655440000
-        '400':
-          description: ''
-          content:
-            application/json:
-              schema:
-                properties:
-                  type:
-                    type: string
-                    example: https://my-api-doc.dev/problems/validation-error
-                  title:
-                    type: string
-                    example: Validation Error
-                  status:
-                    type: number
-                    example: 400
-                  detail:
-                    type: string
-                    example: One or more fields failed validation.
-                  errors:
-                    type: array
-                    items:
-                      type: object
-                      properties:
-                        field:
-                          type: string
-                          example: email
-                        message:
-                          type: string
-                          example: email must be an email
-        '401':
-          description: ''
-          content:
-            application/json:
-              schema:
-                properties:
-                  type:
-                    type: string
-                    example: about:blank
-                  title:
-                    type: string
-                    example: Unauthorized
-                  status:
-                    type: number
-                    example: 401
-        '403':
-          description: Not a System Admin user
-          content:
-            application/json:
-              schema:
-                properties:
-                  title:
-                    type: string
-                    example: Forbidden
-        '404':
-          description: ''
-          content:
-            application/json:
-              schema:
-                properties:
-                  type:
-                    type: string
-                    example: https://my-api-doc.dev/problems/product-folder-not-found
-                  title:
-                    type: string
-                    example: Product Folder Not Found
-                  status:
-                    type: number
-                    example: 404
-                  detail:
-                    type: string
-                    example: >-
-                      No product folder has the id
-                      550e8400-e29b-41d4-a716-446655440000
-                  folderId:
-                    type: string
-                    example: 550e8400-e29b-41d4-a716-446655440000
-        '409':
-          description: ''
-          content:
-            application/json:
-              schema:
-                oneOf:
-                  - properties:
-                      type:
-                        type: string
-                        example: >-
-                          https://my-api-doc.dev/problems/product-tree-name-taken
-                      title:
-                        type: string
-                        example: Product Tree Name Taken
-                      status:
-                        type: number
-                        example: 409
-                      detail:
-                        type: string
-                        example: Another folder or product here is already named "مس"
-                      name:
-                        type: string
-                        example: مس
-                  - properties:
-                      type:
-                        type: string
-                        example: >-
-                          https://my-api-doc.dev/problems/product-tree-parent-full
-                      title:
-                        type: string
-                        example: Product Tree Parent Full
-                      status:
-                        type: number
-                        example: 409
-                      detail:
-                        type: string
-                        example: >-
-                          Every code from 01 to 99 is taken in folder
-                          550e8400-e29b-41d4-a716-446655440000
-                      folderId:
-                        type: string
-                        nullable: true
-                        example: 550e8400-e29b-41d4-a716-446655440000
-                  - properties:
-                      type:
-                        type: string
-                        example: >-
-                          https://my-api-doc.dev/problems/product-cannot-have-children
-                      title:
-                        type: string
-                        example: Product Cannot Have Children
-                      status:
-                        type: number
-                        example: 409
-                      detail:
-                        type: string
-                        example: >-
-                          Product 550e8400-e29b-41d4-a716-446655440000 is not a
-                          folder: nothing can be placed in it
-                      productId:
-                        type: string
-                        example: 550e8400-e29b-41d4-a716-446655440000
-      security:
-        - bearer: []
-      summary: >-
-        Register a folder at the root or in another folder, coded with the
-        smallest free code there
       tags:
         - product-folders
   /api/product-folders/{id}:
@@ -2856,28 +2722,11 @@ paths:
                     type: string
                     example: 550e8400-e29b-41d4-a716-446655440000
         '409':
-          description: A sibling or a product below clashes, or a product below is in use
+          description: A sibling has the code, or a product below is in use
           content:
             application/json:
               schema:
                 oneOf:
-                  - properties:
-                      type:
-                        type: string
-                        example: >-
-                          https://my-api-doc.dev/problems/product-tree-name-taken
-                      title:
-                        type: string
-                        example: Product Tree Name Taken
-                      status:
-                        type: number
-                        example: 409
-                      detail:
-                        type: string
-                        example: Another folder or product here is already named "مس"
-                      name:
-                        type: string
-                        example: مس
                   - properties:
                       type:
                         type: string
@@ -2897,23 +2746,6 @@ paths:
                       code:
                         type: string
                         example: '04'
-                  - properties:
-                      type:
-                        type: string
-                        example: >-
-                          https://my-api-doc.dev/problems/product-full-name-taken
-                      title:
-                        type: string
-                        example: Product Full Name Taken
-                      status:
-                        type: number
-                        example: 409
-                      detail:
-                        type: string
-                        example: Another product's full name is already "شبکه UTP مس"
-                      fullName:
-                        type: string
-                        example: شبکه UTP مس
                   - properties:
                       type:
                         type: string
@@ -2937,6 +2769,9 @@ paths:
                           - Component
                           - Product
                           - ProductFolder
+                          - ProductFamily
+                          - ProductAttribute
+                          - ProductAttributeValue
                           - ManufacturingInstruction
                           - StandardBom
                           - Bom
@@ -2958,6 +2793,7 @@ paths:
                               type: string
                               enum:
                                 - product
+                                - product-family
                                 - product-in-use
                                 - manufacturing-instruction
                                 - standard-bom
@@ -2982,21 +2818,43 @@ paths:
       security:
         - bearer: []
       summary: >-
-        Rename and/or re-code a folder; every product below takes its new full
-        name and code
+        Re-code a folder; every product below takes its new full code. Folders
+        are made, named, moved and removed with the products below them
       tags:
         - product-folders
-    delete:
-      operationId: ProductFolderController_delete
-      parameters:
-        - name: id
-          required: true
-          in: path
-          schema:
-            type: string
+  /api/product-attributes:
+    get:
+      operationId: ProductAttributeController_list
+      parameters: []
       responses:
-        '204':
-          description: Folder and its subfolders deleted
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  properties:
+                    id:
+                      type: string
+                      example: 550e8400-e29b-41d4-a716-446655440000
+                    name:
+                      type: string
+                      example: جنس هادی
+                    values:
+                      type: array
+                      items:
+                        type: object
+                        required:
+                          - id
+                          - name
+                        properties:
+                          id:
+                            type: string
+                            example: 550e8400-e29b-41d4-a716-446655440000
+                          name:
+                            type: string
+                            example: مس
         '401':
           description: ''
           content:
@@ -3013,132 +2871,31 @@ paths:
                     type: number
                     example: 401
         '403':
-          description: Not a System Admin user
-          content:
-            application/json:
-              schema:
-                properties:
-                  title:
-                    type: string
-                    example: Forbidden
-        '404':
-          description: ''
-          content:
-            application/json:
-              schema:
-                properties:
-                  type:
-                    type: string
-                    example: https://my-api-doc.dev/problems/product-folder-not-found
-                  title:
-                    type: string
-                    example: Product Folder Not Found
-                  status:
-                    type: number
-                    example: 404
-                  detail:
-                    type: string
-                    example: >-
-                      No product folder has the id
-                      550e8400-e29b-41d4-a716-446655440000
-                  folderId:
-                    type: string
-                    example: 550e8400-e29b-41d4-a716-446655440000
-        '409':
-          description: A product sits below the folder
-          content:
-            application/json:
-              schema:
-                properties:
-                  type:
-                    type: string
-                    example: https://my-api-doc.dev/problems/record-has-dependents
-                  title:
-                    type: string
-                    example: Record has dependents
-                  status:
-                    type: number
-                    example: 409
-                  detail:
-                    type: string
-                    example: >-
-                      Material 550e8400-e29b-41d4-a716-446655440000 cannot be
-                      edited or deleted: it is referenced by 1 product, 1
-                      standard-bom.
-                  recordType:
-                    type: string
-                    enum:
-                      - Material
-                      - Component
-                      - Product
-                      - ProductFolder
-                      - ManufacturingInstruction
-                      - StandardBom
-                      - Bom
-                      - Equipment
-                      - MaintenanceActivity
-                      - order
-                      - qc-activity
-                    example: Material
-                  dependents:
-                    type: array
-                    items:
-                      type: object
-                      required:
-                        - kind
-                        - count
-                        - names
-                      properties:
-                        kind:
-                          type: string
-                          enum:
-                            - product
-                            - product-in-use
-                            - manufacturing-instruction
-                            - standard-bom
-                            - order
-                            - daily-bom
-                            - resampled-daily-bom
-                            - equipment-pm-plan
-                            - qc-assigned-equipment
-                            - qc-assigned-activity
-                            - qc-activity-execution
-                            - qc-equipment-execution
-                          example: product
-                        count:
-                          type: number
-                          example: 1
-                        names:
-                          type: array
-                          items:
-                            type: string
-                          example:
-                            - کابل NYY
+          description: Not a production role
       security:
         - bearer: []
-      summary: >-
-        Delete a folder with every folder below it — refused while any product
-        sits below
+      summary: List every product attribute with its values
       tags:
-        - product-folders
-  /api/product-folders/{id}/move:
+        - product-attributes
     post:
-      operationId: ProductFolderController_move
-      parameters:
-        - name: id
-          required: true
-          in: path
-          schema:
-            type: string
+      operationId: ProductAttributeController_register
+      parameters: []
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/MoveProductFolderDto'
+              $ref: '#/components/schemas/RegisterProductAttributeDto'
       responses:
-        '204':
-          description: Folder moved
+        '201':
+          description: ''
+          content:
+            application/json:
+              schema:
+                properties:
+                  id:
+                    type: string
+                    example: 550e8400-e29b-41d4-a716-446655440000
         '400':
           description: ''
           content:
@@ -3184,7 +2941,105 @@ paths:
                     type: number
                     example: 401
         '403':
-          description: Not a System Admin user
+          description: Not a System Admin or Factory Manager user
+          content:
+            application/json:
+              schema:
+                properties:
+                  title:
+                    type: string
+                    example: Forbidden
+        '409':
+          description: ''
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: >-
+                      https://my-api-doc.dev/problems/product-attribute-name-taken
+                  title:
+                    type: string
+                    example: Product Attribute Name Taken
+                  status:
+                    type: number
+                    example: 409
+                  detail:
+                    type: string
+                    example: A product attribute is already named "جنس هادی"
+                  name:
+                    type: string
+                    example: جنس هادی
+      security:
+        - bearer: []
+      summary: Register a product attribute
+      tags:
+        - product-attributes
+  /api/product-attributes/{id}:
+    patch:
+      operationId: ProductAttributeController_rename
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RenameProductAttributeDto'
+      responses:
+        '204':
+          description: ''
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: https://my-api-doc.dev/problems/validation-error
+                  title:
+                    type: string
+                    example: Validation Error
+                  status:
+                    type: number
+                    example: 400
+                  detail:
+                    type: string
+                    example: One or more fields failed validation.
+                  errors:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        field:
+                          type: string
+                          example: email
+                        message:
+                          type: string
+                          example: email must be an email
+        '401':
+          description: ''
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: about:blank
+                  title:
+                    type: string
+                    example: Unauthorized
+                  status:
+                    type: number
+                    example: 401
+        '403':
+          description: Not a System Admin or Factory Manager user
           content:
             application/json:
               schema:
@@ -3200,22 +3055,393 @@ paths:
                 properties:
                   type:
                     type: string
-                    example: https://my-api-doc.dev/problems/product-folder-not-found
+                    example: >-
+                      https://my-api-doc.dev/problems/product-attribute-not-found
                   title:
                     type: string
-                    example: Product Folder Not Found
+                    example: Product Attribute Not Found
                   status:
                     type: number
                     example: 404
                   detail:
                     type: string
                     example: >-
-                      No product folder has the id
+                      No product attribute has the id
                       550e8400-e29b-41d4-a716-446655440000
-                  folderId:
+                  attributeId:
                     type: string
                     example: 550e8400-e29b-41d4-a716-446655440000
         '409':
+          description: ''
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: >-
+                      https://my-api-doc.dev/problems/product-attribute-name-taken
+                  title:
+                    type: string
+                    example: Product Attribute Name Taken
+                  status:
+                    type: number
+                    example: 409
+                  detail:
+                    type: string
+                    example: A product attribute is already named "جنس هادی"
+                  name:
+                    type: string
+                    example: جنس هادی
+      security:
+        - bearer: []
+      summary: Rename a product attribute; no product name holds it
+      tags:
+        - product-attributes
+    delete:
+      operationId: ProductAttributeController_delete
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '204':
+          description: ''
+        '401':
+          description: ''
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: about:blank
+                  title:
+                    type: string
+                    example: Unauthorized
+                  status:
+                    type: number
+                    example: 401
+        '403':
+          description: Not a System Admin or Factory Manager user
+          content:
+            application/json:
+              schema:
+                properties:
+                  title:
+                    type: string
+                    example: Forbidden
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: >-
+                      https://my-api-doc.dev/problems/product-attribute-not-found
+                  title:
+                    type: string
+                    example: Product Attribute Not Found
+                  status:
+                    type: number
+                    example: 404
+                  detail:
+                    type: string
+                    example: >-
+                      No product attribute has the id
+                      550e8400-e29b-41d4-a716-446655440000
+                  attributeId:
+                    type: string
+                    example: 550e8400-e29b-41d4-a716-446655440000
+        '409':
+          description: ''
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: https://my-api-doc.dev/problems/record-has-dependents
+                  title:
+                    type: string
+                    example: Record has dependents
+                  status:
+                    type: number
+                    example: 409
+                  detail:
+                    type: string
+                    example: >-
+                      Material 550e8400-e29b-41d4-a716-446655440000 cannot be
+                      edited or deleted: it is referenced by 1 product, 1
+                      standard-bom.
+                  recordType:
+                    type: string
+                    enum:
+                      - Material
+                      - Component
+                      - Product
+                      - ProductFolder
+                      - ProductFamily
+                      - ProductAttribute
+                      - ProductAttributeValue
+                      - ManufacturingInstruction
+                      - StandardBom
+                      - Bom
+                      - Equipment
+                      - MaintenanceActivity
+                      - order
+                      - qc-activity
+                    example: Material
+                  dependents:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                        - kind
+                        - count
+                        - names
+                      properties:
+                        kind:
+                          type: string
+                          enum:
+                            - product
+                            - product-family
+                            - product-in-use
+                            - manufacturing-instruction
+                            - standard-bom
+                            - order
+                            - daily-bom
+                            - resampled-daily-bom
+                            - equipment-pm-plan
+                            - qc-assigned-equipment
+                            - qc-assigned-activity
+                            - qc-activity-execution
+                            - qc-equipment-execution
+                          example: product
+                        count:
+                          type: number
+                          example: 1
+                        names:
+                          type: array
+                          items:
+                            type: string
+                          example:
+                            - کابل NYY
+      security:
+        - bearer: []
+      summary: Delete a product attribute no family uses, with its values
+      tags:
+        - product-attributes
+  /api/product-attributes/{id}/values:
+    post:
+      operationId: ProductAttributeController_addValue
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddProductAttributeValueDto'
+      responses:
+        '201':
+          description: ''
+          content:
+            application/json:
+              schema:
+                properties:
+                  id:
+                    type: string
+                    example: 550e8400-e29b-41d4-a716-446655440000
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: https://my-api-doc.dev/problems/validation-error
+                  title:
+                    type: string
+                    example: Validation Error
+                  status:
+                    type: number
+                    example: 400
+                  detail:
+                    type: string
+                    example: One or more fields failed validation.
+                  errors:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        field:
+                          type: string
+                          example: email
+                        message:
+                          type: string
+                          example: email must be an email
+        '401':
+          description: ''
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: about:blank
+                  title:
+                    type: string
+                    example: Unauthorized
+                  status:
+                    type: number
+                    example: 401
+        '403':
+          description: Not a System Admin or Factory Manager user
+          content:
+            application/json:
+              schema:
+                properties:
+                  title:
+                    type: string
+                    example: Forbidden
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: >-
+                      https://my-api-doc.dev/problems/product-attribute-not-found
+                  title:
+                    type: string
+                    example: Product Attribute Not Found
+                  status:
+                    type: number
+                    example: 404
+                  detail:
+                    type: string
+                    example: >-
+                      No product attribute has the id
+                      550e8400-e29b-41d4-a716-446655440000
+                  attributeId:
+                    type: string
+                    example: 550e8400-e29b-41d4-a716-446655440000
+        '409':
+          description: ''
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: >-
+                      https://my-api-doc.dev/problems/product-attribute-value-name-taken
+                  title:
+                    type: string
+                    example: Product Attribute Value Name Taken
+                  status:
+                    type: number
+                    example: 409
+                  detail:
+                    type: string
+                    example: The attribute already has a value named "مس"
+                  name:
+                    type: string
+                    example: مس
+      security:
+        - bearer: []
+      summary: Add a value to a product attribute
+      tags:
+        - product-attributes
+  /api/product-attributes/{id}/values/{valueId}:
+    patch:
+      operationId: ProductAttributeController_renameValue
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+        - name: valueId
+          required: true
+          in: path
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RenameProductAttributeValueDto'
+      responses:
+        '204':
+          description: ''
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: https://my-api-doc.dev/problems/validation-error
+                  title:
+                    type: string
+                    example: Validation Error
+                  status:
+                    type: number
+                    example: 400
+                  detail:
+                    type: string
+                    example: One or more fields failed validation.
+                  errors:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        field:
+                          type: string
+                          example: email
+                        message:
+                          type: string
+                          example: email must be an email
+        '401':
+          description: ''
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: about:blank
+                  title:
+                    type: string
+                    example: Unauthorized
+                  status:
+                    type: number
+                    example: 401
+        '403':
+          description: Not a System Admin or Factory Manager user
+          content:
+            application/json:
+              schema:
+                properties:
+                  title:
+                    type: string
+                    example: Forbidden
+        '404':
           description: ''
           content:
             application/json:
@@ -3225,51 +3451,151 @@ paths:
                       type:
                         type: string
                         example: >-
-                          https://my-api-doc.dev/problems/product-folder-move-into-itself
+                          https://my-api-doc.dev/problems/product-attribute-not-found
                       title:
                         type: string
-                        example: Product Folder Move Into Itself
+                        example: Product Attribute Not Found
                       status:
                         type: number
-                        example: 409
+                        example: 404
                       detail:
                         type: string
                         example: >-
-                          Folder 550e8400-e29b-41d4-a716-446655440000 cannot be
-                          moved into itself or a folder below it
-                  - properties:
-                      type:
-                        type: string
-                        example: >-
-                          https://my-api-doc.dev/problems/product-cannot-have-children
-                      title:
-                        type: string
-                        example: Product Cannot Have Children
-                      status:
-                        type: number
-                        example: 409
-                      detail:
-                        type: string
-                        example: >-
-                          Product 550e8400-e29b-41d4-a716-446655440000 is not a
-                          folder: nothing can be placed in it
-                      productId:
+                          No product attribute has the id
+                          550e8400-e29b-41d4-a716-446655440000
+                      attributeId:
                         type: string
                         example: 550e8400-e29b-41d4-a716-446655440000
                   - properties:
                       type:
                         type: string
-                        example: >-
-                          https://my-api-doc.dev/problems/product-tree-name-taken
+                        example: https://my-api-doc.dev/problems/entity-not-found
                       title:
                         type: string
-                        example: Product Tree Name Taken
+                        example: Entity not found
+                      status:
+                        type: number
+                        example: 404
+                      detail:
+                        type: string
+                        example: >-
+                          Entity not found with id
+                          550e8400-e29b-41d4-a716-446655440000
+                      entityId:
+                        type: string
+                        example: 550e8400-e29b-41d4-a716-446655440000
+        '409':
+          description: ''
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - properties:
+                      type:
+                        type: string
+                        example: https://my-api-doc.dev/problems/record-has-dependents
+                      title:
+                        type: string
+                        example: Record has dependents
                       status:
                         type: number
                         example: 409
                       detail:
                         type: string
-                        example: Another folder or product here is already named "مس"
+                        example: >-
+                          Material 550e8400-e29b-41d4-a716-446655440000 cannot
+                          be edited or deleted: it is referenced by 1 product, 1
+                          standard-bom.
+                      recordType:
+                        type: string
+                        enum:
+                          - Material
+                          - Component
+                          - Product
+                          - ProductFolder
+                          - ProductFamily
+                          - ProductAttribute
+                          - ProductAttributeValue
+                          - ManufacturingInstruction
+                          - StandardBom
+                          - Bom
+                          - Equipment
+                          - MaintenanceActivity
+                          - order
+                          - qc-activity
+                        example: Material
+                      dependents:
+                        type: array
+                        items:
+                          type: object
+                          required:
+                            - kind
+                            - count
+                            - names
+                          properties:
+                            kind:
+                              type: string
+                              enum:
+                                - product
+                                - product-family
+                                - product-in-use
+                                - manufacturing-instruction
+                                - standard-bom
+                                - order
+                                - daily-bom
+                                - resampled-daily-bom
+                                - equipment-pm-plan
+                                - qc-assigned-equipment
+                                - qc-assigned-activity
+                                - qc-activity-execution
+                                - qc-equipment-execution
+                              example: product
+                            count:
+                              type: number
+                              example: 1
+                            names:
+                              type: array
+                              items:
+                                type: string
+                              example:
+                                - کابل NYY
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/product-full-names-clash
+                      title:
+                        type: string
+                        example: Product Full Names Clash
+                      status:
+                        type: number
+                        example: 409
+                      detail:
+                        type: string
+                        example: >-
+                          The change would give one full name to: کابل شبکه مس,
+                          کابل شبکه CCA
+                      products:
+                        type: array
+                        items:
+                          type: string
+                        example:
+                          - کابل شبکه مس
+                          - کابل شبکه CCA
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/product-attribute-value-name-taken
+                      title:
+                        type: string
+                        example: Product Attribute Value Name Taken
+                      status:
+                        type: number
+                        example: 409
+                      detail:
+                        type: string
+                        example: The attribute already has a value named "مس"
                       name:
                         type: string
                         example: مس
@@ -3297,19 +3623,599 @@ paths:
                       type:
                         type: string
                         example: >-
-                          https://my-api-doc.dev/problems/product-full-name-taken
+                          https://my-api-doc.dev/problems/product-classification-change-unconfirmed
                       title:
                         type: string
-                        example: Product Full Name Taken
+                        example: Product Classification Change Unconfirmed
                       status:
                         type: number
                         example: 409
                       detail:
                         type: string
-                        example: Another product's full name is already "شبکه UTP مس"
-                      fullName:
+                        example: 'The change alters 1 products: confirm it'
+                      products:
+                        type: array
+                        items:
+                          type: object
+                          required:
+                            - id
+                            - fullName
+                            - newFullName
+                            - fullCode
+                            - newFullCode
+                            - path
+                            - newPath
+                            - inUse
+                          properties:
+                            id:
+                              type: string
+                              example: 550e8400-e29b-41d4-a716-446655440000
+                            fullName:
+                              type: string
+                              example: کابل شبکه مس 0.52
+                            newFullName:
+                              type: string
+                              example: کابل شبکه مسی 0.52
+                            fullCode:
+                              type: string
+                              example: 01/01/02/01
+                            newFullCode:
+                              type: string
+                              example: 01/01/02/01
+                            path:
+                              type: array
+                              items:
+                                type: string
+                              example:
+                                - کابل شبکه
+                                - مس
+                                - '0.52'
+                            newPath:
+                              type: array
+                              items:
+                                type: string
+                              example:
+                                - کابل شبکه
+                                - مسی
+                                - '0.52'
+                            inUse:
+                              type: boolean
+                              example: false
+                              description: Whether a record references it
+      security:
+        - bearer: []
+      summary: Rename a value, in every folder and automatic product name holding it
+      tags:
+        - product-attributes
+    delete:
+      operationId: ProductAttributeController_removeValue
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+        - name: valueId
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '204':
+          description: ''
+        '401':
+          description: ''
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: about:blank
+                  title:
+                    type: string
+                    example: Unauthorized
+                  status:
+                    type: number
+                    example: 401
+        '403':
+          description: Not a System Admin or Factory Manager user
+          content:
+            application/json:
+              schema:
+                properties:
+                  title:
+                    type: string
+                    example: Forbidden
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - properties:
+                      type:
                         type: string
-                        example: شبکه UTP مس
+                        example: >-
+                          https://my-api-doc.dev/problems/product-attribute-not-found
+                      title:
+                        type: string
+                        example: Product Attribute Not Found
+                      status:
+                        type: number
+                        example: 404
+                      detail:
+                        type: string
+                        example: >-
+                          No product attribute has the id
+                          550e8400-e29b-41d4-a716-446655440000
+                      attributeId:
+                        type: string
+                        example: 550e8400-e29b-41d4-a716-446655440000
+                  - properties:
+                      type:
+                        type: string
+                        example: https://my-api-doc.dev/problems/entity-not-found
+                      title:
+                        type: string
+                        example: Entity not found
+                      status:
+                        type: number
+                        example: 404
+                      detail:
+                        type: string
+                        example: >-
+                          Entity not found with id
+                          550e8400-e29b-41d4-a716-446655440000
+                      entityId:
+                        type: string
+                        example: 550e8400-e29b-41d4-a716-446655440000
+        '409':
+          description: ''
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: https://my-api-doc.dev/problems/record-has-dependents
+                  title:
+                    type: string
+                    example: Record has dependents
+                  status:
+                    type: number
+                    example: 409
+                  detail:
+                    type: string
+                    example: >-
+                      Material 550e8400-e29b-41d4-a716-446655440000 cannot be
+                      edited or deleted: it is referenced by 1 product, 1
+                      standard-bom.
+                  recordType:
+                    type: string
+                    enum:
+                      - Material
+                      - Component
+                      - Product
+                      - ProductFolder
+                      - ProductFamily
+                      - ProductAttribute
+                      - ProductAttributeValue
+                      - ManufacturingInstruction
+                      - StandardBom
+                      - Bom
+                      - Equipment
+                      - MaintenanceActivity
+                      - order
+                      - qc-activity
+                    example: Material
+                  dependents:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                        - kind
+                        - count
+                        - names
+                      properties:
+                        kind:
+                          type: string
+                          enum:
+                            - product
+                            - product-family
+                            - product-in-use
+                            - manufacturing-instruction
+                            - standard-bom
+                            - order
+                            - daily-bom
+                            - resampled-daily-bom
+                            - equipment-pm-plan
+                            - qc-assigned-equipment
+                            - qc-assigned-activity
+                            - qc-activity-execution
+                            - qc-equipment-execution
+                          example: product
+                        count:
+                          type: number
+                          example: 1
+                        names:
+                          type: array
+                          items:
+                            type: string
+                          example:
+                            - کابل NYY
+      security:
+        - bearer: []
+      summary: Remove a value no product has, from every family allowing it too
+      tags:
+        - product-attributes
+  /api/product-families:
+    get:
+      operationId: ProductFamilyController_list
+      parameters: []
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  properties:
+                    id:
+                      type: string
+                      example: 550e8400-e29b-41d4-a716-446655440000
+                    name:
+                      type: string
+                      example: کابل شبکه
+                    productCount:
+                      type: number
+                      example: 12
+                    attributes:
+                      type: array
+                      description: In the order the product tree branches by
+                      items:
+                        type: object
+                        required:
+                          - id
+                          - name
+                        properties:
+                          id:
+                            type: string
+                            example: 550e8400-e29b-41d4-a716-446655440000
+                          name:
+                            type: string
+                            example: جنس هادی
+                    nameOrder:
+                      type: array
+                      items:
+                        type: string
+                      example:
+                        - 550e8400-e29b-41d4-a716-446655440000
+                      description: >-
+                        The same attributes' ids, in the order automatic names
+                        list their values
+                    allowedValues:
+                      type: array
+                      items:
+                        type: object
+                        required:
+                          - attributeId
+                          - branch
+                          - values
+                        properties:
+                          attributeId:
+                            type: string
+                            example: 550e8400-e29b-41d4-a716-446655440000
+                          branch:
+                            type: array
+                            items:
+                              type: string
+                            example:
+                              - 550e8400-e29b-41d4-a716-446655440000
+                            nullable: true
+                            description: >-
+                              A value id for each attribute before this one, in
+                              tree order; null for the list of all branches
+                              without their own
+                          values:
+                            type: array
+                            items:
+                              type: object
+                              required:
+                                - valueId
+                                - name
+                                - showInName
+                              properties:
+                                valueId:
+                                  type: string
+                                  example: 550e8400-e29b-41d4-a716-446655440000
+                                name:
+                                  type: string
+                                  example: مس
+                                showInName:
+                                  type: boolean
+                                  example: true
+        '401':
+          description: ''
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: about:blank
+                  title:
+                    type: string
+                    example: Unauthorized
+                  status:
+                    type: number
+                    example: 401
+        '403':
+          description: Not a production role
+      security:
+        - bearer: []
+      summary: List every product family with its attributes and allowed values
+      tags:
+        - product-families
+    post:
+      operationId: ProductFamilyController_register
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterProductFamilyDto'
+      responses:
+        '201':
+          description: ''
+          content:
+            application/json:
+              schema:
+                properties:
+                  id:
+                    type: string
+                    example: 550e8400-e29b-41d4-a716-446655440000
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: https://my-api-doc.dev/problems/validation-error
+                  title:
+                    type: string
+                    example: Validation Error
+                  status:
+                    type: number
+                    example: 400
+                  detail:
+                    type: string
+                    example: One or more fields failed validation.
+                  errors:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        field:
+                          type: string
+                          example: email
+                        message:
+                          type: string
+                          example: email must be an email
+        '401':
+          description: ''
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: about:blank
+                  title:
+                    type: string
+                    example: Unauthorized
+                  status:
+                    type: number
+                    example: 401
+        '403':
+          description: Not a System Admin or Factory Manager user
+          content:
+            application/json:
+              schema:
+                properties:
+                  title:
+                    type: string
+                    example: Forbidden
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: >-
+                      https://my-api-doc.dev/problems/product-attribute-not-found
+                  title:
+                    type: string
+                    example: Product Attribute Not Found
+                  status:
+                    type: number
+                    example: 404
+                  detail:
+                    type: string
+                    example: >-
+                      No product attribute has the id
+                      550e8400-e29b-41d4-a716-446655440000
+                  attributeId:
+                    type: string
+                    example: 550e8400-e29b-41d4-a716-446655440000
+        '409':
+          description: ''
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: https://my-api-doc.dev/problems/product-family-name-taken
+                  title:
+                    type: string
+                    example: Product Family Name Taken
+                  status:
+                    type: number
+                    example: 409
+                  detail:
+                    type: string
+                    example: A product family is already named "کابل شبکه"
+                  name:
+                    type: string
+                    example: کابل شبکه
+      security:
+        - bearer: []
+      summary: Register a product family, with no value allowed yet
+      tags:
+        - product-families
+  /api/product-families/{id}:
+    patch:
+      operationId: ProductFamilyController_update
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateProductFamilyDto'
+      responses:
+        '204':
+          description: ''
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: https://my-api-doc.dev/problems/validation-error
+                  title:
+                    type: string
+                    example: Validation Error
+                  status:
+                    type: number
+                    example: 400
+                  detail:
+                    type: string
+                    example: One or more fields failed validation.
+                  errors:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        field:
+                          type: string
+                          example: email
+                        message:
+                          type: string
+                          example: email must be an email
+        '401':
+          description: ''
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: about:blank
+                  title:
+                    type: string
+                    example: Unauthorized
+                  status:
+                    type: number
+                    example: 401
+        '403':
+          description: Not a System Admin or Factory Manager user
+          content:
+            application/json:
+              schema:
+                properties:
+                  title:
+                    type: string
+                    example: Forbidden
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: https://my-api-doc.dev/problems/product-family-not-found
+                  title:
+                    type: string
+                    example: Product Family Not Found
+                  status:
+                    type: number
+                    example: 404
+                  detail:
+                    type: string
+                    example: >-
+                      No product family has the id
+                      550e8400-e29b-41d4-a716-446655440000
+                  familyId:
+                    type: string
+                    example: 550e8400-e29b-41d4-a716-446655440000
+        '409':
+          description: ''
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/product-family-structure-incomplete
+                      title:
+                        type: string
+                        example: Product Family Structure Incomplete
+                      status:
+                        type: number
+                        example: 409
+                      detail:
+                        type: string
+                        example: 'No values are allowed yet after: مس › 0.52'
+                      branches:
+                        type: array
+                        items:
+                          type: string
+                        example:
+                          - مس › 0.52
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/product-family-structure-too-large
+                      title:
+                        type: string
+                        example: Product Family Structure Too Large
+                      status:
+                        type: number
+                        example: 409
+                      detail:
+                        type: string
+                        example: >-
+                          The family allows more than 200000 combinations to
+                          reorder
                   - properties:
                       type:
                         type: string
@@ -3333,6 +4239,9 @@ paths:
                           - Component
                           - Product
                           - ProductFolder
+                          - ProductFamily
+                          - ProductAttribute
+                          - ProductAttributeValue
                           - ManufacturingInstruction
                           - StandardBom
                           - Bom
@@ -3354,6 +4263,7 @@ paths:
                               type: string
                               enum:
                                 - product
+                                - product-family
                                 - product-in-use
                                 - manufacturing-instruction
                                 - standard-bom
@@ -3375,16 +4285,138 @@ paths:
                                 type: string
                               example:
                                 - کابل NYY
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/product-full-names-clash
+                      title:
+                        type: string
+                        example: Product Full Names Clash
+                      status:
+                        type: number
+                        example: 409
+                      detail:
+                        type: string
+                        example: >-
+                          The change would give one full name to: کابل شبکه مس,
+                          کابل شبکه CCA
+                      products:
+                        type: array
+                        items:
+                          type: string
+                        example:
+                          - کابل شبکه مس
+                          - کابل شبکه CCA
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/product-family-name-taken
+                      title:
+                        type: string
+                        example: Product Family Name Taken
+                      status:
+                        type: number
+                        example: 409
+                      detail:
+                        type: string
+                        example: A product family is already named "کابل شبکه"
+                      name:
+                        type: string
+                        example: کابل شبکه
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/product-tree-parent-full
+                      title:
+                        type: string
+                        example: Product Tree Parent Full
+                      status:
+                        type: number
+                        example: 409
+                      detail:
+                        type: string
+                        example: >-
+                          Every code from 01 to 99 is taken in folder
+                          550e8400-e29b-41d4-a716-446655440000
+                      folderId:
+                        type: string
+                        nullable: true
+                        example: 550e8400-e29b-41d4-a716-446655440000
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/product-classification-change-unconfirmed
+                      title:
+                        type: string
+                        example: Product Classification Change Unconfirmed
+                      status:
+                        type: number
+                        example: 409
+                      detail:
+                        type: string
+                        example: 'The change alters 1 products: confirm it'
+                      products:
+                        type: array
+                        items:
+                          type: object
+                          required:
+                            - id
+                            - fullName
+                            - newFullName
+                            - fullCode
+                            - newFullCode
+                            - path
+                            - newPath
+                            - inUse
+                          properties:
+                            id:
+                              type: string
+                              example: 550e8400-e29b-41d4-a716-446655440000
+                            fullName:
+                              type: string
+                              example: کابل شبکه مس 0.52
+                            newFullName:
+                              type: string
+                              example: کابل شبکه مسی 0.52
+                            fullCode:
+                              type: string
+                              example: 01/01/02/01
+                            newFullCode:
+                              type: string
+                              example: 01/01/02/01
+                            path:
+                              type: array
+                              items:
+                                type: string
+                              example:
+                                - کابل شبکه
+                                - مس
+                                - '0.52'
+                            newPath:
+                              type: array
+                              items:
+                                type: string
+                              example:
+                                - کابل شبکه
+                                - مسی
+                                - '0.52'
+                            inUse:
+                              type: boolean
+                              example: false
+                              description: Whether a record references it
       security:
         - bearer: []
       summary: >-
-        Move a folder, with everything below it, into another folder or to the
-        root, where it gets the smallest free code
+        Rename a family and/or reorder its attributes, in the product tree or in
+        automatic names
       tags:
-        - product-folders
-  /api/product-folders/{id}/deletion:
-    get:
-      operationId: ProductFolderController_deletion
+        - product-families
+    delete:
+      operationId: ProductFamilyController_delete
       parameters:
         - name: id
           required: true
@@ -3392,15 +4424,8 @@ paths:
           schema:
             type: string
       responses:
-        '200':
+        '204':
           description: ''
-          content:
-            application/json:
-              schema:
-                properties:
-                  folderCount:
-                    type: number
-                    example: 3
         '401':
           description: ''
           content:
@@ -3417,7 +4442,7 @@ paths:
                     type: number
                     example: 401
         '403':
-          description: Not a System Admin user
+          description: Not a System Admin or Factory Manager user
           content:
             application/json:
               schema:
@@ -3433,28 +4458,984 @@ paths:
                 properties:
                   type:
                     type: string
-                    example: https://my-api-doc.dev/problems/product-folder-not-found
+                    example: https://my-api-doc.dev/problems/product-family-not-found
                   title:
                     type: string
-                    example: Product Folder Not Found
+                    example: Product Family Not Found
                   status:
                     type: number
                     example: 404
                   detail:
                     type: string
                     example: >-
-                      No product folder has the id
+                      No product family has the id
                       550e8400-e29b-41d4-a716-446655440000
-                  folderId:
+                  familyId:
                     type: string
                     example: 550e8400-e29b-41d4-a716-446655440000
+        '409':
+          description: ''
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: https://my-api-doc.dev/problems/record-has-dependents
+                  title:
+                    type: string
+                    example: Record has dependents
+                  status:
+                    type: number
+                    example: 409
+                  detail:
+                    type: string
+                    example: >-
+                      Material 550e8400-e29b-41d4-a716-446655440000 cannot be
+                      edited or deleted: it is referenced by 1 product, 1
+                      standard-bom.
+                  recordType:
+                    type: string
+                    enum:
+                      - Material
+                      - Component
+                      - Product
+                      - ProductFolder
+                      - ProductFamily
+                      - ProductAttribute
+                      - ProductAttributeValue
+                      - ManufacturingInstruction
+                      - StandardBom
+                      - Bom
+                      - Equipment
+                      - MaintenanceActivity
+                      - order
+                      - qc-activity
+                    example: Material
+                  dependents:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                        - kind
+                        - count
+                        - names
+                      properties:
+                        kind:
+                          type: string
+                          enum:
+                            - product
+                            - product-family
+                            - product-in-use
+                            - manufacturing-instruction
+                            - standard-bom
+                            - order
+                            - daily-bom
+                            - resampled-daily-bom
+                            - equipment-pm-plan
+                            - qc-assigned-equipment
+                            - qc-assigned-activity
+                            - qc-activity-execution
+                            - qc-equipment-execution
+                          example: product
+                        count:
+                          type: number
+                          example: 1
+                        names:
+                          type: array
+                          items:
+                            type: string
+                          example:
+                            - کابل NYY
       security:
         - bearer: []
-      summary: >-
-        How many folders deleting this one would delete: itself and every folder
-        below it
+      summary: Delete a product family without products
       tags:
-        - product-folders
+        - product-families
+  /api/product-families/{id}/allowed-values:
+    put:
+      operationId: ProductFamilyController_setAllowedValues
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetAllowedValuesDto'
+      responses:
+        '204':
+          description: ''
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - properties:
+                      type:
+                        type: string
+                        example: https://my-api-doc.dev/problems/validation-error
+                      title:
+                        type: string
+                        example: Validation Error
+                      status:
+                        type: number
+                        example: 400
+                      detail:
+                        type: string
+                        example: One or more fields failed validation.
+                      errors:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            field:
+                              type: string
+                              example: email
+                            message:
+                              type: string
+                              example: email must be an email
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/product-attribute-value-missing
+                      title:
+                        type: string
+                        example: Product Attribute Value Missing
+                      status:
+                        type: number
+                        example: 400
+                      detail:
+                        type: string
+                        example: No value is given for the attribute "مارک"
+                      attributeName:
+                        type: string
+                        example: مارک
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/product-attribute-value-not-allowed
+                      title:
+                        type: string
+                        example: Product Attribute Value Not Allowed
+                      status:
+                        type: number
+                        example: 400
+                      detail:
+                        type: string
+                        example: '"0.60" is not allowed for "مقطع هادی" in this branch'
+                      attributeName:
+                        type: string
+                        example: مقطع هادی
+                      valueName:
+                        type: string
+                        example: '0.60'
+        '401':
+          description: ''
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: about:blank
+                  title:
+                    type: string
+                    example: Unauthorized
+                  status:
+                    type: number
+                    example: 401
+        '403':
+          description: Not a System Admin or Factory Manager user
+          content:
+            application/json:
+              schema:
+                properties:
+                  title:
+                    type: string
+                    example: Forbidden
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/product-family-not-found
+                      title:
+                        type: string
+                        example: Product Family Not Found
+                      status:
+                        type: number
+                        example: 404
+                      detail:
+                        type: string
+                        example: >-
+                          No product family has the id
+                          550e8400-e29b-41d4-a716-446655440000
+                      familyId:
+                        type: string
+                        example: 550e8400-e29b-41d4-a716-446655440000
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/product-attribute-not-found
+                      title:
+                        type: string
+                        example: Product Attribute Not Found
+                      status:
+                        type: number
+                        example: 404
+                      detail:
+                        type: string
+                        example: >-
+                          No product attribute has the id
+                          550e8400-e29b-41d4-a716-446655440000
+                      attributeId:
+                        type: string
+                        example: 550e8400-e29b-41d4-a716-446655440000
+                  - properties:
+                      type:
+                        type: string
+                        example: https://my-api-doc.dev/problems/entity-not-found
+                      title:
+                        type: string
+                        example: Entity not found
+                      status:
+                        type: number
+                        example: 404
+                      detail:
+                        type: string
+                        example: >-
+                          Entity not found with id
+                          550e8400-e29b-41d4-a716-446655440000
+                      entityId:
+                        type: string
+                        example: 550e8400-e29b-41d4-a716-446655440000
+        '409':
+          description: ''
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - properties:
+                      type:
+                        type: string
+                        example: https://my-api-doc.dev/problems/record-has-dependents
+                      title:
+                        type: string
+                        example: Record has dependents
+                      status:
+                        type: number
+                        example: 409
+                      detail:
+                        type: string
+                        example: >-
+                          Material 550e8400-e29b-41d4-a716-446655440000 cannot
+                          be edited or deleted: it is referenced by 1 product, 1
+                          standard-bom.
+                      recordType:
+                        type: string
+                        enum:
+                          - Material
+                          - Component
+                          - Product
+                          - ProductFolder
+                          - ProductFamily
+                          - ProductAttribute
+                          - ProductAttributeValue
+                          - ManufacturingInstruction
+                          - StandardBom
+                          - Bom
+                          - Equipment
+                          - MaintenanceActivity
+                          - order
+                          - qc-activity
+                        example: Material
+                      dependents:
+                        type: array
+                        items:
+                          type: object
+                          required:
+                            - kind
+                            - count
+                            - names
+                          properties:
+                            kind:
+                              type: string
+                              enum:
+                                - product
+                                - product-family
+                                - product-in-use
+                                - manufacturing-instruction
+                                - standard-bom
+                                - order
+                                - daily-bom
+                                - resampled-daily-bom
+                                - equipment-pm-plan
+                                - qc-assigned-equipment
+                                - qc-assigned-activity
+                                - qc-activity-execution
+                                - qc-equipment-execution
+                              example: product
+                            count:
+                              type: number
+                              example: 1
+                            names:
+                              type: array
+                              items:
+                                type: string
+                              example:
+                                - کابل NYY
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/product-full-names-clash
+                      title:
+                        type: string
+                        example: Product Full Names Clash
+                      status:
+                        type: number
+                        example: 409
+                      detail:
+                        type: string
+                        example: >-
+                          The change would give one full name to: کابل شبکه مس,
+                          کابل شبکه CCA
+                      products:
+                        type: array
+                        items:
+                          type: string
+                        example:
+                          - کابل شبکه مس
+                          - کابل شبکه CCA
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/product-tree-parent-full
+                      title:
+                        type: string
+                        example: Product Tree Parent Full
+                      status:
+                        type: number
+                        example: 409
+                      detail:
+                        type: string
+                        example: >-
+                          Every code from 01 to 99 is taken in folder
+                          550e8400-e29b-41d4-a716-446655440000
+                      folderId:
+                        type: string
+                        nullable: true
+                        example: 550e8400-e29b-41d4-a716-446655440000
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/product-classification-change-unconfirmed
+                      title:
+                        type: string
+                        example: Product Classification Change Unconfirmed
+                      status:
+                        type: number
+                        example: 409
+                      detail:
+                        type: string
+                        example: 'The change alters 1 products: confirm it'
+                      products:
+                        type: array
+                        items:
+                          type: object
+                          required:
+                            - id
+                            - fullName
+                            - newFullName
+                            - fullCode
+                            - newFullCode
+                            - path
+                            - newPath
+                            - inUse
+                          properties:
+                            id:
+                              type: string
+                              example: 550e8400-e29b-41d4-a716-446655440000
+                            fullName:
+                              type: string
+                              example: کابل شبکه مس 0.52
+                            newFullName:
+                              type: string
+                              example: کابل شبکه مسی 0.52
+                            fullCode:
+                              type: string
+                              example: 01/01/02/01
+                            newFullCode:
+                              type: string
+                              example: 01/01/02/01
+                            path:
+                              type: array
+                              items:
+                                type: string
+                              example:
+                                - کابل شبکه
+                                - مس
+                                - '0.52'
+                            newPath:
+                              type: array
+                              items:
+                                type: string
+                              example:
+                                - کابل شبکه
+                                - مسی
+                                - '0.52'
+                            inUse:
+                              type: boolean
+                              example: false
+                              description: Whether a record references it
+      security:
+        - bearer: []
+      summary: Replace the values allowed for an attribute, in one branch or in all
+      tags:
+        - product-families
+  /api/product-families/{id}/attributes:
+    post:
+      operationId: ProductFamilyController_addAttribute
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddProductFamilyAttributeDto'
+      responses:
+        '204':
+          description: ''
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - properties:
+                      type:
+                        type: string
+                        example: https://my-api-doc.dev/problems/validation-error
+                      title:
+                        type: string
+                        example: Validation Error
+                      status:
+                        type: number
+                        example: 400
+                      detail:
+                        type: string
+                        example: One or more fields failed validation.
+                      errors:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            field:
+                              type: string
+                              example: email
+                            message:
+                              type: string
+                              example: email must be an email
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/product-attribute-value-not-allowed
+                      title:
+                        type: string
+                        example: Product Attribute Value Not Allowed
+                      status:
+                        type: number
+                        example: 400
+                      detail:
+                        type: string
+                        example: '"0.60" is not allowed for "مقطع هادی" in this branch'
+                      attributeName:
+                        type: string
+                        example: مقطع هادی
+                      valueName:
+                        type: string
+                        example: '0.60'
+        '401':
+          description: ''
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: about:blank
+                  title:
+                    type: string
+                    example: Unauthorized
+                  status:
+                    type: number
+                    example: 401
+        '403':
+          description: Not a System Admin or Factory Manager user
+          content:
+            application/json:
+              schema:
+                properties:
+                  title:
+                    type: string
+                    example: Forbidden
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/product-family-not-found
+                      title:
+                        type: string
+                        example: Product Family Not Found
+                      status:
+                        type: number
+                        example: 404
+                      detail:
+                        type: string
+                        example: >-
+                          No product family has the id
+                          550e8400-e29b-41d4-a716-446655440000
+                      familyId:
+                        type: string
+                        example: 550e8400-e29b-41d4-a716-446655440000
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/product-attribute-not-found
+                      title:
+                        type: string
+                        example: Product Attribute Not Found
+                      status:
+                        type: number
+                        example: 404
+                      detail:
+                        type: string
+                        example: >-
+                          No product attribute has the id
+                          550e8400-e29b-41d4-a716-446655440000
+                      attributeId:
+                        type: string
+                        example: 550e8400-e29b-41d4-a716-446655440000
+                  - properties:
+                      type:
+                        type: string
+                        example: https://my-api-doc.dev/problems/entity-not-found
+                      title:
+                        type: string
+                        example: Entity not found
+                      status:
+                        type: number
+                        example: 404
+                      detail:
+                        type: string
+                        example: >-
+                          Entity not found with id
+                          550e8400-e29b-41d4-a716-446655440000
+                      entityId:
+                        type: string
+                        example: 550e8400-e29b-41d4-a716-446655440000
+        '409':
+          description: ''
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/product-family-attribute-values-missing
+                      title:
+                        type: string
+                        example: Product Family Attribute Values Missing
+                      status:
+                        type: number
+                        example: 409
+                      detail:
+                        type: string
+                        example: No "مارک" is given for 1 products
+                      attributeName:
+                        type: string
+                        example: مارک
+                      products:
+                        type: array
+                        items:
+                          type: string
+                        example:
+                          - کابل شبکه مس
+                  - properties:
+                      type:
+                        type: string
+                        example: https://my-api-doc.dev/problems/record-has-dependents
+                      title:
+                        type: string
+                        example: Record has dependents
+                      status:
+                        type: number
+                        example: 409
+                      detail:
+                        type: string
+                        example: >-
+                          Material 550e8400-e29b-41d4-a716-446655440000 cannot
+                          be edited or deleted: it is referenced by 1 product, 1
+                          standard-bom.
+                      recordType:
+                        type: string
+                        enum:
+                          - Material
+                          - Component
+                          - Product
+                          - ProductFolder
+                          - ProductFamily
+                          - ProductAttribute
+                          - ProductAttributeValue
+                          - ManufacturingInstruction
+                          - StandardBom
+                          - Bom
+                          - Equipment
+                          - MaintenanceActivity
+                          - order
+                          - qc-activity
+                        example: Material
+                      dependents:
+                        type: array
+                        items:
+                          type: object
+                          required:
+                            - kind
+                            - count
+                            - names
+                          properties:
+                            kind:
+                              type: string
+                              enum:
+                                - product
+                                - product-family
+                                - product-in-use
+                                - manufacturing-instruction
+                                - standard-bom
+                                - order
+                                - daily-bom
+                                - resampled-daily-bom
+                                - equipment-pm-plan
+                                - qc-assigned-equipment
+                                - qc-assigned-activity
+                                - qc-activity-execution
+                                - qc-equipment-execution
+                              example: product
+                            count:
+                              type: number
+                              example: 1
+                            names:
+                              type: array
+                              items:
+                                type: string
+                              example:
+                                - کابل NYY
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/product-full-names-clash
+                      title:
+                        type: string
+                        example: Product Full Names Clash
+                      status:
+                        type: number
+                        example: 409
+                      detail:
+                        type: string
+                        example: >-
+                          The change would give one full name to: کابل شبکه مس,
+                          کابل شبکه CCA
+                      products:
+                        type: array
+                        items:
+                          type: string
+                        example:
+                          - کابل شبکه مس
+                          - کابل شبکه CCA
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/product-tree-parent-full
+                      title:
+                        type: string
+                        example: Product Tree Parent Full
+                      status:
+                        type: number
+                        example: 409
+                      detail:
+                        type: string
+                        example: >-
+                          Every code from 01 to 99 is taken in folder
+                          550e8400-e29b-41d4-a716-446655440000
+                      folderId:
+                        type: string
+                        nullable: true
+                        example: 550e8400-e29b-41d4-a716-446655440000
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/product-classification-change-unconfirmed
+                      title:
+                        type: string
+                        example: Product Classification Change Unconfirmed
+                      status:
+                        type: number
+                        example: 409
+                      detail:
+                        type: string
+                        example: 'The change alters 1 products: confirm it'
+                      products:
+                        type: array
+                        items:
+                          type: object
+                          required:
+                            - id
+                            - fullName
+                            - newFullName
+                            - fullCode
+                            - newFullCode
+                            - path
+                            - newPath
+                            - inUse
+                          properties:
+                            id:
+                              type: string
+                              example: 550e8400-e29b-41d4-a716-446655440000
+                            fullName:
+                              type: string
+                              example: کابل شبکه مس 0.52
+                            newFullName:
+                              type: string
+                              example: کابل شبکه مسی 0.52
+                            fullCode:
+                              type: string
+                              example: 01/01/02/01
+                            newFullCode:
+                              type: string
+                              example: 01/01/02/01
+                            path:
+                              type: array
+                              items:
+                                type: string
+                              example:
+                                - کابل شبکه
+                                - مس
+                                - '0.52'
+                            newPath:
+                              type: array
+                              items:
+                                type: string
+                              example:
+                                - کابل شبکه
+                                - مسی
+                                - '0.52'
+                            inUse:
+                              type: boolean
+                              example: false
+                              description: Whether a record references it
+      security:
+        - bearer: []
+      summary: Add an attribute to a family, with a value for each of its products
+      tags:
+        - product-families
+  /api/product-families/{id}/attributes/{attributeId}:
+    delete:
+      operationId: ProductFamilyController_removeAttribute
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+        - name: attributeId
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '204':
+          description: ''
+        '401':
+          description: ''
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: about:blank
+                  title:
+                    type: string
+                    example: Unauthorized
+                  status:
+                    type: number
+                    example: 401
+        '403':
+          description: Not a System Admin or Factory Manager user
+          content:
+            application/json:
+              schema:
+                properties:
+                  title:
+                    type: string
+                    example: Forbidden
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/product-family-not-found
+                      title:
+                        type: string
+                        example: Product Family Not Found
+                      status:
+                        type: number
+                        example: 404
+                      detail:
+                        type: string
+                        example: >-
+                          No product family has the id
+                          550e8400-e29b-41d4-a716-446655440000
+                      familyId:
+                        type: string
+                        example: 550e8400-e29b-41d4-a716-446655440000
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/product-attribute-not-found
+                      title:
+                        type: string
+                        example: Product Attribute Not Found
+                      status:
+                        type: number
+                        example: 404
+                      detail:
+                        type: string
+                        example: >-
+                          No product attribute has the id
+                          550e8400-e29b-41d4-a716-446655440000
+                      attributeId:
+                        type: string
+                        example: 550e8400-e29b-41d4-a716-446655440000
+        '409':
+          description: ''
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: https://my-api-doc.dev/problems/record-has-dependents
+                  title:
+                    type: string
+                    example: Record has dependents
+                  status:
+                    type: number
+                    example: 409
+                  detail:
+                    type: string
+                    example: >-
+                      Material 550e8400-e29b-41d4-a716-446655440000 cannot be
+                      edited or deleted: it is referenced by 1 product, 1
+                      standard-bom.
+                  recordType:
+                    type: string
+                    enum:
+                      - Material
+                      - Component
+                      - Product
+                      - ProductFolder
+                      - ProductFamily
+                      - ProductAttribute
+                      - ProductAttributeValue
+                      - ManufacturingInstruction
+                      - StandardBom
+                      - Bom
+                      - Equipment
+                      - MaintenanceActivity
+                      - order
+                      - qc-activity
+                    example: Material
+                  dependents:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                        - kind
+                        - count
+                        - names
+                      properties:
+                        kind:
+                          type: string
+                          enum:
+                            - product
+                            - product-family
+                            - product-in-use
+                            - manufacturing-instruction
+                            - standard-bom
+                            - order
+                            - daily-bom
+                            - resampled-daily-bom
+                            - equipment-pm-plan
+                            - qc-assigned-equipment
+                            - qc-assigned-activity
+                            - qc-activity-execution
+                            - qc-equipment-execution
+                          example: product
+                        count:
+                          type: number
+                          example: 1
+                        names:
+                          type: array
+                          items:
+                            type: string
+                          example:
+                            - کابل NYY
+      security:
+        - bearer: []
+      summary: Remove an attribute from a family without products
+      tags:
+        - product-families
   /api/manufacturing-instructions:
     get:
       operationId: ManufacturingInstructionController_list
@@ -4323,6 +6304,9 @@ paths:
                           - Component
                           - Product
                           - ProductFolder
+                          - ProductFamily
+                          - ProductAttribute
+                          - ProductAttributeValue
                           - ManufacturingInstruction
                           - StandardBom
                           - Bom
@@ -4344,6 +6328,7 @@ paths:
                               type: string
                               enum:
                                 - product
+                                - product-family
                                 - product-in-use
                                 - manufacturing-instruction
                                 - standard-bom
@@ -4459,6 +6444,9 @@ paths:
                       - Component
                       - Product
                       - ProductFolder
+                      - ProductFamily
+                      - ProductAttribute
+                      - ProductAttributeValue
                       - ManufacturingInstruction
                       - StandardBom
                       - Bom
@@ -4480,6 +6468,7 @@ paths:
                           type: string
                           enum:
                             - product
+                            - product-family
                             - product-in-use
                             - manufacturing-instruction
                             - standard-bom
@@ -4539,6 +6528,7 @@ paths:
                           type: string
                           enum:
                             - product
+                            - product-family
                             - product-in-use
                             - manufacturing-instruction
                             - standard-bom
@@ -5188,6 +7178,9 @@ paths:
                       - Component
                       - Product
                       - ProductFolder
+                      - ProductFamily
+                      - ProductAttribute
+                      - ProductAttributeValue
                       - ManufacturingInstruction
                       - StandardBom
                       - Bom
@@ -5209,6 +7202,7 @@ paths:
                           type: string
                           enum:
                             - product
+                            - product-family
                             - product-in-use
                             - manufacturing-instruction
                             - standard-bom
@@ -5323,6 +7317,9 @@ paths:
                       - Component
                       - Product
                       - ProductFolder
+                      - ProductFamily
+                      - ProductAttribute
+                      - ProductAttributeValue
                       - ManufacturingInstruction
                       - StandardBom
                       - Bom
@@ -5344,6 +7341,7 @@ paths:
                           type: string
                           enum:
                             - product
+                            - product-family
                             - product-in-use
                             - manufacturing-instruction
                             - standard-bom
@@ -6259,6 +8257,9 @@ paths:
                       - Component
                       - Product
                       - ProductFolder
+                      - ProductFamily
+                      - ProductAttribute
+                      - ProductAttributeValue
                       - ManufacturingInstruction
                       - StandardBom
                       - Bom
@@ -6280,6 +8281,7 @@ paths:
                           type: string
                           enum:
                             - product
+                            - product-family
                             - product-in-use
                             - manufacturing-instruction
                             - standard-bom
@@ -6394,6 +8396,9 @@ paths:
                       - Component
                       - Product
                       - ProductFolder
+                      - ProductFamily
+                      - ProductAttribute
+                      - ProductAttributeValue
                       - ManufacturingInstruction
                       - StandardBom
                       - Bom
@@ -6415,6 +8420,7 @@ paths:
                           type: string
                           enum:
                             - product
+                            - product-family
                             - product-in-use
                             - manufacturing-instruction
                             - standard-bom
@@ -8214,6 +10220,9 @@ paths:
                           - Component
                           - Product
                           - ProductFolder
+                          - ProductFamily
+                          - ProductAttribute
+                          - ProductAttributeValue
                           - ManufacturingInstruction
                           - StandardBom
                           - Bom
@@ -8235,6 +10244,7 @@ paths:
                               type: string
                               enum:
                                 - product
+                                - product-family
                                 - product-in-use
                                 - manufacturing-instruction
                                 - standard-bom
@@ -8384,6 +10394,9 @@ paths:
                       - Component
                       - Product
                       - ProductFolder
+                      - ProductFamily
+                      - ProductAttribute
+                      - ProductAttributeValue
                       - ManufacturingInstruction
                       - StandardBom
                       - Bom
@@ -8405,6 +10418,7 @@ paths:
                           type: string
                           enum:
                             - product
+                            - product-family
                             - product-in-use
                             - manufacturing-instruction
                             - standard-bom
@@ -8870,6 +10884,9 @@ paths:
                           - Component
                           - Product
                           - ProductFolder
+                          - ProductFamily
+                          - ProductAttribute
+                          - ProductAttributeValue
                           - ManufacturingInstruction
                           - StandardBom
                           - Bom
@@ -8891,6 +10908,7 @@ paths:
                               type: string
                               enum:
                                 - product
+                                - product-family
                                 - product-in-use
                                 - manufacturing-instruction
                                 - standard-bom
@@ -9898,6 +11916,9 @@ paths:
                           - Component
                           - Product
                           - ProductFolder
+                          - ProductFamily
+                          - ProductAttribute
+                          - ProductAttributeValue
                           - ManufacturingInstruction
                           - StandardBom
                           - Bom
@@ -9919,6 +11940,7 @@ paths:
                               type: string
                               enum:
                                 - product
+                                - product-family
                                 - product-in-use
                                 - manufacturing-instruction
                                 - standard-bom
@@ -12344,6 +14366,9 @@ paths:
                           - Component
                           - Product
                           - ProductFolder
+                          - ProductFamily
+                          - ProductAttribute
+                          - ProductAttributeValue
                           - ManufacturingInstruction
                           - StandardBom
                           - Bom
@@ -12365,6 +14390,7 @@ paths:
                               type: string
                               enum:
                                 - product
+                                - product-family
                                 - product-in-use
                                 - manufacturing-instruction
                                 - standard-bom
@@ -12507,6 +14533,9 @@ paths:
                       - Component
                       - Product
                       - ProductFolder
+                      - ProductFamily
+                      - ProductAttribute
+                      - ProductAttributeValue
                       - ManufacturingInstruction
                       - StandardBom
                       - Bom
@@ -12528,6 +14557,7 @@ paths:
                           type: string
                           enum:
                             - product
+                            - product-family
                             - product-in-use
                             - manufacturing-instruction
                             - standard-bom
@@ -14167,6 +16197,8 @@ paths:
                             - QcActivity
                             - QcExecution
                             - ProductFolder
+                            - ProductFamily
+                            - ProductAttribute
                           example: StandardBom
                         recordId:
                           type: string
@@ -14289,6 +16321,8 @@ paths:
                         - QcActivity
                         - QcExecution
                         - ProductFolder
+                        - ProductFamily
+                        - ProductAttribute
                     example:
                       - Bom
                       - StandardBom
@@ -14625,77 +16659,76 @@ components:
           example: true
       required:
         - name
+    ChosenValueDto:
+      type: object
+      properties:
+        attributeId:
+          type: string
+          format: uuid
+          example: 550e8400-e29b-41d4-a716-446655440001
+        valueId:
+          type: string
+          format: uuid
+          example: 550e8400-e29b-41d4-a716-446655440002
+      required:
+        - attributeId
+        - valueId
     RegisterProductDto:
       type: object
       properties:
-        name:
+        familyId:
           type: string
-          example: LEGRAND
-          description: >-
-            Named by path: its closing phrase after its folders' names, possibly
-            empty (not at the root). Named by hand: its whole full name, never
-            empty
-        naming:
-          description: >-
-            How its full name is made: 'path' — its folders' names and its name,
-            joined by a space; 'manual' — its name, whole. Its full code is its
-            path's either way
-          enum:
-            - path
-            - manual
-          type: string
-          default: path
-        folderId:
-          type: string
-          nullable: true
-          description: >-
-            The folder of the product tree to register it in — absent or null
-            for the root
           format: uuid
           example: 550e8400-e29b-41d4-a716-446655440000
+        values:
+          description: One for every attribute of the family
+          type: array
+          items:
+            $ref: '#/components/schemas/ChosenValueDto'
+        naming:
+          enum:
+            - automatic
+            - manual
+          type: string
+          default: automatic
+          description: >-
+            How its full name is made: 'automatic' — its family's name and its
+            values; 'manual' — `name`, whole
+        name:
+          type: string
+          example: کابل شبکه ویژه
+          description: The full name of a manually named product, and only of one
       required:
-        - name
+        - familyId
+        - values
     UpdateProductDto:
       type: object
       properties:
-        name:
-          type: string
-          example: Gadget
-          description: >-
-            Named by path: its closing phrase after its folders' names, possibly
-            empty (not at the root). Named by hand: its whole full name, never
-            empty
         naming:
-          description: >-
-            How its full name is made: 'path' — its folders' names and its name,
-            joined by a space; 'manual' — its name, whole. Absent keeps it as it
-            is
           enum:
-            - path
+            - automatic
             - manual
           type: string
+          description: >-
+            How its full name is made: 'automatic' — its family's name and its
+            values; 'manual' — `name`, whole. A product without a family is
+            manually named
+        name:
+          type: string
+          example: کابل شبکه ویژه
+          description: The full name of a manually named product, and only of one
         code:
           type: string
+          example: '07'
           description: >-
             Its own code in the product tree: two digits, 01 to 99, Persian
             digits stored as English ones, free among its siblings. Absent keeps
-            the one it has. Ignored when folderId moves the product: the
-            destination gives it the smallest free code there
-          example: '07'
-        folderId:
-          type: string
-          nullable: true
-          description: >-
-            The folder of the product tree it goes to: absent leaves it where it
-            is, null is the root, another folder moves it, where it gets the
-            smallest free code
-          format: uuid
-          example: 550e8400-e29b-41d4-a716-446655440000
+            the one it has
         applyToRelatedRecords:
           type: boolean
           description: >-
-            System Admin only: apply the correction of its name, code or folder
-            to every related record and history. Ignored for other roles.
+            System Admin only: apply the correction of its name or code to every
+            related record and history. Ignored for other roles.
           example: true
     MaterialImportPreviewChange:
       type: object
@@ -14802,54 +16835,208 @@ components:
             $ref: '#/components/schemas/ConfirmMaterialImportRowDto'
       required:
         - rows
-    CreateProductFolderDto:
-      type: object
-      properties:
-        parentId:
-          type: string
-          nullable: true
-          format: uuid
-          description: The folder to register it in — null for the root
-          example: null
-        name:
-          type: string
-          example: شبکه
-      required:
-        - parentId
-        - name
     UpdateProductFolderDto:
       type: object
       properties:
-        name:
-          type: string
-          example: شبکه
         code:
           type: string
+          example: '02'
           description: >-
             Its own code in the product tree: two digits, 01 to 99, Persian
-            digits stored as English ones, free among its siblings. Absent keeps
-            the one it has
-          example: '02'
+            digits stored as English ones, free among its siblings
         applyToRelatedRecords:
           type: boolean
           description: >-
-            System Admin only: correct the name and code of a folder in use,
-            carried into the snapshots of every product below it. Ignored for
-            other roles.
+            Correct the code of a folder in use, carried into the snapshots of
+            every product below it.
           example: true
       required:
-        - name
-    MoveProductFolderDto:
+        - code
+    RegisterProductAttributeDto:
       type: object
       properties:
-        parentId:
+        name:
           type: string
-          nullable: true
-          format: uuid
-          description: The folder to move it into — null for the root
-          example: 550e8400-e29b-41d4-a716-446655440000
+          example: جنس هادی
       required:
-        - parentId
+        - name
+    RenameProductAttributeDto:
+      type: object
+      properties:
+        name:
+          type: string
+          example: جنس هادی
+      required:
+        - name
+    AddProductAttributeValueDto:
+      type: object
+      properties:
+        name:
+          type: string
+          example: مس
+      required:
+        - name
+    RenameProductAttributeValueDto:
+      type: object
+      properties:
+        name:
+          type: string
+          example: مس
+        confirmed:
+          type: boolean
+          default: false
+          description: >-
+            Apply it though it alters products. Without it such a change is
+            refused with the 409 product-classification-change-unconfirmed,
+            listing them
+      required:
+        - name
+    RegisterProductFamilyDto:
+      type: object
+      properties:
+        name:
+          type: string
+          example: کابل شبکه
+        attributeIds:
+          description: Its attributes, in the order the product tree branches by
+          example:
+            - 550e8400-e29b-41d4-a716-446655440001
+          type: array
+          items:
+            type: string
+            format: uuid
+        nameOrder:
+          description: >-
+            The same attributes, in the order automatic names list their values.
+            Absent: the tree order
+          type: array
+          items:
+            type: string
+            format: uuid
+      required:
+        - name
+        - attributeIds
+    UpdateProductFamilyDto:
+      type: object
+      properties:
+        name:
+          type: string
+          example: کابل شبکه
+        treeOrder:
+          description: All its attributes, in the order the product tree branches by
+          type: array
+          items:
+            type: string
+            format: uuid
+        nameOrder:
+          description: All its attributes, in the order automatic names list their values
+          type: array
+          items:
+            type: string
+            format: uuid
+        confirmed:
+          type: boolean
+          default: false
+          description: >-
+            Apply it though it alters products. Without it such a change is
+            refused with the 409 product-classification-change-unconfirmed,
+            listing them
+    AllowedValueDto:
+      type: object
+      properties:
+        valueId:
+          type: string
+          format: uuid
+          example: 550e8400-e29b-41d4-a716-446655440002
+        showInName:
+          type: boolean
+          example: true
+          description: Whether it is part of an automatically named product’s name
+      required:
+        - valueId
+        - showInName
+    SetAllowedValuesDto:
+      type: object
+      properties:
+        attributeId:
+          type: string
+          format: uuid
+          example: 550e8400-e29b-41d4-a716-446655440001
+        branch:
+          nullable: true
+          description: >-
+            The one branch the list is for: a value id for each attribute before
+            this one, in tree order. null: all branches without a list of their
+            own
+          type: array
+          items:
+            type: string
+            format: uuid
+        values:
+          nullable: true
+          description: >-
+            The whole list. null: the branch has no list of its own, and follows
+            the one for all branches
+          type: array
+          items:
+            $ref: '#/components/schemas/AllowedValueDto'
+        confirmed:
+          type: boolean
+          default: false
+          description: >-
+            Apply it though it alters products. Without it such a change is
+            refused with the 409 product-classification-change-unconfirmed,
+            listing them
+      required:
+        - attributeId
+        - branch
+        - values
+    ProductValueDto:
+      type: object
+      properties:
+        productId:
+          type: string
+          format: uuid
+          example: 550e8400-e29b-41d4-a716-446655440003
+        valueId:
+          type: string
+          format: uuid
+          example: 550e8400-e29b-41d4-a716-446655440002
+      required:
+        - productId
+        - valueId
+    AddProductFamilyAttributeDto:
+      type: object
+      properties:
+        attributeId:
+          type: string
+          format: uuid
+          example: 550e8400-e29b-41d4-a716-446655440001
+        position:
+          type: number
+          minimum: 0
+          description: 'Its place in the product tree, from 0. Absent: last'
+        values:
+          description: The values allowed for it in all branches
+          type: array
+          items:
+            $ref: '#/components/schemas/AllowedValueDto'
+        productValues:
+          description: One for every product of the family
+          type: array
+          items:
+            $ref: '#/components/schemas/ProductValueDto'
+        confirmed:
+          type: boolean
+          default: false
+          description: >-
+            Apply it though it alters products. Without it such a change is
+            refused with the 409 product-classification-change-unconfirmed,
+            listing them
+      required:
+        - attributeId
+        - values
+        - productValues
     RegisterMiComponentDto:
       type: object
       properties:
@@ -16396,6 +18583,8 @@ components:
               - QcActivity
               - QcExecution
               - ProductFolder
+              - ProductFamily
+              - ProductAttribute
           example:
             - Bom
             - StandardBom

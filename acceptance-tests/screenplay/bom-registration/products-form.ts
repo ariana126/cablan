@@ -1,6 +1,5 @@
 import { Answerable, d, Interaction, notes, Task } from '@serenity-js/core';
 import { isPresent } from '@serenity-js/assertions';
-import { POLLING_INTERVAL_MS, WaitUntil } from '../common/polling';
 import {
   By,
   Click,
@@ -8,40 +7,32 @@ import {
   isVisible,
   Navigate,
   PageElement,
+  Scroll,
 } from '@serenity-js/web';
+import { POLLING_INTERVAL_MS, WaitUntil } from '../common/polling';
+import { isGone } from '../common/is-gone';
 import { ProductsPage } from '../ui/products-page';
 import { ProductTreePage } from '../ui/product-tree-page';
+import { SelectsPage } from '../ui/selects';
 import { AuthNotes, LogIn } from '../common/login';
 import { PersonaCredentialsNotes } from '../common/personas';
-import {
-  fullNameOf,
-  ownNameOf,
-  parentPathOf,
-  pathOf,
-  segmentsOf,
-} from './product-path';
-import { escapedForARegExp } from '../common/text-patterns';
 import { readAsTheSystemAdmin } from '../common/observer';
-import {
-  NewComponentInProduct,
-  NewMaterialInComponent,
-  ProductNaming,
-} from './product-details';
-import {
-  folderAt,
-  folderIdAt,
-  foldersBelow,
-  ProductFolderSummary,
-} from './product-folder-records';
-import { ProductSummary } from './view-product-list';
 import { ChooseFromSearchableSelect } from '../common/searchable-select';
-import { RegisterComponent } from './register-component';
-import { RegisterMaterial } from './register-material';
 import {
   anyIsVisible,
   theDialogWasNotAnswered,
   theOpenDialogShowsAnAlert,
 } from '../common/dialog-answer';
+import { NewComponentInProduct, ProductNaming } from './product-details';
+import {
+  folderIdsUnder,
+  ProductFolderSummary,
+  theFolderAt,
+} from './product-folder-records';
+import { segmentsOf } from './product-path';
+import { RegisterComponent } from './register-component';
+import { RegisterMaterial } from './register-material';
+import { ProductSummary } from './view-product-list';
 
 /**
  * Establishes a real browser session before the products page is ever navigated to. Mirrors
@@ -76,204 +67,168 @@ export const OpenNewProductForm = (): Task =>
     '#actor opens the new product form',
     LocateProductsPage(),
     Click.on(ProductsPage.addButton()),
-    WaitUntil(ProductsPage.nameField(), isVisible()),
+    WaitUntil(ProductsPage.newProductFormHeading(), isVisible()),
+    WaitUntil(ProductsPage.familySelect(), isPresent()),
   );
+
+// ---------------------------------------------------------------------------------------------
+// The product form's family, attributes and naming
+
+/**
+ * Opens a `mat-select`, picks `option` by its exact text, and waits until the list has closed.
+ *
+ * The list itself is waited for, since neither of the nearer signs proves it closed: a chosen option
+ * may leave the choices at once («افزودن ویژگی»), and `aria-expanded` turns false as the closing
+ * animation starts. A select clicked during that animation ends up closed, or offers an option that
+ * vanishes under the click.
+ */
+export const ChooseFromSelect = (
+  select: Answerable<PageElement>,
+  option: string,
+): Task =>
+  Task.where(
+    d`#actor chooses "${option}"`,
+    WaitUntil(select, isPresent()),
+    Click.on(select),
+    // Present, not visible: a long list scrolls, and `isVisible()` never finds an option outside it.
+    WaitUntil(SelectsPage.option(option), isPresent()),
+    Click.on(SelectsPage.option(option)),
+    WaitUntil(SelectsPage.openList(), isGone()),
+  );
+
+export const ChooseProductFamily = (family: string): Task =>
+  ChooseFromSelect(ProductsPage.familySelect(), family);
+
+/** The select of one attribute appears once the family is chosen. */
+export const ChooseAttributeValue = (attribute: string, value: string): Task =>
+  ChooseFromSelect(ProductsPage.attributeSelect(attribute), value);
+
+/** The form's «نحوه نام‌گذاری». Manual naming has a «نام کامل» to fill, which opens holding the
+ * automatic name unless there was one; automatic has none. */
+export const ChooseProductNaming = (naming: ProductNaming): Task =>
+  naming === 'manual'
+    ? Task.where(
+        '#actor chooses manual naming in the product form',
+        Click.on(ProductsPage.namingOption('دستی')),
+        // Present, not visible: below a family's selects it is scrolled out of the dialog's view.
+        WaitUntil(ProductsPage.nameField(), isPresent()),
+      )
+    : Task.where(
+        '#actor chooses automatic naming in the product form',
+        Click.on(ProductsPage.namingOption('خودکار')),
+        WaitUntil(ProductsPage.nameField(), isGone()),
+      );
 
 // ---------------------------------------------------------------------------------------------
 // The product tree (product-tree.feature): every node — folder or product — is reached in the tree,
 // and acted on through its menu.
 
 /**
- * Brings the node at `path` («شبکه › UTP › LEGRAND», or a bare root name) into view on the open
- * `/products` page. A root node is always shown. A deeper one is found the way a person finds it
- * in a large tree, by searching for its full name. A product matches itself, and a folder shows as
- * the ancestor of the products below it. The search opens every folder above a match
- * (`filterProductTree`). A folder with no product beneath it never matches a search, so it is reached
- * by opening the folders above it, one after the other.
+ * Brings product `fullName` into view on the open `/products` page the way a person finds it in a
+ * large tree: by searching for its full name, which opens every folder above it. Its node is named by
+ * that full name, however the product is named.
  */
-export const RevealTheTreeNode = (path: string): Task =>
-  segmentsOf(path).length <= 1
-    ? Task.where(
-        d`#actor finds "${path}" at the root of the product tree`,
-        WaitUntil(ProductTreePage.node(ownNameOf(path)), isVisible()),
-      )
-    : Task.where(
-        d`#actor finds "${path}" in the product tree`,
-        // Present, not visible: the empty, unfocused search box's unfloated label lies over its
-        // centre, so `isVisible()`'s hit-test never finds the input (CLAUDE.md, "Waiting").
-        WaitUntil(ProductTreePage.searchBox(), isPresent()),
-        BringTheNodeIntoTheOpenTree(path),
-        WaitUntil(ProductTreePage.node(ownNameOf(path)), isVisible()),
-      );
+export const RevealTheProduct = (fullName: string): Task =>
+  Task.where(
+    d`#actor finds product "${fullName}" in the product tree`,
+    // Present, not visible: the empty, unfocused search box's unfloated label lies over its
+    // centre, so `isVisible()`'s hit-test never finds the input (CLAUDE.md, "Waiting").
+    WaitUntil(ProductTreePage.searchBox(), isPresent()),
+    Enter.theValue(fullName).into(ProductTreePage.searchBox()),
+    WaitUntil(ProductTreePage.node(fullName), isPresent()),
+    Scroll.to(ProductTreePage.node(fullName)),
+    WaitUntil(ProductTreePage.node(fullName), isVisible()),
+  );
 
-/**
- * Opens the tree down to the node at `path`: the folders above a folder holding no product, or else a
- * search. What is typed into the search is usually its path's names joined by
- * a space — a product's full name, or part of the full name of every product below a folder. A
- * manually named product (issue #141) breaks that: its full name is not its path's. So the term
- * comes from the system, read as یاشار: a product's own full name; for a folder, the joined names
- * while a product below it still carries them, otherwise the folder's full code, which every
- * product below it begins its full code with (the search matches full codes too).
- */
-const BringTheNodeIntoTheOpenTree = (path: string): Interaction =>
+/** What the visitor sees once a form has saved a product: it, in the tree of the page they are on. */
+export const EnsureTheProductIsShownInTheTree = RevealTheProduct;
+
+/** Brings the folder at `path` into view: a folder never matches a search itself, so one of the
+ * products below it is searched for — there always is one, or the folder would be gone. */
+const RevealTheFolder = (path: string): Interaction =>
   Interaction.where(
-    d`#actor brings "${path}" into view in the tree`,
+    d`#actor finds folder "${path}" in the product tree`,
     async (actor) => {
-      const term = await theSearchTermFor(path);
-      if (term !== undefined) {
-        await Enter.theValue(term)
-          .into(ProductTreePage.searchBox())
-          .performAs(actor);
-        return;
+      const folders =
+        await readAsTheSystemAdmin<ProductFolderSummary[]>('product-folders');
+      const below = folderIdsUnder(folders, theFolderAt(folders, path).id);
+      const product = (
+        await readAsTheSystemAdmin<ProductSummary[]>('products')
+      ).find(({ folderId }) => folderId !== null && below.includes(folderId));
+      if (!product) {
+        throw new Error(`No product is below folder "${path}".`);
       }
-      for (const name of segmentsOf(path).slice(0, -1)) {
-        const openTheFolder = ProductTreePage.openFolderButton(name);
-        await WaitUntil(openTheFolder, isVisible()).performAs(actor);
-        await Click.on(openTheFolder).performAs(actor);
-      }
+      await WaitUntil(ProductTreePage.searchBox(), isPresent()).performAs(
+        actor,
+      );
+      await Enter.theValue(product.fullName)
+        .into(ProductTreePage.searchBox())
+        .performAs(actor);
+      await WaitUntil(
+        ProductTreePage.node(lastNameOf(path)),
+        isPresent(),
+      ).performAs(actor);
     },
   );
 
-/** What finds the node at `path` in the tree's search; `undefined` for a folder no product is below. */
-const theSearchTermFor = async (path: string): Promise<string | undefined> => {
-  const joined = fullNameOf(path);
-  const folders =
-    await readAsTheSystemAdmin<ProductFolderSummary[]>('product-folders');
-  const products = await readAsTheSystemAdmin<ProductSummary[]>('products');
-  const parentId = folderIdAt(folders, parentPathOf(path));
-  const product = products.find(
-    (candidate) =>
-      parentId !== undefined &&
-      (candidate.folderId ?? null) === parentId &&
-      candidate.name === ownNameOf(path),
+const lastNameOf = (path: string): string => segmentsOf(path).slice(-1)[0];
+
+const ChooseInTheMenuOf = (nodeName: string, label: string): Task =>
+  Task.where(
+    d`#actor chooses «${label}» in the menu of "${nodeName}"`,
+    WaitUntil(ProductTreePage.nodeMenuButton(nodeName), isPresent()),
+    Click.on(ProductTreePage.nodeMenuButton(nodeName)),
+    WaitUntil(ProductTreePage.nodeMenuItem(label), isVisible()),
+    Click.on(ProductTreePage.nodeMenuItem(label)),
   );
-  if (product) {
-    return product.fullName;
-  }
-  const folder = folderAt(folders, path);
-  if (folder !== undefined) {
-    const subtree = new Set(
-      [folder, ...foldersBelow(folders, folder.id)].map(({ id }) => id),
-    );
-    if (
-      !products.some(
-        ({ folderId }) => folderId !== null && subtree.has(folderId),
-      )
-    ) {
-      return undefined;
-    }
-  }
-  if (
-    folder === undefined ||
-    products.some((candidate) => candidate.fullName.includes(joined))
-  ) {
-    return joined;
-  }
-  return folder.fullCode;
-};
 
-/** Issue #141: the product form's «نحوه نام‌گذاری» set to `naming`, then its name field waited for
- * under that mode's label. */
-export const ChooseProductNaming = (naming: ProductNaming): Task =>
-  naming === 'manual'
-    ? Task.where(
-        '#actor chooses manual naming in the product form',
-        Click.on(ProductsPage.namingOption('دستی')),
-        WaitUntil(ProductsPage.manualNameField(), isVisible()),
-      )
-    : Task.where(
-        '#actor chooses path naming in the product form',
-        Click.on(ProductsPage.namingOption('بر اساس مسیر')),
-        WaitUntil(ProductsPage.closingPhraseField(), isVisible()),
-      );
-
-export type TreeNodeAction =
-  | 'new-folder-here'
-  | 'new-product-here'
-  | 'edit'
-  | 'move'
-  | 'create-similar-product'
-  | 'delete';
-
-const NODE_MENU_ITEMS: Record<TreeNodeAction, string> = {
-  'new-folder-here': 'پوشه جدید در اینجا',
-  'new-product-here': 'محصول جدید در اینجا',
+const PRODUCT_MENU_ITEMS = {
   edit: 'ویرایش',
-  move: 'انتقال',
   'create-similar-product': 'تعریف محصول مشابه',
   delete: 'حذف',
 };
 
-/** Finds the node at `path` on the open `/products` page and chooses `action` in its menu. */
-export const ChooseTreeNodeAction = (
-  path: string,
-  action: TreeNodeAction,
-): Task => {
-  const name = ownNameOf(path);
-  const item = ProductTreePage.nodeMenuItem(NODE_MENU_ITEMS[action]);
-  return Task.where(
-    d`#actor chooses ${action} in the menu of "${path}"`,
-    RevealTheTreeNode(path),
-    WaitUntil(ProductTreePage.nodeMenuButton(name), isVisible()),
-    Click.on(ProductTreePage.nodeMenuButton(name)),
-    WaitUntil(item, isVisible()),
-    Click.on(item),
-  );
-};
-
-/**
- * The option of a folder picker that names the folder at `path`. The frontend writes it as the
- * folder's full name («شبکه UTP مس», `folder-options.ts`). The pattern also accepts the path form
- * and a trailing « — <full code>». Those two alternatives are harmless and match nothing today.
- */
-export const folderOptionNamePattern = (path: string): RegExp =>
-  new RegExp(
-    `^(${escapedForARegExp(fullNameOf(path))}|${escapedForARegExp(
-      pathOf(segmentsOf(path)),
-    )})( — .+)?$`,
-  );
-
-/** Picks the folder at `path` in a folder picker (the product form's «پوشه», the move dialog's
- * «مقصد»), searching it by the folder's full name. The empty path is «ریشه». */
-export const ChooseTheFolderIn = (
-  picker: Answerable<PageElement>,
-  path: string,
+/** Finds product `fullName` on the open `/products` page and chooses `action` in its menu. */
+export const ChooseProductAction = (
+  fullName: string,
+  action: keyof typeof PRODUCT_MENU_ITEMS,
 ): Task =>
-  segmentsOf(path).length === 0
-    ? ChooseFromSearchableSelect(
-        picker,
-        'ریشه',
-        ProductTreePage.option(/^ریشه$/),
-      )
-    : ChooseFromSearchableSelect(
-        picker,
-        fullNameOf(path),
-        ProductTreePage.option(folderOptionNamePattern(path)),
-      );
-
-/** The product at `path` (or a root product's bare name): its node's «ویرایش». */
-export const OpenEditProductForm = (currentName: string): Task =>
   Task.where(
-    d`#actor opens the edit form for "${currentName}"`,
-    LocateProductsPage(),
-    ChooseTreeNodeAction(currentName, 'edit'),
-    WaitUntil(ProductsPage.nameField(), isVisible()),
+    d`#actor chooses ${action} in the menu of "${fullName}"`,
+    RevealTheProduct(fullName),
+    ChooseInTheMenuOf(fullName, PRODUCT_MENU_ITEMS[action]),
   );
 
-export const OpenDeleteConfirmation = (name: string): Task =>
+/** The folder's «ویرایش کد», the one thing its menu offers, and to the System Admin only. */
+export const OpenTheCodeDialogOfFolder = (path: string): Task =>
   Task.where(
-    d`#actor opens the delete confirmation for "${name}"`,
+    d`#actor opens the code dialog of folder "${path}"`,
     LocateProductsPage(),
-    ChooseTreeNodeAction(name, 'delete'),
+    RevealTheFolder(path),
+    ChooseInTheMenuOf(lastNameOf(path), 'ویرایش کد'),
+    WaitUntil(ProductTreePage.folderCodeField(), isVisible()),
+  );
+
+export const OpenEditProductForm = (fullName: string): Task =>
+  Task.where(
+    d`#actor opens the edit form for "${fullName}"`,
+    LocateProductsPage(),
+    ChooseProductAction(fullName, 'edit'),
+    WaitUntil(ProductsPage.submitButton(), isVisible()),
+  );
+
+export const OpenDeleteConfirmation = (fullName: string): Task =>
+  Task.where(
+    d`#actor opens the delete confirmation for "${fullName}"`,
+    LocateProductsPage(),
+    ChooseProductAction(fullName, 'delete'),
     WaitUntil(ProductsPage.confirmDeleteButton(), isVisible()),
   );
 
 /**
  * Submitting a form means clicking *and* waiting for the answer (this suite's waiting convention):
- * polls until either the dialog has closed — the name field is no longer visible, meaning the
- * request succeeded — or the site has told the visitor what was wrong (the form's root-level error
- * banner became visible). Mirrors
- * `screenplay/bom-registration/materials-form.ts#WaitForTheMaterialFormToBeAnswered`.
+ * polls until either the form is no longer on top — its submit button gone or covered, so it was
+ * saved, or a confirmation was asked over it — or the site has told the visitor what was wrong.
  */
 export const WaitForTheProductFormToBeAnswered = (): Interaction =>
   Interaction.where(
@@ -281,12 +236,11 @@ export const WaitForTheProductFormToBeAnswered = (): Interaction =>
     async (actor) => {
       const deadline = Date.now() + 5_000;
       do {
-        const nameField = await actor.answer(ProductsPage.nameField());
-        if (!(await nameField.isVisible())) {
+        const submitButton = await actor.answer(ProductsPage.submitButton());
+        if (!(await submitButton.isVisible())) {
           return;
         }
-        const error = await actor.answer(ProductsPage.formError());
-        if (await error.isVisible()) {
+        if (await theOpenDialogShowsAnAlert(actor)) {
           return;
         }
         if (
@@ -328,11 +282,9 @@ export const WaitForTheDeleteConfirmationToBeAnswered = (): Interaction =>
 
 /**
  * Searches a component/material picker (a searchable autocomplete combobox) for a name and chooses
- * it. Every name handed to this is registered up front, via
- * `RegisterUnderlyingComponentsAndMaterials`/`RegisterUnderlyingMaterials` below — the picker
- * structurally cannot offer a name that isn't already registered (see
- * `frontend/src/app/features/products/product-form-dialog.ts`'s own class-level comment) — so the
- * option always exists once the name is typed.
+ * it — the MI form's rows (`mi-form.ts`). Every name handed to this is registered up front, via
+ * `RegisterUnderlyingComponentsAndMaterials` below — the picker cannot offer a name that isn't
+ * already registered — so the option always exists once the name is typed.
  */
 export const SelectOption = (
   comboBox: Answerable<PageElement>,
@@ -345,44 +297,8 @@ export const SelectOption = (
   );
 
 /**
- * Registers, via API, every material a component references — the master `Material` rows
- * `ProductCompositionFactory` now requires to already exist before a product/component can be
- * registered or edited (`backend/src/modules/products/CLAUDE.md`'s "The one place this module
- * crosses another module's boundary"). This feature's own test data
- * (`product-details.ts#freshMaterialInComponent`) invents a brand-new name on every call, so nothing
- * here is ever already registered — this always registers every material it's handed, rather than
- * checking first.
- *
- * Guarded the same way `AddMaterialsToComponent` below guards its own empty case: a `Task.where`
- * with zero activities is Serenity/JS's own convention for an *unimplemented* task, which would
- * misreport "a component with no materials" as a gap in this suite's automation rather than the
- * deliberate shape "قانون: هر جز حداقل یک مواد اولیه دارد"'s negative scenarios need.
- */
-export const RegisterUnderlyingMaterials = (
-  materials: NewMaterialInComponent[],
-): Task => {
-  if (materials.length === 0) {
-    return Task.where(
-      '#actor registers no underlying materials, as none were given',
-      Interaction.where(
-        '#actor registers nothing, as no materials were given',
-        () => undefined,
-      ),
-    );
-  }
-  return Task.where(
-    '#actor registers the materials a component references',
-    ...materials.map((material) => RegisterMaterial.viaApiUsing(material)),
-  );
-};
-
-/**
- * Registers, via API, every component (and each of its materials) a product's composition
- * references — the same requirement as `RegisterUnderlyingMaterials` above, one level up. Must run
- * BEFORE the product form is ever opened: the dialog's `mat-select`s are populated from a snapshot
- * of `/components`/`/materials` taken the instant it opens
- * (`product-form-dialog.ts`'s own class-level comment), so a component/material registered only
- * *after* the dialog is already open would never appear as an option.
+ * Registers, via API, every component and material a recipe names — what its MI needs to exist. Must
+ * run BEFORE the MI form is opened: its pickers list what is registered at that instant.
  */
 export const RegisterUnderlyingComponentsAndMaterials = (
   components: NewComponentInProduct[],
@@ -407,138 +323,3 @@ export const RegisterUnderlyingComponentsAndMaterials = (
     ...activities,
   );
 };
-
-/**
- * Adds materials to an already-open component row, one row per material — the shared building
- * block behind both a brand-new component's materials (`AddComponentWithMaterials` below) and
- * adding further materials to an already-registered component
- * (`edit-product.ts#RegisterMultipleMaterialsForComponent`). An empty `materials` array is a no-op,
- * which is exactly the shape "قانون: هر جز حداقل یک مواد اولیه دارد"'s negative scenario needs.
- *
- * That empty case is handled as its own branch rather than falling through to
- * `Task.where(description, ...materials.flatMap(...))`: with zero materials the `flatMap` produces
- * zero activities, and `Task.where` with zero activities is Serenity/JS's own convention for an
- * *unimplemented* task — it always rejects with `ImplementationPendingError`, which would misreport
- * a deliberate no-op as a gap in this suite's automation. The branch instead returns a `Task.where`
- * guarded by one real (no-op) `Interaction`, so it always has at least one activity.
- */
-export const AddMaterialsToComponent = (
-  componentRow: Answerable<PageElement>,
-  materials: NewMaterialInComponent[],
-): Task => {
-  if (materials.length === 0) {
-    return Task.where(
-      '#actor adds materials to a component row',
-      Interaction.where(
-        '#actor adds no materials, as none were given',
-        () => undefined,
-      ),
-    );
-  }
-  return Task.where(
-    '#actor adds materials to a component row',
-    ...materials.flatMap((material) => [
-      Click.on(ProductsPage.addMaterialButton(componentRow)),
-      WaitUntil(
-        ProductsPage.materialNameField(
-          ProductsPage.materialRows(componentRow).last(),
-        ),
-        isVisible(),
-      ),
-      SelectOption(
-        ProductsPage.materialNameField(
-          ProductsPage.materialRows(componentRow).last(),
-        ),
-        material.name,
-      ),
-    ]),
-  );
-};
-
-/**
- * Appends a new component row to the currently-open product form, names it, and adds each of its
- * materials — used both for a brand-new product's components (`register-product.ts#RegisterProduct`)
- * and for adding further components to an already-registered one
- * (`edit-product.ts#RegisterMultipleComponentsForProduct`/`RegisterComponentForProduct`).
- * `details.materials` may be empty, which is exactly the shape "قانون: هر جز حداقل یک مواد اولیه
- * دارد"'s negative scenario needs: a named row with none of its own, submitted deliberately.
- */
-export const AddComponentWithMaterials = (
-  details: NewComponentInProduct,
-): Task =>
-  Task.where(
-    d`#actor adds component "${details.name}" with its materials to the open product form`,
-    Click.on(ProductsPage.addComponentButton()),
-    WaitUntil(
-      ProductsPage.componentNameField(ProductsPage.componentRows().last()),
-      isVisible(),
-    ),
-    SelectOption(
-      ProductsPage.componentNameField(ProductsPage.componentRows().last()),
-      details.name,
-    ),
-    AddMaterialsToComponent(
-      ProductsPage.componentRows().last(),
-      details.materials,
-    ),
-  );
-
-/**
- * Removes every component row currently on the open form, one at a time — "قانون: هر محصول حداقل
- * یک جز دارد"'s negative scenario ("حذف تمام اجزای محصول") drives the form into this deliberately
- * invalid state to prove the backend refuses it.
- */
-export const RemoveAllComponentRows = (): Interaction =>
-  Interaction.where('#actor removes all component rows', async (actor) => {
-    let remaining = await actor.answer(ProductsPage.componentRows().count());
-    while (remaining > 0) {
-      const row = await actor.answer(ProductsPage.componentRows().first());
-      const removeButton = await actor.answer(
-        ProductsPage.removeComponentButton(row),
-      );
-      await removeButton.click();
-      remaining -= 1;
-    }
-  });
-
-/**
- * Removes every material row of a given component row currently on the open form — the same idea
- * as `RemoveAllComponentRows`, one level down, for "قانون: هر جز حداقل یک مواد اولیه دارد"'s
- * negative scenario ("حذف تمام مواد اولیه جز").
- */
-export const RemoveAllMaterialRowsOf = (
-  componentRow: Answerable<PageElement>,
-): Interaction =>
-  Interaction.where(
-    '#actor removes all material rows of a component',
-    async (actor) => {
-      let remaining = await actor.answer(
-        ProductsPage.materialRows(componentRow).count(),
-      );
-      while (remaining > 0) {
-        const row = await actor.answer(
-          ProductsPage.materialRows(componentRow).first(),
-        );
-        const removeButton = await actor.answer(
-          ProductsPage.removeMaterialButton(row),
-        );
-        await removeButton.click();
-        remaining -= 1;
-      }
-    },
-  );
-
-const EnsureProductsFormErrorShown = (description: string): Task =>
-  Task.where(description, WaitUntil(ProductsPage.formError(), isVisible()));
-
-/** "پیغام خطای حداقل یک جز برای محصول نشان داده شود" — a product submitted/edited with zero components. */
-export const EnsureAtLeastOneComponentErrorShown = (): Task =>
-  EnsureProductsFormErrorShown(
-    '#actor ensures the at-least-one-component error was shown',
-  );
-
-/** "پیغام خطای حداقل یک مواد اولیه برای جز نشان داده شود" — a component submitted/edited with zero materials. */
-export const EnsureAtLeastOneMaterialErrorShown = (): Task =>
-  EnsureProductsFormErrorShown(
-    '#actor ensures the at-least-one-material error was shown',
-  );

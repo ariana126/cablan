@@ -33,7 +33,7 @@ export function domainErrorSchema(
   detail?: string,
   extensionMembers?: Record<
     string,
-    { type: string; example: unknown; nullable?: boolean }
+    { type: string; example?: unknown; nullable?: boolean; items?: object }
   >,
 ) {
   return {
@@ -87,6 +87,9 @@ export const RecordHasDependentsSchema = {
         'Component',
         'Product',
         'ProductFolder',
+        'ProductFamily',
+        'ProductAttribute',
+        'ProductAttributeValue',
         'ManufacturingInstruction',
         'StandardBom',
         'Bom',

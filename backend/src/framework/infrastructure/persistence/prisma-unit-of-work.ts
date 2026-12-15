@@ -39,4 +39,11 @@ export class PrismaUnitOfWork extends UnitOfWork {
       return work();
     });
   }
+
+  readOnSnapshot<T>(work: () => Promise<T>): Promise<T> {
+    return this.txHost.withTransaction(
+      { ...TRANSACTION_OPTIONS, isolationLevel: 'RepeatableRead' },
+      work,
+    );
+  }
 }

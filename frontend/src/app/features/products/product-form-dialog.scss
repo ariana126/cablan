@@ -19,28 +19,40 @@ mat-dialog-content {
   padding-block-end: var(--cablan-space-4);
 }
 
-/* «کد» beside «پوشه»: the code is short, the folder's full name long. They stack on a phone. */
-.placement {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--cablan-space-4);
-}
-
-.placement__code {
-  flex: 1 1 8rem;
-  min-inline-size: 0;
-}
-
-.placement__folder {
-  flex: 2 1 14rem;
-  min-inline-size: 0;
-}
-
-/* Who assigns the code, where «کد» is not on the form: the size of a field's hint, under the row. */
-.placement__note {
+/* An explanation of the size of a field's hint: who assigns the code, what can't change. */
+.note {
   margin: 0;
   color: var(--mat-sys-on-surface-variant);
   font: var(--cablan-meta);
+}
+
+/* An edited product's family and values, which never change: facts, two to a row. */
+.facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--cablan-space-3);
+  margin: 0;
+}
+
+.facts__item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cablan-space-1);
+}
+
+.facts__item--wide {
+  grid-column: 1 / -1;
+}
+
+.facts dt {
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--cablan-table-header);
+}
+
+.facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font: var(--cablan-data);
 }
 
 /* «نحوه نام‌گذاری» (issue #141): a stacked label over its two choices, which wrap on a phone. */
@@ -61,7 +73,7 @@ mat-dialog-content {
   gap: var(--cablan-space-2);
 }
 
-/* «نام کامل محصول»: the full name the save will store, read back on a quiet band. */
+/* «نام کامل» in automatic naming: the name the save will store, read back on a quiet band. */
 .full-name {
   display: flex;
   flex-direction: column;

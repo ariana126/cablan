@@ -1,9 +1,6 @@
 import { RecordDependencies, UnitOfWork } from '@framework/application';
 import { CommandHandler, ICommandHandler } from '@nestjs/cqrs';
-import {
-  changedOnly,
-  ProductTree,
-} from '@products/application/service/product-tree';
+import { ProductTree } from '@products/application/service/product-tree';
 import { ProductTreeLock } from '@products/application/service/product-tree-lock';
 import { ProductRepository } from '@products/domain/service/product.repository';
 import { ProductFolderRepository } from '@products/domain/service/product-folder.repository';
@@ -11,12 +8,11 @@ import { ProductFolderRepository } from '@products/domain/service/product-folder
 import { EditProductFolderCommand } from './edit-product-folder.command';
 
 /**
- * Renames and/or re-codes a folder of the product tree; every product below
- * it takes its new full name and code. A folder is in use while a product
- * below it is (`ProductFolderDependentsProbe`), and is then locked (issue
- * #94) — but for the System Admin's confirmed correction, which carries each
- * product's new full name and code into every snapshot of it, product by
- * product, through the `Product` correction propagators.
+ * Gives a folder another code; every product below takes its new full code.
+ * A folder is in use while a product below it is
+ * (`ProductFolderDependentsProbe`), and is then locked (issue #94) — but for
+ * the System Admin's confirmed correction, carried into every snapshot of
+ * each product below.
  */
 @CommandHandler(EditProductFolderCommand)
 export class EditProductFolderHandler implements ICommandHandler<EditProductFolderCommand> {
@@ -30,77 +26,55 @@ export class EditProductFolderHandler implements ICommandHandler<EditProductFold
   ) {}
 
   async execute(command: EditProductFolderCommand): Promise<void> {
+    const { folderId, code, applyToRelatedRecords } = command;
     await this.unitOfWork.run(async () => {
-      // Exclusive, before reading anything: every product below takes a new
-      // full name, which nobody may derive or write meanwhile.
+      // Exclusive, before reading: every product below takes a new full code.
       await this.lock.lockStructureExclusive();
-      const folder = await this.tree.folderWithId(command.folderId);
-      const parentId = folder.parentId();
-      await this.lock.lockParents([parentId]);
-      const name = command.name.asString();
-      const newCode = command.code ?? folder.code();
-      const code = newCode.asString();
-      const parentLocation = await this.tree.locationIn(parentId);
-      const relocations = await this.tree.relocationsBelow(
-        folder.id,
-        parentLocation.extendedWith({ id: folder.id.asString(), name, code }),
-      );
-      // Every product below, before anything asks whether one is in use: a
-      // MI registered meanwhile either commits first or waits.
-      await this.products.lockForEdit(
-        relocations.map(({ product }) => product.id),
-      );
-      const previously = relocations.map(({ product }) => ({
-        name: product.fullName(),
-        code: product.fullCode() ?? undefined,
-      }));
-
-      // A folder's name and code are all an edit of it changes, and both
-      // are correctable.
+      const folder = await this.tree.folderWithId(folderId);
+      const below = await this.tree.productsBelow(folderId);
+      // Before anything asks whether one is in use: an MI registered
+      // meanwhile either commits first or waits.
+      await this.products.lockForEdit(below.map((product) => product.id));
+      const name = folder.name().asString();
       await this.recordDependencies.editRecordInUse(
-        { type: 'ProductFolder', id: folder.id.asString() },
+        { type: 'ProductFolder', id: folderId.asString() },
         {
-          applyToRelatedRecords: command.applyToRelatedRecords,
+          applyToRelatedRecords,
           changesOnlyCorrectableFields: true,
-          before: {
-            name: folder.name().asString(),
-            code: folder.code().asString(),
-          },
-          after: { name, code },
+          before: { name, code: folder.code().asString() },
+          after: { name, code: code.asString() },
         },
         async () => {
-          await this.tree.assertFree(parentId, {
-            id: folder.id.asString(),
-            name,
-            code: command.code?.asString(),
-          });
-          await this.tree.assertFullNamesFree(relocations);
-          folder.edit(command.name, newCode);
-          await this.folders.save(folder);
-          for (const { product, location } of changedOnly(relocations)) {
-            product.followLocation(location, folder.id);
-            await this.products.save(product);
+          await this.tree.assertCodeFree(folder.parentId(), folderId, code);
+          if (code.equals(folder.code())) {
+            return;
           }
+          folder.recode(code);
+          await this.folders.save(folder);
         },
       );
-
-      // No snapshot holds a folder; the products below are what other
-      // modules copied. Each goes through the framework's one entry point as
-      // the granted correction of its full name and code, its write already
-      // done above — so each propagator carries them.
-      if (!command.applyToRelatedRecords.isGranted()) {
-        return;
-      }
-      for (const [index, relocation] of relocations.entries()) {
+      // No snapshot holds a folder; the products below are what other modules
+      // copied, so each is corrected as itself.
+      for (const product of below) {
+        const fullName = product.fullName().asString();
+        const previousCode = product.fullCode() ?? undefined;
+        const location = await this.tree.locationIn(product.folderId());
+        const fullCode = location.fullCodeOf(product.code()?.asString() ?? '');
+        if (fullCode === previousCode) {
+          continue;
+        }
         await this.recordDependencies.editRecordInUse(
-          { type: 'Product', id: relocation.product.id.asString() },
+          { type: 'Product', id: product.id.asString() },
           {
-            applyToRelatedRecords: command.applyToRelatedRecords,
+            applyToRelatedRecords,
             changesOnlyCorrectableFields: true,
-            before: previously[index],
-            after: { name: relocation.fullName, code: relocation.fullCode },
+            before: { name: fullName, code: previousCode },
+            after: { name: fullName, code: fullCode },
           },
-          () => Promise.resolve(),
+          async () => {
+            product.follow(location, fullName);
+            await this.products.save(product);
+          },
         );
       }
     });

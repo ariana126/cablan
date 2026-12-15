@@ -3,16 +3,10 @@ import { ValueObject } from '@framework/domain';
 import { normaliseTreeNodeName } from './tree-node-name.vo';
 
 /**
- * A product's own name: the name of its node in the product tree, where
- * folders and products share one namespace — normalised the one way every
- * node name is (`normaliseTreeNodeName`: trimmed, Persian/Arabic-Indic
- * digits stored as English ones, case kept and compared exactly).
- *
- * Unlike a folder's `TreeNodeName`, it may be empty (issue #141): a
- * path-named product without a closing phrase is named by its folders alone,
- * and holds no name in the sibling namespace. Whether an empty name is
- * acceptable is its naming's to say (`ProductNaming.fullNameOf`) — never an
- * empty full name.
+ * A product's name as a person types it, normalised as every name in the
+ * classification is (`normaliseTreeNodeName`: trimmed, Persian/Arabic-Indic
+ * digits stored as English ones, case kept and compared exactly). It may be
+ * empty: only a manually named product has one (`ProductFullName`).
  */
 export class ProductName extends ValueObject {
   private constructor(private readonly value: string) {
@@ -23,7 +17,7 @@ export class ProductName extends ValueObject {
     return new ProductName(normaliseTreeNodeName(name));
   }
 
-  /** No closing phrase: nothing but white space was typed. */
+  /** Nothing but white space was typed. */
   public isEmpty(): boolean {
     return this.value === '';
   }

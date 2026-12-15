@@ -1,100 +1,65 @@
-import {
-  d,
-  Interaction,
-  Question,
-  QuestionAdapter,
-  Task,
-} from '@serenity-js/core';
+import { d, Interaction, Question, Task } from '@serenity-js/core';
 import { Ensure, equals } from '@serenity-js/assertions';
 import { Click, Enter } from '@serenity-js/web';
 import { WaitUntil } from '../common/polling';
 import { isGone } from '../common/is-gone';
 import { ConfirmTheCorrection } from '../common/correction-confirmation';
-import { withLatinDigits } from '../common/persian-digits';
 import { ProductTreePage } from '../ui/product-tree-page';
 import { ProductsPage } from '../ui/products-page';
-import { readAsTheSystemAdmin } from '../common/observer';
-import {
-  folderAt,
-  ProductFolderSummary,
-  read,
-  Reader,
-} from './product-folder-records';
-import { EditFolder, FolderChanges, MoveTreeNode } from './product-folders';
+import { read, readProducts, Reader } from './product-folder-records';
 import { readTheMiWithCode } from './manufacturing-instruction-records';
-import { ownNameOf, parentPathOf, pathOf, segmentsOf } from './product-path';
-import { OpenEditProductForm } from './products-form';
+import { ChooseProductNaming, OpenEditProductForm } from './products-form';
+import { SubmitTheCodeOfFolder } from './product-tree-edits';
 
 /**
  * The System Admin's exceptions in the product tree (product-tree.feature, issue #110's
- * confirmation): correcting a folder's code or name with a product in use below it, and moving a
- * product in use — each confirmed with «اعمال در اطلاعات و سوابق مرتبط» (`ui/correction-
- * confirmation-dialog.ts`) and carried into every standard and daily BOM snapshot. The product's
- * own name correction is issue #110's `record-correction.ts#CorrectProduct`. Facts read the
- * snapshots over the API.
+ * confirmation): correcting the code of a folder with a product in use below it, and the code or
+ * naming of a product in use — each confirmed with «اعمال در اطلاعات و سوابق مرتبط»
+ * (`ui/correction-confirmation-dialog.ts`) and carried into every record naming the product. Facts
+ * read those records over the API. A manual name corrected to another is issue #110's
+ * `record-correction.ts#CorrectProduct`.
  */
 
-export const CorrectFolder = {
-  /** «یاشار کد پوشه «…» را به «…» تغییر می دهد و اعمال آن … را تایید می کند» — the folder dialog,
-   * then the confirmation, then the dialog closed. */
-  using: (path: string, changes: FolderChanges): Task =>
+export const CorrectTheCodeOfFolder = {
+  /** «یاشار کد پوشه «…» را به «…» تغییر می دهد و اعمال آن … را تایید می کند» */
+  using: (path: string, code: string): Task =>
     Task.where(
-      d`#actor corrects folder "${path}"`,
-      EditFolder.using(path, changes),
+      d`#actor corrects the code of folder "${path}" to "${code}"`,
+      SubmitTheCodeOfFolder(path, code),
       ConfirmTheCorrection(),
-      WaitUntil(ProductTreePage.folderDialog(), isGone()),
-    ),
-
-  /**
-   * «یاشار نام پوشه «…» را به «…» تغییر می دهد و اعمال آن … را تایید می کند» (issue #141) — as
-   * `using`, then waits until the system holds the folder under its new name (read as یاشار). The
-   * scenario's `Then` is about what did *not* change (a manual product's full name), so without
-   * this a correction that never landed would pass it.
-   */
-  renaming: (path: string, name: string): Task =>
-    Task.where(
-      d`#actor corrects the name of folder "${path}" to "${name}"`,
-      CorrectFolder.using(path, { name }),
-      WaitUntil(
-        IsThereAFolderAt(pathOf([...segmentsOf(parentPathOf(path)), name])),
-        equals(true),
-      ),
+      WaitUntil(ProductTreePage.folderCodeDialog(), isGone()),
     ),
 };
 
-/** Whether a folder is registered at `path`, read as یاشار. */
-const IsThereAFolderAt = (path: string): QuestionAdapter<boolean> =>
-  Question.about(
-    d`whether a folder is registered at "${path}"`,
-    async () =>
-      folderAt(
-        await readAsTheSystemAdmin<ProductFolderSummary[]>('product-folders'),
-        path,
-      ) !== undefined,
+/** The open product form saved as a correction: confirmed, then the form closed. */
+const SaveTheOpenProductFormAsACorrection = (): Task =>
+  Task.where(
+    '#actor saves the open product form, confirming the correction',
+    Click.on(ProductsPage.submitButton()),
+    ConfirmTheCorrection(),
+    WaitUntil(ProductsPage.submitButton(), isGone()),
   );
 
 export const CorrectTheCodeOfProduct = {
-  /** «یاشار کد محصول «…» را به «…» تغییر می دهد و اعمال آن … را تایید می کند» — the product form,
-   * then the confirmation, then the form closed. */
-  using: (path: string, code: string): Task =>
+  /** «یاشار کد محصول «…» را به «…» تغییر می دهد و اعمال آن … را تایید می کند» */
+  using: (name: string, code: string): Task =>
     Task.where(
-      d`#actor corrects the code of product "${path}" to "${code}"`,
-      OpenEditProductForm(path),
+      d`#actor corrects the code of product "${name}" to "${code}"`,
+      OpenEditProductForm(name),
       Enter.theValue(code).into(ProductsPage.codeField()),
-      Click.on(ProductsPage.submitButton()),
-      ConfirmTheCorrection(),
-      WaitUntil(ProductsPage.codeField(), isGone()),
+      SaveTheOpenProductFormAsACorrection(),
     ),
 };
 
-export const MoveProductInUse = {
-  /** «یاشار محصول «…» را به پوشه «…» منتقل می کند و اعمال آن … را تایید می کند» */
-  using: (path: string, destinationPath: string): Task =>
+export const CorrectTheNamingOfProduct = {
+  /** «یاشار نام محصول «…» را به نام دستی «…» تغییر می دهد و اعمال آن … را تایید می کند» */
+  toManual: (name: string, manualName: string): Task =>
     Task.where(
-      d`#actor moves product "${path}" in use to "${destinationPath}"`,
-      MoveTreeNode(path, destinationPath),
-      ConfirmTheCorrection(),
-      WaitUntil(ProductTreePage.moveDialog(ownNameOf(path)), isGone()),
+      d`#actor corrects product "${name}" to the manual name "${manualName}"`,
+      OpenEditProductForm(name),
+      ChooseProductNaming('manual'),
+      Enter.theValue(manualName).into(ProductsPage.nameField()),
+      SaveTheOpenProductFormAsACorrection(),
     ),
 };
 
@@ -112,33 +77,6 @@ const theOne = <T>(matches: T[], what: string): T => {
     throw new Error(`Expected exactly one ${what}, found ${matches.length}.`);
   }
   return matches[0];
-};
-
-const theStandardBomNamed = async (
-  actor: Reader,
-  miCode: string,
-): Promise<ProductSnapshot & { productId: string }> =>
-  theOne(
-    (
-      await read<
-        Array<ProductSnapshot & { miCode: string; productId: string }>
-      >(actor, 'standard-boms')
-    ).filter(
-      (candidate) =>
-        withLatinDigits(candidate.miCode) === withLatinDigits(miCode),
-    ),
-    `standard BOM "${miCode}"`,
-  );
-
-const theStandardBomSnapshot = async (
-  actor: Reader,
-  miCode: string,
-): Promise<ProductSnapshot> => {
-  const standardBom = await theStandardBomNamed(actor, miCode);
-  return {
-    productName: standardBom.productName,
-    productCode: standardBom.productCode,
-  };
 };
 
 const theDailyBomSnapshot = async (
@@ -165,59 +103,6 @@ const ensuring = async <T>(
     Question.about(description, () => actual),
     equals(expected),
   ).performAs(actor);
-
-/** «آنالیز استاندارد «…» و آنالیز روزانه «…» کد کامل محصول را «…» نشان دهند» */
-export const EnsureStandardAndDailyBomShowFullCode = (
-  miCode: string,
-  orderNumber: string,
-  fullCode: string,
-): Interaction =>
-  Interaction.where(
-    d`#actor ensures standard BOM "${miCode}" and daily BOM "${orderNumber}" show full code "${fullCode}"`,
-    async (actor) => {
-      await ensuring(
-        actor,
-        d`the product code standard BOM "${miCode}" shows`,
-        (await theStandardBomSnapshot(actor, miCode)).productCode,
-        fullCode,
-      );
-      await ensuring(
-        actor,
-        d`the product code daily BOM "${orderNumber}" shows`,
-        (await theDailyBomSnapshot(actor, orderNumber)).productCode,
-        fullCode,
-      );
-    },
-  );
-
-/** «آنالیز استاندارد «…» و آنالیز روزانه «…» مربوط به محصول «…» با کد «…» باشند» */
-export const EnsureStandardAndDailyBomBelongToProductWithCode = (
-  miCode: string,
-  orderNumber: string,
-  fullName: string,
-  fullCode: string,
-): Interaction =>
-  Interaction.where(
-    d`#actor ensures standard BOM "${miCode}" and daily BOM "${orderNumber}" belong to "${fullName}" (${fullCode})`,
-    async (actor) => {
-      const expected: ProductSnapshot = {
-        productName: fullName,
-        productCode: fullCode,
-      };
-      await ensuring(
-        actor,
-        d`the product standard BOM "${miCode}" names`,
-        await theStandardBomSnapshot(actor, miCode),
-        expected,
-      );
-      await ensuring(
-        actor,
-        d`the product daily BOM "${orderNumber}" names`,
-        await theDailyBomSnapshot(actor, orderNumber),
-        expected,
-      );
-    },
-  );
 
 /** The product an MI names (MI, plan `2026-12-07-manufacturing-information.md`). */
 const theMiSnapshot = async (
@@ -272,10 +157,7 @@ export const EnsureMiBelongsToTreeProduct = (
         mi.productName,
         fullName,
       );
-      const products = await read<Array<{ id: string; fullName: string }>>(
-        actor,
-        'products',
-      );
+      const products = await readProducts(actor);
       await ensuring(
         actor,
         d`the full name of the product MI "${miCode}" points at`,
@@ -285,33 +167,47 @@ export const EnsureMiBelongsToTreeProduct = (
     },
   );
 
-/** «روش تولید «…» و آنالیز روزانه «…» مربوط به محصول «…» (با کد «…») باشند» */
+/** «روش تولید «…» و آنالیز روزانه «…» مربوط به محصول «…» باشند» */
 export const EnsureMiAndDailyBomBelongToProduct = (
   miCode: string,
   orderNumber: string,
   fullName: string,
-  fullCode?: string,
+): Task =>
+  Task.where(
+    d`#actor ensures MI "${miCode}" and daily BOM "${orderNumber}" belong to "${fullName}"`,
+    EnsureMiBelongsToTreeProduct(miCode, fullName),
+    Interaction.where(
+      d`#actor ensures daily BOM "${orderNumber}" names "${fullName}"`,
+      async (actor) =>
+        ensuring(
+          actor,
+          d`the product daily BOM "${orderNumber}" names`,
+          (await theDailyBomSnapshot(actor, orderNumber)).productName,
+          fullName,
+        ),
+    ),
+  );
+
+/** «روش تولید «…» کد کامل جدید آن محصول را نشان دهد» — the full code the product it points at has
+ * now. */
+export const EnsureMiShowsTheCurrentFullCodeOfItsProduct = (
+  miCode: string,
 ): Interaction =>
   Interaction.where(
-    d`#actor ensures MI "${miCode}" and daily BOM "${orderNumber}" belong to "${fullName}"`,
+    d`#actor ensures MI "${miCode}" shows its product's full code`,
     async (actor) => {
-      const { productName, productCode } = await theMiSnapshot(actor, miCode);
-      const daily = await theDailyBomSnapshot(actor, orderNumber);
-      await ensuring(
-        actor,
-        d`the product MI "${miCode}" names`,
-        fullCode === undefined ? productName : { productName, productCode },
-        fullCode === undefined
-          ? fullName
-          : { productName: fullName, productCode: fullCode },
+      const mi = await theMiSnapshot(actor, miCode);
+      const product = (await readProducts(actor)).find(
+        ({ id }) => id === mi.productId,
       );
+      if (!product?.fullCode) {
+        throw new Error(`The product of MI "${miCode}" has no full code.`);
+      }
       await ensuring(
         actor,
-        d`the product daily BOM "${orderNumber}" names`,
-        fullCode === undefined ? daily.productName : daily,
-        fullCode === undefined
-          ? fullName
-          : { productName: fullName, productCode: fullCode },
+        d`the product code MI "${miCode}" shows`,
+        mi.productCode,
+        product.fullCode,
       );
     },
   );

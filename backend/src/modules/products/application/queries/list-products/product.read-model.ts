@@ -1,15 +1,21 @@
-import { Product } from '@products/domain/product.aggregate';
-import type { ProductNamingValue } from '@products/domain/value/product-naming.vo';
+import type { ProductNaming } from '@products/domain/value/product-naming.vo';
 
-// Shared by `RegisterProductHandler` (built from the just-registered
-// aggregate) and `ListProductsHandler` (built from every stored aggregate) —
-// one read model for both, since both hand the client the same shape.
-// `name` and `code` are the product's own segment of the product tree;
-// `fullName`/`fullCode` its whole path, what other modules snapshot. Its
-// recipe is its MIs' (ADR 0011), so it carries no composition.
+/** The value a product has for one attribute of its family. */
+export interface ProductAttributeReadModel {
+  readonly attributeId: string;
+  readonly attributeName: string;
+  readonly valueId: string;
+  readonly valueName: string;
+}
+
+// One read model for every read of a product and for its registration, built
+// by `ProductReadModels`. `code` is the product's own segment of the product
+// tree; `fullName`/`fullCode` are what other modules snapshot. Its recipe is
+// its MIs' (ADR 0011), so it carries no composition.
 export class ProductReadModel {
   constructor(
     public readonly id: string,
+    /** What was typed: the full name when `manual`, empty when `automatic`. */
     public readonly name: string,
     /** `null` only for a product not yet carried over (`Product.code()`). */
     public readonly code: string | null,
@@ -18,22 +24,11 @@ export class ProductReadModel {
     public readonly fullName: string,
     /** `null` as `code` is. */
     public readonly fullCode: string | null,
-    /**
-     * Issue #141: how `fullName` is made — `'path'` (its folders' names and
-     * `name`, which may be empty) or `'manual'` (`name`, whole).
-     */
-    public readonly naming: ProductNamingValue,
+    public readonly naming: ProductNaming,
+    /** `null`, as `familyName`, for a product carried over without a family. */
+    public readonly familyId: string | null,
+    public readonly familyName: string | null,
+    /** In the family's tree order. */
+    public readonly attributes: readonly ProductAttributeReadModel[],
   ) {}
-
-  static fromDomain(product: Product): ProductReadModel {
-    return new ProductReadModel(
-      product.id.asString(),
-      product.name().asString(),
-      product.code()?.asString() ?? null,
-      product.folderId()?.asString() ?? null,
-      product.fullName(),
-      product.fullCode(),
-      product.naming().asString(),
-    );
-  }
 }

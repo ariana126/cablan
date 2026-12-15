@@ -9,9 +9,10 @@ export interface TreeSegment {
 
 /**
  * Where a node sits in the product tree: the folders from the root down to
- * the one holding it (none for the root). A node's full name is the names
- * along the path and its own, joined by one space; its full code the codes,
- * joined by `/`. Nothing is de-duplicated: «مس» under «مس» is «مس مس».
+ * the one holding it (none for the root). A folder's full name is the names
+ * along the path, joined by one space; a node's full code the codes, joined
+ * by `/`. Nothing is de-duplicated: «مس» under «مس» is «مس مس». A product's
+ * full name is not its path's: its family makes it, or a person types it.
  */
 export class TreePath extends ValueObject {
   static readonly NAME_SEPARATOR = ' ';
@@ -38,10 +39,6 @@ export class TreePath extends ValueObject {
     return last === undefined ? null : Identity.fromString(last.id);
   }
 
-  public passesThrough(folderId: Identity): boolean {
-    return this.segments.some((segment) => segment.id === folderId.asString());
-  }
-
   /** The path one folder further down. */
   public extendedWith(segment: TreeSegment): TreePath {
     return TreePath.of([...this.segments, segment]);
@@ -62,9 +59,8 @@ export class TreePath extends ValueObject {
   }
 
   /**
-   * The full name of a node named `name` at the end of this path — an empty
-   * `name` (a path-named product without a closing phrase, issue #141) is
-   * dropped rather than leaving a trailing space.
+   * The path's names with `name` at the end — what a product stored before
+   * families existed was called. An empty `name` leaves no trailing space.
    */
   public fullNameOf(name: string): string {
     return [...this.segments.map((segment) => segment.name), name]

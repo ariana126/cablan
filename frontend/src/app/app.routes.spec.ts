@@ -300,6 +300,41 @@ describe('routes', () => {
       );
     });
 
+    // Issue #149: a family is a page of its own below the classification.
+    it.each([
+      ['/product-classification', 'طبقه‌بندی محصولات · کابلان', 'طبقه‌بندی محصولات'],
+      ['/product-classification/families/f1', 'خانواده محصول · کابلان', 'کابل شبکه'],
+    ])('renders %s for the Factory Manager', async (url, title, heading) => {
+      session.store(fakeAccessToken());
+      const harness = await RouterTestingHarness.create('/login');
+
+      const navigation = harness.navigateByUrl(url);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      httpMock
+        .expectOne({ method: 'GET', url: '/api/users/me' })
+        .flush({ id: '1', name: 'مدیر', username: 'fm', role: Role.factory_manager });
+      await answerFeatures();
+      await navigation;
+      TestBed.inject(ApplicationRef).tick();
+      httpMock
+        .expectOne({ method: 'GET', url: '/api/product-families' })
+        .flush([{ id: 'f1', name: 'کابل شبکه' }]);
+      httpMock.expectOne({ method: 'GET', url: '/api/product-attributes' }).flush([]);
+      await harness.fixture.whenStable();
+
+      expect(TestBed.inject(Title).getTitle()).toBe(title);
+      expect(harness.routeNativeElement?.querySelector('h1')?.textContent?.trim()).toBe(heading);
+    });
+
+    it('withholds the product classification from a Reporter', async () => {
+      session.store(fakeAccessToken());
+      const harness = await RouterTestingHarness.create('/login');
+
+      await visit(harness, '/product-classification', { role: Role.reporter });
+
+      expect(harness.routeDebugElement?.componentInstance).toBeInstanceOf(NotFoundPage);
+    });
+
     // Finance area 0 (ADR 0012).
     it('renders «پیش‌فاکتورها» for a Sales Accountant while finance is on', async () => {
       session.store(fakeAccessToken());

@@ -3,11 +3,11 @@ import { toLatinDigits } from '../i18n/persian-numerals';
 /**
  * The code of a folder or product in the product tree (issue #148): its own segment of the full
  * code. The server assigns it — two digits, 01 to 99, shared by the folders and products of one
- * parent. A node from before that rule is coded `tmp-<n>`, which no one may type but which stays
- * until its code is edited or the node moves.
+ * parent. An unclassified product (issue #149) is coded `TMP-<n>`, which no one may type but which
+ * stays until its code is edited.
  */
 const TWO_DIGITS = /^(?:0[1-9]|[1-9][0-9])$/;
-const TEMPORARY = /^tmp-(\d+)$/;
+const TEMPORARY = /^TMP-(\d+)$/;
 
 /** Whether `code` is one a person may give a node: two digits, 01 to 99. */
 export function isTreeNodeCode(code: string): boolean {
@@ -23,7 +23,8 @@ export function changedTreeNodeCode(typed: string, current: string | null): stri
   return code === (current ?? '') ? undefined : code;
 }
 
-/** Orders siblings by code: two-digit codes, then `tmp-<n>` by number, then any other, then none. */
+/** Orders siblings by code: two-digit codes, then any other, then none, and `TMP-<n>` last
+ * by number. */
 export function compareTreeNodeCodes(a: string | null, b: string | null): number {
   const byRank = rankOf(a) - rankOf(b);
   if (byRank !== 0 || a === null || b === null) {
@@ -37,10 +38,10 @@ export function compareTreeNodeCodes(a: string | null, b: string | null): number
 
 function rankOf(code: string | null): number {
   if (code === null) {
-    return 3;
+    return 2;
   }
   if (isTreeNodeCode(code)) {
     return 0;
   }
-  return TEMPORARY.test(code) ? 1 : 2;
+  return TEMPORARY.test(code) ? 3 : 1;
 }

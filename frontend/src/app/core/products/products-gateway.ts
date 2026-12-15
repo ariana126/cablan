@@ -9,17 +9,27 @@ import {
 import { ProductsService } from '../../api/products/products.service';
 
 /**
- * How a product's full name is made (issue #141): `'path'` — its folders' names, then its own
- * `name` (an optional closing phrase), joined by a space; `'manual'` — its `name`, whole.
+ * How a product's full name is made: `'automatic'` — its family's name and its values, as the
+ * family's name order and allowed values say; `'manual'` — its `name`, whole (issues #141, #149).
  */
-export type ProductNaming = 'path' | 'manual';
+export type ProductNaming = 'automatic' | 'manual';
+
+/** The value a product has for one attribute of its family. */
+export interface AppProductAttributeValue {
+  readonly attributeId: string;
+  readonly attributeName: string;
+  readonly valueId: string;
+  readonly valueName: string;
+}
 
 /**
- * A product, a leaf of the product tree. `name` and `code` are its **own** segment; `fullName`
- * and `fullCode` (the codes joined by «/») are the server's, and the full name is what every other
- * page shows. `naming` says what `name` is: the closing phrase after the folders' names (path
- * naming, possibly empty) or the whole full name (manual). The server assigns the code (issue
- * #148); `code`/`fullCode` are `null` only for a product from before the tree that has none yet.
+ * A product, a leaf of the product tree. `fullName` and `fullCode` (the codes joined by «/») are
+ * the server's, and the full name is what every other page shows. `name` is the typed name of a
+ * manually named product, empty in automatic naming.
+ *
+ * Its family and its values are chosen once, at registration, and decide where it sits in the tree.
+ * A product from before families (issue #149) is **unclassified**: no family, no values, at the
+ * root, with a manual name ending in « *» and a `TMP-<n>` code.
  */
 export interface AppProduct {
   readonly id: string;
@@ -30,17 +40,24 @@ export interface AppProduct {
   readonly folderId: string | null;
   readonly fullName: string;
   readonly fullCode: string | null;
+  readonly familyId: string | null;
+  readonly familyName: string | null;
+  /** In the family's tree order; empty for an unclassified product. */
+  readonly attributes: readonly AppProductAttributeValue[];
 }
 
 function toAppProduct(item: ProductControllerList200Item): AppProduct {
   return {
     id: item.id ?? '',
     name: item.name ?? '',
-    naming: item.naming ?? 'path',
+    naming: item.naming ?? 'automatic',
     code: item.code ?? null,
     folderId: item.folderId ?? null,
     fullName: item.fullName ?? item.name ?? '',
     fullCode: item.fullCode ?? null,
+    familyId: item.familyId ?? null,
+    familyName: item.familyName ?? null,
+    attributes: item.attributes ?? [],
   };
 }
 
@@ -64,8 +81,7 @@ export class ProductsGateway {
     return this.api.productControllerRegister(product).pipe(map(toAppProduct));
   }
 
-  /** `code` only to change it: absent, the product keeps the one it has, and one that moves to
-   * another folder gets that folder's. */
+  /** `code` only to change it: absent, the product keeps the one it has. */
   update(id: string, changes: UpdateProductDto): Observable<void> {
     return this.api.productControllerUpdate(id, changes);
   }

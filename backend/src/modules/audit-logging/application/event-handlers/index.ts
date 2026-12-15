@@ -46,13 +46,21 @@ import { MaterialEditedAuditHandler } from '@audit-logging/application/event-han
 import { MaterialImportRevertedAuditHandler } from '@audit-logging/application/event-handlers/products/material-import-reverted.handler';
 import { MaterialRegisteredAuditHandler } from '@audit-logging/application/event-handlers/products/material-registered.handler';
 import { MaterialsImportedAuditHandler } from '@audit-logging/application/event-handlers/products/materials-imported.handler';
+import { ProductAttributeDeletedAuditHandler } from '@audit-logging/application/event-handlers/products/product-attribute-deleted.handler';
+import { ProductAttributeRegisteredAuditHandler } from '@audit-logging/application/event-handlers/products/product-attribute-registered.handler';
+import { ProductAttributeRenamedAuditHandler } from '@audit-logging/application/event-handlers/products/product-attribute-renamed.handler';
+import { ProductAttributeValueAddedAuditHandler } from '@audit-logging/application/event-handlers/products/product-attribute-value-added.handler';
+import { ProductAttributeValueRemovedAuditHandler } from '@audit-logging/application/event-handlers/products/product-attribute-value-removed.handler';
+import { ProductAttributeValueRenamedAuditHandler } from '@audit-logging/application/event-handlers/products/product-attribute-value-renamed.handler';
 import { ProductDeletedAuditHandler } from '@audit-logging/application/event-handlers/products/product-deleted.handler';
-import { ProductFolderDeletedAuditHandler } from '@audit-logging/application/event-handlers/products/product-folder-deleted.handler';
+import { ProductFamilyAllowedValuesChangedAuditHandler } from '@audit-logging/application/event-handlers/products/product-family-allowed-values-changed.handler';
+import { ProductFamilyAttributeAddedAuditHandler } from '@audit-logging/application/event-handlers/products/product-family-attribute-added.handler';
+import { ProductFamilyAttributeRemovedAuditHandler } from '@audit-logging/application/event-handlers/products/product-family-attribute-removed.handler';
+import { ProductFamilyDeletedAuditHandler } from '@audit-logging/application/event-handlers/products/product-family-deleted.handler';
+import { ProductFamilyEditedAuditHandler } from '@audit-logging/application/event-handlers/products/product-family-edited.handler';
+import { ProductFamilyRegisteredAuditHandler } from '@audit-logging/application/event-handlers/products/product-family-registered.handler';
 import { ProductFolderEditedAuditHandler } from '@audit-logging/application/event-handlers/products/product-folder-edited.handler';
-import { ProductFolderMovedAuditHandler } from '@audit-logging/application/event-handlers/products/product-folder-moved.handler';
-import { ProductFolderRegisteredAuditHandler } from '@audit-logging/application/event-handlers/products/product-folder-registered.handler';
 import { ProductFullNameChangedAuditHandler } from '@audit-logging/application/event-handlers/products/product-full-name-changed.handler';
-import { ProductMovedAuditHandler } from '@audit-logging/application/event-handlers/products/product-moved.handler';
 import { ProductRegisteredAuditHandler } from '@audit-logging/application/event-handlers/products/product-registered.handler';
 import { ProductRenamedAuditHandler } from '@audit-logging/application/event-handlers/products/product-renamed.handler';
 
@@ -73,13 +81,22 @@ export const EventHandlers = [
   ProductRegisteredAuditHandler,
   ProductRenamedAuditHandler,
   // products: the product tree
-  ProductMovedAuditHandler,
   ProductFullNameChangedAuditHandler,
-  ProductFolderRegisteredAuditHandler,
   ProductFolderEditedAuditHandler,
-  ProductFolderMovedAuditHandler,
-  ProductFolderDeletedAuditHandler,
   ProductDeletedAuditHandler,
+  // products: what they are classified by (issue #149)
+  ProductAttributeRegisteredAuditHandler,
+  ProductAttributeRenamedAuditHandler,
+  ProductAttributeDeletedAuditHandler,
+  ProductAttributeValueAddedAuditHandler,
+  ProductAttributeValueRenamedAuditHandler,
+  ProductAttributeValueRemovedAuditHandler,
+  ProductFamilyRegisteredAuditHandler,
+  ProductFamilyEditedAuditHandler,
+  ProductFamilyDeletedAuditHandler,
+  ProductFamilyAllowedValuesChangedAuditHandler,
+  ProductFamilyAttributeAddedAuditHandler,
+  ProductFamilyAttributeRemovedAuditHandler,
   // manufacturing-instructions: MIs (ADR 0011) and standard BOMs
   ManufacturingInstructionRegisteredAuditHandler,
   ManufacturingInstructionEditedAuditHandler,

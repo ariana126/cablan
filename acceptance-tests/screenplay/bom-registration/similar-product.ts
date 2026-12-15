@@ -1,26 +1,27 @@
+import { d, Interaction, Question, Task } from '@serenity-js/core';
+import { Ensure, equals, includes, isPresent } from '@serenity-js/assertions';
 import {
-  Check,
-  d,
-  Interaction,
-  Question,
-  QuestionAdapter,
-  Task,
-} from '@serenity-js/core';
-import { Ensure, equals } from '@serenity-js/assertions';
-import { Click, Enter, isSelected, isVisible, Value } from '@serenity-js/web';
+  Click,
+  Enter,
+  isSelected,
+  isVisible,
+  Text,
+  Value,
+} from '@serenity-js/web';
 import { WaitUntil } from '../common/polling';
 import { isGone } from '../common/is-gone';
+import { readAsTheSystemAdmin } from '../common/observer';
+import { taskDependingOn } from '../common/task-depending-on';
 import { ProductsPage } from '../ui/products-page';
 import {
+  ChooseAttributeValue,
+  ChooseProductAction,
   ChooseProductNaming,
-  ChooseTheFolderIn,
-  ChooseTreeNodeAction,
   LocateProductsPage,
-  RemoveAllComponentRows,
   WaitForTheProductFormToBeAnswered,
 } from './products-form';
-import { fullNameOf, ownNameOf } from './product-path';
-import { productsNamed } from './product-folder-records';
+import { theProductNamed } from './product-folder-records';
+import { isTheProductNamed } from './product-path';
 import { DeclineTheMiOffer } from './mi-offer';
 import { OpenTheSimilarProductFormFromTheDetailsOf } from './product-details-dialog';
 import {
@@ -31,19 +32,13 @@ import {
 
 /**
  * Issue #133 — «تعریف محصول مشابه»: a new, independent product registered from an existing one.
- * A `/products` row's menu item opens the ordinary new product form (`POST products` on save,
- * followed by issue #128's standard BOM offer like any new product) with the source's name and its
- * component rows — each component with its materials, in the product's order — already filled in.
+ * A product's menu item opens the ordinary new product form (`POST products` on save, followed by
+ * issue #128's MI offer like any new product) with the source's family, values and naming already
+ * chosen, and a manual source's name already typed.
  *
  * Every action here is the browser's; the source is noted over the API beforehand (by the step, as
  * یاشار), so «محصول … بدون تغییر …» can compare it with how it stood.
  */
-
-/** A component of the open form, with the materials its rows hold, top to bottom. */
-interface FormComponent {
-  name: string;
-  materials: string[];
-}
 
 // ---------------------------------------------------------------------------------------------
 // The baseline
@@ -55,17 +50,15 @@ export const NoteTheProduct = (name: string): Task =>
   Task.where(
     d`#actor notes product "${name}"`,
     Interaction.where(d`#actor remembers product "${name}"`, async (actor) => {
-      const [product] = await productsNamed(actor, name);
-      if (!product) {
-        throw new Error(`No product named "${name}" is registered.`);
-      }
-      productsNotedBeforeTheAction.set(name, product);
+      productsNotedBeforeTheAction.set(
+        name,
+        await theProductNamed(actor, name),
+      );
     }),
   );
 
 /** «محصول «…» بدون تغییر در سیستم ثبت شده باشد» after a «تعریف محصول مشابه» — the product noted
- * before the action is still there, under its id, with the same name and the same components and
- * materials in the same order. */
+ * before the action is still there, under its id, with the same name, family, values and place. */
 export const EnsureProductIsUnchangedSinceNoted = (name: string): Task => {
   const noted = productsNotedBeforeTheAction.get(name);
   if (!noted) {
@@ -91,62 +84,24 @@ export const EnsureProductIsUnchangedSinceNoted = (name: string): Task => {
 // ---------------------------------------------------------------------------------------------
 // The form
 
-/** «… تعریف محصول مشابه «…» را انتخاب می کند» — the source node's menu item in the product tree
- * (the source named by its path, or its bare name at the root), then the new product form it opens
- * (waited for by its heading). */
+/** «… تعریف محصول مشابه «…» را انتخاب می کند» — the source's menu item in the product tree, then
+ * the new product form it opens (waited for by its heading). */
 export const OpenTheSimilarProductFormOf = (sourceName: string): Task =>
   Task.where(
     d`#actor opens the similar product form of "${sourceName}"`,
     LocateProductsPage(),
-    ChooseTreeNodeAction(sourceName, 'create-similar-product'),
+    ChooseProductAction(sourceName, 'create-similar-product'),
     WaitUntil(ProductsPage.newProductFormHeading(), isVisible()),
   );
 
-/** The same, and then waits until the form holds the source — its own name (a product has no
- * composition since the MI) — so what the actor changes next is not overwritten by the form filling
- * itself in.
- * The form is opened through the node menu unless `opening` names another door (issue #139's
- * product details). */
-const OpenTheFilledSimilarProductFormOf = (
-  sourceName: string,
-  opening: Task = OpenTheSimilarProductFormOf(sourceName),
-): Task =>
+/** Waits until the form holds a manually named source — its name — so what the actor changes next is
+ * not overwritten by the form filling itself in. */
+const WaitForTheFormToHoldTheName = (sourceName: string): Task =>
   Task.where(
-    d`#actor opens the similar product form of "${sourceName}", filled in`,
-    opening,
-    WaitUntil(
-      Value.of(ProductsPage.nameField()),
-      equals(ownNameOf(sourceName)),
-    ),
+    d`#actor waits for the form to hold "${sourceName}"`,
+    WaitUntil(ProductsPage.nameField(), isPresent()),
+    WaitUntil(Value.of(ProductsPage.nameField()), equals(sourceName)),
   );
-
-/** The open product form's components, top to bottom, each with its materials as their pickers
- * show them. */
-const TheCompositionOfTheOpenProductForm = (): QuestionAdapter<
-  FormComponent[]
-> =>
-  Question.about('the composition of the open product form', async (actor) => {
-    const composition: FormComponent[] = [];
-    for (const row of await actor.answer(ProductsPage.componentRows())) {
-      const materials: string[] = [];
-      for (const materialRow of await actor.answer(
-        ProductsPage.materialRows(row),
-      )) {
-        materials.push(
-          await actor.answer(
-            Value.of(ProductsPage.materialNameField(materialRow)),
-          ),
-        );
-      }
-      composition.push({
-        name: await actor.answer(
-          Value.of(ProductsPage.componentNameField(row)),
-        ),
-        materials,
-      });
-    }
-    return composition;
-  });
 
 /** «فرم ثبت محصول جدید با نام «…» باز شود» — the new product form (not the edit one), holding that
  * name. */
@@ -154,7 +109,7 @@ export const EnsureTheNewProductFormIsOpenWithName = (name: string): Task =>
   Task.where(
     d`#actor ensures the new product form is open with name "${name}"`,
     WaitUntil(ProductsPage.newProductFormHeading(), isVisible()),
-    WaitUntil(Value.of(ProductsPage.nameField()), equals(name)),
+    WaitForTheFormToHoldTheName(name),
     Ensure.that(Value.of(ProductsPage.nameField()), equals(name)),
   );
 
@@ -165,41 +120,21 @@ export const EnsureTheNewProductFormIsOpenWithManualName = (
 ): Task =>
   Task.where(
     d`#actor ensures the new product form is open with the manual name "${name}"`,
-    WaitUntil(ProductsPage.newProductFormHeading(), isVisible()),
+    EnsureTheNewProductFormIsOpenWithName(name),
     WaitUntil(ProductsPage.namingOption('دستی'), isSelected()),
-    WaitUntil(Value.of(ProductsPage.manualNameField()), equals(name)),
-    Ensure.that(Value.of(ProductsPage.manualNameField()), equals(name)),
   );
-
-/** «اجزای آن فرم به ترتیب «…» از مواد اولیه «…»، … باشند» — exactly those components, in that
- * order, each holding exactly that one material. */
-export const EnsureTheOpenProductFormIsComposedOf = (
-  components: Array<{ name: string; material: string }>,
-): Task => {
-  const expected: FormComponent[] = components.map(({ name, material }) => ({
-    name,
-    materials: [material],
-  }));
-  return Task.where(
-    d`#actor ensures the open product form is composed of ${expected}`,
-    WaitUntil(TheCompositionOfTheOpenProductForm(), equals(expected)),
-    Ensure.that(TheCompositionOfTheOpenProductForm(), equals(expected)),
-  );
-};
 
 /**
  * Saves the open product form and waits for the answer; a saved product closes the form and is
- * followed by issue #128's standard BOM offer, which is declined («خیر», as `RegisterProduct.using`
- * does), so the scenario is not left behind its overlay. A refusal keeps the form open and fails here.
+ * followed by the MI offer, which is declined («خیر», as `RegisterProduct.using` does), so the
+ * scenario is not left behind its overlay. A refusal makes no offer, and fails here.
  */
 const SaveTheProductForm = (): Task =>
   Task.where(
     '#actor saves the open product form',
     Click.on(ProductsPage.submitButton()),
     WaitForTheProductFormToBeAnswered(),
-    Check.whether(ProductsPage.nameField(), isVisible())
-      .andIfSo()
-      .otherwise(DeclineTheMiOffer()),
+    DeclineTheMiOffer(),
     WaitUntil(ProductsPage.newProductFormHeading(), isGone()),
   );
 
@@ -208,7 +143,8 @@ export const RegisterSimilarProduct = {
   named: (sourceName: string, newName: string): Task =>
     Task.where(
       d`#actor registers a product similar to "${sourceName}" named "${newName}"`,
-      OpenTheFilledSimilarProductFormOf(sourceName),
+      OpenTheSimilarProductFormOf(sourceName),
+      WaitForTheFormToHoldTheName(sourceName),
       Enter.theValue(newName).into(ProductsPage.nameField()),
       SaveTheProductForm(),
     ),
@@ -218,98 +154,57 @@ export const RegisterSimilarProduct = {
   namedFromTheDetailsOf: (sourceName: string, newName: string): Task =>
     Task.where(
       d`#actor registers a product similar to "${sourceName}" named "${newName}" from its details`,
-      OpenTheFilledSimilarProductFormOf(
-        sourceName,
-        OpenTheSimilarProductFormFromTheDetailsOf(sourceName),
-      ),
+      OpenTheSimilarProductFormFromTheDetailsOf(sourceName),
+      WaitForTheFormToHoldTheName(sourceName),
       Enter.theValue(newName).into(ProductsPage.nameField()),
       SaveTheProductForm(),
     ),
 
-  /** «… محصول مشابه «…» را با نام گذاری بر اساس مسیر و عبارت تکمیلی «…» ثبت می کند» (issue #141) —
-   * the source's manual naming switched to path naming in the form, the closing phrase typed
-   * (the copy stays in the source's folder). */
-  withPathNaming: (sourceName: string, closingPhrase: string): Task =>
+  /** «… محصول مشابه «…» را با نام گذاری خودکار ثبت می کند» — a manually named source, the copy
+   * switched to automatic naming: its family and values, left as they opened, make the name. */
+  withAutomaticNaming: (sourceName: string): Task =>
     Task.where(
-      d`#actor registers a product similar to "${sourceName}", named by its path with "${closingPhrase}"`,
-      OpenTheFilledSimilarProductFormOf(sourceName),
-      ChooseProductNaming('path'),
-      Enter.theValue(closingPhrase).into(ProductsPage.closingPhraseField()),
+      d`#actor registers a product similar to "${sourceName}", named automatically`,
+      OpenTheSimilarProductFormOf(sourceName),
+      WaitForTheFormToHoldTheName(sourceName),
+      ChooseProductNaming('automatic'),
       SaveTheProductForm(),
     ),
 
-  /** «… محصول مشابه «…» را در پوشه «…» ثبت می کند» — the same name, another folder
-   * chosen in the form's «پوشه». */
-  inFolder: (sourceName: string, folderPath: string): Task =>
-    Task.where(
-      d`#actor registers a product similar to "${sourceName}" in folder "${folderPath}"`,
-      OpenTheFilledSimilarProductFormOf(sourceName),
-      ChooseTheFolderIn(ProductsPage.folderField(), folderPath),
-      SaveTheProductForm(),
-    ),
-
-  /** «… محصول مشابه «…» را با نام «…» و بدون جز «…» ثبت می کند» — that component's row removed
-   * from the form before saving. */
-  namedWithoutComponent: (
+  /** «از روی محصول «…» محصول مشابهی با مقطع هادی «…» تعریف می کند» — one value changed, the others
+   * left as they opened. */
+  withAnotherValue: (
     sourceName: string,
-    newName: string,
-    componentName: string,
+    attribute: string,
+    newValue: string,
   ): Task =>
-    Task.where(
-      d`#actor registers a product similar to "${sourceName}" named "${newName}" without "${componentName}"`,
-      OpenTheFilledSimilarProductFormOf(sourceName),
-      Enter.theValue(newName).into(ProductsPage.nameField()),
-      Click.on(
-        ProductsPage.removeComponentButton(
-          ProductsPage.componentRowNamed(componentName),
+    taskDependingOn(
+      `#actor registers a product similar to "${sourceName}" with "${attribute}" "${newValue}"`,
+      TheValueOf(sourceName, attribute),
+      (currentValue) => [
+        OpenTheSimilarProductFormOf(sourceName),
+        WaitUntil(ProductsPage.attributeSelect(attribute), isPresent()),
+        WaitUntil(
+          Text.of(ProductsPage.attributeSelect(attribute)),
+          includes(currentValue),
         ),
-      ),
-      WaitUntil(ProductsPage.componentRowNamed(componentName), isGone()),
-      SaveTheProductForm(),
+        ChooseAttributeValue(attribute, newValue),
+        SaveTheProductForm(),
+      ],
     ),
 };
 
-/** «… تلاش می کند محصول مشابه «…» را پس از حذف تمام اجزای آن ثبت کند» — every component row
- * removed from the filled form, then saved; the form is expected to refuse it. */
-export const AttemptToRegisterSimilarProductWithoutComponents = (
-  sourceName: string,
-): Task =>
-  Task.where(
-    d`#actor attempts to register a product similar to "${sourceName}" with every component removed`,
-    OpenTheFilledSimilarProductFormOf(sourceName),
-    RemoveAllComponentRows(),
-    WaitUntil(ProductsPage.componentRows().count(), equals(0)),
-    Click.on(ProductsPage.submitButton()),
-    WaitForTheProductFormToBeAnswered(),
-  );
-
-/** «… تلاش می کند محصول مشابه «…» را بدون تغییر نام و پوشه ثبت کند» — the filled form saved as it
- * opened: same name, same folder. The form is expected to refuse it. */
-export const AttemptToRegisterSimilarProductUnchanged = (
-  sourceName: string,
-): Task =>
-  Task.where(
-    d`#actor attempts to register a product similar to "${sourceName}" without changing its name or folder`,
-    OpenTheFilledSimilarProductFormOf(sourceName),
-    Click.on(ProductsPage.submitButton()),
-    WaitForTheProductFormToBeAnswered(),
-  );
-
-/** The open product form's «پوشه» as the full name it shows («شبکه UTP مس»); the picker may write
- * a path with «›» instead, which reads the same once joined by spaces. */
-const TheFolderOfTheOpenProductForm = (): QuestionAdapter<string> =>
-  Question.about("the open product form's folder", async (actor) =>
-    fullNameOf(await actor.answer(Value.of(ProductsPage.folderField()))),
-  );
-
-/** «پوشه فرم ثبت محصول جدید «…» باشد» — the new product form (not the edit one), its folder
- * pre-selected as that path. */
-export const EnsureTheNewProductFormIsInFolder = (folderPath: string): Task =>
-  Task.where(
-    d`#actor ensures the new product form is in folder "${folderPath}"`,
-    WaitUntil(ProductsPage.newProductFormHeading(), isVisible()),
-    WaitUntil(TheFolderOfTheOpenProductForm(), equals(fullNameOf(folderPath))),
-  );
+/** What product `name` has for `attribute`, read as the System Admin. */
+const TheValueOf = (name: string, attribute: string) =>
+  Question.about(`the "${attribute}" of product "${name}"`, async () => {
+    const value = (await readAsTheSystemAdmin<ProductSummary[]>('products'))
+      .find((product) => isTheProductNamed(product, name))
+      ?.attributes.find(({ attributeName }) => attributeName === attribute);
+    if (!value) {
+      throw new Error(`Product "${name}" has no "${attribute}".`);
+    }
+    return value.valueName;
+  });
 
 /** «… بدون ذخیره از فرم ثبت محصول انصراف می دهد» — «انصراف», then the form is gone. */
 export const CancelTheProductForm = (): Task =>

@@ -1,21 +1,20 @@
 import { DomainEvent } from '@framework/domain';
 
-import type { ProductNamingValue } from '../value/product-naming.vo';
+import type { ProductNaming } from '../value/product-naming.vo';
 
 /**
- * A product's own name, code and/or naming changed (the product tree added
- * the code, issue #141 the naming — `'path'` or `'manual'`): at least one of
- * the three pairs differs. Its full name and code follow, but they are not
- * the product's own segment and are not recorded here.
+ * A person changed a product's full name, its own code and/or how it is named:
+ * at least one of the three pairs differs.
  */
 export class ProductRenamed implements DomainEvent {
   constructor(
     public readonly productId: string,
     public readonly previousName: string,
     public readonly newName: string,
+    /** Empty for a product that had none. */
     public readonly previousCode: string,
     public readonly newCode: string,
-    public readonly previousNaming: ProductNamingValue,
-    public readonly naming: ProductNamingValue,
+    public readonly previousNaming: ProductNaming,
+    public readonly naming: ProductNaming,
   ) {}
 }

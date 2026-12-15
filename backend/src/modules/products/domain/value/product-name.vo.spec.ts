@@ -7,7 +7,8 @@ describe('ProductName', () => {
     expect(sut.asString()).toBe('Widget');
   });
 
-  // Issue #141: a path-named product may have no closing phrase of its own.
+  // What an automatically named product has typed; `ProductFullName` refuses
+  // it of one named by hand.
   it('an empty string is the empty name', () => {
     const sut = ProductName.fromString('');
 
@@ -23,7 +24,7 @@ describe('ProductName', () => {
     expect(ProductName.fromString('LEGRAND').isEmpty()).toBe(false);
   });
 
-  it('surrounding whitespace is trimmed, since the name is a segment of the full name', () => {
+  it('surrounding whitespace is trimmed, since the name typed by hand is the full name', () => {
     expect(ProductName.fromString('  کابل NYY ').asString()).toBe('کابل NYY');
   });
 
@@ -44,8 +45,8 @@ describe('ProductName', () => {
     expect(sut.asString()).toBe('کابل 4×6');
   });
 
-  // One normalisation for the product tree's shared namespace: a product's
-  // name is the tree-node name of its node.
+  // An automatic name is made of tree-node names, and full names are unique
+  // however they came about: one normalisation for both.
   it('is normalised exactly as a tree node name is', () => {
     const typed = '  مس ۰.۴۲ ';
 

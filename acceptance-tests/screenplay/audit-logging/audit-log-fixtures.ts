@@ -30,6 +30,7 @@ import {
   RegisteredProduct,
   theLastRegisteredProduct,
 } from '../bom-registration/product-details';
+import { EnsureTheDefaultFamilyIsDefined } from '../bom-registration/product-classification-records';
 import { RegisterProductAndRememberIt } from '../bom-registration/register-product';
 import {
   RegisteredStandardBom,
@@ -185,6 +186,9 @@ export const registerAuditLogFixtures = async (
   await admin.attemptsTo(
     RegisterMaterialAndRememberIt(throwawayMaterialForRow3Product),
   );
+  // Row 3's product goes to the suite's default family (issue #149). Defined now, its own audit
+  // entries carry this noise instant rather than row 3's.
+  await admin.attemptsTo(EnsureTheDefaultFamilyIsDefined());
 
   const mostafa = actorCalled('مصطفی');
   const nikroosh = actorCalled('نیکروش');

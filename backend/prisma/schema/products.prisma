@@ -25,22 +25,131 @@ model Component {
   @@map("component")
 }
 
-// A product holds no composition since ADR 0011: its MIs
-// (`manufacturing-instructions.prisma`) each carry one, referencing the
-// `Component`/`Material` rows above by plain id.
-// The product tree: a folder sits under another folder or at the root
-// (`parent_id` NULL). Folders and products under one parent share one
-// namespace, names and codes each unique in it — a rule spanning two tables,
-// checked by the handlers under the parent's lock. The two composite uniques
-// in the `product_tree` migration (here and on `product`) are the per-table
-// backstops, `NULLS NOT DISTINCT` so two root nodes named alike clash too. A folder's full name and code are
-// not stored: they follow from its path.
-// A code is two digits, given by the system (issue #148) — or `tmp-<n>`, which
-// the `automatic_tree_codes` migration gave every node that existed before.
+// What products are told apart by (issue #149): an attribute («جنس هادی») and
+// its values («مس»), shared by every family using it.
+model ProductAttribute {
+  id        String   @id @default(uuid())
+  name      String   @unique
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  options  ProductAttributeOption[]
+  families ProductFamilyAttribute[]
+  products ProductAttributeValue[]
+
+  @@map("product_attribute")
+}
+
+// One value an attribute can take. `product_attribute_option`, since
+// `product_attribute_value` is the value a *product* has.
+model ProductAttributeOption {
+  id          String @id @default(uuid())
+  attributeId String @map("attribute_id")
+  name        String
+  // The order they were added in, 0-based.
+  position    Int
+
+  attribute ProductAttribute            @relation(fields: [attributeId], references: [id], onDelete: Cascade)
+  allowedIn ProductFamilyAllowedValue[]
+  products  ProductAttributeValue[]
+
+  @@unique([attributeId, name])
+  @@map("product_attribute_option")
+}
+
+// A product family («کابل شبکه»): its attributes, in two orders, and the
+// values allowed for each — by default, or in one exact branch of the tree.
+model ProductFamily {
+  id        String   @id @default(uuid())
+  name      String   @unique
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  attributes   ProductFamilyAttribute[]
+  allowedLists ProductFamilyAllowedList[]
+  products     Product[]
+
+  @@map("product_family")
+}
+
+model ProductFamilyAttribute {
+  familyId     String @map("family_id")
+  attributeId  String @map("attribute_id")
+  // 0-based, in the product tree and in the automatic name.
+  treePosition Int    @map("tree_position")
+  namePosition Int    @map("name_position")
+
+  family    ProductFamily    @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  // No cascade: an attribute a family uses is not deleted.
+  attribute ProductAttribute @relation(fields: [attributeId], references: [id], onDelete: Restrict)
+
+  @@id([familyId, attributeId])
+  @@index([attributeId])
+  @@map("product_family_attribute")
+}
+
+// One list of allowed values. `branch` holds the value chosen for each
+// attribute before this one, in tree order; empty for the attribute's default
+// list, «همه شاخه‌ها». Not a foreign key: the family is saved whole, and
+// forgets a value before its attribute does.
+model ProductFamilyAllowedList {
+  id          String   @id @default(uuid())
+  familyId    String   @map("family_id")
+  attributeId String   @map("attribute_id")
+  branch      String[]
+  // Keeps the lists in the order the family has them.
+  position    Int
+
+  family ProductFamily               @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  values ProductFamilyAllowedValue[]
+
+  @@unique([familyId, attributeId, branch])
+  @@map("product_family_allowed_list")
+}
+
+model ProductFamilyAllowedValue {
+  listId     String  @map("list_id")
+  valueId    String  @map("value_id")
+  position   Int
+  showInName Boolean @map("show_in_name")
+
+  list  ProductFamilyAllowedList @relation(fields: [listId], references: [id], onDelete: Cascade)
+  value ProductAttributeOption   @relation(fields: [valueId], references: [id], onDelete: Restrict)
+
+  @@id([listId, valueId])
+  @@index([valueId])
+  @@map("product_family_allowed_value")
+}
+
+// The value a product has for an attribute of its family: the relation
+// reports filter and group by, whatever the tree's depth or order.
+model ProductAttributeValue {
+  productId   String @map("product_id")
+  attributeId String @map("attribute_id")
+  valueId     String @map("value_id")
+
+  product   Product                @relation(fields: [productId], references: [id], onDelete: Cascade)
+  attribute ProductAttribute       @relation(fields: [attributeId], references: [id], onDelete: Restrict)
+  value     ProductAttributeOption @relation(fields: [valueId], references: [id], onDelete: Restrict)
+
+  @@id([productId, attributeId])
+  @@index([attributeId, valueId])
+  // The value's foreign key, read when an option is deleted.
+  @@index([valueId])
+  @@map("product_attribute_value")
+}
+
+// The product tree: a family's folder at the root, below it one folder per
+// value in tree order, the product in the last. A folder is there exactly
+// while a product is below it; nobody makes, names, moves or deletes one
+// (issue #149). Folders and products under one parent share their codes — a
+// rule spanning two tables, held by the handlers' locks. A folder's full name
+// and code are not stored: they follow from its path.
+// A code is two digits, given by the system (issue #148).
 model ProductFolder {
   id        String   @id @default(uuid())
-  // No cascade: a folder is deleted with its subtree only by the handler,
-  // deepest first, and never while a product sits below it.
+  // No cascade: folders are deleted one by one, each before its parent, and
+  // never while a product sits below.
   parentId  String?  @map("parent_id")
   name      String
   code      String
@@ -51,54 +160,56 @@ model ProductFolder {
   children ProductFolder[] @relation("ProductFolderTree")
   products Product[]
 
-  // Both are NULLS NOT DISTINCT in the database — amended by hand in the
-  // `product_tree` migration, since Prisma's DSL can't express it. They lead
-  // with `parent_id`, so they serve the lookups of a folder's children too.
+  // Both are constraints NULLS NOT DISTINCT, DEFERRABLE INITIALLY DEFERRED in
+  // the database — amended by hand in the `product_classification` migration,
+  // since Prisma's DSL can't express it: a family put in another tree order
+  // gets its new folders while its old ones, which may have the same names
+  // and codes, still stand. They lead with `parent_id`, so they serve the
+  // lookups of a folder's children too.
   @@unique([parentId, name])
   @@unique([parentId, code])
   @@map("product_folder")
 }
 
+// A product holds no composition since ADR 0011: its MIs
+// (`manufacturing-instructions.prisma`) each carry one, referencing the
+// `Component`/`Material` rows above by plain id.
 model Product {
   id        String   @id @default(uuid())
-  // The product's own segment of the product tree; `full_name`/`full_code`
-  // are its whole path, stored — what other modules snapshot, what search
-  // matches, and what the uniques below hold.
+  // What was typed: the full name when `naming` is 'manual', empty when it is
+  // 'automatic'.
   name      String
   folderId  String?  @map("folder_id")
-  // `code`, `full_name` and `full_code` are NULL only for a row created
-  // before the product tree and not yet carried over: the
-  // `product_tree_backfill` migration gives every such row one, and only the
-  // test stack can still create one. The domain requires them otherwise.
+  // `code`, `full_name` and `full_code` are NULL only for a row stored before
+  // the product tree, which only the test stack can still create. The domain
+  // requires them otherwise.
   code      String?
-  // Unique as constraints DEFERRABLE INITIALLY DEFERRED (below).
+  // Stored whole — what other modules snapshot, what search matches. Unique
+  // as constraints DEFERRABLE INITIALLY DEFERRED (below).
   fullName  String?  @unique @map("full_name")
   fullCode  String?  @unique @map("full_code")
-  // Issue #141: how `full_name` is made — 'path' (the folders' names and
-  // `name`, which may then be empty) or 'manual' (`name`, whole). Held to
-  // the two by a check constraint the `product_naming` migration hand-added.
-  naming    String   @default("path")
+  // 'automatic' or 'manual', held to the two by a check constraint hand-added
+  // in the `product_classification_carry_over` migration.
+  naming    String   @default("manual")
+  // NULL for a product carried over from before families (issue #149).
+  familyId  String?  @map("family_id")
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
 
-  folder ProductFolder? @relation(fields: [folderId], references: [id], onDelete: Restrict)
+  folder          ProductFolder?          @relation(fields: [folderId], references: [id], onDelete: Restrict)
+  family          ProductFamily?          @relation(fields: [familyId], references: [id], onDelete: Restrict)
+  attributeValues ProductAttributeValue[]
 
-  // What Prisma's DSL can't express, the `product_tree` migration did by
-  // hand:
-  // - unique (folder_id, name) and (folder_id, code), NULLS NOT DISTINCT and
-  //   partial — `WHERE code IS NOT NULL`, so a row not yet carried over
-  //   (which may share a name at the root) is held to neither; the name one
-  //   also `AND name <> ''` since the `product_naming` migration (issue
-  //   #141): products without a closing phrase share the empty name, told
-  //   apart by their full names. Not declared here: Prisma ignores a partial
-  //   index, as it does `app_user`'s;
-  // - `full_name` and `full_code` unique as constraints `DEFERRABLE
-  //   INITIALLY DEFERRED`: a folder edit rewrites every product below, one
-  //   of which may briefly take the full name another is leaving, so a clash
-  //   surfaces at commit — where `ProductsExceptionMapper` turns it into the
-  //   409.
-  // This plain index is for lookups (`full_name`'s constraint indexes it).
+  // `full_name` and `full_code` are unique as constraints `DEFERRABLE
+  // INITIALLY DEFERRED`, done by hand in the `product_tree` migration since
+  // Prisma's DSL can't express it: a change of the classification rewrites
+  // many products, one of which may briefly take what another is leaving, so
+  // a clash surfaces at commit — where `ProductsExceptionMapper` turns it into
+  // the 409. One code twice in a folder is one full code twice, so nothing
+  // else holds that.
+  // These plain indexes are for lookups (`full_name`'s constraint indexes it).
   @@index([folderId])
+  @@index([familyId])
   @@map("product")
 }
 

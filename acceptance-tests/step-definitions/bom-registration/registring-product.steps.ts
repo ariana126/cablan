@@ -1,5 +1,10 @@
 import { BeforeStep, DataTable, Given, When, Then } from '@cucumber/cucumber';
-import { Actor, actorInTheSpotlight, Task } from '@serenity-js/core';
+import {
+  Actor,
+  actorCalled,
+  actorInTheSpotlight,
+  Task,
+} from '@serenity-js/core';
 import {
   freshProductDetails,
   NewProductDetails,
@@ -61,9 +66,7 @@ import {
   whatTheProductIsMeasuredAgainst,
 } from '../../screenplay/common/product-baseline-context';
 import {
-  AttemptToRegisterSimilarProductUnchanged,
   CancelTheProductForm,
-  EnsureTheNewProductFormIsInFolder,
   EnsureProductIsUnchangedSinceNoted,
   EnsureTheNewProductFormIsOpenWithName,
   EnsureTheNewProductFormIsOpenWithManualName,
@@ -73,14 +76,8 @@ import {
 } from '../../screenplay/bom-registration/similar-product';
 import {
   EnsureTheAttemptWasRefusedWith,
-  NoteTheTreeProduct,
+  NoteTheProductTree,
 } from '../../screenplay/bom-registration/product-tree';
-import {
-  ownNameOf,
-  parentPathOf,
-  pathOf,
-  segmentsOf,
-} from '../../screenplay/bom-registration/product-path';
 import {
   EnsureTheProductDetailsListTheMis,
   EnsureTheProductDetailsOfferEditAndSimilarProduct,
@@ -246,12 +243,9 @@ Then('محصول {string} از سیستم حذف نشده باشد', (name: stri
   performAsTheSystemAdmin(EnsureProductIsRegistered(name)),
 );
 
-// Also product-tree.feature's in-use outline (the name named by its path): the product is noted
-// first, so its «محصول … تغییر نکرده باشد» compares with how it stood.
 When(
   '{actor} تلاش می کند نام محصول {string} را به {string} تغییر دهد',
-  async (actor: Actor, name: string, newName: string) => {
-    await performAsTheSystemAdmin(NoteTheTreeProduct(name));
+  (actor: Actor, name: string, newName: string) => {
     triedThrough('browser');
     return actor.attemptsTo(EditProduct.using(name, { name: newName }));
   },
@@ -320,10 +314,8 @@ Then(
     ),
 );
 
-// An outcome after «انتظار می رود» (issue #110's correction, issue #133's similar product, the
-// product tree's similar product in a folder); a precondition after a `Given` (product-tree's
-// «و محصول "شبکه › UTP › NEXANS" در سیستم ثبت شده باشد», the MI feature's «محصول "کابل NYM" …») —
-// told apart by the keyword.
+// An outcome after «انتظار می رود» (issue #110's correction, issue #133's similar product); a
+// precondition after a `Given` (the MI feature's «محصول "کابل NYM" …») — told apart by the keyword.
 Then('محصول {string} در سیستم ثبت شده باشد', (name: string) =>
   theStepStatesAnOutcome
     ? performAsTheSystemAdmin(EnsureProductIsRegistered(name))
@@ -353,8 +345,9 @@ When(
 When(
   '{actor} تلاش می کند محصول جدید {string} را بدون نام ثبت کند',
   (actor: Actor, name: string) => {
-    rememberAttempt<NewProductDetails>(freshProductDetails({ name }));
-    return actor.attemptsTo(AttemptToRegisterProductWithoutAName());
+    const details = freshProductDetails({ name });
+    rememberAttempt<NewProductDetails>(details);
+    return actor.attemptsTo(AttemptToRegisterProductWithoutAName(details));
   },
 );
 
@@ -501,37 +494,23 @@ When(
     ),
 );
 
-// Product tree: the similar product opens in the source's folder, which may be changed (the last
-// rule). «… محصول مشابه … را با نام … ثبت می کند» and «محصول … بدون تغییر …» are issue #133's,
-// above; «پیغام خطای تکراری بودن نام …» is product-tree.steps.ts's, told the attempt went through the
-// browser.
-
-Then('پوشه فرم ثبت محصول جدید {string} باشد', (folderPath: string) =>
-  actorInTheSpotlight().attemptsTo(
-    EnsureTheNewProductFormIsInFolder(folderPath),
-  ),
-);
-
+// قانون: محصول مشابه به طور پیش فرض خانواده و مقادیر ویژگی های محصول مبنا را دارد و مقادیر آن قابل
+// تغییر است (issue #149). The whole tree is noted as well: «محصول … تغییر نکرده باشد» is
+// product-tree.steps.ts's. The new product is automatically named, so its name is not known here.
 When(
-  '{actor} محصول مشابه {string} را در پوشه {string} ثبت می کند',
-  (actor: Actor, sourceName: string, folderPath: string) =>
-    actsOnTheSimilarProductOf(
-      actor,
-      sourceName,
-      `${folderPath} › ${ownNameOf(sourceName)}`,
-      RegisterSimilarProduct.inFolder(sourceName, folderPath),
-    ),
-);
-
-When(
-  '{actor} تلاش می کند محصول مشابه {string} را بدون تغییر نام و پوشه ثبت کند',
-  (actor: Actor, sourceName: string) => {
-    triedThrough('browser');
+  /^([^\s"]+) از روی محصول "([^"]*)" محصول مشابهی با ([^"]+) "([^"]*)" تعریف می کند$/,
+  async (
+    actorName: string,
+    sourceName: string,
+    attribute: string,
+    value: string,
+  ) => {
+    await performAsTheSystemAdmin(NoteTheProductTree());
     return actsOnTheSimilarProductOf(
-      actor,
+      actorCalled(actorName),
       sourceName,
-      sourceName,
-      AttemptToRegisterSimilarProductUnchanged(sourceName),
+      '',
+      RegisterSimilarProduct.withAnotherValue(sourceName, attribute, value),
     );
   },
 );
@@ -556,11 +535,11 @@ When('بدون ذخیره از فرم ثبت محصول انصراف می دهد
 
 When(
   '{actor} روی محصول {string} در درخت محصولات کلیک می کند',
-  (actor: Actor, path: string) => actor.attemptsTo(OpenTheProductDetails(path)),
+  (actor: Actor, name: string) => actor.attemptsTo(OpenTheProductDetails(name)),
 );
 
-Then('در جزئیات محصول نام {string} نمایش داده شود', (path: string) =>
-  actorInTheSpotlight().attemptsTo(EnsureTheProductDetailsShowTheName(path)),
+Then('در جزئیات محصول نام {string} نمایش داده شود', (name: string) =>
+  actorInTheSpotlight().attemptsTo(EnsureTheProductDetailsShowTheName(name)),
 );
 
 Then('پوشه محصول در جزئیات آن {string} باشد', (folderPath: string) =>
@@ -588,8 +567,8 @@ Then(
 
 When(
   '{actor} از جزئیات محصول {string} نام آن را به {string} تغییر می دهد',
-  (actor: Actor, path: string, newName: string) =>
-    actor.attemptsTo(RenameProductFromItsDetails(path, newName)),
+  (actor: Actor, name: string, newName: string) =>
+    actor.attemptsTo(RenameProductFromItsDetails(name, newName)),
 );
 
 When(
@@ -613,9 +592,9 @@ Then('ویرایش و تعریف محصول مشابه در جزئیات محص�
 // (issue #141)
 //
 // **UI**, like every similar-product action: the source's node menu opens the new product form,
-// which takes the source's «نحوه نام‌گذاری» and name. The manual source is product-tree's «اینکه
-// محصولی با نام دستی … در پوشه … ثبت شده باشد», and «نام کامل محصول «path» «…» باشد» is
-// product-tree.steps.ts's; «محصول … بدون تغییر …» is issue #133's, above.
+// which takes the source's «نحوه نام‌گذاری» and name. The manual source «محصولی با نام دستی … در پوشه
+// … ثبت شده باشد» and «محصول … در پوشه … در سیستم ثبت شده باشد» are product-tree.steps.ts's;
+// «محصول … بدون تغییر …» is issue #133's, above.
 
 Then('فرم ثبت محصول جدید با نام دستی {string} باز شود', (name: string) =>
   actorInTheSpotlight().attemptsTo(
@@ -623,13 +602,14 @@ Then('فرم ثبت محصول جدید با نام دستی {string} باز ش�
   ),
 );
 
+// The new product's name is its family's and values', which the outcome states.
 When(
-  '{actor} محصول مشابه {string} را با نام گذاری بر اساس مسیر و عبارت تکمیلی {string} ثبت می کند',
-  (actor: Actor, sourceName: string, closingPhrase: string) =>
+  '{actor} محصول مشابه {string} را با نام گذاری خودکار ثبت می کند',
+  (actor: Actor, sourceName: string) =>
     actsOnTheSimilarProductOf(
       actor,
       sourceName,
-      pathOf([...segmentsOf(parentPathOf(sourceName)), closingPhrase]),
-      RegisterSimilarProduct.withPathNaming(sourceName, closingPhrase),
+      '',
+      RegisterSimilarProduct.withAutomaticNaming(sourceName),
     ),
 );

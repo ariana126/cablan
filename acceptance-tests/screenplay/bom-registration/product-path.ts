@@ -1,15 +1,12 @@
 /**
- * How the product tree's Gherkin names a place (product-tree.feature): a path of names joined by
- * «›» (U+203A) with a space either side — «شبکه › UTP › مس». A product is named by its full path, a
- * folder by its own; the empty path is the root. A product's *full name* is its path's names joined
- * by one space and its *full code* its path's codes joined by «/» (the design's R3).
- *
- * A name with no «›» is a path of one segment — a product or folder at the root — so every older
- * scenario's product name («کابل NYY») reads here unchanged: at the root, the own name, the path and
- * the full name are one and the same.
+ * How the product tree's Gherkin names a folder (product-tree.feature): a path of names joined by
+ * «›» (U+203A) with a space either side — «شبکه › UTP › مس», the family's folder first, then one
+ * folder per attribute value in the family's tree order; the empty path is the root. A product is
+ * named by its **full name** alone, unique in the whole system. A folder's *full name* is its path's
+ * names joined by one space, and a *full code* the path's codes joined by «/».
  */
 
-export const PATH_SEPARATOR = ' › ';
+const PATH_SEPARATOR = ' › ';
 
 const SEPARATOR = '›';
 
@@ -20,17 +17,7 @@ export const segmentsOf = (path: string): string[] =>
 export const pathOf = (segments: string[]): string =>
   segments.join(PATH_SEPARATOR);
 
-/** The last name of `path` — what the node itself is called. */
-export const ownNameOf = (path: string): string => {
-  const segments = segmentsOf(path);
-  return segments[segments.length - 1] ?? '';
-};
-
-/** The path of the folder `path` sits in — the empty path for a node at the root. */
-export const parentPathOf = (path: string): string =>
-  pathOf(segmentsOf(path).slice(0, -1));
-
-/** `path` written the way the backend writes a full name: its names joined by one space. */
+/** `path` written the way the backend writes a folder's full name: its names joined by a space. */
 export const fullNameOf = (path: string): string => segmentsOf(path).join(' ');
 
 /** Exact, but for surrounding whitespace. Never digit-normalised: the backend stores Latin digits
@@ -38,19 +25,18 @@ export const fullNameOf = (path: string): string => segmentsOf(path).join(' ');
 export const sameTreeText = (a: string, b: string): boolean =>
   a.trim() === b.trim();
 
-/**
- * Whether `code` is one a folder or product can be given today: two digits, «01» to «99» (issue
- * #148). Anything else the Gherkin states («7», «002», «tmp-1», «CAT6-01») is a code from before the
- * automatic ones, which only the test stack's legacy doors can still store.
- */
-export const isTwoDigitCode = (code: string): boolean =>
-  /^(0[1-9]|[1-9][0-9])$/.test(code);
-
-/** The codes a «… با کدهای "02 › 03 › 04"» / «… با کد کامل "02/03/04/01"» phrase lists. */
+/** The codes a «… کدهای "02 › 03 › 04"» phrase, or a full code «02/03/04/01», lists. */
 export const codesOf = (codes: string): string[] =>
   codes.includes(SEPARATOR)
     ? segmentsOf(codes)
     : codes.split('/').map((code) => code.trim());
+
+/** The items of a Persian list phrase («مس، CCA») — values, attributes or codes. */
+export const itemsOf = (list: string): string[] =>
+  list
+    .split('،')
+    .map((item) => item.trim())
+    .filter((item) => item !== '');
 
 /** A folder as far as walking a path needs it. */
 export interface FolderLink {
@@ -81,37 +67,26 @@ export const folderIdAlong = (
   return parentId;
 };
 
-/**
- * Whether `product` is the one `nameOrPath` names: its full name is the path's names joined by a
- * space. A product read before the backend reports full names falls back to its own name — the
- * same thing at the root, where every product outside product-tree.feature lives.
- *
- * A manually named product (issue #141) keeps a full name that is not its path's: «کابل شبکه › مس ›
- * 0.52 › UTP › کابل لگراند ویژه» names the product «کابل لگراند ویژه» filed in «… › UTP». It is
- * matched by its own name **in the path's folder**, which takes the folder list. Without
- * `folders`, a manual product matches only by its full name (a bare name such as «کابل لگراند
- * ویژه»), never by a path. `product-folder-records.ts#productsNamed` reads both.
- */
-export const isTheProductNamed = (
-  product: {
-    name: string;
-    fullName?: string | null;
-    naming?: string;
-    folderId?: string | null;
-  },
-  nameOrPath: string,
-  folders?: FolderLink[],
-): boolean => {
-  if (sameTreeText(product.fullName ?? product.name, fullNameOf(nameOrPath))) {
-    return true;
+/** The path of the folder `folderId` points at — the empty path for the root. */
+export const pathOfTheFolder = (
+  folders: FolderLink[],
+  folderId: string | null,
+): string => {
+  const segments: string[] = [];
+  let id = folderId;
+  while (id !== null) {
+    const folder = folders.find((candidate) => candidate.id === id);
+    if (!folder) {
+      throw new Error(`Folder ${id} is not in the product tree.`);
+    }
+    segments.unshift(folder.name);
+    id = folder.parentId ?? null;
   }
-  if (product.naming !== 'manual' || folders === undefined) {
-    return false;
-  }
-  const folderId = folderIdAlong(folders, parentPathOf(nameOrPath));
-  return (
-    folderId !== undefined &&
-    (product.folderId ?? null) === folderId &&
-    sameTreeText(product.name, ownNameOf(nameOrPath))
-  );
+  return pathOf(segments);
 };
+
+/** Whether `product` is the one `fullName` names. */
+export const isTheProductNamed = (
+  product: { fullName: string },
+  fullName: string,
+): boolean => sameTreeText(product.fullName, fullName);

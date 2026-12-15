@@ -6,7 +6,7 @@ import '@framework/infrastructure';
 
 import { Identity } from '@framework/domain';
 import { ExceptionMapper, ProblemDetail } from '@framework/infrastructure';
-import { ForbiddenException, HttpStatus } from '@nestjs/common';
+import { HttpStatus } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import {
   ComponentNameAlreadyExists,
@@ -16,18 +16,27 @@ import {
   MaterialImportHasInvalidRows,
   MaterialImportNotFound,
   MaterialNameAlreadyExists,
+  ProductAttributeNameTaken,
+  ProductAttributeNotFound,
+  ProductClassificationChangeUnconfirmed,
+  ProductFamilyNameTaken,
+  ProductFamilyNotFound,
   ProductFolderNotFound,
-  ProductMoveNotPermitted,
 } from '@products/application/exceptions';
+import { ClassificationInputInvalid } from '@products/domain/exceptions/classification-input-invalid.exception';
 import { MaterialImportAlreadyReverted } from '@products/domain/exceptions/material-import-already-reverted.exception';
 import { MaterialImportNotLatest } from '@products/domain/exceptions/material-import-not-latest.exception';
 import { MaterialImportNotRevertible } from '@products/domain/exceptions/material-import-not-revertible.exception';
-import { ProductCannotHaveChildren } from '@products/domain/exceptions/product-cannot-have-children.exception';
-import { ProductFolderMoveIntoItself } from '@products/domain/exceptions/product-folder-move-into-itself.exception';
+import { ProductAttributeValueMissing } from '@products/domain/exceptions/product-attribute-value-missing.exception';
+import { ProductAttributeValueNameTaken } from '@products/domain/exceptions/product-attribute-value-name-taken.exception';
+import { ProductAttributeValueNotAllowed } from '@products/domain/exceptions/product-attribute-value-not-allowed.exception';
+import { ProductFamilyAttributeValuesMissing } from '@products/domain/exceptions/product-family-attribute-values-missing.exception';
+import { ProductFamilyStructureIncomplete } from '@products/domain/exceptions/product-family-structure-incomplete.exception';
+import { ProductFamilyStructureTooLarge } from '@products/domain/exceptions/product-family-structure-too-large.exception';
 import { ProductFullNameEmpty } from '@products/domain/exceptions/product-full-name-empty.exception';
 import { ProductFullNameTaken } from '@products/domain/exceptions/product-full-name-taken.exception';
+import { ProductFullNamesClash } from '@products/domain/exceptions/product-full-names-clash.exception';
 import { ProductTreeCodeTaken } from '@products/domain/exceptions/product-tree-code-taken.exception';
-import { ProductTreeNameTaken } from '@products/domain/exceptions/product-tree-name-taken.exception';
 import { ProductTreeParentFull } from '@products/domain/exceptions/product-tree-parent-full.exception';
 import { ComponentName } from '@products/domain/value/component-name.vo';
 import { MaterialCode } from '@products/domain/value/material-code.vo';
@@ -41,6 +50,17 @@ import { ProductsExceptionMapper } from './exception.mapper';
 // `HttpExceptionFilter` asks the mappers in turn, so each exception must be
 // claimed by exactly one of them.
 const mappers: ExceptionMapper[] = [new ProductsExceptionMapper()];
+
+const AFFECTED = {
+  id: 'p-1',
+  fullName: 'کابل شبکه مس',
+  newFullName: 'کابل شبکه مسی',
+  fullCode: '01/01/01',
+  newFullCode: '01/01/01',
+  path: ['کابل شبکه', 'مس'],
+  newPath: ['کابل شبکه', 'مسی'],
+  inUse: true,
+};
 
 function problemFor(exception: unknown): ProblemDetail {
   const claiming = mappers.filter((mapper) => mapper.canMap(exception));
@@ -238,21 +258,7 @@ describe('Problem Details for materials, components and products', () => {
     });
   });
 
-  // Issue #137: read exactly as `RolesGuard`'s refusal of a wrong role.
-  it("maps a product move by anyone but the System Admin to the roles guard's 403", () => {
-    expect(
-      problemFor(ProductMoveNotPermitted.of('p-1')).asResponseBody(),
-    ).toEqual(
-      ProblemDetail.fromHttpException(
-        new ForbiddenException(
-          'You do not have permission to perform this action',
-        ),
-      ).asResponseBody(),
-    );
-  });
-
   it.each([
-    [ProductTreeNameTaken.of('مس'), 'product-tree-name-taken', { name: 'مس' }],
     [ProductTreeCodeTaken.of('04'), 'product-tree-code-taken', { code: '04' }],
     // Issue #148: all 99 codes taken, in a folder or at the root.
     [
@@ -271,9 +277,44 @@ describe('Problem Details for materials, components and products', () => {
       { fullName: 'شبکه UTP مس' },
     ],
     [
-      ProductCannotHaveChildren.of('p-1'),
-      'product-cannot-have-children',
-      { productId: 'p-1' },
+      ProductFullNamesClash.of(['کابل مس', 'کابل CCA']),
+      'product-full-names-clash',
+      { products: ['کابل مس', 'کابل CCA'] },
+    ],
+    [
+      ProductClassificationChangeUnconfirmed.of([AFFECTED]),
+      'product-classification-change-unconfirmed',
+      { products: [AFFECTED] },
+    ],
+    [
+      ProductFamilyNameTaken.of('کابل شبکه'),
+      'product-family-name-taken',
+      { name: 'کابل شبکه' },
+    ],
+    [
+      ProductAttributeNameTaken.of('مارک'),
+      'product-attribute-name-taken',
+      { name: 'مارک' },
+    ],
+    [
+      ProductAttributeValueNameTaken.of('مس'),
+      'product-attribute-value-name-taken',
+      { name: 'مس' },
+    ],
+    [
+      ProductFamilyAttributeValuesMissing.of('مارک', ['کابل مس']),
+      'product-family-attribute-values-missing',
+      { attributeName: 'مارک', products: ['کابل مس'] },
+    ],
+    [
+      ProductFamilyStructureIncomplete.at(['مس › 0.52']),
+      'product-family-structure-incomplete',
+      { branches: ['مس › 0.52'] },
+    ],
+    [
+      ProductFamilyStructureTooLarge.over(200_000),
+      'product-family-structure-too-large',
+      undefined,
     ],
   ])('maps %s to a 409 %s', (exception, typeUri, extensionMembers) => {
     expect(problemFor(exception)).toMatchObject({
@@ -283,15 +324,47 @@ describe('Problem Details for materials, components and products', () => {
     });
   });
 
-  it('maps a move into the folder itself to a 409 with no extension members', () => {
-    const problem = problemFor(ProductFolderMoveIntoItself.of('f-1'));
-
-    expect(problem).toMatchObject({
-      typeUri: 'product-folder-move-into-itself',
-      title: 'Product Folder Move Into Itself',
-      status: HttpStatus.CONFLICT,
+  it.each([
+    [
+      ProductFamilyNotFound.withId('fam-1'),
+      'product-family-not-found',
+      { familyId: 'fam-1' },
+    ],
+    [
+      ProductAttributeNotFound.withId('a-1'),
+      'product-attribute-not-found',
+      { attributeId: 'a-1' },
+    ],
+  ])('maps %s to a 404 %s', (exception, typeUri, extensionMembers) => {
+    expect(problemFor(exception)).toMatchObject({
+      typeUri,
+      status: HttpStatus.NOT_FOUND,
+      extensionMembers,
     });
-    expect(problem.extensionMembers).toBeUndefined();
+  });
+
+  it.each([
+    [
+      ProductAttributeValueMissing.of('مارک'),
+      'product-attribute-value-missing',
+      { attributeName: 'مارک' },
+    ],
+    [
+      ProductAttributeValueNotAllowed.of('مقطع هادی', '0.60'),
+      'product-attribute-value-not-allowed',
+      { attributeName: 'مقطع هادی', valueName: '0.60' },
+    ],
+    [
+      ClassificationInputInvalid.on('treeOrder', 'Each only once'),
+      'validation-error',
+      { errors: [{ field: 'treeOrder', message: 'Each only once' }] },
+    ],
+  ])('maps %s to a 400 %s', (exception, typeUri, extensionMembers) => {
+    expect(problemFor(exception)).toMatchObject({
+      typeUri,
+      status: HttpStatus.BAD_REQUEST,
+      extensionMembers,
+    });
   });
 
   // The full-name uniques are deferred: Postgres refuses them at commit,
@@ -342,6 +415,20 @@ describe('Problem Details for materials, components and products', () => {
     expect(problemFor(atCommit)).toMatchObject({
       typeUri: 'product-tree-code-taken',
       status: HttpStatus.CONFLICT,
+    });
+  });
+
+  it('maps a commit-time clash of two folders’ codes to the 409 product-tree-code-taken', () => {
+    const atCommit = Object.assign(
+      new Error(
+        'duplicate key value violates unique constraint "product_folder_parent_id_code_key"',
+      ),
+      { detail: 'Key (parent_id, code)=(f-1, 04) already exists.' },
+    );
+
+    expect(problemFor(atCommit)).toMatchObject({
+      typeUri: 'product-tree-code-taken',
+      extensionMembers: { code: '04' },
     });
   });
 

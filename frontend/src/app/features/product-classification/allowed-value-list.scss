@@ -1,0 +1,19 @@
+.values {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The value and, at the row's end, its place in names; they stack on a phone. */
+.values__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  column-gap: var(--cablan-space-4);
+  border-block-end: 1px solid var(--mat-sys-outline-variant);
+}
+
+.values__row:last-child {
+  border-block-end: 0;
+}

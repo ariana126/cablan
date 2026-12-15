@@ -1,5 +1,4 @@
 import { Check, d, Task } from '@serenity-js/core';
-import { WaitUntil } from '../common/polling';
 import {
   and,
   containAtLeastOneItemThat,
@@ -9,9 +8,10 @@ import {
   property,
 } from '@serenity-js/assertions';
 import { LastResponse, PatchRequest, Send } from '@serenity-js/rest';
-import { Click, Enter, isVisible } from '@serenity-js/web';
+import { Click, Enter } from '@serenity-js/web';
 import { ProductsPage } from '../ui/products-page';
 import {
+  EnsureTheProductIsShownInTheTree,
   OpenEditProductForm,
   WaitForTheProductFormToBeAnswered,
 } from './products-form';
@@ -28,7 +28,8 @@ export const EditProduct = {
   /**
    * Edits a product's name through the real "edit product" form — the UI door this feature's
    * top-level "ویرایش می کند" scenario drives. Locates the form by the product's *current* name,
-   * since that's what the rendered list still shows until the edit succeeds. Mirrors
+   * since that's what the tree still shows until the edit succeeds. The product is manually named, or
+   * the form has no name field to change. Mirrors
    * `screenplay/bom-registration/edit-component.ts#EditComponent.using`.
    */
   using: (currentName: string, changes: Partial<NewProductDetails>): Task =>
@@ -53,7 +54,7 @@ export const EditProduct = {
     ),
 };
 
-/** Through the UI, assert what the visitor sees: the edited name in the rendered list. */
+/** Through the UI, assert what the visitor sees: the edited name in the tree. */
 export const EnsureProductWasEditedWith = (
   changes: Partial<NewProductDetails>,
 ): Task => {
@@ -66,7 +67,7 @@ export const EnsureProductWasEditedWith = (
   const newName = changes.name;
   return Task.where(
     d`#actor ensures the product was edited to "${newName}"`,
-    WaitUntil(ProductsPage.productNamed(newName), isVisible()),
+    EnsureTheProductIsShownInTheTree(newName),
   );
 };
 
@@ -94,7 +95,7 @@ export const EnsureProductWasNotEdited = (): Task => {
           containAtLeastOneItemThat(
             and(
               property('id', equals(target.id)),
-              property('name', equals(target.name)),
+              property('fullName', equals(target.name)),
             ),
           ),
         ),

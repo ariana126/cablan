@@ -7,14 +7,14 @@ describe('isTreeNodeCode', () => {
     expect(isTreeNodeCode(code)).toBe(true);
   });
 
-  it.each(['', '5', '00', '100', 'ABC', 'tmp-3', '02/1'])('refuses «%s»', (code) => {
+  it.each(['', '5', '00', '100', 'ABC', 'TMP-3', '02/1'])('refuses «%s»', (code) => {
     expect(isTreeNodeCode(code)).toBe(false);
   });
 });
 
 describe('changedTreeNodeCode', () => {
   it('answers nothing for a code left as it was', () => {
-    expect(changedTreeNodeCode('tmp-3', 'tmp-3')).toBeUndefined();
+    expect(changedTreeNodeCode('TMP-3', 'TMP-3')).toBeUndefined();
   });
 
   it('reads the same code in Persian digits, or with spaces around it, as unchanged', () => {
@@ -35,18 +35,17 @@ describe('changedTreeNodeCode', () => {
 });
 
 describe('compareTreeNodeCodes', () => {
-  it('puts two-digit codes first, then «tmp» ones by number, then any other code, then none', () => {
-    const codes = [null, 'TMP-1', 'tmp-10', '99', 'tmp-2', '01', '003', '10'];
+  it('puts two-digit codes first, then any other code, then none, and «TMP» ones last by number', () => {
+    const codes = [null, 'TMP-10', '99', 'TMP-2', '01', '003', '10'];
 
     expect([...codes].sort(compareTreeNodeCodes)).toEqual([
       '01',
       '10',
       '99',
-      'tmp-2',
-      'tmp-10',
       '003',
-      'TMP-1',
       null,
+      'TMP-2',
+      'TMP-10',
     ]);
   });
 

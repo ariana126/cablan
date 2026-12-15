@@ -194,20 +194,42 @@ export const PROBLEM = {
   standardWeightRequired: 'https://my-api-doc.dev/problems/standard-weight-required',
   /** Product tree: a `parentId` / `folderId` (or the path's id) names no folder (`folderId`). */
   productFolderNotFound: 'https://my-api-doc.dev/problems/product-folder-not-found',
-  /** Product tree: a folder or product under the same parent already has the name (`name`) —
-   * folders and products share one namespace per parent. */
-  productTreeNameTaken: 'https://my-api-doc.dev/problems/product-tree-name-taken',
   /** Product tree: a folder or product under the same parent already has the code (`code`). */
   productTreeCodeTaken: 'https://my-api-doc.dev/problems/product-tree-code-taken',
-  /** Product tree: all 99 codes of the parent a folder or product is registered in, or moved to, are
-   * taken (`folderId`, `null` for the root) — folders and products share them. */
+  /** Product tree: all 99 codes of the folder a new folder or product would go in are taken
+   * (`folderId`, `null` for the root) — folders and products share them. */
   productTreeParentFull: 'https://my-api-doc.dev/problems/product-tree-parent-full',
   /** Product tree: another product anywhere in the tree already has this full name (`fullName`). */
   productFullNameTaken: 'https://my-api-doc.dev/problems/product-full-name-taken',
-  /** Product tree: a `parentId` / `folderId` names a product, which is always a leaf. */
-  productCannotHaveChildren: 'https://my-api-doc.dev/problems/product-cannot-have-children',
-  /** `POST /api/product-folders/{id}/move` — the destination is the folder or one below it. */
-  productFolderMoveIntoItself: 'https://my-api-doc.dev/problems/product-folder-move-into-itself',
+  /** A product, or an attribute's addition, without a value for an attribute (`attributeName`). */
+  productAttributeValueMissing: 'https://my-api-doc.dev/problems/product-attribute-value-missing',
+  /** A value the branch does not allow (`attributeName`, `valueName`). */
+  productAttributeValueNotAllowed:
+    'https://my-api-doc.dev/problems/product-attribute-value-not-allowed',
+  /** Product classification (issue #149): the family, or the attribute, is gone. */
+  productFamilyNotFound: 'https://my-api-doc.dev/problems/product-family-not-found',
+  productAttributeNotFound: 'https://my-api-doc.dev/problems/product-attribute-not-found',
+  /** Another family, attribute, or value of the same attribute has the name (`name`). */
+  productFamilyNameTaken: 'https://my-api-doc.dev/problems/product-family-name-taken',
+  productAttributeNameTaken: 'https://my-api-doc.dev/problems/product-attribute-name-taken',
+  productAttributeValueNameTaken:
+    'https://my-api-doc.dev/problems/product-attribute-value-name-taken',
+  /** The change would give products a full name another product has (`products`, by full name). */
+  productFullNamesClash: 'https://my-api-doc.dev/problems/product-full-names-clash',
+  /** Not a failure: the change alters `products` and waits for `confirmed: true` —
+   * `core/products/classification-change.ts` reads it. */
+  productClassificationChangeUnconfirmed:
+    'https://my-api-doc.dev/problems/product-classification-change-unconfirmed',
+  /** `POST …/attributes` — products of the family without a value for the new attribute
+   * (`attributeName`, `products` by full name). */
+  productFamilyAttributeValuesMissing:
+    'https://my-api-doc.dev/problems/product-family-attribute-values-missing',
+  /** A structure change over more combinations than the server works out. */
+  productFamilyStructureTooLarge:
+    'https://my-api-doc.dev/problems/product-family-structure-too-large',
+  /** A structure change that would leave branches without an allowed value (`branches`). */
+  productFamilyStructureIncomplete:
+    'https://my-api-doc.dev/problems/product-family-structure-incomplete',
   /** `GET /api/finance/proformas` (503) — Nosa, where the sales documents are kept, cannot be read
    * (finance area 0, ADR 0012). */
   salesDataUnavailable: 'https://my-api-doc.dev/problems/sales-data-unavailable',
@@ -237,8 +259,8 @@ export interface ProblemDetails {
   readonly errors?: readonly FieldProblem[];
   /** `user-already-exists` only. */
   readonly email?: string;
-  /** `component-name-already-exists`, `material-name-already-exists`, `product-tree-name-taken` —
-   * the colliding name. */
+  /** `component-name-already-exists`, `material-name-already-exists`, and the product
+   * classification's `…-name-taken` — the colliding name. */
   readonly name?: string;
   /** `product-tree-code-taken` — the colliding code. */
   readonly code?: string;
@@ -246,6 +268,14 @@ export interface ProblemDetails {
   readonly folderId?: string | null;
   /** `product-full-name-taken` — the colliding full name. */
   readonly fullName?: string;
+  /** The product classification's refusals naming an attribute, and a value of it. */
+  readonly attributeName?: string;
+  readonly valueName?: string;
+  /** `product-full-names-clash`, `product-family-attribute-values-missing` — full names;
+   * `product-classification-change-unconfirmed` — the products' changes. */
+  readonly products?: readonly unknown[];
+  /** `product-family-structure-incomplete` — each branch, «مس › 0.52». */
+  readonly branches?: readonly string[];
   /** `mi-code-already-exists` — the colliding MI code. */
   readonly miCode?: string;
   /** `mi-composition-duplicate-entry` — the component named twice (or holding the material). */
@@ -254,7 +284,9 @@ export interface ProblemDetails {
   readonly materialName?: string;
   /** `material-import-has-invalid-rows` only — each refused row with its error codes. */
   readonly rows?: readonly InvalidImportRowProblem[];
-  /** `record-has-dependents` only — which kinds of record reference the refused one. */
+  /** `record-has-dependents` only — what kind of record was refused, and which kinds of record
+   * reference it. */
+  readonly recordType?: string;
   readonly dependents?: readonly DependentsProblem[];
   /** `standard-weight-required` — each standard BOM an added line lacks a weight on;
    * `standard-bom-weight-missing` — each line of the MI without a weight. */

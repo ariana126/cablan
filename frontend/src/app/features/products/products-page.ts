@@ -1,10 +1,12 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import {
+  afterNextRender,
   ChangeDetectionStrategy,
   Component,
   computed,
   effect,
   inject,
+  Injector,
   signal,
   untracked,
   viewChild,
@@ -40,10 +42,8 @@ import {
 import {
   buildProductTree,
   filterProductTree,
-  ProductTreeFolder,
   ProductTreeNode,
-  ProductTreeProduct,
-  productTreeFolders,
+  productTreePath,
 } from '../../core/products/product-tree';
 import { AppProduct, ProductsGateway } from '../../core/products/products-gateway';
 import { CopyId } from '../../ui/copy-id-button/copy-id';
@@ -54,11 +54,9 @@ import { Icon } from '../../ui/icon/icon';
 import { PageHeader } from '../../ui/page-header/page-header';
 import { TableSearch } from '../../ui/table-search/table-search';
 import { askOffer, MI_OFFER, registerMi } from '../manufacturing-instructions/mi-offers';
-import { ConfirmDeleteFolderDialog } from './confirm-delete-folder-dialog';
 import { ConfirmDeleteProductDialog } from './confirm-delete-product-dialog';
-import { MoveTreeNodeDialog } from './move-tree-node-dialog';
 import { ProductDetailsDialog, ProductDetailsOutcome } from './product-details-dialog';
-import { ProductFolderDialog, ProductFolderDialogData } from './product-folder-dialog';
+import { ProductFolderDialog } from './product-folder-dialog';
 import { ProductFormDialog, ProductFormDialogResult } from './product-form-dialog';
 
 /** What a tree node's template is handed — the two kinds told apart by `kind`. */
@@ -66,7 +64,10 @@ const isFolder = (_index: number, node: ProductTreeNode): boolean => node.kind =
 
 /**
  * `/products`: the product tree (design `docs/superpowers/specs/2026-11-28-product-tree-design.md`).
- * Folders and products sit side by side under any folder or the root; a product is always a leaf.
+ * Its folders are the product families and their values (issue #149): the server files a product by
+ * them, so nobody makes, names, moves or deletes a folder here, nor moves a product. A folder's code
+ * stays the System Admin's to edit.
+ *
  * A `mat-tree` (flat nodes, `childrenAccessor`), so only the open folders' contents are rendered,
  * each `treeitem` named by its own name. The search box narrows it to the products whose full name
  * or full code holds the term, with the folders above them opened (`filterProductTree`).
@@ -103,21 +104,8 @@ const isFolder = (_index: number, node: ProductTreeNode): boolean => node.kind =
     <div class="page stack">
       <app-page-header
         heading="مدیریت محصولات"
-        description="محصولات در درختی از پوشه‌ها دسته‌بندی می‌شوند؛ نام و کد کامل هر محصول از مسیر آن ساخته می‌شود."
+        description="هر محصول با خانواده و ویژگی‌هایش ثبت می‌شود و سیستم آن را خودکار در پوشهٔ درست درخت می‌گذارد."
       >
-        <!-- Issue #137: the tree's structure — its folders, and a product's move — is the System
-             Admin's alone. -->
-        @if (!forbidden() && canManageTree()) {
-          <button
-            pageHeaderActions
-            matButton="outlined"
-            type="button"
-            (click)="openFolderDialog({ mode: 'create', parent: null })"
-          >
-            <mat-icon appIcon="folder-add" />پوشه جدید
-          </button>
-        }
-        <!-- One element per block: a block with two roots is not projected into the header. -->
         @if (!forbidden()) {
           <button pageHeaderActions matButton="filled" type="button" (click)="openCreateDialog()">
             <mat-icon appIcon="add" />محصول جدید
@@ -147,7 +135,7 @@ const isFolder = (_index: number, node: ProductTreeNode): boolean => node.kind =
             (retry)="reload()"
           />
         } @else if (tree().length === 0) {
-          <app-empty-state message="هیچ پوشه یا محصولی ثبت نشده است." />
+          <app-empty-state message="هیچ محصولی ثبت نشده است." />
         } @else if (shownTree().length === 0) {
           <app-empty-state
             message="موردی یافت نشد"
@@ -191,17 +179,19 @@ const isFolder = (_index: number, node: ProductTreeNode): boolean => node.kind =
               <mat-icon class="tree-row__kind" appIcon="folder" />
               <span class="tree-row__name">{{ node.name }}</span>
               <bdi class="tree-row__code cell-id">{{ node.code }}</bdi>
-              <button
-                matIconButton
-                class="icon-button--small tree-row__menu"
-                type="button"
-                [attr.aria-label]="'گزینه‌های ' + node.name"
-                [matMenuTriggerFor]="folderMenu"
-                [matMenuTriggerData]="{ node }"
-                (click)="rememberMenuTrigger($event)"
-              >
-                <mat-icon appIcon="more" />
-              </button>
+              @if (canEditFolderCodes()) {
+                <button
+                  matIconButton
+                  class="icon-button--small tree-row__menu"
+                  type="button"
+                  [attr.aria-label]="'گزینه‌های ' + node.name"
+                  [matMenuTriggerFor]="folderMenu"
+                  [matMenuTriggerData]="{ node }"
+                  (click)="rememberMenuTrigger($event)"
+                >
+                  <mat-icon appIcon="more" />
+                </button>
+              }
             </mat-tree-node>
 
             <!-- A product: its name, its own code and its full code, its menu. A click on the row,
@@ -253,42 +243,10 @@ const isFolder = (_index: number, node: ProductTreeNode): boolean => node.kind =
       </app-data-sheet>
 
       <mat-menu #folderMenu="matMenu">
-        <!-- Everyone who reaches the page registers a product here; the rest is the System
-             Admin's (issue #137), so the menu is never empty. -->
         <ng-template matMenuContent let-node="node">
-          @if (canManageTree()) {
-            <button
-              mat-menu-item
-              type="button"
-              (click)="openFolderDialog({ mode: 'create', parent: node.folder }, menuTrigger)"
-            >
-              <mat-icon appIcon="folder-add" /><span>پوشه جدید در اینجا</span>
-            </button>
-          }
-          <button mat-menu-item type="button" (click)="openCreateDialog(undefined, node.folder.id)">
-            <mat-icon appIcon="add" /><span>محصول جدید در اینجا</span>
+          <button mat-menu-item type="button" (click)="openFolderDialog(node.folder)">
+            <mat-icon appIcon="edit" /><span>ویرایش کد</span>
           </button>
-          @if (canManageTree()) {
-            <button
-              mat-menu-item
-              type="button"
-              (click)="openFolderDialog({ mode: 'edit', folder: node.folder }, menuTrigger)"
-            >
-              <mat-icon appIcon="edit" /><span>ویرایش</span>
-            </button>
-            <button mat-menu-item type="button" (click)="openMoveDialog(node)">
-              <mat-icon appIcon="move-to-folder" /><span>انتقال</span>
-            </button>
-            <mat-divider />
-            <button
-              mat-menu-item
-              class="menu-item--danger"
-              type="button"
-              (click)="openDeleteFolderDialog(node.folder)"
-            >
-              <mat-icon appIcon="delete" /><span>حذف</span>
-            </button>
-          }
         </ng-template>
       </mat-menu>
 
@@ -297,11 +255,6 @@ const isFolder = (_index: number, node: ProductTreeNode): boolean => node.kind =
           <button mat-menu-item type="button" (click)="openEditDialog(node.product)">
             <mat-icon appIcon="edit" /><span>ویرایش</span>
           </button>
-          @if (canManageTree()) {
-            <button mat-menu-item type="button" (click)="openMoveDialog(node)">
-              <mat-icon appIcon="move-to-folder" /><span>انتقال</span>
-            </button>
-          }
           <button mat-menu-item type="button" (click)="openCreateDialog(node.product)">
             <mat-icon appIcon="duplicate" /><span>تعریف محصول مشابه</span>
           </button>
@@ -332,8 +285,10 @@ export class ProductsPage {
   private readonly currentUser = inject(CurrentUserStore);
   protected readonly copyId = inject(CopyId);
 
-  /** Whether the tree's structure is offered: folders, and moving a product (issue #137). */
-  protected readonly canManageTree = computed(() => canManageProductTree(this.currentUser.role()));
+  /** Whether a folder has a menu, with its one item «ویرایش کد» (issue #137). */
+  protected readonly canEditFolderCodes = computed(() =>
+    canManageProductTree(this.currentUser.role()),
+  );
 
   protected readonly isFolder = isFolder;
   protected readonly childrenOf = (node: ProductTreeNode): ProductTreeNode[] =>
@@ -400,32 +355,36 @@ export class ProductsPage {
 
   private readonly productTree = viewChild<MatTree<ProductTreeNode>>('productTree');
 
-  /** Folders to open once the tree next renders: those around a search's matches, or the one a
-   * folder or product was just added to. */
-  private readonly toOpen = signal<readonly string[]>([]);
+  /** The folder a product was just registered in, to open once the folders are read again: the
+   * system may have made it, and the ones above it, for that product. */
+  private readonly toReveal = signal<string | undefined>(undefined);
 
   /** The node's «گزینه‌های …» button, kept from its click — where a dialog opened from its menu
    * returns focus. */
   protected menuTrigger: HTMLElement | undefined;
 
   constructor() {
-    // A search shows its matches with every folder above them open.
+    const injector = inject(Injector);
+    // A search shows its matches with every folder above them open — all in one update, after the
+    // render that gives the tree its narrowed nodes: each update lays the whole tree out again.
     effect(() => {
+      const tree = this.productTree();
       const searching = this.query().trim() !== '';
       const shown = this.shownTree();
-      if (searching) {
-        untracked(() => this.toOpen.set(productTreeFolders(shown).map((folder) => folder.key)));
+      if (searching && tree !== undefined && shown.length > 0) {
+        afterNextRender(() => tree.expandAll(), { injector });
       }
     });
     effect(() => {
       const tree = this.productTree();
-      const keys = this.toOpen();
-      if (tree === undefined || keys.length === 0) {
+      const path = productTreePath(this.folders(), this.toReveal());
+      if (tree === undefined || path.length === 0) {
         return;
       }
       untracked(() => {
-        for (const key of keys) {
-          tree.expand({ key } as ProductTreeNode);
+        this.toReveal.set(undefined);
+        for (const folder of path) {
+          tree.expand({ key: `folder:${folder.id}` } as ProductTreeNode);
         }
       });
     });
@@ -464,7 +423,7 @@ export class ProductsPage {
         if (outcome === 'edit') {
           this.openEditDialog(product, row);
         } else if (outcome === 'duplicate') {
-          this.openCreateDialog(product, undefined, row);
+          this.openCreateDialog(product, row);
         }
       });
   }
@@ -478,59 +437,26 @@ export class ProductsPage {
     this.productsResource.reload();
   }
 
-  /** A new folder (at the root, or in a folder) or an edited one. */
-  protected openFolderDialog(data: ProductFolderDialogData, restoreFocus?: HTMLElement): void {
-    this.dialog
-      .open(ProductFolderDialog, { data, ...(restoreFocus ? { restoreFocus } : {}) })
-      .afterClosed()
-      .subscribe((saved) => {
-        if (saved === true) {
-          if (data.mode === 'create' && data.parent !== null) {
-            this.toOpen.set([`folder:${data.parent.id}`]);
-          }
-          this.reload();
-        }
-      });
-  }
-
-  protected openMoveDialog(node: ProductTreeFolder | ProductTreeProduct): void {
-    const data =
-      node.kind === 'folder'
-        ? { kind: 'folder' as const, folder: node.folder, folders: this.folders() }
-        : { kind: 'product' as const, product: node.product, folders: this.folders() };
-    this.afterSaved(
-      this.dialog.open(MoveTreeNodeDialog, { data, restoreFocus: this.menuTrigger }).afterClosed(),
-    );
-  }
-
-  protected openDeleteFolderDialog(folder: AppProductFolder): void {
+  protected openFolderDialog(folder: AppProductFolder): void {
     this.afterSaved(
       this.dialog
-        .open(ConfirmDeleteFolderDialog, { data: { folder }, restoreFocus: this.menuTrigger })
+        .open(ProductFolderDialog, { data: { folder }, restoreFocus: this.menuTrigger })
         .afterClosed(),
     );
   }
 
   /**
-   * «محصول جدید» (the root), a folder's «محصول جدید در اینجا» (`folderId`), or a product's «تعریف
-   * محصول مشابه» (`source`, issue #133): the same registration, pre-filled from the source — its
-   * folder included — and offering the new product's MI afterwards (MI design).
+   * «محصول جدید», or a product's «تعریف محصول مشابه» (`source`, issue #133): the same registration,
+   * pre-filled from the source, and offering the new product's MI afterwards (MI design).
    */
   protected openCreateDialog(
     source?: AppProduct,
-    folderId?: string,
     restoreFocus: HTMLElement | undefined = this.menuTrigger,
   ): void {
-    const fromMenu = source !== undefined || folderId !== undefined;
     this.dialog
       .open(ProductFormDialog, {
-        data: {
-          mode: 'create',
-          ...(source !== undefined ? { source } : {}),
-          ...(folderId !== undefined ? { folderId } : {}),
-          folders: this.folders(),
-        },
-        ...(fromMenu ? { restoreFocus } : {}),
+        data: { mode: 'create', ...(source !== undefined ? { source } : {}) },
+        ...(source !== undefined ? { restoreFocus } : {}),
       })
       .afterClosed()
       .subscribe((registered: ProductFormDialogResult) => {
@@ -538,7 +464,7 @@ export class ProductsPage {
           return;
         }
         if (registered.folderId !== null) {
-          this.toOpen.set([`folder:${registered.folderId}`]);
+          this.toReveal.set(registered.folderId);
         }
         this.reload();
         if (canManageManufacturingInstructions(this.currentUser.role())) {
@@ -578,12 +504,7 @@ export class ProductsPage {
     this.afterSaved(
       this.dialog
         .open(ProductFormDialog, {
-          data: {
-            mode: 'edit',
-            product,
-            canMove: this.canManageTree(),
-            folders: this.folders(),
-          },
+          data: { mode: 'edit', product },
           restoreFocus,
         })
         .afterClosed(),

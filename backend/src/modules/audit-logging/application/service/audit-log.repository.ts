@@ -33,6 +33,9 @@ export enum AuditRecordType {
   QcExecution = 'QcExecution',
   // A folder of the product tree.
   ProductFolder = 'ProductFolder',
+  // What products are classified by (issue #149).
+  ProductFamily = 'ProductFamily',
+  ProductAttribute = 'ProductAttribute',
 }
 
 export enum AuditAction {

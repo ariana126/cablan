@@ -16,7 +16,7 @@ export class ProductsTestingController {
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
     summary:
-      'Store a product coded with any text, in a folder or at the root — or, without a code, as before the product tree: no full name, at the root',
+      'Store a manually named product without a family, coded with any text, in a folder or at the root — or, without a code, as before the product tree: no full name, at the root',
   })
   async legacyProduct(@Body() body: LegacyProductDto): Promise<{ id: string }> {
     return { id: await this.fixtures.legacyProduct(body) };
@@ -31,13 +31,13 @@ export class ProductsTestingController {
     return { id: await this.fixtures.legacyFolder(body) };
   }
 
-  @Post('tree-code-backfill')
+  @Post('classification-carry-over')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({
     summary:
-      'Give every folder and product a tmp code, as the automatic_tree_codes migration did',
+      'Put every product at the root, without a family, its full name marked with " *" and coded TMP-<n>, and delete every folder, as the product_classification_carry_over migration did',
   })
-  async backfillTreeCodes(): Promise<void> {
-    await this.fixtures.backfillTreeCodes();
+  async carryOver(): Promise<void> {
+    await this.fixtures.carryOver();
   }
 }

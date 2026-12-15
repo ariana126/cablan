@@ -2,13 +2,13 @@ import { describe, expect, it } from 'vitest';
 
 import { AppProductFolder } from './product-folders-gateway';
 import { AppProduct } from './products-gateway';
+import { aProduct } from './testing/classification-fixtures';
 import {
   buildProductTree,
-  descendantFolderIds,
   filterProductTree,
   ProductTreeFolder,
   ProductTreeNode,
-  productTreeFolders,
+  productTreePath,
 } from './product-tree';
 
 function folder(
@@ -30,12 +30,12 @@ function product(
   fullName: string,
   fullCode: string | null,
 ): AppProduct {
-  return { id, folderId, name, naming: 'path', code, fullName, fullCode };
+  return aProduct({ id, folderId, name, naming: 'automatic', code, fullName, fullCode });
 }
 
 /** product-tree.feature's search outline: «شبکه › UTP › مس › LEGRAND» (02/03/04/07) and
- * «کواکسیال › RG6» (05/01), plus two root products still waiting for a code, «کابل NYY» (tmp-1) and «کابل NYM»
- * (tmp-2). */
+ * «کواکسیال › RG6» (05/01), plus two root products still waiting for a code, «کابل NYY» (TMP-1) and «کابل NYM»
+ * (TMP-2). */
 const FOLDERS = [
   folder('f-net', null, 'شبکه', '02', 'شبکه', '02'),
   folder('f-utp', 'f-net', 'UTP', '03', 'شبکه UTP', '02/03'),
@@ -47,8 +47,8 @@ const FOLDERS = [
 const PRODUCTS = [
   product('p-legrand', 'f-cu', 'LEGRAND', '07', 'شبکه UTP مس LEGRAND', '02/03/04/07'),
   product('p-rg6', 'f-coax', 'RG6', '01', 'کواکسیال RG6', '05/01'),
-  product('p-nyy', null, 'کابل NYY', 'tmp-1', 'کابل NYY', 'tmp-1'),
-  product('p-nym', null, 'کابل NYM', 'tmp-2', 'کابل NYM', 'tmp-2'),
+  product('p-nyy', null, 'کابل NYY', 'TMP-1', 'کابل NYY', 'TMP-1'),
+  product('p-nym', null, 'کابل NYM', 'TMP-2', 'کابل NYM', 'TMP-2'),
 ];
 
 /** Each node as its own name, children nested under it. */
@@ -61,7 +61,7 @@ function shapeOf(nodes: readonly ProductTreeNode[]): Shape[] {
 }
 
 describe('buildProductTree', () => {
-  it('nests folders and products under their parents, by code, «tmp» codes last', () => {
+  it('nests folders and products under their parents, by code, temporary codes last', () => {
     const tree = buildProductTree(FOLDERS, PRODUCTS);
 
     expect(shapeOf(tree)).toEqual([
@@ -99,7 +99,7 @@ describe('buildProductTree', () => {
     expect(shapeOf(tree)).toEqual(['LEGRAND']);
   });
 
-  // Issue #141: a path-named product with no closing phrase has no name of its own.
+  // An automatically named product has no name of its own.
   it('names a product with no name of its own by its full name', () => {
     const tree = buildProductTree(
       [folder('f-cu', null, 'مس', '4', 'مس', '4')],
@@ -162,23 +162,15 @@ describe('filterProductTree', () => {
   });
 });
 
-describe('productTreeFolders', () => {
-  it('lists every folder of a tree, depth first', () => {
-    const tree = buildProductTree(FOLDERS, PRODUCTS);
+describe('productTreePath', () => {
+  it('runs from the root down to the folder', () => {
+    const path = productTreePath(FOLDERS, FOLDERS.find(({ name }) => name === 'مس')?.id);
 
-    expect(productTreeFolders(tree).map((node) => node.name)).toEqual([
-      'شبکه',
-      'UTP',
-      'مس',
-      'کواکسیال',
-      'خالی',
-    ]);
+    expect(path.map(({ name }) => name)).toEqual(['شبکه', 'UTP', 'مس']);
   });
-});
 
-describe('descendantFolderIds', () => {
-  it('answers a folder and every folder below it', () => {
-    expect([...descendantFolderIds(FOLDERS, 'f-net')].sort()).toEqual(['f-cu', 'f-net', 'f-utp']);
-    expect([...descendantFolderIds(FOLDERS, 'f-coax')]).toEqual(['f-coax']);
+  it('is empty for a folder that is not there', () => {
+    expect(productTreePath(FOLDERS, 'gone')).toEqual([]);
+    expect(productTreePath(FOLDERS, undefined)).toEqual([]);
   });
 });

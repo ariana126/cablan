@@ -55,6 +55,7 @@ const EVERY_PATH = [
   'qc-executions',
   'manufacturing-instructions',
   'products',
+  'product-classification',
   'components',
   'materials',
   'equipment',
@@ -186,6 +187,7 @@ describe('navigation', () => {
       'اطلاعات پایه',
       '-روش تولید',
       '-محصولات',
+      '-طبقه‌بندی محصولات',
       '-اجزا',
       '-مواد اولیه',
       '-تجهیزات / دستگاه',
@@ -337,6 +339,16 @@ describe('navigation', () => {
       'boms/dashboard',
       'qc-executions',
     ]);
+  });
+
+  it("counts a family's page as held by the classification, directly after the products", () => {
+    const masterData = category(NAVIGATION, 'master-data');
+
+    expect(masterData.children[2].label).toBe('طبقه‌بندی محصولات');
+    expect(containsPath(masterData, 'product-classification/families/f1')).toBe(true);
+    expect(breadcrumbFor(NAVIGATION, 'product-classification').at(-1)?.label).toBe(
+      'طبقه‌بندی محصولات',
+    );
   });
 
   it('counts an equipment folder as held by the category its board is in', () => {

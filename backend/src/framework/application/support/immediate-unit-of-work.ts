@@ -8,6 +8,7 @@ import { UnitOfWork } from '../service/unit-of-work';
 export class ImmediateUnitOfWork extends UnitOfWork {
   private readonly keys: string[] = [];
   private depth = 0;
+  private snapshots = 0;
 
   run<T>(work: () => Promise<T>): Promise<T> {
     return this.within(work);
@@ -16,6 +17,16 @@ export class ImmediateUnitOfWork extends UnitOfWork {
   runExclusively<T>(lockKey: string, work: () => Promise<T>): Promise<T> {
     this.keys.push(lockKey);
     return this.within(work);
+  }
+
+  readOnSnapshot<T>(work: () => Promise<T>): Promise<T> {
+    this.snapshots += 1;
+    return this.within(work);
+  }
+
+  /** How many times reads were asked to be put together on one snapshot. */
+  snapshotsRead(): number {
+    return this.snapshots;
   }
 
   /**

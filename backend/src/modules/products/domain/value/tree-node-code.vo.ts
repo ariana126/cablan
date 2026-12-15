@@ -4,8 +4,8 @@ import { toAsciiDigits, ValueObject } from '@framework/domain';
  * The code of a node in the product tree — a folder's or a product's own
  * segment of a full code such as `02/03/04/01/07`. The system gives it, and a
  * person may change it, within two digits: `01` to `99` (issue #148). A
- * stored one may be older than that rule: `tmp-<n>`, given to every node that
- * existed when it came, until its code is edited or the node moves.
+ * stored one may be older than that rule: `TMP-<n>`, given to every product
+ * carried over into the classification, until its code is edited.
  */
 export class TreeNodeCode extends ValueObject {
   static readonly SEPARATOR = '/';
@@ -28,7 +28,7 @@ export class TreeNodeCode extends ValueObject {
   }
 
   /**
-   * A code as it is stored, `tmp-<n>` and older ones included, kept as it is
+   * A code as it is stored, `TMP-<n>` and older ones included, kept as it is
    * — for rehydration only, never for what a person typed.
    */
   static fromStored(code: string): TreeNodeCode {

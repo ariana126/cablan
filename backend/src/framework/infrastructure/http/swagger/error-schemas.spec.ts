@@ -14,12 +14,18 @@ describe('RecordHasDependentsSchema', () => {
 
   // Written out by hand, unlike the kinds: a record type missing here is one
   // the frontend's types cannot name either.
-  it('documents the product tree folder as a record type', () => {
+  it.each([
+    'ProductFolder',
+    // Issue #149.
+    'ProductFamily',
+    'ProductAttribute',
+    'ProductAttributeValue',
+  ])('documents %s as a record type', (type) => {
     const { recordType } = RecordHasDependentsSchema.properties as unknown as {
       recordType: { enum: string[] };
     };
 
-    expect(recordType.enum).toContain('ProductFolder');
+    expect(recordType.enum).toContain(type);
   });
 
   // ADR 0011: an MI is refused as a record in use like any other.

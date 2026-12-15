@@ -1,8 +1,8 @@
 import { toAsciiDigits, ValueObject } from '@framework/domain';
 
 /**
- * The one normalisation of a name in the product tree's namespace, folder or
- * product: trimmed, Persian/Arabic-Indic digits as English ones; case and
+ * The one normalisation of a name in the product tree, a folder's or a
+ * product's: trimmed, Persian/Arabic-Indic digits as English ones; case and
  * inner spaces kept. Whether the result may be empty is each value object's
  * to say.
  */
@@ -11,8 +11,8 @@ export function normaliseTreeNodeName(name: string): string {
 }
 
 /**
- * The name of a folder in the product tree — its own segment of the full
- * names below it. Trimmed, with Persian/Arabic-Indic digits stored as
+ * The name of a product family, an attribute or one of its values — and so of
+ * the folder the product tree makes of a family or a value. Trimmed, with Persian/Arabic-Indic digits stored as
  * English ones; otherwise kept as typed and compared exactly, like a
  * product's name.
  */

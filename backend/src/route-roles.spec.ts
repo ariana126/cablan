@@ -22,6 +22,8 @@ import { StandardBomController } from '@manufacturing-instructions/infrastructur
 import { GUARDS_METADATA } from '@nestjs/common/constants';
 import { Controllers as ProductsControllers } from '@products/infrastructure/http/controllers';
 import { ProductController } from '@products/infrastructure/http/controllers/product/product.controller';
+import { ProductAttributeController } from '@products/infrastructure/http/controllers/product-attribute/product-attribute.controller';
+import { ProductFamilyController } from '@products/infrastructure/http/controllers/product-family/product-family.controller';
 import { ProductFolderController } from '@products/infrastructure/http/controllers/product-folder/product-folder.controller';
 
 type ControllerClass = abstract new (...args: never[]) => unknown;
@@ -197,11 +199,9 @@ describe('route roles', () => {
     });
   });
 
-  // Issue #137: the product tree's structure is the System Admin's alone —
-  // every folder write; the folders stay readable to every production role,
-  // and the products' own writes stay Management's and the factory manager's
-  // too (moving a product is refused in its edit handler).
-  it('leaves every folder write to the system admin alone, keeping the products’ writes open', () => {
+  // Issue #149: a folder follows from the products below it; its code is all
+  // anyone edits, and the System Admin alone.
+  it('leaves a folder’s code to the system admin alone, the products’ writes open to Management and the factory manager too', () => {
     const roles = Object.fromEntries(
       guardedRoutes([ProductFolderController, ProductController]).map(
         (route) => [route.name, route.roles],
@@ -215,16 +215,35 @@ describe('route roles', () => {
 
     expect(roles).toEqual({
       [`${ProductFolderController.name}.list`]: [...PRODUCTION_ROLES],
-      [`${ProductFolderController.name}.register`]: [Role.SystemAdmin],
       [`${ProductFolderController.name}.update`]: [Role.SystemAdmin],
-      [`${ProductFolderController.name}.move`]: [Role.SystemAdmin],
-      [`${ProductFolderController.name}.deletion`]: [Role.SystemAdmin],
-      [`${ProductFolderController.name}.delete`]: [Role.SystemAdmin],
       [`${ProductController.name}.register`]: productWriters,
       [`${ProductController.name}.update`]: productWriters,
       [`${ProductController.name}.delete`]: productWriters,
       [`${ProductController.name}.list`]: [...PRODUCTION_ROLES],
     });
+  });
+
+  // Issue #149: read by whoever reads products, set up by the System Admin
+  // and the factory manager.
+  it('leaves the families and attributes to the system admin and the factory manager, readable to every production role', () => {
+    const routes = guardedRoutes([
+      ProductAttributeController,
+      ProductFamilyController,
+    ]);
+    const reads = routes.filter((route) => route.name.endsWith('.list'));
+    const writes = routes.filter((route) => !route.name.endsWith('.list'));
+
+    expect(reads.map((route) => route.roles)).toEqual([
+      [...PRODUCTION_ROLES],
+      [...PRODUCTION_ROLES],
+    ]);
+    expect(writes).toHaveLength(12);
+    for (const route of writes) {
+      expect([route.name, route.roles]).toEqual([
+        route.name,
+        [Role.SystemAdmin, Role.FactoryManager],
+      ]);
+    }
   });
 
   it('leaves completing the activities’ missing specialties to the system admin alone', () => {
@@ -245,7 +264,7 @@ describe('route roles', () => {
   // Issue #130: the factory manager does everything Management, the
   // technical manager, both inspectors and the reporter do, and reads the
   // audit log — never a System-Admin-only power, never the users.
-  it('opens to the factory manager every route another non-admin role reaches, and the audit log’s reads — nothing else', () => {
+  it('opens to the factory manager every route another non-admin role reaches, the audit log’s reads and the product classification — nothing else', () => {
     const everyRoute = guardedRoutes([
       ...OUTSIDE_MAINTENANCE,
       ...(MaintenanceControllers as ControllerClass[]),
@@ -261,6 +280,13 @@ describe('route roles', () => {
       (method) => `${AuditLogController.name}.${method}`,
     );
 
+    // Issue #149: what products are classified by is theirs to set up.
+    const classificationRoutes = new Set(
+      guardedRoutes([ProductAttributeController, ProductFamilyController]).map(
+        (route) => route.name,
+      ),
+    );
+
     const reachedByFactoryManager = everyRoute
       .filter((route) => (route.roles ?? []).includes(Role.FactoryManager))
       .map((route) => route.name);
@@ -268,7 +294,8 @@ describe('route roles', () => {
       .filter(
         (route) =>
           (route.roles ?? []).some((role) => otherNonAdminRoles.has(role)) ||
-          auditLogReads.includes(route.name),
+          auditLogReads.includes(route.name) ||
+          classificationRoutes.has(route.name),
       )
       .map((route) => route.name);
 

@@ -8,7 +8,10 @@ import {
   recordHasDependentsMessage,
 } from './record-has-dependents';
 
-function refusal(dependents: readonly RecordDependents[]): HttpErrorResponse {
+function refusal(
+  dependents: readonly RecordDependents[],
+  recordType = 'Material',
+): HttpErrorResponse {
   return new HttpErrorResponse({
     status: 409,
     url: '/api/materials/1',
@@ -17,7 +20,7 @@ function refusal(dependents: readonly RecordDependents[]): HttpErrorResponse {
       title: 'Record has dependents',
       status: 409,
       detail: 'Material 1 cannot be edited or deleted: it is referenced by 1 product.',
-      recordType: 'Material',
+      recordType,
       dependents,
     },
   });
@@ -51,15 +54,58 @@ describe('recordHasDependentsMessage', () => {
   // its full name, then the standard BOM by its MI code.
   it('names the product in use below a refused folder, and its standard BOM', () => {
     const message = recordHasDependentsMessage(
-      refusal([
-        { kind: 'product-in-use', count: 1, names: ['شبکه UTP مس LEGRAND'] },
-        { kind: 'standard-bom', count: 1, names: ['MI-100'] },
-      ]),
+      refusal(
+        [
+          { kind: 'product-in-use', count: 1, names: ['شبکه UTP مس LEGRAND'] },
+          { kind: 'standard-bom', count: 1, names: ['MI-100'] },
+        ],
+        'ProductFolder',
+      ),
       'edit',
     );
 
     expect(message).toBe(
       'امکان ویرایش این اطلاعات وجود ندارد، زیرا در ۱ محصول زیر این پوشه («شبکه UTP مس LEGRAND») و ۱ آنالیز استاندارد («MI-100») استفاده شده است.',
+    );
+  });
+
+  // Product classification (issue #149).
+  it('says a refused family has products, rather than being used in them', () => {
+    const message = recordHasDependentsMessage(
+      refusal([{ kind: 'product', count: 1, names: ['کابل شبکه مس 0.52'] }], 'ProductFamily'),
+      'delete',
+    );
+
+    expect(message).toBe(
+      'امکان حذف این اطلاعات وجود ندارد، زیرا این خانواده ۱ محصول («کابل شبکه مس 0.52») دارد.',
+    );
+  });
+
+  it('names the families a refused attribute is in, and the products a value is chosen for', () => {
+    const message = recordHasDependentsMessage(
+      refusal(
+        [
+          { kind: 'product-family', count: 2, names: ['کابل شبکه', 'کابل کواکسیال'] },
+          { kind: 'product', count: 1, names: ['کابل شبکه مس'] },
+        ],
+        'ProductAttribute',
+      ),
+      'delete',
+    );
+
+    expect(message).toBe(
+      'امکان حذف این اطلاعات وجود ندارد، زیرا در ۲ خانواده محصول («کابل شبکه، کابل کواکسیال») و ۱ محصول («کابل شبکه مس») استفاده شده است.',
+    );
+  });
+
+  it('speaks of no folder where products in use refuse a change of another record', () => {
+    const message = recordHasDependentsMessage(
+      refusal([{ kind: 'product-in-use', count: 1, names: ['کابل شبکه مس'] }], 'ProductFamily'),
+      'edit',
+    );
+
+    expect(message).toBe(
+      'امکان ویرایش این اطلاعات وجود ندارد، زیرا این خانواده ۱ محصول دارای روش تولید («کابل شبکه مس») دارد.',
     );
   });
 

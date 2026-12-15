@@ -13,7 +13,7 @@ import { ConfirmDeleteProductDialog } from './confirm-delete-product-dialog';
 const product = {
   id: 'product-1',
   name: 'ویجت',
-  naming: 'path',
+  naming: 'manual',
   code: '7',
   folderId: 'f1',
   fullName: 'شبکه ویجت',

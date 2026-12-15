@@ -9,31 +9,31 @@ import { Injectable } from '@nestjs/common';
 import { TransactionHost } from '@nestjs-cls/transactional';
 import { TransactionalAdapterPrisma } from '@nestjs-cls/transactional-adapter-prisma';
 import { Prisma } from '@prisma/client';
-import { ProductTreeCodeTaken } from '@products/domain/exceptions/product-tree-code-taken.exception';
-import { ProductTreeNameTaken } from '@products/domain/exceptions/product-tree-name-taken.exception';
 import { Product } from '@products/domain/product.aggregate';
 import { ProductRepository } from '@products/domain/service/product.repository';
 
 import { ProductMapper, ProductRecord } from './product.mapper';
-import { isUniqueViolationOn } from './product-tree-unique-violation';
 
-function toRecord(record: Prisma.ProductGetPayload<object>): ProductRecord {
-  return {
-    id: record.id,
-    name: record.name,
-    folderId: record.folderId,
-    code: record.code,
-    fullName: record.fullName,
-    fullCode: record.fullCode,
-    naming: record.naming,
-  };
-}
+const SELECT = {
+  id: true,
+  name: true,
+  folderId: true,
+  code: true,
+  fullName: true,
+  fullCode: true,
+  naming: true,
+  familyId: true,
+  attributeValues: { select: { attributeId: true, valueId: true } },
+} satisfies Prisma.ProductSelect;
+
+/** Registration order. */
+const ORDER = [
+  { createdAt: 'asc' },
+  { id: 'asc' },
+] satisfies Prisma.ProductOrderByWithRelationInput[];
 
 /**
- * `ModelDelegate<ProductRecord>` implemented by hand rather than returned
- * as `tx.product` directly: the row carries timestamps the domain never
- * sees, so this adapter reshapes every result into the flat `ProductRecord`
- * `ProductMapper` expects.
+ * A product with its attribute values in one read and one write.
  *
  * Built per call from `txHost.tx`, so it never opens a transaction of its
  * own: `upsert` runs inside the one `PrismaEntityRepository.save()` opened,
@@ -43,48 +43,37 @@ function toRecord(record: Prisma.ProductGetPayload<object>): ProductRecord {
 class ProductDelegate implements ModelDelegate<ProductRecord> {
   constructor(private readonly db: Prisma.TransactionClient) {}
 
-  async findUnique(args: {
-    where: { id: string };
-  }): Promise<ProductRecord | null> {
-    const record = await this.db.product.findUnique({ where: args.where });
-    return record ? toRecord(record) : null;
+  findUnique(args: { where: { id: string } }): Promise<ProductRecord | null> {
+    return this.db.product.findUnique({ ...args, select: SELECT });
   }
 
-  async upsert(args: {
+  async upsert({
+    where,
+    create,
+  }: {
     where: { id: string };
     create: ProductRecord;
-    update: Omit<ProductRecord, 'id'>;
   }): Promise<ProductRecord> {
-    const { where, create, update } = args;
-    const saved = await this.db.product.upsert({
-      where,
-      create: {
-        id: create.id,
-        name: create.name,
-        folderId: create.folderId,
-        code: create.code,
-        fullName: create.fullName,
-        fullCode: create.fullCode,
-        naming: create.naming,
-      },
-      update: {
-        name: update.name,
-        folderId: update.folderId,
-        code: update.code,
-        fullName: update.fullName,
-        fullCode: update.fullCode,
-        naming: update.naming,
-      },
+    const { attributeValues, ...row } = create;
+    await this.db.product.upsert({ where, create: row, update: row });
+    // A value is never changed, only added: an attribute its family takes.
+    await this.db.productAttributeValue.createMany({
+      data: attributeValues.map((value) => ({ ...value, productId: row.id })),
+      skipDuplicates: true,
     });
-    return toRecord(saved);
+    return create;
   }
 
-  async delete(args: { where: { id: string } }): Promise<ProductRecord> {
-    const record = await this.db.product.delete({ where: args.where });
-    return toRecord(record);
+  delete(args: { where: { id: string } }): Promise<ProductRecord> {
+    return this.db.product.delete({ ...args, select: SELECT });
   }
 }
 
+/**
+ * Full names and full codes are unique in the database too, deferred to
+ * commit — outside any `save()`: `ProductsExceptionMapper` translates that
+ * refusal.
+ */
 @Injectable()
 export class PrismaProductRepository
   extends PrismaEntityRepository<Product, ProductRecord>
@@ -95,30 +84,6 @@ export class PrismaProductRepository
     dispatcher: DomainEventDispatcher,
   ) {
     super(txHost, dispatcher);
-  }
-
-  /**
-   * The handlers check the sibling namespace under the parent's lock; this
-   * is the backstop for a write that got past it. The partial unique
-   * indexes on (folder_id, name) and (folder_id, code) refuse it at once,
-   * and it surfaces as the same 409 the check gives. (A product's name or
-   * code clashing with a *folder's* has no index — only the lock holds it.)
-   * Full names and codes are unique too, but deferred to commit:
-   * `ProductsExceptionMapper` translates that refusal.
-   */
-  async save(entity: Product): Promise<void> {
-    try {
-      await super.save(entity);
-    } catch (error) {
-      if (isUniqueViolationOn(error, ['folder_id', 'name'])) {
-        throw ProductTreeNameTaken.of(entity.name().asString());
-      }
-      const code = entity.code();
-      if (code !== null && isUniqueViolationOn(error, ['folder_id', 'code'])) {
-        throw ProductTreeCodeTaken.of(code.asString());
-      }
-      throw error;
-    }
   }
 
   protected delegate(): ModelDelegate<ProductRecord> {
@@ -133,37 +98,52 @@ export class PrismaProductRepository
     return ProductMapper.toPersistence(entity);
   }
 
-  async list(): Promise<Product[]> {
-    const records = await this.txHost.tx.product.findMany();
-    return records.map((record) => this.toDomain(toRecord(record)));
+  list(): Promise<Product[]> {
+    return this.where({});
   }
 
-  async inFolder(folderId: Identity | null): Promise<Product[]> {
-    const records = await this.txHost.tx.product.findMany({
-      where: { folderId: folderId?.asString() ?? null },
-    });
-    return records.map((record) => this.toDomain(toRecord(record)));
+  inFolder(folderId: Identity | null): Promise<Product[]> {
+    return this.where({ folderId: folderId?.asString() ?? null });
   }
 
-  async inFolders(folderIds: readonly Identity[]): Promise<Product[]> {
-    if (folderIds.length === 0) {
-      return [];
-    }
-    const records = await this.txHost.tx.product.findMany({
-      where: { folderId: { in: folderIds.map((id) => id.asString()) } },
+  inFolders(folderIds: readonly Identity[]): Promise<Product[]> {
+    return this.where({
+      folderId: { in: folderIds.map((id) => id.asString()) },
     });
-    return records.map((record) => this.toDomain(toRecord(record)));
+  }
+
+  inFamilies(familyIds: readonly Identity[]): Promise<Product[]> {
+    return this.where({
+      familyId: { in: familyIds.map((id) => id.asString()) },
+    });
+  }
+
+  async countByFamily(): Promise<ReadonlyMap<string, number>> {
+    const counts = await this.txHost.tx.product.groupBy({
+      by: ['familyId'],
+      where: { familyId: { not: null } },
+      _count: true,
+    });
+    return new Map(
+      counts.map(({ familyId, _count }) => [familyId as string, _count]),
+    );
   }
 
   async findByFullName(fullName: string): Promise<Product | null> {
-    // A row not yet carried over has no stored full name: its name is it,
-    // at the root.
-    const record = await this.txHost.tx.product.findFirst({
-      where: {
-        OR: [{ fullName }, { fullName: null, folderId: null, name: fullName }],
-      },
+    const [product] = await this.withFullNames([fullName]);
+    return product ?? null;
+  }
+
+  withFullNames(fullNames: readonly string[]): Promise<Product[]> {
+    // A row not yet carried over has no stored full name: its name is it, at
+    // the root.
+    const among = { in: [...fullNames] };
+    return this.where({
+      OR: [
+        { fullName: among },
+        { fullName: null, folderId: null, name: among },
+      ],
     });
-    return record ? this.toDomain(toRecord(record)) : null;
   }
 
   async lockForEdit(productIds: readonly Identity[]): Promise<void> {
@@ -181,5 +161,14 @@ export class PrismaProductRepository
   async lockForSnapshot(productId: Identity): Promise<void> {
     await this.txHost.tx.$queryRaw`
       SELECT "id" FROM "product" WHERE "id" = ${productId.asString()} FOR SHARE`;
+  }
+
+  private async where(where: Prisma.ProductWhereInput): Promise<Product[]> {
+    const records = await this.txHost.tx.product.findMany({
+      where,
+      select: SELECT,
+      orderBy: ORDER,
+    });
+    return records.map((record) => this.toDomain(record));
   }
 }

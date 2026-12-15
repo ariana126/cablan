@@ -58,6 +58,8 @@ const OVERSEERS = EVERYONE.filter((role) => role !== Role.qc_inspector);
 /** The API's `@Roles(SystemAdmin, Management, FactoryManager)` and `QC_MANAGER_ROLES`. */
 const MANAGERS = [Role.system_admin, Role.management, Role.factory_manager] as const;
 const ADMINS = [Role.system_admin] as const;
+/** Who defines product families and attributes (issue #149) — the API's write roles on both. */
+const PRODUCT_CLASSIFIERS = [Role.system_admin, Role.factory_manager] as const;
 /** Who reads the audit log — the System Admin, and the Factory Manager since issue #130. */
 const AUDITORS = [Role.system_admin, Role.factory_manager] as const;
 /** Who keeps the equipment, the activity catalog and the PM plans — the API's
@@ -155,6 +157,10 @@ const MASTER_DATA = category('master-data', 'اطلاعات پایه', [
   // production role read them; the page is the writers', like the products'.
   page('manufacturing-instructions', 'روش تولید', MANAGERS),
   page('products', 'محصولات', MANAGERS),
+  // Families, attributes and allowed values (issue #149): what the products are registered by.
+  page('product-classification', 'طبقه‌بندی محصولات', PRODUCT_CLASSIFIERS, [
+    'product-classification/families/:id',
+  ]),
   page('components', 'اجزا', MANAGERS),
   page('materials', 'مواد اولیه', MANAGERS),
   page('equipment', 'تجهیزات / دستگاه', TECHNICAL_MANAGERS),

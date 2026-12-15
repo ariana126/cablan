@@ -1,0 +1,30 @@
+.attributes {
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: var(--mat-sys-corner-medium);
+  list-style: none;
+}
+
+.attributes__row {
+  display: flex;
+  align-items: center;
+  gap: var(--cablan-space-3);
+  padding: var(--cablan-space-2) var(--cablan-space-3);
+}
+
+.attributes__row + .attributes__row {
+  border-block-start: 1px solid var(--mat-sys-outline-variant);
+}
+
+.attributes__level {
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--cablan-meta);
+}
+
+.attributes__name {
+  flex: 1;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+  font: var(--cablan-data);
+}

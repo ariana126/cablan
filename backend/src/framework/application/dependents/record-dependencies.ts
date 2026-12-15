@@ -14,9 +14,8 @@ import {
 import { DependentsProbe } from './dependents-probe';
 import { RecordHasDependents } from './record-has-dependents.exception';
 import {
-  DEPENDENT_KINDS,
-  DependentKind,
   DependentRecord,
+  groupedByKind,
   RecordDependent,
   RecordReference,
 } from './record-reference';
@@ -95,26 +94,11 @@ export class RecordDependencies {
    * order: each counted, the named ones listed, names sorted.
    */
   async dependentsOf(reference: RecordReference): Promise<RecordDependent[]> {
-    const namesByKind = new Map<DependentKind, (string | null)[]>();
+    const dependents: DependentRecord[] = [];
     for (const probe of this.probes) {
-      for (const dependent of await probe.dependentsOf(reference)) {
-        RecordDependencies.add(namesByKind, dependent);
-      }
+      dependents.push(...(await probe.dependentsOf(reference)));
     }
-    return DEPENDENT_KINDS.flatMap((kind) => {
-      const names = namesByKind.get(kind) ?? [];
-      return names.length === 0
-        ? []
-        : [
-            {
-              kind,
-              count: names.length,
-              names: names
-                .filter((name): name is string => name !== null)
-                .toSorted((a, b) => a.localeCompare(b, 'fa')),
-            },
-          ];
-    });
+    return groupedByKind(dependents);
   }
 
   /** Throws `RecordHasDependents` when any record references `reference`. */
@@ -265,14 +249,5 @@ export class RecordDependencies {
     return after[field] === undefined || after[field] === before[field]
       ? {}
       : ({ [field]: after[field] } as Pick<RecordCorrection, K>);
-  }
-
-  private static add(
-    namesByKind: Map<DependentKind, (string | null)[]>,
-    dependent: DependentRecord,
-  ): void {
-    const names = namesByKind.get(dependent.kind) ?? [];
-    names.push(dependent.name);
-    namesByKind.set(dependent.kind, names);
   }
 }

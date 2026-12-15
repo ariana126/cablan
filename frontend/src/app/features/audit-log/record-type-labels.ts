@@ -18,4 +18,6 @@ export const RECORD_TYPE_LABELS: Readonly<Record<AppRecordType, string>> = {
   QcActivity: 'فعالیت QC',
   QcExecution: 'انجام QC',
   ProductFolder: 'پوشه محصولات',
+  ProductFamily: 'خانواده محصول',
+  ProductAttribute: 'ویژگی محصول',
 };

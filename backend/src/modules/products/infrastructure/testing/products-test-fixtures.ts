@@ -2,21 +2,21 @@ import { PrismaService } from '@framework/infrastructure';
 import { Injectable } from '@nestjs/common';
 import { ProductFolderNotFound } from '@products/application/exceptions';
 import { ProductName } from '@products/domain/value/product-name.vo';
-import { ProductNaming } from '@products/domain/value/product-naming.vo';
 import { TreeNodeCode } from '@products/domain/value/tree-node-code.vo';
 import { TreeNodeName } from '@products/domain/value/tree-node-name.vo';
 import { TreePath, TreeSegment } from '@products/domain/value/tree-path.vo';
 
 import { LegacyFolderDto } from './dto/legacy-folder.dto';
 import { LegacyProductDto } from './dto/legacy-product.dto';
-import { treeCodeMigrationSql } from './tree-code-migration';
+import { migrationSql } from './migration-sql';
 
 /**
  * State no client can reach any more, set up for an external test runner:
- * folders and products coded with any text, as before the system gave the
- * codes (issue #148); products stored before the product tree — no code, no
- * full name, at the root, a name others may share; and the migration that
- * gave every node its `tmp` code. Mounted only at `NODE_ENV=test`
+ * products without a family, and folders, as before products were classified
+ * (issue #149), coded with any text, as before the system gave the codes
+ * (issue #148); products stored before the product tree — no code, no full
+ * name, at the root, a name others may share; and the migration that carried
+ * every product over. Mounted only at `NODE_ENV=test`
  * (`ProductsTestingModule`).
  *
  * Written as rows, past the aggregates and the tree's rules: no event and no
@@ -48,9 +48,11 @@ export class ProductsTestFixtures {
     return folder.id;
   }
 
-  /** The `automatic_tree_codes` migration's SQL, run again: every code anew. */
-  async backfillTreeCodes(): Promise<void> {
-    await this.prisma.$executeRawUnsafe(treeCodeMigrationSql());
+  /** That migration's SQL, run again over every product there is. */
+  async carryOver(): Promise<void> {
+    await this.prisma.$executeRawUnsafe(
+      migrationSql('product_classification_carry_over'),
+    );
   }
 
   private async productRow(body: LegacyProductDto) {
@@ -61,11 +63,14 @@ export class ProductsTestFixtures {
     const folderId = body.folderId ?? null;
     const location = await this.pathTo(folderId);
     const code = TreeNodeCode.fromStored(body.code).asString();
+    // Named by its path, as the old tree did — typed whole, as the naming by
+    // path is gone.
+    const fullName = location.fullNameOf(name.asString());
     return {
-      name: name.asString(),
+      name: fullName,
       code,
       folderId,
-      fullName: ProductNaming.path().fullNameOf(location, name),
+      fullName,
       fullCode: location.fullCodeOf(code),
     };
   }

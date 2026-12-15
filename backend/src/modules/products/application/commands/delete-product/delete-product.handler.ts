@@ -1,14 +1,17 @@
 import { RecordDependencies, UnitOfWork } from '@framework/application';
 import { CommandHandler, ICommandHandler } from '@nestjs/cqrs';
+import { ProductTree } from '@products/application/service/product-tree';
 import { ProductTreeLock } from '@products/application/service/product-tree-lock';
 import { ProductRepository } from '@products/domain/service/product.repository';
 
 import { DeleteProductCommand } from './delete-product.command';
 
+/** Deletes a product nothing references, and the folders it leaves empty. */
 @CommandHandler(DeleteProductCommand)
 export class DeleteProductHandler implements ICommandHandler<DeleteProductCommand> {
   constructor(
     private readonly productRepository: ProductRepository,
+    private readonly tree: ProductTree,
     private readonly recordDependencies: RecordDependencies,
     private readonly lock: ProductTreeLock,
     private readonly unitOfWork: UnitOfWork,
@@ -16,9 +19,8 @@ export class DeleteProductHandler implements ICommandHandler<DeleteProductComman
 
   async execute(command: DeleteProductCommand): Promise<void> {
     await this.unitOfWork.run(async () => {
-      // Shared, before reading: a folder edit loading this product to give
-      // it a new full name would otherwise save it back after the delete.
-      await this.lock.lockStructureShared();
+      // Exclusive, before reading: nobody is placed in a folder it removes.
+      await this.lock.lockStructureExclusive();
       // Before asking what references it: an MI registered meanwhile either
       // commits first (and refuses the delete) or waits.
       await this.productRepository.lockForEdit([command.productId]);
@@ -30,9 +32,8 @@ export class DeleteProductHandler implements ICommandHandler<DeleteProductComman
         id: product.id.asString(),
       });
       product.delete();
-      // Hard delete: nothing references the product any more, so the row is
-      // removed outright rather than upserted behind a flag.
       await this.productRepository.delete(product);
+      await this.tree.pruneFrom(product.folderId());
     });
   }
 }

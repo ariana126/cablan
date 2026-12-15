@@ -64,6 +64,22 @@ export const routes: Routes = [
     load: () => import('./features/products/products-page').then((m) => m.ProductsPage),
   }),
   guardedRoute({
+    path: 'product-classification',
+    title: 'طبقه‌بندی محصولات · کابلان',
+    load: () =>
+      import('./features/product-classification/product-classification-page').then(
+        (m) => m.ProductClassificationPage,
+      ),
+  }),
+  guardedRoute({
+    path: 'product-classification/families/:id',
+    title: 'خانواده محصول · کابلان',
+    load: () =>
+      import('./features/product-classification/product-family-page').then(
+        (m) => m.ProductFamilyPage,
+      ),
+  }),
+  guardedRoute({
     path: 'standard-boms',
     title: 'آنالیز های استاندارد · کابلان',
     load: () =>

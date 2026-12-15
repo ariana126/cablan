@@ -1,0 +1,25 @@
+.order {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.order__row {
+  display: flex;
+  align-items: center;
+  gap: var(--cablan-space-2);
+  padding-block: var(--cablan-space-1);
+  border-block-end: 1px solid var(--mat-sys-outline-variant);
+}
+
+.order__position {
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--cablan-meta);
+}
+
+.order__name {
+  flex: 1;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+  font: var(--cablan-data);
+}

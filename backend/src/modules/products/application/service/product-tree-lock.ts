@@ -6,13 +6,12 @@ import { Identity } from '@framework/domain';
  * it inside one. Bound in infrastructure (Postgres advisory locks).
  *
  * Every write takes the **structure** lock first, before it reads anything:
- * shared by the writes that derive a full name from the tree as it stands
- * (registering a folder, registering, editing or deleting a product),
- * exclusive by the writes that change what full names below a folder are
- * (editing, moving and deleting a folder). So no product is given a full
- * name from a path a folder edit is rewriting, and no folder edit rewrites a
- * product another request is writing. The per-parent locks come after, for
- * the sibling namespace.
+ * exclusive by whatever makes or removes folders or rewrites full names and
+ * codes (registering and deleting a product, every write of a family or
+ * attribute, a folder's code), shared by the edit of one product. So no
+ * product is placed in a folder another request is removing, and no change of
+ * the classification rewrites a product another request is writing. An edit
+ * takes the per-parent lock next, for the codes beside it.
  */
 export abstract class ProductTreeLock {
   abstract lockStructureShared(): Promise<void>;
@@ -20,10 +19,8 @@ export abstract class ProductTreeLock {
   abstract lockStructureExclusive(): Promise<void>;
 
   /**
-   * The children of each parent (`null` for the root): every write adding a
-   * folder or product under a parent, or renaming, re-coding or deleting one
-   * there, takes its parent's, so the shared sibling namespace is checked
-   * and written by one request at a time. Taken in one fixed order whatever
+   * The children of each parent (`null` for the root), so the codes there are
+   * checked and written by one request at a time. Taken in one fixed order whatever
    * the order given, each once, so two callers never deadlock.
    */
   abstract lockParents(parentIds: readonly (Identity | null)[]): Promise<void>;

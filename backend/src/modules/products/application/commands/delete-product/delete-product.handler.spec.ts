@@ -1,121 +1,108 @@
-import {
-  RecordDependencies,
-  RecordHasDependents,
-} from '@framework/application';
-import { ImmediateUnitOfWork } from '@framework/application/support/immediate-unit-of-work';
-import { StubDependentsProbe } from '@framework/application/support/stub-dependents-probe';
+import { RecordHasDependents } from '@framework/application';
 import { EntityNotFound, Identity } from '@framework/domain';
-import { InMemoryProductRepository } from '@products/application/support/in-memory-product-repository';
-import { LockObservingProbe } from '@products/application/support/lock-observing-probe';
+import { ProductClassificationWorld } from '@products/application/support/product-classification-world';
 import { RecordingProductTreeLock } from '@products/application/support/recording-product-tree-lock';
-import { Product } from '@products/domain/product.aggregate';
-import { ProductName } from '@products/domain/value/product-name.vo';
-import { ProductNaming } from '@products/domain/value/product-naming.vo';
-import { TreeNodeCode } from '@products/domain/value/tree-node-code.vo';
-import { TreePath } from '@products/domain/value/tree-path.vo';
 
 import { DeleteProductCommand } from './delete-product.command';
 import { DeleteProductHandler } from './delete-product.handler';
 
-function seedWidget(productRepository: InMemoryProductRepository): Product {
-  return productRepository.seed(
-    Product.register(
-      ProductName.fromString('Widget'),
-      TreeNodeCode.fromStored('P-1'),
-      TreePath.root(),
-      ProductNaming.path(),
-    ),
+const COPPER = ['مس', '0.52', 'ساده', 'U/FTP', 'Legrand'];
+
+function makeSut() {
+  const world = ProductClassificationWorld.withNetworkCable();
+  const sut = new DeleteProductHandler(
+    world.products,
+    world.tree,
+    world.recordDependencies,
+    world.lock,
+    world.unitOfWork,
   );
+  const remove = (id: Identity) => sut.execute(new DeleteProductCommand(id));
+  return { world, remove };
 }
 
 describe('DeleteProductHandler', () => {
-  it('hard-deletes a product', async () => {
-    const productRepository = new InMemoryProductRepository();
-    const sut = new DeleteProductHandler(
-      productRepository,
-      new RecordDependencies([]),
-      new RecordingProductTreeLock(),
-      new ImmediateUnitOfWork(),
-    );
-    const product = seedWidget(productRepository);
+  it('deletes a product with the folders it leaves empty, up to the first still needed', async () => {
+    const { world, remove } = makeSut();
+    const product = await world.product('کابل شبکه', COPPER);
+    await world.product('کابل شبکه', [
+      'مس',
+      '0.40',
+      'ساده',
+      'U/FTP',
+      'Legrand',
+    ]);
 
-    await sut.execute(new DeleteProductCommand(product.id));
+    await remove(product.id);
 
-    await expect(productRepository.get(product.id)).rejects.toBeInstanceOf(
-      EntityNotFound,
-    );
+    expect(await world.products.find(product.id)).toBeNull();
+    expect(await world.folderNames()).toEqual([
+      'کابل شبکه 01',
+      'مس 01',
+      '0.40 02',
+      'ساده 01',
+      'U/FTP 01',
+      'Legrand 01',
+    ]);
+    expect(world.folders.savedEvents).toEqual([]);
   });
 
-  it('refuses deleting a product a standard BOM references, keeping it', async () => {
-    const productRepository = new InMemoryProductRepository();
-    const product = seedWidget(productRepository);
-    const probe = new StubDependentsProbe().given(
-      { type: 'Product', id: product.id.asString() },
-      [{ kind: 'standard-bom', name: 'MI-100' }],
-    );
-    const sut = new DeleteProductHandler(
-      productRepository,
-      new RecordDependencies([probe]),
-      new RecordingProductTreeLock(),
-      new ImmediateUnitOfWork(),
-    );
+  it('leaves no folder behind the last product of a family, its code free again', async () => {
+    const { world, remove } = makeSut();
+    const product = await world.product('کابل شبکه', COPPER);
 
-    await expect(
-      sut.execute(new DeleteProductCommand(product.id)),
-    ).rejects.toBeInstanceOf(RecordHasDependents);
-    expect(await productRepository.find(product.id)).not.toBeNull();
+    await remove(product.id);
+
+    expect(await world.folderNames()).toEqual([]);
   });
 
-  it('rejects deleting a product that does not exist', async () => {
-    const productRepository = new InMemoryProductRepository();
-    const sut = new DeleteProductHandler(
-      productRepository,
-      new RecordDependencies([]),
-      new RecordingProductTreeLock(),
-      new ImmediateUnitOfWork(),
-    );
+  it('keeps the folder another product is in', async () => {
+    const { world, remove } = makeSut();
+    const product = await world.product('کابل شبکه', COPPER);
+    await world.product('کابل شبکه', COPPER, 'کابل ویژه');
 
-    await expect(
-      sut.execute(new DeleteProductCommand(Identity.new())),
-    ).rejects.toBeInstanceOf(EntityNotFound);
+    await remove(product.id);
+
+    expect(await world.folderNames()).toHaveLength(6);
   });
 
-  // A folder edit loads the products below and saves them; a delete in
-  // between would be undone by that save. Deleting takes the structure lock
-  // shared, before it reads, so the two never interleave.
-  it('takes the tree-wide structure lock shared before reading anything', async () => {
-    const productRepository = new InMemoryProductRepository();
-    const lock = new RecordingProductTreeLock();
-    const sut = new DeleteProductHandler(
-      productRepository,
-      new RecordDependencies([]),
-      lock,
-      new ImmediateUnitOfWork(),
-    );
-    const product = seedWidget(productRepository);
+  it('deletes a product without a family, at the root', async () => {
+    const { world, remove } = makeSut();
+    const product = world.unclassified('کابل NYY *', 'TMP-1');
 
-    await sut.execute(new DeleteProductCommand(product.id));
-    lock.refuseStructure();
+    await remove(product.id);
 
-    expect(lock.taken).toEqual(['structure:shared']);
-    await expect(
-      sut.execute(new DeleteProductCommand(Identity.new())),
-    ).rejects.toThrow(RecordingProductTreeLock.REFUSED);
+    expect(await world.products.find(product.id)).toBeNull();
   });
 
-  it('locks the product against snapshots before it asks what references it', async () => {
-    const productRepository = new InMemoryProductRepository();
-    const lockObserver = new LockObservingProbe(productRepository);
-    const sut = new DeleteProductHandler(
-      productRepository,
-      new RecordDependencies([lockObserver]),
-      new RecordingProductTreeLock(),
-      new ImmediateUnitOfWork(),
+  it('refuses a product an MI references, keeping it and its folders', async () => {
+    const { world, remove } = makeSut();
+    const product = world.inUse(await world.product('کابل شبکه', COPPER));
+
+    await expect(remove(product.id)).rejects.toBeInstanceOf(
+      RecordHasDependents,
     );
-    const product = seedWidget(productRepository);
+    expect(await world.products.find(product.id)).not.toBeNull();
+    expect(await world.folderNames()).toHaveLength(6);
+  });
 
-    await sut.execute(new DeleteProductCommand(product.id));
+  it('refuses a product that does not exist', async () => {
+    const { remove } = makeSut();
 
-    expect(lockObserver.lockedWhenFirstAsked).toEqual([product.id]);
+    await expect(remove(Identity.new())).rejects.toBeInstanceOf(EntityNotFound);
+  });
+
+  it('takes the structure lock exclusive before reading, and the product’s before asking what uses it', async () => {
+    const { world, remove } = makeSut();
+    const product = await world.product('کابل شبکه', COPPER);
+
+    await remove(product.id);
+
+    expect(world.lock.taken).toEqual(['structure:exclusive']);
+    expect(world.lockObserver.lockedWhenFirstAsked).toEqual([product.id]);
+    world.lock.refuseStructure();
+    await expect(remove(Identity.new())).rejects.toThrow(
+      RecordingProductTreeLock.REFUSED,
+    );
   });
 });

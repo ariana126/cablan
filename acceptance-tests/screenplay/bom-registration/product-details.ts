@@ -12,37 +12,43 @@ export interface NewComponentInProduct {
 }
 
 /**
- * How a product's full name is made (issue #141, design
- * `docs/superpowers/specs/2026-11-30-manual-product-naming-design.md`): `path` — the folder names
- * joined by a space, then the product's own `name` as an optional closing phrase; `manual` — the
- * `name` exactly as typed. The full code is the path's codes either way.
+ * How a product's full name is made: `automatic` — the family's name, then the values it shows, in
+ * the family's name order; `manual` — exactly as typed. Its place in the tree is its family and
+ * values' either way.
  */
-export type ProductNaming = 'path' | 'manual';
+export type ProductNaming = 'automatic' | 'manual';
 
 export interface NewProductDetails {
-  /**
-   * The product's own name — or, where a step names the product by its place in the product tree,
-   * its full path («شبکه › UTP › LEGRAND», `product-path.ts`): then the last segment is the name and
-   * the rest the folder, unless `folder` is given.
-   */
+  /** The product's **full name** — what every step names a product by. Empty where the step names
+   * none: it is then automatically named, whatever that makes. */
   name: string;
   components: NewComponentInProduct[];
-  /** The own code a precondition states. Nobody sends one when registering (issue #148: the system
-   * gives the smallest free two-digit code); `register-product.ts#RegisterProductAndRememberIt` makes
-   * a stated one true afterwards. Absent, the product keeps whatever it was given. */
-  code?: string;
-  /** The path of the folder it is registered in; absent or empty is the root (or `name`'s path). */
+  /**
+   * What the step says of the product's classification, as names. Absent, the product is the one
+   * whose automatic name is `name` in some family, or else a manually named product of the suite's
+   * default family (`product-classification-records.ts#theClassificationOf` decides).
+   */
+  classification?: StatedClassification;
+  /** The same, stated as the folder the product is in («شبکه › UTP › مس»): its family, then its
+   * values in tree order. */
   folder?: string;
-  /** Issue #141. Absent is path naming, the backend's default — and every product a step registers
-   * without saying how it is named. */
+  /** Absent: automatic where the classification is stated or found, manual in the default family. */
   naming?: ProductNaming;
+  /** A code nobody can give today («CAT6-01», «TMP-1»): the product is stored as one from before the
+   * classification, at the root with that code (`testing/products/legacy-products`). */
+  legacyCode?: string;
+}
+
+/** A product's family and some or all of its attribute values, by name. */
+export interface StatedClassification {
+  /** Absent where the step leaves it to the name («محصول "کابل شبکه …" با نوع کابل "ساده"»). */
+  family?: string;
+  /** By attribute name. One left out takes a value the family allows. */
+  values: Record<string, string>;
 }
 
 let sequence = 0;
 const nextSequence = (): number => (sequence += 1);
-
-/** A name for a folder the scenario does not name. */
-export const freshFolderName = (): string => `پوشه تست ${nextSequence()}`;
 
 /**
  * A fresh, valid set of details for a brand-new raw material, nested inside a component — distinct
@@ -151,6 +157,12 @@ let lastAttempt: unknown;
 
 export const rememberAttempt = <T>(value: T): void => {
   lastAttempt = value;
+};
+
+/** Run before every scenario (`support/hooks.ts`): a `Then` whose action remembered nothing fails
+ * saying so, instead of judging the previous scenario's attempt. */
+export const forgetTheProductAttempt = (): void => {
+  lastAttempt = undefined;
 };
 
 export const theAttempt = <T>(): T => {

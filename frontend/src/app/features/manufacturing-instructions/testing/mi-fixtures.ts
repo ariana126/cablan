@@ -7,21 +7,27 @@ import { AppProduct } from '../../../core/products/products-gateway';
 export const PRODUCT: AppProduct = {
   id: 'p1',
   name: 'NYY',
-  naming: 'path',
+  naming: 'manual',
   code: '7',
   folderId: 'f1',
   fullName: 'کابل NYY',
   fullCode: '02/7',
+  familyId: null,
+  familyName: null,
+  attributes: [],
 };
 
 export const OTHER_PRODUCT: AppProduct = {
   id: 'p2',
   name: 'UTP',
-  naming: 'path',
+  naming: 'manual',
   code: '8',
   folderId: 'f1',
   fullName: 'کابل UTP',
   fullCode: '02/8',
+  familyId: null,
+  familyName: null,
+  attributes: [],
 };
 
 export const COMPONENTS: AppComponentRecord[] = [

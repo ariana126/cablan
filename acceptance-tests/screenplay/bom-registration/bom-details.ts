@@ -139,6 +139,12 @@ export const rememberAttempt = <T>(value: T): void => {
   lastAttempt = value;
 };
 
+/** Run before every scenario (`support/hooks.ts`): a `Then` whose action remembered nothing fails
+ * saying so, instead of judging the previous scenario's attempt. */
+export const forgetTheDailyBomAttempt = (): void => {
+  lastAttempt = undefined;
+};
+
 export const theAttempt = <T>(): T => {
   if (lastAttempt === undefined) {
     throw new Error(

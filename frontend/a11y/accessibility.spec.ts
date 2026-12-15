@@ -39,6 +39,11 @@ const authenticatedRoutes: string[] = [
   '/components',
   '/manufacturing-instructions',
   '/products',
+  // Product classification (issue #149): a family whose allowed values are complete, one branch
+  // having its own list, and one that still lacks values.
+  '/product-classification',
+  '/product-classification/families/fam-1',
+  '/product-classification/families/fam-2',
   '/standard-boms',
   '/boms',
   '/boms/dashboard',
@@ -274,9 +279,9 @@ async function seedAuthenticatedPage(page: Page): Promise<void> {
   await page.route('**/api/components', (route) =>
     route.fulfill({ json: [{ id: '1', name: 'جز نمونه' }] }),
   );
-  // The product tree (product-tree design): one folder at the root holding a folder holding a
-  // product, beside a product at the root — so `/products` has a folder, a product and, searched,
-  // an opened path to grade.
+  // The product tree, the projection of the classification below (issue #149): the folder of a
+  // family holding the folder of a value holding a product, beside a product not classified yet at
+  // the root — so `/products` has a folder, a product and, searched, an opened path to grade.
   await page.route('**/api/product-folders', (route) =>
     route.fulfill({
       json: [
@@ -297,19 +302,117 @@ async function seedAuthenticatedPage(page: Page): Promise<void> {
       json: [
         {
           id: '2',
-          name: 'LEGRAND',
+          // Named automatically, so it has no name of its own and the tree shows its full one.
+          name: '',
           code: '07',
           folderId: 'f2',
           fullName: 'شبکه UTP LEGRAND',
           fullCode: '02/03/07',
+          naming: 'automatic',
+          familyId: 'fam-1',
+          familyName: 'شبکه',
+          attributes: [
+            { attributeId: 'a1', attributeName: 'نوع کابل', valueId: 'v1', valueName: 'UTP' },
+            { attributeId: 'a2', attributeName: 'مارک', valueId: 'v3', valueName: 'LEGRAND' },
+          ],
         },
         {
           id: '1',
           name: 'محصول نمونه',
-          code: 'tmp-1',
+          code: 'TMP-1',
           folderId: null,
           fullName: 'محصول نمونه',
-          fullCode: 'tmp-1',
+          fullCode: 'TMP-1',
+          naming: 'manual',
+          familyId: null,
+          familyName: null,
+          attributes: [],
+        },
+      ],
+    }),
+  );
+  await page.route('**/api/product-attributes', (route) =>
+    route.fulfill({
+      json: [
+        {
+          id: 'a1',
+          name: 'نوع کابل',
+          values: [
+            { id: 'v1', name: 'UTP' },
+            { id: 'v2', name: 'FTP' },
+          ],
+        },
+        {
+          id: 'a2',
+          name: 'مارک',
+          values: [
+            { id: 'v3', name: 'LEGRAND' },
+            { id: 'v4', name: 'NEXANS' },
+          ],
+        },
+        {
+          id: 'a3',
+          name: 'نوع بسته بندی',
+          values: [
+            { id: 'v5', name: 'حلقه' },
+            { id: 'v6', name: 'قرقره' },
+          ],
+        },
+      ],
+    }),
+  );
+  await page.route('**/api/product-families', (route) =>
+    route.fulfill({
+      json: [
+        {
+          id: 'fam-1',
+          name: 'شبکه',
+          productCount: 1,
+          attributes: [
+            { id: 'a1', name: 'نوع کابل' },
+            { id: 'a2', name: 'مارک' },
+          ],
+          nameOrder: ['a1', 'a2'],
+          allowedValues: [
+            {
+              attributeId: 'a1',
+              branch: null,
+              values: [
+                { valueId: 'v1', name: 'UTP', showInName: true },
+                { valueId: 'v2', name: 'FTP', showInName: true },
+              ],
+            },
+            {
+              attributeId: 'a2',
+              branch: null,
+              values: [{ valueId: 'v4', name: 'NEXANS', showInName: true }],
+            },
+            {
+              attributeId: 'a2',
+              branch: ['v1'],
+              values: [
+                { valueId: 'v3', name: 'LEGRAND', showInName: true },
+                { valueId: 'v4', name: 'NEXANS', showInName: false },
+              ],
+            },
+          ],
+        },
+        {
+          id: 'fam-2',
+          name: 'کواکسیال',
+          productCount: 0,
+          attributes: [
+            { id: 'a1', name: 'نوع کابل' },
+            { id: 'a2', name: 'مارک' },
+          ],
+          nameOrder: ['a1', 'a2'],
+          allowedValues: [
+            {
+              attributeId: 'a1',
+              branch: null,
+              values: [{ valueId: 'v1', name: 'UTP', showInName: true }],
+            },
+          ],
         },
       ],
     }),
@@ -330,7 +433,7 @@ async function seedAuthenticatedPage(page: Page): Promise<void> {
                   standardLength: 305,
                   productId: '1',
                   productName: 'محصول نمونه',
-                  productCode: 'tmp-1',
+                  productCode: 'TMP-1',
                   components: [
                     {
                       componentId: '1',
@@ -2046,7 +2149,7 @@ async function stubProductRegistration(page: Page): Promise<void> {
           json: {
             id: '3',
             name: 'محصول تازه',
-            naming: 'path',
+            naming: 'automatic',
             code: '09',
             folderId: null,
             fullName: 'محصول تازه',
@@ -2057,11 +2160,23 @@ async function stubProductRegistration(page: Page): Promise<void> {
   );
 }
 
+async function chooseOption(page: Page, label: string, option: string): Promise<void> {
+  await page.getByRole('dialog').getByRole('combobox', { name: label }).click();
+  await page.getByRole('option', { name: option, exact: true }).click();
+}
+
+/** The open product form's family and one of its values each (issue #149). */
+async function chooseClassification(page: Page): Promise<void> {
+  await chooseOption(page, 'خانواده محصول', 'شبکه');
+  await chooseOption(page, 'نوع کابل', 'UTP');
+  await chooseOption(page, 'مارک', 'NEXANS');
+}
+
 async function openMiOffer(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'محصول جدید', exact: true }).click();
   const form = page.getByRole('dialog', { name: 'افزودن محصول' });
-  await form.getByLabel('عبارت تکمیلی').fill('محصول تازه');
-  await form.getByRole('button', { name: 'ثبت محصول' }).click();
+  await chooseClassification(page);
+  await form.getByRole('button', { name: 'ذخیره', exact: true }).click();
   await expect(page.getByRole('dialog', { name: OFFER_MI })).toBeVisible();
 }
 
@@ -2202,7 +2317,7 @@ for (const colourScheme of colourSchemes) {
                 standardLength: 305,
                 productId: '1',
                 productName: 'محصول نمونه',
-                productCode: 'tmp-1',
+                productCode: 'TMP-1',
                 components: [],
                 standardBomCount: 0,
                 currentStandardBomId: null,
@@ -2257,15 +2372,16 @@ for (const colourScheme of colourSchemes) {
   }) => {
     await seedAuthenticatedPage(page);
     await auditRoute(page, '/products', colourScheme, async (opened) => {
-      await opened.getByRole('button', { name: 'گزینه‌های محصول نمونه', exact: true }).click();
-      await opened.getByRole('menuitem', { name: 'تعریف محصول مشابه', exact: true }).click();
+      await openProductsPath(opened);
+      await openNodeMenuItem(opened, 'شبکه UTP LEGRAND', 'تعریف محصول مشابه');
       const form = opened.getByRole('dialog', { name: 'افزودن محصول' });
-      await expect(form.getByLabel('عبارت تکمیلی')).toHaveValue('محصول نمونه');
+      await expect(form.getByRole('combobox', { name: 'مارک' })).toContainText('LEGRAND');
+      await expect(form.getByText('شبکه UTP LEGRAND', { exact: true })).toBeVisible();
     });
   });
 
-  // Issue #141: the form in manual naming — its «نام کامل» refused empty, the preview saying the
-  // full name is still empty.
+  // Issue #141: the form in manual naming, saved with nothing chosen or typed — the family and
+  // «نام کامل» each refused under their own field.
   test(`/products' create form in manual naming, refused empty, has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
     page,
   }) => {
@@ -2278,8 +2394,8 @@ for (const colourScheme of colourSchemes) {
         .getByRole('radio', { name: 'دستی', exact: true })
         .click();
       await form.getByRole('textbox', { name: 'نام کامل', exact: true }).fill('');
-      await form.getByRole('button', { name: 'ثبت محصول' }).click();
-      await expect(form.getByText('نام کامل را وارد کنید.')).toBeVisible();
+      await form.getByRole('button', { name: 'ذخیره', exact: true }).click();
+      await expect(form.locator('mat-error')).toHaveCount(2);
     });
   });
 
@@ -2848,15 +2964,43 @@ test.describe('on a phone, portrait', () => {
 });
 
 /**
- * The product tree (product-tree design, issue-less): `/products` searched — a product two folders
- * deep with both folders opened —, a folder move refused as in use (a test-local `POST
- * /api/product-folders/f2/move` stub answering `record-has-dependents`), the move dialog with its
- * «مقصد» options open, and the folder delete confirmation once its count arrived. Every folder
- * action and a product's «انتقال» are the System Admin's alone (issue #137) — the seeded session.
+ * The product tree: `/products` searched — a product two folders deep with both folders opened —
+ * and the one thing still edited on it, a folder's code (the System Admin's alone, issue #137):
+ * refused under its field, and refused by the API in the dialog's alert. Beside them the product
+ * form (issue #149) with every attribute chosen, and the edit of a product not classified yet.
  */
 async function openNodeMenuItem(page: Page, node: string, item: string): Promise<void> {
   await page.getByRole('button', { name: `گزینه‌های ${node}`, exact: true }).click();
   await page.getByRole('menuitem', { name: item, exact: true }).click();
+}
+
+/** Searches, which opens the folders down to the product. */
+async function openProductsPath(page: Page): Promise<void> {
+  await page.getByRole('textbox', { name: 'جستجو در محصولات', exact: true }).fill('LEGRAND');
+  await expect(page.getByRole('treeitem', { name: 'شبکه UTP LEGRAND', exact: true })).toBeVisible();
+}
+
+const PROBLEMS = 'https://my-api-doc.dev/problems';
+
+/** Answers a write on `url` with a 409 of this problem, leaving every read to the seeded stubs. */
+async function refuse(page: Page, url: string, problem: Record<string, unknown>): Promise<void> {
+  await page.route(url, (route) =>
+    route.request().method() === 'GET'
+      ? route.fallback()
+      : route.fulfill({
+          status: 409,
+          contentType: 'application/problem+json',
+          json: { title: 'Refused', status: 409, ...problem },
+        }),
+  );
+}
+
+async function refuseFolderCode(page: Page): Promise<void> {
+  await openNodeMenuItem(page, 'شبکه', 'ویرایش کد');
+  const dialog = page.getByRole('dialog', { name: 'ویرایش کد پوشه', exact: true });
+  await dialog.getByRole('textbox', { name: 'کد', exact: true }).fill('5');
+  await dialog.getByRole('button', { name: 'ذخیره', exact: true }).click();
+  await expect(dialog.getByText('کد باید دو رقمی و از ۰۱ تا ۹۹ باشد.')).toBeVisible();
 }
 
 for (const colourScheme of colourSchemes) {
@@ -2864,116 +3008,219 @@ for (const colourScheme of colourSchemes) {
     page,
   }) => {
     await seedAuthenticatedPage(page);
-    await auditRoute(page, '/products', colourScheme, async (opened) => {
-      await opened.getByRole('textbox', { name: 'جستجو در محصولات', exact: true }).fill('LEGRAND');
-      await expect(opened.getByRole('treeitem', { name: 'LEGRAND', exact: true })).toBeVisible();
-    });
+    await auditRoute(page, '/products', colourScheme, openProductsPath);
   });
 
-  test(`/products' folder move refused as in use has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
+  // Issue #148: a code edited to anything but 01–99 is refused under its field.
+  test(`/products' folder code refused under its field has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
     page,
   }) => {
     await seedAuthenticatedPage(page);
-    await page.route('**/api/product-folders/f2/move', (route) =>
-      route.request().method() === 'POST'
-        ? route.fulfill({
-            status: 409,
-            contentType: 'application/problem+json',
-            json: {
-              type: 'https://my-api-doc.dev/problems/record-has-dependents',
-              title: 'Record has dependents',
-              status: 409,
-              recordType: 'ProductFolder',
-              dependents: [
-                { kind: 'product-in-use', count: 1, names: ['شبکه UTP LEGRAND'] },
-                { kind: 'standard-bom', count: 1, names: ['1234'] },
-              ],
-            },
-          })
-        : route.fallback(),
-    );
-    // Only the System Admin edits or moves a folder (issue #137), and a folder in use he edits is a
-    // correction he is asked to confirm — but a folder in use is moved by no one, so its move is
-    // where the in-use refusal still shows, in the move dialog's alert.
+    await auditRoute(page, '/products', colourScheme, refuseFolderCode);
+  });
+
+  test(`/products' folder code refused by the server has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
+    page,
+  }) => {
+    await seedAuthenticatedPage(page);
+    await refuse(page, '**/api/product-folders/f1', {
+      type: `${PROBLEMS}/product-tree-code-taken`,
+    });
     await auditRoute(page, '/products', colourScheme, async (opened) => {
-      await opened.getByRole('button', { name: 'باز کردن شبکه', exact: true }).click();
-      await openNodeMenuItem(opened, 'UTP', 'انتقال');
-      const dialog = opened.getByRole('dialog', { name: 'انتقال UTP', exact: true });
-      await dialog.getByRole('combobox', { name: 'مقصد', exact: true }).click();
-      await opened.getByRole('option', { name: 'ریشه', exact: true }).click();
-      await dialog.getByRole('button', { name: 'انتقال', exact: true }).click();
+      await openNodeMenuItem(opened, 'شبکه', 'ویرایش کد');
+      const dialog = opened.getByRole('dialog', { name: 'ویرایش کد پوشه', exact: true });
+      await dialog.getByRole('textbox', { name: 'کد', exact: true }).fill('05');
+      await dialog.getByRole('button', { name: 'ذخیره', exact: true }).click();
       await expect(dialog.getByRole('alert')).toBeVisible();
     });
   });
 
-  test(`/products' move dialog with its destinations open has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
+  test(`/products' create form with every attribute chosen has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
     page,
   }) => {
     await seedAuthenticatedPage(page);
     await auditRoute(page, '/products', colourScheme, async (opened) => {
-      await openNodeMenuItem(opened, 'محصول نمونه', 'انتقال');
-      const dialog = opened.getByRole('dialog', { name: 'انتقال محصول نمونه', exact: true });
-      await dialog.getByRole('combobox', { name: 'مقصد', exact: true }).click();
-      await expect(opened.getByRole('option', { name: 'ریشه', exact: true })).toBeVisible();
+      await opened.getByRole('button', { name: 'محصول جدید', exact: true }).click();
+      await chooseClassification(opened);
+      // «NEXANS» stays out of names in this branch.
+      await expect(opened.getByRole('dialog').getByText('شبکه UTP', { exact: true })).toBeVisible();
     });
   });
 
-  test(`/products' folder delete confirmation has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
-    page,
-  }) => {
-    await seedAuthenticatedPage(page);
-    await page.route('**/api/product-folders/f1/deletion', (route) =>
-      route.fulfill({ json: { folderCount: 2 } }),
-    );
-    await auditRoute(page, '/products', colourScheme, async (opened) => {
-      await openNodeMenuItem(opened, 'شبکه', 'حذف');
-      await expect(opened.getByRole('dialog').getByText('۲ پوشه حذف خواهند شد')).toBeVisible();
-    });
-  });
-
-  test(`/products' new folder dialog has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
-    page,
-  }) => {
-    await seedAuthenticatedPage(page);
-    await auditRoute(page, '/products', colourScheme, async (opened) => {
-      await opened.getByRole('button', { name: 'پوشه جدید', exact: true }).click();
-      await expect(
-        opened
-          .getByRole('dialog', { name: 'پوشه جدید', exact: true })
-          .getByText('کد پوشه را سیستم هنگام ثبت تعیین می‌کند.'),
-      ).toBeVisible();
-    });
-  });
-
-  // Issue #148: a code edited to anything but 01–99 is refused under its field.
-  test(`/products' folder edit with its code refused has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
-    page,
-  }) => {
-    await seedAuthenticatedPage(page);
-    await auditRoute(page, '/products', colourScheme, async (opened) => {
-      await openNodeMenuItem(opened, 'شبکه', 'ویرایش');
-      const dialog = opened.getByRole('dialog', { name: 'ویرایش پوشه', exact: true });
-      await dialog.getByRole('textbox', { name: 'کد', exact: true }).fill('5');
-      await dialog.getByRole('button', { name: 'ثبت', exact: true }).click();
-      await expect(dialog.getByText('کد باید دو رقمی و از ۰۱ تا ۹۹ باشد.')).toBeVisible();
-    });
-  });
-
-  // Issue #148: with another folder chosen, «کد» gives way to a note that the folder assigns it.
-  test(`/products' product edit changing its folder has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
+  test(`/products' edit of a product not classified yet has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
     page,
   }) => {
     await seedAuthenticatedPage(page);
     await auditRoute(page, '/products', colourScheme, async (opened) => {
       await openNodeMenuItem(opened, 'محصول نمونه', 'ویرایش');
       const dialog = opened.getByRole('dialog', { name: 'ویرایش محصول نمونه' });
-      await expect(dialog.getByRole('textbox', { name: 'کد', exact: true })).toHaveValue('tmp-1');
-      await dialog.getByRole('combobox', { name: 'پوشه', exact: true }).click();
-      await opened.getByRole('option', { name: 'شبکه', exact: true }).click();
-      await expect(
-        dialog.getByText('با جابه‌جایی محصول، سیستم کد آن را در پوشهٔ مقصد تعیین می‌کند.'),
-      ).toBeVisible();
-      await expect(dialog.getByRole('textbox', { name: 'کد', exact: true })).toHaveCount(0);
+      await expect(dialog.getByRole('textbox', { name: 'کد', exact: true })).toHaveValue('TMP-1');
     });
   });
+}
+
+/**
+ * The product classification (issue #149) in the states no `goto` reaches: its dialogs, the
+ * confirmation that lists the products a change alters (test-local 409s answer the writes), a
+ * family's allowed values refused as in use, and an attribute order refused. Each is graded at
+ * desktop width and, for sideways scroll too, on a phone — a five-level family is defined there as
+ * well.
+ */
+const CLASSIFICATION = '/product-classification';
+const FAMILY = '/product-classification/families/fam-1';
+
+const CHANGE_UNCONFIRMED = {
+  type: `${PROBLEMS}/product-classification-change-unconfirmed`,
+  products: [
+    {
+      id: '2',
+      fullName: 'شبکه UTP LEGRAND',
+      newFullName: 'شبکه U/UTP LEGRAND',
+      fullCode: '02/03/07',
+      newFullCode: '02/04/01',
+      path: ['شبکه', 'UTP', 'LEGRAND'],
+      newPath: ['شبکه', 'U/UTP', 'LEGRAND'],
+      inUse: true,
+    },
+  ],
+};
+
+const VALUE_IN_USE = {
+  type: `${PROBLEMS}/record-has-dependents`,
+  recordType: 'ProductAttributeValue',
+  dependents: [{ kind: 'product', count: 1, names: ['شبکه UTP LEGRAND'] }],
+};
+
+interface ClassificationState {
+  readonly name: string;
+  readonly route: string;
+  /** The write refused, and how. */
+  readonly refusal?: readonly [url: string, problem: Record<string, unknown>];
+  readonly open: (page: Page) => Promise<void>;
+}
+
+async function openValueRename(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'تغییر نام مقدار UTP', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'تغییر نام مقدار UTP', exact: true });
+  await dialog.getByRole('textbox', { name: 'نام مقدار', exact: true }).fill('U/UTP');
+}
+
+const classificationStates: readonly ClassificationState[] = [
+  {
+    name: 'new family dialog, refused without a name',
+    route: CLASSIFICATION,
+    open: async (page) => {
+      await page.getByRole('button', { name: 'خانواده جدید', exact: true }).click();
+      const dialog = page.getByRole('dialog', { name: 'خانواده جدید', exact: true });
+      await chooseOption(page, 'افزودن ویژگی', 'نوع کابل');
+      await chooseOption(page, 'افزودن ویژگی', 'مارک');
+      await dialog.getByRole('button', { name: 'ذخیره', exact: true }).click();
+      await expect(dialog.getByText('نام را وارد کنید.')).toBeVisible();
+    },
+  },
+  {
+    name: 'value rename dialog',
+    route: CLASSIFICATION,
+    open: openValueRename,
+  },
+  {
+    name: 'confirmation of the products a change alters',
+    route: CLASSIFICATION,
+    refusal: ['**/api/product-attributes/a1/values/v1', CHANGE_UNCONFIRMED],
+    open: async (page) => {
+      await openValueRename(page);
+      await page.getByRole('dialog').getByRole('button', { name: 'ذخیره', exact: true }).click();
+      const confirmation = page.getByRole('dialog', { name: 'تایید تغییر محصولات', exact: true });
+      await expect(confirmation.getByText('شبکه U/UTP LEGRAND', { exact: true })).toBeVisible();
+    },
+  },
+  {
+    name: 'value deletion refused as in use',
+    route: CLASSIFICATION,
+    refusal: ['**/api/product-attributes/a1/values/v1', VALUE_IN_USE],
+    open: async (page) => {
+      await page.getByRole('button', { name: 'حذف مقدار UTP', exact: true }).click();
+      const dialog = page.getByRole('dialog', { name: 'حذف مقدار' });
+      await dialog.getByRole('button', { name: 'حذف مقدار', exact: true }).click();
+      await expect(dialog.getByRole('alert')).toBeVisible();
+    },
+  },
+  {
+    name: 'allowed values of a branch refused as in use',
+    route: FAMILY,
+    refusal: ['**/api/product-families/fam-1/allowed-values', VALUE_IN_USE],
+    open: async (page) => {
+      const section = page.getByRole('region', { name: 'مقادیر مجاز', exact: true });
+      await section.getByRole('combobox', { name: 'ویژگی' }).click();
+      await page.getByRole('option', { name: 'مارک', exact: true }).click();
+      await section.getByRole('combobox', { name: 'شاخه' }).click();
+      await page.getByRole('option', { name: 'UTP', exact: true }).click();
+      // «همه شاخه‌ها», on screen until the branch's list is drawn, leaves «LEGRAND» unticked — where
+      // `uncheck()` finds nothing to do and clicks nothing.
+      const legrand = section.getByRole('checkbox', { name: 'LEGRAND', exact: true });
+      await expect(legrand).toBeChecked();
+      await legrand.uncheck();
+      await section.getByRole('button', { name: 'ذخیره مقادیر', exact: true }).click();
+      await expect(section.getByRole('alert')).toBeVisible();
+    },
+  },
+  {
+    name: 'tree order refused',
+    route: FAMILY,
+    refusal: [
+      '**/api/product-families/fam-1',
+      { type: `${PROBLEMS}/product-family-structure-incomplete`, branches: ['NEXANS'] },
+    ],
+    open: async (page) => {
+      const section = page.getByRole('region', { name: 'ترتیب در درخت', exact: true });
+      await section.getByRole('button', { name: 'بالا بردن مارک', exact: true }).click();
+      await section.getByRole('button', { name: 'ذخیره ترتیب', exact: true }).click();
+      await expect(section.getByRole('alert')).toBeVisible();
+    },
+  },
+  {
+    name: 'dialog adding an attribute, with its values and a product’s',
+    route: FAMILY,
+    open: async (page) => {
+      await page.getByRole('button', { name: 'افزودن ویژگی', exact: true }).click();
+      const dialog = page.getByRole('dialog', { name: 'افزودن ویژگی به شبکه', exact: true });
+      await dialog.getByRole('combobox', { name: 'ویژگی' }).click();
+      await page.getByRole('option', { name: 'نوع بسته بندی', exact: true }).click();
+      await dialog.getByRole('checkbox', { name: 'حلقه', exact: true }).check();
+      await chooseOption(page, 'شبکه UTP LEGRAND', 'حلقه');
+    },
+  },
+];
+
+async function auditClassification(
+  page: Page,
+  { route, refusal, open }: ClassificationState,
+  colourScheme: (typeof colourSchemes)[number],
+): Promise<void> {
+  await seedAuthenticatedPage(page);
+  if (refusal !== undefined) {
+    await refuse(page, ...refusal);
+  }
+  await auditRoute(page, route, colourScheme, open);
+}
+
+for (const state of classificationStates) {
+  for (const colourScheme of colourSchemes) {
+    test(`product classification: the ${state.name} has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
+      page,
+    }) => {
+      await auditClassification(page, state, colourScheme);
+    });
+
+    test.describe('on a phone', () => {
+      test.use({ viewport: phone, hasTouch: true });
+
+      test(`product classification: the ${state.name} has no violations and no sideways scroll at ${phone.width}px (${colourScheme})`, async ({
+        page,
+      }) => {
+        await auditClassification(page, state, colourScheme);
+        await expectNoSidewaysScroll(page);
+      });
+    });
+  }
 }

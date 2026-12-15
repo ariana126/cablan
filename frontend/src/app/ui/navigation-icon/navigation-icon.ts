@@ -29,6 +29,8 @@ const PAGE_ICONS: Readonly<Record<string, IconName>> = {
   'pm-schedule/overview': 'calendar',
   'manufacturing-instructions': 'recipe',
   products: 'package',
+  // Product classification (issue #149): the families' tree.
+  'product-classification': 'hierarchy',
   components: 'layers',
   materials: 'flask',
   equipment: 'cog',

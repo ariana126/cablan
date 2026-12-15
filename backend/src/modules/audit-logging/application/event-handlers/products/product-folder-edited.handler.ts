@@ -11,8 +11,8 @@ import { ProductFolderEdited } from '@products/domain/events/product-folder-edit
 
 import { changedLines } from './product-tree-audit-lines';
 
-// A folder renamed and/or re-coded: a line for each that changed. The products
-// below it get entries of their own (`ProductFullNameChanged`).
+// A folder re-coded: its code is all a person changes of it. The products below
+// it get entries of their own (`ProductFullNameChanged`).
 @DomainEventHandler(ProductFolderEdited)
 export class ProductFolderEditedAuditHandler implements DomainEventHandlerOf<ProductFolderEdited> {
   constructor(private readonly projector: AuditLogProjector) {}
@@ -22,10 +22,7 @@ export class ProductFolderEditedAuditHandler implements DomainEventHandlerOf<Pro
       AuditRecordType.ProductFolder,
       event.folderId,
       AuditAction.Edited,
-      changedLines([
-        ['name', event.previousName, event.newName],
-        ['code', event.previousCode, event.newCode],
-      ]),
+      changedLines([['code', event.previousCode, event.newCode]]),
     );
   }
 }

@@ -1,11 +1,9 @@
 import { randomUUID } from 'node:crypto';
 
+import { AuditLogRepository } from '@audit-logging/application/service/audit-log.repository';
 import { AuditLoggingModule } from '@audit-logging/infrastructure/audit-logging.module';
 import { BomsModule } from '@boms/infrastructure/boms.module';
-import {
-  ApplyToRelatedRecords,
-  RecordHasDependents,
-} from '@framework/application';
+import { ApplyToRelatedRecords, UnitOfWork } from '@framework/application';
 import { Identity, Role } from '@framework/domain';
 import {
   ActorContextMiddleware,
@@ -24,21 +22,26 @@ import { MiCode } from '@manufacturing-instructions/domain/value/mi-code.vo';
 import { StandardLength } from '@manufacturing-instructions/domain/value/standard-length.vo';
 import { ManufacturingInstructionsModule } from '@manufacturing-instructions/infrastructure/manufacturing-instructions.module';
 import { ConfigModule } from '@nestjs/config';
-import { CommandBus, CqrsModule } from '@nestjs/cqrs';
+import { CommandBus, CqrsModule, QueryBus } from '@nestjs/cqrs';
 import { JwtService } from '@nestjs/jwt';
 import { Test, TestingModule } from '@nestjs/testing';
+import { AddProductAttributeValueCommand } from '@products/application/commands/add-product-attribute-value/add-product-attribute-value.command';
+import { AddProductFamilyAttributeCommand } from '@products/application/commands/add-product-family-attribute/add-product-family-attribute.command';
 import { DeleteProductCommand } from '@products/application/commands/delete-product/delete-product.command';
-import { DeleteProductFolderCommand } from '@products/application/commands/delete-product-folder/delete-product-folder.command';
 import { EditProductCommand } from '@products/application/commands/edit-product/edit-product.command';
+import { EditProductFamilyCommand } from '@products/application/commands/edit-product-family/edit-product-family.command';
 import { EditProductFolderCommand } from '@products/application/commands/edit-product-folder/edit-product-folder.command';
-import { MoveProductFolderCommand } from '@products/application/commands/move-product-folder/move-product-folder.command';
 import { RegisterProductCommand } from '@products/application/commands/register-product/register-product.command';
-import { RegisterProductFolderCommand } from '@products/application/commands/register-product-folder/register-product-folder.command';
+import { RegisterProductAttributeCommand } from '@products/application/commands/register-product-attribute/register-product-attribute.command';
+import { RegisterProductFamilyCommand } from '@products/application/commands/register-product-family/register-product-family.command';
+import { RemoveProductAttributeValueCommand } from '@products/application/commands/remove-product-attribute-value/remove-product-attribute-value.command';
+import { RenameProductAttributeValueCommand } from '@products/application/commands/rename-product-attribute-value/rename-product-attribute-value.command';
+import { SetAllowedValuesCommand } from '@products/application/commands/set-allowed-values/set-allowed-values.command';
+import { ListProductFamiliesQuery } from '@products/application/queries/list-product-families/list-product-families.query';
+import { ProductFamilyReadModel } from '@products/application/queries/list-product-families/product-family.read-model';
 import { ProductReadModel } from '@products/application/queries/list-products/product.read-model';
-import { ProductFullNameTaken } from '@products/domain/exceptions/product-full-name-taken.exception';
-import { ProductTreeNameTaken } from '@products/domain/exceptions/product-tree-name-taken.exception';
+import { ProductAttributeRepository } from '@products/domain/service/product-attribute.repository';
 import { ProductName } from '@products/domain/value/product-name.vo';
-import { ProductNaming } from '@products/domain/value/product-naming.vo';
 import { TreeNodeCode } from '@products/domain/value/tree-node-code.vo';
 import { TreeNodeName } from '@products/domain/value/tree-node-name.vo';
 import { ProductsExceptionMapper } from '@products/infrastructure/http/exception.mapper';
@@ -47,15 +50,13 @@ import { Request, Response } from 'express';
 
 import { madeBy, removeMiRows, seedMi } from './support/mi-rows';
 
-// The product tree against Postgres, through the app's real module graph (no
-// HTTP): the shared sibling namespace under concurrent writes (the parent's
-// advisory lock, the indexes behind it), a folder correction carried into
-// every product below and every snapshot of them, the all-or-nothing folder
-// delete, the codes the system gives under concurrent writes and moves, audit
-// entries committing or rolling back with their change, and a
-// full-name clash only Postgres can see — at commit, through the deferred
-// unique — turned into the same 409. Every case uses fresh names and deletes
-// its own rows; nothing truncates.
+// The product classification and its tree against Postgres, through the app's
+// real module graph (no HTTP): folders made once by concurrent registrations
+// (the advisory locks), a change of the classification committing or rolling
+// back whole, with its audit entries and the snapshots it is carried into, two
+// products trading places, what only a commit can refuse turned into the same
+// 409, and a read of several records on one snapshot. Every case uses names of
+// its own and deletes its own rows; nothing truncates.
 
 const UNUSABLE_HASH = '$2b$10$integration.tests.never.log.in.with.this.x';
 
@@ -94,13 +95,14 @@ describe('the product tree', () => {
   let moduleRef: TestingModule;
   let prisma: PrismaService;
   let commandBus: CommandBus;
+  let queryBus: QueryBus;
   let jwt: JwtService;
   let actorMiddleware: ActorContextMiddleware;
 
   let actorId: string;
-  // Deleted in reverse: a folder after the folders and products below it.
-  let folderIds: string[] = [];
-  let productIds: string[] = [];
+  let attributeIds: string[] = [];
+  let familyIds: string[] = [];
+  let familyNames: string[] = [];
   let miIds: string[] = [];
   let bomIds: string[] = [];
   let orderIds: string[] = [];
@@ -122,20 +124,128 @@ describe('the product tree', () => {
     });
   }
 
-  async function folder(
+  const execute = <T = void>(command: object): Promise<T> =>
+    asSystemAdmin(() => commandBus.execute(command));
+
+  /** An attribute of this case with `values`; answers the ids by name. */
+  async function attribute(
     name: string,
-    parentId: string | null = null,
-  ): Promise<string> {
-    const id = await asSystemAdmin(() =>
-      commandBus.execute<RegisterProductFolderCommand, string>(
-        new RegisterProductFolderCommand(
-          parentId === null ? null : Identity.fromString(parentId),
-          TreeNodeName.fromString(name),
+    ...values: string[]
+  ): Promise<{ id: Identity; valueOf: (value: string) => string }> {
+    const id = Identity.fromString(
+      await execute<string>(
+        new RegisterProductAttributeCommand(
+          TreeNodeName.fromString(`${name} ${run}`),
         ),
       ),
     );
-    folderIds.push(id);
+    attributeIds.push(id.asString());
+    const ids = new Map<string, string>();
+    for (const value of values) {
+      ids.set(
+        value,
+        await execute<string>(
+          new AddProductAttributeValueCommand(
+            id,
+            TreeNodeName.fromString(value),
+          ),
+        ),
+      );
+    }
+    return { id, valueOf: (value) => ids.get(value) ?? value };
+  }
+
+  type Attribute = Awaited<ReturnType<typeof attribute>>;
+
+  /** A family of `attributes`, in tree order, every value of each allowed. */
+  async function family(
+    name: string,
+    ...attributes: [Attribute, string[]][]
+  ): Promise<Identity> {
+    const id = Identity.fromString(
+      await execute<string>(
+        new RegisterProductFamilyCommand(
+          TreeNodeName.fromString(`${name} ${run}`),
+          attributes.map(([{ id: attributeId }]) => attributeId),
+        ),
+      ),
+    );
+    familyIds.push(id.asString());
+    familyNames.push(`${name} ${run}`);
+    for (const [{ id: attributeId, valueOf }, values] of attributes) {
+      await execute(
+        new SetAllowedValuesCommand(
+          id,
+          attributeId,
+          null,
+          values.map((value) => ({
+            valueId: valueOf(value),
+            showInName: true,
+          })),
+          Role.SystemAdmin,
+        ),
+      );
+    }
     return id;
+  }
+
+  /** Registers a product — by the values' names, named by hand if `name` is given. */
+  function product(
+    familyId: Identity,
+    values: [Attribute, string][],
+    name?: string,
+  ): Promise<ProductReadModel> {
+    return execute<ProductReadModel>(
+      new RegisterProductCommand(
+        familyId,
+        values.map(([{ id, valueOf }, value]) => ({
+          attributeId: id.asString(),
+          valueId: valueOf(value),
+        })),
+        name === undefined ? 'automatic' : 'manual',
+        name === undefined ? undefined : ProductName.fromString(name),
+      ),
+    );
+  }
+
+  /** «کابل» of «جنس» and «مقطع», and what its products are made by. */
+  async function cable() {
+    const conductor = await attribute('جنس', 'مس', 'CCA');
+    const size = await attribute('مقطع', '0.40', '0.52');
+    const id = await family(
+      'کابل',
+      [conductor, ['مس', 'CCA']],
+      [size, ['0.40', '0.52']],
+    );
+    const of = (conductorValue: string, sizeValue: string, name?: string) =>
+      product(
+        id,
+        [
+          [conductor, conductorValue],
+          [size, sizeValue],
+        ],
+        name,
+      );
+    return { conductor, size, id, of };
+  }
+
+  /** The folders below this case's families, each as its path and code. */
+  async function foldersOf(): Promise<string[]> {
+    const folders = await queryFolders();
+    return folders.map(({ path, code }) => `${path} ${code}`);
+  }
+
+  function queryFolders() {
+    return prisma.$queryRaw<{ id: string; path: string; code: string }[]>`
+      WITH RECURSIVE down AS (
+        SELECT "id", "code", "name" AS path
+          FROM "product_folder"
+         WHERE "parent_id" IS NULL AND "name" = ANY(${familyNames})
+        UNION ALL
+        SELECT f."id", f."code", down.path || ' › ' || f."name"
+          FROM "product_folder" f JOIN down ON f."parent_id" = down."id"
+      )
+      SELECT "id", "path", "code" FROM down ORDER BY path COLLATE "C"`;
   }
 
   /** A component and a material both registered and unique to the case. */
@@ -149,29 +259,6 @@ describe('the product tree', () => {
     componentIds.push(component.id);
     materialIds.push(material.id);
     return { componentId: component.id, materialIds: [material.id] };
-  }
-
-  async function product(
-    name: string,
-    folderId: string | null,
-  ): Promise<ProductReadModel> {
-    const registered = await asSystemAdmin(() => registering(name, folderId));
-    productIds.push(registered.id);
-    return registered;
-  }
-
-  async function registering(
-    name: string,
-    folderId: string | null,
-    naming: ProductNaming = ProductNaming.path(),
-  ): Promise<ProductReadModel> {
-    return commandBus.execute(
-      new RegisterProductCommand(
-        ProductName.fromString(name),
-        folderId === null ? null : Identity.fromString(folderId),
-        naming,
-      ),
-    );
   }
 
   /**
@@ -244,32 +331,6 @@ describe('the product tree', () => {
     };
   }
 
-  /** The code the system gave a folder. */
-  async function codeOf(folderId: string): Promise<string> {
-    const { code } = await prisma.productFolder.findUniqueOrThrow({
-      where: { id: folderId },
-      select: { code: true },
-    });
-    return code;
-  }
-
-  /** A two-digit code nothing at the root holds, whatever else is there. */
-  async function freeRootCode(): Promise<string> {
-    const atRoot = new Set(
-      [
-        ...(await prisma.productFolder.findMany({ where: { parentId: null } })),
-        ...(await prisma.product.findMany({ where: { folderId: null } })),
-      ].map(({ code }) => code),
-    );
-    for (let number = 99; number > 0; number--) {
-      const code = String(number).padStart(2, '0');
-      if (!atRoot.has(code)) {
-        return code;
-      }
-    }
-    throw new Error('Every root code is taken');
-  }
-
   async function productRow(id: string) {
     return prisma.product.findUniqueOrThrow({
       where: { id },
@@ -317,6 +378,7 @@ describe('the product tree', () => {
     await moduleRef.init();
 
     prisma = moduleRef.get(PrismaService, { strict: false });
+    queryBus = moduleRef.get(QueryBus, { strict: false });
     commandBus = moduleRef.get(CommandBus, { strict: false });
     jwt = moduleRef.get(JwtService, { strict: false });
     actorMiddleware = moduleRef.get(ActorContextMiddleware, { strict: false });
@@ -338,22 +400,25 @@ describe('the product tree', () => {
   });
 
   afterEach(async () => {
-    await prisma.auditLogEntry.deleteMany({
-      where: {
-        recordId: { in: [...folderIds, ...productIds, ...miIds] },
-      },
-    });
+    jest.restoreAllMocks();
+    await prisma.auditLogEntry.deleteMany({ where: { actorId } });
     await prisma.order.deleteMany({ where: { id: { in: orderIds } } });
     await prisma.bom.deleteMany({ where: { id: { in: bomIds } } });
     await removeMiRows(prisma, miIds);
-    await prisma.product.deleteMany({ where: { id: { in: productIds } } });
-    for (const id of folderIds.toReversed()) {
-      await prisma.productFolder.deleteMany({ where: { id } });
-    }
+    await prisma.product.deleteMany({ where: { familyId: { in: familyIds } } });
+    const folders = await queryFolders();
+    await prisma.productFolder.deleteMany({
+      where: { id: { in: folders.map(({ id }) => id) } },
+    });
+    await prisma.productFamily.deleteMany({ where: { id: { in: familyIds } } });
+    await prisma.productAttribute.deleteMany({
+      where: { id: { in: attributeIds } },
+    });
     await prisma.component.deleteMany({ where: { id: { in: componentIds } } });
     await prisma.material.deleteMany({ where: { id: { in: materialIds } } });
-    folderIds = [];
-    productIds = [];
+    attributeIds = [];
+    familyIds = [];
+    familyNames = [];
     miIds = [];
     bomIds = [];
     orderIds = [];
@@ -366,281 +431,350 @@ describe('the product tree', () => {
     await moduleRef?.close();
   });
 
-  // Review Focus 1.
-  describe('two requests placing «مس» under one parent at once', () => {
-    it('lets exactly one folder in, the other refused for its name', async () => {
-      const network = await folder(`شبکه ${run}`);
+  // Review focus 1.
+  describe('products registered at once in a branch nobody has been in', () => {
+    it('make each of its folders once, and take different codes', async () => {
+      const { of } = await cable();
 
-      const outcomes = await Promise.allSettled([
-        folder('مس', network),
-        folder('مس', network),
+      const registered = await Promise.all([
+        of('مس', '0.52'),
+        of('مس', '0.52', `ویژه ${run}`),
+        of('مس', '0.40'),
+        of('CCA', '0.40'),
       ]);
 
-      expect(
-        outcomes.filter(({ status }) => status === 'fulfilled'),
-      ).toHaveLength(1);
-      const refused = theOneRejectionIn(outcomes);
-      expect(refused.reason).toBeInstanceOf(ProductTreeNameTaken);
-      expect(
-        await prisma.productFolder.count({ where: { parentId: network } }),
-      ).toBe(1);
+      const folders = await queryFolders();
+      expect(folders.map(({ path }) => path)).toEqual([
+        `کابل ${run}`,
+        `کابل ${run} › CCA`,
+        `کابل ${run} › CCA › 0.40`,
+        `کابل ${run} › مس`,
+        `کابل ${run} › مس › 0.40`,
+        `کابل ${run} › مس › 0.52`,
+      ]);
+      expect(new Set(registered.map(({ fullCode }) => fullCode)).size).toBe(4);
+      expect(registered[0].folderId).toBe(registered[1].folderId);
     });
 
-    it('lets exactly one of a folder and a product sharing the name in', async () => {
-      const network = await folder(`شبکه ${run}`);
+    it('give two families at the root two codes', async () => {
+      const conductor = await attribute('جنس', 'مس');
+      const first = await family('کابل', [conductor, ['مس']]);
+      const second = await family('سیم', [conductor, ['مس']]);
 
-      const outcomes = await Promise.allSettled([
-        folder('مس', network),
-        product('مس', network),
-      ]);
+      await Promise.all(
+        [first, second].map((id) => product(id, [[conductor, 'مس']])),
+      );
 
-      expect(
-        outcomes.filter(({ status }) => status === 'fulfilled'),
-      ).toHaveLength(1);
-      const refused = theOneRejectionIn(outcomes);
-      expect(refused.reason).toBeInstanceOf(ProductTreeNameTaken);
-    });
-  });
-
-  // Issue #148: the parent's lock holds each registration until the other has
-  // committed its code, so the two never read the same free one.
-  describe('two requests registering under one parent at once', () => {
-    it('gives two folders two different codes', async () => {
-      const network = await folder(`شبکه ${run}`);
-
-      const ids = await Promise.all([
-        folder('مس', network),
-        folder('آلومینیوم', network),
-      ]);
-
-      const codes = await Promise.all(ids.map((id) => codeOf(id)));
-      expect(codes.toSorted((a, b) => a.localeCompare(b))).toEqual([
-        '01',
-        '02',
-      ]);
-    });
-
-    it('gives a folder and a product two different codes', async () => {
-      const network = await folder(`شبکه ${run}`);
-
-      const [copper, legrand] = await Promise.all([
-        folder('مس', network),
-        product('LEGRAND', network),
-      ]);
-
-      const codes = [await codeOf(copper), legrand.code ?? ''];
-      expect(codes.toSorted((a, b) => a.localeCompare(b))).toEqual([
-        '01',
-        '02',
-      ]);
+      const folders = await queryFolders();
+      const atRoot = folders.filter(({ path }) => !path.includes('›'));
+      expect(new Set(atRoot.map(({ code }) => code)).size).toBe(2);
     });
   });
 
-  it('moving a folder and a product re-codes them, every full code and the audit entry following', async () => {
-    const source = await folder(`شبکه ${run}`);
-    // Before the folder moved into it: the clean-up deletes in reverse.
-    const destination = await folder(`قدرت ${run}`);
-    await folder('NYY', destination);
-    const moved = await folder('UTP', source);
-    const loose = await product('NEXANS', source);
-    const below = await product('LEGRAND', moved);
-    const destinationCode = await codeOf(destination);
-
-    await asSystemAdmin(() =>
-      commandBus.execute(
-        new MoveProductFolderCommand(
-          Identity.fromString(moved),
-          Identity.fromString(destination),
-        ),
-      ),
-    );
-    await asSystemAdmin(() =>
-      commandBus.execute(
-        new EditProductCommand(
-          Identity.fromString(loose.id),
-          Role.SystemAdmin,
-          undefined,
-          undefined,
-          undefined,
-          Identity.fromString(destination),
-        ),
-      ),
-    );
-
-    expect(await codeOf(moved)).toBe('02');
-    expect(await productRow(below.id)).toMatchObject({
-      code: '01',
-      fullCode: `${destinationCode}/02/01`,
+  it('keeps a product’s values, and leaves neither them nor an empty folder when it is deleted', async () => {
+    const { conductor, of } = await cable();
+    const registered = await of('مس', '0.52');
+    await of('مس', '0.40');
+    expect(registered).toMatchObject({
+      fullName: `کابل ${run} مس 0.52`,
+      familyName: `کابل ${run}`,
+      attributes: [{ valueName: 'مس' }, { valueName: '0.52' }],
     });
-    expect(await productRow(loose.id)).toMatchObject({
-      code: '03',
-      fullCode: `${destinationCode}/03`,
-    });
-    const entries = await auditEntriesOf(moved, loose.id);
     expect(
-      entries
-        .filter(({ action }) => action === 'Moved')
-        .map(({ changes }) => changes.at(-1)),
-    ).toEqual([
-      { field: 'code', previousValue: '01', newValue: '02' },
-      { field: 'code', previousValue: '02', newValue: '03' },
+      await prisma.productAttributeValue.count({
+        where: { valueId: conductor.valueOf('مس') },
+      }),
+    ).toBe(2);
+
+    await execute(new DeleteProductCommand(Identity.fromString(registered.id)));
+
+    expect(
+      await prisma.productAttributeValue.count({
+        where: { productId: registered.id },
+      }),
+    ).toBe(0);
+    const folders = await queryFolders();
+    expect(folders.map(({ path }) => path)).toEqual([
+      `کابل ${run}`,
+      `کابل ${run} › مس`,
+      `کابل ${run} › مس › 0.40`,
     ]);
   });
 
-  /** «شبکه › UTP › مس › 0.42 › LEGRAND», «… › مس › NEXANS», all in use, and a root product. */
-  async function deepTree() {
-    const network = await folder(`شبکه ${run}`);
-    const utp = await folder('UTP', network);
-    const copper = await folder('مس', utp);
-    const gauge = await folder('0.42', copper);
-    const legrand = await product('LEGRAND', gauge);
-    const nexans = await product('NEXANS', copper);
-    const elsewhere = await product(`کابل NYY ${run}`, null);
-    const legrandUse = await inUse(legrand);
-    const nexansUse = await inUse(nexans);
-    await inUse(elsewhere);
-    return { network, legrand, nexans, elsewhere, legrandUse, nexansUse };
-  }
+  // Review focus 5.
+  describe('a new tree order, confirmed', () => {
+    it('moves every product, carries its new code into every snapshot, and tells of it in the audit log', async () => {
+      const { conductor, size, id, of } = await cable();
+      await of('مس', '0.40');
+      const second = await of('مس', '0.52');
+      await inUse(second);
 
-  // Review Focus 3.
-  describe("the System Admin's correction of a folder three levels above two products in use", () => {
-    it('rewrites both products and every snapshot of them, and nothing else', async () => {
-      const tree = await deepTree();
-      const newCode = await freeRootCode();
-      const before = await snapshotsOf(tree.legrand.id);
-      const bomUpdatedAt = before.boms[0].updatedAt;
-
-      await asSystemAdmin(() =>
-        commandBus.execute(
-          new EditProductFolderCommand(
-            Identity.fromString(tree.network),
-            TreeNodeName.fromString(`شبکه‌ها ${run}`),
-            TreeNodeCode.fromString(newCode),
-            granted,
-          ),
+      await execute(
+        new EditProductFamilyCommand(
+          id,
+          { treeOrder: [size.id, conductor.id] },
+          Role.SystemAdmin,
+          true,
         ),
       );
 
-      const legrandFullName = `شبکه‌ها ${run} UTP مس 0.42 LEGRAND`;
-      const legrandFullCode = `${newCode}/01/01/01/01`;
-      expect(await productRow(tree.legrand.id)).toEqual({
-        name: 'LEGRAND',
-        code: '01',
-        fullName: legrandFullName,
-        fullCode: legrandFullCode,
+      const folders = await queryFolders();
+      const [root] = folders;
+      expect(folders.map(({ path, code }) => `${path} ${code}`)).toEqual([
+        `کابل ${run} ${root.code}`,
+        `کابل ${run} › 0.40 01`,
+        `کابل ${run} › 0.40 › مس 01`,
+        `کابل ${run} › 0.52 02`,
+        `کابل ${run} › 0.52 › مس 01`,
+      ]);
+      const fullCode = `${root.code}/02/01/01`;
+      const fullName = `کابل ${run} مس 0.52`;
+      expect(await productRow(second.id)).toMatchObject({ fullName, fullCode });
+      const snapshot = { productName: fullName, productCode: fullCode };
+      expect(await snapshotsOf(second.id)).toMatchObject({
+        mis: [snapshot],
+        boms: [snapshot],
+        orderMiCodes: [snapshot],
       });
-      expect(await productRow(tree.nexans.id)).toMatchObject({
-        fullName: `شبکه‌ها ${run} UTP مس NEXANS`,
-        fullCode: `${newCode}/01/01/02`,
-      });
-      const legrandSnapshots = await snapshotsOf(tree.legrand.id);
-      const snapshot = {
-        productName: legrandFullName,
-        productCode: legrandFullCode,
+      const entries = await auditEntriesOf(id.asString(), second.id);
+      expect(entries.slice(-2)).toEqual([
+        {
+          recordType: 'ProductFamily',
+          recordId: id.asString(),
+          action: 'Edited',
+          changes: [
+            {
+              field: 'treeOrder',
+              previousValue: `جنس ${run}، مقطع ${run}`,
+              newValue: `مقطع ${run}، جنس ${run}`,
+            },
+          ],
+        },
+        {
+          recordType: 'Product',
+          recordId: second.id,
+          action: 'Edited',
+          changes: [
+            {
+              field: 'fullCode',
+              previousValue: second.fullCode,
+              newValue: fullCode,
+            },
+          ],
+        },
+      ]);
+    });
+
+    // Failing as late as it can: everything else is already written.
+    it('leaves everything as it was when its last audit entry can’t be written', async () => {
+      const { conductor, size, id, of } = await cable();
+      await of('مس', '0.40');
+      const last = await of('مس', '0.52');
+      await inUse(last);
+      const before = {
+        folders: await foldersOf(),
+        product: await productRow(last.id),
+        snapshots: await snapshotsOf(last.id),
+        audit: await prisma.auditLogEntry.count({ where: { actorId } }),
       };
-      expect(legrandSnapshots.mis).toEqual([snapshot]);
-      expect(legrandSnapshots.orderMiCodes).toEqual([snapshot]);
-      expect(legrandSnapshots.boms).toEqual([
-        { ...snapshot, updatedAt: bomUpdatedAt },
-      ]);
-      const nexansSnapshots = await snapshotsOf(tree.nexans.id);
-
-      expect(nexansSnapshots.mis).toEqual([
-        {
-          productName: `شبکه‌ها ${run} UTP مس NEXANS`,
-          productCode: `${newCode}/01/01/02`,
-        },
-      ]);
-      expect(await productRow(tree.elsewhere.id)).toMatchObject({
-        fullName: `کابل NYY ${run}`,
+      const auditLog: AuditLogRepository = moduleRef.get(AuditLogRepository, {
+        strict: false,
       });
-      const elsewhereSnapshots = await snapshotsOf(tree.elsewhere.id);
-
-      expect(elsewhereSnapshots.mis).toEqual([
-        {
-          productName: `کابل NYY ${run}`,
-          productCode: tree.elsewhere.fullCode,
-        },
-      ]);
-    });
-
-    it('records the folder edit and each product’s full-name change, in the edit’s transaction', async () => {
-      const tree = await deepTree();
-
-      await asSystemAdmin(() =>
-        commandBus.execute(
-          new EditProductFolderCommand(
-            Identity.fromString(tree.network),
-            TreeNodeName.fromString(`شبکه‌ها ${run}`),
-            undefined,
-            granted,
-          ),
-        ),
-      );
-
-      const entries = await auditEntriesOf(
-        tree.network,
-        tree.legrand.id,
-        tree.nexans.id,
-      );
-      expect(entries).toEqual(
-        expect.arrayContaining([
-          {
-            recordType: 'ProductFolder',
-            recordId: tree.network,
-            action: 'Edited',
-            changes: [
-              {
-                field: 'name',
-                previousValue: `شبکه ${run}`,
-                newValue: `شبکه‌ها ${run}`,
-              },
-            ],
-          },
-          {
-            recordType: 'Product',
-            recordId: tree.legrand.id,
-            action: 'Edited',
-            changes: [
-              {
-                field: 'fullName',
-                previousValue: `شبکه ${run} UTP مس 0.42 LEGRAND`,
-                newValue: `شبکه‌ها ${run} UTP مس 0.42 LEGRAND`,
-              },
-            ],
-          },
-        ]),
-      );
-    });
-
-    it('refuses it without the confirmation, changing nothing anywhere', async () => {
-      const tree = await deepTree();
+      const record = auditLog.record.bind(
+        auditLog,
+      ) as AuditLogRepository['record'];
+      jest
+        .spyOn(auditLog, 'record')
+        .mockImplementation((entry) =>
+          entry.recordId === last.id
+            ? Promise.reject(new Error('the audit log is down'))
+            : record(entry),
+        );
 
       await expect(
-        asSystemAdmin(() =>
-          commandBus.execute(
-            new EditProductFolderCommand(
-              Identity.fromString(tree.network),
-              TreeNodeName.fromString(`شبکه‌ها ${run}`),
-              undefined,
-            ),
+        execute(
+          new EditProductFamilyCommand(
+            id,
+            { treeOrder: [size.id, conductor.id] },
+            Role.SystemAdmin,
+            true,
           ),
         ),
-      ).rejects.toBeInstanceOf(RecordHasDependents);
+      ).rejects.toThrow('the audit log is down');
 
-      expect(await productRow(tree.legrand.id)).toMatchObject({
-        fullName: `شبکه ${run} UTP مس 0.42 LEGRAND`,
+      expect({
+        folders: await foldersOf(),
+        product: await productRow(last.id),
+        snapshots: await snapshotsOf(last.id),
+        audit: await prisma.auditLogEntry.count({ where: { actorId } }),
+      }).toEqual(before);
+      const orders = await prisma.productFamilyAttribute.findMany({
+        where: { familyId: id.asString() },
+        orderBy: { treePosition: 'asc' },
       });
-      const legrandSnapshotsAfter = await snapshotsOf(tree.legrand.id);
-
-      expect(legrandSnapshotsAfter.mis).toEqual([
-        {
-          productName: `شبکه ${run} UTP مس 0.42 LEGRAND`,
-          productCode: `${await codeOf(tree.network)}/01/01/01/01`,
-        },
+      expect(orders.map(({ attributeId }) => attributeId)).toEqual([
+        conductor.id.asString(),
+        size.id.asString(),
       ]);
-      const folderEntries = await auditEntriesOf(tree.network);
-      expect(folderEntries.map(({ action }) => action)).toEqual(['Registered']);
+    });
+
+    // «الف › ب» and «ب › الف» become each other: the two products trade
+    // places, each taking the folder and code the other is leaving.
+    it('lets two products trade places', async () => {
+      const first = await attribute('اول', 'الف', 'ب');
+      const second = await attribute('دوم', 'الف', 'ب');
+      const id = await family(
+        'کابل',
+        [first, ['الف', 'ب']],
+        [second, ['الف', 'ب']],
+      );
+      const of = (one: string, two: string) =>
+        product(id, [
+          [first, one],
+          [second, two],
+        ]);
+      const forth = await of('الف', 'ب');
+      const back = await of('ب', 'الف');
+      const before = await queryFolders();
+
+      await execute(
+        new EditProductFamilyCommand(
+          id,
+          { treeOrder: [second.id, first.id] },
+          Role.SystemAdmin,
+          true,
+        ),
+      );
+
+      const after = await queryFolders();
+      expect(after.map(({ path }) => path)).toEqual(
+        before.map(({ path }) => path),
+      );
+      const pathOf = async (productId: string) => {
+        const { folderId } = await prisma.product.findUniqueOrThrow({
+          where: { id: productId },
+        });
+        return after.find((each) => each.id === folderId)?.path;
+      };
+      expect(await pathOf(forth.id)).toBe(`کابل ${run} › ب › الف`);
+      expect(await pathOf(back.id)).toBe(`کابل ${run} › الف › ب`);
+    });
+  });
+
+  it('renames a value in its folders, its products and their snapshots', async () => {
+    const { conductor, of } = await cable();
+    const registered = await of('مس', '0.52');
+    await inUse(registered);
+
+    await execute(
+      new RenameProductAttributeValueCommand(
+        conductor.id,
+        Identity.fromString(conductor.valueOf('مس')),
+        TreeNodeName.fromString('مسی'),
+        Role.SystemAdmin,
+        true,
+      ),
+    );
+
+    const fullName = `کابل ${run} مسی 0.52`;
+    expect(await productRow(registered.id)).toMatchObject({
+      name: '',
+      fullName,
+      fullCode: registered.fullCode,
+    });
+    expect(await snapshotsOf(registered.id)).toMatchObject({
+      mis: [{ productName: fullName }],
+      boms: [{ productName: fullName }],
+      orderMiCodes: [{ productName: fullName }],
+    });
+    const folders = await queryFolders();
+    expect(folders.map(({ path }) => path)).toContain(`کابل ${run} › مسی`);
+  });
+
+  it('gives every product its value of an attribute the family takes', async () => {
+    const { id, of } = await cable();
+    const registered = await of('مس', '0.52');
+    const brand = await attribute('مارک', 'Legrand');
+
+    await execute(
+      new AddProductFamilyAttributeCommand(
+        id,
+        brand.id,
+        0,
+        [{ valueId: brand.valueOf('Legrand'), showInName: true }],
+        [
+          {
+            productId: Identity.fromString(registered.id),
+            valueId: Identity.fromString(brand.valueOf('Legrand')),
+          },
+        ],
+        Role.SystemAdmin,
+        true,
+      ),
+    );
+
+    expect(await productRow(registered.id)).toMatchObject({
+      fullName: `کابل ${run} مس 0.52 Legrand`,
+    });
+    const folders = await queryFolders();
+    expect(folders.map(({ path }) => path)).toContain(
+      `کابل ${run} › Legrand › مس › 0.52`,
+    );
+  });
+
+  describe('the allowed values of a family', () => {
+    it('come back in the order given, one branch’s own beside the others’', async () => {
+      const { conductor, size, id } = await cable();
+      const copper = conductor.valueOf('مس');
+      await execute(
+        new SetAllowedValuesCommand(
+          id,
+          size.id,
+          [Identity.fromString(copper)],
+          [
+            { valueId: size.valueOf('0.52'), showInName: false },
+            { valueId: size.valueOf('0.40'), showInName: true },
+          ],
+          Role.SystemAdmin,
+        ),
+      );
+
+      const families = await queryBus.execute<
+        ListProductFamiliesQuery,
+        ProductFamilyReadModel[]
+      >(new ListProductFamiliesQuery());
+
+      const read = families.find((each) => each.id === id.asString());
+      expect(read?.allowedValues.at(-1)).toEqual({
+        attributeId: size.id.asString(),
+        branch: [copper],
+        values: [
+          { valueId: size.valueOf('0.52'), name: '0.52', showInName: false },
+          { valueId: size.valueOf('0.40'), name: '0.40', showInName: true },
+        ],
+      });
+    });
+
+    it('lose a value removed from its attribute, and the lists of its branches', async () => {
+      const { conductor, size, id } = await cable();
+      const cca = Identity.fromString(conductor.valueOf('CCA'));
+      await execute(
+        new SetAllowedValuesCommand(id, size.id, [cca], [], Role.SystemAdmin),
+      );
+
+      await execute(new RemoveProductAttributeValueCommand(conductor.id, cca));
+
+      expect(
+        await prisma.productFamilyAllowedList.count({
+          where: { familyId: id.asString(), branch: { has: cca.asString() } },
+        }),
+      ).toBe(0);
+      expect(
+        await prisma.productAttributeOption.findMany({
+          where: { attributeId: conductor.id.asString() },
+          select: { name: true },
+        }),
+      ).toEqual([{ name: 'مس' }]);
     });
   });
 
@@ -648,9 +782,9 @@ describe('the product tree', () => {
   // land between that read and its commit. The two sides take the product's
   // row: a snapshot `FOR SHARE`, an edit `FOR UPDATE`, each before it reads.
   describe('an MI registered while its product is edited', () => {
-    it('is carried along by a folder correction that waited for it to commit', async () => {
-      const network = await folder(`شبکه ${run}`);
-      const legrand = await product('LEGRAND', network);
+    it('is carried along by a renamed value that waited for it to commit', async () => {
+      const { conductor, of } = await cable();
+      const legrand = await of('مس', '0.52');
       let miId = '';
 
       // An MI registration in flight: it has read the product (and holds its
@@ -678,14 +812,13 @@ describe('the product tree', () => {
       );
       await readProductGate.opened;
 
-      const correction = asSystemAdmin(() =>
-        commandBus.execute(
-          new EditProductFolderCommand(
-            Identity.fromString(network),
-            TreeNodeName.fromString(`شبکه‌ها ${run}`),
-            undefined,
-            granted,
-          ),
+      const correction = execute(
+        new RenameProductAttributeValueCommand(
+          conductor.id,
+          Identity.fromString(conductor.valueOf('مس')),
+          TreeNodeName.fromString('مسی'),
+          Role.SystemAdmin,
+          true,
         ),
       );
       await settle();
@@ -699,12 +832,12 @@ describe('the product tree', () => {
           where: { id: miId },
           select: { productName: true },
         }),
-      ).toEqual({ productName: `شبکه‌ها ${run} LEGRAND` });
+      ).toEqual({ productName: `کابل ${run} مسی 0.52` });
     });
 
     it('copies the product as an edit that held it left it', async () => {
-      const network = await folder(`شبکه ${run}`);
-      const legrand = await product('LEGRAND', network);
+      const { of } = await cable();
+      const legrand = await of('مس', '0.52');
       const line = await catalogLine();
 
       // An edit of the product in flight: it holds the row and has written
@@ -717,7 +850,7 @@ describe('the product tree', () => {
             SELECT "id" FROM "product" WHERE "id" = ${legrand.id} FOR UPDATE`;
           await tx.product.update({
             where: { id: legrand.id },
-            data: { name: 'NEXANS', fullName: `شبکه ${run} NEXANS` },
+            data: { fullName: `کابل ${run} NEXANS` },
           });
           lockedGate.open();
           await commitGate.opened;
@@ -745,140 +878,21 @@ describe('the product tree', () => {
       const registered = await registration;
       miIds.push(registered.id);
 
-      expect(registered.productName).toBe(`شبکه ${run} NEXANS`);
+      expect(registered.productName).toBe(`کابل ${run} NEXANS`);
     });
   });
 
-  describe('deleting a folder', () => {
-    it('is all or nothing: refused while a product sits deep below, deleting no folder', async () => {
-      const network = await folder(`شبکه ${run}`);
-      const utp = await folder('UTP', network);
-      const copper = await folder('مس', utp);
-      await product('LEGRAND', copper);
+  describe('what only the commit can refuse', () => {
+    // Two families share no parent's lock: both may pass the check, and the
+    // deferred unique then refuses one at commit — the same 409.
+    it('lets one of two products of one full name in, the other leaving neither its row nor its audit entry', async () => {
+      const conductor = await attribute('جنس', 'مس');
+      const first = await family('کابل', [conductor, ['مس']]);
+      const second = await family('سیم', [conductor, ['مس']]);
+      const name = `ویژه ${run}`;
 
-      await expect(
-        asSystemAdmin(() =>
-          commandBus.execute(
-            new DeleteProductFolderCommand(Identity.fromString(network)),
-          ),
-        ),
-      ).rejects.toBeInstanceOf(RecordHasDependents);
-
-      expect(
-        await prisma.productFolder.count({
-          where: { id: { in: [network, utp, copper] } },
-        }),
-      ).toBe(3);
-      const refusedEntries = await auditEntriesOf(network, utp, copper);
-      expect(
-        refusedEntries.filter(({ action }) => action === 'Deleted'),
-      ).toEqual([]);
-    });
-
-    it('deletes the whole empty subtree with one audit entry per folder', async () => {
-      const network = await folder(`شبکه ${run}`);
-      const utp = await folder('UTP', network);
-      const copper = await folder('مس', utp);
-      const legrand = await product('LEGRAND', copper);
-      await asSystemAdmin(() =>
-        commandBus.execute(
-          new DeleteProductCommand(Identity.fromString(legrand.id)),
-        ),
-      );
-
-      await asSystemAdmin(() =>
-        commandBus.execute(
-          new DeleteProductFolderCommand(Identity.fromString(network)),
-        ),
-      );
-
-      expect(
-        await prisma.productFolder.count({
-          where: { id: { in: [network, utp, copper] } },
-        }),
-      ).toBe(0);
-      const deletedEntries = await auditEntriesOf(network, utp, copper);
-      expect(
-        deletedEntries
-          .filter(({ action }) => action === 'Deleted')
-          .map(({ recordId, changes }) => [
-            recordId,
-            changes.at(-1)?.previousValue,
-          ]),
-      ).toEqual(
-        expect.arrayContaining([
-          [network, `شبکه ${run}`],
-          [utp, `شبکه ${run} UTP`],
-          [copper, `شبکه ${run} UTP مس`],
-        ]),
-      );
-    });
-  });
-
-  describe('a full name only Postgres can see is taken', () => {
-    // «قرقره ‹run›» › «کابل NEXANS» and «قرقره ‹run› کابل» › «NEXANS» spell one
-    // full name through different parents, which no shared lock serialises:
-    // both pass the check; the deferred unique refuses one at commit.
-    it('lets one of two such products in, the other refused as the full-name 409, leaving neither its row nor its audit entry', async () => {
-      const drums = await folder(`قرقره ${run}`);
-      const drumsCable = await folder(`قرقره ${run} کابل`);
-
-      const outcomes = await Promise.allSettled([
-        asSystemAdmin(() => registering('کابل NEXANS', drums)),
-        asSystemAdmin(() => registering('NEXANS', drumsCable)),
-      ]);
-      const registered = outcomes.flatMap((outcome) =>
-        outcome.status === 'fulfilled' ? [outcome.value] : [],
-      );
-      productIds.push(...registered.map(({ id }) => id));
-
-      expect(registered).toHaveLength(1);
-      const refused = theOneRejectionIn(outcomes);
-      // Refused by the check, when the two ran one after the other, or at
-      // commit by the deferred unique, when they overlapped — the same 409.
-      const problem = new ProductsExceptionMapper().toProblemDetail(
-        refused.reason,
-      );
-      expect(problem).toMatchObject({
-        typeUri: 'product-full-name-taken',
-        status: 409,
-      });
-      if (refused.reason instanceof ProductFullNameTaken) {
-        expect(refused.reason.fullName).toBe(`قرقره ${run} کابل NEXANS`);
-      }
-      expect(
-        await prisma.product.count({
-          where: { fullName: `قرقره ${run} کابل NEXANS` },
-        }),
-      ).toBe(1);
-      expect(
-        await prisma.auditLogEntry.count({
-          where: {
-            recordType: 'Product',
-            changes: { some: { newValue: { in: ['کابل NEXANS', 'NEXANS'] } } },
-            actorId,
-          },
-        }),
-      ).toBe(1);
-    });
-  });
-
-  // Issue #141.
-  describe('products named by path without a closing phrase, and by hand', () => {
-    // Two products without a closing phrase in one folder spell one full
-    // name. The sibling-name index skips the empty name (partial, `name <>
-    // ''`), so even when the two overlap, what refuses one is the full name.
-    it('refuses the second of two in one folder as the full-name 409, never the sibling name', async () => {
-      const utp = await folder(`UTP ${run}`);
-
-      const outcomes = await Promise.allSettled([
-        asSystemAdmin(() => registering('', utp)),
-        asSystemAdmin(() => registering('', utp)),
-      ]);
-      productIds.push(
-        ...outcomes.flatMap((outcome) =>
-          outcome.status === 'fulfilled' ? [outcome.value.id] : [],
-        ),
+      const outcomes = await Promise.allSettled(
+        [first, second].map((id) => product(id, [[conductor, 'مس']], name)),
       );
 
       const problem = new ProductsExceptionMapper().toProblemDetail(
@@ -887,53 +901,100 @@ describe('the product tree', () => {
       expect(problem).toMatchObject({
         typeUri: 'product-full-name-taken',
         status: 409,
+        extensionMembers: { fullName: name },
       });
+      expect(await prisma.product.count({ where: { fullName: name } })).toBe(1);
       expect(
-        await prisma.product.findMany({
-          where: { folderId: utp },
-          select: { name: true, fullName: true, naming: true },
+        await prisma.auditLogEntry.count({
+          where: { recordType: 'Product', actorId },
         }),
-      ).toEqual([{ name: '', fullName: `UTP ${run}`, naming: 'path' }]);
+      ).toBe(1);
+      // The refused one's folders went with it.
+      expect(await foldersOf()).toHaveLength(2);
     });
 
-    it('stores a product named by hand with its name as its full name, its full code its path', async () => {
-      const utp = await folder(`UTP ${run}`);
+    it('reads two folders’ one code as the 409 product-tree-code-taken', async () => {
+      const { of } = await cable();
+      await of('مس', '0.52');
+      await of('CCA', '0.52');
+      const folders = await queryFolders();
+      const cca = folders.find(({ path }) => path === `کابل ${run} › CCA`);
 
-      const registered = await asSystemAdmin(() =>
-        registering(`کابل لگراند ${run}`, utp, ProductNaming.manual()),
-      );
-      productIds.push(registered.id);
-
-      expect(
-        await prisma.product.findUniqueOrThrow({
-          where: { id: registered.id },
-          select: { fullName: true, fullCode: true, naming: true },
-        }),
-      ).toEqual({
-        fullName: `کابل لگراند ${run}`,
-        fullCode: `${await codeOf(utp)}/01`,
-        naming: 'manual',
+      const clash = prisma.productFolder.update({
+        where: { id: cca?.id },
+        data: { code: '01' },
       });
+
+      const refusal: unknown = await clash.catch((error: unknown) => error);
+      expect(
+        new ProductsExceptionMapper().toProblemDetail(refusal),
+      ).toMatchObject({ typeUri: 'product-tree-code-taken', status: 409 });
     });
   });
 
-  it("commits a folder's registration with its audit entry, naming the actor", async () => {
-    const network = await folder(`شبکه ${run}`);
+  it('carries a folder’s corrected code into every product below and its snapshots', async () => {
+    const { of } = await cable();
+    const registered = await of('مس', '0.52');
+    await inUse(registered);
+    const [root, copper] = await queryFolders();
 
-    const entry = await prisma.auditLogEntry.findFirstOrThrow({
-      where: { recordId: network },
-      include: { changes: { orderBy: { position: 'asc' } } },
+    await execute(
+      new EditProductFolderCommand(
+        Identity.fromString(copper.id),
+        TreeNodeCode.fromString('07'),
+        granted,
+      ),
+    );
+
+    const fullCode = `${root.code}/07/01/01`;
+    expect(await productRow(registered.id)).toMatchObject({ fullCode });
+    expect(await snapshotsOf(registered.id)).toMatchObject({
+      mis: [{ productCode: fullCode }],
+      boms: [{ productCode: fullCode }],
+      orderMiCodes: [{ productCode: fullCode }],
     });
-    expect(entry).toMatchObject({
-      recordType: 'ProductFolder',
-      action: 'Registered',
-      actorId,
+  });
+
+  it('names a product by hand and automatically again', async () => {
+    const { of } = await cable();
+    const registered = await of('مس', '0.52');
+    const id = Identity.fromString(registered.id);
+
+    await execute(
+      new EditProductCommand(id, {
+        naming: 'manual',
+        name: ProductName.fromString(`ویژه ${run}`),
+      }),
+    );
+    expect(await productRow(registered.id)).toMatchObject({
+      name: `ویژه ${run}`,
+      fullName: `ویژه ${run}`,
     });
-    expect(entry.changes.map(({ field }) => field)).toEqual([
-      'name',
-      'code',
-      'fullName',
-      'fullCode',
-    ]);
+
+    await execute(new EditProductCommand(id, { naming: 'automatic' }));
+    expect(await productRow(registered.id)).toMatchObject({
+      name: '',
+      fullName: registered.fullName,
+    });
+  });
+
+  it('reads on one snapshot, whatever commits in between', async () => {
+    const conductor = await attribute('جنس', 'مس');
+    const unitOfWork = moduleRef.get(UnitOfWork, { strict: false });
+    const attributes = moduleRef.get(ProductAttributeRepository, {
+      strict: false,
+    });
+
+    const [before, after] = await unitOfWork.readOnSnapshot(async () => {
+      const first = await attributes.find(conductor.id);
+      await prisma.productAttributeOption.deleteMany({
+        where: { attributeId: conductor.id.asString() },
+      });
+      return [first, await attributes.find(conductor.id)];
+    });
+
+    expect(after?.asNamed()).toEqual(before?.asNamed());
+    const now = await attributes.find(conductor.id);
+    expect(now?.asNamed().values).toEqual([]);
   });
 });

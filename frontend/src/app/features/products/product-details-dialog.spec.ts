@@ -6,18 +6,19 @@ import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { AppProduct } from '../../core/products/products-gateway';
+import { aProduct, NETWORK_PRODUCT } from '../../core/products/testing/classification-fixtures';
 import { ProductDetailsDialog, ProductDetailsDialogData } from './product-details-dialog';
 
 /** «شبکه › UTP › مس › LEGRAND» (02/003/4/7). */
-const legrand: AppProduct = {
+const legrand: AppProduct = aProduct({
   id: 'legrand',
   folderId: 'cu',
   name: 'LEGRAND',
-  naming: 'path',
+  naming: 'manual',
   code: '7',
   fullName: 'شبکه UTP مس LEGRAND',
   fullCode: '02/003/4/7',
-};
+});
 
 const MI_READ = {
   id: 'mi-1',
@@ -76,7 +77,7 @@ describe('ProductDetailsDialog', () => {
     expect(root.querySelector('h2[mat-dialog-title]')?.textContent?.trim()).toBe('جزئیات محصول');
   });
 
-  // Issue #141: a path-named product may close with no phrase, so it has no name of its own.
+  // An automatically named product has no name of its own.
   it('shows «-» for a product with no name of its own', async () => {
     const { root } = await setUp({ product: { ...legrand, name: '', fullName: 'شبکه UTP مس' } });
 
@@ -92,7 +93,28 @@ describe('ProductDetailsDialog', () => {
       کد: '7',
       'کد کامل': '02/003/4/7',
       پوشه: 'شبکه UTP مس',
+      'خانواده محصول': '-',
     });
+  });
+
+  // Issue #149.
+  it('shows the family and the value of each attribute, in tree order', async () => {
+    const { root } = await setUp({ product: NETWORK_PRODUCT });
+
+    expect(facts(root)).toMatchObject({
+      'خانواده محصول': 'کابل شبکه',
+      'جنس هادی': 'مس',
+      'مقطع هادی': '0.52',
+      'نوع کابل': 'ساده',
+      مارک: 'Legrand',
+    });
+    expect(Object.keys(facts(root)).slice(-5)).toEqual([
+      'خانواده محصول',
+      'جنس هادی',
+      'مقطع هادی',
+      'نوع کابل',
+      'مارک',
+    ]);
   });
 
   it('shows the full code left to right, isolated', async () => {

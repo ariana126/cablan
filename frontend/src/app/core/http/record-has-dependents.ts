@@ -4,7 +4,10 @@ import { DependentsProblem, PROBLEM, toProblemDetails } from './problem-details'
 /** The kinds of referencing record the API names, in the order it lists them. */
 export type DependentKind =
   | 'product'
-  /** Product tree: a product with a standard BOM below a refused folder, named by its full name. */
+  /** Issue #149: a family an attribute, or a value of it, is in. */
+  | 'product-family'
+  /** A product with an MI, named by its full name — below a refused folder, or one a change of the
+   * classification would alter. */
   | 'product-in-use'
   /** An MI referencing a product, component or material, named by its MI code. */
   | 'manufacturing-instruction'
@@ -42,7 +45,8 @@ const COUNTED_PHRASES: Readonly<
   Record<Exclude<DependentKind, 'resampled-daily-bom'>, (count: string) => string>
 > = {
   product: (count) => `${count} محصول`,
-  'product-in-use': (count) => `${count} محصول زیر این پوشه`,
+  'product-family': (count) => `${count} خانواده محصول`,
+  'product-in-use': (count) => `${count} محصول دارای روش تولید`,
   'manufacturing-instruction': (count) => `${count} روش تولید`,
   'standard-bom': (count) => `${count} آنالیز استاندارد`,
   'daily-bom': (count) => `${count} آنالیز روزانه`,
@@ -54,6 +58,9 @@ const COUNTED_PHRASES: Readonly<
   'qc-assigned-activity': () => 'فعالیت های QC',
   'qc-equipment-execution': (count) => `سوابق انجام QC (${count} سابقه)`,
 };
+
+/** A folder names its products in use by where they are. */
+const FOLDER_PRODUCTS_IN_USE = (count: string): string => `${count} محصول زیر این پوشه`;
 
 /**
  * Words a 409 `record-has-dependents` refusal (issue #94) as the Persian sentence every edit and
@@ -102,24 +109,41 @@ function dependentsReason(error: unknown): string | undefined {
   }
 
   const dependents = problem.dependents ?? [];
-  const usedIn = dependents.flatMap(countedPhrase);
+  const usedIn = dependents.flatMap((entry) => countedPhrase(entry, problem.recordType));
   const resampled = dependents.some((entry) => entry.kind === 'resampled-daily-bom');
 
   const clauses = [
-    ...(usedIn.length > 0 ? [`در ${usedIn.join(' و ')} استفاده شده است`] : []),
+    ...(usedIn.length > 0 ? [usageClause(usedIn.join(' و '), problem.recordType)] : []),
     ...(resampled ? [RESAMPLED_CLAUSE] : []),
   ];
   return clauses.length > 0 ? clauses.join(' و ') : 'در اطلاعات دیگری استفاده شده است';
 }
 
-function countedPhrase(entry: DependentsProblem): string[] {
-  const phrase = isCountedKind(entry.kind) ? COUNTED_PHRASES[entry.kind] : undefined;
+/** A family is not *used in* its products — it has them. */
+function usageClause(usedIn: string, recordType: string | undefined): string {
+  return recordType === 'ProductFamily'
+    ? `این خانواده ${usedIn} دارد`
+    : `در ${usedIn} استفاده شده است`;
+}
+
+function countedPhrase(entry: DependentsProblem, recordType: string | undefined): string[] {
+  const phrase = phraseFor(entry.kind, recordType);
   if (phrase === undefined) {
     return [];
   }
   const names = entry.names ?? [];
   const counted = phrase(formatPersianNumber(entry.count ?? names.length));
   return [names.length > 0 ? `${counted} («${names.join('، ')}»)` : counted];
+}
+
+function phraseFor(
+  kind: string | undefined,
+  recordType: string | undefined,
+): ((count: string) => string) | undefined {
+  if (kind === 'product-in-use' && recordType === 'ProductFolder') {
+    return FOLDER_PRODUCTS_IN_USE;
+  }
+  return isCountedKind(kind) ? COUNTED_PHRASES[kind] : undefined;
 }
 
 function isCountedKind(kind: string | undefined): kind is keyof typeof COUNTED_PHRASES {

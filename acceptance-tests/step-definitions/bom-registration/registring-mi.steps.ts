@@ -85,7 +85,11 @@ import {
 } from '../../screenplay/bom-registration/mi-full-correction';
 import { EnsureDailyBomHasMiCode } from '../../screenplay/bom-registration/daily-bom-pinning';
 import { theStandardBomRegisteredWithMiCode } from '../../screenplay/bom-registration/standard-bom-details';
-import { freshBomDetailsFor } from '../../screenplay/bom-registration/bom-details';
+import {
+  NewBomDetails,
+  freshBomDetailsFor,
+  rememberAttempt,
+} from '../../screenplay/bom-registration/bom-details';
 import { RegisterBom } from '../../screenplay/bom-registration/register-bom';
 import { defineOrderAsTheSystemAdminUnlessDefined } from '../../screenplay/planning/define-order';
 import { EnsureOrderHoldsExactly } from '../../screenplay/planning/order-facts';
@@ -1611,13 +1615,12 @@ When(
   '{actor} آنالیز روزانه {string} را با کد MI {string} ثبت می کند',
   async (actor: Actor, orderNumber: string, miCode: string) => {
     const standardBom = theStandardBomRegisteredWithMiCode(miCode);
+    const details = freshBomDetailsFor(standardBom, [], { orderNumber });
+    rememberAttempt<NewBomDetails>(details);
     await defineOrderAsTheSystemAdminUnlessDefined(orderNumber, [miCode]);
     await actor.attemptsTo(
       LogInAsPersonaUnlessLoggedIn(actor.name),
-      RegisterBom.using(
-        standardBom,
-        freshBomDetailsFor(standardBom, [], { orderNumber }),
-      ),
+      RegisterBom.using(standardBom, details),
     );
     actorCalled(actor.name);
   },

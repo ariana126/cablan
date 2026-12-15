@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, ElementRef, inject, signal } from '@angular/core';
-import { form, FormField, hidden, required, submit, validate } from '@angular/forms/signals';
+import { form, FormField, submit, validate } from '@angular/forms/signals';
 import { MatButton } from '@angular/material/button';
 import {
   MAT_DIALOG_DATA,
@@ -11,7 +11,6 @@ import {
 import { MatError, MatFormField, MatHint, MatLabel } from '@angular/material/form-field';
 import { MatIcon } from '@angular/material/icon';
 import { MatInput } from '@angular/material/input';
-import { firstValueFrom } from 'rxjs';
 
 import {
   AppProductFolder,
@@ -26,23 +25,19 @@ import { DialogHead } from '../../ui/dialog-head/dialog-head';
 import { ErrorBanner } from '../../ui/error-banner/error-banner';
 import { Icon } from '../../ui/icon/icon';
 import { RevealFormErrors } from '../../ui/reveal-form-errors/reveal-form-errors';
-import { CODE_REFUSED, FolderFormModel, mapFolderFormError } from './server-errors';
+import { CODE_REFUSED, FolderCodeFormModel, mapFolderCodeError } from './server-errors';
 
-export type ProductFolderDialogData =
-  /** A new folder in `parent` — the toolbar's «پوشه جدید» at the root (`null`), a folder's «پوشه
-   * جدید در اینجا» in it. */
-  | { readonly mode: 'create'; readonly parent: AppProductFolder | null }
-  | { readonly mode: 'edit'; readonly folder: AppProductFolder };
+export interface ProductFolderDialogData {
+  readonly folder: AppProductFolder;
+}
 
 /**
- * Registers a folder of the product tree, or renames / re-codes one. The server gives a new folder
- * its code (issue #148), so «کد» is on the edit form alone, checked and sent only when changed — a
- * folder still coded `tmp-<n>` is renamed without it. The server owns every rule — a name or code
- * taken under the same parent, a full parent, a folder in use (a product below it has a standard
- * BOM) — and its refusal shows in this dialog. The System Admin may correct a folder in use
- * (issue #110's flow): the refusal becomes the stacked confirmation, and «تایید» re-sends with
- * `applyToRelatedRecords`, the new full names and codes reaching every record below. Closes with
- * `true` once saved.
+ * «ویرایش کد»: the one thing about a product tree folder a person sets, the System Admin alone. The
+ * folders themselves — which there are, their names and where they sit — come from the product
+ * families and their values (issue #149). The server owns every rule, and its refusal shows in this
+ * dialog. A folder in use (a product below it has an MI) is corrected after the stacked
+ * confirmation (issue #110's flow): «تایید» re-sends with `applyToRelatedRecords`, the new full
+ * codes reaching every record below. Closes with `true` once saved, `false` when nothing changed.
  */
 @Component({
   selector: 'app-product-folder-dialog',
@@ -65,10 +60,7 @@ export type ProductFolderDialogData =
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-dialog-head
-      [heading]="data.mode === 'create' ? 'پوشه جدید' : 'ویرایش پوشه'"
-      [subtitle]="placement"
-    />
+    <app-dialog-head heading="ویرایش کد پوشه" [subtitle]="placement" />
 
     <form
       [appRevealFormErrors]="folderForm"
@@ -81,25 +73,15 @@ export type ProductFolderDialogData =
         }
 
         <mat-form-field appearance="outline">
-          <mat-label>نام</mat-label>
-          <input matInput [formField]="folderForm.name" autocomplete="off" />
-          @if (data.mode === 'create') {
-            <mat-hint>کد پوشه را سیستم هنگام ثبت تعیین می‌کند.</mat-hint>
-          }
-          @if (folderForm.name().touched() && folderForm.name().errors().length) {
-            <mat-error>{{ folderForm.name().errors()[0].message }}</mat-error>
+          <mat-label>کد</mat-label>
+          <input matInput [formField]="folderForm.code" autocomplete="off" />
+          <mat-hint
+            >دو رقم، از ۰۱ تا ۹۹. کد کامل همه محصولات زیر این پوشه هم تغییر می‌کند.</mat-hint
+          >
+          @if (folderForm.code().touched() && folderForm.code().errors().length) {
+            <mat-error>{{ folderForm.code().errors()[0].message }}</mat-error>
           }
         </mat-form-field>
-
-        @if (!folderForm.code().hidden()) {
-          <mat-form-field appearance="outline">
-            <mat-label>کد</mat-label>
-            <input matInput [formField]="folderForm.code" autocomplete="off" />
-            @if (folderForm.code().touched() && folderForm.code().errors().length) {
-              <mat-error>{{ folderForm.code().errors()[0].message }}</mat-error>
-            }
-          </mat-form-field>
-        }
       </mat-dialog-content>
 
       <mat-dialog-actions class="dialog-footer">
@@ -107,7 +89,7 @@ export type ProductFolderDialogData =
           <mat-icon appIcon="cancel" />انصراف
         </button>
         <button matButton="filled" type="submit" [disabled]="folderForm().submitting()">
-          <mat-icon appIcon="check" />ثبت
+          <mat-icon appIcon="save" />ذخیره
         </button>
       </mat-dialog-actions>
     </form>
@@ -121,26 +103,13 @@ export class ProductFolderDialog {
   private readonly correction = inject(CorrectionConfirmation);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
-  /** Where the folder sits — what tells two «پوشه جدید» dialogs apart. */
-  protected readonly placement =
-    this.data.mode === 'create'
-      ? this.data.parent === null
-        ? 'در ریشهٔ درخت'
-        : `در پوشهٔ «${this.data.parent.fullName}»`
-      : `«${this.data.folder.fullName}» — ${this.data.folder.fullCode}`;
+  protected readonly placement = `«${this.data.folder.fullName}» — ${this.data.folder.fullCode}`;
 
-  private readonly currentCode = this.data.mode === 'edit' ? this.data.folder.code : '';
-
-  private readonly model = signal<FolderFormModel>({
-    name: this.data.mode === 'edit' ? this.data.folder.name : '',
-    code: this.currentCode,
-  });
+  private readonly model = signal<FolderCodeFormModel>({ code: this.data.folder.code });
 
   protected readonly folderForm = form(this.model, (path) => {
-    required(path.name, { message: 'نام را وارد کنید.' });
-    hidden(path.code, () => this.data.mode === 'create');
     validate(path.code, ({ value }) => {
-      const code = changedTreeNodeCode(value(), this.currentCode);
+      const code = changedTreeNodeCode(value(), this.data.folder.code);
       return code === undefined || isTreeNodeCode(code)
         ? undefined
         : { kind: 'treeNodeCode', message: CODE_REFUSED };
@@ -149,31 +118,25 @@ export class ProductFolderDialog {
 
   protected onSubmit(): Promise<boolean> {
     return submit(this.folderForm, async () => {
-      const { name, code } = this.model();
+      const { folder } = this.data;
+      const code = changedTreeNodeCode(this.model().code, folder.code);
+      if (code === undefined) {
+        this.dialogRef.close(false);
+        return undefined;
+      }
       try {
-        if (this.data.mode === 'create') {
-          await firstValueFrom(
-            this.gateway.register({ parentId: this.data.parent?.id ?? null, name }),
-          );
-        } else {
-          // A name and a code are all a folder has, so every edit of one in use is correctable.
-          const { id } = this.data.folder;
-          const changedCode = changedTreeNodeCode(code, this.currentCode);
-          const changes = { name, ...(changedCode === undefined ? {} : { code: changedCode }) };
-          const outcome = await this.correction.save(
-            (applyToRelatedRecords) =>
-              this.gateway.update(id, withCorrection(changes, applyToRelatedRecords)),
-            true,
-            this.host.nativeElement.querySelector('input'),
-          );
-          if (outcome === 'declined') {
-            return undefined;
-          }
+        const outcome = await this.correction.save(
+          (applyToRelatedRecords) =>
+            this.gateway.update(folder.id, withCorrection({ code }, applyToRelatedRecords)),
+          true,
+          this.host.nativeElement.querySelector('input'),
+        );
+        if (outcome === 'saved') {
+          this.dialogRef.close(true);
         }
-        this.dialogRef.close(true);
         return undefined;
       } catch (error) {
-        return mapFolderFormError(error, this.folderForm);
+        return mapFolderCodeError(error, this.folderForm);
       }
     });
   }

@@ -7,6 +7,7 @@ import {
 import { Identity } from '@framework/domain';
 import { Injectable } from '@nestjs/common';
 
+import { dependentsThroughProducts } from './dependents-through-products';
 import { ProductTree } from './product-tree';
 
 /**
@@ -18,9 +19,7 @@ import { ProductTree } from './product-tree';
  * its full name) and that product's own dependents (its MIs).
  *
  * It answers only for `ProductFolder`, so asking the framework about a
- * product never comes back here. Deleting a folder is held to a stricter
- * rule — no product at all below it — which is `DeleteProductFolderHandler`'s,
- * not this probe's: a probe cannot tell an edit from a delete.
+ * product never comes back here.
  */
 @Injectable()
 export class ProductFolderDependentsProbe extends DependentsProbe {
@@ -40,26 +39,6 @@ export class ProductFolderDependentsProbe extends DependentsProbe {
     const products = await this.tree.productsBelow(
       Identity.fromString(reference.id),
     );
-    const dependents: DependentRecord[] = [];
-    for (const product of products) {
-      const ofProduct = await this.recordDependencies.dependentsOf({
-        type: 'Product',
-        id: product.id.asString(),
-      });
-      if (ofProduct.length === 0) {
-        continue;
-      }
-      dependents.push({ kind: 'product-in-use', name: product.fullName() });
-      for (const { kind, count, names } of ofProduct) {
-        dependents.push(
-          ...names.map((name) => ({ kind, name })),
-          ...Array.from({ length: count - names.length }, () => ({
-            kind,
-            name: null,
-          })),
-        );
-      }
-    }
-    return dependents;
+    return dependentsThroughProducts(products, this.recordDependencies);
   }
 }

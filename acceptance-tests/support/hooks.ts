@@ -12,6 +12,8 @@ import { forgetEveryProvisionedPersona } from '../screenplay/common/provisioned-
 import { forgetTheMiDeclarations } from '../screenplay/bom-registration/manufacturing-instruction-records';
 import { forgetTheStandardBomAimedAt } from '../screenplay/bom-registration/standard-boms-under-mi';
 import { forgetTheMiAttempts } from '../screenplay/bom-registration/manufacturing-instruction';
+import { forgetTheDailyBomAttempt } from '../screenplay/bom-registration/bom-details';
+import { forgetTheProductAttempt } from '../screenplay/bom-registration/product-details';
 import { forgetTheStandardBomCount } from '../screenplay/bom-registration/register-standard-bom';
 import { forgetTheLastMiWeightsAttempt } from '../screenplay/bom-registration/mi-composition-correction';
 import { forgetTheMiCorrectionEntryInFocus } from '../screenplay/bom-registration/mi-correction-effects';
@@ -72,6 +74,8 @@ Before(async function () {
   forgetTheMiDeclarations();
   forgetTheStandardBomAimedAt();
   forgetTheMiAttempts();
+  forgetTheDailyBomAttempt();
+  forgetTheProductAttempt();
   forgetTheStandardBomCount();
   forgetTheLastMiWeightsAttempt();
   forgetTheMiCorrectionEntryInFocus();

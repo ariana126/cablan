@@ -102,7 +102,8 @@
         "frontend/src/app/features/materials/**",
         "frontend/src/app/features/components/**",
         "frontend/src/app/features/manufacturing-instructions/**",
-        "frontend/src/app/features/products/**"
+        "frontend/src/app/features/products/**",
+        "frontend/src/app/features/product-classification/**"
       ],
       "areas": ["bom-analyzing", "bom-registration", "bom-reporting", "home", "planning"]
     },
@@ -151,6 +152,7 @@
       "paths": [
         "acceptance-tests/screenplay/ui/manufacturing-instructions-page.ts",
         "acceptance-tests/screenplay/ui/materials-page.ts",
+        "acceptance-tests/screenplay/ui/product-classification-page.ts",
         "acceptance-tests/screenplay/ui/product-details-dialog.ts",
         "acceptance-tests/screenplay/ui/product-tree-page.ts",
         "acceptance-tests/screenplay/ui/products-page.ts",

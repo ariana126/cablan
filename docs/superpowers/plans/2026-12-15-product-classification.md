@@ -82,6 +82,7 @@ PATCH /product-folders/:id { code, applyToRelatedRecords? } → 204      // Syst
 | 409 | `product-classification-change-unconfirmed` | `products: [{ id, fullName, newFullName, fullCode, newFullCode, path: string[], newPath: string[], inUse: boolean }]` | any caller, not confirmed |
 | 409 | `product-family-attribute-values-missing` | `attributeName`, `products: string[]` | add attribute |
 | 409 | `product-family-structure-too-large` | none | reorder |
+| 409 | `product-family-structure-incomplete` | `branches: string[]` («مس › 0.52», at most 10) | reorder of a family with branch lists while some branch leads to no value of the last attribute |
 | 409 | `record-has-dependents` | `recordType` `ProductFamily` \| `ProductAttribute` \| `ProductAttributeValue`; `dependents` | removals: kind `product` (names = full names) or `product-family`; structure change by a non-admin: kinds `product-in-use` and `manufacturing-instruction`, as `ProductFolderDependentsProbe` answers |
 | 409 | `product-tree-code-taken`, `product-tree-parent-full` | existing | |
 

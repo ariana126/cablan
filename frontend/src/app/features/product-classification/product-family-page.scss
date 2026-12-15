@@ -1,0 +1,16 @@
+.page {
+  max-inline-size: var(--cablan-page-width);
+  min-width: 0;
+}
+
+.back {
+  align-self: flex-start;
+}
+
+/* The two orders side by side where there is room, one under the other on a phone. */
+.orders {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: var(--cablan-space-6);
+  align-items: start;
+}

@@ -32,6 +32,18 @@ describe('fieldLabel', () => {
     expect(fieldLabel('productCode')).toBe('کد محصول');
   });
 
+  // Issue #149: families, attributes and their allowed values.
+  it.each([
+    ['values', 'مقادیر'],
+    ['value:جنس هادی', 'مقدار جنس هادی'],
+    ['treeOrder', 'ترتیب در درخت'],
+    ['nameOrder', 'ترتیب در نام'],
+    ['allowedValues:مقطع هادی', 'مقادیر مجاز مقطع هادی'],
+    ['allowedValues:مقطع هادی:مس › 0.52', 'مقادیر مجاز مقطع هادی در شاخه مس › 0.52'],
+  ])("names the product classification's change line '%s'", (field, label) => {
+    expect(fieldLabel(field)).toBe(label);
+  });
+
   it("translates a daily BOM's registeredBy key with the BOM page's own column label", () => {
     expect(fieldLabel('registeredBy')).toBe('کنترلگر');
   });

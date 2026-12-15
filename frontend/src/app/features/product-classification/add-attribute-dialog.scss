@@ -1,0 +1,6 @@
+/* A select per product. */
+.products {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cablan-space-3);
+}

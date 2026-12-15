@@ -54,12 +54,14 @@ levels below it). Creating every folder up front was rejected too: thousands of 
       `product-classification-change-unconfirmed` listing every affected product, before and after;
    d. applied, and for products with an MI carried into every snapshot through the existing `Product`
    correction propagators. *Affected* means its full name, full code or folder path changes. A change
-   affecting no product is applied at once. An own-name clash (value, family, attribute) is checked
-   after b.
+   affecting no product is applied at once. An own-name clash (value, family, attribute), then a
+   full parent, is checked after b.
 5. **Tree order.** The allowed combinations stay the same: the new lists are computed from the old
    combinations. A merged value is shown in the name if it was shown in any branch it came from.
    Product codes stay; folders below the family are rebuilt and coded anew, the family's keeps its
-   code. The computation is capped at 200,000 combinations (409
+   code. A family with branch lists is reordered only while
+   every branch is complete (409 `product-family-structure-incomplete`): an unfinished branch has no
+   combination to keep, so it would be lost or inherit another's values. The computation is capped at 200,000 combinations (409
    `product-family-structure-too-large`).
 6. **Adding an attribute** to a family with products needs an allowed value for every product, else
    409 `product-family-attribute-values-missing` naming them. It comes last in name order.

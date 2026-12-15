@@ -11,6 +11,9 @@ export type ReferencedRecordType =
   | 'Component'
   | 'Product'
   | 'ProductFolder'
+  | 'ProductFamily'
+  | 'ProductAttribute'
+  | 'ProductAttributeValue'
   | 'ManufacturingInstruction'
   | 'StandardBom'
   | 'Bom'
@@ -29,8 +32,10 @@ export interface RecordReference {
  * What kind of record depends on another, in the order a refusal lists them:
  * - `product` — named by the product's name (its full name, since the
  *   product tree)
- * - `product-in-use` — a product below a product-tree folder that is itself
- *   in use, by its full name
+ * - `product-family` — a product family using the attribute, by its name
+ *   (issue #149)
+ * - `product-in-use` — a product below a product-tree folder, or changed with
+ *   its classification, that is itself in use, by its full name
  * - `manufacturing-instruction` — an MI composed of the record, or of its
  *   product, by its MI code (manufacturing information, ADR 0011)
  * - `standard-bom` — by its MI code
@@ -49,6 +54,7 @@ export interface RecordReference {
  */
 export const DEPENDENT_KINDS = [
   'product',
+  'product-family',
   'product-in-use',
   'manufacturing-instruction',
   'standard-bom',
@@ -79,4 +85,28 @@ export interface RecordDependent {
   readonly kind: DependentKind;
   readonly count: number;
   readonly names: readonly string[];
+}
+
+/**
+ * Dependent records gathered per kind, in `DEPENDENT_KINDS` order: each
+ * counted, the named ones listed, names sorted — as a refusal lists them.
+ */
+export function groupedByKind(
+  dependents: readonly DependentRecord[],
+): RecordDependent[] {
+  return DEPENDENT_KINDS.flatMap((kind) => {
+    const ofKind = dependents.filter((dependent) => dependent.kind === kind);
+    return ofKind.length === 0
+      ? []
+      : [
+          {
+            kind,
+            count: ofKind.length,
+            names: ofKind
+              .map(({ name }) => name)
+              .filter((name): name is string => name !== null)
+              .toSorted((a, b) => a.localeCompare(b, 'fa')),
+          },
+        ];
+  });
 }

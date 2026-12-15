@@ -5,7 +5,11 @@ import { CommandHandlers } from '@products/application/commands';
 import { QueryHandlers } from '@products/application/queries';
 import { DependentsMaterialUsage } from '@products/application/service/dependents-material-usage';
 import { MaterialImportSheetReader } from '@products/application/service/material-import-sheet-reader';
+import { ProductClassificationDependentsProbe } from '@products/application/service/product-classification-dependents.probe';
+import { ProductClassifications } from '@products/application/service/product-classifications';
 import { ProductFolderDependentsProbe } from '@products/application/service/product-folder-dependents.probe';
+import { ProductReadModels } from '@products/application/service/product-read-models';
+import { ProductStructureChanges } from '@products/application/service/product-structure-changes';
 import { ProductTree } from '@products/application/service/product-tree';
 import { ProductTreeLock } from '@products/application/service/product-tree-lock';
 import { ComponentRepository } from '@products/domain/service/component.repository';
@@ -13,6 +17,8 @@ import { MaterialRepository } from '@products/domain/service/material.repository
 import { MaterialImportRepository } from '@products/domain/service/material-import.repository';
 import { MaterialImportReversion } from '@products/domain/service/material-import-reversion';
 import { ProductRepository } from '@products/domain/service/product.repository';
+import { ProductAttributeRepository } from '@products/domain/service/product-attribute.repository';
+import { ProductFamilyRepository } from '@products/domain/service/product-family.repository';
 import { ProductFolderRepository } from '@products/domain/service/product-folder.repository';
 import { Controllers } from '@products/infrastructure/http/controllers';
 
@@ -20,6 +26,8 @@ import { PrismaComponentRepository } from './persistence/component.repository';
 import { PrismaMaterialRepository } from './persistence/material.repository';
 import { PrismaMaterialImportRepository } from './persistence/material-import.repository';
 import { PrismaProductRepository } from './persistence/product.repository';
+import { PrismaProductAttributeRepository } from './persistence/product-attribute.repository';
+import { PrismaProductFamilyRepository } from './persistence/product-family.repository';
 import { PrismaProductFolderRepository } from './persistence/product-folder.repository';
 import { PrismaProductTreeLock } from './persistence/product-tree.lock';
 import { XlsxMaterialImportSheetReader } from './spreadsheet/xlsx-material-import-sheet-reader';
@@ -34,12 +42,26 @@ import { XlsxMaterialImportSheetReader } from './spreadsheet/xlsx-material-impor
     // framework. A product references no other record since ADR 0011: its
     // MIs reference it, the catalog's components and materials.
     ProductFolderDependentsProbe,
+    // What products are classified by (issue #149): a family and a value are
+    // in use through their products, an attribute through its families.
+    ProductClassificationDependentsProbe,
     ...CommandHandlers,
     ...QueryHandlers,
     ProductTree,
+    ProductClassifications,
+    ProductStructureChanges,
+    ProductReadModels,
     { provide: MaterialRepository, useClass: PrismaMaterialRepository },
     { provide: ComponentRepository, useClass: PrismaComponentRepository },
     { provide: ProductRepository, useClass: PrismaProductRepository },
+    {
+      provide: ProductAttributeRepository,
+      useClass: PrismaProductAttributeRepository,
+    },
+    {
+      provide: ProductFamilyRepository,
+      useClass: PrismaProductFamilyRepository,
+    },
     {
       provide: ProductFolderRepository,
       useClass: PrismaProductFolderRepository,

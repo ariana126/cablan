@@ -3,8 +3,6 @@ import { validate, ValidationError } from 'class-validator';
 
 import { UpdateProductDto } from './update-product.dto';
 
-const UUID = '550e8400-e29b-41d4-a716-446655440001';
-
 function errorsFor(body: Record<string, unknown>): Promise<ValidationError[]> {
   return validate(plainToInstance(UpdateProductDto, body), {
     whitelist: true,
@@ -57,34 +55,24 @@ describe('UpdateProductDto — its place in the product tree', () => {
     expect(plainToInstance(UpdateProductDto, { code: ' ۰۷ ' }).code).toBe('07');
   });
 
-  it('accepts no folder, the root as null, and a folder id; refuses anything else', async () => {
-    expect(await fieldsWithErrors({ code: '07' })).toEqual([]);
-    expect(await fieldsWithErrors({ code: '07', folderId: null })).toEqual([]);
-    expect(await fieldsWithErrors({ code: '07', folderId: UUID })).toEqual([]);
-    expect(await fieldsWithErrors({ code: '07', folderId: 'root' })).toEqual([
-      'folderId',
-    ]);
+  // Issue #149: it follows from the product's family and values.
+  it('refuses a folder', async () => {
+    expect(await fieldsWithErrors({ folderId: null })).toEqual(['folderId']);
   });
 });
 
-// Issue #141: how its full name is made, and a name that may be empty.
 describe('UpdateProductDto — its naming', () => {
-  it("accepts no naming, 'path' and 'manual'; refuses anything else", async () => {
-    expect(await fieldsWithErrors({ code: '07' })).toEqual([]);
-    expect(await fieldsWithErrors({ code: '07', naming: 'path' })).toEqual([]);
-    expect(await fieldsWithErrors({ code: '07', naming: 'manual' })).toEqual(
-      [],
-    );
-    expect(await fieldsWithErrors({ code: '07', naming: 'folder' })).toEqual([
-      'naming',
-    ]);
-  });
-
-  it('accepts an empty name — a product named by its folders alone', async () => {
-    expect(await fieldsWithErrors({ code: '07', name: '' })).toEqual([]);
+  it("accepts no naming, 'automatic' and 'manual'; refuses anything else", async () => {
+    expect(await fieldsWithErrors({ naming: 'automatic' })).toEqual([]);
+    expect(await fieldsWithErrors({ naming: 'manual' })).toEqual([]);
+    for (const naming of ['path', null]) {
+      expect(await fieldsWithErrors({ naming })).toEqual(['naming']);
+    }
   });
 
   it('refuses a name that is no text', async () => {
-    expect(await fieldsWithErrors({ code: '07', name: 7 })).toEqual(['name']);
+    for (const name of [7, null]) {
+      expect(await fieldsWithErrors({ name })).toEqual(['name']);
+    }
   });
 });

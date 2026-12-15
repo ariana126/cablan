@@ -11,7 +11,8 @@ import { ProductFullNameChanged } from '@products/domain/events/product-full-nam
 
 import { changedLines } from './product-tree-audit-lines';
 
-// A product's full name and/or code changed by a folder above it: an `Edited`
+// A product's full name and/or code changed by its classification or by the
+// code of a folder above it: an `Edited`
 // entry of the product, since its identity as people read it changed though
 // nobody edited it.
 @DomainEventHandler(ProductFullNameChanged)

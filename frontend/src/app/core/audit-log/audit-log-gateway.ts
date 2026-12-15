@@ -35,7 +35,10 @@ export type AppRecordType =
   | 'QcActivity'
   | 'QcExecution'
   /** The product tree's folders (product tree design). */
-  | 'ProductFolder';
+  | 'ProductFolder'
+  /** The product classification (issue #149): families, and attributes with their values. */
+  | 'ProductFamily'
+  | 'ProductAttribute';
 
 /** The kinds of event the audit log records: the three mutations every record type has, a daily
  * BOM's review — approved, rejected, or sent back to pending by an edit — and a bulk material

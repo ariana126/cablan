@@ -2,39 +2,30 @@ import { QuestionAdapter, Task } from '@serenity-js/core';
 import { GetRequest, LastResponse, Send } from '@serenity-js/rest';
 import { ProductNaming } from './product-details';
 
-/**
- * Matches the dispatch's HTTP surface for `GET /api/products` — a list read model shaped like
- * `{ id, name, code, folderId, fullName, fullCode, naming }[]` — with no composition since MIs
- * (plan `2026-12-07-manufacturing-information.md`). No
- * `products` backend module exists yet at the time this was written (it's being built in parallel
- * against the same dispatch), so this is a contract to build against, not a confirmed one — unlike
- * `screenplay/bom-registration/view-component-list.ts#ComponentSummary`, which was written against
- * an already-shipped module.
- */
-export interface MaterialInComponentSummary {
-  id: string;
-  name: string;
+/** One attribute of a product, with the value it was registered with. */
+export interface ProductAttributeValue {
+  attributeId: string;
+  attributeName: string;
+  valueId: string;
+  valueName: string;
 }
 
-export interface ComponentInProductSummary {
-  id: string;
-  name: string;
-  materials: MaterialInComponentSummary[];
-}
-
+/** `GET products` (plan `2026-12-15-product-classification.md`, Contract). */
 export interface ProductSummary {
   id: string;
-  /** The product's own name — its last path segment (product tree). */
+  /** Empty for an automatically named product; the full name of a manually named one. */
   name: string;
-  /** Product tree (`docs/superpowers/plans/2026-11-28-product-tree.md`, Contract): the own code,
-   * the folder (null at the root), and the full name and code built from the path. `code` and
-   * `fullCode` are null only for a product from before the tree, until the carry-over runs. */
   code: string | null;
+  /** The last folder of its path; null at the root, where only an unclassified product is. */
   folderId: string | null;
   fullName: string;
   fullCode: string | null;
-  /** Issue #141: how the full name is made. A product from before manual naming is `path`. */
   naming: ProductNaming;
+  /** Null for a product from before the classification, which has no family. */
+  familyId: string | null;
+  familyName: string | null;
+  /** In the family's tree order; empty for an unclassified product. */
+  attributes: ProductAttributeValue[];
 }
 
 export const ViewProductList = (): Task =>

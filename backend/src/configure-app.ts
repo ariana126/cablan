@@ -4,11 +4,21 @@ import {
   INestApplication,
   ValidationPipe,
 } from '@nestjs/common';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, OpenAPIObject, SwaggerModule } from '@nestjs/swagger';
 import helmet from 'helmet';
 
+const JSON_BODY_LIMIT = '1mb';
+
 export function configureApp(app: INestApplication): void {
   app.use(helmet());
+
+  // Express's own limit is 100 kB, which a value for each of 1000 products
+  // passes. For every route: bodies are read before routing, so a limit for
+  // one would have to name a module's URL here.
+  (app as NestExpressApplication).useBodyParser('json', {
+    limit: JSON_BODY_LIMIT,
+  });
 
   app.setGlobalPrefix('api');
 

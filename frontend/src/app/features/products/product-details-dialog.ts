@@ -45,12 +45,13 @@ export interface ProductDetailsDialogData {
 /** What closing says: the action chosen, which the page then opens; nothing when just closed. */
 export type ProductDetailsOutcome = 'edit' | 'duplicate' | undefined;
 
-/** What a missing code reads: a product from before the tree that has none yet. */
-const NO_CODE = '-';
+/** What a missing code, name or family reads. */
+const NOT_SET = '-';
 
 /**
  * One product in full (issue #139), opened by clicking its row in the product tree: its full name,
- * its own name and code, its full code and the folder it is filed in, read off the tree's data —
+ * its own name and code, its full code, the folder it is filed in, its family and its values
+ * (issue #149), read off the tree's data —
  * then its MIs (MI design), each MI code with its standard length, read with
  * `GET /manufacturing-instructions?productId=`.
  *
@@ -95,24 +96,34 @@ const NO_CODE = '-';
         </div>
         <div class="detail-fields__tile stack stack--hair">
           <dt>نام</dt>
-          <dd class="detail-fields__value">{{ product.name || noCode }}</dd>
+          <dd class="detail-fields__value">{{ product.name || notSet }}</dd>
         </div>
         <div class="detail-fields__tile stack stack--hair">
           <dt>کد</dt>
           <dd class="detail-fields__value">
-            <bdi class="cell-id">{{ product.code ?? noCode }}</bdi>
+            <bdi class="cell-id">{{ product.code ?? notSet }}</bdi>
           </dd>
         </div>
         <div class="detail-fields__tile stack stack--hair">
           <dt>کد کامل</dt>
           <dd class="detail-fields__value">
-            <bdi class="cell-id" dir="ltr">{{ product.fullCode ?? noCode }}</bdi>
+            <bdi class="cell-id" dir="ltr">{{ product.fullCode ?? notSet }}</bdi>
           </dd>
         </div>
         <div class="detail-fields__tile stack stack--hair">
           <dt>پوشه</dt>
           <dd class="detail-fields__value">{{ data.folderName ?? 'ریشه' }}</dd>
         </div>
+        <div class="detail-fields__tile detail-fields__tile--wide stack stack--hair">
+          <dt>خانواده محصول</dt>
+          <dd class="detail-fields__value">{{ product.familyName ?? notSet }}</dd>
+        </div>
+        @for (attribute of product.attributes; track attribute.attributeId) {
+          <div class="detail-fields__tile stack stack--hair">
+            <dt>{{ attribute.attributeName }}</dt>
+            <dd class="detail-fields__value">{{ attribute.valueName }}</dd>
+          </div>
+        }
       </dl>
 
       <section class="stack stack--tight" aria-labelledby="product-details-mis">
@@ -172,7 +183,7 @@ export class ProductDetailsDialog {
   private readonly misGateway = inject(ManufacturingInstructionsGateway);
 
   protected readonly product = this.data.product;
-  protected readonly noCode = NO_CODE;
+  protected readonly notSet = NOT_SET;
 
   protected readonly miColumns = MI_COLUMNS;
 

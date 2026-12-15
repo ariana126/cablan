@@ -31,7 +31,8 @@ const byCodeThenName = (a: ProductTreeNode, b: ProductTreeNode): number =>
 /**
  * The product tree from the two flat lists the API answers: each folder under its parent, each
  * product under its folder. Folders and products of one parent are listed together by code
- * (`compareTreeNodeCodes`), equal codes by name. A product or folder whose parent is not among `folders` shows at the root — never lost.
+ * (`compareTreeNodeCodes`), equal codes by name. A product or folder whose parent is not among
+ * `folders` shows at the root — never lost.
  */
 export function buildProductTree(
   folders: readonly AppProductFolder[],
@@ -57,7 +58,7 @@ export function buildProductTree(
       ...(productsIn.get(parentId) ?? []).map((product): ProductTreeProduct => ({
         kind: 'product',
         key: `product:${product.id}`,
-        // A path-named product with no closing phrase (issue #141) has no name of its own.
+        // An automatically named product has no name of its own.
         name: product.name || product.fullName,
         code: product.code,
         product,
@@ -92,30 +93,16 @@ export function filterProductTree(tree: ProductTreeNode[], term: string): Produc
   return narrowed(tree);
 }
 
-/** Every folder of `tree`, depth first. */
-export function productTreeFolders(tree: readonly ProductTreeNode[]): ProductTreeFolder[] {
-  return tree.flatMap((node) =>
-    node.kind === 'folder' ? [node, ...productTreeFolders(node.children)] : [],
-  );
-}
-
-/** The folder `id` and the ids of every folder below it. */
-export function descendantFolderIds(
+/** The folder with this id and every folder above it, from the root down; empty when the folder is
+ * not among them. */
+export function productTreePath(
   folders: readonly AppProductFolder[],
-  id: string,
-): ReadonlySet<string> {
-  const found = new Set([id]);
-  let grew = true;
-  while (grew) {
-    grew = false;
-    for (const folder of folders) {
-      if (folder.parentId !== null && found.has(folder.parentId) && !found.has(folder.id)) {
-        found.add(folder.id);
-        grew = true;
-      }
-    }
-  }
-  return found;
+  folderId: string | undefined,
+): AppProductFolder[] {
+  const folder = folders.find(({ id }) => id === folderId);
+  return folder === undefined
+    ? []
+    : [...productTreePath(folders, folder.parentId ?? undefined), folder];
 }
 
 function groupBy<T>(

@@ -10,7 +10,7 @@ import {
   ExportDailyBomReportList,
   TheExportedCellsOfTheRowWhere,
 } from '../bom-reporting/bom-report-export';
-import { ownNameOf, segmentsOf } from './product-path';
+import { segmentsOf } from './product-path';
 import { LocateProductsPage } from './products-form';
 import { OpenNewMiForm } from './mi-form';
 
@@ -25,15 +25,15 @@ export const SearchTheProductTree = (term: string): Task =>
   Task.where(
     d`#actor searches the product tree for "${term}"`,
     LocateProductsPage(),
-    // Present, not visible: see `products-form.ts#RevealTheTreeNode`.
+    // Present, not visible: see `products-form.ts#RevealTheProduct`.
     WaitUntil(ProductTreePage.searchBox(), isPresent()),
     Enter.theValue(term).into(ProductTreePage.searchBox()),
   );
 
 /**
  * What the tree shows, measured against `names`: how many nodes it shows in all, and which of
- * `names` it does not show. Nodes are named by their own names; every scenario's expected names are
- * distinct, so the count and the presence of each together say "exactly these".
+ * `names` it does not show. A folder's node is named by its own name, a product's by its full name; every scenario's
+ * expected names are distinct, so the count and the presence of each together say "exactly these".
  */
 const TheTreeShowsExactly = (
   names: string[],
@@ -64,19 +64,15 @@ const EnsureTheTreeShowsExactly = (names: string[]): Task =>
     ),
   );
 
-/** «فقط محصول «A › B › X» همراه با پوشه های «A › B» نشان داده شود» */
+/** «فقط محصول «X» همراه با پوشه های «A › B» نشان داده شود» */
 export const EnsureOnlyTheProductAndItsFoldersAreShown = (
-  productPath: string,
+  fullName: string,
   folderPath: string,
-): Task =>
-  EnsureTheTreeShowsExactly([
-    ...segmentsOf(folderPath),
-    ownNameOf(productPath),
-  ]);
+): Task => EnsureTheTreeShowsExactly([...segmentsOf(folderPath), fullName]);
 
 /** «فقط محصولات «X» و «Y» نشان داده شوند» — root products, nothing else. */
-export const EnsureOnlyTheseProductsAreShown = (paths: string[]): Task =>
-  EnsureTheTreeShowsExactly(paths.map(ownNameOf));
+export const EnsureOnlyTheseProductsAreShown = (fullNames: string[]): Task =>
+  EnsureTheTreeShowsExactly(fullNames);
 
 /** «… در فرم ثبت روش تولید محصول را با «…» جستجو می کند» — typed into the MI form's picker. */
 export const SearchTheMiProductPicker = (term: string): Task =>

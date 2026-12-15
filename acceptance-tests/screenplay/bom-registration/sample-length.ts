@@ -182,7 +182,7 @@ export const RegisterDailyBomFromBeforeTheSampleLength = (
  * «امکان ثبت طول نمونه راه اندازی می شود» — the carry-over is the migration that adds the sample
  * length, leaving every existing daily BOM without one. The suite migrated the test stack in its
  * `BeforeAll`; applying the migrations again is idempotent, and is the only public door to "the
- * capability being set up" (as issue #141's `product-naming.ts#SetUpManualNaming`).
+ * capability being set up".
  */
 export const SetUpTheSampleLength = (): Task =>
   Task.where(

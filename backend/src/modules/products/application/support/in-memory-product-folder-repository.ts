@@ -78,8 +78,8 @@ export class InMemoryProductFolderRepository extends ProductFolderRepository {
     code: string,
   ): ProductFolder {
     return this.seed(
-      ProductFolder.register(
-        this.locationIn(parent),
+      ProductFolder.make(
+        parent?.id ?? null,
         TreeNodeName.fromString(name),
         TreeNodeCode.fromStored(code),
       ),

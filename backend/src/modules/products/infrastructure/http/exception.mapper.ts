@@ -1,5 +1,5 @@
 import { ExceptionMapper, ProblemDetail } from '@framework/infrastructure';
-import { ForbiddenException, HttpStatus } from '@nestjs/common';
+import { HttpStatus } from '@nestjs/common';
 import { RuntimeException } from '@nestjs/core/errors/exceptions';
 import {
   ComponentNameAlreadyExists,
@@ -9,21 +9,58 @@ import {
   MaterialImportHasInvalidRows,
   MaterialImportNotFound,
   MaterialNameAlreadyExists,
+  ProductAttributeNameTaken,
+  ProductAttributeNotFound,
+  ProductClassificationChangeUnconfirmed,
+  ProductFamilyNameTaken,
+  ProductFamilyNotFound,
   ProductFolderNotFound,
-  ProductMoveNotPermitted,
 } from '@products/application/exceptions';
+import { ClassificationInputInvalid } from '@products/domain/exceptions/classification-input-invalid.exception';
 import { MaterialImportAlreadyReverted } from '@products/domain/exceptions/material-import-already-reverted.exception';
 import { MaterialImportNotLatest } from '@products/domain/exceptions/material-import-not-latest.exception';
 import { MaterialImportNotRevertible } from '@products/domain/exceptions/material-import-not-revertible.exception';
-import { ProductCannotHaveChildren } from '@products/domain/exceptions/product-cannot-have-children.exception';
-import { ProductFolderMoveIntoItself } from '@products/domain/exceptions/product-folder-move-into-itself.exception';
+import { ProductAttributeValueMissing } from '@products/domain/exceptions/product-attribute-value-missing.exception';
+import { ProductAttributeValueNameTaken } from '@products/domain/exceptions/product-attribute-value-name-taken.exception';
+import { ProductAttributeValueNotAllowed } from '@products/domain/exceptions/product-attribute-value-not-allowed.exception';
+import { ProductFamilyAttributeValuesMissing } from '@products/domain/exceptions/product-family-attribute-values-missing.exception';
+import { ProductFamilyStructureIncomplete } from '@products/domain/exceptions/product-family-structure-incomplete.exception';
+import { ProductFamilyStructureTooLarge } from '@products/domain/exceptions/product-family-structure-too-large.exception';
 import { ProductFullNameEmpty } from '@products/domain/exceptions/product-full-name-empty.exception';
 import { ProductFullNameTaken } from '@products/domain/exceptions/product-full-name-taken.exception';
+import { ProductFullNamesClash } from '@products/domain/exceptions/product-full-names-clash.exception';
 import { ProductTreeCodeTaken } from '@products/domain/exceptions/product-tree-code-taken.exception';
-import { ProductTreeNameTaken } from '@products/domain/exceptions/product-tree-name-taken.exception';
 import { ProductTreeParentFull } from '@products/domain/exceptions/product-tree-parent-full.exception';
 
-import { fullPathClashIn } from '../persistence/product-tree-unique-violation';
+import { deferredClashIn } from '../persistence/product-tree-unique-violation';
+
+function conflict(
+  typeUri: string,
+  title: string,
+  exception: Error,
+  extensionMembers?: Record<string, unknown>,
+): ProblemDetail {
+  return new ProblemDetail(
+    typeUri,
+    title,
+    HttpStatus.CONFLICT,
+    exception.message,
+    undefined,
+    extensionMembers,
+  );
+}
+
+/** The validation pipe's own 400, for a field only the domain can refuse. */
+function invalidField(field: string, message: string): ProblemDetail {
+  return new ProblemDetail(
+    'validation-error',
+    'Validation Error',
+    HttpStatus.BAD_REQUEST,
+    'One or more fields failed validation.',
+    undefined,
+    { errors: [{ field, message }] },
+  );
+}
 
 // Maps the exceptions of the concepts this module owns. A duplicate
 // material name or code, or a duplicate component name, is a 409: it
@@ -43,55 +80,25 @@ export class ProductsExceptionMapper implements ExceptionMapper {
       exception instanceof MaterialImportNotLatest ||
       exception instanceof MaterialImportAlreadyReverted ||
       exception instanceof MaterialImportNotRevertible ||
-      exception instanceof ProductFolderNotFound ||
-      exception instanceof ProductMoveNotPermitted ||
-      exception instanceof ProductFullNameEmpty ||
-      exception instanceof ProductTreeNameTaken ||
-      exception instanceof ProductTreeCodeTaken ||
-      exception instanceof ProductTreeParentFull ||
-      exception instanceof ProductFullNameTaken ||
-      exception instanceof ProductCannotHaveChildren ||
-      exception instanceof ProductFolderMoveIntoItself ||
-      fullPathClashIn(exception) !== null
+      ProductsExceptionMapper.classificationProblem(exception) !== null ||
+      ProductsExceptionMapper.productTreeProblem(exception) !== null ||
+      deferredClashIn(exception) !== null
     );
   }
 
   toProblemDetail(exception: unknown): ProblemDetail {
-    // The product tree's full-name uniques are deferred: Postgres refuses a
+    // Some of the product tree's uniques are deferred: Postgres refuses a
     // clash only when the unit of work commits, outside every repository,
     // and it arrives here as the database's own error.
-    const clash = fullPathClashIn(exception);
-    if (clash !== null) {
-      const problem = ProductsExceptionMapper.productTreeProblem(
-        clash.column === 'full_name'
-          ? ProductFullNameTaken.of(clash.value)
-          : ProductTreeCodeTaken.of(clash.value),
-      );
-      if (problem !== null) {
-        return problem;
-      }
-    }
-    const tree = ProductsExceptionMapper.productTreeProblem(exception);
-    if (tree !== null) {
-      return tree;
+    const refusal =
+      ProductsExceptionMapper.refusalAtCommit(exception) ?? exception;
+    const problem =
+      ProductsExceptionMapper.classificationProblem(refusal) ??
+      ProductsExceptionMapper.productTreeProblem(refusal);
+    if (problem !== null) {
+      return problem;
     }
     switch (true) {
-      // Issue #141: `name` may be '' on the wire (a path-named product
-      // without a closing phrase), so an empty full name is refused by the
-      // domain — and reads as the validation pipe's refusal of the name.
-      case exception instanceof ProductFullNameEmpty: {
-        return new ProblemDetail(
-          'validation-error',
-          'Validation Error',
-          HttpStatus.BAD_REQUEST,
-          'One or more fields failed validation.',
-          undefined,
-          {
-            errors: [{ field: 'name', message: 'name should not be empty' }],
-          },
-        );
-      }
-
       case exception instanceof MaterialNameAlreadyExists: {
         return new ProblemDetail(
           'material-name-already-exists',
@@ -210,16 +217,146 @@ export class ProductsExceptionMapper implements ExceptionMapper {
     }
   }
 
+  private static refusalAtCommit(exception: unknown): Error | null {
+    const clash = deferredClashIn(exception);
+    if (clash === null) {
+      return null;
+    }
+    return clash.taken === 'full-name'
+      ? ProductFullNameTaken.of(clash.value)
+      : ProductTreeCodeTaken.of(clash.value);
+  }
+
+  /** Families, attributes and what products have of them (issue #149). */
+  private static classificationProblem(
+    exception: unknown,
+  ): ProblemDetail | null {
+    switch (true) {
+      case exception instanceof ClassificationInputInvalid: {
+        return invalidField(exception.field, exception.message);
+      }
+      case exception instanceof ProductAttributeValueMissing: {
+        return new ProblemDetail(
+          'product-attribute-value-missing',
+          'Product Attribute Value Missing',
+          HttpStatus.BAD_REQUEST,
+          exception.message,
+          undefined,
+          { attributeName: exception.attributeName },
+        );
+      }
+      case exception instanceof ProductAttributeValueNotAllowed: {
+        return new ProblemDetail(
+          'product-attribute-value-not-allowed',
+          'Product Attribute Value Not Allowed',
+          HttpStatus.BAD_REQUEST,
+          exception.message,
+          undefined,
+          {
+            attributeName: exception.attributeName,
+            valueName: exception.valueName,
+          },
+        );
+      }
+      case exception instanceof ProductFamilyNotFound: {
+        return new ProblemDetail(
+          'product-family-not-found',
+          'Product Family Not Found',
+          HttpStatus.NOT_FOUND,
+          exception.message,
+          undefined,
+          { familyId: exception.familyId },
+        );
+      }
+      case exception instanceof ProductAttributeNotFound: {
+        return new ProblemDetail(
+          'product-attribute-not-found',
+          'Product Attribute Not Found',
+          HttpStatus.NOT_FOUND,
+          exception.message,
+          undefined,
+          { attributeId: exception.attributeId },
+        );
+      }
+      case exception instanceof ProductFamilyNameTaken: {
+        return conflict(
+          'product-family-name-taken',
+          'Product Family Name Taken',
+          exception,
+          { name: exception.takenName },
+        );
+      }
+      case exception instanceof ProductAttributeNameTaken: {
+        return conflict(
+          'product-attribute-name-taken',
+          'Product Attribute Name Taken',
+          exception,
+          { name: exception.takenName },
+        );
+      }
+      case exception instanceof ProductAttributeValueNameTaken: {
+        return conflict(
+          'product-attribute-value-name-taken',
+          'Product Attribute Value Name Taken',
+          exception,
+          { name: exception.takenName },
+        );
+      }
+      case exception instanceof ProductFullNamesClash: {
+        return conflict(
+          'product-full-names-clash',
+          'Product Full Names Clash',
+          exception,
+          { products: exception.products },
+        );
+      }
+      case exception instanceof ProductClassificationChangeUnconfirmed: {
+        return conflict(
+          'product-classification-change-unconfirmed',
+          'Product Classification Change Unconfirmed',
+          exception,
+          { products: exception.products },
+        );
+      }
+      case exception instanceof ProductFamilyAttributeValuesMissing: {
+        return conflict(
+          'product-family-attribute-values-missing',
+          'Product Family Attribute Values Missing',
+          exception,
+          {
+            attributeName: exception.attributeName,
+            products: exception.products,
+          },
+        );
+      }
+      case exception instanceof ProductFamilyStructureIncomplete: {
+        return conflict(
+          'product-family-structure-incomplete',
+          'Product Family Structure Incomplete',
+          exception,
+          { branches: exception.branches },
+        );
+      }
+      case exception instanceof ProductFamilyStructureTooLarge: {
+        return conflict(
+          'product-family-structure-too-large',
+          'Product Family Structure Too Large',
+          exception,
+        );
+      }
+      default: {
+        return null;
+      }
+    }
+  }
+
+  /** The product tree's folders, codes and full names. */
   private static productTreeProblem(exception: unknown): ProblemDetail | null {
     switch (true) {
-      // Issue #137: the same 403 as `RolesGuard`'s for a wrong role, since
-      // moving a product is the System Admin's alone.
-      case exception instanceof ProductMoveNotPermitted: {
-        return ProblemDetail.fromHttpException(
-          new ForbiddenException(
-            'You do not have permission to perform this action',
-          ),
-        );
+      // A manually named product's name is its full name: an empty one reads
+      // as the validation pipe's refusal of the name.
+      case exception instanceof ProductFullNameEmpty: {
+        return invalidField('name', 'name should not be empty');
       }
       case exception instanceof ProductFolderNotFound: {
         return new ProblemDetail(
@@ -231,63 +368,29 @@ export class ProductsExceptionMapper implements ExceptionMapper {
           { folderId: exception.folderId },
         );
       }
-      case exception instanceof ProductTreeNameTaken: {
-        return new ProblemDetail(
-          'product-tree-name-taken',
-          'Product Tree Name Taken',
-          HttpStatus.CONFLICT,
-          exception.message,
-          undefined,
-          { name: exception.takenName },
-        );
-      }
       case exception instanceof ProductTreeCodeTaken: {
-        return new ProblemDetail(
+        return conflict(
           'product-tree-code-taken',
           'Product Tree Code Taken',
-          HttpStatus.CONFLICT,
-          exception.message,
-          undefined,
+          exception,
           { code: exception.code },
         );
       }
       // Issue #148: no code from 01 to 99 is left there.
       case exception instanceof ProductTreeParentFull: {
-        return new ProblemDetail(
+        return conflict(
           'product-tree-parent-full',
           'Product Tree Parent Full',
-          HttpStatus.CONFLICT,
-          exception.message,
-          undefined,
+          exception,
           { folderId: exception.folderId },
         );
       }
       case exception instanceof ProductFullNameTaken: {
-        return new ProblemDetail(
+        return conflict(
           'product-full-name-taken',
           'Product Full Name Taken',
-          HttpStatus.CONFLICT,
-          exception.message,
-          undefined,
+          exception,
           { fullName: exception.fullName },
-        );
-      }
-      case exception instanceof ProductCannotHaveChildren: {
-        return new ProblemDetail(
-          'product-cannot-have-children',
-          'Product Cannot Have Children',
-          HttpStatus.CONFLICT,
-          exception.message,
-          undefined,
-          { productId: exception.productId },
-        );
-      }
-      case exception instanceof ProductFolderMoveIntoItself: {
-        return new ProblemDetail(
-          'product-folder-move-into-itself',
-          'Product Folder Move Into Itself',
-          HttpStatus.CONFLICT,
-          exception.message,
         );
       }
       default: {

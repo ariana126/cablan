@@ -1,11 +1,6 @@
-import { ApplyToRelatedRecords } from '@framework/application';
+import { Identity, PRODUCTION_ROLES, Role } from '@framework/domain';
 import {
-  Identity,
-  PRODUCTION_ROLES,
-  Role,
-  UserRoleProvider,
-} from '@framework/domain';
-import {
+  ApplyToRelatedRecordsResolver,
   AuthenticatedUser,
   CurrentUser,
   EntityNotFoundSchema,
@@ -48,36 +43,40 @@ import { RegisterProductCommand } from '@products/application/commands/register-
 import { ListProductsQuery } from '@products/application/queries/list-products/list-products.query';
 import { ProductReadModel } from '@products/application/queries/list-products/product.read-model';
 import { ProductName } from '@products/domain/value/product-name.vo';
-import { ProductNaming } from '@products/domain/value/product-naming.vo';
+import { PRODUCT_NAMINGS } from '@products/domain/value/product-naming.vo';
 import { TreeNodeCode } from '@products/domain/value/tree-node-code.vo';
 
 import {
-  ProductCannotHaveChildrenSchema,
-  ProductFolderNotFoundSchema,
+  ProductAttributeValueMissingSchema,
+  ProductAttributeValueNotAllowedSchema,
+  ProductFamilyNotFoundSchema,
+} from '../classification.problems';
+import {
   ProductFullNameTakenSchema,
   ProductTreeCodeTakenSchema,
-  ProductTreeNameTakenSchema,
   ProductTreeParentFullSchema,
 } from '../product-tree.problems';
 import { RegisterProductDto } from './dto/register-product.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
 
-// `name` and `code` are the product's own segment of the product tree;
-// `fullName`/`fullCode` its whole path. `code`/`fullCode` are null only for
-// a product stored before the tree and not yet carried over (test stack).
-// Issue #141: `naming` says how `fullName` is made — by path (`name` may
-// then be empty) or by hand (`fullName` is `name`).
+// `code`/`fullCode` are null only for a product stored before the product tree
+// and not yet carried over (test stack); `familyId`/`familyName` for one
+// carried over from before families (issue #149).
 const ProductSchema = {
   properties: {
     id: {
       type: 'string',
       example: '550e8400-e29b-41d4-a716-446655440000',
     },
-    name: { type: 'string', example: 'LEGRAND' },
+    name: {
+      type: 'string',
+      description: 'Empty when named automatically, else the full name',
+      example: '',
+    },
     naming: {
       type: 'string',
-      enum: ['path', 'manual'] as string[],
-      example: 'path',
+      enum: [...PRODUCT_NAMINGS],
+      example: 'automatic',
     },
     code: { type: 'string', nullable: true, example: '07' },
     folderId: {
@@ -85,44 +84,45 @@ const ProductSchema = {
       nullable: true,
       example: '550e8400-e29b-41d4-a716-446655440003',
     },
-    fullName: { type: 'string', example: 'شبکه UTP مس 0.42 LEGRAND' },
-    fullCode: { type: 'string', nullable: true, example: '02/03/04/01/07' },
+    fullName: { type: 'string', example: 'کابل شبکه مس 0.52' },
+    fullCode: { type: 'string', nullable: true, example: '01/01/02/01' },
+    familyId: {
+      type: 'string',
+      nullable: true,
+      example: '550e8400-e29b-41d4-a716-446655440004',
+    },
+    familyName: { type: 'string', nullable: true, example: 'کابل شبکه' },
+    attributes: {
+      type: 'array',
+      description: 'Its values, in the order the product tree branches by',
+      items: {
+        type: 'object',
+        required: ['attributeId', 'attributeName', 'valueId', 'valueName'],
+        properties: {
+          attributeId: {
+            type: 'string',
+            example: '550e8400-e29b-41d4-a716-446655440001',
+          },
+          attributeName: { type: 'string', example: 'جنس هادی' },
+          valueId: {
+            type: 'string',
+            example: '550e8400-e29b-41d4-a716-446655440002',
+          },
+          valueName: { type: 'string', example: 'مس' },
+        },
+      },
+    },
   },
-} as const;
+};
 
 const RecordHasDependentsResponse = {
   description: 'An MI references the product',
   schema: RecordHasDependentsSchema,
 };
 
-// The product tree's conflicts of a product's place, and a refused edit of
-// one in use, are all 409s: one response, every problem it may be.
-const ProductPlacementConflictResponse = {
-  description:
-    'The name or code is taken beside it, its full name elsewhere, the folder it moves to is a product or has no code left — or the product is in use',
-  schema: {
-    oneOf: [
-      ProductTreeNameTakenSchema,
-      ProductTreeCodeTakenSchema,
-      ProductTreeParentFullSchema,
-      ProductFullNameTakenSchema,
-      ProductCannotHaveChildrenSchema,
-      RecordHasDependentsSchema,
-    ],
-  },
-};
-
 const ForbiddenResponse = {
   description: 'Not a System Admin, Management or Factory Manager user',
   schema: { properties: { title: { type: 'string', example: 'Forbidden' } } },
-};
-
-// Issue #137: a `folderId` other than the product's own is a move, which
-// only the System Admin may make.
-const MoveForbiddenResponse = {
-  description:
-    'Not a System Admin, Management or Factory Manager user — or not the System Admin, moving it to another folder',
-  schema: ForbiddenResponse.schema,
 };
 
 @ApiTags('Products')
@@ -132,7 +132,7 @@ export class ProductController {
   constructor(
     private readonly commandBus: CommandBus,
     private readonly queryBus: QueryBus,
-    private readonly userRoleProvider: UserRoleProvider,
+    private readonly applyToRelatedRecords: ApplyToRelatedRecordsResolver,
   ) {}
 
   @Post()
@@ -141,37 +141,38 @@ export class ProductController {
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
     summary:
-      "Register a new product in the product tree, coded with the smallest free code there — its composition is its MIs'",
+      "Register a new product of a family, by a value for each of the family's attributes — its folders, its code and, unless typed, its name follow from them",
   })
   @ApiCreatedResponse({
     description: 'Product registered successfully',
     schema: ProductSchema,
   })
-  @ApiBadRequestResponse({ schema: ValidationErrorSchema })
-  @ApiUnauthorizedResponse({ schema: JwtUnauthorizedSchema })
-  @ApiForbiddenResponse(ForbiddenResponse)
-  @ApiNotFoundResponse({ schema: ProductFolderNotFoundSchema })
-  @ApiConflictResponse({
+  @ApiBadRequestResponse({
     schema: {
       oneOf: [
-        ProductTreeNameTakenSchema,
-        ProductTreeParentFullSchema,
-        ProductFullNameTakenSchema,
-        ProductCannotHaveChildrenSchema,
+        ValidationErrorSchema,
+        ProductAttributeValueMissingSchema,
+        ProductAttributeValueNotAllowedSchema,
       ],
+    },
+  })
+  @ApiUnauthorizedResponse({ schema: JwtUnauthorizedSchema })
+  @ApiForbiddenResponse(ForbiddenResponse)
+  @ApiNotFoundResponse({
+    schema: { oneOf: [ProductFamilyNotFoundSchema, EntityNotFoundSchema] },
+  })
+  @ApiConflictResponse({
+    schema: {
+      oneOf: [ProductFullNameTakenSchema, ProductTreeParentFullSchema],
     },
   })
   async register(@Body() body: RegisterProductDto): Promise<ProductReadModel> {
     return this.commandBus.execute(
       new RegisterProductCommand(
-        ProductName.fromString(body.name),
-        body.folderId === undefined || body.folderId === null
-          ? null
-          : Identity.fromString(body.folderId),
-        // Issue #141: an older client sends none — named by path, as before.
-        body.naming === undefined
-          ? ProductNaming.path()
-          : ProductNaming.fromString(body.naming),
+        Identity.fromString(body.familyId),
+        body.values,
+        body.naming,
+        body.name === undefined ? undefined : ProductName.fromString(body.name),
       ),
     );
   }
@@ -182,53 +183,49 @@ export class ProductController {
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({
     summary:
-      "Edit an existing product's name, naming, code and/or folder (a move, the System Admin's alone, its destination giving it its code)",
+      "Edit a product's naming, its name when named manually, and/or its code",
   })
   @ApiNoContentResponse({ description: 'Product updated successfully' })
   @ApiBadRequestResponse({ schema: ValidationErrorSchema })
   @ApiUnauthorizedResponse({ schema: JwtUnauthorizedSchema })
-  @ApiForbiddenResponse(MoveForbiddenResponse)
-  @ApiNotFoundResponse({
-    schema: { oneOf: [EntityNotFoundSchema, ProductFolderNotFoundSchema] },
+  @ApiForbiddenResponse(ForbiddenResponse)
+  @ApiNotFoundResponse({ schema: EntityNotFoundSchema })
+  @ApiConflictResponse({
+    description:
+      'Another product has the full name, a sibling the code — or the product is in use',
+    schema: {
+      oneOf: [
+        ProductTreeCodeTakenSchema,
+        ProductFullNameTakenSchema,
+        RecordHasDependentsSchema,
+      ],
+    },
   })
-  @ApiConflictResponse(ProductPlacementConflictResponse)
   async update(
     @Param('id') id: string,
     @Body() body: UpdateProductDto,
     @CurrentUser() user: AuthenticatedUser,
   ): Promise<void> {
-    // The caller's current role, never a token claim — as `RolesGuard` reads
-    // it — looked up once: only the System Admin is granted a correction
-    // (issue #110) and moves a product (issue #137).
-    const editorRole = await this.userRoleProvider.getRole(user.id);
     await this.commandBus.execute(
       new EditProductCommand(
         Identity.fromString(id),
-        editorRole,
-        body.name === undefined ? undefined : ProductName.fromString(body.name),
-        ApplyToRelatedRecords.askedBy(
-          editorRole,
-          body.applyToRelatedRecords === true,
+        {
+          name:
+            body.name === undefined
+              ? undefined
+              : ProductName.fromString(body.name),
+          naming: body.naming,
+          code:
+            body.code === undefined
+              ? undefined
+              : TreeNodeCode.fromString(body.code),
+        },
+        await this.applyToRelatedRecords.askedBy(
+          user,
+          body.applyToRelatedRecords,
         ),
-        body.code === undefined
-          ? undefined
-          : TreeNodeCode.fromString(body.code),
-        ProductController.folderOf(body.folderId),
-        body.naming === undefined
-          ? undefined
-          : ProductNaming.fromString(body.naming),
       ),
     );
-  }
-
-  /** Absent leaves the product where it is; `null` is the root. */
-  private static folderOf(
-    folderId: string | null | undefined,
-  ): Identity | null | undefined {
-    if (folderId === undefined) {
-      return undefined;
-    }
-    return folderId === null ? null : Identity.fromString(folderId);
   }
 
   @Delete(':id')
