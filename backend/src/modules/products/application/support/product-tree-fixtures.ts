@@ -29,7 +29,7 @@ export function productAt(
 ): Product {
   const product = Product.register(
     ProductName.fromString(name),
-    TreeNodeCode.fromString(code),
+    TreeNodeCode.fromStored(code),
     location,
     naming,
   );
@@ -71,6 +71,16 @@ export function productTreeWorld() {
     naming: ProductNaming = ProductNaming.path(),
   ): Product =>
     products.seed(productAt(folders.locationIn(folder), name, code, naming));
+  /** Fills `folder` (the root for `null`): «گره 1»…«گره 99», coded 01 to 99. */
+  const fill = (folder: ProductFolder | null): void => {
+    for (let number = 1; number <= 99; number++) {
+      folders.seedUnder(
+        folder,
+        `گره ${number}`,
+        String(number).padStart(2, '0'),
+      );
+    }
+  };
   return {
     folders,
     products,
@@ -82,5 +92,6 @@ export function productTreeWorld() {
     lockObserver,
     inUse,
     productIn,
+    fill,
   };
 }

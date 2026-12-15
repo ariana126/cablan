@@ -28,6 +28,7 @@ import { ProductFullNameEmpty } from '@products/domain/exceptions/product-full-n
 import { ProductFullNameTaken } from '@products/domain/exceptions/product-full-name-taken.exception';
 import { ProductTreeCodeTaken } from '@products/domain/exceptions/product-tree-code-taken.exception';
 import { ProductTreeNameTaken } from '@products/domain/exceptions/product-tree-name-taken.exception';
+import { ProductTreeParentFull } from '@products/domain/exceptions/product-tree-parent-full.exception';
 import { ComponentName } from '@products/domain/value/component-name.vo';
 import { MaterialCode } from '@products/domain/value/material-code.vo';
 import { MaterialName } from '@products/domain/value/material-name.vo';
@@ -252,7 +253,18 @@ describe('Problem Details for materials, components and products', () => {
 
   it.each([
     [ProductTreeNameTaken.of('مس'), 'product-tree-name-taken', { name: 'مس' }],
-    [ProductTreeCodeTaken.of('4'), 'product-tree-code-taken', { code: '4' }],
+    [ProductTreeCodeTaken.of('04'), 'product-tree-code-taken', { code: '04' }],
+    // Issue #148: all 99 codes taken, in a folder or at the root.
+    [
+      ProductTreeParentFull.of('f-1'),
+      'product-tree-parent-full',
+      { folderId: 'f-1' },
+    ],
+    [
+      ProductTreeParentFull.of(null),
+      'product-tree-parent-full',
+      { folderId: null },
+    ],
     [
       ProductFullNameTaken.of('شبکه UTP مس'),
       'product-full-name-taken',

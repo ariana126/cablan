@@ -1,7 +1,13 @@
 import { d, Interaction, Question, Task } from '@serenity-js/core';
 import { readTheManufacturingInstructions } from './manufacturing-instruction-records';
-import { Ensure, endsWith, equals, includes } from '@serenity-js/assertions';
-import { LastResponse } from '@serenity-js/rest';
+import {
+  Ensure,
+  endsWith,
+  equals,
+  includes,
+  or,
+} from '@serenity-js/assertions';
+import { LastResponse, PostRequest, Send } from '@serenity-js/rest';
 import { Text } from '@serenity-js/web';
 import { WaitUntil } from '../common/polling';
 import {
@@ -35,6 +41,10 @@ import { RegisterProductUnlessRegistered } from './register-product';
 import { ProductSummary } from './view-product-list';
 
 export {
+  DeleteFolderAt,
+  DeleteProductAt,
+  DeleteProductWithCode,
+  FillTheFolder,
   RegisterFolderAt,
   RegisterFolderIn,
   RegisterFolderPath,
@@ -96,8 +106,17 @@ const productsNoted = new Map<string, ProductSummary>();
 /** «آن محصول» / «کد کامل آن …» — the product the last fact found, or the last action targeted. */
 let productOfTheScenario: string | undefined;
 
+/** The folder the last attempt would put something in (null: the root, undefined: none yet). */
+let destinationOfTheAttempt: string | null | undefined;
+
+export const aimTheAttemptAt = (folderId: string | null): void => {
+  destinationOfTheAttempt = folderId;
+};
+
 /** Run before every scenario: nothing noted outlives it. */
 export const forgetTheProductTreeNotes = (): void => {
+  destinationOfTheAttempt = undefined;
+  nodesFromBeforeTheCoding = undefined;
   treeBeforeTheAttempt = undefined;
   productsNoted.clear();
   productOfTheScenario = undefined;
@@ -139,7 +158,8 @@ export const NoteTheTreeProduct = (path: string): Interaction =>
 
 export const PlaceProductInTheTree = {
   /** «… محصول «X» (با کد «C») در پوشه «A › B» ثبت شده باشد» — the folders too, unless they are
-   * there; a fresh composition and, when none is stated, a fresh code. */
+   * there; a fresh composition. The product carries C when a code is stated, and whatever the
+   * system gave it otherwise. */
   in: (folderPath: string, name: string, code?: string): Task =>
     RegisterProductUnlessRegistered(
       freshProductDetails({
@@ -160,7 +180,7 @@ export const PlaceProductInTheTree = {
   atPath: (path: string, code?: string): Task =>
     PlaceProductInTheTree.in(parentPathOf(path), ownNameOf(path), code),
 
-  /** «… محصول «A › B › X» با کد کامل «1/2/3» …» — each folder of the path with its code, the
+  /** «… محصول «A › B › X» با کد کامل «02/03/01» …» — each folder of the path with its code, the
    * product with the last one. */
   atPathWithFullCode: (path: string, fullCode: string): Task => {
     const codes = codesOf(fullCode);
@@ -303,6 +323,25 @@ export const EnsureProductFullCodeIs = (
     },
   );
 
+/** «محصول «A › X» با کد «C» (همچنان) در سیستم ثبت شده باشد», «کد کامل محصول «A › X» همچنان با کد «C»
+ * تمام شود» — the product is at that path, its own code is C and its full code ends with it. */
+export const EnsureProductIsRegisteredWithCode = (
+  path: string,
+  code: string,
+): Interaction =>
+  Interaction.where(
+    d`#actor ensures product "${path}" is registered with code "${code}"`,
+    async (actor) => {
+      const product = await theProductAt(actor, path);
+      await ensuring(
+        actor,
+        d`the code of product "${path}", and the last of its full code`,
+        { code: product.code, last: codesOf(product.fullCode ?? '').pop() },
+        { code, last: code },
+      );
+    },
+  );
+
 /** «محصول «…» تغییر نکرده باشد» — under its id, exactly as noted before the attempt. */
 export const EnsureTreeProductIsUnchangedSinceNoted = (
   path: string,
@@ -375,7 +414,8 @@ export const EnsureNoNewProductWasRegistered = (): Interaction =>
     },
   );
 
-/** «محصول «X» ثبت نشده باشد» — no product named X the tree did not hold before. */
+/** «محصول «X» ثبت نشده باشد» — no product named X the tree did not hold before. X may be written as
+ * a path («شبکه › UTP»); its last name is the product's. */
 export const EnsureNoNewProductNamedWasRegistered = (
   name: string,
 ): Interaction =>
@@ -390,7 +430,7 @@ export const EnsureNoNewProductNamedWasRegistered = (
         d`the products named "${name}" registered since the attempt`,
         (await readProducts(actor))
           .filter((product) => !before.has(product.id))
-          .filter((product) => product.name === name)
+          .filter((product) => product.name === ownNameOf(name))
           .map((product) => product.fullName),
         [],
       );
@@ -547,31 +587,141 @@ export const EnsureFolderHoldsFolderAndProduct = (
   );
 
 // ---------------------------------------------------------------------------------------------
+// Automatic coding set up over a tree from before it (issue #148)
+
+/** «وقتی کدگذاری خودکار راه اندازی می شود» — the launch migration's own SQL, run again by the test
+ * stack over the nodes the legacy doors stored. */
+export const SetUpTheAutomaticCoding = (): Task =>
+  Task.where(
+    '#actor sets the automatic tree codes up',
+    Send.a(PostRequest.to('testing/products/tree-code-backfill')),
+    Ensure.that(LastResponse.status(), equals(204)),
+  );
+
+interface NodePaths {
+  folders: string[];
+  products: string[];
+}
+
+/** «آن ها» — the nodes the last «کدهای … هر کدام یکی از …» was about. */
+let nodesFromBeforeTheCoding: NodePaths | undefined;
+
+const theCodesOf = async (
+  actor: Reader,
+  nodes: NodePaths,
+): Promise<string[]> => {
+  const folders = await readFolders(actor);
+  const products = await readProducts(actor);
+  return [
+    ...nodes.folders.map((path) => folderAt(folders, path)),
+    ...nodes.products.map((path) => productAt(products, folders, path)),
+  ].map((node, index) => {
+    if (!node) {
+      throw new Error(
+        `"${[...nodes.folders, ...nodes.products][index]}" is not in the tree.`,
+      );
+    }
+    return node.code ?? 'none';
+  });
+};
+
+/** «کدهای پوشه «…» و محصولات «…» و «…» هر کدام یکی از «tmp-1»، «tmp-2» و «tmp-3» باشد» */
+export const EnsureEachCodeIsOneOf = (
+  nodes: NodePaths,
+  codes: string[],
+): Interaction =>
+  Interaction.where(
+    d`#actor ensures the code of each of ${nodes} is one of ${codes}`,
+    async (actor) => {
+      nodesFromBeforeTheCoding = nodes;
+      await ensuring(
+        actor,
+        d`the codes of ${nodes} that are none of ${codes}`,
+        (await theCodesOf(actor, nodes)).filter(
+          (code) => !codes.includes(code),
+        ),
+        [],
+      );
+    },
+  );
+
+/** «هیچ دو تایی از آن ها کد یکسان نداشته باشند» */
+export const EnsureNoTwoOfThemShareACode = (): Interaction =>
+  Interaction.where(
+    '#actor ensures no two of those nodes share a code',
+    async (actor) => {
+      if (!nodesFromBeforeTheCoding) {
+        throw new Error('No step named the nodes «آن ها» is about.');
+      }
+      const codes = await theCodesOf(actor, nodesFromBeforeTheCoding);
+      await ensuring(
+        actor,
+        'the codes held more than once',
+        codes.filter((code, index) => codes.indexOf(code) !== index),
+        [],
+      );
+    },
+  );
+
+// ---------------------------------------------------------------------------------------------
 // What the actor was told — over the API (this feature's «تلاش …»), or in the browser (a refused
 // similar product, registring-product's last rule): `common/refusal-door-context.ts`.
 
 /**
- * In the browser: the product form stays open and its alert says so. The Persian wording is the
- * frontend's (`server-errors.ts`: «این نام در همین پوشه …» / «این کد در همین پوشه …»). Only the
- * word that tells the two apart is asserted.
+ * The answer an attempt got, judged by its own step: refused, with one of `statuses`. What the
+ * message says is the following «پیغام خطای …» / «به او گفته شود …»'s; some attempts have none, and
+ * their other facts would hold after any failed request.
  */
-const EnsureTheProductFormSays = (word: string): Task =>
+export const EnsureTheAttemptWasRefusedWith = (statuses: number[]): Task =>
   Task.where(
-    d`#actor ensures the product form says the ${word} is taken`,
-    WaitUntil(Text.of(ProductsPage.formError()), includes(word)),
+    d`#actor ensures the attempt was refused with one of ${statuses}`,
+    Ensure.that(
+      LastResponse.status(),
+      or(...statuses.map((status) => equals(status))),
+    ),
+  );
+
+/**
+ * In the browser: the product form stays open and its alert says so. The Persian wording is the
+ * frontend's (`server-errors.ts`: «این نام در همین پوشه …»). Only «نام» is asserted.
+ */
+const EnsureTheProductFormSaysTheNameIsTaken = (): Task =>
+  Task.where(
+    '#actor ensures the product form says the name is taken',
+    WaitUntil(Text.of(ProductsPage.formError()), includes('نام')),
   );
 
 /** «پیغام خطای تکراری بودن نام نشان داده شود» — 409 `product-tree-name-taken`. */
 export const EnsureToldTheNameIsTaken = (): Task =>
   lastRefusalDoor() === 'browser'
-    ? EnsureTheProductFormSays('نام')
+    ? EnsureTheProductFormSaysTheNameIsTaken()
     : EnsureProblemDetail(409, 'product-tree-name-taken');
 
-/** «پیغام خطای تکراری بودن کد نشان داده شود» — 409 `product-tree-code-taken`. */
+/** «پیغام خطای تکراری بودن کد نشان داده شود» — 409 `product-tree-code-taken`. Only a code change
+ * can be refused for it, and every attempt at one goes over the API. */
 export const EnsureToldTheCodeIsTaken = (): Task =>
-  lastRefusalDoor() === 'browser'
-    ? EnsureTheProductFormSays('کد')
-    : EnsureProblemDetail(409, 'product-tree-code-taken');
+  EnsureProblemDetail(409, 'product-tree-code-taken');
+
+/** «پیغام خطای تکمیل ظرفیت پوشه نشان داده شود» — 409 `product-tree-parent-full`, naming the folder
+ * the attempt aimed at. */
+export const EnsureToldTheFolderIsFull = (): Task => {
+  if (destinationOfTheAttempt === undefined) {
+    throw new Error('No attempt of this scenario aimed at a folder.');
+  }
+  return Task.where(
+    '#actor ensures they were told the folder is full',
+    EnsureProblemDetail(409, 'product-tree-parent-full'),
+    Ensure.that(
+      Question.about('the folder the refusal names', async (actor) => {
+        const { folderId } = await actor.answer(
+          LastResponse.body<ProblemDetailBody & { folderId: string | null }>(),
+        );
+        return { folderId };
+      }),
+      equals({ folderId: destinationOfTheAttempt }),
+    ),
+  );
+};
 
 /** «به او گفته شود که نام کامل «…» قبلا برای محصول دیگری ثبت شده است» — 409
  * `product-full-name-taken`, naming the full name. */
@@ -589,10 +739,10 @@ export const EnsureToldTheFullNameIsTaken = (fullName: string): Task =>
 export const EnsureToldAProductCannotHaveChildren = (): Task =>
   EnsureProblemDetail(409, 'product-cannot-have-children');
 
-/** «پیغام خطای مجاز نبودن «/» در کد …» — 400 `validation-error` on `code`. */
-export const EnsureToldTheCodeMayNotHoldASlash = (): Task =>
+/** «پیغام خطای نامعتبر بودن کد …» — 400 `validation-error` on `code`. */
+export const EnsureToldTheCodeIsInvalid = (): Task =>
   EnsureValidationErrorFor('code');
 
-/** «پیغام خطای خالی بودن نام / کد …» — 400 `validation-error` on that field. */
-export const EnsureToldTheFieldIsEmpty = (field: 'name' | 'code'): Task =>
-  EnsureValidationErrorFor(field);
+/** «پیغام خطای خالی بودن نام …» — 400 `validation-error` on `name`. */
+export const EnsureToldTheNameIsEmpty = (): Task =>
+  EnsureValidationErrorFor('name');

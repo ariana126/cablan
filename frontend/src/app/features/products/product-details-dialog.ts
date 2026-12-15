@@ -45,7 +45,7 @@ export interface ProductDetailsDialogData {
 /** What closing says: the action chosen, which the page then opens; nothing when just closed. */
 export type ProductDetailsOutcome = 'edit' | 'duplicate' | undefined;
 
-/** What a code reads before the carry-over has given the product one. */
+/** What a missing code reads: a product from before the tree that has none yet. */
 const NO_CODE = '-';
 
 /**

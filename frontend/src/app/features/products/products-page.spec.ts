@@ -25,25 +25,25 @@ import { ProductFolderDialog } from './product-folder-dialog';
 import { ProductFormDialog } from './product-form-dialog';
 import { ProductsPage } from './products-page';
 
-/** product-tree.feature's search outline: «شبکه › UTP › مس › LEGRAND» (02/003/4/7) and
- * «کواکسیال › RG6» (05/1), and the carry-over's «کابل NYY» (TMP-1) at the root. */
+/** product-tree.feature's search outline: «شبکه › UTP › مس › LEGRAND» (02/03/04/07) and
+ * «کواکسیال › RG6» (05/01), and at the root «کابل NYY», still coded tmp-1. */
 const folders: AppProductFolder[] = [
   { id: 'net', parentId: null, name: 'شبکه', code: '02', fullName: 'شبکه', fullCode: '02' },
   {
     id: 'utp',
     parentId: 'net',
     name: 'UTP',
-    code: '003',
+    code: '03',
     fullName: 'شبکه UTP',
-    fullCode: '02/003',
+    fullCode: '02/03',
   },
   {
     id: 'cu',
     parentId: 'utp',
     name: 'مس',
-    code: '4',
+    code: '04',
     fullName: 'شبکه UTP مس',
-    fullCode: '02/003/4',
+    fullCode: '02/03/04',
   },
   {
     id: 'coax',
@@ -73,16 +73,16 @@ const product = (
 });
 
 const products: AppProduct[] = [
-  product('legrand', 'cu', 'LEGRAND', '7', 'شبکه UTP مس LEGRAND', '02/003/4/7'),
-  product('rg6', 'coax', 'RG6', '1', 'کواکسیال RG6', '05/1'),
-  product('nyy', null, 'کابل NYY', 'TMP-1', 'کابل NYY', 'TMP-1'),
+  product('legrand', 'cu', 'LEGRAND', '07', 'شبکه UTP مس LEGRAND', '02/03/04/07'),
+  product('rg6', 'coax', 'RG6', '01', 'کواکسیال RG6', '05/01'),
+  product('nyy', null, 'کابل NYY', 'tmp-1', 'کابل NYY', 'tmp-1'),
 ];
 
 const registeredComponents = [{ id: 'c1', name: 'پیچ شش‌گوش' }];
 const registeredMaterials = [{ id: 'm1', name: 'میلگرد فولادی', code: 'RM-001' }];
 
 /** The product `POST /api/products` answered with, as the create dialog closes with it. */
-const registeredProduct = product('new', null, 'کابل تازه', '9', 'کابل تازه', '9');
+const registeredProduct = product('new', null, 'کابل تازه', '09', 'کابل تازه', '09');
 
 function configure() {
   TestBed.configureTestingModule({
@@ -215,17 +215,28 @@ describe('ProductsPage', () => {
       expect(root.querySelector('[role="tree"]')?.getAttribute('aria-label')).toBe('درخت محصولات');
     });
 
-    it('shows the root — folders first, then products — with everything below folded away', async () => {
+    it('shows the root, its «tmp» code last, with everything below folded away', async () => {
       const { root } = await openPage();
 
       expect(shownNodes(root)).toEqual(['شبکه', 'کواکسیال', 'کابل NYY']);
       expect(treeitem(root, 'شبکه')?.getAttribute('aria-expanded')).toBe('false');
     });
 
+    it('lists folders and products of one parent together, by code', async () => {
+      const page = setUp();
+      flushTree(page.httpMock, folders, [
+        product('flat', null, 'کابل تخت', '03', 'کابل تخت', '03'),
+        ...products,
+      ]);
+      await page.fixture.whenStable();
+
+      expect(shownNodes(page.root)).toEqual(['شبکه', 'کابل تخت', 'کواکسیال', 'کابل NYY']);
+    });
+
     it('shows a product with its own code and its full code, a folder with its code', async () => {
       const { root } = await openPage();
 
-      expect(treeitem(root, 'کابل NYY')?.textContent).toContain('TMP-1');
+      expect(treeitem(root, 'کابل NYY')?.textContent).toContain('tmp-1');
       expect(treeitem(root, 'شبکه')?.textContent).toContain('02');
     });
 
@@ -253,19 +264,19 @@ describe('ProductsPage', () => {
     describe('a product’s full code (issue #140)', () => {
       async function openWithFullCode(fullCode: string) {
         const page = setUp();
-        flushTree(page.httpMock, [], [product('x', null, 'کابل X', '4', 'کابل X', fullCode)]);
+        flushTree(page.httpMock, [], [product('x', null, 'کابل X', '04', 'کابل X', fullCode)]);
         await page.fixture.whenStable();
         return fullCodeOf(page.root, 'کابل X');
       }
 
       it('renders each segment on its own, a separator between each two', async () => {
-        const fullCode = await openWithFullCode('02/003/4');
+        const fullCode = await openWithFullCode('02/03/04');
 
         expect(
           Array.from(fullCode?.querySelectorAll('.tree-row__code-segment') ?? []).map(
             (segment) => segment.textContent,
           ),
-        ).toEqual(['02', '003', '4']);
+        ).toEqual(['02', '03', '04']);
         expect(
           Array.from(fullCode?.querySelectorAll('.tree-row__code-separator') ?? []).map(
             (separator) => separator.textContent,
@@ -274,22 +285,22 @@ describe('ProductsPage', () => {
       });
 
       it('keeps its text exactly the code — the spacing is styling, not characters', async () => {
-        const fullCode = await openWithFullCode('02/003/4');
+        const fullCode = await openWithFullCode('02/03/04');
 
-        expect(fullCode?.textContent).toBe('02/003/4');
+        expect(fullCode?.textContent).toBe('02/03/04');
       });
 
       it('isolates the code left to right inside the RTL page', async () => {
-        const fullCode = await openWithFullCode('02/003/4');
+        const fullCode = await openWithFullCode('02/03/04');
 
         expect(fullCode?.tagName).toBe('BDI');
         expect(fullCode?.getAttribute('dir')).toBe('ltr');
       });
 
       it('shows a single-segment code with no separator', async () => {
-        const fullCode = await openWithFullCode('TMP-1');
+        const fullCode = await openWithFullCode('tmp-1');
 
-        expect(fullCode?.textContent).toBe('TMP-1');
+        expect(fullCode?.textContent).toBe('tmp-1');
         expect(fullCode?.querySelector('.tree-row__code-separator')).toBeNull();
       });
     });
@@ -336,7 +347,7 @@ describe('ProductsPage', () => {
     it.each([
       ['LEGRAND', ['شبکه', 'UTP', 'مس', 'LEGRAND']],
       ['UTP مس', ['شبکه', 'UTP', 'مس', 'LEGRAND']],
-      ['003/4', ['شبکه', 'UTP', 'مس', 'LEGRAND']],
+      ['03/04', ['شبکه', 'UTP', 'مس', 'LEGRAND']],
       ['RG6', ['کواکسیال', 'RG6']],
       ['TMP', ['کابل NYY']],
     ])('shows only what «%s» matches, its folders opened', async (term, expected) => {

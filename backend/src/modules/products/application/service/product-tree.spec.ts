@@ -166,6 +166,23 @@ describe('ProductTree', () => {
     });
   });
 
+  // Issue #148.
+  describe('the code of a node placed under a parent', () => {
+    it('is the smallest no folder or product there has, its name checked first', async () => {
+      const { sut, folders, products } = makeSut();
+      const network = folders.seedUnder(null, 'شبکه', '02');
+      folders.seedUnder(network, 'مس', '01');
+      products.seed(productAt(folders.locationIn(network), 'NYY', '02'));
+
+      const code = await sut.codeFor(network.id, { name: 'LEGRAND' });
+
+      expect(code.asString()).toBe('03');
+      await expect(sut.codeFor(network.id, { name: 'مس' })).rejects.toThrow(
+        ProductTreeNameTaken.of('مس'),
+      );
+    });
+  });
+
   describe('whether a full name is free', () => {
     it("refuses another product's full name, even reached through another path", async () => {
       const { sut, folders, products } = makeSut();

@@ -17,7 +17,8 @@ export type ProductNamingLabel = 'بر اساس مسیر' | 'دستی';
  * elements and reports what they say — nothing else; the behaviour that uses them lives in
  * `screenplay/bom-registration/{register,edit,delete}-product.ts` and `products-form.ts`.
  *
- * Every locator below is an ASSUMPTION about markup that doesn't exist yet, made defensively by
+ * The locators of the page, the product form and the MI offer are confirmed against the frontend's
+ * source. Those of component and material rows, marked ASSUMPTION, are not. All are made by
  * anchoring on accessible name (role + visible text) rather than structure — mirroring
  * `screenplay/ui/components-page.ts` and `screenplay/ui/materials-page.ts`, on the expectation that
  * `/products` follows the same Angular Material dialog-form convention. The one structural
@@ -26,7 +27,7 @@ export type ProductNamingLabel = 'بر اساس مسیر' | 'دستی';
  * of a form, not just fields.
  */
 export const ProductsPage = {
-  /** ASSUMPTION: mirrors `ComponentsPage.heading()`'s "مدیریت اجزا" naming convention. */
+  /** The page header's `<h1>`, confirmed against `products-page.ts`. */
   heading: () =>
     PageElement.located(
       By.role('heading', { name: 'مدیریت محصولات', level: 1, exact: true }),
@@ -65,21 +66,21 @@ export const ProductsPage = {
    * the required «نام کامل». It replaced the earlier «اسم محصول». Either label is accepted, so every
    * older registration, rename and similar product, none of which touches the naming, keeps
    * reaching it in whichever mode the form opened.
-   * ASSUMPTION (issue #141, frontend built in parallel): one plain text field, rendered under one of
-   * the two labels at a time.
+   * One plain text field, relabelled by the naming: confirmed against `product-form-dialog.ts` and
+   * `product-naming.ts#nameFieldLabel`.
    */
   nameField: () =>
     PageElement.located(
       By.role('textbox', { name: /^(عبارت تکمیلی|نام کامل)$/ }),
     ).describedAs('product name field'),
 
-  /** Issue #141, path naming's optional «عبارت تکمیلی». ASSUMPTION, as `nameField`. */
+  /** Issue #141, path naming's optional «عبارت تکمیلی». Confirmed, as `nameField`. */
   closingPhraseField: () =>
     PageElement.located(
       By.role('textbox', { name: 'عبارت تکمیلی', exact: true }),
     ).describedAs('product closing phrase field'),
 
-  /** Issue #141, manual naming's required «نام کامل». ASSUMPTION, as `nameField`. */
+  /** Issue #141, manual naming's required «نام کامل». Confirmed, as `nameField`. */
   manualNameField: () =>
     PageElement.located(
       By.role('textbox', { name: 'نام کامل', exact: true }),
@@ -87,7 +88,7 @@ export const ProductsPage = {
 
   /**
    * Issue #141: one choice of the product form's «نحوه نام‌گذاری» (the word carries a ZWNJ), «بر
-   * اساس مسیر» (the default) or «دستی». ASSUMPTION (frontend built in parallel): a
+   * اساس مسیر» (the default) or «دستی». Confirmed against `product-form-dialog.ts`: a
    * `mat-radio-group` — `role="radiogroup"` named «نحوه نام‌گذاری» — in the open dialog, holding
    * two `mat-radio-button`s named by their labels.
    */
@@ -101,8 +102,10 @@ export const ProductsPage = {
       .describedAs(`«${label}» product naming`),
 
   /**
-   * Product tree: the product's own code, «کد» (a `mat-label`), scoped to the open dialog. It is
-   * required, and «تعریف محصول مشابه» copies it. Confirmed against `product-form-dialog.ts`.
+   * Product tree: the product's own code, «کد» (a `mat-label`), scoped to the open dialog. Only the
+   * edit form has it, pre-filled: the system gives a new product its code (issue #148). Choosing
+   * another folder hides it, and a «tmp-N» code may stand while only the name changes. Confirmed
+   * against `product-form-dialog.ts`.
    */
   codeField: () =>
     PageElement.located(By.role('textbox', { name: 'کد', exact: true }))
@@ -119,14 +122,15 @@ export const ProductsPage = {
       .of(PageElement.located(By.role('dialog')))
       .describedAs('product folder field'),
 
-  /** ASSUMPTION: shared by the "new product" and "edit product" forms, mirroring "ثبت می کند". */
+  /** Shared by the create and edit forms. Confirmed against `product-form-dialog.ts`. */
   submitButton: () =>
     PageElement.located(
       By.role('button', { name: 'ثبت محصول', exact: true }),
     ).describedAs('submit button'),
 
   /**
-   * ASSUMPTION: unlike `ComponentsPage.dialogError()`/`MaterialsPage.dialogError()` — a field-level
+   * Confirmed against `product-form-dialog.ts` (its `app-error-banner`, `role="alert"`). Unlike
+   * `ComponentsPage.dialogError()`/`MaterialsPage.dialogError()` — a field-level
    * `<mat-error>` next to a name input — this feature's own two rules ("هر محصول حداقل یک جز دارد",
    * "هر جز حداقل یک مواد اولیه دارد") aren't about any *one* field, so this anchors on one
    * root-level `role="alert"` banner instead, mirroring `LoginPage.errorMessage()`. This feature
@@ -319,7 +323,7 @@ export const ProductsPage = {
   /**
    * The dialog a successful registration opens, offering to define the new product's MI — found as
    * the open `role="dialog"` holding the offer's «بله» button, so the question it asks is read off
-   * it rather than assumed into the locator. ASSUMPTION (frontend built in parallel): a Material
+   * it rather than assumed into the locator. Confirmed against `mi-offers.ts`: a Material
    * dialog whose text carries «محصول با موفقیت ثبت شد. آیا می‌خواهید برای این محصول روش تولید
    * تعریف کنید؟».
    */
@@ -334,13 +338,13 @@ export const ProductsPage = {
       .first()
       .describedAs('MI offer'),
 
-  /** ASSUMPTION: the offer's `<button>` «بله، تعریف روش تولید». Unique on the page. */
+  /** The offer's `<button>` «بله، تعریف روش تولید», as `miOffer`. Unique on the page. */
   acceptMiOfferButton: () =>
     PageElement.located(
       By.role('button', { name: ACCEPT_MI_OFFER, exact: true }),
     ).describedAs('accept MI offer button'),
 
-  /** ASSUMPTION: the offer's «خیر» — scoped to the offer, since «خیر» is a word another dialog could
+  /** The offer's «خیر» — scoped to the offer, since «خیر» is a word another dialog could
    * use. */
   declineMiOfferButton: () =>
     PageElement.located(

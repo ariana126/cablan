@@ -1527,7 +1527,7 @@ paths:
                   code:
                     type: string
                     nullable: true
-                    example: '7'
+                    example: '07'
                   folderId:
                     type: string
                     nullable: true
@@ -1538,7 +1538,7 @@ paths:
                   fullCode:
                     type: string
                     nullable: true
-                    example: 02/003/4/001/7
+                    example: 02/03/04/01/07
         '400':
           description: ''
           content:
@@ -1642,21 +1642,22 @@ paths:
                       type:
                         type: string
                         example: >-
-                          https://my-api-doc.dev/problems/product-tree-code-taken
+                          https://my-api-doc.dev/problems/product-tree-parent-full
                       title:
                         type: string
-                        example: Product Tree Code Taken
+                        example: Product Tree Parent Full
                       status:
                         type: number
                         example: 409
                       detail:
                         type: string
                         example: >-
-                          Another folder or product here already has the code
-                          "4"
-                      code:
+                          Every code from 01 to 99 is taken in folder
+                          550e8400-e29b-41d4-a716-446655440000
+                      folderId:
                         type: string
-                        example: '4'
+                        nullable: true
+                        example: 550e8400-e29b-41d4-a716-446655440000
                   - properties:
                       type:
                         type: string
@@ -1695,7 +1696,9 @@ paths:
                         example: 550e8400-e29b-41d4-a716-446655440000
       security:
         - bearer: []
-      summary: Register a new product in the product tree — its composition is its MIs'
+      summary: >-
+        Register a new product in the product tree, coded with the smallest free
+        code there — its composition is its MIs'
       tags:
         - Products
     get:
@@ -1725,7 +1728,7 @@ paths:
                     code:
                       type: string
                       nullable: true
-                      example: '7'
+                      example: '07'
                     folderId:
                       type: string
                       nullable: true
@@ -1736,7 +1739,7 @@ paths:
                     fullCode:
                       type: string
                       nullable: true
-                      example: 02/003/4/001/7
+                      example: 02/03/04/01/07
         '401':
           description: ''
           content:
@@ -1878,7 +1881,8 @@ paths:
         '409':
           description: >-
             The name or code is taken beside it, its full name elsewhere, the
-            folder is a product — or the product is in use
+            folder it moves to is a product or has no code left — or the product
+            is in use
           content:
             application/json:
               schema:
@@ -1915,10 +1919,30 @@ paths:
                         type: string
                         example: >-
                           Another folder or product here already has the code
-                          "4"
+                          "04"
                       code:
                         type: string
-                        example: '4'
+                        example: '04'
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/product-tree-parent-full
+                      title:
+                        type: string
+                        example: Product Tree Parent Full
+                      status:
+                        type: number
+                        example: 409
+                      detail:
+                        type: string
+                        example: >-
+                          Every code from 01 to 99 is taken in folder
+                          550e8400-e29b-41d4-a716-446655440000
+                      folderId:
+                        type: string
+                        nullable: true
+                        example: 550e8400-e29b-41d4-a716-446655440000
                   - properties:
                       type:
                         type: string
@@ -2024,7 +2048,7 @@ paths:
         - bearer: []
       summary: >-
         Edit an existing product's name, naming, code and/or folder (a move, the
-        System Admin's alone)
+        System Admin's alone, its destination giving it its code)
       tags:
         - Products
     delete:
@@ -2544,13 +2568,13 @@ paths:
                       example: UTP
                     code:
                       type: string
-                      example: '003'
+                      example: '03'
                     fullName:
                       type: string
                       example: شبکه UTP
                     fullCode:
                       type: string
-                      example: 02/003
+                      example: 02/03
         '401':
           description: ''
           content:
@@ -2695,21 +2719,22 @@ paths:
                       type:
                         type: string
                         example: >-
-                          https://my-api-doc.dev/problems/product-tree-code-taken
+                          https://my-api-doc.dev/problems/product-tree-parent-full
                       title:
                         type: string
-                        example: Product Tree Code Taken
+                        example: Product Tree Parent Full
                       status:
                         type: number
                         example: 409
                       detail:
                         type: string
                         example: >-
-                          Another folder or product here already has the code
-                          "4"
-                      code:
+                          Every code from 01 to 99 is taken in folder
+                          550e8400-e29b-41d4-a716-446655440000
+                      folderId:
                         type: string
-                        example: '4'
+                        nullable: true
+                        example: 550e8400-e29b-41d4-a716-446655440000
                   - properties:
                       type:
                         type: string
@@ -2731,7 +2756,9 @@ paths:
                         example: 550e8400-e29b-41d4-a716-446655440000
       security:
         - bearer: []
-      summary: Register a folder at the root or in another folder
+      summary: >-
+        Register a folder at the root or in another folder, coded with the
+        smallest free code there
       tags:
         - product-folders
   /api/product-folders/{id}:
@@ -2866,10 +2893,10 @@ paths:
                         type: string
                         example: >-
                           Another folder or product here already has the code
-                          "4"
+                          "04"
                       code:
                         type: string
-                        example: '4'
+                        example: '04'
                   - properties:
                       type:
                         type: string
@@ -3250,21 +3277,22 @@ paths:
                       type:
                         type: string
                         example: >-
-                          https://my-api-doc.dev/problems/product-tree-code-taken
+                          https://my-api-doc.dev/problems/product-tree-parent-full
                       title:
                         type: string
-                        example: Product Tree Code Taken
+                        example: Product Tree Parent Full
                       status:
                         type: number
                         example: 409
                       detail:
                         type: string
                         example: >-
-                          Another folder or product here already has the code
-                          "4"
-                      code:
+                          Every code from 01 to 99 is taken in folder
+                          550e8400-e29b-41d4-a716-446655440000
+                      folderId:
                         type: string
-                        example: '4'
+                        nullable: true
+                        example: 550e8400-e29b-41d4-a716-446655440000
                   - properties:
                       type:
                         type: string
@@ -3351,7 +3379,7 @@ paths:
         - bearer: []
       summary: >-
         Move a folder, with everything below it, into another folder or to the
-        root
+        root, where it gets the smallest free code
       tags:
         - product-folders
   /api/product-folders/{id}/deletion:
@@ -14617,13 +14645,6 @@ components:
             - manual
           type: string
           default: path
-        code:
-          type: string
-          description: >-
-            Its own code in the product tree: free text without "/"; leading
-            zeros kept, Persian digits stored as English ones
-          pattern: ^[^/]*$
-          example: '7'
         folderId:
           type: string
           nullable: true
@@ -14634,7 +14655,6 @@ components:
           example: 550e8400-e29b-41d4-a716-446655440000
       required:
         - name
-        - code
     UpdateProductDto:
       type: object
       properties:
@@ -14657,16 +14677,18 @@ components:
         code:
           type: string
           description: >-
-            Its own code in the product tree: free text without "/"; leading
-            zeros kept, Persian digits stored as English ones
-          pattern: ^[^/]*$
-          example: '7'
+            Its own code in the product tree: two digits, 01 to 99, Persian
+            digits stored as English ones, free among its siblings. Absent keeps
+            the one it has. Ignored when folderId moves the product: the
+            destination gives it the smallest free code there
+          example: '07'
         folderId:
           type: string
           nullable: true
           description: >-
             The folder of the product tree it goes to: absent leaves it where it
-            is, null is the root, another folder moves it
+            is, null is the root, another folder moves it, where it gets the
+            smallest free code
           format: uuid
           example: 550e8400-e29b-41d4-a716-446655440000
         applyToRelatedRecords:
@@ -14675,8 +14697,6 @@ components:
             System Admin only: apply the correction of its name, code or folder
             to every related record and history. Ignored for other roles.
           example: true
-      required:
-        - code
     MaterialImportPreviewChange:
       type: object
       properties:
@@ -14794,14 +14814,9 @@ components:
         name:
           type: string
           example: شبکه
-        code:
-          type: string
-          pattern: ^[^/]*$
-          example: '02'
       required:
         - parentId
         - name
-        - code
     UpdateProductFolderDto:
       type: object
       properties:
@@ -14810,7 +14825,10 @@ components:
           example: شبکه
         code:
           type: string
-          pattern: ^[^/]*$
+          description: >-
+            Its own code in the product tree: two digits, 01 to 99, Persian
+            digits stored as English ones, free among its siblings. Absent keeps
+            the one it has
           example: '02'
         applyToRelatedRecords:
           type: boolean
@@ -14821,7 +14839,6 @@ components:
           example: true
       required:
         - name
-        - code
     MoveProductFolderDto:
       type: object
       properties:

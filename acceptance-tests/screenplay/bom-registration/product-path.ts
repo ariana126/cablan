@@ -38,7 +38,15 @@ export const fullNameOf = (path: string): string => segmentsOf(path).join(' ');
 export const sameTreeText = (a: string, b: string): boolean =>
   a.trim() === b.trim();
 
-/** The codes a «… با کدهای "02 › 003 › 4"» / «… با کد کامل "02/003/4/7"» phrase lists. */
+/**
+ * Whether `code` is one a folder or product can be given today: two digits, «01» to «99» (issue
+ * #148). Anything else the Gherkin states («7», «002», «tmp-1», «CAT6-01») is a code from before the
+ * automatic ones, which only the test stack's legacy doors can still store.
+ */
+export const isTwoDigitCode = (code: string): boolean =>
+  /^(0[1-9]|[1-9][0-9])$/.test(code);
+
+/** The codes a «… با کدهای "02 › 03 › 04"» / «… با کد کامل "02/03/04/01"» phrase lists. */
 export const codesOf = (codes: string): string[] =>
   codes.includes(SEPARATOR)
     ? segmentsOf(codes)

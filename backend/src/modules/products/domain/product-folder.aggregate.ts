@@ -82,12 +82,18 @@ export class ProductFolder extends AggregateRoot {
   }
 
   /**
-   * Moves the folder, with everything below it, to the end of `destination`.
+   * Moves the folder, with everything below it, to the end of `destination`,
+   * where its code is `code` (issue #148: its new parent gives it one).
    * `origin` is the path to its current parent, for the record. Refused as
    * `ProductFolderMoveIntoItself` when the destination is the folder itself
-   * or passes through it; the parent it already has is no change.
+   * or passes through it; the parent it already has is no change, its code
+   * kept.
    */
-  public moveTo(destination: TreePath, origin: TreePath): void {
+  public moveTo(
+    destination: TreePath,
+    origin: TreePath,
+    code: TreeNodeCode,
+  ): void {
     this.assertCanMoveTo(destination);
     if (!ProductFolder.sameParent(origin.folderId(), this._parentId)) {
       throw new Error(
@@ -95,11 +101,13 @@ export class ProductFolder extends AggregateRoot {
       );
     }
     const newParentId = destination.folderId();
-    if (ProductFolder.sameParent(newParentId, this._parentId)) {
+    if (!this.wouldMoveTo(newParentId)) {
       return;
     }
     const previousParentId = this._parentId;
+    const previousCode = this._code;
     this._parentId = newParentId;
+    this._code = code;
     this.recordThat(
       new ProductFolderMoved(
         this.id.asString(),
@@ -107,8 +115,15 @@ export class ProductFolder extends AggregateRoot {
         newParentId?.asString() ?? null,
         origin.fullName(),
         destination.fullName(),
+        previousCode.asString(),
+        code.asString(),
       ),
     );
+  }
+
+  /** Whether `parentId` (`null` for the root) is another parent than its own. */
+  public wouldMoveTo(parentId: Identity | null): boolean {
+    return !ProductFolder.sameParent(parentId, this._parentId);
   }
 
   /**

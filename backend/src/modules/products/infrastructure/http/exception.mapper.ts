@@ -21,6 +21,7 @@ import { ProductFullNameEmpty } from '@products/domain/exceptions/product-full-n
 import { ProductFullNameTaken } from '@products/domain/exceptions/product-full-name-taken.exception';
 import { ProductTreeCodeTaken } from '@products/domain/exceptions/product-tree-code-taken.exception';
 import { ProductTreeNameTaken } from '@products/domain/exceptions/product-tree-name-taken.exception';
+import { ProductTreeParentFull } from '@products/domain/exceptions/product-tree-parent-full.exception';
 
 import { fullPathClashIn } from '../persistence/product-tree-unique-violation';
 
@@ -47,6 +48,7 @@ export class ProductsExceptionMapper implements ExceptionMapper {
       exception instanceof ProductFullNameEmpty ||
       exception instanceof ProductTreeNameTaken ||
       exception instanceof ProductTreeCodeTaken ||
+      exception instanceof ProductTreeParentFull ||
       exception instanceof ProductFullNameTaken ||
       exception instanceof ProductCannotHaveChildren ||
       exception instanceof ProductFolderMoveIntoItself ||
@@ -247,6 +249,17 @@ export class ProductsExceptionMapper implements ExceptionMapper {
           exception.message,
           undefined,
           { code: exception.code },
+        );
+      }
+      // Issue #148: no code from 01 to 99 is left there.
+      case exception instanceof ProductTreeParentFull: {
+        return new ProblemDetail(
+          'product-tree-parent-full',
+          'Product Tree Parent Full',
+          HttpStatus.CONFLICT,
+          exception.message,
+          undefined,
+          { folderId: exception.folderId },
         );
       }
       case exception instanceof ProductFullNameTaken: {

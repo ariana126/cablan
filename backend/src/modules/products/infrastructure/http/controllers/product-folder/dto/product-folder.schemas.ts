@@ -8,9 +8,9 @@ export const ProductFolderSchema = {
     id: { type: 'string', example: '550e8400-e29b-41d4-a716-446655440000' },
     parentId: { type: 'string', nullable: true, example: null },
     name: { type: 'string', example: 'UTP' },
-    code: { type: 'string', example: '003' },
+    code: { type: 'string', example: '03' },
     fullName: { type: 'string', example: 'شبکه UTP' },
-    fullCode: { type: 'string', example: '02/003' },
+    fullCode: { type: 'string', example: '02/03' },
   },
 } as const;
 

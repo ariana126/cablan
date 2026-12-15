@@ -14,7 +14,7 @@ describe('ListProductsHandler', () => {
     productRepository.seed(
       Product.register(
         ProductName.fromString('Widget'),
-        TreeNodeCode.fromString('P-1'),
+        TreeNodeCode.fromStored('P-1'),
         TreePath.root(),
         ProductNaming.path(),
       ),

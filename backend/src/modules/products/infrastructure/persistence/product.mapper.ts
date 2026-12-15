@@ -28,7 +28,7 @@ export const ProductMapper = {
     return Product.fromPersistence(
       Identity.fromString(record.id),
       ProductName.fromString(record.name),
-      record.code === null ? null : TreeNodeCode.fromString(record.code),
+      record.code === null ? null : TreeNodeCode.fromStored(record.code),
       {
         folderId:
           record.folderId === null

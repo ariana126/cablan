@@ -36,6 +36,13 @@ mat-dialog-content {
   min-inline-size: 0;
 }
 
+/* Who assigns the code, where «کد» is not on the form: the size of a field's hint, under the row. */
+.placement__note {
+  margin: 0;
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--cablan-meta);
+}
+
 /* «نحوه نام‌گذاری» (issue #141): a stacked label over its two choices, which wrap on a phone. */
 .naming {
   display: flex;

@@ -53,7 +53,8 @@ interface BackgroundBomGroup {
   standardLength: string;
   productName: string;
   /** Product tree: the product's code where the table has a «کد محصول» column (exporting-bom's
-   * background); absent, the product gets a fresh one. */
+   * background, «CAT6-01»: a code from before the automatic ones, so the product is registered
+   * through the legacy door); absent, the product keeps the code the system gives it. */
   productCode?: string;
   description?: string;
   components: Array<{

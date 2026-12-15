@@ -6,7 +6,7 @@ import {
   inject,
   signal,
 } from '@angular/core';
-import { form, FormField, pattern, required, submit } from '@angular/forms/signals';
+import { form, FormField, hidden, required, submit, validate } from '@angular/forms/signals';
 import { MatButton } from '@angular/material/button';
 import {
   MAT_DIALOG_DATA,
@@ -29,6 +29,7 @@ import {
 import { RegisterProductDto, UpdateProductDto } from '../../api/model';
 import { AppProductFolder } from '../../core/products/product-folders-gateway';
 import { AppProduct, ProductNaming, ProductsGateway } from '../../core/products/products-gateway';
+import { changedTreeNodeCode, isTreeNodeCode } from '../../core/products/tree-node-code';
 import { DialogHead } from '../../ui/dialog-head/dialog-head';
 import { ErrorBanner } from '../../ui/error-banner/error-banner';
 import { RevealFormErrors } from '../../ui/reveal-form-errors/reveal-form-errors';
@@ -36,9 +37,9 @@ import {
   SearchableSelect,
   SearchableSelectOption,
 } from '../../ui/searchable-select/searchable-select';
-import { mapProductFormError, ProductFormModel } from './server-errors';
+import { CODE_REFUSED, mapProductFormError, ProductFormModel } from './server-errors';
 import { Icon } from '../../ui/icon/icon';
-import { CODE_WITHOUT_SLASH, folderIdOf, folderOptions, folderValueOf } from './folder-options';
+import { folderIdOf, folderOptions, folderValueOf } from './folder-options';
 import { NAMING_CHOICES, nameFieldLabel, nameForNaming, productFullName } from './product-naming';
 
 let nextDialogId = 0;
@@ -47,8 +48,8 @@ export type ProductFormDialogData = (
   | {
       readonly mode: 'create';
       /** «تعریف محصول مشابه» (issue #133): the product the new one starts as a copy of — its
-       * naming, name, code and folder pre-filled (its MIs are its own: MI design). Unset, the form
-       * opens empty. */
+       * naming, name and folder pre-filled (its MIs are its own: MI design). Unset, the form opens
+       * empty. */
       readonly source?: AppProduct;
       /** «محصول جدید در اینجا»: the folder the form opens in. Unset (or `null`), the root — or
        * the source's folder, for a copy. */
@@ -71,7 +72,9 @@ export type ProductFormDialogData = (
 export type ProductFormDialogResult = AppProduct | true | undefined;
 
 /**
- * Registers or edits a product: its naming, name, code and folder (the product tree, issue #141).
+ * Registers or edits a product: its naming, name, folder and, on an edit, code (the product tree,
+ * issue #141). The server gives a new product its code, and a product changing folder another one
+ * (issue #148), so «کد» is there only for an edit that leaves the product in its folder.
  * A product has no composition of its own any more — its MIs carry one each (MI design). An edit of
  * a product in use (a rename, a naming change, a move) saves through `CorrectionConfirmation`: the
  * System Admin's correction, carried into every snapshot of the name.
@@ -147,23 +150,39 @@ export type ProductFormDialogResult = AppProduct | true | undefined;
         </mat-form-field>
 
         <!-- The product's own place in the tree: its code, one segment of the full code, and the
-             folder it is filed in («ریشه» for none). -->
-        <div class="placement">
-          <mat-form-field appearance="outline" class="placement__code">
-            <mat-label>کد</mat-label>
-            <input matInput [formField]="productForm.code" autocomplete="off" />
-            @if (productForm.code().touched() && productForm.code().errors().length) {
-              <mat-error>{{ productForm.code().errors()[0].message }}</mat-error>
+             folder it is filed in («ریشه» for none). Where the server assigns the code, a note
+             says so instead — in a live region, since choosing a folder swaps the two. -->
+        <div>
+          <div class="placement">
+            @if (!productForm.code().hidden()) {
+              <mat-form-field appearance="outline" class="placement__code">
+                <mat-label>کد</mat-label>
+                <input matInput [formField]="productForm.code" autocomplete="off" />
+                @if (productForm.code().touched() && productForm.code().errors().length) {
+                  <mat-error>{{ productForm.code().errors()[0].message }}</mat-error>
+                }
+              </mat-form-field>
             }
-          </mat-form-field>
-          @if (offersFolder) {
-            <app-searchable-select
-              class="placement__folder"
-              label="پوشه"
-              [field]="productForm.folderId"
-              [options]="folderOptions"
-            />
-          }
+            @if (offersFolder) {
+              <app-searchable-select
+                class="placement__folder"
+                label="پوشه"
+                [field]="productForm.folderId"
+                [options]="folderOptions"
+              />
+            }
+          </div>
+          <div role="status">
+            @if (productForm.code().hidden()) {
+              <p class="placement__note">
+                {{
+                  data.mode === 'create'
+                    ? 'کد محصول را سیستم هنگام ثبت تعیین می‌کند.'
+                    : 'با جابه‌جایی محصول، سیستم کد آن را در پوشهٔ مقصد تعیین می‌کند.'
+                }}
+              </p>
+            }
+          </div>
         </div>
 
         <!-- What the save will store as the full name — the server computes it the same way. -->
@@ -228,7 +247,7 @@ export class ProductFormDialog {
   private readonly initialModel: ProductFormModel = {
     name: this.initial?.name ?? '',
     naming: this.initial?.naming ?? 'path',
-    code: this.initial?.code ?? '',
+    code: this.data.mode === 'edit' ? (this.data.product.code ?? '') : '',
     folderId: folderValueOf(this.initialFolderId),
   };
 
@@ -260,8 +279,18 @@ export class ProductFormDialog {
       when: ({ valueOf }) =>
         valueOf(path.naming) === 'path' && folderIdOf(valueOf(path.folderId)) === null,
     });
-    required(path.code, { message: 'کد را وارد کنید.' });
-    pattern(path.code, CODE_WITHOUT_SLASH, { message: 'علامت «/» در کد مجاز نیست.' });
+    // Hidden, «کد» is not validated either: what was typed before changing the folder is dropped.
+    hidden(
+      path.code,
+      ({ valueOf }) =>
+        this.data.mode === 'create' || changesFolder(valueOf(path.folderId), this.initialModel),
+    );
+    validate(path.code, ({ value }) => {
+      const code = changedTreeNodeCode(value(), this.initialModel.code);
+      return code === undefined || isTreeNodeCode(code)
+        ? undefined
+        : { kind: 'treeNodeCode', message: CODE_REFUSED };
+    });
   });
 
   /** Switches «نحوه نام‌گذاری», carrying the text over so the full name stays where it can
@@ -322,22 +351,25 @@ function toRegisterProductDto(model: ProductFormModel): RegisterProductDto {
   return {
     name: model.name,
     naming: model.naming,
-    code: model.code,
     folderId: folderIdOf(model.folderId),
   };
 }
 
-/** The PATCH body for an edit: its name, naming and code, and its folder only when it changed (a
- * move, `null` for the root). */
+/** Whether the «پوشه» picker's value names another folder than the product was opened in. */
+function changesFolder(folderId: string, original: ProductFormModel): boolean {
+  return folderIdOf(folderId) !== folderIdOf(original.folderId);
+}
+
+/** The PATCH body for an edit: its name and naming, then either its folder when it changed (a move,
+ * `null` for the root — the destination assigns the code) or its code when that did. */
 export function toUpdateProductDto(
   model: ProductFormModel,
   original: ProductFormModel,
 ): UpdateProductDto {
-  const folderId = folderIdOf(model.folderId);
-  return {
-    name: model.name,
-    naming: model.naming,
-    code: model.code,
-    ...(folderId !== folderIdOf(original.folderId) ? { folderId } : {}),
-  };
+  const own = { name: model.name, naming: model.naming };
+  if (changesFolder(model.folderId, original)) {
+    return { ...own, folderId: folderIdOf(model.folderId) };
+  }
+  const code = changedTreeNodeCode(model.code, original.code);
+  return code === undefined ? own : { ...own, code };
 }

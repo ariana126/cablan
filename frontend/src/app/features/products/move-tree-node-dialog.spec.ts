@@ -30,23 +30,24 @@ const folder = (
   parentId: string | null,
   name: string,
   fullName: string,
-): AppProductFolder => ({ id, parentId, name, code: id, fullName, fullCode: id });
+  code: string,
+): AppProductFolder => ({ id, parentId, name, code, fullName, fullCode: code });
 
 const FOLDERS = [
-  folder('net', null, 'شبکه', 'شبکه'),
-  folder('utp', 'net', 'UTP', 'شبکه UTP'),
-  folder('cu', 'utp', 'مس', 'شبکه UTP مس'),
-  folder('coax', null, 'کواکسیال', 'کواکسیال'),
+  folder('net', null, 'شبکه', 'شبکه', '01'),
+  folder('utp', 'net', 'UTP', 'شبکه UTP', '01'),
+  folder('cu', 'utp', 'مس', 'شبکه UTP مس', '01'),
+  folder('coax', null, 'کواکسیال', 'کواکسیال', '02'),
 ];
 
 const LEGRAND: AppProduct = {
   id: 'p1',
   name: 'LEGRAND',
   naming: 'path',
-  code: '7',
+  code: '07',
   folderId: 'utp',
   fullName: 'شبکه UTP LEGRAND',
-  fullCode: 'net/utp/7',
+  fullCode: '01/01/07',
 };
 
 const NO_CONTENT = { status: 204, statusText: 'No Content' } as const;
@@ -212,7 +213,7 @@ describe('MoveTreeNodeDialog', () => {
     expect(root.querySelector('[role="alert"]')?.textContent).toContain('امکان ویرایش');
   });
 
-  it('moves a product by its folder, keeping its code', async () => {
+  it('moves a product by its folder alone, the destination giving it its code', async () => {
     const { fixture, close, httpMock, loader } = setUp({
       kind: 'product',
       product: LEGRAND,
@@ -223,77 +224,55 @@ describe('MoveTreeNodeDialog', () => {
 
     const submitted = (fixture.componentInstance as unknown as Submittable).onSubmit();
     const request = httpMock.expectOne({ method: 'PATCH', url: '/api/products/p1' });
-    expect(request.request.body).toEqual({ code: '7', folderId: 'cu' });
+    expect(request.request.body).toEqual({ folderId: 'cu' });
     request.flush(null, NO_CONTENT);
     await submitted;
 
     expect(close).toHaveBeenCalledWith(true);
   });
 
-  describe('a product from before the tree, with no code yet', () => {
-    const LEGACY: AppProduct = { ...LEGRAND, folderId: null, code: null, fullCode: null };
-
-    function setValue(root: HTMLElement, label: string, value: string): void {
-      const forId = Array.from(root.querySelectorAll('label'))
-        .find((candidate) => candidate.textContent?.trim().startsWith(label))
-        ?.getAttribute('for');
-      const input = root.querySelector<HTMLInputElement>(`#${forId}`)!;
-      input.value = value;
-      input.dispatchEvent(new Event('input'));
-    }
-
-    it('asks for its code with the destination, saying why', async () => {
-      const { fixture, root } = setUp({ kind: 'product', product: LEGACY, folders: FOLDERS });
-      await fixture.whenStable();
-
-      expect(root.textContent).toContain('این محصول هنوز کد ندارد');
-      expect(
-        Array.from(root.querySelectorAll('label')).map((l) => l.textContent?.trim()),
-      ).toContain('کد');
+  it('asks for nothing but «مقصد», for a product with no code too', async () => {
+    const { fixture, root } = setUp({
+      kind: 'product',
+      product: { ...LEGRAND, code: null, fullCode: null },
+      folders: FOLDERS,
     });
+    await fixture.whenStable();
 
-    it('sends nothing until a code is given', async () => {
-      const { fixture, root, close, loader } = setUp({
-        kind: 'product',
-        product: LEGACY,
-        folders: FOLDERS,
-      });
-      await fixture.whenStable();
-      await choose(loader, 'کواکسیال', 'کواکسیال');
+    expect(Array.from(root.querySelectorAll('label')).map((l) => l.textContent?.trim())).toEqual([
+      'مقصد',
+    ]);
+  });
 
-      await (fixture.componentInstance as unknown as Submittable).onSubmit();
-      await fixture.whenStable();
-
-      expect(root.textContent).toContain('کد را وارد کنید.');
-      expect(close).not.toHaveBeenCalled();
+  it.each([
+    [
+      'کواکسیال',
+      'coax',
+      'ظرفیت پوشهٔ مقصد تکمیل است؛ در هر پوشه حداکثر ۹۹ پوشه و محصول، روی هم، جا می‌گیرد.',
+    ],
+    [
+      'ریشه',
+      null,
+      'ظرفیت ریشهٔ درخت تکمیل است؛ در ریشه حداکثر ۹۹ پوشه و محصول، روی هم، جا می‌گیرد.',
+    ],
+  ])('says a move to «%s» is refused as full, in the open dialog', async (name, id, message) => {
+    const { fixture, root, close, httpMock, loader } = setUp({
+      kind: 'folder',
+      folder: FOLDERS[1],
+      folders: FOLDERS,
     });
+    await fixture.whenStable();
+    await choose(loader, name, name);
 
-    it('moves it with the code given', async () => {
-      const { fixture, root, httpMock, loader } = setUp({
-        kind: 'product',
-        product: LEGACY,
-        folders: FOLDERS,
-      });
-      await fixture.whenStable();
-      await choose(loader, 'کواکسیال', 'کواکسیال');
-      setValue(root, 'کد', '9');
-      await fixture.whenStable();
+    const submitted = (fixture.componentInstance as unknown as Submittable).onSubmit();
+    httpMock
+      .expectOne({ method: 'POST', url: '/api/product-folders/utp/move' })
+      .flush({ type: PROBLEM.productTreeParentFull, folderId: id }, CONFLICT);
+    await submitted;
+    await fixture.whenStable();
 
-      const submitted = (fixture.componentInstance as unknown as Submittable).onSubmit();
-      const request = httpMock.expectOne({ method: 'PATCH', url: '/api/products/p1' });
-      expect(request.request.body).toEqual({ code: '9', folderId: 'coax' });
-      request.flush(null, NO_CONTENT);
-      await submitted;
-    });
-
-    it('never asks a product that has a code for one', async () => {
-      const { fixture, root } = setUp({ kind: 'product', product: LEGRAND, folders: FOLDERS });
-      await fixture.whenStable();
-
-      expect(
-        Array.from(root.querySelectorAll('label')).map((l) => l.textContent?.trim()),
-      ).not.toContain('کد');
-    });
+    expect(root.querySelector('[role="alert"]')?.textContent).toContain(message);
+    expect(close).not.toHaveBeenCalled();
   });
 
   it("re-sends the System Admin's move of a product in use with applyToRelatedRecords", async () => {
@@ -318,7 +297,6 @@ describe('MoveTreeNodeDialog', () => {
       httpMock.expectOne({ method: 'PATCH', url: '/api/products/p1' }),
     );
     expect(corrected.request.body).toEqual({
-      code: '7',
       folderId: 'cu',
       applyToRelatedRecords: true,
     });

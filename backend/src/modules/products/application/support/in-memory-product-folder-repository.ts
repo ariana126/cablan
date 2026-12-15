@@ -81,7 +81,7 @@ export class InMemoryProductFolderRepository extends ProductFolderRepository {
       ProductFolder.register(
         this.locationIn(parent),
         TreeNodeName.fromString(name),
-        TreeNodeCode.fromString(code),
+        TreeNodeCode.fromStored(code),
       ),
     );
   }

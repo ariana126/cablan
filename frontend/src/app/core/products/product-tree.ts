@@ -1,6 +1,7 @@
 import { matchesSearch } from '../i18n/search-normalizer';
 import { AppProductFolder } from './product-folders-gateway';
 import { AppProduct } from './products-gateway';
+import { compareTreeNodeCodes } from './tree-node-code';
 
 /** A folder of the product tree, with what sits in it. */
 export interface ProductTreeFolder {
@@ -24,13 +25,13 @@ export interface ProductTreeProduct {
 
 export type ProductTreeNode = ProductTreeFolder | ProductTreeProduct;
 
-const byName = (a: { readonly name: string }, b: { readonly name: string }): number =>
-  a.name.localeCompare(b.name, 'fa');
+const byCodeThenName = (a: ProductTreeNode, b: ProductTreeNode): number =>
+  compareTreeNodeCodes(a.code, b.code) || a.name.localeCompare(b.name, 'fa');
 
 /**
  * The product tree from the two flat lists the API answers: each folder under its parent, each
- * product under its folder. Under one parent the folders come first, then the products, each by
- * name. A product or folder whose parent is not among `folders` shows at the root — never lost.
+ * product under its folder. Folders and products of one parent are listed together by code
+ * (`compareTreeNodeCodes`), equal codes by name. A product or folder whose parent is not among `folders` shows at the root — never lost.
  */
 export function buildProductTree(
   folders: readonly AppProductFolder[],
@@ -43,26 +44,25 @@ export function buildProductTree(
   const foldersIn = groupBy(folders, (folder) => placeOf(folder.parentId));
   const productsIn = groupBy(products, (product) => placeOf(product.folderId));
 
-  const childrenOf = (parentId: string | null): ProductTreeNode[] => [
-    ...[...(foldersIn.get(parentId) ?? [])].sort(byName).map((folder): ProductTreeFolder => ({
-      kind: 'folder',
-      key: `folder:${folder.id}`,
-      name: folder.name,
-      code: folder.code,
-      folder,
-      children: childrenOf(folder.id),
-    })),
-    ...(productsIn.get(parentId) ?? [])
-      .map((product): ProductTreeProduct => ({
+  const childrenOf = (parentId: string | null): ProductTreeNode[] =>
+    [
+      ...(foldersIn.get(parentId) ?? []).map((folder): ProductTreeFolder => ({
+        kind: 'folder',
+        key: `folder:${folder.id}`,
+        name: folder.name,
+        code: folder.code,
+        folder,
+        children: childrenOf(folder.id),
+      })),
+      ...(productsIn.get(parentId) ?? []).map((product): ProductTreeProduct => ({
         kind: 'product',
         key: `product:${product.id}`,
         // A path-named product with no closing phrase (issue #141) has no name of its own.
         name: product.name || product.fullName,
         code: product.code,
         product,
-      }))
-      .sort(byName),
-  ];
+      })),
+    ].sort(byCodeThenName);
 
   return childrenOf(null);
 }

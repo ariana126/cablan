@@ -33,22 +33,22 @@ function product(
   return { id, folderId, name, naming: 'path', code, fullName, fullCode };
 }
 
-/** product-tree.feature's search outline: «شبکه › UTP › مس › LEGRAND» (02/003/4/7) and
- * «کواکسیال › RG6» (05/1), plus the carry-over's root products «کابل NYY» (TMP-1) and «کابل NYM»
- * (TMP-2). */
+/** product-tree.feature's search outline: «شبکه › UTP › مس › LEGRAND» (02/03/04/07) and
+ * «کواکسیال › RG6» (05/01), plus two root products still waiting for a code, «کابل NYY» (tmp-1) and «کابل NYM»
+ * (tmp-2). */
 const FOLDERS = [
   folder('f-net', null, 'شبکه', '02', 'شبکه', '02'),
-  folder('f-utp', 'f-net', 'UTP', '003', 'شبکه UTP', '02/003'),
-  folder('f-cu', 'f-utp', 'مس', '4', 'شبکه UTP مس', '02/003/4'),
+  folder('f-utp', 'f-net', 'UTP', '03', 'شبکه UTP', '02/03'),
+  folder('f-cu', 'f-utp', 'مس', '04', 'شبکه UTP مس', '02/03/04'),
   folder('f-coax', null, 'کواکسیال', '05', 'کواکسیال', '05'),
   folder('f-empty', null, 'خالی', '09', 'خالی', '09'),
 ];
 
 const PRODUCTS = [
-  product('p-legrand', 'f-cu', 'LEGRAND', '7', 'شبکه UTP مس LEGRAND', '02/003/4/7'),
-  product('p-rg6', 'f-coax', 'RG6', '1', 'کواکسیال RG6', '05/1'),
-  product('p-nyy', null, 'کابل NYY', 'TMP-1', 'کابل NYY', 'TMP-1'),
-  product('p-nym', null, 'کابل NYM', 'TMP-2', 'کابل NYM', 'TMP-2'),
+  product('p-legrand', 'f-cu', 'LEGRAND', '07', 'شبکه UTP مس LEGRAND', '02/03/04/07'),
+  product('p-rg6', 'f-coax', 'RG6', '01', 'کواکسیال RG6', '05/01'),
+  product('p-nyy', null, 'کابل NYY', 'tmp-1', 'کابل NYY', 'tmp-1'),
+  product('p-nym', null, 'کابل NYM', 'tmp-2', 'کابل NYM', 'tmp-2'),
 ];
 
 /** Each node as its own name, children nested under it. */
@@ -61,26 +61,27 @@ function shapeOf(nodes: readonly ProductTreeNode[]): Shape[] {
 }
 
 describe('buildProductTree', () => {
-  it('nests folders and products under their parents, folders first, then by name', () => {
+  it('nests folders and products under their parents, by code, «tmp» codes last', () => {
     const tree = buildProductTree(FOLDERS, PRODUCTS);
 
     expect(shapeOf(tree)).toEqual([
-      { خالی: [] },
       { شبکه: [{ UTP: [{ مس: ['LEGRAND'] }] }] },
       { کواکسیال: ['RG6'] },
-      'کابل NYM',
+      { خالی: [] },
       'کابل NYY',
+      'کابل NYM',
     ]);
   });
 
-  it('puts folders and products side by side under one folder', () => {
+  it('lists folders and products under one folder together, by code', () => {
     const tree = buildProductTree(FOLDERS, [
       ...PRODUCTS,
-      product('p-cca', 'f-utp', 'CCA', '5', 'شبکه UTP CCA', '02/003/5'),
+      product('p-cca', 'f-utp', 'CCA', '05', 'شبکه UTP CCA', '02/03/05'),
+      product('p-ccs', 'f-utp', 'CCS', '01', 'شبکه UTP CCS', '02/03/01'),
     ]);
 
-    const utp = (tree[1] as ProductTreeFolder).children[0];
-    expect(shapeOf([utp])).toEqual([{ UTP: [{ مس: ['LEGRAND'] }, 'CCA'] }]);
+    const utp = (tree[0] as ProductTreeFolder).children[0];
+    expect(shapeOf([utp])).toEqual([{ UTP: ['CCS', { مس: ['LEGRAND'] }, 'CCA'] }]);
   });
 
   it('keys folders and products apart, so a folder and a product sharing an id never collide', () => {
@@ -108,12 +109,12 @@ describe('buildProductTree', () => {
     expect(shapeOf(tree)).toEqual([{ مس: ['مس'] }]);
   });
 
-  it('orders a product with no name of its own by the full name it is shown by', () => {
+  it('breaks a tie in codes by name, a product with no name of its own by the full name it is shown by', () => {
     const tree = buildProductTree(
       [folder('f-cu', null, 'مس', '4', 'مس', '4')],
       [
-        product('p-cu', 'f-cu', '', '1', 'مس', '4/1'),
-        product('p-a', 'f-cu', 'الف', '2', 'مس الف', '4/2'),
+        product('p-cu', 'f-cu', '', null, 'مس', null),
+        product('p-a', 'f-cu', 'الف', null, 'مس الف', null),
       ],
     );
 
@@ -127,9 +128,9 @@ describe('filterProductTree', () => {
   it.each([
     ['LEGRAND', [{ شبکه: [{ UTP: [{ مس: ['LEGRAND'] }] }] }]],
     ['UTP مس', [{ شبکه: [{ UTP: [{ مس: ['LEGRAND'] }] }] }]],
-    ['003/4', [{ شبکه: [{ UTP: [{ مس: ['LEGRAND'] }] }] }]],
+    ['03/04', [{ شبکه: [{ UTP: [{ مس: ['LEGRAND'] }] }] }]],
     ['RG6', [{ کواکسیال: ['RG6'] }]],
-    ['TMP', ['کابل NYM', 'کابل NYY']],
+    ['TMP', ['کابل NYY', 'کابل NYM']],
   ])(
     'keeps only the products matching «%s» by full name or full code, with their folders',
     (term, expected) => {
@@ -143,7 +144,7 @@ describe('filterProductTree', () => {
   });
 
   it('folds letters and digits the way every search does', () => {
-    expect(shapeOf(filterProductTree(tree, '۰۰۳/۴'))).toEqual([
+    expect(shapeOf(filterProductTree(tree, '۰۳/۰۴'))).toEqual([
       { شبکه: [{ UTP: [{ مس: ['LEGRAND'] }] }] },
     ]);
   });
@@ -166,11 +167,11 @@ describe('productTreeFolders', () => {
     const tree = buildProductTree(FOLDERS, PRODUCTS);
 
     expect(productTreeFolders(tree).map((node) => node.name)).toEqual([
-      'خالی',
       'شبکه',
       'UTP',
       'مس',
       'کواکسیال',
+      'خالی',
     ]);
   });
 });

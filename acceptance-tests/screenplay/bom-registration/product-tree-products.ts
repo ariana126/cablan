@@ -1,11 +1,13 @@
 import { d, Interaction, Task } from '@serenity-js/core';
 import { PatchRequest, PostRequest, Send } from '@serenity-js/rest';
 import { Click, Enter } from '@serenity-js/web';
+import { isGone } from '../common/is-gone';
+import { WaitUntil } from '../common/polling';
 import { readAsTheSystemAdmin } from '../common/observer';
 import { withTheCorrectionApplied } from '../common/correction-confirmation';
+import { ProductTreePage } from '../ui/product-tree-page';
 import { ProductsPage } from '../ui/products-page';
 import {
-  freshProductCode,
   freshProductDetails,
   rememberAttempt,
   NewProductDetails,
@@ -13,11 +15,13 @@ import {
 } from './product-details';
 import { ProductFolderSummary, theFolderIdAt } from './product-folder-records';
 import { MoveTreeNode } from './product-folders';
-import { productAt } from './product-tree';
+import { ownNameOf } from './product-path';
+import { aimTheAttemptAt, productAt } from './product-tree';
 import {
   OpenEditProductForm,
   WaitForTheProductFormToBeAnswered,
 } from './products-form';
+import { EditProduct } from './edit-product';
 import { RegisterProduct } from './register-product';
 import { ProductSummary } from './view-product-list';
 
@@ -30,22 +34,20 @@ import { ProductSummary } from './view-product-list';
  */
 
 export const RegisterProductInTheTree = {
-  /** «… محصول «X» (با کد «C») را در پوشه «A › B» / در ریشه درخت ثبت می کند» — the new product
-   * form, its «کد» and «پوشه» filled (a fresh code when the step names none). */
-  using: (
-    folderPath: string,
-    name: string,
-    code?: string,
-    naming?: ProductNaming,
-  ): Task => {
+  /** «… محصول «X» را در پوشه «A › B» / در ریشه درخت ثبت می کند» — the new product form, its name
+   * and «پوشه» filled; it has no «کد» (issue #148), and closes once the product is registered. */
+  using: (folderPath: string, name: string, naming?: ProductNaming): Task => {
     const details = freshProductDetails({
       name,
       folder: folderPath,
-      ...(code === undefined ? {} : { code }),
       ...(naming === undefined ? {} : { naming }),
     });
     rememberAttempt<NewProductDetails>(details);
-    return RegisterProduct.using(details);
+    return Task.where(
+      d`#actor registers product "${name}" in "${folderPath}"`,
+      RegisterProduct.using(details),
+      WaitUntil(ProductsPage.newProductFormHeading(), isGone()),
+    );
   },
 };
 
@@ -66,15 +68,14 @@ const theProductAt = async (path: string): Promise<ProductSummary> => {
 };
 
 /**
- * «… تلاش می کند محصول «X» (با کد «C») را در پوشه «…» / با نام «…» و کد «…» در ریشه درخت ثبت کند» —
- * `POST products` (`RegisterProductDto`: a product has no composition since the MI). An empty name
- * or code is sent as it is: that is the attempt. `naming` (issue #141) is sent only when given, so
+ * «… تلاش می کند محصول «X» را در پوشه «…» / با نام «…» در ریشه درخت ثبت کند» — `POST products`
+ * (`RegisterProductDto`: a product has no composition since the MI, and no code is sent since issue
+ * #148). An empty name is sent as it is: that is the attempt. `naming` (issue #141) is sent only when given, so
  * an attempt that names none is path-named by default.
  */
 export const AttemptToRegisterProductInTheTree = (
   folderPath: string,
   name: string,
-  code?: string,
   naming?: ProductNaming,
 ): Task =>
   Task.where(
@@ -82,10 +83,10 @@ export const AttemptToRegisterProductInTheTree = (
     Interaction.where(d`#actor sends product "${name}"`, async (actor) => {
       const { folders } = await theTreeAsTheSystemAdmin();
       const folderId = theFolderIdAt(folders, folderPath);
+      aimTheAttemptAt(folderId);
       await Send.a(
         PostRequest.to('products').with({
           name,
-          code: code ?? freshProductCode(),
           ...(folderId === null ? {} : { folderId }),
           ...(naming === undefined ? {} : { naming }),
         }),
@@ -102,32 +103,43 @@ export const ChangeTheCodeOfProduct = {
       Enter.theValue(code).into(ProductsPage.codeField()),
       Click.on(ProductsPage.submitButton()),
       WaitForTheProductFormToBeAnswered(),
+      WaitUntil(ProductsPage.codeField(), isGone()),
+    ),
+};
+
+/** «… نام محصول «…» را به «…» تغییر می دهد» — the node's «ویرایش», its name alone changed («کد» left
+ * as it opened), accepted: the form closes. */
+export const RenameProduct = {
+  using: (path: string, name: string): Task =>
+    Task.where(
+      d`#actor renames product "${path}" to "${name}"`,
+      EditProduct.using(path, { name }),
+      WaitUntil(ProductsPage.nameField(), isGone()),
     ),
 };
 
 export const MoveProduct = {
-  /** «… محصول «…» را به پوشه «…» منتقل می کند» — the node's «انتقال», «مقصد», «انتقال». */
+  /** «… محصول «…» را به پوشه «…» منتقل می کند» — the node's «انتقال», «مقصد», «انتقال»; accepted:
+   * the dialog closes. */
   using: (path: string, destinationPath: string): Task =>
-    MoveTreeNode(path, destinationPath),
+    Task.where(
+      d`#actor moves product "${path}" to "${destinationPath}"`,
+      MoveTreeNode(path, destinationPath),
+      WaitUntil(ProductTreePage.moveDialog(ownNameOf(path)), isGone()),
+    ),
 };
 
-/** `PATCH products/:id` — the product's current code unless the change is to it (required). */
+/** `PATCH products/:id` with the changes alone: what is not named stays as it is. */
 const PatchTheProductAt = (
   path: string,
   description: string,
-  changesFor: (
-    product: ProductSummary,
-    folders: ProductFolderSummary[],
-  ) => object,
+  changesFor: (folders: ProductFolderSummary[]) => object,
 ): Interaction =>
   Interaction.where(description, async (actor) => {
     const { folders } = await theTreeAsTheSystemAdmin();
     const product = await theProductAt(path);
     await Send.a(
-      PatchRequest.to(`products/${product.id}`).with({
-        code: product.code,
-        ...changesFor(product, folders),
-      }),
+      PatchRequest.to(`products/${product.id}`).with(changesFor(folders)),
     ).performAs(actor);
   });
 
@@ -145,9 +157,11 @@ export const AttemptToChangeTreeProduct = {
     PatchTheProductAt(
       path,
       `#actor attempts to move product "${path}" to "${destinationPath}" (via API)`,
-      (_product, folders) => ({
-        folderId: theFolderIdAt(folders, destinationPath),
-      }),
+      (folders) => {
+        const folderId = theFolderIdAt(folders, destinationPath);
+        aimTheAttemptAt(folderId);
+        return { folderId };
+      },
     ),
 
   /** «یاشار تلاش می کند نام محصول «…» را به «…» تغییر دهد و اعمال آن را تایید کند» — the System

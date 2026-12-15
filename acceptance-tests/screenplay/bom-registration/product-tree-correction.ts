@@ -6,11 +6,13 @@ import {
   Task,
 } from '@serenity-js/core';
 import { Ensure, equals } from '@serenity-js/assertions';
+import { Click, Enter } from '@serenity-js/web';
 import { WaitUntil } from '../common/polling';
 import { isGone } from '../common/is-gone';
 import { ConfirmTheCorrection } from '../common/correction-confirmation';
 import { withLatinDigits } from '../common/persian-digits';
 import { ProductTreePage } from '../ui/product-tree-page';
+import { ProductsPage } from '../ui/products-page';
 import { readAsTheSystemAdmin } from '../common/observer';
 import {
   folderAt,
@@ -21,6 +23,7 @@ import {
 import { EditFolder, FolderChanges, MoveTreeNode } from './product-folders';
 import { readTheMiWithCode } from './manufacturing-instruction-records';
 import { ownNameOf, parentPathOf, pathOf, segmentsOf } from './product-path';
+import { OpenEditProductForm } from './products-form';
 
 /**
  * The System Admin's exceptions in the product tree (product-tree.feature, issue #110's
@@ -69,6 +72,20 @@ const IsThereAFolderAt = (path: string): QuestionAdapter<boolean> =>
         path,
       ) !== undefined,
   );
+
+export const CorrectTheCodeOfProduct = {
+  /** «یاشار کد محصول «…» را به «…» تغییر می دهد و اعمال آن … را تایید می کند» — the product form,
+   * then the confirmation, then the form closed. */
+  using: (path: string, code: string): Task =>
+    Task.where(
+      d`#actor corrects the code of product "${path}" to "${code}"`,
+      OpenEditProductForm(path),
+      Enter.theValue(code).into(ProductsPage.codeField()),
+      Click.on(ProductsPage.submitButton()),
+      ConfirmTheCorrection(),
+      WaitUntil(ProductsPage.codeField(), isGone()),
+    ),
+};
 
 export const MoveProductInUse = {
   /** «یاشار محصول «…» را به پوشه «…» منتقل می کند و اعمال آن … را تایید می کند» */

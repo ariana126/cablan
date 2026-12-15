@@ -38,9 +38,9 @@ describe('ProductFoldersGateway', () => {
         id: 'f2',
         parentId: 'f1',
         name: 'UTP',
-        code: '003',
+        code: '03',
         fullName: 'شبکه UTP',
-        fullCode: '02/003',
+        fullCode: '02/03',
       },
     ]);
 
@@ -50,9 +50,9 @@ describe('ProductFoldersGateway', () => {
         id: 'f2',
         parentId: 'f1',
         name: 'UTP',
-        code: '003',
+        code: '03',
         fullName: 'شبکه UTP',
-        fullCode: '02/003',
+        fullCode: '02/03',
       },
     ]);
   });
@@ -70,12 +70,10 @@ describe('ProductFoldersGateway', () => {
 
   it('registers a folder in a parent and answers its id', () => {
     let id: unknown;
-    gateway
-      .register({ parentId: 'f1', name: 'UTP', code: '003' })
-      .subscribe((value) => (id = value));
+    gateway.register({ parentId: 'f1', name: 'UTP' }).subscribe((value) => (id = value));
 
     const request = httpMock.expectOne({ method: 'POST', url: '/api/product-folders' });
-    expect(request.request.body).toEqual({ parentId: 'f1', name: 'UTP', code: '003' });
+    expect(request.request.body).toEqual({ parentId: 'f1', name: 'UTP' });
     request.flush({ id: 'f2' });
 
     expect(id).toBe('f2');
@@ -90,6 +88,14 @@ describe('ProductFoldersGateway', () => {
       code: '02',
       applyToRelatedRecords: true,
     });
+    request.flush(null, { status: 204, statusText: 'No Content' });
+  });
+
+  it('renames a folder without sending its code', () => {
+    gateway.update('f1', { name: 'Network' }).subscribe();
+
+    const request = httpMock.expectOne({ method: 'PATCH', url: '/api/product-folders/f1' });
+    expect(request.request.body).toEqual({ name: 'Network' });
     request.flush(null, { status: 204, statusText: 'No Content' });
   });
 

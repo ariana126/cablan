@@ -77,7 +77,7 @@ describe('product tree audit handlers', () => {
     const { projector, port } = fakeProjector();
 
     await new ProductFolderMovedAuditHandler(port).handle(
-      new ProductFolderMoved('f-1', 'f-0', null, 'شبکه', ''),
+      new ProductFolderMoved('f-1', 'f-0', null, 'شبکه', '', '03', '03'),
     );
 
     expect(projector.project).toHaveBeenCalledWith(
@@ -117,8 +117,10 @@ describe('product tree audit handlers', () => {
         'f-2',
         'شبکه LEGRAND',
         'قدرت LEGRAND',
-        '02/7',
-        '01/7',
+        '02/07',
+        '01/07',
+        '07',
+        '07',
       ),
     );
 
@@ -132,7 +134,59 @@ describe('product tree audit handlers', () => {
           previousValue: 'شبکه LEGRAND',
           newValue: 'قدرت LEGRAND',
         },
-        { field: 'fullCode', previousValue: '02/7', newValue: '01/7' },
+        { field: 'fullCode', previousValue: '02/07', newValue: '01/07' },
+      ],
+    );
+  });
+
+  // Issue #148: the destination gives a moved node its code.
+  it("adds a 'code' line to a folder's move when its code changed", async () => {
+    const { projector, port } = fakeProjector();
+
+    await new ProductFolderMovedAuditHandler(port).handle(
+      new ProductFolderMoved('f-1', 'f-0', null, 'شبکه', '', 'tmp-3', '02'),
+    );
+
+    expect(projector.project).toHaveBeenCalledWith(
+      AuditRecordType.ProductFolder,
+      'f-1',
+      AuditAction.Moved,
+      [
+        { field: 'parent', previousValue: 'شبکه', newValue: '-' },
+        { field: 'code', previousValue: 'tmp-3', newValue: '02' },
+      ],
+    );
+  });
+
+  it("adds a 'code' line to a product's move when its code changed", async () => {
+    const { projector, port } = fakeProjector();
+
+    await new ProductMovedAuditHandler(port).handle(
+      new ProductMoved(
+        'p-1',
+        'f-1',
+        'f-2',
+        'شبکه LEGRAND',
+        'قدرت LEGRAND',
+        '02/07',
+        '01/01',
+        '07',
+        '01',
+      ),
+    );
+
+    expect(projector.project).toHaveBeenCalledWith(
+      AuditRecordType.Product,
+      'p-1',
+      AuditAction.Moved,
+      [
+        {
+          field: 'fullName',
+          previousValue: 'شبکه LEGRAND',
+          newValue: 'قدرت LEGRAND',
+        },
+        { field: 'fullCode', previousValue: '02/07', newValue: '01/01' },
+        { field: 'code', previousValue: '07', newValue: '01' },
       ],
     );
   });

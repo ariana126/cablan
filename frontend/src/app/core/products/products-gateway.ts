@@ -18,8 +18,8 @@ export type ProductNaming = 'path' | 'manual';
  * A product, a leaf of the product tree. `name` and `code` are its **own** segment; `fullName`
  * and `fullCode` (the codes joined by «/») are the server's, and the full name is what every other
  * page shows. `naming` says what `name` is: the closing phrase after the folders' names (path
- * naming, possibly empty) or the whole full name (manual). `code`/`fullCode` are `null` only for a
- * product from before the tree that the carry-over has not reached yet.
+ * naming, possibly empty) or the whole full name (manual). The server assigns the code (issue
+ * #148); `code`/`fullCode` are `null` only for a product from before the tree that has none yet.
  */
 export interface AppProduct {
   readonly id: string;
@@ -64,6 +64,8 @@ export class ProductsGateway {
     return this.api.productControllerRegister(product).pipe(map(toAppProduct));
   }
 
+  /** `code` only to change it: absent, the product keeps the one it has, and one that moves to
+   * another folder gets that folder's. */
   update(id: string, changes: UpdateProductDto): Observable<void> {
     return this.api.productControllerUpdate(id, changes);
   }

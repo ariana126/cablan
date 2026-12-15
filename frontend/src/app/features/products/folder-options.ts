@@ -1,8 +1,6 @@
 import { AppProductFolder } from '../../core/products/product-folders-gateway';
+import { buildProductTree, productTreeFolders } from '../../core/products/product-tree';
 import { SearchableSelectOption } from '../../ui/searchable-select/searchable-select';
-
-/** A code is one segment of a full code, so it never holds the «/» that joins them. */
-export const CODE_WITHOUT_SLASH = /^[^/]*$/;
 
 /**
  * The picker value standing for the root of the product tree. `app-searchable-select` keeps `''`
@@ -13,8 +11,8 @@ export const ROOT_FOLDER = 'root';
 
 /**
  * What a folder picker («پوشه», «مقصد») offers: «ریشه», then every folder named by its full name —
- * the words a person knows it by — and findable by its full code too. `excluded` drops folders a
- * choice cannot be (the folder being moved and those below it).
+ * the words a person knows it by — and findable by its full code too, in the order the tree lists
+ * them. `excluded` drops folders a choice cannot be (the folder being moved and those below it).
  */
 export function folderOptions(
   folders: readonly AppProductFolder[],
@@ -22,9 +20,9 @@ export function folderOptions(
 ): SearchableSelectOption[] {
   return [
     { value: ROOT_FOLDER, label: 'ریشه' },
-    ...folders
+    ...productTreeFolders(buildProductTree(folders, []))
+      .map((node) => node.folder)
       .filter((folder) => !excluded.has(folder.id))
-      .sort((a, b) => a.fullName.localeCompare(b.fullName, 'fa'))
       .map((folder) => ({
         value: folder.id,
         label: folder.fullName,

@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, ElementRef, inject, signal } from '@angular/core';
-import { form, FormField, pattern, required, submit } from '@angular/forms/signals';
+import { form, required, submit } from '@angular/forms/signals';
 import { MatButton } from '@angular/material/button';
 import {
   MAT_DIALOG_DATA,
@@ -8,9 +8,7 @@ import {
   MatDialogContent,
   MatDialogRef,
 } from '@angular/material/dialog';
-import { MatError, MatFormField, MatLabel } from '@angular/material/form-field';
 import { MatIcon } from '@angular/material/icon';
-import { MatInput } from '@angular/material/input';
 import { firstValueFrom } from 'rxjs';
 
 import {
@@ -31,7 +29,7 @@ import {
   SearchableSelect,
   SearchableSelectOption,
 } from '../../ui/searchable-select/searchable-select';
-import { CODE_WITHOUT_SLASH, folderIdOf, folderOptions } from './folder-options';
+import { folderIdOf, folderOptions } from './folder-options';
 import { mapMoveError, MoveFormModel } from './server-errors';
 
 export type MoveTreeNodeDialogData = (
@@ -46,7 +44,8 @@ export type MoveTreeNodeDialogData = (
  * «انتقال» on a node of the product tree: the folder or product goes into the folder chosen in
  * «مقصد» (or to «ریشه»), a folder with everything below it. The folder itself and those below it
  * are not offered — it cannot go inside itself — but every other rule (a clash at the destination,
- * a folder or product in use) is the server's, and its refusal shows here.
+ * a folder or product in use, a full destination) is the server's, and its refusal shows here. So is
+ * the code: the node takes the destination's smallest free one (issue #148).
  *
  * A product in use may be moved by the System Admin alone, through issue #110's confirmation; a
  * folder in use is moved by no one, so its refusal is shown as it is.
@@ -56,17 +55,12 @@ export type MoveTreeNodeDialogData = (
   imports: [
     DialogHead,
     ErrorBanner,
-    FormField,
     Icon,
     MatButton,
     MatDialogActions,
     MatDialogClose,
     MatDialogContent,
-    MatError,
-    MatFormField,
     MatIcon,
-    MatInput,
-    MatLabel,
     RevealFormErrors,
     SearchableSelect,
   ],
@@ -85,22 +79,6 @@ export type MoveTreeNodeDialogData = (
         }
 
         <app-searchable-select label="مقصد" [field]="moveForm.destination" [options]="options" />
-
-        <!-- A product from before the tree has no code yet, and a move must send one: it is asked
-             here, rather than refused by the server with nothing to say why. -->
-        @if (needsCode) {
-          <p class="dialog-notice">
-            <mat-icon appIcon="info" />
-            <span>این محصول هنوز کد ندارد؛ برای انتقال آن، کد آن را وارد کنید.</span>
-          </p>
-          <mat-form-field appearance="outline">
-            <mat-label>کد</mat-label>
-            <input matInput [formField]="moveForm.code" autocomplete="off" />
-            @if (moveForm.code().touched() && moveForm.code().errors().length) {
-              <mat-error>{{ moveForm.code().errors()[0].message }}</mat-error>
-            }
-          </mat-form-field>
-        }
       </mat-dialog-content>
 
       <mat-dialog-actions class="dialog-footer">
@@ -139,15 +117,10 @@ export class MoveTreeNodeDialog {
       : new Set(),
   );
 
-  /** A product the tree's carry-over has not reached yet: its move must give it a code. */
-  protected readonly needsCode = this.data.kind === 'product' && this.data.product.code === null;
-
-  private readonly model = signal<MoveFormModel>({ destination: '', code: '' });
+  private readonly model = signal<MoveFormModel>({ destination: '' });
 
   protected readonly moveForm = form(this.model, (path) => {
     required(path.destination, { message: 'مقصد را انتخاب کنید.' });
-    required(path.code, { message: 'کد را وارد کنید.', when: () => this.needsCode });
-    pattern(path.code, CODE_WITHOUT_SLASH, { message: 'علامت «/» در کد مجاز نیست.' });
   });
 
   protected onSubmit(): Promise<boolean> {
@@ -158,12 +131,11 @@ export class MoveTreeNodeDialog {
           await firstValueFrom(this.foldersGateway.move(this.data.folder.id, destination));
         } else {
           const { id } = this.data.product;
-          const code = this.data.product.code ?? this.model().code;
           const outcome = await this.correction.save(
             (applyToRelatedRecords) =>
               this.productsGateway.update(
                 id,
-                withCorrection({ code, folderId: destination }, applyToRelatedRecords),
+                withCorrection({ folderId: destination }, applyToRelatedRecords),
               ),
             true,
             this.host.nativeElement.querySelector('input'),

@@ -42,13 +42,14 @@ function makeSut() {
 const editOf = (
   folderId: Identity,
   name: string,
-  code: string,
+  /** Absent, it keeps the one it has (issue #148). */
+  code?: string,
   applyToRelatedRecords = ApplyToRelatedRecords.notAsked(),
 ) =>
   new EditProductFolderCommand(
     folderId,
     TreeNodeName.fromString(name),
-    TreeNodeCode.fromString(code),
+    code === undefined ? undefined : TreeNodeCode.fromString(code),
     applyToRelatedRecords,
   );
 
@@ -143,7 +144,7 @@ describe('EditProductFolderHandler', () => {
   it('takes the structure lock exclusive, then the children of its parent', async () => {
     const { sut, lock, utp, network } = makeSut();
 
-    await sut.execute(editOf(utp.id, 'FTP', '003'));
+    await sut.execute(editOf(utp.id, 'FTP'));
 
     expect(lock.taken).toEqual([
       'structure:exclusive',
@@ -156,7 +157,7 @@ describe('EditProductFolderHandler', () => {
     world.lock.refuseStructure();
 
     await expect(
-      world.sut.execute(editOf(Identity.new(), 'X', '1')),
+      world.sut.execute(editOf(Identity.new(), 'X')),
     ).rejects.toThrow(RecordingProductTreeLock.REFUSED);
   });
 
@@ -185,7 +186,7 @@ describe('EditProductFolderHandler', () => {
     const { sut, folders, productIn, network, utp, legrand } = makeSut();
     productIn(network, 'FTP', '9');
 
-    await expect(sut.execute(editOf(utp.id, 'FTP', '003'))).rejects.toThrow(
+    await expect(sut.execute(editOf(utp.id, 'FTP'))).rejects.toThrow(
       ProductTreeNameTaken.of('FTP'),
     );
     expect(utp.name().asString()).toBe('UTP');
@@ -195,10 +196,10 @@ describe('EditProductFolderHandler', () => {
 
   it('refuses a code a sibling folder has', async () => {
     const { sut, folders, network, utp } = makeSut();
-    folders.seedUnder(network, 'FTP', '005');
+    folders.seedUnder(network, 'FTP', '05');
 
-    await expect(sut.execute(editOf(utp.id, 'UTP', '005'))).rejects.toThrow(
-      ProductTreeCodeTaken.of('005'),
+    await expect(sut.execute(editOf(utp.id, 'UTP', '05'))).rejects.toThrow(
+      ProductTreeCodeTaken.of('05'),
     );
   });
 
@@ -217,11 +218,33 @@ describe('EditProductFolderHandler', () => {
     expect(folders.savedEvents).toEqual([]);
   });
 
+  // Issue #148: how a folder with a tmp code is renamed — its code isn't sent.
+  it('keeps its code, a tmp one too, when none is given', async () => {
+    const { sut, folders, productIn } = makeSut();
+    const old = folders.seedUnder(null, 'قدیمی', 'tmp-3');
+    const below = productIn(old, 'NYY', '01');
+
+    await sut.execute(editOf(old.id, 'قدرت'));
+
+    expect(old.code().asString()).toBe('tmp-3');
+    expect(below.fullName()).toBe('قدرت NYY');
+    expect(below.fullCode()).toBe('tmp-3/01');
+    expect(folders.savedEvents).toEqual([
+      new ProductFolderEdited(
+        old.id.asString(),
+        'قدیمی',
+        'قدرت',
+        'tmp-3',
+        'tmp-3',
+      ),
+    ]);
+  });
+
   it('refuses an unknown folder', async () => {
     const { sut } = makeSut();
     const unknown = Identity.new();
 
-    await expect(sut.execute(editOf(unknown, 'X', '1'))).rejects.toThrow(
+    await expect(sut.execute(editOf(unknown, 'X'))).rejects.toThrow(
       ProductFolderNotFound.withId(unknown.asString()),
     );
   });
@@ -323,7 +346,9 @@ describe('EditProductFolderHandler', () => {
       const { sut, inUse, propagator, utp, legrand } = makeSut();
       inUse(legrand);
 
-      await sut.execute(editOf(utp.id, 'FTP', '003', systemAdminsCorrection()));
+      await sut.execute(
+        editOf(utp.id, 'FTP', undefined, systemAdminsCorrection()),
+      );
 
       expect(
         propagator.propagated.find(
@@ -358,7 +383,7 @@ describe('EditProductFolderHandler', () => {
       folders.seedUnder(network, 'FTP', '005');
 
       await expect(
-        sut.execute(editOf(utp.id, 'FTP', '003', systemAdminsCorrection())),
+        sut.execute(editOf(utp.id, 'FTP', undefined, systemAdminsCorrection())),
       ).rejects.toBeInstanceOf(ProductTreeNameTaken);
       expect(propagator.propagated).toEqual([]);
     });

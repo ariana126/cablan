@@ -199,6 +199,9 @@ export const PROBLEM = {
   productTreeNameTaken: 'https://my-api-doc.dev/problems/product-tree-name-taken',
   /** Product tree: a folder or product under the same parent already has the code (`code`). */
   productTreeCodeTaken: 'https://my-api-doc.dev/problems/product-tree-code-taken',
+  /** Product tree: all 99 codes of the parent a folder or product is registered in, or moved to, are
+   * taken (`folderId`, `null` for the root) — folders and products share them. */
+  productTreeParentFull: 'https://my-api-doc.dev/problems/product-tree-parent-full',
   /** Product tree: another product anywhere in the tree already has this full name (`fullName`). */
   productFullNameTaken: 'https://my-api-doc.dev/problems/product-full-name-taken',
   /** Product tree: a `parentId` / `folderId` names a product, which is always a leaf. */
@@ -239,6 +242,8 @@ export interface ProblemDetails {
   readonly name?: string;
   /** `product-tree-code-taken` — the colliding code. */
   readonly code?: string;
+  /** `product-tree-parent-full` — the full folder, `null` for the root. */
+  readonly folderId?: string | null;
   /** `product-full-name-taken` — the colliding full name. */
   readonly fullName?: string;
   /** `mi-code-already-exists` — the colliding MI code. */

@@ -4,9 +4,8 @@ import { productTreeWorld } from '@products/application/support/product-tree-fix
 import { RecordingProductTreeLock } from '@products/application/support/recording-product-tree-lock';
 import { ProductFolderRegistered } from '@products/domain/events/product-folder-registered.event';
 import { ProductCannotHaveChildren } from '@products/domain/exceptions/product-cannot-have-children.exception';
-import { ProductTreeCodeTaken } from '@products/domain/exceptions/product-tree-code-taken.exception';
 import { ProductTreeNameTaken } from '@products/domain/exceptions/product-tree-name-taken.exception';
-import { TreeNodeCode } from '@products/domain/value/tree-node-code.vo';
+import { ProductTreeParentFull } from '@products/domain/exceptions/product-tree-parent-full.exception';
 import { TreeNodeName } from '@products/domain/value/tree-node-name.vo';
 
 import { RegisterProductFolderCommand } from './register-product-folder.command';
@@ -23,23 +22,19 @@ function makeSut() {
   return { ...world, sut };
 }
 
-const command = (parentId: Identity | null, name: string, code: string) =>
-  new RegisterProductFolderCommand(
-    parentId,
-    TreeNodeName.fromString(name),
-    TreeNodeCode.fromString(code),
-  );
+const command = (parentId: Identity | null, name: string) =>
+  new RegisterProductFolderCommand(parentId, TreeNodeName.fromString(name));
 
 describe('RegisterProductFolderHandler', () => {
   it('registers a folder at the root and answers its id', async () => {
     const { sut, folders } = makeSut();
 
-    const id = await sut.execute(command(null, 'شبکه', '02'));
+    const id = await sut.execute(command(null, 'شبکه'));
 
     const folder = await folders.get(Identity.fromString(id));
     expect(folder.parentId()).toBeNull();
     expect(folders.savedEvents).toEqual([
-      new ProductFolderRegistered(id, null, 'شبکه', '02', 'شبکه', '02'),
+      new ProductFolderRegistered(id, null, 'شبکه', '01', 'شبکه', '01'),
     ]);
   });
 
@@ -47,7 +42,7 @@ describe('RegisterProductFolderHandler', () => {
     const { sut, folders } = makeSut();
     const network = folders.seedUnder(null, 'شبکه', '02');
 
-    const id = await sut.execute(command(network.id, 'UTP', '003'));
+    const id = await sut.execute(command(network.id, 'UTP'));
 
     const folder = await folders.get(Identity.fromString(id));
     expect(folder.parentId()).toEqual(network.id);
@@ -56,9 +51,9 @@ describe('RegisterProductFolderHandler', () => {
         id,
         network.id.asString(),
         'UTP',
-        '003',
+        '01',
         'شبکه UTP',
-        '02/003',
+        '02/01',
       ),
     ]);
   });
@@ -67,8 +62,8 @@ describe('RegisterProductFolderHandler', () => {
     const { sut, folders, lock } = makeSut();
     const network = folders.seedUnder(null, 'شبکه', '02');
 
-    await sut.execute(command(network.id, 'UTP', '003'));
-    await sut.execute(command(null, 'قدرت', '01'));
+    await sut.execute(command(network.id, 'UTP'));
+    await sut.execute(command(null, 'قدرت'));
 
     expect(lock.taken).toEqual([
       'structure:shared',
@@ -83,7 +78,7 @@ describe('RegisterProductFolderHandler', () => {
     world.lock.refuseStructure();
 
     await expect(
-      world.sut.execute(command(Identity.new(), 'مس', '4')),
+      world.sut.execute(command(Identity.new(), 'مس')),
     ).rejects.toThrow(RecordingProductTreeLock.REFUSED);
   });
 
@@ -92,28 +87,47 @@ describe('RegisterProductFolderHandler', () => {
     const network = folders.seedUnder(null, 'شبکه', '02');
     productIn(network, 'مس', '4');
 
-    await expect(sut.execute(command(network.id, 'مس', '5'))).rejects.toThrow(
+    await expect(sut.execute(command(network.id, 'مس'))).rejects.toThrow(
       ProductTreeNameTaken.of('مس'),
     );
     expect(folders.savedEvents).toEqual([]);
   });
 
-  it('refuses a code a folder under the same parent has', async () => {
-    const { sut, folders } = makeSut();
-    folders.seedUnder(null, 'شبکه', '02');
+  // Issue #148: folders and products share the numbers.
+  it('gives it the smallest code no folder or product beside it has', async () => {
+    const { sut, folders, productIn } = makeSut();
+    folders.seedUnder(null, 'شبکه', '01');
+    productIn(null, 'کابل NYY', '02');
+    folders.seedUnder(null, 'قدیمی', 'tmp-3');
 
-    await expect(sut.execute(command(null, 'قدرت', '02'))).rejects.toThrow(
-      ProductTreeCodeTaken.of('02'),
-    );
+    const id = await sut.execute(command(null, 'قدرت'));
+
+    const folder = await folders.get(Identity.fromString(id));
+    expect(folder.code().asString()).toBe('03');
   });
 
-  it('accepts a name and code another branch has', async () => {
+  it('refuses a folder where all 99 codes are taken, at the root too', async () => {
+    const { sut, folders, fill } = makeSut();
+    const network = folders.seedUnder(null, 'شبکه', 'tmp-1');
+    fill(network);
+    fill(null);
+
+    await expect(sut.execute(command(network.id, 'مس'))).rejects.toThrow(
+      ProductTreeParentFull.of(network.id.asString()),
+    );
+    await expect(sut.execute(command(null, 'مس'))).rejects.toThrow(
+      ProductTreeParentFull.of(null),
+    );
+    expect(folders.savedEvents).toEqual([]);
+  });
+
+  it('accepts a name another branch has, each parent numbering on its own', async () => {
     const { sut, folders } = makeSut();
     const network = folders.seedUnder(null, 'شبکه', '02');
     const power = folders.seedUnder(null, 'قدرت', '01');
     folders.seedUnder(power, 'مس', '4');
 
-    await expect(sut.execute(command(network.id, 'مس', '4'))).resolves.toEqual(
+    await expect(sut.execute(command(network.id, 'مس'))).resolves.toEqual(
       expect.any(String),
     );
   });
@@ -122,7 +136,7 @@ describe('RegisterProductFolderHandler', () => {
     const { sut } = makeSut();
     const unknown = Identity.new();
 
-    await expect(sut.execute(command(unknown, 'مس', '4'))).rejects.toThrow(
+    await expect(sut.execute(command(unknown, 'مس'))).rejects.toThrow(
       ProductFolderNotFound.withId(unknown.asString()),
     );
   });
@@ -131,7 +145,7 @@ describe('RegisterProductFolderHandler', () => {
     const { sut, productIn } = makeSut();
     const product = productIn(null, 'کابل NYY', 'TMP-1');
 
-    await expect(sut.execute(command(product.id, 'مس', '4'))).rejects.toThrow(
+    await expect(sut.execute(command(product.id, 'مس'))).rejects.toThrow(
       ProductCannotHaveChildren.of(product.id.asString()),
     );
   });

@@ -39,9 +39,9 @@ const UTP: AppProductFolder = {
   id: 'f2',
   parentId: 'f1',
   name: 'UTP',
-  code: '003',
+  code: '03',
   fullName: 'شبکه UTP',
-  fullCode: '02/003',
+  fullCode: '02/03',
 };
 
 const IN_USE = recordHasDependentsBody(
@@ -88,7 +88,6 @@ describe('ProductFolderDialog', () => {
       expect(root.querySelector('h2')?.textContent?.trim()).toBe('پوشه جدید');
       expect(root.textContent).toContain('در پوشهٔ «شبکه UTP»');
       expect(findByLabel(root, 'نام')?.value).toBe('');
-      expect(findByLabel(root, 'کد')?.value).toBe('');
     });
 
     it('says a folder without a parent goes at the root', async () => {
@@ -102,12 +101,11 @@ describe('ProductFolderDialog', () => {
       const { fixture, root, close, httpMock } = setUp({ mode: 'create', parent: UTP });
       await fixture.whenStable();
       setValue(findByLabel(root, 'نام'), 'مس');
-      setValue(findByLabel(root, 'کد'), '4');
       await fixture.whenStable();
 
       const submitted = (fixture.componentInstance as unknown as Submittable).onSubmit();
       const request = httpMock.expectOne({ method: 'POST', url: '/api/product-folders' });
-      expect(request.request.body).toEqual({ parentId: 'f2', name: 'مس', code: '4' });
+      expect(request.request.body).toEqual({ parentId: 'f2', name: 'مس' });
       request.flush({ id: 'f3' }, { status: 201, statusText: 'Created' });
       await submitted;
 
@@ -118,30 +116,50 @@ describe('ProductFolderDialog', () => {
       const { fixture, root, httpMock } = setUp({ mode: 'create', parent: null });
       await fixture.whenStable();
       setValue(findByLabel(root, 'نام'), 'شبکه');
-      setValue(findByLabel(root, 'کد'), '002');
       await fixture.whenStable();
 
       const submitted = (fixture.componentInstance as unknown as Submittable).onSubmit();
       const request = httpMock.expectOne({ method: 'POST', url: '/api/product-folders' });
-      expect(request.request.body).toEqual({ parentId: null, name: 'شبکه', code: '002' });
+      expect(request.request.body).toEqual({ parentId: null, name: 'شبکه' });
       request.flush({ id: 'f1' });
       await submitted;
     });
 
-    it('asks for a name and a code, and refuses «/» in a code, before sending anything', async () => {
+    it('asks for no code, saying the system assigns it', async () => {
+      const { fixture, root } = setUp({ mode: 'create', parent: UTP });
+      await fixture.whenStable();
+
+      expect(findByLabel(root, 'کد')).toBeNull();
+      expect(root.textContent).toContain('کد پوشه را سیستم هنگام ثبت تعیین می‌کند.');
+    });
+
+    it('asks for a name before sending anything', async () => {
       const { fixture, root, close } = setUp({ mode: 'create', parent: null });
       await fixture.whenStable();
 
       await (fixture.componentInstance as unknown as Submittable).onSubmit();
       await fixture.whenStable();
-      expect(root.textContent).toContain('نام را وارد کنید.');
-      expect(root.textContent).toContain('کد را وارد کنید.');
 
-      setValue(findByLabel(root, 'نام'), 'شبکه');
-      setValue(findByLabel(root, 'کد'), '02/1');
-      await (fixture.componentInstance as unknown as Submittable).onSubmit();
+      expect(root.textContent).toContain('نام را وارد کنید.');
+      expect(close).not.toHaveBeenCalled();
+    });
+
+    it("says a full parent in the dialog's alert, and stays open", async () => {
+      const { fixture, root, close, httpMock } = setUp({ mode: 'create', parent: UTP });
       await fixture.whenStable();
-      expect(root.textContent).toContain('علامت «/» در کد مجاز نیست.');
+      setValue(findByLabel(root, 'نام'), 'مس');
+      await fixture.whenStable();
+
+      const submitted = (fixture.componentInstance as unknown as Submittable).onSubmit();
+      httpMock
+        .expectOne({ method: 'POST', url: '/api/product-folders' })
+        .flush({ type: PROBLEM.productTreeParentFull, folderId: 'f2' }, CONFLICT);
+      await submitted;
+      await fixture.whenStable();
+
+      expect(root.querySelector('[role="alert"]')?.textContent).toContain(
+        'ظرفیت این پوشه تکمیل است؛ در هر پوشه حداکثر ۹۹ پوشه و محصول، روی هم، جا می‌گیرد.',
+      );
       expect(close).not.toHaveBeenCalled();
     });
 
@@ -149,7 +167,6 @@ describe('ProductFolderDialog', () => {
       const { fixture, root, close, httpMock } = setUp({ mode: 'create', parent: UTP });
       await fixture.whenStable();
       setValue(findByLabel(root, 'نام'), 'مس');
-      setValue(findByLabel(root, 'کد'), '5');
       await fixture.whenStable();
 
       const submitted = (fixture.componentInstance as unknown as Submittable).onSubmit();
@@ -173,10 +190,58 @@ describe('ProductFolderDialog', () => {
 
       expect(root.querySelector('h2')?.textContent?.trim()).toBe('ویرایش پوشه');
       expect(findByLabel(root, 'نام')?.value).toBe('UTP');
-      expect(findByLabel(root, 'کد')?.value).toBe('003');
+      expect(findByLabel(root, 'کد')?.value).toBe('03');
     });
 
-    it('saves the new name and code', async () => {
+    it('sends a new code in Latin digits, whatever digits it was typed in', async () => {
+      const { fixture, root, httpMock } = setUp({ mode: 'edit', folder: UTP });
+      await fixture.whenStable();
+      setValue(findByLabel(root, 'کد'), ' ۰۷ ');
+      await fixture.whenStable();
+
+      const submitted = (fixture.componentInstance as unknown as Submittable).onSubmit();
+      const request = httpMock.expectOne({ method: 'PATCH', url: '/api/product-folders/f2' });
+      expect(request.request.body).toEqual({ name: 'UTP', code: '07' });
+      request.flush(null, NO_CONTENT);
+      await submitted;
+    });
+
+    it('renames a folder still coded tmp-3 without sending its code', async () => {
+      const { fixture, root, close, httpMock } = setUp({
+        mode: 'edit',
+        folder: { ...UTP, code: 'tmp-3', fullCode: '02/tmp-3' },
+      });
+      await fixture.whenStable();
+      setValue(findByLabel(root, 'نام'), 'UTP Cat6');
+      await fixture.whenStable();
+
+      const submitted = (fixture.componentInstance as unknown as Submittable).onSubmit();
+      const request = httpMock.expectOne({ method: 'PATCH', url: '/api/product-folders/f2' });
+      expect(request.request.body).toEqual({ name: 'UTP Cat6' });
+      request.flush(null, NO_CONTENT);
+      await submitted;
+
+      expect(close).toHaveBeenCalledWith(true);
+    });
+
+    it.each(['', '5', '00', '100', 'ABC', 'tmp-4'])(
+      'refuses a code changed to «%s» before sending anything',
+      async (code) => {
+        const { fixture, root, close } = setUp({ mode: 'edit', folder: UTP });
+        await fixture.whenStable();
+        setValue(findByLabel(root, 'کد'), code);
+
+        await (fixture.componentInstance as unknown as Submittable).onSubmit();
+        await fixture.whenStable();
+
+        expect(root.querySelector('mat-error')?.textContent).toContain(
+          'کد باید دو رقمی و از ۰۱ تا ۹۹ باشد.',
+        );
+        expect(close).not.toHaveBeenCalled();
+      },
+    );
+
+    it('saves the new name alone when the code stays', async () => {
       const { fixture, root, close, httpMock } = setUp({ mode: 'edit', folder: UTP });
       await fixture.whenStable();
       setValue(findByLabel(root, 'نام'), 'UTP Cat6');
@@ -184,7 +249,7 @@ describe('ProductFolderDialog', () => {
 
       const submitted = (fixture.componentInstance as unknown as Submittable).onSubmit();
       const request = httpMock.expectOne({ method: 'PATCH', url: '/api/product-folders/f2' });
-      expect(request.request.body).toEqual({ name: 'UTP Cat6', code: '003' });
+      expect(request.request.body).toEqual({ name: 'UTP Cat6' });
       request.flush(null, NO_CONTENT);
       await submitted;
 
@@ -216,7 +281,7 @@ describe('ProductFolderDialog', () => {
       const open = answerCorrectionConfirmation(true);
       await signInAs(Role.system_admin, httpMock);
       await fixture.whenStable();
-      setValue(findByLabel(root, 'کد'), '004');
+      setValue(findByLabel(root, 'کد'), '04');
       await fixture.whenStable();
 
       const submitted = (fixture.componentInstance as unknown as Submittable).onSubmit();
@@ -228,7 +293,7 @@ describe('ProductFolderDialog', () => {
       );
       expect(corrected.request.body).toEqual({
         name: 'UTP',
-        code: '004',
+        code: '04',
         applyToRelatedRecords: true,
       });
       corrected.flush(null, NO_CONTENT);

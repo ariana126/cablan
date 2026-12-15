@@ -30,8 +30,18 @@ import {
   EnsureToldTheNameIsTaken,
   EnsureToldTheCodeIsTaken,
   EnsureToldAProductCannotHaveChildren,
-  EnsureToldTheCodeMayNotHoldASlash,
-  EnsureToldTheFieldIsEmpty,
+  EnsureToldTheCodeIsInvalid,
+  EnsureToldTheFolderIsFull,
+  EnsureToldTheNameIsEmpty,
+  EnsureTheAttemptWasRefusedWith,
+  EnsureProductIsRegisteredWithCode,
+  EnsureEachCodeIsOneOf,
+  EnsureNoTwoOfThemShareACode,
+  SetUpTheAutomaticCoding,
+  DeleteFolderAt,
+  DeleteProductAt,
+  DeleteProductWithCode,
+  FillTheFolder,
   forgetTheProductTreeNotes,
   NoteTheProductTree,
   NoteTheTreeProduct,
@@ -48,6 +58,7 @@ import {
   AttemptToRegisterFolder,
   AttemptToEditFolder,
   CancelTheFolderDeletion,
+  ChangeTheCodeOfFolder,
   ChooseToDeleteFolder,
   ConfirmTheFolderDeletion,
   EditFolder,
@@ -68,6 +79,7 @@ import {
   AttemptToRegisterProductInTheTree,
   ChangeTheCodeOfProduct,
   MoveProduct,
+  RenameProduct,
   RegisterProductInTheTree,
 } from '../../screenplay/bom-registration/product-tree-products';
 import {
@@ -83,11 +95,16 @@ import {
 } from '../../screenplay/bom-registration/product-tree-search';
 import {
   CorrectFolder,
+  CorrectTheCodeOfProduct,
   EnsureMiAndDailyBomBelongToProduct,
   EnsureMiAndDailyBomShowFullCode,
   EnsureMiBelongsToTreeProduct,
   MoveProductInUse,
 } from '../../screenplay/bom-registration/product-tree-correction';
+import {
+  pathOf,
+  segmentsOf,
+} from '../../screenplay/bom-registration/product-path';
 import { RegisterMiUnlessRegistered } from '../../screenplay/bom-registration/manufacturing-instruction';
 import { DeclineTheCorrection } from '../../screenplay/common/correction-confirmation';
 import {
@@ -107,7 +124,13 @@ import { CorrectProduct } from '../../screenplay/bom-registration/record-correct
  * goes over the API. Preconditions are made by یاشار; facts are read by an observer other than
  * the actor (`performAsAnObserverOtherThanTheActor`), so the actor's last response survives for
  * «پیغام خطای …» / «به او گفته شود …». Every attempt notes the tree first (as یاشار), so «…
- * ثبت نشده باشد» / «… تغییر نکرده باشد» compare with how it stood.
+ * ثبت نشده باشد» / «… تغییر نکرده باشد» compare with how it stood. The attempt's own step checks it
+ * was refused; the browser's `When`s check that their dialog closed.
+ *
+ * Codes (issue #148, design `docs/superpowers/specs/2026-12-15-automatic-tree-codes-design.md`): the
+ * system gives them, so no registration states one. A precondition naming a two-digit code registers
+ * the node and changes the code only if it was given another; a code from before the automatic ones
+ * («7», «002», «tmp-1») is stored through the test stack's legacy doors.
  */
 
 Before(() => {
@@ -126,11 +149,17 @@ const asTheSystemAdmin = performAsTheSystemAdmin;
 const asAnObserver = performAsAnObserverOtherThanTheActor;
 
 /** Every «تلاش …» of this feature goes over the API; the tree is noted first. */
-const attempts = async (actor: Actor, attempt: Activity) => {
+const attempts = async (
+  actor: Actor,
+  attempt: Activity,
+  // 403 for the role, 409 for a rule of the tree. A 400 is expected only where the attempt is an
+  // invalid value; anywhere else it would mean the request itself was wrong.
+  refusals: number[] = [403, 409],
+) => {
   await asTheSystemAdmin(NoteTheProductTree());
   triedThrough('api');
   actorCalled(actor.name);
-  return actor.attemptsTo(attempt);
+  return actor.attemptsTo(attempt, EnsureTheAttemptWasRefusedWith(refusals));
 };
 
 // ---------------------------------------------------------------------------------------------
@@ -170,8 +199,77 @@ const folderWithCodeIn = (name: string, code: string, parentPath: string) =>
   asTheSystemAdmin(RegisterFolderIn(parentPath, name, code));
 
 Given(
-  'اینکه پوشه {string} با کد {string} در پوشه {string} ثبت شده باشد',
+  '(اینکه )پوشه {string} با کد {string} در پوشه {string} ثبت شده باشد',
   folderWithCodeIn,
+);
+
+const folderWithCodeAtTheRoot = (name: string, code: string) =>
+  asTheSystemAdmin(RegisterFolderAt(name, code));
+
+Given(
+  '(اینکه )پوشه {string} با کد {string} در ریشه درخت ثبت شده باشد',
+  folderWithCodeAtTheRoot,
+);
+
+Given(
+  'اینکه پوشه {string} در پوشه {string} ثبت شده باشد',
+  (name: string, parentPath: string) =>
+    asTheSystemAdmin(
+      RegisterFolderPath(pathOf([...segmentsOf(parentPath), name])),
+    ),
+);
+
+Given(
+  'اینکه پوشه های {string} و {string} با کدهای {string} و {string} در پوشه {string} ثبت شده باشند',
+  (
+    first: string,
+    second: string,
+    firstCode: string,
+    secondCode: string,
+    parentPath: string,
+  ) =>
+    asTheSystemAdmin(
+      RegisterFolderIn(parentPath, first, firstCode),
+      RegisterFolderIn(parentPath, second, secondCode),
+    ),
+);
+
+// «پوشه هایی با کدهای "01، 03"»: the folders' names are nobody's concern.
+Given(
+  'اینکه پوشه هایی با کدهای {string} در پوشه {string} ثبت شده باشند',
+  (codes: string, parentPath: string) =>
+    asTheSystemAdmin(
+      ...codes
+        .split('،')
+        .map((code) => code.trim())
+        .map((code) => RegisterFolderIn(parentPath, `پوشه تست ${code}`, code)),
+    ),
+);
+
+Given(
+  '(اینکه ){int} پوشه با کدهای {string} تا {string} و {int} محصول با کدهای {string} تا {string} در پوشه {string} ثبت شده باشند',
+  (
+    folderCount: number,
+    firstFolderCode: string,
+    lastFolderCode: string,
+    productCount: number,
+    firstProductCode: string,
+    lastProductCode: string,
+    path: string,
+  ) =>
+    asTheSystemAdmin(
+      FillTheFolder(
+        path,
+        { count: folderCount, from: firstFolderCode, to: lastFolderCode },
+        { count: productCount, from: firstProductCode, to: lastProductCode },
+      ),
+    ),
+);
+
+Given(
+  '{int} پوشه با کدهای {string} تا {string} در پوشه {string} ثبت شده باشند',
+  (count: number, from: string, to: string, path: string) =>
+    asTheSystemAdmin(FillTheFolder(path, { count, from, to })),
 );
 
 // Explicit parameters, never a rest parameter: Cucumber checks a step function's arity through
@@ -193,6 +291,65 @@ Given(
 );
 
 Given('اینکه محصول {string} در پوشه {string} ثبت شده باشد', productIn);
+
+const productWithCodeAtTheRoot = (name: string, code: string) =>
+  productWithCodeIn(name, code, '');
+
+Given(
+  'محصول {string} با کد {string} در ریشه درخت ثبت شده باشد',
+  productWithCodeAtTheRoot,
+);
+
+Given(
+  'اینکه محصول {string} با کد {string} در ریشه درخت باشد',
+  productWithCodeAtTheRoot,
+);
+
+Given(
+  'محصولات {string} و {string} با کدهای {string} و {string} در پوشه {string} ثبت شده باشند',
+  (
+    first: string,
+    second: string,
+    firstCode: string,
+    secondCode: string,
+    folderPath: string,
+  ) =>
+    asTheSystemAdmin(
+      PlaceProductInTheTree.in(folderPath, first, firstCode),
+      PlaceProductInTheTree.in(folderPath, second, secondCode),
+    ),
+);
+
+Given(
+  'پوشه {string} با کد {string} و محصول {string} با کد {string} در پوشه {string} ثبت شده باشند',
+  (
+    folderName: string,
+    folderCode: string,
+    productName: string,
+    productCode: string,
+    parentPath: string,
+  ) =>
+    asTheSystemAdmin(
+      RegisterFolderIn(parentPath, folderName, folderCode),
+      PlaceProductInTheTree.in(parentPath, productName, productCode),
+    ),
+);
+
+Given(
+  'پوشه {string} و محصول {string} حذف شده باشند',
+  (folderPath: string, productPath: string) =>
+    asTheSystemAdmin(DeleteFolderAt(folderPath), DeleteProductAt(productPath)),
+);
+
+Given('یاشار پوشه {string} را حذف کرده باشد', (path: string) =>
+  asTheSystemAdmin(DeleteFolderAt(path)),
+);
+
+Given(
+  'محصول دارای کد {string} در پوشه {string} حذف شده باشد',
+  (code: string, folderPath: string) =>
+    asTheSystemAdmin(DeleteProductWithCode(folderPath, code)),
+);
 
 const productWithFullCode = (path: string, fullCode: string) =>
   asTheSystemAdmin(PlaceProductInTheTree.atPathWithFullCode(path, fullCode));
@@ -235,6 +392,18 @@ Given(
   miForProductWithCode,
 );
 
+// قانون: پوشه ها و محصولاتی که پیش از کدگذاری خودکار ثبت شده اند … — their codes («002», «7») are ones
+// nobody can give any more, so the registrations these share go through the legacy doors.
+Given(
+  'اینکه پیش از کدگذاری خودکار، پوشه {string} با کد {string} در ریشه درخت ثبت شده باشد',
+  folderWithCodeAtTheRoot,
+);
+
+Given(
+  'اینکه پیش از کدگذاری خودکار، روش تولید {string} برای محصول {string} با کد {string} در ریشه درخت ثبت شده باشد',
+  miForProductWithCode,
+);
+
 Given(
   'اینکه روش تولید {string} برای محصول {string} با کد کامل {string} ثبت شده باشد',
   (miCode: string, path: string, fullCode: string) =>
@@ -265,15 +434,18 @@ Given(
 // قانون: نام کامل … و کد کامل … / یک پوشه … چند پوشه و چند محصول — registering in the browser
 
 When(
-  '{actor} محصول {string} با کد {string} را در پوشه {string} ثبت می کند',
-  (actor: Actor, name: string, code: string, folderPath: string) =>
-    actor.attemptsTo(RegisterProductInTheTree.using(folderPath, name, code)),
+  '{actor} محصول {string} را در ریشه درخت ثبت می کند',
+  (actor: Actor, name: string) =>
+    actor.attemptsTo(RegisterProductInTheTree.using('', name)),
 );
 
 When(
-  '{actor} محصول {string} با کد {string} را در ریشه درخت ثبت می کند',
-  (actor: Actor, name: string, code: string) =>
-    actor.attemptsTo(RegisterProductInTheTree.using('', name, code)),
+  '{actor} پوشه {string} و سپس محصول {string} را در پوشه {string} ثبت می کند',
+  (actor: Actor, folderName: string, productName: string, parentPath: string) =>
+    actor.attemptsTo(
+      RegisterFolder.using(parentPath, folderName),
+      RegisterProductInTheTree.using(parentPath, productName),
+    ),
 );
 
 When(
@@ -289,20 +461,6 @@ When(
     await asTheSystemAdmin(RegisterFolderPath(parentPath));
     return actor.attemptsTo(RegisterFolder.using(parentPath, name));
   },
-);
-
-When(
-  '{actor} پوشه {string} با کد {string} را در پوشه {string} ثبت می کند',
-  async (actor: Actor, name: string, code: string, parentPath: string) => {
-    await asTheSystemAdmin(RegisterFolderPath(parentPath));
-    return actor.attemptsTo(RegisterFolder.using(parentPath, name, code));
-  },
-);
-
-When(
-  '{actor} پوشه {string} با کد {string} را در ریشه درخت ثبت می کند',
-  (actor: Actor, name: string, code: string) =>
-    actor.attemptsTo(RegisterFolder.using('', name, code)),
 );
 
 When(
@@ -341,21 +499,15 @@ When(
 );
 
 When(
-  '{actor} تلاش می کند پوشه {string} با کد {string} را در پوشه {string} ثبت کند',
-  (actor: Actor, name: string, code: string, parentPath: string) =>
-    attempts(actor, AttemptToRegisterFolder.in(parentPath, name, code)),
+  '{actor} تلاش می کند پوشه با نام {string} را در ریشه درخت ثبت کند',
+  (actor: Actor, name: string) =>
+    attempts(actor, AttemptToRegisterFolder.in('', name), [400]),
 );
 
 When(
-  '{actor} تلاش می کند پوشه {string} با کد {string} را در ریشه درخت ثبت کند',
-  (actor: Actor, name: string, code: string) =>
-    attempts(actor, AttemptToRegisterFolder.in('', name, code)),
-);
-
-When(
-  '{actor} تلاش می کند پوشه با نام {string} و کد {string} را در ریشه درخت ثبت کند',
-  (actor: Actor, name: string, code: string) =>
-    attempts(actor, AttemptToRegisterFolder.in('', name, code)),
+  '{actor} تلاش می کند پوشه {string} را در پوشه {string} ثبت کند',
+  (actor: Actor, name: string, parentPath: string) =>
+    attempts(actor, AttemptToRegisterFolder.in(parentPath, name)),
 );
 
 When(
@@ -365,21 +517,15 @@ When(
 );
 
 When(
-  '{actor} تلاش می کند محصول {string} با کد {string} را در پوشه {string} ثبت کند',
-  (actor: Actor, name: string, code: string, folderPath: string) =>
-    attempts(actor, AttemptToRegisterProductInTheTree(folderPath, name, code)),
-);
-
-When(
   '{actor} تلاش می کند محصول {string} را در پوشه {string} ثبت کند',
   (actor: Actor, name: string, folderPath: string) =>
     attempts(actor, AttemptToRegisterProductInTheTree(folderPath, name)),
 );
 
 When(
-  '{actor} تلاش می کند محصول با نام {string} و کد {string} را در ریشه درخت ثبت کند',
-  (actor: Actor, name: string, code: string) =>
-    attempts(actor, AttemptToRegisterProductInTheTree('', name, code)),
+  '{actor} تلاش می کند محصول با نام {string} را در ریشه درخت ثبت کند',
+  (actor: Actor, name: string) =>
+    attempts(actor, AttemptToRegisterProductInTheTree('', name), [400]),
 );
 
 Then('پوشه ای ثبت نشده باشد', () =>
@@ -433,17 +579,16 @@ Then(
     actorInTheSpotlight().attemptsTo(EnsureToldTheFullNameIsTaken(fullName)),
 );
 
-// «/» is escaped: in a Cucumber expression a bare `/` is alternation.
-Then('پیغام خطای مجاز نبودن «\\/» در کد نشان داده شود', () =>
-  actorInTheSpotlight().attemptsTo(EnsureToldTheCodeMayNotHoldASlash()),
+Then('پیغام خطای نامعتبر بودن کد نشان داده شود', () =>
+  actorInTheSpotlight().attemptsTo(EnsureToldTheCodeIsInvalid()),
+);
+
+Then('پیغام خطای تکمیل ظرفیت پوشه نشان داده شود', () =>
+  actorInTheSpotlight().attemptsTo(EnsureToldTheFolderIsFull()),
 );
 
 Then('پیغام خطای خالی بودن نام نشان داده شود', () =>
-  actorInTheSpotlight().attemptsTo(EnsureToldTheFieldIsEmpty('name')),
-);
-
-Then('پیغام خطای خالی بودن کد نشان داده شود', () =>
-  actorInTheSpotlight().attemptsTo(EnsureToldTheFieldIsEmpty('code')),
+  actorInTheSpotlight().attemptsTo(EnsureToldTheNameIsEmpty()),
 );
 
 // ---------------------------------------------------------------------------------------------
@@ -456,6 +601,24 @@ When(
     await asTheSystemAdmin(NoteTheTreeProduct(path));
     return actor.attemptsTo(ChangeTheCodeOfProduct.using(path, code));
   },
+);
+
+When(
+  '{actor} نام محصول {string} را به {string} تغییر می دهد',
+  (actor: Actor, path: string, name: string) =>
+    actor.attemptsTo(RenameProduct.using(path, name)),
+);
+
+Then(
+  'محصول {string} با کد {string} (همچنان )در سیستم ثبت شده باشد',
+  (path: string, code: string) =>
+    asAnObserver(EnsureProductIsRegisteredWithCode(path, code)),
+);
+
+Then(
+  'کد کامل محصول {string} همچنان با کد {string} تمام شود',
+  (path: string, code: string) =>
+    asAnObserver(EnsureProductIsRegisteredWithCode(path, code)),
 );
 
 Then('کد کامل آن محصول با کد {string} تمام شود', (code: string) =>
@@ -474,7 +637,11 @@ When(
   '{actor} تلاش می کند کد محصول {string} را به {string} تغییر دهد',
   async (actor: Actor, path: string, code: string) => {
     await asTheSystemAdmin(NoteTheTreeProduct(path));
-    return attempts(actor, AttemptToChangeTreeProduct.code(path, code));
+    return attempts(
+      actor,
+      AttemptToChangeTreeProduct.code(path, code),
+      [400, 403, 409],
+    );
   },
 );
 
@@ -522,6 +689,19 @@ When(
 );
 
 When(
+  '{actor} کد پوشه {string} را به {string} تغییر می دهد',
+  (actor: Actor, path: string, code: string) =>
+    actor.attemptsTo(ChangeTheCodeOfFolder.using(path, code)),
+);
+
+// «و کد پوشه …» after another action of the same actor.
+When(
+  'کد پوشه {string} را به {string} تغییر می دهد',
+  (path: string, code: string) =>
+    actorInTheSpotlight().attemptsTo(ChangeTheCodeOfFolder.using(path, code)),
+);
+
+When(
   '{actor} پوشه {string} را به پوشه {string} منتقل می کند',
   (actor: Actor, path: string, destinationPath: string) =>
     actor.attemptsTo(MoveFolder.using(path, destinationPath)),
@@ -539,7 +719,11 @@ When(
   '{actor} تلاش می کند کد پوشه {string} را به {string} تغییر دهد',
   async (actor: Actor, path: string, code: string) => {
     await asTheSystemAdmin(NoteTheFolder(path));
-    return attempts(actor, AttemptToEditFolder(path, { code }));
+    return attempts(
+      actor,
+      AttemptToEditFolder(path, { code }),
+      [400, 403, 409],
+    );
   },
 );
 
@@ -637,12 +821,20 @@ When(
     actor.attemptsTo(CorrectFolder.using(path, { code })),
 );
 
+When(
+  '{actor} کد محصول {string} را به {string} تغییر می دهد و اعمال آن در اطلاعات و سوابق مرتبط را تایید می کند',
+  (actor: Actor, path: string, code: string) =>
+    actor.attemptsTo(CorrectTheCodeOfProduct.using(path, code)),
+);
+
 When('اعمال آن در اطلاعات و سوابق مرتبط را تایید نمی کند', () =>
   actorInTheSpotlight().attemptsTo(DeclineTheCorrection()),
 );
 
-Then('کد کامل محصول {string} {string} باشد', (path: string, fullCode: string) =>
-  asAnObserver(EnsureProductFullCodeIs(path, fullCode)),
+Then(
+  'کد کامل محصول {string} (همچنان ){string} باشد',
+  (path: string, fullCode: string) =>
+    asAnObserver(EnsureProductFullCodeIs(path, fullCode)),
 );
 
 When(
@@ -714,6 +906,35 @@ Then(
 );
 
 // ---------------------------------------------------------------------------------------------
+// قانون: پوشه ها و محصولاتی که پیش از کدگذاری خودکار ثبت شده اند کد "tmp" … می گیرند (issue #148)
+
+When('کدگذاری خودکار راه اندازی می شود', () =>
+  asTheSystemAdmin(SetUpTheAutomaticCoding()),
+);
+
+Then(
+  'کدهای پوشه {string} و محصولات {string} و {string} هر کدام یکی از {string}، {string} و {string} باشد',
+  (
+    folder: string,
+    firstProduct: string,
+    secondProduct: string,
+    firstCode: string,
+    secondCode: string,
+    thirdCode: string,
+  ) =>
+    asAnObserver(
+      EnsureEachCodeIsOneOf(
+        { folders: [folder], products: [firstProduct, secondProduct] },
+        [firstCode, secondCode, thirdCode],
+      ),
+    ),
+);
+
+Then('هیچ دو تایی از آن ها کد یکسان نداشته باشند', () =>
+  asAnObserver(EnsureNoTwoOfThemShareACode()),
+);
+
+// ---------------------------------------------------------------------------------------------
 // قانون: نام کامل محصولی که بر اساس مسیر نام گذاری می شود … / … دستی نام گذاری می شود … (issue #141,
 // design `docs/superpowers/specs/2026-11-30-manual-product-naming-design.md`)
 //
@@ -731,22 +952,22 @@ Then(
 // که … در N آنالیز استاندارد … استفاده شده است» common.steps.ts's.
 
 When(
-  '{actor} محصولی بدون عبارت تکمیلی با کد {string} را در پوشه {string} ثبت می کند',
-  (actor: Actor, code: string, folderPath: string) =>
-    actor.attemptsTo(RegisterProductInTheTree.using(folderPath, '', code)),
+  '{actor} محصولی بدون عبارت تکمیلی را در پوشه {string} ثبت می کند',
+  (actor: Actor, folderPath: string) =>
+    actor.attemptsTo(RegisterProductInTheTree.using(folderPath, '')),
 );
 
 When(
-  '{actor} تلاش می کند محصولی بدون عبارت تکمیلی با کد {string} را در ریشه درخت ثبت کند',
-  (actor: Actor, code: string) =>
-    attempts(actor, AttemptToRegisterProductInTheTree('', '', code)),
+  '{actor} تلاش می کند محصولی بدون عبارت تکمیلی را در ریشه درخت ثبت کند',
+  (actor: Actor) =>
+    attempts(actor, AttemptToRegisterProductInTheTree('', ''), [400]),
 );
 
 When(
-  '{actor} محصولی با نام دستی {string} و کد {string} را در پوشه {string} ثبت می کند',
-  (actor: Actor, name: string, code: string, folderPath: string) =>
+  '{actor} محصولی با نام دستی {string} را در پوشه {string} ثبت می کند',
+  (actor: Actor, name: string, folderPath: string) =>
     actor.attemptsTo(
-      RegisterProductInTheTree.using(folderPath, name, code, 'manual'),
+      RegisterProductInTheTree.using(folderPath, name, 'manual'),
     ),
 );
 
@@ -775,7 +996,7 @@ When(
   (actor: Actor, name: string, folderPath: string) =>
     attempts(
       actor,
-      AttemptToRegisterProductInTheTree(folderPath, name, undefined, 'manual'),
+      AttemptToRegisterProductInTheTree(folderPath, name, 'manual'),
     ),
 );
 

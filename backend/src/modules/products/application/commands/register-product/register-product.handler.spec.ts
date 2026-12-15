@@ -5,11 +5,10 @@ import { RecordingProductTreeLock } from '@products/application/support/recordin
 import { ProductCannotHaveChildren } from '@products/domain/exceptions/product-cannot-have-children.exception';
 import { ProductFullNameEmpty } from '@products/domain/exceptions/product-full-name-empty.exception';
 import { ProductFullNameTaken } from '@products/domain/exceptions/product-full-name-taken.exception';
-import { ProductTreeCodeTaken } from '@products/domain/exceptions/product-tree-code-taken.exception';
 import { ProductTreeNameTaken } from '@products/domain/exceptions/product-tree-name-taken.exception';
+import { ProductTreeParentFull } from '@products/domain/exceptions/product-tree-parent-full.exception';
 import { ProductName } from '@products/domain/value/product-name.vo';
 import { ProductNaming } from '@products/domain/value/product-naming.vo';
-import { TreeNodeCode } from '@products/domain/value/tree-node-code.vo';
 
 import { RegisterProductCommand } from './register-product.command';
 import { RegisterProductHandler } from './register-product.handler';
@@ -30,17 +29,15 @@ function makeSut() {
   };
 }
 
-/** A product «name», coded `code`, in `folderId`. */
+/** A product «name» in `folderId` — the system gives it its code (issue #148). */
 function registering(
   world: ReturnType<typeof makeSut>,
   name: string,
-  code: string,
   folderId: Identity | null,
   naming: ProductNaming = ProductNaming.path(),
 ) {
   return new RegisterProductCommand(
     ProductName.fromString(name),
-    TreeNodeCode.fromString(code),
     folderId,
     naming,
   );
@@ -61,7 +58,6 @@ describe('RegisterProductHandler', () => {
     const result = await sut.execute(
       new RegisterProductCommand(
         ProductName.fromString('Widget'),
-        TreeNodeCode.fromString('P-1'),
         null,
         ProductNaming.path(),
       ),
@@ -70,10 +66,10 @@ describe('RegisterProductHandler', () => {
     expect(result).toEqual({
       id: result.id,
       name: 'Widget',
-      code: 'P-1',
+      code: '01',
       folderId: null,
       fullName: 'Widget',
-      fullCode: 'P-1',
+      fullCode: '01',
       naming: 'path',
     });
     const saved = await productRepository.get(Identity.fromString(result.id));
@@ -85,16 +81,16 @@ describe('RegisterProductHandler', () => {
       const world = makeSut();
 
       const result = await world.sut.execute(
-        registering(world, 'کابل NYY', 'TMP-1', null),
+        registering(world, 'کابل NYY', null),
       );
 
       expect(result).toEqual(
         expect.objectContaining({
           name: 'کابل NYY',
-          code: 'TMP-1',
+          code: '01',
           folderId: null,
           fullName: 'کابل NYY',
-          fullCode: 'TMP-1',
+          fullCode: '01',
         }),
       );
     });
@@ -105,14 +101,14 @@ describe('RegisterProductHandler', () => {
       const utp = world.folders.seedUnder(network, 'UTP', '003');
 
       const result = await world.sut.execute(
-        registering(world, 'LEGRAND', '7', utp.id),
+        registering(world, 'LEGRAND', utp.id),
       );
 
       expect(result).toEqual(
         expect.objectContaining({
           folderId: utp.id.asString(),
           fullName: 'شبکه UTP LEGRAND',
-          fullCode: '02/003/7',
+          fullCode: '02/003/01',
         }),
       );
       expect(world.productRepository.savedEvents).toHaveLength(1);
@@ -122,7 +118,7 @@ describe('RegisterProductHandler', () => {
       const world = makeSut();
       const network = world.folders.seedUnder(null, 'شبکه', '02');
 
-      await world.sut.execute(registering(world, 'LEGRAND', '7', network.id));
+      await world.sut.execute(registering(world, 'LEGRAND', network.id));
 
       expect(world.lock.taken).toEqual([
         'structure:shared',
@@ -135,7 +131,7 @@ describe('RegisterProductHandler', () => {
       world.lock.refuseStructure();
 
       await expect(
-        world.sut.execute(registering(world, 'X', '1', Identity.new())),
+        world.sut.execute(registering(world, 'X', Identity.new())),
       ).rejects.toThrow(RecordingProductTreeLock.REFUSED);
     });
 
@@ -146,29 +142,56 @@ describe('RegisterProductHandler', () => {
       world.folders.seedUnder(network, 'مس', '4');
 
       await expect(
-        world.sut.execute(registering(world, 'مس', '5', network.id)),
+        world.sut.execute(registering(world, 'مس', network.id)),
       ).rejects.toThrow(ProductTreeNameTaken.of('مس'));
       expect(await world.productRepository.list()).toEqual([]);
     });
 
-    it('refuses a code a folder beside it has', async () => {
+    // Issue #148: folders and products share the numbers.
+    it('gives it the smallest code no folder or product beside it has', async () => {
       const world = makeSut();
-      world.folders.seedUnder(null, 'شبکه', '02');
+      const network = world.folders.seedUnder(null, 'شبکه', '02');
+      world.folders.seedUnder(network, 'مس', '01');
+      world.productIn(network, 'NEXANS', '03');
+      world.productIn(network, 'NYY', 'tmp-2');
 
-      await expect(
-        world.sut.execute(registering(world, 'کابل', '02', null)),
-      ).rejects.toThrow(ProductTreeCodeTaken.of('02'));
+      const result = await world.sut.execute(
+        registering(world, 'LEGRAND', network.id),
+      );
+
+      expect(result.code).toBe('02');
     });
 
-    // The similar product registered in its source's folder copies its name
-    // and code: the name is what is refused.
-    it('refuses a copy of a product beside it, by its name first', async () => {
+    it('refuses a product in a folder whose 99 codes are taken, registering nothing', async () => {
+      const world = makeSut();
+      const network = world.folders.seedUnder(null, 'شبکه', '02');
+      world.fill(network);
+
+      await expect(
+        world.sut.execute(registering(world, 'LEGRAND', network.id)),
+      ).rejects.toThrow(ProductTreeParentFull.of(network.id.asString()));
+      expect(world.productRepository.savedEvents).toEqual([]);
+    });
+
+    it('reports a taken name before a full folder', async () => {
+      const world = makeSut();
+      const network = world.folders.seedUnder(null, 'شبکه', '02');
+      world.fill(network);
+
+      await expect(
+        world.sut.execute(registering(world, 'گره 1', network.id)),
+      ).rejects.toThrow(ProductTreeNameTaken.of('گره 1'));
+    });
+
+    // The similar product registered in its source's folder copies its
+    // name: that is what is refused.
+    it('refuses a copy of a product beside it, by its name', async () => {
       const world = makeSut();
       const network = world.folders.seedUnder(null, 'شبکه', '02');
       world.productIn(network, 'LEGRAND', '7');
 
       await expect(
-        world.sut.execute(registering(world, 'LEGRAND', '7', network.id)),
+        world.sut.execute(registering(world, 'LEGRAND', network.id)),
       ).rejects.toThrow(ProductTreeNameTaken.of('LEGRAND'));
     });
 
@@ -179,7 +202,7 @@ describe('RegisterProductHandler', () => {
       const network = world.folders.seedUnder(null, 'شبکه', '03');
 
       await expect(
-        world.sut.execute(registering(world, 'UTP مس', '1', network.id)),
+        world.sut.execute(registering(world, 'UTP مس', network.id)),
       ).rejects.toThrow(ProductFullNameTaken.of('شبکه UTP مس'));
     });
 
@@ -189,10 +212,10 @@ describe('RegisterProductHandler', () => {
       const product = world.productIn(null, 'کابل NYY', 'TMP-1');
 
       await expect(
-        world.sut.execute(registering(world, 'X', '1', unknown)),
+        world.sut.execute(registering(world, 'X', unknown)),
       ).rejects.toThrow(ProductFolderNotFound.withId(unknown.asString()));
       await expect(
-        world.sut.execute(registering(world, 'X', '1', product.id)),
+        world.sut.execute(registering(world, 'X', product.id)),
       ).rejects.toThrow(ProductCannotHaveChildren.of(product.id.asString()));
     });
   });
@@ -203,16 +226,14 @@ describe('RegisterProductHandler', () => {
       const world = makeSut();
       const utp = utpFolder(world);
 
-      const result = await world.sut.execute(
-        registering(world, '', '4', utp.id),
-      );
+      const result = await world.sut.execute(registering(world, '', utp.id));
 
       expect(result).toEqual(
         expect.objectContaining({
           name: '',
           naming: 'path',
           fullName: 'کابل شبکه مس 0.52 UTP',
-          fullCode: '02/1/2/3/4',
+          fullCode: '02/1/2/3/01',
         }),
       );
     });
@@ -225,7 +246,6 @@ describe('RegisterProductHandler', () => {
         registering(
           world,
           'کابل شبکه لگراند CAT6',
-          '4',
           utp.id,
           ProductNaming.manual(),
         ),
@@ -237,7 +257,7 @@ describe('RegisterProductHandler', () => {
           naming: 'manual',
           folderId: utp.id.asString(),
           fullName: 'کابل شبکه لگراند CAT6',
-          fullCode: '02/1/2/3/4',
+          fullCode: '02/1/2/3/01',
         }),
       );
     });
@@ -246,7 +266,7 @@ describe('RegisterProductHandler', () => {
       const world = makeSut();
 
       await expect(
-        world.sut.execute(registering(world, '', '4', null)),
+        world.sut.execute(registering(world, '', null)),
       ).rejects.toThrow(ProductFullNameEmpty);
       expect(await world.productRepository.list()).toEqual([]);
     });
@@ -257,7 +277,7 @@ describe('RegisterProductHandler', () => {
 
       await expect(
         world.sut.execute(
-          registering(world, '', '4', utp.id, ProductNaming.manual()),
+          registering(world, '', utp.id, ProductNaming.manual()),
         ),
       ).rejects.toThrow(ProductFullNameEmpty);
     });
@@ -268,7 +288,7 @@ describe('RegisterProductHandler', () => {
       world.productIn(utp, '', '4');
 
       await expect(
-        world.sut.execute(registering(world, '', '5', utp.id)),
+        world.sut.execute(registering(world, '', utp.id)),
       ).rejects.toThrow(ProductFullNameTaken.of('کابل شبکه مس 0.52 UTP'));
     });
 
@@ -282,7 +302,6 @@ describe('RegisterProductHandler', () => {
           registering(
             world,
             'کابل شبکه مس 0.52 UTP LEGRAND',
-            '1',
             null,
             ProductNaming.manual(),
           ),
@@ -299,7 +318,7 @@ describe('RegisterProductHandler', () => {
 
       await expect(
         world.sut.execute(
-          registering(world, 'legrand', '5', utp.id, ProductNaming.manual()),
+          registering(world, 'legrand', utp.id, ProductNaming.manual()),
         ),
       ).rejects.toThrow(ProductTreeNameTaken.of('legrand'));
     });

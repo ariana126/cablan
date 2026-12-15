@@ -1,10 +1,13 @@
 import { RecordDependencies, UnitOfWork } from '@framework/application';
-import { Role } from '@framework/domain';
+import { Identity, Role } from '@framework/domain';
 import { CommandHandler, ICommandHandler } from '@nestjs/cqrs';
 import { ProductMoveNotPermitted } from '@products/application/exceptions';
 import { ProductTree } from '@products/application/service/product-tree';
 import { ProductTreeLock } from '@products/application/service/product-tree-lock';
+import { Product } from '@products/domain/product.aggregate';
 import { ProductRepository } from '@products/domain/service/product.repository';
+import { ProductName } from '@products/domain/value/product-name.vo';
+import { TreeNodeCode } from '@products/domain/value/tree-node-code.vo';
 
 import { EditProductCommand } from './edit-product.command';
 
@@ -43,19 +46,12 @@ export class EditProductHandler implements ICommandHandler<EditProductCommand> {
       const location = await this.tree.locationIn(folderId);
       await this.lock.lockParents([product.folderId(), folderId]);
       const name = command.name ?? product.name();
-      const code = command.code ?? product.code();
-      if (code === null) {
-        // Only a product not yet carried over has none; the route always
-        // sends one.
-        throw new Error(
-          `Product ${product.id.asString()} needs a code to be edited`,
-        );
-      }
       // Issue #141: its naming is part of its name — a change of it changes
       // its full name, and is edited (and corrected) as the name is. An
       // empty full name is the request's own 400, before anything else.
       const naming = command.naming ?? product.naming();
       const fullName = naming.fullNameOf(location, name);
+      const code = await this.codeOf(product, command, folderId, name);
       const fullCode = location.fullCodeOf(code.asString());
       // A record another record references — an MI (ADR 0011) — can be
       // neither edited nor deleted (issue #94), unless it is the System
@@ -75,11 +71,12 @@ export class EditProductHandler implements ICommandHandler<EditProductCommand> {
           after: { name: fullName, code: fullCode },
         },
         async () => {
-          // Sibling name, then sibling code, then the full name.
+          // Sibling name, then sibling code — unless it keeps the one it
+          // has — then the full name.
           await this.tree.assertFree(folderId, {
             id: product.id.asString(),
             name: ProductTree.siblingNameOf(name),
-            code: code.asString(),
+            code: command.code === undefined ? undefined : code.asString(),
           });
           await this.tree.assertFullNameFree(fullName, [product.id]);
           product.relocate(name, code, location, naming);
@@ -87,5 +84,30 @@ export class EditProductHandler implements ICommandHandler<EditProductCommand> {
         },
       );
     });
+  }
+
+  /**
+   * The code the edit leaves it with (issue #148): given by the folder it
+   * moves to, whatever the command asks for; else the one asked for; else its
+   * own — or, not yet carried over and so without one, given by the folder it
+   * sits in. A code given is the smallest free one there, its name checked
+   * first; a folder with none left refuses it.
+   */
+  private async codeOf(
+    product: Product,
+    command: EditProductCommand,
+    folderId: Identity | null,
+    name: ProductName,
+  ): Promise<TreeNodeCode> {
+    const kept = product.wouldMoveTo(folderId)
+      ? null
+      : (command.code ?? product.code());
+    return (
+      kept ??
+      this.tree.codeFor(folderId, {
+        id: product.id.asString(),
+        name: ProductTree.siblingNameOf(name),
+      })
+    );
   }
 }

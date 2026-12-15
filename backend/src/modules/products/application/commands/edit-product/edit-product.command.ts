@@ -20,7 +20,10 @@ export class EditProductCommand {
      * name and, since the product tree, its code, its folder and its naming.
      */
     public readonly applyToRelatedRecords: ApplyToRelatedRecords = ApplyToRelatedRecords.notAsked(),
-    /** Its own code — left as it is when absent. */
+    /**
+     * Its own code — left as it is when absent, and ignored by a move, whose
+     * destination gives it one (issue #148).
+     */
     public readonly code?: TreeNodeCode,
     /**
      * The folder of the product tree it goes to: absent leaves it where it

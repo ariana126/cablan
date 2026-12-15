@@ -17,7 +17,7 @@ export const ProductFolderMapper = {
       Identity.fromString(record.id),
       record.parentId === null ? null : Identity.fromString(record.parentId),
       TreeNodeName.fromString(record.name),
-      TreeNodeCode.fromString(record.code),
+      TreeNodeCode.fromStored(record.code),
     );
   },
 

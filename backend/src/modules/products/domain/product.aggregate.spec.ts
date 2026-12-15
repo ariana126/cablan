@@ -31,7 +31,7 @@ function preTree(): Product {
 function registerProduct(): Product {
   return Product.register(
     ProductName.fromString('Widget'),
-    TreeNodeCode.fromString('P-1'),
+    TreeNodeCode.fromStored('P-1'),
     TreePath.root(),
     ProductNaming.path(),
   );
@@ -41,7 +41,7 @@ function registerProduct(): Product {
 function placedManually(location: TreePath, name = 'کابل شبکه لگراند CAT6') {
   const product = Product.register(
     ProductName.fromString(name),
-    TreeNodeCode.fromString('7'),
+    TreeNodeCode.fromStored('7'),
     location,
     ProductNaming.manual(),
   );
@@ -69,7 +69,7 @@ describe('Product', () => {
     const sut = registerProduct();
     sut.relocate(
       ProductName.fromString('Gadget'),
-      TreeNodeCode.fromString('P-1'),
+      TreeNodeCode.fromStored('P-1'),
       TreePath.root(),
       ProductNaming.path(),
     );
@@ -90,7 +90,7 @@ describe('Product', () => {
     const sut = Product.fromPersistence(
       id,
       ProductName.fromString('LEGRAND'),
-      TreeNodeCode.fromString('7'),
+      TreeNodeCode.fromStored('7'),
       { folderId, fullName: 'شبکه LEGRAND', fullCode: '02/7' },
       ProductNaming.path(),
     );
@@ -119,7 +119,7 @@ describe('Product', () => {
     ) => {
       const product = Product.register(
         ProductName.fromString(name),
-        TreeNodeCode.fromString(code),
+        TreeNodeCode.fromStored(code),
         location,
         ProductNaming.path(),
       );
@@ -164,7 +164,7 @@ describe('Product', () => {
     it('registering a product in a folder gives it the full name and code of its path', () => {
       const sut = Product.register(
         ProductName.fromString('LEGRAND'),
-        TreeNodeCode.fromString('7'),
+        TreeNodeCode.fromStored('7'),
         inNetworkUtp,
         ProductNaming.path(),
       );
@@ -198,7 +198,7 @@ describe('Product', () => {
 
       sut.relocate(
         ProductName.fromString('NEXANS'),
-        TreeNodeCode.fromString('8'),
+        TreeNodeCode.fromStored('8'),
         inNetworkUtp,
         ProductNaming.path(),
       );
@@ -223,7 +223,7 @@ describe('Product', () => {
 
       sut.relocate(
         ProductName.fromString('LEGRAND'),
-        TreeNodeCode.fromString('9'),
+        TreeNodeCode.fromStored('9'),
         inNetworkUtp,
         ProductNaming.path(),
       );
@@ -246,7 +246,7 @@ describe('Product', () => {
 
       sut.relocate(
         ProductName.fromString('LEGRAND'),
-        TreeNodeCode.fromString('7'),
+        TreeNodeCode.fromStored('7'),
         inPower,
         ProductNaming.path(),
       );
@@ -263,6 +263,8 @@ describe('Product', () => {
           'قدرت LEGRAND',
           '02/003/7',
           '01/7',
+          '7',
+          '7',
         ),
       ]);
     });
@@ -272,7 +274,7 @@ describe('Product', () => {
 
       sut.relocate(
         ProductName.fromString('LEGRAND'),
-        TreeNodeCode.fromString('7'),
+        TreeNodeCode.fromStored('7'),
         TreePath.root(),
         ProductNaming.path(),
       );
@@ -286,7 +288,61 @@ describe('Product', () => {
           'LEGRAND',
           '02/003/7',
           '7',
+          '7',
+          '7',
         ),
+      ]);
+    });
+
+    // Issue #148: the destination gives a moved product its code, so the
+    // change is the move's, not a rename's.
+    it('a code changed by a move is recorded on the ProductMoved alone', () => {
+      const sut = placed();
+
+      sut.relocate(
+        ProductName.fromString('LEGRAND'),
+        TreeNodeCode.ofNumber(1),
+        inPower,
+        ProductNaming.path(),
+      );
+
+      expect(sut.code()?.asString()).toBe('01');
+      expect(sut.releaseEvents()).toEqual([
+        new ProductMoved(
+          sut.id.asString(),
+          utp.id,
+          power.id,
+          'شبکه UTP LEGRAND',
+          'قدرت LEGRAND',
+          '02/003/7',
+          '01/01',
+          '7',
+          '01',
+        ),
+      ]);
+    });
+
+    it('renamed, moved and re-coded in one edit, the rename keeps the code', () => {
+      const sut = placed();
+
+      sut.relocate(
+        ProductName.fromString('NEXANS'),
+        TreeNodeCode.ofNumber(1),
+        inPower,
+        ProductNaming.path(),
+      );
+
+      expect(sut.releaseEvents()).toEqual([
+        new ProductRenamed(
+          sut.id.asString(),
+          'LEGRAND',
+          'NEXANS',
+          '7',
+          '7',
+          'path',
+          'path',
+        ),
+        expect.objectContaining({ previousCode: '7', newCode: '01' }),
       ]);
     });
 
@@ -295,7 +351,7 @@ describe('Product', () => {
 
       sut.relocate(
         ProductName.fromString('NEXANS'),
-        TreeNodeCode.fromString('7'),
+        TreeNodeCode.fromStored('7'),
         inPower,
         ProductNaming.path(),
       );
@@ -318,6 +374,8 @@ describe('Product', () => {
           'قدرت NEXANS',
           '02/003/7',
           '01/7',
+          '7',
+          '7',
         ),
       ]);
     });
@@ -327,7 +385,7 @@ describe('Product', () => {
 
       sut.relocate(
         ProductName.fromString('LEGRAND'),
-        TreeNodeCode.fromString('7'),
+        TreeNodeCode.fromStored('7'),
         inNetworkUtp,
         ProductNaming.path(),
       );
@@ -446,7 +504,7 @@ describe('Product', () => {
 
         sut.relocate(
           ProductName.fromString('کابل شبکه لگراند CAT6'),
-          TreeNodeCode.fromString('7'),
+          TreeNodeCode.fromStored('7'),
           inPower,
           ProductNaming.manual(),
         );
@@ -462,6 +520,8 @@ describe('Product', () => {
             'کابل شبکه لگراند CAT6',
             '02/003/7',
             '01/7',
+            '7',
+            '7',
           ),
         ]);
       });
@@ -471,7 +531,7 @@ describe('Product', () => {
 
         sut.relocate(
           ProductName.fromString('LEGRAND'),
-          TreeNodeCode.fromString('7'),
+          TreeNodeCode.fromStored('7'),
           inNetworkUtp,
           ProductNaming.manual(),
         );
@@ -496,7 +556,7 @@ describe('Product', () => {
 
         sut.relocate(
           ProductName.fromString('LEGRAND'),
-          TreeNodeCode.fromString('7'),
+          TreeNodeCode.fromStored('7'),
           inNetworkUtp,
           ProductNaming.path(),
         );
@@ -510,7 +570,7 @@ describe('Product', () => {
         expect(() =>
           sut.relocate(
             ProductName.fromString(''),
-            TreeNodeCode.fromString('7'),
+            TreeNodeCode.fromStored('7'),
             inNetworkUtp,
             ProductNaming.manual(),
           ),
@@ -545,7 +605,7 @@ describe('Product', () => {
 
       sut.relocate(
         ProductName.fromString('کابل NYY'),
-        TreeNodeCode.fromString('TMP-1'),
+        TreeNodeCode.fromStored('TMP-1'),
         TreePath.root(),
         ProductNaming.path(),
       );

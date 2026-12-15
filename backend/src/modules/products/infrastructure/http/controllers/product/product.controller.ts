@@ -57,6 +57,7 @@ import {
   ProductFullNameTakenSchema,
   ProductTreeCodeTakenSchema,
   ProductTreeNameTakenSchema,
+  ProductTreeParentFullSchema,
 } from '../product-tree.problems';
 import { RegisterProductDto } from './dto/register-product.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
@@ -78,14 +79,14 @@ const ProductSchema = {
       enum: ['path', 'manual'] as string[],
       example: 'path',
     },
-    code: { type: 'string', nullable: true, example: '7' },
+    code: { type: 'string', nullable: true, example: '07' },
     folderId: {
       type: 'string',
       nullable: true,
       example: '550e8400-e29b-41d4-a716-446655440003',
     },
     fullName: { type: 'string', example: 'شبکه UTP مس 0.42 LEGRAND' },
-    fullCode: { type: 'string', nullable: true, example: '02/003/4/001/7' },
+    fullCode: { type: 'string', nullable: true, example: '02/03/04/01/07' },
   },
 } as const;
 
@@ -98,11 +99,12 @@ const RecordHasDependentsResponse = {
 // one in use, are all 409s: one response, every problem it may be.
 const ProductPlacementConflictResponse = {
   description:
-    'The name or code is taken beside it, its full name elsewhere, the folder is a product — or the product is in use',
+    'The name or code is taken beside it, its full name elsewhere, the folder it moves to is a product or has no code left — or the product is in use',
   schema: {
     oneOf: [
       ProductTreeNameTakenSchema,
       ProductTreeCodeTakenSchema,
+      ProductTreeParentFullSchema,
       ProductFullNameTakenSchema,
       ProductCannotHaveChildrenSchema,
       RecordHasDependentsSchema,
@@ -139,7 +141,7 @@ export class ProductController {
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
     summary:
-      "Register a new product in the product tree — its composition is its MIs'",
+      "Register a new product in the product tree, coded with the smallest free code there — its composition is its MIs'",
   })
   @ApiCreatedResponse({
     description: 'Product registered successfully',
@@ -153,7 +155,7 @@ export class ProductController {
     schema: {
       oneOf: [
         ProductTreeNameTakenSchema,
-        ProductTreeCodeTakenSchema,
+        ProductTreeParentFullSchema,
         ProductFullNameTakenSchema,
         ProductCannotHaveChildrenSchema,
       ],
@@ -163,7 +165,6 @@ export class ProductController {
     return this.commandBus.execute(
       new RegisterProductCommand(
         ProductName.fromString(body.name),
-        TreeNodeCode.fromString(body.code),
         body.folderId === undefined || body.folderId === null
           ? null
           : Identity.fromString(body.folderId),
@@ -181,7 +182,7 @@ export class ProductController {
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({
     summary:
-      "Edit an existing product's name, naming, code and/or folder (a move, the System Admin's alone)",
+      "Edit an existing product's name, naming, code and/or folder (a move, the System Admin's alone, its destination giving it its code)",
   })
   @ApiNoContentResponse({ description: 'Product updated successfully' })
   @ApiBadRequestResponse({ schema: ValidationErrorSchema })
@@ -209,7 +210,9 @@ export class ProductController {
           editorRole,
           body.applyToRelatedRecords === true,
         ),
-        TreeNodeCode.fromString(body.code),
+        body.code === undefined
+          ? undefined
+          : TreeNodeCode.fromString(body.code),
         ProductController.folderOf(body.folderId),
         body.naming === undefined
           ? undefined

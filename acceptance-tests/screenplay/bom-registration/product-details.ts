@@ -27,8 +27,9 @@ export interface NewProductDetails {
    */
   name: string;
   components: NewComponentInProduct[];
-  /** The product's own code (required by `POST products` since the product tree). A step that names
-   * none gets `freshProductCode()`. */
+  /** The own code a precondition states. Nobody sends one when registering (issue #148: the system
+   * gives the smallest free two-digit code); `register-product.ts#RegisterProductAndRememberIt` makes
+   * a stated one true afterwards. Absent, the product keeps whatever it was given. */
   code?: string;
   /** The path of the folder it is registered in; absent or empty is the root (or `name`'s path). */
   folder?: string;
@@ -40,17 +41,8 @@ export interface NewProductDetails {
 let sequence = 0;
 const nextSequence = (): number => (sequence += 1);
 
-/**
- * A product code no Gherkin of the suite uses — for every product a step registers without naming
- * a code (the product tree made `code` required on `POST products` / `PATCH products/:id`). Codes
- * are unique only among the siblings of one folder, so a run-wide counter is more than enough. It
- * holds no «/» (a code may not), no «TMP» (the carry-over's search looks for that) and no digit
- * run a product-tree search could hit by accident.
- */
-export const freshProductCode = (): string => `P-${nextSequence()}x`;
-
-/** The same, for a folder a step registers without naming its code. */
-export const freshFolderCode = (): string => `F-${nextSequence()}x`;
+/** A name for a folder the scenario does not name. */
+export const freshFolderName = (): string => `پوشه تست ${nextSequence()}`;
 
 /**
  * A fresh, valid set of details for a brand-new raw material, nested inside a component — distinct
@@ -99,7 +91,6 @@ export const freshProductDetails = (
   return {
     name: `محصول تست ${n}-${Date.now()}`,
     components: [freshComponentInProduct()],
-    code: freshProductCode(),
     ...overrides,
   };
 };

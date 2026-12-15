@@ -16,7 +16,12 @@ import {
   isPresent,
   not,
 } from '@serenity-js/assertions';
-import { LastResponse, PostRequest, Send } from '@serenity-js/rest';
+import {
+  LastResponse,
+  PatchRequest,
+  PostRequest,
+  Send,
+} from '@serenity-js/rest';
 import { Click, Enter, isVisible, Key, Press, Text } from '@serenity-js/web';
 import { ProductsPage } from '../ui/products-page';
 import {
@@ -27,16 +32,26 @@ import {
   WaitForTheProductFormToBeAnswered,
 } from './products-form';
 import {
-  freshProductCode,
   NewProductDetails,
   rememberRegisteredProduct,
   theAttempt,
+  theLastRegisteredProduct,
 } from './product-details';
-import { ownNameOf, parentPathOf, pathOf, segmentsOf } from './product-path';
-import { ensureFolderPath, productsNamed } from './product-folder-records';
+import {
+  isTwoDigitCode,
+  ownNameOf,
+  parentPathOf,
+  pathOf,
+  segmentsOf,
+} from './product-path';
+import {
+  ensureFolderPath,
+  productsNamed,
+  read,
+} from './product-folder-records';
 import { rememberRegisteredComponent } from './component-details';
 import { DeclineTheMiOffer } from './mi-offer';
-import { ViewProductList } from './view-product-list';
+import { ProductSummary, ViewProductList } from './view-product-list';
 import { readAsTheSystemAdmin } from '../common/observer';
 import {
   asRecipe,
@@ -73,8 +88,6 @@ const registerRequestBody = (
   folderId: string | null = null,
 ) => ({
   name: placementOf(details).name,
-  // Required since the product tree; a step that names no code gets a fresh one.
-  code: details.code ?? freshProductCode(),
   ...(folderId === null ? {} : { folderId }),
   // Issue #141: sent only when the step says how the product is named, so a product registered
   // without saying is path-named by the backend's default — as one from before manual naming was.
@@ -116,9 +129,6 @@ export const RegisterProduct = {
               ProductsPage.nameField(),
             ),
           ]),
-      Enter.theValue(details.code ?? freshProductCode()).into(
-        ProductsPage.codeField(),
-      ),
       ...(placementOf(details).folder === ''
         ? []
         : [
@@ -324,14 +334,81 @@ const RememberTheRegisteredProductAndItsComponents = (
     },
   );
 
+/**
+ * Registers the product and remembers it. Where `details` states a code, the product carries it
+ * afterwards: the one the system gave is changed if it is another (issue #148), before anything
+ * references the product. A code no product can be given today («7», «tmp-1», «CAT6-01») is stored as
+ * written through the legacy door.
+ */
 export const RegisterProductAndRememberIt = (
   details: NewProductDetails,
 ): Task =>
   Task.where(
     d`#actor registers "${details.name}" and remembers it (and its components) as targets`,
-    RegisterProduct.viaApiUsing(details),
+    ...(details.code === undefined || isTwoDigitCode(details.code)
+      ? [RegisterProduct.viaApiUsing(details)]
+      : [
+          RegisterUnderlyingComponentsAndMaterials(details.components),
+          PostTheLegacyProduct(details, details.code),
+        ]),
+    // A refused registration would leave the previously remembered product to be recoded below.
+    ...(details.code === undefined
+      ? []
+      : [Ensure.that(LastResponse.status(), equals(201))]),
     RememberTheRegisteredProductAndItsComponents(details),
+    ...GiveTheProductItsStatedCode(details),
   );
+
+/** A product as it stood before the automatic codes, its code stored as written — the test stack's
+ * `POST testing/products/legacy-products`. */
+const PostTheLegacyProduct = (
+  details: NewProductDetails,
+  code: string,
+): Interaction =>
+  Interaction.where(
+    d`#actor registers "${details.name}" with the legacy code "${code}" (via the testing API)`,
+    async (actor) => {
+      const { name, folder } = placementOf(details);
+      const folderId = await ensureFolderPath(actor, segmentsOf(folder));
+      await Send.a(
+        PostRequest.to('testing/products/legacy-products').with({
+          name,
+          code,
+          ...(folderId === null ? {} : { folderId }),
+        }),
+      ).performAs(actor);
+      await Ensure.that(LastResponse.status(), equals(201)).performAs(actor);
+    },
+  );
+
+/** The code `details` states made that of the product last remembered: nothing to do when it states
+ * none, or the product already has it. A sibling holding it is refused, and fails here. */
+const GiveTheProductItsStatedCode = ({
+  name,
+  code,
+}: NewProductDetails): Interaction[] =>
+  code === undefined
+    ? []
+    : [
+        Interaction.where(
+          d`#actor makes sure "${name}" has code "${code}"`,
+          async (actor) => {
+            const { id } = theLastRegisteredProduct();
+            const product = (
+              await read<ProductSummary[]>(actor, 'products')
+            ).find((candidate) => candidate.id === id);
+            if (product?.code === code) {
+              return;
+            }
+            await Send.a(
+              PatchRequest.to(`products/${id}`).with({ code }),
+            ).performAs(actor);
+            await Ensure.that(LastResponse.status(), equals(204)).performAs(
+              actor,
+            );
+          },
+        ),
+      ];
 
 /**
  * «اینکه محصول «…» در سیستم ثبت شده باشد», idempotent within a scenario: registers `details` (via
@@ -351,7 +428,10 @@ export const RegisterProductUnlessRegistered = (
       CountOfProductsNamed(productPathOf(details)),
       isGreaterThan(0),
     )
-      .andIfSo(RememberTheRegisteredProductNamed(productPathOf(details)))
+      .andIfSo(
+        RememberTheRegisteredProductNamed(productPathOf(details)),
+        ...GiveTheProductItsStatedCode(details),
+      )
       .otherwise(RegisterProductAndRememberIt(details)),
   );
 
@@ -427,9 +507,6 @@ export const EnterNewProductDetails = (details: NewProductDetails): Task =>
     '#actor enters new product details, without registering any components yet',
     OpenNewProductForm(),
     Enter.theValue(details.name).into(ProductsPage.nameField()),
-    Enter.theValue(details.code ?? freshProductCode()).into(
-      ProductsPage.codeField(),
-    ),
   );
 
 /** The "اما هیچ جزئی برای محصول ثبت نمی کند" step: submits the already-open, component-less form. */
@@ -442,14 +519,13 @@ export const AttemptToRegisterProductWithNoComponents = (): Task =>
 
 /**
  * «… تلاش می کند محصول جدید «…» را بدون نام ثبت کند» — the new product form at the tree's root,
- * its name (path naming's closing phrase) left empty and only a code typed, submitted; a refusal
- * keeps the form open, with no offer.
+ * its name (path naming's closing phrase) left empty, submitted; a refusal keeps the form open, with
+ * no offer.
  */
 export const AttemptToRegisterProductWithoutAName = (): Task =>
   Task.where(
     '#actor attempts to register a new product without a name',
     OpenNewProductForm(),
-    Enter.theValue(freshProductCode()).into(ProductsPage.codeField()),
     Click.on(ProductsPage.submitButton()),
     WaitForTheProductFormToBeAnswered(),
   );

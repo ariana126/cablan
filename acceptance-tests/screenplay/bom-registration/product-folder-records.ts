@@ -3,16 +3,24 @@ import {
   CollectsArtifacts,
   d,
   Interaction,
+  Question,
   UsesAbilities,
 } from '@serenity-js/core';
 import { Ensure, equals } from '@serenity-js/assertions';
-import { GetRequest, LastResponse, PostRequest, Send } from '@serenity-js/rest';
-import { freshFolderCode } from './product-details';
+import {
+  DeleteRequest,
+  GetRequest,
+  LastResponse,
+  PatchRequest,
+  PostRequest,
+  Send,
+} from '@serenity-js/rest';
 import { ProductSummary } from './view-product-list';
 import {
   codesOf,
   folderIdAlong,
   isTheProductNamed,
+  isTwoDigitCode,
   ownNameOf,
   parentPathOf,
   pathOf,
@@ -22,7 +30,8 @@ import {
 /**
  * The product tree's folders as the API keeps them (`docs/superpowers/plans/2026-11-28-product-
  * tree.md`, Contract): `GET product-folders` is the flat list, each folder pointing at its parent
- * (null at the root); `POST product-folders` `{ parentId, name, code }` answers 201 `{ id }`.
+ * (null at the root); `POST product-folders` `{ parentId, name }` answers 201 `{ id }`, and the
+ * system gives the folder its code (issue #148).
  *
  * A path is resolved by walking it from the root, name by name, so two folders of one name in
  * different branches («شبکه › UTP › مس», «کواکسیال › مس») are never confused.
@@ -121,11 +130,69 @@ export const foldersBelow = (
   ]);
 };
 
+const theIdJustRegistered = async (actor: Reader): Promise<string> => {
+  await Ensure.that(LastResponse.status(), equals(201)).performAs(actor);
+  return (await actor.answer(LastResponse.body<{ id: string }>())).id;
+};
+
+/** `POST product-folders` as `actor`, which must succeed. Answers the folder's id; its code is the
+ * smallest one free under the parent. */
+const registerFolder = async (
+  actor: Reader,
+  parentId: string | null,
+  name: string,
+): Promise<string> => {
+  await Send.a(
+    PostRequest.to('product-folders').with({ parentId, name }),
+  ).performAs(actor);
+  return theIdJustRegistered(actor);
+};
+
+/** A folder as it stood before the automatic codes, its code stored as written — the test stack's
+ * `POST testing/products/legacy-folders`. */
+const registerLegacyFolder = async (
+  actor: Reader,
+  parentId: string | null,
+  name: string,
+  code: string,
+): Promise<string> => {
+  await Send.a(
+    PostRequest.to('testing/products/legacy-folders').with({
+      name,
+      code,
+      parentId,
+    }),
+  ).performAs(actor);
+  return theIdJustRegistered(actor);
+};
+
+/** Makes `code` the code of the folder just registered: changed only if the system gave it another.
+ * A sibling already holding `code` is refused (409), and fails the precondition here. */
+const giveTheFolderCode = async (
+  actor: Reader,
+  id: string,
+  code: string,
+): Promise<void> => {
+  const folder = (await readFolders(actor)).find(
+    (candidate) => candidate.id === id,
+  );
+  if (folder === undefined) {
+    throw new Error(`The folder just registered (${id}) is not in the tree.`);
+  }
+  if (folder.code === code) {
+    return;
+  }
+  await Send.a(
+    PatchRequest.to(`product-folders/${id}`).with({ name: folder.name, code }),
+  ).performAs(actor);
+  await Ensure.that(LastResponse.status(), equals(204)).performAs(actor);
+};
+
 /**
  * Makes the folder path `segments` true as `actor`, root first: a folder already there is reused
  * (and must carry the code the step states for it, if it states one — anything else is a
- * contradiction the Gherkin does not mean), a missing one is registered with its stated code or
- * `freshFolderCode()`. Answers the id of the last folder, `null` for the empty path.
+ * contradiction the Gherkin does not mean), a missing one is registered and, where a code is stated,
+ * given it. A stated code no folder can have today goes through the legacy door. Answers the id of the last folder, `null` for the empty path.
  */
 export const ensureFolderPath = async (
   actor: Reader,
@@ -150,15 +217,14 @@ export const ensureFolderPath = async (
       parentId = existing.id;
       continue;
     }
-    await Send.a(
-      PostRequest.to('product-folders').with({
-        parentId,
-        name,
-        code: code ?? freshFolderCode(),
-      }),
-    ).performAs(actor);
-    await Ensure.that(LastResponse.status(), equals(201)).performAs(actor);
-    parentId = (await actor.answer(LastResponse.body<{ id: string }>())).id;
+    if (code !== undefined && !isTwoDigitCode(code)) {
+      parentId = await registerLegacyFolder(actor, parentId, name, code);
+      continue;
+    }
+    parentId = await registerFolder(actor, parentId, name);
+    if (code !== undefined) {
+      await giveTheFolderCode(actor, parentId, code);
+    }
   }
   return parentId;
 };
@@ -200,3 +266,121 @@ export const RegisterFolderIn = (
 /** «… پوشه «A › X» با کد «C» در سیستم ثبت شده باشد» — X (the last name) carries code C. */
 export const RegisterFolderAt = (path: string, code: string): Interaction =>
   RegisterFolderIn(parentPathOf(path), ownNameOf(path), code);
+
+/** A run of nodes by their codes, «N پوشه با کدهای «01» تا «90»». */
+export interface CodeRun {
+  count: number;
+  from: string;
+  to: string;
+}
+
+const codesOfTheRun = ({ count, from, to }: CodeRun): string[] => {
+  const first = Number(from);
+  if (Number(to) - first + 1 !== count) {
+    throw new Error(`"${from}" to "${to}" is not ${count} codes.`);
+  }
+  return Array.from({ length: count }, (_, index) =>
+    String(first + index).padStart(2, '0'),
+  );
+};
+
+/**
+ * «… 90 پوشه با کدهای «01» تا «90» و 9 محصول با کدهای «91» تا «99» در پوشه «X» ثبت شده باشند» — the
+ * folders, then the products, registered one after the other in an empty folder, so each is given
+ * the next code by itself. One login and one read of the tree for all of them: a read or a login per
+ * node would not fit the step timeout. That read checks every node got the code the step states.
+ */
+export const FillTheFolder = (
+  path: string,
+  folders: CodeRun,
+  products?: CodeRun,
+): Interaction =>
+  Interaction.where(
+    d`#actor fills folder "${path}" with folders ${folders.from} to ${folders.to}`,
+    async (actor) => {
+      const folderCodes = codesOfTheRun(folders);
+      const productCodes =
+        products === undefined ? [] : codesOfTheRun(products);
+      const parentId = await ensureFolderPath(actor, segmentsOf(path));
+      for (const code of folderCodes) {
+        await registerFolder(actor, parentId, `پوشه تست ${code}`);
+      }
+      for (const code of productCodes) {
+        await Send.a(
+          PostRequest.to('products').with({
+            name: `محصول تست ${code}`,
+            folderId: parentId,
+          }),
+        ).performAs(actor);
+        await Ensure.that(LastResponse.status(), equals(201)).performAs(actor);
+      }
+      const held = {
+        folders: (await readFolders(actor))
+          .filter((folder) => folder.parentId === parentId)
+          .map(({ code }) => code)
+          .sort(),
+        products: (await read<ProductSummary[]>(actor, 'products'))
+          .filter((product) => product.folderId === parentId)
+          .map(({ code }) => code ?? '')
+          .sort(),
+      };
+      await Ensure.that(
+        Question.about(d`the codes folder "${path}" holds`, () => held),
+        equals({ folders: folderCodes, products: productCodes }),
+      ).performAs(actor);
+    },
+  );
+
+const deleted = async (actor: Reader, resource: string): Promise<void> => {
+  await Send.a(DeleteRequest.to(resource)).performAs(actor);
+  await Ensure.that(LastResponse.status(), equals(204)).performAs(actor);
+};
+
+/** «… پوشه «…» حذف شده باشد» — with every folder below it. */
+export const DeleteFolderAt = (path: string): Interaction =>
+  Interaction.where(
+    d`#actor deletes folder "${path}" (via API)`,
+    async (actor) => {
+      const folder = theFolderAt(await readFolders(actor), path);
+      await deleted(actor, `product-folders/${folder.id}`);
+    },
+  );
+
+/** The one product directly in the folder at `folderPath` that `isTheOne` picks, deleted. */
+const deleteTheProductIn = async (
+  actor: Reader,
+  folderPath: string,
+  isTheOne: (product: ProductSummary) => boolean,
+): Promise<void> => {
+  const folderId = theFolderIdAt(await readFolders(actor), folderPath);
+  const matches = (await read<ProductSummary[]>(actor, 'products')).filter(
+    (product) => (product.folderId ?? null) === folderId && isTheOne(product),
+  );
+  if (matches.length !== 1) {
+    throw new Error(
+      `Expected one such product in "${folderPath}", found ${matches.length}.`,
+    );
+  }
+  await deleted(actor, `products/${matches[0].id}`);
+};
+
+/** «… محصول «A › X» حذف شده باشد» */
+export const DeleteProductAt = (path: string): Interaction =>
+  Interaction.where(d`#actor deletes product "${path}" (via API)`, (actor) =>
+    deleteTheProductIn(
+      actor,
+      parentPathOf(path),
+      ({ name }) => name === ownNameOf(path),
+    ),
+  );
+
+/** «محصول دارای کد «C» در پوشه «A» حذف شده باشد» */
+export const DeleteProductWithCode = (
+  folderPath: string,
+  code: string,
+): Interaction =>
+  Interaction.where(
+    d`#actor deletes the product with code "${code}" in "${folderPath}" (via API)`,
+    (actor) =>
+      deleteTheProductIn(actor, folderPath, (product) => product.code === code),
+  );

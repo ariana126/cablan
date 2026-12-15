@@ -1,17 +1,23 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiPropertyOptional } from '@nestjs/swagger';
 import type { ProductNamingValue } from '@products/domain/value/product-naming.vo';
+import { TreeNodeCode } from '@products/domain/value/tree-node-code.vo';
 import { Transform } from 'class-transformer';
 import {
   IsBoolean,
-  IsDefined,
   IsEnum,
-  IsNotEmpty,
   IsOptional,
   IsString,
   IsUUID,
   Matches,
+  ValidateIf,
 } from 'class-validator';
 
+import {
+  asTypedCode,
+  codeIsSent,
+  TREE_NODE_CODE_DESCRIPTION,
+  TREE_NODE_CODE_REFUSAL,
+} from '../../tree-node-code.validation';
 import { PRODUCT_NAMINGS } from './register-product.dto';
 
 // No composition since ADR 0011: `components`, `replacesId` and
@@ -43,22 +49,18 @@ export class UpdateProductDto {
   })
   naming?: ProductNamingValue;
 
-  /** Its own code in the product tree — required, like a material's. */
-  // Trimmed before validation, so a whitespace-only code is a 400 on `code`;
-  // free text, never "/" — the separator full codes are joined with.
-  @Transform(({ value }: { value: unknown }) =>
-    typeof value === 'string' ? value.trim() : value,
-  )
-  @IsDefined()
-  @IsString()
-  @IsNotEmpty()
-  @Matches(/^[^/]*$/, { message: 'code must not contain "/"' })
-  @ApiProperty({
-    example: '7',
-    description:
-      'Its own code in the product tree: free text without "/"; leading zeros kept, Persian digits stored as English ones',
+  /**
+   * Its own code — left as it is when absent (issue #148). Ignored when
+   * `folderId` moves the product: its new folder gives it one.
+   */
+  @Transform(asTypedCode)
+  @ValidateIf(codeIsSent)
+  @Matches(TreeNodeCode.PATTERN, TREE_NODE_CODE_REFUSAL)
+  @ApiPropertyOptional({
+    example: '07',
+    description: `${TREE_NODE_CODE_DESCRIPTION}. Ignored when folderId moves the product: the destination gives it the smallest free code there`,
   })
-  code: string;
+  code?: string;
 
   /**
    * The folder of the product tree it goes to: absent leaves it where it
@@ -70,7 +72,7 @@ export class UpdateProductDto {
     type: String,
     nullable: true,
     description:
-      'The folder of the product tree it goes to: absent leaves it where it is, null is the root, another folder moves it',
+      'The folder of the product tree it goes to: absent leaves it where it is, null is the root, another folder moves it, where it gets the smallest free code',
     example: '550e8400-e29b-41d4-a716-446655440000',
   })
   folderId?: string | null;

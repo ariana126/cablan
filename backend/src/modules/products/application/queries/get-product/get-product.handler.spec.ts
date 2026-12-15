@@ -17,7 +17,7 @@ describe('GetProductHandler', () => {
     const product = productRepository.seed(
       Product.register(
         ProductName.fromString('Widget'),
-        TreeNodeCode.fromString('P-1'),
+        TreeNodeCode.fromStored('P-1'),
         TreePath.root(),
         ProductNaming.path(),
       ),
@@ -42,7 +42,7 @@ describe('GetProductHandler', () => {
     const product = productRepository.seed(
       Product.register(
         ProductName.fromString('LEGRAND'),
-        TreeNodeCode.fromString('7'),
+        TreeNodeCode.fromStored('7'),
         TreePath.of([network]),
         ProductNaming.path(),
       ),

@@ -8,8 +8,8 @@ import { ProductFullNameChanged } from '@products/domain/events/product-full-nam
 import { ProductCannotHaveChildren } from '@products/domain/exceptions/product-cannot-have-children.exception';
 import { ProductFolderMoveIntoItself } from '@products/domain/exceptions/product-folder-move-into-itself.exception';
 import { ProductFullNameTaken } from '@products/domain/exceptions/product-full-name-taken.exception';
-import { ProductTreeCodeTaken } from '@products/domain/exceptions/product-tree-code-taken.exception';
 import { ProductTreeNameTaken } from '@products/domain/exceptions/product-tree-name-taken.exception';
+import { ProductTreeParentFull } from '@products/domain/exceptions/product-tree-parent-full.exception';
 import { ProductNaming } from '@products/domain/value/product-naming.vo';
 
 import { MoveProductFolderCommand } from './move-product-folder.command';
@@ -43,7 +43,7 @@ describe('MoveProductFolderHandler', () => {
 
     expect(utp.parentId()).toEqual(power.id);
     expect(legrand.fullName()).toBe('قدرت UTP مس LEGRAND');
-    expect(legrand.fullCode()).toBe('01/003/4/7');
+    expect(legrand.fullCode()).toBe('01/01/4/7');
     expect(folders.savedEvents).toEqual([
       new ProductFolderMoved(
         utp.id.asString(),
@@ -51,6 +51,8 @@ describe('MoveProductFolderHandler', () => {
         power.id.asString(),
         'شبکه',
         'قدرت',
+        '003',
+        '01',
       ),
     ]);
     expect(products.savedEvents).toEqual([
@@ -59,7 +61,7 @@ describe('MoveProductFolderHandler', () => {
         'شبکه UTP مس LEGRAND',
         'قدرت UTP مس LEGRAND',
         '02/003/4/7',
-        '01/003/4/7',
+        '01/01/4/7',
         utp.id.asString(),
       ),
     ]);
@@ -78,16 +80,16 @@ describe('MoveProductFolderHandler', () => {
     await sut.execute(new MoveProductFolderCommand(utp.id, power.id));
 
     expect(manual.fullName()).toBe('کابل لگراند');
-    expect(manual.fullCode()).toBe('01/003/4/9');
+    expect(manual.fullCode()).toBe('01/01/4/9');
   });
 
-  it('moves a folder to the root', async () => {
+  it('moves a folder to the root, coded after the nodes there', async () => {
     const { sut, utp, legrand } = makeSut();
 
     await sut.execute(new MoveProductFolderCommand(utp.id, null));
 
     expect(utp.parentId()).toBeNull();
-    expect(legrand.fullCode()).toBe('003/4/7');
+    expect(legrand.fullCode()).toBe('03/4/7');
   });
 
   it('takes the structure lock exclusive first, then the source and destination parents', async () => {
@@ -139,20 +141,37 @@ describe('MoveProductFolderHandler', () => {
     ).rejects.toBeInstanceOf(ProductFolderMoveIntoItself);
   });
 
-  it('refuses a destination where a product has its name, or a folder its code', async () => {
-    const { sut, folders, productIn, utp, power } = makeSut();
+  it('refuses a destination where a product has its name', async () => {
+    const { sut, productIn, utp, power } = makeSut();
     productIn(power, 'UTP', '9');
 
     await expect(
       sut.execute(new MoveProductFolderCommand(utp.id, power.id)),
     ).rejects.toThrow(ProductTreeNameTaken.of('UTP'));
+  });
 
-    const lighting = folders.seedUnder(null, 'روشنایی', '05');
-    folders.seedUnder(lighting, 'FTP', '003');
+  // Issue #148: the destination gives it its code.
+  it('takes the smallest free code of its destination, whatever it was coded', async () => {
+    const { sut, folders, productIn, power } = makeSut();
+    folders.seedUnder(power, 'NYY', '01');
+    productIn(power, 'NYM', '03');
+    const old = folders.seedUnder(null, 'قدیمی', 'tmp-4');
+
+    await sut.execute(new MoveProductFolderCommand(old.id, power.id));
+
+    expect(old.code().asString()).toBe('02');
+  });
+
+  it('refuses a destination whose 99 codes are taken, changing nothing', async () => {
+    const { sut, folders, fill, utp, power, legrand } = makeSut();
+    fill(power);
+
     await expect(
-      sut.execute(new MoveProductFolderCommand(utp.id, lighting.id)),
-    ).rejects.toThrow(ProductTreeCodeTaken.of('003'));
-    expect(utp.parentId()).not.toEqual(lighting.id);
+      sut.execute(new MoveProductFolderCommand(utp.id, power.id)),
+    ).rejects.toThrow(ProductTreeParentFull.of(power.id.asString()));
+    expect(utp.code().asString()).toBe('003');
+    expect(legrand.fullCode()).toBe('02/003/4/7');
+    expect(folders.savedEvents).toEqual([]);
   });
 
   it('refuses a move giving a product below the full name of a product elsewhere', async () => {
@@ -211,6 +230,7 @@ describe('MoveProductFolderHandler', () => {
 
     await sut.execute(new MoveProductFolderCommand(utp.id, network.id));
 
+    expect(utp.code().asString()).toBe('003');
     expect(folders.savedEvents).toEqual([]);
     expect(products.saved).toEqual([]);
   });

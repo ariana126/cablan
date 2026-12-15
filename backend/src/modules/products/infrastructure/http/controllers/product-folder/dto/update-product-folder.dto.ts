@@ -1,4 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { TreeNodeCode } from '@products/domain/value/tree-node-code.vo';
 import { Transform } from 'class-transformer';
 import {
   IsBoolean,
@@ -7,7 +8,15 @@ import {
   IsOptional,
   IsString,
   Matches,
+  ValidateIf,
 } from 'class-validator';
+
+import {
+  asTypedCode,
+  codeIsSent,
+  TREE_NODE_CODE_DESCRIPTION,
+  TREE_NODE_CODE_REFUSAL,
+} from '../../tree-node-code.validation';
 
 export class UpdateProductFolderDto {
   @Transform(({ value }: { value: unknown }) =>
@@ -19,15 +28,15 @@ export class UpdateProductFolderDto {
   @ApiProperty({ example: 'شبکه' })
   name: string;
 
-  @Transform(({ value }: { value: unknown }) =>
-    typeof value === 'string' ? value.trim() : value,
-  )
-  @IsDefined()
-  @IsString()
-  @IsNotEmpty()
-  @Matches(/^[^/]*$/, { message: 'code must not contain "/"' })
-  @ApiProperty({ example: '02' })
-  code: string;
+  /** Its own code — left as it is when absent (issue #148). */
+  @Transform(asTypedCode)
+  @ValidateIf(codeIsSent)
+  @Matches(TreeNodeCode.PATTERN, TREE_NODE_CODE_REFUSAL)
+  @ApiPropertyOptional({
+    example: '02',
+    description: TREE_NODE_CODE_DESCRIPTION,
+  })
+  code?: string;
 
   /**
    * The System Admin's confirmation, after a 409 `record-has-dependents`, to

@@ -17,6 +17,7 @@ export interface ProductFormModel {
   readonly name: string;
   /** «نحوه نام‌گذاری» (issue #141). */
   readonly naming: ProductNaming;
+  /** Its own code — on an edit that leaves it in its folder; otherwise the server assigns it. */
   readonly code: string;
   /** The «پوشه» picker's value: a folder id, or `ROOT_FOLDER` (`''` once cleared) for the root. */
   readonly folderId: string;
@@ -25,23 +26,31 @@ export interface ProductFormModel {
 /** The folder dialog's model. */
 export interface FolderFormModel {
   readonly name: string;
+  /** Its own code, on an edit; a new folder's is assigned by the server. */
   readonly code: string;
 }
 
-/** The move dialog's model: the «مقصد» picker's value (a folder id or `ROOT_FOLDER`), and a code. */
+/** The move dialog's model: the «مقصد» picker's value, a folder id or `ROOT_FOLDER`. */
 export interface MoveFormModel {
   readonly destination: string;
-  /** Asked only of a product with no code yet (from before the tree); otherwise unused. */
-  readonly code: string;
 }
 
 const FORBIDDEN = 'شما اجازهٔ انجام این عملیات را ندارید.';
 const UNREACHABLE = 'خطایی در برقراری ارتباط با سرور رخ داد. دوباره تلاش کنید.';
 const NAME_TAKEN = 'این نام در همین پوشه برای پوشه یا محصول دیگری ثبت شده است.';
 const CODE_TAKEN = 'این کد در همین پوشه برای پوشه یا محصول دیگری ثبت شده است.';
-const CODE_REFUSED = 'کد را وارد کنید؛ علامت «/» در کد مجاز نیست.';
+/** A code edited to anything but two digits — said by the forms, and for the API's own refusal. */
+export const CODE_REFUSED = 'کد باید دو رقمی و از ۰۱ تا ۹۹ باشد.';
 const FOLDER_GONE = 'این پوشه دیگر وجود ندارد. صفحه را تازه‌سازی کنید.';
 const UNDER_A_PRODUCT = 'زیر یک محصول نمی‌توان پوشه یا محصولی ثبت کرد.';
+
+/** Folders and products share the 99 codes of one parent; `folder` is what the full one is called
+ * where it is said. */
+function parentFullMessage(folderId: string | null | undefined, folder: string): string {
+  return folderId === null
+    ? 'ظرفیت ریشهٔ درخت تکمیل است؛ در ریشه حداکثر ۹۹ پوشه و محصول، روی هم، جا می‌گیرد.'
+    : `ظرفیت ${folder} تکمیل است؛ در هر پوشه حداکثر ۹۹ پوشه و محصول، روی هم، جا می‌گیرد.`;
+}
 
 /** The words of a product tree refusal shared by the product form and the folder dialog, or
  * `undefined` for anything else. */
@@ -51,6 +60,8 @@ function productTreeRefusal(problem: ProblemDetails): string | undefined {
       return NAME_TAKEN;
     case PROBLEM.productTreeCodeTaken:
       return CODE_TAKEN;
+    case PROBLEM.productTreeParentFull:
+      return parentFullMessage(problem.folderId, 'این پوشه');
     case PROBLEM.productFullNameTaken:
       return fullNameTakenMessage(problem.fullName);
     case PROBLEM.productCannotHaveChildren:
@@ -99,8 +110,8 @@ export function mapProductFormError(
     return (problem.errors ?? []).map((fieldError) => toFieldError(fieldError, form));
   }
 
-  // The product tree: the server checks the name under the folder, then the code, then the full
-  // name across the tree — and owns each rule. Every refusal is said at the form root, the form's
+  // The product tree: the server checks the name under the folder, then the code (or that
+  // one is left), then the full name across the tree — and owns each rule. Every refusal is said at the form root, the form's
   // one `role="alert"` banner, like this form's other refusals: a `mat-error` under a field is no
   // alert, so a refused save would look unanswered.
   const treeRefusal = productTreeRefusal(problem);
@@ -219,8 +230,8 @@ export function mapMoveError(error: unknown): readonly ValidationError.WithOptio
       return atDestination('پوشه را نمی‌توان به خودش یا یکی از زیرپوشه‌هایش منتقل کرد.');
     case PROBLEM.productTreeNameTaken:
       return atDestination('در پوشهٔ مقصد، پوشه یا محصولی با همین نام وجود دارد.');
-    case PROBLEM.productTreeCodeTaken:
-      return atDestination('در پوشهٔ مقصد، پوشه یا محصولی با همین کد وجود دارد.');
+    case PROBLEM.productTreeParentFull:
+      return atDestination(parentFullMessage(problem.folderId, 'پوشهٔ مقصد'));
     case PROBLEM.productFullNameTaken:
       return atDestination(fullNameTakenMessage(problem.fullName));
     case PROBLEM.productCannotHaveChildren:

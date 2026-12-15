@@ -54,6 +54,7 @@ import {
   ProductFullNameTakenSchema,
   ProductTreeCodeTakenSchema,
   ProductTreeNameTakenSchema,
+  ProductTreeParentFullSchema,
 } from '../product-tree.problems';
 import { CreateProductFolderDto } from './dto/create-product-folder.dto';
 import { MoveProductFolderDto } from './dto/move-product-folder.dto';
@@ -107,7 +108,8 @@ export class ProductFolderController {
   @Roles(...WRITERS)
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
-    summary: 'Register a folder at the root or in another folder',
+    summary:
+      'Register a folder at the root or in another folder, coded with the smallest free code there',
   })
   @ApiCreatedResponse({ schema: ProductFolderCreatedSchema })
   @ApiBadRequestResponse({ schema: ValidationErrorSchema })
@@ -118,7 +120,7 @@ export class ProductFolderController {
     schema: {
       oneOf: [
         ProductTreeNameTakenSchema,
-        ProductTreeCodeTakenSchema,
+        ProductTreeParentFullSchema,
         ProductCannotHaveChildrenSchema,
       ],
     },
@@ -133,7 +135,6 @@ export class ProductFolderController {
       new RegisterProductFolderCommand(
         toParent(body.parentId),
         TreeNodeName.fromString(body.name),
-        TreeNodeCode.fromString(body.code),
       ),
     );
     return { id };
@@ -173,7 +174,9 @@ export class ProductFolderController {
       new EditProductFolderCommand(
         Identity.fromString(id),
         TreeNodeName.fromString(body.name),
-        TreeNodeCode.fromString(body.code),
+        body.code === undefined
+          ? undefined
+          : TreeNodeCode.fromString(body.code),
         await this.applyToRelatedRecords.askedBy(
           user,
           body.applyToRelatedRecords,
@@ -188,7 +191,7 @@ export class ProductFolderController {
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({
     summary:
-      'Move a folder, with everything below it, into another folder or to the root',
+      'Move a folder, with everything below it, into another folder or to the root, where it gets the smallest free code',
   })
   @ApiNoContentResponse({ description: 'Folder moved' })
   @ApiBadRequestResponse({ schema: ValidationErrorSchema })
@@ -201,7 +204,7 @@ export class ProductFolderController {
         ProductFolderMoveIntoItselfSchema,
         ProductCannotHaveChildrenSchema,
         ProductTreeNameTakenSchema,
-        ProductTreeCodeTakenSchema,
+        ProductTreeParentFullSchema,
         ProductFullNameTakenSchema,
         RecordHasDependentsSchema,
       ],

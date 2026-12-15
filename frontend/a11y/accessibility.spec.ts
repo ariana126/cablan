@@ -285,9 +285,9 @@ async function seedAuthenticatedPage(page: Page): Promise<void> {
           id: 'f2',
           parentId: 'f1',
           name: 'UTP',
-          code: '003',
+          code: '03',
           fullName: 'شبکه UTP',
-          fullCode: '02/003',
+          fullCode: '02/03',
         },
       ],
     }),
@@ -298,18 +298,18 @@ async function seedAuthenticatedPage(page: Page): Promise<void> {
         {
           id: '2',
           name: 'LEGRAND',
-          code: '7',
+          code: '07',
           folderId: 'f2',
           fullName: 'شبکه UTP LEGRAND',
-          fullCode: '02/003/7',
+          fullCode: '02/03/07',
         },
         {
           id: '1',
           name: 'محصول نمونه',
-          code: 'TMP-1',
+          code: 'tmp-1',
           folderId: null,
           fullName: 'محصول نمونه',
-          fullCode: 'TMP-1',
+          fullCode: 'tmp-1',
         },
       ],
     }),
@@ -330,7 +330,7 @@ async function seedAuthenticatedPage(page: Page): Promise<void> {
                   standardLength: 305,
                   productId: '1',
                   productName: 'محصول نمونه',
-                  productCode: 'TMP-1',
+                  productCode: 'tmp-1',
                   components: [
                     {
                       componentId: '1',
@@ -347,7 +347,7 @@ async function seedAuthenticatedPage(page: Page): Promise<void> {
                   standardLength: 500,
                   productId: '2',
                   productName: 'شبکه UTP LEGRAND',
-                  productCode: '02/003/7',
+                  productCode: '02/03/07',
                   components: [
                     {
                       componentId: '1',
@@ -2047,10 +2047,10 @@ async function stubProductRegistration(page: Page): Promise<void> {
             id: '3',
             name: 'محصول تازه',
             naming: 'path',
-            code: '9',
+            code: '09',
             folderId: null,
             fullName: 'محصول تازه',
-            fullCode: '9',
+            fullCode: '09',
           },
         })
       : route.fallback(),
@@ -2061,7 +2061,6 @@ async function openMiOffer(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'محصول جدید', exact: true }).click();
   const form = page.getByRole('dialog', { name: 'افزودن محصول' });
   await form.getByLabel('عبارت تکمیلی').fill('محصول تازه');
-  await form.getByRole('textbox', { name: 'کد', exact: true }).fill('9');
   await form.getByRole('button', { name: 'ثبت محصول' }).click();
   await expect(page.getByRole('dialog', { name: OFFER_MI })).toBeVisible();
 }
@@ -2203,7 +2202,7 @@ for (const colourScheme of colourSchemes) {
                 standardLength: 305,
                 productId: '1',
                 productName: 'محصول نمونه',
-                productCode: 'TMP-1',
+                productCode: 'tmp-1',
                 components: [],
                 standardBomCount: 0,
                 currentStandardBomId: null,
@@ -2939,8 +2938,42 @@ for (const colourScheme of colourSchemes) {
     await auditRoute(page, '/products', colourScheme, async (opened) => {
       await opened.getByRole('button', { name: 'پوشه جدید', exact: true }).click();
       await expect(
-        opened.getByRole('dialog', { name: 'پوشه جدید', exact: true }).getByLabel('کد'),
+        opened
+          .getByRole('dialog', { name: 'پوشه جدید', exact: true })
+          .getByText('کد پوشه را سیستم هنگام ثبت تعیین می‌کند.'),
       ).toBeVisible();
+    });
+  });
+
+  // Issue #148: a code edited to anything but 01–99 is refused under its field.
+  test(`/products' folder edit with its code refused has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
+    page,
+  }) => {
+    await seedAuthenticatedPage(page);
+    await auditRoute(page, '/products', colourScheme, async (opened) => {
+      await openNodeMenuItem(opened, 'شبکه', 'ویرایش');
+      const dialog = opened.getByRole('dialog', { name: 'ویرایش پوشه', exact: true });
+      await dialog.getByRole('textbox', { name: 'کد', exact: true }).fill('5');
+      await dialog.getByRole('button', { name: 'ثبت', exact: true }).click();
+      await expect(dialog.getByText('کد باید دو رقمی و از ۰۱ تا ۹۹ باشد.')).toBeVisible();
+    });
+  });
+
+  // Issue #148: with another folder chosen, «کد» gives way to a note that the folder assigns it.
+  test(`/products' product edit changing its folder has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
+    page,
+  }) => {
+    await seedAuthenticatedPage(page);
+    await auditRoute(page, '/products', colourScheme, async (opened) => {
+      await openNodeMenuItem(opened, 'محصول نمونه', 'ویرایش');
+      const dialog = opened.getByRole('dialog', { name: 'ویرایش محصول نمونه' });
+      await expect(dialog.getByRole('textbox', { name: 'کد', exact: true })).toHaveValue('tmp-1');
+      await dialog.getByRole('combobox', { name: 'پوشه', exact: true }).click();
+      await opened.getByRole('option', { name: 'شبکه', exact: true }).click();
+      await expect(
+        dialog.getByText('با جابه‌جایی محصول، سیستم کد آن را در پوشهٔ مقصد تعیین می‌کند.'),
+      ).toBeVisible();
+      await expect(dialog.getByRole('textbox', { name: 'کد', exact: true })).toHaveCount(0);
     });
   });
 }

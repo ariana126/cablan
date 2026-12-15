@@ -123,8 +123,6 @@ export const namesFrom = (written: string): string[] =>
 export interface MiSpec {
   miCode: string;
   productName?: string;
-  /** The product's code, where the step names it. */
-  productCode?: string;
   standardLength?: number;
   recipe?: RecipeLine[];
 }
@@ -153,7 +151,7 @@ export const forgetTheMiAttempts = (): void => {
  */
 const ensureTheProduct = async (
   reader: Reader,
-  spec: Pick<MiSpec, 'productName' | 'productCode' | 'recipe'>,
+  spec: Pick<MiSpec, 'productName' | 'recipe'>,
 ): Promise<{ id: string; name: string }> => {
   // An `Interaction`'s actor is typed without `PerformsActivities`, though it always is an `Actor`.
   const actor = reader as Actor;
@@ -168,7 +166,6 @@ const ensureTheProduct = async (
   await RegisterProductUnlessRegistered(
     freshProductDetails({
       name: spec.productName,
-      ...(spec.productCode === undefined ? {} : { code: spec.productCode }),
     }),
   ).performAs(actor);
   return theProductRegisteredWithName(spec.productName);

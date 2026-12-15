@@ -24,6 +24,7 @@ import { ProductFullNameEmpty } from '@products/domain/exceptions/product-full-n
 import { ProductFullNameTaken } from '@products/domain/exceptions/product-full-name-taken.exception';
 import { ProductTreeCodeTaken } from '@products/domain/exceptions/product-tree-code-taken.exception';
 import { ProductTreeNameTaken } from '@products/domain/exceptions/product-tree-name-taken.exception';
+import { ProductTreeParentFull } from '@products/domain/exceptions/product-tree-parent-full.exception';
 import { Product } from '@products/domain/product.aggregate';
 import { ProductName } from '@products/domain/value/product-name.vo';
 import { ProductNaming } from '@products/domain/value/product-naming.vo';
@@ -65,7 +66,7 @@ function seedProduct(
   return productRepository.seed(
     Product.register(
       ProductName.fromString(name),
-      TreeNodeCode.fromString(`P-${name}`),
+      TreeNodeCode.fromStored(`P-${name}`),
       TreePath.root(),
       ProductNaming.path(),
     ),
@@ -255,16 +256,16 @@ describe('EditProductHandler', () => {
     it('edits its own code, recomputing its full code', async () => {
       const { sut, product, productRepository } = placed();
 
-      await sut.execute(treeEdit(product, { code: '8' }));
+      await sut.execute(treeEdit(product, { code: '08' }));
 
-      expect(product.fullCode()).toBe('02/003/8');
+      expect(product.fullCode()).toBe('02/003/08');
       expect(productRepository.savedEvents).toEqual([
         new ProductRenamed(
           product.id.asString(),
           'LEGRAND',
           'LEGRAND',
           '7',
-          '8',
+          '08',
           'path',
           'path',
         ),
@@ -296,7 +297,9 @@ describe('EditProductHandler', () => {
           'شبکه UTP LEGRAND',
           'قدرت LEGRAND',
           '02/003/7',
-          '01/7',
+          '01/01',
+          '7',
+          '01',
         ),
       ]);
     });
@@ -311,7 +314,8 @@ describe('EditProductHandler', () => {
         treeEdit(product, { folderId: null, editorRole: Role.SystemAdmin }),
       );
       expect(product.folderId()).toBeNull();
-      expect(product.fullCode()).toBe('7');
+      // Beside «قدرت» (01) and «شبکه» (02) there.
+      expect(product.fullCode()).toBe('03');
     });
 
     it('locks the children of the folder it leaves and of the one it goes to', async () => {
@@ -333,7 +337,7 @@ describe('EditProductHandler', () => {
     it('locks the product against snapshots before it asks what references it', async () => {
       const { sut, lockObserver, product } = placed();
 
-      await sut.execute(treeEdit(product, { code: '8' }));
+      await sut.execute(treeEdit(product, { code: '08' }));
 
       expect(lockObserver.lockedWhenFirstAsked).toEqual([product.id]);
     });
@@ -366,19 +370,22 @@ describe('EditProductHandler', () => {
 
     it('refuses a code a folder beside it has', async () => {
       const { sut, folders, product, utp } = placed();
-      folders.seedUnder(utp, 'مس', '4');
+      folders.seedUnder(utp, 'مس', '04');
 
       await expect(
-        sut.execute(treeEdit(product, { code: '4' })),
-      ).rejects.toThrow(ProductTreeCodeTaken.of('4'));
+        sut.execute(treeEdit(product, { code: '04' })),
+      ).rejects.toThrow(ProductTreeCodeTaken.of('04'));
     });
 
     it('accepts keeping its own name and code beside its siblings', async () => {
-      const { sut, folders, product, productRepository, utp } = placed();
+      const { sut, folders, productRepository, utp } = placed();
+      const product = productRepository.seed(
+        productAt(folders.locationIn(utp), 'NYY', '07'),
+      );
       productRepository.seed(productAt(folders.locationIn(utp), 'NEXANS', '8'));
 
       await expect(
-        sut.execute(treeEdit(product, { name: 'LEGRAND', code: '7' })),
+        sut.execute(treeEdit(product, { name: 'NYY', code: '07' })),
       ).resolves.toBeUndefined();
     });
 
@@ -418,6 +425,93 @@ describe('EditProductHandler', () => {
           }),
         ),
       ).rejects.toThrow(ProductCannotHaveChildren.of(other.id.asString()));
+    });
+
+    // Issue #148: the system gives codes; an edit may set another.
+    describe('its code', () => {
+      it('is kept, a tmp one too, when none is given', async () => {
+        const { sut, folders, productRepository, utp } = placed();
+        const old = productRepository.seed(
+          productAt(folders.locationIn(utp), 'قدیمی', 'tmp-3'),
+        );
+
+        await sut.execute(treeEdit(old, { name: 'NEXANS' }));
+
+        expect(old.code()?.asString()).toBe('tmp-3');
+        expect(old.fullCode()).toBe('02/003/tmp-3');
+      });
+
+      it('is the smallest free one of the folder it moves to, the one sent ignored', async () => {
+        const { sut, folders, productRepository, product, power } = placed();
+        folders.seedUnder(power, 'NYY', '01');
+        productRepository.seed(
+          productAt(folders.locationIn(power), 'NYM', '03'),
+        );
+
+        await sut.execute(
+          treeEdit(product, {
+            code: '09',
+            folderId: power.id,
+            editorRole: Role.SystemAdmin,
+          }),
+        );
+
+        expect(product.fullCode()).toBe('01/02');
+      });
+
+      it('is kept when its own folder is resent', async () => {
+        const { sut, productRepository, product, utp } = placed();
+
+        await sut.execute(
+          treeEdit(product, {
+            folderId: utp.id,
+            editorRole: Role.SystemAdmin,
+          }),
+        );
+
+        expect(product.code()?.asString()).toBe('7');
+        expect(productRepository.savedEvents).toEqual([]);
+      });
+
+      it('is given to a product that has none yet, when it is edited', async () => {
+        const { sut, productRepository } = placed();
+        const old = productRepository.seed(
+          Product.fromPersistence(
+            Identity.new(),
+            ProductName.fromString('کابل NYY'),
+            null,
+            { folderId: null, fullName: 'کابل NYY', fullCode: null },
+            ProductNaming.path(),
+          ),
+        );
+
+        await sut.execute(treeEdit(old, { name: 'کابل NYM' }));
+
+        // «قدرت» is 01 and «شبکه» 02 at the root.
+        expect(old.fullCode()).toBe('03');
+      });
+
+      it('refuses a move into a folder whose 99 codes are taken, changing nothing', async () => {
+        const { sut, folders, productRepository, product, power } = placed();
+        for (let number = 1; number <= 99; number++) {
+          folders.seedUnder(
+            power,
+            `گره ${number}`,
+            String(number).padStart(2, '0'),
+          );
+        }
+
+        await expect(
+          sut.execute(
+            treeEdit(product, {
+              folderId: power.id,
+              editorRole: Role.SystemAdmin,
+            }),
+          ),
+        ).rejects.toThrow(ProductTreeParentFull.of(power.id.asString()));
+        expect(product.fullCode()).toBe('02/003/7');
+        expect(productRepository.savedEvents).toEqual([]);
+      });
     });
 
     // Issue #137: where a product sits in the tree is the System Admin's to
@@ -466,14 +560,14 @@ describe('EditProductHandler', () => {
 
         await sut.execute(
           treeEdit(product, {
-            code: '8',
+            code: '08',
             folderId: utp.id,
             editorRole: Role.Management,
           }),
         );
 
         expect(product.folderId()).toEqual(utp.id);
-        expect(product.fullCode()).toBe('02/003/8');
+        expect(product.fullCode()).toBe('02/003/08');
       });
 
       it('lets the factory manager edit a product at the root with the root resent', async () => {
@@ -484,14 +578,14 @@ describe('EditProductHandler', () => {
 
         await sut.execute(
           treeEdit(product, {
-            code: '8',
+            code: '08',
             folderId: null,
             editorRole: Role.FactoryManager,
           }),
         );
 
         expect(product.folderId()).toBeNull();
-        expect(product.fullCode()).toBe('8');
+        expect(product.fullCode()).toBe('08');
       });
 
       it('lets Management edit it with no folder given, which is no move', async () => {
@@ -513,7 +607,7 @@ describe('EditProductHandler', () => {
 
         await expect(
           sut.execute(
-            treeEdit(product, { code: '8', editorRole: Role.Management }),
+            treeEdit(product, { code: '08', editorRole: Role.Management }),
           ),
         ).rejects.toBeInstanceOf(RecordHasDependents);
         expect(product.fullCode()).toBe('02/003/7');
@@ -548,7 +642,7 @@ describe('EditProductHandler', () => {
 
         await sut.execute(
           treeEdit(product, {
-            code: '8',
+            code: '08',
             applyToRelatedRecords: systemAdminsTreeCorrection(),
           }),
         );
@@ -556,7 +650,7 @@ describe('EditProductHandler', () => {
         expect(propagator.propagated).toEqual([
           {
             reference: { type: 'Product', id: product.id.asString() },
-            correction: { code: '02/003/8' },
+            correction: { code: '02/003/08' },
           },
         ]);
       });
@@ -577,7 +671,7 @@ describe('EditProductHandler', () => {
         expect(propagator.propagated).toEqual([
           {
             reference: { type: 'Product', id: product.id.asString() },
-            correction: { name: 'قدرت LEGRAND', code: '01/7' },
+            correction: { name: 'قدرت LEGRAND', code: '01/01' },
           },
         ]);
         expect(propagator.previousFields).toEqual([
@@ -638,10 +732,10 @@ describe('EditProductHandler', () => {
       it('keeps its naming when none is given', async () => {
         const { sut, manual } = placedManually();
 
-        await sut.execute(treeEdit(manual, { code: '9' }));
+        await sut.execute(treeEdit(manual, { code: '09' }));
 
         expect(manual.fullName()).toBe('کابل لگراند');
-        expect(manual.fullCode()).toBe('02/003/9');
+        expect(manual.fullCode()).toBe('02/003/09');
         expect(manual.naming()).toEqual(ProductNaming.manual());
       });
 
@@ -729,7 +823,7 @@ describe('EditProductHandler', () => {
         expect(propagator.propagated).toEqual([
           {
             reference: { type: 'Product', id: manual.id.asString() },
-            correction: { code: '01/8' },
+            correction: { code: '01/01' },
           },
         ]);
       });

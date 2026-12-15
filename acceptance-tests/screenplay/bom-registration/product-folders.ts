@@ -26,7 +26,7 @@ import { EnsureProblemDetail } from '../common/problem-detail';
 import { EnsureToldTheRecordHasDependents } from '../common/record-dependents';
 import { CorrectionConfirmationDialog } from '../ui/correction-confirmation-dialog';
 import { ProductTreePage } from '../ui/product-tree-page';
-import { freshFolderCode } from './product-details';
+import { freshFolderName } from './product-details';
 import {
   folderAt,
   folderIdAt,
@@ -43,7 +43,11 @@ import {
   ChooseTreeNodeAction,
   LocateProductsPage,
 } from './products-form';
-import { productAt, theFoldersNotedBeforeTheAttempt } from './product-tree';
+import {
+  aimTheAttemptAt,
+  productAt,
+  theFoldersNotedBeforeTheAttempt,
+} from './product-tree';
 import { ProductSummary } from './view-product-list';
 
 /**
@@ -124,18 +128,16 @@ const OpenTheNewFolderDialogIn = (parentPath: string): Task =>
   );
 
 export const RegisterFolder = {
-  /** «… پوشه «X» (با کد «C») را در پوشه «A › B» / در ریشه درخت ثبت می کند» — a step naming no
-   * code gives a fresh one. */
-  using: (parentPath: string, name: string, code?: string): Task =>
+  /** «… پوشه «X» را در پوشه «A › B» / در ریشه درخت ثبت می کند» — the dialog asks for a name only
+   * (issue #148), and closes once the folder is registered. */
+  using: (parentPath: string, name: string): Task =>
     Task.where(
       d`#actor registers folder "${name}" in "${parentPath}"`,
       OpenTheNewFolderDialogIn(parentPath),
       Enter.theValue(name).into(ProductTreePage.folderNameField()),
-      Enter.theValue(code ?? freshFolderCode()).into(
-        ProductTreePage.folderCodeField(),
-      ),
       Click.on(ProductTreePage.folderSubmitButton()),
       WaitForTheFolderDialogToBeAnswered(),
+      WaitUntil(ProductTreePage.folderDialog(), isGone()),
     ),
 };
 
@@ -167,6 +169,16 @@ export const EditFolder = {
     ),
 };
 
+/** «… کد پوشه «…» را به «…» تغییر می دهد» — accepted: the dialog closes. */
+export const ChangeTheCodeOfFolder = {
+  using: (path: string, code: string): Task =>
+    Task.where(
+      d`#actor changes the code of folder "${path}" to "${code}"`,
+      EditFolder.using(path, { code }),
+      WaitUntil(ProductTreePage.folderDialog(), isGone()),
+    ),
+};
+
 /** A node's «انتقال», the destination chosen in «مقصد» (the empty path is «ریشه»), «انتقال». */
 export const MoveTreeNode = (path: string, destinationPath: string): Task => {
   const name = ownNameOf(path);
@@ -182,9 +194,13 @@ export const MoveTreeNode = (path: string, destinationPath: string): Task => {
 };
 
 export const MoveFolder = {
-  /** «… پوشه «…» را به پوشه «…» منتقل می کند» */
+  /** «… پوشه «…» را به پوشه «…» منتقل می کند» — accepted: the dialog closes. */
   using: (path: string, destinationPath: string): Task =>
-    MoveTreeNode(path, destinationPath),
+    Task.where(
+      d`#actor moves folder "${path}" to "${destinationPath}"`,
+      MoveTreeNode(path, destinationPath),
+      WaitUntil(ProductTreePage.moveDialog(ownNameOf(path)), isGone()),
+    ),
 };
 
 /** «… حذف پوشه «…» را انتخاب می کند» — the node's «حذف», then the confirmation stating the count. */
@@ -238,7 +254,7 @@ const theFoldersAsTheSystemAdmin = () =>
 
 export const AttemptToRegisterFolder = {
   /** `POST product-folders` in the folder at `parentPath` (null at the root). */
-  in: (parentPath: string, name: string, code?: string): Interaction =>
+  in: (parentPath: string, name: string): Interaction =>
     Interaction.where(
       d`#actor attempts to register folder "${name}" in "${parentPath}" (via API)`,
       async (actor) => {
@@ -246,12 +262,9 @@ export const AttemptToRegisterFolder = {
           segmentsOf(parentPath).length === 0
             ? null
             : theFolderIdAt(await theFoldersAsTheSystemAdmin(), parentPath);
+        aimTheAttemptAt(parentId);
         await Send.a(
-          PostRequest.to('product-folders').with({
-            parentId,
-            name,
-            code: code ?? freshFolderCode(),
-          }),
+          PostRequest.to('product-folders').with({ parentId, name }),
         ).performAs(actor);
       },
     ),
@@ -272,8 +285,7 @@ export const AttemptToRegisterFolder = {
         await Send.a(
           PostRequest.to('product-folders').with({
             parentId: product.id,
-            name: `پوشه تست ${freshFolderCode()}`,
-            code: freshFolderCode(),
+            name: freshFolderName(),
           }),
         ).performAs(actor);
       },
@@ -281,7 +293,7 @@ export const AttemptToRegisterFolder = {
 };
 
 /** `PATCH product-folders/:id` — «… تلاش می کند نام / کد پوشه «…» را به «…» تغییر دهد»: the
- * changed field, the other one sent back as it is. */
+ * name (always required) and, only when it is what changes, the code. */
 export const AttemptToEditFolder = (
   path: string,
   changes: FolderChanges,
@@ -293,7 +305,7 @@ export const AttemptToEditFolder = (
       await Send.a(
         PatchRequest.to(`product-folders/${folder.id}`).with({
           name: changes.name ?? folder.name,
-          code: changes.code ?? folder.code,
+          ...(changes.code === undefined ? {} : { code: changes.code }),
         }),
       ).performAs(actor);
     },
@@ -309,10 +321,10 @@ export const AttemptToMoveFolder = (
     async (actor) => {
       const folders = await theFoldersAsTheSystemAdmin();
       const folder = theFolderAt(folders, path);
+      const parentId = theFolderIdAt(folders, destinationPath);
+      aimTheAttemptAt(parentId);
       await Send.a(
-        PostRequest.to(`product-folders/${folder.id}/move`).with({
-          parentId: theFolderIdAt(folders, destinationPath),
-        }),
+        PostRequest.to(`product-folders/${folder.id}/move`).with({ parentId }),
       ).performAs(actor);
     },
   );

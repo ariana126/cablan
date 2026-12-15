@@ -84,7 +84,8 @@ export class Product extends AggregateRoot {
    * `location` — its current folder's path, or another folder's for a move.
    * A change of name, code or naming is recorded as `ProductRenamed`, a
    * change of folder as `ProductMoved`, the rename first; nothing changed
-   * records nothing. A full name left empty is refused
+   * records nothing. A code changed by a move is the move's (issue #148: the
+   * destination gives it), so it is recorded there and not as a rename. A full name left empty is refused
    * (`ProductFullNameEmpty`), changing nothing.
    */
   public relocate(
@@ -102,10 +103,12 @@ export class Product extends AggregateRoot {
     this._code = code;
     this._naming = naming;
     this._location = next;
+    const moved = !Product.sameFolder(previous.folderId, next.folderId);
+    const codeBefore = previousCode?.asString() ?? '';
+    const codeAfterEdit = moved ? codeBefore : code.asString();
     if (
       !name.equals(previousName) ||
-      previousCode === null ||
-      !code.equals(previousCode) ||
+      codeAfterEdit !== codeBefore ||
       !naming.equals(previousNaming)
     ) {
       this.recordThat(
@@ -113,14 +116,14 @@ export class Product extends AggregateRoot {
           this.id.asString(),
           previousName.asString(),
           name.asString(),
-          previousCode?.asString() ?? '',
-          code.asString(),
+          codeBefore,
+          codeAfterEdit,
           previousNaming.asString(),
           naming.asString(),
         ),
       );
     }
-    if (!Product.sameFolder(previous.folderId, next.folderId)) {
+    if (moved) {
       this.recordThat(
         new ProductMoved(
           this.id.asString(),
@@ -130,6 +133,8 @@ export class Product extends AggregateRoot {
           next.fullName,
           previous.fullCode ?? '',
           next.fullCode,
+          codeBefore,
+          code.asString(),
         ),
       );
     }

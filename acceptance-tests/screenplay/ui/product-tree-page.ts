@@ -87,6 +87,13 @@ export const ProductTreePage = {
       By.role('button', { name: 'پوشه جدید', exact: true }),
     ).describedAs('new folder button'),
 
+  /** A closed folder's «باز کردن <name>» — drawn only when the folder holds something. Confirmed
+   * against `products-page.ts`. */
+  openFolderButton: (name: string) =>
+    PageElement.located(
+      By.role('button', { name: `باز کردن ${name}`, exact: true }),
+    ).describedAs(`open button of folder "${name}"`),
+
   /** A node's menu trigger, «گزینه‌های <name>». */
   nodeMenuButton: (name: string) =>
     PageElement.located(
@@ -101,7 +108,8 @@ export const ProductTreePage = {
     ).describedAs(`node menu item "${label}"`),
 
   // -------------------------------------------------------------------------------------------
-  // Folder dialog — heading «پوشه جدید» / «ویرایش پوشه», fields «نام», «کد», submit «ثبت»
+  // Folder dialog — heading «پوشه جدید» / «ویرایش پوشه», field «نام», submit «ثبت»; «کد» only when
+  // editing (issue #148)
 
   folderDialog,
 
@@ -121,7 +129,8 @@ export const ProductTreePage = {
       .describedAs('folder submit button'),
 
   // -------------------------------------------------------------------------------------------
-  // Move dialog — heading «انتقال <name>», combobox «مقصد» (option «ریشه»), submit «انتقال»
+  // Move dialog — heading «انتقال <name>», combobox «مقصد» (option «ریشه») and nothing else, submit
+  // «انتقال»
 
   moveDialog: (name: string) => dialogNamed(`انتقال ${name}`),
 

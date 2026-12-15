@@ -30,6 +30,7 @@ import {
 import {
   folderAt,
   folderIdAt,
+  foldersBelow,
   ProductFolderSummary,
 } from './product-folder-records';
 import { ProductSummary } from './view-product-list';
@@ -87,8 +88,8 @@ export const OpenNewProductForm = (): Task =>
  * `/products` page. A root node is always shown. A deeper one is found the way a person finds it
  * in a large tree, by searching for its full name. A product matches itself, and a folder shows as
  * the ancestor of the products below it. The search opens every folder above a match
- * (`filterProductTree`). A folder below the root with no product beneath it cannot be reached this
- * way, and no scenario acts on one in the browser.
+ * (`filterProductTree`). A folder with no product beneath it never matches a search, so it is reached
+ * by opening the folders above it, one after the other.
  */
 export const RevealTheTreeNode = (path: string): Task =>
   segmentsOf(path).length <= 1
@@ -101,29 +102,40 @@ export const RevealTheTreeNode = (path: string): Task =>
         // Present, not visible: the empty, unfocused search box's unfloated label lies over its
         // centre, so `isVisible()`'s hit-test never finds the input (CLAUDE.md, "Waiting").
         WaitUntil(ProductTreePage.searchBox(), isPresent()),
-        SearchTheTreeFor(path),
+        BringTheNodeIntoTheOpenTree(path),
         WaitUntil(ProductTreePage.node(ownNameOf(path)), isVisible()),
       );
 
 /**
- * Types into the tree's search what finds the node at `path`. Usually its path's names joined by
+ * Opens the tree down to the node at `path`: the folders above a folder holding no product, or else a
+ * search. What is typed into the search is usually its path's names joined by
  * a space — a product's full name, or part of the full name of every product below a folder. A
  * manually named product (issue #141) breaks that: its full name is not its path's. So the term
  * comes from the system, read as یاشار: a product's own full name; for a folder, the joined names
  * while a product below it still carries them, otherwise the folder's full code, which every
  * product below it begins its full code with (the search matches full codes too).
  */
-const SearchTheTreeFor = (path: string): Interaction =>
+const BringTheNodeIntoTheOpenTree = (path: string): Interaction =>
   Interaction.where(
-    d`#actor searches the tree for "${path}"`,
+    d`#actor brings "${path}" into view in the tree`,
     async (actor) => {
-      await Enter.theValue(await theSearchTermFor(path))
-        .into(ProductTreePage.searchBox())
-        .performAs(actor);
+      const term = await theSearchTermFor(path);
+      if (term !== undefined) {
+        await Enter.theValue(term)
+          .into(ProductTreePage.searchBox())
+          .performAs(actor);
+        return;
+      }
+      for (const name of segmentsOf(path).slice(0, -1)) {
+        const openTheFolder = ProductTreePage.openFolderButton(name);
+        await WaitUntil(openTheFolder, isVisible()).performAs(actor);
+        await Click.on(openTheFolder).performAs(actor);
+      }
     },
   );
 
-const theSearchTermFor = async (path: string): Promise<string> => {
+/** What finds the node at `path` in the tree's search; `undefined` for a folder no product is below. */
+const theSearchTermFor = async (path: string): Promise<string | undefined> => {
   const joined = fullNameOf(path);
   const folders =
     await readAsTheSystemAdmin<ProductFolderSummary[]>('product-folders');
@@ -139,6 +151,18 @@ const theSearchTermFor = async (path: string): Promise<string> => {
     return product.fullName;
   }
   const folder = folderAt(folders, path);
+  if (folder !== undefined) {
+    const subtree = new Set(
+      [folder, ...foldersBelow(folders, folder.id)].map(({ id }) => id),
+    );
+    if (
+      !products.some(
+        ({ folderId }) => folderId !== null && subtree.has(folderId),
+      )
+    ) {
+      return undefined;
+    }
+  }
   if (
     folder === undefined ||
     products.some((candidate) => candidate.fullName.includes(joined))

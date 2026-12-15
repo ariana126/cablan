@@ -9,7 +9,10 @@ import {
 } from '@framework/application';
 import { ProductMoved } from '@products/domain/events/product-moved.event';
 
-// A product moved to another folder: its full name and code before and after.
+import { changedLines } from './product-tree-audit-lines';
+
+// A product moved to another folder: its full name and code before and after,
+// and its own code when its new folder gave it another (issue #148).
 @DomainEventHandler(ProductMoved)
 export class ProductMovedAuditHandler implements DomainEventHandlerOf<ProductMoved> {
   constructor(private readonly projector: AuditLogProjector) {}
@@ -30,6 +33,7 @@ export class ProductMovedAuditHandler implements DomainEventHandlerOf<ProductMov
           previousValue: event.previousFullCode,
           newValue: event.newFullCode,
         },
+        ...changedLines([['code', event.previousCode, event.newCode]]),
       ],
     );
   }

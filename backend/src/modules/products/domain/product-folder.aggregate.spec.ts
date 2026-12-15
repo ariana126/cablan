@@ -18,7 +18,7 @@ function folder(
   const registered = ProductFolder.register(
     location,
     TreeNodeName.fromString(name),
-    TreeNodeCode.fromString(code),
+    TreeNodeCode.fromStored(code),
   );
   registered.releaseEvents();
   return registered;
@@ -36,7 +36,7 @@ describe('ProductFolder', () => {
     const sut = ProductFolder.register(
       into(network, TreePath.root()),
       TreeNodeName.fromString('UTP'),
-      TreeNodeCode.fromString('003'),
+      TreeNodeCode.fromStored('003'),
     );
 
     expect(sut.parentId()?.equals(network.id)).toBe(true);
@@ -56,7 +56,7 @@ describe('ProductFolder', () => {
     const sut = ProductFolder.register(
       TreePath.root(),
       TreeNodeName.fromString('شبکه'),
-      TreeNodeCode.fromString('02'),
+      TreeNodeCode.fromStored('02'),
     );
 
     expect(sut.parentId()).toBeNull();
@@ -75,7 +75,7 @@ describe('ProductFolder', () => {
   it('editing a folder changes its name and code and records both, before and after', () => {
     const sut = folder('شبکه', '02');
 
-    sut.edit(TreeNodeName.fromString('شبکه‌ها'), TreeNodeCode.fromString('03'));
+    sut.edit(TreeNodeName.fromString('شبکه‌ها'), TreeNodeCode.fromStored('03'));
 
     expect(sut.name().asString()).toBe('شبکه‌ها');
     expect(sut.code().asString()).toBe('03');
@@ -87,19 +87,24 @@ describe('ProductFolder', () => {
   it('editing a folder to its current name and code records nothing', () => {
     const sut = folder('شبکه', '02');
 
-    sut.edit(TreeNodeName.fromString('شبکه'), TreeNodeCode.fromString('02'));
+    sut.edit(TreeNodeName.fromString('شبکه'), TreeNodeCode.fromStored('02'));
 
     expect(sut.releaseEvents()).toEqual([]);
   });
 
-  it('moving a folder gives it the destination as its parent and records both parents by full name', () => {
+  it('moving a folder gives it the destination as its parent and the code it is given, and records both parents by full name and both codes', () => {
     const network = folder('شبکه', '02');
     const power = folder('قدرت', '01');
     const sut = folder('مس', '4', into(network, TreePath.root()));
 
-    sut.moveTo(into(power, TreePath.root()), into(network, TreePath.root()));
+    sut.moveTo(
+      into(power, TreePath.root()),
+      into(network, TreePath.root()),
+      TreeNodeCode.ofNumber(1),
+    );
 
     expect(sut.parentId()?.equals(power.id)).toBe(true);
+    expect(sut.code().asString()).toBe('01');
     expect(sut.releaseEvents()).toEqual([
       new ProductFolderMoved(
         sut.id.asString(),
@@ -107,6 +112,8 @@ describe('ProductFolder', () => {
         power.id.asString(),
         'شبکه',
         'قدرت',
+        '4',
+        '01',
       ),
     ]);
   });
@@ -115,7 +122,11 @@ describe('ProductFolder', () => {
     const network = folder('شبکه', '02');
     const sut = folder('مس', '4', into(network, TreePath.root()));
 
-    sut.moveTo(TreePath.root(), into(network, TreePath.root()));
+    sut.moveTo(
+      TreePath.root(),
+      into(network, TreePath.root()),
+      TreeNodeCode.ofNumber(3),
+    );
 
     expect(sut.parentId()).toBeNull();
     expect(sut.releaseEvents()).toEqual([
@@ -125,16 +136,23 @@ describe('ProductFolder', () => {
         null,
         'شبکه',
         '',
+        '4',
+        '03',
       ),
     ]);
   });
 
-  it('moving a folder to the parent it already has records nothing', () => {
+  it('moving a folder to the parent it already has keeps its code and records nothing', () => {
     const network = folder('شبکه', '02');
     const sut = folder('مس', '4', into(network, TreePath.root()));
 
-    sut.moveTo(into(network, TreePath.root()), into(network, TreePath.root()));
+    sut.moveTo(
+      into(network, TreePath.root()),
+      into(network, TreePath.root()),
+      TreeNodeCode.ofNumber(9),
+    );
 
+    expect(sut.code().asString()).toBe('4');
     expect(sut.releaseEvents()).toEqual([]);
   });
 
@@ -142,7 +160,11 @@ describe('ProductFolder', () => {
     const sut = folder('شبکه', '02');
 
     expect(() =>
-      sut.moveTo(into(sut, TreePath.root()), TreePath.root()),
+      sut.moveTo(
+        into(sut, TreePath.root()),
+        TreePath.root(),
+        TreeNodeCode.ofNumber(1),
+      ),
     ).toThrow(ProductFolderMoveIntoItself.of(sut.id.asString()));
     expect(sut.parentId()).toBeNull();
     expect(sut.releaseEvents()).toEqual([]);
@@ -161,9 +183,9 @@ describe('ProductFolder', () => {
       into(child, into(sut, TreePath.root())),
     );
 
-    expect(() => sut.moveTo(grandchildPath, TreePath.root())).toThrow(
-      ProductFolderMoveIntoItself.of(sut.id.asString()),
-    );
+    expect(() =>
+      sut.moveTo(grandchildPath, TreePath.root(), TreeNodeCode.ofNumber(1)),
+    ).toThrow(ProductFolderMoveIntoItself.of(sut.id.asString()));
     expect(sut.parentId()).toBeNull();
     expect(sut.releaseEvents()).toEqual([]);
   });
@@ -180,6 +202,16 @@ describe('ProductFolder', () => {
       sut.assertCanMoveTo(into(power, TreePath.root())),
     ).not.toThrow();
     expect(sut.releaseEvents()).toEqual([]);
+  });
+
+  it('tells whether a parent would move it: its own, the root included, would not', () => {
+    const network = folder('شبکه', '02');
+    const utp = folder('UTP', '003', into(network, TreePath.root()));
+
+    expect(utp.wouldMoveTo(null)).toBe(true);
+    expect(utp.wouldMoveTo(Identity.new())).toBe(true);
+    expect(utp.wouldMoveTo(network.id)).toBe(false);
+    expect(network.wouldMoveTo(null)).toBe(false);
   });
 
   it('deleting a folder records its parent, name, code and full name', () => {
@@ -216,7 +248,7 @@ describe('ProductFolder', () => {
       id,
       parentId,
       TreeNodeName.fromString('مس'),
-      TreeNodeCode.fromString('4'),
+      TreeNodeCode.fromStored('4'),
     );
 
     expect(sut.id.equals(id)).toBe(true);

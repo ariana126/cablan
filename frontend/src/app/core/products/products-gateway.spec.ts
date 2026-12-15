@@ -31,10 +31,10 @@ describe('ProductsGateway', () => {
         id: '1',
         name: 'ویجت',
         naming: 'manual',
-        code: '7',
+        code: '07',
         folderId: 'f1',
         fullName: 'شبکه ویجت',
-        fullCode: '02/7',
+        fullCode: '02/07',
       },
     ]);
 
@@ -43,10 +43,10 @@ describe('ProductsGateway', () => {
         id: '1',
         name: 'ویجت',
         naming: 'manual',
-        code: '7',
+        code: '07',
         folderId: 'f1',
         fullName: 'شبکه ویجت',
-        fullCode: '02/7',
+        fullCode: '02/07',
       },
     ]);
   });
@@ -96,7 +96,6 @@ describe('ProductsGateway', () => {
     gateway
       .register({
         name: 'ویجت',
-        code: '7',
         folderId: 'f1',
       })
       .subscribe((value) => (registered = value));
@@ -104,17 +103,16 @@ describe('ProductsGateway', () => {
     const request = httpMock.expectOne({ method: 'POST', url: '/api/products' });
     expect(request.request.body).toEqual({
       name: 'ویجت',
-      code: '7',
       folderId: 'f1',
     });
     request.flush(
       {
         id: '1',
         name: 'ویجت',
-        code: '7',
+        code: '07',
         folderId: 'f1',
         fullName: 'شبکه ویجت',
-        fullCode: '02/7',
+        fullCode: '02/07',
       },
       { status: 201, statusText: 'Created' },
     );
@@ -123,10 +121,10 @@ describe('ProductsGateway', () => {
       id: '1',
       name: 'ویجت',
       naming: 'path',
-      code: '7',
+      code: '07',
       folderId: 'f1',
       fullName: 'شبکه ویجت',
-      fullCode: '02/7',
+      fullCode: '02/07',
     });
   });
 
@@ -135,7 +133,7 @@ describe('ProductsGateway', () => {
     gateway
       .update('1', {
         name: 'ویجت جدید',
-        code: '8',
+        code: '08',
         folderId: null,
       })
       .subscribe(() => (completed = true));
@@ -143,7 +141,7 @@ describe('ProductsGateway', () => {
     const request = httpMock.expectOne({ method: 'PATCH', url: '/api/products/1' });
     expect(request.request.body).toEqual({
       name: 'ویجت جدید',
-      code: '8',
+      code: '08',
       folderId: null,
     });
     request.flush(null, { status: 204, statusText: 'No Content' });

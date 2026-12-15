@@ -6,9 +6,10 @@ import {
   IsOptional,
   IsString,
   IsUUID,
-  Matches,
 } from 'class-validator';
 
+// No `code`: the system gives it (issue #148), so a body sending one is a 400
+// like any unknown property.
 export class CreateProductFolderDto {
   // Present and `null` for the root; `IsOptional` lets `null` through.
   @IsOptional()
@@ -21,8 +22,8 @@ export class CreateProductFolderDto {
   })
   parentId: string | null;
 
-  // Trimmed before validation, so a whitespace-only name or code is a 400
-  // on its field rather than the value object's 500.
+  // Trimmed before validation, so a whitespace-only name is a 400 on
+  // its field rather than the value object's 500.
   @Transform(({ value }: { value: unknown }) =>
     typeof value === 'string' ? value.trim() : value,
   )
@@ -31,15 +32,4 @@ export class CreateProductFolderDto {
   @IsNotEmpty()
   @ApiProperty({ example: 'شبکه' })
   name: string;
-
-  // Free text, never "/" — the separator full codes are joined with.
-  @Transform(({ value }: { value: unknown }) =>
-    typeof value === 'string' ? value.trim() : value,
-  )
-  @IsDefined()
-  @IsString()
-  @IsNotEmpty()
-  @Matches(/^[^/]*$/, { message: 'code must not contain "/"' })
-  @ApiProperty({ example: '02' })
-  code: string;
 }

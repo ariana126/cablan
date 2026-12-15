@@ -28,8 +28,23 @@ export const ProductTreeCodeTakenSchema = domainErrorSchema(
   'product-tree-code-taken',
   'Product Tree Code Taken',
   409,
-  'Another folder or product here already has the code "4"',
-  { code: { type: 'string', example: '4' } },
+  'Another folder or product here already has the code "04"',
+  { code: { type: 'string', example: '04' } },
+);
+
+// Issue #148: the system codes a node 01 to 99 under its parent.
+export const ProductTreeParentFullSchema = domainErrorSchema(
+  'product-tree-parent-full',
+  'Product Tree Parent Full',
+  409,
+  'Every code from 01 to 99 is taken in folder 550e8400-e29b-41d4-a716-446655440000',
+  {
+    folderId: {
+      type: 'string',
+      nullable: true,
+      example: '550e8400-e29b-41d4-a716-446655440000',
+    },
+  },
 );
 
 export const ProductFullNameTakenSchema = domainErrorSchema(

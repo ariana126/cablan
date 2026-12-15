@@ -35,6 +35,8 @@ model Component {
 // in the `product_tree` migration (here and on `product`) are the per-table
 // backstops, `NULLS NOT DISTINCT` so two root nodes named alike clash too. A folder's full name and code are
 // not stored: they follow from its path.
+// A code is two digits, given by the system (issue #148) — or `tmp-<n>`, which
+// the `automatic_tree_codes` migration gave every node that existed before.
 model ProductFolder {
   id        String   @id @default(uuid())
   // No cascade: a folder is deleted with its subtree only by the handler,

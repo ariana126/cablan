@@ -12,8 +12,8 @@ import { MoveProductFolderCommand } from './move-product-folder.command';
 
 /**
  * Moves a folder of the product tree, with everything below it, into another
- * folder or to the root; every product below takes its new full name and
- * code. A folder in use — a product below it in use — is never moved, by
+ * folder or to the root, which gives it its code there (issue #148); every
+ * product below takes its new full name and code. A folder in use — a product below it in use — is never moved, by
  * anyone: there is no System Admin exception for it.
  */
 @CommandHandler(MoveProductFolderCommand)
@@ -48,18 +48,23 @@ export class MoveProductFolderHandler implements ICommandHandler<MoveProductFold
         id: folder.id.asString(),
       });
       folder.assertCanMoveTo(destination);
-      await this.tree.assertFree(command.parentId, {
+      if (!folder.wouldMoveTo(command.parentId)) {
+        return;
+      }
+      const code = await this.tree.codeFor(command.parentId, {
         id: folder.id.asString(),
         name: folder.name().asString(),
-        code: folder.code().asString(),
       });
       const relocations = await this.tree.relocationsBelow(
         folder.id,
-        destination.extendedWith(folder.asSegment()),
+        destination.extendedWith({
+          ...folder.asSegment(),
+          code: code.asString(),
+        }),
       );
       await this.tree.assertFullNamesFree(relocations);
 
-      folder.moveTo(destination, origin);
+      folder.moveTo(destination, origin, code);
       await this.folders.save(folder);
       for (const { product, location } of changedOnly(relocations)) {
         product.followLocation(location, folder.id);

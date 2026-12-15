@@ -38,7 +38,8 @@ export class EditProductFolderHandler implements ICommandHandler<EditProductFold
       const parentId = folder.parentId();
       await this.lock.lockParents([parentId]);
       const name = command.name.asString();
-      const code = command.code.asString();
+      const newCode = command.code ?? folder.code();
+      const code = newCode.asString();
       const parentLocation = await this.tree.locationIn(parentId);
       const relocations = await this.tree.relocationsBelow(
         folder.id,
@@ -71,10 +72,10 @@ export class EditProductFolderHandler implements ICommandHandler<EditProductFold
           await this.tree.assertFree(parentId, {
             id: folder.id.asString(),
             name,
-            code,
+            code: command.code?.asString(),
           });
           await this.tree.assertFullNamesFree(relocations);
-          folder.edit(command.name, command.code);
+          folder.edit(command.name, newCode);
           await this.folders.save(folder);
           for (const { product, location } of changedOnly(relocations)) {
             product.followLocation(location, folder.id);

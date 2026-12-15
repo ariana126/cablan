@@ -71,7 +71,10 @@ import {
   OpenTheSimilarProductFormOf,
   RegisterSimilarProduct,
 } from '../../screenplay/bom-registration/similar-product';
-import { NoteTheTreeProduct } from '../../screenplay/bom-registration/product-tree';
+import {
+  EnsureTheAttemptWasRefusedWith,
+  NoteTheTreeProduct,
+} from '../../screenplay/bom-registration/product-tree';
 import {
   ownNameOf,
   parentPathOf,
@@ -156,7 +159,10 @@ Then('آن محصول از سیستم حذف شده باشد', () =>
 When('{actor} تلاش می کند محصول جدیدی ثبت کند', (actor: Actor) => {
   const details = freshProductDetails();
   rememberAttempt<NewProductDetails>(details);
-  return actor.attemptsTo(RegisterProduct.viaApiUsing(details));
+  return actor.attemptsTo(
+    RegisterProduct.viaApiUsing(details),
+    EnsureTheAttemptWasRefusedWith([403]),
+  );
 });
 
 Then('محصول جدیدی ثبت نشده باشد', () =>
@@ -168,6 +174,7 @@ When('{actor} تلاش می کند اطلاعات آن محصول را ویرا�
     EditProduct.viaApiUsing(theLastRegisteredProduct().id, {
       name: 'تلاش بدون دسترسی',
     }),
+    EnsureTheAttemptWasRefusedWith([403]),
   ),
 );
 

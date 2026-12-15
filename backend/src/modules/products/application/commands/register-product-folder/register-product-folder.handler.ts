@@ -7,7 +7,7 @@ import { ProductFolderRepository } from '@products/domain/service/product-folder
 
 import { RegisterProductFolderCommand } from './register-product-folder.command';
 
-/** Registers a folder of the product tree; answers its id. */
+/** Registers a folder of the product tree, coded by its parent; answers its id. */
 @CommandHandler(RegisterProductFolderCommand)
 export class RegisterProductFolderHandler implements ICommandHandler<
   RegisterProductFolderCommand,
@@ -25,15 +25,10 @@ export class RegisterProductFolderHandler implements ICommandHandler<
       await this.lock.lockStructureShared();
       const location = await this.tree.locationIn(command.parentId);
       await this.lock.lockParents([command.parentId]);
-      await this.tree.assertFree(command.parentId, {
+      const code = await this.tree.codeFor(command.parentId, {
         name: command.name.asString(),
-        code: command.code.asString(),
       });
-      const folder = ProductFolder.register(
-        location,
-        command.name,
-        command.code,
-      );
+      const folder = ProductFolder.register(location, command.name, code);
       await this.folders.save(folder);
       return folder.id.asString();
     });

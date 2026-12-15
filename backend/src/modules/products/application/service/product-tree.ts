@@ -11,6 +11,7 @@ import {
   TreeSibling,
 } from '@products/domain/service/product-tree-placement';
 import { ProductName } from '@products/domain/value/product-name.vo';
+import { TreeNodeCode } from '@products/domain/value/tree-node-code.vo';
 import { TreePath } from '@products/domain/value/tree-path.vo';
 
 /** A product below a changed folder, and where the change puts it. */
@@ -90,16 +91,42 @@ export class ProductTree {
   }
 
   /**
-   * Refuses `candidate`'s name, then its code, when a folder or product
-   * under `parentId` (the root for `null`) other than itself has it.
+   * Refuses `candidate`'s name, then its code — unless it keeps the one it
+   * has, and gives none — when a folder or product under `parentId` (the
+   * root for `null`) other than itself has it.
    */
   async assertFree(
     parentId: Identity | null,
     candidate: TreeCandidate,
   ): Promise<void> {
+    ProductTreePlacement.assertFree(await this.childrenOf(parentId), candidate);
+  }
+
+  /**
+   * The code a node placed under `parentId` (the root for `null`) gets: the
+   * smallest free one there (issue #148), `ProductTreeParentFull` when none
+   * is. Its name is checked first, so a node clashing on its name is refused
+   * for that. To be called under the parent's lock: two nodes placed there
+   * at once would otherwise be given one code.
+   */
+  async codeFor(
+    parentId: Identity | null,
+    node: Omit<TreeCandidate, 'code'>,
+  ): Promise<TreeNodeCode> {
+    const siblings = await this.childrenOf(parentId);
+    ProductTreePlacement.assertFree(siblings, node);
+    return ProductTreePlacement.smallestFreeCode(
+      siblings,
+      parentId?.asString() ?? null,
+      node.id,
+    );
+  }
+
+  /** The folders and products directly under `parentId`. */
+  private async childrenOf(parentId: Identity | null): Promise<TreeSibling[]> {
     const folders = await this.folders.childrenOf(parentId);
     const products = await this.products.inFolder(parentId);
-    const siblings: TreeSibling[] = [
+    return [
       ...folders.map((folder) => ({
         kind: 'folder' as const,
         ...folder.asSegment(),
@@ -112,7 +139,6 @@ export class ProductTree {
         code: product.code()?.asString() ?? '',
       })),
     ];
-    ProductTreePlacement.assertFree(siblings, candidate);
   }
 
   /**

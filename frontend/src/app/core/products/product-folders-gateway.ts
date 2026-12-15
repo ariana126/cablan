@@ -35,8 +35,9 @@ function toAppProductFolder(item: ProductFolderControllerList200Item): AppProduc
 
 /**
  * The folders of the product tree. Writes are Management's, the Factory Manager's and the System
- * Admin's; the API refuses whatever the tree does not allow (a folder in use, a name or code taken
- * under the same parent, a move into itself), and `features/products` words the refusal.
+ * Admin's. The API assigns every code, on registration and on a move (issue #148), and refuses
+ * whatever the tree does not allow (a folder in use, a name taken under the same parent, a full
+ * parent, a move into itself); `features/products` words the refusal.
  */
 @Injectable({ providedIn: 'root' })
 export class ProductFoldersGateway {
@@ -55,11 +56,13 @@ export class ProductFoldersGateway {
       .pipe(map((created) => created.id ?? ''));
   }
 
+  /** `code` only to change it: absent, the folder keeps the one it has. */
   update(id: string, changes: UpdateProductFolderDto): Observable<void> {
     return this.api.productFolderControllerUpdate(id, changes);
   }
 
-  /** Into the folder `parentId`, or to the root when it is `null`; everything below goes along. */
+  /** Into the folder `parentId`, or to the root when it is `null`; everything below goes along, and
+   * the destination gives it its code. */
   move(id: string, parentId: string | null): Observable<void> {
     return this.api.productFolderControllerMove(id, { parentId });
   }

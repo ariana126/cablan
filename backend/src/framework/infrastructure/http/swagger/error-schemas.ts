@@ -31,7 +31,10 @@ export function domainErrorSchema(
   title: string,
   status: number,
   detail?: string,
-  extensionMembers?: Record<string, { type: string; example: unknown }>,
+  extensionMembers?: Record<
+    string,
+    { type: string; example: unknown; nullable?: boolean }
+  >,
 ) {
   return {
     properties: {

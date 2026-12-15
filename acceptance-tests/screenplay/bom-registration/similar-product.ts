@@ -19,7 +19,6 @@ import {
   RemoveAllComponentRows,
   WaitForTheProductFormToBeAnswered,
 } from './products-form';
-import { freshProductCode } from './product-details';
 import { fullNameOf, ownNameOf } from './product-path';
 import { productsNamed } from './product-folder-records';
 import { DeclineTheMiOffer } from './mi-offer';
@@ -121,18 +120,6 @@ const OpenTheFilledSimilarProductFormOf = (
     ),
   );
 
-/**
- * The form copies the source's folder **and** code (the product tree's design, "Calls made by the
- * orchestrator"), so a copy saved beside the source under another name would clash on the code. The
- * steps renaming a copy name no code, so it gets a fresh one, as every product a step registers
- * without naming its code does.
- */
-const GiveTheCopyAFreshCode = (): Task =>
-  Task.where(
-    '#actor gives the copy a code of its own',
-    Enter.theValue(freshProductCode()).into(ProductsPage.codeField()),
-  );
-
 /** The open product form's components, top to bottom, each with its materials as their pickers
  * show them. */
 const TheCompositionOfTheOpenProductForm = (): QuestionAdapter<
@@ -203,7 +190,7 @@ export const EnsureTheOpenProductFormIsComposedOf = (
 /**
  * Saves the open product form and waits for the answer; a saved product closes the form and is
  * followed by issue #128's standard BOM offer, which is declined («خیر», as `RegisterProduct.using`
- * does), so the scenario is not left behind its overlay. A refusal keeps the form open, with no offer.
+ * does), so the scenario is not left behind its overlay. A refusal keeps the form open and fails here.
  */
 const SaveTheProductForm = (): Task =>
   Task.where(
@@ -213,6 +200,7 @@ const SaveTheProductForm = (): Task =>
     Check.whether(ProductsPage.nameField(), isVisible())
       .andIfSo()
       .otherwise(DeclineTheMiOffer()),
+    WaitUntil(ProductsPage.newProductFormHeading(), isGone()),
   );
 
 export const RegisterSimilarProduct = {
@@ -222,7 +210,6 @@ export const RegisterSimilarProduct = {
       d`#actor registers a product similar to "${sourceName}" named "${newName}"`,
       OpenTheFilledSimilarProductFormOf(sourceName),
       Enter.theValue(newName).into(ProductsPage.nameField()),
-      GiveTheCopyAFreshCode(),
       SaveTheProductForm(),
     ),
 
@@ -236,24 +223,22 @@ export const RegisterSimilarProduct = {
         OpenTheSimilarProductFormFromTheDetailsOf(sourceName),
       ),
       Enter.theValue(newName).into(ProductsPage.nameField()),
-      GiveTheCopyAFreshCode(),
       SaveTheProductForm(),
     ),
 
   /** «… محصول مشابه «…» را با نام گذاری بر اساس مسیر و عبارت تکمیلی «…» ثبت می کند» (issue #141) —
-   * the source's manual naming switched to path naming in the form, the closing phrase typed, a
-   * code of its own (the copy stays in the source's folder). */
+   * the source's manual naming switched to path naming in the form, the closing phrase typed
+   * (the copy stays in the source's folder). */
   withPathNaming: (sourceName: string, closingPhrase: string): Task =>
     Task.where(
       d`#actor registers a product similar to "${sourceName}", named by its path with "${closingPhrase}"`,
       OpenTheFilledSimilarProductFormOf(sourceName),
       ChooseProductNaming('path'),
       Enter.theValue(closingPhrase).into(ProductsPage.closingPhraseField()),
-      GiveTheCopyAFreshCode(),
       SaveTheProductForm(),
     ),
 
-  /** «… محصول مشابه «…» را در پوشه «…» ثبت می کند» — the same name and code, another folder
+  /** «… محصول مشابه «…» را در پوشه «…» ثبت می کند» — the same name, another folder
    * chosen in the form's «پوشه». */
   inFolder: (sourceName: string, folderPath: string): Task =>
     Task.where(
@@ -274,7 +259,6 @@ export const RegisterSimilarProduct = {
       d`#actor registers a product similar to "${sourceName}" named "${newName}" without "${componentName}"`,
       OpenTheFilledSimilarProductFormOf(sourceName),
       Enter.theValue(newName).into(ProductsPage.nameField()),
-      GiveTheCopyAFreshCode(),
       Click.on(
         ProductsPage.removeComponentButton(
           ProductsPage.componentRowNamed(componentName),
@@ -300,7 +284,7 @@ export const AttemptToRegisterSimilarProductWithoutComponents = (
   );
 
 /** «… تلاش می کند محصول مشابه «…» را بدون تغییر نام و پوشه ثبت کند» — the filled form saved as it
- * opened: same name, same folder, same code. The form is expected to refuse it. */
+ * opened: same name, same folder. The form is expected to refuse it. */
 export const AttemptToRegisterSimilarProductUnchanged = (
   sourceName: string,
 ): Task =>

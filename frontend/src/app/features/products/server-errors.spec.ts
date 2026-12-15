@@ -30,7 +30,7 @@ describe('mapProductFormError', () => {
     const formTree = productForm({
       name: '',
       naming: 'path',
-      code: '7',
+      code: '07',
       folderId: 'root',
     });
 
@@ -55,7 +55,7 @@ describe('mapProductFormError', () => {
     const formTree = productForm({
       name: '',
       naming: 'manual',
-      code: '7',
+      code: '07',
       folderId: 'root',
     });
 
@@ -76,7 +76,7 @@ describe('mapProductFormError', () => {
     const formTree = productForm({
       name: 'ویجت',
       naming: 'path',
-      code: '7',
+      code: '07',
       folderId: 'root',
     });
 
@@ -94,7 +94,7 @@ describe('mapProductFormError', () => {
     const formTree = productForm({
       name: 'ویجت',
       naming: 'path',
-      code: '7',
+      code: '07',
       folderId: 'root',
     });
 
@@ -107,7 +107,7 @@ describe('mapProductFormError', () => {
     const formTree = productForm({
       name: 'ویجت',
       naming: 'path',
-      code: '7',
+      code: '07',
       folderId: 'root',
     });
 
@@ -126,7 +126,7 @@ describe('mapProductFormError in the product tree', () => {
   const model: ProductFormModel = {
     name: 'مس',
     naming: 'path',
-    code: '5',
+    code: '05',
     folderId: 'f1',
   };
 
@@ -151,7 +151,7 @@ describe('mapProductFormError in the product tree', () => {
 
     expect(
       mapProductFormError(
-        problemResponse(409, { type: PROBLEM.productTreeCodeTaken, code: '5' }),
+        problemResponse(409, { type: PROBLEM.productTreeCodeTaken, code: '05' }),
         formTree,
       ),
     ).toEqual([
@@ -178,6 +178,18 @@ describe('mapProductFormError in the product tree', () => {
     ]);
   });
 
+  it.each([
+    ['f1', 'ظرفیت این پوشه تکمیل است؛ در هر پوشه حداکثر ۹۹ پوشه و محصول، روی هم، جا می‌گیرد.'],
+    [null, 'ظرفیت ریشهٔ درخت تکمیل است؛ در ریشه حداکثر ۹۹ پوشه و محصول، روی هم، جا می‌گیرد.'],
+  ])('says the parent %s is full at the form root', (folderId, message) => {
+    expect(
+      mapProductFormError(
+        problemResponse(409, { type: PROBLEM.productTreeParentFull, folderId }),
+        productForm(model),
+      ),
+    ).toEqual([{ kind: 'server', message }]);
+  });
+
   it('puts a refused code on the code field', () => {
     const formTree = productForm(model);
 
@@ -185,7 +197,7 @@ describe('mapProductFormError in the product tree', () => {
       mapProductFormError(
         problemResponse(400, {
           type: PROBLEM.validationError,
-          errors: [{ field: 'code', message: 'code must not contain /' }],
+          errors: [{ field: 'code', message: 'code must be 01 to 99' }],
         }),
         formTree,
       ),
@@ -193,7 +205,7 @@ describe('mapProductFormError in the product tree', () => {
       {
         fieldTree: formTree.code,
         kind: 'server',
-        message: 'کد را وارد کنید؛ علامت «/» در کد مجاز نیست.',
+        message: 'کد باید دو رقمی و از ۰۱ تا ۹۹ باشد.',
       },
     ]);
   });
@@ -231,7 +243,7 @@ function folderForm(model: FolderFormModel) {
 }
 
 describe('mapFolderFormError', () => {
-  const model: FolderFormModel = { name: 'مس', code: '4' };
+  const model: FolderFormModel = { name: 'مس', code: '04' };
 
   it('says where a folder in use is used, at the form root', () => {
     const formTree = folderForm(model);
@@ -308,6 +320,18 @@ describe('mapFolderFormError', () => {
     ).toEqual([{ kind: 'server', message: 'این پوشه دیگر وجود ندارد. صفحه را تازه‌سازی کنید.' }]);
   });
 
+  it.each([
+    ['f1', 'ظرفیت این پوشه تکمیل است؛ در هر پوشه حداکثر ۹۹ پوشه و محصول، روی هم، جا می‌گیرد.'],
+    [null, 'ظرفیت ریشهٔ درخت تکمیل است؛ در ریشه حداکثر ۹۹ پوشه و محصول، روی هم، جا می‌گیرد.'],
+  ])('says the parent %s is full at the form root', (folderId, message) => {
+    expect(
+      mapFolderFormError(
+        problemResponse(409, { type: PROBLEM.productTreeParentFull, folderId }),
+        folderForm(model),
+      ),
+    ).toEqual([{ kind: 'server', message }]);
+  });
+
   it('puts a refused name or code on its field', () => {
     const formTree = folderForm(model);
 
@@ -324,7 +348,7 @@ describe('mapFolderFormError', () => {
       {
         fieldTree: formTree.code,
         kind: 'server',
-        message: 'کد را وارد کنید؛ علامت «/» در کد مجاز نیست.',
+        message: 'کد باید دو رقمی و از ۰۱ تا ۹۹ باشد.',
       },
     ]);
   });
@@ -348,17 +372,11 @@ describe('mapMoveError', () => {
     ]);
   });
 
-  it('says the destination already holds the name or the code', () => {
+  it('says the destination already holds the name', () => {
     expect(mapMoveError(problemResponse(409, { type: PROBLEM.productTreeNameTaken }))).toEqual([
       {
         kind: 'server',
         message: 'در پوشهٔ مقصد، پوشه یا محصولی با همین نام وجود دارد.',
-      },
-    ]);
-    expect(mapMoveError(problemResponse(409, { type: PROBLEM.productTreeCodeTaken }))).toEqual([
-      {
-        kind: 'server',
-        message: 'در پوشهٔ مقصد، پوشه یا محصولی با همین کد وجود دارد.',
       },
     ]);
   });
