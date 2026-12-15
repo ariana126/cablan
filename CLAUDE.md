@@ -526,14 +526,9 @@ nothing. Its concurrency group `deploy-staging` does not cancel-in-progress, and
   Hamravesh's registry, not GHCR or any other external one — Darkube resolves an app's deployed
   image by tag from the registry that app was created against. **This is the only place images
   are built**: production later ships these exact tags.
-- Each build job saves its image on the run (`docker save`, an artifact kept one day) **before**
-  pushing, and has **`timeout-minutes: 15`** — GitHub-hosted pushes to Hamravesh's registry have
-  hung for 20+ minutes (2026-12-07, 2026-12-09) while the team server reaches it fine. When a build
-  job fails or times out, `push-backend-fallback` / `push-frontend-fallback` download that saved
-  image on the team server's self-hosted runner (`staging` label), load it and push it — the image
-  is never rebuilt off GitHub. `deploy` takes each image from whichever job pushed it. A run
-  that fell back still shows **red** — the failed hosted job sets the run's conclusion — so check
-  whether the fallback and `deploy` went green before assuming nothing was staged.
+- Each build job has **`timeout-minutes: 15`** — GitHub-hosted pushes to Hamravesh's registry have
+  hung for 20+ minutes (2026-12-07, 2026-12-09). There is no fallback: when a build job fails or
+  times out, `deploy` is skipped and nothing is staged; re-run it (`gh run rerun <run-id> --failed`).
 - `deploy` runs on the team server's self-hosted runner under the **`staging`** label: checkout,
   registry login, `make staging/deploy IMAGE_TAG=<short-sha>`, then it sets a **`deploy/staging`
   success commit status** on the deployed SHA — the record the production gate reads — and logs
@@ -542,9 +537,8 @@ nothing. Its concurrency group `deploy-staging` does not cancel-in-progress, and
   (`actions.runner.ariana126-cablan.<host>-hamravesh.service`) running as a dedicated
   `github-runner` user in the `docker` group, installed under `/home/github-runner/actions-runner`;
   it is provisioned by hand, not by this repo. If the server is down its jobs just queue (GitHub
-  fails them after 24 h). Its `staging` label belongs to this workflow's deploy and fallback push
-  jobs; keep it off every other workflow: whatever targets it runs on the team server with Docker
-  access.
+  fails them after 24 h). Its `staging` label belongs to this workflow's `deploy` job; keep
+  it off every other workflow: whatever targets it runs on the team server with Docker access.
 
 The images are environment-agnostic (the backend reads its database and secrets at runtime, the
 frontend's nginx reads `API_PROXY_TARGET` at start), which is what lets one tag serve both
