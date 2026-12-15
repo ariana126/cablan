@@ -122,32 +122,31 @@ jobs:
           docker tag cablan-frontend-prod:latest "$IMAGE:$SHORT_SHA"
           docker push "$IMAGE:$SHORT_SHA"
 
-  # Runs on the team server's self-hosted runner under the `staging` label. The stack's secrets
-  # live in an env file on the server, outside the repo — see the root CLAUDE.md, "Branches and
-  # environments".
+  # Asks the team server to deploy, over SSH. The key is forced to run one root-owned script there
+  # (deploy/staging/remote-deploy.sh): it takes the commit SHA, refuses any commit that isn't on
+  # staging, and runs `make staging/deploy`. The stack's secrets live in an env file on the server,
+  # outside the repo — see the root CLAUDE.md, "Branches and environments".
   deploy:
     name: Deploy to staging
     needs: [ci-passed, build-backend, build-frontend]
-    runs-on: [self-hosted, staging]
+    runs-on: ubuntu-latest
     # A stack that never becomes healthy must fail, not hold the concurrency group for hours
     # (staging/deploy's `up --wait` is bounded too).
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-        with:
-          ref: ${{ needs.ci-passed.outputs.sha }}
-
-      - name: Log in to the Hamravesh registry
-        env:
-          REGISTRY: ${{ vars.HAMRAVESH_REGISTRY }}
-          REGISTRY_USER: ${{ vars.HAMRAVESH_REGISTRY_USER }}
-          REGISTRY_PASSWORD: ${{ secrets.HAMRAVESH_REGISTRY_PASSWORD }}
-        run: printf '%s' "$REGISTRY_PASSWORD" | docker login "$REGISTRY" -u "$REGISTRY_USER" --password-stdin
-
       - name: Pull and start the staging stack
         env:
+          SSH_KEY: ${{ secrets.STAGING_SSH_KEY }}
+          KNOWN_HOSTS: ${{ vars.STAGING_KNOWN_HOSTS }}
+          TARGET: ${{ vars.STAGING_USER }}@${{ vars.STAGING_HOST }}
+          REGISTRY_PASSWORD: ${{ secrets.HAMRAVESH_REGISTRY_PASSWORD }}
           SHA: ${{ needs.ci-passed.outputs.sha }}
-        run: make staging/deploy IMAGE_TAG="${SHA:0:7}"
+        run: |
+          install -m 700 -d ~/.ssh
+          (umask 077 && printf '%s\n' "$SSH_KEY" > ~/.ssh/staging)
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          printf '%s\n' "$REGISTRY_PASSWORD" | ssh -i ~/.ssh/staging -o IdentitiesOnly=yes -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes -o ConnectTimeout=20 -o ServerAliveInterval=15 "$TARGET" "$SHA"
 
       # The record deploy.yml's gate checks before shipping this commit to production. A commit
       # status, not "a successful run of this workflow for the SHA": a workflow_run-triggered run
@@ -161,10 +160,3 @@ jobs:
             -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
             "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/statuses/$SHA" \
             -d "{\"state\":\"success\",\"context\":\"deploy/staging\",\"description\":\"Deployed to staging as ${SHA:0:7}\",\"target_url\":\"$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID\"}"
-
-      # The runner is long-lived and shared; don't leave registry credentials in its Docker config.
-      - name: Log out of the registry
-        if: always()
-        env:
-          REGISTRY: ${{ vars.HAMRAVESH_REGISTRY }}
-        run: docker logout "$REGISTRY"

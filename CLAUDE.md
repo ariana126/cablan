@@ -505,16 +505,27 @@ nothing. Its concurrency group `deploy-staging` does not cancel-in-progress, and
 - Each build job has **`timeout-minutes: 15`** — GitHub-hosted pushes to Hamravesh's registry have
   hung for 20+ minutes (2026-12-07, 2026-12-09). There is no fallback: when a build job fails or
   times out, `deploy` is skipped and nothing is staged; re-run it (`gh run rerun <run-id> --failed`).
-- `deploy` runs on the team server's self-hosted runner under the **`staging`** label: checkout,
-  registry login, `make staging/deploy IMAGE_TAG=<short-sha>`, then it sets a **`deploy/staging`
-  success commit status** on the deployed SHA — the record the production gate reads — and logs
-  out of the registry. It never posts that status unless the stack came up healthy.
-- **The self-hosted runner** is a systemd service
-  (`actions.runner.ariana126-cablan.<host>-hamravesh.service`) running as a dedicated
-  `github-runner` user in the `docker` group, installed under `/home/github-runner/actions-runner`;
-  it is provisioned by hand, not by this repo. If the server is down its jobs just queue (GitHub
-  fails them after 24 h). Its `staging` label belongs to this workflow's `deploy` job; keep
-  it off every other workflow: whatever targets it runs on the team server with Docker access.
+- `deploy` (GitHub-hosted too) connects to the team server over SSH as `cablan-deploy`, sending the
+  full commit SHA as the command and the registry password on stdin, then sets a
+  **`deploy/staging` success commit status** on the deployed SHA — the record the production gate
+  reads. It never posts that status unless the stack came up healthy.
+
+**No workflow uses a self-hosted runner**, and none should: the repo's workflows must not be able to
+run arbitrary code on the team server. The SSH key is `restrict`ed and forced to run
+`/usr/local/bin/cablan-staging-deploy`, whose source is `deploy/staging/remote-deploy.sh`. It accepts
+one full SHA, refuses a commit that isn't on `origin/staging`, checks it out in its own clone
+(`/home/cablan-deploy/cablan`), logs in to the registry for that deploy only, and runs
+`make staging/deploy IMAGE_TAG=<short-sha>`. The installed copy is owned by root, so **editing the
+script in the repo changes nothing until it is installed by hand**:
+
+```bash
+bash deploy/staging/remote-deploy.test.sh
+sudo install -m 755 -o root -g root deploy/staging/remote-deploy.sh /usr/local/bin/cablan-staging-deploy
+```
+
+The job needs four repository-level values: `STAGING_SSH_KEY` (Secret), `STAGING_HOST`,
+`STAGING_USER` and `STAGING_KNOWN_HOSTS` (Variables; the last is the server's pinned SSH host key).
+Design: `docs/superpowers/specs/2026-12-15-staging-over-ssh-design.md`.
 
 The images are environment-agnostic (the backend reads its database and secrets at runtime, the
 frontend's nginx reads `API_PROXY_TARGET` at start), which is what lets one tag serve both
@@ -555,25 +566,24 @@ the old images still on disk. The cleanup takes the image names from `compose co
 never sources the env file as shell, so a secret is never executed. It has no `%:` catch-all, unlike the subproject Makefiles, so a
 typo'd target fails instead of silently succeeding.
 
-The stack's configuration is read from **`/home/github-runner/cablan-staging.env`** on the server
-(mode 600, owner `github-runner`; override with `STAGING_ENV_FILE=`) — never committed.
-`deploy/staging/.env.example` lists its keys: `REGISTRY`, `BACKEND_APP_NAME`, `FRONTEND_APP_NAME`
+The stack's configuration is read from **`/home/cablan-deploy/cablan-staging.env`** on the server
+(mode 600, owner `cablan-deploy`; override with `STAGING_ENV_FILE=`) — never committed.
+`deploy/staging/.env.example` lists its keys: `REGISTRY`, `REGISTRY_USER`, `BACKEND_APP_NAME`, `FRONTEND_APP_NAME`
 (the same values as the repo variables), `STAGING_PORT`, `POSTGRES_PASSWORD`, `JWT_SECRET`,
 `DEFAULT_ADMIN_USERNAME`, `DEFAULT_ADMIN_PASSWORD`, and finance's `FINANCE_ENABLED`, `FINANCE_START_DATE`,
 `SALES_DATA_SOURCE`, `NOSA_*` (see [Finance and Nosa](#finance-and-nosa)) — those default to off, so an env
 file without them still deploys. Being 600, a person on the server runs the
-`staging/*` targets with `sudo -u github-runner` (or passes a readable `STAGING_ENV_FILE`).
+`staging/*` targets with `sudo -u cablan-deploy` (or passes a readable `STAGING_ENV_FILE`).
 
-**Server side, provisioned by hand, not by this repo** (log and revert steps in
-`~/auth-gateway/staging-setup.md` on the server):
+**Server side, provisioned by hand, not by this repo.** Since 2026-12-15 the team server is
+`cablan-europe`, the machine that also carries the dev stack:
 
-- the runner carries a `staging` label (`.github/actionlint.yaml` declares it, so `actionlint`
-  accepts it);
+- the `cablan-deploy` user, in the `docker` group (so root-equivalent) and with no password, its
+  clone, its `authorized_keys`, and the installed deploy script;
 - the env file above;
-- `/etc/nginx/conf.d/cablan-staging.conf`: `listen 18091 ssl`, the same certificate,
-  `/_authelia` `auth_request` block and 401 → `:19091` redirect as the server's
-  other panels, proxying to `127.0.0.1:18092`;
-- `ufw allow 18091/tcp`.
+- the login gateway (nginx + Authelia, `~/server-setup/auth-gateway/setup.sh`), whose `SERVICES` has
+  `cablan-staging:18092:18091`: it serves 18091 over TLS behind the Authelia login, proxies to
+  `127.0.0.1:18092`, and opens 18091 in ufw.
 
 Staging is therefore at `https://<server>:18091`: Authelia first (password + TOTP), then the app's
 own login.

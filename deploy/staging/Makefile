@@ -10,7 +10,7 @@
 
 .PHONY: help deploy ps logs down
 
-STAGING_ENV_FILE ?= /home/github-runner/cablan-staging.env
+STAGING_ENV_FILE ?= /home/cablan-deploy/cablan-staging.env
 COMPOSE = docker compose -f compose.yml --env-file $(STAGING_ENV_FILE)
 
 help: ## Show available commands
