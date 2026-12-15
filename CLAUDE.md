@@ -437,32 +437,8 @@ That job's image carries Chromium, so it is the slowest to cold-build after the 
 Nothing else about the workflow changed when the suite started driving the UI — `run-acceptance-tests`
 already brought the frontend test stack up, which is exactly what that step was reserved for.
 
-A separate workflow, `.github/workflows/publish-living-documentation.yml`, publishes that
-documentation to a durable URL. On a push to `staging` (a promotion) — subject to the same three
-`paths-ignore` patterns as CI — or on `workflow_dispatch`, it re-runs the suite, renders the site with the same
-two targets, and `rsync`s `acceptance-tests/target/site/serenity` over SSH to the team server, where
-nginx serves it on port **18090** behind the same Authelia login (password + TOTP) as the server's
-other panels. It used to deploy to GitHub Pages; that stopped working when the repo went private.
-Where CI's artifact is per-run and download-only, this keeps the documentation of what staging
-runs browsable. It is a publish step, not a gate — no root target, no `run-guardrails` line.
-
-It needs four repository-level values (Settings → Secrets and variables → Actions):
-`LIVING_DOC_SSH_KEY` (Secret — a deploy key), `LIVING_DOC_KNOWN_HOSTS` (Variable — the server's
-pinned SSH host key), `LIVING_DOC_HOST` and `LIVING_DOC_USER` (Variables). On the server that key
-is forced to `rrsync -wo` into the served directory, so it can neither open a shell nor read or
-write anywhere else. The server side — user, directory, nginx site, firewall port — lives outside
-this repo and is not provisioned by it.
-
-The suite step is `continue-on-error`, so a failing scenario neither stops the publish nor turns
-this workflow red — the report of a red run is exactly what someone wants to read, and CI's
-acceptance job is the gate. A ✗ here means rendering or publishing broke. The publish step still
-skips when the render produced no `index.html`.
-
-Two asymmetries with CI, both of which have surprised someone before. Its `concurrency` group is
-`living-documentation` with `cancel-in-progress`, so a second promotion to `staging` in quick succession
-**cancels the in-flight publish** — that, not a build failure, is the usual answer to "why didn't
-the documentation update". And the render step here is not `continue-on-error`, where `ci.yml`'s
-is: a render failure fails this job but never CI's.
+That artifact is the only place CI's living documentation lives; nothing publishes it to a URL. Read
+it with `gh run download <run-id> -n living-documentation`.
 
 ## Branches and environments
 
@@ -472,14 +448,14 @@ The repo follows a GitLab-Flow-style environment-branch model (ADR 0010, design
 ```
 feature/wip ──PR/merge──▶ main ──ff──▶ staging ──────────────────▶ production
                           (nothing)    CI → build images → staging   gate → Hamravesh
-                                       stack + living documentation   (same images)
+                                       stack                          (same images)
 ```
 
 - **`main`** is where feature work lands. **No workflow runs on a push to `main`** — landing there
   ships nothing. Work is checked before it lands by PR CI or a `wip/*` dispatch (`CLAUDE.local.md`).
 - **`staging`** is `main` promoted: `make promote-staging`. CI's ten checks run there; when they
   pass, `deploy-staging.yml` builds the production images, pushes them, and runs them on the team
-  server; and `publish-living-documentation.yml` publishes the documentation of that commit.
+  server.
 - **`production`** is `staging` promoted: `make promote-production`. `deploy.yml` ships the images
   staging already ran to Hamravesh — it never builds.
 
@@ -498,9 +474,9 @@ Two consequences worth knowing:
   production would change nothing anyway; if it's ever needed, dispatch CI on `staging`
   (`gh workflow run ci.yml --ref staging`) to produce the run the chain needs.
 - **Re-creating `staging` (or `production`) triggers nothing.** A push that creates a branch at
-  the same commit as `main` has no changed files for `paths-ignore` to test, so neither CI nor the
-  living documentation runs — seen on the first `make promote-staging`. Dispatch both on `staging`
-  (`gh workflow run ci.yml --ref staging`, likewise `publish-living-documentation.yml`); a green
+  the same commit as `main` has no changed files for `paths-ignore` to test, so CI doesn't
+  run — seen on the first `make promote-staging`. Dispatch it on `staging`
+  (`gh workflow run ci.yml --ref staging`); a green
   dispatched CI run stages the commit like a pushed one. Later promotions, being real diffs, run
   on their own.
 - **`deploy-staging.yml` is read from `main`.** A `workflow_run` trigger always uses the workflow
@@ -589,14 +565,14 @@ file without them still deploys. Being 600, a person on the server runs the
 `staging/*` targets with `sudo -u github-runner` (or passes a readable `STAGING_ENV_FILE`).
 
 **Server side, provisioned by hand, not by this repo** (log and revert steps in
-`~/auth-gateway/staging-setup.md` on the server, beside `living-doc-setup.md`):
+`~/auth-gateway/staging-setup.md` on the server):
 
 - the runner carries a `staging` label (`.github/actionlint.yaml` declares it, so `actionlint`
   accepts it);
 - the env file above;
 - `/etc/nginx/conf.d/cablan-staging.conf`: `listen 18091 ssl`, the same certificate,
-  `/_authelia` `auth_request` block and 401 → `:19091` redirect as the living documentation's
-  server, proxying to `127.0.0.1:18092`;
+  `/_authelia` `auth_request` block and 401 → `:19091` redirect as the server's
+  other panels, proxying to `127.0.0.1:18092`;
 - `ufw allow 18091/tcp`.
 
 Staging is therefore at `https://<server>:18091`: Authelia first (password + TOTP), then the app's
@@ -652,7 +628,7 @@ Both apps, and their `DATABASE_URL`/`JWT_SECRET`/`DEFAULT_ADMIN_USERNAME`/`DEFAU
 values, are created and configured once in the Hamravesh panel — this workflow only ever updates an
 existing app's image, the same way `darkube deploy` only ever updates one. Nothing here provisions
 Hamravesh infrastructure; that stays a manual, one-time step outside the repo, same as the team
-server's side of staging and of `publish-living-documentation.yml`.
+server's side of staging.
 
 **Rolling production back** has no dedicated mechanism, and a dispatch always deploys the branch
 tip, so roll forward: revert on `main` and promote the revert through staging.
