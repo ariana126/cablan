@@ -539,13 +539,18 @@ cases build a Nest testing module from the real modules (no HTTP), set the actor
   refused as a record in use, the System Admin too; and, on a standard BOM nothing uses, the line
   errors as 400s.
 - `product-tree.int-spec.ts` — the product tree: two concurrent sibling registrations of one
-  name (folder/folder and folder/product) leaving exactly one; the System Admin's correction of a
+  name (folder/folder and folder/product) leaving exactly one, and of two names getting two different
+  codes; a moved folder and product re-coded by their destination (issue #148); the System Admin's correction of a
   folder three levels above two products in use rewriting both products and every MI,
   daily BOM and order MI-code snapshot (the daily BOM's `updated_at` untouched), audited per folder
   and product, and refused without confirmation; the all-or-nothing folder delete; a full name
   only the deferred unique can see refused as the same 409 with nothing left behind; and an
   MI registered while its product is edited — held by the row locks, it is either
   carried along by the folder correction that waited for it, or copies the edited product.
+- `automatic-tree-codes.int-spec.ts` — the `automatic_tree_codes` data migration (issue #148),
+  replayed into a scratch Postgres schema inside a transaction it rolls back: every folder and
+  product coded `tmp-<n>` even where siblings swap codes, full codes and the MI, daily BOM and order
+  snapshots following, names and `updated_at` untouched.
 - `maintenance-persistence.int-spec.ts` — the `maintenance` module against Postgres: an
   equipment's plan items (order, schedule segments as JSON, deactivation) round-trip, an audit entry
   per change (one for an activity edit changing name and specialty), an activity's specialty and an
@@ -593,7 +598,7 @@ client can reach any more mounts its own testing module beside it, under the sam
 (`POST /api/testing/maintenance/legacy-activities`, see `src/modules/maintenance/CLAUDE.md`),
 `boms`' `BomsTestingModule` (`POST /api/testing/boms/legacy-daily-boms`, see
 `src/modules/boms/CLAUDE.md`), `products`' `ProductsTestingModule`
-(`POST /api/testing/products/legacy-products`), `audit-logging`'s `AuditLoggingTestingModule` (`POST /api/testing/audit-log/legacy-entries`)
+(`POST /api/testing/products/legacy-products`, `legacy-folders` and `tree-code-backfill`), `audit-logging`'s `AuditLoggingTestingModule` (`POST /api/testing/audit-log/legacy-entries`)
 and — with finance on too — `finance`'s `FinanceTestingModule` (`POST /api/testing/finance/proformas`,
 `PUT /api/testing/finance/start-date`, standing in for Nosa), each documented in its module's `CLAUDE.md`.
 

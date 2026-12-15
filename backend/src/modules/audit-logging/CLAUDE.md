@@ -70,11 +70,11 @@ mutating event across the five source modules maps to exactly one `(recordType, 
 | `ComponentRegistered` / `ComponentDeleted` | Component | Registered / Deleted | `name` |
 | `MaterialRegistered` / `MaterialDeleted` | Material | Registered / Deleted | `name`, `code` |
 | `Product/ComponentRenamed` | Product/Component | Edited | one `name` line (never emitted when the name is unchanged). A product's carries its code too since the product tree, and its naming since issue #141: a `name`, `code` and/or `naming` line, one per field that really changed — `naming` read as «بر اساس مسیر» / «دستی», never the stored `path`/`manual` |
-| `ProductMoved` | Product | Moved | `fullName` and `fullCode`, before → after (the product tree) |
+| `ProductMoved` | Product | Moved | `fullName` and `fullCode`, before → after (the product tree), then a `code` line when its new folder gave it another code (issue #148) |
 | `ProductFullNameChanged` | Product | Edited | `fullName` and/or `fullCode`, one line per field that changed — a folder above it was renamed, re-coded or moved; one entry per product below, in the folder's transaction |
 | `ProductFolderRegistered` / `ProductFolderDeleted` | ProductFolder | Registered / Deleted | `name`, `code`, `fullName`, then `fullCode` (registration only); a deleted subtree writes one `Deleted` entry per folder |
 | `ProductFolderEdited` | ProductFolder | Edited | a `name` and/or `code` line, one per field that changed |
-| `ProductFolderMoved` | ProductFolder | Moved | one `parent` line: the parent's full name before → after, the root read as `-` |
+| `ProductFolderMoved` | ProductFolder | Moved | one `parent` line: the parent's full name before → after, the root read as `-`; then a `code` line when its new parent gave it another code (issue #148) |
 | `MaterialEdited` | Material | Edited | the event's own `changes` — a `name` and/or `code` line, one per field that really changed |
 | `ManufacturingInstructionRegistered` / `ManufacturingInstructionDeleted` | ManufacturingInstruction | Registered / Deleted | `miCode`, `productName`, `standardLength`, then one `component` line per component (materials without weights) |
 | `ManufacturingInstructionEdited` | ManufacturingInstruction | Edited | the event's own `changes` — `miCode`, `standardLength`, `productName`, and a reordering's one `componentOrder` line (the component names before and after, joined by `، `, issue #122) — then the composition lines of `compositionReplacementChanges()` when the edit replaced or corrected the composition (issue #136, e.g. `مغزی: مسی` → `مغزی: آلومینیوم`, an added component `''` → its line). One entry per edit; the standard and daily BOMs it was carried into record none |

@@ -114,7 +114,7 @@ Design: `docs/superpowers/specs/2026-11-28-product-tree-design.md`. Folders (`Pr
 `product_folder`) and products sit side by side under any folder or at the root; a product is a
 leaf. Every node has a name and a code (`TreeNodeName`/`TreeNodeCode`; `ProductName` and
 `TreeNodeName` share `normaliseTreeNodeName`, so the namespace has one normalisation: trimmed,
-English digits, no `/` in a code — `TreeNodeName` refuses an empty result, `ProductName` allows it,
+English digits — `TreeNodeName` refuses an empty result, `ProductName` allows it,
 issue #141).
 A product's **full name** is its path's names and its own joined by one space — or, named by hand
 (issue #141, below), its own name — its **full code** the codes joined by `/` (`TreePath`); both
@@ -125,8 +125,8 @@ uniqueness is indexed on them) and recomputed whenever a folder above changes
 - **Routes.** `GET/POST /product-folders`, `PATCH /product-folders/:id`,
   `POST /product-folders/:id/move`, `GET /product-folders/:id/deletion` (`{ folderCount }`),
   `DELETE /product-folders/:id` (`ProductFolderController`, registered last in the barrel).
-  `POST /products` takes a required `code` and `folderId?`; `PATCH /products/:id` a required `code`
-  and `folderId?` (absent = unchanged, `null` = root, else a move). Every product read carries
+  `POST /products` takes `folderId?` and no code; `PATCH /products/:id` takes `code?` and
+  `folderId?` (absent = unchanged, `null` = root, else a move) — see [Codes](#codes-issue-148). Every product read carries
   `code`, `folderId`, `fullName`, `fullCode` and (issue #141) `naming`; `name` stays the own
   segment. Both write routes take `naming?: 'path' | 'manual'` (POST default `'path'`).
 - **Who may do what (issue #137,** design
@@ -150,8 +150,9 @@ uniqueness is indexed on them) and recomputed whenever a folder above changes
   (`about:blank`, "You do not have permission to perform this action"). A `folderId` absent or
   equal to the current folder is no move, so a non-admin client editing a product must resend its
   current folder or none. `src/route-roles.spec.ts` pins the routes' roles.
-- **Rules, in check order:** sibling name → sibling code (folders and products share one namespace,
-  `ProductTreePlacement.assertFree`) → product full name (`assertFullNameFree`, unique tree-wide).
+- **Rules, in check order:** sibling name → the code given (`ProductTree.codeFor`, 409
+  `product-tree-parent-full`) or, on an edit setting one, the sibling code (folders and products
+  share one namespace, `ProductTreePlacement.assertFree`) → product full name (`assertFullNameFree`, unique tree-wide).
   `ProductCannotHaveChildren`, `ProductFolderMoveIntoItself`, `ProductFolderNotFound` (404
   `folderId`, never `entity-not-found`). Problem types are in the mapper.
 - **Locks (`ProductTreeLock`, `pg_advisory_xact_lock*`).** Every tree write takes the structure lock
@@ -197,12 +198,49 @@ uniqueness is indexed on them) and recomputed whenever a folder above changes
   orders) write them into `product_name`/`product_code`. A folder correction fans out by one `editRecordInUse()` per product
   below, its write already done.
 - **Carry-over.** Products stored before the tree have `code`/`full_name`/`full_code` NULL
-  (`Product.code()` is then `null`; reading works, editing needs a code). The
+  (`Product.code()` is then `null`; reading works, and an edit gives one a code). The
   `product_tree_backfill` migration (one idempotent `DO` block) gives them `TMP-<n>` and suffixes
   duplicate names. It cannot run again since ADR 0011's cleanup dropped the columns it reads, so
   nothing re-runs it; the test stack's `ProductsTestingModule` still creates such rows
   (`POST /testing/products/legacy-products`).
 - `test/integration/product-tree.int-spec.ts` pins the tree.
+
+## Codes (issue #148)
+
+Design: `docs/superpowers/specs/2026-12-15-automatic-tree-codes-design.md`. The system codes every
+folder and product: the smallest of `01`…`99` no folder **or** product under the same parent holds
+(`ProductTreePlacement.smallestFreeCode`), each parent and the root on its own.
+
+- **Given** at registration (`code` on either `POST` is a 400 like any unknown property) and at a
+  move, where the destination gives it: a `code` sent in the `PATCH /products/:id` that moves the
+  product is validated, then ignored. The parent it already has is no move and keeps the code. All
+  99 taken is `ProductTreeParentFull`, a 409 `product-tree-parent-full` with `folderId` (`null` =
+  the root).
+- **Edited** through `PATCH` `code?`: absent keeps it, present it is `01`–`99` after trimming and
+  digit normalisation (`asTypedCode` and `codeIsSent` in
+  `infrastructure/http/controllers/tree-node-code.validation.ts`; else a 400 on `code`, `null` and
+  `''` included) and free among its siblings (409 `product-tree-code-taken`).
+- **Two ways into `TreeNodeCode`.** `fromString` is what a person may set, two digits only;
+  `fromStored` is rehydration, any text without `/`, kept as it is. A mapper using `fromString`
+  would turn every read of a `tmp` node into a 500.
+- **`tmp-<n>`** is what the `automatic_tree_codes` migration gave **every** node that existed, `n`
+  unique across the whole tree. It holds no number, can't be typed, survives a rename, and goes when
+  the code is edited or the node moves. The migration writes rows directly (no event, no audit
+  entry, no `updated_at`) and carries the full codes into `manufacturing_instruction`, `bom` and
+  `bom_order_mi_code`. It is **not idempotent**: a second run re-codes the whole tree.
+- **Trap: read the siblings only after `lockParents`.** `codeFor` reads, then the insert takes the
+  code; read before the lock, two registrations get one code. The unique indexes catch only
+  folder/folder and product/product, never a folder and a product.
+- **A product in use, moved:** `codeFor` runs before `editRecordInUse()`, since the correction needs
+  the new full code — so a taken name or a full destination is refused before the in-use 409.
+- **Audit.** `ProductMoved`/`ProductFolderMoved` carry the code before and after; a move's entry
+  gains a `code` line when it changed. A code changed by a move is never a `ProductRenamed`.
+- **Test doors** (`ProductsTestingModule`, `NODE_ENV=test` only): `POST
+  /testing/products/legacy-products` `{ name, code?, folderId? }` and `/legacy-folders`
+  `{ name, code, parentId? }` store a node with any code, past every rule; `/tree-code-backfill`
+  runs the migration's own SQL file again.
+- `test/integration/automatic-tree-codes.int-spec.ts` pins the migration in a scratch schema;
+  `product-tree.int-spec.ts` the codes under concurrent registrations and moves.
 
 ## Naming by path or by hand (issue #141)
 
@@ -378,8 +416,8 @@ module's exceptions. Their Problem Details are pinned by `exception.mapper.spec.
   as `name`: the request conflicts with existing state.
 - `MaterialCodeAlreadyExists` — the same for a material's code: `409 Conflict`, with the code as
   `code`. The two material 409s share one `oneOf` conflict response in the OpenAPI spec.
-- The product tree's: `ProductTreeNameTaken`/`ProductTreeCodeTaken`/`ProductFullNameTaken`
-  (409s), `ProductCannotHaveChildren`/`ProductFolderMoveIntoItself` (400s),
+- The product tree's: `ProductTreeNameTaken`/`ProductTreeCodeTaken`/`ProductTreeParentFull`/
+  `ProductFullNameTaken`/`ProductCannotHaveChildren`/`ProductFolderMoveIntoItself` (409s),
   `ProductFolderNotFound` (404, `folderId`), `ProductMoveNotPermitted` (the guard's 403 body) and
   `ProductFullNameEmpty` (a 400 `validation-error` on `name`) — see their sections above.
 - The material import's seven (see its section above): `MaterialImportFileUnreadable`,

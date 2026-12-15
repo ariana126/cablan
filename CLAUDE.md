@@ -117,7 +117,9 @@ moving a folder in use; and (issue #141, design
 between path naming (folder names plus an optional closing phrase) and manual naming (a full name
 typed whole, which no folder rename or move changes), or correcting its manual name — a name
 correction like any other, confirmed with `applyToRelatedRecords`. (Separately from the rule, issue #137 makes the product tree's structure —
-every folder write, and moving any product — System Admin only; other roles get a 403.) Anything else — Technical Manager included — still
+every folder write, and moving any product — System Admin only; other roles get a 403. And issue #148 makes every tree code the system's: a new or moved folder or
+product takes the smallest free `01`–`99` under its parent, and an edit may only set another free
+one; design `docs/superpowers/specs/2026-12-15-automatic-tree-codes-design.md`.) Anything else — Technical Manager included — still
 gets the 409. **A new feature gets no exception by default**: ask the product owner which System
 Admin exceptions, if any, apply, and until one is approved the System Admin follows the rule too.
 A new feature holding a snapshot of a correctable record (a name or code copied at write time)

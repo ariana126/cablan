@@ -1298,11 +1298,24 @@ snapshots, which now hold the full name.
 - **Core.** `ProductFoldersGateway` (`core/products/product-folders-gateway.ts`: list, register,
   update, move, `deletionCount` → `GET …/:id/deletion`, delete) beside `ProductsGateway`. The tree is
   pure functions in `core/products/product-tree.ts`: `buildProductTree(folders, products)` (folders
-  first, then products, each by name; a node whose parent is unknown lands at the root, never lost;
+  and products of one parent together, by code — see the codes below; a node whose parent is unknown lands at the root, never lost;
   keys `folder:<id>` / `product:<id>` so a folder and a product never collide) and
   `filterProductTree(tree, term)` — the products whose `fullName` or `fullCode` holds the term
   (`matchesSearch`), with their ancestor folders; **a folder never matches on its own**. A blank term
   returns the same tree.
+- **The server assigns every code** (issue #148, design
+  `docs/superpowers/specs/2026-12-15-automatic-tree-codes-design.md`): the smallest free of 01–99
+  among the folders and products of one parent, on registration and on a move. So no create form
+  (similar product included) has «کد» or sends one — the API answers 400 to it — and each says in a
+  hint that the system assigns it; `MoveTreeNodeDialog` asks «مقصد» alone. The edit forms keep «کد»,
+  **checked and sent only when changed** (`changedTreeNodeCode`, `core/products/tree-node-code.ts`:
+  trimmed, digits made Latin), because a node from before the rule is coded `tmp-<n>`, which nobody
+  may type but which must survive a rename. A changed code is two digits, 01–99 (`CODE_REFUSED`). In the
+  product edit form, choosing another «پوشه» swaps «کد» for a note that the destination assigns it,
+  and no code goes out; the field is signal forms' `hidden()`, so a wrong code typed before the
+  folder changed blocks nothing. A full parent is 409 `product-tree-parent-full` (`folderId`, `null` =
+  the root), worded by `parentFullMessage`. **Order**, in the tree and the folder pickers alike
+  (`compareTreeNodeCodes`): two-digit codes, `tmp-<n>` by `n`, any other code, none; ties by name.
 - **The page is a flat `mat-tree`** (`childrenAccessor`, `expansionKey`/`trackBy` = the node key):
   only open folders' children are in the DOM, so a collapsed node is not a `treeitem` at all. Each
   `treeitem` carries `aria-label` = its own name — its content would otherwise add the code, the full
@@ -1336,15 +1349,14 @@ snapshots, which now hold the full name.
   `'duplicate'`, and the page opens the same `ProductFormDialog` the row menu does, focus returning
   to the tree item. Its head's own close button is off, so the footer «بستن» is the only one by
   that name. The row menu is unchanged — the dialog is a second door, not a replacement.
-- **Dialogs.** `ProductFolderDialog` («پوشه جدید» / «ویرایش پوشه», «نام», «کد», «ثبت»; an edit saves
+- **Dialogs.** `ProductFolderDialog` («پوشه جدید» / «ویرایش پوشه», «نام», «کد» on an edit, «ثبت»; an edit saves
   through `CorrectionConfirmation`, always correctable). `MoveTreeNodeDialog` («انتقال <name>»,
   «مقصد» = «ریشه» plus every folder but the moved one and those below it). A product move is a
-  `PATCH /products/:id` `{ code, folderId }` through `CorrectionConfirmation`; a folder move
+  `PATCH /products/:id` `{ folderId }` through `CorrectionConfirmation`; a folder move
   `POST …/move`, never a correction — a folder in use is moved by no one.
   `ConfirmDeleteFolderDialog` reads the count first — «۴ پوشه حذف خواهند شد.», «۱ پوشه حذف خواهد
-  شد.» — «حذف» disabled until it has. `ProductFormDialog` gained «کد» and «پوشه»; «محصول جدید در
-  اینجا» opens it in that folder, and a similar product starts in its source's folder with its code.
-  Codes are refused client-side when empty or holding «/» (`CODE_WITHOUT_SLASH`).
+  شد.» — «حذف» disabled until it has. `ProductFormDialog` has «پوشه» and, on an edit, «کد»;
+  «محصول جدید در اینجا» opens it in that folder, and a similar product starts in its source's folder.
 - **How a product's full name is made** (issue #141, design
   `docs/superpowers/specs/2026-11-30-manual-product-naming-design.md`): `AppProduct.naming` is
   `'path'` (the default, and what a read without it means) or `'manual'`. `ProductFormDialog` —
@@ -1364,9 +1376,9 @@ snapshots, which now hold the full name.
 - **Folder pickers** (`features/products/folder-options.ts`): options named by the folder's
   `fullName` alone, findable by `fullCode` (`searchTerms`), «ریشه» first as the value `ROOT_FOLDER`
   (`'root'`), since `app-searchable-select` keeps `''` for "nothing chosen"; `folderIdOf` reads both
-  as `null`.
+  as `null`. They follow the tree's order, each folder before those below it.
 - **Product-tree refusals go to the form-level alert, never a field `mat-error`.** A taken name,
-  code or full name, a folder gone, a parent that is a product, a move into itself — all the form
+  code or full name, a full parent, a folder gone, a parent that is a product, a move into itself — all the form
   root's `role="alert"` banner, in the product form, the folder dialog and the move dialog alike
   (`productTreeRefusal` in `server-errors.ts`). A `mat-error` is no alert: a save refused under a
   field looked unanswered to anything waiting for the dialog to close or alert. Client-side
@@ -1383,9 +1395,8 @@ snapshots, which now hold the full name.
   (`matAutocompleteOrigin`), error line included; otherwise it is unset and Material uses the box.
   It matters because `appRevealFormErrors` focuses the first invalid picker after a refused submit.
   Material types the input without `undefined`, hence the one commented cast in `listOrigin`.
-- **A product from before the tree has `code`/`fullCode` `null`** until the carry-over reaches it
-  (`AppProduct`, the snapshots' `productCode`): shown as «-», matched by its full name alone, and its
-  move dialog asks for a code (a `.dialog-notice` and a required «کد»), since a move must send one.
+- **`code`/`fullCode` may still be `null`** (`AppProduct`, the snapshots' `productCode`), for a
+  product from before the tree: shown as «-», listed last, matched by its full name alone.
 - **The 48px touch-target trap on phones.** A 32px in-row icon button keeps Material's 48px touch
   target, which overhangs it by 8px each side. Flush with a scroll container's edge, it makes that
   container scroll sideways (the tree's sheet held 333px in 325px at 375px wide). The tree sits
@@ -1742,7 +1753,8 @@ answering `edit-reason-required`), `/manufacturing-instructions`' registration f
 empty, its edit form, its standard-BOM offer after a registration and its `StandardWeightsDialog`
 refused empty (issue #136: a test-local `PATCH /api/manufacturing-instructions/mi-1` stub answering
 `record-has-dependents`, a second material stubbed for the picker), `/products`' MI offer after a
-registration, the MI form it opens and the details dialog's MI table, the `/boms` preview, the `/boms` edit-details dialog, `/orders`' details panel (desktop and
+registration, the MI form it opens, the details dialog's MI table, a folder edit with its code
+refused and a product edit whose folder changed (issue #148), the `/boms` preview, the `/boms` edit-details dialog, `/orders`' details panel (desktop and
 phone) and its «افزودن کد MI» autocomplete, and
 `/pm-schedule/overview`'s table view, occurrence details dialog and busy-day list, and the QC
 pages' define dialog refusing a blank title, a record's details dialog, the scan dialog, the
