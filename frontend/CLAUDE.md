@@ -473,7 +473,7 @@ src/
 reshaped by the MI design). Each offer is the generic `OfferDialog` (`ui/offer-dialog/`, data `{
 question, acceptLabel }`, «خیر» / the accept label, closing `true` only on accept); the offers and
 the chain live in `features/manufacturing-instructions/mi-offers.ts`. After a product is registered,
-`ProductsPage` asks `MI_OFFER` («… روش تولید تعریف کنید؟», «بله، تعریف روش تولید», only for
+`ProductActions.offerMi` (see [The product pages](#the-product-pages)) asks `MI_OFFER` («… روش تولید تعریف کنید؟», «بله، تعریف روش تولید», only for
 `canManageManufacturingInstructions`) and, on accept, opens `MiFormDialog` in create mode with
 `lockedProductId` — the product shown as a plain «محصول:» line, no picker. Once an MI is registered
 — from that offer or the MI page's «روش تولید جدید» (`registerMi`) — it asks `STANDARD_BOM_OFFER`
@@ -492,7 +492,8 @@ System Admin correction confirmation apply, and a source in use is only read. A 
 a menu item passes `restoreFocus` the row's «عملیات بیشتر» trigger, since the item itself is gone.
 
 `ui/`: `app-shell` (the visible shell — toolbar, breadcrumb, drawer), and the list-page kit — every
-list page is `app-page-header` + `app-data-sheet` (search via `app-table-search`,
+list page is `app-page-header` (its `[pageHeaderFact]` slot holds a fact belonging to the title, a record's
+code) + `app-data-sheet` (search via `app-table-search`,
 `app-filter-button`s, `app-active-filters`, the table, `app-error-banner` / `app-empty-state`, the
 paginator); every dialog is `app-dialog-head` (or `app-confirm-head`) + content + `.dialog-footer`.
 Also: `app-stat-tile`, `app-status-badge`, `app-type-tag`, `app-navigation-icon`,
@@ -706,7 +707,7 @@ each role sees only its own shortcuts there.
   folder's «ویرایش کد») is مدیر سیستم alone, on its own list too. `/product-classification` needs no
   per-action check: who reaches it (مدیر سیستم، مدیر کارخانه, in `navigation.ts`) may do everything on it.
   `canManageProducts` (issue #139) is the product writers — مدیریت، مدیر کارخانه، مدیر سیستم, the
-  same three who reach `/products` today — and gates the details dialog's two actions.
+  same three who reach `/products` today — and gates every write to a product, on its row and on its page.
 
 A page computes `canManage()` and passes it to its detail dialog as data, so card and row hide the
 same buttons. **Dialogs still map a 403 to an access-denied message** — a role can change
@@ -1271,8 +1272,9 @@ ADR 0011). A product may have several MIs; standard BOMs, orders and daily BOMs 
   In use, edits are refused (`recordHasDependentsMessage()` at the form root), except the System
   Admin's correction (issues #136, #147) — see [Gateways](#gateways-how-features-reach-the-api).
 - **`ConfirmDeleteMiDialog`** names the MI; an MI in use shows the refusal in the dialog.
-- **Products**: `ProductDetailsDialog` lists the product's MIs (below); a new product is offered its
-  MI (the chain under [Directory layout](#directory-layout)).
+- **Products**: a product's page lists its MIs and their standard BOMs and writes them through these
+  same dialogs, the product fixed (see [The product pages](#the-product-pages)); a new product is
+  offered its MI (the chain under [Directory layout](#directory-layout)).
 - **Standard BOMs** pick an MI («روش تولید», a searchable select of «<MI code> — <product>»), and
   their composition is the MI's, read-only, with only the weights typed; the MI is locked in the edit
   form, which never sends `manufacturingInstructionId`. The list adds «تاریخ ثبت» (Jalali, viewer's
@@ -1290,10 +1292,10 @@ ADR 0011). A product may have several MIs; standard BOMs, orders and daily BOMs 
 
 ## The product tree
 
-`/products` shows products in a tree of folders that is a **projection of the product
-classification** (issue #149, [below](#product-classification)): a folder per family, then one per
-value in the family's tree order. Nothing on the page creates, names, moves or deletes a folder. A
-product is always a leaf. `fullName` and `fullCode` (the codes, «/»-joined) are the server's, stored,
+`/products` shows a tree of folders beside the list of products (issue #151, [below](#the-product-pages)).
+The tree is a **projection of the product classification** (issue #149, [below](#product-classification)): a folder per family, then one per
+value in the family's tree order. Nothing on the page creates, names, moves or deletes a folder, and
+products are rows of the list, never tree nodes. `fullName` and `fullCode` (the codes, «/»-joined) are the server's, stored,
 never derived here. **Every other page shows a product by its `fullName`** — pickers, the daily-BOM
 form, MI-code options — through `AppProduct.fullName` or the `productName` snapshots.
 
@@ -1302,52 +1304,31 @@ form, MI-code options — through `AppProduct.fullName` or the `productName` sna
   one in a family.
 - **Core.** `ProductFoldersGateway` (`core/products/product-folders-gateway.ts`) only lists, and
   updates a code. The tree is pure functions in `core/products/product-tree.ts`:
-  `buildProductTree(folders, products)` (siblings by code; a node whose parent is unknown lands at
-  the root, never lost; keys `folder:<id>` / `product:<id>` so the two never collide; a product with
-  no name of its own shows its `fullName`) and `filterProductTree(tree, term)` — the products whose
-  `fullName` or `fullCode` holds the term (`matchesSearch`), with their ancestor folders; **a folder
-  never matches on its own**. A blank term returns the same tree.
+  `buildFolderTree(folders, products)` (siblings by code, each with its products counted to the bottom;
+  a folder whose parent is unknown lands at the root, never lost) and `productTreePath`.
 - **The server assigns every code** (issue #148): the smallest free of 01–99 under one parent, so the
   create form neither has «کد» nor sends one. The two edit forms keep it, **checked and sent only when
   changed** (`changedTreeNodeCode`, `core/products/tree-node-code.ts`: trimmed, digits made Latin),
   because `TMP-<n>` may not be typed but must survive a rename. A changed code is two digits, 01–99
   (`CODE_REFUSED`). **Order** (`compareTreeNodeCodes`): two-digit codes, any other code, none, then
   `TMP-<n>` last by `n`; ties by name.
-- **The page is a flat `mat-tree`** (`childrenAccessor`, `expansionKey`/`trackBy` = the node key):
-  only open folders' children are in the DOM, so a collapsed node is not a `treeitem` at all. Each
-  `treeitem` carries `aria-label` = its own name — its content would otherwise add the code, the full
-  code and the buttons' names. A search opens every folder above its matches with one
-  `expandAll()` after the render — never `expand()` in a loop, since each call lays the whole tree out
-  again; those stay open after the search clears. A product just registered has every folder above it
-  opened (`productTreePath`). A reload after a write keeps the tree on screen
-  (`firstLoad` is `status() === 'loading'`, not `isLoading()`), so open folders and focus survive.
-  Arrow keys are the CDK's and follow `dir`: in RTL **ArrowLeft opens** a folder and ArrowRight
-  closes it.
-- **The search box «جستجو در محصولات» renders only once the tree has a node**, like the old list's
-  search; it is `app-table-search` with `type="text"` (a textbox, not a searchbox).
-- **Menus.** A product's «گزینه‌های <name>»: «ویرایش», «تعریف محصول مشابه», «کپی شناسه», «حذف». A
-  folder's holds «ویرایش کد» alone, so its button renders only with `canManageProductTree`. Every
-  dialog opened from a menu gets its button as `restoreFocus`.
+- **The tree is a flat `mat-tree`**: only open folders' children are in the DOM, so a folder under a
+  closed one is not a `treeitem` at all. Each `treeitem` carries `aria-label` = its own name — its
+  content would otherwise add the code, the count and the buttons' names. A reload after a write keeps
+  the page on screen (`firstLoad` is `status() === 'loading'`, not `isLoading()`), so open folders and
+  focus survive. Arrow keys are the CDK's and follow `dir`: in RTL **ArrowLeft opens** a folder and
+  ArrowRight closes it.
+- **A folder's menu** holds «ویرایش کد» alone, so its button renders only with `canManageProductTree`.
 - **Project one element per `@if` into `[pageHeaderActions]`**: a control-flow block with two root
   elements is not projected and renders nothing.
-- **A product row opens its details** (issue #139, design
-  `docs/superpowers/specs/2026-11-29-product-details-dialog-design.md`): a click on the row — not on
-  a button inside it — or Enter on the focused tree item opens `ProductDetailsDialog` («جزئیات
-  محصول»: a `dl` of «نام کامل», «نام» («-» when named automatically), «کد», «کد کامل», «پوشه» (the
-  folder's `fullName`, «ریشه» at the root), «خانواده محصول» («-» when unclassified) and one entry per
-  attribute, then the section «روش‌های تولید»: a `mat-table` `aria-label="روش‌های تولید"` of the
-  product's MIs («کد MI», «متراژ استاندارد»), read with `list(productId)`, with its own progress bar,
-  retry banner and empty line «برای این محصول هنوز روش تولیدی تعریف نشده است.»).
-  Its «ویرایش» / «تعریف محصول مشابه» (only with `canManageProducts`) close it with `'edit'` /
-  `'duplicate'`, and the page opens the same `ProductFormDialog` the row menu does, focus returning
-  to the tree item. Its head's own close button is off, so the footer «بستن» is the only one by
-  that name. The row menu is unchanged — the dialog is a second door, not a replacement.
 - **`ProductFolderDialog`** («ویرایش کد پوشه») asks «کد» alone and saves through
   `CorrectionConfirmation`, always correctable: it changes the full code of every product below.
 - **`ProductFormDialog`, creating**: «خانواده محصول», then one `mat-select` per attribute, labelled by
   the attribute's name, in tree order. Each offers what the choices before it allow
-  (`valuesAllowedIn`) and stays disabled until they are all made. `settleChoices` drops a value the
-  new branch no longer allows and keeps the ones another family shares. A similar product opens with
+  (`valuesAllowedIn`) and stays disabled until they are all made. It opens with what the
+  selected folder already says (`classificationOf`). `settleChoices` drops a value the new branch no
+  longer allows and keeps the ones another family shares; each dropped one is named under its attribute
+  in a `role="status"`, judged again at every change, so a refusal the branch no longer makes goes away. A similar product opens with
   its source's choices; an unclassified source leaves the family to choose, and keeps its manual name.
 - **`ProductFormDialog`, editing**: family and attributes are read-only facts — another combination is
   «تعریف محصول مشابه». Only naming, name and «کد» are sent, through `CorrectionConfirmation`.
@@ -1378,7 +1359,7 @@ form, MI-code options — through `AppProduct.fullName` or the `productName` sna
 - **The 48px touch-target trap on phones.** A 32px in-row icon button keeps Material's 48px touch
   target, which overhangs it by 8px each side. Flush with a scroll container's edge, it makes that
   container scroll sideways (the tree's sheet held 333px in 325px at 375px wide). The tree sits
-  inset by `--cablan-space-2` (on `.product-tree`, not the rows: `matTreeNodePadding` owns each
+  inset by `--cablan-space-2` (on `.folders`, not the rows: `matTreeNodePadding` owns each
   row's start padding). Any new row with edge-to-edge icon buttons needs the same inset.
 - **`/boms` gained «کد محصول»** right after «نام محصول» (`productCode`, «-» when null), and nowhere
   else lists a product code. A full code wraps only after a «/» (`codeSegments`: each segment a
@@ -1395,6 +1376,39 @@ form, MI-code options — through `AppProduct.fullName` or the `productName` sna
   audit record type or action needs an entry in every label map — `RECORD_TYPE_LABELS`,
   `ACTION_LABELS`, the changes dialog's `ACTED_LABELS` and the page's `ACTION_KINDS`; once it is in
   the gateway's `AppRecordType` / `AppAuditAction` union, a missing entry is a compile error.
+
+## The product pages
+
+Issue #151, design `docs/superpowers/specs/2026-12-16-product-management-ux-design.md`: `/products`
+finds a product, `/products/:id` («پرونده محصول») shows one in full. Both are in `features/products/`.
+
+- **The list is derived, never fetched narrowed**: pure functions in `core/products/product-list.ts`
+  over the complete reads. What the visitor chose is `ProductListStore` — in root, so it survives going
+  to a product and back (scroll position included), and a `linkedSignal` on the session token, so
+  nobody inherits another person's search. A chosen folder or filter value that is gone by now is
+  dropped by derivation (`liveBranch`, `liveFilters`); the store is not rewritten.
+- **The MIs are read beside the list, and their failure is not an empty answer**: the count is «نامشخص»,
+  never 0, the «روش تولید» filter is off (a kept one is ignored) and a banner offers a retry. On the
+  product's page a failed standard-BOM read likewise leaves the MIs, and a tab without its read has no
+  count.
+- **A write marks its row** («تازه ثبت شد» / «ویرایش شد») and says so in `.list-note`, a live region that
+  stays rendered while empty. The mark is dropped on leaving the list, but an edit made on the product's
+  page sets it for the return. `page: { of, otherwise }` is the page a product is on, `otherwise` once it
+  is in no result; the page settles it to a number before each row action and on leaving.
+- **`ProductActions`** (provided by each of the two pages) is register / edit / delete / offer an MI,
+  shared by the row menu and the product's page; the page itself re-reads. After «تعریف محصول مشابه» on
+  the product's page the navigation comes **before** the MI offer, since the shell moves focus on
+  navigation and would take it out of the dialog.
+- **Under 75rem the panes stack** (`STACKED` in `products-page.ts` and the same width in its
+  stylesheet — change both). The tree starts hidden, and choosing a folder scrolls the list into view,
+  instantly under `prefers-reduced-motion`; the tree stays open. 75rem is where the open drawer would
+  leave the table under its 40rem stacking width.
+- **What scrolls is the document or `mat-sidenav-content`, whichever overflows** — ask `scrollerOf`
+  (`page-scroll.ts`), don't assume.
+- **The filter selects float their labels always**, with «همه» as placeholder: in a narrow column the
+  resting label lies over the select's centre and takes the click meant for it.
+- **An accordion header with several spans needs `&ngsp;` between them**: Angular drops the whitespace,
+  which runs the MI code into the next word in the header's accessible name.
 
 ## Product classification
 
@@ -1773,10 +1787,12 @@ answering `edit-reason-required`), `/manufacturing-instructions`' registration f
 empty, its edit form, its standard-BOM offer after a registration and its `StandardWeightsDialog`
 refused empty (issue #136: a test-local `PATCH /api/manufacturing-instructions/mi-1` stub answering
 `record-has-dependents`, a second material stubbed for the picker), `/products`' MI offer after a
-registration, the MI form it opens, the details dialog's MI table, the create form with every
+registration, the MI form it opens, the create form with every
 attribute chosen, the edit of an unclassified product and a folder's code refused under its field and
-by the server, the product classification's dialogs, change confirmation and refusals
-(`classificationStates`, desktop and phone), the `/boms` preview, the `/boms` edit-details dialog, `/orders`' details panel (desktop and
+by the server, the list and a product's page in their other states (`productStates`, desktop
+and phone: a folder open, filters and chips, nothing found, MIs unread, a marked row, each tab with a
+panel open, not found, a dropped value in the form), the product classification's dialogs, change
+confirmation and refusals (`classificationStates`, desktop and phone), the `/boms` preview, the `/boms` edit-details dialog, `/orders`' details panel (desktop and
 phone) and its «افزودن کد MI» autocomplete, and
 `/pm-schedule/overview`'s table view, occurrence details dialog and busy-day list, and the QC
 pages' define dialog refusing a blank title, a record's details dialog, the scan dialog, the
@@ -1793,7 +1809,7 @@ Chromium's `--use-fake-device-for-media-stream --use-fake-ui-for-media-stream
 query parameters need a predicate, not a glob**: `'**/api/pm-schedule/overview'` does not match
 `…/overview?from=…`, so the two schedule reads (and the folder's history, which takes `from`/`to`
 since issue #114 and holds a missed row to grade) are stubbed by `url.pathname`, as are
-`/api/manufacturing-instructions` (the product details dialog asks `?productId=`) and
+`/api/manufacturing-instructions` (a product's page asks `?productId=`, and `ofQuery` narrows the stub by it) and
 `/api/standard-boms` (the MI correction asks `?manufacturingInstructionId=`), and their rows are
 generated from the request's own `from` (`pmOccurrencesFrom`) — every status, and five occurrences on
 one day — so whatever month the browser's clock opens on, the calendar has chips and a «+N مورد
