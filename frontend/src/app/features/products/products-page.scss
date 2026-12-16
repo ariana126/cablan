@@ -1,86 +1,68 @@
-/* The page column is the home width — a tree runs narrower than a wide table; `min-width: 0` lets
-   the grid shrink. */
+@use '@angular/material' as mat;
+
 .page {
-  max-inline-size: var(--cablan-page-width-home);
   min-width: 0;
 }
 
-/* The tree lies on the sheet's own surface; `mat-tree` would paint its own. Its inline inset is
-   what keeps the 48px touch target of a row's 32px open/close and menu buttons inside the sheet:
-   flush with its edges, they overhung it by 8px and the sheet scrolled sideways on a phone. It sits
-   on the tree, not the rows, because `matTreeNodePadding` owns each row's start padding. */
-.product-tree {
-  padding-inline: var(--cablan-space-2);
-  background-color: transparent;
-}
-
-/* One node: [open/close] [kind] name code (full code) … [menu]. `matTreeNodePadding` indents each
-   level from the start edge. The row wraps on a phone, the menu staying at the end. */
-.tree-row {
+/* The tree beside the list; under 75rem — where the drawer leaves the list less than a table's
+   width — one above the other, the tree starting hidden (`STACKED` in products-page.ts). */
+.panes {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--cablan-space-2);
-  min-block-size: var(--cablan-space-12);
-  padding-block: var(--cablan-space-1);
-  border-block-end: 1px solid var(--mat-sys-outline-variant);
+  align-items: flex-start;
+  gap: var(--cablan-space-6);
 }
 
-.tree-row:hover {
-  background-color: var(--mat-sys-surface-container-low);
-}
-
-/* A product's row opens its details on a click (issue #139). */
-.tree-row--product {
-  cursor: pointer;
-}
-
-.tree-row:last-child {
-  border-block-end: 0;
-}
-
-/* Where a folder's open/close button sits, so names line up whether a node has one or not. */
-.tree-row__toggle-space {
-  inline-size: var(--cablan-space-8);
+.panes__tree {
   flex: none;
+  inline-size: 18rem;
 }
 
-.tree-row__kind {
-  flex: none;
-  color: var(--mat-sys-on-surface-variant);
-}
-
-.tree-row__name {
+.panes__list {
+  flex: 1 1 0;
   min-inline-size: 0;
+}
+
+@media (width < 75rem) {
+  .panes {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .panes__tree {
+    inline-size: auto;
+  }
+
+  /* Choosing a folder scrolls here; leave the sheet's edge a little air. */
+  .panes__list {
+    flex: none;
+    scroll-margin-block-start: var(--cablan-space-4);
+  }
+}
+
+.product-count {
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--cablan-meta);
+  font-variant-numeric: tabular-nums;
+}
+
+/* As tall as the search beside it. */
+.scope {
+  @include mat.form-field-density(-3);
+
+  inline-size: 10rem;
+}
+
+.banner {
+  padding: var(--cablan-space-2) var(--cablan-space-4);
+}
+
+.list-note {
+  padding: 0 var(--cablan-space-4) var(--cablan-space-2);
+  color: var(--mat-sys-on-surface);
   font: var(--cablan-data);
-  overflow-wrap: anywhere;
 }
 
-.tree-row__code {
-  padding-inline: var(--cablan-space-2);
-  border-radius: var(--mat-sys-corner-extra-small);
-  background-color: var(--mat-sys-surface-container-high);
-  color: var(--mat-sys-on-surface);
-  font: var(--cablan-meta);
-}
-
-.tree-row__full-code {
-  color: var(--mat-sys-on-surface-variant);
-  font: var(--cablan-meta);
-}
-
-/* Issue #140: a full code's segments, told apart by space around each «/» rather than spaces in
-   its text, so what is read and copied stays exactly the code. A segment never breaks inside. */
-.tree-row__code-segment {
-  color: var(--mat-sys-on-surface);
-  white-space: nowrap;
-}
-
-.tree-row__code-separator {
-  padding-inline: var(--cablan-space-1);
-  color: var(--mat-sys-on-surface-variant);
-}
-
-.tree-row__menu {
-  margin-inline-start: auto;
+/* Takes no room, but stays in the accessibility tree, or what it says next might go unannounced. */
+.list-note:empty {
+  padding: 0;
 }

@@ -4,7 +4,7 @@ import { Ensure, isGreaterThan } from '@serenity-js/assertions';
 import { DeleteRequest, LastResponse, Send } from '@serenity-js/rest';
 import { Click } from '@serenity-js/web';
 import { isGone } from '../common/is-gone';
-import { ProductTreePage } from '../ui/product-tree-page';
+import { ProductListPage } from '../ui/product-list-page';
 import { ProductsPage } from '../ui/products-page';
 import {
   OpenDeleteConfirmation,
@@ -34,13 +34,15 @@ export const DeleteProduct = {
     ),
 };
 
-/** Through the UI, assert what the visitor sees: the product is gone from the tree, still searched for
- * by the name the deletion found it with. */
+/** Through the UI, assert what the visitor sees: the confirmation closed (a refusal would keep it open,
+ * hiding the list from role locators), and the product is gone from the list, still searched for by
+ * the name the deletion found it with. */
 export const EnsureProductWasDeleted = (): Task => {
   const target = theLastRegisteredProduct();
   return Task.where(
     d`#actor ensures "${target.name}" was deleted`,
-    WaitUntil(ProductTreePage.node(target.name), isGone()),
+    WaitUntil(ProductsPage.confirmDeleteButton(), isGone()),
+    WaitUntil(ProductListPage.product(target.name), isGone()),
   );
 };
 

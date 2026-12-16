@@ -92,17 +92,6 @@ export const theFolderAt = (
   return folder;
 };
 
-/** `folderId` and every folder below it, at any depth. */
-export const folderIdsUnder = (
-  folders: ProductFolderSummary[],
-  folderId: string,
-): string[] => [
-  folderId,
-  ...folders
-    .filter((folder) => folder.parentId === folderId)
-    .flatMap((child) => folderIdsUnder(folders, child.id)),
-];
-
 // ---------------------------------------------------------------------------------------------
 // Codes stated by a precondition
 

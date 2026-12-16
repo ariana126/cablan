@@ -1,72 +1,100 @@
+import { Answerable } from '@serenity-js/core';
 import { By, PageElement, PageElements } from '@serenity-js/web';
 
 /**
- * Lean Page Object for the product tree on `/products` (product-tree.feature). Locates elements and
- * reports what they say — nothing else; the behaviour that uses them lives in
- * `screenplay/bom-registration/{products-form,product-tree-edits,product-tree-search}.ts`. The page's
- * heading and the product form stay on `products-page.ts`.
+ * Lean Page Object for the tree pane of `/products` (product-tree.feature,
+ * browsing-products.feature; markup contract in
+ * `docs/superpowers/plans/2026-12-16-product-management-ux.md`). Locates elements and reports what
+ * they say — nothing else; the behaviour is `screenplay/bom-registration/product-tree-browsing.ts`.
  *
- * The tree is a flat `mat-tree` named «درخت محصولات». Each `mat-tree-node` is a `treeitem` whose
- * `aria-label` is a folder's own name, or a product's full name: a manually named product's name is
- * its full name, and an automatically named one has none (`core/products/product-tree.ts` falls back
- * to the full name). Only the contents of open folders are rendered,
- * and a search opens the folders above every match (`filterProductTree`). The search box
- * (`app-table-search`, `type="text"`) is drawn only while the tree has nodes.
+ * The tree holds **folders only**; products are rows of the list beside it
+ * (`product-list-page.ts`). A folder is a `treeitem` named by its own name, rendered only while its
+ * parents are open, so one name may stand in several branches: a folder is found by its path,
+ * walking `aria-level` and `aria-label`. ASSUMPTION: the name is an `aria-label`, since the node
+ * also holds its count and buttons, and `aria-level` is the one `mat-tree` sets.
+ *
+ * ASSUMPTION until a suite run confirms it: everything here follows the contract, not a rendered
+ * page.
  */
 
-/** «گزینه‌های <name>» — the word carries a zero-width non-joiner (U+200C). */
-const NODE_MENU_PREFIX = 'گزینه‌های';
+const pane = () =>
+  PageElement.located(
+    By.role('region', { name: 'درخت محصولات', exact: true }),
+  ).describedAs('product tree pane');
 
 const tree = () =>
-  PageElement.located(
-    By.role('tree', { name: 'درخت محصولات', exact: true }),
-  ).describedAs('product tree');
+  PageElement.located(By.role('tree', { name: 'درخت محصولات', exact: true }))
+    .of(pane())
+    .describedAs('product tree');
 
-/** What «ویرایش کد» opens, named by its title (`product-folder-dialog.ts`). */
+const unclassifiedButton = () =>
+  PageElement.located(
+    By.role('button', { name: 'محصولات طبقه‌بندی‌نشده', exact: true }),
+  )
+    .of(pane())
+    .describedAs('unclassified products button');
+
+/** What «ویرایش کد» opens, named by its title. */
 const folderCodeDialog = () =>
   PageElement.located(
     By.role('dialog', { name: 'ویرایش کد پوشه', exact: true }),
   ).describedAs('folder code dialog');
 
 export const ProductTreePage = {
-  tree,
+  /** «پنهان کردن درخت» or «نمایش درخت», whichever it says now. */
+  visibilityButton: () =>
+    PageElement.located(
+      By.role('button', { name: /^(پنهان کردن|نمایش) درخت$/ }),
+    ).describedAs('product tree visibility button'),
 
-  /** One node: a folder by its own name (not its path), a product by its full name. A node inside a closed
-   * folder, or one the search filtered out, is not rendered. */
-  node: (name: string) =>
-    PageElement.located(By.role('treeitem', { name, exact: true }))
-      .of(tree())
-      .describedAs(`tree node "${name}"`),
+  /** The same button while the tree is hidden. */
+  showButton: () =>
+    PageElement.located(
+      By.role('button', { name: 'نمایش درخت', exact: true }),
+    ).describedAs('show the product tree button'),
 
-  /** Every node the tree shows. */
-  nodes: () =>
+  /** Every folder shown, top to bottom. */
+  folderNodes: () =>
     PageElements.located(By.role('treeitem'))
       .of(tree())
-      .describedAs('tree nodes'),
+      .describedAs('folders of the product tree'),
 
-  /**
-   * «جستجو در محصولات»: narrows the tree to products whose full name or full code holds the term.
-   * Wait for it with `isPresent()`, not `isVisible()`. While it is empty and unfocused, its
-   * label covers the input's centre and the visibility hit-test never finds the input
-   * (CLAUDE.md, "Waiting").
-   */
-  searchBox: () =>
+  /** «باز کردن <name>» of one node; absent while it is open. */
+  openFolderButton: (node: Answerable<PageElement>, name: string) =>
     PageElement.located(
-      By.role('textbox', { name: 'جستجو در محصولات', exact: true }),
-    ).describedAs('product tree search box'),
+      By.role('button', { name: `باز کردن ${name}`, exact: true }),
+    )
+      .of(node)
+      .describedAs(`open folder "${name}" button`),
 
-  /** A node's menu trigger, «گزینه‌های <name>». */
-  nodeMenuButton: (name: string) =>
-    PageElement.located(
-      By.role('button', { name: `${NODE_MENU_PREFIX} ${name}`, exact: true }),
-    ).describedAs(`menu button of node "${name}"`),
+  /** The number of products under a folder. Structural, so the accessibility gate does not protect
+   * it. */
+  countOf: (node: Answerable<PageElement>) =>
+    PageElement.located(By.css('.tree-row__count'))
+      .of(node)
+      .describedAs("the folder's product count"),
 
-  /** An item of the open node menu — a product's «ویرایش», «تعریف محصول مشابه» and «حذف», a
-   * folder's «ویرایش کد». One menu is open at a time. */
-  nodeMenuItem: (label: string) =>
+  unclassifiedButton,
+
+  /** Structural, ungated. */
+  unclassifiedCount: () =>
+    PageElement.located(By.css('.tree-root__count'))
+      .of(unclassifiedButton())
+      .describedAs('unclassified product count'),
+
+  /** A folder's menu trigger, «گزینه‌های <name>» (System Admin only). */
+  folderMenuButton: (node: Answerable<PageElement>, name: string) =>
     PageElement.located(
-      By.role('menuitem', { name: label, exact: true }),
-    ).describedAs(`node menu item "${label}"`),
+      By.role('button', { name: `گزینه‌های ${name}`, exact: true }),
+    )
+      .of(node)
+      .describedAs(`menu button of folder "${name}"`),
+
+  /** The one item of that menu. */
+  editCodeMenuItem: () =>
+    PageElement.located(
+      By.role('menuitem', { name: 'ویرایش کد', exact: true }),
+    ).describedAs('edit folder code menu item'),
 
   folderCodeDialog,
 

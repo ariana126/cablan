@@ -47,13 +47,15 @@ export function offerStandardBom(
 /**
  * Registers an MI through `MiFormDialog` (create mode) and, once registered, offers its standard BOM
  * when `offerStandardBoms` — the MI page's «روش تولید جدید» and the products page's offer share it.
- * Answers the registered MI, or nothing when cancelled.
+ * Answers the registered MI, or nothing when cancelled; `onStandardBomSaved` says when the offer that
+ * follows ended in a standard BOM, for a page that shows them too.
  */
 export function registerMi(
   dialog: MatDialog,
   data: MiFormDialogData,
   offerStandardBoms: boolean,
   restoreFocus?: HTMLElement,
+  onStandardBomSaved?: () => void,
 ): Observable<AppManufacturingInstruction | undefined> {
   return dialog
     .open<MiFormDialog, MiFormDialogData, MiFormDialogResult>(MiFormDialog, {
@@ -69,7 +71,11 @@ export function registerMi(
         }
         if (offerStandardBoms) {
           // The list re-reads at once; the offer follows on its own.
-          offerStandardBom(dialog, registered).subscribe();
+          offerStandardBom(dialog, registered).subscribe((saved) => {
+            if (saved) {
+              onStandardBomSaved?.();
+            }
+          });
         }
         return of(registered);
       }),

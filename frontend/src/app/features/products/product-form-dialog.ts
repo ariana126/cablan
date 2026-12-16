@@ -43,6 +43,8 @@ import {
   keptChoices,
   valuesAllowedIn,
 } from '../../core/products/product-family-rules';
+import { BranchClassification } from '../../core/products/product-list';
+import { PATH_SEPARATOR } from '../../core/products/product-tree';
 import { AppProduct, ProductNaming, ProductsGateway } from '../../core/products/products-gateway';
 import { changedTreeNodeCode, isTreeNodeCode } from '../../core/products/tree-node-code';
 import {
@@ -70,12 +72,21 @@ export type ProductFormDialogData =
        * family, values, naming and manual name (its MIs are its own: MI design). Unset, the form
        * opens empty. */
       readonly source?: AppProduct;
+      /** What the branch the form is opened in already says of the product (issue #151). */
+      readonly branch?: BranchClassification;
     }
   | { readonly mode: 'edit'; readonly product: AppProduct };
 
 /** What the dialog closes with: the registered product in create mode (the page offers its MI
  * next), `true` after an edit, nothing when cancelled. */
 export type ProductFormDialogResult = AppProduct | true | undefined;
+
+/** A value an attribute lost: refused by the branch itself, or gone with one before it that was. */
+interface DroppedValue {
+  readonly valueId: string;
+  readonly name: string;
+  readonly refused: boolean;
+}
 
 const NAMING_CHOICES: readonly { readonly value: ProductNaming; readonly label: string }[] = [
   { value: 'automatic', label: 'خودکار' },
@@ -198,20 +209,32 @@ const NAMING_CHOICES: readonly { readonly value: ProductNaming; readonly label: 
             <!-- In tree order: each select offers what the ones before it allow. -->
             @for (choice of choices(); track choice.attributeId; let index = $index) {
               @let field = productForm.values[index].valueId;
-              <mat-form-field appearance="outline" floatLabel="always">
-                <mat-label>{{ choice.attributeName }}</mat-label>
-                <mat-select [formField]="field" (selectionChange)="onValueChange()">
-                  @for (option of choice.options; track option.valueId) {
-                    <mat-option [value]="option.valueId">{{ option.name }}</mat-option>
+              @let droppedId = idPrefix + '-dropped-' + choice.attributeId;
+              <div class="choice">
+                <mat-form-field appearance="outline" floatLabel="always">
+                  <mat-label>{{ choice.attributeName }}</mat-label>
+                  <mat-select
+                    [formField]="field"
+                    [aria-describedby]="droppedId"
+                    (selectionChange)="onValueChange()"
+                  >
+                    @for (option of choice.options; track option.valueId) {
+                      <mat-option [value]="option.valueId">{{ option.name }}</mat-option>
+                    }
+                  </mat-select>
+                  @if (!field().disabled() && choice.options.length === 0) {
+                    <mat-hint>برای این انتخاب‌ها هنوز مقدار مجازی تعریف نشده است.</mat-hint>
                   }
-                </mat-select>
-                @if (!field().disabled() && choice.options.length === 0) {
-                  <mat-hint>برای این انتخاب‌ها هنوز مقدار مجازی تعریف نشده است.</mat-hint>
-                }
-                @if (field().touched() && field().errors().length) {
-                  <mat-error>{{ field().errors()[0].message }}</mat-error>
-                }
-              </mat-form-field>
+                  @if (field().touched() && field().errors().length) {
+                    <mat-error>{{ field().errors()[0].message }}</mat-error>
+                  }
+                </mat-form-field>
+                <!-- Beside the field, not its hint: an error would hide that. Always there, so what
+                   appears in it is announced. -->
+                <p class="choice__dropped" role="status" [id]="droppedId">
+                  {{ droppedMessage(choice.attributeId) }}
+                </p>
+              </div>
             }
           }
         }
@@ -252,6 +275,18 @@ const NAMING_CHOICES: readonly { readonly value: ProductNaming; readonly label: 
           </div>
         }
 
+        @if (!unclassified) {
+          <div class="full-name">
+            <label class="full-name__label" [for]="pathId">مسیر در درخت</label>
+            <output class="full-name__value full-name__value--path" [id]="pathId">{{
+              path()
+            }}</output>
+            @if (path() === '') {
+              <span class="full-name__empty">از خانواده و مقادیر به دست می‌آید.</span>
+            }
+          </div>
+        }
+
         @if (data.mode === 'edit') {
           <mat-form-field appearance="outline">
             <mat-label>کد</mat-label>
@@ -286,12 +321,17 @@ export class ProductFormDialog {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   protected readonly namingChoices = NAMING_CHOICES;
-  private readonly idPrefix = `product-form-${nextDialogId++}`;
+  protected readonly idPrefix = `product-form-${nextDialogId++}`;
   protected readonly namingLabelId = `${this.idPrefix}-naming`;
   protected readonly previewId = `${this.idPrefix}-full-name`;
+  protected readonly pathId = `${this.idPrefix}-path`;
 
   /** What the form opens with: the product being edited, or the one a new product copies. */
   private readonly initial = this.data.mode === 'edit' ? this.data.product : this.data.source;
+
+  /** What a new product is already known to be: the source's classification, or the branch's. */
+  private readonly classification =
+    this.initial ?? (this.data.mode === 'create' ? this.data.branch : undefined);
 
   /** An edited product without a family. */
   protected readonly unclassified =
@@ -300,12 +340,14 @@ export class ProductFormDialog {
   private readonly currentCode = this.data.mode === 'edit' ? this.data.product.code : null;
 
   protected readonly model = signal<ProductFormModel>({
-    familyId: this.initial?.familyId ?? '',
-    values: (this.initial?.attributes ?? []).map(({ attributeId, attributeName, valueId }) => ({
-      attributeId,
-      attributeName,
-      valueId,
-    })),
+    familyId: this.classification?.familyId ?? '',
+    values: (this.classification?.attributes ?? []).map(
+      ({ attributeId, attributeName, valueId }) => ({
+        attributeId,
+        attributeName,
+        valueId,
+      }),
+    ),
     naming: this.initial?.naming ?? 'automatic',
     name: this.initial?.name ?? '',
     code: this.currentCode ?? '',
@@ -353,6 +395,37 @@ export class ProductFormDialog {
       ? this.data.product.fullName
       : '';
   });
+
+  /** The folders the product will be filed in, «…» for a value not chosen yet. */
+  protected readonly path = computed(() => {
+    const family = this.family();
+    if (this.data.mode === 'edit') {
+      const { familyName, attributes } = this.data.product;
+      return [familyName, ...attributes.map(({ valueName }) => valueName)].join(PATH_SEPARATOR);
+    }
+    return family === undefined
+      ? ''
+      : [
+          family.name,
+          ...this.choices().map(
+            ({ options }, index) =>
+              options.find(({ valueId }) => valueId === this.chosen()[index])?.name ?? '…',
+          ),
+        ].join(PATH_SEPARATOR);
+  });
+
+  /** The value each attribute lost to a change of the choices before it, until it has one again. */
+  private readonly dropped = signal<ReadonlyMap<string, DroppedValue>>(new Map());
+
+  protected droppedMessage(attributeId: string): string {
+    const dropped = this.dropped().get(attributeId);
+    if (dropped === undefined) {
+      return '';
+    }
+    return dropped.refused
+      ? `مقدار «${dropped.name}» در این شاخه مجاز نیست و برداشته شد.`
+      : `مقدار «${dropped.name}» هم برداشته شد، چون به انتخاب‌های پیش از آن بستگی دارد.`;
+  }
 
   protected readonly productForm = form(this.model, (path) => {
     required(path.familyId, {
@@ -402,41 +475,86 @@ export class ProductFormDialog {
    * it. Not through `reload()`, whose later model change would clear the refusal off the form. */
   private async refreshFamilies(): Promise<void> {
     try {
+      const before = this.families();
       const families = await firstValueFrom(this.familiesGateway.list());
       this.familiesResource.set(families);
-      this.settleChoices(families);
+      this.settleChoices(families, before);
     } catch {
       // The refusal itself still shows; the choices stay as they were.
     }
   }
 
   /** Brings `values` to the chosen family's attributes, without the ones its branch allows no
-   * more. A choice of another family is kept where both have the attribute and allow the value. */
-  private settleChoices(families: readonly AppProductFamily[]): void {
-    this.model.update((model) => {
-      const family = families.find(({ id }) => id === model.familyId);
-      if (family === undefined) {
-        return { ...model, familyId: '', values: [] };
-      }
-      const current = new Map(model.values.map((choice) => [choice.attributeId, choice]));
-      const kept = keptChoices(
-        family,
-        family.attributes.map(({ id }) => current.get(id)?.valueId ?? ''),
-      );
-      return {
-        ...model,
-        values: family.attributes.map(({ id, name }, index): AttributeChoice => ({
-          ...current.get(id),
-          attributeId: id,
-          attributeName: name,
-          valueId: kept[index],
-        })),
-      };
+   * more. A choice of another family is kept where both have the attribute and allow the value.
+   * `before` is the last read, which alone still names a value no family has any more. */
+  private settleChoices(
+    families: readonly AppProductFamily[],
+    before: readonly AppProductFamily[] = [],
+  ): void {
+    const model = this.model();
+    const family = families.find(({ id }) => id === model.familyId);
+    const current = new Map(model.values.map((choice) => [choice.attributeId, choice]));
+    const asked = (family?.attributes ?? []).map(({ id }) => current.get(id)?.valueId ?? '');
+    const kept = family === undefined ? [] : keptChoices(family, asked);
+    this.noteDropped([...families, ...before], family, asked, kept);
+    this.model.set({
+      ...model,
+      familyId: family?.id ?? '',
+      values: (family?.attributes ?? []).map(({ id, name }, index): AttributeChoice => ({
+        ...current.get(id),
+        attributeId: id,
+        attributeName: name,
+        valueId: kept[index],
+      })),
     });
     const { naming, name } = this.model();
     if (naming === 'manual' && name === this.prefilledName) {
       this.prefillName();
     }
+  }
+
+  /** Judged again at every change: a value is refused only while the choices before it are all made
+   * and do not allow it, and a refusal they no longer make is taken back. */
+  private noteDropped(
+    families: readonly AppProductFamily[],
+    family: AppProductFamily | undefined,
+    asked: readonly string[],
+    kept: readonly string[],
+  ): void {
+    const before = this.dropped();
+    this.dropped.set(
+      new Map(
+        (family?.attributes ?? []).flatMap(({ id }, index) => {
+          const valueId = asked[index];
+          const value =
+            valueId === ''
+              ? before.get(id)
+              : { valueId, name: this.valueName(families, valueId), refused: false };
+          if (family === undefined || kept[index] !== '' || value === undefined) {
+            return [];
+          }
+          const branch = kept.slice(0, index);
+          const chosen = !branch.includes('');
+          const allowed = valuesAllowedIn(family, id, branch).some(
+            (option) => option.valueId === value.valueId,
+          );
+          return value.refused && chosen && allowed
+            ? []
+            : [[id, { ...value, refused: chosen && !allowed }] as const];
+        }),
+      ),
+    );
+  }
+
+  private valueName(families: readonly AppProductFamily[], valueId: string): string {
+    const known = families
+      .flatMap(({ allowedValues }) => allowedValues.flatMap(({ values }) => values))
+      .find((value) => value.valueId === valueId);
+    return (
+      known?.name ??
+      this.classification?.attributes.find((value) => value.valueId === valueId)?.valueName ??
+      valueId
+    );
   }
 
   /** Manual naming starts from the automatic name, unless a name was typed before. */

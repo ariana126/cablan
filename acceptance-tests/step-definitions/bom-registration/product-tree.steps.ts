@@ -46,16 +46,17 @@ import {
   RenameProduct,
 } from '../../screenplay/bom-registration/product-tree-edits';
 import {
-  EnsureOnlyTheProductAndItsFoldersAreShown,
-  EnsureOnlyTheseProductsAreShown,
   EnsureTheDailyBomListShowsTheProductOf,
   EnsureTheExportedRowShowsTheProductOf,
   EnsureTheMiProductPickerOffers,
   ExportTheDailyBomList,
   SearchTheMiProductPicker,
-  SearchTheProductTree,
   ViewTheDailyBomList,
-} from '../../screenplay/bom-registration/product-tree-search';
+} from '../../screenplay/bom-registration/product-display';
+import {
+  EnsureOnlyTheProductWithItsPathIsShown,
+  EnsureTheListShowsExactly,
+} from '../../screenplay/bom-registration/product-list';
 import {
   CorrectTheCodeOfFolder,
   CorrectTheCodeOfProduct,
@@ -443,18 +444,15 @@ Then('پیغام خطای خالی بودن نام نشان داده شود', ()
 );
 
 // ---------------------------------------------------------------------------------------------
-// قانون: جستجو در درخت … / هر جا محصولی انتخاب یا نمایش داده می شود …
+// قانون: جستجو در صفحه محصولات … / هر جا محصولی انتخاب یا نمایش داده می شود …
 
-When(
-  '{actor} درخت محصولات را با {string} جستجو می کند',
-  (actor: Actor, term: string) => actor.attemptsTo(SearchTheProductTree(term)),
-);
+// «{actor} محصولات را با {string} جستجو می کند» is browsing-products.steps.ts's.
 
 Then(
   'فقط محصول {string} همراه با پوشه های {string} نشان داده شود',
   (fullName: string, folderPath: string) =>
     actorInTheSpotlight().attemptsTo(
-      EnsureOnlyTheProductAndItsFoldersAreShown(fullName, folderPath),
+      EnsureOnlyTheProductWithItsPathIsShown(fullName, folderPath),
     ),
 );
 
@@ -462,7 +460,7 @@ Then(
   'فقط محصولات {string} و {string} نشان داده شوند',
   (first: string, second: string) =>
     actorInTheSpotlight().attemptsTo(
-      EnsureOnlyTheseProductsAreShown([first, second]),
+      EnsureTheListShowsExactly([first, second]),
     ),
 );
 

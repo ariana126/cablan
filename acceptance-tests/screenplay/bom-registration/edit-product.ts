@@ -11,10 +11,10 @@ import { LastResponse, PatchRequest, Send } from '@serenity-js/rest';
 import { Click, Enter } from '@serenity-js/web';
 import { ProductsPage } from '../ui/products-page';
 import {
-  EnsureTheProductIsShownInTheTree,
   OpenEditProductForm,
   WaitForTheProductFormToBeAnswered,
 } from './products-form';
+import { EnsureTheProductIsListed } from './product-list';
 import { NewProductDetails, theLastRegisteredProduct } from './product-details';
 import { TheProductList, ViewProductList } from './view-product-list';
 
@@ -28,7 +28,7 @@ export const EditProduct = {
   /**
    * Edits a product's name through the real "edit product" form — the UI door this feature's
    * top-level "ویرایش می کند" scenario drives. Locates the form by the product's *current* name,
-   * since that's what the tree still shows until the edit succeeds. The product is manually named, or
+   * since that's what the list still shows until the edit succeeds. The product is manually named, or
    * the form has no name field to change. Mirrors
    * `screenplay/bom-registration/edit-component.ts#EditComponent.using`.
    */
@@ -54,7 +54,7 @@ export const EditProduct = {
     ),
 };
 
-/** Through the UI, assert what the visitor sees: the edited name in the tree. */
+/** Through the UI, assert what the visitor sees: the edited name in the list. */
 export const EnsureProductWasEditedWith = (
   changes: Partial<NewProductDetails>,
 ): Task => {
@@ -67,7 +67,7 @@ export const EnsureProductWasEditedWith = (
   const newName = changes.name;
   return Task.where(
     d`#actor ensures the product was edited to "${newName}"`,
-    EnsureTheProductIsShownInTheTree(newName),
+    EnsureTheProductIsListed(newName),
   );
 };
 

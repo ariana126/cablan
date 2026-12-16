@@ -63,6 +63,13 @@ export const routes: Routes = [
     title: 'مدیریت محصولات · کابلان',
     load: () => import('./features/products/products-page').then((m) => m.ProductsPage),
   }),
+  // One product in full, opened from its row. `navigation.ts` lists it `within` the page above.
+  guardedRoute({
+    path: 'products/:id',
+    title: 'پرونده محصول · کابلان',
+    load: () =>
+      import('./features/products/product-profile-page').then((m) => m.ProductProfilePage),
+  }),
   guardedRoute({
     path: 'product-classification',
     title: 'طبقه‌بندی محصولات · کابلان',

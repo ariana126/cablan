@@ -1,0 +1,31 @@
+/* Facts as tiles on a low surface, as many to a row as fit; names and paths take a whole row. */
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: var(--cablan-space-3);
+  margin: 0;
+}
+
+.facts__item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cablan-space-1);
+  padding: var(--cablan-space-3);
+  border-radius: var(--mat-sys-corner-medium);
+  background-color: var(--mat-sys-surface-container-low);
+}
+
+.facts__item--wide {
+  grid-column: 1 / -1;
+}
+
+dt {
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--cablan-table-header);
+}
+
+dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font: var(--cablan-card-title);
+}

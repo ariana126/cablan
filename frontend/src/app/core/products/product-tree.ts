@@ -1,118 +1,93 @@
-import { matchesSearch } from '../i18n/search-normalizer';
 import { AppProductFolder } from './product-folders-gateway';
 import { AppProduct } from './products-gateway';
 import { compareTreeNodeCodes } from './tree-node-code';
 
-/** A folder of the product tree, with what sits in it. */
-export interface ProductTreeFolder {
-  readonly kind: 'folder';
-  /** Unique across folders and products — what the tree tracks and expands a node by. */
-  readonly key: string;
-  readonly name: string;
-  readonly code: string;
+/** What a path's parts are joined with: values hold a «/» themselves, and «/» joins codes. */
+export const PATH_SEPARATOR = ' › ';
+
+/** A folder of the product tree, with the folders in it. Products are listed beside the tree. */
+export interface ProductFolderNode {
   readonly folder: AppProductFolder;
-  readonly children: ProductTreeNode[];
+  /** The products filed in it or in any folder below it. */
+  readonly productCount: number;
+  readonly children: ProductFolderNode[];
 }
-
-/** A product — always a leaf. `name` is its own name, or its full name when it has none. */
-export interface ProductTreeProduct {
-  readonly kind: 'product';
-  readonly key: string;
-  readonly name: string;
-  readonly code: string | null;
-  readonly product: AppProduct;
-}
-
-export type ProductTreeNode = ProductTreeFolder | ProductTreeProduct;
-
-const byCodeThenName = (a: ProductTreeNode, b: ProductTreeNode): number =>
-  compareTreeNodeCodes(a.code, b.code) || a.name.localeCompare(b.name, 'fa');
 
 /**
- * The product tree from the two flat lists the API answers: each folder under its parent, each
- * product under its folder. Folders and products of one parent are listed together by code
- * (`compareTreeNodeCodes`), equal codes by name. A product or folder whose parent is not among
- * `folders` shows at the root — never lost.
+ * The folder tree from the flat list the API answers: each folder under its parent, siblings by code
+ * (`compareTreeNodeCodes`), equal codes by name. A folder whose parent is not among `folders` shows
+ * at the root — never lost.
  */
-export function buildProductTree(
+export function buildFolderTree(
   folders: readonly AppProductFolder[],
   products: readonly AppProduct[],
-): ProductTreeNode[] {
-  const known = new Set(folders.map((folder) => folder.id));
-  const placeOf = (parentId: string | null): string | null =>
-    parentId !== null && known.has(parentId) ? parentId : null;
+): ProductFolderNode[] {
+  const known = new Set(folders.map(({ id }) => id));
+  const foldersIn = new Map<string | null, AppProductFolder[]>();
+  for (const folder of folders) {
+    const parentId =
+      folder.parentId !== null && known.has(folder.parentId) ? folder.parentId : null;
+    foldersIn.set(parentId, [...(foldersIn.get(parentId) ?? []), folder]);
+  }
+  const filedIn = new Map<string | null, number>();
+  for (const { folderId } of products) {
+    filedIn.set(folderId, (filedIn.get(folderId) ?? 0) + 1);
+  }
 
-  const foldersIn = groupBy(folders, (folder) => placeOf(folder.parentId));
-  const productsIn = groupBy(products, (product) => placeOf(product.folderId));
-
-  const childrenOf = (parentId: string | null): ProductTreeNode[] =>
-    [
-      ...(foldersIn.get(parentId) ?? []).map((folder): ProductTreeFolder => ({
-        kind: 'folder',
-        key: `folder:${folder.id}`,
-        name: folder.name,
-        code: folder.code,
-        folder,
-        children: childrenOf(folder.id),
-      })),
-      ...(productsIn.get(parentId) ?? []).map((product): ProductTreeProduct => ({
-        kind: 'product',
-        key: `product:${product.id}`,
-        // An automatically named product has no name of its own.
-        name: product.name || product.fullName,
-        code: product.code,
-        product,
-      })),
-    ].sort(byCodeThenName);
+  const childrenOf = (parentId: string | null): ProductFolderNode[] =>
+    (foldersIn.get(parentId) ?? [])
+      .map((folder): ProductFolderNode => {
+        const children = childrenOf(folder.id);
+        return {
+          folder,
+          productCount: children.reduce(
+            (total, child) => total + child.productCount,
+            filedIn.get(folder.id) ?? 0,
+          ),
+          children,
+        };
+      })
+      .sort(
+        (a, b) =>
+          compareTreeNodeCodes(a.folder.code, b.folder.code) ||
+          a.folder.name.localeCompare(b.folder.name, 'fa'),
+      );
 
   return childrenOf(null);
 }
 
-/**
- * The tree narrowed to the products whose full name or full code contains `term` (folded like every
- * search, `matchesSearch`), each with the folders above it. A folder never matches on its own name
- * or code — it stays only as the way to a matching product. An empty term leaves the tree as it is.
- */
-export function filterProductTree(tree: ProductTreeNode[], term: string): ProductTreeNode[] {
-  if (term.trim() === '') {
-    return tree;
-  }
-  const matches = (product: AppProduct): boolean =>
-    matchesSearch(product.fullName, term) ||
-    (product.fullCode !== null && matchesSearch(product.fullCode, term));
-
-  const narrowed = (nodes: ProductTreeNode[]): ProductTreeNode[] =>
-    nodes.flatMap((node): ProductTreeNode[] => {
-      if (node.kind === 'product') {
-        return matches(node.product) ? [node] : [];
-      }
-      const children = narrowed(node.children);
-      return children.length > 0 ? [{ ...node, children }] : [];
-    });
-
-  return narrowed(tree);
-}
-
-/** The folder with this id and every folder above it, from the root down; empty when the folder is
- * not among them. */
+/** The folder with this id and every folder above it, from the root down; empty at the root or when
+ * the folder is not among them. */
 export function productTreePath(
   folders: readonly AppProductFolder[],
-  folderId: string | undefined,
+  folderId: string | null,
 ): AppProductFolder[] {
   const folder = folders.find(({ id }) => id === folderId);
-  return folder === undefined
-    ? []
-    : [...productTreePath(folders, folder.parentId ?? undefined), folder];
+  return folder === undefined ? [] : [...productTreePath(folders, folder.parentId), folder];
 }
 
-function groupBy<T>(
-  items: readonly T[],
-  keyOf: (item: T) => string | null,
-): Map<string | null, T[]> {
-  const groups = new Map<string | null, T[]>();
-  for (const item of items) {
-    const key = keyOf(item);
-    groups.set(key, [...(groups.get(key) ?? []), item]);
-  }
-  return groups;
+/** The names of `productTreePath`: «شبکه», «UTP», «مس». */
+export function folderNames(
+  folders: readonly AppProductFolder[],
+  folderId: string | null,
+): string[] {
+  return productTreePath(folders, folderId).map(({ name }) => name);
+}
+
+/** The ids of a folder and of every folder below it. */
+export function withDescendants(
+  folders: readonly AppProductFolder[],
+  folderId: string,
+): ReadonlySet<string> {
+  const ids = new Set([folderId]);
+  let before: number;
+  do {
+    before = ids.size;
+    for (const { id, parentId } of folders) {
+      if (parentId !== null && ids.has(parentId)) {
+        ids.add(id);
+      }
+    }
+  } while (ids.size > before);
+  return ids;
 }

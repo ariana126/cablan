@@ -1,0 +1,44 @@
+.path ol {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  margin: 0;
+  padding: var(--cablan-space-2) var(--cablan-space-4);
+  list-style: none;
+  font: var(--cablan-data);
+}
+
+.path li {
+  display: inline-flex;
+  align-items: center;
+  min-inline-size: 0;
+}
+
+/* 1.5rem keeps the target at WCAG 2.2's 24px minimum. */
+.path__step {
+  min-inline-size: 1.5rem;
+  min-block-size: 1.5rem;
+  padding-inline: var(--cablan-space-1);
+  border: 0;
+  border-radius: var(--mat-sys-corner-small);
+  background-color: transparent;
+  color: var(--mat-sys-primary);
+  font: inherit;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.path__step:hover {
+  text-decoration: underline;
+}
+
+.path__separator {
+  padding-inline: var(--cablan-space-1);
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.path__current {
+  padding-inline: var(--cablan-space-1);
+  font-weight: var(--cablan-weight-semibold);
+  overflow-wrap: anywhere;
+}

@@ -4,7 +4,7 @@ import { escapedForARegExp } from '../common/text-patterns';
 /**
  * Lean Page Object for a `mat-select`, the same widget wherever the product classification uses one
  * (the product form, a family's page and its dialogs). Locates only; opening it and picking an
- * option is `products-form.ts#ChooseFromSelect`.
+ * option is `common/choose-from-select.ts`.
  *
  * Every «select» of the plan's accessible names is a Material `mat-select`, an ARIA `combobox` named by its `mat-label`, which a click opens — not
  * the typed-into `app-searchable-select`. Once it holds a value its name is the label followed by

@@ -1,0 +1,10 @@
+/* Part of the sheet, so it runs edge to edge; the selects share each row evenly and wrap. */
+.filters {
+  border-block-end: 1px solid var(--mat-sys-outline-variant);
+  border-radius: 0;
+}
+
+.filters mat-form-field {
+  flex: 1 1 11rem;
+  min-inline-size: 0;
+}

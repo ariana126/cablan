@@ -15,6 +15,7 @@ import {
   Navigate,
   Text,
 } from '@serenity-js/web';
+import { ChooseFromSelect } from '../common/choose-from-select';
 import { isGone } from '../common/is-gone';
 import { AuthNotes, LogIn } from '../common/login';
 import {
@@ -40,7 +41,6 @@ import {
 } from './product-classification-records';
 import { readProducts } from './product-folder-records';
 import { isTheProductNamed, segmentsOf } from './product-path';
-import { ChooseFromSelect } from './products-form';
 import { ProductSummary } from './view-product-list';
 
 /**

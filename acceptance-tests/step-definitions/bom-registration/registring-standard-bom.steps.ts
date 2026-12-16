@@ -646,10 +646,20 @@ Given(
 );
 
 Given(
-  'اینکه آنالیز استاندارد {string} با وضعیت {string} ثبت شده باشد',
+  '(اینکه )آنالیز استاندارد {string} با وضعیت {string} ثبت شده باشد',
   (miCode: string, status: string) =>
     performAsTheSystemAdmin(
       RegisterMiUnlessRegistered({ miCode }),
+      RegisterStandardBomForMi(miCode, { active: status === 'فعال' }),
+    ),
+);
+
+Given(
+  'آنالیز استاندارد جدیدی برای روش تولید {string} با وضعیت {string} ثبت شده باشد',
+  (miCode: string, status: string) =>
+    performAsTheSystemAdmin(
+      RegisterMiUnlessRegistered({ miCode }),
+      LetTimePass(ONE_MINUTE),
       RegisterStandardBomForMi(miCode, { active: status === 'فعال' }),
     ),
 );

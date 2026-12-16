@@ -1,0 +1,131 @@
+:host {
+  display: block;
+  min-inline-size: 0;
+}
+
+/* The same frame as the list's sheet beside it. */
+.tree-pane {
+  overflow: hidden;
+  padding-block-end: var(--cablan-space-2);
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: var(--mat-sys-corner-medium);
+  background-color: var(--mat-sys-surface-container-lowest);
+}
+
+.tree-pane__title {
+  padding: var(--cablan-space-4);
+  font: var(--cablan-card-title);
+}
+
+/* «تمام محصولات» and the unclassified products: rows as the folders', but buttons of their own. */
+.tree-root {
+  display: flex;
+  align-items: center;
+  gap: var(--cablan-space-2);
+  inline-size: 100%;
+  min-block-size: var(--cablan-space-12);
+  padding: var(--cablan-space-1) var(--cablan-space-4);
+  border: 0;
+  background-color: transparent;
+  color: var(--mat-sys-on-surface);
+  font: var(--cablan-data);
+  cursor: pointer;
+}
+
+.tree-root > mat-icon {
+  flex: none;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.tree-root__name {
+  overflow-wrap: anywhere;
+}
+
+/* The tree lies on the pane's own surface. Its inline inset keeps the 48px touch target of a row's
+   32px buttons inside the pane; on the tree, since `matTreeNodePadding` owns each row's start. */
+.folders {
+  padding-inline: var(--cablan-space-2);
+  background-color: transparent;
+}
+
+/* [open/close] name code … count [menu]. */
+.tree-row {
+  display: flex;
+  align-items: center;
+  gap: var(--cablan-space-1);
+  min-block-size: var(--cablan-space-12);
+  padding-block: var(--cablan-space-1);
+  border-radius: var(--mat-sys-corner-small);
+  cursor: pointer;
+}
+
+/* Always there, so choosing a branch moves nothing. */
+.tree-row,
+.tree-root {
+  border: 1px solid transparent;
+}
+
+.tree-row:hover,
+.tree-root:hover {
+  background-color: var(--mat-sys-surface-container-low);
+}
+
+/* The chosen branch: a tone, an outline and a heavier name, so never colour alone. */
+.tree-row--selected,
+.tree-row--selected:hover,
+.tree-root[aria-current],
+.tree-root[aria-current]:hover {
+  background-color: var(--mat-sys-secondary-container);
+  color: var(--mat-sys-on-secondary-container);
+  border-color: var(--mat-sys-outline);
+}
+
+.tree-root[aria-current] > mat-icon {
+  color: var(--mat-sys-on-secondary-container);
+}
+
+.tree-row--selected .tree-row__name,
+.tree-root[aria-current] .tree-root__name {
+  font-weight: var(--cablan-weight-semibold);
+}
+
+/* Where an open/close button sits, so names line up whether a folder has one or not. */
+.tree-row__toggle-space {
+  flex: none;
+  inline-size: var(--cablan-space-8);
+}
+
+.tree-row__text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--cablan-space-2);
+  min-inline-size: 0;
+}
+
+.tree-row__name {
+  min-inline-size: 0;
+  font: var(--cablan-data);
+  overflow-wrap: anywhere;
+}
+
+.tree-row__code {
+  padding-inline: var(--cablan-space-1);
+  border-radius: var(--mat-sys-corner-extra-small);
+  background-color: var(--mat-sys-surface-container-high);
+  color: var(--mat-sys-on-surface);
+  font: var(--cablan-meta);
+}
+
+.tree-row__count,
+.tree-root__count {
+  flex: none;
+  margin-inline-start: auto;
+  font: var(--cablan-meta);
+  font-variant-numeric: tabular-nums;
+}
+
+.tree-row__count {
+  padding-inline: var(--cablan-space-2);
+}

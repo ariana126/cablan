@@ -326,6 +326,30 @@ describe('routes', () => {
       expect(harness.routeNativeElement?.querySelector('h1')?.textContent?.trim()).toBe(heading);
     });
 
+    // Issue #151: a product is a page of its own below the products.
+    it('renders /products/:id for Management', async () => {
+      session.store(fakeAccessToken());
+      const harness = await RouterTestingHarness.create('/login');
+
+      const navigation = harness.navigateByUrl('/products/p1');
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      httpMock
+        .expectOne({ method: 'GET', url: '/api/users/me' })
+        .flush({ id: '1', name: 'مدیر', username: 'm', role: Role.management });
+      await answerFeatures();
+      await navigation;
+      TestBed.inject(ApplicationRef).tick();
+      httpMock.expectOne('/api/products').flush([{ id: 'p1', fullName: 'شبکه UTP' }]);
+      for (const url of ['/api/product-folders', '/api/components', '/api/materials']) {
+        httpMock.expectOne({ method: 'GET', url }).flush([]);
+      }
+      httpMock.expectOne('/api/manufacturing-instructions?productId=p1').flush({ items: [] });
+      await harness.fixture.whenStable();
+
+      expect(TestBed.inject(Title).getTitle()).toBe('پرونده محصول · کابلان');
+      expect(harness.routeNativeElement?.querySelector('h1')?.textContent?.trim()).toBe('شبکه UTP');
+    });
+
     it('withholds the product classification from a Reporter', async () => {
       session.store(fakeAccessToken());
       const harness = await RouterTestingHarness.create('/login');

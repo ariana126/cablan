@@ -351,6 +351,13 @@ describe('navigation', () => {
     );
   });
 
+  it("counts a product's page as held by the products, under their rule (issue #151)", () => {
+    expect(containsPath(category(NAVIGATION, 'master-data'), 'products/p1')).toBe(true);
+    expect(breadcrumbFor(NAVIGATION, 'products/p1').at(-1)?.label).toBe('محصولات');
+    expect(canReach('products/p1', Role.factory_manager)).toBe(true);
+    expect(canReach('products/p1', Role.reporter)).toBe(false);
+  });
+
   it('counts an equipment folder as held by the category its board is in', () => {
     expect(containsPath(category(NAVIGATION, 'technical'), 'pm-plans/e1')).toBe(true);
     expect(containsPath(category(NAVIGATION, 'master-data'), 'pm-plans/e1')).toBe(false);

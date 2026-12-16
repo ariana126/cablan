@@ -1,0 +1,21 @@
+:host {
+  display: inline-flex;
+}
+
+.flag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cablan-space-1);
+  padding-inline: var(--cablan-space-2);
+  border-radius: var(--mat-sys-corner-full);
+  background-color: var(--mat-sys-surface-container-high);
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--cablan-meta);
+  font-weight: var(--cablan-weight-semibold);
+  white-space: nowrap;
+}
+
+.flag--on {
+  background-color: var(--mat-sys-primary-container);
+  color: var(--mat-sys-on-primary-container);
+}

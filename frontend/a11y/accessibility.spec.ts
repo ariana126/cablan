@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, Page, test } from '@playwright/test';
+import { expect, Page, Route, test } from '@playwright/test';
 import { QRCodeDecoderErrorCorrectionLevel, QRCodeEncoder } from '@zxing/library';
 import type { Result } from 'axe-core';
 
@@ -39,6 +39,9 @@ const authenticatedRoutes: string[] = [
   '/components',
   '/manufacturing-instructions',
   '/products',
+  // A product's page (issue #151): one not classified yet, and one filed two folders deep.
+  '/products/1',
+  '/products/2',
   // Product classification (issue #149): a family whose allowed values are complete, one branch
   // having its own list, and one that still lacks values.
   '/product-classification',
@@ -156,6 +159,16 @@ async function waitForRenderToSettle(page: Page, quietMs = 300, ceilingMs = 5000
       }),
     [quietMs, ceilingMs] as const,
   );
+}
+
+/** The stubbed records the request's `?<key>=` asks for, or all of them without one. */
+function ofQuery<K extends string, T extends Record<K, string>>(
+  route: Route,
+  key: K,
+  records: readonly T[],
+): readonly T[] {
+  const wanted = new URL(route.request().url()).searchParams.get(key);
+  return wanted === null ? records : records.filter((record) => record[key] === wanted);
 }
 
 async function auditRoute(
@@ -281,7 +294,7 @@ async function seedAuthenticatedPage(page: Page): Promise<void> {
   );
   // The product tree, the projection of the classification below (issue #149): the folder of a
   // family holding the folder of a value holding a product, beside a product not classified yet at
-  // the root — so `/products` has a folder, a product and, searched, an opened path to grade.
+  // the root — so `/products` has folders, a classified product and the unclassified section to grade.
   await page.route('**/api/product-folders', (route) =>
     route.fulfill({
       json: [
@@ -417,8 +430,8 @@ async function seedAuthenticatedPage(page: Page): Promise<void> {
       ],
     }),
   );
-  // The MIs (MI design): `/manufacturing-instructions` lists them, the product details dialog reads
-  // a product's (`?productId=`, hence the predicate), the daily-BOM form and the orders pick from
+  // The MIs (MI design): `/manufacturing-instructions` and `/products` list them, a product's
+  // page reads its own (`?productId=`, hence the predicate), the daily-BOM form and the orders pick from
   // them. MI 1234 is the one every standard BOM, order and daily BOM below refers to.
   await page.route(
     (url) => url.pathname === '/api/manufacturing-instructions',
@@ -426,7 +439,7 @@ async function seedAuthenticatedPage(page: Page): Promise<void> {
       route.request().method() === 'GET'
         ? route.fulfill({
             json: {
-              items: [
+              items: ofQuery(route, 'productId', [
                 {
                   id: 'mi-1',
                   miCode: '1234',
@@ -461,7 +474,7 @@ async function seedAuthenticatedPage(page: Page): Promise<void> {
                   standardBomCount: 0,
                   currentStandardBomId: null,
                 },
-              ],
+              ]),
             },
           })
         : route.fallback(),
@@ -470,7 +483,7 @@ async function seedAuthenticatedPage(page: Page): Promise<void> {
     (url) => url.pathname === '/api/standard-boms',
     (route) =>
       route.fulfill({
-        json: [
+        json: ofQuery(route, 'manufacturingInstructionId', [
           {
             id: '1',
             manufacturingInstructionId: 'mi-1',
@@ -490,7 +503,7 @@ async function seedAuthenticatedPage(page: Page): Promise<void> {
               },
             ],
           },
-        ],
+        ]),
       }),
   );
   // Orders (issue #101): `/orders` lists them; the daily-BOM form looks one up by its number. The
@@ -2204,18 +2217,6 @@ for (const colourScheme of colourSchemes) {
       await expect(form.getByText('محصول تازه')).toBeVisible();
     });
   });
-
-  // MI design: a product's details list its MIs.
-  test(`/products' details dialog, listing the product's MIs, has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
-    page,
-  }) => {
-    await seedAuthenticatedPage(page);
-    await auditRoute(page, '/products', colourScheme, async (opened) => {
-      await opened.getByRole('treeitem', { name: 'محصول نمونه', exact: true }).click();
-      const dialog = opened.getByRole('dialog', { name: 'جزئیات محصول' });
-      await expect(dialog.getByRole('table', { name: 'روش‌های تولید' })).toBeVisible();
-    });
-  });
 }
 
 /**
@@ -2372,7 +2373,6 @@ for (const colourScheme of colourSchemes) {
   }) => {
     await seedAuthenticatedPage(page);
     await auditRoute(page, '/products', colourScheme, async (opened) => {
-      await openProductsPath(opened);
       await openNodeMenuItem(opened, 'شبکه UTP LEGRAND', 'تعریف محصول مشابه');
       const form = opened.getByRole('dialog', { name: 'افزودن محصول' });
       await expect(form.getByRole('combobox', { name: 'مارک' })).toContainText('LEGRAND');
@@ -2964,20 +2964,14 @@ test.describe('on a phone, portrait', () => {
 });
 
 /**
- * The product tree: `/products` searched — a product two folders deep with both folders opened —
- * and the one thing still edited on it, a folder's code (the System Admin's alone, issue #137):
- * refused under its field, and refused by the API in the dialog's alert. Beside them the product
- * form (issue #149) with every attribute chosen, and the edit of a product not classified yet.
+ * The product tree: the one thing still edited on it, a folder's code (the System Admin's alone,
+ * issue #137), refused under its field and refused by the API in the dialog's alert. Beside them the
+ * product form (issue #149) with every attribute chosen, and the edit of a product not classified
+ * yet. The states of the list and of a product's page are `productStates` below.
  */
 async function openNodeMenuItem(page: Page, node: string, item: string): Promise<void> {
   await page.getByRole('button', { name: `گزینه‌های ${node}`, exact: true }).click();
   await page.getByRole('menuitem', { name: item, exact: true }).click();
-}
-
-/** Searches, which opens the folders down to the product. */
-async function openProductsPath(page: Page): Promise<void> {
-  await page.getByRole('textbox', { name: 'جستجو در محصولات', exact: true }).fill('LEGRAND');
-  await expect(page.getByRole('treeitem', { name: 'شبکه UTP LEGRAND', exact: true })).toBeVisible();
 }
 
 const PROBLEMS = 'https://my-api-doc.dev/problems';
@@ -3004,13 +2998,6 @@ async function refuseFolderCode(page: Page): Promise<void> {
 }
 
 for (const colourScheme of colourSchemes) {
-  test(`/products' tree searched to a product two folders deep has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
-    page,
-  }) => {
-    await seedAuthenticatedPage(page);
-    await auditRoute(page, '/products', colourScheme, openProductsPath);
-  });
-
   // Issue #148: a code edited to anything but 01–99 is refused under its field.
   test(`/products' folder code refused under its field has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
     page,
@@ -3057,6 +3044,151 @@ for (const colourScheme of colourSchemes) {
       await expect(dialog.getByRole('textbox', { name: 'کد', exact: true })).toHaveValue('TMP-1');
     });
   });
+}
+
+/**
+ * Product management (issue #151) in the states no `goto` reaches, on a desktop and on a phone, where
+ * the panes stack and the tree starts hidden: a chosen branch with its folders open, the filters with
+ * chips, nothing found, the MIs unread, a row just edited, each tab of a product's page with a panel
+ * open, and the product form telling of a value its new branch does not allow.
+ */
+interface ProductState {
+  readonly name: string;
+  readonly route: string;
+  readonly prepare?: (page: Page) => Promise<unknown>;
+  readonly open: (page: Page) => Promise<void>;
+}
+
+const productList = (page: Page) =>
+  page.getByRole('region', { name: 'فهرست محصولات', exact: true });
+
+/** Chooses «شبکه», which opens it; on a phone the tree is shown first. */
+async function chooseNetwork(page: Page): Promise<void> {
+  const show = page.getByRole('button', { name: 'نمایش درخت', exact: true });
+  if (await show.isVisible()) {
+    await show.click();
+  }
+  await page.getByRole('treeitem', { name: 'شبکه', exact: true }).click();
+  await expect(page.getByRole('treeitem', { name: 'UTP', exact: true })).toBeVisible();
+}
+
+async function openProductPanel(page: Page, tab: string, panel: RegExp): Promise<void> {
+  await page.getByRole('tab', { name: new RegExp(`^${tab}`) }).click();
+  await page.getByRole('button', { name: panel }).click();
+  await expect(page.getByRole('tabpanel').getByRole('table').first()).toBeVisible();
+}
+
+const productStates: readonly ProductState[] = [
+  {
+    name: 'list narrowed to a branch, its folder open',
+    route: '/products',
+    open: chooseNetwork,
+  },
+  {
+    name: 'list filtered, its filters open',
+    route: '/products',
+    open: async (page) => {
+      await productList(page)
+        .getByRole('button', { name: /^فیلترها/ })
+        .click();
+      await productList(page).getByRole('combobox', { name: 'مارک' }).click();
+      await page.getByRole('option', { name: 'LEGRAND', exact: true }).click();
+      await page.keyboard.press('Escape');
+      await expect(
+        page.getByRole('button', { name: 'حذف فیلتر مارک: LEGRAND', exact: true }),
+      ).toBeVisible();
+    },
+  },
+  {
+    name: 'list with nothing found',
+    route: '/products',
+    open: async (page) => {
+      await page.getByRole('textbox', { name: 'جستجو در محصولات', exact: true }).fill('فیبر');
+      await expect(page.getByText('محصولی با این شرایط پیدا نشد.')).toBeVisible();
+    },
+  },
+  {
+    name: 'list whose MIs could not be read',
+    route: '/products',
+    prepare: (page) =>
+      page.route(
+        (url) => url.pathname === '/api/manufacturing-instructions',
+        (route) => route.fulfill({ status: 500 }),
+      ),
+    open: async (page) => {
+      await expect(productList(page).getByRole('alert')).toBeVisible();
+      await expect(productList(page).getByText('نامشخص').first()).toBeVisible();
+    },
+  },
+  {
+    name: 'list marking the product just edited',
+    route: '/products',
+    prepare: (page) =>
+      page.route('**/api/products/2', (route) => route.fulfill({ status: 204, body: '' })),
+    open: async (page) => {
+      await openNodeMenuItem(page, 'شبکه UTP LEGRAND', 'ویرایش');
+      await page.getByRole('dialog').getByRole('button', { name: 'ذخیره', exact: true }).click();
+      await expect(productList(page).getByText('ویرایش شد', { exact: true })).toBeVisible();
+    },
+  },
+  {
+    name: 'page with an MI open',
+    route: '/products/1',
+    open: (page) => openProductPanel(page, 'روش‌های تولید', /^1234/),
+  },
+  {
+    name: 'page with a standard BOM open',
+    route: '/products/1',
+    open: (page) => openProductPanel(page, 'آنالیزهای استاندارد', /^1234/),
+  },
+  {
+    name: 'page of a product that is not there',
+    route: '/products/none',
+    open: (page) => expect(page.getByText('این محصول پیدا نشد.')).toBeVisible(),
+  },
+  {
+    name: 'form telling of a value its new branch does not allow',
+    route: '/products',
+    open: async (page) => {
+      await page.getByRole('button', { name: 'محصول جدید', exact: true }).click();
+      await chooseOption(page, 'خانواده محصول', 'شبکه');
+      await chooseOption(page, 'نوع کابل', 'UTP');
+      await chooseOption(page, 'مارک', 'LEGRAND');
+      await chooseOption(page, 'نوع کابل', 'FTP');
+      await expect(page.getByText('مقدار «LEGRAND» در این شاخه مجاز نیست')).toBeVisible();
+    },
+  },
+];
+
+async function auditProducts(
+  page: Page,
+  { route, prepare, open }: ProductState,
+  colourScheme: (typeof colourSchemes)[number],
+): Promise<void> {
+  await seedAuthenticatedPage(page);
+  await prepare?.(page);
+  await auditRoute(page, route, colourScheme, open);
+}
+
+for (const state of productStates) {
+  for (const colourScheme of colourSchemes) {
+    test(`product management: the ${state.name} has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
+      page,
+    }) => {
+      await auditProducts(page, state, colourScheme);
+    });
+
+    test.describe('on a phone', () => {
+      test.use({ viewport: phone, hasTouch: true });
+
+      test(`product management: the ${state.name} has no violations and no sideways scroll at ${phone.width}px (${colourScheme})`, async ({
+        page,
+      }) => {
+        await auditProducts(page, state, colourScheme);
+        await expectNoSidewaysScroll(page);
+      });
+    });
+  }
 }
 
 /**

@@ -1,163 +1,154 @@
-import { SelectionModel } from '@angular/cdk/collections';
-import { Clipboard } from '@angular/cdk/clipboard';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ApplicationRef } from '@angular/core';
-import { TestBed } from '@angular/core/testing';
-import { of } from 'rxjs';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatDialog, MatDialogRef } from '@angular/material/dialog';
-import { MatSnackBar, MatSnackBarRef, TextOnlySnackBar } from '@angular/material/snack-bar';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
+import { of, Subject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { Role } from '../../api/model';
+import { SessionStore } from '../../core/identity/session-store';
+import { fakeAccessToken } from '../../core/identity/testing/fake-access-token';
+import { signInAs } from '../../core/identity/testing/sign-in-as';
+import { AppManufacturingInstruction } from '../../core/manufacturing-instructions/manufacturing-instructions-gateway';
 import { AppProductFolder } from '../../core/products/product-folders-gateway';
 import { AppProduct } from '../../core/products/products-gateway';
 import { aProduct } from '../../core/products/testing/classification-fixtures';
-import { signInAs } from '../../core/identity/testing/sign-in-as';
-import { MiFormDialog } from '../manufacturing-instructions/mi-form-dialog';
-import { MI } from '../manufacturing-instructions/testing/mi-fixtures';
-import { StandardBomFormDialog } from '../standard-boms/standard-bom-form-dialog';
-import { ConfirmDeleteProductDialog } from './confirm-delete-product-dialog';
 import { OfferDialog } from '../../ui/offer-dialog/offer-dialog';
-import { ProductDetailsDialog } from './product-details-dialog';
+import { MiFormDialog } from '../manufacturing-instructions/mi-form-dialog';
+import { miReadModel } from '../manufacturing-instructions/testing/mi-fixtures';
+import { ConfirmDeleteProductDialog } from './confirm-delete-product-dialog';
 import { ProductFolderDialog } from './product-folder-dialog';
 import { ProductFormDialog } from './product-form-dialog';
 import { ProductsPage } from './products-page';
+import { anMi, COAX, FOLDERS, FTP, NYY, PRODUCTS, UTP } from './testing/catalog-fixtures';
 
-/** product-tree.feature's search outline: «شبکه › UTP › مس › LEGRAND» (02/03/04/07) and
- * «کواکسیال › RG6» (05/01), and at the root «کابل NYY», still coded TMP-1. */
-const folders: AppProductFolder[] = [
-  { id: 'net', parentId: null, name: 'شبکه', code: '02', fullName: 'شبکه', fullCode: '02' },
-  {
-    id: 'utp',
-    parentId: 'net',
-    name: 'UTP',
-    code: '03',
-    fullName: 'شبکه UTP',
-    fullCode: '02/03',
-  },
-  {
-    id: 'cu',
-    parentId: 'utp',
-    name: 'مس',
-    code: '04',
-    fullName: 'شبکه UTP مس',
-    fullCode: '02/03/04',
-  },
-  {
-    id: 'coax',
-    parentId: null,
-    name: 'کواکسیال',
-    code: '05',
-    fullName: 'کواکسیال',
-    fullCode: '05',
-  },
+const MIS = [
+  anMi(),
+  anMi({ id: 'mi-2', miCode: 'MI-200' }),
+  anMi({ id: 'mi-3', miCode: 'MI-300', productId: 'ftp-1' }),
 ];
 
-const product = (
-  id: string,
-  folderId: string | null,
-  name: string,
-  code: string,
-  fullName: string,
-  fullCode: string,
-): AppProduct => aProduct({ id, folderId, name, naming: 'manual', code, fullName, fullCode });
-
-const products: AppProduct[] = [
-  product('legrand', 'cu', 'LEGRAND', '07', 'شبکه UTP مس LEGRAND', '02/03/04/07'),
-  product('rg6', 'coax', 'RG6', '01', 'کواکسیال RG6', '05/01'),
-  product('nyy', null, 'کابل NYY', 'TMP-1', 'کابل NYY', 'TMP-1'),
-];
-
-const registeredComponents = [{ id: 'c1', name: 'پیچ شش‌گوش' }];
-const registeredMaterials = [{ id: 'm1', name: 'میلگرد فولادی', code: 'RM-001' }];
-
-/** The product `POST /api/products` answered with, as the create dialog closes with it. */
-const registeredProduct = product('new', null, 'کابل تازه', '09', 'کابل تازه', '09');
-
-function configure() {
-  TestBed.configureTestingModule({
-    providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
-  });
+interface Answers {
+  folders?: readonly AppProductFolder[];
+  products?: readonly AppProduct[];
+  mis?: readonly AppManufacturingInstruction[] | 'fails';
 }
 
-function createPage() {
+const http = (): HttpTestingController => TestBed.inject(HttpTestingController);
+const tick = (): void => TestBed.inject(ApplicationRef).tick();
+
+function answer({ folders = FOLDERS, products = PRODUCTS, mis = MIS }: Answers = {}): void {
+  tick();
+  http().expectOne({ method: 'GET', url: '/api/product-folders' }).flush(folders);
+  http().expectOne({ method: 'GET', url: '/api/products' }).flush(products);
+  answerMis(mis);
+}
+
+function answerMis(mis: NonNullable<Answers['mis']>): void {
+  const read = http().expectOne({ method: 'GET', url: '/api/manufacturing-instructions' });
+  if (mis === 'fails') {
+    read.flush(null, { status: 500, statusText: 'Server Error' });
+  } else {
+    read.flush({ items: mis.map(miReadModel), total: mis.length });
+  }
+}
+
+/** Creates the page as `role`; its catalog is read beside it. */
+function createPage(): ComponentFixture<ProductsPage> {
   const fixture = TestBed.createComponent(ProductsPage);
-  const httpMock = TestBed.inject(HttpTestingController);
-  TestBed.inject(ApplicationRef).tick();
-
-  httpMock.expectOne({ method: 'GET', url: '/api/components' }).flush(registeredComponents);
-  httpMock.expectOne({ method: 'GET', url: '/api/materials' }).flush(registeredMaterials);
-
-  return { fixture, httpMock, root: fixture.nativeElement as HTMLElement };
+  document.body.append(fixture.nativeElement);
+  tick();
+  for (const url of ['/api/components', '/api/materials']) {
+    http().expectOne({ method: 'GET', url }).flush([]);
+  }
+  return fixture;
 }
 
-function setUp() {
-  configure();
-  return createPage();
+async function openPage(answers: Answers = {}, role: Role = Role.management) {
+  await signInAs(role, http());
+  const fixture = createPage();
+  answer(answers);
+  await fixture.whenStable();
+  return { fixture, root: fixture.nativeElement as HTMLElement };
 }
 
-async function setUpAs(role: Role) {
-  configure();
-  await signInAs(role, TestBed.inject(HttpTestingController));
-  return createPage();
+/** Leaves the page and opens it again, as coming back from a product's page does. */
+async function comeBack(fixture: ComponentFixture<ProductsPage>, answers: Answers = {}) {
+  await TestBed.inject(Router).navigateByUrl('/products/utp-1');
+  fixture.destroy();
+  const back = createPage();
+  answer(answers);
+  await back.whenStable();
+  return { fixture: back, root: back.nativeElement as HTMLElement };
 }
 
-/** Answers the tree's two reads — on opening, and on every reload after a write. */
-function flushTree(
-  httpMock: HttpTestingController,
-  withFolders: readonly AppProductFolder[] = folders,
-  withProducts: readonly AppProduct[] = products,
-): void {
-  httpMock.expectOne({ method: 'GET', url: '/api/product-folders' }).flush(withFolders);
-  httpMock.expectOne({ method: 'GET', url: '/api/products' }).flush(withProducts);
-}
+const text = (element: Element | null | undefined): string =>
+  (element?.textContent ?? '').replace(/\s+/g, ' ').trim();
+const all = <E extends HTMLElement>(root: ParentNode, selector: string): E[] =>
+  Array.from(root.querySelectorAll<E>(selector));
 
-/** Opens the page with the tree answered and rendered. */
-async function openPage(role?: Role) {
-  const page = role === undefined ? setUp() : await setUpAs(role);
-  flushTree(page.httpMock);
-  await page.fixture.whenStable();
-  return page;
-}
-
-function tick(): void {
-  TestBed.inject(ApplicationRef).tick();
-}
-
-/** The names of the tree's nodes, in order — each `treeitem` is named by its own name. */
-function shownNodes(root: HTMLElement): string[] {
-  return Array.from(root.querySelectorAll('[role="tree"] [role="treeitem"]')).map(
-    (node) => node.getAttribute('aria-label') ?? '',
+const folders = (root: HTMLElement): string[] =>
+  all(root, '[role="treeitem"]').map(
+    (node) =>
+      `${node.ariaLabel ?? node.getAttribute('aria-label')} ${text(node.querySelector('.tree-row__count'))}`,
   );
-}
-
-/** The «کد کامل» value of the named product's row. */
-function fullCodeOf(root: HTMLElement, name: string): HTMLElement | null {
-  return treeitem(root, name)?.querySelector<HTMLElement>('.tree-row__full-code bdi') ?? null;
-}
-
-function treeitem(root: HTMLElement, name: string): HTMLElement | null {
-  return root.querySelector<HTMLElement>(`[role="treeitem"][aria-label="${name}"]`);
-}
-
-function buttonWithText(root: HTMLElement, text: string): HTMLButtonElement | undefined {
-  return Array.from(root.querySelectorAll('button')).find(
-    (button) => button.textContent?.trim() === text,
+const folderNode = (root: HTMLElement, name: string): HTMLElement =>
+  root.querySelector<HTMLElement>(`[role="treeitem"][aria-label="${name}"]`)!;
+const rootButton = (root: HTMLElement, label: string): HTMLElement | undefined =>
+  all(root, 'button.tree-root').find((button) => button.getAttribute('aria-label') === label);
+const names = (root: HTMLElement): string[] => all(root, 'td.mat-column-fullName a').map(text);
+const count = (root: HTMLElement): string => text(root.querySelector('.product-count'));
+const path = (root: HTMLElement): string[] =>
+  all(root, 'nav[aria-label="مسیر در درخت"] :is(button, [aria-current])').map(text);
+const button = (root: ParentNode, label: string): HTMLButtonElement | undefined =>
+  all<HTMLButtonElement>(root, 'button').find(
+    (candidate) => text(candidate) === label || candidate.getAttribute('aria-label') === label,
   );
-}
+const selectNamed = (root: HTMLElement, label: string): HTMLElement | undefined =>
+  all(root, 'mat-form-field')
+    .find((field) => text(field.querySelector('mat-label')) === label)
+    ?.querySelector<HTMLElement>('mat-select') ?? undefined;
 
-async function search(
-  fixture: { whenStable(): Promise<unknown> },
-  root: HTMLElement,
-  term: string,
-) {
-  const box = root.querySelector<HTMLInputElement>('app-table-search input')!;
+async function search(fixture: ComponentFixture<unknown>, term: string): Promise<void> {
+  const box = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>(
+    'app-table-search input',
+  )!;
   box.value = term;
   box.dispatchEvent(new Event('input'));
   await fixture.whenStable();
+}
+
+async function choose(
+  fixture: ComponentFixture<unknown>,
+  select: string,
+  option: string,
+): Promise<void> {
+  selectNamed(fixture.nativeElement as HTMLElement, select)!.click();
+  tick();
+  all(document.body, 'mat-option')
+    .find((candidate) => text(candidate) === option)!
+    .click();
   await fixture.whenStable();
+}
+
+async function click(fixture: ComponentFixture<unknown>, element?: HTMLElement): Promise<void> {
+  element!.click();
+  await fixture.whenStable();
+}
+
+async function chooseRowAction(
+  fixture: ComponentFixture<unknown>,
+  of_: string,
+  action: string,
+): Promise<void> {
+  button(fixture.nativeElement as HTMLElement, `گزینه‌های ${of_}`)!.click();
+  tick();
+  all(document.body, '[role="menuitem"]')
+    .find((item) => text(item) === action)!
+    .click();
+  tick();
 }
 
 function answerDialogs(answers: Map<unknown, unknown>) {
@@ -169,587 +160,579 @@ function answerDialogs(answers: Map<unknown, unknown>) {
     );
 }
 
-function openedDialogs(openSpy: ReturnType<typeof answerDialogs>): unknown[] {
-  return openSpy.mock.calls.map(([component]) => component);
-}
-
-function menuButton(root: HTMLElement, name: string): HTMLButtonElement | null {
-  return root.querySelector<HTMLButtonElement>(`[aria-label="گزینه‌های ${name}"]`);
-}
-
-function menuItems(): string[] {
-  return Array.from(document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')).map(
-    (item) => item.textContent?.trim() ?? '',
-  );
-}
-
-function chooseNodeAction(root: HTMLElement, name: string, action: string): void {
-  menuButton(root, name)?.dispatchEvent(new Event('click'));
-  tick();
-  Array.from(document.body.querySelectorAll<HTMLElement>('[role="menuitem"]'))
-    .find((item) => item.textContent?.trim() === action)
-    ?.dispatchEvent(new Event('click'));
-}
-
 describe('ProductsPage', () => {
-  beforeEach(() => localStorage.clear());
+  beforeEach(() => {
+    localStorage.clear();
+    Element.prototype.scrollIntoView = vi.fn();
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([{ path: '**', children: [] }]),
+      ],
+    });
+    // jsdom has no matchMedia: the page is as wide as a desktop's.
+    vi.stubGlobal('matchMedia', (media: string) => ({
+      media,
+      matches: !media.includes('width <'),
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+    }));
+  });
 
   afterEach(() => {
-    TestBed.inject(HttpTestingController).verify();
+    http().verify();
+    vi.unstubAllGlobals();
+    document.body.replaceChildren();
   });
 
   describe('the tree', () => {
-    it('opens under its one level-one heading, the tree named «درخت محصولات»', async () => {
-      const { root } = await openPage();
-
-      expect(root.querySelectorAll('h1')).toHaveLength(1);
-      expect(root.querySelector('h1')?.textContent?.trim()).toBe('مدیریت محصولات');
-      expect(root.querySelector('[role="tree"]')?.getAttribute('aria-label')).toBe('درخت محصولات');
-    });
-
-    it('shows the root, its «TMP» code last, with everything below folded away', async () => {
-      const { root } = await openPage();
-
-      expect(shownNodes(root)).toEqual(['شبکه', 'کواکسیال', 'کابل NYY']);
-      expect(treeitem(root, 'شبکه')?.getAttribute('aria-expanded')).toBe('false');
-    });
-
-    it('lists folders and products of one parent together, by code', async () => {
-      const page = setUp();
-      flushTree(page.httpMock, folders, [
-        product('flat', null, 'کابل تخت', '03', 'کابل تخت', '03'),
-        ...products,
-      ]);
-      await page.fixture.whenStable();
-
-      expect(shownNodes(page.root)).toEqual(['شبکه', 'کابل تخت', 'کواکسیال', 'کابل NYY']);
-    });
-
-    it('shows a product with its own code and its full code, a folder with its code', async () => {
-      const { root } = await openPage();
-
-      expect(treeitem(root, 'کابل NYY')?.textContent).toContain('TMP-1');
-      expect(treeitem(root, 'شبکه')?.textContent).toContain('02');
-    });
-
-    it('opens a folder to show what is in it', async () => {
+    it('holds folders only, each with the products under it, folded at first', async () => {
       const { fixture, root } = await openPage();
 
-      treeitem(root, 'شبکه')
-        ?.querySelector<HTMLButtonElement>('[aria-label="باز کردن شبکه"]')
-        ?.click();
+      expect(folders(root)).toEqual(['شبکه ۲', 'کواکسیال ۱']);
+
+      await click(fixture, button(root, 'باز کردن شبکه'));
+
+      expect(folders(root)).toEqual(['شبکه ۲', 'UTP ۱', 'FTP ۱', 'کواکسیال ۱']);
+      expect(count(root)).toBe('۴ محصول');
+
+      await click(fixture, button(root, 'بستن شبکه'));
+      expect(folders(root)).toHaveLength(2);
+    });
+
+    it('narrows the list to a folder and opens it', async () => {
+      const { fixture, root } = await openPage();
+      await click(fixture, folderNode(root, 'شبکه'));
+
+      expect(folderNode(root, 'شبکه').getAttribute('aria-selected')).toBe('true');
+      expect(folders(root)).toHaveLength(4);
+      expect(names(root)).toEqual([UTP.fullName, FTP.fullName]);
+      expect(path(root)).toEqual(['تمام محصولات', 'شبکه']);
+    });
+
+    it.each(['Enter', ' '])('chooses the focused folder with «%s»', async (key) => {
+      const { fixture, root } = await openPage();
+      const node = folderNode(root, 'کواکسیال');
+      node.focus();
+      const keyCode = key === 'Enter' ? 13 : 32;
+      node.dispatchEvent(new KeyboardEvent('keydown', { key, keyCode, bubbles: true }));
       await fixture.whenStable();
 
-      expect(shownNodes(root)).toEqual(['شبکه', 'UTP', 'کواکسیال', 'کابل NYY']);
-      expect(treeitem(root, 'شبکه')?.getAttribute('aria-expanded')).toBe('true');
+      expect(names(root)).toEqual([COAX.fullName]);
     });
 
-    it('opens all the folders of a search in one update, however many', async () => {
+    it('goes back up by the path, and to everything by its first part', async () => {
       const { fixture, root } = await openPage();
-      const select = vi.spyOn(SelectionModel.prototype, 'select');
-
-      await search(fixture, root, 'LEGRAND');
-
-      expect(shownNodes(root)).toEqual(['شبکه', 'UTP', 'مس', 'LEGRAND']);
-      expect(treeitem(root, 'LEGRAND')?.hasAttribute('aria-expanded')).toBe(false);
-      expect(select).toHaveBeenCalledTimes(1);
-    });
-
-    it('shows a product from before the tree, with no code yet, as «-»', async () => {
-      const page = setUp();
-      flushTree(page.httpMock, [], [{ ...products[2], code: null, fullCode: null }]);
-      await page.fixture.whenStable();
-
-      expect(treeitem(page.root, 'کابل NYY')?.textContent).toContain('-');
-      expect(fullCodeOf(page.root, 'کابل NYY')?.textContent).toBe('-');
-    });
-
-    describe('a product’s full code (issue #140)', () => {
-      async function openWithFullCode(fullCode: string) {
-        const page = setUp();
-        flushTree(page.httpMock, [], [product('x', null, 'کابل X', '04', 'کابل X', fullCode)]);
-        await page.fixture.whenStable();
-        return fullCodeOf(page.root, 'کابل X');
+      for (const name of ['شبکه', 'UTP', 'مس']) {
+        await click(fixture, folderNode(root, name));
       }
+      expect(path(root)).toEqual(['تمام محصولات', 'شبکه', 'UTP', 'مس']);
 
-      it('renders each segment on its own, a separator between each two', async () => {
-        const fullCode = await openWithFullCode('02/03/04');
+      await click(fixture, button(root.querySelector('nav')!, 'شبکه'));
+      expect(path(root)).toEqual(['تمام محصولات', 'شبکه']);
 
-        expect(
-          Array.from(fullCode?.querySelectorAll('.tree-row__code-segment') ?? []).map(
-            (segment) => segment.textContent,
-          ),
-        ).toEqual(['02', '03', '04']);
-        expect(
-          Array.from(fullCode?.querySelectorAll('.tree-row__code-separator') ?? []).map(
-            (separator) => separator.textContent,
-          ),
-        ).toEqual(['/', '/']);
-      });
-
-      it('keeps its text exactly the code — the spacing is styling, not characters', async () => {
-        const fullCode = await openWithFullCode('02/03/04');
-
-        expect(fullCode?.textContent).toBe('02/03/04');
-      });
-
-      it('isolates the code left to right inside the RTL page', async () => {
-        const fullCode = await openWithFullCode('02/03/04');
-
-        expect(fullCode?.tagName).toBe('BDI');
-        expect(fullCode?.getAttribute('dir')).toBe('ltr');
-      });
-
-      it('shows a single-segment code with no separator', async () => {
-        const fullCode = await openWithFullCode('TMP-1');
-
-        expect(fullCode?.textContent).toBe('TMP-1');
-        expect(fullCode?.querySelector('.tree-row__code-separator')).toBeNull();
-      });
+      await click(fixture, button(root.querySelector('nav')!, 'تمام محصولات'));
+      expect(path(root)).toEqual(['تمام محصولات']);
+      expect(names(root)).toHaveLength(4);
+      expect(rootButton(root, 'تمام محصولات')?.getAttribute('aria-current')).toBe('true');
     });
 
-    it('says when nothing is registered', async () => {
-      const page = setUp();
-      flushTree(page.httpMock, [], []);
-      await page.fixture.whenStable();
-
-      expect(page.root.textContent).toContain('هیچ محصولی ثبت نشده است.');
-      expect(page.root.querySelector('[role="tree"]')).toBeNull();
-    });
-
-    it('shows an access-denied message on a 403', async () => {
-      const page = setUp();
-      page.httpMock
-        .expectOne('/api/product-folders')
-        .flush({ title: 'Forbidden' }, { status: 403, statusText: 'Forbidden' });
-      page.httpMock.expectOne('/api/products').flush(products);
-      await page.fixture.whenStable();
-
-      expect(page.root.querySelector('[role="alert"]')?.textContent).toContain('دسترسی');
-      expect(buttonWithText(page.root, 'محصول جدید')).toBeUndefined();
-    });
-
-    it('offers a retry for any other failure', async () => {
-      const page = setUp();
-      page.httpMock
-        .expectOne('/api/product-folders')
-        .flush(null, { status: 500, statusText: 'Server Error' });
-      page.httpMock.expectOne('/api/products').flush(products);
-      await page.fixture.whenStable();
-
-      buttonWithText(page.root, 'تلاش دوباره')?.dispatchEvent(new Event('click'));
-      tick();
-      flushTree(page.httpMock);
-      await page.fixture.whenStable();
-
-      expect(shownNodes(page.root)).toEqual(['شبکه', 'کواکسیال', 'کابل NYY']);
-    });
-  });
-
-  describe('searching the tree (R13)', () => {
-    it.each([
-      ['LEGRAND', ['شبکه', 'UTP', 'مس', 'LEGRAND']],
-      ['UTP مس', ['شبکه', 'UTP', 'مس', 'LEGRAND']],
-      ['03/04', ['شبکه', 'UTP', 'مس', 'LEGRAND']],
-      ['RG6', ['کواکسیال', 'RG6']],
-      ['TMP', ['کابل NYY']],
-    ])('shows only what «%s» matches, its folders opened', async (term, expected) => {
+    it('keeps the unclassified products in a section of their own, while there are any', async () => {
       const { fixture, root } = await openPage();
+      const section = rootButton(root, 'محصولات طبقه‌بندی‌نشده');
+      expect(text(section?.querySelector('.tree-root__count'))).toBe('۱');
 
-      await search(fixture, root, term);
+      await click(fixture, section);
 
-      expect(shownNodes(root)).toEqual(expected);
+      expect(names(root)).toEqual([NYY.fullName]);
+      expect(text(root.querySelector('td.mat-column-fullName'))).toContain('طبقه‌بندی‌نشده');
+      expect(path(root)).toEqual(['تمام محصولات', 'محصولات طبقه‌بندی‌نشده']);
     });
 
-    it('is a text box named «جستجو در محصولات»', async () => {
+    it('has no such section once every product is classified', async () => {
+      const { root } = await openPage({ products: [UTP] });
+
+      expect(rootButton(root, 'محصولات طبقه‌بندی‌نشده')).toBeUndefined();
+    });
+
+    it('hides and shows again', async () => {
+      const { fixture, root } = await openPage();
+      expect(button(root, 'پنهان کردن درخت')?.getAttribute('aria-expanded')).toBe('true');
+
+      await click(fixture, button(root, 'پنهان کردن درخت'));
+
+      expect(root.querySelector('[role="tree"]')).toBeNull();
+      expect(button(root, 'نمایش درخت')?.getAttribute('aria-expanded')).toBe('false');
+    });
+
+    it('lets the System Admin alone edit a folder’s code', async () => {
+      const { fixture, root } = await openPage({}, Role.system_admin);
+      const open = answerDialogs(new Map([[ProductFolderDialog, true]]));
+      await chooseRowAction(fixture, 'شبکه', 'ویرایش کد');
+
+      expect(open).toHaveBeenCalledWith(ProductFolderDialog, {
+        data: { folder: FOLDERS[0] },
+        restoreFocus: button(root, 'گزینه‌های شبکه'),
+      });
+      // The menu's click chose no folder.
+      expect(path(root)).toEqual(['تمام محصولات']);
+      answer();
+    });
+
+    it('offers nobody else a folder menu', async () => {
       const { root } = await openPage();
 
-      const box = root.querySelector<HTMLInputElement>('app-table-search input');
-      expect(box?.getAttribute('type')).toBe('text');
-      expect(root.querySelector(`label[for="${box?.id}"]`)?.textContent?.trim()).toBe(
-        'جستجو در محصولات',
-      );
+      expect(button(root, 'گزینه‌های شبکه')).toBeUndefined();
     });
+  });
 
-    it('says nothing matched, and clears the search on request', async () => {
+  describe('choosing a folder', () => {
+    /** The calls to scroll the list into view, at this width. */
+    async function chooseAt(width: 'stacked' | 'two panes', reducedMotion = false) {
+      const scrolled: unknown[] = [];
+      Element.prototype.scrollIntoView = function (this: Element, options) {
+        scrolled.push([this.className.includes('panes__list'), options]);
+      };
+      vi.stubGlobal('matchMedia', (media: string) => ({
+        media,
+        matches: media.includes('width <') ? width === 'stacked' : reducedMotion,
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+      }));
       const { fixture, root } = await openPage();
-      await search(fixture, root, 'چیزی که نیست');
-
-      expect(root.textContent).toContain('موردی یافت نشد');
-      buttonWithText(root, 'پاک کردن جستجو')?.dispatchEvent(new Event('click'));
-      await fixture.whenStable();
-
-      expect(shownNodes(root)).toContain('کابل NYY');
-    });
-  });
-
-  // Issue #149: the folders are the families' and their values' — nobody makes, names, moves or
-  // deletes one. Its code stays the System Admin's to edit.
-  describe('folders', () => {
-    it('offers the System Admin a folder’s code to edit, and nothing else', async () => {
-      const { root } = await openPage(Role.system_admin);
-
-      menuButton(root, 'شبکه')?.dispatchEvent(new Event('click'));
-      tick();
-
-      expect(menuItems()).toEqual(['ویرایش کد']);
-      expect(buttonWithText(root, 'پوشه جدید')).toBeUndefined();
-    });
-
-    it.each([Role.management, Role.factory_manager])('offers %s no folder menu', async (role) => {
-      const { root } = await openPage(role);
-
-      expect(menuButton(root, 'شبکه')).toBeNull();
-      expect(menuButton(root, 'کابل NYY')).not.toBeNull();
-    });
-
-    it('edits a folder’s code and reloads, focus back on its menu', async () => {
-      const { fixture, httpMock, root } = await openPage(Role.system_admin);
-      const openSpy = answerDialogs(new Map([[ProductFolderDialog, true]]));
-
-      chooseNodeAction(root, 'کواکسیال', 'ویرایش کد');
-      tick();
-
-      expect(openSpy).toHaveBeenCalledWith(ProductFolderDialog, {
-        data: { folder: folders[3] },
-        restoreFocus: menuButton(root, 'کواکسیال'),
-      });
-      flushTree(httpMock);
-      await fixture.whenStable();
-    });
-
-    it('reloads nothing when the code is left as it was', async () => {
-      const { fixture, httpMock, root } = await openPage(Role.system_admin);
-      answerDialogs(new Map([[ProductFolderDialog, false]]));
-
-      chooseNodeAction(root, 'کواکسیال', 'ویرایش کد');
-      tick();
-      await fixture.whenStable();
-
-      httpMock.expectNone('/api/product-folders');
-    });
-  });
-
-  describe('products', () => {
-    it('offers a product’s own menu', async () => {
-      const { root } = await openPage(Role.system_admin);
-
-      menuButton(root, 'کابل NYY')?.dispatchEvent(new Event('click'));
-      tick();
-
-      expect(menuItems()).toEqual(['ویرایش', 'تعریف محصول مشابه', 'کپی شناسه', 'حذف']);
-    });
-
-    it('opens «محصول جدید», and reloads the tree once registered', async () => {
-      const { fixture, httpMock, root } = await openPage(Role.reporter);
-      const openSpy = answerDialogs(new Map([[ProductFormDialog, registeredProduct]]));
-
-      buttonWithText(root, 'محصول جدید')?.dispatchEvent(new Event('click'));
-      tick();
-
-      expect(openSpy).toHaveBeenCalledWith(ProductFormDialog, {
-        data: {
-          mode: 'create',
-        },
-      });
-      flushTree(httpMock, folders, [...products, registeredProduct]);
-      await fixture.whenStable();
-
-      expect(shownNodes(root)).toContain('کابل تازه');
-    });
-
-    it('opens every folder above a product just registered, new ones included', async () => {
-      const { fixture, httpMock, root } = await openPage(Role.reporter);
-      const registered = product(
-        'new',
-        'al',
-        'تازه',
-        '01',
-        'شبکه UTP آلومینیوم تازه',
-        '02/03/05/01',
-      );
-      answerDialogs(new Map([[ProductFormDialog, registered]]));
-
-      buttonWithText(root, 'محصول جدید')?.dispatchEvent(new Event('click'));
-      tick();
-      flushTree(
-        httpMock,
-        [
-          ...folders,
-          {
-            id: 'al',
-            parentId: 'utp',
-            name: 'آلومینیوم',
-            code: '05',
-            fullName: 'شبکه UTP آلومینیوم',
-            fullCode: '02/03/05',
-          },
-        ],
-        [...products, registered],
-      );
-      await fixture.whenStable();
-
-      expect(shownNodes(root)).toContain('تازه');
-      expect(treeitem(root, 'مس')?.getAttribute('aria-expanded')).toBe('false');
-    });
-
-    it('edits a product', async () => {
-      const { root } = await openPage(Role.system_admin);
-      const openSpy = answerDialogs(new Map());
-
-      chooseNodeAction(root, 'کابل NYY', 'ویرایش');
-
-      expect(openSpy).toHaveBeenCalledWith(ProductFormDialog, {
-        data: {
-          mode: 'edit',
-          product: products[2],
-        },
-        restoreFocus: menuButton(root, 'کابل NYY'),
-      });
-    });
-
-    it('defines a similar product from the source', async () => {
-      const { fixture, root } = await openPage();
-      await search(fixture, root, 'LEGRAND');
-      const openSpy = answerDialogs(new Map());
-
-      chooseNodeAction(root, 'LEGRAND', 'تعریف محصول مشابه');
-
-      expect(openSpy).toHaveBeenCalledWith(ProductFormDialog, {
-        data: {
-          mode: 'create',
-          source: products[0],
-        },
-        restoreFocus: menuButton(root, 'LEGRAND'),
-      });
-    });
-
-    it('confirms deleting a product', async () => {
-      const { root } = await openPage();
-      const openSpy = answerDialogs(new Map());
-
-      chooseNodeAction(root, 'کابل NYY', 'حذف');
-
-      expect(openSpy).toHaveBeenCalledWith(ConfirmDeleteProductDialog, {
-        data: { product: products[2] },
-        restoreFocus: menuButton(root, 'کابل NYY'),
-      });
-    });
-
-    it('copies a product’s id', async () => {
-      const { root } = await openPage();
-      vi.spyOn(TestBed.inject(MatSnackBar), 'open').mockReturnValue(
-        {} as MatSnackBarRef<TextOnlySnackBar>,
-      );
-      vi.spyOn(TestBed.inject(MatSnackBar), 'openFromComponent').mockReturnValue(
-        {} as MatSnackBarRef<unknown>,
-      );
-      const copy = vi.spyOn(TestBed.inject(Clipboard), 'copy').mockReturnValue(true);
-
-      chooseNodeAction(root, 'کابل NYY', 'کپی شناسه');
-
-      expect(copy).toHaveBeenCalledWith('nyy');
-    });
-  });
-
-  // Issue #139: a product's row opens its details, from which it is edited or a similar one
-  // defined — through the same dialogs as the row's menu.
-  describe('a product’s details (issue #139)', () => {
-    it('opens on a click on the product’s row, back to that row once closed', async () => {
-      const { fixture, root } = await openPage(Role.management);
-      await search(fixture, root, 'LEGRAND');
-      const openSpy = answerDialogs(new Map());
-
-      treeitem(root, 'LEGRAND')?.querySelector<HTMLElement>('.tree-row__name')?.click();
-
-      expect(openSpy).toHaveBeenCalledWith(ProductDetailsDialog, {
-        data: { product: products[0], folderName: 'شبکه UTP مس', canManage: true },
-        restoreFocus: treeitem(root, 'LEGRAND'),
-      });
-    });
-
-    it('names the root as the folder of a product filed there', async () => {
-      const { root } = await openPage(Role.factory_manager);
-      const openSpy = answerDialogs(new Map());
-
-      treeitem(root, 'کابل NYY')?.click();
-
-      expect(openSpy).toHaveBeenCalledWith(ProductDetailsDialog, {
-        data: { product: products[2], folderName: null, canManage: true },
-        restoreFocus: treeitem(root, 'کابل NYY'),
-      });
-    });
-
-    it('opens on Enter while the product’s tree item has focus', async () => {
-      const { root } = await openPage(Role.system_admin);
-      const openSpy = answerDialogs(new Map());
-
-      const item = treeitem(root, 'کابل NYY')!;
-      item.focus();
-      item.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-
-      expect(openedDialogs(openSpy)).toEqual([ProductDetailsDialog]);
-    });
-
-    it('does not open from the row’s own «گزینه‌های …» button', async () => {
-      const { root } = await openPage(Role.system_admin);
-      const openSpy = answerDialogs(new Map());
-
-      menuButton(root, 'کابل NYY')?.click();
-      tick();
-
-      expect(openedDialogs(openSpy)).toEqual([]);
-    });
-
-    it('does not open for a folder’s row', async () => {
-      const { root } = await openPage(Role.system_admin);
-      const openSpy = answerDialogs(new Map());
-
-      treeitem(root, 'شبکه')?.click();
-
-      expect(openedDialogs(openSpy)).toEqual([]);
-    });
-
-    it('edits the product when «ویرایش» is chosen, focus back on its row', async () => {
-      const { root } = await openPage(Role.management);
-      const openSpy = answerDialogs(new Map([[ProductDetailsDialog, 'edit']]));
-
-      treeitem(root, 'کابل NYY')?.click();
-
-      expect(openSpy).toHaveBeenLastCalledWith(ProductFormDialog, {
-        data: {
-          mode: 'edit',
-          product: products[2],
-        },
-        restoreFocus: treeitem(root, 'کابل NYY'),
-      });
-    });
-
-    it('defines a similar product when «تعریف محصول مشابه» is chosen', async () => {
-      const { root } = await openPage(Role.system_admin);
-      const openSpy = answerDialogs(new Map([[ProductDetailsDialog, 'duplicate']]));
-
-      treeitem(root, 'کابل NYY')?.click();
-
-      expect(openSpy).toHaveBeenLastCalledWith(ProductFormDialog, {
-        data: {
-          mode: 'create',
-          source: products[2],
-        },
-        restoreFocus: treeitem(root, 'کابل NYY'),
-      });
-    });
-
-    it('opens nothing more when the details are just closed', async () => {
-      const { root } = await openPage(Role.system_admin);
-      const openSpy = answerDialogs(new Map());
-
-      treeitem(root, 'کابل NYY')?.click();
-
-      expect(openedDialogs(openSpy)).toEqual([ProductDetailsDialog]);
-    });
-  });
-
-  describe('offering an MI for the product just registered (MI design)', () => {
-    async function register(role: Role, answers: Map<unknown, unknown>) {
-      const page = await openPage(role);
-      const openSpy = answerDialogs(answers);
-      buttonWithText(page.root, 'محصول جدید')?.dispatchEvent(new Event('click'));
-      tick();
-      if (answers.get(ProductFormDialog) !== undefined) {
-        flushTree(page.httpMock);
+      if (width === 'stacked') {
+        await click(fixture, button(root, 'نمایش درخت'));
       }
-      await page.fixture.whenStable();
-      return openSpy;
+      await click(fixture, folderNode(root, 'شبکه'));
+      expect(folderNode(root, 'شبکه').getAttribute('aria-selected')).toBe('true');
+      return scrolled;
     }
 
-    it('asks once a role that manages MIs registers a product', async () => {
-      const openSpy = await register(
-        Role.management,
-        new Map<unknown, unknown>([
-          [ProductFormDialog, registeredProduct],
-          [OfferDialog, false],
-        ]),
-      );
-
-      expect(openedDialogs(openSpy)).toEqual([ProductFormDialog, OfferDialog]);
-      expect(openSpy).toHaveBeenCalledWith(OfferDialog, {
-        data: {
-          question: 'محصول با موفقیت ثبت شد. آیا می‌خواهید برای این محصول روش تولید تعریف کنید؟',
-          acceptLabel: 'بله، تعریف روش تولید',
-        },
-      });
+    it('brings the list, below the open tree on a narrow screen, into view', async () => {
+      expect(await chooseAt('stacked')).toEqual([[true, { block: 'start', behavior: 'smooth' }]]);
     });
 
-    it('opens the MI form with the new product locked when accepted', async () => {
-      const openSpy = await register(
-        Role.system_admin,
-        new Map<unknown, unknown>([
-          [ProductFormDialog, registeredProduct],
-          [OfferDialog, true],
-          [MiFormDialog, undefined],
-        ]),
-      );
+    it('jumps there for a visitor who prefers reduced motion', async () => {
+      expect(await chooseAt('stacked', true)).toEqual([
+        [true, { block: 'start', behavior: 'instant' }],
+      ]);
+    });
 
-      expect(openSpy).toHaveBeenCalledWith(MiFormDialog, {
+    it('scrolls nothing where the panes stand side by side', async () => {
+      expect(await chooseAt('two panes')).toEqual([]);
+    });
+  });
+
+  describe('the list', () => {
+    it('shows each product with its path, full code and number of MIs, linked to its page', async () => {
+      const { root } = await openPage();
+      const row = root.querySelector('tbody tr')!;
+
+      expect(row.querySelector('a')?.getAttribute('href')).toBe('/products/utp-1');
+      expect(text(row.querySelector('a'))).toBe(UTP.fullName);
+      expect(text(row.querySelector('.product-row__path'))).toBe('شبکه › UTP › مس');
+      expect(row.querySelector('.mat-column-fullCode')?.textContent?.trim()).toBe('01/01/01/01');
+      expect(text(row.querySelector('.mat-column-miCount'))).toBe('۲');
+    });
+
+    it('finds a product by an MI code', async () => {
+      const { fixture, root } = await openPage();
+      await search(fixture, 'MI-300');
+
+      expect(names(root)).toEqual([FTP.fullName]);
+      expect(count(root)).toBe('۱ محصول');
+    });
+
+    it('asks where to look only inside a branch', async () => {
+      const { fixture, root } = await openPage();
+      expect(selectNamed(root, 'محدوده جستجو')).toBeUndefined();
+
+      await click(fixture, folderNode(root, 'شبکه'));
+      await search(fixture, 'مس');
+      expect(names(root)).toEqual([UTP.fullName, FTP.fullName]);
+
+      await choose(fixture, 'محدوده جستجو', 'تمام محصولات');
+      expect(names(root)).toEqual([UTP.fullName, FTP.fullName, COAX.fullName]);
+    });
+
+    it('unfolds its filters, each chosen value a chip to remove', async () => {
+      const { fixture, root } = await openPage();
+      expect(selectNamed(root, 'جنس هادی')).toBeUndefined();
+      await click(fixture, button(root, 'فیلترها'));
+      await choose(fixture, 'جنس هادی', 'مس');
+      await choose(fixture, 'ساختار کابل', 'UTP');
+
+      expect(names(root)).toEqual([UTP.fullName]);
+
+      await click(fixture, button(root, 'حذف فیلتر ساختار کابل: UTP'));
+      expect(names(root)).toEqual([UTP.fullName, FTP.fullName, COAX.fullName]);
+
+      await click(fixture, button(root, 'پاک کردن همه'));
+      expect(names(root)).toHaveLength(4);
+    });
+
+    it('says nothing matches, and lifts the search and filters on request', async () => {
+      const { fixture, root } = await openPage();
+      await search(fixture, 'فیبر نوری');
+
+      expect(root.textContent).toContain('محصولی با این شرایط پیدا نشد.');
+      expect(root.querySelector('table')).toBeNull();
+
+      await click(fixture, button(root, 'پاک کردن جستجو و فیلترها'));
+      expect(names(root)).toHaveLength(4);
+    });
+
+    it('sorts by a column’s header', async () => {
+      const { fixture, root } = await openPage();
+      const header = root.querySelector<HTMLElement>('th.mat-column-miCount')!;
+      await click(fixture, header);
+      await click(fixture, header);
+
+      expect(names(root)[0]).toBe(UTP.fullName);
+      expect(header.getAttribute('aria-sort')).toBe('descending');
+    });
+  });
+
+  describe('when something can’t be read', () => {
+    it('offers a retry in place of the list and the tree', async () => {
+      await signInAs(Role.management, http());
+      const fixture = createPage();
+      const root = fixture.nativeElement as HTMLElement;
+      http().expectOne('/api/product-folders').flush(FOLDERS);
+      http().expectOne('/api/products').flush(null, { status: 500, statusText: 'Server Error' });
+      answerMis(MIS);
+      await fixture.whenStable();
+
+      expect(text(root.querySelector('[role="alert"]'))).toContain('فهرست محصولات بارگذاری نشد.');
+      expect(root.querySelector('[role="tree"]')).toBeNull();
+
+      button(root, 'تلاش دوباره')!.click();
+      answer();
+      await fixture.whenStable();
+      expect(names(root)).toHaveLength(4);
+    });
+
+    it('tells a visitor the API refuses so, with nothing to register', async () => {
+      await signInAs(Role.management, http());
+      const fixture = createPage();
+      const root = fixture.nativeElement as HTMLElement;
+      for (const url of ['product-folders', 'products', 'manufacturing-instructions']) {
+        http().expectOne(`/api/${url}`).flush(null, { status: 403, statusText: 'Forbidden' });
+      }
+      await fixture.whenStable();
+
+      expect(text(root.querySelector('[role="alert"]'))).toBe(
+        'شما دسترسی لازم برای مشاهده این بخش را ندارید.',
+      );
+      expect(button(root, 'محصول جدید')).toBeUndefined();
+    });
+
+    it('never takes unread MIs for none: no count, no filter, a retry', async () => {
+      const { fixture, root } = await openPage({ mis: 'fails' });
+      expect(all(root, 'td.mat-column-miCount').map(text)).toEqual(Array(4).fill('نامشخص'));
+      await click(fixture, button(root, 'فیلترها'));
+      expect(selectNamed(root, 'روش تولید')?.getAttribute('aria-disabled')).toBe('true');
+
+      button(root, 'تلاش دوباره')!.click();
+      tick();
+      answerMis(MIS);
+      await fixture.whenStable();
+
+      expect(text(root.querySelector('td.mat-column-miCount'))).toBe('۲');
+      expect(root.querySelector('[role="alert"]')).toBeNull();
+    });
+
+    it('does not apply a filter on MIs kept from before', async () => {
+      const { fixture, root } = await openPage();
+      await click(fixture, button(root, 'فیلترها'));
+      await choose(fixture, 'روش تولید', 'فاقد روش تولید');
+      expect(names(root)).toEqual([COAX.fullName, NYY.fullName]);
+
+      const { root: after } = await comeBack(fixture, { mis: 'fails' });
+
+      expect(names(after)).toHaveLength(4);
+    });
+
+    it('says when no product is registered', async () => {
+      const { root } = await openPage({ folders: [], products: [], mis: [] });
+
+      expect(root.textContent).toContain('هیچ محصولی ثبت نشده است.');
+    });
+  });
+
+  describe('coming back from a product’s page', () => {
+    it('finds the branch, open folders, search, scope, filters, sort and page as they were', async () => {
+      const many = Array.from({ length: 30 }, (_, index) =>
+        aProduct({ ...UTP, id: `p${index}`, fullName: `شبکه UTP ${index}` }),
+      );
+      const { fixture, root } = await openPage({ products: many });
+      await click(fixture, folderNode(root, 'شبکه'));
+      await choose(fixture, 'محدوده جستجو', 'تمام محصولات');
+      await click(fixture, button(root, 'فیلترها'));
+      await choose(fixture, 'جنس هادی', 'مس');
+      await search(fixture, 'utp');
+      await click(fixture, root.querySelector<HTMLElement>('th.mat-column-fullName')!);
+      await click(fixture, root.querySelector<HTMLElement>('.mat-mdc-paginator-navigation-next')!);
+      const before = names(root);
+      expect(before).toHaveLength(5);
+      document.documentElement.scrollTop = 240;
+
+      const { root: after } = await comeBack(fixture, { products: many });
+
+      expect(names(after)).toEqual(before);
+      expect(path(after)).toEqual(['تمام محصولات', 'شبکه']);
+      expect(folders(after)).toHaveLength(4);
+      expect(after.querySelector<HTMLInputElement>('app-table-search input')?.value).toBe('utp');
+      expect(text(selectNamed(after, 'محدوده جستجو'))).toBe('تمام محصولات');
+      expect(button(after, 'حذف فیلتر جنس هادی: مس')).toBeDefined();
+      expect(after.querySelector('th.mat-column-fullName')?.getAttribute('aria-sort')).toBe(
+        'ascending',
+      );
+      expect(document.documentElement.scrollTop).toBe(240);
+    });
+
+    it('shows another user the page from the start', async () => {
+      const { fixture, root } = await openPage();
+      await click(fixture, folderNode(root, 'شبکه'));
+      await search(fixture, 'utp');
+
+      TestBed.inject(SessionStore).store(fakeAccessToken({ subject: 'another' }));
+      const { root: after } = await comeBack(fixture);
+
+      expect(path(after)).toEqual(['تمام محصولات']);
+      expect(names(after)).toHaveLength(4);
+    });
+
+    it.each([
+      ['is gone', FOLDERS.filter(({ id }) => !id.startsWith('coax'))],
+      ['holds no product any more', FOLDERS],
+    ])('falls back to every product when the chosen folder %s', async (_case, left) => {
+      const { fixture, root } = await openPage();
+      await click(fixture, folderNode(root, 'کواکسیال'));
+
+      const { root: after } = await comeBack(fixture, { folders: left, products: [UTP, NYY] });
+
+      expect(path(after)).toEqual(['تمام محصولات']);
+      expect(names(after)).toEqual([UTP.fullName, NYY.fullName]);
+    });
+  });
+
+  describe('writing', () => {
+    const registered = aProduct({ ...FTP, id: 'new', fullName: 'شبکه FTP مس ۲' });
+
+    it('opens the form with the family and values of the chosen branch', async () => {
+      const { fixture, root } = await openPage();
+      await click(fixture, folderNode(root, 'شبکه'));
+      await click(fixture, folderNode(root, 'FTP'));
+      const open = answerDialogs(new Map());
+      await click(fixture, button(root, 'محصول جدید'));
+
+      expect(open).toHaveBeenCalledWith(ProductFormDialog, {
         data: {
           mode: 'create',
-          lockedProductId: 'new',
-          products: [registeredProduct],
-          components: registeredComponents,
-          materials: registeredMaterials,
+          branch: { familyId: 'net', attributes: [FTP.attributes[0]] },
         },
       });
     });
 
-    it('offers the standard BOM of the MI registered from it, its MI locked', async () => {
-      const openSpy = await register(
-        Role.system_admin,
+    it('shows a product just registered in its folder, marked and announced', async () => {
+      const { fixture, root } = await openPage();
+      await search(fixture, 'کواکسیال');
+      answerDialogs(new Map([[ProductFormDialog, registered]]));
+      button(root, 'محصول جدید')!.click();
+      answer({ products: [...PRODUCTS, registered] });
+      await fixture.whenStable();
+
+      expect(path(root)).toEqual(['تمام محصولات', 'شبکه', 'FTP', 'مس']);
+      expect(folderNode(root, 'FTP')).not.toBeNull();
+      expect(names(root)).toEqual([FTP.fullName, registered.fullName]);
+      const row = all(root, 'tbody tr').find((candidate) =>
+        text(candidate).includes(registered.fullName),
+      );
+      expect(text(row)).toContain('تازه ثبت شد');
+      expect(text(root.querySelector('.list-note'))).toContain(`«${registered.fullName}» ثبت شد`);
+    });
+
+    it('turns to the page the new product is on', async () => {
+      const many = Array.from({ length: 30 }, (_, index) =>
+        aProduct({ ...FTP, id: `p${index}`, fullCode: `01/02/01/${index + 10}` }),
+      );
+      const last = { ...registered, fullCode: '01/02/01/99' };
+      const { fixture, root } = await openPage({ products: many });
+      answerDialogs(new Map([[ProductFormDialog, last]]));
+      button(root, 'محصول جدید')!.click();
+      answer({ products: [...many, last] });
+      await fixture.whenStable();
+
+      expect(names(root).at(-1)).toBe(last.fullName);
+    });
+
+    it('offers the new product’s MI to a role that manages them, and re-reads the MIs', async () => {
+      const { fixture, root } = await openPage();
+      const open = answerDialogs(
         new Map<unknown, unknown>([
-          [ProductFormDialog, registeredProduct],
+          [ProductFormDialog, registered],
           [OfferDialog, true],
-          [MiFormDialog, MI],
-          [StandardBomFormDialog, undefined],
+          [MiFormDialog, anMi({ productId: 'new' })],
         ]),
       );
+      button(root, 'محصول جدید')!.click();
+      answer({ products: [...PRODUCTS, registered] });
+      await fixture.whenStable();
 
-      expect(openedDialogs(openSpy)).toEqual([
+      expect(open.mock.calls.map(([dialog]) => dialog).slice(0, 3)).toEqual([
         ProductFormDialog,
         OfferDialog,
         MiFormDialog,
-        OfferDialog,
-        StandardBomFormDialog,
       ]);
-      expect(openSpy).toHaveBeenCalledWith(StandardBomFormDialog, {
-        data: { mode: 'create', mis: [MI], lockedMiId: 'mi-1' },
+      expect(open.mock.calls[2][1]?.data).toMatchObject({
+        lockedProductId: 'new',
+        products: [registered],
       });
     });
 
-    it('does not ask a role that cannot manage MIs', async () => {
-      const openSpy = await register(
-        Role.qc_inspector,
-        new Map<unknown, unknown>([[ProductFormDialog, registeredProduct]]),
-      );
-
-      expect(openedDialogs(openSpy)).toEqual([ProductFormDialog]);
-    });
-
-    it('does not ask when the product form was cancelled', async () => {
-      const openSpy = await register(Role.system_admin, new Map());
-
-      expect(openedDialogs(openSpy)).toEqual([ProductFormDialog]);
-    });
-
-    it('does not ask after an edit', async () => {
-      const { fixture, httpMock, root } = await openPage(Role.system_admin);
-      const openSpy = answerDialogs(new Map<unknown, unknown>([[ProductFormDialog, true]]));
-
-      chooseNodeAction(root, 'کابل NYY', 'ویرایش');
-      tick();
-      flushTree(httpMock);
+    it('marks an edited product’s row, focus back on its menu', async () => {
+      const { fixture, root } = await openPage();
+      const open = answerDialogs(new Map([[ProductFormDialog, true]]));
+      await chooseRowAction(fixture, UTP.fullName, 'ویرایش');
+      expect(open).toHaveBeenCalledWith(ProductFormDialog, {
+        data: { mode: 'edit', product: UTP },
+        restoreFocus: button(root, `گزینه‌های ${UTP.fullName}`),
+      });
+      const renamed = { ...UTP, fullName: 'شبکه UTP تازه' };
+      answer({ products: [renamed, FTP, COAX, NYY] });
       await fixture.whenStable();
 
-      expect(openedDialogs(openSpy)).toEqual([ProductFormDialog]);
+      expect(text(root.querySelector('tbody tr'))).toContain('ویرایش شد');
+      expect(text(root.querySelector('.list-note'))).toContain('«شبکه UTP تازه» ویرایش شد');
+    });
+
+    it('says so when the edited product left the searched list', async () => {
+      const { fixture, root } = await openPage();
+      await search(fixture, 'UTP');
+      answerDialogs(new Map([[ProductFormDialog, true]]));
+      await chooseRowAction(fixture, UTP.fullName, 'ویرایش');
+      answer({ products: [{ ...UTP, fullName: 'کابل دیگر' }, FTP, COAX, NYY] });
+      await fixture.whenStable();
+
+      expect(text(root.querySelector('.list-note'))).toContain('در فهرست نیست');
+    });
+
+    it('defines a similar product from a row', async () => {
+      const { fixture } = await openPage();
+      const open = answerDialogs(new Map());
+      await chooseRowAction(fixture, UTP.fullName, 'تعریف محصول مشابه');
+
+      expect(open.mock.calls[0][1]?.data).toEqual({ mode: 'create', source: UTP });
+    });
+
+    it('shows the page before once the last row of the last page is deleted', async () => {
+      const many = Array.from({ length: 26 }, (_, index) =>
+        aProduct({
+          ...UTP,
+          id: `p${index}`,
+          fullName: `کابل ${index}`,
+          fullCode: `01/${index + 10}`,
+        }),
+      );
+      const { fixture, root } = await openPage({ products: many });
+      await click(fixture, root.querySelector<HTMLElement>('.mat-mdc-paginator-navigation-next')!);
+      expect(names(root)).toEqual(['کابل 25']);
+
+      answerDialogs(new Map([[ConfirmDeleteProductDialog, true]]));
+      await chooseRowAction(fixture, 'کابل 25', 'حذف');
+      answer({ products: many.slice(0, 25) });
+      await fixture.whenStable();
+
+      expect(names(root)).toHaveLength(25);
+    });
+
+    describe('over several pages', () => {
+      const many = Array.from({ length: 60 }, (_, index) =>
+        aProduct({
+          ...UTP,
+          id: `p${index}`,
+          fullName: `کابل ${index}`,
+          fullCode: `01/${index + 10}`,
+        }),
+      );
+
+      /** The second page, with a product on it just edited. */
+      async function editOnSecondPage(after: readonly AppProduct[]) {
+        const opened = await openPage({ products: many });
+        const { fixture, root } = opened;
+        await search(fixture, 'کابل');
+        await click(
+          fixture,
+          root.querySelector<HTMLElement>('.mat-mdc-paginator-navigation-next')!,
+        );
+        answerDialogs(
+          new Map<unknown, unknown>([
+            [ProductFormDialog, true],
+            [ConfirmDeleteProductDialog, true],
+          ]),
+        );
+        await chooseRowAction(fixture, 'کابل 30', 'ویرایش');
+        answer({ products: after });
+        await fixture.whenStable();
+        return opened;
+      }
+
+      it('stays on the page once the product just edited there is deleted', async () => {
+        const { fixture, root } = await editOnSecondPage(many);
+        await chooseRowAction(fixture, 'کابل 30', 'حذف');
+        answer({ products: many.filter(({ id }) => id !== 'p30') });
+        await fixture.whenStable();
+
+        expect(names(root)[0]).toBe('کابل 25');
+      });
+
+      it('stays on the page once an edit takes the product out of the results', async () => {
+        const { root } = await editOnSecondPage(
+          many.map((product) => (product.id === 'p30' ? { ...product, fullName: 'سیم' } : product)),
+        );
+
+        expect(names(root)[0]).toBe('کابل 25');
+      });
+    });
+
+    it('moves focus to «محصول جدید» once a row is deleted', async () => {
+      const { fixture, root } = await openPage();
+      // Answered once the row's menu is closed, which takes focus back to its button.
+      const closed = new Subject<true>();
+      vi.spyOn(TestBed.inject(MatDialog), 'open').mockReturnValue({
+        afterClosed: () => closed,
+      } as unknown as MatDialogRef<unknown, unknown>);
+      await chooseRowAction(fixture, UTP.fullName, 'حذف');
+      await fixture.whenStable();
+      closed.next(true);
+      answer({ products: [FTP, COAX, NYY] });
+      await fixture.whenStable();
+
+      expect(document.activeElement).toBe(button(root, 'محصول جدید'));
+    });
+
+    it('says nothing of an earlier edit on the next visit', async () => {
+      const { fixture } = await openPage();
+      answerDialogs(new Map([[ProductFormDialog, true]]));
+      await chooseRowAction(fixture, UTP.fullName, 'ویرایش');
+      answer();
+      await fixture.whenStable();
+
+      const { root } = await comeBack(fixture);
+
+      expect(text(root.querySelector('.list-note'))).toBe('');
+      expect(text(root.querySelector('tbody'))).not.toContain('ویرایش شد');
+    });
+
+    it('re-reads nothing when a dialog is cancelled', async () => {
+      const { fixture } = await openPage();
+      answerDialogs(new Map());
+      await chooseRowAction(fixture, UTP.fullName, 'حذف');
+
+      // `verify()` in `afterEach` would find a read.
+      expect(names(fixture.nativeElement as HTMLElement)).toHaveLength(4);
     });
   });
 });

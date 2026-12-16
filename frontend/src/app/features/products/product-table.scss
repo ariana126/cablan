@@ -1,0 +1,77 @@
+:host {
+  display: block;
+  min-inline-size: 0;
+}
+
+table {
+  inline-size: 100%;
+}
+
+/* The name's link stands for its whole row: its hit area is stretched over the row, so a click
+   anywhere opens the product through the one control the keyboard reaches. */
+tr[mat-row] {
+  position: relative;
+}
+
+tr[mat-row]:hover {
+  background-color: var(--mat-sys-surface-container-low);
+}
+
+.product-row__link {
+  color: var(--mat-sys-primary);
+  font-weight: var(--cablan-weight-semibold);
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+
+.product-row__link:hover {
+  text-decoration: underline;
+}
+
+.product-row__link::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+}
+
+/* Above the stretched link, or the menu's button could not be pressed. */
+.product-row__actions > .cell-actions {
+  position: relative;
+  z-index: 1;
+  inline-size: fit-content;
+  margin-inline-start: auto;
+}
+
+.product-row__name {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--cablan-space-1);
+  min-inline-size: 0;
+  padding-block: var(--cablan-space-2);
+}
+
+.product-row__path,
+.product-row__unknown {
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--cablan-meta);
+  overflow-wrap: anywhere;
+}
+
+/* The row the last write was about: a tone, and a tag in words. */
+.product-row--marked,
+tr[mat-row].product-row--marked:hover {
+  background-color: var(--mat-sys-surface-container-high);
+}
+
+.product-row__mark {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cablan-space-1);
+  padding-inline: var(--cablan-space-2);
+  border-radius: var(--mat-sys-corner-full);
+  background-color: var(--mat-sys-primary-container);
+  color: var(--mat-sys-on-primary-container);
+  font: var(--cablan-meta);
+  font-weight: var(--cablan-weight-semibold);
+}

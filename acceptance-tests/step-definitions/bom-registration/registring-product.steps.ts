@@ -79,14 +79,14 @@ import {
   NoteTheProductTree,
 } from '../../screenplay/bom-registration/product-tree';
 import {
-  EnsureTheProductDetailsListTheMis,
-  EnsureTheProductDetailsOfferEditAndSimilarProduct,
-  EnsureTheProductDetailsSayThereIsNoMi,
-  EnsureTheProductDetailsShowTheFolder,
-  EnsureTheProductDetailsShowTheName,
-  OpenTheProductDetails,
-  RenameProductFromItsDetails,
-} from '../../screenplay/bom-registration/product-details-dialog';
+  EnsureTheProductProfileListsTheMis,
+  EnsureTheProductProfileOffersEditAndSimilarProduct,
+  EnsureTheProductProfileSaysThereIsNoMi,
+  EnsureTheProductProfileShowsTheName,
+  EnsureTheProductProfileShowsThePath,
+  OpenTheProductProfile,
+  RenameProductFromItsProfile,
+} from '../../screenplay/bom-registration/product-profile';
 
 /** Whether the running step states an outcome (its keyword, or the one «و» continues, is «انتظار
  * می رود») — for the sentences this feature writes both as a precondition and as an outcome. */
@@ -522,35 +522,34 @@ When('بدون ذخیره از فرم ثبت محصول انصراف می دهد
 // Issue #136's composition corrections moved to the MI (registring-mi.steps.ts), with the
 // weight, daily-BOM and audit facts they read.
 
-// قانون: با کلیک روی یک محصول در درخت محصولات، جزئیات کامل آن نمایش داده می شود و ویرایش و تعریف
-// محصول مشابه از همانجا در دسترس است (issue #139)
+// قانون: با کلیک روی یک محصول در فهرست محصولات، جزئیات کامل آن و روش های تولیدش نمایش داده می شود و
+// ویرایش و تعریف محصول مشابه از همانجا در دسترس است (issue #139, on the product's own page since #151)
 //
-// **UI** for every `When` and every details `Then`: the scenarios are about what the details dialog
-// shows and the doors it opens (`product-details-dialog.ts`). Its «ویرایش» / «تعریف محصول مشابه»
-// open the existing product form, so the rename and the similar product continue as the node menu's
-// do. Reused, not redefined: the «… با ترتیب اجزای …» and «… در پوشه … ثبت شده باشد» preconditions,
-// «کامرانی وارد سیستم شده باشد», and the facts «محصول … در سیستم ثبت شده باشد», «ترتیب اجزای محصول
-// … … باشد» and «محصول … بدون تغییر …» (read over the API as یاشار; the similar product's source is
-// noted first by `actsOnTheSimilarProductOf`, as from the node menu).
+// **UI** for every `When` and every details `Then`: the scenarios are about what the product's page
+// shows and the forms it opens (`product-profile.ts`); more of that page is
+// browsing-products.steps.ts's. Reused, not redefined: the «… در پوشه … ثبت شده باشد» preconditions,
+// «کامرانی وارد سیستم شده باشد», and the facts «محصول … در سیستم ثبت شده باشد» and «محصول … بدون
+// تغییر …» (read over the API as یاشار; the similar product's source is noted first by
+// `actsOnTheSimilarProductOf`, as from the row menu).
 
 When(
-  '{actor} روی محصول {string} در درخت محصولات کلیک می کند',
-  (actor: Actor, name: string) => actor.attemptsTo(OpenTheProductDetails(name)),
+  '{actor} روی محصول {string} در فهرست محصولات کلیک می کند',
+  (actor: Actor, name: string) => actor.attemptsTo(OpenTheProductProfile(name)),
 );
 
 Then('در جزئیات محصول نام {string} نمایش داده شود', (name: string) =>
-  actorInTheSpotlight().attemptsTo(EnsureTheProductDetailsShowTheName(name)),
+  actorInTheSpotlight().attemptsTo(EnsureTheProductProfileShowsTheName(name)),
 );
 
 Then('پوشه محصول در جزئیات آن {string} باشد', (folderPath: string) =>
   actorInTheSpotlight().attemptsTo(
-    EnsureTheProductDetailsShowTheFolder(folderPath),
+    EnsureTheProductProfileShowsThePath(folderPath),
   ),
 );
 
 Then('روش های تولید جزئیات محصول به صورت زیر باشند:', (table: DataTable) =>
   actorInTheSpotlight().attemptsTo(
-    EnsureTheProductDetailsListTheMis(
+    EnsureTheProductProfileListsTheMis(
       table.hashes().map((row) => ({
         miCode: row['کد MI'],
         standardLength: row['متراژ استاندارد'],
@@ -562,13 +561,13 @@ Then('روش های تولید جزئیات محصول به صورت زیر با
 Then(
   'در جزئیات محصول گفته شود که برای این محصول هنوز روش تولیدی تعریف نشده است',
   () =>
-    actorInTheSpotlight().attemptsTo(EnsureTheProductDetailsSayThereIsNoMi()),
+    actorInTheSpotlight().attemptsTo(EnsureTheProductProfileSaysThereIsNoMi()),
 );
 
 When(
   '{actor} از جزئیات محصول {string} نام آن را به {string} تغییر می دهد',
   (actor: Actor, name: string, newName: string) =>
-    actor.attemptsTo(RenameProductFromItsDetails(name, newName)),
+    actor.attemptsTo(RenameProductFromItsProfile(name, newName)),
 );
 
 When(
@@ -578,20 +577,20 @@ When(
       actor,
       sourceName,
       newName,
-      RegisterSimilarProduct.namedFromTheDetailsOf(sourceName, newName),
+      RegisterSimilarProduct.namedFromTheProfileOf(sourceName, newName),
     ),
 );
 
 Then('ویرایش و تعریف محصول مشابه در جزئیات محصول به او پیشنهاد شود', () =>
   actorInTheSpotlight().attemptsTo(
-    EnsureTheProductDetailsOfferEditAndSimilarProduct(),
+    EnsureTheProductProfileOffersEditAndSimilarProduct(),
   ),
 );
 
 // قانون: محصول مشابه به طور پیش فرض حالت نام گذاری محصول مبنا را دارد و این حالت قابل تغییر است
 // (issue #141)
 //
-// **UI**, like every similar-product action: the source's node menu opens the new product form,
+// **UI**, like every similar-product action: the source's row menu opens the new product form,
 // which takes the source's «نحوه نام‌گذاری» and name. The manual source «محصولی با نام دستی … در پوشه
 // … ثبت شده باشد» and «محصول … در پوشه … در سیستم ثبت شده باشد» are product-tree.steps.ts's;
 // «محصول … بدون تغییر …» is issue #133's, above.

@@ -59,8 +59,31 @@ function textbox(root: HTMLElement, label: string): HTMLInputElement | null {
   return id ? root.querySelector<HTMLInputElement>(`input#${id}`) : null;
 }
 
+const outputNamed = (root: HTMLElement, label: string): HTMLOutputElement | undefined =>
+  Array.from(root.querySelectorAll('output')).find(
+    ({ id }) => root.querySelector(`label[for="${id}"]`)?.textContent?.trim() === label,
+  );
+
 const preview = (root: HTMLElement): string | undefined =>
-  root.querySelector('output')?.textContent?.trim();
+  outputNamed(root, 'نام کامل')?.textContent?.trim();
+
+const path = (root: HTMLElement): string | undefined =>
+  outputNamed(root, 'مسیر در درخت')?.textContent?.trim();
+
+/** What is said under an attribute about the value it lost, and whether its select is told so. */
+async function droppedMessage(
+  loader: HarnessLoader,
+  root: HTMLElement,
+  label: string,
+): Promise<string | undefined> {
+  const describedBy = await (
+    await (await selectNamed(loader, label)).host()
+  ).getAttribute('aria-describedby');
+  const ids = (describedBy ?? '').split(' ');
+  return Array.from(root.querySelectorAll('.choice__dropped'))
+    .find(({ id }) => ids.includes(id))
+    ?.textContent?.trim();
+}
 
 const alertText = (root: HTMLElement): string | null | undefined =>
   root.querySelector('[role="alert"]')?.textContent;
@@ -211,7 +234,6 @@ describe('ProductFormDialog', () => {
       await chooseEverything(loader);
 
       expect(preview(root)).toBe('کابل شبکه مس 0.52 Legrand');
-      expect(root.querySelector(`label[for="${root.querySelector('output')?.id}"]`)).not.toBeNull();
       expect(textbox(root, 'نام کامل')).toBeNull();
       expect(root.textContent).toContain('کد و جای محصول در درخت را سیستم هنگام ثبت تعیین می‌کند.');
     });
@@ -239,7 +261,7 @@ describe('ProductFormDialog', () => {
       await chooseNaming(loader, 'دستی');
 
       expect(textbox(root, 'نام کامل')?.value).toBe('کابل شبکه مس 0.52 Legrand');
-      expect(root.querySelector('output')).toBeNull();
+      expect(outputNamed(root, 'نام کامل')).toBeUndefined();
       setValue(textbox(root, 'نام کامل'), 'کابل لگراند ویژه');
       await fixture.whenStable();
 
@@ -308,19 +330,22 @@ describe('ProductFormDialog', () => {
         .expectOne({ method: 'POST', url: '/api/products' })
         .flush({ type: PROBLEM.entityNotFound }, { status: 404, statusText: 'Not Found' });
       await new Promise((resolve) => setTimeout(resolve, 0));
-      httpMock.expectOne({ method: 'GET', url: '/api/product-families' }).flush([
-        {
-          ...NETWORK,
-          allowedValues: NETWORK.allowedValues.filter(({ attributeId }) => attributeId !== 'brand'),
-        },
-        COAX,
-      ]);
+      httpMock.expectOne({ method: 'GET', url: '/api/product-families' }).flush(
+        [NETWORK, COAX].map((family) => ({
+          ...family,
+          allowedValues: family.allowedValues.filter(({ attributeId }) => attributeId !== 'brand'),
+        })),
+      );
       await submitted;
       await fixture.whenStable();
 
       expect(alertText(root)).toContain('یکی از مقادیر انتخاب شده دیگر وجود ندارد.');
       expect(await (await selectNamed(loader, 'مارک')).isEmpty()).toBe(true);
       expect(await (await selectNamed(loader, 'نوع کابل')).getValueText()).toBe('ساده');
+      // No family knows the value any more, so its name is the one read before.
+      expect(await droppedMessage(loader, root, 'مارک')).toBe(
+        'مقدار «Legrand» در این شاخه مجاز نیست و برداشته شد.',
+      );
     });
 
     it('asks for the family, the next attribute and a manual name before sending anything', async () => {
@@ -409,6 +434,102 @@ describe('ProductFormDialog', () => {
       await fixture.whenStable();
 
       expect(root.querySelector('[role="alert"]')).toBeNull();
+    });
+  });
+
+  describe('opened inside a branch of the tree (issue #151)', () => {
+    it('starts with the family and the values of the branch, the rest to choose', async () => {
+      const { loader, root } = await setUp({
+        mode: 'create',
+        branch: { familyId: 'network', attributes: NETWORK_PRODUCT.attributes.slice(0, 1) },
+      });
+
+      expect(await (await selectNamed(loader, 'خانواده محصول')).getValueText()).toBe('کابل شبکه');
+      expect(await (await selectNamed(loader, 'جنس هادی')).getValueText()).toBe('مس');
+      expect(await (await selectNamed(loader, 'مقطع هادی')).isDisabled()).toBe(false);
+      expect(path(root)).toBe('کابل شبکه › مس › … › … › …');
+    });
+  });
+
+  describe('where the product will be filed (issue #151)', () => {
+    it('shows the family and the chosen values, «…» for one not chosen yet', async () => {
+      const { loader, root } = await setUp({ mode: 'create' });
+      expect(path(root)).toBe('');
+
+      await choose(loader, 'خانواده محصول', 'کابل شبکه');
+      await choose(loader, 'جنس هادی', 'مس');
+      await choose(loader, 'مقطع هادی', '0.52');
+
+      expect(path(root)).toBe('کابل شبکه › مس › 0.52 › … › …');
+    });
+
+    it('shows it for a manually named and for an edited product too', async () => {
+      const { root } = await setUp({
+        mode: 'edit',
+        product: { ...NETWORK_PRODUCT, naming: 'manual', name: 'نام دستی' },
+      });
+
+      expect(path(root)).toBe('کابل شبکه › مس › 0.52 › ساده › Legrand');
+    });
+  });
+
+  describe('a value the new branch no longer allows (issue #151)', () => {
+    it('names it under its attribute, and each later one that went with it', async () => {
+      const { loader, root } = await setUp({ mode: 'create' });
+      await choose(loader, 'خانواده محصول', 'کابل شبکه');
+      await choose(loader, 'جنس هادی', 'مس');
+      await choose(loader, 'مقطع هادی', '0.45');
+      await choose(loader, 'نوع کابل', 'ساده');
+      expect(root.querySelector('.choice__dropped')?.textContent?.trim()).toBe('');
+
+      await choose(loader, 'جنس هادی', 'CCA');
+
+      expect(await droppedMessage(loader, root, 'مقطع هادی')).toBe(
+        'مقدار «0.45» در این شاخه مجاز نیست و برداشته شد.',
+      );
+      expect(await droppedMessage(loader, root, 'نوع کابل')).toBe(
+        'مقدار «ساده» هم برداشته شد، چون به انتخاب‌های پیش از آن بستگی دارد.',
+      );
+    });
+
+    it('stops saying so once the attribute has a value again', async () => {
+      const { loader, root } = await setUp({ mode: 'create' });
+      await choose(loader, 'خانواده محصول', 'کابل شبکه');
+      await choose(loader, 'جنس هادی', 'مس');
+      await choose(loader, 'مقطع هادی', '0.45');
+      await choose(loader, 'جنس هادی', 'CCA');
+
+      await choose(loader, 'مقطع هادی', '0.60');
+
+      expect(root.textContent).not.toContain('مجاز نیست');
+    });
+
+    it('stops saying so once the branch allows the value again', async () => {
+      const { loader, root } = await setUp({ mode: 'create' });
+      await choose(loader, 'خانواده محصول', 'کابل شبکه');
+      await choose(loader, 'جنس هادی', 'مس');
+      await choose(loader, 'مقطع هادی', '0.45');
+      await choose(loader, 'جنس هادی', 'CCA');
+
+      await choose(loader, 'جنس هادی', 'مس');
+
+      expect(await droppedMessage(loader, root, 'مقطع هادی')).toBe('');
+    });
+
+    it('names a value of the source a similar product can’t have', async () => {
+      const { loader, root } = await setUp({
+        mode: 'create',
+        source: {
+          ...NETWORK_PRODUCT,
+          attributes: NETWORK_PRODUCT.attributes.map((attribute) =>
+            attribute.attributeId === 'section'
+              ? { ...attribute, valueId: 'gone', valueName: '0.70' }
+              : attribute,
+          ),
+        },
+      });
+
+      expect(await droppedMessage(loader, root, 'مقطع هادی')).toContain('«0.70»');
     });
   });
 

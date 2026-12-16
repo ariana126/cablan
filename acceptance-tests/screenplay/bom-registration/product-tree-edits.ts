@@ -25,9 +25,9 @@ import { isTheProductNamed } from './product-path';
 import {
   ChooseProductNaming,
   OpenEditProductForm,
-  OpenTheCodeDialogOfFolder,
   WaitForTheProductFormToBeAnswered,
 } from './products-form';
+import { OpenTheCodeDialogOfFolder } from './product-tree-browsing';
 import { ProductSummary } from './view-product-list';
 
 /**

@@ -26,11 +26,11 @@ import {
   ChooseAttributeValue,
   ChooseProductFamily,
   ChooseProductNaming,
-  EnsureTheProductIsShownInTheTree,
   OpenNewProductForm,
   RegisterUnderlyingComponentsAndMaterials,
   WaitForTheProductFormToBeAnswered,
 } from './products-form';
+import { EnsureTheProductIsListed } from './product-list';
 import {
   NewProductDetails,
   rememberRegisteredProduct,
@@ -261,11 +261,11 @@ export const EnsureProductWasStoredWithName = (name: string): Task =>
     Ensure.that(CountOfProductsNamed(name), equals(1)),
   );
 
-/** Through the UI, assert what the visitor sees: the new product in the tree. */
+/** Through the UI, assert what the visitor sees: the new product in the list. */
 export const EnsureProductWasRegistered = (details: NewProductDetails): Task =>
   Task.where(
     d`#actor ensures "${details.name}" was registered`,
-    EnsureTheProductIsShownInTheTree(details.name),
+    EnsureTheProductIsListed(details.name),
   );
 
 const CountOfProductsNamed = (name: string): QuestionAdapter<number> =>

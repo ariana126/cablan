@@ -24,7 +24,7 @@ import {
 
 /**
  * Establishes a real browser session before the standard BOMs page is ever navigated to — mirrors
- * `screenplay/bom-registration/products-form.ts#EstablishBrowserSession`; see that module's comment
+ * `screenplay/bom-registration/materials-form.ts#EstablishBrowserSession`; see that module's comment
  * for the full reasoning.
  */
 const EstablishBrowserSession = (): Task =>

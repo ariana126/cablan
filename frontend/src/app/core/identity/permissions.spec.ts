@@ -115,7 +115,7 @@ describe('permissions', () => {
     expect(canManageProductTree(role)).toBe(allowed);
   });
 
-  // Issue #139: who is offered «ویرایش» and «تعریف محصول مشابه» from a product's details — the
+  // Issue #139: who is offered «ویرایش» and «تعریف محصول مشابه» on a product's page — the
   // API's product writers: Management, the Factory Manager and the System Admin.
   it.each([
     [Role.system_admin, true],

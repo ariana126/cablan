@@ -1,78 +1,21 @@
-import { d, Question, QuestionAdapter, Task } from '@serenity-js/core';
-import { contain, Ensure, equals, isPresent } from '@serenity-js/assertions';
+import { d, Question, Task } from '@serenity-js/core';
+import { contain, Ensure, equals } from '@serenity-js/assertions';
 import { Enter, isVisible, Text } from '@serenity-js/web';
 import { WaitUntil } from '../common/polling';
 import { BomReportsPage } from '../ui/bom-reports-page';
-import { ProductTreePage } from '../ui/product-tree-page';
 import { ManufacturingInstructionsPage } from '../ui/manufacturing-instructions-page';
 import { ViewBomReportList } from '../bom-reporting/bom-report-list';
 import {
   ExportDailyBomReportList,
   TheExportedCellsOfTheRowWhere,
 } from '../bom-reporting/bom-report-export';
-import { segmentsOf } from './product-path';
-import { LocateProductsPage } from './products-form';
 import { OpenNewMiForm } from './mi-form';
 
 /**
- * product-tree.feature's search rule (R13) and its display rule (R14), all in the browser: the
- * tree's «جستجو در محصولات» box, the standard BOM form's product picker, the `/boms` list and its
- * Excel export. What a person sees is what is asserted.
+ * product-tree.feature's display rule (R14), all in the browser: the MI form's product picker, the
+ * `/boms` list and its Excel export. What a person sees is what is asserted. Its search rule is the
+ * product list's (`product-list.ts`).
  */
-
-/** «… درخت محصولات را با «…» جستجو می کند» */
-export const SearchTheProductTree = (term: string): Task =>
-  Task.where(
-    d`#actor searches the product tree for "${term}"`,
-    LocateProductsPage(),
-    // Present, not visible: see `products-form.ts#RevealTheProduct`.
-    WaitUntil(ProductTreePage.searchBox(), isPresent()),
-    Enter.theValue(term).into(ProductTreePage.searchBox()),
-  );
-
-/**
- * What the tree shows, measured against `names`: how many nodes it shows in all, and which of
- * `names` it does not show. A folder's node is named by its own name, a product's by its full name; every scenario's
- * expected names are distinct, so the count and the presence of each together say "exactly these".
- */
-const TheTreeShowsExactly = (
-  names: string[],
-): QuestionAdapter<{ shown: number; missing: string[] }> =>
-  Question.about(
-    d`what the product tree shows, against ${names}`,
-    async (actor) => {
-      const missing: string[] = [];
-      for (const name of names) {
-        const node = await actor.answer(ProductTreePage.node(name));
-        if (!(await node.isVisible())) {
-          missing.push(name);
-        }
-      }
-      return {
-        shown: await actor.answer(ProductTreePage.nodes().count()),
-        missing,
-      };
-    },
-  );
-
-const EnsureTheTreeShowsExactly = (names: string[]): Task =>
-  Task.where(
-    d`#actor ensures the product tree shows exactly ${names}`,
-    WaitUntil(
-      TheTreeShowsExactly(names),
-      equals({ shown: names.length, missing: [] as string[] }),
-    ),
-  );
-
-/** «فقط محصول «X» همراه با پوشه های «A › B» نشان داده شود» */
-export const EnsureOnlyTheProductAndItsFoldersAreShown = (
-  fullName: string,
-  folderPath: string,
-): Task => EnsureTheTreeShowsExactly([...segmentsOf(folderPath), fullName]);
-
-/** «فقط محصولات «X» و «Y» نشان داده شوند» — root products, nothing else. */
-export const EnsureOnlyTheseProductsAreShown = (fullNames: string[]): Task =>
-  EnsureTheTreeShowsExactly(fullNames);
 
 /** «… در فرم ثبت روش تولید محصول را با «…» جستجو می کند» — typed into the MI form's picker. */
 export const SearchTheMiProductPicker = (term: string): Task =>

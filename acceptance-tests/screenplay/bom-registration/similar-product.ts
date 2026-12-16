@@ -15,15 +15,15 @@ import { taskDependingOn } from '../common/task-depending-on';
 import { ProductsPage } from '../ui/products-page';
 import {
   ChooseAttributeValue,
-  ChooseProductAction,
   ChooseProductNaming,
-  LocateProductsPage,
   WaitForTheProductFormToBeAnswered,
 } from './products-form';
+import { ChooseProductAction } from './product-list';
+import { LocateProductsPage } from './products-page-visit';
 import { theProductNamed } from './product-folder-records';
 import { isTheProductNamed } from './product-path';
 import { DeclineTheMiOffer } from './mi-offer';
-import { OpenTheSimilarProductFormFromTheDetailsOf } from './product-details-dialog';
+import { OpenTheSimilarProductFormFromTheProfileOf } from './product-profile';
 import {
   ProductSummary,
   TheProductList,
@@ -84,7 +84,7 @@ export const EnsureProductIsUnchangedSinceNoted = (name: string): Task => {
 // ---------------------------------------------------------------------------------------------
 // The form
 
-/** «… تعریف محصول مشابه «…» را انتخاب می کند» — the source's menu item in the product tree, then
+/** «… تعریف محصول مشابه «…» را انتخاب می کند» — the source's menu item in the product list, then
  * the new product form it opens (waited for by its heading). */
 export const OpenTheSimilarProductFormOf = (sourceName: string): Task =>
   Task.where(
@@ -150,11 +150,11 @@ export const RegisterSimilarProduct = {
     ),
 
   /** «… از جزئیات محصول «…» محصول مشابهی با نام «…» ثبت می کند» (issue #139) — the same as
-   * `named`, the form opened from the source's details rather than its node menu. */
-  namedFromTheDetailsOf: (sourceName: string, newName: string): Task =>
+   * `named`, the form opened from the source's page rather than its row's menu. */
+  namedFromTheProfileOf: (sourceName: string, newName: string): Task =>
     Task.where(
-      d`#actor registers a product similar to "${sourceName}" named "${newName}" from its details`,
-      OpenTheSimilarProductFormFromTheDetailsOf(sourceName),
+      d`#actor registers a product similar to "${sourceName}" named "${newName}" from its page`,
+      OpenTheSimilarProductFormFromTheProfileOf(sourceName),
       WaitForTheFormToHoldTheName(sourceName),
       Enter.theValue(newName).into(ProductsPage.nameField()),
       SaveTheProductForm(),

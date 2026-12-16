@@ -46,15 +46,6 @@ export const RowActions = {
     ).describedAs('delete all executions menu item'),
 
   /**
-   * ASSUMPTION (issue #133, frontend built in parallel): «تعریف محصول مشابه» — a `/products` row's
-   * menu item opening the new product form filled from that product.
-   */
-  createSimilarProductMenuItem: () =>
-    PageElement.located(
-      By.role('menuitem', { name: 'تعریف محصول مشابه', exact: true }),
-    ).describedAs('create similar product menu item'),
-
-  /**
    * ASSUMPTION (issue #133, frontend built in parallel): «تعریف آنالیز مشابه» — a `/standard-boms`
    * row's menu item opening the new standard BOM form filled from that standard BOM.
    */
@@ -93,7 +84,6 @@ export type RowAction =
   | 'delete'
   | 'deactivate'
   | 'delete-all-executions'
-  | 'create-similar-product'
   | 'create-similar-standard-bom'
   | 'create-similar-mi'
   | 'define-standard-bom'
@@ -109,8 +99,6 @@ const menuItemFor = (action: RowAction) => {
       return RowActions.deactivateMenuItem();
     case 'delete-all-executions':
       return RowActions.deleteAllExecutionsMenuItem();
-    case 'create-similar-product':
-      return RowActions.createSimilarProductMenuItem();
     case 'create-similar-standard-bom':
       return RowActions.createSimilarStandardBomMenuItem();
     case 'create-similar-mi':
@@ -123,7 +111,7 @@ const menuItemFor = (action: RowAction) => {
 };
 
 /** Opens one row's actions menu and chooses «ویرایش», «حذف», «غیرفعال‌سازی», «حذف همه سوابق»,
- * «تعریف محصول مشابه», «تعریف آنالیز مشابه», «تعریف روش تولید مشابه», «تعریف آنالیز استاندارد» or
+ * «تعریف آنالیز مشابه», «تعریف روش تولید مشابه», «تعریف آنالیز استاندارد» or
  * «جزئیات ویرایش» in it. */
 export const ChooseRowAction = (record: string, action: RowAction): Task => {
   const item = menuItemFor(action);

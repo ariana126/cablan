@@ -73,6 +73,17 @@ mat-dialog-content {
   gap: var(--cablan-space-2);
 }
 
+/* An attribute and, under it, the value it lost when the choices before it changed. */
+.choice mat-form-field {
+  inline-size: 100%;
+}
+
+.choice__dropped {
+  margin: 0;
+  color: var(--mat-sys-on-surface);
+  font: var(--cablan-meta);
+}
+
 /* «نام کامل» in automatic naming: the name the save will store, read back on a quiet band. */
 .full-name {
   display: flex;
@@ -94,6 +105,11 @@ mat-dialog-content {
   overflow-wrap: anywhere;
   color: var(--mat-sys-on-surface);
   font: var(--cablan-card-title);
+}
+
+/* Where the product goes matters less than what it will be called. */
+.full-name__value--path {
+  font: var(--cablan-data);
 }
 
 .full-name__empty {

@@ -156,7 +156,7 @@ const MASTER_DATA = category('master-data', 'اطلاعات پایه', [
   // The MIs (MI design): directly above the products they are recipes of. The API lets every
   // production role read them; the page is the writers', like the products'.
   page('manufacturing-instructions', 'روش تولید', MANAGERS),
-  page('products', 'محصولات', MANAGERS),
+  page('products', 'محصولات', MANAGERS, ['products/:id']),
   // Families, attributes and allowed values (issue #149): what the products are registered by.
   page('product-classification', 'طبقه‌بندی محصولات', PRODUCT_CLASSIFIERS, [
     'product-classification/families/:id',

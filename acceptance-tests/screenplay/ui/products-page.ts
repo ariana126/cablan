@@ -15,7 +15,7 @@ const openDialog = () => PageElement.located(By.role('dialog'));
 
 /**
  * Lean Page Object for `/products`' heading, toolbar, product form, delete confirmation and the MI
- * offer. The tree itself is `product-tree-page.ts`. Locates elements and reports what they say —
+ * offer. The tree and the list are `product-tree-page.ts` and `product-list-page.ts`. Locates elements and reports what they say —
  * nothing else; the behaviour that uses them lives in
  * `screenplay/bom-registration/{register,edit,delete}-product.ts`, `similar-product.ts` and
  * `products-form.ts`. Everything is located by role and accessible name, except `fieldErrors`.
@@ -80,6 +80,20 @@ export const ProductsPage = {
     PageElement.located(
       By.role('textbox', { name: 'نام کامل', exact: true }),
     ).describedAs('product name field'),
+
+  /** Automatic naming's «نام کامل»: an `<output>` with the name the product will get. */
+  fullNamePreview: () =>
+    PageElement.located(By.role('status', { name: 'نام کامل', exact: true }))
+      .of(openDialog())
+      .describedAs('full name preview'),
+
+  /** «مسیر در درخت»: an `<output>` with the path the product will be filed at. */
+  pathPreview: () =>
+    PageElement.located(
+      By.role('status', { name: 'مسیر در درخت', exact: true }),
+    )
+      .of(openDialog())
+      .describedAs('tree path preview'),
 
   /**
    * One choice of the form's «نحوه نام‌گذاری» (the word carries a ZWNJ): a

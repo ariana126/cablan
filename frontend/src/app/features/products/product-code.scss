@@ -1,0 +1,9 @@
+/* A segment never breaks inside; a long code wraps after a «/». */
+.segment {
+  white-space: nowrap;
+}
+
+.separator {
+  padding-inline: var(--cablan-space-1);
+  color: var(--mat-sys-on-surface-variant);
+}
