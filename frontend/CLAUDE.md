@@ -705,7 +705,8 @@ each role sees only its own shortcuts there.
   pair. `canImportPmPlans` (issue #127, «بارگذاری از اکسل» on `/pm-plans`) is مدیر سیستم alone too,
   on its own list — not one of issue #110's exceptions. `canManageProductTree` (a product tree
   folder's «ویرایش کد») is مدیر سیستم alone, on its own list too. `/product-classification` needs no
-  per-action check: who reaches it (مدیر سیستم، مدیر کارخانه, in `navigation.ts`) may do everything on it.
+  per-action check: who reaches it (مدیر سیستم، مدیر کارخانه, in `navigation.ts`) may do everything on
+  it but one — `canSwitchTemporaryProducts` (issue #152, the «ثبت محصول موقت» switch) is مدیر سیستم alone.
   `canManageProducts` (issue #139) is the product writers — مدیریت، مدیر کارخانه، مدیر سیستم, the
   same three who reach `/products` today — and gates every write to a product, on its row and on its page.
 
@@ -1332,6 +1333,20 @@ form, MI-code options — through `AppProduct.fullName` or the `productName` sna
   its source's choices; an unclassified source leaves the family to choose, and keeps its manual name.
 - **`ProductFormDialog`, editing**: family and attributes are read-only facts — another combination is
   «تعریف محصول مشابه». Only naming, name and «کد» are sent, through `CorrectionConfirmation`.
+- **Temporary products** (issue #152, design
+  `docs/superpowers/specs/2026-12-16-temporary-product-registration-design.md`): a create form reads
+  `GET /temporary-product-registration` each time it opens. While it is on, «روش ثبت» comes first, the
+  classified way chosen; «محصول موقت (بدون طبقه‌بندی)» leaves «نام کامل» alone and needs no family.
+  - The other way's fields are `hidden` in the form schema, not emptied, so neither way loses anything.
+    The temporary name is a field of its own (`temporaryName`), which a similar product starts without
+    its star; the name is sent as typed and the server adds « *».
+  - `temporaryProductName` (`core/products/temporary-product-name.ts`) repeats the server's rule for the
+    hint, Latin digits included — change both.
+  - The family waits for this read too, so «روش ثبت» can't appear above it and shift it under a click.
+    A failed read is a `.dialog-notice` with a retry, **not an alert**: `appRevealFormErrors` focuses
+    the first alert, which must be the refused save's own.
+- **A save with no family defined** is refused in an alert where the family select would be: there is no
+  field to hold a `mat-error`.
 - **Naming** (issue #141): `AppProduct.naming` is `'automatic'` (what a read without it means) or
   `'manual'`. The `mat-radio-group` «نحوه نام‌گذاری» (ZWNJ in the word) has «خودکار» / «دستی», bound by
   `[value]` + `(change)` rather than `[formField]` so a switch to manual can start from the automatic
@@ -1418,6 +1433,11 @@ the families and the attributes with their values, which every family shares;
 `/product-classification/families/:id` is one family's structure. The second has no menu entry of its
 own (`within` in `navigation.ts`).
 
+- **«ثبت محصول موقت»** (`TemporaryRegistrationSection`, issue #152): the System Admin's switch, above the
+  lists so their loading doesn't move it, its row drawn empty at full height until it is read so that it
+  doesn't move them, and shown whatever their reads do. Its `aria-checked` is the
+  **saved** state: drawn once read, moved only by the API's answer. A `mat-slide-toggle` flips itself on
+  a click, so the section provides `MAT_SLIDE_TOGGLE_DEFAULT_OPTIONS` with `disableToggleValue`.
 - **Rules are pure functions over `AppProductFamily`**, in `core/products/product-family-rules.ts`. A
   **branch** is one value id per attribute _before_ this one, in tree order; `null` is all branches. A
   branch's own list **replaces** the general one, never adds to it, so an empty own list closes the
@@ -1791,8 +1811,10 @@ registration, the MI form it opens, the create form with every
 attribute chosen, the edit of an unclassified product and a folder's code refused under its field and
 by the server, the list and a product's page in their other states (`productStates`, desktop
 and phone: a folder open, filters and chips, nothing found, MIs unread, a marked row, each tab with a
-panel open, not found, a dropped value in the form), the product classification's dialogs, change
-confirmation and refusals (`classificationStates`, desktop and phone), the `/boms` preview, the `/boms` edit-details dialog, `/orders`' details panel (desktop and
+panel open, not found, a dropped value in the form, and the form's temporary way — its switch is
+stubbed on), the product classification's dialogs, change
+confirmation and refusals, and its temporary registration switch off and refused
+(`classificationStates`, desktop and phone), the `/boms` preview, the `/boms` edit-details dialog, `/orders`' details panel (desktop and
 phone) and its «افزودن کد MI» autocomplete, and
 `/pm-schedule/overview`'s table view, occurrence details dialog and busy-day list, and the QC
 pages' define dialog refusing a blank title, a record's details dialog, the scan dialog, the

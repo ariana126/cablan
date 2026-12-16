@@ -47,17 +47,18 @@ is correct, using a fake projector.
 `recordType` is one of `User | Product | Component | Material | ManufacturingInstruction |
 StandardBom | Bom | Order | MaterialImport | Equipment | MaintenanceActivity | PmPlanItem |
 MaintenanceExecution | QcActivity | QcExecution | ProductFolder | ProductFamily |
-ProductAttribute`; `action` is one of
+ProductAttribute | TemporaryProductRegistration`; `action` is one of
 `Registered | Edited | Deleted | Approved | Rejected | ReturnedToPending | ApprovalRevoked |
-Imported | Reverted | Retired | Deactivated | Reactivated | Moved`. There is no separate action for a components-update.
+Imported | Reverted | Retired | Deactivated | Reactivated | Moved | Activated |
+RegisteredTemporarily`. There is no separate action for a components-update.
 `Approved`…`ApprovalRevoked` exist for daily BOMs only, `Imported`/`Reverted` for material imports
-only, `Retired` and `Reactivated` (issue #110) for equipment only, `Deactivated` for PM plan items only, and `Moved` for product folders and products only — **no longer written** since issue #149, kept because older entries carry it. Both are application enums over plain `String` columns, so a new value needs no
+only, `Retired` and `Reactivated` (issue #110) for equipment only, `Deactivated` for PM plan items and the switch of temporary products, `Activated` for that switch only and `RegisteredTemporarily` for products only (issue #152), and `Moved` for product folders and products only — **no longer written** since issue #149, kept because older entries carry it. Both are application enums over plain `String` columns, so a new value needs no
 migration.
 
 **Trap: a new record type or action needs a label on the frontend too.** The frontend's audit log
 labels translate each `recordType` and `action` into Persian, keyed by these exact strings; a value
 added here and not there shows raw (or blank) in the audit log, and no backend check notices. The
-latest are `ProductFamily` and `ProductAttribute` (issue #149), whose field names need labels too.
+latest are `TemporaryProductRegistration`, `Activated` and `RegisteredTemporarily` (issue #152).
 `ApprovalRevoked` is **no longer written** (daily BOMs lost "revoke approval" in issue #61); it
 stays in the enum because older entries carry it and the list must still read and filter them. Every
 mutating event across the five source modules maps to exactly one `(recordType, action)` pair:
@@ -72,6 +73,8 @@ mutating event across the five source modules maps to exactly one `(recordType, 
 | `MaterialRegistered` / `MaterialDeleted` | Material | Registered / Deleted | `name`, `code` |
 | `Product/ComponentRenamed` | Product/Component | Edited | a component's one `name` line; a product's `name` (its full name), `code` and/or `naming` line, one per field that really changed — `naming` in the reader's words (`PRODUCT_NAMING_LABELS`), never the stored value |
 | `ProductFullNameChanged` | Product | Edited | `fullName` and/or `fullCode`, one line per field that changed — its family, a value or a folder's code changed above it; one entry per product, in that change's transaction, after the entry of the record changed |
+| `TemporaryProductRegistered` | Product | RegisteredTemporarily | the lines of `ProductRegistered`; an action of its own, so the list tells the two apart (issue #152) |
+| `TemporaryProductRegistrationEnabled` / `TemporaryProductRegistrationDisabled` | TemporaryProductRegistration | Activated / Deactivated | none, on purpose: the action says it all. `recordId` is the fixed `temporary-product-registration`, not a uuid |
 | `ProductFolderEdited` | ProductFolder | Edited | one `code` line. Folders made or removed with their products write no entry |
 | `ProductAttributeRegistered` / `ProductAttributeDeleted` | ProductAttribute | Registered / Deleted | `name`; a deletion also `values`, joined by `، ` |
 | `ProductAttributeRenamed` | ProductAttribute | Edited | one `name` line |
@@ -156,7 +159,8 @@ lines.
 
 ## What an entry's changes contain
 
-**Every entry carries details** — none is ever written with empty `changes`. Every action uses
+**Every entry carries details, but for one record type** — only the switch of temporary products
+(issue #152) writes empty `changes`: its action is the whole change. Every other action uses
 the one `{ field, previousValue, newValue }` line shape (the response's `subject`, beside the
 lines, is [separate](#an-entrys-subject)):
 

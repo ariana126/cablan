@@ -125,6 +125,13 @@ gets the 409. **A new feature gets no exception by default**: ask the product ow
 Admin exceptions, if any, apply, and until one is approved the System Admin follows the rule too.
 A new feature holding a snapshot of a correctable record (a name or code copied at write time)
 registers a `CorrectionPropagator` for it, beside its `DependentsProbe`.
+
+**Temporary products** (issue #152, design
+`docs/superpowers/specs/2026-12-16-temporary-product-registration-design.md`) follow the rule like any
+product, with no exception of their own. While the System Admin has the switch on, product writers may
+register one by its full name alone: no family, marked ` *`, coded `TMP-<n>` (the one code outside
+`01`–`99`, never given twice).
+
 When a record references another, that feature does three things:
 
 - **backend:** register a `DependentsProbe` for the referenced type in the referencing module.

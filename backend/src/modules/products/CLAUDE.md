@@ -36,7 +36,8 @@ What the merge deliberately left alone, because a client or a stored row can obs
 - the audit `recordType` values `'Material'` and `'Component'`.
 
 `infrastructure/http/controllers/index.ts` lists the controllers as materials, components,
-products, the material import, product folders, product attributes, then product families. That
+products, the material import, product folders, product attributes, product families, the switch
+of temporary products, then temporary products. That
 order is load-bearing: it is the order their routes and DTO schemas appear in `docs/openapi.json`.
 Add a new one last.
 
@@ -123,7 +124,8 @@ families, attributes and values; products and the folder tree follow from them.
   in tree order and in name order, and the values it allows (`AllowedValues`).
 - **`Product`** has a family and one value per attribute of it (`ProductClassification`), fixed
   at registration. Only adding an attribute to the family gives it another value.
-  `classification()` is `null` for a carried-over product, and no route gives one a family.
+  `classification()` is `null` for a carried-over or temporary product (below), and no route
+  gives one a family.
 
 ### Names
 
@@ -169,6 +171,9 @@ otherwise 409 `product-family-structure-incomplete`, `branches` naming at most 1
 | Every write under `/product-families` and `/product-attributes` | System Admin, Factory Manager |
 | `POST /products`, `PATCH`/`DELETE /products/:id` | System Admin, Management, Factory Manager |
 | `PATCH /product-folders/:id` (`code` only) | System Admin |
+| `GET /temporary-product-registration` | `PRODUCTION_ROLES` |
+| `PUT /temporary-product-registration` | System Admin |
+| `POST /temporary-products` | System Admin, Management, Factory Manager |
 
 `src/route-roles.spec.ts` pins them. Nobody makes, names, moves or deletes a folder, and
 `folderId` in a product's body is a 400 like any unknown property.
@@ -224,7 +229,9 @@ removing a folder records no event.
 ### Locks and deferred uniques
 
 - **Structure lock first, before reading anything** (`ProductTreeLock`, Postgres advisory locks):
-  exclusive for every write that makes or removes folders or touches the classification
+  exclusive for registering a temporary product and for its switch (so no number is given twice and
+  none is registered after the switch-off), and for every write that makes or removes folders or
+  touches the classification
   (registering and deleting a product, every family or attribute write, a folder's code); shared
   only for `PATCH /products/:id`, which then takes `lockParents` for the codes beside it.
 - **Row locks against snapshots.** An MI copies the full name and code.
@@ -271,6 +278,47 @@ file.
 **Pinned by** `test/integration/product-tree.int-spec.ts` (concurrency, atomicity, trading places),
 `product-classification-carry-over.int-spec.ts` and `automatic-tree-codes.int-spec.ts` (each
 migration in a scratch schema).
+
+## Temporary products (issue #152)
+
+Design: `docs/superpowers/specs/2026-12-16-temporary-product-registration-design.md`. Until the
+classification is complete, a product whose family or values aren't defined yet can be registered by
+its full name alone, while the System Admin allows it.
+
+**A temporary product is what the carry-over made**: no family, manual naming, at the root, its full
+name ending in ` *`, coded `TMP-<n>`. Nothing else marks it, so it is read, edited, deleted and used
+like any other product. `Product.registerTemporary()` records `TemporaryProductRegistered`, not
+`ProductRegistered`.
+
+**The switch** is `TemporaryProductRegistration`, one aggregate for the whole system: `enabled` and
+the last number issued, in the one row of `temporary_product_registration`. Without a row (a
+truncated test stack) `current()` answers `initial()`: off, no number issued. Setting what it already
+is succeeds and records nothing.
+
+`POST /temporary-products` takes `{ name }` and answers what `POST /products` does. It refuses in
+this order: 400 on `name`, 409 `temporary-product-registration-disabled`, 409
+`product-full-name-taken` (with the star).
+
+- **The star** (`TemporaryProductName`): the name is trimmed, one closing `*` and the space before
+  it are dropped, then ` *` is added. «X», «X*» and «X *» are one name; «X * *» stays. Nothing but
+  the star is an empty name.
+- **Numbers are never given again.** The next is one above both the highest `TMP-<n>` a product or
+  folder holds (`ProductTree.highestTemporaryNumber()`) and the last one issued, which is stored
+  because the product having it may be deleted or coded anew.
+- **The migration seeds that number** with the highest `TMP-<n>` held now or found in the audit
+  log's `code` lines of products and folders. It reads all of it in one statement and takes no
+  explicit lock, so an old instance still writing can't deadlock with it.
+- **What counts as `TMP-<n>`**: one to nine digits, no leading zero (`TMP-B<n>` and `tmp-<n>` don't).
+  `TreeNodeCode.temporaryNumber()` and the migration each hold the pattern. Nine digits fit the
+  `INTEGER` column.
+- **Trap: two similar names.** The event `TemporaryProductRegistrationDisabled` says it was switched
+  off; the exception `TemporaryProductRegistrationOff` refuses a registration, though its problem
+  type is `temporary-product-registration-disabled`.
+- **Trap: its id is no uuid** but the fixed `temporary-product-registration`, in its audit entries
+  too. Don't validate a record id as a uuid.
+
+**Pinned by** `test/integration/temporary-products.int-spec.ts` (concurrency, atomicity) and
+`temporary-product-registration-migration.int-spec.ts` (the seed, in a scratch schema).
 
 ## The brand in the product's name (issue #142)
 
@@ -398,7 +446,8 @@ module's exceptions. Their Problem Details are pinned by `exception.mapper.spec.
   as `name`: the request conflicts with existing state.
 - `MaterialCodeAlreadyExists` — the same for a material's code: `409 Conflict`, with the code as
   `code`. The two material 409s share one `oneOf` conflict response in the OpenAPI spec.
-- The product tree's: `ProductTreeCodeTaken`/`ProductTreeParentFull`/`ProductFullNameTaken` (409s),
+- The product tree's: `ProductTreeCodeTaken`/`ProductTreeParentFull`/`ProductFullNameTaken`/
+  `TemporaryProductRegistrationOff` (409s),
   `ProductFolderNotFound` (404, `folderId`) and `ProductFullNameEmpty` (a 400 `validation-error` on
   `name`).
 - The classification's: `ClassificationInputInvalid` is a 400 `validation-error` on its `field`,
@@ -421,7 +470,8 @@ module's exceptions. Their Problem Details are pinned by `exception.mapper.spec.
 ## Persistence
 
 The tables live in `prisma/schema/products.prisma`: `material`, `component`, `product_folder`,
-`product`, `material_import` and `material_import_change` (see the import section above), and the
+`product`, `temporary_product_registration` (one row, see its section above), `material_import` and
+`material_import_change` (see the import section above), and the
 classification's: `product_attribute`, `product_attribute_option` (an attribute's values),
 `product_family`, `product_family_attribute` (both orders), `product_family_allowed_list` (`branch`
 empty for the default list), `product_family_allowed_value` and `product_attribute_value` (the
