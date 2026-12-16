@@ -36,6 +36,9 @@ export enum AuditRecordType {
   // What products are classified by (issue #149).
   ProductFamily = 'ProductFamily',
   ProductAttribute = 'ProductAttribute',
+  // The switch that lets temporary products be registered (issue #152): one
+  // record for the whole system.
+  TemporaryProductRegistration = 'TemporaryProductRegistration',
 }
 
 export enum AuditAction {
@@ -61,7 +64,8 @@ export enum AuditAction {
   Retired = 'Retired',
   // A PM plan item deactivated (issue #91): kept read-only with its schedule
   // and executions, never deleted — so not `Deleted`. Its lines read like a
-  // deletion's (`equipment`/`activity` → `''`).
+  // deletion's (`equipment`/`activity` → `''`). Also the registration of
+  // temporary products switched off (issue #152), without lines.
   Deactivated = 'Deactivated',
   // Retired equipment back in service (issue #110). Its lines read like a
   // registration's (`name` `''` → name), plus one `firstDueDate:<activity>`
@@ -71,6 +75,12 @@ export enum AuditAction {
   // are the parent's (a folder's) or the full name and code's (a product's)
   // before and after.
   Moved = 'Moved',
+  // The registration of temporary products switched on (issue #152), without
+  // lines. Its opposite is `Deactivated`.
+  Activated = 'Activated',
+  // A product registered by its full name alone, without a family (issue
+  // #152), so the list tells it from a `Registered` one. The same lines.
+  RegisteredTemporarily = 'RegisteredTemporarily',
 }
 
 // A single field-level line — the shape every `*Edited`/`*Renamed` domain
@@ -193,7 +203,8 @@ export abstract class AuditLogRepository {
   /**
    * Returns `null` when no entry exists with the given id — distinct from an
    * entry that exists but has no changes, which resolves to `changes: []`
-   * (only rows written before every entry carried details — see
+   * (the switch of temporary products, whose action says it all, and rows
+   * written before entries carried details — see
    * src/modules/audit-logging/CLAUDE.md). Lines come back in the order they
    * were recorded, beside the entry's subject (`null` when it has none).
    */

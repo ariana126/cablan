@@ -15,9 +15,26 @@ import {
   canManageProducts,
   canReactivateEquipment,
   canRevertMaterialImports,
+  canSwitchTemporaryProducts,
 } from './permissions';
 
 describe('permissions', () => {
+  // Issue #152: the Factory Manager reaches the classification page too, but never switches this.
+  it.each([
+    [Role.system_admin, true],
+    [Role.management, false],
+    [Role.factory_manager, false],
+    [Role.qc_inspector, false],
+    [Role.reporter, false],
+    [Role.technical_manager, false],
+    [Role.pm_inspector, false],
+    [Role.sales_accountant, false],
+    [Role.sales_manager, false],
+    [null, false],
+  ] as const)('lets %s switch temporary product registration: %s', (role, allowed) => {
+    expect(canSwitchTemporaryProducts(role)).toBe(allowed);
+  });
+
   // Issue #101: orders are defined, changed and deleted by Management and the System Admin — and,
   // since issue #130, the Factory Manager.
   it.each([

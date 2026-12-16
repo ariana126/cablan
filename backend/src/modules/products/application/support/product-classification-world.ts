@@ -26,6 +26,7 @@ import { InMemoryProductAttributeRepository } from './in-memory-product-attribut
 import { InMemoryProductFamilyRepository } from './in-memory-product-family-repository';
 import { InMemoryProductFolderRepository } from './in-memory-product-folder-repository';
 import { InMemoryProductRepository } from './in-memory-product-repository';
+import { InMemoryTemporaryProductRegistrationRepository } from './in-memory-temporary-product-registration-repository';
 import { LockObservingProbe } from './lock-observing-probe';
 import { RecordingProductTreeLock } from './recording-product-tree-lock';
 
@@ -49,6 +50,8 @@ export class ProductClassificationWorld {
   readonly families = new InMemoryProductFamilyRepository();
   readonly folders = new InMemoryProductFolderRepository();
   readonly products = new InMemoryProductRepository();
+  readonly temporaryRegistrations =
+    new InMemoryTemporaryProductRegistrationRepository();
   readonly lock = new RecordingProductTreeLock();
   readonly unitOfWork = new ImmediateUnitOfWork();
   readonly propagator = new StubCorrectionPropagator();

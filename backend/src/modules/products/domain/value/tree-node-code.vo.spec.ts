@@ -52,4 +52,36 @@ describe('TreeNodeCode', () => {
       expect(() => TreeNodeCode.ofNumber(number)).toThrow();
     });
   });
+
+  // Given to a product registered without a family (issue #152).
+  describe('temporary', () => {
+    it('is TMP- and its number', () => {
+      expect(TreeNodeCode.temporary(1).asString()).toBe('TMP-1');
+      expect(TreeNodeCode.temporary(254).asString()).toBe('TMP-254');
+    });
+
+    it.each([0, -1, 1.5])('refuses %s', (number) => {
+      expect(() => TreeNodeCode.temporary(number)).toThrow();
+    });
+
+    it('reads its number back', () => {
+      expect(TreeNodeCode.fromStored('TMP-254').temporaryNumber()).toBe(254);
+    });
+
+    it('reads a number of up to nine digits', () => {
+      expect(TreeNodeCode.fromStored('TMP-999999999').temporaryNumber()).toBe(
+        999_999_999,
+      );
+      expect(
+        TreeNodeCode.fromStored('TMP-1000000000').temporaryNumber(),
+      ).toBeNull();
+    });
+
+    it.each(['07', 'TMP-B3', 'TMP-', 'TMP-3a', 'XTMP-3', 'tmp-3', 'TMP-007'])(
+      'of «%s» there is no number',
+      (code) => {
+        expect(TreeNodeCode.fromStored(code).temporaryNumber()).toBeNull();
+      },
+    );
+  });
 });

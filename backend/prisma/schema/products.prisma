@@ -213,6 +213,17 @@ model Product {
   @@map("product")
 }
 
+// Whether products can be registered by their full name alone (issue #152),
+// and the last `TMP-<n>` number given to one, which is never given again. One
+// row for the whole system, its id fixed; without it: off, none given.
+model TemporaryProductRegistration {
+  id         String  @id
+  enabled    Boolean
+  lastNumber Int     @map("last_number")
+
+  @@map("temporary_product_registration")
+}
+
 // One confirmed bulk import of materials from the accounting software's Excel
 // (issue #74) — the `MaterialImport` aggregate. Its changes are immutable once
 // recorded; only `reverted_at` is ever set afterwards.

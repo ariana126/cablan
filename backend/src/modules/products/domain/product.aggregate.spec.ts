@@ -4,10 +4,12 @@ import { ProductDeleted } from './events/product-deleted.event';
 import { ProductFullNameChanged } from './events/product-full-name-changed.event';
 import { ProductRegistered } from './events/product-registered.event';
 import { ProductRenamed } from './events/product-renamed.event';
+import { TemporaryProductRegistered } from './events/temporary-product-registered.event';
 import { Product } from './product.aggregate';
 import { ProductClassification } from './value/product-classification.vo';
 import { ProductFullName } from './value/product-full-name.vo';
 import { ProductName } from './value/product-name.vo';
+import { TemporaryProductName } from './value/temporary-product-name.vo';
 import { TreeNodeCode } from './value/tree-node-code.vo';
 import { TreePath } from './value/tree-path.vo';
 
@@ -49,6 +51,28 @@ describe('Product', () => {
         copper.id,
         'شبکه مس',
         '02/03/07',
+      ),
+    ]);
+  });
+
+  it('is registered by its name alone, at the root and without a family', () => {
+    const sut = Product.registerTemporary(
+      TemporaryProductName.fromString('کابل NYY'),
+      code('TMP-3'),
+    );
+
+    expect(sut.classification()).toBeNull();
+    expect(sut.folderId()).toBeNull();
+    expect(sut.fullName().naming()).toBe('manual');
+    expect(sut.fullCode()).toBe('TMP-3');
+    expect(sut.releaseEvents()).toEqual([
+      new TemporaryProductRegistered(
+        sut.id.asString(),
+        'کابل NYY *',
+        'TMP-3',
+        null,
+        'کابل NYY *',
+        'TMP-3',
       ),
     ]);
   });

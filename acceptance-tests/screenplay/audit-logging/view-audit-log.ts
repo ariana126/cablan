@@ -23,6 +23,8 @@ import { LastResponse, PostRequest, Send } from '@serenity-js/rest';
 export type AuditRecordType =
   | 'User'
   | 'Product'
+  /** Issue #152: the setting «ثبت محصول موقت» itself. */
+  | 'TemporaryProductRegistration'
   | 'Component'
   | 'Material'
   | 'StandardBom'
@@ -45,7 +47,12 @@ export type AuditAction =
   | 'Imported'
   | 'Reverted'
   /** Retired equipment put back in service (issue #110). */
-  | 'Reactivated';
+  | 'Reactivated'
+  /** Issue #152: temporary product registration switched on / off, and a temporary product
+   * registered (which is not also `Registered`). */
+  | 'Activated'
+  | 'Deactivated'
+  | 'RegisteredTemporarily';
 
 export interface AuditLogEntry {
   id: string;

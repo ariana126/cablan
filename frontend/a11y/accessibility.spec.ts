@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, Page, Route, test } from '@playwright/test';
+import { expect, Locator, Page, Route, test } from '@playwright/test';
 import { QRCodeDecoderErrorCorrectionLevel, QRCodeEncoder } from '@zxing/library';
 import type { Result } from 'axe-core';
 
@@ -372,6 +372,12 @@ async function seedAuthenticatedPage(page: Page): Promise<void> {
           ],
         },
       ],
+    }),
+  );
+  // Issue #152, switched on: the product form asks «روش ثبت», and the switch is drawn checked.
+  await page.route('**/api/temporary-product-registration', (route) =>
+    route.fulfill({
+      json: route.request().method() === 'PUT' ? route.request().postDataJSON() : { enabled: true },
     }),
   );
   await page.route('**/api/product-families', (route) =>
@@ -3078,7 +3084,83 @@ async function openProductPanel(page: Page, tab: string, panel: RegExp): Promise
   await expect(page.getByRole('tabpanel').getByRole('table').first()).toBeVisible();
 }
 
+/** Opens the new product form on its temporary way (issue #152). */
+async function openTemporaryForm(page: Page): Promise<Locator> {
+  await page.getByRole('button', { name: 'محصول جدید', exact: true }).click();
+  const form = page.getByRole('dialog', { name: 'افزودن محصول' });
+  await form
+    .getByRole('radiogroup', { name: 'روش ثبت', exact: true })
+    .getByRole('radio', { name: 'محصول موقت (بدون طبقه‌بندی)', exact: true })
+    .click();
+  return form;
+}
+
 const productStates: readonly ProductState[] = [
+  {
+    name: 'form of a temporary product, saying what name it will have',
+    route: '/products',
+    open: async (page) => {
+      const form = await openTemporaryForm(page);
+      await form
+        .getByRole('textbox', { name: 'نام کامل', exact: true })
+        .fill('کابل شبکه CAT6 چهار زوج با روکش LSZH مخصوص نصب در محیط بیرونی ۳۰۵ متری');
+      await expect(form.getByText('متری *» ثبت می‌شود.')).toBeVisible();
+      await expect(form.getByRole('textbox')).toHaveCount(1);
+      await expect(form.getByRole('combobox')).toHaveCount(0);
+    },
+  },
+  {
+    name: 'form of a temporary product refused without a name',
+    route: '/products',
+    open: async (page) => {
+      const form = await openTemporaryForm(page);
+      await form.getByRole('textbox', { name: 'نام کامل', exact: true }).fill('*');
+      await form.getByRole('button', { name: 'ذخیره', exact: true }).click();
+      await expect(form.locator('mat-error')).toHaveText('نام کامل را وارد کنید.');
+    },
+  },
+  {
+    name: 'form of a temporary product whose name is taken',
+    route: '/products',
+    prepare: (page) =>
+      refuse(page, '**/api/temporary-products', {
+        type: `${PROBLEMS}/product-full-name-taken`,
+        fullName: 'کابل NYY *',
+      }),
+    open: async (page) => {
+      const form = await openTemporaryForm(page);
+      await form.getByRole('textbox', { name: 'نام کامل', exact: true }).fill('کابل NYY');
+      await form.getByRole('button', { name: 'ذخیره', exact: true }).click();
+      await expect(form.getByRole('alert')).toContainText('«کابل NYY *»');
+    },
+  },
+  {
+    name: 'form that could not read whether temporary products are allowed',
+    route: '/products',
+    prepare: (page) =>
+      page.route('**/api/temporary-product-registration', (route) =>
+        route.fulfill({ status: 500 }),
+      ),
+    open: async (page) => {
+      await page.getByRole('button', { name: 'محصول جدید', exact: true }).click();
+      const form = page.getByRole('dialog', { name: 'افزودن محصول' });
+      await expect(form.getByRole('button', { name: 'تلاش دوباره', exact: true })).toBeVisible();
+      await expect(form.getByRole('combobox', { name: 'خانواده محصول' })).toBeVisible();
+    },
+  },
+  {
+    name: 'form refused because no family is defined',
+    route: '/products',
+    prepare: (page) =>
+      page.route('**/api/product-families', (route) => route.fulfill({ json: [] })),
+    open: async (page) => {
+      await page.getByRole('button', { name: 'محصول جدید', exact: true }).click();
+      const form = page.getByRole('dialog', { name: 'افزودن محصول' });
+      await expect(form.getByText('هنوز خانواده محصولی تعریف نشده است.')).toBeVisible();
+      await form.getByRole('button', { name: 'ذخیره', exact: true }).click();
+      await expect(form.getByRole('alert')).toBeVisible();
+    },
+  },
   {
     name: 'list narrowed to a branch, its folder open',
     route: '/products',
@@ -3237,7 +3319,32 @@ async function openValueRename(page: Page): Promise<void> {
   await dialog.getByRole('textbox', { name: 'نام مقدار', exact: true }).fill('U/UTP');
 }
 
+const temporaryRegistration = (page: Page) =>
+  page.getByRole('region', { name: 'ثبت محصول موقت', exact: true });
+const temporarySwitch = (page: Page) =>
+  temporaryRegistration(page).getByRole('switch', { name: 'ثبت محصول موقت', exact: true });
+
 const classificationStates: readonly ClassificationState[] = [
+  // Issue #152. On, it is graded on the bare route.
+  {
+    name: 'temporary registration switched off',
+    route: CLASSIFICATION,
+    open: async (page) => {
+      await expect(temporarySwitch(page)).toBeChecked();
+      await temporarySwitch(page).click();
+      await expect(temporarySwitch(page)).not.toBeChecked();
+    },
+  },
+  {
+    name: 'temporary registration switch refused, still on',
+    route: CLASSIFICATION,
+    refusal: ['**/api/temporary-product-registration', { type: `${PROBLEMS}/unexpected` }],
+    open: async (page) => {
+      await temporarySwitch(page).click();
+      await expect(temporaryRegistration(page).getByRole('alert')).toBeVisible();
+      await expect(temporarySwitch(page)).toBeChecked();
+    },
+  },
   {
     name: 'new family dialog, refused without a name',
     route: CLASSIFICATION,

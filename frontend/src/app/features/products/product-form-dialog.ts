@@ -14,6 +14,7 @@ import {
   FormField,
   hidden,
   required,
+  RootFieldContext,
   validate,
 } from '@angular/forms/signals';
 import { MatButton } from '@angular/material/button';
@@ -30,7 +31,7 @@ import { MatInput } from '@angular/material/input';
 import { MatProgressBar } from '@angular/material/progress-bar';
 import { MatRadioButton, MatRadioChange, MatRadioGroup } from '@angular/material/radio';
 import { MatOption, MatSelect } from '@angular/material/select';
-import { firstValueFrom, tap } from 'rxjs';
+import { firstValueFrom, Observable, tap } from 'rxjs';
 
 import { RegisterProductDto, UpdateProductDto } from '../../api/model';
 import { submitOrRetry } from '../../core/forms/submit-or-retry';
@@ -46,6 +47,8 @@ import {
 import { BranchClassification } from '../../core/products/product-list';
 import { PATH_SEPARATOR } from '../../core/products/product-tree';
 import { AppProduct, ProductNaming, ProductsGateway } from '../../core/products/products-gateway';
+import { temporaryProductName, withoutStar } from '../../core/products/temporary-product-name';
+import { TemporaryProductsGateway } from '../../core/products/temporary-products-gateway';
 import { changedTreeNodeCode, isTreeNodeCode } from '../../core/products/tree-node-code';
 import {
   CorrectionConfirmation,
@@ -60,7 +63,9 @@ import {
   CODE_REFUSED,
   isOutdatedChoice,
   mapProductFormError,
+  NAME_REQUIRED,
   ProductFormModel,
+  RegistrationWay,
 } from './server-errors';
 
 let nextDialogId = 0;
@@ -93,11 +98,19 @@ const NAMING_CHOICES: readonly { readonly value: ProductNaming; readonly label: 
   { value: 'manual', label: 'دستی' },
 ];
 
+const REGISTRATION_WAYS: readonly { readonly value: RegistrationWay; readonly label: string }[] = [
+  { value: 'classified', label: 'بر اساس خانواده و ویژگی‌ها' },
+  { value: 'temporary', label: 'محصول موقت (بدون طبقه‌بندی)' },
+];
+
 /**
  * Registers or edits a product (issue #149). A new product is a family and one allowed value for
  * each of its attributes, asked in tree order: each select offers what the choices before it allow
  * (`product-family-rules.ts`), and the server files, names and codes the product by them. Its full
  * name is made automatically, previewed here, or typed whole (issue #141).
+ *
+ * While the System Admin has temporary registration switched on, a new product is first asked its way
+ * (issue #152): a temporary one takes its full name alone, whatever became of the families.
  *
  * A registered product's family and values never change, so an edit shows them as facts and takes
  * the naming and the code; an unclassified product, which has neither, only its manual name and
@@ -176,115 +189,162 @@ const NAMING_CHOICES: readonly { readonly value: ProductNaming; readonly label: 
             </p>
           }
         } @else {
-          @if (familiesResource.isLoading()) {
-            <mat-progress-bar mode="indeterminate" aria-label="در حال بارگذاری خانواده‌های محصول" />
-          } @else if (familiesResource.error()) {
-            <app-error-banner
-              message="خانواده‌های محصول بارگذاری نشد."
-              retryLabel="تلاش دوباره"
-              (retry)="familiesResource.reload()"
-            />
-          } @else if (families().length === 0) {
-            <p class="dialog-notice">
-              <mat-icon appIcon="info" />
-              <span
-                >هنوز خانواده محصولی تعریف نشده است. ابتدا در «طبقه‌بندی محصولات» یک خانواده تعریف
-                کنید.</span
+          @if (temporaryAllowed.error()) {
+            <!-- No alert: a refused save's own error is the one to be read and focused. -->
+            <div class="unread">
+              <p class="dialog-notice">
+                <mat-icon appIcon="info" />
+                <span>وضعیت ثبت محصول موقت بارگذاری نشد.</span>
+              </p>
+              <button matButton type="button" (click)="temporaryAllowed.reload()">
+                <mat-icon appIcon="retry" />تلاش دوباره
+              </button>
+            </div>
+          } @else if (temporaryAllowed.value()) {
+            <div class="question">
+              <span class="question__label" [id]="wayLabelId">روش ثبت</span>
+              <mat-radio-group
+                class="question__choices"
+                [attr.aria-labelledby]="wayLabelId"
+                [value]="model().way"
+                (change)="onWayChange($event)"
               >
-            </p>
-          } @else {
-            <!-- Labels always float: one could lie over its empty select's centre on a phone. -->
-            <mat-form-field appearance="outline" floatLabel="always">
-              <mat-label>خانواده محصول</mat-label>
-              <mat-select [formField]="productForm.familyId" (selectionChange)="onFamilyChange()">
-                @for (family of families(); track family.id) {
-                  <mat-option [value]="family.id">{{ family.name }}</mat-option>
+                @for (choice of ways; track choice.value) {
+                  <mat-radio-button [value]="choice.value">{{ choice.label }}</mat-radio-button>
                 }
-              </mat-select>
-              @if (productForm.familyId().touched() && productForm.familyId().errors().length) {
-                <mat-error>{{ productForm.familyId().errors()[0].message }}</mat-error>
-              }
-            </mat-form-field>
+              </mat-radio-group>
+            </div>
+          }
 
-            <!-- In tree order: each select offers what the ones before it allow. -->
-            @for (choice of choices(); track choice.attributeId; let index = $index) {
-              @let field = productForm.values[index].valueId;
-              @let droppedId = idPrefix + '-dropped-' + choice.attributeId;
-              <div class="choice">
-                <mat-form-field appearance="outline" floatLabel="always">
-                  <mat-label>{{ choice.attributeName }}</mat-label>
-                  <mat-select
-                    [formField]="field"
-                    [aria-describedby]="droppedId"
-                    (selectionChange)="onValueChange()"
-                  >
-                    @for (option of choice.options; track option.valueId) {
-                      <mat-option [value]="option.valueId">{{ option.name }}</mat-option>
-                    }
-                  </mat-select>
-                  @if (!field().disabled() && choice.options.length === 0) {
-                    <mat-hint>برای این انتخاب‌ها هنوز مقدار مجازی تعریف نشده است.</mat-hint>
-                  }
-                  @if (field().touched() && field().errors().length) {
-                    <mat-error>{{ field().errors()[0].message }}</mat-error>
-                  }
-                </mat-form-field>
-                <!-- Beside the field, not its hint: an error would hide that. Always there, so what
-                   appears in it is announced. -->
-                <p class="choice__dropped" role="status" [id]="droppedId">
-                  {{ droppedMessage(choice.attributeId) }}
+          @if (!temporary()) {
+            @if (temporaryAllowed.status() === 'loading' || familiesResource.isLoading()) {
+              <mat-progress-bar
+                mode="indeterminate"
+                aria-label="در حال بارگذاری خانواده‌های محصول"
+              />
+            } @else if (familiesResource.error()) {
+              <app-error-banner
+                message="خانواده‌های محصول بارگذاری نشد."
+                retryLabel="تلاش دوباره"
+                (retry)="familiesResource.reload()"
+              />
+            } @else if (families().length === 0) {
+              <!-- With no select to put a refused save's reason under, it is said here. -->
+              @if (productForm.familyId().touched()) {
+                <app-error-banner [message]="noFamily" />
+              } @else {
+                <p class="dialog-notice">
+                  <mat-icon appIcon="info" />
+                  <span>{{ noFamily }}</span>
                 </p>
-              </div>
+              }
+            } @else {
+              <!-- Labels always float: one could lie over its empty select's centre on a phone. -->
+              <mat-form-field appearance="outline" floatLabel="always">
+                <mat-label>خانواده محصول</mat-label>
+                <mat-select [formField]="productForm.familyId" (selectionChange)="onFamilyChange()">
+                  @for (family of families(); track family.id) {
+                    <mat-option [value]="family.id">{{ family.name }}</mat-option>
+                  }
+                </mat-select>
+                @if (productForm.familyId().touched() && productForm.familyId().errors().length) {
+                  <mat-error>{{ productForm.familyId().errors()[0].message }}</mat-error>
+                }
+              </mat-form-field>
+
+              <!-- In tree order: each select offers what the ones before it allow. -->
+              @for (choice of choices(); track choice.attributeId; let index = $index) {
+                @let field = productForm.values[index].valueId;
+                @let droppedId = idPrefix + '-dropped-' + choice.attributeId;
+                <div class="choice">
+                  <mat-form-field appearance="outline" floatLabel="always">
+                    <mat-label>{{ choice.attributeName }}</mat-label>
+                    <mat-select
+                      [formField]="field"
+                      [aria-describedby]="droppedId"
+                      (selectionChange)="onValueChange()"
+                    >
+                      @for (option of choice.options; track option.valueId) {
+                        <mat-option [value]="option.valueId">{{ option.name }}</mat-option>
+                      }
+                    </mat-select>
+                    @if (!field().disabled() && choice.options.length === 0) {
+                      <mat-hint>برای این انتخاب‌ها هنوز مقدار مجازی تعریف نشده است.</mat-hint>
+                    }
+                    @if (field().touched() && field().errors().length) {
+                      <mat-error>{{ field().errors()[0].message }}</mat-error>
+                    }
+                  </mat-form-field>
+                  <!-- Beside the field, not its hint: an error would hide that. Always there, so what
+                     appears in it is announced. -->
+                  <p class="choice__dropped" role="status" [id]="droppedId">
+                    {{ droppedMessage(choice.attributeId) }}
+                  </p>
+                </div>
+              }
             }
           }
         }
 
-        <!-- An unclassified product has nothing to be named by, so its name is always manual. -->
-        @if (!unclassified) {
-          <div class="naming">
-            <span class="naming__label" [id]="namingLabelId">نحوه نام‌گذاری</span>
-            <mat-radio-group
-              class="naming__choices"
-              [attr.aria-labelledby]="namingLabelId"
-              [value]="model().naming"
-              (change)="onNamingChange($event)"
-            >
-              @for (choice of namingChoices; track choice.value) {
-                <mat-radio-button [value]="choice.value">{{ choice.label }}</mat-radio-button>
-              }
-            </mat-radio-group>
-          </div>
-        }
-
-        @if (model().naming === 'manual') {
-          <mat-form-field appearance="outline">
+        @if (temporary()) {
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
             <mat-label>نام کامل</mat-label>
-            <input matInput [formField]="productForm.name" autocomplete="off" />
-            @if (productForm.name().touched() && productForm.name().errors().length) {
-              <mat-error>{{ productForm.name().errors()[0].message }}</mat-error>
+            <input matInput [formField]="productForm.temporaryName" autocomplete="off" />
+            <mat-hint class="stored-name">{{ storedNameHint() }}</mat-hint>
+            @if (
+              productForm.temporaryName().touched() && productForm.temporaryName().errors().length
+            ) {
+              <mat-error>{{ productForm.temporaryName().errors()[0].message }}</mat-error>
             }
           </mat-form-field>
         } @else {
-          <!-- What the save will store as the full name — the server makes it the same way. -->
-          <div class="full-name">
-            <label class="full-name__label" [for]="previewId">نام کامل</label>
-            <output class="full-name__value" [id]="previewId">{{ automaticName() }}</output>
-            @if (automaticName() === '') {
-              <span class="full-name__empty">از نام خانواده و مقادیر ساخته می‌شود.</span>
-            }
-          </div>
-        }
+          <!-- An unclassified product has nothing to be named by, so its name is always manual. -->
+          @if (!unclassified) {
+            <div class="question">
+              <span class="question__label" [id]="namingLabelId">نحوه نام‌گذاری</span>
+              <mat-radio-group
+                class="question__choices"
+                [attr.aria-labelledby]="namingLabelId"
+                [value]="model().naming"
+                (change)="onNamingChange($event)"
+              >
+                @for (choice of namingChoices; track choice.value) {
+                  <mat-radio-button [value]="choice.value">{{ choice.label }}</mat-radio-button>
+                }
+              </mat-radio-group>
+            </div>
+          }
 
-        @if (!unclassified) {
-          <div class="full-name">
-            <label class="full-name__label" [for]="pathId">مسیر در درخت</label>
-            <output class="full-name__value full-name__value--path" [id]="pathId">{{
-              path()
-            }}</output>
-            @if (path() === '') {
-              <span class="full-name__empty">از خانواده و مقادیر به دست می‌آید.</span>
-            }
-          </div>
+          @if (model().naming === 'manual') {
+            <mat-form-field appearance="outline">
+              <mat-label>نام کامل</mat-label>
+              <input matInput [formField]="productForm.name" autocomplete="off" />
+              @if (productForm.name().touched() && productForm.name().errors().length) {
+                <mat-error>{{ productForm.name().errors()[0].message }}</mat-error>
+              }
+            </mat-form-field>
+          } @else {
+            <!-- What the save will store as the full name — the server makes it the same way. -->
+            <div class="full-name">
+              <label class="full-name__label" [for]="previewId">نام کامل</label>
+              <output class="full-name__value" [id]="previewId">{{ automaticName() }}</output>
+              @if (automaticName() === '') {
+                <span class="full-name__empty">از نام خانواده و مقادیر ساخته می‌شود.</span>
+              }
+            </div>
+          }
+
+          @if (!unclassified) {
+            <div class="full-name">
+              <label class="full-name__label" [for]="pathId">مسیر در درخت</label>
+              <output class="full-name__value full-name__value--path" [id]="pathId">{{
+                path()
+              }}</output>
+              @if (path() === '') {
+                <span class="full-name__empty">از خانواده و مقادیر به دست می‌آید.</span>
+              }
+            </div>
+          }
         }
 
         @if (data.mode === 'edit') {
@@ -296,7 +356,13 @@ const NAMING_CHOICES: readonly { readonly value: ProductNaming; readonly label: 
             }
           </mat-form-field>
         } @else {
-          <p class="note">کد و جای محصول در درخت را سیستم هنگام ثبت تعیین می‌کند.</p>
+          <p class="note">
+            {{
+              temporary()
+                ? 'محصول موقت بدون خانواده و ویژگی، با کد موقت، در ریشهٔ درخت ثبت می‌شود.'
+                : 'کد و جای محصول در درخت را سیستم هنگام ثبت تعیین می‌کند.'
+            }}
+          </p>
         }
       </mat-dialog-content>
 
@@ -316,12 +382,17 @@ export class ProductFormDialog {
   private readonly dialogRef = inject(MatDialogRef<ProductFormDialog, ProductFormDialogResult>);
   protected readonly data = inject<ProductFormDialogData>(MAT_DIALOG_DATA);
   private readonly productsGateway = inject(ProductsGateway);
+  private readonly temporaryProductsGateway = inject(TemporaryProductsGateway);
   private readonly familiesGateway = inject(ProductFamiliesGateway);
   private readonly correction = inject(CorrectionConfirmation);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   protected readonly namingChoices = NAMING_CHOICES;
+  protected readonly ways = REGISTRATION_WAYS;
+  protected readonly noFamily =
+    'هنوز خانواده محصولی تعریف نشده است. ابتدا در «طبقه‌بندی محصولات» یک خانواده تعریف کنید.';
   protected readonly idPrefix = `product-form-${nextDialogId++}`;
+  protected readonly wayLabelId = `${this.idPrefix}-way`;
   protected readonly namingLabelId = `${this.idPrefix}-naming`;
   protected readonly previewId = `${this.idPrefix}-full-name`;
   protected readonly pathId = `${this.idPrefix}-path`;
@@ -340,6 +411,7 @@ export class ProductFormDialog {
   private readonly currentCode = this.data.mode === 'edit' ? this.data.product.code : null;
 
   protected readonly model = signal<ProductFormModel>({
+    way: 'classified',
     familyId: this.classification?.familyId ?? '',
     values: (this.classification?.attributes ?? []).map(
       ({ attributeId, attributeName, valueId }) => ({
@@ -350,7 +422,24 @@ export class ProductFormDialog {
     ),
     naming: this.initial?.naming ?? 'automatic',
     name: this.initial?.name ?? '',
+    // The star is added on saving.
+    temporaryName: withoutStar(this.initial?.fullName ?? ''),
     code: this.currentCode ?? '',
+  });
+
+  /** Whether a temporary product may be registered now: read each time a new product's form opens. */
+  protected readonly temporaryAllowed = rxResource({
+    params: () => (this.data.mode === 'create' ? true : undefined),
+    stream: () => this.temporaryProductsGateway.isRegistrationEnabled(),
+    defaultValue: false,
+  });
+
+  protected readonly temporary = computed(() => this.model().way === 'temporary');
+
+  /** What the save will store as the full name — the server makes it the same way. */
+  protected readonly storedNameHint = computed(() => {
+    const name = temporaryProductName(this.model().temporaryName);
+    return name === '' ? 'یک ستاره به پایان نام اضافه می‌شود.' : `با نام «${name}» ثبت می‌شود.`;
   });
 
   /** An edit reads them too: to preview the name a manually named product would get. */
@@ -428,6 +517,18 @@ export class ProductFormDialog {
   }
 
   protected readonly productForm = form(this.model, (path) => {
+    // Each way is judged by its own fields alone; the other's are kept.
+    const isTemporary = ({ valueOf }: { valueOf: RootFieldContext<ProductFormModel>['valueOf'] }) =>
+      valueOf(path.way) === 'temporary';
+    hidden(path.familyId, isTemporary);
+    hidden(path.values, isTemporary);
+    hidden(path.temporaryName, (context) => !isTemporary(context));
+    required(path.temporaryName, { message: NAME_REQUIRED });
+    validate(path.temporaryName, ({ value }) =>
+      value() !== '' && temporaryProductName(value()) === ''
+        ? { kind: 'required', message: NAME_REQUIRED }
+        : undefined,
+    );
     required(path.familyId, {
       message: 'خانواده محصول را انتخاب کنید.',
       when: () => this.data.mode === 'create',
@@ -450,8 +551,11 @@ export class ProductFormDialog {
           : undefined,
       );
     });
-    hidden(path.name, ({ valueOf }) => valueOf(path.naming) !== 'manual');
-    required(path.name, { message: 'نام کامل را وارد کنید.' });
+    hidden(
+      path.name,
+      (context) => isTemporary(context) || context.valueOf(path.naming) !== 'manual',
+    );
+    required(path.name, { message: NAME_REQUIRED });
     validate(path.code, ({ value }) => {
       const code = changedTreeNodeCode(value(), this.currentCode);
       return code === undefined || isTreeNodeCode(code)
@@ -557,6 +661,10 @@ export class ProductFormDialog {
     );
   }
 
+  protected onWayChange({ value: way }: MatRadioChange<RegistrationWay>): void {
+    this.model.update((model) => ({ ...model, way }));
+  }
+
   /** Manual naming starts from the automatic name, unless a name was typed before. */
   protected onNamingChange({ value: naming }: MatRadioChange<ProductNaming>): void {
     const { name } = this.model();
@@ -572,13 +680,17 @@ export class ProductFormDialog {
     this.model.update((model) => ({ ...model, name }));
   }
 
+  private register(model: ProductFormModel): Observable<AppProduct> {
+    return model.way === 'temporary'
+      ? this.temporaryProductsGateway.register(model.temporaryName)
+      : this.productsGateway.register(toRegisterProductDto(model));
+  }
+
   protected onSubmit(): Promise<boolean> {
     return submitOrRetry(this.productForm, async () => {
       try {
         if (this.data.mode === 'create') {
-          this.dialogRef.close(
-            await firstValueFrom(this.productsGateway.register(toRegisterProductDto(this.model()))),
-          );
+          this.dialogRef.close(await firstValueFrom(this.register(this.model())));
           return undefined;
         }
         // The System Admin corrects a product in use (issue #110): its name, naming or code,
@@ -589,7 +701,7 @@ export class ProductFormDialog {
           (applyToRelatedRecords) =>
             this.productsGateway.update(id, withCorrection(changes, applyToRelatedRecords)),
           true,
-          this.host.nativeElement.querySelector<HTMLElement>('.naming input, input'),
+          this.host.nativeElement.querySelector<HTMLElement>('.question input, input'),
         );
         if (outcome === 'saved') {
           this.dialogRef.close(true);

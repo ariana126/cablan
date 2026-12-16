@@ -35,6 +35,24 @@ interface Submittable {
 
 const NO_CONTENT = { status: 204, statusText: 'No Content' } as const;
 
+const SWITCH = { method: 'GET', url: '/api/temporary-product-registration' };
+const FAILED = { status: 500, statusText: 'Server Error' } as const;
+
+const CLASSIFIED = 'بر اساس خانواده و ویژگی‌ها';
+const TEMPORARY = 'محصول موقت (بدون طبقه‌بندی)';
+
+const STARRED = aProduct({
+  id: 'p9',
+  name: 'کابل NYY *',
+  naming: 'manual',
+  code: 'TMP-1',
+  fullName: 'کابل NYY *',
+  fullCode: 'TMP-1',
+  familyId: null,
+  familyName: null,
+  attributes: [],
+});
+
 const COAX: AppProductFamily = {
   ...NETWORK,
   id: 'coax',
@@ -90,8 +108,11 @@ const alertText = (root: HTMLElement): string | null | undefined =>
 
 async function setUp(
   data: ProductFormDialogData,
-  families: AppProductFamily[] = [NETWORK, COAX],
+  /** `null`: they could not be read. */
+  families: AppProductFamily[] | null = [NETWORK, COAX],
   role: Role = Role.management,
+  /** Whether temporary product registration is on (issue #152); `null`: the read fails. */
+  temporaryOn: boolean | null = false,
 ) {
   const close = vi.fn();
   TestBed.configureTestingModule({
@@ -106,7 +127,19 @@ async function setUp(
   await signInAs(role, httpMock);
   const fixture = TestBed.createComponent(ProductFormDialog);
   TestBed.inject(ApplicationRef).tick();
-  httpMock.match('/api/product-families').forEach((request) => request.flush(families));
+  httpMock
+    .match('/api/product-families')
+    .forEach((request) =>
+      families === null ? request.flush(null, FAILED) : request.flush(families),
+    );
+  if (data.mode === 'create') {
+    const read = httpMock.expectOne(SWITCH);
+    if (temporaryOn === null) {
+      read.flush(null, FAILED);
+    } else {
+      read.flush({ enabled: temporaryOn });
+    }
+  }
   await fixture.whenStable();
   const loader = TestbedHarnessEnvironment.loader(fixture);
   return {
@@ -134,6 +167,28 @@ async function optionsOf(loader: HarnessLoader, label: string): Promise<string[]
   const texts = await Promise.all((await select.getOptions()).map((option) => option.getText()));
   await select.close();
   return texts;
+}
+
+const radioLabels = async (loader: HarnessLoader): Promise<(string | null)[]> =>
+  Promise.all(
+    (await loader.getAllHarnesses(MatRadioButtonHarness)).map((radio) => radio.getLabelText()),
+  );
+
+async function chooseWay(loader: HarnessLoader, label: string): Promise<void> {
+  await (await loader.getHarness(MatRadioButtonHarness.with({ label }))).check();
+}
+
+const hint = (root: HTMLElement): string | undefined =>
+  root.querySelector('mat-hint')?.textContent?.trim();
+
+/** The create form while the switch is on, with the temporary way chosen. */
+async function setUpTemporary(
+  data: ProductFormDialogData = { mode: 'create' },
+  families?: AppProductFamily[] | null,
+) {
+  const rendered = await setUp(data, families, Role.management, true);
+  await chooseWay(rendered.loader, TEMPORARY);
+  return rendered;
 }
 
 async function chooseNaming(loader: HarnessLoader, label: string): Promise<void> {
@@ -406,6 +461,16 @@ describe('ProductFormDialog', () => {
       const { root } = await setUp({ mode: 'create' }, []);
 
       expect(root.textContent).toContain('هنوز خانواده محصولی تعریف نشده است.');
+      expect(root.querySelector('[role="alert"]')).toBeNull();
+    });
+
+    it('says why nothing was saved when no family is defined', async () => {
+      const { fixture, root, submit } = await setUp({ mode: 'create' }, []);
+
+      await submit();
+      await fixture.whenStable();
+
+      expect(alertText(root)).toContain('هنوز خانواده محصولی تعریف نشده است.');
     });
 
     it('offers to read the families again when they could not be', async () => {
@@ -421,6 +486,7 @@ describe('ProductFormDialog', () => {
       const fixture = TestBed.createComponent(ProductFormDialog);
       const httpMock = TestBed.inject(HttpTestingController);
       TestBed.inject(ApplicationRef).tick();
+      httpMock.expectOne(SWITCH).flush({ enabled: false });
       httpMock
         .expectOne('/api/product-families')
         .flush(null, { status: 500, statusText: 'Server Error' });
@@ -572,6 +638,223 @@ describe('ProductFormDialog', () => {
 
       expect(await (await selectNamed(loader, 'خانواده محصول')).isEmpty()).toBe(true);
       expect(textbox(root, 'نام کامل')?.value).toBe('کابل NYY *');
+    });
+  });
+
+  // Issue #152: while the System Admin has temporary product registration on.
+  describe('registering a temporary product (issue #152)', () => {
+    const url = { method: 'POST', url: '/api/temporary-products' };
+
+    it('asks for no way while temporary registration is off', async () => {
+      const { loader } = await setUp({ mode: 'create' });
+
+      expect(await radioLabels(loader)).toEqual(['خودکار', 'دستی']);
+    });
+
+    it('asks for the way first while it is on, the classified one chosen', async () => {
+      const { loader, root } = await setUp({ mode: 'create' }, undefined, undefined, true);
+
+      expect(await radioLabels(loader)).toEqual([CLASSIFIED, TEMPORARY, 'خودکار', 'دستی']);
+      const group = root.querySelector('mat-radio-group');
+      expect(
+        root.querySelector(`#${group?.getAttribute('aria-labelledby')}`)?.textContent?.trim(),
+      ).toBe('روش ثبت');
+      const classified = await loader.getHarness(MatRadioButtonHarness.with({ label: CLASSIFIED }));
+      expect(await classified.isChecked()).toBe(true);
+      expect(await selectNamed(loader, 'خانواده محصول')).toBeDefined();
+    });
+
+    it('never asks while editing, and does not read the switch', async () => {
+      const { loader } = await setUp({ mode: 'edit', product: NETWORK_PRODUCT });
+
+      expect(await radioLabels(loader)).toEqual(['خودکار', 'دستی']);
+    });
+
+    it('takes the full name alone', async () => {
+      const { loader, root } = await setUpTemporary();
+
+      const fields = await loader.getAllHarnesses(MatFormFieldHarness);
+      expect(await Promise.all(fields.map((field) => field.getLabel()))).toEqual(['نام کامل']);
+      expect(await radioLabels(loader)).toEqual([CLASSIFIED, TEMPORARY]);
+      expect(root.querySelector('output')).toBeNull();
+    });
+
+    it('registers the name as typed, and closes with the product', async () => {
+      const { fixture, root, close, httpMock, submit } = await setUpTemporary();
+      setValue(textbox(root, 'نام کامل'), ' کابل NYY');
+      await fixture.whenStable();
+
+      const submitted = submit();
+      const request = httpMock.expectOne(url);
+      expect(request.request.body).toEqual({ name: ' کابل NYY' });
+      request.flush(STARRED, { status: 201, statusText: 'Created' });
+      await submitted;
+
+      expect(close).toHaveBeenCalledWith(STARRED);
+    });
+
+    it('says what name will be stored', async () => {
+      const { fixture, root } = await setUpTemporary();
+      expect(hint(root)).toBe('یک ستاره به پایان نام اضافه می‌شود.');
+
+      setValue(textbox(root, 'نام کامل'), 'کابل NYY*');
+      await fixture.whenStable();
+
+      expect(hint(root)).toBe('با نام «کابل NYY *» ثبت می‌شود.');
+    });
+
+    it.each(['', '   ', ' * '])('asks for a name when «%s» is all there is', async (typed) => {
+      const { fixture, root, submit } = await setUpTemporary();
+      setValue(textbox(root, 'نام کامل'), typed);
+
+      await submit();
+      await fixture.whenStable();
+
+      expect(
+        Array.from(root.querySelectorAll('mat-error')).map((each) => each.textContent?.trim()),
+      ).toEqual(['نام کامل را وارد کنید.']);
+    });
+
+    it.each([
+      [
+        { type: PROBLEM.productFullNameTaken, fullName: 'کابل NYY *' },
+        'نام کامل «کابل NYY *» قبلاً برای محصول دیگری ثبت شده است.',
+      ],
+      [{ type: PROBLEM.temporaryProductRegistrationDisabled }, 'ثبت محصول موقت غیرفعال است.'],
+    ])('says a refusal in the alert, and keeps what was typed', async (problem, message) => {
+      const { fixture, loader, root, close, httpMock, submit } = await setUpTemporary();
+      setValue(textbox(root, 'نام کامل'), 'کابل NYY');
+
+      const submitted = submit();
+      httpMock.expectOne(url).flush(problem, CONFLICT);
+      await submitted;
+      await fixture.whenStable();
+
+      expect(alertText(root)).toContain(message);
+      expect(textbox(root, 'نام کامل')?.value).toBe('کابل NYY');
+      const temporary = await loader.getHarness(MatRadioButtonHarness.with({ label: TEMPORARY }));
+      expect(await temporary.isChecked()).toBe(true);
+      expect(close).not.toHaveBeenCalled();
+    });
+
+    it("puts the API's refusal of the name under it", async () => {
+      const { fixture, root, httpMock, submit } = await setUpTemporary();
+      setValue(textbox(root, 'نام کامل'), 'کابل NYY');
+
+      const submitted = submit();
+      httpMock
+        .expectOne(url)
+        .flush(
+          { type: PROBLEM.validationError, errors: [{ field: 'name' }] },
+          { status: 400, statusText: 'Bad Request' },
+        );
+      await submitted;
+      await fixture.whenStable();
+
+      expect(root.querySelector('mat-error')?.textContent).toContain('نام کامل را وارد کنید.');
+    });
+
+    it.each([
+      ['none is defined', []],
+      ['they could not be read', null],
+    ])('needs no family: %s', async (_case, families) => {
+      const { fixture, root, httpMock, submit } = await setUpTemporary(
+        { mode: 'create' },
+        families,
+      );
+      expect(root.querySelector('[role="alert"], .dialog-notice')).toBeNull();
+      setValue(textbox(root, 'نام کامل'), 'کابل NYY');
+      await fixture.whenStable();
+
+      const submitted = submit();
+      httpMock.expectOne(url).flush(STARRED, { status: 201, statusText: 'Created' });
+      await submitted;
+    });
+
+    it('keeps the choices and both names through a change of way and back', async () => {
+      const { fixture, loader, root } = await setUp({ mode: 'create' }, undefined, undefined, true);
+      await chooseEverything(loader);
+      await chooseNaming(loader, 'دستی');
+      setValue(textbox(root, 'نام کامل'), 'کابل لگراند ویژه');
+      await chooseWay(loader, TEMPORARY);
+      expect(textbox(root, 'نام کامل')?.value).toBe('');
+      setValue(textbox(root, 'نام کامل'), 'کابل NYY');
+
+      await chooseWay(loader, CLASSIFIED);
+      await fixture.whenStable();
+      expect(await (await selectNamed(loader, 'مارک')).getValueText()).toBe('Legrand');
+      expect(textbox(root, 'نام کامل')?.value).toBe('کابل لگراند ویژه');
+
+      await chooseWay(loader, TEMPORARY);
+      expect(textbox(root, 'نام کامل')?.value).toBe('کابل NYY');
+    });
+
+    it('refuses no family of the other way after a save without a name', async () => {
+      const { fixture, loader, root, submit } = await setUpTemporary();
+      await submit();
+
+      await chooseWay(loader, CLASSIFIED);
+      await fixture.whenStable();
+
+      expect(root.querySelector('mat-error')).toBeNull();
+    });
+
+    it('starts a similar product from its name without the star, in this way alone', async () => {
+      const { loader, root } = await setUpTemporary({ mode: 'create', source: STARRED });
+      expect(textbox(root, 'نام کامل')?.value).toBe('کابل NYY');
+
+      await chooseWay(loader, CLASSIFIED);
+
+      expect(textbox(root, 'نام کامل')?.value).toBe('کابل NYY *');
+    });
+
+    it('offers the classified way alone, and another try, when the switch could not be read', async () => {
+      const { fixture, loader, root, httpMock } = await setUp(
+        { mode: 'create' },
+        undefined,
+        undefined,
+        null,
+      );
+      expect(await selectNamed(loader, 'خانواده محصول')).toBeDefined();
+      expect(await radioLabels(loader)).toEqual(['خودکار', 'دستی']);
+      expect(root.textContent).toContain('وضعیت ثبت محصول موقت بارگذاری نشد.');
+      // Not an alert: a refused save's own error is what must be read.
+      expect(root.querySelector('[role="alert"]')).toBeNull();
+
+      Array.from(root.querySelectorAll('button'))
+        .find((button) => button.textContent?.trim() === 'تلاش دوباره')
+        ?.click();
+      TestBed.inject(ApplicationRef).tick();
+      httpMock.expectOne(SWITCH).flush({ enabled: true });
+      await fixture.whenStable();
+
+      expect(await radioLabels(loader)).toContain(TEMPORARY);
+      expect(root.textContent).not.toContain('وضعیت ثبت محصول موقت بارگذاری نشد.');
+    });
+
+    it('holds the family back until the switch is known, so the form does not shift under it', async () => {
+      TestBed.configureTestingModule({
+        providers: [
+          provideHttpClient(),
+          provideHttpClientTesting(),
+          { provide: MatDialogRef, useValue: { close: vi.fn() } },
+          { provide: MAT_DIALOG_DATA, useValue: { mode: 'create' } },
+        ],
+      });
+      const fixture = TestBed.createComponent(ProductFormDialog);
+      const httpMock = TestBed.inject(HttpTestingController);
+      const app = TestBed.inject(ApplicationRef);
+      const root = fixture.nativeElement as HTMLElement;
+      app.tick();
+      httpMock.expectOne('/api/product-families').flush([NETWORK]);
+      app.tick();
+      expect(root.querySelector('mat-select')).toBeNull();
+      expect(root.querySelector('mat-progress-bar')).not.toBeNull();
+
+      httpMock.expectOne(SWITCH).flush({ enabled: true });
+      await fixture.whenStable();
+
+      expect(root.querySelector('mat-select')).not.toBeNull();
     });
   });
 

@@ -1,8 +1,10 @@
 import { ApplicationRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { Role } from '../../api/model';
+import { signInAs } from '../../core/identity/testing/sign-in-as';
 import { ATTRIBUTES, NETWORK } from '../../core/products/testing/classification-fixtures';
 import { DeleteDialog, DeleteDialogData } from './delete-dialog';
 import { FamilyFormDialog } from './family-form-dialog';
@@ -13,6 +15,7 @@ import { answerDialogs } from './testing/unconfirmed-change';
 
 const FAMILIES = { method: 'GET', url: '/api/product-families' };
 const ATTRIBUTES_URL = { method: 'GET', url: '/api/product-attributes' };
+const SWITCH = { method: 'GET', url: '/api/temporary-product-registration' };
 const FORBIDDEN = { status: 403, statusText: 'Forbidden' };
 
 const EMPTY_FAMILY = {
@@ -40,6 +43,34 @@ async function setUp({ families = [NETWORK, EMPTY_FAMILY], attributes = ATTRIBUT
 }
 
 describe('ProductClassificationPage', () => {
+  beforeEach(() => localStorage.clear());
+
+  // Issue #152.
+  it.each([
+    [Role.system_admin, true],
+    [Role.factory_manager, false],
+  ])('for %s, has and reads the temporary registration switch: %s', async (role, shown) => {
+    const { root, httpMock } = render(ProductClassificationPage);
+    await signInAs(role, httpMock);
+    TestBed.inject(ApplicationRef).tick();
+
+    expect(httpMock.match(SWITCH)).toHaveLength(shown ? 1 : 0);
+    expect(root.querySelector('app-temporary-registration-section') !== null).toBe(shown);
+  });
+
+  it('keeps the switch when the families could not be read', async () => {
+    const { fixture, root, httpMock, alert } = render(ProductClassificationPage);
+    await signInAs(Role.system_admin, httpMock);
+    TestBed.inject(ApplicationRef).tick();
+    httpMock.expectOne(SWITCH).flush({ enabled: false });
+    httpMock.expectOne(FAMILIES).error(new ProgressEvent('error'));
+    httpMock.expectOne(ATTRIBUTES_URL).flush([]);
+    await fixture.whenStable();
+
+    expect(alert()).toContain('طبقه‌بندی محصولات بارگذاری نشد.');
+    expect(root.querySelector('[role="switch"]')).not.toBeNull();
+  });
+
   it('lists each family: its page, its levels, its products, and whether values are missing', async () => {
     const { root } = await setUp();
 

@@ -22,6 +22,9 @@ describe('ACTION_LABELS', () => {
     ['Reactivated', 'فعال سازی دوباره'],
     // A folder or product moved to another place in the product tree.
     ['Moved', 'انتقال'],
+    // Issue #152: temporary product registration switched on, and a product registered by it.
+    ['Activated', 'فعال‌سازی'],
+    ['RegisteredTemporarily', 'ثبت موقت'],
   ] as const)("names the '%s' action in Persian", (action, label) => {
     expect(ACTION_LABELS[action]).toBe(label);
   });
@@ -35,6 +38,9 @@ describe('actionLabel', () => {
     ['PmPlanItem', 'Deleted', 'حذف ردیف غیرفعال برنامه'],
     ['Equipment', 'Deleted', 'حذف تجهیز'],
     ['Equipment', 'Reactivated', 'فعال سازی دوباره تجهیز'],
+    ['TemporaryProductRegistration', 'Activated', 'فعال‌سازی ثبت محصول موقت'],
+    ['TemporaryProductRegistration', 'Deactivated', 'غیرفعال‌سازی ثبت محصول موقت'],
+    ['Product', 'RegisteredTemporarily', 'ثبت محصول موقت'],
   ] as const)("names a '%s' '%s' entry by what it did to it", (recordType, action, label) => {
     expect(actionLabel(recordType, action)).toBe(label);
   });

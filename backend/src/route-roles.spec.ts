@@ -25,6 +25,8 @@ import { ProductController } from '@products/infrastructure/http/controllers/pro
 import { ProductAttributeController } from '@products/infrastructure/http/controllers/product-attribute/product-attribute.controller';
 import { ProductFamilyController } from '@products/infrastructure/http/controllers/product-family/product-family.controller';
 import { ProductFolderController } from '@products/infrastructure/http/controllers/product-folder/product-folder.controller';
+import { TemporaryProductController } from '@products/infrastructure/http/controllers/temporary-product/temporary-product.controller';
+import { TemporaryProductRegistrationController } from '@products/infrastructure/http/controllers/temporary-product-registration/temporary-product-registration.controller';
 
 type ControllerClass = abstract new (...args: never[]) => unknown;
 
@@ -244,6 +246,37 @@ describe('route roles', () => {
         [Role.SystemAdmin, Role.FactoryManager],
       ]);
     }
+  });
+
+  // Issue #152: registered by whoever writes products, while the System Admin
+  // alone lets them.
+  it('leaves the switch of temporary products to the system admin alone, readable to every production role, their registration to the products’ writers', () => {
+    const routes = guardedRoutes(
+      ProductsControllers.filter((controller: ControllerClass) =>
+        (
+          [
+            TemporaryProductController,
+            TemporaryProductRegistrationController,
+          ] as ControllerClass[]
+        ).includes(controller),
+      ),
+    );
+
+    expect(
+      Object.fromEntries(routes.map((route) => [route.name, route.roles])),
+    ).toEqual({
+      [`${TemporaryProductRegistrationController.name}.get`]: [
+        ...PRODUCTION_ROLES,
+      ],
+      [`${TemporaryProductRegistrationController.name}.set`]: [
+        Role.SystemAdmin,
+      ],
+      [`${TemporaryProductController.name}.register`]: [
+        Role.SystemAdmin,
+        Role.Management,
+        Role.FactoryManager,
+      ],
+    });
   });
 
   it('leaves completing the activities’ missing specialties to the system admin alone', () => {

@@ -89,4 +89,27 @@ describe('ProductTree', () => {
       ProductFolderNotFound,
     );
   });
+
+  describe('highest temporary number', () => {
+    it('is the highest a product or folder holds, at any depth', async () => {
+      const world = new ProductClassificationWorld();
+      world.unclassified('کابل NYY *', 'TMP-12');
+      world.unclassified('کابل NYM *', 'TMP-9');
+      world.unclassified('کابل NYZ *', 'TMP-B40');
+      expect(await world.tree.highestTemporaryNumber()).toBe(12);
+
+      const folder = world.folders.seedUnder(null, 'شبکه', '01');
+      world.folders.seedUnder(folder, 'مس', 'TMP-30');
+
+      expect(await world.tree.highestTemporaryNumber()).toBe(30);
+    });
+
+    it('is 0 when nothing has one, a product without a code included', async () => {
+      const world = new ProductClassificationWorld();
+      world.unclassified('کابل NYY', null);
+      world.unclassified('کابل NYM', '07');
+
+      expect(await world.tree.highestTemporaryNumber()).toBe(0);
+    });
+  });
 });

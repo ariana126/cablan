@@ -125,6 +125,15 @@ export function canManageProductTree(role: Role | null): boolean {
   return role !== null && PRODUCT_TREE_MANAGERS.includes(role);
 }
 
+/** Who switches the registration of temporary products on and off (issue #152) — the System Admin
+ * alone. The Factory Manager reaches `/product-classification` too, but not this section of it. */
+const TEMPORARY_PRODUCT_SWITCHERS: readonly Role[] = [Role.system_admin];
+
+/** Whether this role may switch temporary product registration on or off. */
+export function canSwitchTemporaryProducts(role: Role | null): boolean {
+  return role !== null && TEMPORARY_PRODUCT_SWITCHERS.includes(role);
+}
+
 /** Who writes products (issue #139) — the API's `@Roles()` on `/products`: Management, the
  * Factory Manager and the System Admin. It decides whether a product's page and its row offer
  * «ویرایش», «تعریف محصول مشابه» and «حذف»; they are exactly who reaches `/products` today, so a

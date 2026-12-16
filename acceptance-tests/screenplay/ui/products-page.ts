@@ -10,6 +10,10 @@ const DECLINE_MI_OFFER = 'خیر';
 /** The two choices of «نحوه نام‌گذاری». */
 export type ProductNamingLabel = 'خودکار' | 'دستی';
 
+/** The two choices of «روش ثبت» (issue #152). */
+export type RegistrationWayLabel =
+  'بر اساس خانواده و ویژگی‌ها' | 'محصول موقت (بدون طبقه‌بندی)';
+
 /** Whichever dialog is open — one is, on this page, but for a confirmation stacked over it. */
 const openDialog = () => PageElement.located(By.role('dialog'));
 
@@ -53,6 +57,31 @@ export const ProductsPage = {
     PageElement.located(
       By.role('button', { name: 'محصول جدید', exact: true }),
     ).describedAs('new product button'),
+
+  /**
+   * «روش ثبت» (issue #152): the radio group above everything else in the new product form, there
+   * only while temporary product registration is on. The markup contract of
+   * `docs/superpowers/plans/2026-12-16-temporary-product-registration.md`: ASSUMPTION until a suite
+   * run confirms it.
+   */
+  registrationWays: () =>
+    PageElement.located(By.role('radiogroup', { name: 'روش ثبت', exact: true }))
+      .of(openDialog())
+      .describedAs('ways to register a product'),
+
+  /** One of its radios; the classified way is preselected. ASSUMPTION, as `registrationWays`. */
+  registrationWay: (label: RegistrationWayLabel) =>
+    PageElement.located(By.role('radio', { name: label, exact: true }))
+      .of(ProductsPage.registrationWays())
+      .describedAs(`«${label}» way to register`),
+
+  /** «نحوه نام‌گذاری» whole: a temporary product's form has none. */
+  namingChoices: () =>
+    PageElement.located(
+      By.role('radiogroup', { name: 'نحوه نام‌گذاری', exact: true }),
+    )
+      .of(openDialog())
+      .describedAs('product naming choices'),
 
   /**
    * «خانواده محصول»: a `mat-select` in the open form, offering each family by name. On an

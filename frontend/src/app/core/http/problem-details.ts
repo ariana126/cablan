@@ -201,6 +201,10 @@ export const PROBLEM = {
   productTreeParentFull: 'https://my-api-doc.dev/problems/product-tree-parent-full',
   /** Product tree: another product anywhere in the tree already has this full name (`fullName`). */
   productFullNameTaken: 'https://my-api-doc.dev/problems/product-full-name-taken',
+  /** `POST /api/temporary-products` (issue #152) — the System Admin has temporary product
+   * registration switched off. */
+  temporaryProductRegistrationDisabled:
+    'https://my-api-doc.dev/problems/temporary-product-registration-disabled',
   /** A product, or an attribute's addition, without a value for an attribute (`attributeName`). */
   productAttributeValueMissing: 'https://my-api-doc.dev/problems/product-attribute-value-missing',
   /** A value the branch does not allow (`attributeName`, `valueName`). */

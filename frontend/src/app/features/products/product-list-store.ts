@@ -8,6 +8,7 @@ import {
   ProductListView,
   ProductScope,
   ProductSort,
+  UNCLASSIFIED_PRODUCTS,
 } from '../../core/products/product-list';
 import { AppProduct } from '../../core/products/products-gateway';
 
@@ -108,10 +109,11 @@ export class ProductListStore {
     this.update({ page, pageSize });
   }
 
-  /** Shows a product just registered where it was filed, whatever the list was narrowed to. */
+  /** Shows a product just registered where it was filed, whatever the list was narrowed to. Only an
+   * unclassified one is in no folder; until it is read, `liveBranch` may still show every product. */
   reveal({ id, folderId }: AppProduct): void {
     this.update({
-      branch: folderId === null ? ALL_PRODUCTS : { kind: 'folder', folderId },
+      branch: folderId === null ? UNCLASSIFIED_PRODUCTS : { kind: 'folder', folderId },
       revealedFolder: folderId ?? undefined,
       query: '',
       filters: {},

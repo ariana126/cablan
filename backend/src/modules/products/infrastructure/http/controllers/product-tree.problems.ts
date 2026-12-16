@@ -39,6 +39,14 @@ export const ProductTreeParentFullSchema = domainErrorSchema(
   },
 );
 
+// Issue #152: nobody registers a temporary product while that is off.
+export const TemporaryProductRegistrationDisabledSchema = domainErrorSchema(
+  'temporary-product-registration-disabled',
+  'Temporary Product Registration Disabled',
+  409,
+  'The registration of temporary products is switched off',
+);
+
 export const ProductFullNameTakenSchema = domainErrorSchema(
   'product-full-name-taken',
   'Product Full Name Taken',

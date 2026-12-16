@@ -1,11 +1,22 @@
 import { d, Interaction, Question, Task } from '@serenity-js/core';
-import { contain, Ensure, equals, or } from '@serenity-js/assertions';
+import {
+  and,
+  contain,
+  Ensure,
+  equals,
+  includes,
+  or,
+} from '@serenity-js/assertions';
 import {
   DeleteRequest,
   LastResponse,
   PostRequest,
   Send,
 } from '@serenity-js/rest';
+import { Text } from '@serenity-js/web';
+import { WaitUntil } from '../common/polling';
+import { lastRefusalDoor } from '../common/refusal-door-context';
+import { OpenDialog } from '../ui/dialog-alert';
 import {
   EnsureProblemDetail,
   EnsureValidationErrorFor,
@@ -720,7 +731,8 @@ export const byId = <T extends { id: string }>(records: T[]): T[] =>
   [...records].sort((a, b) => a.id.localeCompare(b.id));
 
 // ---------------------------------------------------------------------------------------------
-// What the actor was told — every attempt of these features goes over the API
+// What the actor was told — every attempt of these features goes over the API, but for
+// registring-temporary-product.feature's taken name
 
 /**
  * The answer an attempt got, judged by its own step: refused, with one of `statuses`. What the
@@ -761,9 +773,25 @@ export const EnsureToldTheFolderIsFull = (): Task => {
   );
 };
 
-/** «به او گفته شود که نام کامل «…» قبلا برای محصول دیگری ثبت شده است» — 409
- * `product-full-name-taken`, naming the full name. */
+/** «به او گفته شود که نام کامل «…» قبلا برای محصول دیگری ثبت شده است» — read where the attempt was
+ * made (`common/refusal-door-context.ts`): off the still-open product form, or from the API's 409
+ * `product-full-name-taken`. Both name the full name. */
 export const EnsureToldTheFullNameIsTaken = (fullName: string): Task =>
+  lastRefusalDoor() === 'browser'
+    ? EnsureTheFormSaysTheFullNameIsTaken(fullName)
+    : EnsureTheResponseSaysTheFullNameIsTaken(fullName);
+
+/** Also what a browser attempt's own step judges its answer by. */
+export const EnsureTheFormSaysTheFullNameIsTaken = (fullName: string): Task =>
+  Task.where(
+    d`#actor ensures the product form says full name "${fullName}" is taken`,
+    WaitUntil(
+      Text.of(OpenDialog.alert()),
+      and(includes(`«${fullName}»`), includes('برای محصول دیگری ثبت شده است')),
+    ),
+  );
+
+const EnsureTheResponseSaysTheFullNameIsTaken = (fullName: string): Task =>
   Task.where(
     d`#actor ensures they were told full name "${fullName}" is taken`,
     EnsureProblemDetail(409, 'product-full-name-taken'),

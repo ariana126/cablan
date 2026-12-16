@@ -18,10 +18,12 @@ function problemResponse(status: number, body: unknown): HttpErrorResponse {
 }
 
 const MODEL: ProductFormModel = {
+  way: 'classified',
   familyId: 'network',
   values: [{ attributeId: 'conductor', attributeName: 'جنس هادی', valueId: 'cu' }],
   naming: 'manual',
   name: 'ویجت',
+  temporaryName: '',
   code: '07',
 };
 

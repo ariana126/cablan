@@ -81,6 +81,19 @@ describe('ProductListStore', () => {
     });
   });
 
+  it('reveals a temporary product among the unclassified ones (issue #152)', () => {
+    const { sut } = setUp();
+    sut.chooseBranch(NET);
+    sut.reveal(aProduct({ id: 'new', folderId: null }));
+
+    expect(sut.state()).toMatchObject({
+      branch: UNCLASSIFIED_PRODUCTS,
+      revealedFolder: undefined,
+      page: { of: 'new', otherwise: 0 },
+      mark: { productId: 'new', change: 'registered' },
+    });
+  });
+
   it('leaves the mark behind with the page, and keeps the page a product was on', () => {
     const { sut } = setUp();
     sut.markEdited('p1');

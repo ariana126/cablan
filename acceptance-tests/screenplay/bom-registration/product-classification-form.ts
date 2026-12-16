@@ -50,7 +50,7 @@ import { ProductSummary } from './view-product-list';
  * answers it — once the confirmation is open, so no `When` passes over a save that was refused.
  */
 
-const LocateTheClassificationPage = (): Task =>
+export const LocateTheClassificationPage = (): Task =>
   Task.where(
     '#actor locates the product classification page',
     LogIn.using(

@@ -122,6 +122,16 @@ export class ProductTree {
     );
   }
 
+  /** The highest `n` of the `TMP-<n>` codes held anywhere, 0 for none. */
+  async highestTemporaryNumber(): Promise<number> {
+    const folders = await this.folders.list();
+    const products = await this.products.list();
+    const numbers = [...folders, ...products].map(
+      (node) => node.code()?.temporaryNumber() ?? 0,
+    );
+    return Math.max(0, ...numbers);
+  }
+
   /** Every product below the folder, at any depth. */
   async productsBelow(folderId: Identity): Promise<Product[]> {
     const subtree = await this.folders.subtreeOf(folderId);

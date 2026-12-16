@@ -1,5 +1,6 @@
 import { GetCompositionCatalogHandler } from '@products/application/queries/get-composition-catalog/get-composition-catalog.handler';
 import { GetProductHandler } from '@products/application/queries/get-product/get-product.handler';
+import { GetTemporaryProductRegistrationHandler } from '@products/application/queries/get-temporary-product-registration/get-temporary-product-registration.handler';
 import { ListComponentsHandler } from '@products/application/queries/list-components/list-components.handler';
 import { ListMaterialsHandler } from '@products/application/queries/list-materials/list-materials.handler';
 import { ListProductAttributesHandler } from '@products/application/queries/list-product-attributes/list-product-attributes.handler';
@@ -19,6 +20,8 @@ export const QueryHandlers = [
   // products
   ListProductsHandler,
   GetProductHandler,
+  // temporary products
+  GetTemporaryProductRegistrationHandler,
   // product folders
   ListProductFoldersHandler,
   // what products are classified by

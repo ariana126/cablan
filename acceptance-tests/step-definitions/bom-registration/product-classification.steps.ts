@@ -4,6 +4,7 @@ import {
   performAsAnObserverOtherThanTheActor as asAnObserver,
   performAsTheSystemAdmin as asTheSystemAdmin,
 } from '../../screenplay/common/observer';
+import { lastRefusalDoor } from '../../screenplay/common/refusal-door-context';
 import { EnsureToldTheRecordIsUsedIn } from '../../screenplay/common/record-dependents';
 import {
   AttemptThroughARemovedDoor,
@@ -75,6 +76,7 @@ import {
   RegisterProduct,
   RegisterProductUnlessRegistered,
 } from '../../screenplay/bom-registration/register-product';
+import { EnsureTheNewProductFormIsStillOpen } from '../../screenplay/bom-registration/temporary-product';
 import { EnsureProductIsRegistered } from '../../screenplay/bom-registration/record-dependencies';
 
 /**
@@ -286,8 +288,13 @@ When(
     ),
 );
 
+// Also registring-temporary-product.feature's, two of whose attempts are made in the product form.
 Then('هیچ محصول جدیدی ثبت نشده باشد', async () => {
-  await actorInTheSpotlight().attemptsTo(EnsureTheRegistrationWasRefused());
+  await actorInTheSpotlight().attemptsTo(
+    lastRefusalDoor() === 'browser'
+      ? EnsureTheNewProductFormIsStillOpen()
+      : EnsureTheRegistrationWasRefused(),
+  );
   return asAnObserver(EnsureNoNewProductWasRegistered());
 });
 

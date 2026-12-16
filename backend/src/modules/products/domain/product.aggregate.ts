@@ -4,11 +4,13 @@ import { ProductDeleted } from './events/product-deleted.event';
 import { ProductFullNameChanged } from './events/product-full-name-changed.event';
 import { ProductRegistered } from './events/product-registered.event';
 import { ProductRenamed } from './events/product-renamed.event';
+import { TemporaryProductRegistered } from './events/temporary-product-registered.event';
 import {
   ChosenValue,
   ProductClassification,
 } from './value/product-classification.vo';
 import { ProductFullName } from './value/product-full-name.vo';
+import { TemporaryProductName } from './value/temporary-product-name.vo';
 import { TreeNodeCode } from './value/tree-node-code.vo';
 import { TreePath } from './value/tree-path.vo';
 
@@ -62,6 +64,30 @@ export class Product extends AggregateRoot {
         fullName.asString(),
         code.asString(),
         placed.folderId?.asString() ?? null,
+        fullName.asString(),
+        placed.fullCode,
+      ),
+    );
+    return product;
+  }
+
+  /**
+   * A new product known by its full name alone: at the root, without a
+   * family, as the carried-over ones are (issue #152).
+   */
+  public static registerTemporary(
+    name: TemporaryProductName,
+    code: TreeNodeCode,
+  ): Product {
+    const fullName = name.asFullName();
+    const placed = Product.locationAt(TreePath.root(), code);
+    const product = new Product(Identity.new(), fullName, code, placed, null);
+    product.recordThat(
+      new TemporaryProductRegistered(
+        product.id.asString(),
+        fullName.asString(),
+        code.asString(),
+        null,
         fullName.asString(),
         placed.fullCode,
       ),
@@ -164,7 +190,7 @@ export class Product extends AggregateRoot {
     );
   }
 
-  /** `null` for a product carried over from before families existed. */
+  /** `null` for a product without a family: carried over, or temporary. */
   public classification(): ProductClassification | null {
     return this._classification;
   }

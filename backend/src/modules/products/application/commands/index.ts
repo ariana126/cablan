@@ -16,12 +16,14 @@ import { RegisterMaterialHandler } from '@products/application/commands/register
 import { RegisterProductHandler } from '@products/application/commands/register-product/register-product.handler';
 import { RegisterProductAttributeHandler } from '@products/application/commands/register-product-attribute/register-product-attribute.handler';
 import { RegisterProductFamilyHandler } from '@products/application/commands/register-product-family/register-product-family.handler';
+import { RegisterTemporaryProductHandler } from '@products/application/commands/register-temporary-product/register-temporary-product.handler';
 import { RemoveProductAttributeValueHandler } from '@products/application/commands/remove-product-attribute-value/remove-product-attribute-value.handler';
 import { RemoveProductFamilyAttributeHandler } from '@products/application/commands/remove-product-family-attribute/remove-product-family-attribute.handler';
 import { RenameProductAttributeHandler } from '@products/application/commands/rename-product-attribute/rename-product-attribute.handler';
 import { RenameProductAttributeValueHandler } from '@products/application/commands/rename-product-attribute-value/rename-product-attribute-value.handler';
 import { RevertMaterialImportHandler } from '@products/application/commands/revert-material-import/revert-material-import.handler';
 import { SetAllowedValuesHandler } from '@products/application/commands/set-allowed-values/set-allowed-values.handler';
+import { SetTemporaryProductRegistrationHandler } from '@products/application/commands/set-temporary-product-registration/set-temporary-product-registration.handler';
 
 export const CommandHandlers = [
   // materials
@@ -38,6 +40,9 @@ export const CommandHandlers = [
   RegisterProductHandler,
   EditProductHandler,
   DeleteProductHandler,
+  // temporary products
+  RegisterTemporaryProductHandler,
+  SetTemporaryProductRegistrationHandler,
   // product folders
   EditProductFolderHandler,
   // attributes

@@ -126,6 +126,9 @@ const ACTION_KINDS: Readonly<Record<AppAuditAction, 'create' | 'update' | 'delet
   Reactivated: 'update',
   // A folder or product moved in the product tree: where it sits changed, like an edit.
   Moved: 'update',
+  // A setting switched on changes its state; its product is a new record.
+  Activated: 'update',
+  RegisteredTemporarily: 'create',
 };
 
 /**

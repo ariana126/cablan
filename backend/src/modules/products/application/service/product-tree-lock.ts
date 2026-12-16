@@ -12,6 +12,10 @@ import { Identity } from '@framework/domain';
  * product is placed in a folder another request is removing, and no change of
  * the classification rewrites a product another request is writing. An edit
  * takes the per-parent lock next, for the codes beside it.
+ *
+ * Registering a temporary product, and switching that registration on or off,
+ * take it exclusive too: no `TMP-<n>` number is given twice, and none is
+ * registered after the switch-off.
  */
 export abstract class ProductTreeLock {
   abstract lockStructureShared(): Promise<void>;

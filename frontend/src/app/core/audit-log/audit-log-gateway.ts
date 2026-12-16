@@ -38,7 +38,9 @@ export type AppRecordType =
   | 'ProductFolder'
   /** The product classification (issue #149): families, and attributes with their values. */
   | 'ProductFamily'
-  | 'ProductAttribute';
+  | 'ProductAttribute'
+  /** The switch for registering temporary products (issue #152). */
+  | 'TemporaryProductRegistration';
 
 /** The kinds of event the audit log records: the three mutations every record type has, a daily
  * BOM's review — approved, rejected, or sent back to pending by an edit — and a bulk material
@@ -58,7 +60,10 @@ export type AppAuditAction =
   | 'Deactivated'
   | 'Reactivated'
   /** A folder or product moved to another place in the product tree. */
-  | 'Moved';
+  | 'Moved'
+  /** Temporary product registration switched on, and a product registered by it (issue #152). */
+  | 'Activated'
+  | 'RegisteredTemporarily';
 
 /** One row of the audit log — every field always present, unlike the generated response item. */
 export interface AppAuditLogEntry {

@@ -7761,6 +7761,420 @@
         ]
       }
     },
+    "/api/temporary-product-registration": {
+      "get": {
+        "operationId": "TemporaryProductRegistrationController_get",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "enabled"
+                  ],
+                  "properties": {
+                    "enabled": {
+                      "type": "boolean",
+                      "example": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "about:blank"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Unauthorized"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 401
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not a production role"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Whether products can be registered by their full name alone",
+        "tags": [
+          "Temporary products"
+        ]
+      },
+      "put": {
+        "operationId": "TemporaryProductRegistrationController_set",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetTemporaryProductRegistrationDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "enabled"
+                  ],
+                  "properties": {
+                    "enabled": {
+                      "type": "boolean",
+                      "example": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "https://my-api-doc.dev/problems/validation-error"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Validation Error"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 400
+                    },
+                    "detail": {
+                      "type": "string",
+                      "example": "One or more fields failed validation."
+                    },
+                    "errors": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "field": {
+                            "type": "string",
+                            "example": "email"
+                          },
+                          "message": {
+                            "type": "string",
+                            "example": "email must be an email"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "about:blank"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Unauthorized"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 401
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not a System Admin user"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Switch the registration of temporary products on or off for the whole system",
+        "tags": [
+          "Temporary products"
+        ]
+      }
+    },
+    "/api/temporary-products": {
+      "post": {
+        "operationId": "TemporaryProductController_register",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterTemporaryProductDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Product registered successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "example": "550e8400-e29b-41d4-a716-446655440000"
+                    },
+                    "name": {
+                      "type": "string",
+                      "description": "Empty when named automatically, else the full name",
+                      "example": ""
+                    },
+                    "naming": {
+                      "type": "string",
+                      "enum": [
+                        "automatic",
+                        "manual"
+                      ],
+                      "example": "automatic"
+                    },
+                    "code": {
+                      "type": "string",
+                      "nullable": true,
+                      "example": "07"
+                    },
+                    "folderId": {
+                      "type": "string",
+                      "nullable": true,
+                      "example": "550e8400-e29b-41d4-a716-446655440003"
+                    },
+                    "fullName": {
+                      "type": "string",
+                      "example": "کابل شبکه مس 0.52"
+                    },
+                    "fullCode": {
+                      "type": "string",
+                      "nullable": true,
+                      "example": "01/01/02/01"
+                    },
+                    "familyId": {
+                      "type": "string",
+                      "nullable": true,
+                      "example": "550e8400-e29b-41d4-a716-446655440004"
+                    },
+                    "familyName": {
+                      "type": "string",
+                      "nullable": true,
+                      "example": "کابل شبکه"
+                    },
+                    "attributes": {
+                      "type": "array",
+                      "description": "Its values, in the order the product tree branches by",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "attributeId",
+                          "attributeName",
+                          "valueId",
+                          "valueName"
+                        ],
+                        "properties": {
+                          "attributeId": {
+                            "type": "string",
+                            "example": "550e8400-e29b-41d4-a716-446655440001"
+                          },
+                          "attributeName": {
+                            "type": "string",
+                            "example": "جنس هادی"
+                          },
+                          "valueId": {
+                            "type": "string",
+                            "example": "550e8400-e29b-41d4-a716-446655440002"
+                          },
+                          "valueName": {
+                            "type": "string",
+                            "example": "مس"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "https://my-api-doc.dev/problems/validation-error"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Validation Error"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 400
+                    },
+                    "detail": {
+                      "type": "string",
+                      "example": "One or more fields failed validation."
+                    },
+                    "errors": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "field": {
+                            "type": "string",
+                            "example": "email"
+                          },
+                          "message": {
+                            "type": "string",
+                            "example": "email must be an email"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "about:blank"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Unauthorized"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 401
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not a System Admin, Management or Factory Manager user"
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/temporary-product-registration-disabled"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Temporary Product Registration Disabled"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 409
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "The registration of temporary products is switched off"
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/product-full-name-taken"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Product Full Name Taken"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 409
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "Another product's full name is already \"شبکه UTP مس\""
+                        },
+                        "fullName": {
+                          "type": "string",
+                          "example": "شبکه UTP مس"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Register a product by its full name alone, at the root with the next TMP-<n> code, while the System Admin allows it",
+        "tags": [
+          "Temporary products"
+        ]
+      }
+    },
     "/api/manufacturing-instructions": {
       "get": {
         "operationId": "ManufacturingInstructionController_list",
@@ -22767,7 +23181,8 @@
                               "QcExecution",
                               "ProductFolder",
                               "ProductFamily",
-                              "ProductAttribute"
+                              "ProductAttribute",
+                              "TemporaryProductRegistration"
                             ],
                             "example": "StandardBom"
                           },
@@ -22790,7 +23205,9 @@
                               "Retired",
                               "Deactivated",
                               "Reactivated",
-                              "Moved"
+                              "Moved",
+                              "Activated",
+                              "RegisteredTemporarily"
                             ],
                             "example": "Edited"
                           }
@@ -22941,7 +23358,8 @@
                           "QcExecution",
                           "ProductFolder",
                           "ProductFamily",
-                          "ProductAttribute"
+                          "ProductAttribute",
+                          "TemporaryProductRegistration"
                         ]
                       },
                       "example": [
@@ -22966,7 +23384,9 @@
                           "Retired",
                           "Deactivated",
                           "Reactivated",
-                          "Moved"
+                          "Moved",
+                          "Activated",
+                          "RegisteredTemporarily"
                         ]
                       },
                       "example": [
@@ -23891,6 +24311,31 @@
           "attributeId",
           "values",
           "productValues"
+        ]
+      },
+      "SetTemporaryProductRegistrationDto": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "example": true
+          }
+        },
+        "required": [
+          "enabled"
+        ]
+      },
+      "RegisterTemporaryProductDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "کابل NYY",
+            "description": "Its full name. Stored with \" *\" at its end, once, whether typed or not"
+          }
+        },
+        "required": [
+          "name"
         ]
       },
       "RegisterMiComponentDto": {
@@ -25780,7 +26225,8 @@
                 "QcExecution",
                 "ProductFolder",
                 "ProductFamily",
-                "ProductAttribute"
+                "ProductAttribute",
+                "TemporaryProductRegistration"
               ]
             },
             "example": [
@@ -25805,7 +26251,9 @@
                 "Retired",
                 "Deactivated",
                 "Reactivated",
-                "Moved"
+                "Moved",
+                "Activated",
+                "RegisteredTemporarily"
               ]
             },
             "example": [

@@ -38,6 +38,7 @@ import { ProductFullNameTaken } from '@products/domain/exceptions/product-full-n
 import { ProductFullNamesClash } from '@products/domain/exceptions/product-full-names-clash.exception';
 import { ProductTreeCodeTaken } from '@products/domain/exceptions/product-tree-code-taken.exception';
 import { ProductTreeParentFull } from '@products/domain/exceptions/product-tree-parent-full.exception';
+import { TemporaryProductRegistrationOff } from '@products/domain/exceptions/temporary-product-registration-off.exception';
 import { ComponentName } from '@products/domain/value/component-name.vo';
 import { MaterialCode } from '@products/domain/value/material-code.vo';
 import { MaterialName } from '@products/domain/value/material-name.vo';
@@ -247,6 +248,17 @@ describe('Problem Details for materials, components and products', () => {
 
   // Issue #136.
   // The product tree.
+  it('maps a temporary product refused while that is off to a 409', () => {
+    const problem = problemFor(TemporaryProductRegistrationOff.create());
+
+    expect({ ...problem }).toMatchObject({
+      typeUri: 'temporary-product-registration-disabled',
+      title: 'Temporary Product Registration Disabled',
+      status: HttpStatus.CONFLICT,
+    });
+    expect(problem.extensionMembers).toBeUndefined();
+  });
+
   it('maps an unknown folder to a 404 carrying its id', () => {
     expect({
       ...problemFor(ProductFolderNotFound.withId('f-1')),

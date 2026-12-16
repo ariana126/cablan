@@ -168,6 +168,8 @@ describe('AuditLogChangesDialog', () => {
     ['Deactivated', 'غیرفعال‌شده توسط مصطفی'],
     ['Reactivated', 'دوباره فعال‌شده توسط مصطفی'],
     ['Moved', 'منتقل‌شده توسط مصطفی'],
+    ['Activated', 'فعال‌شده توسط مصطفی'],
+    ['RegisteredTemporarily', 'موقتاً ثبت‌شده توسط مصطفی'],
   ] as const)('names a %s entry by what the actor did', async (action, subtitle) => {
     const { fixture, httpMock, root } = setUp({ ...data, action });
 

@@ -46,7 +46,7 @@ export interface AppProduct {
   readonly attributes: readonly AppProductAttributeValue[];
 }
 
-function toAppProduct(item: ProductControllerList200Item): AppProduct {
+export function toAppProduct(item: ProductControllerList200Item): AppProduct {
   return {
     id: item.id ?? '',
     name: item.name ?? '',

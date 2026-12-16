@@ -7,6 +7,8 @@ import { MatIcon } from '@angular/material/icon';
 import { Router, RouterLink } from '@angular/router';
 import { Observable } from 'rxjs';
 
+import { CurrentUserStore } from '../../core/identity/current-user-store';
+import { canSwitchTemporaryProducts } from '../../core/identity/permissions';
 import {
   AppAttributeValue,
   AppProductAttribute,
@@ -26,12 +28,14 @@ import { PersianNumberPipe } from '../../ui/persian-number/persian-number-pipe';
 import { DeleteDialog, DeleteDialogData } from './delete-dialog';
 import { FamilyFormDialog, FamilyFormDialogData } from './family-form-dialog';
 import { newValueDialog, openNameDialog } from './name-dialogs';
+import { TemporaryRegistrationSection } from './temporary-registration-section';
 
 /**
  * `/product-classification`: what products are registered by (issue #149) — the families, each
  * opening its own page, and the attributes with their values, which every family shares. For the
  * System Admin and the Factory Manager. A family just defined opens at once: it has no allowed
- * values yet, so nothing can be registered in it.
+ * values yet, so nothing can be registered in it. The System Admin also switches the registration of
+ * temporary products here (issue #152), whatever the reads of the rest do.
  */
 @Component({
   selector: 'app-product-classification-page',
@@ -46,6 +50,7 @@ import { newValueDialog, openNameDialog } from './name-dialogs';
     PageHeader,
     PersianNumberPipe,
     RouterLink,
+    TemporaryRegistrationSection,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -65,6 +70,11 @@ import { newValueDialog, openNameDialog } from './name-dialogs';
           </button>
         }
       </app-page-header>
+
+      <!-- Above the lists: they grow as they load, and would move the switch from under a click. -->
+      @if (switchesTemporaryProducts()) {
+        <app-temporary-registration-section />
+      }
 
       @if (forbidden()) {
         <app-error-banner message="شما دسترسی لازم برای مشاهده این بخش را ندارید." />
@@ -192,6 +202,11 @@ export class ProductClassificationPage {
   private readonly attributesGateway = inject(ProductAttributesGateway);
   private readonly dialog = inject(MatDialog);
   private readonly router = inject(Router);
+  private readonly currentUser = inject(CurrentUserStore);
+
+  protected readonly switchesTemporaryProducts = computed(() =>
+    canSwitchTemporaryProducts(this.currentUser.role()),
+  );
 
   protected readonly familiesResource = rxResource({
     stream: () => this.familiesGateway.list(),

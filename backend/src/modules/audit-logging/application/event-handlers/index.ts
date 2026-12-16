@@ -63,6 +63,9 @@ import { ProductFolderEditedAuditHandler } from '@audit-logging/application/even
 import { ProductFullNameChangedAuditHandler } from '@audit-logging/application/event-handlers/products/product-full-name-changed.handler';
 import { ProductRegisteredAuditHandler } from '@audit-logging/application/event-handlers/products/product-registered.handler';
 import { ProductRenamedAuditHandler } from '@audit-logging/application/event-handlers/products/product-renamed.handler';
+import { TemporaryProductRegisteredAuditHandler } from '@audit-logging/application/event-handlers/products/temporary-product-registered.handler';
+import { TemporaryProductRegistrationDisabledAuditHandler } from '@audit-logging/application/event-handlers/products/temporary-product-registration-disabled.handler';
+import { TemporaryProductRegistrationEnabledAuditHandler } from '@audit-logging/application/event-handlers/products/temporary-product-registration-enabled.handler';
 
 export const EventHandlers = [
   // identity
@@ -97,6 +100,10 @@ export const EventHandlers = [
   ProductFamilyAllowedValuesChangedAuditHandler,
   ProductFamilyAttributeAddedAuditHandler,
   ProductFamilyAttributeRemovedAuditHandler,
+  // products: temporary ones and their switch (issue #152)
+  TemporaryProductRegisteredAuditHandler,
+  TemporaryProductRegistrationEnabledAuditHandler,
+  TemporaryProductRegistrationDisabledAuditHandler,
   // manufacturing-instructions: MIs (ADR 0011) and standard BOMs
   ManufacturingInstructionRegisteredAuditHandler,
   ManufacturingInstructionEditedAuditHandler,

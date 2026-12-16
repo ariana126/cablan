@@ -17,6 +17,9 @@ import { MaterialEditedAuditHandler } from '@audit-logging/application/event-han
 import { MaterialImportRevertedAuditHandler } from '@audit-logging/application/event-handlers/products/material-import-reverted.handler';
 import { MaterialRegisteredAuditHandler } from '@audit-logging/application/event-handlers/products/material-registered.handler';
 import { MaterialsImportedAuditHandler } from '@audit-logging/application/event-handlers/products/materials-imported.handler';
+import { TemporaryProductRegisteredAuditHandler } from '@audit-logging/application/event-handlers/products/temporary-product-registered.handler';
+import { TemporaryProductRegistrationDisabledAuditHandler } from '@audit-logging/application/event-handlers/products/temporary-product-registration-disabled.handler';
+import { TemporaryProductRegistrationEnabledAuditHandler } from '@audit-logging/application/event-handlers/products/temporary-product-registration-enabled.handler';
 import { DOMAIN_EVENT_HANDLER_METADATA } from '@framework/application';
 import { MaterialRegisteredByImport } from '@products/domain/events/material-registered-by-import.event';
 import { MaterialRestoredBeforeImport } from '@products/domain/events/material-restored-before-import.event';
@@ -135,6 +138,16 @@ describe('EventHandlers', () => {
       expect.arrayContaining([
         MaterialsImportedAuditHandler,
         MaterialImportRevertedAuditHandler,
+      ]),
+    );
+  });
+
+  it('subscribes the audit trail to temporary products and their switch', () => {
+    expect(EventHandlers).toEqual(
+      expect.arrayContaining([
+        TemporaryProductRegisteredAuditHandler,
+        TemporaryProductRegistrationEnabledAuditHandler,
+        TemporaryProductRegistrationDisabledAuditHandler,
       ]),
     );
   });

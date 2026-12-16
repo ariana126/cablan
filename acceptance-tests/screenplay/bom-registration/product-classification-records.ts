@@ -349,6 +349,18 @@ const NETWORK_CABLE_FAMILY: FamilyDefinition = {
   ],
 };
 
+/** «شبکه» as product-tree.feature's Background defines it, for a scenario elsewhere that places a
+ * product in «شبکه › UTP › مس» without defining the family (registring-temporary-product). */
+const NETWORK_FAMILY: FamilyDefinition = {
+  name: 'شبکه',
+  attributes: ['ساختار کابل', 'جنس هادی'],
+  nameOrder: ['ساختار کابل', 'جنس هادی'],
+  allowed: [
+    { attribute: 'ساختار کابل', values: ['UTP', 'FTP'] },
+    { attribute: 'جنس هادی', values: ['مس', 'CCA'] },
+  ],
+};
+
 /** `definition` as a family would read once registered, its names standing for ids — to tell whether
  * it can make a name before registering it. */
 const asIfRegistered = (
@@ -560,16 +572,24 @@ const classified = async (
   };
 };
 
-/** The family a step names; product-classification.feature's is registered where it is missing. */
+/** The family a step names; one of the two the suite knows the make-up of is registered where it is
+ * missing. */
 const theStatedFamily = async (
   actor: Reader,
   families: ProductFamilySummary[],
   name: string,
-): Promise<ProductFamilySummary> =>
-  families.find((family) => family.name === name) ??
-  (name === NETWORK_CABLE_FAMILY.name
-    ? registerTheFamily(actor, NETWORK_CABLE_FAMILY)
-    : theNamed(families, name, 'product family'));
+): Promise<ProductFamilySummary> => {
+  const registered = families.find((family) => family.name === name);
+  if (registered) {
+    return registered;
+  }
+  const known = [NETWORK_CABLE_FAMILY, NETWORK_FAMILY].find(
+    (definition) => definition.name === name,
+  );
+  return known
+    ? registerTheFamily(actor, known)
+    : theNamed(families, name, 'product family');
+};
 
 /** The values a folder path of `family` states, root first, by attribute name. */
 export const valuesAlong = (

@@ -554,6 +554,25 @@ describe('ProductsPage', () => {
       expect(text(root.querySelector('.list-note'))).toContain(`«${registered.fullName}» ثبت شد`);
     });
 
+    // Issue #152: the unclassified section is not in the tree until the first such product is read.
+    it.each([
+      ['the first', []],
+      ['another', [aProduct({ id: 'old', fullName: 'کابل قدیمی *', fullCode: 'TMP-1' })]],
+    ])('selects the unclassified products for %s temporary one', async (_which, before) => {
+      const temporary = aProduct({ id: 'new', fullName: 'کابل تازه *', fullCode: 'TMP-2' });
+      const { fixture, root } = await openPage({ products: [UTP, FTP, ...before] });
+      answerDialogs(new Map([[ProductFormDialog, temporary]]));
+      button(root, 'محصول جدید')!.click();
+      answer({ products: [UTP, FTP, ...before, temporary] });
+      await fixture.whenStable();
+
+      expect(names(root)).toEqual([...before, temporary].map(({ fullName }) => fullName));
+      expect(text(root.querySelector('tbody tr:last-child'))).toContain('تازه ثبت شد');
+      expect(text(root.querySelector('.tree-root[aria-current="true"]'))).toContain(
+        'محصولات طبقه‌بندی‌نشده',
+      );
+    });
+
     it('turns to the page the new product is on', async () => {
       const many = Array.from({ length: 30 }, (_, index) =>
         aProduct({ ...FTP, id: `p${index}`, fullCode: `01/02/01/${index + 10}` }),

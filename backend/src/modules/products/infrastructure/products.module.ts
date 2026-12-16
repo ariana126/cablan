@@ -20,6 +20,7 @@ import { ProductRepository } from '@products/domain/service/product.repository';
 import { ProductAttributeRepository } from '@products/domain/service/product-attribute.repository';
 import { ProductFamilyRepository } from '@products/domain/service/product-family.repository';
 import { ProductFolderRepository } from '@products/domain/service/product-folder.repository';
+import { TemporaryProductRegistrationRepository } from '@products/domain/service/temporary-product-registration.repository';
 import { Controllers } from '@products/infrastructure/http/controllers';
 
 import { PrismaComponentRepository } from './persistence/component.repository';
@@ -30,6 +31,7 @@ import { PrismaProductAttributeRepository } from './persistence/product-attribut
 import { PrismaProductFamilyRepository } from './persistence/product-family.repository';
 import { PrismaProductFolderRepository } from './persistence/product-folder.repository';
 import { PrismaProductTreeLock } from './persistence/product-tree.lock';
+import { PrismaTemporaryProductRegistrationRepository } from './persistence/temporary-product-registration.repository';
 import { XlsxMaterialImportSheetReader } from './spreadsheet/xlsx-material-import-sheet-reader';
 
 @Module({
@@ -65,6 +67,10 @@ import { XlsxMaterialImportSheetReader } from './spreadsheet/xlsx-material-impor
     {
       provide: ProductFolderRepository,
       useClass: PrismaProductFolderRepository,
+    },
+    {
+      provide: TemporaryProductRegistrationRepository,
+      useClass: PrismaTemporaryProductRegistrationRepository,
     },
     { provide: ProductTreeLock, useClass: PrismaProductTreeLock },
     {

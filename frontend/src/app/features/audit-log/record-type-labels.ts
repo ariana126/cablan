@@ -20,4 +20,5 @@ export const RECORD_TYPE_LABELS: Readonly<Record<AppRecordType, string>> = {
   ProductFolder: 'پوشه محصولات',
   ProductFamily: 'خانواده محصول',
   ProductAttribute: 'ویژگی محصول',
+  TemporaryProductRegistration: 'ثبت محصول موقت',
 };

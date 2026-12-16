@@ -31,6 +31,7 @@ import { ProductFullNameTaken } from '@products/domain/exceptions/product-full-n
 import { ProductFullNamesClash } from '@products/domain/exceptions/product-full-names-clash.exception';
 import { ProductTreeCodeTaken } from '@products/domain/exceptions/product-tree-code-taken.exception';
 import { ProductTreeParentFull } from '@products/domain/exceptions/product-tree-parent-full.exception';
+import { TemporaryProductRegistrationOff } from '@products/domain/exceptions/temporary-product-registration-off.exception';
 
 import { deferredClashIn } from '../persistence/product-tree-unique-violation';
 
@@ -383,6 +384,14 @@ export class ProductsExceptionMapper implements ExceptionMapper {
           'Product Tree Parent Full',
           exception,
           { folderId: exception.folderId },
+        );
+      }
+      // Issue #152: the System Admin has it switched off.
+      case exception instanceof TemporaryProductRegistrationOff: {
+        return conflict(
+          'temporary-product-registration-disabled',
+          'Temporary Product Registration Disabled',
+          exception,
         );
       }
       case exception instanceof ProductFullNameTaken: {

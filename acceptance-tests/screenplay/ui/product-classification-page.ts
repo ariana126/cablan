@@ -61,6 +61,26 @@ export const ProductClassificationPage = {
 
   newFamilyButton: () => button('خانواده جدید'),
 
+  // -------------------------------------------------------------------------------------------
+  // «ثبت محصول موقت» (issue #152), a section only the System Admin sees
+
+  /** The section's one `switch`, whose `aria-checked` is the saved state: it moves only once the
+   * server has answered. The markup contract of
+   * `docs/superpowers/plans/2026-12-16-temporary-product-registration.md`: ASSUMPTION until a suite
+   * run confirms it. */
+  temporaryProductSwitch: () =>
+    PageElement.located(
+      By.role('switch', { name: 'ثبت محصول موقت', exact: true }),
+    )
+      .of(region('ثبت محصول موقت'))
+      .describedAs('temporary product registration switch'),
+
+  /** What the section says when the switch could not be changed. ASSUMPTION, as the switch. */
+  temporaryProductAlert: () =>
+    PageElement.located(By.role('alert'))
+      .of(region('ثبت محصول موقت'))
+      .describedAs('temporary product registration alert'),
+
   familyLink: (family: string) =>
     PageElement.located(
       By.role('link', { name: family, exact: true }),

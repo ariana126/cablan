@@ -19,7 +19,12 @@ export interface AttributeChoice {
   readonly valueId: string;
 }
 
+/** How a new product is registered: by a family and its values, or — a temporary product, while the
+ * System Admin allows them (issue #152) — by its full name alone. */
+export type RegistrationWay = 'classified' | 'temporary';
+
 export interface ProductFormModel {
+  readonly way: RegistrationWay;
   /** `''` until one is chosen. */
   readonly familyId: string;
   /** The family's attributes, in tree order. */
@@ -27,6 +32,8 @@ export interface ProductFormModel {
   readonly naming: ProductNaming;
   /** The whole full name, in manual naming. */
   readonly name: string;
+  /** The name typed for a temporary product, kept apart so neither way loses its own. */
+  readonly temporaryName: string;
   /** Its own code, on an edit; a new product's is the server's to assign. */
   readonly code: string;
 }
@@ -42,7 +49,7 @@ const FORBIDDEN = 'شما اجازهٔ انجام این عملیات را ند�
 const UNREACHABLE = 'خطایی در برقراری ارتباط با سرور رخ داد. دوباره تلاش کنید.';
 const GENERIC_MESSAGE = 'خطایی غیرمنتظره رخ داد. دوباره تلاش کنید.';
 const CODE_TAKEN = 'این کد در همین پوشه برای پوشه یا محصول دیگری ثبت شده است.';
-const NAME_REQUIRED = 'نام کامل را وارد کنید.';
+export const NAME_REQUIRED = 'نام کامل را وارد کنید.';
 /** A code edited to anything but two digits — said by the forms, and for the API's own refusal. */
 export const CODE_REFUSED = 'کد باید دو رقمی و از ۰۱ تا ۹۹ باشد.';
 
@@ -67,7 +74,11 @@ export function mapProductFormError(
     ({ field }) => {
       switch (field) {
         case 'name':
-          return { fieldTree: form.name, kind: 'server', message: NAME_REQUIRED };
+          return {
+            fieldTree: form.way().value() === 'temporary' ? form.temporaryName : form.name,
+            kind: 'server',
+            message: NAME_REQUIRED,
+          };
         case 'code':
           return { fieldTree: form.code, kind: 'server', message: CODE_REFUSED };
       }
@@ -78,7 +89,9 @@ export function mapProductFormError(
         ? mode === 'create'
           ? 'یکی از مقادیر انتخاب شده دیگر وجود ندارد. انتخاب‌ها را بازبینی کنید.'
           : 'این محصول دیگر وجود ندارد. فهرست را تازه‌سازی کنید.'
-        : classificationRefusal(problem),
+        : problem.type === PROBLEM.temporaryProductRegistrationDisabled
+          ? 'ثبت محصول موقت غیرفعال است.'
+          : classificationRefusal(problem),
   );
 }
 
