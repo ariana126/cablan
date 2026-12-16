@@ -182,8 +182,11 @@ npx tsc --noEmit                                                  # typecheck
 paths in both your configuration file and as CLI arguments" warning). `selected` is the same
 configuration without `paths`. Tag filters need no profile.
 
-`--dry-run` is the cheapest way to prove a new step definition is neither missing nor ambiguous: it
-matches every step and runs none of them, so it needs no stack up.
+`--dry-run` resolves every step without running it, so it needs no stack up. But it **exits 0 on
+undefined and ambiguous steps** (and prints them only in its summary), so it cannot prove a step is
+neither missing nor ambiguous. `make acceptance-tests/check-steps` can: it dry-runs everything but
+`@wip`, and exits non-zero with one `<file>:<line> undefined|ambiguous|parse error: <text>` per
+problem.
 
 `npm test` is `node --env-file=.env … cucumber-js`, so **it fails outright if `.env` is
 missing**. The `npx` forms skip that flag and still get the variables from Compose's `env_file` — so
@@ -200,10 +203,19 @@ Two different things can be unfinished about a scenario, and they are marked dif
 | ----- | ------ | ---------------------------- |
 | The **business** hasn't settled it — wording or the rule itself still under discussion | `@wip` | **No.** `npm test` filters it out with `--tags 'not @wip'`, deliberately: unagreed behaviour must not be published as a description of the system. |
 | Agreed by the business, **not automated yet** | **no tag**; step definitions that `return 'pending'` | **Yes**, as Pending. This is the default for specification written ahead of implementation. |
+| Agreed, **not built yet**, committed ahead of the work | `@planned` | Yes, as Pending. |
 | Agreed and automated | no tag; real step definitions | Yes, as Passing. |
 
 "Not automated yet" is **not** a reason to reach for `@wip`, and removing the tag is a business
 decision rather than an engineering one.
+
+**`@planned` and `@task-<slug>`.** `@planned` on a scenario, or on a `قانون:` rule or feature that
+contains it, makes the first `Before` hook in `support/hooks.ts` return `'pending'`: no database
+reset, no browser, no step runs, and Serenity reports the scenario as Pending with a green run.
+`@task-<slug>` names the backlog task the scenario belongs to, so it can be found and removed when
+the task is built; it has no behaviour of its own. Both tags are removed when the scenario is
+automated. `@planned` does not excuse missing step definitions: new wording still needs a step
+definition that returns `'pending'`, and `make acceptance-tests/check-steps` fails without one.
 
 Never leave a scenario `UNDEFINED` on `main` — a third state the table doesn't cover. Three things
 to know when writing automation:
@@ -223,7 +235,7 @@ to know when writing automation:
   owning feature's file holds it and the others say so in a comment: «جزئیات ویرایش آن آنالیز روزانه
   به صورت زیر باشد» lives in `daily-bom-edit-details.steps.ts`, «… از داشبورد … با دلیل … و سپس آن
   را تایید می کند» in `approving-bom.steps.ts`. Leave a comment where the redefinition would have
-  gone, and let `npx cucumber-js --dry-run` prove there is exactly one match.
+  gone, and let `make acceptance-tests/check-steps` prove there is exactly one match.
 - **Every daily-BOM edit carries a reason** (issue #73, `screenplay/common/edit-reason.ts`): every
   UI edit fills «دلیل ویرایش» and every `PATCH boms/:id` sends `editReason` and `editSource`. A step
   that names no reason gets `ROUTINE_EDIT_REASON`. A new edit task that forgets it gets a 400

@@ -66,6 +66,9 @@ BeforeAll(async function () {
   await callTestingEndpoint('migrations');
 });
 
+// Agreed with the business, not built yet. Runs before every other hook so nothing is set up.
+Before({ tags: '@planned' }, () => 'pending');
+
 Before(async function () {
   await callTestingEndpoint('truncate');
   // The memo of provisioned personas must never outlive the rows it describes.

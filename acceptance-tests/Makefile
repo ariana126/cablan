@@ -1,6 +1,6 @@
 .DEFAULT_GOAL := help
 
-.PHONY: help setup up down restart build logs ps sh run render-living-documentation open-living-documentation npm lint fix-lint format fix-format typecheck
+.PHONY: help setup up down restart build logs ps sh run render-living-documentation open-living-documentation npm lint fix-lint format fix-format typecheck check-steps
 
 help: ## Show available commands
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-28s\033[0m %s\n", $$1, $$2}'
@@ -64,6 +64,9 @@ fix-format: setup ## Prettier auto-format
 
 typecheck: setup ## TypeScript check (read-only)
 	docker compose run --rm check npx tsc --noEmit
+
+check-steps: setup ## Fail on undefined or ambiguous steps and unparsable features (a plain --dry-run exits 0 on them)
+	docker compose run --rm check node scripts/check-steps.mjs
 
 %:
 	@:

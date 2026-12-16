@@ -90,6 +90,8 @@ run-unit-tests: ## Run the backend and frontend unit tests (no running stack nee
 	@$(MAKE) -C backend run-unit-tests
 	@$(MAKE) -C frontend run-unit-tests
 	@$(MAKE) test-acceptance-scope
+	@$(MAKE) -C acceptance-tests setup
+	docker compose -f acceptance-tests/docker-compose.yml run --rm check node --test scripts/check-steps.test.mjs
 
 # Scoped acceptance runs (design: docs/superpowers/specs/2026-12-09-scoped-acceptance-ci-design.md).
 # The selector lives at the root because its map names all three projects. It runs on Node's
