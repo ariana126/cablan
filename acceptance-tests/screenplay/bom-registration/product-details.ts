@@ -159,10 +159,24 @@ export const rememberAttempt = <T>(value: T): void => {
   lastAttempt = value;
 };
 
+/**
+ * The ids of every product, noted before a form that was only opened — «فرم ثبت محصول جدید را باز
+ * می کند», then cancelled or closed — so «محصول جدیدی ثبت نشده باشد» has something to compare with
+ * when no attempt names a product (`register-product.ts#noteEveryProduct`).
+ */
+let notedProductIds: string[] | undefined;
+
+export const noteTheProductIds = (ids: string[]): void => {
+  notedProductIds = [...ids];
+};
+
+export const theNotedProductIds = (): string[] | undefined => notedProductIds;
+
 /** Run before every scenario (`support/hooks.ts`): a `Then` whose action remembered nothing fails
- * saying so, instead of judging the previous scenario's attempt. */
+ * saying so, instead of judging the previous scenario's attempt. The noted product ids go too. */
 export const forgetTheProductAttempt = (): void => {
   lastAttempt = undefined;
+  notedProductIds = undefined;
 };
 
 export const theAttempt = <T>(): T => {

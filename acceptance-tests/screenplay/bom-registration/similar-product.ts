@@ -214,3 +214,12 @@ export const CancelTheProductForm = (): Task =>
     Click.on(ProductsPage.cancelButton()),
     WaitUntil(ProductsPage.newProductFormHeading(), isGone()),
   );
+
+/** «فرم ثبت محصول را بدون ذخیره می بندد» — the dialog head's «بستن», then the form is gone. */
+export const CloseTheProductForm = (): Task =>
+  Task.where(
+    '#actor closes the product form without saving',
+    WaitUntil(ProductsPage.closeButton(), isVisible()),
+    Click.on(ProductsPage.closeButton()),
+    WaitUntil(ProductsPage.newProductFormHeading(), isGone()),
+  );

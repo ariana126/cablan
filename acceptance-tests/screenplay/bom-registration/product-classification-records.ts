@@ -419,6 +419,21 @@ export const EnsureTheDefaultFamilyIsDefined = (): Interaction =>
     },
   );
 
+/**
+ * Some family made sure of — the default one, only while the system has none. The new product
+ * form shows its family select only when there is a family to choose, so a step that opens the
+ * form where no background defined one needs this first; a family already defined is left alone.
+ */
+export const EnsureAProductFamilyIsDefined = (): Interaction =>
+  Interaction.where(
+    '#actor makes sure some product family is defined',
+    async (actor) => {
+      if ((await readFamilies(actor)).length === 0) {
+        await registerTheFamily(actor, DEFAULT_FAMILY);
+      }
+    },
+  );
+
 // ---------------------------------------------------------------------------------------------
 // Which family and values a product takes
 

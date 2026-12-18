@@ -47,7 +47,10 @@ import {
   theMiLastSetOutToRegister,
   theMisWereNoted,
 } from '../../screenplay/bom-registration/manufacturing-instruction';
-import { OpenSimilarMiForm } from '../../screenplay/bom-registration/mi-form';
+import {
+  OpenNewMiForm,
+  OpenSimilarMiForm,
+} from '../../screenplay/bom-registration/mi-form';
 import {
   AttemptTheMiCompositionChange,
   AttemptToAddMaterialWithSomeStandardWeights,
@@ -1305,6 +1308,12 @@ When(
 When('بدون ذخیره از فرم ثبت آنالیز استاندارد انصراف می دهد', () =>
   actorInTheSpotlight().attemptsTo(CancelTheStandardBomForm()),
 );
+
+// The MIs are noted first: «روش تولید جدیدی ثبت نشده باشد» compares with them.
+When('{actor} فرم ثبت روش تولید جدید را باز می کند', async (actor: Actor) => {
+  await noteEveryMi();
+  return actor.attemptsTo(OpenNewMiForm());
+});
 
 Then('تعریف آنالیز استاندارد به او پیشنهاد نشود', () =>
   actorInTheSpotlight().attemptsTo(EnsureNoStandardBomIsOfferedForTheMi()),

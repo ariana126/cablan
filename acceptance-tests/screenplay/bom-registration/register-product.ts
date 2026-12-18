@@ -33,8 +33,10 @@ import {
 import { EnsureTheProductIsListed } from './product-list';
 import {
   NewProductDetails,
+  noteTheProductIds,
   rememberRegisteredProduct,
   theAttempt,
+  theNotedProductIds,
 } from './product-details';
 import {
   Classification,
@@ -274,20 +276,45 @@ const CountOfProductsNamed = (name: string): QuestionAdapter<number> =>
     async (actor) => (await productsNamed(actor, name)).length,
   );
 
+/** Every product's id, sorted — read as the system admin. */
+const everyProductId = async (): Promise<string[]> =>
+  (await readAsTheSystemAdmin<ProductSummary[]>('products'))
+    .map(({ id }) => id)
+    .sort();
+
+/** Notes every product as it stands — before a form is opened whose outcome
+ * «محصول جدیدی ثبت نشده باشد» judges, though no attempt names a product. */
+export const noteEveryProduct = async (): Promise<void> => {
+  noteTheProductIds(await everyProductId());
+};
+
+const TheProductIds = (): QuestionAdapter<string[]> =>
+  Question.about('the ids of every product', () => everyProductId());
+
 /**
  * Door-agnostic on purpose, mirroring
  * `screenplay/bom-registration/register-component.ts#EnsureNewComponentWasNotRegistered`: this
  * feature's "محصول جدیدی ثبت نشده باشد" step follows both a UI-driven attempt (a form refused or
  * cancelled) and an API-driven one (access-denied), so rather than reading `LastResponse` — which
- * the UI-driven caller never populates — this re-queries the system and checks the invariant that
- * actually matters: never more than one product sharing the attempted name.
+ * the UI-driven caller never populates — this re-queries the system.
  *
- * The re-query is skipped when `LastResponse` already reports an error (> 399): that's the
- * access-denied rule's API-driven attempt, whose failed response is the proof the re-query would
- * otherwise reconfirm — skipping it also avoids overwriting `LastResponse` with a GET's 200 before
- * the shared "پیغام خطای عدم دسترسی نشان داده شود" step reads the original attempt's 403 off it.
+ * When the products were noted first (`noteEveryProduct` — a form only opened, then cancelled or
+ * closed, names no product), the products' ids must equal the noted ones. Otherwise it checks the
+ * invariant that matters for a remembered attempt: never more than one product sharing the
+ * attempted name. That re-query is skipped when `LastResponse` already reports an error (> 399):
+ * that's the access-denied rule's API-driven attempt, whose failed response is the proof the
+ * re-query would otherwise reconfirm — skipping it also avoids overwriting `LastResponse` with a
+ * GET's 200 before the shared "پیغام خطای عدم دسترسی نشان داده شود" step reads the original
+ * attempt's 403 off it.
  */
 export const EnsureNewProductWasNotRegistered = (): Task => {
+  const notedIds = theNotedProductIds();
+  if (notedIds) {
+    return Task.where(
+      '#actor ensures a new product was not registered',
+      Ensure.that(TheProductIds(), equals([...notedIds].sort())),
+    );
+  }
   const attempted = theAttempt<NewProductDetails>();
   return Task.where(
     '#actor ensures a new product was not registered',

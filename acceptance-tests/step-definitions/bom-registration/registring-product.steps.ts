@@ -67,6 +67,7 @@ import {
 } from '../../screenplay/common/product-baseline-context';
 import {
   CancelTheProductForm,
+  CloseTheProductForm,
   EnsureProductIsUnchangedSinceNoted,
   EnsureTheNewProductFormIsOpenWithName,
   EnsureTheNewProductFormIsOpenWithManualName,
@@ -517,6 +518,10 @@ When(
 
 When('بدون ذخیره از فرم ثبت محصول انصراف می دهد', () =>
   actorInTheSpotlight().attemptsTo(CancelTheProductForm()),
+);
+
+When('فرم ثبت محصول را بدون ذخیره می بندد', () =>
+  actorInTheSpotlight().attemptsTo(CloseTheProductForm()),
 );
 
 // Issue #136's composition corrections moved to the MI (registring-mi.steps.ts), with the

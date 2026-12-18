@@ -50,6 +50,12 @@ export const ProductsPage = {
       .of(openDialog())
       .describedAs('cancel product form button'),
 
+  /** The dialog head's ×, named «بستن» — closes the form without saving. */
+  closeButton: () =>
+    PageElement.located(By.role('button', { name: 'بستن', exact: true }))
+      .of(openDialog())
+      .describedAs('close product form button'),
+
   /**
    * The toolbar's «محصول جدید» opens the new product form.
    */

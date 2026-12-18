@@ -41,6 +41,9 @@ import {
   EnsureTheProductFormHasChosen,
   OpenTheNewProductFormFromTheOpenPage,
 } from '../../screenplay/bom-registration/products-form';
+import { EnsureAProductFamilyIsDefined } from '../../screenplay/bom-registration/product-classification-records';
+import { noteEveryProduct } from '../../screenplay/bom-registration/register-product';
+import { performAsTheSystemAdmin } from '../../screenplay/common/observer';
 import {
   LocateProductsPage,
   OpenTheProductsPageUnlessOpen,
@@ -325,9 +328,13 @@ Then(
 // ---------------------------------------------------------------------------------------------
 // The product form, opened inside a branch
 
-When('{actor} فرم ثبت محصول جدید را باز می کند', (actor: Actor) =>
-  onTheProductsPage(actor, OpenTheNewProductFormFromTheOpenPage()),
-);
+// Also registring-product's: there no background defines a family, and «محصول جدیدی ثبت نشده باشد»
+// compares with the products noted here.
+When('{actor} فرم ثبت محصول جدید را باز می کند', async (actor: Actor) => {
+  await performAsTheSystemAdmin(EnsureAProductFamilyIsDefined());
+  await noteEveryProduct();
+  return onTheProductsPage(actor, OpenTheNewProductFormFromTheOpenPage());
+});
 
 Then(
   /^در فرم ثبت محصول خانواده "([^"]*)" و ([^"]+) "([^"]*)" انتخاب شده باشد$/,
