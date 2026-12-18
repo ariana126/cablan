@@ -234,6 +234,7 @@ const WIDE = '(min-width: 60rem)';
         @if (entry.kind === 'page') {
           <a
             mat-list-item
+            class="entry"
             [routerLink]="'/' + entry.path"
             [activated]="isCurrent(entry)"
             (click)="closeDrawerWhenFloating()"
@@ -248,7 +249,7 @@ const WIDE = '(min-width: 60rem)';
           <div cdkAccordionItem #item="cdkAccordionItem" [expanded]="holdsCurrentPage(entry)">
             <button
               mat-list-item
-              class="category"
+              class="entry category"
               type="button"
               [attr.aria-expanded]="item.expanded"
               [attr.aria-controls]="'nav-' + entry.id"
@@ -262,7 +263,7 @@ const WIDE = '(min-width: 60rem)';
                   @if (!isTopLevel(entry)) {
                     <app-navigation-icon class="entry__icon" [entry]="entry" />
                   }
-                  <span class="category__label">{{ entry.label }}</span>
+                  <span class="entry__label">{{ entry.label }}</span>
                 </span>
                 <!-- A vertical chevron: up/down reads the same in both directions, so it needs no
                      mirroring. Inline SVG for the same one-font reason as the menu icon above. -->

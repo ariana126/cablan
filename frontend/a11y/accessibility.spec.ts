@@ -2970,6 +2970,108 @@ test.describe('on a phone, portrait', () => {
 });
 
 /**
+ * Every name in the drawer is readable in full: a long one wraps and its row grows. axe does not
+ * grade a cut-off label. The real names are measured first, then a name longer than any of them
+ * stands in for entries added later.
+ */
+const LONG_LABEL = 'نام بسیار بلندی که در یک خط از منوی کناری جا نمی‌شود';
+
+async function openWholeDrawer(page: Page): Promise<Locator> {
+  const menuButton = page.getByRole('button', { name: 'گشودن منو', exact: true });
+  if (await menuButton.isVisible()) {
+    await menuButton.click();
+  }
+  const drawer = page.getByRole('navigation', { name: 'بخش های سامانه' });
+  await expect(drawer).toBeVisible();
+  const collapsed = drawer.getByRole('button', { expanded: false });
+  while ((await collapsed.count()) > 0) {
+    await collapsed.first().click();
+    await waitForRenderToSettle(page);
+  }
+  return drawer;
+}
+
+/** What is wrong with the drawer's rows, one line per defect; empty when every name is whole. */
+function drawerLabelDefects(drawer: Locator, expectWrapped: boolean): Promise<string[]> {
+  return drawer.evaluate((nav, wrapped) => {
+    const defects: string[] = [];
+    let previousBottom = -Infinity;
+    for (const row of nav.querySelectorAll<HTMLElement>('a, button')) {
+      const name = row.textContent?.trim() ?? '';
+      const label = row.querySelector<HTMLElement>('.entry__label');
+      if (label === null) {
+        defects.push(`«${name}» has no .entry__label`);
+        continue;
+      }
+      const rowBox = row.getBoundingClientRect();
+      const box = label.getBoundingClientRect();
+      if (label.scrollWidth > label.clientWidth + 1) {
+        defects.push(`«${name}» is cut off`);
+      }
+      if (
+        box.left < rowBox.left - 1 ||
+        box.right > rowBox.right + 1 ||
+        box.top < rowBox.top - 1 ||
+        box.bottom > rowBox.bottom + 1
+      ) {
+        defects.push(`«${name}» leaves its row`);
+      }
+      if (rowBox.top < previousBottom - 1) {
+        defects.push(`«${name}» overlaps the row above`);
+      }
+      previousBottom = rowBox.bottom;
+
+      if (wrapped) {
+        const text = document.createRange();
+        text.selectNodeContents(label);
+        const lines = [...text.getClientRects()];
+        if (new Set(lines.map((line) => Math.round(line.top))).size < 2) {
+          defects.push(`«${name}» does not wrap`);
+        }
+        if (lines.some((line) => Math.abs(line.right - lines[0].right) > 1)) {
+          defects.push(`«${name}» has lines that do not share their start edge`);
+        }
+      }
+    }
+    return defects;
+  }, expectWrapped);
+}
+
+for (const viewport of [{ width: 1280, height: 720 }, phone]) {
+  test(`the drawer shows every name in full at ${viewport.width}px`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await seedAuthenticatedPage(page);
+    await page.goto('/');
+    await expect(page.locator('app-root')).not.toBeEmpty();
+    await waitForRenderToSettle(page);
+    const drawer = await openWholeDrawer(page);
+
+    await expect(
+      drawer.getByRole('link', { name: 'طبقه‌بندی محصولات', exact: true }),
+    ).toBeVisible();
+    expect(await drawerLabelDefects(drawer, false)).toEqual([]);
+
+    // Short names keep the design system's row heights.
+    const heightOf = (row: Locator): Promise<number> =>
+      row.evaluate((element) => element.getBoundingClientRect().height);
+    expect(
+      await heightOf(drawer.getByRole('button', { name: 'اطلاعات پایه', exact: true })),
+    ).toBeCloseTo(40, 0);
+    expect(await heightOf(drawer.getByRole('link', { name: 'محصولات', exact: true }))).toBeCloseTo(
+      36,
+      0,
+    );
+
+    await drawer.evaluate((nav, text) => {
+      for (const label of nav.querySelectorAll('.entry__label')) {
+        label.textContent = text;
+      }
+    }, LONG_LABEL);
+    expect(await drawerLabelDefects(drawer, true)).toEqual([]);
+  });
+}
+
+/**
  * The product tree: the one thing still edited on it, a folder's code (the System Admin's alone,
  * issue #137), refused under its field and refused by the API in the dialog's alert. Beside them the
  * product form (issue #149) with every attribute chosen, and the edit of a product not classified

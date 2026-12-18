@@ -210,8 +210,9 @@ mat-sidenav.drawer--over {
   width: 17.5rem;
 }
 
-/* Items are 40px (global list overrides), the label medium in the muted tone; a category reads
-   heavier and darker. */
+/* The label is medium in the muted tone; a category reads heavier and darker. Material's fixed
+   one-line row height is `auto` here, so a row grows with a label that wraps; `.entry` below keeps
+   one-line rows at the design system's 40px. */
 mat-nav-list {
   display: flex;
   flex-direction: column;
@@ -225,6 +226,7 @@ mat-nav-list {
       list-item-leading-icon-color: var(--mat-sys-on-surface-variant),
       list-item-leading-icon-start-space: var(--cablan-space-3),
       list-item-leading-icon-end-space: var(--cablan-space-3),
+      list-item-one-line-container-height: auto,
     )
   );
 }
@@ -264,23 +266,29 @@ mat-sidenav-content {
 }
 
 /* A category's children hang from a hairline under the parent's icon, a hair in from it (each now
-   carries its own icon, so the room goes to the label), and are 36px rows — on the inline-start side, which is the right in Persian. */
+   carries its own icon, so the room goes to the label), and are at least 36px tall (`.group .entry`
+   below) — on the inline-start side, which is the right in Persian. */
 .group {
   margin-inline-start: var(--cablan-space-6);
   padding-inline-start: var(--cablan-space-1);
   border-inline-start: 1px solid var(--mat-sys-outline-variant);
+}
 
-  @include mat.list-overrides(
-    (
-      list-item-one-line-container-height: 36px,
-    )
-  );
+/* A row grows with its label: Material's fixed one-line height is `auto` above, and these minimums
+   keep one-line rows at 40px, 36px inside a group. */
+.entry {
+  min-block-size: 40px;
+  padding-block: var(--cablan-space-1);
+}
+
+.group .entry {
+  min-block-size: 36px;
 }
 
 /* Every entry carries an icon (issue #77). Inside a group it sits in the label row, a small gap
    from the text, rather than in the list item's icon slot, whose 16px + 32px margins Material
-   hard-codes — that slot left «آنالیز های روزانه» and «تجهیزات / دستگاه» truncated in the 15rem
-   drawer. */
+   hard-codes — that slot left the most room to the label in the 15rem drawer, where a name that
+   still doesn't fit wraps onto a second line (`.entry__label`). */
 .entry__row {
   display: flex;
   align-items: center;
@@ -294,14 +302,18 @@ mat-sidenav-content {
   color: var(--mat-sys-on-surface-variant);
 }
 
+/* A name is never cut: it continues on the next line, undoing the nowrap Material sets around it. */
 .entry__label {
   min-inline-size: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  /* stylelint-disable-next-line property-disallowed-list -- logical value; a native button centres its text */
+  text-align: start;
 }
 
 /* Points down when closed, up when open. */
 .chevron {
+  flex: none;
   transition: transform var(--cablan-duration-fast) var(--cablan-ease);
 }
 

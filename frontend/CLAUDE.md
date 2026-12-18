@@ -1791,6 +1791,10 @@ explicitly so Chromium's default can't silently decide which half is covered. Th
 **And again at phone width** (375×812, both schemes), where it also fails on any sideways scroll in
 any scroll container (see [Phones](#phones)) — the only place the stacked tables are graded.
 
+**The drawer's names are measured too**, at 1280px and 375px: none may be cut off, leave its row or
+overlap the next. A long name wraps and its row grows (`.entry` in `app-shell.scss`), so a new
+`navigation.ts` entry needs no shortening.
+
 **When you add a page, add its route to `publicRoutes` or `authenticatedRoutes`** — a page in
 neither is unchecked. Every route but `/login` is guarded, so the authenticated block seeds a
 session and **stubs every API call the audited pages make** with `page.route` (fulfilled in the
