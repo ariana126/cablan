@@ -64,7 +64,7 @@ export function registerMi(
     })
     .afterClosed()
     .pipe(
-      map((result) => (result === undefined || result === true ? undefined : result)),
+      map((result) => (typeof result === 'object' ? result : undefined)),
       switchMap((registered) => {
         if (registered === undefined) {
           return of(undefined);

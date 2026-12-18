@@ -481,6 +481,9 @@ the chain live in `features/manufacturing-instructions/mi-offers.ts`. After a pr
 with `{ mode: 'create', mis: [mi], lockedMiId }`, the MI shown as «روش تولید: <MI code> — <product>».
 That is why `ProductsGateway.register` and `ManufacturingInstructionsGateway.register` return the
 registered record and both forms close with it in create mode (edit still closes with `true`).
+A cancelled form registers nothing and offers nothing: a bare `mat-dialog-close` («انصراف», the
+head's ×) closes with `''`, Escape and the backdrop with `undefined`, so a consumer tests for the
+record itself (`typeof result === 'object'`), and a spec mocks a cancel with both.
 
 **«تعریف … مشابه» is a pre-filled create, never an edit** (issue #133). The products, MI and
 standard-BOMs row menus offer «تعریف محصول مشابه» / «تعریف روش تولید مشابه» / «تعریف آنالیز مشابه»

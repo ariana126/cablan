@@ -94,9 +94,10 @@ export type MiFormDialogData = (
   readonly materials: readonly AppMaterial[];
 };
 
-/** The registered MI in create mode (the page offers its standard BOM next), `true` after an edit,
- * nothing when cancelled. */
-export type MiFormDialogResult = AppManufacturingInstruction | true | undefined;
+/** The registered MI in create mode (the page offers its standard BOM next), `true` after an edit.
+ * A cancel is `''` from «انصراف» and the head's × (a bare `mat-dialog-close`) and `undefined` from
+ * Escape and the backdrop. */
+export type MiFormDialogResult = AppManufacturingInstruction | true | '' | undefined;
 
 /**
  * Registers or edits an MI («روش تولید»): its product, MI code, standard length and ordered

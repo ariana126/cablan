@@ -195,11 +195,25 @@ describe('ManufacturingInstructionsPage', () => {
     });
   });
 
-  it('does not offer a standard BOM when the registration was cancelled', async () => {
+  // A bare `mat-dialog-close` closes with '', Escape and the backdrop with undefined.
+  it.each([
+    ['«انصراف» or ×', ''],
+    ['Escape', undefined],
+  ])('does not offer a standard BOM when the form is closed with %s', async (_way, closedWith) => {
     const { root } = await openPage();
-    const open = answerDialogs(new Map());
+    const open = answerDialogs(new Map([[MiFormDialog, closedWith]]));
 
     buttonWithText(root, 'روش تولید جدید')?.click();
+    tick();
+
+    expect(open.mock.calls.map(([component]) => component)).toEqual([MiFormDialog]);
+  });
+
+  it('does not offer a standard BOM when a similar MI is cancelled', async () => {
+    const { root } = await openPage();
+    const open = answerDialogs(new Map([[MiFormDialog, '']]));
+
+    chooseRowAction(root, 'MI-100', 'تعریف روش تولید مشابه');
     tick();
 
     expect(open.mock.calls.map(([component]) => component)).toEqual([MiFormDialog]);

@@ -64,7 +64,7 @@ export class ProductActions {
     restoreFocus?: HTMLElement,
   ): Observable<AppProduct> {
     return this.open({ mode: 'create', ...start }, restoreFocus).pipe(
-      filter((result) => result !== undefined && result !== true),
+      filter((result) => typeof result === 'object'),
       tap((registered) => this.list.reveal(registered)),
     );
   }

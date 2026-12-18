@@ -611,6 +611,46 @@ describe('ProductsPage', () => {
       });
     });
 
+    // A bare `mat-dialog-close` closes with '', Escape and the backdrop with undefined.
+    it.each([
+      ['«انصراف» or ×', ''],
+      ['Escape', undefined],
+    ])('stays as it was when the product form is closed with %s', async (_way, closedWith) => {
+      const { fixture, root } = await openPage();
+      await click(fixture, folderNode(root, 'شبکه'));
+      await search(fixture, 'utp');
+      const before = names(root);
+      const open = answerDialogs(new Map([[ProductFormDialog, closedWith]]));
+      button(root, 'محصول جدید')!.click();
+      tick();
+
+      expect(open.mock.calls.map(([dialog]) => dialog)).toEqual([ProductFormDialog]);
+      await fixture.whenStable();
+      expect(path(root)).toEqual(['تمام محصولات', 'شبکه']);
+      expect(root.querySelector<HTMLInputElement>('app-table-search input')?.value).toBe('utp');
+      expect(names(root)).toEqual(before);
+    });
+
+    it('offers no standard BOM when the new product’s MI form is cancelled', async () => {
+      const { fixture, root } = await openPage();
+      const open = answerDialogs(
+        new Map<unknown, unknown>([
+          [ProductFormDialog, registered],
+          [OfferDialog, true],
+          [MiFormDialog, ''],
+        ]),
+      );
+      button(root, 'محصول جدید')!.click();
+      answer({ products: [...PRODUCTS, registered] });
+      await fixture.whenStable();
+
+      expect(open.mock.calls.map(([dialog]) => dialog)).toEqual([
+        ProductFormDialog,
+        OfferDialog,
+        MiFormDialog,
+      ]);
+    });
+
     it('marks an edited product’s row, focus back on its menu', async () => {
       const { fixture, root } = await openPage();
       const open = answerDialogs(new Map([[ProductFormDialog, true]]));

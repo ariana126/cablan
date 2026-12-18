@@ -491,6 +491,17 @@ describe('ProductProfilePage', () => {
       expect(TestBed.inject(ProductListStore).state().mark?.productId).toBe('new');
     });
 
+    it('stays on the product when a similar one is cancelled', async () => {
+      const { fixture, root } = await openPage();
+      const open = answerDialogs(new Map([[ProductFormDialog, '']]));
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+      button(root, 'تعریف محصول مشابه')!.click();
+      await fixture.whenStable();
+
+      expect(navigate).not.toHaveBeenCalled();
+      expect(open.mock.calls.map(([dialog]) => dialog)).toEqual([ProductFormDialog]);
+    });
+
     it('goes back to the list once deleted', async () => {
       const { root } = await openPage();
       answerDialogs(new Map([[ConfirmDeleteProductDialog, true]]));

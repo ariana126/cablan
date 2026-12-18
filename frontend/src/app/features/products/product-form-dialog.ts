@@ -83,8 +83,9 @@ export type ProductFormDialogData =
   | { readonly mode: 'edit'; readonly product: AppProduct };
 
 /** What the dialog closes with: the registered product in create mode (the page offers its MI
- * next), `true` after an edit, nothing when cancelled. */
-export type ProductFormDialogResult = AppProduct | true | undefined;
+ * next), `true` after an edit. A cancel is `''` from «انصراف» and the head's × (a bare
+ * `mat-dialog-close`) and `undefined` from Escape and the backdrop. */
+export type ProductFormDialogResult = AppProduct | true | '' | undefined;
 
 /** A value an attribute lost: refused by the branch itself, or gone with one before it that was. */
 interface DroppedValue {
