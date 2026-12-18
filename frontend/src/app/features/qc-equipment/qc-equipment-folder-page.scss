@@ -56,7 +56,15 @@
   overflow-wrap: anywhere;
 }
 
-/* The sections are the folder's pages, one under the other. */
+/* The sections are the folder's pages, one tab each (issue #157), as on the product page. */
+.tabs {
+  min-inline-size: 0;
+}
+
+.tab {
+  padding-block: var(--cablan-space-4);
+}
+
 app-qc-assigned-activities-section,
 app-qc-execution-history {
   min-inline-size: 0;

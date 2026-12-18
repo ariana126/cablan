@@ -11,6 +11,14 @@ import { of } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { provideJalaliDateAdapter } from '../../core/material/jalali-date-adapter';
+import {
+  columnTexts,
+  manyRecords,
+  nextPage,
+  numbers,
+  paginator,
+  resultCount,
+} from '../../ui/paged-rows/testing/paged-list';
 import { QcExecutionDetailsDialog } from './qc-execution-details-dialog';
 import { QcExecutionHistory } from './qc-execution-history';
 import { EXECUTION } from './testing/qc-execution';
@@ -223,6 +231,89 @@ describe('QcExecutionHistory', () => {
       const request = httpMock.expectOne(isHistory);
       expect(request.request.params.get('equipmentId')).toBe('e2');
       request.flush(HISTORY);
+    });
+  });
+
+  describe('pages', () => {
+    /** 25 records told apart by who recorded them, «بازرس 001» … «بازرس 025». */
+    const MANY_HISTORY = {
+      executions: manyRecords((n) => ({
+        ...EXECUTION,
+        id: `x${n}`,
+        performedByName: `بازرس ${n}`,
+      })),
+      counts: HISTORY.counts,
+    };
+
+    const recorders = (root: HTMLElement) => columnTexts(root, 'performedBy');
+    const named = (from: number, to: number) => numbers(from, to).map((n) => `بازرس ${n}`);
+
+    async function loadedWith(answer: object) {
+      const context = await render({ equipmentId: 'e1' });
+      context.first.flush(answer);
+      await context.fixture.whenStable();
+      return context;
+    }
+
+    it('shows 10 at a time', async () => {
+      const { fixture, root } = await loadedWith(MANY_HISTORY);
+
+      expect(recorders(root)).toEqual(named(1, 10));
+      await nextPage(fixture, root);
+      await nextPage(fixture, root);
+      expect(recorders(root)).toEqual(named(21, 25));
+    });
+
+    it('counts every record', async () => {
+      const { root } = await loadedWith(MANY_HISTORY);
+
+      expect(resultCount(root)).toBe('۲۵ نتیجه');
+    });
+
+    it('has no paginator for 10 records', async () => {
+      const { root } = await loadedWith({
+        ...MANY_HISTORY,
+        executions: MANY_HISTORY.executions.slice(0, 10),
+      });
+
+      expect(paginator(root)).toBeNull();
+    });
+
+    it('shows only the error when a later read fails', async () => {
+      const { fixture, root, httpMock } = await loadedWith(MANY_HISTORY);
+
+      fixture.componentInstance.reload();
+      TestBed.inject(ApplicationRef).tick();
+      httpMock.expectOne(isHistory).flush(null, { status: 500, statusText: 'Server Error' });
+      httpMock
+        .expectOne({ method: 'GET', url: '/api/qc-executions/filter-options' })
+        .flush(OPTIONS);
+      await fixture.whenStable();
+
+      expect(root.querySelector('[role="alert"]')).not.toBeNull();
+      expect(paginator(root)).toBeNull();
+    });
+
+    it('starts from the first page for a new filter', async () => {
+      const { fixture, root, httpMock } = await loadedWith(MANY_HISTORY);
+      await nextPage(fixture, root);
+
+      await choose(fixture, root, 'فعالیت', 'بازرسی ظاهری');
+      httpMock.expectOne(isHistory).flush(MANY_HISTORY);
+      await fixture.whenStable();
+
+      expect(recorders(root)).toEqual(named(1, 10));
+    });
+
+    it('leaves the counts whole', async () => {
+      const counts = manyRecords(
+        (n) => ({ ...HISTORY.counts[0], activityId: `q${n}`, activityName: `فعالیت ${n}` }),
+        12,
+      );
+      const { root } = await loadedWith({ ...MANY_HISTORY, counts });
+
+      expect(tableRows(root, 'تعداد')).toHaveLength(12);
+      expect(tableRows(root, 'ثبت کننده')).toHaveLength(10);
     });
   });
 

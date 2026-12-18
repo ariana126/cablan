@@ -49,25 +49,18 @@ describe('PmInactiveItemsSection — «فعالیت‌های غیرفعال» in
   let fixture: ComponentFixture<PmInactiveItemsSection>;
   let root: HTMLElement;
 
-  /** The section opens collapsed (issue #112); most cases look at it opened by its toggle. */
   const render = async (
     equipment: AppEquipmentDetail = ACTIVE,
     canDelete = false,
-    expanded = true,
   ): Promise<void> => {
     fixture = TestBed.createComponent(PmInactiveItemsSection);
     fixture.componentRef.setInput('equipment', equipment);
     fixture.componentRef.setInput('canDelete', canDelete);
     root = fixture.nativeElement as HTMLElement;
     await fixture.whenStable();
-    if (expanded) {
-      toggle()?.click();
-      await fixture.whenStable();
-    }
   };
 
   const sheet = () => region(root, HEADING);
-  const toggle = () => root.querySelector<HTMLButtonElement>('button[aria-expanded]');
   const rows = () => Array.from(sheet()!.querySelectorAll('tbody tr.mat-mdc-row'));
 
   describe('with deactivated rows', () => {
@@ -107,33 +100,12 @@ describe('PmInactiveItemsSection — «فعالیت‌های غیرفعال» in
     });
   });
 
-  describe('collapsed as it opens (issue #112)', () => {
-    beforeEach(() => render(ACTIVE, false, false));
+  // Its own tab in the folder now (issue #157): a toggle would make the visitor click twice.
+  it('shows its rows at once, with no toggle', async () => {
+    await render();
 
-    it('keeps its heading and says how many rows it holds', () => {
-      expect(sheet()).toBeDefined();
-      expect(squeeze(sheet()!.textContent)).toContain('۲ نتیجه');
-    });
-
-    it('draws no table until opened, its toggle saying so', () => {
-      expect(sheet()!.querySelector('table')).toBeNull();
-      expect(toggle()?.getAttribute('aria-expanded')).toBe('false');
-      expect(squeeze(toggle()?.textContent)).toBe('نمایش');
-    });
-
-    it('opens and closes again from the same toggle', async () => {
-      toggle()!.click();
-      await fixture.whenStable();
-
-      expect(toggle()?.getAttribute('aria-expanded')).toBe('true');
-      expect(squeeze(toggle()?.textContent)).toBe('پنهان کردن');
-      const content = root.querySelector(`#${toggle()!.getAttribute('aria-controls')}`);
-      expect(content?.querySelectorAll('tbody tr.mat-mdc-row')).toHaveLength(2);
-
-      toggle()!.click();
-      await fixture.whenStable();
-      expect(sheet()!.querySelector('table')).toBeNull();
-    });
+    expect(rows()).toHaveLength(2);
+    expect(root.querySelector('button[aria-expanded]')).toBeNull();
   });
 
   it('groups them by specialty, «برق» before «مکانیک», each group its own table with every column', async () => {
@@ -156,11 +128,11 @@ describe('PmInactiveItemsSection — «فعالیت‌های غیرفعال» in
   });
 
   it('says so when no row has been deactivated, with no table and nothing to open', async () => {
-    await render({ ...ACTIVE, inactivePlanItems: [] }, false, false);
+    await render({ ...ACTIVE, inactivePlanItems: [] });
 
     expect(sheet()).toBeDefined();
     expect(sheet()!.querySelector('table')).toBeNull();
-    expect(toggle()).toBeNull();
+    expect(root.querySelector('button')).toBeNull();
     expect(squeeze(sheet()!.textContent)).toContain(
       'هیچ فعالیتی در برنامهٔ این تجهیز غیرفعال نشده است.',
     );

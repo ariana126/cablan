@@ -1079,7 +1079,7 @@ async function stubMaintenance(page: Page): Promise<void> {
   // Each folder answers as itself: e1 with a plan, e3 with none (the empty plan and its «افزودن
   // فعالیت», and the empty «فعالیت‌های غیرفعال» note), e2 retired (the read-only plan and its note).
   // e1 and e2 carry deactivated rows, so the «فعالیت‌های غیرفعال» table is graded (issue #91) —
-  // once opened: the section is collapsed as the folder opens (issue #112), see the audit below.
+  // once its tab is open: every folder opens on its history (issue #157), see `folderTabs` below.
   // Both specialties, so the plan is drawn as two specialty groups (issue #108).
   const planItems = [
     {
@@ -1441,8 +1441,18 @@ function pmOccurrencesFrom(from: string) {
   ];
 }
 
-/** A folder's plan section has loaded once its «افزودن فعالیت» is on screen. */
+/**
+ * Opens an equipment folder's tab (issue #157) — a folder opens on its history, and a closed tab's
+ * section is not in the page — and waits for the section it holds, named like the tab.
+ */
+async function openFolderTab(page: Page, name: string): Promise<void> {
+  await page.getByRole('tab', { name, exact: true }).click();
+  await expect(page.getByRole('region', { name, exact: true })).toBeVisible();
+}
+
+/** A folder's plan section has loaded once its «افزودن فعالیت» is on screen, in its own tab. */
 async function waitForPmPlanSection(page: Page): Promise<void> {
+  await openFolderTab(page, 'برنامه PM');
   await expect(
     page
       .getByRole('region', { name: 'برنامه PM', exact: true })
@@ -1589,20 +1599,6 @@ for (const colourScheme of colourSchemes) {
         .getByRole('button', { name: 'عملیات بیشتر برای تعویض روغن', exact: true })
         .click();
       await expect(opened.getByRole('menuitem', { name: 'ویرایش', exact: true })).toBeVisible();
-    });
-  });
-}
-
-/** A folder's «فعالیت‌های غیرفعال», opened — it is collapsed as the folder opens (issue #112). */
-for (const colourScheme of colourSchemes) {
-  test(`/pm-plans/e1 with its deactivated rows shown has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
-    page,
-  }) => {
-    await seedAuthenticatedPage(page);
-    await auditRoute(page, '/pm-plans/e1', colourScheme, async (opened) => {
-      const inactive = opened.getByRole('region', { name: 'فعالیت\u200cهای غیرفعال', exact: true });
-      await inactive.getByRole('button', { name: 'نمایش', exact: true }).click();
-      await expect(inactive.getByRole('cell', { name: 'بررسی تابلو برق' })).toBeVisible();
     });
   });
 }
@@ -3022,6 +3018,77 @@ for (const viewport of [{ width: 1280, height: 720 }, phone]) {
           await region.getByRole('button', { name: 'صفحه بعد' }).click();
           await expect(region.getByText(eleventhRow, { exact: true })).toBeVisible();
         }
+      });
+      await expectNoSidewaysScroll(page);
+    });
+  }
+}
+
+/**
+ * An equipment folder opens on its history (issue #157), so the route's own audit sees only that
+ * tab; each other tab is opened and graded here, on a desktop and on a phone, where the tab bar
+ * itself has to fit too. e2 is retired (a read-only plan with its note), e3 empty.
+ */
+const folderTabs = [
+  ['/pm-plans/e1', 'برنامه PM'],
+  ['/pm-plans/e2', 'برنامه PM'], // retired: read-only, with its note
+  ['/pm-plans/e3', 'برنامه PM'], // empty
+  ['/pm-plans/e1', 'فعالیت\u200cهای غیرفعال'],
+  ['/pm-plans/e3', 'فعالیت\u200cهای غیرفعال'], // empty
+  ['/qc-equipment/e1', 'فعالیت\u200cهای QC تجهیز'],
+  ['/qc-equipment/e2', 'فعالیت\u200cهای QC تجهیز'], // retired: read-only, with its note
+] as const;
+
+for (const [route, tab] of folderTabs) {
+  for (const viewport of [{ width: 1280, height: 720 }, phone]) {
+    for (const colourScheme of colourSchemes) {
+      test(`${route}'s tab «${tab}» has no violations and no sideways scroll at ${viewport.width}px (${colourScheme})`, async ({
+        page,
+      }) => {
+        await page.setViewportSize(viewport);
+        await seedAuthenticatedPage(page);
+        await auditRoute(page, route, colourScheme, (opened) => openFolderTab(opened, tab));
+        await expectNoSidewaysScroll(page);
+      });
+    }
+  }
+}
+
+/** A technical folder's history pages 10 rows at a time (issue #157); its second page is graded. */
+async function stubLongMaintenanceHistory(page: Page): Promise<void> {
+  await page.route(
+    (url) => /^\/api\/equipment\/[^/]+\/maintenance-history$/.test(url.pathname),
+    (route) =>
+      route.fulfill({
+        json: Array.from({ length: 25 }, (_, index) => ({
+          kind: 'executed',
+          id: `x${index + 1}`,
+          planItemId: 'p1',
+          activityName: `فعالیت شمارهٔ ${index + 1}`,
+          dueDate: '2026-09-23',
+          performedAt: '2026-09-23T07:00:00.000Z',
+          performedBy: 'کاربر نمونه',
+          status: 'on_time',
+          notes: null,
+          daysLate: null,
+          activitySpecialty: 'mechanical',
+          operatingHours: null,
+        })),
+      }),
+  );
+}
+
+for (const viewport of [{ width: 1280, height: 720 }, phone]) {
+  for (const colourScheme of colourSchemes) {
+    test(`/pm-plans/e1's history on its second page has no violations at ${viewport.width}px (${colourScheme})`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(viewport);
+      await seedAuthenticatedPage(page);
+      await stubLongMaintenanceHistory(page);
+      await auditRoute(page, '/pm-plans/e1', colourScheme, async (opened) => {
+        await opened.getByRole('button', { name: 'صفحه بعد' }).click();
+        await expect(opened.getByText('فعالیت شمارهٔ 11', { exact: true })).toBeVisible();
       });
       await expectNoSidewaysScroll(page);
     });

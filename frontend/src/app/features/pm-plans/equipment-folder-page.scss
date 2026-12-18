@@ -68,7 +68,15 @@
   color: var(--mat-sys-error);
 }
 
-/* The sections are the folder's pages, one under the other. */
+/* The sections are the folder's pages, one tab each (issue #157), as on the product page. */
+.tabs {
+  min-inline-size: 0;
+}
+
+.tab {
+  padding-block: var(--cablan-space-4);
+}
+
 app-pm-plan-section,
 app-pm-history-section {
   min-inline-size: 0;

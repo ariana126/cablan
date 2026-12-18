@@ -14,6 +14,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { toIsoCalendarDate } from '../../core/date/calendar-date';
 import { JalaliMonth } from '../../core/date/jalali-month';
 import { provideJalaliDateAdapter } from '../../core/material/jalali-date-adapter';
+import {
+  columnTexts,
+  manyRecords,
+  MANY,
+  nextPage,
+  numbers,
+  paginator,
+  resultCount,
+  searchFor,
+} from '../../ui/paged-rows/testing/paged-list';
 import { endAlignedColumns } from '../../ui/testing/end-aligned-columns';
 import { ConfirmDeletePmExecutionDialog } from './confirm-delete-pm-execution-dialog';
 import { PmExecutionDetailsDialog } from './pm-execution-details-dialog';
@@ -381,6 +391,80 @@ describe('PmHistorySection — «سابقه PM» in an equipment’s folder', ()
       expect(request.request.params.keys()).toEqual([]);
       request.flush(HISTORY);
       await fixture.whenStable();
+    });
+  });
+
+  describe('pages', () => {
+    /** 25 executions named «فعالیت 001» … «فعالیت 025», newest first as the API gives them. */
+    const MANY_EXECUTIONS = manyRecords((n) => ({
+      ...HISTORY[0],
+      id: `x${n}`,
+      activityName: `فعالیت ${n}`,
+    }));
+
+    const activities = () => columnTexts(root, 'activity');
+    const named = (from: number, to: number) => numbers(from, to).map((n) => `فعالیت ${n}`);
+
+    it('shows 10 at a time', async () => {
+      await render(undefined, (request) => request.flush(MANY_EXECUTIONS));
+
+      expect(activities()).toEqual(named(1, 10));
+      await nextPage(fixture, root);
+      await nextPage(fixture, root);
+      expect(activities()).toEqual(named(21, 25));
+    });
+
+    it('counts every record', async () => {
+      await render(undefined, (request) => request.flush(MANY_EXECUTIONS));
+
+      expect(resultCount(root)).toBe('۲۵ نتیجه');
+    });
+
+    it('has no paginator for 10 records', async () => {
+      await render(undefined, (request) => request.flush(MANY_EXECUTIONS.slice(0, 10)));
+
+      expect(paginator(root)).toBeNull();
+    });
+
+    it('shows only the error when a later read fails', async () => {
+      await render(undefined, (request) => request.flush(MANY_EXECUTIONS));
+
+      fixture.componentInstance.reload();
+      tick();
+      httpMock
+        .expectOne('/api/equipment/e1/maintenance-history')
+        .flush(null, { status: 500, statusText: 'Server Error' });
+      await fixture.whenStable();
+
+      expect(history()?.querySelector('[role="alert"]')).not.toBeNull();
+      expect(paginator(root)).toBeNull();
+    });
+
+    it('searches every page', async () => {
+      await render(undefined, (request) => request.flush(MANY_EXECUTIONS));
+      await nextPage(fixture, root);
+
+      await searchFor(fixture, root, 'فعالیت 001');
+
+      expect(activities()).toEqual(['فعالیت 001']);
+    });
+
+    it('keeps the page after a deletion', async () => {
+      fixture.componentRef.setInput('canDelete', true);
+      await render(undefined, (request) => request.flush(MANY_EXECUTIONS));
+      await nextPage(fixture, root);
+      vi.spyOn(TestBed.inject(MatDialog), 'open').mockReturnValue({
+        afterClosed: () => of(true),
+      } as MatDialogRef<unknown, unknown>);
+
+      controlNamed(history()!, 'حذف سابقه')!.click();
+      tick();
+      const answer = MANY_EXECUTIONS.slice(1);
+      expect(answer).toHaveLength(MANY - 1);
+      httpMock.expectOne('/api/equipment/e1/maintenance-history').flush(answer);
+      await fixture.whenStable();
+
+      expect(activities()).toEqual(answer.slice(10, 20).map((entry) => entry.activityName));
     });
   });
 

@@ -38,3 +38,9 @@ export const controlNamed = (root: Element, name: string): HTMLElement | undefin
   Array.from(root.querySelectorAll<HTMLElement>('button, a[href]')).find(
     (control) => accessibleName(control) === name,
   );
+
+/** A folder's tab (`role="tab"`), by its exact text. */
+export const tabNamed = (root: Element, name: string): HTMLElement | undefined =>
+  Array.from(root.querySelectorAll<HTMLElement>('[role="tab"]')).find(
+    (tab) => squeeze(tab.textContent) === name,
+  );

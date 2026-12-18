@@ -5,12 +5,14 @@ import {
   computed,
   inject,
   input,
+  linkedSignal,
   viewChild,
 } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { MatAnchor } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
 import { MatProgressBar } from '@angular/material/progress-bar';
+import { MatTab, MatTabGroup } from '@angular/material/tabs';
 import { RouterLink } from '@angular/router';
 
 import { formatJalaliCalendarDate, toIsoCalendarDate } from '../../core/date/calendar-date';
@@ -34,14 +36,20 @@ const UNNAMED_FOLDER = 'پرونده فنی تجهیز';
 /**
  * `/pm-plans/:equipmentId` — one equipment's technical folder (issue #92), the digital binder a
  * factory keeps per machine. Its header names the equipment (the page's `<h1>`), says whether it is
- * «فعال» or «کنار گذاشته شده», and leads back with «بازگشت به پرونده‌ها». Under it the folder's
- * sections are stacked, each its own component and its own region: «برنامه PM», «فعالیت‌های غیرفعال»
- * (the plan rows deactivated for good, issue #91), then «سابقه PM».
- * A later section (failures, repairs, parts, documents) is one more component in that stack.
+ * «فعال» or «کنار گذاشته شده», and leads back with «بازگشت به پرونده‌ها».
  *
  * Under the header (issue #112) a summary of three tiles — «فعالیت‌های فعال PM», «عقب افتاده» and
  * «نزدیک‌ترین موعد PM» — counted from the equipment already read (`folderSummary`), no request of
- * its own. The plan section stays the folder's main body; the deactivated rows open collapsed.
+ * its own.
+ *
+ * Under the summary the folder's sections, one tab each (issue #157), each its own component and its
+ * own region: «سابقه PM» first — every folder opens on it, also when the route names another
+ * equipment — then «برنامه PM» and «فعالیت‌های غیرفعال» (the plan rows deactivated for good, issue
+ * #91). A later section (failures, repairs, parts, documents) is one more tab. The tabs' content is
+ * ordinary, never `matTabContent`: Material then only detaches a closed tab's elements, so its
+ * section stays alive — the history keeps its filters and page, and can still be re-read through
+ * `viewChild` while the plan's tab is open. Lazy content would destroy both. The open tab is the
+ * page's, so a failed re-read and its retry come back to it.
  *
  * Everything is keyed on the route's `equipmentId`: moving to another folder drops the one before
  * at once — its sections unmount until the new equipment is in — so two folders never mix. The
@@ -57,6 +65,8 @@ const UNNAMED_FOLDER = 'پرونده فنی تجهیز';
     MatAnchor,
     MatIcon,
     MatProgressBar,
+    MatTab,
+    MatTabGroup,
     PmHistorySection,
     PmInactiveItemsSection,
     PmPlanSection,
@@ -134,25 +144,45 @@ const UNNAMED_FOLDER = 'پرونده فنی تجهیز';
             </app-stat-tile>
           </div>
         }
-        <app-pm-plan-section
-          [equipment]="current"
-          [loading]="equipmentResource.isLoading()"
-          [canDelete]="canDelete()"
-          (changed)="equipmentResource.reload()"
-          (executionsDeleted)="onExecutionsDeleted()"
-        />
-        <app-pm-inactive-items-section
-          [equipment]="current"
-          [loading]="equipmentResource.isLoading()"
-          [canDelete]="canDelete()"
-          (changed)="onExecutionsDeleted()"
-        />
-        <app-pm-history-section
-          [equipmentId]="current.id"
-          [equipmentName]="current.name"
-          [canDelete]="canDelete()"
-          (changed)="equipmentResource.reload()"
-        />
+        <mat-tab-group
+          class="tabs"
+          mat-stretch-tabs="false"
+          animationDuration="0ms"
+          [selectedIndex]="tab()"
+          (selectedIndexChange)="tab.set($event)"
+        >
+          <mat-tab label="سابقه PM">
+            <div class="tab">
+              <app-pm-history-section
+                [equipmentId]="current.id"
+                [equipmentName]="current.name"
+                [canDelete]="canDelete()"
+                (changed)="equipmentResource.reload()"
+              />
+            </div>
+          </mat-tab>
+          <mat-tab label="برنامه PM">
+            <div class="tab">
+              <app-pm-plan-section
+                [equipment]="current"
+                [loading]="equipmentResource.isLoading()"
+                [canDelete]="canDelete()"
+                (changed)="equipmentResource.reload()"
+                (executionsDeleted)="onExecutionsDeleted()"
+              />
+            </div>
+          </mat-tab>
+          <mat-tab label="فعالیت‌های غیرفعال">
+            <div class="tab">
+              <app-pm-inactive-items-section
+                [equipment]="current"
+                [loading]="equipmentResource.isLoading()"
+                [canDelete]="canDelete()"
+                (changed)="onExecutionsDeleted()"
+              />
+            </div>
+          </mat-tab>
+        </mat-tab-group>
       }
     </div>
   `,
@@ -179,6 +209,9 @@ export class EquipmentFolderPage {
   protected readonly canDelete = computed(() =>
     canDeleteMaintenanceRecords(this.currentUser.role()),
   );
+
+  /** The open tab: «سابقه PM» whenever the route names another equipment. */
+  protected readonly tab = linkedSignal({ source: this.equipmentId, computation: () => 0 });
 
   private readonly history = viewChild(PmHistorySection);
 

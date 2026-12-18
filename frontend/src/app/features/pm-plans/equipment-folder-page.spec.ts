@@ -11,7 +11,7 @@ import { Role } from '../../api/model';
 import { signInAs } from '../../core/identity/testing/sign-in-as';
 import { provideJalaliDateAdapter } from '../../core/material/jalali-date-adapter';
 import { EquipmentFolderPage } from './equipment-folder-page';
-import { controlNamed, region, squeeze, texts } from './testing/pm-plans-queries';
+import { controlNamed, region, squeeze, tabNamed, texts } from './testing/pm-plans-queries';
 
 const ITEM = {
   id: 'p1',
@@ -131,11 +131,14 @@ describe('EquipmentFolderPage — one equipment’s technical folder', () => {
     await fixture.whenStable();
   };
 
-  /** «فعالیت‌های غیرفعال» opens collapsed (issue #112); its toggle shows the rows. */
-  const showInactive = async () => {
-    root.querySelector<HTMLButtonElement>('button[aria-controls][aria-expanded="false"]')?.click();
+  /** The folder opens on «سابقه PM» (issue #157); the other sections are a tab away. */
+  const openTab = async (name: string) => {
+    tabNamed(root, name)!.click();
     await fixture.whenStable();
   };
+
+  const selectedTab = () =>
+    squeeze(root.querySelector('[role="tab"][aria-selected="true"]')?.textContent);
 
   const backLink = () => controlNamed(root, 'بازگشت به پرونده‌ها') as HTMLAnchorElement | undefined;
   const status = () => squeeze(root.querySelector('header [role="status"]')?.textContent);
@@ -223,46 +226,68 @@ describe('EquipmentFolderPage — one equipment’s technical folder', () => {
     });
   });
 
-  describe('the sections', () => {
-    it('stacks «برنامه PM», «فعالیت‌های غیرفعال», then «سابقه PM»', async () => {
+  describe('the sections, one tab each (issue #157)', () => {
+    const TWO_DONE = [HISTORY[0], { ...HISTORY[0], id: 'x2', activityName: 'گریسکاری' }];
+
+    it('has the three sections in tabs, the history first', async () => {
       await open();
 
-      expect(texts(root.querySelectorAll('section h2'))).toEqual([
+      expect(texts(root.querySelectorAll('[role="tab"]'))).toEqual([
+        'سابقه PM',
         'برنامه PM',
         INACTIVE,
-        'سابقه PM',
       ]);
+      expect(tabNamed(root, 'سابقه PM')!.getAttribute('aria-selected')).toBe('true');
+      expect(texts(root.querySelectorAll('section h2'))).toEqual(['سابقه PM']);
     });
 
-    it('lists the deactivated rows apart from the active plan, even with no active row left', async () => {
-      await open(ALL_DEACTIVATED, []);
+    it('keeps the identity and the summary above every tab', async () => {
+      await open();
 
-      expect(region(root, 'برنامه PM')!.textContent).toContain(
-        'هنوز فعالیتی در برنامهٔ این تجهیز نیست.',
-      );
-      await showInactive();
-      expect(texts(region(root, INACTIVE)!.querySelectorAll('tbody td'))[0]).toBe(
-        'بررسی تابلو برق',
-      );
+      await openTab('برنامه PM');
+
+      expect(texts(root.querySelectorAll('h1'))).toEqual(['اکسترودر 1']);
+      expect(status()).toBe('فعال');
+      expect(root.querySelector('[role="group"][aria-label="خلاصه پرونده"]')).not.toBeNull();
     });
 
-    it('lists a retired equipment’s deactivated rows', async () => {
-      await open(RETIRED);
+    it('keeps the history’s filter while another tab is open', async () => {
+      await open(ACTIVE, TWO_DONE);
+      const search = () =>
+        region(root, 'سابقه PM')!.querySelector<HTMLInputElement>('input[type="search"]')!;
+      search().value = 'گریس';
+      search().dispatchEvent(new Event('input'));
+      await fixture.whenStable();
 
-      await showInactive();
-      expect(region(root, INACTIVE)!.querySelectorAll('tbody tr.mat-mdc-row')).toHaveLength(1);
+      await openTab('برنامه PM');
+      await openTab('سابقه PM');
+
+      expect(search().value).toBe('گریس');
+      expect(
+        texts(region(root, 'سابقه PM')!.querySelectorAll('tbody td.mat-column-activity')),
+      ).toEqual(['گریسکاری']);
     });
 
-    it('shows the plan section, with «افزودن فعالیت», even when the plan is empty', async () => {
-      await open(OTHER, []);
+    it('stays on the plan after it changed', async () => {
+      await open();
+      await openTab('برنامه PM');
+      vi.spyOn(TestBed.inject(MatDialog), 'open').mockReturnValue({
+        afterClosed: () => of(true),
+      } as MatDialogRef<unknown, unknown>);
 
-      const plan = region(root, 'برنامه PM')!;
-      expect(controlNamed(plan, 'افزودن فعالیت')).toBeDefined();
-      expect(plan.textContent).toContain('هنوز فعالیتی در برنامهٔ این تجهیز نیست.');
+      controlNamed(region(root, 'برنامه PM')!, 'افزودن فعالیت')!.click();
+      tick();
+      httpMock
+        .expectOne({ method: 'GET', url: '/api/equipment/e1' })
+        .flush({ ...ACTIVE, planItems: [] });
+      await fixture.whenStable();
+
+      expect(selectedTab()).toBe('برنامه PM');
     });
 
     it('re-reads the equipment after a plan change, never the history', async () => {
       await open();
+      await openTab('برنامه PM');
       vi.spyOn(TestBed.inject(MatDialog), 'open').mockReturnValue({
         afterClosed: () => of(true),
       } as MatDialogRef<unknown, unknown>);
@@ -278,6 +303,71 @@ describe('EquipmentFolderPage — one equipment’s technical folder', () => {
       expect(region(root, 'برنامه PM')?.textContent).toContain(
         'هنوز فعالیتی در برنامهٔ این تجهیز نیست.',
       );
+    });
+
+    // The history's tab is closed, yet its section is alive and reads again.
+    it('re-reads the history after the plan’s executions were deleted', async () => {
+      localStorage.clear();
+      await signInAs(Role.system_admin, httpMock);
+      await open();
+      await openTab('برنامه PM');
+      vi.spyOn(TestBed.inject(MatDialog), 'open').mockReturnValue({
+        afterClosed: () => of(true),
+      } as MatDialogRef<unknown, unknown>);
+
+      root.querySelector<HTMLButtonElement>('[aria-label="عملیات بیشتر برای تعویض روغن"]')!.click();
+      await fixture.whenStable();
+      Array.from(document.body.querySelectorAll<HTMLElement>('[role="menuitem"]'))
+        .find((item) => squeeze(item.textContent) === 'حذف همه سوابق')!
+        .click();
+      tick();
+
+      httpMock.expectOne({ method: 'GET', url: '/api/equipment/e1' }).flush(ACTIVE);
+      httpMock.expectOne({ method: 'GET', url: '/api/equipment/e1/maintenance-history' }).flush([]);
+      await fixture.whenStable();
+    });
+
+    it('opens another folder on the history', async () => {
+      await open();
+      await openTab('برنامه PM');
+
+      fixture.componentRef.setInput('equipmentId', 'e2');
+      tick();
+      httpMock.expectOne({ method: 'GET', url: '/api/equipment/e2' }).flush(OTHER);
+      await renderSections();
+      httpMock.expectOne({ method: 'GET', url: '/api/equipment/e2/maintenance-history' }).flush([]);
+      await fixture.whenStable();
+
+      expect(selectedTab()).toBe('سابقه PM');
+    });
+
+    it('lists the deactivated rows apart from the active plan, even with no active row left', async () => {
+      await open(ALL_DEACTIVATED, []);
+
+      await openTab('برنامه PM');
+      expect(region(root, 'برنامه PM')!.textContent).toContain(
+        'هنوز فعالیتی در برنامهٔ این تجهیز نیست.',
+      );
+      await openTab(INACTIVE);
+      expect(texts(region(root, INACTIVE)!.querySelectorAll('tbody td'))[0]).toBe(
+        'بررسی تابلو برق',
+      );
+    });
+
+    it('lists a retired equipment’s deactivated rows', async () => {
+      await open(RETIRED);
+
+      await openTab(INACTIVE);
+      expect(region(root, INACTIVE)!.querySelectorAll('tbody tr.mat-mdc-row')).toHaveLength(1);
+    });
+
+    it('shows the plan section, with «افزودن فعالیت», even when the plan is empty', async () => {
+      await open(OTHER, []);
+
+      await openTab('برنامه PM');
+      const plan = region(root, 'برنامه PM')!;
+      expect(controlNamed(plan, 'افزودن فعالیت')).toBeDefined();
+      expect(plan.textContent).toContain('هنوز فعالیتی در برنامهٔ این تجهیز نیست.');
     });
   });
 
@@ -318,7 +408,7 @@ describe('EquipmentFolderPage — one equipment’s technical folder', () => {
       await open(ALL_DEACTIVATED);
       answerEveryDialog(true);
 
-      await showInactive();
+      await openTab(INACTIVE);
       controlNamed(region(root, INACTIVE)!, 'حذف ردیف')!.click();
       tick();
 

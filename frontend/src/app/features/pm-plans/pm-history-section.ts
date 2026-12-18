@@ -48,6 +48,8 @@ import { EmptyState } from '../../ui/empty-state/empty-state';
 import { ErrorBanner } from '../../ui/error-banner/error-banner';
 import { Icon } from '../../ui/icon/icon';
 import { JalaliDatetimeField } from '../../ui/jalali-datetime-field/jalali-datetime-field';
+import { PagedRows } from '../../ui/paged-rows/paged-rows';
+import { RowsPaginator } from '../../ui/paged-rows/rows-paginator';
 import { PmStatusBadge } from '../../ui/pm-status-badge/pm-status-badge';
 import { TableSearch } from '../../ui/table-search/table-search';
 import { filterHistory, historyRange } from './history-filter';
@@ -86,6 +88,9 @@ const NOT_DONE = '-';
  * تاریخ» / «تا تاریخ» go to the API as `from`/`to` (`historyRange`), which places work by the day
  * it was done and a missed occurrence by its due date. The rows last read stay on screen while a
  * new range is read.
+ *
+ * The rows left are shown 10 at a time (issue #157); a changed filter starts from the first page, a
+ * history read again after a deletion keeps the page. The count and the empty states read them all.
  */
 @Component({
   selector: 'app-pm-history-section',
@@ -114,6 +119,7 @@ const NOT_DONE = '-';
     MatRowDef,
     MatTable,
     PmStatusBadge,
+    RowsPaginator,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -192,7 +198,7 @@ const NOT_DONE = '-';
           (action)="clearFilters()"
         />
       } @else {
-        <table mat-table [dataSource]="rows()">
+        <table mat-table [dataSource]="paged.pageRows()">
           <ng-container matColumnDef="activity">
             <th mat-header-cell *matHeaderCellDef>فعالیت</th>
             <td mat-cell *matCellDef="let execution" [id]="cellId(execution, 'activity')">
@@ -281,6 +287,10 @@ const NOT_DONE = '-';
           ></tr>
         </table>
       }
+      <!-- The last rows are kept through a failed read, so the paginator has to leave by itself. -->
+      @if (!historyResource.error()) {
+        <app-rows-paginator sheetFooter [rows]="paged" />
+      }
     </app-data-sheet>
   `,
   styleUrl: './pm-history-section.scss',
@@ -358,6 +368,13 @@ export class PmHistorySection {
   /** What the name search and «تخصص» leave of the history read, done and missed alike. */
   protected readonly rows = computed<AppMaintenanceHistoryEntry[]>(() =>
     filterHistory(this.history(), { query: this.query(), specialty: this.specialty() }),
+  );
+
+  /** Ten rows at a time: the history shares its folder with the other sections (issue #157). */
+  protected readonly paged = new PagedRows(
+    this.rows,
+    computed(() => ({ query: this.query(), specialty: this.specialty(), range: this.range() })),
+    10,
   );
 
   protected readonly chips = computed<ActiveFilterChip[]>(() => {

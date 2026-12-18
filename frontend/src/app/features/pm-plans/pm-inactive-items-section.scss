@@ -8,7 +8,7 @@ table {
 }
 
 /* Read-only rows: no hover fill, which would suggest a row can be acted on. Their values recede a
-   step, so the table reads as a record rather than the working plan above it. */
+   step, so the table reads as a record rather than the working plan. */
 td {
   color: var(--mat-sys-on-surface-variant);
 }

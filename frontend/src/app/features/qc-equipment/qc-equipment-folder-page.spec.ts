@@ -1,9 +1,9 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ApplicationRef } from '@angular/core';
-import { TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { Role } from '../../api/model';
 import { PROBLEM } from '../../core/http/problem-details';
@@ -19,6 +19,28 @@ const FOLDER = {
 };
 
 const isHistory = (request: { url: string }) => request.url === '/api/qc-executions';
+
+const RECORDS = 'سوابق انجام فعالیت‌ها';
+const ASSIGNED = 'فعالیت‌های QC تجهیز';
+
+const squeeze = (text: string | null | undefined) => text?.replace(/\s+/g, ' ').trim() ?? '';
+
+const tabs = (root: HTMLElement) => Array.from(root.querySelectorAll<HTMLElement>('[role="tab"]'));
+
+const selectedTab = (root: HTMLElement) =>
+  squeeze(root.querySelector('[role="tab"][aria-selected="true"]')?.textContent);
+
+const sectionHeadings = (root: HTMLElement) =>
+  Array.from(root.querySelectorAll('section h2')).map((title) => squeeze(title.textContent));
+
+/** The folder opens on its records (issue #157); the assigned activities are a tab away. */
+async function openTab(fixture: ComponentFixture<unknown>, name: string) {
+  const root = fixture.nativeElement as HTMLElement;
+  tabs(root)
+    .find((tab) => squeeze(tab.textContent) === name)!
+    .click();
+  await fixture.whenStable();
+}
 
 async function open(answer: { body: object; status?: number }, role = Role.management) {
   TestBed.configureTestingModule({
@@ -68,16 +90,61 @@ describe('QcEquipmentFolderPage', () => {
     expect(root.querySelector('[role="status"]')?.textContent?.trim()).toBe('فعال');
   });
 
-  it('holds two sections: the assigned activities, then the records of that equipment', async () => {
+  it('has the two sections in tabs, the records first', async () => {
     const { fixture, root, httpMock } = await open({ body: FOLDER });
     flushHistory(httpMock);
     await fixture.whenStable();
 
-    expect(
-      Array.from(root.querySelectorAll('section > .data-sheet__bar h2, section h2')).map((title) =>
-        title.textContent?.trim(),
-      ),
-    ).toEqual(['فعالیت‌های QC تجهیز', 'سوابق انجام فعالیت‌ها']);
+    expect(tabs(root).map((tab) => squeeze(tab.textContent))).toEqual([RECORDS, ASSIGNED]);
+    expect(selectedTab(root)).toBe(RECORDS);
+    expect(sectionHeadings(root)).toEqual([RECORDS]);
+  });
+
+  it('keeps the records’ filter while another tab is open', async () => {
+    const { fixture, root, httpMock } = await open({ body: FOLDER });
+    flushHistory(httpMock);
+    await fixture.whenStable();
+    const tracking = () =>
+      Array.from(root.querySelectorAll('mat-form-field'))
+        .find((field) => squeeze(field.querySelector('mat-label')?.textContent) === 'شماره ردیابی')!
+        .querySelector('input')!;
+    tracking().value = 'TR-10';
+    tracking().dispatchEvent(new Event('input'));
+    const narrowed = await vi.waitFor(() => {
+      TestBed.inject(ApplicationRef).tick();
+      return httpMock.expectOne(isHistory);
+    });
+    narrowed.flush({ executions: [], counts: [] });
+    await fixture.whenStable();
+
+    await openTab(fixture, ASSIGNED);
+    await openTab(fixture, RECORDS);
+
+    expect(tracking().value).toBe('TR-10');
+    httpMock.expectNone(isHistory);
+  });
+
+  it('opens another folder on the records', async () => {
+    const { fixture, root, httpMock } = await open({ body: FOLDER });
+    flushHistory(httpMock);
+    await fixture.whenStable();
+    await openTab(fixture, ASSIGNED);
+
+    fixture.componentRef.setInput('equipmentId', 'e2');
+    TestBed.inject(ApplicationRef).tick();
+    httpMock
+      .expectOne({ method: 'GET', url: '/api/qc-equipment/e2' })
+      .flush({ ...FOLDER, id: 'e2', name: 'اکسترودر 2' });
+    // The new folder's sections mount a task later, then ask for their data.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    TestBed.inject(ApplicationRef).tick();
+    httpMock
+      .expectOne({ method: 'GET', url: '/api/qc-executions/filter-options' })
+      .flush({ equipment: [], activities: [], performers: [] });
+    httpMock.expectOne(isHistory).flush({ executions: [], counts: [] });
+    await fixture.whenStable();
+
+    expect(selectedTab(root)).toBe(RECORDS);
   });
 
   it('keeps the folder, and the records’ filters, when a re-read fails — the error over it', async () => {
@@ -99,9 +166,9 @@ describe('QcEquipmentFolderPage', () => {
     expect(root.querySelector('[role="alert"]')?.textContent).toContain(
       'پرونده QC تجهیز بارگذاری نشد.',
     );
-    expect(
-      Array.from(root.querySelectorAll('section h2')).map((title) => title.textContent?.trim()),
-    ).toEqual(['فعالیت‌های QC تجهیز', 'سوابق انجام فعالیت‌ها']);
+    expect(sectionHeadings(root)).toEqual([RECORDS]);
+    await openTab(fixture, ASSIGNED);
+    expect(sectionHeadings(root)).toEqual([ASSIGNED]);
   });
 
   it('says an unknown equipment’s folder was not found, with no section', async () => {

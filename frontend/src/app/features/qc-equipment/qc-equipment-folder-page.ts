@@ -12,6 +12,7 @@ import { rxResource } from '@angular/core/rxjs-interop';
 import { MatAnchor } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
 import { MatProgressBar } from '@angular/material/progress-bar';
+import { MatTab, MatTabGroup } from '@angular/material/tabs';
 import { RouterLink } from '@angular/router';
 
 import { CurrentUserStore } from '../../core/identity/current-user-store';
@@ -29,9 +30,12 @@ const UNNAMED_FOLDER = 'پرونده QC تجهیز';
 /**
  * `/qc-equipment/:equipmentId` — one equipment's QC folder (issue #119), modelled on its technical
  * folder (`/pm-plans/:equipmentId`): a header naming the equipment (the `<h1>`), its status and the
- * way back to the shelf, then two sections — «فعالیت‌های QC تجهیز» (what is assigned, with each
- * one's last execution) and «سوابق انجام فعالیت‌ها» (its records, filtered, counted, each opening its
- * details; the System Admin deletes one there).
+ * way back to the shelf, then two sections, one tab each (issue #157): «سوابق انجام فعالیت‌ها» first
+ * (its records, filtered, counted, each opening its details; the System Admin deletes one there) —
+ * every folder opens on it, also when the route names another equipment — then «فعالیت‌های QC
+ * تجهیز» (what is assigned, with each one's last execution). As in the technical folder the tabs'
+ * content is ordinary, never `matTabContent`, so a closed tab's section stays alive: the records
+ * keep their filters, and are re-read through `viewChild` after an assignment changed.
  *
  * The page owns `GET /api/qc-equipment/:id` (keyed on the route's id, so two folders never mix) and
  * renders the sections only once it is in: an unknown id is one «این پرونده پیدا نشد.» banner.
@@ -47,6 +51,8 @@ const UNNAMED_FOLDER = 'پرونده QC تجهیز';
     MatAnchor,
     MatIcon,
     MatProgressBar,
+    MatTab,
+    MatTabGroup,
     QcAssignedActivitiesSection,
     QcExecutionHistory,
     RouterLink,
@@ -104,17 +110,33 @@ const UNNAMED_FOLDER = 'پرونده QC تجهیز';
         }
       }
       @if (shownEquipment(); as current) {
-        <app-qc-assigned-activities-section
-          [equipment]="current"
-          [loading]="equipmentResource.isLoading()"
-          (changed)="onAssignmentsChanged()"
-        />
-        <app-qc-execution-history
-          [equipmentId]="current.id"
-          heading="سوابق انجام فعالیت‌ها"
-          [canDelete]="canDelete()"
-          (changed)="equipmentResource.reload()"
-        />
+        <mat-tab-group
+          class="tabs"
+          mat-stretch-tabs="false"
+          animationDuration="0ms"
+          [selectedIndex]="tab()"
+          (selectedIndexChange)="tab.set($event)"
+        >
+          <mat-tab label="سوابق انجام فعالیت‌ها">
+            <div class="tab">
+              <app-qc-execution-history
+                [equipmentId]="current.id"
+                heading="سوابق انجام فعالیت‌ها"
+                [canDelete]="canDelete()"
+                (changed)="equipmentResource.reload()"
+              />
+            </div>
+          </mat-tab>
+          <mat-tab label="فعالیت‌های QC تجهیز">
+            <div class="tab">
+              <app-qc-assigned-activities-section
+                [equipment]="current"
+                [loading]="equipmentResource.isLoading()"
+                (changed)="onAssignmentsChanged()"
+              />
+            </div>
+          </mat-tab>
+        </mat-tab-group>
       }
     </div>
   `,
@@ -161,6 +183,9 @@ export class QcEquipmentFolderPage {
 
   /** The System Admin deletes QC records; nobody else is offered it. */
   protected readonly canDelete = computed(() => canDeleteQcRecords(this.currentUser.role()));
+
+  /** The open tab: the records whenever the route names another equipment. */
+  protected readonly tab = linkedSignal({ source: this.equipmentId, computation: () => 0 });
 
   private readonly history = viewChild(QcExecutionHistory);
 

@@ -538,8 +538,11 @@ bottom edge has to make room for it.
 _filtered_ rows and the signal of what they were filtered by: a new search starts from the first page,
 while rows read again after an edit keep the page. Counts and empty states stay on the whole list.
 `/orders`, `/materials`, `/components`, `/manufacturing-instructions`, `/equipment`,
-`/maintenance-activities`, `/qc-activities`, `/users` and `/finance/proformas` use it, and
-`/pm-dashboard`'s two short tables, starting at 10.
+`/maintenance-activities`, `/qc-activities`, `/users` and `/finance/proformas` use it, and, starting
+at 10, `/pm-dashboard`'s two short tables and the two histories (`PmHistorySection`,
+`QcExecutionHistory`). A list whose read can fail while its last rows stay on screen hides
+`app-rows-paginator` itself during the error (`@if (!resource.error())`), or the paginator would
+sit alone under the banner.
 
 **Every button carries a leading icon** (issue #77) — text, outlined and filled buttons, menu
 items, drawer entries. New ones are `<mat-icon appIcon="…" />` (`ui/icon/`, the `Icon` directive):
@@ -882,11 +885,18 @@ daily list of due work and the overall status (issue #69), and the technical man
   پرونده» of three `app-stat-tile`s — «فعالیت‌های فعال PM», «عقب افتاده» (rows whose `nextDueDate`
   is before Tehran's today; error-coloured when non-zero) and «نزدیک‌ترین موعد PM» («—» with «بدون
   برنامهٔ فعال», or «PM متوقف است» when retired) — counted by `folderSummary` from the equipment
-  already read. Then the **sections**, each its own component and
-  its own data sheet: `PmPlanSection` «برنامه PM», `PmInactiveItemsSection` «فعالیت‌های غیرفعال» and
-  `PmHistorySection` «سابقه PM». **A future
-  section (failures, repairs, parts, documents) is one more component in that stack** — no
-  placeholders for them. The page owns `GET /api/equipment/:id` (`rxResource` keyed on the param:
+  already read. Then the **sections, one `mat-tab` each** (issue #157, the product page's tab group),
+  each its own component and its own data sheet, labelled by its heading word for word, no counts:
+  `PmHistorySection` «سابقه PM» **first — every folder opens on it**, also when the route names
+  another equipment (`tab` is a `linkedSignal` on `equipmentId`; no address or memory per tab) —
+  then `PmPlanSection` «برنامه PM» and `PmInactiveItemsSection` «فعالیت‌های غیرفعال». The identity
+  and the summary stay above the tabs. **A future section (failures, repairs, parts, documents) is
+  one more tab** — no placeholders for them. **The tabs' content is never `matTabContent`**: with
+  ordinary content Material only detaches a closed tab's elements, so its component stays alive —
+  the history keeps its filters and page, and `PmHistorySection.reload()` (via `viewChild`) still
+  works while the plan's tab is open; lazy content would destroy both. A closed tab's section is
+  not in the DOM, so a spec or an audit opens the tab first (`tabNamed` in
+  `testing/pm-plans-queries.ts`; `openFolderTab` in the a11y spec). The page owns `GET /api/equipment/:id` (`rxResource` keyed on the param:
   another folder resets it, so two folders never mix) and renders the sections only once it is in;
   an unknown id (404/400) is one «این پرونده پیدا نشد.» banner, 403 the access message, anything else
   a retry — the back link stays throughout. `PmPlanSection` takes the equipment as an input and
@@ -899,10 +909,9 @@ daily list of due work and the overall status (issue #69), and the technical man
   never be reactivated; on success focus goes to «افزودن فعالیت», since the row and its menu button
   are gone). `PmInactiveItemsSection` lists the equipment's `inactivePlanItems` read-only — «فعالیت»,
   «دوره (روز)», «اولین موعد», «زمان غیرفعال شدن» — in the API's order, no actions, an empty note
-  when none, for retired equipment too. It opens **collapsed** (issue #112): the sheet keeps its
-  heading and «N نتیجه», and a «نمایش» / «پنهان کردن» toggle in its bar (`aria-expanded`,
-  `aria-controls` an always-present wrapper) draws the tables, which are in the DOM only while open;
-  with nothing deactivated there is no toggle, only the note. Its deactivation time is `formatTehranJalaliDateTime`
+  when none, for retired equipment too. Its tables show at once: the «نمایش» / «پنهان کردن» toggle
+  it opened collapsed behind (issue #112) went with the tabs (issue #157), whose own tab keeps it
+  out of the plan's way. Its deactivation time is `formatTehranJalaliDateTime`
   (`core/date/jalali-datetime.ts`): Jalali date and `HH:mm` on **Tehran's** wall clock, not the
   viewer's, as the business states it. The 409 `pm-plan-item-deactivated` (deactivating again,
   changing the interval, recording an execution) is mapped in both `server-errors.ts`. The add
@@ -924,7 +933,9 @@ daily list of due work and the overall status (issue #69), and the technical man
   (`historyRange`; an open end closed at `2000-01-01` / `2100-12-31`, since the API takes both or
   neither), which places work by its Tehran performed day and a missed one by its due date. The
   rows last read stay on screen during a new range's read (a `linkedSignal`), and the filters stay
-  while a range found nothing. Nothing matching is «سابقه‌ای با این فیلترها یافت نشد.» with «پاک
+  while a range found nothing. **The rows left show 10 at a time** (issue #157, `PagedRows` with
+  every filter as `restartOn`): a new filter starts from the first page, the re-read after a deletion
+  keeps the page; «N نتیجه» and the empty messages count them all. Nothing matching is «سابقه‌ای با این فیلترها یافت نشد.» with «پاک
   کردن فیلترها». In the bar every filter is 40px
   (density -3, like the search) and top-aligned, the date fields with `subscriptSizing="dynamic"`
   (an `app-jalali-datetime-field` input): the reserved error row had lifted them (issue #114). The dialog shows the five facts, «مقدار تاخیر» and «توضیحات» (`pre-line`, «—» when blank).
@@ -1161,16 +1172,21 @@ shortcuts (issue #130): the QC Inspector's «بازرسی حین تولید» an
   the title is the only field). Nobody deletes an activity in use.
 - **`/qc-equipment`** is `/pm-plans`' shelf over `GET /qc-equipment` (line «N فعالیت QC» / «بدون فعالیت
   QC», retired equipment in the archive panel). **`/qc-equipment/:id`** (`QcEquipmentFolderPage`) has
-  two sections: `QcAssignedActivitiesSection` «فعالیت‌های QC تجهیز» («آخرین انجام» or «بدون سابقه»;
-  «افزودن فعالیت» picks from the catalog minus what is assigned; per row «حذف تخصیص», told apart by
-  `aria-describedby`, its confirmation saying the records stay) — read-only with a note for retired
-  equipment — and `QcExecutionHistory` for that equipment.
+  two sections in **two tabs, the records first** (issue #157, as in the technical folder: ordinary
+  tab content, never `matTabContent`; every folder opens on the records; the tab group sits inside
+  `@if (shownEquipment())`, so a failed re-read's banner stays above it): `QcExecutionHistory`
+  «سوابق انجام فعالیت‌ها» for that equipment, then `QcAssignedActivitiesSection` «فعالیت‌های QC تجهیز»
+  («آخرین انجام» or «بدون سابقه»; «افزودن فعالیت» picks from the catalog minus what is assigned; per
+  row «حذف تخصیص», told apart by `aria-describedby`, its confirmation saying the records stay) —
+  read-only with a note for retired equipment.
 - **`QcExecutionHistory`** (`features/qc-executions/`) is shared by the folder (`equipmentId` set) and
   the report (`equipmentId` `null`, adding an «تجهیز» filter and column). Filters go to
   `GET /qc-executions` (`qc-history-filters.ts`): «فعالیت», «ثبت کننده», «شماره ردیابی» (asked 400ms
   after typing pauses), and «از تاریخ» / «تا تاریخ» as whole **Tehran** days
   (`core/date/tehran-day-bounds.ts`, UTC+03:30 — the API takes strict ISO instants). Under them the
-  counts table, then the records: activity, «ثبت کننده», «زمان انجام», «فاصله از انجام قبلی». A row's
+  counts table, then the records: activity, «ثبت کننده», «زمان انجام», «فاصله از انجام قبلی» — **10
+  at a time** (issue #157, `PagedRows` over the API's whole answer, the filters as `restartOn`;
+  «N نتیجه» and the counts table stay on every record). A row's
   «جزئیات» («جزئیات {activity} {time}») is stretched over the row like `/orders`; it opens
   `QcExecutionDetailsDialog` (adds «انجام قبلی», «شماره ردیابی», «توضیحات»), whose System Admin
   footer «حذف سابقه» confirms in a stacked dialog and closes the details with `'deleted'`.

@@ -53,6 +53,8 @@ import { EmptyState } from '../../ui/empty-state/empty-state';
 import { ErrorBanner } from '../../ui/error-banner/error-banner';
 import { Icon } from '../../ui/icon/icon';
 import { JalaliDatetimeField } from '../../ui/jalali-datetime-field/jalali-datetime-field';
+import { PagedRows } from '../../ui/paged-rows/paged-rows';
+import { RowsPaginator } from '../../ui/paged-rows/rows-paginator';
 import { PersianNumberPipe } from '../../ui/persian-number/persian-number-pipe';
 import { QcExecutionDetailsDialog } from './qc-execution-details-dialog';
 import { NO_QC_HISTORY_FILTER, toQcExecutionFilters } from './qc-history-filters';
@@ -78,6 +80,10 @@ let nextId = 0;
  * the report) under the same filters, then the records, newest first: activity, who recorded it,
  * when (Tehran's clock), and the interval since the previous record of that activity on that
  * equipment — which the API computes over every record, so no filter changes it.
+ *
+ * The records are shown 10 at a time (issue #157), in the browser, since the API returns every one
+ * that matches: a changed filter starts from the first page, records read again after a deletion
+ * keep the page. The count, the counts per activity and the empty states read them all.
  *
  * A row opens the record in full (`QcExecutionDetailsDialog`) through its «جزئیات» button, whose hit
  * area covers the row; there the System Admin may delete it, after which the records are read again
@@ -110,6 +116,7 @@ let nextId = 0;
     MatSelect,
     MatTable,
     PersianNumberPipe,
+    RowsPaginator,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -233,7 +240,7 @@ let nextId = 0;
               فهرست سوابق
             </h3>
             <p class="qc-history__hint">برای دیدن جزئیات هر سابقه روی ردیف آن کلیک کنید.</p>
-            <table mat-table class="qc-history__records" [dataSource]="executions()">
+            <table mat-table class="qc-history__records" [dataSource]="paged.pageRows()">
               <ng-container matColumnDef="equipment">
                 <th mat-header-cell *matHeaderCellDef>تجهیز</th>
                 <td mat-cell *matCellDef="let execution">{{ execution.equipmentName }}</td>
@@ -293,6 +300,10 @@ let nextId = 0;
             </table>
           </section>
         </div>
+      }
+      <!-- The last rows are kept through a failed read, so the paginator has to leave by itself. -->
+      @if (!historyResource.error()) {
+        <app-rows-paginator sheetFooter [rows]="paged" />
       }
     </app-data-sheet>
   `,
@@ -384,6 +395,9 @@ export class QcExecutionHistory {
   protected readonly executions = computed<readonly AppQcExecution[]>(
     () => this.shown()?.executions ?? [],
   );
+  /** Ten records at a time; the filters are what starts them over from the first page. */
+  protected readonly paged = new PagedRows(this.executions, this.filters, 10);
+
   protected readonly counts = computed<readonly AppQcExecutionCount[]>(
     () => this.shown()?.counts ?? [],
   );
