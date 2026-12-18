@@ -1,5 +1,5 @@
 import { DataTable, Given, Then, When } from '@cucumber/cucumber';
-import { Actor } from '@serenity-js/core';
+import { Actor, actorInTheSpotlight } from '@serenity-js/core';
 import { lookedAtTheQcRecordsWith } from '../../screenplay/common/qc-history-view-context';
 import {
   asPersona,
@@ -30,6 +30,12 @@ import {
   ViewTheQcRecords,
 } from '../../screenplay/quality-control/qc-history';
 import { performAsTheActor } from '../../screenplay/quality-control/qc-records';
+import { LocateTheQcFolderOf } from '../../screenplay/quality-control/qc-pages';
+import {
+  EnsureQcActivityIsShownInTheOpenFolderTab,
+  EnsureTheQcFolderTabIsOpen,
+  OpenTheQcFolderTab,
+} from '../../screenplay/quality-control/qc-folder';
 
 // qc-execution-history.feature (issue #119). The API throughout (`qc-history.ts` says why). «…
 // سوابق فعالیت های QC را (با …) مشاهده می کند» reads the records as the actor and notes the filters
@@ -295,5 +301,33 @@ Then(
   (activityName: string, equipmentName: string, date: string, time: string) =>
     asTheSystemAdmin(
       EnsureTheQcRecordStillExists(activityName, equipmentName, { date, time }),
+    ),
+);
+
+// قانون: پرونده QC هر تجهیز با سوابق انجام فعالیت ها باز می شود و فعالیت های تخصیص یافته در زبانه ای
+// جدا هستند (issue #157). UI throughout — the tabs are the point: `/qc-equipment/:id` in a browser
+// session of the actor's own, the open tab told by its `aria-selected`, and the activity found as a
+// cell of the open tab, which is the only tab whose content is in the page.
+
+When(
+  '{actor} پرونده QC تجهیز {string} را باز می کند',
+  (actor: Actor, equipmentName: string) =>
+    actor.attemptsTo(LocateTheQcFolderOf(equipmentName)),
+);
+
+Then('زبانه {string} در پرونده QC باز باشد', (tab: string) =>
+  actorInTheSpotlight().attemptsTo(EnsureTheQcFolderTabIsOpen(tab)),
+);
+
+When(
+  '{actor} زبانه {string} را در پرونده QC باز می کند',
+  (actor: Actor, tab: string) => actor.attemptsTo(OpenTheQcFolderTab(tab)),
+);
+
+Then(
+  'فعالیت QC {string} در زبانه باز پرونده QC دیده شود',
+  (activityName: string) =>
+    actorInTheSpotlight().attemptsTo(
+      EnsureQcActivityIsShownInTheOpenFolderTab(activityName),
     ),
 );

@@ -1,5 +1,6 @@
 import { d, Interaction, Question, Task } from '@serenity-js/core';
-import { POLLING_INTERVAL_MS, WaitUntil } from '../common/polling';
+import { WaitUntil } from '../common/polling';
+import { EnsureTheTabIsOpen, OpenTheTab } from '../common/tabs';
 import { isGone } from '../common/is-gone';
 import {
   containAtLeastOneItemThat,
@@ -15,7 +16,7 @@ import {
   Send,
 } from '@serenity-js/rest';
 import { Click, Enter, isVisible } from '@serenity-js/web';
-import { PmPlansPage } from '../ui/pm-plans-page';
+import { PmPlansPage, pmFolderTabNamed } from '../ui/pm-plans-page';
 import { ChooseRowAction } from '../common/row-actions';
 import { ChooseFromSearchableSelect } from '../common/searchable-select';
 import { PickJalaliDateTime } from '../common/pick-jalali-date-time';
@@ -76,8 +77,8 @@ export interface PlanItemDetails {
  * Opens the equipment's folder by clicking its card on the «تجهیزات فعال» board (issue #92 — every
  * active equipment has one, plan or not). The card is waited for as *present*, not visible — a
  * long board can push it below the fold, and `Click.on` scrolls it into view. The folder
- * (`/pm-plans/:equipmentId`) is ready once its heading names the equipment and its plan sheet's
- * «افزودن فعالیت» is drawn — the heading rules out reading a previous folder's sheet.
+ * (`/pm-plans/:equipmentId`) is ready once its heading names the equipment and its tabs are drawn
+ * (issue #157) — the heading rules out reading a previous folder's sheet.
  */
 const OpenTheFolderOf = (equipmentName: string): Task =>
   Task.where(
@@ -85,15 +86,56 @@ const OpenTheFolderOf = (equipmentName: string): Task =>
     WaitUntil(PmPlansPage.equipmentCard(equipmentName), isPresent()),
     Click.on(PmPlansPage.equipmentCard(equipmentName)),
     WaitUntil(PmPlansPage.folderHeading(equipmentName), isVisible()),
-    WaitUntil(PmPlansPage.addItemButton(), isPresent()),
+    WaitUntil(PmPlansPage.folderTab('سابقه PM'), isVisible()),
   );
 
-/** The equipment's folder, opened from the board — where its plan, history and inactive rows are. */
+/**
+ * The equipment's technical folder, opened from the board. It opens on its «سابقه PM» tab (issue
+ * #157); the plan and the inactive rows are a tab away (`OpenTheFolderTab`).
+ */
+export const LocateTheFolderOf = (equipmentName: string): Task =>
+  Task.where(
+    d`#actor locates the technical folder of ${equipmentName}`,
+    LocatePmPlansPage(),
+    OpenTheFolderOf(equipmentName),
+  );
+
+/**
+ * Opens one of the open folder's tabs — named as the Gherkin writes it («فعالیت های غیرفعال» with a
+ * space) or as the page does — and waits until it is the open one.
+ */
+export const OpenTheFolderTab = (name: string): Task =>
+  OpenTheTab(
+    d`#actor opens the folder tab ${name}`,
+    PmPlansPage.folderTab(pmFolderTabNamed(name)),
+  );
+
+/** «زبانه «…» در پرونده فنی باز باشد» — that tab is the open one; nothing is clicked. */
+export const EnsureTheFolderTabIsOpen = (name: string): Task =>
+  EnsureTheTabIsOpen(
+    d`#actor ensures the folder tab ${name} is open`,
+    PmPlansPage.folderTab(pmFolderTabNamed(name)),
+  );
+
+/** «فعالیت «…» در زبانه باز پرونده فنی دیده شود» — a row of the activity in the open tab. */
+export const EnsureActivityIsShownInTheOpenFolderTab = (
+  activityName: string,
+): Task =>
+  Task.where(
+    d`#actor ensures ${activityName} is shown in the folder's open tab`,
+    WaitUntil(PmPlansPage.cellOfTheOpenTab(activityName), isVisible()),
+  );
+
+/**
+ * The equipment's plan: its folder, opened from the board, on the «برنامه PM» tab — ready once the
+ * plan sheet's «افزودن فعالیت» is drawn.
+ */
 export const LocateThePlanOf = (equipmentName: string): Task =>
   Task.where(
     d`#actor locates the PM plan of ${equipmentName}`,
-    LocatePmPlansPage(),
-    OpenTheFolderOf(equipmentName),
+    LocateTheFolderOf(equipmentName),
+    OpenTheFolderTab('برنامه PM'),
+    WaitUntil(PmPlansPage.addItemButton(), isPresent()),
   );
 
 /**
@@ -301,6 +343,8 @@ export const DeactivateActivityInPmPlan = {
 };
 
 const ONE_MINUTE = 60_000;
+
+const INACTIVE_TAB = 'فعالیت\u200cهای غیرفعال';
 
 /**
  * «… در برنامه تجهیز «…» بوده و غیرفعال شده باشد» — the activity was put in the plan with this
@@ -577,30 +621,16 @@ const inactiveRowsOverTheApi = async (
   );
 
 /**
- * Issue #112: the folder's «فعالیت‌های غیرفعال» sheet opens collapsed, its tables absent until its
- * «نمایش» is clicked. Polls for up to 5 s — the sheet may still be loading, or refreshing after a
- * deactivation — until it is open («پنهان کردن» shown), clicking «نمایش» whenever that is what it
- * offers. A sheet with no row draws neither button; then this gives up quietly at the deadline and
- * leaves the reading that follows to say what is (not) there.
+ * Opens the folder's «فعالیت‌های غیرفعال» tab (issue #157 — the sheet no longer collapses) and
+ * waits for its sheet, which is in the page only while that tab is open. The rows themselves may
+ * still be loading, or refreshing after a deactivation; the reading that follows waits for them.
  */
-export const ShowTheInactivePlanItems = (): Interaction =>
-  Interaction.where('#actor shows the inactive plan items', async (actor) => {
-    const deadline = Date.now() + 5_000;
-    do {
-      const hide = await actor.answer(PmPlansPage.hideInactiveItemsButton());
-      if (await hide.isPresent()) {
-        return;
-      }
-      const show = await actor.answer(PmPlansPage.showInactiveItemsButton());
-      if (await show.isPresent()) {
-        await Click.on(PmPlansPage.showInactiveItemsButton()).performAs(actor);
-      } else {
-        await new Promise((resolve) =>
-          setTimeout(resolve, POLLING_INTERVAL_MS),
-        );
-      }
-    } while (Date.now() < deadline);
-  });
+export const ShowTheInactivePlanItems = (): Task =>
+  Task.where(
+    '#actor shows the inactive plan items',
+    OpenTheFolderTab(INACTIVE_TAB),
+    WaitUntil(PmPlansPage.inactiveItemsSheet(), isPresent()),
+  );
 
 /**
  * The folder's «فعالیت‌های غیرفعال» sheet, row by row across its specialty groups (issue #108),
@@ -640,7 +670,6 @@ export const EnsureInactivePlanItemsAre = {
       // «فعالیت‌های غیرفعال» sheet) can leave the `<h1>` scrolled above the viewport, and
       // `isVisible()` hit-tests the element's centre. The heading only tells which folder this is.
       WaitUntil(PmPlansPage.folderHeading(equipmentName), isPresent()),
-      WaitUntil(PmPlansPage.inactiveItemsSheet(), isPresent()),
       ShowTheInactivePlanItems(),
       WaitUntil(
         InactiveRowsOnThePage().as((rows) => onlyTheColumnsOf(expected, rows)),
@@ -675,7 +704,6 @@ export const EnsureActivityIsAmongInactivePlanItems = {
       d`#actor ensures the folder of ${equipmentName} lists ${expected} as inactive`,
       // Present, not visible — as in `EnsureInactivePlanItemsAre.onThePage`.
       WaitUntil(PmPlansPage.folderHeading(equipmentName), isPresent()),
-      WaitUntil(PmPlansPage.inactiveItemsSheet(), isPresent()),
       ShowTheInactivePlanItems(),
       WaitUntil(
         InactiveRowsOnThePage().as((rows) =>

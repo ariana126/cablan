@@ -1,6 +1,6 @@
 import { actorCalled, d, Interaction, Question, Task } from '@serenity-js/core';
 import { WaitUntil } from '../common/polling';
-import { Ensure, equals, isPresent } from '@serenity-js/assertions';
+import { Ensure, equals } from '@serenity-js/assertions';
 import {
   DeleteRequest,
   LastResponse,
@@ -46,7 +46,7 @@ import {
 import {
   DeactivateActivityInPmPlan,
   EnsureNextDueDate,
-  LocateThePlanOf,
+  LocateTheFolderOf,
   PutActivityInPmPlan,
   ShowTheInactivePlanItems,
 } from './pm-plan';
@@ -253,8 +253,8 @@ export const EnsureToldANewFirstDueDateCannotPrecedeTheReactivation =
 
 export const DeletePlanItem = {
   /**
-   * The folder's «فعالیت‌های غیرفعال» sheet: the deactivated row of the activity with that
-   * interval, its «حذف ردیف», the confirmation. The folder stays open afterwards.
+   * The folder's «فعالیت‌های غیرفعال» tab (issue #157): the deactivated row of the activity with
+   * that interval, its «حذف ردیف», the confirmation. The folder stays open afterwards, on that tab.
    */
   using: (
     equipmentName: string,
@@ -263,8 +263,7 @@ export const DeletePlanItem = {
   ): Task =>
     Task.where(
       d`#actor deletes the inactive ${intervalDays}-day row of ${activityName} from the PM plan of ${equipmentName}`,
-      LocateThePlanOf(equipmentName),
-      WaitUntil(PmPlansPage.inactiveItemsSheet(), isPresent()),
+      LocateTheFolderOf(equipmentName),
       ShowTheInactivePlanItems(),
       ClickInTheRowWhere(
         `#actor chooses to delete the inactive ${intervalDays}-day row of ${activityName}`,

@@ -237,7 +237,8 @@ Then('پیغام خطای ساعت کارکرد نشان داده شود', () =>
 // (issue #110)
 //
 // The two plain deletions drive the equipment's folder (`/pm-plans/:id`): a «سابقه PM» row's «حذف
-// سابقه», the active plan row's menu item «حذف همه سوابق», each confirmed. The «تلاش …» attempts
+// سابقه» (the tab the folder opens on), the active plan row's menu item «حذف همه سوابق» (in the
+// «برنامه PM» tab — issue #157), each confirmed. The «تلاش …» attempts
 // (403) and the passive «… حذف شده باشد» go through the API; facts are the history over the API,
 // read by the system admin. «انجام … برای موعد … در … ثبت شده باشد» (one task or several, joined
 // by «و») and «سابقه انجام … در … همچنان در سابقه تعمیرات … باشد» live in

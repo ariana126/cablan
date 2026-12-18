@@ -32,7 +32,7 @@ import {
   theEquipmentNamed,
   theMaintenanceTaskNamed,
 } from './maintenance-records';
-import { LocateThePlanOf } from './pm-plan';
+import { LocateTheFolderOf, LocateThePlanOf } from './pm-plan';
 
 /**
  * Issue #110: the System Admin deletes PM execution records for good — one
@@ -98,15 +98,17 @@ const TheExecutionRoute = (maintenanceTask: string, dueDate: string) =>
 
 export const DeleteMaintenanceExecution = {
   /**
-   * The folder's «سابقه PM» sheet: the row of the activity due that day, its «حذف سابقه», the
-   * confirmation; done once the confirmation has closed or told what went wrong.
+   * The folder's «سابقه PM» sheet — the tab the folder opens on (issue #157): the row of the
+   * activity due that day, its «حذف سابقه», the confirmation; done once the confirmation has closed
+   * or told what went wrong. The history is paged at 10 rows; the scenarios that delete through it
+   * hold a few, so the row is on its first page.
    */
   using: (maintenanceTask: string, dueDate: string): Task => {
     const { activityName, equipmentName } =
       theMaintenanceTaskNamed(maintenanceTask);
     return Task.where(
       d`#actor deletes the recording of ${maintenanceTask} for ${dueDate}`,
-      LocateThePlanOf(equipmentName),
+      LocateTheFolderOf(equipmentName),
       ClickInTheRowWhere(
         `#actor chooses to delete the recording of ${activityName} due ${dueDate}`,
         {

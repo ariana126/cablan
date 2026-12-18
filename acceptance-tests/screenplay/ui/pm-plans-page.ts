@@ -8,8 +8,33 @@ const DEACTIVATE = 'غیرفعال\u200cسازی';
 const INACTIVE_ITEMS_HEADING = 'فعالیت\u200cهای غیرفعال';
 
 /**
+ * The folder's tabs (issue #157), in the page's order — labelled exactly like the sections they
+ * hold, ZWNJ included, with no counts.
+ */
+const FOLDER_TABS = ['سابقه PM', 'برنامه PM', INACTIVE_ITEMS_HEADING] as const;
+
+export type PmFolderTab = (typeof FOLDER_TABS)[number];
+
+/**
+ * The page's label of a tab the Gherkin names — which writes «فعالیت های غیرفعال» with a space
+ * where the page has a ZWNJ. Throws on a name the folder has no tab for, rather than waiting for a
+ * tab that will never be drawn.
+ */
+export const pmFolderTabNamed = (name: string): PmFolderTab => {
+  const label = FOLDER_TABS.find(
+    (tab) => tab.replace(/\u200c/g, ' ') === name.replace(/\u200c/g, ' '),
+  );
+  if (!label) {
+    throw new Error(
+      `The technical folder has no tab "${name}"; its tabs are ${FOLDER_TABS.join('، ')}.`,
+    );
+  }
+  return label;
+};
+
+/**
  * The folder's plan section — a `region` named by its «برنامه PM» heading, on
- * `/pm-plans/:equipmentId`.
+ * `/pm-plans/:equipmentId`. In the DOM only while its tab is open (issue #157).
  */
 const planSheet = () =>
   PageElement.located(
@@ -17,9 +42,9 @@ const planSheet = () =>
   ).describedAs('PM plan data sheet');
 
 /**
- * ASSUMPTION (issue #91, not yet built): the folder's read-only list of deactivated plan rows — a
- * `region` named by its «فعالیت‌های غیرفعال» heading, collapsed until shown (issue #112 —
- * `showInactiveItemsButton`), holding one native `<table mat-table>` per
+ * The folder's read-only list of deactivated plan rows (issue #91) — a `region` named by its
+ * «فعالیت‌های غیرفعال» heading, in the DOM only while its tab is open (issue #157; it no longer
+ * collapses), holding one native `<table mat-table>` per
  * specialty group (issue #108) with the columns «فعالیت», «دوره (روز)», «اولین موعد», «زمان غیرفعال
  * شدن» (Jalali `yyyy/MM/dd HH:mm`, Tehran time). Since issue #110 the System Admin also sees a
  * trailing visually-hidden «عملیات» column holding each row's «حذف همه سوابق» and «حذف ردیف»
@@ -31,7 +56,9 @@ const inactiveSheet = () =>
   ).describedAs('inactive plan items sheet');
 
 /**
- * The folder's history section — a `region` named by its «سابقه PM» heading. Confirmed against
+ * The folder's history section — a `region` named by its «سابقه PM» heading, in its tab, the one the
+ * folder opens on (issue #157). Paged at 10 rows since then; every reader drives short histories,
+ * so none turns a page. Confirmed against
  * source (issue #110): its rows are native `<table mat-table>` rows (one table, or one per group) with the
  * columns «فعالیت» and «موعد» among others, and — for the System Admin — a «حذف سابقه» button in
  * each row of a recording. Since issue #114 the sheet also lists missed occurrences («انجام نشده»),
@@ -43,6 +70,9 @@ const historySheet = () =>
   PageElement.located(
     By.role('region', { name: 'سابقه PM', exact: true }),
   ).describedAs('PM history data sheet');
+
+const openTabPanel = () =>
+  PageElement.located(By.role('tabpanel')).describedAs("the folder's open tab");
 
 /** Issue #110: the confirmation dialogs the folder opens are `mat-dialog`s (confirmed against source). */
 const openDialog = () =>
@@ -62,12 +92,15 @@ const equipmentBoard = () =>
  * Lean Page Object for `/pm-plans` («پرونده فنی تجهیزات» under «فنی» — issues #69, #82, #81, #92)
  * and the equipment folder it opens, `/pm-plans/:equipmentId`. The board shows a folder card for
  * every active equipment; clicking one opens that equipment's folder — its name as the `<h1>`, its
- * status («فعال» / «کنار گذاشته شده»), a «بازگشت به پرونده‌ها» link, then two data sheets, each a
- * region named by its `<h2>`: «برنامه PM» (the plan, with «افزودن فعالیت» in its title bar even
- * when the plan is empty) and «سابقه PM» (the history). There the technical manager manages the
- * plan: add an activity with an interval in days and a Jalali first due date, change an item's
- * interval, deactivate an item (issue #91), and see the deactivated items. Locates elements and reports what they say — nothing else; the
- * behaviour lives in `screenplay/maintenance-management/pm-plan.ts`.
+ * status («فعال» / «کنار گذاشته شده»), a «بازگشت به پرونده‌ها» link and the summary, then (issue
+ * #157) a `mat-tab-group` of three tabs, each holding one data sheet, a region named by its `<h2>`:
+ * «سابقه PM» (the history — the tab the folder opens on), «برنامه PM» (the plan, with «افزودن
+ * فعالیت» in its title bar even when the plan is empty) and «فعالیت‌های غیرفعال». Only the open
+ * tab's sheet is in the DOM — Material detaches the others — so a task opens the tab it needs
+ * first (`pm-plan.ts#OpenTheFolderTab`). There the technical manager manages the plan: add an
+ * activity with an interval in days and a Jalali first due date, change an item's interval,
+ * deactivate an item (issue #91), and see the deactivated items. Locates elements and reports what
+ * they say — nothing else; the behaviour lives in `screenplay/maintenance-management/pm-plan.ts`.
  *
  * The sheet, dialog and row-menu locators were confirmed against the source of the earlier page
  * and are unchanged by issue #92; the board, card and folder locators are issue #92's contract as
@@ -76,8 +109,8 @@ const equipmentBoard = () =>
  * items' rows carry the shared data-sheet actions menu («عملیات بیشتر برای {activity}» →
  * «ویرایش» / «غیرفعال‌سازی», `common/row-actions.ts`): «ویرایش» opens the change-interval dialog,
  * «غیرفعال‌سازی» the deactivation confirmation (issue #91 — it replaced «حذف»). The deactivation
- * dialog and the «فعالیت‌های غیرفعال» sheet are issue #91's contract as the dispatch pins it, every
- * one of their locators an ASSUMPTION until the frontend builds them.
+ * dialog is issue #91's contract as the dispatch pins it, an ASSUMPTION until a suite run confirms
+ * it.
  */
 export const PmPlansPage = {
   /** The board page's `<h1>` is the menu label. */
@@ -112,6 +145,28 @@ export const PmPlansPage = {
     PageElement.located(
       By.role('heading', { name: equipmentName, level: 1, exact: true }),
     ).describedAs(`folder heading of "${equipmentName}"`),
+
+  /**
+   * ASSUMPTION (issue #157, built alongside): one of the folder's tabs — a Material `tab` named
+   * exactly by its label. The folder has one tab group, so the name alone tells them apart.
+   */
+  folderTab: (name: PmFolderTab) =>
+    PageElement.located(By.role('tab', { name, exact: true })).describedAs(
+      `folder tab «${name}»`,
+    ),
+
+  /**
+   * ASSUMPTION (issue #157): the open tab's content. Material draws a `tabpanel` per tab but marks
+   * every closed one `aria-hidden` (and detaches its content), and role locators skip those, so the
+   * one unnamed `tabpanel` they find is the open tab's.
+   */
+  openTabPanel: () => openTabPanel(),
+
+  /** A table cell reading exactly `text` in the open tab — an activity's row in its sheet. */
+  cellOfTheOpenTab: (text: string) =>
+    PageElement.located(By.role('cell', { name: text, exact: true }))
+      .of(openTabPanel())
+      .describedAs(`cell "${text}" in the folder's open tab`),
 
   /** The folder's link back to the board. */
   backToFoldersLink: () =>
@@ -219,22 +274,6 @@ export const PmPlansPage = {
 
   /** ASSUMPTION (issue #91): the «فعالیت‌های غیرفعال» sheet itself. */
   inactiveItemsSheet: () => inactiveSheet(),
-
-  /**
-   * Issue #112, confirmed against source: the sheet opens **collapsed** — its heading and «N نتیجه»
-   * count are drawn, but its tables (and with them the System Admin's «حذف همه سوابق» / «حذف ردیف»)
-   * are not in the DOM until the title bar's disclosure button is clicked. The button is drawn only
-   * while the sheet has a row; it reads «نمایش» shut and «پنهان کردن» open (`aria-expanded`).
-   */
-  showInactiveItemsButton: () =>
-    PageElement.located(By.role('button', { name: 'نمایش', exact: true }))
-      .of(inactiveSheet())
-      .describedAs('show inactive plan items button'),
-
-  hideInactiveItemsButton: () =>
-    PageElement.located(By.role('button', { name: 'پنهان کردن', exact: true }))
-      .of(inactiveSheet())
-      .describedAs('hide inactive plan items button'),
 
   /**
    * The inactive sheet's tables (issue #108): one per specialty group — `app-specialty-group`, a

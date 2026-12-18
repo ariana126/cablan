@@ -43,7 +43,11 @@ import {
   DeactivateActivityInPmPlan,
   EnsureActivityIsActiveInPmPlanWith,
   EnsureActivityIsAmongInactivePlanItems,
+  EnsureActivityIsShownInTheOpenFolderTab,
   EnsureActivityIsStillActiveInPmPlan,
+  EnsureTheFolderTabIsOpen,
+  LocateTheFolderOf,
+  OpenTheFolderTab,
   EnsureInactivePlanItemsAre,
   EnsureNoActivityIsActiveInPmPlan,
   EnsureOnlyActivityActiveInPmPlan,
@@ -814,4 +818,34 @@ When(
   '{actor} تلاش می کند تجهیز {string} را دوباره فعال کند',
   (actor: Actor, name: string) =>
     actor.attemptsTo(ReactivateEquipment.viaApiUsing(name)),
+);
+
+// قانون: پرونده فنی هر تجهیز با سابقه PM باز می شود و بخش های دیگر آن در زبانه های جدا هستند
+// (issue #157). UI throughout — the tabs are the point: the folder opened from the board, the open
+// tab told by its `aria-selected`, and the activity found as a cell of the open tab, which is the
+// only tab whose content is in the page.
+
+When(
+  '{actor} پرونده فنی تجهیز {string} را باز می کند',
+  (actor: Actor, equipmentName: string) => {
+    lookedAtPmPlanFolder('folder-page');
+    return actor.attemptsTo(LocateTheFolderOf(equipmentName));
+  },
+);
+
+Then('زبانه {string} در پرونده فنی باز باشد', (tab: string) =>
+  actorInTheSpotlight().attemptsTo(EnsureTheFolderTabIsOpen(tab)),
+);
+
+When(
+  '{actor} زبانه {string} را در پرونده فنی باز می کند',
+  (actor: Actor, tab: string) => actor.attemptsTo(OpenTheFolderTab(tab)),
+);
+
+Then(
+  'فعالیت {string} در زبانه باز پرونده فنی دیده شود',
+  (activityName: string) =>
+    actorInTheSpotlight().attemptsTo(
+      EnsureActivityIsShownInTheOpenFolderTab(activityName),
+    ),
 );
