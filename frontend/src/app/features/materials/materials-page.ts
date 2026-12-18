@@ -41,6 +41,8 @@ import { MaterialFormDialog } from './material-form-dialog';
 import { MaterialImportDialog } from './material-import-dialog';
 import { mapImportPreviewError } from './server-errors';
 import { Icon } from '../../ui/icon/icon';
+import { PagedRows } from '../../ui/paged-rows/paged-rows';
+import { RowsPaginator } from '../../ui/paged-rows/rows-paginator';
 
 const DISPLAYED_COLUMNS = ['code', 'name', 'actions'];
 
@@ -75,6 +77,7 @@ function matchesMaterial(material: AppMaterial, query: string): boolean {
     MatRowDef,
     MatTable,
     PageHeader,
+    RowsPaginator,
     TableSearch,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -173,7 +176,7 @@ function matchesMaterial(material: AppMaterial, query: string): boolean {
             (action)="query.set('')"
           />
         } @else {
-          <table mat-table [dataSource]="rows()">
+          <table mat-table [dataSource]="paged.pageRows()">
             <ng-container matColumnDef="code">
               <th mat-header-cell *matHeaderCellDef>کد</th>
               <td mat-cell *matCellDef="let material">
@@ -235,6 +238,8 @@ function matchesMaterial(material: AppMaterial, query: string): boolean {
             <tr mat-row *matRowDef="let row; columns: displayedColumns"></tr>
           </table>
         }
+
+        <app-rows-paginator sheetFooter [rows]="paged" />
       </app-data-sheet>
 
       <mat-menu #rowMenu="matMenu">
@@ -316,6 +321,9 @@ export class MaterialsPage {
     const query = this.query();
     return this.all().filter((material) => matchesMaterial(material, query));
   });
+
+  /** The page of those rows the table shows; a new search starts again from the first. */
+  protected readonly paged = new PagedRows(this.rows, this.query);
 
   /**
    * The API has no "who am I" endpoint, so the frontend cannot know the caller's role ahead of

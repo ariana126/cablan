@@ -7,6 +7,15 @@ import { provideRouter } from '@angular/router';
 import { Subject } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import {
+  columnTexts,
+  manyRecords,
+  nextPage,
+  numbers,
+  paginator,
+  resultCount,
+  searchFor,
+} from '../../ui/paged-rows/testing/paged-list';
 import { Role } from '../../api/model';
 import { signInAs } from '../../core/identity/testing/sign-in-as';
 import { AddOrderMiCodeDialog } from './add-order-mi-code-dialog';
@@ -518,6 +527,50 @@ describe('OrdersPage', () => {
       expect(dialogs()).toHaveLength(0);
       expect(shownOrders(context.root)).toEqual(['ORD-5002']);
       expect(document.activeElement).toBe(buttonNamed(context.root, 'تعریف سفارش'));
+    });
+  });
+
+  describe('pages', () => {
+    const MANY_RECORDS = manyRecords((n) => order({ id: `o${n}`, orderNumber: `ORD-${n}` }));
+    const keys = (from: number, to: number) => numbers(from, to).map((n) => `ORD-${n}`);
+
+    /** The orders as a reader sees them, who is offered no action and so reads nothing else. */
+    async function loadedWith(items: unknown[]) {
+      const context = await setUp(Role.reporter);
+      context.httpMock.expectOne({ method: 'GET', url: '/api/orders' }).flush({ items });
+      await context.fixture.whenStable();
+      return context;
+    }
+
+    it('shows the first 20 in the API’s order, and the rest on the next page', async () => {
+      const { fixture, root } = await loadedWith(MANY_RECORDS);
+
+      expect(columnTexts(root, 'orderNumber')).toEqual(keys(1, 20));
+
+      await nextPage(fixture, root);
+
+      expect(columnTexts(root, 'orderNumber')).toEqual(keys(21, 25));
+    });
+
+    it('counts every result', async () => {
+      const { root } = await loadedWith(MANY_RECORDS);
+
+      expect(resultCount(root)).toBe('۲۵ نتیجه');
+    });
+
+    it('has no paginator for 10 records', async () => {
+      const { root } = await loadedWith(MANY_RECORDS.slice(0, 10));
+
+      expect(paginator(root)).toBeNull();
+    });
+
+    it('searches every page and shows the result from the first', async () => {
+      const { fixture, root } = await loadedWith(MANY_RECORDS);
+      await nextPage(fixture, root);
+
+      await searchFor(fixture, root, 'ORD-001');
+
+      expect(columnTexts(root, 'orderNumber')).toEqual(keys(1, 1));
     });
   });
 });

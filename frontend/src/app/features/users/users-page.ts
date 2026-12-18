@@ -33,6 +33,8 @@ import { TypeTag } from '../../ui/type-tag/type-tag';
 import { ConfirmDeleteUserDialog } from './confirm-delete-user-dialog';
 import { UserFormDialog } from './user-form-dialog';
 import { Icon } from '../../ui/icon/icon';
+import { PagedRows } from '../../ui/paged-rows/paged-rows';
+import { RowsPaginator } from '../../ui/paged-rows/rows-paginator';
 
 const DISPLAYED_COLUMNS = ['name', 'username', 'role', 'actions'];
 
@@ -62,6 +64,7 @@ const DISPLAYED_COLUMNS = ['name', 'username', 'role', 'actions'];
     MatRowDef,
     MatTable,
     PageHeader,
+    RowsPaginator,
     TableSearch,
     TypeTag,
   ],
@@ -121,7 +124,7 @@ const DISPLAYED_COLUMNS = ['name', 'username', 'role', 'actions'];
             (action)="query.set('')"
           />
         } @else {
-          <table mat-table [dataSource]="rows()">
+          <table mat-table [dataSource]="paged.pageRows()">
             <ng-container matColumnDef="name">
               <th mat-header-cell *matHeaderCellDef>نام</th>
               <td mat-cell *matCellDef="let user">{{ user.name }}</td>
@@ -188,6 +191,8 @@ const DISPLAYED_COLUMNS = ['name', 'username', 'role', 'actions'];
             <tr mat-row *matRowDef="let row; columns: displayedColumns"></tr>
           </table>
         }
+
+        <app-rows-paginator sheetFooter [rows]="paged" />
       </app-data-sheet>
 
       <mat-menu #rowMenu="matMenu">
@@ -271,6 +276,9 @@ export class UsersPage {
       (user) => matchesSearch(user.name, query) || matchesSearch(user.username, query),
     );
   });
+
+  /** The page of those rows the table shows; a new search starts again from the first. */
+  protected readonly paged = new PagedRows(this.rows, this.query);
 
   /**
    * The API has no "who am I" endpoint, so the frontend cannot know the caller's role ahead of

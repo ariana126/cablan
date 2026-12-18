@@ -41,6 +41,8 @@ import {
   MaintenanceActivityFormDialogData,
 } from './maintenance-activity-form-dialog';
 import { Icon } from '../../ui/icon/icon';
+import { PagedRows } from '../../ui/paged-rows/paged-rows';
+import { RowsPaginator } from '../../ui/paged-rows/rows-paginator';
 
 const DISPLAYED_COLUMNS = ['name', 'specialty', 'actions'];
 
@@ -84,6 +86,7 @@ const SPECIALTY_FILTER_CHOICES = (Object.keys(SPECIALTY_LABELS) as ActivitySpeci
     MatSelect,
     MatTable,
     PageHeader,
+    RowsPaginator,
     TableSearch,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -177,7 +180,7 @@ const SPECIALTY_FILTER_CHOICES = (Object.keys(SPECIALTY_LABELS) as ActivitySpeci
             (action)="clearFilters()"
           />
         } @else {
-          <table mat-table [dataSource]="rows()">
+          <table mat-table [dataSource]="paged.pageRows()">
             <ng-container matColumnDef="name">
               <th mat-header-cell *matHeaderCellDef>نام</th>
               <td mat-cell *matCellDef="let activity" class="activity-name">
@@ -224,6 +227,8 @@ const SPECIALTY_FILTER_CHOICES = (Object.keys(SPECIALTY_LABELS) as ActivitySpeci
             <tr mat-row *matRowDef="let row; columns: displayedColumns"></tr>
           </table>
         }
+
+        <app-rows-paginator sheetFooter [rows]="paged" />
       </app-data-sheet>
     </div>
   `,
@@ -268,6 +273,11 @@ export class MaintenanceActivitiesPage {
         (specialty === '' || activity.specialty === specialty),
     );
   });
+
+  /** What the rows are filtered by: a change to either starts the list again from its first page. */
+  private readonly filters = computed(() => ({ query: this.query(), specialty: this.specialty() }));
+  /** The page of those rows the table shows. */
+  protected readonly paged = new PagedRows(this.rows, this.filters);
 
   protected readonly forbidden = computed(() => {
     const error = this.activitiesResource.error();

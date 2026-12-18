@@ -22,6 +22,8 @@ import { EmptyState } from '../../ui/empty-state/empty-state';
 import { ErrorBanner } from '../../ui/error-banner/error-banner';
 import { PageHeader } from '../../ui/page-header/page-header';
 import { PersianNumberPipe } from '../../ui/persian-number/persian-number-pipe';
+import { PagedRows } from '../../ui/paged-rows/paged-rows';
+import { RowsPaginator } from '../../ui/paged-rows/rows-paginator';
 
 const DISPLAYED_COLUMNS = ['number', 'date', 'validUntil', 'customer', 'detailCode', 'finalAmount'];
 
@@ -56,6 +58,7 @@ const DISPLAYED_COLUMNS = ['number', 'date', 'validUntil', 'customer', 'detailCo
     MatTable,
     PageHeader,
     PersianNumberPipe,
+    RowsPaginator,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -89,7 +92,7 @@ const DISPLAYED_COLUMNS = ['number', 'date', 'validUntil', 'customer', 'detailCo
         } @else if (rows().length === 0) {
           <app-empty-state message="پیش‌فاکتوری یافت نشد" />
         } @else {
-          <table mat-table [dataSource]="rows()" aria-label="پیش‌فاکتورها">
+          <table mat-table [dataSource]="paged.pageRows()" aria-label="پیش‌فاکتورها">
             <ng-container matColumnDef="number">
               <th mat-header-cell *matHeaderCellDef>شماره</th>
               <td mat-cell *matCellDef="let proforma">
@@ -148,6 +151,8 @@ const DISPLAYED_COLUMNS = ['number', 'date', 'validUntil', 'customer', 'detailCo
             <tr mat-row *matRowDef="let proforma; columns: displayedColumns"></tr>
           </table>
         }
+
+        <app-rows-paginator sheetFooter [rows]="paged" />
       </app-data-sheet>
     </div>
   `,
@@ -168,6 +173,9 @@ export class ProformasPage {
   protected readonly rows = computed<AppProforma[]>(() =>
     this.proformasResource.hasValue() ? this.proformasResource.value() : [],
   );
+
+  /** The page of the pro-formas the table shows. */
+  protected readonly paged = new PagedRows(this.rows);
 
   /**
    * Whether the API refused because Nosa cannot be read — 503 `sales-data-unavailable`, by its

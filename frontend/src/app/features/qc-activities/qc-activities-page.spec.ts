@@ -7,6 +7,15 @@ import { provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import {
+  columnTexts,
+  manyRecords,
+  nextPage,
+  numbers,
+  paginator,
+  resultCount,
+  searchFor,
+} from '../../ui/paged-rows/testing/paged-list';
 import { ConfirmDeleteQcActivityDialog } from './confirm-delete-qc-activity-dialog';
 import { QcActivitiesPage } from './qc-activities-page';
 import { QcActivityFormDialog } from './qc-activity-form-dialog';
@@ -137,5 +146,47 @@ describe('QcActivitiesPage', () => {
       'شما دسترسی لازم برای مشاهده این بخش را ندارید.',
     );
     expect(button(root, 'تعریف فعالیت QC')).toBeUndefined();
+  });
+
+  describe('pages', () => {
+    const MANY_RECORDS = manyRecords((n) => ({
+      id: n,
+      name: `فعالیت ${n}`,
+      assignedEquipmentCount: 0,
+    }));
+    const keys = (from: number, to: number) => numbers(from, to).map((n) => `فعالیت ${n}`);
+
+    const loadedWith = (list: object) => loaded(list);
+
+    it('shows the first 20 in the API’s order, and the rest on the next page', async () => {
+      const { fixture, root } = await loadedWith(MANY_RECORDS);
+
+      expect(columnTexts(root, 'name')).toEqual(keys(1, 20));
+
+      await nextPage(fixture, root);
+
+      expect(columnTexts(root, 'name')).toEqual(keys(21, 25));
+    });
+
+    it('counts every result', async () => {
+      const { root } = await loadedWith(MANY_RECORDS);
+
+      expect(resultCount(root)).toBe('۲۵ نتیجه');
+    });
+
+    it('has no paginator for 10 records', async () => {
+      const { root } = await loadedWith(MANY_RECORDS.slice(0, 10));
+
+      expect(paginator(root)).toBeNull();
+    });
+
+    it('searches every page and shows the result from the first', async () => {
+      const { fixture, root } = await loadedWith(MANY_RECORDS);
+      await nextPage(fixture, root);
+
+      await searchFor(fixture, root, 'فعالیت 001');
+
+      expect(columnTexts(root, 'name')).toEqual(keys(1, 1));
+    });
   });
 });

@@ -4,6 +4,14 @@ import { ApplicationRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import {
+  columnTexts,
+  manyRecords,
+  nextPage,
+  numbers,
+  paginator,
+  resultCount,
+} from '../../ui/paged-rows/testing/paged-list';
 import { ProformasPage } from './proformas-page';
 
 /** The Gherkin's two series-20 pro-formas, as `GET /api/finance/proformas` answers them. */
@@ -216,5 +224,43 @@ describe('ProformasPage', () => {
 
     expect(rows(root)).toHaveLength(2);
     expect(root.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  describe('pages', () => {
+    const MANY_RECORDS = manyRecords((n) => ({
+      ...PROFORMAS[0],
+      reference: `k-${n}`,
+      number: `1405${n}`,
+    }));
+    const keys = (from: number, to: number) => numbers(from, to).map((n) => `1405${n}`);
+
+    async function loadedWith(items: unknown[]) {
+      const page = setUp();
+      page.httpMock.expectOne({ method: 'GET', url: '/api/finance/proformas' }).flush({ items });
+      await page.fixture.whenStable();
+      return page;
+    }
+
+    it('shows the first 20 in the API’s order, and the rest on the next page', async () => {
+      const { fixture, root } = await loadedWith(MANY_RECORDS);
+
+      expect(columnTexts(root, 'number')).toEqual(keys(1, 20));
+
+      await nextPage(fixture, root);
+
+      expect(columnTexts(root, 'number')).toEqual(keys(21, 25));
+    });
+
+    it('counts every result', async () => {
+      const { root } = await loadedWith(MANY_RECORDS);
+
+      expect(resultCount(root)).toBe('۲۵ نتیجه');
+    });
+
+    it('has no paginator for 10 records', async () => {
+      const { root } = await loadedWith(MANY_RECORDS.slice(0, 10));
+
+      expect(paginator(root)).toBeNull();
+    });
   });
 });

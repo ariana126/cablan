@@ -51,6 +51,8 @@ import { ConfirmRetireEquipmentDialog } from './confirm-retire-equipment-dialog'
 import { EquipmentFormDialog, EquipmentSaved } from './equipment-form-dialog';
 import { ReactivateEquipmentDialog } from './reactivate-equipment-dialog';
 import { Icon } from '../../ui/icon/icon';
+import { PagedRows } from '../../ui/paged-rows/paged-rows';
+import { RowsPaginator } from '../../ui/paged-rows/rows-paginator';
 
 const DISPLAYED_COLUMNS = ['name', 'state', 'actions'];
 
@@ -95,6 +97,7 @@ const DISPLAYED_COLUMNS = ['name', 'state', 'actions'];
     MatTable,
     PageHeader,
     RouterLink,
+    RowsPaginator,
     TableSearch,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -154,7 +157,7 @@ const DISPLAYED_COLUMNS = ['name', 'state', 'actions'];
             (action)="query.set('')"
           />
         } @else {
-          <table mat-table [dataSource]="rows()">
+          <table mat-table [dataSource]="paged.pageRows()">
             <ng-container matColumnDef="name">
               <th mat-header-cell *matHeaderCellDef>نام</th>
               <td mat-cell *matCellDef="let equipment" class="equipment-name">
@@ -217,6 +220,8 @@ const DISPLAYED_COLUMNS = ['name', 'state', 'actions'];
             <tr mat-row *matRowDef="let row; columns: displayedColumns"></tr>
           </table>
         }
+
+        <app-rows-paginator sheetFooter [rows]="paged" />
       </app-data-sheet>
 
       <mat-menu #rowMenu="matMenu">
@@ -334,6 +339,9 @@ export class EquipmentPage {
     const query = this.query();
     return this.all().filter((equipment) => matchesSearch(equipment.name, query));
   });
+
+  /** The page of those rows the table shows; a new search starts again from the first. */
+  protected readonly paged = new PagedRows(this.rows, this.query);
 
   protected readonly forbidden = computed(() => {
     const error = this.equipmentResource.error();

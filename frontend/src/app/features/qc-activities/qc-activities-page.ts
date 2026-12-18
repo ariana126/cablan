@@ -26,6 +26,8 @@ import { Icon } from '../../ui/icon/icon';
 import { PageHeader } from '../../ui/page-header/page-header';
 import { PersianNumberPipe } from '../../ui/persian-number/persian-number-pipe';
 import { TableSearch } from '../../ui/table-search/table-search';
+import { PagedRows } from '../../ui/paged-rows/paged-rows';
+import { RowsPaginator } from '../../ui/paged-rows/rows-paginator';
 import { ConfirmDeleteQcActivityDialog } from './confirm-delete-qc-activity-dialog';
 import { QcActivityFormDialog, QcActivityFormDialogData } from './qc-activity-form-dialog';
 
@@ -59,6 +61,7 @@ const DISPLAYED_COLUMNS = ['name', 'assignedEquipmentCount', 'actions'];
     MatTable,
     PageHeader,
     PersianNumberPipe,
+    RowsPaginator,
     TableSearch,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -109,7 +112,7 @@ const DISPLAYED_COLUMNS = ['name', 'assignedEquipmentCount', 'actions'];
             (action)="query.set('')"
           />
         } @else {
-          <table mat-table [dataSource]="rows()">
+          <table mat-table [dataSource]="paged.pageRows()">
             <ng-container matColumnDef="name">
               <th mat-header-cell *matHeaderCellDef>عنوان فعالیت</th>
               <td mat-cell *matCellDef="let activity" class="activity-name">
@@ -160,6 +163,8 @@ const DISPLAYED_COLUMNS = ['name', 'assignedEquipmentCount', 'actions'];
             <tr mat-row *matRowDef="let row; columns: displayedColumns"></tr>
           </table>
         }
+
+        <app-rows-paginator sheetFooter [rows]="paged" />
       </app-data-sheet>
     </div>
   `,
@@ -186,6 +191,9 @@ export class QcActivitiesPage {
     const query = this.query();
     return this.all().filter((activity) => matchesSearch(activity.name, query));
   });
+
+  /** The page of those rows the table shows; a new search starts again from the first. */
+  protected readonly paged = new PagedRows(this.rows, this.query);
 
   protected readonly forbidden = computed(() => {
     const error = this.activitiesResource.error();

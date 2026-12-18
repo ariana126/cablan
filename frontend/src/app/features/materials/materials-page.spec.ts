@@ -10,6 +10,15 @@ import { provideRouter } from '@angular/router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { PROBLEM } from '../../core/http/problem-details';
+import {
+  columnTexts,
+  manyRecords,
+  nextPage,
+  numbers,
+  paginator,
+  resultCount,
+  searchFor,
+} from '../../ui/paged-rows/testing/paged-list';
 import { ConfirmDeleteMaterialDialog } from './confirm-delete-material-dialog';
 import { MaterialFormDialog } from './material-form-dialog';
 import { MaterialImportDialog } from './material-import-dialog';
@@ -446,6 +455,86 @@ describe('MaterialsPage', () => {
       await fixture.whenStable();
 
       expect(reset).toHaveBeenCalledWith('');
+    });
+  });
+
+  describe('pages', () => {
+    const MANY_MATERIALS = manyRecords((n) => ({ id: n, name: `مادهٔ ${n}`, code: `RM-${n}` }));
+    const codes = (from: number, to: number) => numbers(from, to).map((n) => `RM-${n}`);
+
+    async function loadedWith(list: unknown[]) {
+      const page = setUp();
+      page.httpMock.expectOne({ method: 'GET', url: '/api/materials' }).flush(list);
+      await page.fixture.whenStable();
+      return page;
+    }
+
+    /** Edits «مادهٔ 021» on the second page, the dialog saying it saved. */
+    async function editOnSecondPage() {
+      const page = await loadedWith(MANY_MATERIALS);
+      await nextPage(page.fixture, page.root);
+      vi.spyOn(TestBed.inject(MatDialog), 'open').mockReturnValue({
+        afterClosed: () => of(true),
+      } as MatDialogRef<unknown, boolean>);
+      page.root
+        .querySelector<HTMLButtonElement>('[aria-label="ویرایش مادهٔ 021"]')
+        ?.dispatchEvent(new Event('click'));
+      tick();
+      return page;
+    }
+
+    it('shows the first 20 in the API’s order, and the rest on the next page', async () => {
+      const { fixture, root } = await loadedWith(MANY_MATERIALS);
+
+      expect(columnTexts(root, 'code')).toEqual(codes(1, 20));
+
+      await nextPage(fixture, root);
+
+      expect(columnTexts(root, 'code')).toEqual(codes(21, 25));
+    });
+
+    it('counts every result', async () => {
+      const { root } = await loadedWith(MANY_MATERIALS);
+
+      expect(resultCount(root)).toBe('۲۵ نتیجه');
+    });
+
+    it('has no paginator for 10 records', async () => {
+      const { root } = await loadedWith(MANY_MATERIALS.slice(0, 10));
+
+      expect(paginator(root)).toBeNull();
+    });
+
+    it('searches every page and shows the result from the first', async () => {
+      const { fixture, root } = await loadedWith(MANY_MATERIALS);
+      await nextPage(fixture, root);
+
+      await searchFor(fixture, root, 'مادهٔ 001');
+
+      expect(columnTexts(root, 'code')).toEqual(['RM-001']);
+    });
+
+    it('stays on the page after an edit', async () => {
+      const { fixture, httpMock, root } = await editOnSecondPage();
+
+      httpMock.expectOne({ method: 'GET', url: '/api/materials' }).flush(MANY_MATERIALS);
+      await fixture.whenStable();
+
+      expect(columnTexts(root, 'code')).toEqual(codes(21, 25));
+    });
+
+    it('leaves only the error when a later read fails', async () => {
+      const { fixture, httpMock, root } = await editOnSecondPage();
+
+      httpMock
+        .expectOne({ method: 'GET', url: '/api/materials' })
+        .flush(null, { status: 500, statusText: 'Internal Server Error' });
+      await fixture.whenStable();
+
+      expect(root.querySelector('[role="alert"]')?.textContent).toContain(
+        'فهرست مواد اولیه بارگذاری نشد.',
+      );
+      expect(paginator(root)).toBeNull();
     });
   });
 });

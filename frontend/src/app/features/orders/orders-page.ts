@@ -40,6 +40,8 @@ import { Icon } from '../../ui/icon/icon';
 import { PageHeader } from '../../ui/page-header/page-header';
 import { PersianNumberPipe } from '../../ui/persian-number/persian-number-pipe';
 import { TableSearch } from '../../ui/table-search/table-search';
+import { PagedRows } from '../../ui/paged-rows/paged-rows';
+import { RowsPaginator } from '../../ui/paged-rows/rows-paginator';
 import { AddOrderMiCodeDialog } from './add-order-mi-code-dialog';
 import { ConfirmDeleteOrderDialog } from './confirm-delete-order-dialog';
 import { miCodeOptions } from './mi-code-option';
@@ -87,6 +89,7 @@ import { orderProducts, searchOrders } from './order-search';
     MatTable,
     PageHeader,
     PersianNumberPipe,
+    RowsPaginator,
     TableSearch,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -141,7 +144,7 @@ import { orderProducts, searchOrders } from './order-search';
           />
         } @else {
           <p class="orders-hint">برای مشاهده جزئیات هر سفارش روی ردیف آن کلیک کنید.</p>
-          <table mat-table [dataSource]="visible()" [trackBy]="trackById">
+          <table mat-table [dataSource]="paged.pageRows()" [trackBy]="trackById">
             <ng-container matColumnDef="orderNumber">
               <th mat-header-cell *matHeaderCellDef>شماره سفارش</th>
               <td mat-cell *matCellDef="let order">
@@ -181,6 +184,8 @@ import { orderProducts, searchOrders } from './order-search';
             <tr mat-row *matRowDef="let row; columns: columns"></tr>
           </table>
         }
+
+        <app-rows-paginator sheetFooter [rows]="paged" />
       </app-data-sheet>
     </div>
   `,
@@ -228,6 +233,9 @@ export class OrdersPage {
 
   protected readonly query = signal('');
   protected readonly visible = computed(() => searchOrders(this.orders(), this.query()));
+
+  /** The page of those rows the table shows; a new search starts again from the first. */
+  protected readonly paged = new PagedRows(this.visible, this.query);
 
   private readonly selectedId = signal<string | null>(null);
   /** The order whose details are open, as the list now has it; `undefined` once it is gone. */

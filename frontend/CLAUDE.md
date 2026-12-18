@@ -532,6 +532,13 @@ scrolling, an opaque bar at the bottom edge holds «بازگشت به بالا»
 a bar and not a floating button so that it never lies on a row's actions. Anything else fixed to the
 bottom edge has to make room for it.
 
+**A list read whole is paged in the browser** with `PagedRows` and `app-rows-paginator`
+(`ui/paged-rows/`): 20 rows at first, 10/20/50 offered, no paginator for 10 rows or fewer. Give it the
+_filtered_ rows and the signal of what they were filtered by: a new search starts from the first page,
+while rows read again after an edit keep the page. Counts and empty states stay on the whole list.
+`/orders`, `/materials`, `/components`, `/manufacturing-instructions`, `/equipment`,
+`/maintenance-activities`, `/qc-activities`, `/users` and `/finance/proformas` use it.
+
 **Every button carries a leading icon** (issue #77) — text, outlined and filled buttons, menu
 items, drawer entries. New ones are `<mat-icon appIcon="…" />` (`ui/icon/`, the `Icon` directive):
 named line glyphs in one table, drawn as the `mat-icon`'s direct child so Material's button, menu

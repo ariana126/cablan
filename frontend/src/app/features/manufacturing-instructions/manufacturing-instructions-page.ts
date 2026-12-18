@@ -50,6 +50,8 @@ import { Icon } from '../../ui/icon/icon';
 import { PageHeader } from '../../ui/page-header/page-header';
 import { PersianNumberPipe } from '../../ui/persian-number/persian-number-pipe';
 import { TableSearch } from '../../ui/table-search/table-search';
+import { PagedRows } from '../../ui/paged-rows/paged-rows';
+import { RowsPaginator } from '../../ui/paged-rows/rows-paginator';
 import { StandardBomFormDialog } from '../standard-boms/standard-bom-form-dialog';
 import { ConfirmDeleteMiDialog } from './confirm-delete-mi-dialog';
 import { MiFormDialog, MiFormDialogData } from './mi-form-dialog';
@@ -91,6 +93,7 @@ const COLUMNS = ['miCode', 'productName', 'productCode', 'standardLength', 'acti
     MatTable,
     PageHeader,
     PersianNumberPipe,
+    RowsPaginator,
     TableSearch,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -143,7 +146,7 @@ const COLUMNS = ['miCode', 'productName', 'productCode', 'standardLength', 'acti
             (action)="query.set('')"
           />
         } @else {
-          <table mat-table [dataSource]="rows()">
+          <table mat-table [dataSource]="paged.pageRows()">
             <ng-container matColumnDef="miCode">
               <th mat-header-cell *matHeaderCellDef>کد MI</th>
               <td mat-cell *matCellDef="let mi" class="cell-id">{{ mi.miCode }}</td>
@@ -196,6 +199,8 @@ const COLUMNS = ['miCode', 'productName', 'productCode', 'standardLength', 'acti
             <tr mat-row *matRowDef="let row; columns: columns"></tr>
           </table>
         }
+
+        <app-rows-paginator sheetFooter [rows]="paged" />
       </app-data-sheet>
 
       <mat-menu #rowMenu="matMenu">
@@ -292,6 +297,9 @@ export class ManufacturingInstructionsPage {
         matchesSearch(mi.productCode ?? '', query),
     );
   });
+
+  /** The page of those rows the table shows; a new search starts again from the first. */
+  protected readonly paged = new PagedRows(this.rows, this.query);
 
   protected readonly forbidden = computed(() => {
     const error = this.misResource.error();

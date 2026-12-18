@@ -2969,6 +2969,36 @@ test.describe('on a phone, portrait', () => {
   }
 });
 
+/** The nine lists paged in the browser share one paginator, so one of them stands for all. */
+async function stubManyMaterials(page: Page): Promise<void> {
+  await page.route('**/api/materials', (route) =>
+    route.fulfill({
+      json: Array.from({ length: 25 }, (_, index) => ({
+        id: String(index + 1),
+        name: `مادهٔ شمارهٔ ${index + 1}`,
+        code: `RM-${index + 1}`,
+      })),
+    }),
+  );
+}
+
+for (const viewport of [{ width: 1280, height: 720 }, phone]) {
+  for (const colourScheme of colourSchemes) {
+    test(`/materials' second page has no violations at ${viewport.width}px (${colourScheme})`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(viewport);
+      await seedAuthenticatedPage(page);
+      await stubManyMaterials(page);
+      await auditRoute(page, '/materials', colourScheme, async (opened) => {
+        await opened.getByRole('button', { name: 'صفحه بعد' }).click();
+        await expect(opened.getByText('RM-25', { exact: true })).toBeVisible();
+      });
+      await expectNoSidewaysScroll(page);
+    });
+  }
+}
+
 /** «بازگشت به بالا»: on any page scrolled past one screen, never over another control. */
 const backToTop = (page: Page): Locator =>
   page.getByRole('button', { name: 'بازگشت به بالا', exact: true });
