@@ -1,7 +1,7 @@
 import { computed, linkedSignal, signal, Signal, WritableSignal } from '@angular/core';
 import { PageEvent } from '@angular/material/paginator';
 
-/** The page sizes offered, the second being where a list starts. */
+/** The page sizes offered, the second being where a list starts unless told otherwise. */
 const PAGE_SIZES: readonly number[] = [10, 20, 50];
 
 /**
@@ -14,6 +14,9 @@ const PAGE_SIZES: readonly number[] = [10, 20, 50];
  * list has been read again. If that page no longer exists (its only row was deleted), the last one
  * that does is shown. That is where it differs from the QC dashboard's `TableView`, which starts
  * over on any new rows, since a new answer there means new filters.
+ *
+ * A list starts at 20 rows a page; one that shares its page with others (the technical dashboard's
+ * short tables, issue #159) passes `initialPageSize` to start smaller.
  */
 export class PagedRows<T> {
   readonly pageSizes = PAGE_SIZES;
@@ -21,7 +24,7 @@ export class PagedRows<T> {
   /** Every row, not only the page's: what the paginator counts. */
   readonly length = computed(() => this.rows().length);
 
-  readonly pageSize = signal(PAGE_SIZES[1]);
+  readonly pageSize: WritableSignal<number>;
 
   /** The page asked for. Only `restartOn` is its source — the rows must not be, or an edit would
    * send the visitor back to the first page. */
@@ -44,7 +47,9 @@ export class PagedRows<T> {
   constructor(
     private readonly rows: Signal<readonly T[]>,
     restartOn: Signal<unknown> = signal(undefined),
+    initialPageSize = PAGE_SIZES[1],
   ) {
+    this.pageSize = signal(initialPageSize);
     this.requestedPage = linkedSignal({ source: restartOn, computation: () => 0 });
   }
 

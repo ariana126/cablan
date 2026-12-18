@@ -102,6 +102,13 @@ describe('PagedRows', () => {
     expect(paged.pageRows()).toEqual([]);
   });
 
+  it('starts with the size it is given', () => {
+    const paged = new PagedRows(signal<readonly number[]>(range(1, 25)), signal(''), 10);
+
+    expect(paged.pageSize()).toBe(10);
+    expect(paged.pageRows()).toEqual(range(1, 10));
+  });
+
   it('never restarts without something to restart on', () => {
     const source = signal<readonly number[]>(range(1, 45));
     const paged = new PagedRows(source);
