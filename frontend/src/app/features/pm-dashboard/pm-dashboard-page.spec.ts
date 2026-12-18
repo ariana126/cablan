@@ -171,6 +171,46 @@ const EMPTY_DASHBOARD = {
   occurrences: [],
 };
 
+/** The numbers `from`…`to`, both included. */
+const range = (from: number, to: number): number[] =>
+  Array.from({ length: to - from + 1 }, (_, index) => from + index);
+
+/** `DASHBOARD` with `count` rows in each of the two short tables. */
+const withShortTableRows = (count: number) => ({
+  ...DASHBOARD,
+  mostOverdueEquipment: range(1, count).map((n) => ({
+    equipmentId: `m${n}`,
+    equipmentName: `دستگاه ${n}`,
+    overdueCount: 1,
+    totalDaysOverdue: n,
+  })),
+  upcoming: range(1, count).map((n) => ({
+    equipmentId: 'e1',
+    equipmentName: 'اکسترودر 1',
+    planItemId: `u${n}`,
+    activityName: `فعالیت ${n}`,
+    dueDate: '2026-10-03',
+  })),
+});
+
+/** 25 rows in each short table, and overdue work for «دستگاه 11», on the second page of one. */
+const LONG_DASHBOARD = {
+  ...withShortTableRows(25),
+  occurrences: [
+    ...DASHBOARD.occurrences,
+    occurrence({
+      equipmentId: 'm11',
+      equipmentName: 'دستگاه 11',
+      planItemId: 'p11',
+      activityName: 'بازدید دستگاه 11',
+      dueDate: '2026-09-28',
+      status: 'overdue',
+      daysOverdue: 4,
+      recordable: true,
+    }),
+  ],
+};
+
 const tick = () => TestBed.inject(ApplicationRef).tick();
 
 function setUp() {
@@ -265,6 +305,42 @@ const followUpRowTexts = (root: HTMLElement): string[][] =>
   Array.from(
     region(root, 'فعالیت های نیازمند پیگیری').querySelectorAll('tbody tr.mat-mdc-row'),
   ).map((row) => texts(row.querySelectorAll('td')));
+
+/** The two short tables, and the cell that tells their rows apart. */
+const SHORT_TABLES = [
+  { title: 'بیشترین عقب افتادگی', rowName: 'دستگاه', column: 0 },
+  { title: 'برنامه هفت روز آینده', rowName: 'فعالیت', column: 1 },
+] as const;
+
+type ShortTable = (typeof SHORT_TABLES)[number];
+
+/** What a short table shows, one name per row, in order. */
+const shortTableRows = (root: HTMLElement, table: ShortTable): string[] =>
+  Array.from(region(root, table.title).querySelectorAll('tbody tr.mat-mdc-row')).map((row) =>
+    text(row.querySelectorAll('td')[table.column]),
+  );
+
+const named = (table: ShortTable, numbers: number[]): string[] =>
+  numbers.map((n) => `${table.rowName} ${n}`);
+
+async function nextPage(
+  context: { fixture: { whenStable(): Promise<unknown> }; root: HTMLElement },
+  title: string,
+): Promise<void> {
+  const next = region(context.root, title).querySelector<HTMLButtonElement>(
+    'button.mat-mdc-paginator-navigation-next',
+  );
+  if (!next) {
+    throw new Error(`no next page in «${title}»`);
+  }
+  next.click();
+  await context.fixture.whenStable();
+}
+
+const cardTexts = (root: HTMLElement): string[] =>
+  ['سررسید امروز', 'عقب افتاده', 'انجام شده امروز', 'موعدهای ازدست رفته'].map((title) =>
+    text(button(root, title)),
+  );
 
 describe('PmDashboardPage', () => {
   afterEach(() => {
@@ -539,6 +615,107 @@ describe('PmDashboardPage', () => {
       const { root } = await loaded(EMPTY_DASHBOARD);
 
       expect(text(region(root, 'برنامه هفت روز آینده'))).toContain('در هفت روز آینده موعدی نیست.');
+    });
+  });
+
+  describe('pages of the two short tables', () => {
+    for (const table of SHORT_TABLES) {
+      it(`shows 10 at a time in «${table.title}», in the API’s order`, async () => {
+        const context = await loaded(LONG_DASHBOARD);
+
+        expect(shortTableRows(context.root, table)).toEqual(named(table, range(1, 10)));
+
+        await nextPage(context, table.title);
+        await nextPage(context, table.title);
+
+        expect(shortTableRows(context.root, table)).toEqual(named(table, range(21, 25)));
+      });
+
+      it(`has no paginator in «${table.title}» for 10 rows`, async () => {
+        const { root } = await loaded(withShortTableRows(10));
+
+        expect(region(root, table.title).querySelector('mat-paginator')).toBeNull();
+        expect(shortTableRows(root, table)).toHaveLength(10);
+      });
+
+      it(`has a paginator in «${table.title}» for 11 rows`, async () => {
+        const { root } = await loaded(withShortTableRows(11));
+
+        expect(region(root, table.title).querySelector('mat-paginator')).not.toBeNull();
+      });
+    }
+
+    it('pages one table without the other, or the figures', async () => {
+      const context = await loaded(LONG_DASHBOARD);
+      const [mostOverdue, upcoming] = SHORT_TABLES;
+      const cardsBefore = cardTexts(context.root);
+
+      await nextPage(context, mostOverdue.title);
+
+      expect(shortTableRows(context.root, mostOverdue)).toEqual(named(mostOverdue, range(11, 20)));
+      expect(shortTableRows(context.root, upcoming)).toEqual(named(upcoming, range(1, 10)));
+      expect(cardTexts(context.root)).toEqual(cardsBefore);
+    });
+
+    async function bothOnSecondPage() {
+      const context = await loaded(LONG_DASHBOARD);
+      for (const table of SHORT_TABLES) {
+        await nextPage(context, table.title);
+      }
+      return context;
+    }
+
+    it('keeps the page on «به‌روزرسانی»', async () => {
+      const { fixture, httpMock, root } = await bothOnSecondPage();
+
+      button(root, 'به‌روزرسانی').click();
+      tick();
+      expectDashboardRead(httpMock).flush(LONG_DASHBOARD);
+      await fixture.whenStable();
+
+      for (const table of SHORT_TABLES) {
+        expect(shortTableRows(root, table)).toEqual(named(table, range(11, 20)));
+      }
+    });
+
+    it('shows what is left when a refresh takes its page away', async () => {
+      const { fixture, httpMock, root } = await bothOnSecondPage();
+
+      button(root, 'به‌روزرسانی').click();
+      tick();
+      expectDashboardRead(httpMock).flush(DASHBOARD);
+      await fixture.whenStable();
+
+      expect(shortTableRows(root, SHORT_TABLES[0])).toEqual(['اکسترودر 1']);
+      expect(shortTableRows(root, SHORT_TABLES[1])).toEqual(['روانکاری']);
+    });
+
+    it('starts over from the first page for another equipment', async () => {
+      const { fixture, httpMock, root } = await bothOnSecondPage();
+
+      chooseOption(await openSelect(fixture, root, 'تجهیز'), 'اکسترودر 2');
+      tick();
+      expectDashboardRead(httpMock).flush(LONG_DASHBOARD);
+      await fixture.whenStable();
+
+      for (const table of SHORT_TABLES) {
+        expect(shortTableRows(root, table)).toEqual(named(table, range(1, 10)));
+      }
+    });
+
+    it('follows up a row of the second page, not the one in its place on the first', async () => {
+      const context = await loaded(LONG_DASHBOARD);
+      await nextPage(context, 'بیشترین عقب افتادگی');
+
+      button(
+        region(context.root, 'بیشترین عقب افتادگی'),
+        'نمایش کارهای عقب افتاده دستگاه 11',
+      ).click();
+      await context.fixture.whenStable();
+
+      expect(followUpRowTexts(context.root).map((row) => row.slice(0, 2))).toEqual([
+        ['دستگاه 11', 'بازدید دستگاه 11'],
+      ]);
     });
   });
 

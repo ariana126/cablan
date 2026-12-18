@@ -1282,8 +1282,13 @@ async function stubMaintenance(page: Page): Promise<void> {
  * path. Every card and panel holds data — every follow-up status, a late average with a decimal, a
  * trend with a gap — so each tone, the chart, the donut and both tables are graded; counts are two
  * characters or more so axe grades their contrast.
+ *
+ * `rows` repeats the one row of «بیشترین عقب افتادگی» and of «برنامه هفت روز آینده»; above 1 each
+ * copy carries its number in its ids and names, and above 10 both tables draw a paginator (issue #159).
  */
-async function stubPmDashboard(page: Page): Promise<void> {
+async function stubPmDashboard(page: Page, rows = 1): Promise<void> {
+  const numbered = (value: string, n: number): string => (rows > 1 ? `${value} ${n}` : value);
+  const copies = Array.from({ length: rows }, (_, index) => index + 1);
   const trendPoint = (
     from: string,
     to: string,
@@ -1358,23 +1363,19 @@ async function stubPmDashboard(page: Page): Promise<void> {
             coveragePercent: 75,
             equipmentWithoutPlan: [{ id: 'e3', name: 'دستگاه بدون برنامه' }],
           },
-          mostOverdueEquipment: [
-            {
-              equipmentId: 'e1',
-              equipmentName: 'اکسترودر نمونه',
-              overdueCount: 12,
-              totalDaysOverdue: 40,
-            },
-          ],
-          upcoming: [
-            {
-              equipmentId: 'e1',
-              equipmentName: 'اکسترودر نمونه',
-              planItemId: 'p1',
-              activityName: 'تعویض روغن',
-              dueDate: '2026-10-25',
-            },
-          ],
+          mostOverdueEquipment: copies.map((n) => ({
+            equipmentId: rows > 1 ? `e1-${n}` : 'e1',
+            equipmentName: numbered('اکسترودر نمونه', n),
+            overdueCount: 12,
+            totalDaysOverdue: 40,
+          })),
+          upcoming: copies.map((n) => ({
+            equipmentId: rows > 1 ? `e1-${n}` : 'e1',
+            equipmentName: numbered('اکسترودر نمونه', n),
+            planItemId: rows > 1 ? `p1-${n}` : 'p1',
+            activityName: numbered('تعویض روغن', n),
+            dueDate: '2026-10-25',
+          })),
           occurrences: [
             occurrence('p1', 'due', '2026-10-23', { recordable: true }),
             occurrence('p2', 'overdue', '2026-10-11', { daysOverdue: 12, recordable: true }),
@@ -2993,6 +2994,34 @@ for (const viewport of [{ width: 1280, height: 720 }, phone]) {
       await auditRoute(page, '/materials', colourScheme, async (opened) => {
         await opened.getByRole('button', { name: 'صفحه بعد' }).click();
         await expect(opened.getByText('RM-25', { exact: true })).toBeVisible();
+      });
+      await expectNoSidewaysScroll(page);
+    });
+  }
+}
+
+/**
+ * `/pm-dashboard`'s two short tables page 10 rows at a time (issue #159), so with 25 rows each draws
+ * a paginator inside its panel — up to three on the page with the follow-up table's, each told apart
+ * by its region. Both are turned to their second page before grading.
+ */
+for (const viewport of [{ width: 1280, height: 720 }, phone]) {
+  for (const colourScheme of colourSchemes) {
+    test(`/pm-dashboard's paged tables have no violations at ${viewport.width}px (${colourScheme})`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(viewport);
+      await seedAuthenticatedPage(page);
+      await stubPmDashboard(page, 25);
+      await auditRoute(page, '/pm-dashboard', colourScheme, async (opened) => {
+        for (const [panel, eleventhRow] of [
+          ['بیشترین عقب افتادگی', 'اکسترودر نمونه 11'],
+          ['برنامه هفت روز آینده', 'تعویض روغن 11'],
+        ]) {
+          const region = opened.getByRole('region', { name: panel, exact: true });
+          await region.getByRole('button', { name: 'صفحه بعد' }).click();
+          await expect(region.getByText(eleventhRow, { exact: true })).toBeVisible();
+        }
       });
       await expectNoSidewaysScroll(page);
     });

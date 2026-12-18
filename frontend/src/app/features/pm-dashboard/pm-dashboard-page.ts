@@ -43,6 +43,8 @@ import {
 import { ErrorBanner } from '../../ui/error-banner/error-banner';
 import { Icon, IconName } from '../../ui/icon/icon';
 import { PageHeader } from '../../ui/page-header/page-header';
+import { PagedRows } from '../../ui/paged-rows/paged-rows';
+import { RowsPaginator } from '../../ui/paged-rows/rows-paginator';
 import { PersianNumberPipe } from '../../ui/persian-number/persian-number-pipe';
 import { StackedTable } from '../../ui/stacked-table/stacked-table';
 import {
@@ -131,7 +133,9 @@ const cardsOf = (dashboard: AppPmDashboard): readonly PmDashboardCard[] => [
  * - **«پوشش برنامه PM»** — plant-wide, whatever equipment is chosen; «فاقد برنامه» lists the
  *   equipment without a plan as links to their technical files.
  * - **«بیشترین عقب افتادگی»** and **«برنامه هفت روز آینده»** — two short tables; a row of the first
- *   narrows the table to that equipment's overdue work.
+ *   narrows the table to that equipment's overdue work. Each pages its rows in the browser
+ *   (`PagedRows`, issue #159), 10 at first, on its own: a new period or equipment starts both over
+ *   from the first page, a re-read of the same choice keeps their pages.
  * - **«فعالیت های نیازمند پیگیری»** (`PmFollowUpSheet`) — search, status, sort, details, «ثبت انجام»
  *   and «خروجی اکسل».
  *
@@ -168,6 +172,7 @@ const cardsOf = (dashboard: AppPmDashboard): readonly PmDashboardCard[] => [
     PmFollowUpSheet,
     PmTrendChart,
     RouterLink,
+    RowsPaginator,
     StackedTable,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -217,6 +222,19 @@ export class PmDashboardPage {
     source: () => (this.dashboardResource.hasValue() ? this.dashboardResource.value() : undefined),
     computation: (value, previous) => value ?? previous?.value ?? null,
   });
+
+  /** The two short tables' pages: 10 rows at first, so the panels below stay within reach. */
+  protected readonly mostOverdue = new PagedRows(
+    computed(() => this.dashboard()?.mostOverdueEquipment ?? []),
+    this.query,
+    10,
+  );
+
+  protected readonly upcoming = new PagedRows(
+    computed(() => this.dashboard()?.upcoming ?? []),
+    this.query,
+    10,
+  );
 
   private readonly equipmentResource = rxResource({
     stream: () => this.equipmentGateway.list(),

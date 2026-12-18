@@ -533,11 +533,13 @@ a bar and not a floating button so that it never lies on a row's actions. Anythi
 bottom edge has to make room for it.
 
 **A list read whole is paged in the browser** with `PagedRows` and `app-rows-paginator`
-(`ui/paged-rows/`): 20 rows at first, 10/20/50 offered, no paginator for 10 rows or fewer. Give it the
+(`ui/paged-rows/`): 20 rows at first unless told otherwise (its third argument,
+`initialPageSize`), 10/20/50 offered, no paginator for 10 rows or fewer. Give it the
 _filtered_ rows and the signal of what they were filtered by: a new search starts from the first page,
 while rows read again after an edit keep the page. Counts and empty states stay on the whole list.
 `/orders`, `/materials`, `/components`, `/manufacturing-instructions`, `/equipment`,
-`/maintenance-activities`, `/qc-activities`, `/users` and `/finance/proformas` use it.
+`/maintenance-activities`, `/qc-activities`, `/users` and `/finance/proformas` use it, and
+`/pm-dashboard`'s two short tables, starting at 10.
 
 **Every button carries a leading icon** (issue #77) — text, outlined and filled buttons, menu
 items, drawer entries. New ones are `<mat-icon appIcon="…" />` (`ui/icon/`, the `Icon` directive):
@@ -1079,7 +1081,12 @@ class="cell-end">موعد</span></th>`), as on every other report table — an e
   - «فاقد برنامه» (`aria-expanded`) unfolds the list of links to `/pm-plans/:id` in the panel, in
     the DOM **only while open** — the suite counts the links to decide whether to click;
   - «بیشترین عقب افتادگی» and «برنامه هفت روز آینده» are `mat-table`s, empty message under them;
-    the latter's equipment links to `/pm-plans/:id` (issue #112);
+    the latter's equipment links to `/pm-plans/:id` (issue #112). Each pages its rows in the browser
+    through its own `PagedRows` (issue #159): 10 at first, an `app-rows-paginator` under the table
+    inside its panel (outside `.pm-panel__table`, which folds into cards on a phone). A new «بازه
+    زمانی» or «تجهیز» starts both over from the first page, keeping their size; «به‌روزرسانی» and the
+    re-read after «ثبت انجام» keep the page (or the last one left). The empty messages read the
+    whole lists;
   - «درصد پایبندی» and «درصد تکمیل» are the panel's key figures (`pm-figure--key`, the cards' size),
     each `dt` holding an icon button «توضیح درصد …» whose `matTooltip` (toggled on click too, for
     touch) is its `aria-describedby`: on time, and done at all, as shares of the period's past due
