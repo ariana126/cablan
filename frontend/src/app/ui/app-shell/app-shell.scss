@@ -232,9 +232,12 @@ mat-nav-list {
 }
 
 /* Stretches the projected page into a row of its own, which is what gives `app.scss`'s `main` a
-   height to centre a short page within. */
+   height to centre a short page within. The second row is `app-back-to-top`'s: `1fr auto` gives the
+   page all the spare height and the component only its own, so while it is empty it takes none and
+   the login card still fills the screen. */
 mat-sidenav-content {
   display: grid;
+  grid-template-rows: 1fr auto;
 }
 
 /* An anonymous visitor gets no toolbar, so the container is the only child and takes every row. */

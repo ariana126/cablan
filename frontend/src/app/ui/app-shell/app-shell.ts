@@ -33,6 +33,7 @@ import {
 } from '../../core/identity/navigation';
 import { ROLE_LABELS } from '../../core/i18n/role-labels';
 import { SessionStore } from '../../core/identity/session-store';
+import { BackToTop } from '../back-to-top/back-to-top';
 import { NavigationIcon } from '../navigation-icon/navigation-icon';
 
 /** Below this the drawer floats over the page instead of holding a column of its own. */
@@ -56,6 +57,9 @@ const WIDE = '(min-width: 60rem)';
  * The categories holding the current page open themselves, so the visitor lands with "you are
  * here" in view. Home is not in the tree; the brand in the toolbar links there.
  *
+ * After the routed page comes `app-back-to-top`, so every page, signed in or not, offers
+ * «بازگشت به بالا» once it is scrolled past one screen, with no work of its own.
+ *
  * The chrome renders only for a signed-in visitor. `/login` and the not-found page go through this
  * component too, and a drawer there would offer a menu of pages that would only bounce them back.
  *
@@ -66,6 +70,7 @@ const WIDE = '(min-width: 60rem)';
 @Component({
   selector: 'app-shell',
   imports: [
+    BackToTop,
     CdkAccordionItem,
     MatIcon,
     MatIconButton,
@@ -225,6 +230,7 @@ const WIDE = '(min-width: 60rem)';
 
       <mat-sidenav-content>
         <ng-content />
+        <app-back-to-top />
       </mat-sidenav-content>
     </mat-sidenav-container>
 

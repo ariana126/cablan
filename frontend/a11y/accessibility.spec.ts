@@ -2969,6 +2969,100 @@ test.describe('on a phone, portrait', () => {
   }
 });
 
+/** «بازگشت به بالا»: on any page scrolled past one screen, never over another control. */
+const backToTop = (page: Page): Locator =>
+  page.getByRole('button', { name: 'بازگشت به بالا', exact: true });
+
+async function lengthenPage(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const rows = document.createElement('div');
+    for (let row = 1; row <= 80; row++) {
+      const line = document.createElement('p');
+      const action = document.createElement('button');
+      action.type = 'button';
+      action.textContent = `ردیف ${row}`;
+      // An unstyled button is ~21px tall: below axe's 24×24 target size (WCAG 2.2 SC 2.5.8), which
+      // would grade this filler rather than the bar.
+      action.style.minBlockSize = '24px';
+      action.style.minInlineSize = '24px';
+      line.append(action);
+      rows.append(line);
+    }
+    document.querySelector('main')?.append(rows);
+  });
+}
+
+/** The document and the shell's content: whichever of them overflows is the one that scrolls. */
+async function scrollPage(page: Page, to: 'bottom' | number): Promise<void> {
+  await page.evaluate((target) => {
+    for (const box of [document.documentElement, document.querySelector('mat-sidenav-content')]) {
+      box?.scrollTo({ top: target === 'bottom' ? box.scrollHeight : target, behavior: 'instant' });
+    }
+  }, to);
+}
+
+const scrolledBy = (page: Page): Promise<number> =>
+  page.evaluate(
+    () =>
+      document.documentElement.scrollTop +
+      (document.querySelector('mat-sidenav-content')?.scrollTop ?? 0),
+  );
+
+for (const viewport of [{ width: 1280, height: 720 }, phone]) {
+  test(`a long page returns to its top in one click at ${viewport.width}px`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await seedAuthenticatedPage(page);
+    await page.goto('/materials');
+    const search = page.getByLabel('جستجوی نام یا کد');
+    await search.fill('نمونه');
+    await waitForRenderToSettle(page);
+    await expect(backToTop(page)).toHaveCount(0);
+
+    await lengthenPage(page);
+    await scrollPage(page, viewport.height / 2);
+    await waitForRenderToSettle(page);
+    await expect(backToTop(page)).toHaveCount(0);
+
+    await scrollPage(page, 'bottom');
+    await expect(backToTop(page)).toBeVisible();
+    // The bar's spacer has just lengthened the page: go to its new end.
+    await scrollPage(page, 'bottom');
+    const last = await page.getByRole('button', { name: 'ردیف 80', exact: true }).boundingBox();
+    const bar = await page.locator('app-back-to-top .bar').boundingBox();
+    expect(last!.y + last!.height).toBeLessThanOrEqual(bar!.y);
+    await page.getByRole('button', { name: 'ردیف 80', exact: true }).click({ trial: true });
+
+    await backToTop(page).click();
+    await expect.poll(() => scrolledBy(page)).toBe(0);
+    await expect(backToTop(page)).toHaveCount(0);
+    await expect(search).toHaveValue('نمونه');
+    await expect(page.locator('main')).toBeFocused();
+  });
+
+  for (const colourScheme of colourSchemes) {
+    test(`the back-to-top bar has no violations at ${viewport.width}px (${colourScheme})`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(viewport);
+      await seedAuthenticatedPage(page);
+      await auditRoute(page, '/materials', colourScheme, async (opened) => {
+        await lengthenPage(opened);
+        await scrollPage(opened, 'bottom');
+        await expect(backToTop(opened)).toBeVisible();
+      });
+      await expectNoSidewaysScroll(page);
+    });
+  }
+}
+
+test('the login card still fills the screen, with no back-to-top button', async ({ page }) => {
+  await page.goto('/login');
+  await waitForRenderToSettle(page);
+  await expect(backToTop(page)).toHaveCount(0);
+  const main = await page.locator('main').boundingBox();
+  expect(main!.height).toBeGreaterThanOrEqual(page.viewportSize()!.height);
+});
+
 /**
  * Every name in the drawer is readable in full: a long one wraps and its row grows. axe does not
  * grade a cut-off label. The real names are measured first, then a name longer than any of them

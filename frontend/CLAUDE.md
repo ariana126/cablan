@@ -527,6 +527,11 @@ or by the API — it scrolls the first error into view and focuses it: the form-
 `.dialog-notice` (`styles/_dialog.scss`: tertiary-container, info icon, never `role="alert"` — the
 alert stays the API's refusal).
 
+**`app-back-to-top`** (`ui/back-to-top/`) is rendered once, by `AppShell`: past one screen of
+scrolling, an opaque bar at the bottom edge holds «بازگشت به بالا». A page does nothing to get it. It is
+a bar and not a floating button so that it never lies on a row's actions. Anything else fixed to the
+bottom edge has to make room for it.
+
 **Every button carries a leading icon** (issue #77) — text, outlined and filled buttons, menu
 items, drawer entries. New ones are `<mat-icon appIcon="…" />` (`ui/icon/`, the `Icon` directive):
 named line glyphs in one table, drawn as the `mat-icon`'s direct child so Material's button, menu

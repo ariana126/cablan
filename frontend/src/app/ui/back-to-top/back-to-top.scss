@@ -1,0 +1,23 @@
+:host {
+  display: block;
+}
+
+/* Room after the page, so its last control can always be scrolled clear of the bar. */
+.space {
+  block-size: var(--cablan-space-16);
+}
+
+/* Opaque, a hairline on top and no shadow: the page passes out of view behind it, as it does at the
+   screen's edge. No high z-index: inside `mat-sidenav-content` it stays under the drawer, its
+   backdrop and every overlay. The button sits at the end edge — the left, in Persian. */
+.bar {
+  position: fixed;
+  inset-block-end: 0;
+  inset-inline: 0;
+  z-index: 1;
+  display: flex;
+  justify-content: flex-end;
+  padding: var(--cablan-space-2) var(--cablan-space-4);
+  border-block-start: 1px solid var(--mat-sys-outline-variant);
+  background-color: var(--mat-sys-surface-container-lowest);
+}
