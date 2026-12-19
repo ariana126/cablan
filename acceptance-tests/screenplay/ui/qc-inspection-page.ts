@@ -59,7 +59,8 @@ export const QcInspectionPage = {
     PageElements.located(By.css('td')).describedAs('QC activity row cells'),
 
   /**
-   * «اسکن QR تجهیز», the filled button in the page header that opens the camera dialog. ASSUMPTION
+   * «اسکن QR تجهیز», the filled button that opens the camera dialog: in the page header, and on a
+   * phone pinned to the bottom of the screen (issue #160) — one button at every width. ASSUMPTION
    * until a suite run confirms it.
    */
   scanButton: () =>
@@ -77,6 +78,15 @@ export const QcInspectionPage = {
     PageElement.located(
       By.xpath(`//section[.//h3[normalize-space(.)='${equipmentName}']]`),
     ).describedAs(`the QC section of "${equipmentName}"`),
+
+  /**
+   * The last equipment's `<section>` in the list — the end of the list (issue #160). The list is not
+   * paged, so this is the last equipment there is. Structural, **not gated**.
+   */
+  lastEquipmentSection: () =>
+    PageElement.located(By.xpath(`(//section[h3])[last()]`)).describedAs(
+      'the last equipment section of the QC inspection list',
+    ),
 
   /**
    * Any checkbox — native or ARIA, hidden from assistive technology or not. Scope with

@@ -16,12 +16,13 @@ import {
   isTrue,
 } from '@serenity-js/assertions';
 import { GetRequest, LastResponse, Send } from '@serenity-js/rest';
-import { Click, isVisible } from '@serenity-js/web';
+import { Click, isVisible, Page, Scroll } from '@serenity-js/web';
 import {
   InstallTheFakeCamera,
   ShowTheCameraTheQrOf,
 } from '../common/fake-camera';
 import { tehranJalaliDateTimeOf } from '../common/jalali-datetime';
+import { isInView } from '../common/phone-screen';
 import { readAsTheSystemAdmin } from '../common/observer';
 import {
   ListRow,
@@ -349,4 +350,46 @@ export const EnsureNotOfferedToRecordTheQcActivitiesOf = (
         .count(),
       equals(0),
     ),
+  );
+
+// ---------------------------------------------------------------------------------------------
+// The scan button always within reach (issue #160)
+
+/**
+ * «… در صفحه بازرسی حین تولید تا انتهای فهرست تجهیزات پایین می رود» — `/qc-inspection`, the list
+ * loaded, then scrolled until its last equipment is on screen. `Scroll.to` brings the element into
+ * view through whichever ancestor scrolls (the document, in a real browser at phone width), so the
+ * task assumes nothing about which one it is.
+ */
+export const ScrollToTheEndOfTheQcInspectionList = (): Task =>
+  Task.where(
+    '#actor scrolls to the end of the QC inspection list',
+    LocateQcInspectionPage(),
+    WaitUntil(QcInspectionPage.loadingIndicator(), isGone()),
+    WaitUntil(QcInspectionPage.lastEquipmentSection(), isPresent()),
+    Scroll.to(QcInspectionPage.lastEquipmentSection()),
+  );
+
+/**
+ * «دکمه اسکن QR تجهیز در دید او باشد» on `/qc-inspection` — the one «اسکن QR تجهیز» button lies
+ * whole inside the screen and nothing covers it (`common/phone-screen.ts#isInView`).
+ */
+export const EnsureTheQcScanButtonIsInView = (): Task =>
+  Task.where(
+    '#actor ensures the QR scan button is in view',
+    Ensure.eventually(QcInspectionPage.scanButton(), isInView()),
+  );
+
+/**
+ * «صفحه بازرسی حین تولید با دوربین اسکن باز به او نشان داده شود» — the home page's shortcut opened
+ * `/qc-inspection` (the page drops its `?scan=true` once the scan has started, issue #130) with the
+ * scan dialog already open over it.
+ */
+export const EnsureShownTheQcInspectionPageWithTheScanOpen = (): Task =>
+  Task.where(
+    '#actor ensures they are shown the QC inspection page with the scan open',
+    WaitUntil(Page.current().url().pathname, equals('/qc-inspection')),
+    // Present, not the page heading: an open dialog marks the page behind it `aria-hidden`, so no
+    // role locator finds the heading while the scan is open.
+    WaitUntil(QcScanDialog.dialog(), isPresent()),
   );

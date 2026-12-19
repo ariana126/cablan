@@ -11,6 +11,8 @@ import {
   OpenFromTheMainMenu,
 } from '../../screenplay/home/main-menu-access';
 import { registerDailyBomFromTheHomePage } from '../../screenplay/home/register-from-home';
+import { UseTheScanShortcutOfTheGroup } from '../../screenplay/home/scan-from-home';
+import { EnsureShownTheQcInspectionPageWithTheScanOpen } from '../../screenplay/quality-control/qc-inspection';
 import { ChangeRoleOfPersona } from '../../screenplay/authentication/edit-user';
 import { asSystemRole } from '../../screenplay/common/roles';
 import { LogInAsPersona } from '../../screenplay/common/personas';
@@ -99,4 +101,19 @@ When('{actor} اجزا را از منوی اصلی باز می کند', (actor: 
 
 Then('فهرست اجزا به او نشان داده شود', () =>
   actorInTheSpotlight().attemptsTo(EnsureComponentListShown()),
+);
+
+// قانون: میانبر اسکن QR تجهیز کنترل کیفیت، اسکن را مستقیماً آغاز می کند (issue #160 writes down
+// issue #130's behaviour) — the browser: the shortcut on the home page, then the page it opened.
+
+When(
+  '{actor} میانبر اسکن QR تجهیز گروه کنترل کیفیت را در صفحه اصلی می زند',
+  (actor: Actor) =>
+    actor.attemptsTo(UseTheScanShortcutOfTheGroup('کنترل کیفیت')),
+);
+
+Then('صفحه بازرسی حین تولید با دوربین اسکن باز به او نشان داده شود', () =>
+  actorInTheSpotlight().attemptsTo(
+    EnsureShownTheQcInspectionPageWithTheScanOpen(),
+  ),
 );

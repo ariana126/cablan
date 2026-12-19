@@ -30,8 +30,10 @@ import {
   EnsureTheLastQcExecutionsShownFor,
   PrintTheQrOf,
   ScanTheQr,
+  ScrollToTheEndOfTheQcInspectionList,
   ViewTheQcActivitiesOf,
 } from '../../screenplay/quality-control/qc-inspection';
+import { RegisterEquipmentWithAnAssignedQcActivity } from '../../screenplay/quality-control/qc-equipment-fixtures';
 import {
   performAsTheActor,
   thePrintedQr,
@@ -464,4 +466,21 @@ Then(
     actorInTheSpotlight().attemptsTo(
       EnsureNotOfferedToRecordTheQcActivitiesOf(equipmentName),
     ),
+);
+
+// قانون: دکمه اسکن QR تجهیز همیشه در دید است (issue #160)
+// The precondition over the API, the scroll and the look in the browser. «… با گوشی وارد سیستم شده
+// باشد» and «دکمه اسکن QR تجهیز در دید او باشد» are said alike by daily-pm-schedule, so they live in
+// ../common.steps.ts.
+
+Given(
+  'اینکه {int} تجهیز با فعالیت QC تخصیص داده شده در سیستم ثبت شده باشد',
+  (count: number) =>
+    asTheSystemAdmin(RegisterEquipmentWithAnAssignedQcActivity(count)),
+);
+
+When(
+  '{actor} در صفحه بازرسی حین تولید تا انتهای فهرست تجهیزات پایین می رود',
+  (actor: Actor) =>
+    performAsTheActor(actor, ScrollToTheEndOfTheQcInspectionList()),
 );

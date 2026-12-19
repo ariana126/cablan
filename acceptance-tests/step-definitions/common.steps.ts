@@ -84,6 +84,8 @@ import {
   EnsureOrderListWasShown,
   ViewOrderList,
 } from '../screenplay/planning/order-list';
+import { UseAPhoneScreen } from '../screenplay/common/phone-screen';
+import { EnsureTheQcScanButtonIsInView } from '../screenplay/quality-control/qc-inspection';
 
 // Steps whose text is byte-identical across more than one feature area — defined once here
 // to avoid an ambiguous match. Two Given definitions exist for the same "actor has logged in"
@@ -132,6 +134,22 @@ Then('فهرست خالی نمایش داده شود', () =>
 );
 
 Given('اینکه {actor} وارد سیستم شده باشد', logInAsPersonaAndKeepTheSpotlight);
+
+// The scan button always within reach (issue #160): recording-qc-execution's rule, and
+// daily-pm-schedule's twin (`@planned`, task pm-scan-only-recording), say both sentences alike.
+// «… با گوشی …» logs the persona in and puts their browser on a phone-sized screen
+// (`common/phone-screen.ts`), which every browser step after it keeps.
+Given('{actor} با گوشی وارد سیستم شده باشد', async (actor: Actor) => {
+  await logInAsPersonaAndKeepTheSpotlight(actor);
+  await actor.attemptsTo(UseAPhoneScreen());
+});
+
+// Only `/qc-inspection`'s button so far. When the PM daily list's rule is automated, this
+// dispatches on the page the actor scrolled (a context module of the shape `common/*-context.ts`
+// has), and asks the same `isInView()` of that page's button.
+Then('دکمه اسکن QR تجهیز در دید او باشد', () =>
+  actorInTheSpotlight().attemptsTo(EnsureTheQcScanButtonIsInView()),
+);
 
 Then('پیغام خطای عدم دسترسی نشان داده شود', () =>
   actorInTheSpotlight().attemptsTo(EnsureAccessWasDenied()),
