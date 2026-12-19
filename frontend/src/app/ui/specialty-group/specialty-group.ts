@@ -12,8 +12,8 @@ let nextGroupId = 0;
  *
  * A `<section>` named by its own heading, which holds exactly the specialty's word (the icon is
  * `aria-hidden`), so a screen reader can jump between groups and the acceptance suite can find one
- * by name. `level` is the heading's rank where the group is nested: 3 directly under a data sheet's
- * `h2`, 4 under an equipment's `h3`.
+ * by name. The heading is an `h3`: every group sits directly under a data sheet's `h2` (the daily
+ * list's equipment panels, issue #158, are headed by a button, not a heading).
  *
  * `framed` (issue #114) makes it a box of its own — a frame, a corner — for a grid that sets the
  * groups side by side (`.specialty-boxes`, `styles/_layout.scss`); unframed, groups stack in one
@@ -32,11 +32,7 @@ let nextGroupId = 0;
     <section class="specialty-group" [attr.aria-labelledby]="headingId">
       <div class="specialty-group__head">
         <mat-icon class="specialty-group__icon" [appIcon]="icon()" />
-        @if (level() === 4) {
-          <h4 class="specialty-group__title" [id]="headingId">{{ label() }}</h4>
-        } @else {
-          <h3 class="specialty-group__title" [id]="headingId">{{ label() }}</h3>
-        }
+        <h3 class="specialty-group__title" [id]="headingId">{{ label() }}</h3>
       </div>
       <ng-content />
     </section>
@@ -46,7 +42,6 @@ let nextGroupId = 0;
 export class SpecialtyGroup {
   /** `null` for activities that have none yet. */
   readonly specialty = input.required<ActivitySpecialty | null>();
-  readonly level = input<3 | 4>(3);
   /** A box of its own, for a grid of groups side by side. */
   readonly framed = input(false);
 

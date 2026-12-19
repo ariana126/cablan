@@ -46,7 +46,7 @@ src/styles/_overrides.scss  the mat.*-overrides: button, field density, dialog, 
 src/styles/_tokens.scss  --cablan-space-*, the six type styles (--cablan-page-title …), page widths,
                          --cablan-measure, --cablan-duration-*
 src/styles/_reset.scss   box-sizing, body, prefers-reduced-motion; zeroes h1–h3's margin, NOT h4 —
-                         an h4 (e.g. app-specialty-group's) needs its own `margin: 0`
+                         an h4 needs its own `margin: 0`
 src/styles/_a11y.scss    the global :focus-visible ring, .skip-link, .visually-hidden
 src/styles/_layout.scss  .stack / .stack--tight / .stack--hair, the .page column classes, .filter-bar,
                          and the table-cell helpers (.cell-end, .cell-id, .cell-actions)
@@ -513,7 +513,7 @@ dashboard's lines, issue #113 — drops the colour judgement and shows the direc
 `app-password-visibility-toggle`, the multi-select filter `app-checkbox-filter-list` /
 `CheckboxFilterDialog` (options are value/label pairs, so a technical value shows in Persian and
 comes back as itself — see [The multi-select filter](#the-multi-select-filter)), `app-edit-history` (a daily BOM's «جزئیات ویرایش» as one `<ul>`, one `<li>`
-per line — see [Daily-BOM edit details](#daily-bom-edit-details)), `app-specialty-group` (a `<section>` named by an `h3`/`h4` holding exactly «برق», «مکانیک» or
+per line — see [Daily-BOM edit details](#daily-bom-edit-details)), `app-specialty-group` (a `<section>` named by an `h3` holding exactly «برق», «مکانیک» or
 «تخصص تعیین نشده», around a table — issue #108), `app-pm-status-badge` (a PM
 occurrence's status as icon-and-word pill, labels from `core/i18n/pm-status-labels.ts`),
 `app-equipment-status` («فعال» / «کنار گذاشته شده» as an icon-and-word pill, `role="status"` unless
@@ -973,7 +973,8 @@ class="cell-end">موعد</span></th>`), as on every other report table — an e
 - **Empty must be tellable from not-loaded.** Both schedule pages show the data sheet's progress
   bar until the rows are in. The overview's table is then always drawn, even empty, with its
   message _under_ it. The daily list (grouped, below) draws **no table** on an empty day — only the
-  `<p>` «امروز کار سررسیده یا عقب افتاده‌ای نیست.», which the acceptance suite waits for. **Never
+  `<p>` «امروز کار سررسیده یا عقب افتاده‌ای نیست.», which the acceptance suite waits for. A loaded
+  day shows its equipment, closed; an equipment's tables are drawn only once it is opened. **Never
   `*matNoDataRow`** for such a message: Material gives that row the `mat-mdc-row` class too, so
   anything counting `tr.mat-mdc-row` reads it as a data row.
 - **Every activity has a specialty** (issue #108): `electrical` «برق» / `mechanical` «مکانیک», `null`
@@ -981,13 +982,23 @@ class="cell-end">موعد</span></th>`), as on every other report table — an e
   Grouped views use `groupBySpecialty` (`core/maintenance/specialty-groups.ts`: برق, مکانیک, then
   unassigned, empty groups dropped, the API's order kept inside each) and `app-specialty-group`,
   **one table per group with every column**:
-  - `/pm-schedule/daily`: one framed `<section>` box per equipment (an `h3` with its name, in the
-    API's order, beside a summary «N فعالیت برای انجام» and, when any, «M عقب افتاده»), its groups
-    `h4`s in `MECHANICAL_FIRST` order (issue #112: مکانیک, برق, then unassigned). The box names the
+  - `/pm-schedule/daily` (issue #158): a `mat-accordion multi` of **closed** panels, one per
+    equipment. The header (a button with `aria-expanded`) holds `.equipment-tasks__title` (the
+    name), `.equipment-tasks__count` «N فعالیت برای انجام» and `.equipment-tasks__overdue`
+    «M عقب افتاده» — **always written, «۰» included**: plain secondary text at zero, and the error
+    pill with an alert glyph (`.equipment-tasks__overdue--any`) above it. Equipment with overdue work
+    comes first, each part in the API's order (`byEquipment`, re-applied on every read). Opening a
+    panel draws its groups (`matExpansionPanelContent`), `h3`s in `MECHANICAL_FIRST` order (issue
+    #112: مکانیک, برق, then unassigned); several may be open. **The open equipment ids live in the
+    page** (`openEquipment`), not only in the panels: a failed re-read replaces the list with the
+    error banner, and after «تلاش دوباره» the same equipment opens again; after «ثبت انجام» its
+    equipment stays open — also when it moves down for having nothing overdue left — and leaves the
+    list once it has no work. Nothing is remembered after leaving the page. The panel names the
     equipment, so its tables have no «تجهیز» column: «فعالیت», «موعد», «وضعیت», «روزهای تاخیر»,
     «ثبت انجام». An overdue row (`task-row--overdue`) adds an error stripe on its start edge and an
-    alert glyph by its days, besides its status pill. Nothing collapses. A recording is confirmed by
-    the snackbar «انجام «{activity}» برای «{equipment}» ثبت شد.».
+    alert glyph by its days, besides its status pill. A recording is confirmed by the snackbar
+    «انجام «{activity}» برای «{equipment}» ثبت شد.». The accessibility gate opens «اکسترودر نمونه»
+    before grading the tables or the record dialog.
   - The equipment folder's «برنامه PM» and «فعالیت‌های غیرفعال»: groups as `h3`s in the sheet, each
     a framed box (`[framed]`) in `.specialty-boxes` (`_layout.scss`, issue #114): side by side
     wherever two 26rem columns fit, stacked below that, «تخصص تعیین نشده» on a row of its own; long

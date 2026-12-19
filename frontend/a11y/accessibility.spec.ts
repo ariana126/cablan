@@ -1897,6 +1897,30 @@ for (const colourScheme of colourSchemes) {
   });
 }
 
+/**
+ * Opens one equipment of the daily list (issue #158), which starts closed: clicks its panel's header
+ * and waits until its first table shows, so the audit grades the tables, not only the headers.
+ */
+async function openDailyEquipment(page: Page, name: string): Promise<void> {
+  const panel = page
+    .locator('mat-expansion-panel')
+    .filter({ has: page.locator('.equipment-tasks__title', { hasText: name }) });
+  await panel.locator('mat-expansion-panel-header').click();
+  await expect(panel.locator('table').first()).toBeVisible();
+}
+
+/** The daily list with an equipment open, its tables graded. */
+for (const colourScheme of colourSchemes) {
+  test(`/pm-schedule/daily with an equipment open has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
+    page,
+  }) => {
+    await seedAuthenticatedPage(page);
+    await auditRoute(page, '/pm-schedule/daily', colourScheme, (opened) =>
+      openDailyEquipment(opened, 'اکسترودر نمونه'),
+    );
+  });
+}
+
 /** The daily list's record dialog, opened from a row's «ثبت انجام». */
 for (const colourScheme of colourSchemes) {
   test(`/pm-schedule/daily's record dialog has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
@@ -1904,6 +1928,7 @@ for (const colourScheme of colourSchemes) {
   }) => {
     await seedAuthenticatedPage(page);
     await auditRoute(page, '/pm-schedule/daily', colourScheme, async (opened) => {
+      await openDailyEquipment(opened, 'اکسترودر نمونه');
       await opened
         .getByRole('button', { name: 'ثبت انجام تعویض روغن اکسترودر نمونه', exact: true })
         .click();
@@ -1919,6 +1944,7 @@ for (const colourScheme of colourSchemes) {
   }) => {
     await seedAuthenticatedPage(page);
     await auditRoute(page, '/pm-schedule/daily', colourScheme, async (opened) => {
+      await openDailyEquipment(opened, 'اکسترودر نمونه');
       await opened
         .getByRole('button', { name: 'ثبت انجام تعویض روغن اکسترودر نمونه', exact: true })
         .click();
@@ -2889,6 +2915,18 @@ test.describe('on a phone, portrait', () => {
           opened.getByRole('heading', { name: 'تعیین تخصص فعالیت های قبلی', exact: true }),
         ).toBeVisible();
       });
+      await expectNoSidewaysScroll(page);
+    });
+  }
+
+  for (const colourScheme of colourSchemes) {
+    test(`/pm-schedule/daily with an equipment open has no violations and no sideways scroll at ${phone.width}px (${colourScheme})`, async ({
+      page,
+    }) => {
+      await seedAuthenticatedPage(page);
+      await auditRoute(page, '/pm-schedule/daily', colourScheme, (opened) =>
+        openDailyEquipment(opened, 'اکسترودر نمونه'),
+      );
       await expectNoSidewaysScroll(page);
     });
   }

@@ -9,7 +9,7 @@ import { SpecialtyGroup } from './specialty-group';
   imports: [SpecialtyGroup],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-specialty-group [specialty]="specialty()" [level]="level()" [framed]="framed()">
+    <app-specialty-group [specialty]="specialty()" [framed]="framed()">
       <table>
         <tbody>
           <tr>
@@ -22,14 +22,12 @@ import { SpecialtyGroup } from './specialty-group';
 })
 class Host {
   readonly specialty = signal<ActivitySpecialty | null>('electrical');
-  readonly level = signal<3 | 4>(3);
   readonly framed = signal(false);
 }
 
-async function render(specialty: ActivitySpecialty | null, level: 3 | 4 = 3) {
+async function render(specialty: ActivitySpecialty | null) {
   const fixture = TestBed.createComponent(Host);
   fixture.componentInstance.specialty.set(specialty);
-  fixture.componentInstance.level.set(level);
   await fixture.whenStable();
   return fixture.nativeElement as HTMLElement;
 }
@@ -51,13 +49,6 @@ describe('SpecialtyGroup', () => {
     const root = await render(null);
 
     expect(nameOf(root, root.querySelector('section'))).toBe('تخصص تعیین نشده');
-  });
-
-  it('takes the heading level it is nested at', async () => {
-    const root = await render('mechanical', 4);
-
-    expect(root.querySelector('h4')?.textContent?.trim()).toBe('مکانیک');
-    expect(root.querySelector('h3')).toBeNull();
   });
 
   it('marks the specialty with an icon that adds nothing to the name', async () => {
