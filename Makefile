@@ -9,7 +9,7 @@ PROJECTS := backend frontend acceptance-tests
 # refusal names a target that exists here and nothing starts before it.
 REFUSE_HEAVY = @if [ -n "$(CABLAN_HEAVY_CHECKS_IN_CI)" ]; then echo "make $@ runs in GitHub Actions on this machine (CABLAN_HEAVY_CHECKS_IN_CI is set). Dispatch CI on your wip branch: gh workflow run ci.yml --ref wip/<slug>. To run it here anyway: CABLAN_HEAVY_CHECKS_IN_CI= make $@" >&2; exit 1; fi
 
-.PHONY: help setup up down restart build ps lint fix-lint lint-styles fix-lint-styles format fix-format lint-architecture lint-swagger generate-swagger lint-api-contract sync-api-contract lint-accessibility run-unit-tests test-acceptance-scope acceptance-scope run-integration-tests run-acceptance-tests run-guardrails fix-violations render-living-documentation open-living-documentation migrate reset promote-staging promote-production FORCE
+.PHONY: help setup up down restart build ps lint fix-lint lint-styles fix-lint-styles format fix-format lint-architecture lint-swagger generate-swagger lint-api-contract sync-api-contract lint-accessibility run-unit-tests test-acceptance-scope acceptance-scope test-board-advance board-advance run-integration-tests run-acceptance-tests run-guardrails fix-violations render-living-documentation open-living-documentation migrate reset promote-staging promote-production FORCE
 
 help: ## Show available commands
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-28s\033[0m %s\n", $$1, $$2}'
@@ -92,6 +92,7 @@ run-unit-tests: ## Run the backend and frontend unit tests (no running stack nee
 	@$(MAKE) test-acceptance-scope
 	@$(MAKE) -C acceptance-tests setup
 	docker compose -f acceptance-tests/docker-compose.yml run --rm check node --test scripts/check-steps.test.mjs
+	@$(MAKE) test-board-advance
 
 # Scoped acceptance runs (design: docs/superpowers/specs/2026-12-09-scoped-acceptance-ci-design.md).
 # The selector lives at the root because its map names all three projects. It runs on Node's
@@ -109,6 +110,30 @@ acceptance-scope: ## Print the acceptance areas the current changes must run (BA
 	@base=$$(git merge-base $(BASE) HEAD) || exit 1; \
 	{ git diff --name-only --no-renames "$$base"; git ls-files --others --exclude-standard; } \
 	  | $(SCOPE_NODE) scripts/acceptance-scope/acceptance-scope.mjs $(if $(filter undefined,$(origin CHECK)),,--check "$(CHECK)")
+
+# Deploys move their cards on the Cablan Tasks board (design:
+# docs/superpowers/specs/2026-12-19-deploys-update-board-design.md). A card in FROM moves to TO when
+# a commit in SHA's history names its issue (#n) and no commit on PENDING_REF that SHA lacks does
+# (newer work on the issue isn't deployed yet). The two logs reach the script split by a NUL. deploy-staging.yml and deploy.yml call this once
+# their deploy succeeded, with GH_TOKEN set to the PROJECT_BOARD_TOKEN secret; without a token it
+# only warns. DRY_RUN=1 prints what would move. Node built-ins only, like the selector above.
+BOARD_OWNER ?= ariana126
+BOARD_PROJECT ?= 7
+BOARD_REPO ?= ariana126/cablan
+PENDING_REF ?= origin/main
+
+test-board-advance: ## Run the board-advance script's tests
+	@$(SCOPE_NODE) --test 'scripts/board-advance/*.test.mjs'
+
+board-advance: ## Move a deploy's cards on the board (SHA=<sha> FROM="<column>" TO="<column>"; DRY_RUN=1 to preview)
+	@if [ -z "$(SHA)" ] || [ -z "$(FROM)" ] || [ -z "$(TO)" ]; then \
+	  echo 'usage: make board-advance SHA=<sha> FROM="<column>" TO="<column>" [DRY_RUN=1]' >&2; exit 2; fi
+	@git rev-parse --quiet --verify "$(SHA)^{commit}" >/dev/null || { echo "board-advance: no commit $(SHA)" >&2; exit 2; }
+	@git rev-parse --quiet --verify "$(PENDING_REF)^{commit}" >/dev/null || { echo "board-advance: no commit $(PENDING_REF) (git fetch?)" >&2; exit 2; }
+	@{ git log "$(SHA)" --format=%B && printf '\0' && git log "$(SHA)..$(PENDING_REF)" --format=%B; } \
+	  | docker run --rm -i -e GH_TOKEN -v "$(CURDIR)":/repo -w /repo node:24-bookworm-slim \
+	    node scripts/board-advance/board-advance.mjs --owner "$(BOARD_OWNER)" --project "$(BOARD_PROJECT)" \
+	    --repo "$(BOARD_REPO)" --from "$(FROM)" --to "$(TO)" $(if $(DRY_RUN),--dry-run)
 
 # Backend-only, like lint-architecture. Unlike the other backend checks it needs a database, so it
 # starts the backend test stack — the same one run-acceptance-tests drives — and migrates it.

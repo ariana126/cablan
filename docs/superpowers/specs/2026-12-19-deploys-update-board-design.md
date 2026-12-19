@@ -32,12 +32,17 @@ separate change in `cablan-director`, carried by the owner. This design is cabla
 
 ## Which cards a deploy moves
 
-A card moves when it sits in the deploy's Freeze column **and** a commit reachable from the
-deployed SHA names its issue (`#<n>`, e.g. `Refs #152`, `feat(...): ... #152`). No "previous
-deploy" needs finding: work that reached `staging` before the deployed commit is in that commit's
-history; work promoted afterwards isn't, so its card waits for its own deploy.
+A card moves when it sits in the deploy's Freeze column, a commit reachable from the deployed SHA
+names its issue (`#<n>`, e.g. `Refs #152`, `feat(...): ... #152`), **and no commit on `main` that the
+deployed SHA lacks names it**. No "previous deploy" needs finding: work that reached `staging` before
+the deployed commit is in that commit's history; work promoted afterwards isn't, so its card waits
+for its own deploy. The second condition is what makes that hold for an issue built in several
+phases or reopened: its earlier commits are in every later deploy's history, so without it the card
+would move on the next deploy even though its newest work isn't in it (found in the final review).
 
 - A card in the Freeze column with no commit naming it stays, and the step lists it as a warning.
+- A card whose issue `main` names in a commit the deploy lacks stays, with its own warning. Leaving
+  a card behind is the safe side: a card moved early claims work is live that isn't.
 - A card in any other column is never touched, even if the deploy contains its issue.
 - `#<n>` matches as a whole number: `#15` doesn't match issue 1. Only issues of this repository
   on the board count, so a stray `#n` elsewhere is harmless.

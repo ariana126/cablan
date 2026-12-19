@@ -165,7 +165,7 @@ make up                     # cold start every project (backend first, waits unt
 make build                  # rebuild every image
 make restart                # down, then up
 make migrate                # apply Prisma migrations to the dev stack (manual step, not part of `make up`)
-make run-unit-tests         # backend Jest + frontend Vitest unit tests, plus the acceptance-scope selector's (no running stack needed)
+make run-unit-tests         # backend Jest + frontend Vitest unit tests, plus the acceptance-scope selector's and board-advance's (no running stack needed)
 make run-integration-tests  # backend Jest integration tests against the backend test stack's Postgres
 make run-acceptance-tests   # start the test environment, then run the acceptance suite
                             #   ACCEPTANCE_PATHS="specs/finance specs/x.feature:12" runs only those
@@ -181,6 +181,7 @@ make reset                  # stop everything and wipe the dev database volume (
 make help                   # list all targets
 make promote-staging        # fast-forward staging to main → CI → staging deploy
 make promote-production     # fast-forward production to staging → Hamravesh deploy
+make board-advance SHA=<sha> FROM="Staging Freeze" TO=Staging   # what the deploys run: move a deploy's cards (DRY_RUN=1 previews)
 ```
 
 Two things about `make help`: it is the default goal, so a bare `make` prints it; and it is a
@@ -519,6 +520,17 @@ nothing. Its concurrency group `deploy-staging` does not cancel-in-progress, and
   full commit SHA as the command and the registry password on stdin, then sets a
   **`deploy/staging` success commit status** on the deployed SHA — the record the production gate
   reads. It never posts that status unless the stack came up healthy.
+- `update-board` then moves the deploy's cards on the
+  [Cablan Tasks board](https://github.com/users/ariana126/projects/7) from **Staging Freeze** to
+  **Staging** (`make board-advance`, design
+  `docs/superpowers/specs/2026-12-19-deploys-update-board-design.md`): every card in Staging Freeze
+  whose issue a commit in the deployed SHA's history names (`#n`), unless a commit on `main` that the
+  deploy lacks names it too (newer work on the issue, a later phase say, isn't live yet). A card in
+  Staging Freeze that stays says why, as a warning; a card in any other column is never touched. The cablan-director
+  moves cards *into* the Freeze columns when it promotes; the deploys move them out once they are
+  live. The job is `continue-on-error`, so a board failure (an expired `PROJECT_BOARD_TOKEN`, say)
+  never fails a deploy, and with no token it only warns. A failed deploy leaves its cards in Staging
+  Freeze; a re-run that succeeds moves them.
 
 **No workflow uses a self-hosted runner**, and none should: the repo's workflows must not be able to
 run arbitrary code on the team server. The SSH key is `restrict`ed and forced to run
@@ -627,9 +639,14 @@ Hamravesh's API has dropped TLS handshakes from those before (`SSLEOFError …
 api.console.hamravesh.ir`, ~10 min of CLI retries); when that fails a rollout, re-run the failed job
 (`gh run rerun <run-id> --failed`) or dispatch `deploy.yml` on `production`.
 
-This needs eight repository-level configuration values that live outside this repo and are **not**
+Once both rollouts succeed, `deploy.yml`'s own `update-board` job moves the deploy's cards from
+**Production Freeze** to **Production**, by the same rule as staging's and just as unable to fail the
+deploy.
+
+This needs ten repository-level configuration values that live outside this repo and are **not**
 committed anywhere — GitHub Settings → Secrets and variables → Actions. The registry three are used
-by `deploy-staging.yml` (push, and the staging pull), the Darkube ones by `deploy.yml`:
+by `deploy-staging.yml` (push, and the staging pull), the Darkube ones by `deploy.yml`, the board
+token by both:
 
 | Name | Kind | Value |
 |---|---|---|
@@ -639,6 +656,7 @@ by `deploy-staging.yml` (push, and the staging pull), the Darkube ones by `deplo
 | `DARKUBE_BACKEND_APP_NAME` / `DARKUBE_BACKEND_APP_ID` | Variables | The backend's existing Darkube app name and ID |
 | `DARKUBE_BACKEND_DEPLOY_TOKEN` | Secret | That app's deploy token, from its profile page in the console |
 | `DARKUBE_FRONTEND_APP_NAME` / `DARKUBE_FRONTEND_APP_ID` / `DARKUBE_FRONTEND_DEPLOY_TOKEN` | Variables / Variable / Secret | The same three, for the frontend app |
+| `PROJECT_BOARD_TOKEN` | Secret | A personal access token of `ariana126` that may read and write project 7 (classic `project` scope, or fine-grained Projects read & write) — GitHub's workflow token can't write to a project owned by a user account |
 
 (Hamravesh's own sample workflows put the deploy token in a repo Variable rather than a Secret;
 this repo doesn't follow that, since it's a bare credential.)

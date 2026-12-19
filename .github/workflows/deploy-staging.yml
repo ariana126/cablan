@@ -160,3 +160,27 @@ jobs:
             -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
             "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/statuses/$SHA" \
             -d "{\"state\":\"success\",\"context\":\"deploy/staging\",\"description\":\"Deployed to staging as ${SHA:0:7}\",\"target_url\":\"$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID\"}"
+
+  # Moves the cards this deploy contains from Staging Freeze to Staging on the Cablan Tasks board:
+  # a card in Staging Freeze whose issue a commit in this SHA's history names (`#n`). Design:
+  # docs/superpowers/specs/2026-12-19-deploys-update-board-design.md. It runs only once the stack is
+  # up and marked, and it can never fail the deploy: the board reports on the deploy, it doesn't gate
+  # it. A failed deploy leaves its cards in Staging Freeze; re-running it moves them. The token is a
+  # personal one, as GitHub's workflow token can't write to a project owned by a user account.
+  update-board:
+    name: Move its cards to Staging
+    needs: [ci-passed, deploy]
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: ${{ needs.ci-passed.outputs.sha }}
+          fetch-depth: 0 # the deploy's whole history: every commit it contains names its issues
+
+      - name: Move the cards
+        env:
+          GH_TOKEN: ${{ secrets.PROJECT_BOARD_TOKEN }}
+          SHA: ${{ needs.ci-passed.outputs.sha }}
+        run: make board-advance SHA="$SHA" FROM="Staging Freeze" TO=Staging

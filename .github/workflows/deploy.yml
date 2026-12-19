@@ -80,3 +80,22 @@ jobs:
         run: |
           darkube deploy --ref production --token "$DARKUBE_DEPLOY_TOKEN" --app-id "$DARKUBE_APP_ID" \
             --image-tag "$SHORT_SHA" --job-id "$GITHUB_RUN_ID" --stateless-app true
+
+  # Moves the cards this deploy contains from Production Freeze to Production on the Cablan Tasks
+  # board, once both rollouts succeeded — the same job as deploy-staging.yml's `update-board`, which
+  # explains it. It never fails the deploy.
+  update-board:
+    name: Move its cards to Production
+    needs: [verify-staging, deploy-backend, deploy-frontend]
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0 # the deploy's whole history: every commit it contains names its issues
+
+      - name: Move the cards
+        env:
+          GH_TOKEN: ${{ secrets.PROJECT_BOARD_TOKEN }}
+        run: make board-advance SHA="$GITHUB_SHA" FROM="Production Freeze" TO=Production
