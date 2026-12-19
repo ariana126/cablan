@@ -113,6 +113,20 @@ describe('BackToTop', () => {
     expect(button()).not.toBeNull();
   });
 
+  // What a pinned action bar (`styles/_pinned-actions.scss`) reads to rise above this one.
+  it('marks its host while it shows, and only then', async () => {
+    await setUp();
+    const host = document.querySelector('app-back-to-top') as HTMLElement;
+    expect(host.classList).not.toContain('back-to-top--shown');
+
+    await scrollPast();
+    expect(host.classList).toContain('back-to-top--shown');
+
+    scroll(document.documentElement, 10);
+    await fixture.whenStable();
+    expect(host.classList).not.toContain('back-to-top--shown');
+  });
+
   it('disappears back within one screen', async () => {
     await setUp();
     await scrollPast();

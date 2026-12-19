@@ -2952,6 +2952,54 @@ test.describe('on a phone, portrait', () => {
     });
   }
 
+  /**
+   * Issue #160: «اسکن QR تجهیز» is pinned to the bottom of a phone's screen however far the list
+   * scrolls (`src/styles/_pinned-actions.scss`). Thirty equipment make the list several screens
+   * long; scrolled to its end, the audit grades the pinned bar over the list (and stacked on the
+   * back-to-top bar, which shows by then), and the button must still be hit at its own centre — in
+   * view, and covered by nothing.
+   */
+  for (const colourScheme of colourSchemes) {
+    test(`/qc-inspection scrolled to the end of a long list has no violations and no sideways scroll at ${phone.width}px, its scan button in view (${colourScheme})`, async ({
+      page,
+    }) => {
+      await seedAuthenticatedPage(page);
+      // After the seeded stub, so this one answers: Playwright consults routes newest first.
+      await page.route('**/api/qc-inspections', (route) =>
+        route.fulfill({
+          json: Array.from({ length: 30 }, (_, index) => ({
+            id: `long-${index + 1}`,
+            name: `اکسترودر ${index + 1}`,
+            retired: false,
+            activities: [
+              {
+                activityId: 'q1',
+                activityName: 'بازرسی ابعادی',
+                lastPerformedAt: '2026-09-23T06:30:00Z',
+              },
+              { activityId: 'q2', activityName: 'بازرسی ظاهری', lastPerformedAt: null },
+            ],
+          })),
+        }),
+      );
+      await auditRoute(page, '/qc-inspection', colourScheme, async (opened) => {
+        const last = opened.getByRole('heading', { name: 'اکسترودر 30', exact: true });
+        await last.scrollIntoViewIfNeeded();
+        await expect(opened.getByRole('button', { name: 'بازگشت به بالا' })).toBeVisible();
+      });
+      await expectNoSidewaysScroll(page);
+
+      const hitAtCentre = await page
+        .getByRole('button', { name: 'اسکن QR تجهیز', exact: true })
+        .evaluate((button) => {
+          const box = button.getBoundingClientRect();
+          const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+          return box.top >= 0 && box.bottom <= window.innerHeight && button.contains(hit);
+        });
+      expect(hitAtCentre, '«اسکن QR تجهیز» is out of view or covered').toBe(true);
+    });
+  }
+
   for (const colourScheme of colourSchemes) {
     test(`/orders with an order's details open has no violations and no sideways scroll at ${phone.width}px (${colourScheme})`, async ({
       page,

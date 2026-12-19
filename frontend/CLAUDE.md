@@ -38,7 +38,7 @@ CSS custom properties; component code references them and never authors a value.
 names and the component mapping; this is only the shape.
 
 ```
-src/styles.scss          entry point; @use's the nine partials below
+src/styles.scss          entry point; @use's the ten partials below
 src/styles/_fonts.scss   @font-face for Vazirmatn, self-hosted from public/fonts/
 src/styles/_theme.scss   the tonal palettes and the single mat.theme() call — THE source of every
                          --mat-sys-* token, plus the brand, conductor and --cablan-success colours
@@ -52,6 +52,7 @@ src/styles/_layout.scss  .stack / .stack--tight / .stack--hair, the .page column
                          and the table-cell helpers (.cell-end, .cell-id, .cell-actions)
 src/styles/_dialog.scss  the dialog footer, icon tile and field-width rules shared by every dialog
 src/styles/_stacked-table.scss  the phone layout for tables — see "Phones" below
+src/styles/_pinned-actions.scss  a page's main action pinned to a phone's bottom edge — see "Phones"
 design/tokens.json       a byte copy of the design system's token file (Prettier-ignored)
 ```
 
@@ -92,6 +93,16 @@ action still reachable** — issue #41. A new page gets this by using the existi
   58rem sits under the ~61rem a 1280px window gives the sheet, which the acceptance suite's column
   check relies on. Between 58rem and 64rem the cells condense once more, to `--cablan-space-1` —
   see [The product tree](#the-product-tree).
+- **A page's main action can stay in reach** (issue #160, `/qc-inspection`'s «اسکن QR تجهیز»):
+  put `.pinned-actions` on the `.page` column and the action in one `.pinned-actions__bar` projected
+  as `[pageHeaderActions]`. Below 40rem of column (a container query, so the drawer counts) the bar
+  is **fixed** along the bottom edge — full width, 48px buttons, a `--cablan-space-16` bar plus the
+  safe area — the column keeps that much room after its last card, and the header's actions row
+  gives way (`page-header.scss`). It rises onto the back-to-top bar while that one shows (its host's
+  `back-to-top--shown`). Still one button in the header's DOM, so its name, locators and focus
+  restore see one element. **Fixed, not sticky:** vertically it is the _document_ that scrolls —
+  `mat-sidenav-content` clips (`overflow: auto`) without scrolling, which defeats `position: sticky`
+  for anything inside a page.
 - **Everything else wraps** — page header, filter bar, data-sheet bar, dialog footers. Keep new rows
   wrapping (`flex-wrap`, `minmax(0, 1fr)`, `min-inline-size: 0` on text-holding flex children)
   rather than adding fixed widths.
@@ -428,7 +439,7 @@ don't reintroduce it.
 
 ```
 src/
-  styles.scss, styles/         global stylesheet and its nine partials — see The design system
+  styles.scss, styles/         global stylesheet and its ten partials — see The design system
   app/
     app.ts, app.html, app.scss skip link, <app-shell> around <main><router-outlet>, the route live region
     app.config.ts              providers — router, HTTP + interceptor, Persian paginator, Jalali adapter
@@ -530,7 +541,8 @@ alert stays the API's refusal).
 **`app-back-to-top`** (`ui/back-to-top/`) is rendered once, by `AppShell`: past one screen of
 scrolling, an opaque bar at the bottom edge holds «بازگشت به بالا». A page does nothing to get it. It is
 a bar and not a floating button so that it never lies on a row's actions. Anything else fixed to the
-bottom edge has to make room for it.
+bottom edge has to make room for it: the bar is exactly `--cablan-space-16` tall, and while it shows
+its host carries `back-to-top--shown` — what `.pinned-actions__bar` reads to sit on top of it.
 
 **A list read whole is paged in the browser** with `PagedRows` and `app-rows-paginator`
 (`ui/paged-rows/`): 20 rows at first unless told otherwise (its third argument,
@@ -1229,7 +1241,9 @@ shortcuts (issue #130): the QC Inspector's «بازرسی حین تولید» an
   the machine is the proof the person stood at it, so the page has no checkbox, no notes and no
   «ثبت انجام», and there is no fallback (no manual pick, no image upload). A scan closing with an
   equipment opens `QcRecordingDialog` for **that equipment alone** (`restoreFocus` «اسکن QR تجهیز»,
-  `disableClose: true`); when it closes having sent something, the list is re-read.
+  `disableClose: true`); when it closes having sent something, the list is re-read. On a phone the
+  button is pinned to the bottom of the screen (issue #160, `.pinned-actions` — see "Phones"); it
+  stays the only «اسکن QR تجهیز» on the page.
 - **`QcRecordingDialog`**: `app-dialog-head` titled exactly the equipment's name — its accessible
   name — with **no head close button**; its body is the equipment's checklist; its footer one text
   button «پایان» (`close` icon). Escape and the backdrop go through the dialog too, so every way out

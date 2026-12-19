@@ -31,11 +31,17 @@ import { Icon } from '../icon/icon';
  * **The `scroll` listener captures.** Either the document or the parent (`mat-sidenav-content`)
  * scrolls, whichever overflows, and an element's scroll event does not bubble. Captured on the
  * document, one listener hears both, and nothing has to work out which of them is the scroller.
+ *
+ * **While it shows, its host carries `back-to-top--shown`**, and the bar is exactly
+ * `--cablan-space-16` tall — the room `.space` and `_a11y.scss`'s scroll padding already keep for
+ * it. A page's own pinned bar (`styles/_pinned-actions.scss`) reads both to sit just above it rather
+ * than under it.
  */
 @Component({
   selector: 'app-back-to-top',
   imports: [Icon, MatButton, MatIcon],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { '[class.back-to-top--shown]': 'shown()' },
   template: `
     @if (shown()) {
       <div class="space"></div>

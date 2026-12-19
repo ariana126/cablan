@@ -82,6 +82,25 @@ describe('QcInspectionPage', () => {
     expect(scanButton(root)).toBeDefined();
   });
 
+  it('has exactly one «اسکن QR تجهیز» button', async () => {
+    const { root } = await loaded();
+
+    const named = Array.from(root.querySelectorAll('button')).filter(
+      (button) => button.textContent?.trim() === 'اسکن QR تجهیز',
+    );
+    expect(named).toHaveLength(1);
+  });
+
+  // The structure `styles/_pinned-actions.scss` and the page header pin on a phone: a page column
+  // that is the query container, and the scan button inside its one pinned bar.
+  it('puts the scan button in the pinned scan bar, on a page column that pins it', async () => {
+    const { root } = await loaded();
+
+    const bar = scanButton(root)?.closest('.qc-inspection__scan-bar');
+    expect(bar?.classList).toContain('pinned-actions__bar');
+    expect(bar?.closest('.page')?.classList).toContain('pinned-actions');
+  });
+
   it('shows a progress bar until the list is in, and none after', async () => {
     const { fixture, httpMock, root } = render();
     TestBed.inject(ApplicationRef).tick();

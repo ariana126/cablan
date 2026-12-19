@@ -1,0 +1,104 @@
+@use '@angular/material' as mat;
+
+/**
+ * Pinned actions: a page's main action that stays within a thumb's reach on a phone, however far
+ * its list scrolls (issue #160 — «اسکن QR تجهیز» on `/qc-inspection`).
+ *
+ * The page column carries `.pinned-actions` and the action sits in a `.pinned-actions__bar`
+ * projected into `app-page-header`'s `[pageHeaderActions]` slot:
+ *
+ *   <div class="page stack pinned-actions">
+ *     <app-page-header …>
+ *       <div ngProjectAs="[pageHeaderActions]" class="pinned-actions__bar">…one button…</div>
+ *     </app-page-header>
+ *     …the list…
+ *   </div>
+ *
+ * On a wide column nothing moves: the bar is the header's actions row. Below 40rem of column — the
+ * width at which data sheets fold into cards (`_stacked-table.scss`) — the bar is fixed along the
+ * bottom of the screen, and the column keeps as much room after its last card, so scrolled to the
+ * end the list stops above the bar instead of under it.
+ *
+ * **Fixed, not sticky.** A sticky bar needs its scroller to be the nearest ancestor that clips, but
+ * the shell's `mat-sidenav-content` (and its container) clip without scrolling: on every page it is
+ * the document that scrolls (`app-shell.scss` grows the shell with its page). A sticky bar there
+ * holds against a box that never moves, which is to say not at all.
+ *
+ * Only CSS moves it. There is still exactly one button, in the header's DOM — the order a screen
+ * reader and the keyboard meet it — so its accessible name, the locators that find it and the
+ * dialogs that hand focus back to it all see one element.
+ *
+ * A container query, not a media query: the decision is the column's room, so a laptop with the
+ * drawer open keeps the button in the header for as long as the list is still a table. The query
+ * container is the page column, which is why `.pinned-actions` goes on `.page`. Being an
+ * `inline-size` container does not make it the containing block of a fixed descendant, so the bar
+ * still lies against the screen.
+ *
+ * Global rather than a component stylesheet for the same reason as `_stacked-table.scss`: the bar is
+ * projected into the page header, and the rule that lifts it above the back-to-top bar names the
+ * shell's scroller.
+ */
+
+.pinned-actions {
+  container: pinned-actions / inline-size;
+}
+
+/* In the header the bar is only the actions' row — a flex line, so a button in it sits exactly as
+   it would straight in the slot, with no line box of its own around it. */
+.pinned-actions__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cablan-space-2);
+}
+
+@container pinned-actions (width < 40rem) {
+  /*
+   * Opaque and separated by a hairline, no shadow — like the back-to-top bar, the list passes out of
+   * view behind it as it would at the screen's edge. `--cablan-space-16` tall, the 48px button
+   * centred in it, plus the phone's home-indicator area below; the inline padding is `.page`'s, so
+   * the button lines up with the cards above it. No high z-index: inside `mat-sidenav-content` it
+   * stays under the drawer, its backdrop and every dialog.
+   *
+   * `--cablan-pinned-actions-lift` is the back-to-top bar's height while that bar shows (below),
+   * so the two stack instead of one covering the other.
+   */
+  .pinned-actions__bar {
+    position: fixed;
+    inset-block-end: var(--cablan-pinned-actions-lift, 0);
+    inset-inline: 0;
+    z-index: 1;
+    min-block-size: calc(var(--cablan-space-16) + env(safe-area-inset-bottom));
+    padding: 0 var(--cablan-space-6) env(safe-area-inset-bottom);
+    border-block-start: 1px solid var(--mat-sys-outline-variant);
+    background-color: var(--mat-sys-surface);
+
+    /* A 48px target for a thumb, across the whole bar. */
+    @include mat.button-overrides(
+      (
+        filled-container-height: var(--cablan-space-12),
+        outlined-container-height: var(--cablan-space-12),
+        text-container-height: var(--cablan-space-12),
+        tonal-container-height: var(--cablan-space-12),
+      )
+    );
+  }
+
+  .pinned-actions__bar > * {
+    flex: 1 1 auto;
+  }
+
+  /* The bar's room at the end of the column (a container's own pseudo-element queries the
+     container), so the last card scrolls clear of it. With the back-to-top bar showing, that bar's
+     own `.space` after the page makes room for the lift. */
+  .pinned-actions::after {
+    content: '';
+    min-block-size: calc(var(--cablan-space-16) + env(safe-area-inset-bottom));
+  }
+}
+
+/* `app-back-to-top` is a fixed bar along the same edge, `--cablan-space-16` tall, once the page has
+   scrolled past a screen. While it shows, a pinned bar rises to sit on top of it. */
+mat-sidenav-content:has(> app-back-to-top.back-to-top--shown) {
+  --cablan-pinned-actions-lift: var(--cablan-space-16);
+}

@@ -25,3 +25,12 @@
   align-items: center;
   gap: var(--cablan-space-2);
 }
+
+/* On a `.pinned-actions` page column narrower than 40rem the actions are a bar fixed to the bottom
+   of the screen (`styles/_pinned-actions.scss`). Their row gives way, so an empty line of it does
+   not wrap under the title and add a gap; on any other page no such container exists. */
+@container pinned-actions (width < 40rem) {
+  .page-header__actions {
+    display: contents;
+  }
+}

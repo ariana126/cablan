@@ -9,15 +9,18 @@
 
 /* Opaque, a hairline on top and no shadow: the page passes out of view behind it, as it does at the
    screen's edge. No high z-index: inside `mat-sidenav-content` it stays under the drawer, its
-   backdrop and every overlay. The button sits at the end edge — the left, in Persian. */
+   backdrop and every overlay. The button sits at the end edge — the left, in Persian. Exactly as
+   tall as `.space`, so a page's pinned bar (`styles/_pinned-actions.scss`) can sit flush on it. */
 .bar {
   position: fixed;
   inset-block-end: 0;
   inset-inline: 0;
   z-index: 1;
   display: flex;
+  align-items: center;
   justify-content: flex-end;
-  padding: var(--cablan-space-2) var(--cablan-space-4);
+  block-size: var(--cablan-space-16);
+  padding-inline: var(--cablan-space-4);
   border-block-start: 1px solid var(--mat-sys-outline-variant);
   background-color: var(--mat-sys-surface-container-lowest);
 }

@@ -56,6 +56,12 @@ const COLUMNS = ['activity', 'lastPerformedAt'];
  * waits for the sheet's progress bar to go. Recording starts from a scan only: the code on the
  * machine is the proof the inspector stood at it — the list has no checkbox and no «ثبت انجام».
  *
+ * **On a phone the scan button stays in reach** (issue #160): the page column is a
+ * `.pinned-actions` column and the button sits in its `.pinned-actions__bar`, so below 40rem of
+ * column the bar leaves the header and is pinned to the bottom of the screen however far the list
+ * scrolls (`styles/_pinned-actions.scss`). It is still the one button, in the header's DOM, which
+ * is what the scan dialogs hand focus back to.
+ *
  * Each equipment's `QcChecklist` is held here, not by the dialog, so a submission whose answer never
  * came is resumed under the same id when the same equipment is scanned again.
  */
@@ -82,17 +88,18 @@ const COLUMNS = ['activity', 'lastPerformedAt'];
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="page stack">
+    <div class="page stack pinned-actions">
       <app-page-header
         heading="بازرسی حین تولید"
         description="QR چسبانده شده روی تجهیز را اسکن کنید تا انجام فعالیت‌های QC آن را ثبت کنید."
       >
-        <ng-container ngProjectAs="[pageHeaderActions]">
+        <!-- In the header on a wide column; pinned to the bottom of the screen on a phone. -->
+        <div ngProjectAs="[pageHeaderActions]" class="pinned-actions__bar qc-inspection__scan-bar">
           <button #scanButton matButton="filled" type="button" (click)="startScan()">
             <mat-icon appIcon="qr-code" />
             اسکن QR تجهیز
           </button>
-        </ng-container>
+        </div>
       </app-page-header>
 
       <app-data-sheet
