@@ -1,3 +1,4 @@
+import { Answerable } from '@serenity-js/core';
 import { By, PageElement, PageElements } from '@serenity-js/web';
 import { errorOfFieldLabelled, inputOfFieldLabelled } from './form-field';
 
@@ -10,20 +11,23 @@ const OPERATING_HOURS_LABEL = 'ساعت کارکرد دستگاه';
  * `screenplay/maintenance-management/pm-schedule.ts` and `pm-executions.ts`.
  *
  * Every locator is confirmed against the source (`frontend/src/app/features/pm-schedule/`: the page
- * and its record dialog), not yet against a rendered page. An empty day draws no table, only the
+ * and its record dialog), not yet against a rendered page. An empty day draws no panel, only the
  * «no work today» paragraph.
  *
- * Issue #112: the list is grouped **by equipment** — one `<section>` per equipment, named by its
- * `h3` (the equipment's name) with a summary paragraph after it («N فعالیت برای انجام», «M عقب
- * افتاده») — and inside it one specialty group per specialty (`app-specialty-group`, an `h4`:
- * «مکانیک», «برق», «تخصص تعیین نشده», in that order), each its own native `<table mat-table>`. The
- * tables have **no «تجهیز» column** any more: a row's equipment is its section's heading. The
- * tables are read **by column header** — «فعالیت», «موعد», «وضعیت», «روزهای تاخیر» — so column order
- * and the actions column do not matter; header text is **not gated** by the accessibility check.
+ * Issue #112 grouped the list **by equipment**, and issue #158 folds it: one `mat-expansion-panel`
+ * per equipment inside the page's `app-data-sheet`, all closed when the page opens, equipment with
+ * overdue work first. Its header (`mat-expansion-panel-header`, role `button` with
+ * `aria-expanded`) holds the equipment's name (`.equipment-tasks__title`), «N فعالیت برای انجام»
+ * (`.equipment-tasks__count`) and «M عقب افتاده» (`.equipment-tasks__overdue`, always there, also
+ * `.equipment-tasks__overdue--any` with an icon when M > 0). Its content — one specialty group per
+ * specialty (`app-specialty-group`, an `h3`: «مکانیک», «برق», «تخصص تعیین نشده», in that order),
+ * each its own native `<table mat-table>` — is **drawn only once the panel is opened**, so a closed
+ * equipment has no table and no «ثبت انجام» for any locator to find. The tables have **no «تجهیز»
+ * column**: a row's equipment is its panel's title. They are read **by column header** — «فعالیت»,
+ * «موعد», «وضعیت», «روزهای تاخیر» — so column order and the actions column do not matter; header
+ * text is **not gated** by the accessibility check. ASSUMPTION (issue #158): the panel markup
+ * follows the plan's interface, not yet a rendered page.
  */
-const tables = () =>
-  PageElements.located(By.css('table')).describedAs('daily PM tables');
-
 export const DailyPmSchedulePage = {
   /** The page's `<h1>` is the menu label. */
   heading: () =>
@@ -41,41 +45,76 @@ export const DailyPmSchedulePage = {
       'daily PM loading indicator',
     ),
 
-  tables,
-
   /**
-   * One section per equipment with work today (issue #112). Anchored on the section's own class —
-   * the page's data sheet and every specialty group are `region`s too, so the role alone cannot
-   * tell them apart. Structural, **not gated**.
+   * One expansion panel per equipment with work today (issue #158), in the page's order. Anchored
+   * on the data sheet and Material's element — a role locator does not see a closed panel's
+   * content, and the header's accessible name runs the title and both counts together.
+   * Structural, **not gated**.
    */
   equipmentSections: () =>
-    PageElements.located(By.css('section.equipment-tasks')).describedAs(
-      'daily PM equipment sections',
-    ),
+    PageElements.located(
+      By.css('app-data-sheet mat-expansion-panel'),
+    ).describedAs('daily PM equipment panels'),
 
-  /** The `h3` naming an equipment section — its text is the equipment's name. */
-  equipmentNameOf: (section: PageElement) =>
-    PageElement.located(By.role('heading', { level: 3 }))
+  /** The equipment's name in a panel's header. Structural, ungated. */
+  equipmentNameOf: (section: Answerable<PageElement>) =>
+    PageElement.located(By.css('.equipment-tasks__title'))
       .of(section)
-      .describedAs('equipment section heading'),
+      .describedAs('equipment panel title'),
 
-  /** The tables of one equipment section, one per specialty group. Structural, ungated. */
-  tablesOf: (section: PageElement) =>
+  /**
+   * A panel's header — the `button` that opens and closes it; whether it is open is its
+   * `aria-expanded`. Structural anchor, ungated.
+   */
+  equipmentHeaderOf: (section: Answerable<PageElement>) =>
+    PageElement.located(By.css('mat-expansion-panel-header'))
+      .of(section)
+      .describedAs('equipment panel header'),
+
+  /** «N فعالیت برای انجام» in a panel's header. Structural, ungated. */
+  dueCountOf: (section: Answerable<PageElement>) =>
+    PageElement.located(By.css('.equipment-tasks__count'))
+      .of(section)
+      .describedAs('equipment panel count of activities'),
+
+  /**
+   * «M عقب افتاده» in a panel's header, written also when M is zero; with an icon when it is not, so
+   * its text may carry the icon's ligature too. Structural, ungated.
+   */
+  overdueCountOf: (section: Answerable<PageElement>) =>
+    PageElement.located(By.css('.equipment-tasks__overdue'))
+      .of(section)
+      .describedAs('equipment panel count of overdue activities'),
+
+  /** The tables of one equipment panel, one per specialty group — none while it is closed. */
+  tablesOf: (section: Answerable<PageElement>) =>
     PageElements.located(By.css('table'))
       .of(section)
-      .describedAs('equipment section tables'),
-
-  /** Every table's header cells (`<th>`), on the whole page. Structural, ungated. */
-  columnHeaders: () =>
-    PageElements.located(By.css('table thead th')).describedAs(
-      'daily PM column headers',
-    ),
+      .describedAs('equipment panel tables'),
 
   /** One table's header cells. Structural, ungated. */
   columnHeadersOf: (table: PageElement) =>
     PageElements.located(By.css('thead th'))
       .of(table)
       .describedAs('daily PM group column headers'),
+
+  /**
+   * One table's header cells as a single element matching them all, to read in one go
+   * (`common/texts-at-once.ts`). Structural, ungated.
+   */
+  headerCellsOf: (table: Answerable<PageElement>) =>
+    PageElement.located(By.css('thead th'))
+      .of(table)
+      .describedAs('daily PM group header cells'),
+
+  /**
+   * Every body cell of one table, row after row — read in one go (`common/texts-at-once.ts`) where
+   * the rows may shrink under the reader. Structural, ungated.
+   */
+  bodyCellsOf: (table: Answerable<PageElement>) =>
+    PageElement.located(By.css('tbody tr.mat-mdc-row td'))
+      .of(table)
+      .describedAs('daily PM group body cells'),
 
   /** One table's body rows, one per due/overdue task. Structural, ungated. */
   rowsOf: (table: PageElement) =>
@@ -107,6 +146,16 @@ export const DailyPmSchedulePage = {
         exact: true,
       }),
     ).describedAs(`record button for "${activityName} ${equipmentName}"`),
+
+  /**
+   * The record button of an activity in the open equipment — «ثبت انجام تعویض روغن …», matched on
+   * its opening words, for a step that names the activity alone. Only an open panel draws its
+   * buttons.
+   */
+  recordButtonOf: (activityName: string) =>
+    PageElement.located(
+      By.role('button', { name: `ثبت انجام ${activityName}` }),
+    ).describedAs(`record button for "${activityName}"`),
 
   /** The record dialog's optional notes, a textarea labelled «توضیحات». */
   notesField: () =>

@@ -1,8 +1,15 @@
-import { actorCalled, d, Interaction, Task } from '@serenity-js/core';
+import {
+  Activity,
+  actorCalled,
+  Answerable,
+  d,
+  Interaction,
+  Task,
+} from '@serenity-js/core';
 import { WaitUntil } from '../common/polling';
 import { Ensure, equals, isGreaterThan } from '@serenity-js/assertions';
 import { LastResponse, PostRequest, Send } from '@serenity-js/rest';
-import { Click, Enter, isVisible } from '@serenity-js/web';
+import { Click, Enter, isVisible, PageElement } from '@serenity-js/web';
 import { DailyPmSchedulePage } from '../ui/daily-pm-schedule-page';
 import { LetItBeNow, LetItBeToday } from '../common/clock';
 import {
@@ -19,6 +26,7 @@ import { keepingTheSpotlight } from '../common/spotlight';
 import {
   LocateDailyPmSchedulePage,
   ListRow,
+  OpenDailyTasksOf,
   WaitForTheDialogToBeAnswered,
 } from './maintenance-pages';
 import {
@@ -60,46 +68,69 @@ export interface ExecutionDetails {
   operatingHours?: string;
 }
 
+/**
+ * From the click on a daily row's «ثبت انجام» to the dialog's answer: the optional notes and
+ * operating hours, submit, and wait until the dialog closed or said what was wrong.
+ */
+const RecordThroughTheDailyRow = (
+  recordButton: Answerable<PageElement>,
+  { notes, operatingHours }: ExecutionDetails,
+): Activity[] => [
+  WaitUntil(recordButton, isVisible()),
+  Click.on(recordButton),
+  WaitUntil(DailyPmSchedulePage.notesField(), isVisible()),
+  ...(notes === undefined
+    ? []
+    : [Enter.theValue(notes).into(DailyPmSchedulePage.notesField())]),
+  ...(operatingHours === undefined
+    ? []
+    : [
+        Enter.theValue(operatingHours).into(
+          DailyPmSchedulePage.operatingHoursField(),
+        ),
+      ]),
+  Click.on(DailyPmSchedulePage.submitRecordButton()),
+  WaitForTheDialogToBeAnswered(
+    DailyPmSchedulePage.submitRecordButton(),
+    DailyPmSchedulePage.recordDialogAlert(),
+    DailyPmSchedulePage.operatingHoursError(),
+  ),
+];
+
 export const RecordMaintenanceExecution = {
   /**
-   * Through the daily list: the task's row, «ثبت انجام», the optional notes, submit. Only work
-   * that is due or overdue today has a row — the reason the Gherkin's other recordings (an early
-   * one, on 06/29) take the API door.
+   * Through the daily list: the task's equipment opened (issue #158 — its rows are drawn only
+   * then), the row's «ثبت انجام», the optional notes, submit. Only work that is due or overdue
+   * today has a row — the reason the Gherkin's other recordings (an early one, on 06/29) take the
+   * API door.
    */
-  using: (
-    maintenanceTask: string,
-    { notes, operatingHours }: ExecutionDetails = {},
-  ): Task => {
+  using: (maintenanceTask: string, details: ExecutionDetails = {}): Task => {
     const { activityName, equipmentName } =
       theMaintenanceTaskNamed(maintenanceTask);
-    const recordButton = DailyPmSchedulePage.recordButton(
-      activityName,
-      equipmentName,
-    );
     return Task.where(
       d`#actor records that ${maintenanceTask} was done`,
       LocateDailyPmSchedulePage(),
-      WaitUntil(recordButton, isVisible()),
-      Click.on(recordButton),
-      WaitUntil(DailyPmSchedulePage.notesField(), isVisible()),
-      ...(notes === undefined
-        ? []
-        : [Enter.theValue(notes).into(DailyPmSchedulePage.notesField())]),
-      ...(operatingHours === undefined
-        ? []
-        : [
-            Enter.theValue(operatingHours).into(
-              DailyPmSchedulePage.operatingHoursField(),
-            ),
-          ]),
-      Click.on(DailyPmSchedulePage.submitRecordButton()),
-      WaitForTheDialogToBeAnswered(
-        DailyPmSchedulePage.submitRecordButton(),
-        DailyPmSchedulePage.recordDialogAlert(),
-        DailyPmSchedulePage.operatingHoursError(),
+      OpenDailyTasksOf(equipmentName),
+      ...RecordThroughTheDailyRow(
+        DailyPmSchedulePage.recordButton(activityName, equipmentName),
+        details,
       ),
     );
   },
+
+  /**
+   * «… انجام «…» را از برنامه روزانه ثبت می کند» (issue #158) — on the daily list the actor already
+   * has open, in the equipment they opened: neither the page nor a panel is opened again, so what
+   * stays open afterwards is the page's doing.
+   */
+  onTheOpenPage: (activityName: string, details: ExecutionDetails = {}): Task =>
+    Task.where(
+      d`#actor records that ${activityName} was done, from the open daily PM schedule`,
+      ...RecordThroughTheDailyRow(
+        DailyPmSchedulePage.recordButtonOf(activityName),
+        details,
+      ),
+    ),
 
   /** The API door: who may record, and which occurrence a recording lands on, are backend rules. */
   viaApiUsing: (

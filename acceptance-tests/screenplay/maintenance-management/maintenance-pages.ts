@@ -1,21 +1,25 @@
 import {
   Answerable,
+  AnswersQuestions,
   Interaction,
   notes,
   Question,
   QuestionAdapter,
   Task,
+  UsesAbilities,
 } from '@serenity-js/core';
 import { POLLING_INTERVAL_MS, WaitUntil } from '../common/polling';
 import { isGone } from '../common/is-gone';
-import { isGreaterThan, isTrue } from '@serenity-js/assertions';
+import { isGreaterThan, isPresent, isTrue } from '@serenity-js/assertions';
 import {
+  Attribute,
   Click,
   isVisible,
   Navigate,
   PageElement,
   PageElementAdapter,
   PageElements,
+  Scroll,
   Text,
 } from '@serenity-js/web';
 import { AuthNotes, LogIn } from '../common/login';
@@ -102,9 +106,10 @@ export const WaitForTheListToLoad = (
   );
 
 /**
- * The daily list has loaded once nothing is loading and it shows either its tables (one per group —
- * issue #108 groups it by equipment and specialty) or its "no work today" message. Grouping means an
- * empty day may draw no table at all, so the message is what tells "empty" from "not loaded yet".
+ * The daily list has loaded once nothing is loading and it shows either its equipment (one closed
+ * panel each — issue #158) or its "no work today" message, which is what tells "empty" from "not
+ * loaded yet". It opens nothing: what is open is the next step's business
+ * (`OpenDailyTasksOf`, `OpenEveryDailyEquipment`).
  */
 export const LocateDailyPmSchedulePage = (): Task =>
   Task.where(
@@ -122,10 +127,10 @@ export const LocateDailyPmSchedulePage = (): Task =>
         if (await loading.isPresent()) {
           return false;
         }
-        const headers = await actor.answer(
-          DailyPmSchedulePage.columnHeaders().count(),
+        const equipment = await actor.answer(
+          DailyPmSchedulePage.equipmentSections().count(),
         );
-        if (headers > 0) {
+        if (equipment > 0) {
           return true;
         }
         const noWork = await actor.answer(DailyPmSchedulePage.noWorkMessage());
@@ -133,6 +138,86 @@ export const LocateDailyPmSchedulePage = (): Task =>
       }),
       isTrue(),
     ),
+  );
+
+/** Whether an equipment's panel in the daily list is open — its header's `aria-expanded`. */
+export const isTheDailyEquipmentOpen = async (
+  actor: AnswersQuestions & UsesAbilities,
+  section: PageElement,
+): Promise<boolean> =>
+  (await actor.answer(
+    Attribute.called('aria-expanded').of(
+      DailyPmSchedulePage.equipmentHeaderOf(section),
+    ),
+  )) === 'true';
+
+/** The name an equipment's panel in the daily list carries, as the Gherkin writes it. */
+export const theNameOfTheDailyEquipment = async (
+  actor: AnswersQuestions & UsesAbilities,
+  section: PageElement,
+): Promise<string> =>
+  asTheGherkinWritesIt(
+    await actor.answer(Text.of(DailyPmSchedulePage.equipmentNameOf(section))),
+  );
+
+/**
+ * Opens one panel of the daily list unless it is open already — never a click that would close it
+ * — and waits for its content, which is drawn only once it opens: its first table, scrolled to and
+ * on screen.
+ */
+const openTheDailyEquipment = async (
+  actor: AnswersQuestions & UsesAbilities,
+  section: PageElement,
+): Promise<void> => {
+  if (!(await isTheDailyEquipmentOpen(actor, section))) {
+    await Click.on(DailyPmSchedulePage.equipmentHeaderOf(section)).performAs(
+      actor,
+    );
+  }
+  const firstTable = DailyPmSchedulePage.tablesOf(section).first();
+  await WaitUntil(firstTable, isPresent()).performAs(actor);
+  await Scroll.to(firstTable).performAs(actor);
+  await WaitUntil(firstTable, isVisible()).performAs(actor);
+};
+
+/**
+ * «… تجهیز «…» را در برنامه روزانه انتخاب می کند» — opens that equipment's activities on the daily
+ * list the actor is looking at (issue #158), leaving every other panel as it is.
+ */
+export const OpenDailyTasksOf = (equipmentName: string): Interaction =>
+  Interaction.where(
+    `#actor opens the activities of "${equipmentName}" in the daily PM schedule`,
+    async (actor) => {
+      for (const section of await actor.answer(
+        DailyPmSchedulePage.equipmentSections(),
+      )) {
+        if (
+          (await theNameOfTheDailyEquipment(actor, section)) === equipmentName
+        ) {
+          await openTheDailyEquipment(actor, section);
+          return;
+        }
+      }
+      throw new Error(
+        `The daily PM schedule lists no equipment named "${equipmentName}".`,
+      );
+    },
+  );
+
+/**
+ * Opens every equipment of the daily list, so what it reads next is the whole list — a step saying
+ * work is *not* there would otherwise pass on a closed panel. An empty day has nothing to open.
+ */
+export const OpenEveryDailyEquipment = (): Interaction =>
+  Interaction.where(
+    '#actor opens every equipment in the daily PM schedule',
+    async (actor) => {
+      for (const section of await actor.answer(
+        DailyPmSchedulePage.equipmentSections(),
+      )) {
+        await openTheDailyEquipment(actor, section);
+      }
+    },
   );
 
 /**

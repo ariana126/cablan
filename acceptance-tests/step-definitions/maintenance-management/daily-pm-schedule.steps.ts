@@ -2,9 +2,21 @@ import { DataTable, Given, Then, When } from '@cucumber/cucumber';
 import { Actor, actorInTheSpotlight } from '@serenity-js/core';
 import { asTheSystemAdmin } from '../../screenplay/maintenance-management/maintenance-records';
 import { PutActivityInPmPlan } from '../../screenplay/maintenance-management/pm-plan';
-import { recordedAsAPrecondition } from '../../screenplay/maintenance-management/pm-executions';
+import {
+  RecordMaintenanceExecution,
+  recordedAsAPrecondition,
+} from '../../screenplay/maintenance-management/pm-executions';
+import {
+  LocateDailyPmSchedulePage,
+  OpenDailyTasksOf,
+} from '../../screenplay/maintenance-management/maintenance-pages';
 import {
   EnsureDailyPmScheduleShows,
+  EnsureNoDailyEquipmentIsOpen,
+  EnsureOnlyTheDailyEquipmentOpenIs,
+  EnsureOnlyThisActivityIsLeftFor,
+  EnsureTheDailyEquipmentIs,
+  EnsureTheDailyEquipmentIsStillOpen,
   EnsureDueOnlyOnceInDailyPmSchedule,
   EnsureNotInDailyPmSchedule,
   EnsureOverdueInDailyPmSchedule,
@@ -15,8 +27,10 @@ import {
 import { ViewPmOverview } from '../../screenplay/maintenance-management/pm-schedule-overview';
 import { lookedAtPmSchedule } from '../../screenplay/common/pm-schedule-view-context';
 
-// daily-pm-schedule.feature. «… برنامه روزانه را مشاهده می کند» opens `/pm-schedule/daily`, and the
-// `Then`s that follow it read that page — what the inspector sees. The «تلاش …» attempts go through
+// daily-pm-schedule.feature. «… برنامه روزانه را مشاهده می کند» opens `/pm-schedule/daily` and every
+// equipment on it (issue #158 folds each equipment's activities into a closed panel), and the
+// `Then`s that follow it read that page — what the inspector sees. «… برنامه روزانه را باز می کند»
+// opens the page and nothing in it. The «تلاش …» attempts go through
 // the API (`GET pm-schedule/daily` / `GET pm-schedule/overview?from&to`, 403). The plan and the recording
 // are preconditions, over the API as the system admin. «امروز …», the background's equipment, the
 // plan item and «وضعیت … برای موعد … باشد» live in ./common.steps.ts.
@@ -108,4 +122,70 @@ When(
 
 Then('برنامه کلی تعمیرات و نگهداری نمایش داده نشود', () =>
   actorInTheSpotlight().attemptsTo(EnsureTheScheduleWasNotShown()),
+);
+
+// قانون: برنامه روزانه در نگاه اول فقط تجهیزات دارای کار امروز را با تعداد کارهایشان نشان می دهد و تجهیزات دارای کار عقب افتاده بالاتر می آیند
+// (issue #158; «اینکه تجهیزهای … و … در سیستم ثبت شده باشند» — ./planning-preventive-maintenance.steps.ts)
+
+When('{actor} برنامه روزانه را باز می کند', (actor: Actor) => {
+  lookedAtPmSchedule('daily-list');
+  return actor.attemptsTo(LocateDailyPmSchedulePage());
+});
+
+Then('تجهیزات برنامه روزانه به ترتیب زیر باشند', (table: DataTable) =>
+  actorInTheSpotlight().attemptsTo(EnsureTheDailyEquipmentIs(table.hashes())),
+);
+
+Then('فعالیت های هیچ تجهیزی در برنامه روزانه باز نباشد', () =>
+  actorInTheSpotlight().attemptsTo(EnsureNoDailyEquipmentIsOpen()),
+);
+
+// قانون: فعالیت های هر تجهیز با انتخاب آن تجهیز در برنامه روزانه باز می شوند و پس از ثبت انجام باز می مانند
+
+const chooseTheEquipment = (actor: Actor, equipmentName: string) => {
+  lookedAtPmSchedule('daily-list');
+  return actor.attemptsTo(
+    LocateDailyPmSchedulePage(),
+    OpenDailyTasksOf(equipmentName),
+  );
+};
+
+When(
+  '{actor} تجهیز {string} را در برنامه روزانه انتخاب می کند',
+  chooseTheEquipment,
+);
+Given(
+  '{actor} تجهیز {string} را در برنامه روزانه انتخاب کرده باشد',
+  chooseTheEquipment,
+);
+
+Then(
+  'فقط فعالیت های تجهیز {string} در برنامه روزانه باز باشد',
+  (equipmentName: string) =>
+    actorInTheSpotlight().attemptsTo(
+      EnsureOnlyTheDailyEquipmentOpenIs(equipmentName),
+    ),
+);
+
+// On the page the actor already has open, in the equipment they chose: nothing is opened again.
+When(
+  '{actor} انجام {string} را از برنامه روزانه ثبت می کند',
+  (actor: Actor, activityName: string) =>
+    actor.attemptsTo(RecordMaintenanceExecution.onTheOpenPage(activityName)),
+);
+
+Then(
+  'فعالیت های تجهیز {string} در برنامه روزانه همچنان باز باشد',
+  (equipmentName: string) =>
+    actorInTheSpotlight().attemptsTo(
+      EnsureTheDailyEquipmentIsStillOpen(equipmentName),
+    ),
+);
+
+Then(
+  'فقط فعالیت {string} برای تجهیز {string} در برنامه روزانه مانده باشد',
+  (activityName: string, equipmentName: string) =>
+    actorInTheSpotlight().attemptsTo(
+      EnsureOnlyThisActivityIsLeftFor(activityName, equipmentName),
+    ),
 );
