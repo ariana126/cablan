@@ -227,10 +227,27 @@ describe('HomePage', () => {
     ]);
   });
 
-  it('offers a PM Inspector only the daily PM list', async () => {
+  // Issue #161: a PM is recorded only after a scan, so the scan leads the PM Inspector's home.
+  it('offers a PM Inspector the equipment scan, then the daily PM list', async () => {
     const { page } = await openHomeAs(Role.pm_inspector);
 
-    expect(shortcutLines(page)).toEqual(['فنی: برنامه روزانه PM']);
+    expect(shortcutLines(page)).toEqual(['فنی: اسکن QR تجهیز', 'فنی: برنامه روزانه PM']);
+  });
+
+  it('draws a PM Inspector’s scan as the primary action, apart from the daily list', async () => {
+    const { page } = await openHomeAs(Role.pm_inspector);
+
+    expect(shortcut(page, 'اسکن QR تجهیز').classList.contains('shortcut--primary')).toBe(true);
+    expect(shortcut(page, 'برنامه روزانه PM').classList.contains('shortcut--primary')).toBe(false);
+  });
+
+  it('opens the daily PM list with its scanner started from a PM Inspector’s «اسکن QR تجهیز»', async () => {
+    const { page } = await openHomeAs(Role.pm_inspector);
+
+    expect(shortcut(page, 'اسکن QR تجهیز').getAttribute('href')).toBe(
+      '/pm-schedule/daily?scan=true',
+    );
+    expect(shortcut(page, 'برنامه روزانه PM').getAttribute('href')).toBe('/pm-schedule/daily');
   });
 
   // The accessible name is the label alone: the icon is decoration.

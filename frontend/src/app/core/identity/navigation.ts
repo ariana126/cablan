@@ -403,6 +403,14 @@ const SCAN_EQUIPMENT_QR = to('qc-inspection', {
   primary: true,
 });
 
+/** Opens `/pm-schedule/daily` with its QR scan already started — a PM is recorded only after
+ * scanning its equipment (issue #161); see `DailyPmSchedulePage`'s `scan` input. */
+const SCAN_PM_EQUIPMENT_QR = to('pm-schedule/daily', {
+  label: 'اسکن QR تجهیز',
+  queryParams: { scan: 'true' },
+  primary: true,
+});
+
 /**
  * Each role's frequent tasks (issue #79), as approved in the role-based home page scenarios. **A new
  * role or shortcut is one entry here** — `Record<Role, …>` makes a new role fail the typecheck until
@@ -419,7 +427,8 @@ const SHORTCUTS: Readonly<Record<Role, readonly ShortcutRule[]>> = {
   [Role.qc_inspector]: [REGISTER_DAILY_BOM, SCAN_EQUIPMENT_QR, to('boms'), to('qc-inspection')],
   [Role.management]: [to('boms/dashboard'), to('boms'), to('standard-boms'), to('products')],
   [Role.reporter]: [to('standard-boms')],
-  [Role.pm_inspector]: [to('pm-schedule/daily')],
+  // Issue #161: the scan leads — it is the only way to record a PM.
+  [Role.pm_inspector]: [SCAN_PM_EQUIPMENT_QR, to('pm-schedule/daily')],
   [Role.technical_manager]: [
     to('pm-schedule/daily'),
     to('pm-schedule/overview', { label: 'وضعیت تعمیرات و نگهداری' }),

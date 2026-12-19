@@ -2,6 +2,8 @@ import { Injectable, inject } from '@angular/core';
 import { map, Observable } from 'rxjs';
 
 import {
+  EquipmentControllerRecordExecutions200ResultsItem,
+  EquipmentControllerRecordExecutions200ResultsItemProblemType,
   PmScheduleControllerCalendar200Item,
   PmScheduleControllerDaily200Item,
   PmScheduleControllerDaily200ItemStatus,
@@ -9,6 +11,7 @@ import {
   PmScheduleControllerOverview200Item,
   PmScheduleControllerOverviewParams,
 } from '../../api/model';
+import { EquipmentService } from '../../api/equipment/equipment.service';
 import { PmScheduleService } from '../../api/pm-schedule/pm-schedule.service';
 import { PmOccurrenceStatus } from '../i18n/pm-status-labels';
 import { ActivitySpecialty } from '../i18n/specialty-labels';
@@ -88,6 +91,54 @@ export interface AppPmScheduleFilterOptions {
   readonly performers: readonly AppPmScheduleNamedOption[];
 }
 
+/** One ticked item of a group recording (issue #161), with what was written beside it. */
+export interface PmItemToRecord {
+  readonly planItemId: string;
+  /** Optional; blank is left out. */
+  readonly notes?: string;
+  /** Optional, zero or more, at most two decimals. */
+  readonly operatingHours?: number;
+}
+
+/**
+ * What a scan's «ثبت انجام» sends for one equipment: who and when come from the token and the API's
+ * clock, never from here.
+ */
+export interface PmExecutionsSubmission {
+  /** Drawn by the client once per submission, and sent again unchanged on «ارسال دوباره». */
+  readonly submissionId: string;
+  /** In the order listed, each once, at least one. */
+  readonly items: readonly PmItemToRecord[];
+}
+
+/** Why one item of a group recording was refused, `null` when it was recorded. */
+export type PmItemRefusal = EquipmentControllerRecordExecutions200ResultsItemProblemType;
+
+/** How one item of a group recording fared — recorded, or refused on its own. */
+export interface PmItemRecordingResult {
+  readonly planItemId: string;
+  /** Its activity's current name; `null` when the equipment has no plan item with the id. */
+  readonly activityName: string | null;
+  readonly outcome: 'recorded' | 'refused';
+  /** Set when recorded — now, or by an earlier sending of the same submission. */
+  readonly executionId: string | null;
+  /** The occurrence it was recorded for (ISO `YYYY-MM-DD`); `null` when refused. */
+  readonly dueDate: string | null;
+  /** Set when refused. */
+  readonly problemType: PmItemRefusal;
+}
+
+const toPmItemRecordingResult = (
+  result: EquipmentControllerRecordExecutions200ResultsItem,
+): PmItemRecordingResult => ({
+  planItemId: result.planItemId,
+  activityName: result.activityName,
+  outcome: result.outcome,
+  executionId: result.executionId,
+  dueDate: result.dueDate,
+  problemType: result.problemType,
+});
+
 const toAppDailyPmTask = (item: PmScheduleControllerDaily200Item): AppDailyPmTask => ({
   equipmentId: item.equipmentId ?? '',
   equipmentName: item.equipmentName ?? '',
@@ -154,6 +205,7 @@ const toParams = (query: AppPmScheduleQuery): PmScheduleControllerOverviewParams
 @Injectable({ providedIn: 'root' })
 export class PmScheduleGateway {
   private readonly api = inject(PmScheduleService);
+  private readonly equipment = inject(EquipmentService);
 
   /** Ordered by equipment name, then plan order. */
   daily(): Observable<AppDailyPmTask[]> {
@@ -176,5 +228,26 @@ export class PmScheduleGateway {
 
   filterOptions(): Observable<AppPmScheduleFilterOptions> {
     return this.api.pmScheduleControllerFilterOptions().pipe(map(toAppFilterOptions));
+  }
+
+  /**
+   * Records the ticked items of one equipment as done, now, by the signed-in user (issue #161, only
+   * after a scan of its QR). Each is recorded or refused on its own, and the answer lists them in the
+   * order sent. Sending the same `submissionId` again never records an item twice.
+   */
+  recordExecutions(
+    equipmentId: string,
+    submission: PmExecutionsSubmission,
+  ): Observable<{ results: PmItemRecordingResult[] }> {
+    return this.equipment
+      .equipmentControllerRecordExecutions(equipmentId, {
+        submissionId: submission.submissionId,
+        items: submission.items.map(({ planItemId, notes, operatingHours }) => ({
+          planItemId,
+          ...(notes === undefined || notes.trim() === '' ? {} : { notes }),
+          ...(operatingHours === undefined ? {} : { operatingHours }),
+        })),
+      })
+      .pipe(map(({ results }) => ({ results: results.map(toPmItemRecordingResult) })));
   }
 }

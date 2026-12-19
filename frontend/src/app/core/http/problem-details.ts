@@ -138,6 +138,9 @@ export const PROBLEM = {
   pmPlanItemDeactivated: 'https://my-api-doc.dev/problems/pm-plan-item-deactivated',
   /** `POST …/pm-plan-items/{itemId}/executions` — that occurrence was recorded meanwhile. */
   pmOccurrenceAlreadyRecorded: 'https://my-api-doc.dev/problems/pm-occurrence-already-recorded',
+  /** `POST /api/equipment/{id}/pm-executions` — the submission id was sent before for another
+   * equipment or performer (issue #161); nothing recorded. */
+  pmSubmissionMismatch: 'https://my-api-doc.dev/problems/pm-submission-mismatch',
   /** `PATCH`/`DELETE` of a material, component, product, standard BOM or daily BOM, `PATCH` of
    * equipment or a maintenance activity — another record references it, so it can be neither
    * edited nor deleted. `dependents` says by what; `record-has-dependents.ts` words it. */

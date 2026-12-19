@@ -136,8 +136,8 @@ const cardsOf = (dashboard: AppPmDashboard): readonly PmDashboardCard[] => [
  *   narrows the table to that equipment's overdue work. Each pages its rows in the browser
  *   (`PagedRows`, issue #159), 10 at first, on its own: a new period or equipment starts both over
  *   from the first page, a re-read of the same choice keeps their pages.
- * - **«فعالیت های نیازمند پیگیری»** (`PmFollowUpSheet`) — search, status, sort, details, «ثبت انجام»
- *   and «خروجی اکسل».
+ * - **«فعالیت های نیازمند پیگیری»** (`PmFollowUpSheet`) — search, status, sort, details and
+ *   «خروجی اکسل»; nothing is recorded here (issue #161).
  *
  * While a new choice loads, the previous figures stay on screen under a progress bar that appears
  * in the same render as the choice, and goes once every panel holds the answer.

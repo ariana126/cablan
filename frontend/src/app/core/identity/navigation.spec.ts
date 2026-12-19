@@ -396,7 +396,8 @@ describe('navigation', () => {
         'اطلاعات پایه: محصولات',
       ],
       [Role.reporter]: ['کنترل کیفیت: آنالیز های استاندارد'],
-      [Role.pm_inspector]: ['فنی: برنامه روزانه PM'],
+      // Issue #161: the scan leads, since a PM is recorded only after one.
+      [Role.pm_inspector]: ['فنی: اسکن QR تجهیز', 'فنی: برنامه روزانه PM'],
       [Role.technical_manager]: [
         'فنی: برنامه روزانه PM',
         'فنی: وضعیت تعمیرات و نگهداری',
@@ -461,6 +462,18 @@ describe('navigation', () => {
     it('starts the QR scan through the inspection page’s own query parameter', () => {
       expect(shortcutsFor(Role.qc_inspector)[0].shortcuts[1]).toEqual({
         path: 'qc-inspection',
+        label: 'اسکن QR تجهیز',
+        queryParams: { scan: 'true' },
+        creates: false,
+        primary: true,
+      });
+    });
+
+    // Issue #161: the PM Inspector's «اسکن QR تجهیز» opens the daily PM list with its scanner
+    // started — see `DailyPmSchedulePage`'s `scan` input.
+    it('starts the PM equipment scan through the daily PM list’s own query parameter', () => {
+      expect(shortcutsFor(Role.pm_inspector)[0].shortcuts[0]).toEqual({
+        path: 'pm-schedule/daily',
         label: 'اسکن QR تجهیز',
         queryParams: { scan: 'true' },
         creates: false,

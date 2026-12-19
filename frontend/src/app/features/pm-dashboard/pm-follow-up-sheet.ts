@@ -6,7 +6,6 @@ import {
   input,
   linkedSignal,
   model,
-  output,
   signal,
 } from '@angular/core';
 import { form, FormField } from '@angular/forms/signals';
@@ -46,10 +45,6 @@ import {
   PmOccurrenceDetailsDialog,
   PmOccurrenceDetailsDialogData,
 } from '../pm-schedule/pm-occurrence-details-dialog';
-import {
-  RecordExecutionDialog,
-  RecordExecutionDialogData,
-} from '../pm-schedule/record-execution-dialog';
 import {
   followUpCsv,
   followUpDelayLabel,
@@ -101,10 +96,9 @@ const toDetails = (row: AppPmDashboardOccurrence): AppPmOccurrence => ({
  * «جستجو» — all in the browser, since the one dashboard request already holds every row. Sortable
  * by every column but the actions; paginated.
  *
- * Each row offers «جزئیات» (the PM overview's details dialog, from the row's own data) and, when the
- * API says it is `recordable`, «ثبت انجام» — the daily list's own dialog and gateway — after which
- * it emits `recorded` and the page re-reads the dashboard. «خروجی اکسل» saves the rows as filtered
- * and sorted, every page of them.
+ * Each row offers «جزئیات» (the PM overview's details dialog, from the row's own data) — and nothing
+ * to record: a PM is recorded only after scanning its equipment's QR on the daily list (issue #161).
+ * «خروجی اکسل» saves the rows as filtered and sorted, every page of them.
  */
 @Component({
   selector: 'app-pm-follow-up-sheet',
@@ -227,17 +221,6 @@ const toDetails = (row: AppPmDashboardOccurrence): AppPmOccurrence => ({
               >
                 <mat-icon appIcon="details" />جزئیات
               </button>
-              @if (row.recordable) {
-                <button
-                  matButton="outlined"
-                  class="button--small"
-                  type="button"
-                  [attr.aria-label]="'ثبت انجام ' + row.activityName + ' ' + row.equipmentName"
-                  (click)="openRecordDialog(row)"
-                >
-                  <mat-icon appIcon="check-circle" />ثبت انجام
-                </button>
-              }
             </div>
           </td>
         </ng-container>
@@ -273,8 +256,6 @@ export class PmFollowUpSheet {
   readonly today = input.required<string>();
   /** What a click elsewhere on the page narrowed the table to; the chip's × lifts it. */
   readonly focus = model<PmFollowUpFocus | null>(null);
-  /** A recording went through: the dashboard's figures are stale. */
-  readonly recorded = output<void>();
 
   protected readonly displayedColumns = DISPLAYED_COLUMNS;
   protected readonly statusOptions = STATUS_OPTIONS;
@@ -303,7 +284,7 @@ export class PmFollowUpSheet {
   protected readonly pageSize = signal(PAGE_SIZES[0]);
   /**
    * The page asked for: back to the first one when the visitor changes a filter, a card or the
-   * sort, but kept when only the data is re-read (after «ثبت انجام», or «به‌روزرسانی»).
+   * sort, but kept when only the data is re-read (after «به‌روزرسانی»).
    */
   private readonly requestedPage = linkedSignal({ source: this.view, computation: () => 0 });
 
@@ -378,32 +359,6 @@ export class PmFollowUpSheet {
       PmOccurrenceDetailsDialog,
       { data: { occurrence: toDetails(row) } },
     );
-  }
-
-  protected openRecordDialog(row: AppPmDashboardOccurrence): void {
-    this.dialog
-      .open<RecordExecutionDialog, RecordExecutionDialogData, boolean>(RecordExecutionDialog, {
-        data: {
-          task: {
-            equipmentId: row.equipmentId,
-            equipmentName: row.equipmentName,
-            planItemId: row.planItemId,
-            activityId: row.activityId,
-            activityName: row.activityName,
-            activitySpecialty: null,
-            dueDate: row.dueDate,
-            // Only due and overdue work is recordable.
-            status: row.status === 'overdue' ? 'overdue' : 'due',
-            daysOverdue: row.daysOverdue,
-          },
-        },
-      })
-      .afterClosed()
-      .subscribe((recorded) => {
-        if (recorded === true) {
-          this.recorded.emit();
-        }
-      });
   }
 
   protected export(): void {

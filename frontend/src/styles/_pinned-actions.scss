@@ -102,3 +102,14 @@
 mat-sidenav-content:has(> app-back-to-top.back-to-top--shown) {
   --cablan-pinned-actions-lift: var(--cablan-space-16);
 }
+
+/*
+ * A control reached with Tab is scrolled clear of both bars, not only the back-to-top one
+ * (`_a11y.scss`): with the pinned bar on top of it, ~128px of the screen's bottom is covered, and a
+ * list's focusable rows (the daily PM list's equipment headers) would land under the pinned bar.
+ * On a wide column, where nothing is pinned, the extra room only scrolls a little further.
+ */
+html:has(.pinned-actions),
+mat-sidenav-content:has(.pinned-actions) {
+  scroll-padding-block-end: calc(var(--cablan-space-16) * 2 + env(safe-area-inset-bottom));
+}

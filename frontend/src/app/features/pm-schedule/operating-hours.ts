@@ -15,10 +15,11 @@ const TOO_LARGE = `ساعت کارکرد نمی‌تواند بیشتر از ${f
 const normalised = (text: string): string => toLatinDigits(text.trim()).replace(/٫/g, '.');
 
 /**
- * The record dialog's «ساعت کارکرد دستگاه» as typed (issue #108): `null` when left empty (nothing
- * is sent), the number of hours, or `undefined` when it is not a reading the API takes — text
- * («دوازده»), a negative, more than two decimals, or over 1,000,000. Typed into a text input on
- * purpose: a number input would silently drop «دوازده» and the visitor would never be told why.
+ * A recording's operating hours as typed (issue #108; «ساعت کارکرد {activity}» since issue #161):
+ * `null` when left empty (nothing is sent), the number of hours, or `undefined` when it is not a
+ * reading the API takes — text («دوازده»), a negative, more than two decimals, or over 1,000,000.
+ * Typed into a text input on purpose: a number input would silently drop «دوازده» and the visitor
+ * would never be told why.
  */
 export const parseOperatingHours = (text: string): number | null | undefined => {
   const value = normalised(text);

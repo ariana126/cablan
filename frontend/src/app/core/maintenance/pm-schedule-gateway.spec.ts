@@ -197,4 +197,84 @@ describe('PmScheduleGateway', () => {
       performers: [],
     });
   });
+
+  describe('recording several items of one equipment together (issue #161)', () => {
+    const SUBMISSION_ID = '7d444840-9dc0-41a6-9b1c-1e2ab0e4b0a5';
+
+    it('posts the submission id and each item, leaving out blank notes and absent hours', () => {
+      gateway
+        .recordExecutions('e1', {
+          submissionId: SUBMISSION_ID,
+          items: [
+            { planItemId: 'p1', notes: 'فیلتر هم تعویض شد', operatingHours: 1250.5 },
+            { planItemId: 'p2', notes: '   ' },
+            { planItemId: 'p3', operatingHours: 0 },
+          ],
+        })
+        .subscribe();
+
+      const request = httpMock.expectOne({
+        method: 'POST',
+        url: '/api/equipment/e1/pm-executions',
+      });
+      expect(request.request.body).toEqual({
+        submissionId: SUBMISSION_ID,
+        items: [
+          { planItemId: 'p1', notes: 'فیلتر هم تعویض شد', operatingHours: 1250.5 },
+          { planItemId: 'p2' },
+          { planItemId: 'p3', operatingHours: 0 },
+        ],
+      });
+      request.flush({ results: [] });
+    });
+
+    it('answers each item’s outcome, in the order sent', () => {
+      let answer: unknown;
+      gateway
+        .recordExecutions('e1', { submissionId: SUBMISSION_ID, items: [{ planItemId: 'p1' }] })
+        .subscribe((value) => (answer = value));
+
+      httpMock.expectOne({ method: 'POST', url: '/api/equipment/e1/pm-executions' }).flush({
+        results: [
+          {
+            planItemId: 'p1',
+            activityName: 'تعویض روغن',
+            outcome: 'recorded',
+            executionId: 'x1',
+            dueDate: '2026-09-23',
+            problemType: null,
+          },
+          {
+            planItemId: 'p2',
+            activityName: null,
+            outcome: 'refused',
+            executionId: null,
+            dueDate: null,
+            problemType: 'pm-plan-item-not-found',
+          },
+        ],
+      });
+
+      expect(answer).toEqual({
+        results: [
+          {
+            planItemId: 'p1',
+            activityName: 'تعویض روغن',
+            outcome: 'recorded',
+            executionId: 'x1',
+            dueDate: '2026-09-23',
+            problemType: null,
+          },
+          {
+            planItemId: 'p2',
+            activityName: null,
+            outcome: 'refused',
+            executionId: null,
+            dueDate: null,
+            problemType: 'pm-plan-item-not-found',
+          },
+        ],
+      });
+    });
+  });
 });

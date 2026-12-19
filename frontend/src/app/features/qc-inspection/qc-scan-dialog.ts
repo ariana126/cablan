@@ -43,7 +43,8 @@ type ScanState =
 export const INVALID_QR =
   'QR نامعتبر است؛ این کد متعلق به تجهیزات کابلان نیست. QR چسبانده شده روی تجهیز را اسکن کنید.';
 
-const CAMERA_MESSAGES: Readonly<Record<CameraFailure, string>> = {
+/** Each camera failure in the visitor's words; the PM scan (`PmScanDialog`) says the same. */
+export const CAMERA_MESSAGES: Readonly<Record<CameraFailure, string>> = {
   denied:
     'اجازهٔ دسترسی به دوربین داده نشد. دسترسی دوربین را برای این سایت در تنظیمات مرورگر فعال کنید و دوباره تلاش کنید.',
   missing: 'دوربینی روی این دستگاه پیدا نشد.',

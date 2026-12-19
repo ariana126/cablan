@@ -1921,37 +1921,153 @@ for (const colourScheme of colourSchemes) {
   });
 }
 
-/** The daily list's record dialog, opened from a row's «ثبت انجام». */
+/**
+ * The daily list's scanned equipment (issue #161): the seeded `pm-schedule/daily` stub names
+ * «اکسترودر نمونه» by `e1`, and a scan only takes a UUID, so the PM scan audits answer the list with
+ * that equipment under `SCANNED_EQUIPMENT_ID` — one row overdue, one due today.
+ */
+async function stubDailyOfScannedEquipment(page: Page): Promise<void> {
+  const task = {
+    equipmentId: SCANNED_EQUIPMENT_ID,
+    equipmentName: 'اکسترودر نمونه',
+    activitySpecialty: 'mechanical',
+  };
+  // After the seeded stub, so this one answers: Playwright consults routes newest first.
+  await page.route('**/api/pm-schedule/daily', (route) =>
+    route.fulfill({
+      json: [
+        {
+          ...task,
+          planItemId: 'p1',
+          activityId: 'a1',
+          activityName: 'تعویض روغن',
+          dueDate: '2026-10-23',
+          status: 'due',
+          daysOverdue: 0,
+        },
+        {
+          ...task,
+          planItemId: 'p2',
+          activityId: 'a2',
+          activityName: 'بررسی تابلو برق',
+          dueDate: '2026-10-11',
+          status: 'overdue',
+          daysOverdue: 12,
+        },
+      ],
+    }),
+  );
+}
+
+/** «اسکن QR تجهیز» on `/pm-schedule/daily` with the fake camera showing «اکسترودر نمونه»'s code. */
+async function scanIntoPmRecordingDialog(opened: Page) {
+  await opened.getByRole('button', { name: 'اسکن QR تجهیز', exact: true }).click();
+  const dialog = opened.getByRole('dialog', { name: 'اکسترودر نمونه', exact: true });
+  await expect(dialog.getByRole('button', { name: 'پایان', exact: true })).toBeVisible();
+  return dialog;
+}
+
+/** The PM recording dialog with a row ticked and its operating hours refused on submit. */
+async function tickInPmRecordingDialog(opened: Page): Promise<void> {
+  const dialog = await scanIntoPmRecordingDialog(opened);
+  await dialog.getByRole('checkbox', { name: 'تعویض روغن ۱۴۰۵/۰۸/۰۱', exact: true }).check();
+  await dialog.getByRole('textbox', { name: 'ساعت کارکرد تعویض روغن', exact: true }).fill('دوازده');
+  await dialog.getByRole('button', { name: 'ثبت انجام', exact: true }).click();
+  await expect(dialog.locator('mat-error')).toBeVisible();
+}
+
+/**
+ * A scan of an equipment with nothing due opens no recording dialog: the page says so under its
+ * header. The seeded daily stub has no row for `SCANNED_EQUIPMENT_ID`.
+ */
 for (const colourScheme of colourSchemes) {
-  test(`/pm-schedule/daily's record dialog has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
+  test(`/pm-schedule/daily saying a scanned equipment has nothing due has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
     page,
   }) => {
     await seedAuthenticatedPage(page);
+    await fakeCameraShowing(page, equipmentQrPayload(SCANNED_EQUIPMENT_ID));
     await auditRoute(page, '/pm-schedule/daily', colourScheme, async (opened) => {
-      await openDailyEquipment(opened, 'اکسترودر نمونه');
-      await opened
-        .getByRole('button', { name: 'ثبت انجام تعویض روغن اکسترودر نمونه', exact: true })
-        .click();
-      await expect(opened.getByRole('textbox', { name: 'توضیحات' })).toBeVisible();
+      await opened.getByRole('button', { name: 'اسکن QR تجهیز', exact: true }).click();
+      await expect(
+        opened.getByText('برای این تجهیز کار سررسیده یا عقب افتاده ای نیست', { exact: true }),
+      ).toBeVisible();
+      await expect(opened.getByRole('dialog')).toHaveCount(0);
     });
   });
 }
 
-/** The record dialog refusing operating hours it cannot read (issue #108) — its field error. */
+/** The PM recording dialog a scan opens: «ثبت انجام» with nothing ticked — its alert. */
 for (const colourScheme of colourSchemes) {
-  test(`/pm-schedule/daily's record dialog refusing its operating hours has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
+  test(`/pm-schedule/daily's recording dialog saying to choose a task has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
     page,
   }) => {
     await seedAuthenticatedPage(page);
+    await stubDailyOfScannedEquipment(page);
+    await fakeCameraShowing(page, equipmentQrPayload(SCANNED_EQUIPMENT_ID));
     await auditRoute(page, '/pm-schedule/daily', colourScheme, async (opened) => {
-      await openDailyEquipment(opened, 'اکسترودر نمونه');
-      await opened
-        .getByRole('button', { name: 'ثبت انجام تعویض روغن اکسترودر نمونه', exact: true })
-        .click();
-      const dialog = opened.getByRole('dialog');
-      await dialog.getByRole('textbox', { name: 'ساعت کارکرد دستگاه' }).fill('دوازده');
+      const dialog = await scanIntoPmRecordingDialog(opened);
       await dialog.getByRole('button', { name: 'ثبت انجام', exact: true }).click();
-      await expect(dialog.locator('mat-error')).toBeVisible();
+      await expect(dialog.getByRole('alert')).toBeVisible();
+    });
+  });
+}
+
+/** A ticked row's notes and operating hours, the hours refused on their field. */
+for (const colourScheme of colourSchemes) {
+  test(`/pm-schedule/daily's recording dialog refusing a row's operating hours has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
+    page,
+  }) => {
+    await seedAuthenticatedPage(page);
+    await stubDailyOfScannedEquipment(page);
+    await fakeCameraShowing(page, equipmentQrPayload(SCANNED_EQUIPMENT_ID));
+    await auditRoute(page, '/pm-schedule/daily', colourScheme, tickInPmRecordingDialog);
+  });
+}
+
+/**
+ * The PM submission dialog, stacked over the recording dialog and answered: one row recorded, one
+ * refused with its reason, «بستن». A test-local stub answers the group recording.
+ */
+for (const colourScheme of colourSchemes) {
+  test(`/pm-schedule/daily's submission dialog with its answer has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
+    page,
+  }) => {
+    await seedAuthenticatedPage(page);
+    await stubDailyOfScannedEquipment(page);
+    await fakeCameraShowing(page, equipmentQrPayload(SCANNED_EQUIPMENT_ID));
+    await page.route('**/api/equipment/*/pm-executions', (route) =>
+      route.fulfill({
+        json: {
+          results: [
+            {
+              planItemId: 'p2',
+              activityName: 'بررسی تابلو برق',
+              outcome: 'refused',
+              executionId: null,
+              dueDate: null,
+              problemType: 'pm-plan-item-deactivated',
+            },
+            {
+              planItemId: 'p1',
+              activityName: 'تعویض روغن',
+              outcome: 'recorded',
+              executionId: 'x9',
+              dueDate: '2026-10-23',
+              problemType: null,
+            },
+          ],
+        },
+      }),
+    );
+    await auditRoute(page, '/pm-schedule/daily', colourScheme, async (opened) => {
+      const recording = await scanIntoPmRecordingDialog(opened);
+      await recording.getByRole('checkbox', { name: 'تعویض روغن ۱۴۰۵/۰۸/۰۱', exact: true }).check();
+      await recording
+        .getByRole('checkbox', { name: 'بررسی تابلو برق ۱۴۰۵/۰۷/۱۹', exact: true })
+        .check();
+      await recording.getByRole('button', { name: 'ثبت انجام', exact: true }).click();
+      const submission = opened.getByRole('dialog', { name: /^ثبت انجام کارهای PM/ });
+      await expect(submission.getByRole('button', { name: 'بستن', exact: true })).toBeVisible();
     });
   });
 }
@@ -2928,6 +3044,77 @@ test.describe('on a phone, portrait', () => {
         openDailyEquipment(opened, 'اکسترودر نمونه'),
       );
       await expectNoSidewaysScroll(page);
+    });
+  }
+
+  for (const colourScheme of colourSchemes) {
+    test(`/pm-schedule/daily's recording dialog refusing a row's operating hours has no violations and no sideways scroll at ${phone.width}px (${colourScheme})`, async ({
+      page,
+    }) => {
+      await seedAuthenticatedPage(page);
+      await stubDailyOfScannedEquipment(page);
+      await fakeCameraShowing(page, equipmentQrPayload(SCANNED_EQUIPMENT_ID));
+      await auditRoute(page, '/pm-schedule/daily', colourScheme, tickInPmRecordingDialog);
+      await expectNoSidewaysScroll(page);
+    });
+  }
+
+  /**
+   * Issue #161: the daily list's «اسکن QR تجهیز» is pinned like `/qc-inspection`'s. Thirty
+   * equipment make the list several screens long; scrolled to its end, the audit grades the pinned
+   * bar stacked on the back-to-top bar, the button must be hit at its own centre, and the last
+   * equipment's header — a focusable row — must not be left under the two bars when it takes focus
+   * (`scroll-padding-block-end` in `_pinned-actions.scss`).
+   */
+  for (const colourScheme of colourSchemes) {
+    test(`/pm-schedule/daily scrolled to the end of a long list has no violations and no sideways scroll at ${phone.width}px, its scan button and last row in view (${colourScheme})`, async ({
+      page,
+    }) => {
+      await seedAuthenticatedPage(page);
+      // After the seeded stub, so this one answers: Playwright consults routes newest first.
+      await page.route('**/api/pm-schedule/daily', (route) =>
+        route.fulfill({
+          json: Array.from({ length: 30 }, (_, index) => ({
+            equipmentId: `long-${index + 1}`,
+            equipmentName: `اکسترودر ${index + 1}`,
+            planItemId: `p-${index + 1}`,
+            activityId: 'a1',
+            activityName: 'تعویض روغن',
+            activitySpecialty: 'mechanical',
+            dueDate: '2026-10-23',
+            status: 'due',
+            daysOverdue: 0,
+          })),
+        }),
+      );
+      const lastHeader = (opened: Page) =>
+        opened
+          .locator('mat-expansion-panel')
+          .filter({ has: opened.locator('.equipment-tasks__title', { hasText: /^اکسترودر 30$/ }) })
+          .locator('mat-expansion-panel-header');
+      await auditRoute(page, '/pm-schedule/daily', colourScheme, async (opened) => {
+        await lastHeader(opened).scrollIntoViewIfNeeded();
+        await page.evaluate(() => window.scrollBy(0, document.documentElement.scrollHeight));
+        await expect(opened.getByRole('button', { name: 'بازگشت به بالا' })).toBeVisible();
+      });
+      await expectNoSidewaysScroll(page);
+
+      const hitAtCentre = (locator: Locator) =>
+        locator.evaluate((element) => {
+          const box = element.getBoundingClientRect();
+          const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+          return box.top >= 0 && box.bottom <= window.innerHeight && element.contains(hit);
+        });
+      expect(
+        await hitAtCentre(page.getByRole('button', { name: 'اسکن QR تجهیز', exact: true })),
+        '«اسکن QR تجهیز» is out of view or covered',
+      ).toBe(true);
+      expect(await hitAtCentre(lastHeader(page)), 'the last row is under the bars').toBe(true);
+
+      // Focus from the top of the page: the row scrolls into view above both bars.
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await lastHeader(page).focus();
+      expect(await hitAtCentre(lastHeader(page)), 'a focused row is under the bars').toBe(true);
     });
   }
 

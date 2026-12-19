@@ -13,7 +13,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { FileSaver } from '../../core/files/file-saver';
 import { PmOccurrenceDetailsDialog } from '../pm-schedule/pm-occurrence-details-dialog';
-import { RecordExecutionDialog } from '../pm-schedule/record-execution-dialog';
 import { PmDashboardPage } from './pm-dashboard-page';
 
 const DASHBOARD_URL = '/api/pm-dashboard';
@@ -761,7 +760,8 @@ describe('PmDashboardPage', () => {
       expect(followUpRowTexts(root).map((row) => row[1])).toEqual(['تمیزکاری']);
     });
 
-    it('offers «ثبت انجام» only on recordable rows', async () => {
+    // Issue #161: a PM is recorded only after scanning the equipment's QR, on the daily list.
+    it('offers no «ثبت انجام» in the follow-up table', async () => {
       const { root } = await loaded();
       const actions = Array.from(
         region(root, 'فعالیت های نیازمند پیگیری').querySelectorAll('tbody tr.mat-mdc-row'),
@@ -771,43 +771,13 @@ describe('PmDashboardPage', () => {
         ),
       );
 
-      expect(actions[0]).toEqual([
-        'جزئیات تعویض روغن اکسترودر 1 ۱۴۰۵/۰۷/۱۰',
-        'ثبت انجام تعویض روغن اکسترودر 1',
-      ]);
-      expect(actions[2]).toEqual(['جزئیات تمیزکاری اکسترودر 2 ۱۴۰۵/۰۷/۰۴']);
-    });
-
-    it('records through the daily list’s dialog, then re-reads the dashboard', async () => {
-      const { fixture, httpMock, root } = await loaded();
-      const open = vi
-        .spyOn(TestBed.inject(MatDialog), 'open')
-        .mockReturnValue({ afterClosed: () => of(true) } as MatDialogRef<unknown, boolean>);
-
-      button(root, 'ثبت انجام بررسی تابلو برق اکسترودر 1').click();
-      tick();
-
-      expect(open).toHaveBeenCalledWith(RecordExecutionDialog, {
-        data: {
-          task: {
-            equipmentId: 'e1',
-            equipmentName: 'اکسترودر 1',
-            planItemId: 'p2',
-            activityId: 'a1',
-            activityName: 'بررسی تابلو برق',
-            activitySpecialty: null,
-            dueDate: '2026-09-27',
-            status: 'overdue',
-            daysOverdue: 5,
-          },
-        },
-      });
-      expectDashboardRead(httpMock).flush(DASHBOARD);
-      await fixture.whenStable();
+      expect(actions[0]).toEqual(['جزئیات تعویض روغن اکسترودر 1 ۱۴۰۵/۰۷/۱۰']);
+      expect(actions[1]).toEqual(['جزئیات بررسی تابلو برق اکسترودر 1 ۱۴۰۵/۰۷/۰۵']);
+      expect(region(root, 'فعالیت های نیازمند پیگیری').textContent).not.toContain('ثبت انجام');
     });
 
     describe('paging', () => {
-      /** Thirty recordable rows: two pages of twenty-five. */
+      /** Thirty rows: two pages of twenty-five. */
       const MANY = {
         ...DASHBOARD,
         occurrences: Array.from({ length: 30 }, (_, index) =>
@@ -830,14 +800,11 @@ describe('PmDashboardPage', () => {
         return context;
       }
 
-      // A recording re-reads the same rows: the visitor stays where they were working.
-      it('keeps the page after a recording re-reads the dashboard', async () => {
+      // A re-read of the same rows leaves the visitor where they were working.
+      it('keeps the page when «به‌روزرسانی» re-reads the same rows', async () => {
         const { fixture, httpMock, root } = await onSecondPage();
-        vi.spyOn(TestBed.inject(MatDialog), 'open').mockReturnValue({
-          afterClosed: () => of(true),
-        } as MatDialogRef<unknown, boolean>);
 
-        button(root, 'ثبت انجام فعالیت 26').click();
+        button(root, 'به‌روزرسانی').click();
         tick();
         expectDashboardRead(httpMock).flush(MANY);
         await fixture.whenStable();

@@ -1,0 +1,73 @@
+/* 32rem is the design system's form-dialog width. */
+:host {
+  display: block;
+  inline-size: 32rem;
+  max-inline-size: 100%;
+}
+
+/* The checklist: the table, then «ثبت انجام» under it. */
+.checklist {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cablan-space-2);
+  min-inline-size: 0;
+}
+
+table {
+  inline-size: 100%;
+}
+
+.checklist__activity {
+  /* The work column takes all the room the status pill doesn't need, so a ticked row's fields get
+     as much width as there is. */
+  inline-size: 100%;
+  font-weight: var(--cablan-weight-semibold);
+}
+
+/* The due date beside the activity, inside the checkbox's label — part of its name. */
+.checklist__due {
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--cablan-meta);
+  font-variant-numeric: tabular-nums;
+}
+
+/*
+ * A ticked row's notes and hours, under its checkbox, as wide as the cell. `contain: inline-size`
+ * keeps the form fields' intrinsic width (Material gives an infix a fixed 180px) out of the table's
+ * column sizing, or the dialog's content would scroll sideways at 375px (QC's checklist learned it).
+ */
+.checklist__fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cablan-space-2);
+  inline-size: 100%;
+  contain: inline-size;
+  padding-block: var(--cablan-space-1) var(--cablan-space-2);
+  font-weight: var(--cablan-weight-medium);
+}
+
+/* An overdue row: a stripe in the error colour on its start edge, as on the daily list. */
+.task-row--overdue > td:first-child {
+  border-inline-start: 3px solid var(--mat-sys-error);
+}
+
+/* «ثبت انجام» at the end, the "choose one" message before it; wraps on a phone. */
+.checklist__footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--cablan-space-2) var(--cablan-space-3);
+}
+
+.checklist__error {
+  margin: 0;
+  color: var(--mat-sys-error);
+  font: var(--cablan-meta);
+}
+
+.checklist__empty {
+  margin: 0;
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--cablan-data);
+}

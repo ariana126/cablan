@@ -3,15 +3,15 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ApplicationRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { MatDialog, MatDialogRef } from '@angular/material/dialog';
-import { MatSnackBar } from '@angular/material/snack-bar';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { of } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { AppDailyPmTask } from '../../core/maintenance/pm-schedule-gateway';
 import { endAlignedColumns } from '../../ui/testing/end-aligned-columns';
 import { DailyPmSchedulePage } from './daily-pm-schedule-page';
-import { RecordExecutionDialog } from './record-execution-dialog';
+import { PmRecordingDialog, PmRecordingDialogData } from './pm-recording-dialog';
+import { PmScanDialog, PmScannedEquipment } from './pm-scan-dialog';
 
 const TASKS: AppDailyPmTask[] = [
   {
@@ -152,15 +152,33 @@ async function opened(tasks: unknown[], ...equipmentNames: string[]) {
   return context;
 }
 
-/** «ثبت انجام» of a task, the dialog stubbed to answer `recorded`. */
-function record(root: Element, activityName: string, equipmentName: string, recorded: unknown) {
-  vi.spyOn(TestBed.inject(MatDialog), 'open').mockReturnValue({
-    afterClosed: () => of(recorded),
-  } as MatDialogRef<unknown, boolean>);
-  root
-    .querySelector<HTMLButtonElement>(`[aria-label="ثبت انجام ${activityName} ${equipmentName}"]`)!
-    .click();
+const scanButton = (root: Element) =>
+  Array.from(root.querySelectorAll('button')).filter(
+    (button) => button.textContent?.trim() === 'اسکن QR تجهیز',
+  );
+
+/** The scanned equipment, as the scan dialog closes with it: its rows of today's list. */
+const scannedOf = (tasks: readonly AppDailyPmTask[], equipmentId: string): PmScannedEquipment => {
+  const own = tasks.filter((task) => task.equipmentId === equipmentId);
+  return { id: equipmentId, name: own[0].equipmentName, tasks: own };
+};
+
+/** The scan closes with `scanned`; the recording dialog after it closes with `sent`. */
+function scanning(scanned: PmScannedEquipment | undefined, sent: boolean | undefined) {
+  return vi.spyOn(TestBed.inject(MatDialog), 'open').mockImplementation(
+    (component) =>
+      ({
+        afterClosed: () => of(component === PmScanDialog ? scanned : sent),
+      }) as MatDialogRef<unknown, unknown>,
+  );
+}
+
+/** «اسکن QR تجهیز», a scan of `equipmentId` and a recording that sent something. */
+function recordAfterScan(root: Element, tasks: readonly AppDailyPmTask[], equipmentId: string) {
+  const open = scanning(scannedOf(tasks, equipmentId), true);
+  scanButton(root)[0].click();
   TestBed.inject(ApplicationRef).tick();
+  return open;
 }
 
 describe('DailyPmSchedulePage', () => {
@@ -253,7 +271,7 @@ describe('DailyPmSchedulePage', () => {
     it('keeps the equipment open after a recording', async () => {
       const { fixture, httpMock, root } = await opened(MIXED, 'کشش 2');
 
-      record(root, 'تعویض تسمه', 'کشش 2', true);
+      recordAfterScan(root, MIXED, 'e2');
       httpMock
         .expectOne({ method: 'GET', url: URL })
         .flush(MIXED.filter((task) => task.planItemId !== 'm2'));
@@ -267,7 +285,7 @@ describe('DailyPmSchedulePage', () => {
     it('drops equipment with no work left', async () => {
       const { fixture, httpMock, root } = await opened(MIXED, 'کشش 2', 'کشش 4');
 
-      record(root, 'گریسکاری', 'کشش 4', true);
+      recordAfterScan(root, MIXED, 'e4');
       httpMock
         .expectOne({ method: 'GET', url: URL })
         .flush(MIXED.filter((task) => task.planItemId !== 'm5'));
@@ -280,7 +298,7 @@ describe('DailyPmSchedulePage', () => {
     it('keeps it open through a failed re-read', async () => {
       const { fixture, httpMock, root } = await opened(MIXED, 'کشش 2');
 
-      record(root, 'تعویض تسمه', 'کشش 2', true);
+      recordAfterScan(root, MIXED, 'e2');
       httpMock
         .expectOne({ method: 'GET', url: URL })
         .flush({ title: 'Boom' }, { status: 500, statusText: 'Server Error' });
@@ -315,7 +333,7 @@ describe('DailyPmSchedulePage', () => {
     const { root } = await opened(GROUPED, 'اکسترودر 1', 'کشش 2');
 
     for (const table of Array.from(root.querySelectorAll('table'))) {
-      expect(texts(table.querySelectorAll('thead th')).slice(0, 4)).toEqual([
+      expect(texts(table.querySelectorAll('thead th'))).toEqual([
         'فعالیت',
         'موعد',
         'وضعیت',
@@ -327,7 +345,7 @@ describe('DailyPmSchedulePage', () => {
   it('heads the table with the activity, due date, status and days overdue', async () => {
     const { root } = await opened(TASKS, 'اکسترودر 1');
 
-    expect(texts(root.querySelectorAll('thead th')).slice(0, 4)).toEqual([
+    expect(texts(root.querySelectorAll('thead th'))).toEqual([
       'فعالیت',
       'موعد',
       'وضعیت',
@@ -348,8 +366,8 @@ describe('DailyPmSchedulePage', () => {
     const { root } = await opened(TASKS, 'اکسترودر 1');
 
     expect(endAlignedColumns(root.querySelector('table')!)).toEqual({
-      headers: [false, true, false, true, false],
-      cells: [false, true, false, true, false],
+      headers: [false, true, false, true],
+      cells: [false, true, false, true],
     });
   });
 
@@ -357,13 +375,13 @@ describe('DailyPmSchedulePage', () => {
     const { root } = await opened(TASKS, 'اکسترودر 1');
     const rows = root.querySelectorAll('tbody tr.mat-mdc-row');
 
-    expect(texts(rows[0].querySelectorAll('td')).slice(0, 4)).toEqual([
+    expect(texts(rows[0].querySelectorAll('td'))).toEqual([
       'تعویض روغن',
       '۱۴۰۵/۰۷/۱۵',
       'سررسیده',
       '۰',
     ]);
-    expect(texts(rows[1].querySelectorAll('td')).slice(0, 4)).toEqual([
+    expect(texts(rows[1].querySelectorAll('td'))).toEqual([
       'بررسی تابلو برق',
       '۱۴۰۵/۰۷/۱۰',
       'عقب افتاده',
@@ -380,60 +398,162 @@ describe('DailyPmSchedulePage', () => {
     expect(texts(root.querySelectorAll('p'))).toContain('امروز کار سررسیده یا عقب افتاده‌ای نیست.');
   });
 
-  it('opens the record dialog from the row’s «ثبت انجام», then re-reads the list', async () => {
-    const { fixture, httpMock, root } = await opened(TASKS, 'اکسترودر 1');
-    const open = vi
-      .spyOn(TestBed.inject(MatDialog), 'open')
-      .mockReturnValue({ afterClosed: () => of(true) } as MatDialogRef<unknown, boolean>);
+  it('offers no «ثبت انجام» on the daily list', async () => {
+    const { root } = await opened(GROUPED, 'اکسترودر 1', 'کشش 2');
 
-    const button = root.querySelector<HTMLButtonElement>(
-      '[aria-label="ثبت انجام تعویض روغن اکسترودر 1"]',
+    const named = Array.from(root.querySelectorAll('button')).map(
+      (button) => `${button.textContent ?? ''} ${button.getAttribute('aria-label') ?? ''}`,
     );
-    expect(button?.textContent?.trim()).toBe('ثبت انجام');
-    button?.click();
-    TestBed.inject(ApplicationRef).tick();
-
-    expect(open).toHaveBeenCalledWith(RecordExecutionDialog, { data: { task: TASKS[0] } });
-    httpMock.expectOne({ method: 'GET', url: URL }).flush([TASKS[1]]);
-    await fixture.whenStable();
-
-    expect(root.querySelectorAll('tbody tr.mat-mdc-row')).toHaveLength(1);
+    expect(named.filter((name) => name.includes('ثبت انجام'))).toEqual([]);
+    expect(texts(root.querySelectorAll('thead th'))).not.toContain('عملیات');
   });
 
-  it('confirms a recording in a snackbar', async () => {
-    const { fixture, httpMock, root } = await opened(TASKS, 'اکسترودر 1');
-    vi.spyOn(TestBed.inject(MatDialog), 'open').mockReturnValue({
-      afterClosed: () => of(true),
-    } as MatDialogRef<unknown, boolean>);
-    const snackBar = vi.spyOn(TestBed.inject(MatSnackBar), 'open');
+  it('has exactly one «اسکن QR تجهیز» button', async () => {
+    const { root } = await opened(GROUPED, 'اکسترودر 1');
 
-    root
-      .querySelector<HTMLButtonElement>('[aria-label="ثبت انجام تعویض روغن اکسترودر 1"]')
-      ?.click();
-    TestBed.inject(ApplicationRef).tick();
-    httpMock.expectOne({ method: 'GET', url: URL }).flush([TASKS[1]]);
-    await fixture.whenStable();
-
-    expect(snackBar).toHaveBeenCalledWith(
-      'انجام «تعویض روغن» برای «اکسترودر 1» ثبت شد.',
-      undefined,
-      { duration: 5000 },
-    );
+    expect(scanButton(root)).toHaveLength(1);
   });
 
-  it('says nothing when the dialog closes unrecorded', async () => {
-    const { root } = await opened(TASKS, 'اکسترودر 1');
-    vi.spyOn(TestBed.inject(MatDialog), 'open').mockReturnValue({
-      afterClosed: () => of(undefined),
-    } as MatDialogRef<unknown, boolean>);
-    const snackBar = vi.spyOn(TestBed.inject(MatSnackBar), 'open');
+  // The structure `styles/_pinned-actions.scss` and the page header pin on a phone: a page column
+  // that is the query container, and the scan button inside its one pinned bar.
+  it('puts the scan button in the pinned scan bar', async () => {
+    const { root } = await loaded();
 
-    root
-      .querySelector<HTMLButtonElement>('[aria-label="ثبت انجام تعویض روغن اکسترودر 1"]')
-      ?.click();
-    TestBed.inject(ApplicationRef).tick();
+    const bar = scanButton(root)[0].closest('.pinned-actions__bar');
+    expect(bar).not.toBeNull();
+    expect(bar?.closest('.page')?.classList).toContain('pinned-actions');
+  });
 
-    expect(snackBar).not.toHaveBeenCalled();
+  describe('after a scan', () => {
+    const recordingData = (open: ReturnType<typeof scanning>, call: number) =>
+      open.mock.calls[call][1]?.data as PmRecordingDialogData;
+
+    it('opens the recording dialog for the scanned equipment, focus to return to «اسکن QR تجهیز»', async () => {
+      const { fixture, root } = await loaded(MIXED);
+      const open = scanning(scannedOf(MIXED, 'e2'), false);
+
+      scanButton(root)[0].click();
+      await fixture.whenStable();
+
+      expect(open.mock.calls.map(([component]) => component)).toEqual([
+        PmScanDialog,
+        PmRecordingDialog,
+      ]);
+      expect(recordingData(open, 1).equipment).toEqual({ id: 'e2', name: 'کشش 2' });
+      expect(recordingData(open, 1).tasks.map((task) => task.planItemId)).toEqual(['m2', 'm3']);
+      expect(open.mock.calls[1][1]).toEqual(
+        expect.objectContaining({ restoreFocus: scanButton(root)[0], disableClose: true }),
+      );
+    });
+
+    it('re-reads the list once the recording dialog closes having sent something', async () => {
+      const { fixture, httpMock, root } = await loaded(MIXED);
+
+      recordAfterScan(root, MIXED, 'e2');
+      httpMock.expectOne({ method: 'GET', url: URL }).flush(MIXED);
+      await fixture.whenStable();
+    });
+
+    it('reads nothing again when nothing was sent, or the scan was cancelled', async () => {
+      const { fixture, httpMock, root } = await loaded(MIXED);
+
+      scanning(scannedOf(MIXED, 'e2'), false);
+      scanButton(root)[0].click();
+      await fixture.whenStable();
+      vi.restoreAllMocks();
+      const open = scanning(undefined, undefined);
+      scanButton(root)[0].click();
+      await fixture.whenStable();
+
+      expect(open).toHaveBeenCalledTimes(1);
+      httpMock.expectNone({ method: 'GET', url: URL });
+    });
+
+    // Review focus 4: a retired or unknown equipment, or one with nothing due, has no rows today.
+    it('shows nothing-due for an equipment without rows, and opens no recording dialog', async () => {
+      const { fixture, httpMock, root } = await loaded(MIXED);
+      const open = scanning({ id: 'e9', name: '', tasks: [] }, undefined);
+
+      scanButton(root)[0].click();
+      await fixture.whenStable();
+
+      expect(open.mock.calls.map(([component]) => component)).toEqual([PmScanDialog]);
+      expect(texts(root.querySelectorAll('[role="status"]'))).toContain(
+        'برای این تجهیز کار سررسیده یا عقب افتاده ای نیست',
+      );
+      httpMock.expectNone({ method: 'GET', url: URL });
+
+      // The next scan starts without it.
+      open.mockRestore();
+      scanning(undefined, undefined);
+      scanButton(root)[0].click();
+      await fixture.whenStable();
+      expect(root.textContent).not.toContain('برای این تجهیز کار سررسیده یا عقب افتاده ای نیست');
+    });
+
+    it('keeps each equipment’s checklist on the page, so scanning it again finds it as it was left', async () => {
+      const { fixture, root } = await loaded(MIXED);
+      const scanThe = async (equipmentId: string) => {
+        const open = scanning(scannedOf(MIXED, equipmentId), false);
+        scanButton(root)[0].click();
+        await fixture.whenStable();
+        const { checklist } = recordingData(open, 1);
+        open.mockRestore();
+        return checklist;
+      };
+
+      const first = await scanThe('e2');
+      const other = await scanThe('e4');
+      const again = await scanThe('e2');
+
+      expect(again).toBe(first);
+      expect(other).not.toBe(first);
+    });
+  });
+
+  // The PM inspector's home shortcut «اسکن QR تجهیز» lands here with `?scan=true`.
+  describe('arriving with ?scan=true', () => {
+    function arrive(scan: string | undefined) {
+      TestBed.configureTestingModule({
+        providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
+      });
+      const open = vi
+        .spyOn(TestBed.inject(MatDialog), 'open')
+        .mockReturnValue({ afterClosed: () => of(undefined) } as MatDialogRef<unknown, unknown>);
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+      const fixture = TestBed.createComponent(DailyPmSchedulePage);
+      if (scan !== undefined) {
+        fixture.componentRef.setInput('scan', scan);
+      }
+      TestBed.inject(ApplicationRef).tick();
+      TestBed.inject(HttpTestingController).expectOne({ method: 'GET', url: URL }).flush(TASKS);
+      return { fixture, open, navigate };
+    }
+
+    it('starts a scan from ?scan=true and drops the parameter', async () => {
+      const { fixture, open, navigate } = arrive('true');
+      await fixture.whenStable();
+      TestBed.inject(ApplicationRef).tick();
+      await fixture.whenStable();
+
+      expect(open.mock.calls.map(([component]) => component)).toEqual([PmScanDialog]);
+      expect(navigate).toHaveBeenCalledWith(
+        [],
+        expect.objectContaining({
+          queryParams: { scan: null },
+          queryParamsHandling: 'merge',
+          replaceUrl: true,
+        }),
+      );
+    });
+
+    it('starts nothing without it', async () => {
+      const { fixture, open, navigate } = arrive(undefined);
+      await fixture.whenStable();
+
+      expect(open).not.toHaveBeenCalled();
+      expect(navigate).not.toHaveBeenCalled();
+    });
   });
 
   it('says access is denied when the API refuses the list', async () => {

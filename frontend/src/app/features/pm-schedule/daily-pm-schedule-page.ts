@@ -1,5 +1,15 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import {
+  afterNextRender,
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  ElementRef,
+  inject,
+  input,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { MatButton } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
@@ -9,7 +19,6 @@ import {
   MatExpansionPanelContent,
   MatExpansionPanelHeader,
 } from '@angular/material/expansion';
-import { MatSnackBar } from '@angular/material/snack-bar';
 import {
   MatCell,
   MatCellDef,
@@ -23,6 +32,7 @@ import {
   MatTable,
 } from '@angular/material/table';
 import { MatIcon } from '@angular/material/icon';
+import { ActivatedRoute, Router } from '@angular/router';
 
 import { formatJalaliCalendarDate } from '../../core/date/calendar-date';
 import { AppDailyPmTask, PmScheduleGateway } from '../../core/maintenance/pm-schedule-gateway';
@@ -37,10 +47,12 @@ import { PageHeader } from '../../ui/page-header/page-header';
 import { PersianNumberPipe } from '../../ui/persian-number/persian-number-pipe';
 import { PmStatusBadge } from '../../ui/pm-status-badge/pm-status-badge';
 import { SpecialtyGroup as SpecialtyGroupSection } from '../../ui/specialty-group/specialty-group';
-import { RecordExecutionDialog } from './record-execution-dialog';
 import { Icon } from '../../ui/icon/icon';
+import { PmChecklist } from './pm-checklist';
+import { PmRecordingDialog, PmRecordingDialogData } from './pm-recording-dialog';
+import { NOTHING_DUE, PmScanDialog, PmScannedEquipment } from './pm-scan-dialog';
 
-const DISPLAYED_COLUMNS = ['activity', 'dueDate', 'status', 'daysOverdue', 'actions'];
+const DISPLAYED_COLUMNS = ['activity', 'dueDate', 'status', 'daysOverdue'];
 
 /** One equipment's share of today's work, split by specialty. */
 interface EquipmentTasks {
@@ -77,8 +89,24 @@ const byEquipment = (tasks: readonly AppDailyPmTask[]): EquipmentTasks[] => {
 
 /**
  * `/pm-schedule/daily` — «برنامه روزانه PM» under «فنی». Today's work: everything due today
- * (سررسیده) or past its due date and not yet done (عقب افتاده), each with its own «ثبت انجام».
- * "Today" is the API's — the Tehran date of its clock — so the list is never filtered here.
+ * (سررسیده) or past its due date and not yet done (عقب افتاده). "Today" is the API's — the Tehran
+ * date of its clock — so the list is never filtered here.
+ *
+ * **The list is view-only** (issue #161): PM work is recorded only after scanning the equipment's QR
+ * sticker, the proof the person stood at the machine. «اسکن QR تجهیز» opens the camera
+ * (`PmScanDialog`); a code it recognises opens that equipment's recording dialog
+ * (`PmRecordingDialog`: its due and overdue rows as a checklist) in its place, and when that closes
+ * having sent something the list is read again; an equipment with nothing due opens no recording
+ * dialog, and the page says «برای این تجهیز کار سررسیده یا عقب افتاده ای نیست» under its header
+ * until the next scan. `?scan=true` (the PM inspector's home shortcut)
+ * starts that scan on arrival. Each equipment's `PmChecklist` is held here, not by the dialog, so a
+ * submission whose answer never came is resumed under the same id when the same equipment is
+ * scanned again.
+ *
+ * **On a phone the scan button stays in reach**: the page column is a `.pinned-actions` column and
+ * the button sits in its `.pinned-actions__bar`, so below 40rem of column the bar leaves the header
+ * and is pinned to the bottom of the screen (`styles/_pinned-actions.scss`). It is still the one
+ * button, in the header's DOM, which is what the scan dialogs hand focus back to.
  *
  * The list is grouped (issue #108): one panel per equipment, and inside it one table per specialty
  * («مکانیک», «برق», «تخصص تعیین نشده» — issue #112 put mechanical first). The API's order holds
@@ -90,13 +118,12 @@ const byEquipment = (tasks: readonly AppDailyPmTask[]): EquipmentTasks[] => {
  * A click opens an equipment's tables (drawn on its first opening), another closes them, and several
  * may be open at once. Which are open is kept here, by equipment id, rather than only in the
  * panels: a failed re-read replaces the list with an error, and after «تلاش دوباره» the same
- * equipment opens again. After «ثبت انجام» its equipment therefore stays open — also when it moves
+ * equipment opens again. After a recording its equipment therefore stays open — also when it moves
  * down for having nothing overdue left — and leaves the list once it has no work.
  *
  * The panel names the equipment, so its rows don't: a row is the activity, its due date, status and
- * delay, and «ثبت انجام» — still a direct button, never in a menu. An overdue row is marked by more
- * than its status pill: an error-coloured start edge and an alert glyph beside its days overdue. A
- * recording is confirmed by a snackbar, and the list re-reads.
+ * delay. An overdue row is marked by more than its status pill: an error-coloured start edge and an
+ * alert glyph beside its days overdue.
  *
  * The sheet's progress bar shows until the list is in; an empty day then says so in a paragraph
  * instead of drawing any table. Together they are how a reader — or an automated browser — tells
@@ -131,11 +158,25 @@ const byEquipment = (tasks: readonly AppDailyPmTask[]): EquipmentTasks[] => {
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="page stack">
-      <app-page-header
-        heading="برنامه روزانه PM"
-        description="کارهای تعمیرات پیشگیرانه‌ای که امروز سررسیده یا از موعدشان گذشته است"
-      />
+    <div class="page stack pinned-actions">
+      <div>
+        <app-page-header
+          heading="برنامه روزانه PM"
+          description="کارهای تعمیرات پیشگیرانه‌ای که امروز سررسیده یا از موعدشان گذشته است. برای ثبت انجام، QR تجهیز را اسکن کنید."
+        >
+          <!-- In the header on a wide column; pinned to the bottom of the screen on a phone. -->
+          <div ngProjectAs="[pageHeaderActions]" class="pinned-actions__bar">
+            <button #scanButton matButton="filled" type="button" (click)="startScan()">
+              <mat-icon appIcon="qr-code" />
+              اسکن QR تجهیز
+            </button>
+          </div>
+        </app-page-header>
+
+        <!-- What the last scan found when it opened nothing; a live region, so it is heard. Always
+           rendered, and inside the header's block so that, empty, it takes no gap of the column. -->
+        <p class="scan-note" role="status">{{ scanNote() }}</p>
+      </div>
 
       <app-data-sheet
         heading="کارهای امروز"
@@ -222,30 +263,6 @@ const byEquipment = (tasks: readonly AppDailyPmTask[]): EquipmentTasks[] => {
                           </td>
                         </ng-container>
 
-                        <!-- Visible text «ثبت انجام» leads the accessible name, which adds the task, so each
-                 row's button is told apart from the others'. -->
-                        <ng-container matColumnDef="actions">
-                          <th mat-header-cell *matHeaderCellDef>
-                            <span class="visually-hidden">عملیات</span>
-                          </th>
-                          <td mat-cell *matCellDef="let task">
-                            <div class="cell-actions">
-                              <button
-                                matButton="outlined"
-                                class="button--small"
-                                type="button"
-                                [attr.aria-label]="
-                                  'ثبت انجام ' + task.activityName + ' ' + task.equipmentName
-                                "
-                                (click)="openRecordDialog(task)"
-                              >
-                                <mat-icon appIcon="check-circle" />
-                                ثبت انجام
-                              </button>
-                            </div>
-                          </td>
-                        </ng-container>
-
                         <tr mat-header-row *matHeaderRowDef="displayedColumns"></tr>
                         <tr
                           mat-row
@@ -268,7 +285,32 @@ const byEquipment = (tasks: readonly AppDailyPmTask[]): EquipmentTasks[] => {
 export class DailyPmSchedulePage {
   private readonly gateway = inject(PmScheduleGateway);
   private readonly dialog = inject(MatDialog);
-  private readonly snackBar = inject(MatSnackBar);
+  private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
+  private readonly scanButton = viewChild('scanButton', { read: ElementRef<HTMLButtonElement> });
+
+  /**
+   * `?scan=true` — how the PM inspector's home shortcut «اسکن QR تجهیز» starts a scan. The page
+   * starts it once, exactly as its own «اسکن QR تجهیز» does, then drops the parameter so a reload
+   * or the back button does not open the camera again.
+   */
+  readonly scan = input<string>();
+
+  constructor() {
+    // After the first render, so the scan dialog has the page's own button to hand focus back to.
+    afterNextRender(() => {
+      if (this.scan() !== 'true') {
+        return;
+      }
+      this.startScan();
+      void this.router.navigate([], {
+        relativeTo: this.route,
+        queryParams: { scan: null },
+        queryParamsHandling: 'merge',
+        replaceUrl: true,
+      });
+    });
+  }
 
   protected readonly displayedColumns = DISPLAYED_COLUMNS;
 
@@ -306,19 +348,56 @@ export class DailyPmSchedulePage {
     this.openEquipment.set(next);
   }
 
-  protected openRecordDialog(task: AppDailyPmTask): void {
+  /** Set when a scan found nothing due on its equipment; cleared by the next scan. */
+  protected readonly scanNote = signal('');
+
+  /** Equipment id → its checklist, for as long as the page is open. */
+  private readonly checklists = new Map<string, PmChecklist>();
+
+  /** One dialog at a time: the scan closes with the equipment, the recording opens in its place. */
+  protected startScan(): void {
+    const returnFocusTo = this.scanButton()?.nativeElement;
+    this.scanNote.set('');
     this.dialog
-      .open(RecordExecutionDialog, { data: { task } })
+      .open<PmScanDialog, unknown, PmScannedEquipment>(PmScanDialog, {
+        restoreFocus: returnFocusTo ?? true,
+      })
       .afterClosed()
-      .subscribe((recorded) => {
-        if (recorded === true) {
-          this.tasksResource.reload();
-          this.snackBar.open(
-            `انجام «${task.activityName}» برای «${task.equipmentName}» ثبت شد.`,
-            undefined,
-            { duration: 5000 },
-          );
+      .subscribe((scanned) => {
+        if (scanned === undefined) {
+          return;
         }
+        if (scanned.tasks.length === 0) {
+          this.scanNote.set(NOTHING_DUE);
+          return;
+        }
+        this.dialog
+          .open<PmRecordingDialog, PmRecordingDialogData, boolean>(PmRecordingDialog, {
+            data: {
+              equipment: { id: scanned.id, name: scanned.name },
+              tasks: scanned.tasks,
+              checklist: this.checklistOf(scanned.id),
+            },
+            restoreFocus: returnFocusTo ?? true,
+            // Every way out goes through the dialog, which closes with whether anything was sent.
+            disableClose: true,
+          })
+          .afterClosed()
+          .subscribe((sent) => {
+            if (sent) {
+              // The open equipment stay open (`openEquipment`), one with no work left leaves.
+              this.tasksResource.reload();
+            }
+          });
       });
+  }
+
+  private checklistOf(equipmentId: string): PmChecklist {
+    let checklist = this.checklists.get(equipmentId);
+    if (checklist === undefined) {
+      checklist = new PmChecklist();
+      this.checklists.set(equipmentId, checklist);
+    }
+    return checklist;
   }
 }

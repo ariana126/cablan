@@ -101,3 +101,18 @@ mat-expansion-panel-header {
 .task-row--overdue > td:first-child {
   border-inline-start: 3px solid var(--mat-sys-error);
 }
+
+/* The daily list's word on a scan that opened nothing (issue #161): attention that is not an error,
+   under the header. Empty, it takes no room but stays a live region. */
+.scan-note:not(:empty) {
+  margin-block: var(--cablan-space-3) 0;
+  padding: var(--cablan-space-3) var(--cablan-space-4);
+  border-radius: var(--mat-sys-corner-medium);
+  background-color: var(--mat-sys-tertiary-container);
+  color: var(--mat-sys-on-tertiary-container);
+  font: var(--cablan-data);
+}
+
+.scan-note:empty {
+  margin: 0;
+}

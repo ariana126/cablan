@@ -702,7 +702,9 @@ each role sees only its own shortcuts there.
   deliberate: `pm-schedule/overview` is «وضعیت تعمیرات و نگهداری» and `pm-plans` «برنامه PM
   تجهیزات», the stakeholder-approved names — the menu keeps its own), `queryParams`, `creates`,
   `primary` (a primary operational action, drawn in the action colour — `creates` implies it; the QC
-  Inspector's «اسکن QR تجهیز» sets it, second after «ثبت آنالیز روزانه جدید», issue #131), and
+  Inspector's «اسکن QR تجهیز» sets it, second after «ثبت آنالیز روزانه جدید», issue #131, and so
+  does the PM Inspector's own «اسکن QR تجهیز», `SCAN_PM_EQUIPMENT_QR`, first before «برنامه روزانه
+  PM», issue #161 — two rules with one label, one per role, never both on one home), and
   an extra `allows` rule (e.g. `canManageBoms`). `shortcutsFor(role)` keeps those the role passes
   `canReach` and `allows` for, groups each under the top-level category holding its page (derived,
   never restated), groups in menu order and shortcuts in row order, and drops empty groups. The
@@ -719,6 +721,9 @@ each role sees only its own shortcuts there.
   تجهیز» shortcut (issue #130). `QcInspectionPage`'s `scan` input calls the same `startScan()` as
   its own «اسکن QR تجهیز» button, once, after the first render (so focus can return to that
   button), then drops the parameter with `replaceUrl`.
+- **`/pm-schedule/daily?scan=true`** is the target of the PM Inspector's «اسکن QR تجهیز» shortcut
+  (issue #161: a PM is recorded only after a scan); the daily page's `scan` input is described
+  under the PM schedule.
 - **The BOM preview's «مشاهده در داشبورد روزانه»** shows only for a role that `canReach` the
   dashboard — not the QC Inspector, who registers daily BOMs but no longer reaches it.
 - **The top-level order is a rule, not a list** (issue #78): «اطلاعات پایه» (`MASTER_DATA`) is
@@ -1003,14 +1008,13 @@ class="cell-end">موعد</span></th>`), as on every other report table — an e
     panel draws its groups (`matExpansionPanelContent`), `h3`s in `MECHANICAL_FIRST` order (issue
     #112: مکانیک, برق, then unassigned); several may be open. **The open equipment ids live in the
     page** (`openEquipment`), not only in the panels: a failed re-read replaces the list with the
-    error banner, and after «تلاش دوباره» the same equipment opens again; after «ثبت انجام» its
+    error banner, and after «تلاش دوباره» the same equipment opens again; after a recording its
     equipment stays open — also when it moves down for having nothing overdue left — and leaves the
     list once it has no work. Nothing is remembered after leaving the page. The panel names the
-    equipment, so its tables have no «تجهیز» column: «فعالیت», «موعد», «وضعیت», «روزهای تاخیر»,
-    «ثبت انجام». An overdue row (`task-row--overdue`) adds an error stripe on its start edge and an
-    alert glyph by its days, besides its status pill. A recording is confirmed by the snackbar
-    «انجام «{activity}» برای «{equipment}» ثبت شد.». The accessibility gate opens «اکسترودر نمونه»
-    before grading the tables or the record dialog.
+    equipment, so its tables have no «تجهیز» column: «فعالیت», «موعد», «وضعیت», «روزهای تاخیر» —
+    **view only**, no row action (issue #161, below). An overdue row (`task-row--overdue`) adds an
+    error stripe on its start edge and an alert glyph by its days, besides its status pill. The
+    accessibility gate opens «اکسترودر نمونه» before grading the tables.
   - The equipment folder's «برنامه PM» and «فعالیت‌های غیرفعال»: groups as `h3`s in the sheet, each
     a framed box (`[framed]`) in `.specialty-boxes` (`_layout.scss`, issue #114): side by side
     wherever two 26rem columns fit, stacked below that, «تخصص تعیین نشده» on a row of its own; long
@@ -1086,17 +1090,57 @@ class="cell-end">موعد</span></th>`), as on every other report table — an e
     `equals`, and `weeks()` (Saturday-first, padded with `inMonth: false` days). Both views take
     their bounds from it — the default range and the calendar's request — and the current month is
     always `JalaliMonth.containing(tehranToday())`.
-- **«ثبت انجام»** on a daily row is visible text plus `aria-label` «ثبت انجام {activity}
-  {equipment}»; its dialog takes optional «توضیحات» (blank is not sent) and optional «ساعت کارکرد
-  دستگاه» (suffix «ساعت»), and the list re-reads. That field is **`type="text"`
-  `inputmode="decimal"`, never `type="number"`** — the acceptance suite types «دوازده», which a
-  number input silently drops. `features/pm-schedule/operating-hours.ts` reads Persian/Arabic
-  digits and «٫», ≥ 0, ≤ 1,000,000, ≤ 2 decimals; anything else is the field's `mat-error` on
-  submit (submit stays enabled, nothing is sent); empty omits `operatingHours`. The field uses
-  `subscriptSizing="dynamic"` so the sentence wraps at 375px. The history dialog
-  (`PmExecutionDetailsDialog`) adds «تخصص» and «ساعت کارکرد دستگاه» — «N ساعت» or «ثبت نشده»
-  (`operatingHoursLabel`, never 0 for `null`) — and, now that it can scroll, its content carries
-  `tabindex="0"` (axe `scrollable-region-focusable`).
+- **PM work is recorded only after a QR scan** (issue #161, design
+  `docs/superpowers/specs/2026-12-19-pm-scan-only-recording-design.md`; QC's flow is the precedent,
+  see [Production QC](#production-qc)). Nothing else records: the daily list and the dashboard are
+  view-only, and `RecordExecutionDialog` is gone.
+  - **The daily list's «اسکن QR تجهیز»** (filled, `qr-code`) is the one such button on the page, in
+    a `.pinned-actions__bar` on a `.pinned-actions` column — pinned to the bottom of a phone's
+    screen (see "Phones"). `_pinned-actions.scss` also raises `scroll-padding-block-end` to both bars'
+    height on any page with pinned actions, so a focused equipment header never lands under them.
+    `?scan=true` (the PM Inspector's home shortcut) starts the scan once after the first render, then
+    drops the parameter with `replaceUrl`.
+  - **`PmScanDialog`** («اسکن QR تجهیز»): `QrCameraScanner` and `equipmentIdInQrPayload` from
+    `core/qc/`, QC's camera messages (`CAMERA_MESSAGES`, `INVALID_QR`) and stylesheet. A recognised
+    code re-reads `GET /pm-schedule/daily` and closes with that equipment's rows (`rowsOf`: overdue
+    first, then due, the API's order) — no new read endpoint. With none (nothing due, retired,
+    unknown) it closes all the same, and the page opens no recording dialog but says «برای این تجهیز
+    کار سررسیده یا عقب افتاده ای نیست» (`NOTHING_DUE`, written as the suite and the design give it, no
+    ZWNJ) in a `role="status"` note under its header until the next scan. A foreign code keeps the
+    dialog open with «QR نامعتبر است…».
+  - **`PmRecordingDialog`**: `app-dialog-head` titled exactly the equipment's name, no head close
+    button, footer «پایان»; Escape and the backdrop close it too (open with `disableClose: true`),
+    always with whether anything was sent — the page then re-reads, keeping `openEquipment`. A
+    `mat-table` «کار» | «وضعیت»; each row (`tr`) holds a `mat-checkbox` named «{activity} {Jalali
+    due date}» (`formatJalaliCalendarDate`, as the list writes it, the date inside the label) and
+    the row's `app-pm-status-badge`. A ticked row adds «توضیحات {activity}» (≤ 2000) and «ساعت کارکرد
+    {activity}» (suffix «ساعت»). Its outlined «ثبت انجام» says «دست کم یک کار باید انتخاب شود»
+    (`role="alert"`) with nothing ticked; otherwise a submit stacks `PmSubmissionDialog`. After a
+    sending, the recorded rows are unticked and today's list is re-read, so they leave the dialog;
+    with none left it says `NOTHING_DUE`. Nothing in it is named «بستن».
+  - **`PmChecklist`** (page-scoped, one per equipment, like `QcChecklist`) holds `rows` — the
+    recording dialog's **signal-form model** (`applyEach`: hours validated only while ticked) —
+    re-aligned to what is offered (`offer`), plus the pending submission: an unsettled sending is
+    `hold`, and the next «ثبت انجام» on exactly the same ticks, notes and hours (after «پایان» and a
+    rescan too) reuses its `submissionId` (`newSubmissionId` from `core/qc/`).
+  - **`PmSubmissionDialog`** («ثبت انجام کارهای PM», the equipment as subtitle, no head close button)
+    has nothing to ask, so it **sends as it opens** through `PmScheduleGateway.recordExecutions`
+    (`POST /equipment/{id}/pm-executions`, `{ submissionId, items }`, blank notes and absent hours
+    left out). The answer replaces the list inside a `role="status"`: one `<li class="result">` per
+    item, «ثبت شد», or «ثبت نشد» and `pmRefusalReason` (`server-errors.ts`: `pm-plan-item-deactivated`
+    ««…» در برنامهٔ «…» فعال نیست.», `pm-plan-item-not-found`, `equipment-retired`,
+    `pm-occurrence-already-recorded`), then «بستن» alone — a per-item refusal is final. No answer
+    (0, 5xx) is the alert with «انصراف» / «ارسال دوباره» (same id, same body); a whole-submission
+    refusal (403, 404 `entity-not-found`, 409 `pm-submission-mismatch`) the alert with «بستن». «بستن»
+    appears only with an answer — the suite's sign that it is in.
+  - **Operating hours** are **`type="text"` `inputmode="decimal"`, never `type="number"`** — the
+    acceptance suite types «دوازده», which a number input silently drops.
+    `features/pm-schedule/operating-hours.ts` reads Persian/Arabic digits and «٫», ≥ 0, ≤ 1,000,000,
+    ≤ 2 decimals; anything else is the field's `mat-error` on submit (nothing is sent); empty omits
+    `operatingHours`. `subscriptSizing="dynamic"` lets the sentence wrap at 375px.
+  - The history dialog (`PmExecutionDetailsDialog`) adds «تخصص» and «ساعت کارکرد دستگاه» — «N ساعت»
+    or «ثبت نشده» (`operatingHoursLabel`, never 0 for `null`) — and, now that it can scroll, its
+    content carries `tabindex="0"` (axe `scrollable-region-focusable`).
 - **`/pm-dashboard` is «داشبورد مدیریتی فنی»** (issue #89), in «فنی»'s «گزارشات» folder (issue #108), title «داشبورد مدیریتی
   فنی · کابلان»; since issue #112 it is the Technical Manager's fourth home shortcut (group «فنی»). One `GET /pm-dashboard` with
   `periodDays` and `equipmentId` (`PmDashboardGateway`) answers every panel, so all stand on the API's one "today";
@@ -1118,8 +1162,8 @@ class="cell-end">موعد</span></th>`), as on every other report table — an e
     the latter's equipment links to `/pm-plans/:id` (issue #112). Each pages its rows in the browser
     through its own `PagedRows` (issue #159): 10 at first, an `app-rows-paginator` under the table
     inside its panel (outside `.pm-panel__table`, which folds into cards on a phone). A new «بازه
-    زمانی» or «تجهیز» starts both over from the first page, keeping their size; «به‌روزرسانی» and the
-    re-read after «ثبت انجام» keep the page (or the last one left). The empty messages read the
+    زمانی» or «تجهیز» starts both over from the first page, keeping their size; «به‌روزرسانی» keeps
+    the page (or the last one left). The empty messages read the
     whole lists;
   - «درصد پایبندی» and «درصد تکمیل» are the panel's key figures (`pm-figure--key`, the cards' size),
     each `dt` holding an icon button «توضیح درصد …» whose `matTooltip` (toggled on click too, for
@@ -1132,8 +1176,9 @@ class="cell-end">موعد</span></th>`), as on every other report table — an e
   response: a card, a trend point or a «بیشترین عقب افتادگی» row's «پیگیری» sets a `focus`
   (`pm-follow-up.ts`, shown as a removable «نمایش» chip; a new period or equipment lifts it), ANDed
   with «وضعیت» and «جستجو» (`matchesSearch`); `matSort` on every column but «عملیات»; paginated.
-  Rows offer «جزئیات» (`PmOccurrenceDetailsDialog`, from the row's data) and, when `recordable`,
-  «ثبت انجام» (the daily list's `RecordExecutionDialog`), after which the dashboard re-reads.
+  Rows offer «جزئیات» (`PmOccurrenceDetailsDialog`, from the row's data) only — **no recording from
+  the dashboard** (issue #161): a PM is recorded only after scanning its equipment's QR on the daily
+  list. `recordable` still decides which due and overdue rows the cards count.
   «خروجی اکسل» is the client-side CSV (see [File downloads](#file-downloads)).
 
   **The trend chart (`PmTrendChart`) and the coverage donut are hand-built SVG, not a chart
@@ -1887,7 +1932,11 @@ phone) and its «افزودن کد MI» autocomplete, and
 pages' define dialog refusing a blank title, a record's details dialog, the scan dialog, the
 `/qc-inspection` recording dialog (its "choose one" alert, and a ticked row's notes — desktop and
 phone) and its submission dialog answered (a test-local `POST …/executions` stub, one activity
-recorded, one refused). **The audit's Chromium has no camera**, so the scan dialog alone is graded
+recorded, one refused), and the same three for `/pm-schedule/daily` (issue #161: its recording
+dialog's "choose one" alert and a ticked row's hours refused — desktop and phone — and its submission
+dialog answered, over `stubDailyOfScannedEquipment`), its nothing-due note, and the daily list
+scrolled to the end at 375px with its scan button and last equipment header hit at their centre,
+focused too. **The audit's Chromium has no camera**, so the scan dialog alone is graded
 in its no-camera state; the recording dialog is reached by a real scan through `fakeCameraShowing`:
 an init script replaces `navigator.mediaDevices.getUserMedia` with `canvas.captureStream()` of a
 canvas painting the QR (`@zxing/library`'s encoder, payload from `core/qc/equipment-qr.ts`), which
