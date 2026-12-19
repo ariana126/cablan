@@ -239,6 +239,20 @@ describe('DailyPmSchedulePage', () => {
       expect(overdue.querySelector('mat-icon')).not.toBeNull();
     });
 
+    it('keeps the counts together after the name, for the end edge', async () => {
+      const { root } = await loaded(TASKS);
+      const head = panel(root, 'اکسترودر 1')!.querySelector('.equipment-tasks__head')!;
+      const sums = head.querySelector(':scope > .equipment-tasks__sums')!;
+
+      expect(sums).not.toBeNull();
+      expect(head.querySelector(':scope > .equipment-tasks__title')!.nextElementSibling).toBe(sums);
+      expect(Array.from(sums.children).map((child) => child.className.split(' ')[0])).toEqual([
+        'equipment-tasks__count',
+        'equipment-tasks__overdue',
+      ]);
+      expect(texts([head])).toEqual(['اکسترودر 1 ۲ فعالیت برای انجام ۱ عقب افتاده']);
+    });
+
     it('writes the overdue number when it is zero, unmarked', async () => {
       const { root } = await loaded(GROUPED);
       const drawing = panel(root, 'کشش 2')!;

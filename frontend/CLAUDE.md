@@ -1003,9 +1003,12 @@ class="cell-end">موعد</span></th>`), as on every other report table — an e
     equipment. The header (a button with `aria-expanded`) holds `.equipment-tasks__title` (the
     name), `.equipment-tasks__count` «N فعالیت برای انجام» and `.equipment-tasks__overdue`
     «M عقب افتاده» — **always written, «۰» included**: plain secondary text at zero, and the error
-    pill with an alert glyph (`.equipment-tasks__overdue--any`) above it. Equipment with overdue work
-    comes first, each part in the API's order (`byEquipment`, re-applied on every read). Opening a
-    panel draws its groups (`matExpansionPanelContent`), `h3`s in `MECHANICAL_FIRST` order (issue
+    pill with an alert glyph (`.equipment-tasks__overdue--any`) above it. Count and overdue sit in
+    one `.equipment-tasks__sums` group pinned to the end edge (`margin-inline-start: auto`) with a
+    fixed `--cablan-space-3` gap before the expand arrow (the head's `padding-inline-end`), so every
+    row's counts line up against their arrow; under a long name they wrap to their own line, still
+    end-aligned (issue #162). Equipment with overdue work comes first, each part in the API's order
+    (`byEquipment`, re-applied on every read). Opening a panel draws its groups (`matExpansionPanelContent`), `h3`s in `MECHANICAL_FIRST` order (issue
     #112: مکانیک, برق, then unassigned); several may be open. **The open equipment ids live in the
     page** (`openEquipment`), not only in the panels: a failed re-read replaces the list with the
     error banner, and after «تلاش دوباره» the same equipment opens again; after a recording its

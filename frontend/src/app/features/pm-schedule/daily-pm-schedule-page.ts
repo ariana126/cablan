@@ -114,7 +114,10 @@ const byEquipment = (tasks: readonly AppDailyPmTask[]): EquipmentTasks[] => {
  *
  * Issue #158 made the equipment a closed list, read at a glance: a `mat-accordion multi` whose
  * headers give the equipment's name, «N فعالیت برای انجام» and «M عقب افتاده» — that number always
- * written, a pill with an alert glyph only when above zero. Equipment with overdue work comes first.
+ * written, a pill with an alert glyph only when above zero. The two counts are one
+ * `.equipment-tasks__sums` group pinned to the end edge, a fixed gap before Material's expand arrow,
+ * so every row's counts and arrow line up whatever the name's length; under a long name (a phone)
+ * they drop to a line of their own, still at that edge. Equipment with overdue work comes first.
  * A click opens an equipment's tables (drawn on its first opening), another closes them, and several
  * may be open at once. Which are open is kept here, by equipment id, rather than only in the
  * panels: a failed re-read replaces the list with an error, and after «تلاش دوباره» the same
@@ -208,16 +211,18 @@ const byEquipment = (tasks: readonly AppDailyPmTask[]): EquipmentTasks[] => {
                 <mat-expansion-panel-header>
                   <span class="equipment-tasks__head">
                     <span class="equipment-tasks__title">{{ equipment.equipmentName }}</span
-                    >&ngsp;<span class="equipment-tasks__count"
-                      >{{ equipment.dueCount | persianNumber }} فعالیت برای انجام</span
-                    >&ngsp;<span
-                      class="equipment-tasks__overdue"
-                      [class.equipment-tasks__overdue--any]="equipment.overdueCount > 0"
-                    >
-                      @if (equipment.overdueCount > 0) {
-                        <mat-icon class="equipment-tasks__overdue-icon" appIcon="alert" />
-                      }
-                      {{ equipment.overdueCount | persianNumber }} عقب افتاده</span
+                    >&ngsp;<span class="equipment-tasks__sums"
+                      ><span class="equipment-tasks__count"
+                        >{{ equipment.dueCount | persianNumber }} فعالیت برای انجام</span
+                      >&ngsp;<span
+                        class="equipment-tasks__overdue"
+                        [class.equipment-tasks__overdue--any]="equipment.overdueCount > 0"
+                      >
+                        @if (equipment.overdueCount > 0) {
+                          <mat-icon class="equipment-tasks__overdue-icon" appIcon="alert" />
+                        }
+                        {{ equipment.overdueCount | persianNumber }} عقب افتاده</span
+                      ></span
                     >
                   </span>
                 </mat-expansion-panel-header>
