@@ -5,17 +5,16 @@ import {
   QuestionAdapter,
   Task,
 } from '@serenity-js/core';
-import { Ensure, equals, isGreaterThan } from '@serenity-js/assertions';
+import {
+  contain,
+  Ensure,
+  equals,
+  isGreaterThan,
+} from '@serenity-js/assertions';
 import { GetRequest, LastResponse, Send } from '@serenity-js/rest';
 import { DailyPmSchedulePage } from '../ui/daily-pm-schedule-page';
 import { jalaliDateToIsoDate } from '../common/jalali-datetime';
-import {
-  Attribute,
-  isVisible,
-  Page,
-  PageElement,
-  Text,
-} from '@serenity-js/web';
+import { isVisible, Page, PageElement, Text } from '@serenity-js/web';
 import { isGone } from '../common/is-gone';
 import { TextsAtOnce } from '../common/texts-at-once';
 import { WaitUntil } from '../common/polling';
@@ -25,6 +24,7 @@ import {
   ListRow,
   LocateDailyPmSchedulePage,
   onlyTheColumnsOf,
+  OpenDailyTasksOf,
   OpenEveryDailyEquipment,
   TheRowsOfEveryTable,
   theNameOfTheDailyEquipment,
@@ -257,27 +257,6 @@ export const EnsureOnlyTheDailyEquipmentOpenIs = (
   );
 
 /**
- * «فعالیت های تجهیز «…» در برنامه روزانه همچنان باز باشد» — once the list read after a recording
- * is in (nothing loading), that equipment is still open. It clicks nothing: an equipment that
- * closed by itself must fail here.
- */
-export const EnsureTheDailyEquipmentIsStillOpen = (
-  equipmentName: string,
-): Task =>
-  Task.where(
-    d`#actor ensures ${equipmentName} is still open in the daily PM schedule`,
-    WaitUntil(DailyPmSchedulePage.loadingIndicator(), isGone()),
-    Ensure.that(
-      Attribute.called('aria-expanded').of(
-        DailyPmSchedulePage.equipmentHeaderOf(
-          TheDailyEquipmentNamed(equipmentName),
-        ),
-      ),
-      equals('true'),
-    ),
-  );
-
-/**
  * The activities shown in one equipment's open panel, every table's cells read in one go per table
  * (`TextsAtOnce`), since the list is read again after a recording and a row may leave mid-read.
  * An error when the panel is closed, as for `TheDailyPmRows`.
@@ -322,8 +301,10 @@ const TheActivitiesShownFor = (
   );
 
 /**
- * «فقط فعالیت «…» برای تجهیز «…» در برنامه روزانه مانده باشد» — waits, since the list is read
- * again after a recording, until that equipment's activities are exactly that one.
+ * «فقط فعالیت «…» برای تجهیز «…» در برنامه روزانه مانده باشد» — on the daily list the actor has open,
+ * once it has been read again after a recording (nothing loading), that equipment's panel opened
+ * unless it already is (issue #161: a scan records without opening the list's panel), then waited
+ * on until its activities are exactly that one.
  */
 export const EnsureOnlyThisActivityIsLeftFor = (
   activityName: string,
@@ -331,8 +312,23 @@ export const EnsureOnlyThisActivityIsLeftFor = (
 ): Task =>
   Task.where(
     d`#actor ensures only ${activityName} is left for ${equipmentName} in the daily PM schedule`,
+    WaitUntil(DailyPmSchedulePage.loadingIndicator(), isGone()),
+    OpenDailyTasksOf(equipmentName),
     WaitUntil(TheActivitiesShownFor(equipmentName), equals([activityName])),
   );
+
+/**
+ * «تعویض روغن اکسترودر 1 در برنامه روزانه به او نشان داده شود» (issue #161) — the task's equipment
+ * is open on the daily list the actor is looking at, and its activities include the task's.
+ */
+export const EnsureShownInDailyPmSchedule = (maintenanceTask: string): Task => {
+  const { activityName, equipmentName } =
+    theMaintenanceTaskNamed(maintenanceTask);
+  return Task.where(
+    d`#actor ensures ${maintenanceTask} is shown in the daily PM schedule`,
+    Ensure.that(TheActivitiesShownFor(equipmentName), contain(activityName)),
+  );
+};
 
 /** A one-day range — `GET pm-schedule/overview` holds an occurrence by its due date. */
 const theDayOf = (dueDate: string) => ({ from: dueDate, to: dueDate });

@@ -13,6 +13,7 @@ import { LastResponse, PostRequest, Send } from '@serenity-js/rest';
 import { Click, Enter, isVisible } from '@serenity-js/web';
 import { LetItBeNow } from '../common/clock';
 import { isGone } from '../common/is-gone';
+import { NoteTheSubmissionKind } from '../common/last-submission';
 import { LogInAsPersona } from '../common/personas';
 import { POLLING_INTERVAL_MS, WaitUntil } from '../common/polling';
 import { EnsureValidationErrorFor } from '../common/problem-detail';
@@ -103,6 +104,7 @@ const Submit = (submission: QcSubmission): Task =>
   Task.where(
     d`#actor submits ${submission.body} (via API)`,
     notes<QcSubmissionNotes>().set('lastQcSubmission', submission),
+    NoteTheSubmissionKind('qc'),
     Send.a(PostRequest.to(submission.resource).with(submission.body)),
   );
 

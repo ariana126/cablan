@@ -85,7 +85,9 @@ import {
   ViewOrderList,
 } from '../screenplay/planning/order-list';
 import { UseAPhoneScreen } from '../screenplay/common/phone-screen';
-import { EnsureTheQcScanButtonIsInView } from '../screenplay/quality-control/qc-inspection';
+import { EnsureTheQrScanButtonIsInView } from '../screenplay/common/qr-scan-button';
+import { ResendTheSameSubmission } from '../screenplay/common/submission-resend';
+import { performAsTheActor } from '../screenplay/quality-control/qc-records';
 
 // Steps whose text is byte-identical across more than one feature area — defined once here
 // to avoid an ambiguous match. Two Given definitions exist for the same "actor has logged in"
@@ -135,8 +137,8 @@ Then('فهرست خالی نمایش داده شود', () =>
 
 Given('اینکه {actor} وارد سیستم شده باشد', logInAsPersonaAndKeepTheSpotlight);
 
-// The scan button always within reach (issue #160): recording-qc-execution's rule, and
-// daily-pm-schedule's twin (`@planned`, task pm-scan-only-recording), say both sentences alike.
+// The scan button always within reach: recording-qc-execution's rule (issue #160) and
+// daily-pm-schedule's twin (issue #161) say both sentences alike.
 // «… با گوشی …» logs the persona in and puts their browser on a phone-sized screen
 // (`common/phone-screen.ts`), which every browser step after it keeps.
 Given('{actor} با گوشی وارد سیستم شده باشد', async (actor: Actor) => {
@@ -144,11 +146,18 @@ Given('{actor} با گوشی وارد سیستم شده باشد', async (actor:
   await actor.attemptsTo(UseAPhoneScreen());
 });
 
-// Only `/qc-inspection`'s button so far. When the PM daily list's rule is automated, this
-// dispatches on the page the actor scrolled (a context module of the shape `common/*-context.ts`
-// has), and asks the same `isInView()` of that page's button.
+// Page-agnostic: whichever page the actor just scrolled has exactly one «اسکن QR تجهیز» button, so
+// no dispatch is needed — the check finds that one button on the page shown.
 Then('دکمه اسکن QR تجهیز در دید او باشد', () =>
-  actorInTheSpotlight().attemptsTo(EnsureTheQcScanButtonIsInView()),
+  actorInTheSpotlight().attemptsTo(EnsureTheQrScanButtonIsInView()),
+);
+
+// Resending a submission whose answer never arrived: a QC one (recording-qc-execution, issue #132)
+// or a PM one (recording-maintenance-execution, issue #161) — whichever the actor sent last, as
+// their notepad records it (`common/last-submission.ts`). Logged in afresh first, as every
+// actor-performed QC step is (`qc-records.ts#performAsTheActor`).
+When('{actor} همان ثبت را دوباره می فرستد', (actor: Actor) =>
+  performAsTheActor(actor, ResendTheSameSubmission.viaApi()),
 );
 
 Then('پیغام خطای عدم دسترسی نشان داده شود', () =>

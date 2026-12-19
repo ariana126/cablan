@@ -2,10 +2,11 @@ import { DataTable, Given, Then, When } from '@cucumber/cucumber';
 import { Actor, actorInTheSpotlight } from '@serenity-js/core';
 import { asTheSystemAdmin } from '../../screenplay/maintenance-management/maintenance-records';
 import { PutActivityInPmPlan } from '../../screenplay/maintenance-management/pm-plan';
+import { recordedAsAPrecondition } from '../../screenplay/maintenance-management/pm-executions';
 import {
-  RecordMaintenanceExecution,
-  recordedAsAPrecondition,
-} from '../../screenplay/maintenance-management/pm-executions';
+  RegisterEquipmentWithWorkDueToday,
+  ScrollToTheEndOfTheDailyPmList,
+} from '../../screenplay/maintenance-management/pm-scan';
 import {
   LocateDailyPmSchedulePage,
   OpenDailyTasksOf,
@@ -16,7 +17,6 @@ import {
   EnsureOnlyTheDailyEquipmentOpenIs,
   EnsureOnlyThisActivityIsLeftFor,
   EnsureTheDailyEquipmentIs,
-  EnsureTheDailyEquipmentIsStillOpen,
   EnsureDueOnlyOnceInDailyPmSchedule,
   EnsureNotInDailyPmSchedule,
   EnsureOverdueInDailyPmSchedule,
@@ -140,23 +140,19 @@ Then('فعالیت های هیچ تجهیزی در برنامه روزانه ب�
   actorInTheSpotlight().attemptsTo(EnsureNoDailyEquipmentIsOpen()),
 );
 
-// قانون: فعالیت های هر تجهیز با انتخاب آن تجهیز در برنامه روزانه باز می شوند و پس از ثبت انجام باز می مانند
-
-const chooseTheEquipment = (actor: Actor, equipmentName: string) => {
-  lookedAtPmSchedule('daily-list');
-  return actor.attemptsTo(
-    LocateDailyPmSchedulePage(),
-    OpenDailyTasksOf(equipmentName),
-  );
-};
+// قانون: فعالیت های هر تجهیز با انتخاب آن تجهیز در برنامه روزانه برای مشاهده باز می شوند
+// (issue #161; «… پس از اسکن QR تجهیز «…» فقط انجام «…» را ثبت می کند» —
+// ./recording-maintenance-execution.steps.ts)
 
 When(
   '{actor} تجهیز {string} را در برنامه روزانه انتخاب می کند',
-  chooseTheEquipment,
-);
-Given(
-  '{actor} تجهیز {string} را در برنامه روزانه انتخاب کرده باشد',
-  chooseTheEquipment,
+  (actor: Actor, equipmentName: string) => {
+    lookedAtPmSchedule('daily-list');
+    return actor.attemptsTo(
+      LocateDailyPmSchedulePage(),
+      OpenDailyTasksOf(equipmentName),
+    );
+  },
 );
 
 Then(
@@ -167,25 +163,27 @@ Then(
     ),
 );
 
-// On the page the actor already has open, in the equipment they chose: nothing is opened again.
-When(
-  '{actor} انجام {string} را از برنامه روزانه ثبت می کند',
-  (actor: Actor, activityName: string) =>
-    actor.attemptsTo(RecordMaintenanceExecution.onTheOpenPage(activityName)),
-);
-
-Then(
-  'فعالیت های تجهیز {string} در برنامه روزانه همچنان باز باشد',
-  (equipmentName: string) =>
-    actorInTheSpotlight().attemptsTo(
-      EnsureTheDailyEquipmentIsStillOpen(equipmentName),
-    ),
-);
-
 Then(
   'فقط فعالیت {string} برای تجهیز {string} در برنامه روزانه مانده باشد',
   (activityName: string, equipmentName: string) =>
     actorInTheSpotlight().attemptsTo(
       EnsureOnlyThisActivityIsLeftFor(activityName, equipmentName),
     ),
+);
+
+// قانون: دکمه اسکن QR تجهیز در برنامه روزانه همیشه در دید است (issue #161)
+// («… با گوشی وارد سیستم شده باشد» and «دکمه اسکن QR تجهیز در دید او باشد» —
+// step-definitions/common.steps.ts, shared with recording-qc-execution's twin rule)
+
+Given(
+  'اینکه {int} تجهیز با کار سررسیده در سیستم ثبت شده باشد',
+  (count: number) => asTheSystemAdmin(RegisterEquipmentWithWorkDueToday(count)),
+);
+
+When(
+  '{actor} در برنامه روزانه تا انتهای فهرست تجهیزات پایین می رود',
+  (actor: Actor) => {
+    lookedAtPmSchedule('daily-list');
+    return actor.attemptsTo(ScrollToTheEndOfTheDailyPmList());
+  },
 );

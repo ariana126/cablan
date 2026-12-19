@@ -1,17 +1,15 @@
 import { Answerable } from '@serenity-js/core';
 import { By, PageElement, PageElements } from '@serenity-js/web';
-import { errorOfFieldLabelled, inputOfFieldLabelled } from './form-field';
-
-const OPERATING_HOURS_LABEL = 'ساعت کارکرد دستگاه';
 
 /**
  * Lean Page Object for `/pm-schedule/daily` («برنامه روزانه PM» under «فنی» — issue #69): today's
- * due and overdue work, each row with its own «ثبت انجام» action that opens a dialog with optional
- * notes. Locates elements and reports what they say — nothing else; the behaviour lives in
- * `screenplay/maintenance-management/pm-schedule.ts` and `pm-executions.ts`.
+ * due and overdue work, **view only** since issue #161 — recording starts from the page's «اسکن QR
+ * تجهیز» button, in the dialogs of `pm-recording-dialogs.ts`. Locates elements and reports what
+ * they say — nothing else; the behaviour lives in `screenplay/maintenance-management/pm-schedule.ts`
+ * and `pm-scan.ts`.
  *
- * Every locator is confirmed against the source (`frontend/src/app/features/pm-schedule/`: the page
- * and its record dialog), not yet against a rendered page. An empty day draws no panel, only the
+ * Every locator is confirmed against the source (`frontend/src/app/features/pm-schedule/`), not yet
+ * against a rendered page. An empty day draws no panel, only the
  * «no work today» paragraph.
  *
  * Issue #112 grouped the list **by equipment**, and issue #158 folds it: one `mat-expansion-panel`
@@ -22,7 +20,7 @@ const OPERATING_HOURS_LABEL = 'ساعت کارکرد دستگاه';
  * `.equipment-tasks__overdue--any` with an icon when M > 0). Its content — one specialty group per
  * specialty (`app-specialty-group`, an `h3`: «مکانیک», «برق», «تخصص تعیین نشده», in that order),
  * each its own native `<table mat-table>` — is **drawn only once the panel is opened**, so a closed
- * equipment has no table and no «ثبت انجام» for any locator to find. The tables have **no «تجهیز»
+ * equipment has no table for any locator to find. The tables have **no «تجهیز»
  * column**: a row's equipment is its panel's title. They are read **by column header** — «فعالیت»,
  * «موعد», «وضعیت», «روزهای تاخیر» — so column order and the actions column do not matter; header
  * text is **not gated** by the accessibility check. ASSUMPTION (issue #158): the panel markup
@@ -136,57 +134,42 @@ export const DailyPmSchedulePage = {
     PageElements.located(By.css('td')).describedAs('daily PM row cells'),
 
   /**
-   * Each row's record button, named for its activity and equipment so identical
-   * buttons stay distinguishable — «ثبت انجام تعویض روغن اکسترودر 1».
+   * «اسکن QR تجهیز», the page's one filled button that opens the camera (issue #161 — the list
+   * itself records nothing any more): in the page header, pinned to the bottom of the screen on a
+   * phone. ASSUMPTION until a suite run confirms it.
    */
-  recordButton: (activityName: string, equipmentName: string) =>
+  scanButton: () =>
     PageElement.located(
-      By.role('button', {
-        name: `ثبت انجام ${activityName} ${equipmentName}`,
-        exact: true,
-      }),
-    ).describedAs(`record button for "${activityName} ${equipmentName}"`),
+      By.role('button', { name: 'اسکن QR تجهیز', exact: true }),
+    ).describedAs('the scan button of the daily PM schedule'),
 
   /**
-   * The record button of an activity in the open equipment — «ثبت انجام تعویض روغن …», matched on
-   * its opening words, for a step that names the activity alone. Only an open panel draws its
-   * buttons.
+   * Any button in one equipment panel that reads or is named «ثبت انجام …» — the list drew one per
+   * row before issue #161 and must draw none now. By text and `aria-label` rather than by role, so
+   * it is still found while an open dialog marks the page `aria-hidden`. Structural, ungated.
    */
-  recordButtonOf: (activityName: string) =>
-    PageElement.located(
-      By.role('button', { name: `ثبت انجام ${activityName}` }),
-    ).describedAs(`record button for "${activityName}"`),
+  recordButtonsOf: (section: Answerable<PageElement>) =>
+    PageElements.located(
+      By.xpath(
+        `.//button[starts-with(normalize-space(.), 'ثبت انجام') or starts-with(normalize-space(@aria-label), 'ثبت انجام')]`,
+      ),
+    )
+      .of(section)
+      .describedAs('«ثبت انجام» buttons of the equipment panel'),
 
-  /** The record dialog's optional notes, a textarea labelled «توضیحات». */
-  notesField: () =>
-    PageElement.located(
-      By.role('textbox', { name: 'توضیحات', exact: true }),
-    ).describedAs('execution notes field'),
+  /** Any checkbox in one equipment panel — native or ARIA. Structural, ungated. */
+  checkboxesOf: (section: Answerable<PageElement>) =>
+    PageElements.located(By.css('input[type="checkbox"], [role="checkbox"]'))
+      .of(section)
+      .describedAs('checkboxes of the equipment panel'),
 
   /**
-   * ASSUMPTION (issue #108): the record dialog's optional operating hours, a `mat-form-field`
-   * labelled «ساعت کارکرد دستگاه» (unit «ساعت» as a suffix or hint). It must be a **text** input
-   * (`type="text"`, `inputmode="decimal"`), not `type="number"`: the Gherkin types «دوازده» and
-   * «abc» into it, which a number input silently discards (and Playwright refuses to fill), so
-   * the visitor would never be told what was wrong. Found through its label whatever its role.
+   * The last equipment panel of the list — the end of the list (issue #161's "always within reach"
+   * rule). The list is not paged, so this is the last equipment there is. Structural, **not
+   * gated**.
    */
-  operatingHoursField: () => inputOfFieldLabelled(OPERATING_HOURS_LABEL),
-
-  /**
-   * ASSUMPTION: a negative or non-numeric value keeps the dialog open on submit — the submit button
-   * stays enabled — and shows the field's `<mat-error>`. Structural anchor, **not gated**.
-   */
-  operatingHoursError: () => errorOfFieldLabelled(OPERATING_HOURS_LABEL),
-
-  /** The record dialog's submit button. */
-  submitRecordButton: () =>
+  lastEquipmentSection: () =>
     PageElement.located(
-      By.role('button', { name: 'ثبت انجام', exact: true }),
-    ).describedAs('submit execution button'),
-
-  /** A refused recording is shown in the dialog as a `role="alert"`. */
-  recordDialogAlert: () =>
-    PageElement.located(
-      By.css('mat-dialog-container [role="alert"]'),
-    ).describedAs('record dialog error message'),
+      By.xpath('(//app-data-sheet//mat-expansion-panel)[last()]'),
+    ).describedAs('the last equipment panel of the daily PM schedule'),
 };

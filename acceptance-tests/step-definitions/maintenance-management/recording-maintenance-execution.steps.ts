@@ -1,4 +1,4 @@
-import { Given, Then, When } from '@cucumber/cucumber';
+import { DataTable, Given, Then, When } from '@cucumber/cucumber';
 import { Actor, actorCalled, actorInTheSpotlight } from '@serenity-js/core';
 import { LogInAsPersonaUnlessLoggedIn } from '../../screenplay/common/personas';
 import {
@@ -36,8 +36,8 @@ import {
   recordedEachAsAPrecondition,
   EnsureDelayAmountInHistory,
   EnsureExecutionWasRecorded,
+  EnsureExecutionCount,
   EnsureNoExecutionWasRecorded,
-  EnsureOperatingHoursErrorShown,
   EnsureOperatingHoursOfTheLatestRecording,
   RecordMaintenanceExecution,
   recordedByAsAPrecondition,
@@ -46,15 +46,39 @@ import {
 import {
   EnsureOccurrenceDelayAmount,
   EnsureOccurrenceStatus,
+  EnsureShownInDailyPmSchedule,
 } from '../../screenplay/maintenance-management/pm-schedule';
+import {
+  EnsureNotOfferedToRecordThePmWorkOf,
+  EnsureNotRecordable,
+  EnsureOfferedToRecordThePmWorkOf,
+  EnsureOperatingHoursErrorShown,
+  EnsureTheRecordableWorkIs,
+  EnsureToldAWorkMustBeChosen,
+  EnsureToldTheOutcomeOfEachItem,
+  HaveScannedThePmQr,
+  pmSubmittedTogetherAsAPrecondition,
+  pmWorkFrom,
+  RecordPmWorkTogether,
+  ScanThePmQr,
+} from '../../screenplay/maintenance-management/pm-scan';
+import {
+  EnsureNotOfferedToRecordFromTheDashboard,
+  EnsureTheFollowUpIncludes,
+} from '../../screenplay/maintenance-management/pm-dashboard';
+import {
+  LocateDailyPmSchedulePage,
+  OpenDailyTasksOf,
+} from '../../screenplay/maintenance-management/maintenance-pages';
 import { ViewPmOverview } from '../../screenplay/maintenance-management/pm-schedule-overview';
 import {
   lastPmScheduleLookedAt,
   lookedAtPmSchedule,
 } from '../../screenplay/common/pm-schedule-view-context';
 
-// recording-maintenance-execution.feature. The two recordings that are about *how* — with notes and
-// without — go through the daily list's «ثبت انجام» dialog. The plain «… انجام … را ثبت می کند»
+// recording-maintenance-execution.feature. The recordings that are about *how* — with notes, without,
+// with operating hours — go through a scan of the equipment's QR on the daily list and the
+// recording dialog it opens (issue #161, `pm-scan.ts`). The plain «… انجام … را ثبت می کند»
 // is stated where the rule is the backend's (who may record; which occurrence a recording on
 // 06/29, 07/03 or 07/08 lands on — and an early one has no row on the daily list to click), so it
 // takes the API, as do the «تلاش …» attempts. «… برنامه کلی … را مشاهده می کند» opens
@@ -201,9 +225,9 @@ Then(
 
 // قانون: ساعت کارکرد دستگاه از آخرین انجام همان فعالیت اختیاری است و هر عدد صفر یا بیشتر، با اعشار یا بدون آن، پذیرفته می شود (issue #108)
 //
-// Recording with or without operating hours is about *how*, like the notes: the daily row's
-// «ثبت انجام» dialog, whose «ساعت کارکرد دستگاه» field takes the Gherkin's text as typed — the
-// invalid values too, which the dialog refuses on its own field. The history is read over the API
+// Recording with or without operating hours is about *how*, like the notes: after a scan, the
+// ticked row's «ساعت کارکرد <activity>» field in the recording dialog takes the Gherkin's text as
+// typed — the invalid values too, which the dialog refuses on that field (issue #161). The history is read over the API
 // by the system admin, its `operatingHours` written as the page writes it («N ساعت» / «ثبت نشده»).
 // «انجامی برای … ثبت نشده باشد» and «انجام … برای موعد … توسط … ثبت شده باشد» are above.
 
@@ -518,4 +542,191 @@ Then(
         theMaintenanceHistoryRangeLookedAt(),
       ),
     ),
+);
+
+// قانون: انجام فعالیت PM فقط پس از اسکن QR تجهیز ثبت می شود (issue #161)
+//
+// **UI throughout**: the daily list (`/pm-schedule/daily`) and the technical dashboard only show the
+// work, and a scan of the equipment's QR with the fake camera opens the recording dialog of that
+// equipment (`pm-scan.ts`). The dashboard's «… داشبورد مدیریتی فنی را مشاهده می کند» is
+// ./technical-management-dashboard.steps.ts's.
+
+When(
+  '{actor} بدون اسکن QR تجهیز {string} را در برنامه روزانه انتخاب می کند',
+  (actor: Actor, equipmentName: string) => {
+    lookedAtPmSchedule('daily-list');
+    return actor.attemptsTo(
+      LocateDailyPmSchedulePage(),
+      OpenDailyTasksOf(equipmentName),
+    );
+  },
+);
+
+Then(
+  '{maintenanceTask} در برنامه روزانه به او نشان داده شود',
+  (maintenanceTask: string) =>
+    actorInTheSpotlight().attemptsTo(
+      EnsureShownInDailyPmSchedule(maintenanceTask),
+    ),
+);
+
+Then(
+  'امکان ثبت انجام کارهای تجهیز {string} به او داده نشود',
+  (equipmentName: string) =>
+    actorInTheSpotlight().attemptsTo(
+      EnsureNotOfferedToRecordThePmWorkOf(equipmentName),
+    ),
+);
+
+Then(
+  'امکان ثبت انجام کارهای تجهیز {string} به او داده شود',
+  (equipmentName: string) =>
+    actorInTheSpotlight().attemptsTo(
+      EnsureOfferedToRecordThePmWorkOf(equipmentName),
+    ),
+);
+
+Then(
+  '{maintenanceTask} در فعالیت های نیازمند پیگیری باشد',
+  (maintenanceTask: string) =>
+    actorInTheSpotlight().attemptsTo(
+      EnsureTheFollowUpIncludes(maintenanceTask),
+    ),
+);
+
+Then(
+  'امکان ثبت انجام {maintenanceTask} در داشبورد مدیریتی فنی به او داده نشود',
+  (maintenanceTask: string) =>
+    actorInTheSpotlight().attemptsTo(
+      EnsureNotOfferedToRecordFromTheDashboard(maintenanceTask),
+    ),
+);
+
+When(
+  '{actor} QR تجهیز {string} را در برنامه روزانه اسکن می کند',
+  (actor: Actor, equipmentName: string) =>
+    actor.attemptsTo(ScanThePmQr.using(equipmentName)),
+);
+
+// قانون: پس از اسکن QR فقط کارهای سررسیده و عقب افتاده همان تجهیز برای ثبت نشان داده می شوند
+
+Then(
+  'کارهای قابل ثبت {equipmentName} به صورت زیر باشد',
+  (equipmentName: string, table: DataTable) =>
+    actorInTheSpotlight().attemptsTo(
+      EnsureTheRecordableWorkIs(equipmentName, table.hashes()),
+    ),
+);
+
+// The activity alone, unquoted: «تعویض روغن در کارهای قابل ثبت اکسترودر 1 نباشد».
+Then(
+  '{maintenanceTask} در کارهای قابل ثبت {equipmentName} نباشد',
+  (activityName: string, equipmentName: string) =>
+    actorInTheSpotlight().attemptsTo(
+      EnsureNotRecordable(activityName, equipmentName),
+    ),
+);
+
+// قانون: کارهایی که در یک نوبت انجام شده اند با هم ثبت می شوند و هر کدام توضیحات و ساعت کارکرد خود را دارند
+// (also daily-pm-schedule's «… فقط انجام «…» را ثبت می کند»)
+
+When(
+  '{actor} پس از اسکن QR تجهیز {string} انجام کارهای زیر را با هم ثبت می کند',
+  (actor: Actor, equipmentName: string, table: DataTable) =>
+    actor.attemptsTo(
+      RecordPmWorkTogether.using(equipmentName, pmWorkFrom(table.hashes())),
+    ),
+);
+
+When(
+  '{actor} پس از اسکن QR تجهیز {string} فقط انجام {string} را ثبت می کند',
+  (actor: Actor, equipmentName: string, activityName: string) =>
+    actor.attemptsTo(
+      RecordPmWorkTogether.using(equipmentName, [{ activityName }]),
+    ),
+);
+
+When(
+  '{actor} پس از اسکن QR تجهیز {string} تلاش می کند بدون انتخاب هیچ کاری انجام کارها را ثبت کند',
+  (actor: Actor, equipmentName: string) =>
+    actor.attemptsTo(RecordPmWorkTogether.choosingNothing(equipmentName)),
+);
+
+Then('به او گفته شود که دست کم یک کار باید انتخاب شود', () =>
+  actorInTheSpotlight().attemptsTo(EnsureToldAWorkMustBeChosen()),
+);
+
+// قانون: در ثبت گروهی هر کار جداگانه پذیرفته یا رد می شود و نتیجه هر کدام به ثبت کننده گفته می شود
+//
+// The scan is the actor's, in the browser; the deactivation behind their back is the System
+// Admin's, over the API, once the recording dialog has loaded its rows.
+
+Given(
+  '{actor} QR تجهیز {string} را در برنامه روزانه اسکن کرده باشد',
+  (actor: Actor, equipmentName: string) =>
+    actor.attemptsTo(HaveScannedThePmQr(equipmentName)),
+);
+
+Given(
+  'پس از آن فعالیت {string} در برنامه تجهیز {string} غیرفعال شده باشد',
+  (activityName: string, equipmentName: string) =>
+    asTheSystemAdmin(
+      DeactivateActivityInPmPlan.asAPrecondition(equipmentName, activityName),
+    ),
+);
+
+When(
+  '{actor} تلاش می کند انجام {string} و {string} {equipmentName} را با هم ثبت کند',
+  (actor: Actor, first: string, second: string, equipmentName: string) =>
+    actor.attemptsTo(
+      RecordPmWorkTogether.inTheOpenDialog(equipmentName, [
+        { activityName: first },
+        { activityName: second },
+      ]),
+    ),
+);
+
+Then(
+  'به او گفته شود که {string} ثبت شد و {string} ثبت نشد چون در برنامه {string} فعال نیست',
+  (recorded: string, refused: string, _equipmentName: string) =>
+    actorInTheSpotlight().attemptsTo(
+      EnsureToldTheOutcomeOfEachItem(recorded, refused),
+    ),
+);
+
+// قانون: فرستادن دوباره همان ثبت گروهی سابقه تکراری نمی سازد
+//
+// The first sending is the persona's, over the group route (a lost answer can't be staged in a
+// browser); «… همان ثبت را دوباره می فرستد» is step-definitions/common.steps.ts's, shared with QC.
+
+Given(
+  '{actorName} انجام {string} و {string} {equipmentName} را پس از اسکن با هم ثبت کرده باشد اما نتیجه آن به او نرسیده باشد',
+  (personaName: string, first: string, second: string, equipmentName: string) =>
+    pmSubmittedTogetherAsAPrecondition(personaName, equipmentName, [
+      first,
+      second,
+    ]),
+);
+
+Given(
+  '{actorName} انجام {string} و {string} {equipmentName} را پس از اسکن با هم ثبت کرده باشد و فقط {string} ثبت شده باشد',
+  (
+    personaName: string,
+    first: string,
+    second: string,
+    equipmentName: string,
+    onlyRecorded: string,
+  ) =>
+    pmSubmittedTogetherAsAPrecondition(
+      personaName,
+      equipmentName,
+      [first, second],
+      onlyRecorded,
+    ),
+);
+
+Then(
+  '{int} سابقه انجام {maintenanceTask} ثبت شده باشد',
+  (count: number, maintenanceTask: string) =>
+    asTheSystemAdmin(EnsureExecutionCount(maintenanceTask, count)),
 );

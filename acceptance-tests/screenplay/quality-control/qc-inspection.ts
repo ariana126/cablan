@@ -22,7 +22,6 @@ import {
   ShowTheCameraTheQrOf,
 } from '../common/fake-camera';
 import { tehranJalaliDateTimeOf } from '../common/jalali-datetime';
-import { isInView } from '../common/phone-screen';
 import { readAsTheSystemAdmin } from '../common/observer';
 import {
   ListRow,
@@ -368,16 +367,6 @@ export const ScrollToTheEndOfTheQcInspectionList = (): Task =>
     WaitUntil(QcInspectionPage.loadingIndicator(), isGone()),
     WaitUntil(QcInspectionPage.lastEquipmentSection(), isPresent()),
     Scroll.to(QcInspectionPage.lastEquipmentSection()),
-  );
-
-/**
- * «دکمه اسکن QR تجهیز در دید او باشد» on `/qc-inspection` — the one «اسکن QR تجهیز» button lies
- * whole inside the screen and nothing covers it (`common/phone-screen.ts#isInView`).
- */
-export const EnsureTheQcScanButtonIsInView = (): Task =>
-  Task.where(
-    '#actor ensures the QR scan button is in view',
-    Ensure.eventually(QcInspectionPage.scanButton(), isInView()),
   );
 
 /**

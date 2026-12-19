@@ -1,16 +1,6 @@
-import {
-  Activity,
-  actorCalled,
-  Answerable,
-  d,
-  Interaction,
-  Task,
-} from '@serenity-js/core';
-import { WaitUntil } from '../common/polling';
+import { actorCalled, d, Interaction, Task } from '@serenity-js/core';
 import { Ensure, equals, isGreaterThan } from '@serenity-js/assertions';
 import { LastResponse, PostRequest, Send } from '@serenity-js/rest';
-import { Click, Enter, isVisible, PageElement } from '@serenity-js/web';
-import { DailyPmSchedulePage } from '../ui/daily-pm-schedule-page';
 import { LetItBeNow, LetItBeToday } from '../common/clock';
 import {
   isoDateToJalaliDate,
@@ -23,12 +13,7 @@ import {
   renewTheSessionInTheSpotlight,
 } from '../common/personas';
 import { keepingTheSpotlight } from '../common/spotlight';
-import {
-  LocateDailyPmSchedulePage,
-  ListRow,
-  OpenDailyTasksOf,
-  WaitForTheDialogToBeAnswered,
-} from './maintenance-pages';
+import { ListRow } from './maintenance-pages';
 import {
   ApiReader,
   delayAmountLabel,
@@ -48,6 +33,7 @@ import {
   theMaintenanceTasksNamed,
   thePlanItemFor,
 } from './maintenance-records';
+import { RecordPmWorkTogether } from './pm-scan';
 
 /**
  * Recording that a PM job was done, and the maintenance history it builds —
@@ -60,77 +46,28 @@ import {
 
 /**
  * What a recording carries besides who and when — both optional. Operating hours are the text the
- * Gherkin writes («1250.5», «-5», «دوازده»): typed as is into the dialog, sent as a number over
- * the API.
+ * Gherkin writes («1250.5», «-5», «دوازده»): typed as is into the recording dialog, sent as a
+ * number over the API.
  */
 export interface ExecutionDetails {
   notes?: string;
   operatingHours?: string;
 }
 
-/**
- * From the click on a daily row's «ثبت انجام» to the dialog's answer: the optional notes and
- * operating hours, submit, and wait until the dialog closed or said what was wrong.
- */
-const RecordThroughTheDailyRow = (
-  recordButton: Answerable<PageElement>,
-  { notes, operatingHours }: ExecutionDetails,
-): Activity[] => [
-  WaitUntil(recordButton, isVisible()),
-  Click.on(recordButton),
-  WaitUntil(DailyPmSchedulePage.notesField(), isVisible()),
-  ...(notes === undefined
-    ? []
-    : [Enter.theValue(notes).into(DailyPmSchedulePage.notesField())]),
-  ...(operatingHours === undefined
-    ? []
-    : [
-        Enter.theValue(operatingHours).into(
-          DailyPmSchedulePage.operatingHoursField(),
-        ),
-      ]),
-  Click.on(DailyPmSchedulePage.submitRecordButton()),
-  WaitForTheDialogToBeAnswered(
-    DailyPmSchedulePage.submitRecordButton(),
-    DailyPmSchedulePage.recordDialogAlert(),
-    DailyPmSchedulePage.operatingHoursError(),
-  ),
-];
-
 export const RecordMaintenanceExecution = {
   /**
-   * Through the daily list: the task's equipment opened (issue #158 — its rows are drawn only
-   * then), the row's «ثبت انجام», the optional notes, submit. Only work that is due or overdue
-   * today has a row — the reason the Gherkin's other recordings (an early one, on 06/29) take the
-   * API door.
+   * After a scan of the task's equipment QR on the daily list (issue #161 — the only way a person
+   * records PM work): its row ticked with the optional notes and operating hours, «ثبت انجام»
+   * (`pm-scan.ts#RecordPmWorkTogether`). Only work that is due or overdue today is offered — the
+   * reason the Gherkin's other recordings (an early one, on 06/29) take the API door.
    */
   using: (maintenanceTask: string, details: ExecutionDetails = {}): Task => {
     const { activityName, equipmentName } =
       theMaintenanceTaskNamed(maintenanceTask);
-    return Task.where(
-      d`#actor records that ${maintenanceTask} was done`,
-      LocateDailyPmSchedulePage(),
-      OpenDailyTasksOf(equipmentName),
-      ...RecordThroughTheDailyRow(
-        DailyPmSchedulePage.recordButton(activityName, equipmentName),
-        details,
-      ),
-    );
+    return RecordPmWorkTogether.using(equipmentName, [
+      { activityName, ...details },
+    ]);
   },
-
-  /**
-   * «… انجام «…» را از برنامه روزانه ثبت می کند» (issue #158) — on the daily list the actor already
-   * has open, in the equipment they opened: neither the page nor a panel is opened again, so what
-   * stays open afterwards is the page's doing.
-   */
-  onTheOpenPage: (activityName: string, details: ExecutionDetails = {}): Task =>
-    Task.where(
-      d`#actor records that ${activityName} was done, from the open daily PM schedule`,
-      ...RecordThroughTheDailyRow(
-        DailyPmSchedulePage.recordButtonOf(activityName),
-        details,
-      ),
-    ),
 
   /** The API door: who may record, and which occurrence a recording lands on, are backend rules. */
   viaApiUsing: (
@@ -290,7 +227,8 @@ const historyColumns: Record<
       ? NOTHING
       : tehranJalaliDateTimeOf(entry.performedAt),
   وضعیت: (entry) => occurrenceStatusLabels[entry.status],
-  توضیحات: (entry) => entry.notes ?? '',
+  توضیحات: (entry) => entry.notes ?? NOTHING,
+  'ساعت کارکرد': (entry) => operatingHoursLabel(entry.operatingHours),
 };
 
 /**
@@ -518,9 +456,19 @@ export const EnsureOperatingHoursOfTheLatestRecording = (
     },
   );
 
-/** «پیغام خطای ساعت کارکرد نشان داده شود» — the record dialog's operating-hours field says so. */
-export const EnsureOperatingHoursErrorShown = (): Task =>
-  Task.where(
-    '#actor ensures the record dialog shows the operating hours error',
-    WaitUntil(DailyPmSchedulePage.operatingHoursError(), isVisible()),
+/**
+ * «1 سابقه انجام تعویض روغن اکسترودر 1 ثبت شده باشد» (issue #161) — the equipment's history holds
+ * exactly that many recordings of the task, whatever their due dates: a resend that recorded an
+ * item again would show as one more.
+ */
+export const EnsureExecutionCount = (
+  maintenanceTask: string,
+  count: number,
+): Interaction =>
+  Interaction.where(
+    d`#actor ensures ${maintenanceTask} was recorded ${count} times`,
+    async (actor) => {
+      const entries = await entriesFor(actor, maintenanceTask);
+      await Ensure.that(entries.length, equals(count)).performAs(actor);
+    },
   );

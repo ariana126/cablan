@@ -13,6 +13,7 @@ import {
 import { registerDailyBomFromTheHomePage } from '../../screenplay/home/register-from-home';
 import { UseTheScanShortcutOfTheGroup } from '../../screenplay/home/scan-from-home';
 import { EnsureShownTheQcInspectionPageWithTheScanOpen } from '../../screenplay/quality-control/qc-inspection';
+import { EnsureShownTheDailyListWithTheScanOpen } from '../../screenplay/maintenance-management/pm-scan';
 import { ChangeRoleOfPersona } from '../../screenplay/authentication/edit-user';
 import { asSystemRole } from '../../screenplay/common/roles';
 import { LogInAsPersona } from '../../screenplay/common/personas';
@@ -116,4 +117,17 @@ Then('صفحه بازرسی حین تولید با دوربین اسکن باز 
   actorInTheSpotlight().attemptsTo(
     EnsureShownTheQcInspectionPageWithTheScanOpen(),
   ),
+);
+
+// قانون: میانبر اسکن QR تجهیز فنی، اسکن را مستقیماً در برنامه روزانه آغاز می کند (issue #161) —
+// the browser: the «فنی» group's shortcut on the home page, then the daily list it opened with the
+// camera open.
+
+When(
+  '{actor} میانبر اسکن QR تجهیز گروه فنی را در صفحه اصلی می زند',
+  (actor: Actor) => actor.attemptsTo(UseTheScanShortcutOfTheGroup('فنی')),
+);
+
+Then('برنامه روزانه با دوربین اسکن باز به او نشان داده شود', () =>
+  actorInTheSpotlight().attemptsTo(EnsureShownTheDailyListWithTheScanOpen()),
 );

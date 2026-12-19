@@ -44,7 +44,6 @@ import {
   EnsureToldTheOutcomeOfEachActivity,
   partlySubmittedTogetherAsAPrecondition,
   RecordQcExecutionsTogether,
-  ResendTheQcSubmission,
   submittedTogetherAsAPrecondition,
 } from '../../screenplay/quality-control/qc-submission';
 
@@ -403,9 +402,8 @@ Given(
     ),
 );
 
-When('{actor} همان ثبت را دوباره می فرستد', (actor: Actor) =>
-  performAsTheActor(actor, ResendTheQcSubmission.viaApi()),
-);
+// «{actor} همان ثبت را دوباره می فرستد» is said of a PM submission too (issue #161), so it lives in
+// step-definitions/common.steps.ts and resends whichever kind the actor sent last.
 
 Given(
   'اینکه {actorName} انجام {string} و {string} روی {string} را در {string} ساعت {string} با شماره ردیابی {string} با هم ثبت کرده باشد',

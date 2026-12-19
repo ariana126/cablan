@@ -58,6 +58,7 @@ const PERFORMANCE = 'عملکرد PM';
 const COVERAGE = 'پوشش برنامه PM';
 const MOST_OVERDUE = 'بیشترین عقب افتادگی';
 const UPCOMING = 'برنامه هفت روز آینده';
+const FOLLOW_UP = 'فعالیت های نیازمند پیگیری';
 
 /**
  * A panel's table. ASSUMPTION: a native `<table mat-table>`, header cells `<th>`, read **by
@@ -222,4 +223,42 @@ export const PmDashboardPage = {
   upcomingPanel: () => region(UPCOMING),
   /** Columns «تجهیز», «فعالیت», «موعد» (Jalali `yyyy/MM/dd`). */
   upcomingTable: () => tableOf(UPCOMING),
+
+  /**
+   * «فعالیت های نیازمند پیگیری» — a native `<table mat-table>` with that `aria-label` (confirmed
+   * against `frontend/…/pm-dashboard/pm-follow-up-sheet.ts`), columns «تجهیز», «فعالیت», «تاریخ
+   * سررسید», «وضعیت», «مقدار تاخیر» and the actions; paginated, its first page read. Header text
+   * and rows are structural, ungated.
+   */
+  followUpTable: () => {
+    const table = () =>
+      PageElement.located(
+        By.role('table', { name: named(FOLLOW_UP) }),
+      ).describedAs(`«${FOLLOW_UP}» table`);
+    return {
+      table,
+      columnHeaders: () =>
+        PageElements.located(By.css('thead th'))
+          .of(table())
+          .describedAs(`«${FOLLOW_UP}» column headers`),
+      rows: () =>
+        PageElements.located(By.css('tbody tr'))
+          .of(table())
+          .describedAs(`«${FOLLOW_UP}» rows`),
+      rowCells: () =>
+        PageElements.located(By.css('td')).describedAs(
+          `«${FOLLOW_UP}» row cells`,
+        ),
+      /**
+       * Any button in the table named «ثبت انجام …» — the rows offered one before issue #161 and
+       * must offer none now.
+       */
+      recordButtons: () =>
+        PageElements.located(
+          By.role('button', { name: startingWith('ثبت انجام') }),
+        )
+          .of(table())
+          .describedAs(`«ثبت انجام» buttons of «${FOLLOW_UP}»`),
+    };
+  },
 };

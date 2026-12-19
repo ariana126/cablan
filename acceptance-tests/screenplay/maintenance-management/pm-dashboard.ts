@@ -386,3 +386,52 @@ export const EnsureUpcomingWorkIncludes = (
     d`#actor ensures ${maintenanceTask} is due on ${dueDate} in the next seven days`,
     Ensure.that(TheUpcomingRowsFor(maintenanceTask, dueDate).length, equals(1)),
   );
+
+// ---------------------------------------------------------------------------------------------
+// «فعالیت های نیازمند پیگیری» — nothing recorded from the dashboard (issue #161)
+
+/** The follow-up table's rows for one task — its first page, which is all these scenarios fill. */
+const TheFollowUpRowsFor = (
+  maintenanceTask: string,
+): QuestionAdapter<ListRow[]> =>
+  Question.about(
+    d`the follow-up rows for ${maintenanceTask}`,
+    async (actor) => {
+      const { activityName, equipmentName } =
+        theMaintenanceTaskNamed(maintenanceTask);
+      return (
+        await actor.answer(
+          TheRowsOf('the follow-up rows', PmDashboardPage.followUpTable()),
+        )
+      ).filter(
+        (row) =>
+          row[Column.equipment] === equipmentName &&
+          row[Column.activity] === activityName,
+      );
+    },
+  );
+
+/** «تعویض روغن اکسترودر 1 در فعالیت های نیازمند پیگیری باشد» — on the dashboard the actor opened. */
+export const EnsureTheFollowUpIncludes = (maintenanceTask: string): Task =>
+  Task.where(
+    d`#actor ensures the follow-up lists ${maintenanceTask}`,
+    WaitUntil(PmDashboardPage.followUpTable().table(), isPresent()),
+    Ensure.that(TheFollowUpRowsFor(maintenanceTask).length, isGreaterThan(0)),
+  );
+
+/**
+ * «امکان ثبت انجام تعویض روغن اکسترودر 1 در داشبورد مدیریتی فنی به او داده نشود» — the task's row is
+ * in the follow-up table, and the table offers no «ثبت انجام …» at all (issue #161: a PM is
+ * recorded only after scanning its equipment's QR on the daily list).
+ */
+export const EnsureNotOfferedToRecordFromTheDashboard = (
+  maintenanceTask: string,
+): Task =>
+  Task.where(
+    d`#actor ensures the dashboard offers no way to record ${maintenanceTask}`,
+    Ensure.that(TheFollowUpRowsFor(maintenanceTask).length, isGreaterThan(0)),
+    Ensure.that(
+      PmDashboardPage.followUpTable().recordButtons().count(),
+      equals(0),
+    ),
+  );
