@@ -18,6 +18,19 @@ export interface ExecutionReport {
   readonly notes: string | null;
   /** The equipment's operating hours since the activity was last done on it. */
   readonly operatingHours: OperatingHours | null;
+  /**
+   * The client's id for one «ثبت انجام» of several items after a scan
+   * (issue #161), reused when it is sent again: at most one execution per
+   * plan item of a submission. Absent or `null` for an execution recorded on
+   * its own (the single-record route, and every one before issue #161).
+   */
+  readonly submissionId?: Identity | null;
+}
+
+/** What one sending of a PM submission (issue #161) shares across its items. */
+export interface PmSubmissionSending {
+  readonly equipmentId: Identity;
+  readonly performedById: Identity;
 }
 
 export interface MaintenanceExecutionProps extends ExecutionReport {
@@ -56,6 +69,7 @@ export class MaintenanceExecution
     const execution = new MaintenanceExecution(Identity.new(), {
       ...props,
       notes,
+      submissionId: props.submissionId ?? null,
     });
     execution.recordThat(
       new MaintenanceExecutionRecorded(
@@ -148,6 +162,23 @@ export class MaintenanceExecution
   /** Reported by the performer, or `null` when they gave none. */
   public operatingHours(): OperatingHours | null {
     return this.props.operatingHours;
+  }
+
+  /** The submission it was sent in (issue #161), `null` when recorded on its own. */
+  public submissionId(): Identity | null {
+    return this.props.submissionId ?? null;
+  }
+
+  /**
+   * Whether a sending of its submission (issue #161) says what it was
+   * recorded with — the same equipment and performer. A resend that does not
+   * is not the same submission.
+   */
+  public wasSentAs(sending: PmSubmissionSending): boolean {
+    return (
+      this.props.equipmentId.equals(sending.equipmentId) &&
+      this.props.performedById.equals(sending.performedById)
+    );
   }
 
   public status(): PmOccurrenceStatus.OnTime | PmOccurrenceStatus.Late {

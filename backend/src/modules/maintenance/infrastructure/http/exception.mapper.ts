@@ -9,6 +9,7 @@ import {
   PmPlanImportFileUnreadable,
   PmPlanImportFileUnreadableReason,
   PmPlanImportHasErrors,
+  PmSubmissionMismatch,
   QcActivityNameTaken,
   QcActivityNotFound,
   QcExecutionNotFound,
@@ -63,6 +64,7 @@ export class MaintenanceExceptionMapper implements ExceptionMapper {
       exception instanceof QcActivityNotFound ||
       exception instanceof QcExecutionNotFound ||
       exception instanceof QcSubmissionMismatch ||
+      exception instanceof PmSubmissionMismatch ||
       exception instanceof EquipmentNotFound ||
       exception instanceof QcActivityAlreadyAssigned ||
       exception instanceof QcActivityNotAssigned ||
@@ -283,6 +285,15 @@ export class MaintenanceExceptionMapper implements ExceptionMapper {
           'qc-submission-mismatch',
           'QC Submission Mismatch',
           'این ثبت پیش از این برای تجهیز، بازرس یا شماره ردیابی دیگری فرستاده شده است.',
+          { submissionId: exception.submissionId },
+        );
+      }
+
+      case exception instanceof PmSubmissionMismatch: {
+        return conflict(
+          'pm-submission-mismatch',
+          'PM Submission Mismatch',
+          'این ثبت پیش از این برای تجهیز یا ثبت کننده دیگری فرستاده شده است.',
           { submissionId: exception.submissionId },
         );
       }

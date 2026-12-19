@@ -41,6 +41,7 @@ overrides it.
 | `POST /pm-plan-imports/preview` | **SystemAdmin** | `PreviewPmPlanImportHandler` → 200 `PmPlanImportPreview`; multipart `file` (`.xlsx`, ≤ 5 MB); stores nothing (issue #127, see [Bulk import of PM plans](#bulk-import-of-pm-plans-issue-127)) |
 | `POST /pm-plan-imports` | **SystemAdmin** | `ImportPmPlansHandler` → 201 `PmPlanImportPreview` (what was added); the same file again; errors → 400 `pm-plan-import-has-errors` (`errors`), nothing added |
 | `POST /equipment/:id/pm-plan-items/:itemId/executions` | **schedule** | `RecordMaintenanceExecutionHandler` → 201 `{ id, dueDate }`; body `{ notes?, operatingHours? }` |
+| `POST /equipment/:id/pm-executions` | **schedule** | `RecordMaintenanceExecutionsHandler` → **200** `{ results: { planItemId, activityName, outcome, executionId, dueDate, problemType }[] }`; body `{ submissionId, items: { planItemId, notes?, operatingHours? }[] }` (issue #161, see [Several items in one PM submission](#several-items-in-one-pm-submission-issue-161)) |
 | `DELETE /equipment/:id/pm-plan-items/:itemId/executions` | **SystemAdmin** | `DeleteMaintenanceExecutionsHandler` → 204 — every execution of the row (none: still 204) |
 | `DELETE /equipment/:id/pm-plan-items/:itemId/executions/:executionId` | **SystemAdmin** | `DeleteMaintenanceExecutionHandler` → 204 — one execution (of another row: 404) |
 | `GET /pm-schedule/daily` | schedule | `GetDailyPmScheduleHandler` |
@@ -495,6 +496,7 @@ into the same exception through `infrastructure/persistence/unique-violation.ts`
 | `qc_activity.name` | `QcActivityNameTaken` → `qc-activity-name-taken` (`name`) |
 | `qc_assignment (equipment_id, qc_activity_id)` | `QcActivityAlreadyAssigned` → `qc-activity-already-assigned` (`equipmentId`, `activityId`) |
 | `qc_execution (submission_id, qc_activity_id)` | `QcActivityAlreadyRecordedInSubmission` — never a problem: `RecordQcExecutionsHandler` answers it with the record that got there first (issue #132) |
+| `maintenance_execution (submission_id, plan_item_id)` | `PmPlanItemAlreadyRecordedInSubmission` — never a problem: `RecordMaintenanceExecutionsHandler` answers it with the execution that got there first (issue #161) |
 
 The last index has no domain rule behind it. `EquipmentMapper` numbers items by their index in
 `planItems()`, so two requests that loaded the same plan and each added a *different* activity
@@ -528,7 +530,8 @@ since issue #119; only `withId` falls back to «این تجهیز کنار گذ�
 
 ## Known gap
 
-- **Recording an execution does not lock the equipment.** The handler checks that the equipment is
+- **Recording an execution does not lock the equipment** (one at a time, or several in a
+  submission — issue #161). The handler checks that the equipment is
   in service and the item is active, then saves only the execution. An execution can therefore
   commit after a concurrent retirement or deactivation that it raced. (It does hold
   `PM_SNAPSHOT_NAMES_LOCK`, so it cannot race a name correction — below.)
@@ -538,6 +541,63 @@ since issue #119; only `withId` falls back to «این تجهیز کنار گذ�
   a racing reactivation), the foreign key refuses the delete rather than orphan it, and
   `PrismaEquipmentRepository.delete()` turns that refusal (P2003) into a 409
   `equipment-changed-concurrently`: nothing is deleted, and a retry takes the new record too.
+
+## Several items in one PM submission (issue #161)
+
+Design: `docs/superpowers/specs/2026-12-19-pm-scan-only-recording-design.md`; plan beside it. PM
+work is recorded from the frontend only after scanning the equipment's QR: the operator ticks the
+scanned equipment's due and overdue rows and records them at once, each with its own notes and
+operating hours. It mirrors QC's [submission](#several-activities-in-one-submission-issue-132). The
+single-record route stays unchanged (the acceptance suite's API doors, and rules not about the
+screen, early recording included).
+
+- **The body** (`RecordMaintenanceExecutionsDto`, under the equipment controller): `submissionId`
+  (uuid, the client's, reused on resend), `items` (1–200, each `planItemId` once — empty, a repeat,
+  more than 200 or a malformed id is a 400 on `items`; notes ≤ 2000, blank → none; `operatingHours`
+  as on a single record, `IsOperatingHours`, `null` = none).
+- **The order `RecordMaintenanceExecutionsHandler` asks in**: unknown equipment → 404
+  `entity-not-found` (as every PM route); the submission's earlier executions
+  (`MaintenanceExecutionRepository.ofSubmission`), any made for another equipment or performer
+  (`MaintenanceExecution.wasSentAs`) → 409 `pm-submission-mismatch` (`PmSubmissionMismatch`,
+  `submissionId`), nothing recorded. Then each item in the order submitted, each in its own
+  `UnitOfWork.runExclusively(PM_SNAPSHOT_NAMES_LOCK)` that reloads the equipment (so the snapshot
+  names cannot race a correction, as on the single route): already recorded in this submission →
+  `recorded` with that execution (no new one, no event); not a plan item of **this** equipment →
+  `refused`, `pm-plan-item-not-found`, `activityName: null` (an item of another equipment is never
+  recorded against the URL's); otherwise `Equipment.recordExecutionOf()` — a deactivated row →
+  `refused`, `pm-plan-item-deactivated`; retired equipment → `refused`, `equipment-retired` (per
+  item, unlike QC's whole-sending 409: a resend after a retirement still gets its recorded items
+  back, and the rest say why). One `clock.now()` and one performer-name read for the whole
+  submission. `dueDate` is the occurrence recorded for, `null` when refused; `activityName` the
+  activity's current name.
+- **Each item is its own transaction**, deliberately not one unit of work for the submission: its
+  own audit entry (ADR 0007), a refusal never undoing another item, and the duplicate recovery
+  needing a fresh transaction (a unique violation aborts the one it happens in).
+- **Idempotency.** `maintenance_execution.submission_id` (nullable; migration
+  `…_maintenance_execution_submission`) with a unique key on `(submission_id, plan_item_id)`. Two
+  sendings of one submission at once are **serialised by the names lock**: the second's item finds
+  the first's execution inside its own lock and reports it, instead of recording the next
+  occurrence (which `(plan_item_id, due_date)` would not catch). The key is the backstop for a
+  writer without the lock: `PrismaMaintenanceExecutionRepository.save()` turns its P2002 into
+  `PmPlanItemAlreadyRecordedInSubmission`, and the handler — on that or on
+  `PmOccurrenceAlreadyRecorded`, which Postgres may report first — re-reads the submission and
+  reports the execution that got there first (or the 409 mismatch, if it was sent for another
+  equipment or performer; earlier items of this sending stay). Only an occurrence recorded by
+  something else is `refused`, `pm-occurrence-already-recorded`. NULLs never collide, so the single
+  route and every execution before issue #161 are unconstrained. A new `submissionId` always makes
+  new executions (the items' next occurrences).
+- `PmItemRecordingResult` (beside the command) builds each result; its `problemType`s are the single
+  route's problem types for the same refusals, plus `pm-plan-item-not-found`, written in the
+  application layer like QC's. The submission id is in no event or audit line.
+- **The dashboard's `recordable`** stays in its read model: the frontend no longer records from the
+  dashboard, but the flag costs nothing and documents the rule (see [Dashboard](#dashboard)).
+
+`test/integration/pm-group-recording.int-spec.ts` pins per-item transactions and audit entries
+(none naming the submission), a refused inactive row rolling back nothing, the shared instant, a
+resend and two concurrent sendings each leaving one execution per item, the unique key refusing a
+second save of one (submission, plan item), and single executions never held to it.
+`infrastructure/http/controllers/equipment/pm-executions.http.spec.ts` pins the route's roles and
+its 400s.
 
 ## System Admin exceptions (issue #110)
 
@@ -559,7 +619,8 @@ for the Technical Manager and the PM inspector.
   equipment goes through `Equipment.correctName()`, which skips `equipment-retired` and leaves it
   retired. Uniqueness is checked as ever, before anything is written.
 - **One lock for the names.** `PM_SNAPSHOT_NAMES_LOCK` (`application/service/pm-snapshot-names-lock.ts`)
-  is held by `RecordMaintenanceExecutionHandler` (which snapshots both names), `RenameEquipmentHandler`,
+  is held by `RecordMaintenanceExecutionHandler` (which snapshots both names) and
+  `RecordMaintenanceExecutionsHandler` (once per item, issue #161), `RenameEquipmentHandler`,
   `EditMaintenanceActivityHandler` (the latter after `ACTIVITY_SPECIALTY_LOCK`; nothing takes the
   two the other way round) and `ImportPmPlansHandler` (after `PM_PLAN_IMPORT_LOCK`, issue #127; likewise
   never the other way round), through `UnitOfWork.runExclusively`. Without it an execution recorded

@@ -15,7 +15,9 @@ export interface PlanItemDueDateRange {
 /**
  * The maintenance history. An implementation should also refuse a second
  * execution for one plan item's due date (a unique key), the backstop for two
- * executions recorded at once both targeting the same occurrence.
+ * executions recorded at once both targeting the same occurrence — and a
+ * second execution of one plan item in one submission (issue #161), with
+ * `PmPlanItemAlreadyRecordedInSubmission`.
  */
 export abstract class MaintenanceExecutionRepository extends EntityRepository<MaintenanceExecution> {
   /** Removes one execution, dispatching its released events (issue #110). */
@@ -37,6 +39,15 @@ export abstract class MaintenanceExecutionRepository extends EntityRepository<Ma
 
   /** Every execution of one plan item, in no particular order. */
   abstract forPlanItem(planItemId: Identity): Promise<MaintenanceExecution[]>;
+
+  /**
+   * Every execution recorded in submission `submissionId` (issue #161), in no
+   * particular order; none when it has recorded nothing (yet). At most one
+   * per plan item.
+   */
+  abstract ofSubmission(
+    submissionId: Identity,
+  ): Promise<MaintenanceExecution[]>;
 
   /** Every execution of one piece of equipment's plan items, deactivated ones included, in no particular order. */
   abstract forEquipment(equipmentId: Identity): Promise<MaintenanceExecution[]>;

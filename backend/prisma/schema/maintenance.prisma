@@ -97,10 +97,17 @@ model MaintenanceExecution {
   // The equipment's operating hours the performer reported (issue #108):
   // 0 to 1,000,000, two decimals. Null when none was given.
   operatingHours  Decimal? @map("operating_hours") @db.Decimal(9, 2)
+  // The client's id for one «ثبت انجام» of several items after a QR scan
+  // (issue #161), reused when it is sent again; null for an execution
+  // recorded on its own.
+  submissionId    String?  @map("submission_id")
 
   // One execution per occurrence: the backstop for two recordings at once
   // both targeting the same due date.
   @@unique([planItemId, dueDate])
+  // At most one execution per plan item of a submission: a resend makes none.
+  // NULLs never collide, so executions recorded on their own are unconstrained.
+  @@unique([submissionId, planItemId])
   @@index([equipmentId])
   @@map("maintenance_execution")
 }

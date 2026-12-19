@@ -2,6 +2,7 @@ import { ClassConstructor, plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 
 import { MaintenanceHistoryQueryDto } from './equipment/dto/maintenance-history-query.dto';
+import { RecordMaintenanceExecutionsDto } from './equipment/dto/record-maintenance-executions.dto';
 import { CompleteMissingSpecialtiesDto } from './maintenance-activity/dto/complete-missing-specialties.dto';
 import { MaintenanceActivityDto } from './maintenance-activity/dto/maintenance-activity.dto';
 import { MaintenanceNameDto } from './maintenance-name.dto';
@@ -21,6 +22,13 @@ async function invalidFields<T extends object>(
     forbidNonWhitelisted: true,
   });
   return errors.map((error) => error.property);
+}
+
+/** `count` plan items, each with its own id. */
+function planItems(count: number): { planItemId: string }[] {
+  return Array.from({ length: count }, (_, index) => ({
+    planItemId: `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`,
+  }));
 }
 
 describe('maintenance request bodies', () => {
@@ -498,6 +506,90 @@ describe('maintenance request bodies', () => {
       expect(
         await invalidFields(
           RecordQcExecutionsDto,
+          submission({ submissionId: value }),
+        ),
+      ).toEqual(['submissionId']);
+    });
+  });
+  describe('several PM plan items recorded in one submission (issue #161)', () => {
+    const OIL_CHANGE = '550e8400-e29b-41d4-a716-446655440000';
+    const GREASING = '6f1c1e9a-2b7e-4c1d-9f3e-0a1b2c3d4e5f';
+    const SUBMISSION = '7d444840-9dc0-41a6-9b1c-1e2ab0e4b0a5';
+
+    function submission(
+      overrides: Record<string, unknown> = {},
+    ): Record<string, unknown> {
+      return {
+        submissionId: SUBMISSION,
+        items: [
+          { planItemId: OIL_CHANGE, notes: 'فیلتر هم عوض شد' },
+          { planItemId: GREASING, operatingHours: 1250.5 },
+        ],
+        ...overrides,
+      };
+    }
+
+    it('is accepted with notes and operating hours per item', async () => {
+      expect(
+        await invalidFields(RecordMaintenanceExecutionsDto, submission()),
+      ).toEqual([]);
+    });
+
+    it('is accepted with 200 items, and an item’s hours null as none', async () => {
+      expect(
+        await invalidFields(
+          RecordMaintenanceExecutionsDto,
+          submission({ items: planItems(200) }),
+        ),
+      ).toEqual([]);
+      expect(
+        await invalidFields(
+          RecordMaintenanceExecutionsDto,
+          submission({
+            items: [{ planItemId: OIL_CHANGE, operatingHours: null }],
+          }),
+        ),
+      ).toEqual([]);
+    });
+
+    it.each([
+      ['missing', undefined],
+      ['empty', []],
+      ['more than 200', planItems(201)],
+      [
+        'naming one plan item twice',
+        [{ planItemId: OIL_CHANGE }, { planItemId: OIL_CHANGE }],
+      ],
+      ['with a malformed plan item id', [{ planItemId: 'not-a-uuid' }]],
+      [
+        'with notes longer than 2000 characters',
+        [{ planItemId: OIL_CHANGE, notes: 'ن'.repeat(2001) }],
+      ],
+      [
+        'with negative operating hours',
+        [{ planItemId: OIL_CHANGE, operatingHours: -5 }],
+      ],
+      [
+        'with operating hours that are not a number',
+        [{ planItemId: OIL_CHANGE, operatingHours: 'abc' }],
+      ],
+      ['not a list', { planItemId: OIL_CHANGE }],
+    ])('is refused when its items are %s', async (_label, value) => {
+      expect(
+        await invalidFields(
+          RecordMaintenanceExecutionsDto,
+          submission({ items: value }),
+        ),
+      ).toEqual(['items']);
+    });
+
+    it.each([
+      ['missing', undefined],
+      ['not a uuid', 'submission-1'],
+    ])('is refused when its submission id is %s', async (_label, value) => {
+      expect(
+        await invalidFields(
+          RecordMaintenanceExecutionsDto,
           submission({ submissionId: value }),
         ),
       ).toEqual(['submissionId']);

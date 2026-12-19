@@ -1,4 +1,5 @@
 import { DomainEvent, EntityNotFound, Identity } from '@framework/domain';
+import { PmPlanItemAlreadyRecordedInSubmission } from '@maintenance/domain/exceptions/pm-plan-item-already-recorded-in-submission.exception';
 import {
   MaintenanceExecution,
   Performer,
@@ -25,7 +26,17 @@ export class InMemoryMaintenanceExecutionRepository extends MaintenanceExecution
     return execution;
   }
 
+  // The unique key on (submission, plan item) as the database holds it.
   save(entity: MaintenanceExecution): Promise<void> {
+    const submissionId = entity.submissionId();
+    if (submissionId && this.recordedInSubmission(entity, submissionId)) {
+      return Promise.reject(
+        PmPlanItemAlreadyRecordedInSubmission.of(
+          submissionId.asString(),
+          entity.planItemId().asString(),
+        ),
+      );
+    }
     this.executionsById.set(entity.id.asString(), entity);
     this.savedEvents.push(...entity.releaseEvents());
     return Promise.resolve();
@@ -57,6 +68,14 @@ export class InMemoryMaintenanceExecutionRepository extends MaintenanceExecution
     return Promise.resolve(
       [...this.executionsById.values()].filter((execution) =>
         execution.planItemId().equals(planItemId),
+      ),
+    );
+  }
+
+  ofSubmission(submissionId: Identity): Promise<MaintenanceExecution[]> {
+    return Promise.resolve(
+      this.all().filter(
+        (execution) => execution.submissionId()?.equals(submissionId) === true,
       ),
     );
   }
@@ -142,6 +161,19 @@ export class InMemoryMaintenanceExecutionRepository extends MaintenanceExecution
     );
   }
 
+  private recordedInSubmission(
+    entity: MaintenanceExecution,
+    submissionId: Identity,
+  ): boolean {
+    return this.all().some(
+      (execution) =>
+        !execution.id.equals(entity.id) &&
+        execution.submissionId()?.equals(submissionId) === true &&
+        execution.planItemId().equals(entity.planItemId()),
+    );
+  }
+
+  /** Every execution, in the order they were saved. */
   all(): MaintenanceExecution[] {
     return [...this.executionsById.values()];
   }

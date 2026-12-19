@@ -567,6 +567,11 @@ cases build a Nest testing module from the real modules (no HTTP), set the actor
   through the real reader, its new items added across several pieces of equipment with an audit
   entry each, every one rolled back when a later audit entry fails, and a deactivation committed
   by another connection after the import's first read kept (the locked fresh load).
+- `pm-group-recording.int-spec.ts` — several PM plan items recorded in one submission after a QR
+  scan (issue #161): each in its own transaction with its own audit entry (none naming the
+  submission), a refused inactive row rolling back nothing, a resend and two concurrent sendings
+  each leaving one execution per item, the unique key on (submission, plan item) refusing a second
+  save, and single executions never held to it.
 - `orders.int-spec.ts` — orders (issue #101) against MIs: two concurrent modifications of one order both
   kept (`OrderRepository.modify()`'s row lock); the System Admin's renumbering of an order in use
   carried into its daily BOMs' `order_number` with the rest of each row (`updated_at` included)

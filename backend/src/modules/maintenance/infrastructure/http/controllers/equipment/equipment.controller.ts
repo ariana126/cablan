@@ -13,6 +13,8 @@ import {
 } from '@framework/infrastructure';
 import { DeleteEquipmentCommand } from '@maintenance/application/commands/delete-equipment/delete-equipment.command';
 import { ReactivateEquipmentCommand } from '@maintenance/application/commands/reactivate-equipment/reactivate-equipment.command';
+import { PmExecutionsRecording } from '@maintenance/application/commands/record-maintenance-executions/pm-item-recording-result';
+import { RecordMaintenanceExecutionsCommand } from '@maintenance/application/commands/record-maintenance-executions/record-maintenance-executions.command';
 import { RegisterEquipmentCommand } from '@maintenance/application/commands/register-equipment/register-equipment.command';
 import { RenameEquipmentCommand } from '@maintenance/application/commands/rename-equipment/rename-equipment.command';
 import { RetireEquipmentCommand } from '@maintenance/application/commands/retire-equipment/retire-equipment.command';
@@ -29,6 +31,7 @@ import {
   MAINTENANCE_PLANNER_ROLES,
   PM_SCHEDULE_ROLES,
 } from '@maintenance/domain/value/maintenance-roles';
+import { OperatingHours } from '@maintenance/domain/value/operating-hours.vo';
 import {
   CreatedIdSchema,
   EquipmentDetailSchema,
@@ -38,6 +41,8 @@ import {
   EquipmentRetiredResponse,
   ForbiddenResponse,
   MaintenanceHistoryEntrySchema,
+  PmExecutionsRecordingSchema,
+  PmSubmissionMismatchResponse,
   ReactivationBadRequestResponse,
 } from '@maintenance/infrastructure/http/maintenance-schemas';
 import {
@@ -71,6 +76,7 @@ import {
 import { EquipmentNameDto } from './dto/equipment-name.dto';
 import { MaintenanceHistoryQueryDto } from './dto/maintenance-history-query.dto';
 import { ReactivateEquipmentDto } from './dto/reactivate-equipment.dto';
+import { RecordMaintenanceExecutionsDto } from './dto/record-maintenance-executions.dto';
 import { RenameEquipmentDto } from './dto/rename-equipment.dto';
 
 @ApiTags('Equipment')
@@ -233,6 +239,39 @@ export class EquipmentController {
               CalendarDate.fromString(query.to),
             )
           : null,
+      ),
+    );
+  }
+
+  @Post(':id/pm-executions')
+  @Roles(...PM_SCHEDULE_ROLES)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary:
+      'Record several PM plan items of the equipment as done, now, by the signed-in user, after a scan of its QR — each item accepted or refused on its own, each with its own notes and operating hours; the same submission sent again records nothing twice',
+  })
+  @ApiOkResponse({ schema: PmExecutionsRecordingSchema })
+  @ApiBadRequestResponse({ schema: ValidationErrorSchema })
+  @ApiNotFoundResponse({ schema: EntityNotFoundSchema })
+  @ApiConflictResponse(PmSubmissionMismatchResponse)
+  async recordExecutions(
+    @Param('id') id: string,
+    @Body() body: RecordMaintenanceExecutionsDto,
+    @CurrentUser() actingUser: AuthenticatedUser,
+  ): Promise<PmExecutionsRecording> {
+    return this.commandBus.execute(
+      new RecordMaintenanceExecutionsCommand(
+        Identity.fromString(id),
+        actingUser.id,
+        Identity.fromString(body.submissionId),
+        body.items.map((item) => ({
+          planItemId: Identity.fromString(item.planItemId),
+          notes: item.notes,
+          operatingHours:
+            item.operatingHours === undefined
+              ? null
+              : OperatingHours.of(item.operatingHours),
+        })),
       ),
     );
   }

@@ -464,6 +464,76 @@ export const RecordedExecutionSchema = {
   properties: { id: ID, dueDate: DATE },
 };
 
+// Issue #161: what became of each plan item of one submission.
+export const PmItemRecordingResultSchema = {
+  required: [
+    'planItemId',
+    'activityName',
+    'outcome',
+    'executionId',
+    'dueDate',
+    'problemType',
+  ],
+  properties: {
+    planItemId: ID,
+    activityName: {
+      type: 'string',
+      example: 'تعویض روغن',
+      nullable: true,
+      description:
+        'Its activity’s current name; null when the equipment has no plan item with this id',
+    },
+    outcome: { type: 'string', enum: ['recorded', 'refused'] },
+    executionId: {
+      ...ID,
+      nullable: true,
+      description:
+        'Its execution — made now, or by an earlier sending of the same submission; null when refused',
+    },
+    dueDate: {
+      ...DATE,
+      nullable: true,
+      description: 'The occurrence it was recorded for; null when refused',
+    },
+    problemType: {
+      type: 'string',
+      nullable: true,
+      enum: [
+        'pm-plan-item-not-found',
+        'pm-plan-item-deactivated',
+        'equipment-retired',
+        'pm-occurrence-already-recorded',
+        null,
+      ],
+      description:
+        'Why it was refused — the single-record route’s problem type for the same refusal, or `pm-plan-item-not-found` for no plan item of this equipment; null when recorded',
+    },
+  },
+};
+
+export const PmExecutionsRecordingSchema = {
+  required: ['results'],
+  properties: {
+    results: {
+      type: 'array',
+      description: 'One per submitted plan item, in the order submitted',
+      items: PmItemRecordingResultSchema,
+    },
+  },
+};
+
+export const PmSubmissionMismatchResponse = {
+  description:
+    '`pm-submission-mismatch` when the submission was recorded before for another equipment or performer — nothing recorded',
+  schema: domainErrorSchema(
+    'pm-submission-mismatch',
+    'PM Submission Mismatch',
+    409,
+    'این ثبت پیش از این برای تجهیز یا ثبت کننده دیگری فرستاده شده است.',
+    { submissionId: ID },
+  ),
+};
+
 export const ForbiddenResponse = {
   description: 'The signed-in user’s role may not do this',
   schema: { properties: { title: { type: 'string', example: 'Forbidden' } } },

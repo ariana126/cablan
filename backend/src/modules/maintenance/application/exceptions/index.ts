@@ -7,6 +7,7 @@ export { MaintenanceActivityNameTaken } from './maintenance-activity-name-taken.
 export type { PmPlanImportFileUnreadableReason } from './pm-plan-import-file-unreadable.exception';
 export { PmPlanImportFileUnreadable } from './pm-plan-import-file-unreadable.exception';
 export { PmPlanImportHasErrors } from './pm-plan-import-has-errors.exception';
+export { PmSubmissionMismatch } from './pm-submission-mismatch.exception';
 export { QcActivityNameTaken } from './qc-activity-name-taken.exception';
 export { QcActivityNotFound } from './qc-activity-not-found.exception';
 export { QcActivityStillReferenced } from './qc-activity-still-referenced.exception';

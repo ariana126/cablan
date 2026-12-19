@@ -14,6 +14,7 @@ import {
   MaintenanceActivityNameTaken,
   PmPlanImportFileUnreadable,
   PmPlanImportHasErrors,
+  PmSubmissionMismatch,
   QcActivityNameTaken,
   QcActivityNotFound,
   QcExecutionNotFound,
@@ -238,6 +239,14 @@ describe('MaintenanceExceptionMapper', () => {
       'qc-submission-mismatch',
       409,
       'این ثبت پیش از این برای تجهیز، بازرس یا شماره ردیابی دیگری فرستاده شده است.',
+      { submissionId: ACTIVITY_ID },
+    ],
+    [
+      'a PM submission sent again for another equipment or performer',
+      PmSubmissionMismatch.of(Identity.fromString(ACTIVITY_ID)),
+      'pm-submission-mismatch',
+      409,
+      'این ثبت پیش از این برای تجهیز یا ثبت کننده دیگری فرستاده شده است.',
       { submissionId: ACTIVITY_ID },
     ],
     [

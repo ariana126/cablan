@@ -310,7 +310,8 @@ export class Equipment extends AggregateRoot {
   /**
    * The item's job was done at `performedAt` by `performer`: an execution of
    * the item's next due occurrence, given the item's `executions` so far, with
-   * what the performer `report`ed (notes, operating hours). The
+   * what the performer `report`ed (notes, operating hours, and the
+   * submission it was sent in, if any — issue #161). The
    * activity is the one the item schedules; `activityName` is what it is
    * called now, for the history to keep (the item's own copy dates from when
    * it was added). The execution is its own aggregate — this records no event
@@ -342,6 +343,7 @@ export class Equipment extends AggregateRoot {
       performedByName: performer.name,
       notes: report.notes,
       operatingHours: report.operatingHours,
+      submissionId: report.submissionId ?? null,
     });
   }
 

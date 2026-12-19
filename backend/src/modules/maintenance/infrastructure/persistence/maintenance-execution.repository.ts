@@ -6,6 +6,7 @@ import {
   PrismaService,
 } from '@framework/infrastructure';
 import { PmOccurrenceAlreadyRecorded } from '@maintenance/domain/exceptions/pm-occurrence-already-recorded.exception';
+import { PmPlanItemAlreadyRecordedInSubmission } from '@maintenance/domain/exceptions/pm-plan-item-already-recorded-in-submission.exception';
 import {
   MaintenanceExecution,
   Performer,
@@ -40,6 +41,8 @@ export interface MaintenanceExecutionRecord {
   notes: string | null;
   /** A `numeric(9,2)` column, which Prisma reads as a `Decimal`. */
   operatingHours: Prisma.Decimal | null;
+  /** Issue #161's submission, `null` for an execution recorded on its own. */
+  submissionId: string | null;
 }
 
 function toDomain(record: MaintenanceExecutionRecord): MaintenanceExecution {
@@ -58,6 +61,10 @@ function toDomain(record: MaintenanceExecutionRecord): MaintenanceExecution {
       record.operatingHours === null
         ? null
         : OperatingHours.of(record.operatingHours.toNumber()),
+    submissionId:
+      record.submissionId === null
+        ? null
+        : Identity.fromString(record.submissionId),
   });
 }
 
@@ -77,6 +84,7 @@ function toPersistence(
     performedByName: entity.performedByName(),
     notes: entity.notes(),
     operatingHours: hoursOf(entity),
+    submissionId: entity.submissionId()?.asString() ?? null,
   };
 }
 
@@ -103,12 +111,25 @@ export class PrismaMaintenanceExecutionRepository
   /**
    * Two executions recorded at once can both target the same occurrence;
    * the unique key on `(plan_item_id, due_date)` refuses the second, which
-   * surfaces as a 409 rather than a raw Prisma error.
+   * surfaces as a 409 rather than a raw Prisma error. A second execution of
+   * one plan item in one submission (issue #161) is refused by the key on
+   * `(submission_id, plan_item_id)`, rolling this save and its audit entry
+   * back.
    */
   async save(entity: MaintenanceExecution): Promise<void> {
     try {
       await super.save(entity);
     } catch (error) {
+      const submissionId = entity.submissionId();
+      if (
+        submissionId &&
+        isUniqueViolationOn(error, 'submission_id', 'plan_item_id')
+      ) {
+        throw PmPlanItemAlreadyRecordedInSubmission.of(
+          submissionId.asString(),
+          entity.planItemId().asString(),
+        );
+      }
       if (isUniqueViolationOn(error, 'plan_item_id', 'due_date')) {
         throw PmOccurrenceAlreadyRecorded.of(
           entity.planItemId().asString(),
@@ -170,6 +191,13 @@ export class PrismaMaintenanceExecutionRepository
   async forPlanItem(planItemId: Identity): Promise<MaintenanceExecution[]> {
     const records = await this.txHost.tx.maintenanceExecution.findMany({
       where: { planItemId: planItemId.asString() },
+    });
+    return records.map((record) => toDomain(record));
+  }
+
+  async ofSubmission(submissionId: Identity): Promise<MaintenanceExecution[]> {
+    const records = await this.txHost.tx.maintenanceExecution.findMany({
+      where: { submissionId: submissionId.asString() },
     });
     return records.map((record) => toDomain(record));
   }

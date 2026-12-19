@@ -14,6 +14,7 @@ import { EditMaintenanceActivityHandler } from '@maintenance/application/command
 import { ImportPmPlansHandler } from '@maintenance/application/commands/import-pm-plans/import-pm-plans.handler';
 import { ReactivateEquipmentHandler } from '@maintenance/application/commands/reactivate-equipment/reactivate-equipment.handler';
 import { RecordMaintenanceExecutionHandler } from '@maintenance/application/commands/record-maintenance-execution/record-maintenance-execution.handler';
+import { RecordMaintenanceExecutionsHandler } from '@maintenance/application/commands/record-maintenance-executions/record-maintenance-executions.handler';
 import { RecordQcExecutionHandler } from '@maintenance/application/commands/record-qc-execution/record-qc-execution.handler';
 import { RecordQcExecutionsHandler } from '@maintenance/application/commands/record-qc-executions/record-qc-executions.handler';
 import { RegisterEquipmentHandler } from '@maintenance/application/commands/register-equipment/register-equipment.handler';
@@ -43,6 +44,8 @@ export const CommandHandlers = [
   ImportPmPlansHandler,
   // executions
   RecordMaintenanceExecutionHandler,
+  // several items in one submission, after a QR scan (issue #161)
+  RecordMaintenanceExecutionsHandler,
   DeleteMaintenanceExecutionHandler,
   DeleteMaintenanceExecutionsHandler,
   // production QC (issue #119)
