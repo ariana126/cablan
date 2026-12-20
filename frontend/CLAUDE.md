@@ -179,6 +179,25 @@ day); `core/date/calendar-date.ts` converts both ways through the date's _local_
 `matchesSearch`) folds Arabic/Persian letter variants, digit scripts, ZWNJ, tatweel and diacritics
 so a value stays findable. Never display or send the folded text.
 
+#### Naming the MI
+
+An MI has one name in the UI (issue #167, design
+`docs/superpowers/specs/2026-12-20-unify-mi-naming-design.md`); «دستور ساخت» is not used. Classify
+any new text by this table:
+
+| Kind of text                                                                                                                                                                         | Rule                                    | Examples                                                                                      |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------- | --------------------------------------------------------------------------------------------- |
+| Visible label of the thing: menu entry, page, tab or sheet title, dialog heading, button, menu item, field label, column header, filter label, audit record type or field, tab title | «روش تولید (MI)» / «روش‌های تولید (MI)» | «مدیریت روش‌های تولید (MI)», «ثبت روش تولید (MI)», «تعداد روش تولید (MI)»                     |
+| Add action                                                                                                                                                                           | «افزودن روش تولید (MI)»                 | the MI page, a product's MI tab, an order's details and its add dialog                        |
+| Sentence: message, description, empty state, hint, error, confirmation body, offer question                                                                                          | «روش تولید», never «(MI)»               | «دست کم یک روش تولید انتخاب کنید.», «هیچ روش تولیدی ثبت نشده است.»                            |
+| A sentence quoting a label                                                                                                                                                           | quotes the label as it is               | «… فیلتر «روش تولید (MI)» در دسترس نیست.»                                                     |
+| Number only: a column, field or message about the code itself                                                                                                                        | «کد MI»                                 | the standard BOMs' and daily BOMs' «کد MI» columns, the daily-BOM and MI forms' «کد MI» field |
+| Accessible-only names (`aria-label`s not shown as text), filter options                                                                                                              | unchanged                               | «عملیات روش تولید <code>», «دارای روش تولید» / «فاقد روش تولید»                               |
+
+A field that offers code **and** product («1001 — کابل 2.5», the order form's and the add dialog's)
+names the thing, so it is «روش‌های تولید (MI)» / «روش تولید (MI)»; one listing codes alone stays «کد
+MI». A label used in a Playwright `RegExp` must escape its parentheses.
+
 ## Monorepo integration
 
 An Angular 21 app (project `cablan-frontend`), one subproject of the monorepo — **read the root
@@ -505,12 +524,12 @@ src/
 reshaped by the MI design). Each offer is the generic `OfferDialog` (`ui/offer-dialog/`, data `{
 question, acceptLabel }`, «خیر» / the accept label, closing `true` only on accept); the offers and
 the chain live in `features/manufacturing-instructions/mi-offers.ts`. After a product is registered,
-`ProductActions.offerMi` (see [The product pages](#the-product-pages)) asks `MI_OFFER` («… روش تولید تعریف کنید؟», «بله، تعریف روش تولید», only for
+`ProductActions.offerMi` (see [The product pages](#the-product-pages)) asks `MI_OFFER` («… روش تولید تعریف کنید؟», «بله، افزودن روش تولید (MI)», only for
 `canManageManufacturingInstructions`) and, on accept, opens `MiFormDialog` in create mode with
 `lockedProductId` — the product shown as a plain «محصول:» line, no picker. Once an MI is registered
-— from that offer or the MI page's «روش تولید جدید» (`registerMi`) — it asks `STANDARD_BOM_OFFER`
+— from that offer or the MI page's «افزودن روش تولید (MI)» (`registerMi`) — it asks `STANDARD_BOM_OFFER`
 («بله، تعریف آنالیز استاندارد», only for `canManageStandardBoms`) and opens `StandardBomFormDialog`
-with `{ mode: 'create', mis: [mi], lockedMiId }`, the MI shown as «روش تولید: <MI code> — <product>».
+with `{ mode: 'create', mis: [mi], lockedMiId }`, the MI shown as «روش تولید (MI): <MI code> — <product>».
 That is why `ProductsGateway.register` and `ManufacturingInstructionsGateway.register` return the
 registered record and both forms close with it in create mode (edit still closes with `true`).
 A cancelled form registers nothing and offers nothing: a bare `mat-dialog-close` («انصراف», the
@@ -518,7 +537,7 @@ head's ×) closes with `''`, Escape and the backdrop with `undefined`, so a cons
 record itself (`typeof result === 'object'`), and a spec mocks a cancel with both.
 
 **«تعریف … مشابه» is a pre-filled create, never an edit** (issue #133). The products, MI and
-standard-BOMs row menus offer «تعریف محصول مشابه» / «تعریف روش تولید مشابه» / «تعریف آنالیز مشابه»
+standard-BOMs row menus offer «تعریف محصول مشابه» / «تعریف روش تولید (MI) مشابه» / «تعریف آنالیز مشابه»
 (same gating as each page's «افزودن …» button); each opens its form dialog in **create** mode with a
 `source` (`ProductFormDialogData` / `MiFormDialogData` / `StandardBomFormDialogData`) that pre-fills
 every field and the composition. A similar standard BOM is always for its source's MI (fixed, no
@@ -1424,15 +1443,18 @@ ADR 0011). A product may have several MIs; standard BOMs, orders and daily BOMs 
 `update` (`PATCH` answers the read model), `delete`). Writers are `canManageManufacturingInstructions`
 (مدیر سیستم، مدیریت، مدیر کارخانه); the API lets every production role read.
 
-- **`/manufacturing-instructions`** (`features/manufacturing-instructions/`), menu «روش تولید» under
-  «اطلاعات پایه», directly above «محصولات», for `MANAGERS`. h1 «مدیریت روش‌های تولید», filled «روش
-  تولید جدید» (writers), a data sheet «فهرست روش‌های تولید» searched by «جستجوی کد MI یا محصول»;
+- **`/manufacturing-instructions`** (`features/manufacturing-instructions/`), menu «روش تولید (MI)»
+  under «اطلاعات پایه», directly above «محصولات», for `MANAGERS`. h1 «مدیریت روش‌های تولید (MI)»,
+  description «برای هر گونه از محصول: کد MI، متراژ استاندارد و اجزا و مواد اولیه», filled «افزودن
+  روش تولید (MI)» (writers), a data sheet «فهرست روش‌های تولید (MI)» searched by «جستجوی کد MI یا
+  محصول»;
   columns «کد MI», «محصول» (full name), «کد محصول» («-» when null), «متراژ استاندارد» (Persian
-  digits), and the row menu «عملیات بیشتر برای {miCode}»: «ویرایش», «تعریف روش تولید مشابه»,
+  digits), and the row menu «عملیات بیشتر برای {miCode}»: «ویرایش», «تعریف روش تولید (MI) مشابه»,
   «تعریف آنالیز استاندارد» (`canManageStandardBoms`), then «حذف» under a divider. Writers also read
   products, components and materials for the form. After a delete the list re-reads and focus goes
-  to «روش تولید جدید».
-- **`MiFormDialog`** («ثبت روش تولید جدید» / «ویرایش روش تولید {miCode}», submit «ثبت روش تولید»):
+  to «افزودن روش تولید (MI)».
+- **`MiFormDialog`** («ثبت روش تولید (MI) جدید» / «ویرایش روش تولید (MI) {miCode}», submit «ثبت
+  روش تولید (MI)»; a similar MI opens under the registration title):
   the product picker («<full name> — <full code>», the full name once chosen; a fixed product is a
   plain «محصول:» line), «کد MI» (taken: `mi-code-already-exists` on the field), «متراژ استاندارد»
   (blank until typed, above zero), then the composition editor: «افزودن جز», per component a
@@ -1440,11 +1462,12 @@ ADR 0011). A product may have several MIs; standard BOMs, orders and daily BOMs 
   (focus follows the moved row). An MI with no component is refused at the form root before sending.
   In use, edits are refused (`recordHasDependentsMessage()` at the form root), except the System
   Admin's correction (issues #136, #147) — see [Gateways](#gateways-how-features-reach-the-api).
-- **`ConfirmDeleteMiDialog`** names the MI; an MI in use shows the refusal in the dialog.
+- **`ConfirmDeleteMiDialog`** («حذف روش تولید (MI)», head and button) names the MI; an MI in use
+  shows the refusal in the dialog.
 - **Products**: a product's page lists its MIs and their standard BOMs and writes them through these
   same dialogs, the product fixed (see [The product pages](#the-product-pages)); a new product is
   offered its MI (the chain under [Directory layout](#directory-layout)).
-- **Standard BOMs** pick an MI («روش تولید», a searchable select of «<MI code> — <product>»), and
+- **Standard BOMs** pick an MI («روش تولید (MI)», a searchable select of «<MI code> — <product>»), and
   their composition is the MI's, read-only, with only the weights typed; the MI is locked in the edit
   form, which never sends `manufacturingInstructionId`. The list adds «تاریخ ثبت» (Jalali, viewer's
   zone) and «جاری» («بله»/«خیر»: the MI's newest standard BOM is its current one), and is ordered by MI code, then
@@ -1571,7 +1594,7 @@ finds a product, `/products/:id` («پرونده محصول») shows one in full
   nobody inherits another person's search. A chosen folder or filter value that is gone by now is
   dropped by derivation (`liveBranch`, `liveFilters`); the store is not rewritten.
 - **The MIs are read beside the list, and their failure is not an empty answer**: the count is «نامشخص»,
-  never 0, the «روش تولید» filter is off (a kept one is ignored) and a banner offers a retry. On the
+  never 0, the «روش تولید (MI)» filter is off (a kept one is ignored) and a banner offers a retry. On the
   product's page a failed standard-BOM read likewise leaves the MIs, and a tab without its read has no
   count.
 - **A write marks its row** («تازه ثبت شد» / «ویرایش شد») and says so in `.list-note`, a live region that
@@ -1660,7 +1683,7 @@ URI-encoded — `define`, `addMiCode`, `update`, `delete`).
   - **The table**: `orderNumber` «شماره سفارش» (the cell's text is exactly the number, inside an
     icon-less button named «جزئیات سفارش <n>» — the one exception to "every button carries an
     icon", by the stakeholder's call), `products` «محصول» (each distinct product, a `<li>` each),
-    `miCodeCount` «تعداد کد MI». No daily-BOM column, **no row actions**. The hint above it is two
+    `miCodeCount` «تعداد روش تولید (MI)». No daily-BOM column, **no row actions**. The hint above it is two
     sentences, switched by the cards' container query (`@container stacked-table (width < 40rem)`):
     «برای مشاهده جزئیات هر سفارش روی ردیف آن کلیک کنید.» for the table, «برای دیدن جزئیات هر سفارش
     روی کارت آن بزنید.» for the cards (issue #166). The button's hit area is stretched over its row
@@ -1671,17 +1694,17 @@ URI-encoded — `define`, `addMiCode`, `update`, `delete`).
     button — at the card's end edge, `pointer-events: none` so the row's one hit area still takes
     the tap; the card keeps end padding so no value runs under it.
   - **The header**: the description is `description` + `descriptionDetail` (see "Phones"), so a
-    phone reads only «هر سفارش و کدهای MI تخصیص‌یافته به آن». For writers the page column is
+    phone reads only «هر سفارش و روش‌های تولید تخصیص‌یافته به آن». For writers the page column is
     `.pinned-actions` and «تعریف سفارش» sits in a `.pinned-actions__bar`, pinned to the bottom of a
     phone's screen; a reader gets neither, so no empty bar and no reserved room.
   - **`OrderDetailsDialog`** (`MatDialog`, 34rem; backdrop click and Escape close it): headed «جزئیات
-    سفارش <n>» (`app-dialog-head`, so that is the dialog's name; its close is «بستن»), the list «کدهای
-    MI» — each code beside its product in one row, a subgrid so the codes line up and a long name
-    wraps in its own track — and, for writers, a footer «افزودن کد MI», «ویرایش», «حذف» (named by
+    سفارش <n>» (`app-dialog-head`, so that is the dialog's name; its close is «بستن»), the list «روش‌های
+    تولید (MI)» — each code beside its product in one row, a subgrid so the codes line up and a long name
+    wraps in its own track — and, for writers, a footer «افزودن روش تولید (MI)», «ویرایش», «حذف» (named by
     their text alone; «حذف» `button--danger`, pushed to the far end). Below 40rem of viewport it
     opens full screen (issue #165, `panelClass: 'dialog--full-on-phone'`, see "Phones"): the codes
-    scroll between a fixed head and footer, each code over its product at full width, «افزودن کد
-    MI» and «ویرایش» in one row and «حذف» alone under them, all 48px. No daily-BOM count. **One dialog
+    scroll between a fixed head and footer, each code over its product at full width, «افزودن روش
+    تولید (MI)» and «ویرایش» in one row and «حذف» alone under them, all 48px. No daily-BOM count. **One dialog
     at a time**: an action closes the details with `{ action, order }` and the page opens that
     action's dialog; when it closes the page re-reads if something was saved and reopens the details
     on the same order (cancelled too), except after a delete — then focus goes to «تعریف سفارش». The
@@ -1694,11 +1717,11 @@ URI-encoded — `define`, `addMiCode`, `update`, `delete`).
     (`canCorrectRecordsInUse`), an order with `dailyBomCount > 0` has «ویرایش» and «حذف» disabled
     with `disabledInteractive` (focusable, `aria-disabled`; the click handlers ignore them) and
     `aria-describedby` → the visible reason `orderInUseReason(n)` (which still states the count — a
-    warning, not a statistic). «افزودن کد MI» stays open.
+    warning, not a statistic). «افزودن روش تولید (MI)» stays open.
   - Writers also read `GET /manufacturing-instructions`: `miCodeOptions()` (`mi-code-option.ts`)
     names each MI code by its **product** («1001 — کابل 2.5») — every MI, one without a standard BOM
     included — and the dialogs take those options, not MIs.
-- **`OrderFormDialog`** («تعریف سفارش» / «ویرایش سفارش …»): «شماره سفارش» and «کدهای MI», a
+- **`OrderFormDialog`** («تعریف سفارش» / «ویرایش سفارش …»): «شماره سفارش» and «روش‌های تولید (MI)», a
   `mat-chip-grid` (bound with `[formField]` — signal forms' CVA interop) whose input is a
   `matAutocomplete` combobox: typing narrows the options by code or product (`offeredMiCodes`), a
   pick becomes a `mat-chip-row` with a remove button «برداشتن <code>», a chosen code is no longer
@@ -1707,7 +1730,7 @@ URI-encoded — `define`, `addMiCode`, `update`, `delete`).
   here) has its codes locked — `disabled()` on the field, chips without remove, the hint
   `MI_CODES_LOCKED_HINT`. Saves through `CorrectionConfirmation` with `correctable` = the MI codes
   unchanged as a set. **`AddOrderMiCodeDialog`**: names the order, lists its codes with products,
-  then «کد MI», a single-value `matAutocomplete` (`[formField]` on the input) offering only codes the
+  then «روش تولید (MI)», a single-value `matAutocomplete` (`[formField]` on the input) offering only codes the
   order lacks; the text must name one of them exactly (typed whole, any digits, or picked) or it is
   `MI_CODE_NOT_OFFERED`; submit «افزودن». **`ConfirmDeleteOrderDialog`**: names the order, «این کار
   قابل بازگشت نیست.», submit «حذف»; for the System Admin and an order with daily BOMs it adds «N
@@ -1783,7 +1806,7 @@ URI-encoded — `define`, `addMiCode`, `update`, `delete`).
   تایید». A disabled «کد MI» says why in its `mat-hint` («ابتدا شماره سفارش را وارد کنید.», «در حال
   یافتن سفارش…», «این سفارش کد MI ندارد؛ در «سفارشات» تعیین می‌شود.»).
 - **Dependents**: kind `order` reads «N سفارش» (a standard BOM an order holds). The audit log names
-  record type `Order` «سفارش» and field `miCodes` «کدهای MI».
+  record type `Order` «سفارش» and field `miCodes` «روش‌های تولید (MI)».
 
 ## Daily-BOM approval
 
@@ -2008,7 +2031,7 @@ panel open, not found, a dropped value in the form, and the form's temporary way
 stubbed on), the product classification's dialogs, change
 confirmation and refusals, and its temporary registration switch off and refused
 (`classificationStates`, desktop and phone), the `/boms` preview, the `/boms` edit-details dialog, `/orders`' details panel (desktop and
-phone) and its «افزودن کد MI» autocomplete, and
+phone) and its «افزودن روش تولید (MI)» autocomplete, and
 `/pm-schedule/overview`'s table view, occurrence details dialog and busy-day list, and the QC
 pages' define dialog refusing a blank title, a record's details dialog, the scan dialog, the
 `/qc-inspection` recording dialog (its "choose one" alert, and a ticked row's notes — desktop and
