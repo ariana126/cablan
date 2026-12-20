@@ -10,6 +10,11 @@
  * would part what the eye reads from the reading and focus order (WCAG 1.3.2 / 2.4.3), so a table
  * keeps its identifier as its first column instead.
  *
+ * The title hides its label because a name speaks for itself. A bare number, code, date or time
+ * does not, so a table whose first column is one opts in with the class `table--labelled-title` on
+ * its `<table>`: its title then shows its column's name small and muted beside the bold value, on
+ * one line that wraps when the value is long (issue #169). Name-titled tables leave it off.
+ *
  * `.stacked-table` is put on a table's container by the `appStackedTable` directive
  * (`ui/stacked-table/stacked-table.ts`), which also copies each column header's text onto the body
  * cells as `data-label`. `app-data-sheet` applies it to its body, so every list page has it already.
@@ -123,6 +128,28 @@
 
   .stacked-table tbody td:first-child[data-label]::before {
     content: none;
+  }
+
+  /* A title that is a number, code, date or time (`table--labelled-title`) shows its column's name
+     beside it: small, muted and in normal weight, then the bold value, on one line that wraps when
+     the value is long. The table element and the class outrank the `content: none` above. The name
+     never breaks mid-word; the value still breaks anywhere (the cell's `overflow-wrap`), so a long
+     code moves under the name and wraps inside the card rather than widening it. Like every label
+     it has empty alternative text: the column header already names the cell. */
+  .stacked-table table.table--labelled-title tbody td:first-child[data-label] {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--cablan-space-2);
+  }
+
+  .stacked-table table.table--labelled-title tbody td:first-child[data-label]::before {
+    content: attr(data-label);
+    content: attr(data-label) / '';
+    color: var(--mat-sys-on-surface-variant);
+    font: var(--cablan-meta);
+    font-weight: normal;
+    white-space: nowrap;
   }
 
   /* An identifier's own medium weight gives way to the title's. */

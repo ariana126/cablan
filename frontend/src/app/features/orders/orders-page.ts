@@ -159,7 +159,12 @@ import { orderProducts, searchOrders } from './order-search';
             >
             <span class="orders-hint__touch">برای دیدن جزئیات هر سفارش روی کارت آن بزنید.</span>
           </p>
-          <table mat-table [dataSource]="paged.pageRows()" [trackBy]="trackById">
+          <table
+            mat-table
+            class="table--labelled-title"
+            [dataSource]="paged.pageRows()"
+            [trackBy]="trackById"
+          >
             <ng-container matColumnDef="orderNumber">
               <th mat-header-cell *matHeaderCellDef>شماره سفارش</th>
               <td mat-cell *matCellDef="let order">

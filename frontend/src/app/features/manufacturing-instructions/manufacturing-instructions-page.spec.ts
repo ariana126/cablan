@@ -144,6 +144,13 @@ describe('ManufacturingInstructionsPage', () => {
     ]);
   });
 
+  // An MI code titles each card, so `styles/_stacked-table.scss` shows «کد MI» beside it.
+  it('labels its card title on a phone', async () => {
+    const { root } = await openPage();
+
+    expect(root.querySelector('table')?.classList).toContain('table--labelled-title');
+  });
+
   it('narrows the list by MI code or product', async () => {
     const { fixture, root } = await openPage();
     const search = root.querySelector<HTMLInputElement>('app-table-search input')!;

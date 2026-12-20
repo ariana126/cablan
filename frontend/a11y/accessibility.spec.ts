@@ -3523,9 +3523,11 @@ test.describe('on a phone, portrait', () => {
   }
 
   /**
-   * Issue #163: on a phone each list row is a framed card — its first cell the bold title without a
-   * label, every other cell its label over a full-width value, and the actions a divided footer.
-   * jsdom has no layout, so the card is measured here. Light only: contrast is graded per scheme
+   * Issue #163: on a phone each list row is a framed card — its first cell the bold title, every
+   * other cell its label over a full-width value, and the actions a divided footer. Issue #169: an
+   * order number titles `/orders`' cards, so the title shows its column's name beside it, small and
+   * muted (`table--labelled-title`), on the same line as the bold number. jsdom has no layout or
+   * pseudo-element content, so the card is measured here. Light only: contrast is graded per scheme
    * by the audits above.
    */
   test(`stacked list rows are titled cards at ${phone.width}px`, async ({ page }) => {
@@ -3533,6 +3535,11 @@ test.describe('on a phone, portrait', () => {
     await page.emulateMedia({ colorScheme: 'light' });
     await page.goto('/orders');
     await expect(page.locator('tbody tr').first()).toBeVisible();
+    // The directive labels the cells once the rows are in; the title's label is read from it.
+    await expect(page.locator('tbody tr').first().locator('td').first()).toHaveAttribute(
+      'data-label',
+      'شماره سفارش',
+    );
 
     const cards = await page.evaluate(() => {
       const rows = Array.from(document.querySelectorAll<HTMLTableRowElement>('tbody tr')).slice(
@@ -3544,11 +3551,16 @@ test.describe('on a phone, portrait', () => {
         const list = products.querySelector('ul.products') as HTMLElement;
         const style = getComputedStyle(row);
         const box = row.getBoundingClientRect();
+        const titleLabel = getComputedStyle(title, '::before');
+        const number = title.querySelector('bdi.cell-id') as HTMLElement;
         return {
-          titleLabel: getComputedStyle(title, '::before').content,
-          titleWeight: Number(
-            getComputedStyle(title.querySelector('bdi.cell-id') as HTMLElement).fontWeight,
-          ),
+          titleLabel: titleLabel.content,
+          titleLabelWeight: Number(titleLabel.fontWeight),
+          titleDisplay: getComputedStyle(title).display,
+          numberOffset:
+            number.getBoundingClientRect().top -
+            (title.getBoundingClientRect().top + parseFloat(getComputedStyle(title).paddingTop)),
+          titleWeight: Number(getComputedStyle(number).fontWeight),
           productsWidth: list.getBoundingClientRect().width,
           productsCellWidth: products.clientWidth,
           borderBlockStart: style.borderBlockStartWidth,
@@ -3561,8 +3573,14 @@ test.describe('on a phone, portrait', () => {
 
     expect(cards).toHaveLength(2);
     for (const card of cards) {
-      expect(card.titleLabel, 'the title shows no label').toBe('none');
+      expect(card.titleLabel, 'the title shows its column name').toContain('شماره سفارش');
+      expect(card.titleLabelWeight, 'the column name is lighter than the title').toBeLessThan(600);
       expect(card.titleWeight, 'the title is semibold').toBeGreaterThanOrEqual(600);
+      expect(card.titleDisplay, 'the column name and the number share a line').toBe('flex');
+      expect(
+        Math.abs(card.numberOffset),
+        'the number sits beside its column name, not under it',
+      ).toBeLessThanOrEqual(8);
       expect(card.productsWidth, '«محصول» spans the card').toBeGreaterThanOrEqual(
         card.productsCellWidth - 1,
       );
@@ -3570,6 +3588,45 @@ test.describe('on a phone, portrait', () => {
       expect(card.borderInlineStart, 'the card is framed').toBe('1px');
     }
     expect(cards[1].top - cards[0].bottom, 'a gap separates the cards').toBeGreaterThan(0);
+  });
+
+  /**
+   * Issue #169: a list titled by a name keeps its bare bold title — no column name beside a
+   * product's name. Light only, like the cards above.
+   */
+  test(`name-titled cards show no label at ${phone.width}px`, async ({ page }) => {
+    await seedAuthenticatedPage(page);
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.goto('/products');
+    const title = page
+      .getByRole('table', { name: 'فهرست محصولات' })
+      .locator('tbody tr')
+      .first()
+      .locator('td')
+      .first();
+    await expect(title).toBeVisible();
+
+    expect(
+      await title.evaluate((cell) => getComputedStyle(cell, '::before').content),
+      'a name-titled card shows no label',
+    ).toBe('none');
+  });
+
+  /**
+   * Issue #169: a code titles `/standard-boms`' cards, so its column name «کد MI» shows beside it,
+   * like the order number above.
+   */
+  test(`code-titled cards show their column name at ${phone.width}px`, async ({ page }) => {
+    await seedAuthenticatedPage(page);
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.goto('/standard-boms');
+    const title = page.locator('tbody tr').first().locator('td').first();
+    await expect(title).toHaveAttribute('data-label', 'کد MI');
+
+    expect(
+      await title.evaluate((cell) => getComputedStyle(cell, '::before').content),
+      'the title shows its column name',
+    ).toContain('کد MI');
   });
 
   /** Issue #114's row-wide hit area must still cover the whole card, not just its title. */

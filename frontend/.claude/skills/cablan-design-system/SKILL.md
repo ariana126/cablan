@@ -286,7 +286,10 @@ emoji.
   `styles/_stacked-table.scss` with a container query, so desktop is unchanged). Keep one `<th>` per
   column whose visible text names it — that text _is_ the label; a `.visually-hidden` header (row
   actions) gives no label and makes the cell the card's footer, under a divider. **Keep the row's
-  identifier as the first column** — the title is positional, and CSS `order` is never the fix. A table outside a data sheet opts in
+  identifier as the first column** — the title is positional, and CSS `order` is never the fix. A
+  table whose first column is an identifier number or code, a date or a time adds
+  `class="table--labelled-title"` to its `<table mat-table>`, so its title shows the column name
+  small and muted beside the bold value; a name-titled table leaves it off. A table outside a data sheet opts in
   with `appStackedTable` on its wrapper. Never restructure the table's DOM or swap it for a list at
   a breakpoint: the roles, names and order are what screen readers and the acceptance suite rely on.
 - **Page header:** every page opens with the `--cablan-page-title` `h1`, a one-line description

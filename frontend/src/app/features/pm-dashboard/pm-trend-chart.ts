@@ -233,7 +233,12 @@ const runsOf = (
             <mat-panel-title>جدول روند</mat-panel-title>
           </mat-expansion-panel-header>
           <div class="trend-chart__table-body" appStackedTable>
-            <table mat-table [dataSource]="placed()" aria-label="جدول روند عملکرد">
+            <table
+              mat-table
+              class="table--labelled-title"
+              [dataSource]="placed()"
+              aria-label="جدول روند عملکرد"
+            >
               <ng-container matColumnDef="range">
                 <th mat-header-cell *matHeaderCellDef>بازه</th>
                 <td mat-cell *matCellDef="let row">{{ row.range }}</td>

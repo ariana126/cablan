@@ -71,6 +71,13 @@ describe('PmTrendChart', () => {
     ]);
   });
 
+  // A date range titles each card, so `styles/_stacked-table.scss` shows «بازه» beside it.
+  it('labels its card title on a phone', async () => {
+    const { root } = await render();
+
+    expect(root.querySelector('table')?.classList).toContain('table--labelled-title');
+  });
+
   it('switches to one point a day', async () => {
     const { fixture, root } = await render();
 

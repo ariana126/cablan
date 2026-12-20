@@ -149,6 +149,16 @@ describe('MaterialsPage', () => {
     ]);
   });
 
+  // A code titles each card, so `styles/_stacked-table.scss` shows «کد» beside it.
+  it('labels its card title on a phone', async () => {
+    const { fixture, httpMock, root } = setUp();
+
+    httpMock.expectOne({ method: 'GET', url: '/api/materials' }).flush(materials);
+    await fixture.whenStable();
+
+    expect(root.querySelector('table')?.classList).toContain('table--labelled-title');
+  });
+
   it('narrows the list to materials whose name matches the search', async () => {
     const { fixture, httpMock, root } = setUp();
     httpMock.expectOne({ method: 'GET', url: '/api/materials' }).flush(materials);

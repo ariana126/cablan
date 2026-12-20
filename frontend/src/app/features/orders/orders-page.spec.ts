@@ -270,6 +270,13 @@ describe('OrdersPage', () => {
       expect(bar?.closest('.page')?.classList).toContain('pinned-actions');
     });
 
+    // An order number titles each card, so `styles/_stacked-table.scss` shows «شماره سفارش» beside it.
+    it('labels its card title on a phone', async () => {
+      const { root } = await loaded(Role.reporter, false);
+
+      expect(root.querySelector('table')?.classList).toContain('table--labelled-title');
+    });
+
     it('gives a reader no pinned bar', async () => {
       const { root } = await loaded(Role.reporter, false);
 

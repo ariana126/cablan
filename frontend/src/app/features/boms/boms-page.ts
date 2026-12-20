@@ -435,7 +435,7 @@ function toAppBom(detail: AppBomDetail): AppBom {
             (action)="onClearFilters()"
           />
         } @else {
-          <table mat-table [dataSource]="rows()">
+          <table mat-table class="table--labelled-title" [dataSource]="rows()">
             <ng-container matColumnDef="orderNumber">
               <th mat-header-cell *matHeaderCellDef>شماره سفارش</th>
               <td mat-cell *matCellDef="let row">

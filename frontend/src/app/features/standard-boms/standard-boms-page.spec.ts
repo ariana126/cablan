@@ -240,6 +240,16 @@ describe('StandardBomsPage', () => {
     expect(root.textContent).toContain('بله');
   });
 
+  // An MI code titles each card, so `styles/_stacked-table.scss` shows «کد MI» beside it.
+  it('labels its card title on a phone', async () => {
+    const { fixture, httpMock, root } = await setUp();
+
+    flushInitial(httpMock);
+    await fixture.whenStable();
+
+    expect(root.querySelector('table')?.classList).toContain('table--labelled-title');
+  });
+
   it('renders the active flag as خیر for an inactive row', async () => {
     const { fixture, httpMock, root } = await setUp();
 

@@ -135,6 +135,7 @@ import { ProductActions } from './product-actions';
                     <div class="record-table" appStackedTable>
                       <table
                         mat-table
+                        class="table--labelled-title"
                         [dataSource]="standardBoms"
                         [attr.aria-label]="'آنالیزهای استاندارد ' + mi.miCode"
                       >

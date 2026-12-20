@@ -117,7 +117,7 @@ function toRow(change: AppMaterialImportChange, errors: readonly string[]): Chan
       }
 
       <div class="changes" appStackedTable>
-        <table mat-table [dataSource]="rows()">
+        <table mat-table class="table--labelled-title" [dataSource]="rows()">
           <ng-container matColumnDef="row">
             <th mat-header-cell *matHeaderCellDef>ردیف</th>
             <td mat-cell *matCellDef="let line" class="changes__row">{{ line.change.row }}</td>

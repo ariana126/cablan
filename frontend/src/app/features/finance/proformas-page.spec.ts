@@ -140,6 +140,13 @@ describe('ProformasPage', () => {
     ]);
   });
 
+  // A number titles each card, so `styles/_stacked-table.scss` shows «شماره» beside it.
+  it('labels its card title on a phone', async () => {
+    const root = await answered({ items: PROFORMAS });
+
+    expect(table(root)?.classList).toContain('table--labelled-title');
+  });
+
   it('lists each pro-forma in the order the API sends it, dates Jalali and amounts grouped', async () => {
     const root = await answered({ items: PROFORMAS });
 

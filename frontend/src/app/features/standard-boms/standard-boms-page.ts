@@ -314,7 +314,7 @@ function toFilterOptions<V extends StandardBomFilterValue>(
             (action)="onClearFilters()"
           />
         } @else {
-          <table mat-table [dataSource]="rows()">
+          <table mat-table class="table--labelled-title" [dataSource]="rows()">
             <ng-container matColumnDef="miCode">
               <th mat-header-cell *matHeaderCellDef>کد MI</th>
               <td mat-cell *matCellDef="let row">

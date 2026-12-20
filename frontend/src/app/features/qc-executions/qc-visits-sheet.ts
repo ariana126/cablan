@@ -82,6 +82,7 @@ const sortValue = (row: AppQcDashboardVisit, column: string): SortValue => {
       <table
         mat-table
         matSort
+        class="table--labelled-title"
         aria-label="آخرین بازدیدها"
         [dataSource]="view.pageRows()"
         (matSortChange)="view.onSort($event)"

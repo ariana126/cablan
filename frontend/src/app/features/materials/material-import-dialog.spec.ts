@@ -101,6 +101,13 @@ describe('MaterialImportDialog', () => {
     expect(headers(root).slice(0, 3)).toEqual(['ردیف', 'تغییر', 'خطا']);
   });
 
+  // A row number titles each card, so `styles/_stacked-table.scss` shows «ردیف» beside it.
+  it('labels its card title on a phone', async () => {
+    const { root } = await setUp([register]);
+
+    expect(root.querySelector('table')?.classList).toContain('table--labelled-title');
+  });
+
   it('shows one row per change in server order, each with its row number, sentence and errors', async () => {
     const { root } = await setUp([register, codeTaken, rename]);
 

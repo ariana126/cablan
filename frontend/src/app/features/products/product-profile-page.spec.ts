@@ -291,6 +291,18 @@ describe('ProductProfilePage', () => {
       ]);
     });
 
+    // A registration time titles each standard BOM's card, so `styles/_stacked-table.scss` shows
+    // its column name beside it; a component's name titles the composition's and needs none.
+    it('labels the standard BOMs’ card titles on a phone, not the composition’s', async () => {
+      const { fixture } = await openPage();
+      await openTab(fixture, 'روش‌های تولید (MI)');
+      const panel = await openPanel(fixture);
+
+      const named = (name: string) => panel.querySelector(`table[aria-label="${name}"]`);
+      expect(named('آنالیزهای استاندارد MI-100')?.classList).toContain('table--labelled-title');
+      expect(named('اجزای روش تولید MI-100')?.classList).not.toContain('table--labelled-title');
+    });
+
     it('says when the product has none', async () => {
       const { fixture } = await openPage({ mis: [] });
       const root = await openTab(fixture, 'روش‌های تولید (MI)');

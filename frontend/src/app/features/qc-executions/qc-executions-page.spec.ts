@@ -375,6 +375,17 @@ describe('QcExecutionsPage — the inspection monitoring dashboard', () => {
     expect(open).toHaveBeenCalledWith(QcVisitDetailsDialog, { data: { visit: LATER_VISIT } });
   });
 
+  // A visit's time titles each card, so `styles/_stacked-table.scss` shows «زمان بازدید» beside it.
+  it('labels the visits’ card titles on a phone', async () => {
+    const { fixture, root } = await loaded();
+    tabNamed(root, 'آخرین بازدیدها و سوابق')?.click();
+    await settle(fixture);
+
+    expect(root.querySelector('table[aria-label="آخرین بازدیدها"]')?.classList).toContain(
+      'table--labelled-title',
+    );
+  });
+
   it.each([
     [Role.system_admin, true],
     [Role.management, false],

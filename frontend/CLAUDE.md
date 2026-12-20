@@ -84,7 +84,14 @@ action still reachable** — issue #41. A new page gets this by using the existi
   navigation depend on. A `.visually-hidden` header column (row actions) becomes the card's footer,
   under a divider; a sortable `th[aria-sort]` stays visible. The title is positional and never
   reordered with CSS `order` (that would part visual from reading and focus order), so **a table
-  whose first column isn't its identifier reads oddly as a card — put the identifier first.** A table
+  whose first column isn't its identifier reads oddly as a card — put the identifier first.** **A
+  table whose first column is an identifier number or code, a date or a time adds the class
+  `table--labelled-title` to its `<table mat-table>`** (issue #169): its card title then shows the
+  column's name small and muted beside the bold value («شماره سفارش ORD-5001»), on one line that
+  wraps when the value is long. A name-titled table (products, equipment, users, activities) leaves
+  it off. `/orders`, `/boms`, `/standard-boms`, the MIs, `/materials`, the pro-formas, the QC
+  visits, a product's standard-BOM history, the materials import and the PM trend table carry it;
+  each page's spec asserts the class, and `a11y/accessibility.spec.ts` measures it at 375px. A table
   outside a data sheet opts in on its own wrapper (the dashboard's lines do). Never restructure a
   table's markup for mobile.
 - **A wide table's row actions are pinned** with Material's `stickyEnd`. Without it the trailing

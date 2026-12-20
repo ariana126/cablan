@@ -336,6 +336,13 @@ describe('ProductsPage', () => {
       expect(text(row.querySelector('.mat-column-miCount'))).toBe('۲');
     });
 
+    // A product's name speaks for itself: its card title shows no column name beside it.
+    it('leaves its card title unlabelled on a phone', async () => {
+      const { root } = await openPage();
+
+      expect(root.querySelector('table')?.classList).not.toContain('table--labelled-title');
+    });
+
     it('finds a product by an MI code', async () => {
       const { fixture, root } = await openPage();
       await search(fixture, 'MI-300');

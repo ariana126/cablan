@@ -134,7 +134,12 @@ const DISPLAYED_COLUMNS = [
         } @else if (rows().length === 0) {
           <app-empty-state message="پیش‌فاکتوری یافت نشد" />
         } @else {
-          <table mat-table [dataSource]="paged.pageRows()" aria-label="پیش‌فاکتورها">
+          <table
+            mat-table
+            class="table--labelled-title"
+            [dataSource]="paged.pageRows()"
+            aria-label="پیش‌فاکتورها"
+          >
             <ng-container matColumnDef="number">
               <th mat-header-cell *matHeaderCellDef>شماره</th>
               <td mat-cell *matCellDef="let proforma">

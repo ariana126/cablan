@@ -146,7 +146,7 @@ const COLUMNS = ['miCode', 'productName', 'productCode', 'standardLength', 'acti
             (action)="query.set('')"
           />
         } @else {
-          <table mat-table [dataSource]="paged.pageRows()">
+          <table mat-table class="table--labelled-title" [dataSource]="paged.pageRows()">
             <ng-container matColumnDef="miCode">
               <th mat-header-cell *matHeaderCellDef>کد MI</th>
               <td mat-cell *matCellDef="let mi" class="cell-id">{{ mi.miCode }}</td>

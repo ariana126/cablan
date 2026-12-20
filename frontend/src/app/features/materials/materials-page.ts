@@ -176,7 +176,7 @@ function matchesMaterial(material: AppMaterial, query: string): boolean {
             (action)="query.set('')"
           />
         } @else {
-          <table mat-table [dataSource]="paged.pageRows()">
+          <table mat-table class="table--labelled-title" [dataSource]="paged.pageRows()">
             <ng-container matColumnDef="code">
               <th mat-header-cell *matHeaderCellDef>کد</th>
               <td mat-cell *matCellDef="let material">
