@@ -108,6 +108,15 @@ action still reachable** — issue #41. A new page gets this by using the existi
   restore see one element. **Fixed, not sticky:** vertically it is the _document_ that scrolls —
   `mat-sidenav-content` clips (`overflow: auto`) without scrolling, which defeats `position: sticky`
   for anything inside a page.
+- **A detail dialog can fill a phone's screen** (issue #165, `/orders`' «جزئیات سفارش»): open it
+  with `panelClass: 'dialog--full-on-phone'` (`_dialog.scss`). Below 40rem of **viewport** — a media
+  query, since the overlay sits outside every query container — the pane takes `100vw` × `100dvh`
+  and `mat.dialog-overrides` lifts Material's caps (`container-max-width`, and
+  `container-small-max-width`, its `100vw − 32px` under 600px) and corner. Material 21 writes no
+  inline `max-width` unless the opener passes `maxWidth`, so pass none: an inline one would beat
+  the 560px desktop cap too. The dialog's own stylesheet then makes its host a full-height column
+  (head, the one scrolling `mat-dialog-content` with `max-block-size: none`, footer) — our classes
+  only; the surface is already a flex column, so no `.mat-*` selector is needed.
 - **Everything else wraps** — page header, filter bar, data-sheet bar, dialog footers. Keep new rows
   wrapping (`flex-wrap`, `minmax(0, 1fr)`, `min-inline-size: 0` on text-holding flex children)
   rather than adding fixed widths.
@@ -1619,7 +1628,10 @@ URI-encoded — `define`, `addMiCode`, `update`, `delete`).
     سفارش <n>» (`app-dialog-head`, so that is the dialog's name; its close is «بستن»), the list «کدهای
     MI» — each code beside its product in one row, a subgrid so the codes line up and a long name
     wraps in its own track — and, for writers, a footer «افزودن کد MI», «ویرایش», «حذف» (named by
-    their text alone; «حذف» `button--danger`, pushed to the far end). No daily-BOM count. **One dialog
+    their text alone; «حذف» `button--danger`, pushed to the far end). Below 40rem of viewport it
+    opens full screen (issue #165, `panelClass: 'dialog--full-on-phone'`, see "Phones"): the codes
+    scroll between a fixed head and footer, each code over its product at full width, «افزودن کد
+    MI» and «ویرایش» in one row and «حذف» alone under them, all 48px. No daily-BOM count. **One dialog
     at a time**: an action closes the details with `{ action, order }` and the page opens that
     action's dialog; when it closes the page re-reads if something was saved and reopens the details
     on the same order (cancelled too), except after a delete — then focus goes to «تعریف سفارش». The
@@ -1909,8 +1921,10 @@ explicitly so Chromium's default can't silently decide which half is covered. Th
 **And again at phone width** (375×812, both schemes), where it also fails on any sideways scroll in
 any scroll container (see [Phones](#phones)) — the only place the stacked tables are graded. The
 phone run also checks the card layout on `/orders` (a titled, framed card per row, the value as wide
-as the card, a gap between cards, a tap anywhere on the card opening the order) and the actions
-footer's divider on `/users`; one desktop check keeps `/orders` a table.
+as the card, a gap between cards, a tap anywhere on the card opening the order), the order
+details' full-screen layout (the dialog spans the screen, its close at the top, each code over its
+product, two footer rows of 48px buttons) and the actions footer's divider on `/users`; desktop
+checks keep `/orders` a table and its details a 34rem dialog with codes beside products.
 
 **The drawer's names are measured too**, at 1280px and 375px: none may be cut off, leave its row or
 overlap the next. A long name wraps and its row grows (`.entry` in `app-shell.scss`), so a new

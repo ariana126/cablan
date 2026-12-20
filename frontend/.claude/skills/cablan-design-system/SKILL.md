@@ -261,7 +261,8 @@ emoji.
 - **Dialog vs bottom sheet:** `MatDialog` for a decision that blocks the task (confirm a delete, edit
   a record). `MatBottomSheet` for a list of actions on a touch target. Never a hand-built overlay —
   the CDK versions handle focus trapping, Escape and scroll blocking, which is most of the work.
-  Dialog widths: 28rem (confirm), 32rem (form), 34rem (detail). Actions are end-aligned with the
+  Dialog widths: 28rem (confirm), 32rem (form), 34rem (detail); a detail dialog may fill a phone's
+  screen with `panelClass: 'dialog--full-on-phone'` (see "Phones" in `frontend/CLAUDE.md`). Actions are end-aligned with the
   dismiss action first («انصراف»), then at most one filled action whose label names the result.
   The confirm button of an irreversible delete is the one filled `--mat-sys-error` button in the
   app (the `.danger` class); everywhere else a delete is a text action or a menu item in

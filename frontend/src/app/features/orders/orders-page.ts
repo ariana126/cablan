@@ -292,6 +292,10 @@ export class OrdersPage {
         // back to that action's button, gone with the dialog it sat in — and the row's own button
         // may be gone too, by the time it closes.
         restoreFocus: false,
+        // Below 40rem of viewport the details fill the screen (`_dialog.scss`). No `maxWidth`:
+        // Material 21 writes none inline unless told to, and the pane's width caps are tokens the
+        // panel class lifts on a phone alone — an inline one would lift the desktop cap too.
+        panelClass: 'dialog--full-on-phone',
       })
       .afterClosed()
       .subscribe((choice) => {

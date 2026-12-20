@@ -51,7 +51,8 @@ export interface OrderDetailsChoice {
 /**
  * One order's details on the «سفارشات» page (issue #114, a modal since then; issue #111's panel
  * before): headed «جزئیات سفارش <number>», every MI code beside its product, and — for those who may
- * write — the order's actions in the footer.
+ * write — the order's actions in the footer. On a phone it fills the screen
+ * (`dialog--full-on-phone`, issue #165), each code over its product and the footer in two rows.
  *
  * An action closes this dialog with the choice, and the page opens that action's own dialog: one
  * dialog at a time, so a form's fields are never ambiguous between two open dialogs. The page

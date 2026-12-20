@@ -1,3 +1,5 @@
+@use '@angular/material' as mat;
+
 /**
  * The parts of dialog anatomy that sit on Material's own elements, so they cannot live in a
  * component's stylesheet. The head is `app-dialog-head`; the container's shape and colour come from
@@ -57,4 +59,33 @@ mat-dialog-content mat-form-field {
 
 .dialog-notice > mat-icon {
   flex: none;
+}
+
+/*
+ * A detail dialog that fills a phone's screen (issue #165): open it with
+ * `panelClass: 'dialog--full-on-phone'`. Only `/orders`' «جزئیات سفارش» uses it so far.
+ *
+ * The class lands on the overlay pane. Material 21 caps the pane with two tokens, not with an inline
+ * style — `container-max-width` (560px) and, below 600px, `container-small-max-width`
+ * (100vw − 32px) — so lifting both here, with the corner radius, is enough; the opener passes no
+ * `maxWidth`, which Material would write inline and which would lift the desktop cap too.
+ *
+ * A viewport query, not a container query: the overlay sits outside every query container. 40rem
+ * is the width at which lists fold into cards (`_stacked-table.scss`). Above it the class does
+ * nothing. The dialog's own stylesheet stretches its content down the pane.
+ */
+@media (width < 40rem) {
+  .dialog--full-on-phone {
+    inline-size: 100vw;
+    block-size: 100dvh;
+
+    @include mat.dialog-overrides(
+      (
+        container-max-width: 100%,
+        container-small-max-width: 100%,
+        container-min-width: 0,
+        container-shape: var(--mat-sys-corner-none),
+      )
+    );
+  }
 }

@@ -290,6 +290,37 @@ describe('OrdersPage', () => {
       expect(text(detailsDialog())).toContain('کابل 4');
     });
 
+    it('opens the order details full screen on a phone', async () => {
+      const context = await loaded(Role.reporter, false);
+      const { spy } = stubActionDialogs();
+
+      await open(context, 'ORD-5002');
+
+      expect(spy).toHaveBeenCalledWith(
+        OrderDetailsDialog,
+        expect.objectContaining({ panelClass: 'dialog--full-on-phone', restoreFocus: false }),
+      );
+      // An inline max-width would beat Material's 560px desktop cap; the panel class lifts the
+      // caps on a phone alone.
+      expect(spy.mock.calls[0][1]).not.toHaveProperty('maxWidth');
+    });
+
+    it('opens the order’s action dialogs without the phone panel class', async () => {
+      const context = await loaded(Role.management, true);
+      const { actionCalls } = stubActionDialogs();
+      await open(context, 'ORD-5001');
+
+      buttonNamed(detailsDialog()!, 'ویرایش')?.click();
+      await allClosed(context);
+
+      expect(actionCalls()).not.toHaveLength(0);
+      for (const [, config] of actionCalls()) {
+        expect((config as { panelClass?: unknown } | undefined)?.panelClass).not.toBe(
+          'dialog--full-on-phone',
+        );
+      }
+    });
+
     it('opens from a click anywhere on the row, through the order-number button', async () => {
       const { root } = await loaded(Role.reporter, false);
 

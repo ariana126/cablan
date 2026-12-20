@@ -1,3 +1,5 @@
+@use '@angular/material' as mat;
+
 /* 34rem is the design system's detail-dialog width. */
 :host {
   display: block;
@@ -70,4 +72,69 @@
 
 .order-details__delete {
   margin-inline-start: auto;
+}
+
+/*
+ * On a phone (issue #165) the dialog fills the screen — the pane is sized by `dialog--full-on-phone`
+ * (`_dialog.scss`), a viewport query because the overlay sits outside every query container. Here
+ * the host fills Material's surface as a column: the head keeps its height, the codes grow and are
+ * the one scroller (Material's 65vh cap lifted), and the footer stays at the bottom. Each code sits
+ * over its product at full width, and the footer is two rows of 48px buttons: «افزودن کد MI» and
+ * «ویرایش» side by side, «حذف» alone under them — the DOM's own order, so no CSS `order`.
+ */
+@media (width < 40rem) {
+  :host {
+    display: flex;
+    flex-direction: column;
+    inline-size: 100%;
+    block-size: 100%;
+  }
+
+  .order-details {
+    flex: 1 1 auto;
+    min-block-size: 0;
+    max-block-size: none;
+  }
+
+  .order-codes {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* `stretch`, not the desktop row's `baseline`: in a column, baseline shrinks each child to its
+     text, and the product must read across the whole row. */
+  .order-codes li {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--cablan-space-1);
+  }
+
+  .order-details__actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--cablan-space-2);
+    padding-block-end: calc(var(--cablan-space-4) + env(safe-area-inset-bottom));
+
+    /* A 48px target for a thumb, as on the pinned bar (`_pinned-actions.scss`). */
+    @include mat.button-overrides(
+      (
+        outlined-container-height: var(--cablan-space-12),
+        text-container-height: var(--cablan-space-12),
+      )
+    );
+  }
+
+  /*
+   * Material spaces a dialog's adjacent buttons with an 8px inline margin, which would narrow the
+   * second and third cells; the grid's gap does that here. `[type]` lifts this rule above
+   * Material's four-part selector for that margin without naming its classes.
+   */
+  .order-details__actions > button[type] {
+    margin: 0;
+  }
+
+  .order-details__delete {
+    grid-column: 1 / -1;
+    margin-inline-start: 0;
+  }
 }

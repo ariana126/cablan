@@ -2680,6 +2680,83 @@ async function openOrderDetails(page: Page): Promise<void> {
   await expect(orderDetailsDialog(page)).toBeVisible();
 }
 
+/**
+ * Opens «ORD-5002» (two MI codes, no daily BOMs) on `/orders` and waits for the dialog's opening
+ * transition to end: the surface grows from `scale(0.8)`, so a box measured earlier is too small.
+ */
+async function openOrderWithTwoCodes(page: Page): Promise<Locator> {
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.goto('/orders');
+  await page.getByRole('button', { name: 'جزئیات سفارش ORD-5002', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'جزئیات سفارش ORD-5002' });
+  await expect(dialog).toBeVisible();
+  // Until the open transition has started nothing is animating yet, so wait for the surface's
+  // scale to be gone from every box between the content and the dialog, then for any transition.
+  await expect
+    .poll(() =>
+      dialog.evaluate((element) => {
+        const boxes: Element[] = [];
+        for (
+          let box = element.querySelector('.order-details');
+          box && box !== element;
+          box = box.parentElement
+        ) {
+          boxes.push(box);
+        }
+        return boxes.length > 0 && boxes.every((box) => getComputedStyle(box).transform === 'none');
+      }),
+    )
+    .toBe(true);
+  await dialog.evaluate((element) =>
+    Promise.all(element.getAnimations({ subtree: true }).map((animation) => animation.finished)),
+  );
+  return dialog;
+}
+
+/** A box's edges and size, for layout checks. */
+async function boxOf(locator: Locator): Promise<DOMRect> {
+  return locator.evaluate((element) => element.getBoundingClientRect().toJSON() as DOMRect);
+}
+
+/** Each MI code's box and its product's, with the width its row offers. */
+async function orderCodeRows(dialog: Locator) {
+  return dialog.getByRole('list', { name: 'کدهای MI' }).evaluate((list) =>
+    Array.from(list.querySelectorAll<HTMLLIElement>(':scope > li')).map((row) => {
+      const code = (row.querySelector('.order-codes__code') as HTMLElement).getBoundingClientRect();
+      const product = (
+        row.querySelector('.order-codes__product') as HTMLElement
+      ).getBoundingClientRect();
+      return {
+        codeTop: code.top,
+        codeBottom: code.bottom,
+        productTop: product.top,
+        productWidth: product.width,
+        rowWidth: row.clientWidth,
+      };
+    }),
+  );
+}
+
+/** Issue #165: on a desktop the order details stay as they were — 34rem, codes beside products. */
+test('order details stay a 34rem dialog on a desktop', async ({ page }) => {
+  await seedAuthenticatedPage(page);
+  const dialog = await openOrderWithTwoCodes(page);
+
+  const surface = await boxOf(dialog);
+  expect(surface.width, 'the dialog keeps its 34rem').toBeGreaterThanOrEqual(530);
+  expect(surface.width, 'the dialog keeps its 34rem').toBeLessThanOrEqual(560);
+
+  const [first] = await orderCodeRows(dialog);
+  expect(
+    Math.abs(first.productTop - first.codeTop),
+    'a code and its product share a row',
+  ).toBeLessThanOrEqual(4);
+
+  const edit = await boxOf(dialog.getByRole('button', { name: 'ویرایش', exact: true }));
+  const remove = await boxOf(dialog.getByRole('button', { name: 'حذف', exact: true }));
+  expect(Math.abs(remove.top - edit.top), 'the footer is one row').toBeLessThanOrEqual(1);
+});
+
 for (const colourScheme of colourSchemes) {
   test(`/orders with an order's details open has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
     page,
@@ -3322,6 +3399,71 @@ test.describe('on a phone, portrait', () => {
     await expect(
       page.getByRole('dialog', { name: 'جزئیات سفارش SO-9999', exact: true }),
     ).toBeVisible();
+  });
+
+  /**
+   * Issue #165: on a phone the order details fill the screen (`dialog--full-on-phone`), the head
+   * at the top and the footer at the bottom; each code sits over its product; the footer is two
+   * rows of 48px buttons. Light only, like the cards above.
+   */
+  test(`order details fill a phone screen at ${phone.width}px`, async ({ page }) => {
+    await seedAuthenticatedPage(page);
+    const dialog = await openOrderWithTwoCodes(page);
+    const viewport = await page.evaluate(() => ({
+      width: window.innerWidth,
+      height: window.innerHeight,
+    }));
+
+    const surface = await boxOf(dialog);
+    expect(surface.width, 'the dialog spans the screen').toBeGreaterThanOrEqual(viewport.width - 1);
+    expect(surface.height, 'the dialog is as tall as the screen').toBeGreaterThanOrEqual(
+      viewport.height - 1,
+    );
+
+    const close = dialog.getByRole('button', { name: 'بستن', exact: true });
+    await expect(close).toBeVisible();
+    expect((await boxOf(close)).top, 'the close button is at the top').toBeLessThan(100);
+
+    const remove = await boxOf(dialog.getByRole('button', { name: 'حذف', exact: true }));
+    expect(remove.bottom, '«حذف» is on screen').toBeLessThanOrEqual(viewport.height);
+  });
+
+  test(`order details stack each code over its product at ${phone.width}px`, async ({ page }) => {
+    await seedAuthenticatedPage(page);
+    const dialog = await openOrderWithTwoCodes(page);
+
+    const rows = await orderCodeRows(dialog);
+    expect(rows).toHaveLength(2);
+    for (const row of rows) {
+      expect(row.productTop, 'the product is under its code').toBeGreaterThanOrEqual(
+        row.codeBottom - 1,
+      );
+      expect(row.productWidth, 'the product reads across the row').toBeGreaterThanOrEqual(
+        row.rowWidth - 1,
+      );
+    }
+  });
+
+  test(`order details footer is two rows of 48px buttons at ${phone.width}px`, async ({ page }) => {
+    await seedAuthenticatedPage(page);
+    const dialog = await openOrderWithTwoCodes(page);
+
+    const add = await boxOf(dialog.getByRole('button', { name: 'افزودن کد MI', exact: true }));
+    const edit = await boxOf(dialog.getByRole('button', { name: 'ویرایش', exact: true }));
+    const remove = await boxOf(dialog.getByRole('button', { name: 'حذف', exact: true }));
+
+    expect(
+      Math.abs(add.top - edit.top),
+      '«افزودن کد MI» and «ویرایش» share a row',
+    ).toBeLessThanOrEqual(1);
+    expect(remove.top, '«حذف» has its own row under them').toBeGreaterThanOrEqual(edit.bottom);
+    for (const [name, box] of [
+      ['افزودن کد MI', add],
+      ['ویرایش', edit],
+      ['حذف', remove],
+    ] as const) {
+      expect(box.height, `«${name}» is a 48px target`).toBeGreaterThanOrEqual(48);
+    }
   });
 
   test(`actions cell is the card footer at ${phone.width}px`, async ({ page }) => {
