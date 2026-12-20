@@ -53,3 +53,67 @@ The scenarios were agreed with the stakeholder on the task card and are already 
 
 ### Task S3 — Done check
 - No `@task-finance-proforma-status` tag and no `finance-proforma-status.planned.steps.ts` remain; the full or scoped acceptance run is green (Task 6).
+
+## Pinned contract (Task 1, settled when the build started, 2026-12-20)
+
+All under `/api`, roles `FINANCE_ROLES` (System Admin, sales accountant, sales manager); every other role 403.
+Dates cross HTTP as ISO `YYYY-MM-DD`, instants as ISO 8601. "Today" is the framework clock's date in Asia/Tehran.
+
+**Values**
+- `status`: `awaiting` | `approved` | `void` | `closed`.
+- `flags` (ordered as listed): `expires-soon` | `expired` | `no-validity-date` | `no-detail-code`. The two expiry
+  flags only for `awaiting`/`approved`; `expires-soon` when `validUntil − 3 days ≤ today ≤ validUntil`; `expired` when `today > validUntil`.
+- `move`: `approve` | `step-back` | `void` | `close` | `reopen`.
+
+**`GET /finance/proformas`** — unchanged scope and order (series 20, from the start date, newest first), **all
+statuses**; filtering by status is the frontend's (default «باز» = awaiting + approved). Each item gains:
+`status`, `approvalDate: string | null`, `flags: string[]`.
+
+**`GET /finance/proformas/:reference`** — 200 `ProformaDetailView`: every list-item field, plus
+`allowedMoves: move[]` (in the order above) and `history: ProformaMoveView[]`, newest first:
+`{ move, fromStatus, toStatus, by: string /* the user's name */, at: string /* instant */, reason: string | null, approvalDate: string | null }`.
+404 `proforma-not-found` when the reference is not in the sales data now (series 20, on/after the start date).
+
+**Moves** — each `POST`, answers **204** (the client then re-reads the pro-forma):
+| Route | Body |
+|---|---|
+| `POST /finance/proformas/:reference/approval` | `{ expectedStatus, approvalDate?: 'YYYY-MM-DD' }` (absent = today) |
+| `POST /finance/proformas/:reference/step-back` | `{ expectedStatus, reason }` |
+| `POST /finance/proformas/:reference/voiding` | `{ expectedStatus, reason }` |
+| `POST /finance/proformas/:reference/closure` | `{ expectedStatus, reason }` |
+| `POST /finance/proformas/:reference/reopening` | `{ expectedStatus, reason }` |
+
+`expectedStatus` (required) is the status the user saw. `reason` is trimmed, 1–500 characters.
+Checks, in this order:
+1. 404 `proforma-not-found` — not in the sales data.
+2. 409 `proforma-status-changed` — `expectedStatus` ≠ current status (someone else moved it); detail «وضعیت این پیش‌فاکتور در این فاصله توسط کاربر دیگری تغییر کرده است. صفحه را دوباره بارگذاری کنید.»
+3. 409 `proforma-move-not-allowed` — the move isn't allowed from the current status; detail «این تغییر وضعیت در وضعیت فعلی پیش‌فاکتور مجاز نیست.»
+4. 400 `proforma-move-reason-required` — reason missing or blank (every move but approve); detail «دلیل را بنویسید.»
+5. approve only: 400 `approval-date-in-future` «تاریخ تأیید نمی تواند بعد از امروز باشد.»; 400 `approval-date-before-proforma` «تاریخ تأیید نمی تواند قبل از تاریخ پیش‌فاکتور باشد.»; 409 `proforma-expired` (approval date after `validUntil`) «اعتبار این پیش‌فاکتور به پایان رسیده است؛ پیش‌فاکتور جدیدی با تاریخ اعتبار جدید در نوسا صادر کنید.»
+A malformed body (bad `expectedStatus`, bad date) is the usual 400 `validation-error`.
+
+**Effects** (design §5.1): approve sets `approvalDate`; step back clears it; void/close remember the status before;
+reopen returns to it (approved keeps its earlier `approvalDate`). Every move appends a history entry and emits one event.
+
+**Audit log** — `recordType: 'Proforma'` (label «پیش‌فاکتور»), `recordId` = the reference, subject = number and customer
+name as they stood (`<number> — <customer name>`, the number alone when no customer). Actions: approve `Approved`,
+step back `ReturnedToPending`, void `Voided` (new), close `Closed` (new), reopen `Reopened` (new). Event names in the
+audit-log view: «تأیید پیش‌فاکتور», «برگشت پیش‌فاکتور به در انتظار تأیید», «ابطال پیش‌فاکتور», «مختومه کردن پیش‌فاکتور»,
+«بازگشایی پیش‌فاکتور». Change lines, in the reader's words: `status` (Persian labels «در انتظار تأیید» / «تأییدشده» /
+«باطل» / «مختومه»), `approvalDate` (approve only: before `null`, after Jalali `yyyy/MM/dd`, Latin digits) and `reason`
+(every other move: before `null`). Field labels «وضعیت», «تاریخ تأیید», «دلیل». `Proforma` entries — list and filter
+options — are visible to the System Admin only; every other reader of the audit log (the Factory Manager) never sees them.
+
+**UI markup contract** (the frontend may deviate only with a reason in its report)
+- List `/finance/proformas`: table «پیش‌فاکتورها» gains columns «وضعیت» and «هشدار» (flag chips, Persian labels from
+  design §5.2; none = empty cell). The amount header reads «مبلغ نهایی (ریال)». A `mat-select` labelled «وضعیت» above
+  the table: «باز» (default), «همه», «در انتظار تأیید», «تأییدشده», «باطل», «مختومه». The number cell is a link named by
+  the number, to `/finance/proformas/:reference`.
+- Page `/finance/proformas/:reference`: `<h1>` «پیش‌فاکتور <number>»; the facts as a `<dl>` («تاریخ», «اعتبار تا»,
+  «مشتری», «کد تفصیلی», «مبلغ نهایی (ریال)», «وضعیت», «تاریخ تأیید»); a region «هشدارها» with one item per flag, its label
+  then its fix; one button per allowed move: «تأیید», «ابطال», «برگشت به در انتظار تأیید», «مختومه کردن», «بازگشایی»;
+  table «سابقه» with columns «کاربر», «تاریخ و زمان» (Tehran `yyyy/MM/dd HH:mm`), «تغییر» (the move's button label;
+  approve «تأیید»), «دلیل», «تاریخ تأیید» («-» where empty). Unknown reference → the not-found page.
+- Dialogs: approve «تأیید پیش‌فاکتور» with a Jalali date field «تاریخ تأیید» (default today) and «ثبت»/«انصراف»; the
+  other moves a dialog titled by the move with a textarea «دلیل» and «ثبت»/«انصراف». A refusal shows in the open
+  dialog's alert (reason-required may also be the field's error); on 409 `proforma-status-changed` the page re-reads.
