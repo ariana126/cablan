@@ -34,3 +34,12 @@
     display: contents;
   }
 }
+
+/* The secondary part of a description steps aside on a phone, so the page opens with one short
+   line. A viewport query: the header sits in no layout container, and a page that is not a
+   `.pinned-actions` column must behave too. On a desktop the column is always wider than 40rem. */
+@media (width < 40rem) {
+  .page-header__description-detail {
+    display: none;
+  }
+}

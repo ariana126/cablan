@@ -9,6 +9,10 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
  *
  * The description is optional on purpose: it says what the page is for, in words someone wrote for
  * that page. A page with no such sentence renders none rather than a placeholder.
+ *
+ * `descriptionDetail` is the part of the description that steps aside on a phone: it follows the
+ * description in the same paragraph, so a desktop reads one sentence, and below 40rem of viewport
+ * it is hidden (`page-header.scss`), leaving the short first part.
  */
 @Component({
   selector: 'app-page-header',
@@ -18,7 +22,14 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
       <div class="stack stack--hair">
         <h1 class="page-header__title" tabindex="-1">{{ heading() }}</h1>
         @if (description(); as text) {
-          <p class="page-header__description">{{ text }}</p>
+          <!-- The interpolation in its own container: the whitespace-only text around it is then
+               dropped, so the detail follows the description with no space between them. -->
+          <p class="page-header__description">
+            <ng-container>{{ text }}</ng-container>
+            @if (descriptionDetail(); as detail) {
+              <span class="page-header__description-detail">{{ detail }}</span>
+            }
+          </p>
         }
         <ng-content select="[pageHeaderFact]" />
       </div>
@@ -32,4 +43,5 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 export class PageHeader {
   readonly heading = input.required<string>();
   readonly description = input<string>();
+  readonly descriptionDetail = input<string>();
 }

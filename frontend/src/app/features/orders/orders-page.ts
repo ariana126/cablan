@@ -63,6 +63,13 @@ import { orderProducts, searchOrders } from './order-search';
  * on the row lands on it too (its hit area is stretched over the row, so the keyboard and the
  * pointer share one control — never a click handler on the `tr`).
  *
+ * On a phone, where the rows fold into cards, each card shows an arrow (`next`, decorative and
+ * `pointer-events: none`) at its end edge, the hint above the list speaks of tapping a card instead
+ * of clicking a row — both sentences are in the DOM, the cards' container query shows one — and, for
+ * writers, «تعریف سفارش» sits in a `.pinned-actions__bar`, pinned to the bottom of the screen
+ * (`styles/_pinned-actions.scss`). A reader's column is no `.pinned-actions` one, so it keeps no
+ * empty bar nor its room.
+ *
  * One dialog at a time: an action chosen in the details closes them and opens its own dialog; when
  * that closes, the page re-reads if something changed and reopens the details on the same order —
  * read by **id** through a signal over the list, so they show the order as it now is — unless it
@@ -94,13 +101,15 @@ import { orderProducts, searchOrders } from './order-search';
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="page stack">
+    <div class="page stack" [class.pinned-actions]="canManage()">
       <app-page-header
         heading="سفارشات"
-        description="هر سفارش و کدهای MI تخصیص‌یافته به آن؛ آنالیز روزانه فقط با همین کدها ثبت می‌شود"
+        description="هر سفارش و کدهای MI تخصیص‌یافته به آن"
+        descriptionDetail="؛ آنالیز روزانه فقط با همین کدها ثبت می‌شود"
       >
-        <ng-container ngProjectAs="[pageHeaderActions]">
-          @if (canManage()) {
+        <!-- In the header on a wide column; pinned to the bottom of the screen on a phone. -->
+        @if (canManage()) {
+          <div ngProjectAs="[pageHeaderActions]" class="pinned-actions__bar">
             <button
               #defineButton
               matButton="filled"
@@ -110,8 +119,8 @@ import { orderProducts, searchOrders } from './order-search';
             >
               <mat-icon appIcon="add" />تعریف سفارش
             </button>
-          }
-        </ng-container>
+          </div>
+        }
       </app-page-header>
 
       <app-data-sheet
@@ -143,7 +152,13 @@ import { orderProducts, searchOrders } from './order-search';
             (action)="query.set('')"
           />
         } @else {
-          <p class="orders-hint">برای مشاهده جزئیات هر سفارش روی ردیف آن کلیک کنید.</p>
+          <!-- One sentence per layout, switched by the cards' own container query. -->
+          <p class="orders-hint">
+            <span class="orders-hint__pointer"
+              >برای مشاهده جزئیات هر سفارش روی ردیف آن کلیک کنید.</span
+            >
+            <span class="orders-hint__touch">برای دیدن جزئیات هر سفارش روی کارت آن بزنید.</span>
+          </p>
           <table mat-table [dataSource]="paged.pageRows()" [trackBy]="trackById">
             <ng-container matColumnDef="orderNumber">
               <th mat-header-cell *matHeaderCellDef>شماره سفارش</th>
@@ -157,6 +172,9 @@ import { orderProducts, searchOrders } from './order-search';
                 >
                   <bdi class="cell-id">{{ order.orderNumber }}</bdi>
                 </button>
+                <!-- A card's "opens" arrow, shown in the card layout only; decoration, taps go
+                     through it to the button's stretched hit area. -->
+                <mat-icon appIcon="next" class="order-chevron" />
               </td>
             </ng-container>
 

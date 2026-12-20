@@ -98,7 +98,9 @@ action still reachable** — issue #41. A new page gets this by using the existi
   58rem sits under the ~61rem a 1280px window gives the sheet, which the acceptance suite's column
   check relies on. Between 58rem and 64rem the cells condense once more, to `--cablan-space-1` —
   see [The product tree](#the-product-tree).
-- **A page's main action can stay in reach** (issue #160, `/qc-inspection`'s «اسکن QR تجهیز»):
+- **A page's main action can stay in reach** (issue #160, `/qc-inspection`'s «اسکن QR تجهیز»; also
+  `/orders`' «تعریف سفارش», for writers only — issue #166, where `[class.pinned-actions]` and the
+  bar follow the same permission so a reader gets no empty strip):
   put `.pinned-actions` on the `.page` column and the action in one `.pinned-actions__bar` projected
   as `[pageHeaderActions]`. Below 40rem of column (a container query, so the drawer counts) the bar
   is **fixed** along the bottom edge — full width, 48px buttons, a `--cablan-space-16` bar plus the
@@ -117,6 +119,11 @@ action still reachable** — issue #41. A new page gets this by using the existi
   the 560px desktop cap too. The dialog's own stylesheet then makes its host a full-height column
   (head, the one scrolling `mat-dialog-content` with `max-block-size: none`, footer) — our classes
   only; the surface is already a flex column, so no `.mat-*` selector is needed.
+- **A page description can shorten on a phone** (issue #166, `/orders`): `PageHeader`'s optional
+  `descriptionDetail` is the part of the description that steps aside below 40rem of **viewport**
+  (a media query in `page-header.scss`, since the header sits in no layout container). It follows
+  the description inside the same `<p>` with no space between, so a desktop reads the one sentence
+  it always did — start the detail with its own punctuation («؛ …»).
 - **Everything else wraps** — page header, filter bar, data-sheet bar, dialog footers. Keep new rows
   wrapping (`flex-wrap`, `minmax(0, 1fr)`, `min-inline-size: 0` on text-holding flex children)
   rather than adding fixed widths.
@@ -1619,11 +1626,20 @@ URI-encoded — `define`, `addMiCode`, `update`, `delete`).
   - **The table**: `orderNumber` «شماره سفارش» (the cell's text is exactly the number, inside an
     icon-less button named «جزئیات سفارش <n>» — the one exception to "every button carries an
     icon", by the stakeholder's call), `products` «محصول» (each distinct product, a `<li>` each),
-    `miCodeCount` «تعداد کد MI». No daily-BOM column, **no row actions**. The hint «برای مشاهده
-    جزئیات هر سفارش روی ردیف آن کلیک کنید.» sits above it. The button's hit area is stretched over
-    its row (`::after`, `tr[mat-row] { position: relative; cursor: pointer }`), so a click anywhere
-    on the row opens the details through the one control the keyboard reaches — never a `(click)`
-    on the `tr`.
+    `miCodeCount` «تعداد کد MI». No daily-BOM column, **no row actions**. The hint above it is two
+    sentences, switched by the cards' container query (`@container stacked-table (width < 40rem)`):
+    «برای مشاهده جزئیات هر سفارش روی ردیف آن کلیک کنید.» for the table, «برای دیدن جزئیات هر سفارش
+    روی کارت آن بزنید.» for the cards (issue #166). The button's hit area is stretched over its row
+    (`::after`, `tr[mat-row] { position: relative; cursor: pointer }`), so a click anywhere on the
+    row opens the details through the one control the keyboard reaches — never a `(click)` on the
+    `tr`. On a phone each card also shows an `aria-hidden` `next` arrow (`mat-icon.order-chevron`)
+    beside the button — not inside it, where Material's with-icon padding would shift the desktop
+    button — at the card's end edge, `pointer-events: none` so the row's one hit area still takes
+    the tap; the card keeps end padding so no value runs under it.
+  - **The header**: the description is `description` + `descriptionDetail` (see "Phones"), so a
+    phone reads only «هر سفارش و کدهای MI تخصیص‌یافته به آن». For writers the page column is
+    `.pinned-actions` and «تعریف سفارش» sits in a `.pinned-actions__bar`, pinned to the bottom of a
+    phone's screen; a reader gets neither, so no empty bar and no reserved room.
   - **`OrderDetailsDialog`** (`MatDialog`, 34rem; backdrop click and Escape close it): headed «جزئیات
     سفارش <n>» (`app-dialog-head`, so that is the dialog's name; its close is «بستن»), the list «کدهای
     MI» — each code beside its product in one row, a subgrid so the codes line up and a long name
@@ -1921,10 +1937,14 @@ explicitly so Chromium's default can't silently decide which half is covered. Th
 **And again at phone width** (375×812, both schemes), where it also fails on any sideways scroll in
 any scroll container (see [Phones](#phones)) — the only place the stacked tables are graded. The
 phone run also checks the card layout on `/orders` (a titled, framed card per row, the value as wide
-as the card, a gap between cards, a tap anywhere on the card opening the order), the order
+as the card, a gap between cards, a tap anywhere on the card opening the order; issue #166: each
+card's arrow at its end edge, centred, clear of the values and letting a tap on it through, the
+touch hint, the one-sentence description, and «تعریف سفارش» pinned, 48px and hit at its centre with
+the paginator above it once a 30-order list is scrolled to its end), the order
 details' full-screen layout (the dialog spans the screen, its close at the top, each code over its
 product, two footer rows of 48px buttons) and the actions footer's divider on `/users`; desktop
-checks keep `/orders` a table and its details a 34rem dialog with codes beside products.
+checks keep `/orders` a table with no arrow, the pointer hint, the full description and «تعریف
+سفارش» in the header, and its details a 34rem dialog with codes beside products.
 
 **The drawer's names are measured too**, at 1280px and 375px: none may be cut off, leave its row or
 overlap the next. A long name wraps and its row grows (`.entry` in `app-shell.scss`), so a new

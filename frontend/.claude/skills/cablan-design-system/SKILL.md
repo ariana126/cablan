@@ -291,7 +291,9 @@ emoji.
   a breakpoint: the roles, names and order are what screen readers and the acceptance suite rely on.
 - **Page header:** every page opens with the `--cablan-page-title` `h1`, a one-line description
   under it, and actions at the end (secondaries first, the one filled action last). The breadcrumb
-  lives in the toolbar, not the page.
+  lives in the toolbar, not the page. A description too long for a phone's first screen splits:
+  `app-page-header`'s optional `descriptionDetail` is its secondary part, read straight after the
+  description on a desktop and hidden below 40rem of viewport (`/orders`).
 - **Forms** use **Signal Forms** (`@angular/forms/signals`), never `FormControl`/`FormGroup`. See
   `frontend/CLAUDE.md`.
 

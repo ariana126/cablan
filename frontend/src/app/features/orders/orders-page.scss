@@ -10,6 +10,11 @@
   font: var(--cablan-meta);
 }
 
+/* The touch sentence waits for the cards (below). */
+.orders-hint__touch {
+  display: none;
+}
+
 table {
   inline-size: 100%;
 }
@@ -45,4 +50,41 @@ tr[mat-row]:hover {
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+/* A card's "opens" arrow: only the card layout shows it (below). */
+.order-chevron {
+  display: none;
+}
+
+/*
+ * The cards (`styles/_stacked-table.scss`): the hint speaks of tapping a card, and each card shows
+ * an arrow at its end edge, vertically centred. The arrow lets taps through to the order-number
+ * button's hit area, which covers the card, so a tap on it opens the details like anywhere else.
+ * The card keeps room at its end so no value runs under the arrow: the arrow's inset, its 24px
+ * (Material's own icon size) and a gap.
+ */
+@container stacked-table (width < 40rem) {
+  .orders-hint__pointer {
+    display: none;
+  }
+
+  .orders-hint__touch {
+    display: inline;
+  }
+
+  /* With the component's attribute this outranks the global `.stacked-table tbody tr`. */
+  tr[mat-row] {
+    padding-inline-end: calc(var(--cablan-space-4) + var(--cablan-space-6) + var(--cablan-space-2));
+  }
+
+  .order-chevron {
+    display: block;
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline-end: var(--cablan-space-4);
+    translate: 0 -50%;
+    color: var(--mat-sys-on-surface-variant);
+    pointer-events: none;
+  }
 }

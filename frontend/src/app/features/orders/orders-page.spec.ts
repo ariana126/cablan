@@ -46,6 +46,7 @@ const MIS_RESPONSE = {
 };
 
 const HINT = 'برای مشاهده جزئیات هر سفارش روی ردیف آن کلیک کنید.';
+const TOUCH_HINT = 'برای دیدن جزئیات هر سفارش روی کارت آن بزنید.';
 const RESET = 'پاک کردن جست‌وجو';
 
 async function setUp(role: Role) {
@@ -192,6 +193,27 @@ describe('OrdersPage', () => {
       expect(text(root)).toContain(HINT);
     });
 
+    // Both sentences are in the DOM; the cards' container query shows the one matching the layout.
+    it('says how to see an order’s details, for a table and for cards', async () => {
+      const { root } = await loaded(Role.reporter, false);
+
+      expect(text(root.querySelector('.orders-hint__pointer'))).toBe(HINT);
+      expect(text(root.querySelector('.orders-hint__touch'))).toBe(TOUCH_HINT);
+    });
+
+    it('marks each card with a decorative arrow, beside the order-number button', async () => {
+      const { root } = await loaded(Role.reporter, false);
+
+      for (const row of rows(root)) {
+        const cell = row.querySelector('td.mat-column-orderNumber')!;
+        const arrows = cell.querySelectorAll('mat-icon.order-chevron');
+        expect(arrows).toHaveLength(1);
+        expect(arrows[0].getAttribute('aria-hidden')).toBe('true');
+        expect(arrows[0].closest('.order-select')).toBeNull();
+      }
+      expect(shownOrders(root)).toEqual(['ORD-5001', 'ORD-5002']);
+    });
+
     it('names every product of an order once, and counts its codes', async () => {
       const { root } = await loaded(Role.reporter, false);
 
@@ -218,6 +240,7 @@ describe('OrdersPage', () => {
 
       expect(text(context.root)).toContain('هیچ سفارشی تعریف نشده است.');
       expect(text(context.root)).not.toContain(HINT);
+      expect(text(context.root)).not.toContain(TOUCH_HINT);
     });
 
     it('offers a retry when the list fails to load', async () => {
@@ -229,6 +252,40 @@ describe('OrdersPage', () => {
 
       expect(text(context.root.querySelector('[role="alert"]'))).toContain(
         'فهرست سفارشات بارگذاری نشد.',
+      );
+    });
+  });
+
+  describe('on a phone', () => {
+    // The structure `styles/_pinned-actions.scss` and the page header pin below 40rem of column.
+    it('pins «تعریف سفارش» for a writer', async () => {
+      const { root } = await loaded(Role.management, true);
+
+      const named = Array.from(root.querySelectorAll('button')).filter(
+        (button) => text(button) === 'تعریف سفارش',
+      );
+      expect(named).toHaveLength(1);
+      const bar = named[0].closest('.pinned-actions__bar');
+      expect(bar).not.toBeNull();
+      expect(bar?.closest('.page')?.classList).toContain('pinned-actions');
+    });
+
+    it('gives a reader no pinned bar', async () => {
+      const { root } = await loaded(Role.reporter, false);
+
+      expect(root.querySelector('.pinned-actions__bar')).toBeNull();
+      expect(root.querySelector('.page')?.classList).not.toContain('pinned-actions');
+    });
+
+    it('shortens its description on a phone, keeping the full sentence on a desktop', async () => {
+      const { root } = await loaded(Role.reporter, false);
+
+      const description = root.querySelector('app-page-header p.page-header__description');
+      expect(text(description)).toBe(
+        'هر سفارش و کدهای MI تخصیص‌یافته به آن؛ آنالیز روزانه فقط با همین کدها ثبت می‌شود',
+      );
+      expect(text(description?.querySelector('.page-header__description-detail'))).toBe(
+        '؛ آنالیز روزانه فقط با همین کدها ثبت می‌شود',
       );
     });
   });

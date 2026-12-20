@@ -2672,6 +2672,12 @@ for (const colourScheme of colourSchemes) {
  * daily BOMs, so the seeded System Admin sees all three actions enabled in its footer (the danger
  * action among them).
  */
+/** `/orders`' two hints and its description, in two parts (issue #166). */
+const ORDERS_POINTER_HINT = 'برای مشاهده جزئیات هر سفارش روی ردیف آن کلیک کنید.';
+const ORDERS_TOUCH_HINT = 'برای دیدن جزئیات هر سفارش روی کارت آن بزنید.';
+const ORDERS_DESCRIPTION = 'هر سفارش و کدهای MI تخصیص‌یافته به آن';
+const ORDERS_DESCRIPTION_DETAIL = '؛ آنالیز روزانه فقط با همین کدها ثبت می‌شود';
+
 const orderDetailsDialog = (page: Page) =>
   page.getByRole('dialog', { name: 'جزئیات سفارش SO-9999' });
 
@@ -3046,6 +3052,29 @@ test('stacked list stays a table on a desktop', async ({ page }) => {
   ).toBe('table-row');
 });
 
+/** Issue #166: the phone's arrow, tap hint, short description and pinned button never reach a
+ * desktop — there `/orders` reads and sits as it did. */
+test('orders list is unchanged on a desktop', async ({ page }) => {
+  await seedAuthenticatedPage(page);
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.goto('/orders');
+  const firstRow = page.locator('tbody tr').first();
+  await expect(firstRow).toBeVisible();
+  await waitForRenderToSettle(page);
+
+  await expect(page.locator('.order-chevron').first(), 'no arrow on a table row').toBeHidden();
+  await expect(page.getByText(ORDERS_POINTER_HINT, { exact: true })).toBeVisible();
+  await expect(page.getByText(ORDERS_TOUCH_HINT, { exact: true })).toBeHidden();
+  expect(
+    (await page.locator('p.page-header__description').innerText()).trim(),
+    'the description reads in full',
+  ).toBe(`${ORDERS_DESCRIPTION}${ORDERS_DESCRIPTION_DETAIL}`);
+
+  const define = await boxOf(page.getByRole('button', { name: 'تعریف سفارش', exact: true }));
+  const row = await boxOf(firstRow);
+  expect(define.bottom, '«تعریف سفارش» stays in the header, above the list').toBeLessThan(row.top);
+});
+
 /**
  * The same audit on a phone held upright (issue #41), plus the check the issue was about: nothing on
  * the page scrolls sideways.
@@ -3399,6 +3428,160 @@ test.describe('on a phone, portrait', () => {
     await expect(
       page.getByRole('dialog', { name: 'جزئیات سفارش SO-9999', exact: true }),
     ).toBeVisible();
+  });
+
+  /**
+   * Issue #166: on a phone `/orders` says a card opens — an arrow at each card's end edge, a hint
+   * that speaks of tapping a card — opens with a one-sentence description, and keeps «تعریف سفارش»
+   * pinned to the bottom of the screen for the seeded System Admin, a writer. Light only, like the
+   * cards above: contrast and sideways scroll are graded by the route audits.
+   */
+  async function openOrdersOnPhone(page: Page): Promise<Locator> {
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.goto('/orders');
+    const row = page.locator('tbody tr').first();
+    await expect(row).toBeVisible();
+    await waitForRenderToSettle(page);
+    return row;
+  }
+
+  test(`orders cards show an arrow at the end edge at ${phone.width}px`, async ({ page }) => {
+    await seedAuthenticatedPage(page);
+    const row = await openOrdersOnPhone(page);
+    const chevron = row.locator('.order-chevron');
+    await expect(chevron).toBeVisible();
+
+    const card = await boxOf(row);
+    const arrow = await boxOf(chevron);
+    const products = await boxOf(row.locator('ul.products'));
+
+    expect(arrow.left, 'the arrow is inside the card').toBeGreaterThanOrEqual(card.left);
+    expect(arrow.right, 'the arrow is inside the card').toBeLessThanOrEqual(card.right);
+    expect(arrow.top, 'the arrow is inside the card').toBeGreaterThanOrEqual(card.top);
+    expect(arrow.bottom, 'the arrow is inside the card').toBeLessThanOrEqual(card.bottom);
+    // RTL: the end edge is the card's left.
+    expect(arrow.left - card.left, 'the arrow sits at the end edge').toBeLessThan(48);
+    expect(
+      Math.abs(arrow.top + arrow.height / 2 - (card.top + card.height / 2)),
+      'the arrow is centred on the card',
+    ).toBeLessThanOrEqual(4);
+    expect(products.left, 'no value runs under the arrow').toBeGreaterThanOrEqual(arrow.right);
+  });
+
+  test(`tapping the arrow opens the order's details at ${phone.width}px`, async ({ page }) => {
+    await seedAuthenticatedPage(page);
+    const row = await openOrdersOnPhone(page);
+    await row.scrollIntoViewIfNeeded();
+    const chevron = row.locator('.order-chevron');
+    await expect(chevron).toBeVisible();
+
+    const arrow = await boxOf(chevron);
+    const x = arrow.left + arrow.width / 2;
+    const y = arrow.top + arrow.height / 2;
+    // The arrow lets the tap through to the order-number button's hit area under it.
+    expect(
+      await page.evaluate(
+        ([pointX, pointY]) =>
+          document.elementFromPoint(pointX, pointY)?.closest('button')?.getAttribute('aria-label'),
+        [x, y] as const,
+      ),
+      'the arrow takes the tap itself',
+    ).toBe('جزئیات سفارش SO-9999');
+    await page.mouse.click(x, y);
+
+    await expect(
+      page.getByRole('dialog', { name: 'جزئیات سفارش SO-9999', exact: true }),
+    ).toBeVisible();
+  });
+
+  test(`orders hint speaks of cards at ${phone.width}px`, async ({ page }) => {
+    await seedAuthenticatedPage(page);
+    await openOrdersOnPhone(page);
+
+    await expect(page.getByText(ORDERS_TOUCH_HINT, { exact: true })).toBeVisible();
+    await expect(page.getByText(ORDERS_POINTER_HINT, { exact: true })).toBeHidden();
+  });
+
+  test(`orders description is one short sentence at ${phone.width}px`, async ({ page }) => {
+    await seedAuthenticatedPage(page);
+    await openOrdersOnPhone(page);
+
+    expect((await page.locator('p.page-header__description').innerText()).trim()).toBe(
+      ORDERS_DESCRIPTION,
+    );
+  });
+
+  /**
+   * Thirty orders make the list longer than a screen and paged (twenty to a page), so scrolled to
+   * its end the back-to-top bar shows too: the pinned bar sits on it, «تعریف سفارش» is hit at its
+   * own centre, and the paginator ends above both bars.
+   */
+  test(`«تعریف سفارش» stays at the bottom of a phone at ${phone.width}px`, async ({ page }) => {
+    await seedAuthenticatedPage(page);
+    // After the seeded stub, so this one answers: Playwright consults routes newest first.
+    await page.route('**/api/orders', (route) =>
+      route.fulfill({
+        json: {
+          items: Array.from({ length: 30 }, (_, index) => ({
+            id: `long-${index + 1}`,
+            orderNumber: `SO-${1000 + index}`,
+            miCodes: [
+              {
+                manufacturingInstructionId: 'mi-1',
+                miCode: '1234',
+                productId: '1',
+                productName: 'محصول نمونه',
+              },
+            ],
+            dailyBomCount: 0,
+          })),
+        },
+      }),
+    );
+    await openOrdersOnPhone(page);
+
+    await scrollPage(page, 'bottom');
+    await expect(backToTop(page)).toBeVisible();
+    // The back-to-top bar's spacer has just lengthened the page: go to its new end.
+    await scrollPage(page, 'bottom');
+    await waitForRenderToSettle(page);
+    await page.evaluate(() =>
+      Promise.all(
+        document
+          .getAnimations()
+          .filter((animation) => animation.effect?.getTiming().iterations !== Infinity)
+          .map((animation) => animation.finished),
+      ),
+    );
+
+    const define = page.getByRole('button', { name: 'تعریف سفارش', exact: true });
+    await expect(define).toBeEnabled();
+    const placed = await define.evaluate((button) => {
+      const box = button.getBoundingClientRect();
+      const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+      return {
+        top: box.top,
+        bottom: box.bottom,
+        height: box.height,
+        viewportHeight: window.innerHeight,
+        hit: button.contains(hit),
+      };
+    });
+    expect(placed.bottom, '«تعریف سفارش» is on screen').toBeLessThanOrEqual(placed.viewportHeight);
+    expect(placed.top, '«تعریف سفارش» is at the bottom').toBeGreaterThanOrEqual(
+      placed.viewportHeight - 128,
+    );
+    expect(placed.height, '«تعریف سفارش» is a 48px target').toBeGreaterThanOrEqual(48);
+    expect(placed.hit, '«تعریف سفارش» is covered').toBe(true);
+
+    const bar = await boxOf(page.locator('.pinned-actions__bar'));
+    const paginator = await boxOf(page.locator('app-rows-paginator mat-paginator'));
+    expect(paginator.bottom, 'the paginator ends above the pinned bar').toBeLessThanOrEqual(
+      bar.top,
+    );
+
+    await define.click();
+    await expect(page.getByRole('dialog', { name: 'تعریف سفارش' })).toBeVisible();
   });
 
   /**
