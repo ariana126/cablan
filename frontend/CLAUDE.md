@@ -1012,7 +1012,9 @@ class="cell-end">موعد</span></th>`), as on every other report table — an e
     one `.equipment-tasks__sums` group pinned to the end edge (`margin-inline-start: auto`) with a
     fixed `--cablan-space-3` gap before the expand arrow (the head's `padding-inline-end`), so every
     row's counts line up against their arrow; under a long name they wrap to their own line, still
-    end-aligned (issue #162). Equipment with overdue work comes first, each part in the API's order
+    end-aligned (issue #162). Below 40rem of the page column (the `pinned-actions` container) every
+    equipment header is two lines, the name over the end-aligned counts, and the name is never
+    truncated (issue #164). Equipment with overdue work comes first, each part in the API's order
     (`byEquipment`, re-applied on every read). Opening a panel draws its groups (`matExpansionPanelContent`), `h3`s in `MECHANICAL_FIRST` order (issue
     #112: مکانیک, برق, then unassigned); several may be open. **The open equipment ids live in the
     page** (`openEquipment`), not only in the panels: a failed re-read replaces the list with the

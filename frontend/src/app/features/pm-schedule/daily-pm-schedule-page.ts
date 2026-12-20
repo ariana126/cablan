@@ -117,7 +117,9 @@ const byEquipment = (tasks: readonly AppDailyPmTask[]): EquipmentTasks[] => {
  * written, a pill with an alert glyph only when above zero. The two counts are one
  * `.equipment-tasks__sums` group pinned to the end edge, a fixed gap before Material's expand arrow,
  * so every row's counts and arrow line up whatever the name's length; under a long name (a phone)
- * they drop to a line of their own, still at that edge. Equipment with overdue work comes first.
+ * they drop to a line of their own, still at that edge. Below 40rem of the page column (the
+ * `pinned-actions` container) every equipment header is two lines, the name over the end-aligned
+ * counts, and the name is never truncated (issue #164). Equipment with overdue work comes first.
  * A click opens an equipment's tables (drawn on its first opening), another closes them, and several
  * may be open at once. Which are open is kept here, by equipment id, rather than only in the
  * panels: a failed re-read replaces the list with an error, and after «تلاش دوباره» the same

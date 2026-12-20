@@ -79,6 +79,13 @@ mat-expansion-panel-header {
   margin-inline-start: auto;
 }
 
+/* On a narrow column every header is the name over its counts, so all rows share one shape. */
+@container pinned-actions (width < 40rem) {
+  .equipment-tasks__title {
+    flex-basis: 100%;
+  }
+}
+
 /* The overdue number, always written: plain secondary text at «۰», and above it in words and a
    glyph on the error pill's own pair — never colour alone. */
 .equipment-tasks__overdue {
