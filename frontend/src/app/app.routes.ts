@@ -52,7 +52,7 @@ export const routes: Routes = [
   }),
   guardedRoute({
     path: 'manufacturing-instructions',
-    title: 'روش تولید · کابلان',
+    title: 'روش تولید (MI) · کابلان',
     load: () =>
       import('./features/manufacturing-instructions/manufacturing-instructions-page').then(
         (m) => m.ManufacturingInstructionsPage,

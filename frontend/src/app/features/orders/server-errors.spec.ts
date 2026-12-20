@@ -101,7 +101,7 @@ describe('mapOrderFormError', () => {
 
     expect(errors).toEqual([
       { fieldTree: tree.orderNumber, kind: 'server', message: 'شماره سفارش را وارد کنید.' },
-      { fieldTree: tree.miCodes, kind: 'server', message: 'دست کم یک کد MI انتخاب کنید.' },
+      { fieldTree: tree.miCodes, kind: 'server', message: 'دست کم یک روش تولید انتخاب کنید.' },
     ]);
   });
 

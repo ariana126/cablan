@@ -174,7 +174,7 @@ describe('filterFields', () => {
       },
       {
         key: MI_FILTER,
-        label: 'روش تولید',
+        label: 'روش تولید (MI)',
         options: [
           { value: 'with', label: 'دارای روش تولید' },
           { value: 'without', label: 'فاقد روش تولید' },
@@ -195,7 +195,7 @@ describe('filterFields', () => {
   it('has nothing to choose for MIs while they are unknown', () => {
     expect(filterFields(products, false)[1]).toEqual({
       key: MI_FILTER,
-      label: 'روش تولید',
+      label: 'روش تولید (MI)',
       options: [],
     });
   });

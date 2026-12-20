@@ -31,7 +31,7 @@ import { isGone } from '../common/is-gone';
 import { fromRenderedNumber } from '../common/persian-digits';
 import { WaitUntil } from '../common/polling';
 import { TextsAtOnce } from '../common/texts-at-once';
-import { ProductListPage } from '../ui/product-list-page';
+import { filterLabelShownFor, ProductListPage } from '../ui/product-list-page';
 import { pathOf, segmentsOf } from './product-path';
 
 /**
@@ -90,7 +90,9 @@ export const FilterTheProductsBy = (...filters: ProductFilter[]): Task =>
     ...filters.flatMap(({ filter, value }) => [
       ChooseFromMultipleSelect(ProductListPage.filterSelect(filter), value),
       WaitUntil(
-        ProductListPage.removeFilterButton(`${filter}: ${value}`),
+        ProductListPage.removeFilterButton(
+          `${filterLabelShownFor(filter)}: ${value}`,
+        ),
         isPresent(),
       ),
     ]),

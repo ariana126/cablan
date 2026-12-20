@@ -19,7 +19,7 @@ import { By, PageElement, PageElements, Text } from '@serenity-js/web';
  *   hit area covers the whole row since issue #114 — found here by that accessible name alone, so no
  *   ungated class anchor is needed to reach an order;
  * - that button opens the order's details in a `mat-dialog` (issue #114; a `region` before) — role
- *   `dialog`, named by its `<h2>` «جزئیات سفارش <n>» — holding the actions «افزودن کد MI»,
+ *   `dialog`, named by its `<h2>` «جزئیات سفارش <n>» — holding the actions «افزودن روش تولید (MI)»,
  *   «ویرایش» and «حذف» (exact texts) and the head's close button «بستن». On an order with daily
  *   BOMs, Management's «ویرایش» / «حذف» are `aria-disabled="true"` (`disabledInteractive`), not
  *   natively disabled — Playwright's enabled check honours `aria-disabled`, so waiting for
@@ -29,9 +29,10 @@ import { By, PageElement, PageElements, Text } from '@serenity-js/web';
  *   the same order — except after a delete, when they stay closed. So "the action is answered" is
  *   "no dialog but the details is open", never "no dialog is open";
  * - the action dialogs (role `dialog`) for defining and editing (fields «شماره سفارش», a
- *   text box, and «کدهای MI», a chip grid whose input is a `mat-autocomplete` combobox; each chosen
+ *   text box, and «روش‌های تولید (MI)», a chip grid whose input is a `mat-autocomplete` combobox; each chosen
  *   code a `mat-chip-row` with a remove button «برداشتن <code>»; submit «ثبت»), for adding an MI
- *   code (field «کد MI», a single autocomplete combobox; submit «افزودن») and for confirming a
+ *   (heading and button «افزودن روش تولید (MI)», field «روش تولید (MI)», a single autocomplete
+ *   combobox; submit «افزودن») and for confirming a
  *   deletion (submit «حذف»). An autocomplete's options read «<code> — <product>». The dialog's submit
  *   stays enabled while the form is invalid, so a submit with an empty order number shows the
  *   field's `<mat-error>` instead of doing nothing;
@@ -101,8 +102,9 @@ export const OrdersPage = {
       .of(PageElement.located(By.role('dialog', { name: DETAILS_DIALOG_NAME })))
       .describedAs('close order details button'),
 
+  /** «افزودن روش تولید (MI)» (issue #167 — it was «افزودن کد MI»). */
   addMiCodeButtonOf: (orderNumber: string) =>
-    detailsButton(orderNumber, 'افزودن کد MI'),
+    detailsButton(orderNumber, 'افزودن روش تولید (MI)'),
 
   editButtonOf: (orderNumber: string) => detailsButton(orderNumber, 'ویرایش'),
 
@@ -121,9 +123,12 @@ export const OrdersPage = {
       .of(dialog())
       .describedAs('order number field'),
 
-  /** The define/edit dialog's chip-grid input: a `mat-autocomplete` combobox. */
+  /** The define/edit dialog's chip-grid input, «روش‌های تولید (MI)» (issue #167 — it was «کدهای
+   * MI»): a `mat-autocomplete` combobox. */
   miCodesInput: () =>
-    PageElement.located(By.role('combobox', { name: 'کدهای MI', exact: true }))
+    PageElement.located(
+      By.role('combobox', { name: 'روش‌های تولید (MI)', exact: true }),
+    )
       .of(dialog())
       .describedAs('MI codes input'),
 
@@ -135,9 +140,12 @@ export const OrdersPage = {
       .of(dialog())
       .describedAs(`remove MI code "${miCode}" button`),
 
-  /** The add-MI-code dialog's single autocomplete combobox. */
+  /** The add-MI dialog's single autocomplete combobox, «روش تولید (MI)» (issue #167 — it was «کد
+   * MI»; its options are code + product, like the define/edit dialog's). */
   miCodeInput: () =>
-    PageElement.located(By.role('combobox', { name: 'کد MI', exact: true }))
+    PageElement.located(
+      By.role('combobox', { name: 'روش تولید (MI)', exact: true }),
+    )
       .of(dialog())
       .describedAs('MI code input'),
 

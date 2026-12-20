@@ -786,7 +786,7 @@ export const ReorderAndAddMiComponent = (
   );
 
 // ---------------------------------------------------------------------------------------------
-// Create similar («تعریف روش تولید مشابه»)
+// Create similar («تعریف روش تولید (MI) مشابه»)
 
 export const RegisterSimilarMi = {
   /** «… روش تولید مشابه «…» را با کد MI «…» ثبت می کند» — optionally without one component. */

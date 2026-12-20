@@ -119,15 +119,17 @@ describe('MiFormDialog', () => {
   });
 
   describe('registering', () => {
-    it('is headed «ثبت روش تولید جدید» and asks product, MI code and standard length', async () => {
+    it('is headed «ثبت روش تولید (MI) جدید» and asks product, MI code and standard length', async () => {
       const { fixture, root } = setUp({ mode: 'create' });
       await fixture.whenStable();
 
-      expect(root.querySelector('app-dialog-head')?.textContent).toContain('ثبت روش تولید جدید');
+      expect(root.querySelector('app-dialog-head')?.textContent).toContain(
+        'ثبت روش تولید (MI) جدید',
+      );
       expect(findByLabel(root, 'محصول')).not.toBeNull();
       expect(findByLabel(root, 'کد MI')?.value).toBe('');
       expect(findByLabel(root, 'متراژ استاندارد')?.value).toBe('');
-      expect(buttonWithText(root, 'ثبت روش تولید')?.type).toBe('submit');
+      expect(buttonWithText(root, 'ثبت روش تولید (MI)')?.type).toBe('submit');
     });
 
     it('registers the MI with its ordered composition, and closes with it', async () => {
@@ -266,13 +268,15 @@ describe('MiFormDialog', () => {
     });
   });
 
-  // «تعریف روش تولید مشابه»: a new MI pre-filled from another, never an edit of it.
+  // «تعریف روش تولید (MI) مشابه»: a new MI pre-filled from another, never an edit of it.
   describe('registering a similar MI', () => {
     it('opens as the registration form, every field and line pre-filled', async () => {
       const { fixture, root } = setUp({ mode: 'create', source: MI });
       await fixture.whenStable();
 
-      expect(root.querySelector('app-dialog-head')?.textContent).toContain('ثبت روش تولید جدید');
+      expect(root.querySelector('app-dialog-head')?.textContent).toContain(
+        'ثبت روش تولید (MI) جدید',
+      );
       expect(findByLabel(root, 'کد MI')?.value).toBe('MI-100');
       expect(findByLabel(root, 'متراژ استاندارد')?.value).toBe('500');
       const values = await Promise.all((await pickers(fixture)).map((picker) => picker.getValue()));
@@ -310,7 +314,7 @@ describe('MiFormDialog', () => {
       await fixture.whenStable();
 
       expect(root.querySelector('app-dialog-head')?.textContent).toContain(
-        'ویرایش روش تولید MI-100',
+        'ویرایش روش تولید (MI) MI-100',
       );
       expect(findByLabel(root, 'کد MI')?.value).toBe('MI-100');
     });

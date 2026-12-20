@@ -26,7 +26,7 @@ let nextDialogId = 0;
 export function orderInUseReason(dailyBomCount: number): string {
   return (
     `این سفارش در ${formatPersianNumber(dailyBomCount)} آنالیز روزانه ثبت شده است؛ ` +
-    'ویرایش و حذف آن ممکن نیست. افزودن کد MI همچنان ممکن است.'
+    'ویرایش و حذف آن ممکن نیست. افزودن روش تولید همچنان ممکن است.'
   );
 }
 
@@ -76,7 +76,7 @@ export interface OrderDetailsChoice {
 
       <!-- Focusable, so a keyboard can scroll a long list of codes on a short screen. -->
       <mat-dialog-content class="order-details" tabindex="0">
-        <h3 class="order-details__subtitle" [id]="codesHeadingId">کدهای MI</h3>
+        <h3 class="order-details__subtitle" [id]="codesHeadingId">روش‌های تولید (MI)</h3>
         <ul class="order-codes" [attr.aria-labelledby]="codesHeadingId">
           @for (code of shown.miCodes; track code.manufacturingInstructionId) {
             <li>
@@ -94,7 +94,7 @@ export interface OrderDetailsChoice {
       @if (data.canManage) {
         <mat-dialog-actions class="dialog-footer order-details__actions">
           <button matButton="outlined" type="button" (click)="choose('addMiCode', shown)">
-            <mat-icon appIcon="add" />افزودن کد MI
+            <mat-icon appIcon="add" />افزودن روش تولید (MI)
           </button>
           <button
             matButton="outlined"

@@ -104,7 +104,7 @@ import { orderProducts, searchOrders } from './order-search';
     <div class="page stack" [class.pinned-actions]="canManage()">
       <app-page-header
         heading="سفارشات"
-        description="هر سفارش و کدهای MI تخصیص‌یافته به آن"
+        description="هر سفارش و روش‌های تولید تخصیص‌یافته به آن"
         descriptionDetail="؛ آنالیز روزانه فقط با همین کدها ثبت می‌شود"
       >
         <!-- In the header on a wide column; pinned to the bottom of the screen on a phone. -->
@@ -191,7 +191,7 @@ import { orderProducts, searchOrders } from './order-search';
 
             <ng-container matColumnDef="miCodeCount">
               <th mat-header-cell *matHeaderCellDef>
-                <span class="cell-end">تعداد کد MI</span>
+                <span class="cell-end">تعداد روش تولید (MI)</span>
               </th>
               <td mat-cell *matCellDef="let order">
                 <span class="cell-end">{{ order.miCodes.length | persianNumber }}</span>
@@ -232,7 +232,7 @@ export class OrdersPage {
     defaultValue: [] as AppOrder[],
   });
 
-  /** What «کدهای MI» offers: every MI, named by its product — read only by those who can define
+  /** What «روش‌های تولید (MI)» offers: every MI, named by its product — read only by those who can define
    * or change an order. */
   protected readonly manufacturingInstructionsResource = rxResource({
     params: () => (this.canManage() ? {} : undefined),

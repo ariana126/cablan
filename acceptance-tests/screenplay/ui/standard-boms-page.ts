@@ -55,23 +55,23 @@ export const StandardBomsPage = {
 
   /**
    * ASSUMPTION (MI, plan `2026-12-07-manufacturing-information.md`): chooses the MI a new standard
-   * BOM is registered under — a searchable combobox «روش تولید» offering each MI as «<MI code> —
+   * BOM is registered under — a searchable combobox «روش تولید (MI)» (issue #167) offering each MI as «<MI code> —
    * <product full name>»; choosing one shows that MI's composition, read-only, with a weight field
    * per material. Present only while registering, and absent when the form was opened for one MI.
    */
   miSelect: () =>
     PageElement.located(
-      By.role('combobox', { name: 'روش تولید', exact: true }),
+      By.role('combobox', { name: 'روش تولید (MI)', exact: true }),
     ).describedAs('MI select'),
 
   /**
    * ASSUMPTION: the MI shown as text where it can't be changed (the form opened from an MI's offer,
    * its row's «تعریف آنالیز استاندارد», or «تعریف آنالیز مشابه») — a `<p>` in the dialog holding
-   * «روش تولید:» then «<MI code> — <product full name>». A structural anchor the accessibility gate
+   * «روش تولید (MI):» then «<MI code> — <product full name>». A structural anchor the accessibility gate
    * does not protect.
    */
   lockedMi: () =>
-    PageElement.located(By.cssContainingText('p', 'روش تولید:'))
+    PageElement.located(By.cssContainingText('p', 'روش تولید (MI):'))
       .of(PageElement.located(By.role('dialog')))
       .describedAs('locked MI of the standard BOM form'),
 

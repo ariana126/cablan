@@ -60,9 +60,9 @@ import { registerMi } from './mi-offers';
 const COLUMNS = ['miCode', 'productName', 'productCode', 'standardLength', 'actions'];
 
 /**
- * `/manufacturing-instructions` — «مدیریت روش‌های تولید» (MI design): every MI by MI code, its
+ * `/manufacturing-instructions` — «مدیریت روش‌های تولید (MI)» (MI design): every MI by MI code, its
  * product (full name and code) and standard length, searched by MI code or product. Writers register
- * one («روش تولید جدید»), and each row's «عملیات بیشتر برای <MI code>» menu edits it, deletes it,
+ * one («افزودن روش تولید (MI)»), and each row's «عملیات بیشتر برای <MI code>» menu edits it, deletes it,
  * starts a similar one, and defines a standard BOM for it. A registration offers the MI's standard
  * BOM straight away.
  */
@@ -100,8 +100,8 @@ const COLUMNS = ['miCode', 'productName', 'productCode', 'standardLength', 'acti
   template: `
     <div class="page stack">
       <app-page-header
-        heading="مدیریت روش‌های تولید"
-        description="دستور ساخت هر گونه از محصول: کد MI، متراژ استاندارد و اجزا و مواد اولیه"
+        heading="مدیریت روش‌های تولید (MI)"
+        description="برای هر گونه از محصول: کد MI، متراژ استاندارد و اجزا و مواد اولیه"
       >
         @if (canManage()) {
           <button
@@ -112,13 +112,13 @@ const COLUMNS = ['miCode', 'productName', 'productCode', 'standardLength', 'acti
             (click)="openCreateDialog()"
             #addButton
           >
-            <mat-icon appIcon="add" />روش تولید جدید
+            <mat-icon appIcon="add" />افزودن روش تولید (MI)
           </button>
         }
       </app-page-header>
 
       <app-data-sheet
-        heading="فهرست روش‌های تولید"
+        heading="فهرست روش‌های تولید (MI)"
         [count]="misResource.isLoading() || misResource.error() ? null : rows().length"
         [loading]="misResource.isLoading()"
         loadingLabel="در حال بارگذاری فهرست روش‌های تولید"
@@ -209,7 +209,7 @@ const COLUMNS = ['miCode', 'productName', 'productCode', 'standardLength', 'acti
             <mat-icon appIcon="edit" /><span>ویرایش</span>
           </button>
           <button mat-menu-item type="button" (click)="openCreateDialog(mi)">
-            <mat-icon appIcon="duplicate" /><span>تعریف روش تولید مشابه</span>
+            <mat-icon appIcon="duplicate" /><span>تعریف روش تولید (MI) مشابه</span>
           </button>
           @if (canManageStandardBoms()) {
             <button mat-menu-item type="button" (click)="openStandardBomDialog(mi)">
@@ -322,7 +322,7 @@ export class ManufacturingInstructionsPage {
     };
   }
 
-  /** «روش تولید جدید», or «تعریف روش تولید مشابه» (`source`): a registration, then the offer of
+  /** «افزودن روش تولید (MI)», or «تعریف روش تولید (MI) مشابه» (`source`): a registration, then the offer of
    * its standard BOM. */
   protected openCreateDialog(source?: AppManufacturingInstruction): void {
     registerMi(

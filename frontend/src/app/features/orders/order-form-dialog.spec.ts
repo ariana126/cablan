@@ -49,7 +49,7 @@ function orderNumberInput(root: HTMLElement): HTMLInputElement {
 }
 
 function miCodesInput(root: HTMLElement): HTMLInputElement {
-  return fieldLabelled(root, 'کدهای MI').querySelector('input') as HTMLInputElement;
+  return fieldLabelled(root, 'روش‌های تولید (MI)').querySelector('input') as HTMLInputElement;
 }
 
 async function typeOrderNumber(fixture: ComponentFixture<unknown>, value: string) {
@@ -59,7 +59,7 @@ async function typeOrderNumber(fixture: ComponentFixture<unknown>, value: string
   await fixture.whenStable();
 }
 
-/** Picks each of `miCodes` from the «کدهای MI» autocomplete, one after the other. */
+/** Picks each of `miCodes` from the «روش‌های تولید (MI)» autocomplete, one after the other. */
 async function chooseMiCodes(fixture: ComponentFixture<unknown>, miCodes: readonly string[]) {
   for (const miCode of miCodes) {
     await pickMiCode(fixture, miCodesInput(fixture.nativeElement), miCode);
@@ -109,7 +109,7 @@ describe('OrderFormDialog', () => {
   });
 
   describe('defining an order', () => {
-    it('names its MI code picker «کدهای MI», a combobox', async () => {
+    it('names its MI code picker «روش‌های تولید (MI)», a combobox', async () => {
       const { fixture, root } = setUp(CREATE);
       await fixture.whenStable();
 
@@ -162,7 +162,7 @@ describe('OrderFormDialog', () => {
       const { fixture, root } = setUp(CREATE);
       await fixture.whenStable();
 
-      for (const label of ['شماره سفارش', 'کدهای MI']) {
+      for (const label of ['شماره سفارش', 'روش‌های تولید (MI)']) {
         expect(
           fieldLabelled(root, label).querySelector('.mat-mdc-form-field-required-marker'),
         ).not.toBeNull();
@@ -191,7 +191,7 @@ describe('OrderFormDialog', () => {
       await submit(fixture);
 
       expect(errorOf(root, 'شماره سفارش')).toBe('شماره سفارش را وارد کنید.');
-      expect(errorOf(root, 'کدهای MI')).toBe('دست کم یک کد MI انتخاب کنید.');
+      expect(errorOf(root, 'روش‌های تولید (MI)')).toBe('دست کم یک روش تولید انتخاب کنید.');
       expect(close).not.toHaveBeenCalled();
     });
 
@@ -214,7 +214,7 @@ describe('OrderFormDialog', () => {
       await typeOrderNumber(fixture, 'ORD-5001');
       await submit(fixture);
 
-      expect(errorOf(root, 'کدهای MI')).toBe('دست کم یک کد MI انتخاب کنید.');
+      expect(errorOf(root, 'روش‌های تولید (MI)')).toBe('دست کم یک روش تولید انتخاب کنید.');
       expect(close).not.toHaveBeenCalled();
     });
 
@@ -319,9 +319,9 @@ describe('OrderFormDialog', () => {
       expect(chips(root)).toEqual(['1001 — کابل 2.5', '1002 — کابل 2.5']);
       expect(removeButton(root, '1001')).toBeNull();
       expect(miCodesInput(root).disabled).toBe(true);
-      expect(fieldLabelled(root, 'کدهای MI').querySelector('mat-hint')?.textContent?.trim()).toBe(
-        'این سفارش در آنالیز روزانه ثبت شده است؛ فقط شمارهٔ آن را می‌توان اصلاح کرد.',
-      );
+      expect(
+        fieldLabelled(root, 'روش‌های تولید (MI)').querySelector('mat-hint')?.textContent?.trim(),
+      ).toBe('این سفارش در آنالیز روزانه ثبت شده است؛ فقط شمارهٔ آن را می‌توان اصلاح کرد.');
     });
 
     async function renumber(answer: boolean, removeCode = false, dailyBomCount = 0) {

@@ -98,17 +98,17 @@ describe('navigation', () => {
     const labels = (path: string): string[] =>
       breadcrumbFor(NAVIGATION, path).map((crumb) => crumb.label);
 
-    // MI design: «روش تولید» sits in «اطلاعات پایه», directly above «محصولات».
+    // MI design (issue #167's naming): «روش تولید (MI)» sits in «اطلاعات پایه», directly above «محصولات».
     it('puts the MIs in master data, directly above the products', () => {
       const labelsInMasterData = category(NAVIGATION, 'master-data').children.map(
         (entry) => entry.label,
       );
 
-      expect(labelsInMasterData.slice(0, 2)).toEqual(['روش تولید', 'محصولات']);
+      expect(labelsInMasterData.slice(0, 2)).toEqual(['روش تولید (MI)', 'محصولات']);
       expect(labels('manufacturing-instructions')).toEqual([
         'صفحهٔ اصلی',
         'اطلاعات پایه',
-        'روش تولید',
+        'روش تولید (MI)',
       ]);
     });
 
@@ -185,7 +185,7 @@ describe('navigation', () => {
       'مالی',
       '-پیش‌فاکتورها',
       'اطلاعات پایه',
-      '-روش تولید',
+      '-روش تولید (MI)',
       '-محصولات',
       '-طبقه‌بندی محصولات',
       '-اجزا',
@@ -212,7 +212,7 @@ describe('navigation', () => {
       '--داشبورد روزانه',
       '--پایش بازرسی حین تولید',
       'اطلاعات پایه',
-      '-روش تولید',
+      '-روش تولید (MI)',
       '-محصولات',
       '-اجزا',
       '-مواد اولیه',

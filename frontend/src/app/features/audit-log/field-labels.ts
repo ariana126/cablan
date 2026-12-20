@@ -58,11 +58,11 @@ const FIELD_LABELS: Readonly<Record<string, string>> = {
   standardBomId: 'آنالیز استاندارد',
   // A daily BOM's MI code was keyed so before MIs; entries recorded then still carry it.
   standardBomMiCode: 'کد MI آنالیز استاندارد',
-  manufacturingInstructionId: 'روش تولید',
+  manufacturingInstructionId: 'روش تولید (MI)',
   // The sample a daily BOM's per-metre weights were measured on (issue #143)
   sampleLength: 'طول نمونه',
   // Order (issue #101): `miCode` is one assigned code (above); an edit's whole list is `miCodes`.
-  miCodes: 'کدهای MI',
+  miCodes: 'روش‌های تولید (MI)',
   // Who registered a daily BOM — /boms heads that column «کنترلگر»
   registeredBy: 'کنترلگر',
   // Product / StandardBom / Bom composition — one line per component, "<component>: <materials>"

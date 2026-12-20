@@ -13,6 +13,18 @@ import { SelectsPage } from './selects';
  * `.product-count`) are not protected by the accessibility gate.
  */
 
+/**
+ * The label the page shows for a filter the Gherkin names. browsing-products says «روش تولید»
+ * (business wording), while the page labels that filter «روش تولید (MI)» since issue #167; every
+ * other filter is shown as it is named.
+ */
+const FILTER_LABEL_SHOWN_FOR: Record<string, string> = {
+  'روش تولید': 'روش تولید (MI)',
+};
+
+export const filterLabelShownFor = (filter: string): string =>
+  FILTER_LABEL_SHOWN_FOR[filter] ?? filter;
+
 const pane = () =>
   PageElement.located(
     By.role('region', { name: 'فهرست محصولات', exact: true }),
@@ -87,9 +99,9 @@ export const ProductListPage = {
       .of(pane())
       .describedAs('filters button'),
 
-  /** «خانواده محصول», «روش تولید» or an attribute, by its name. */
+  /** «خانواده محصول», «روش تولید (MI)» or an attribute, by its name (`filterLabelShownFor`). */
   filterSelect: (filter: string) =>
-    SelectsPage.selectNamed(filter)
+    SelectsPage.selectNamed(filterLabelShownFor(filter))
       .of(pane())
       .describedAs(`«${filter}» filter`),
 

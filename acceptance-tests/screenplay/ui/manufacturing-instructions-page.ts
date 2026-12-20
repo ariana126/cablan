@@ -11,7 +11,7 @@ const openDialog = () =>
   PageElement.located(By.role('dialog')).describedAs('the open dialog');
 
 /**
- * Lean Page Object for the MI page, `/manufacturing-instructions` («روش تولید», design
+ * Lean Page Object for the MI page, `/manufacturing-instructions` («روش تولید (MI)», design
  * `docs/superpowers/specs/2026-12-07-manufacturing-information-design.md`, plan task F2). Locates
  * elements and reports what they say — nothing else; the behaviour lives in
  * `screenplay/bom-registration/manufacturing-instruction*.ts`.
@@ -24,28 +24,28 @@ const openDialog = () =>
  * «اسم مواد اولیه» combobox and «حذف مواد اولیه»), plus «انتقال <component> به بالا / به پایین».
  */
 export const ManufacturingInstructionsPage = {
-  /** The plan's heading, «مدیریت روش‌های تولید» (with its ZWNJ). */
+  /** The plan's heading, «مدیریت روش‌های تولید (MI)» (with its ZWNJ; issue #167 added «(MI)»). */
   heading: () =>
     PageElement.located(
       By.role('heading', {
-        name: 'مدیریت روش‌های تولید',
+        name: 'مدیریت روش‌های تولید (MI)',
         level: 1,
         exact: true,
       }),
     ).describedAs('MI page heading'),
 
-  /** ASSUMPTION: the toolbar button opening the registration form, «روش تولید جدید» — named like
-   * `/products`' «محصول جدید». */
+  /** The toolbar button opening the registration form, «افزودن روش تولید (MI)» (issue #167 — it
+   * was «روش تولید جدید»). */
   addButton: () =>
     PageElement.located(
-      By.role('button', { name: 'روش تولید جدید', exact: true }),
+      By.role('button', { name: 'افزودن روش تولید (MI)', exact: true }),
     ).describedAs('new MI button'),
 
-  /** The registration form's title, «ثبت روش تولید جدید» (plan) — «تعریف روش تولید مشابه» opens the
-   * same form, pre-filled. */
+  /** The registration form's title, «ثبت روش تولید (MI) جدید» (issue #167) — «تعریف روش تولید (MI)
+   * مشابه» opens the same form, pre-filled. */
   newMiFormHeading: () =>
     PageElement.located(
-      By.role('heading', { name: 'ثبت روش تولید جدید', exact: true }),
+      By.role('heading', { name: 'ثبت روش تولید (MI) جدید', exact: true }),
     ).describedAs('new MI form heading'),
 
   /** ASSUMPTION: the product picker, «محصول» — an `app-searchable-select` offering each product as
@@ -83,10 +83,10 @@ export const ManufacturingInstructionsPage = {
       .of(openDialog())
       .describedAs('MI standard length field'),
 
-  /** ASSUMPTION: «ثبت روش تولید», shared by the registration and edit forms. */
+  /** «ثبت روش تولید (MI)», shared by the registration and edit forms (issue #167). */
   submitButton: () =>
     PageElement.located(
-      By.role('button', { name: 'ثبت روش تولید', exact: true }),
+      By.role('button', { name: 'ثبت روش تولید (MI)', exact: true }),
     )
       .of(openDialog())
       .describedAs('submit MI button'),
@@ -212,10 +212,10 @@ export const ManufacturingInstructionsPage = {
       By.role('cell', { name: miCode, exact: true }),
     ).describedAs(`MI "${miCode}" in the list`),
 
-  /** ASSUMPTION: the delete confirmation's filled button, «حذف روش تولید». */
+  /** ASSUMPTION: the delete confirmation's filled button, «حذف روش تولید (MI)» (issue #167). */
   confirmDeleteButton: () =>
     PageElement.located(
-      By.role('button', { name: 'حذف روش تولید', exact: true }),
+      By.role('button', { name: 'حذف روش تولید (MI)', exact: true }),
     ).describedAs('confirm MI delete button'),
 
   // -------------------------------------------------------------------------------------------

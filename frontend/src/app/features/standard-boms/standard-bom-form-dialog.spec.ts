@@ -137,7 +137,7 @@ describe('StandardBomFormDialog', () => {
       const { fixture, root } = setUp({ mode: 'create', mis: [mi] });
       await fixture.whenStable();
 
-      expect(findByLabel(root, 'روش تولید')).not.toBeNull();
+      expect(findByLabel(root, 'روش تولید (MI)')).not.toBeNull();
       expect(findByLabel(root, 'کد MI')).toBeNull();
       expect(findByLabel(root, 'متراژ استاندارد')).toBeNull();
       expect(root.querySelectorAll('fieldset.component-row')).toHaveLength(0);
@@ -298,9 +298,9 @@ describe('StandardBomFormDialog', () => {
       expect(root.querySelector('app-dialog-head')?.textContent).toContain(
         'ثبت آنالیز استاندارد جدید',
       );
-      expect(findByLabel(root, 'روش تولید')).toBeNull();
+      expect(findByLabel(root, 'روش تولید (MI)')).toBeNull();
       expect(root.querySelector('p.mi-name')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
-        'روش تولید: 0001 — کابل شبکه U/UTP 0.42 LEGRAND',
+        'روش تولید (MI): 0001 — کابل شبکه U/UTP 0.42 LEGRAND',
       );
       expect(findByLabel(root, COPPER)).not.toBeNull();
     });
@@ -334,7 +334,7 @@ describe('StandardBomFormDialog', () => {
       expect(root.querySelector('app-dialog-head')?.textContent).toContain(
         'ثبت آنالیز استاندارد جدید',
       );
-      expect(findByLabel(root, 'روش تولید')).toBeNull();
+      expect(findByLabel(root, 'روش تولید (MI)')).toBeNull();
       expect(root.querySelector('p.mi-name')?.textContent).toContain('0001');
       expect(findByLabel(root, COPPER)?.value).toBe('150');
       expect(findByLabel(root, PAINT)?.value).toBe('10');
@@ -375,7 +375,7 @@ describe('StandardBomFormDialog', () => {
       expect(root.querySelector('app-dialog-head')?.textContent).toContain(
         'ویرایش آنالیز استاندارد 0001',
       );
-      expect(findByLabel(root, 'روش تولید')).toBeNull();
+      expect(findByLabel(root, 'روش تولید (MI)')).toBeNull();
       expect(root.querySelector('p.mi-name')?.textContent).toContain('0001');
       expect(findByLabel(root, COPPER)?.value).toBe('150');
     });

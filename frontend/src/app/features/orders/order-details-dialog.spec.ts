@@ -67,7 +67,7 @@ const codeRows = (root: HTMLElement) =>
   );
 
 const IN_USE_REASON =
-  'این سفارش در ۳ آنالیز روزانه ثبت شده است؛ ویرایش و حذف آن ممکن نیست. افزودن کد MI همچنان ممکن است.';
+  'این سفارش در ۳ آنالیز روزانه ثبت شده است؛ ویرایش و حذف آن ممکن نیست. افزودن روش تولید همچنان ممکن است.';
 
 describe('OrderDetailsDialog', () => {
   it('is headed «جزئیات سفارش <number>», the dialog’s title', async () => {
@@ -78,7 +78,7 @@ describe('OrderDetailsDialog', () => {
     expect(heading?.hasAttribute('mat-dialog-title')).toBe(true);
   });
 
-  it('lists every MI code beside its product, one row each, in a list named «کدهای MI»', async () => {
+  it('lists every MI code beside its product, one row each, in a list named «روش‌های تولید (MI)»', async () => {
     const { root } = await render({ order: MIXED });
 
     expect(codeRows(root)).toEqual([
@@ -86,7 +86,9 @@ describe('OrderDetailsDialog', () => {
       ['2001', 'کابل مسی افشان دو رشته با روکش PVC و عایق XLPE'],
     ]);
     const list = root.querySelector('.order-codes');
-    expect(text(root.querySelector(`#${list?.getAttribute('aria-labelledby')}`))).toBe('کدهای MI');
+    expect(text(root.querySelector(`#${list?.getAttribute('aria-labelledby')}`))).toBe(
+      'روش‌های تولید (MI)',
+    );
   });
 
   it('gives no daily-BOM count as a statistic', async () => {
@@ -116,13 +118,13 @@ describe('OrderDetailsDialog', () => {
   it('offers a read-only role no way to change the order', async () => {
     const { root } = await render({ order: MIXED });
 
-    for (const name of ['افزودن کد MI', 'ویرایش', 'حذف']) {
+    for (const name of ['افزودن روش تولید (MI)', 'ویرایش', 'حذف']) {
       expect(buttonNamed(root, name)).toBeUndefined();
     }
   });
 
   it.each([
-    ['افزودن کد MI', 'addMiCode'],
+    ['افزودن روش تولید (MI)', 'addMiCode'],
     ['ویرایش', 'edit'],
     ['حذف', 'delete'],
   ])('closes with the writer’s choice of «%s»', async (name, action) => {
@@ -136,7 +138,7 @@ describe('OrderDetailsDialog', () => {
   it('names its action buttons by their visible text alone', async () => {
     const { root } = await render({ canManage: true });
 
-    for (const name of ['افزودن کد MI', 'ویرایش', 'حذف']) {
+    for (const name of ['افزودن روش تولید (MI)', 'ویرایش', 'حذف']) {
       expect(buttonNamed(root, name)?.hasAttribute('aria-label')).toBe(false);
     }
     expect(root.textContent).not.toContain('ویرایش و حذف آن ممکن نیست');
@@ -169,7 +171,7 @@ describe('OrderDetailsDialog', () => {
     it('still lets them add an MI code', async () => {
       const { root, close } = await render({ order: MIXED, canManage: true });
 
-      const add = buttonNamed(root, 'افزودن کد MI');
+      const add = buttonNamed(root, 'افزودن روش تولید (MI)');
       expect(isDisabled(add)).toBe(false);
       add?.click();
       expect(close).toHaveBeenCalledWith({ action: 'addMiCode', order: MIXED });
@@ -179,7 +181,7 @@ describe('OrderDetailsDialog', () => {
   it('leaves every action open to the System Admin, on an order with daily BOMs too', async () => {
     const { root } = await render({ order: MIXED, canManage: true, canCorrectRecordsInUse: true });
 
-    for (const name of ['افزودن کد MI', 'ویرایش', 'حذف']) {
+    for (const name of ['افزودن روش تولید (MI)', 'ویرایش', 'حذف']) {
       expect(isDisabled(buttonNamed(root, name))).toBe(false);
     }
     expect(root.textContent).not.toContain('ویرایش و حذف آن ممکن نیست');

@@ -179,7 +179,7 @@ export function filterFields(
     { key: FAMILY_FILTER, label: 'خانواده محصول', options: options(families) },
     {
       key: MI_FILTER,
-      label: 'روش تولید',
+      label: 'روش تولید (MI)',
       options: misKnown
         ? [
             { value: 'with', label: 'دارای روش تولید' },

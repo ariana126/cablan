@@ -19,7 +19,7 @@ describe('ConfirmDeleteMiDialog', () => {
 
   const deleteButton = () =>
     Array.from(root.querySelectorAll('button')).find(
-      (button) => button.textContent?.trim() === 'حذف روش تولید',
+      (button) => button.textContent?.trim() === 'حذف روش تولید (MI)',
     );
 
   beforeEach(async () => {
@@ -40,6 +40,10 @@ describe('ConfirmDeleteMiDialog', () => {
 
   afterEach(() => {
     httpMock.verify();
+  });
+
+  it('is headed «حذف روش تولید (MI)»', () => {
+    expect(root.querySelector('h2')?.textContent?.trim()).toBe('حذف روش تولید (MI)');
   });
 
   it('names the MI and its product, and says its product and catalog stay', () => {

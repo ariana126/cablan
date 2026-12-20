@@ -182,7 +182,7 @@ describe('ProductProfilePage', () => {
 
       expect(all(root, '[role="tab"]').map(text)).toEqual([
         'مشخصات محصول',
-        'روش‌های تولید ۲',
+        'روش‌های تولید (MI) ۲',
         'آنالیزهای استاندارد ۳',
       ]);
     });
@@ -268,10 +268,10 @@ describe('ProductProfilePage', () => {
     });
   });
 
-  describe('روش‌های تولید', () => {
+  describe('روش‌های تولید (MI)', () => {
     it('opens each MI in place: its length, composition in order, and standard BOMs', async () => {
       const { fixture, root } = await openPage();
-      await openTab(fixture, 'روش‌های تولید');
+      await openTab(fixture, 'روش‌های تولید (MI)');
 
       expect(headers(root).map(text)).toEqual([
         'MI-100 متراژ استاندارد: ۱٬۰۰۰ متر ۲ آنالیز استاندارد',
@@ -293,18 +293,18 @@ describe('ProductProfilePage', () => {
 
     it('says when the product has none', async () => {
       const { fixture } = await openPage({ mis: [] });
-      const root = await openTab(fixture, 'روش‌های تولید');
+      const root = await openTab(fixture, 'روش‌های تولید (MI)');
 
       expect(root.textContent).toContain('برای این محصول هنوز روش تولیدی تعریف نشده است.');
     });
 
     it('offers a retry, and no count, when the MIs could not be read', async () => {
       const { fixture } = await openPage({ mis: 'fails' });
-      const root = await openTab(fixture, 'روش‌های تولید');
+      const root = await openTab(fixture, 'روش‌های تولید (MI)');
 
-      expect(text(all(root, '[role="tab"]')[1])).toBe('روش‌های تولید');
+      expect(text(all(root, '[role="tab"]')[1])).toBe('روش‌های تولید (MI)');
       expect(root.textContent).not.toContain('هنوز روش تولیدی');
-      expect(button(root, 'تعریف روش تولید')).toBeUndefined();
+      expect(button(root, 'افزودن روش تولید (MI)')).toBeUndefined();
 
       button(root, 'تلاش دوباره')!.click();
       answer();
@@ -314,7 +314,7 @@ describe('ProductProfilePage', () => {
 
     it('defines an MI with the product fixed, and re-reads the page after it and its BOM', async () => {
       const { fixture } = await openPage();
-      const root = await openTab(fixture, 'روش‌های تولید');
+      const root = await openTab(fixture, 'روش‌های تولید (MI)');
       const open = answerDialogs(
         new Map<unknown, unknown>([
           [MiFormDialog, anMi({ id: 'mi-3', miCode: 'MI-300' })],
@@ -322,7 +322,7 @@ describe('ProductProfilePage', () => {
           [StandardBomFormDialog, true],
         ]),
       );
-      button(root, 'تعریف روش تولید')!.click();
+      button(root, 'افزودن روش تولید (MI)')!.click();
 
       expect(open.mock.calls[0][1]?.data).toMatchObject({
         mode: 'create',
@@ -336,7 +336,7 @@ describe('ProductProfilePage', () => {
     it.each([
       ['ویرایش', MiFormDialog, { mode: 'edit', mi: MIS[1] }, true],
       [
-        'تعریف روش تولید مشابه',
+        'تعریف روش تولید (MI) مشابه',
         MiFormDialog,
         { mode: 'create', source: MIS[1], lockedProductId: 'utp-1' },
         undefined,
@@ -350,7 +350,7 @@ describe('ProductProfilePage', () => {
       ['حذف', ConfirmDeleteMiDialog, { mi: MIS[1] }, true],
     ])('«%s» opens its form for that MI', async (label, dialog, data, result) => {
       const { fixture } = await openPage();
-      await openTab(fixture, 'روش‌های تولید');
+      await openTab(fixture, 'روش‌های تولید (MI)');
       const panel = await openPanel(fixture);
       const open = answerDialogs(new Map([[dialog, result]]));
       button(panel, label)!.click();
@@ -439,7 +439,7 @@ describe('ProductProfilePage', () => {
       );
       expect(root.textContent).not.toContain('تعریف نشده است');
 
-      await openTab(fixture, 'روش‌های تولید');
+      await openTab(fixture, 'روش‌های تولید (MI)');
       expect(headers(root)).toHaveLength(2);
     });
 

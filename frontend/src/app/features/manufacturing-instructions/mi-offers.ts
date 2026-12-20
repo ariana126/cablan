@@ -14,7 +14,7 @@ export const STANDARD_BOM_OFFER: OfferDialogData = {
 
 export const MI_OFFER: OfferDialogData = {
   question: 'محصول با موفقیت ثبت شد. آیا می‌خواهید برای این محصول روش تولید تعریف کنید؟',
-  acceptLabel: 'بله، تعریف روش تولید',
+  acceptLabel: 'بله، افزودن روش تولید (MI)',
 };
 
 /** Whether the visitor accepted `offer` («بله، …»); «خیر», Escape and the backdrop all decline. */
@@ -46,7 +46,7 @@ export function offerStandardBom(
 
 /**
  * Registers an MI through `MiFormDialog` (create mode) and, once registered, offers its standard BOM
- * when `offerStandardBoms` — the MI page's «روش تولید جدید» and the products page's offer share it.
+ * when `offerStandardBoms` — the MI page's «افزودن روش تولید (MI)» and the products page's offer share it.
  * Answers the registered MI, or nothing when cancelled; `onStandardBomSaved` says when the offer that
  * follows ended in a standard BOM, for a page that shows them too.
  */

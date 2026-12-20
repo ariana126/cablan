@@ -3,8 +3,9 @@ import { By, PageElement, PageElements } from '@serenity-js/web';
 import { SelectsPage } from './selects';
 
 /** The offer a product registration opens — issue #128's, which offers an MI since products lost
- * their composition (plan `2026-12-07-manufacturing-information.md`, Global Constraints). */
-const ACCEPT_MI_OFFER = 'بله، تعریف روش تولید';
+ * their composition (plan `2026-12-07-manufacturing-information.md`, Global Constraints); its
+ * accept button an add action since issue #167. */
+const ACCEPT_MI_OFFER = 'بله، افزودن روش تولید (MI)';
 const DECLINE_MI_OFFER = 'خیر';
 
 /** The two choices of «نحوه نام‌گذاری». */
@@ -198,7 +199,7 @@ export const ProductsPage = {
       .first()
       .describedAs('MI offer'),
 
-  /** The offer's `<button>` «بله، تعریف روش تولید», as `miOffer`. Unique on the page. */
+  /** The offer's `<button>` «بله، افزودن روش تولید (MI)», as `miOffer`. Unique on the page. */
   acceptMiOfferButton: () =>
     PageElement.located(
       By.role('button', { name: ACCEPT_MI_OFFER, exact: true }),

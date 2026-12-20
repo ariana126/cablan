@@ -5,7 +5,7 @@ import { SelectsPage } from './selects';
 
 /** The three tabs of a product's page, by the words their names start with. */
 export type ProductProfileTab =
-  'مشخصات محصول' | 'روش‌های تولید' | 'آنالیزهای استاندارد';
+  'مشخصات محصول' | 'روش‌های تولید (MI)' | 'آنالیزهای استاندارد';
 
 /**
  * Lean Page Object for a product's own page, `/products/:id` («پرونده محصول», markup contract in
@@ -59,9 +59,10 @@ export const ProductProfilePage = {
   values: () =>
     PageElement.located(By.css('dl dd')).describedAs('specification values'),
 
-  // «روش‌های تولید»
+  // «روش‌های تولید (MI)»
 
-  defineMiButton: () => button('تعریف روش تولید'),
+  /** «افزودن روش تولید (MI)» (issue #167 — it was «تعریف روش تولید»). */
+  defineMiButton: () => button('افزودن روش تولید (MI)'),
 
   /** The header of every MI's panel, told by the standard length it states: read together. */
   miHeaders: () =>
@@ -79,6 +80,7 @@ export const ProductProfilePage = {
       }),
     ).describedAs(`header of MI "${miCode}"`),
 
+  /** Named by its `aria-label`, an accessible-only name issue #167 left as «اجزای روش تولید …». */
   compositionOf: (miCode: string) =>
     PageElement.located(
       By.role('table', { name: `اجزای روش تولید ${miCode}`, exact: true }),

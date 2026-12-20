@@ -237,7 +237,7 @@ export const EnsureAuditLogWasNotDisplayed = (): Task =>
 
 /** «نوع رکورد» as the Gherkin writes it, to the wire `recordType`. */
 const RECORD_TYPE_BY_LABEL: Record<string, AuditRecordType> = {
-  'روش تولید': 'ManufacturingInstruction',
+  'روش تولید (MI)': 'ManufacturingInstruction',
   پیش‌فاکتور: 'Proforma',
 };
 

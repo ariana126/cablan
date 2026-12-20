@@ -10,7 +10,7 @@ export interface OrderFormModel {
   readonly miCodes: string[];
 }
 
-/** «افزودن کد MI»: the one code to add. */
+/** «افزودن روش تولید (MI)»: the one code to add. */
 export interface AddMiCodeFormModel {
   readonly miCode: string;
 }
@@ -21,10 +21,10 @@ const GENERIC_MESSAGE = 'خطایی غیرمنتظره رخ داد. دوباره
 const ORDER_GONE = 'این سفارش دیگر وجود ندارد. فهرست را تازه‌سازی کنید.';
 
 export const ORDER_NUMBER_REQUIRED = 'شماره سفارش را وارد کنید.';
-export const MI_CODES_REQUIRED = 'دست کم یک کد MI انتخاب کنید.';
-export const MI_CODE_REQUIRED = 'کد MI را انتخاب کنید.';
-/** «کد MI» holds text that names none of the codes it offers. */
-export const MI_CODE_NOT_OFFERED = 'کد MI را از فهرست انتخاب کنید.';
+export const MI_CODES_REQUIRED = 'دست کم یک روش تولید انتخاب کنید.';
+export const MI_CODE_REQUIRED = 'روش تولید را انتخاب کنید.';
+/** «روش تولید (MI)» holds text that names none of the codes it offers. */
+export const MI_CODE_NOT_OFFERED = 'روش تولید را از فهرست انتخاب کنید.';
 
 /**
  * Turns whatever the orders gateway threw into the errors `submit()` applies to the define or edit
@@ -97,7 +97,7 @@ function toOrderFieldError(
   }
 }
 
-/** Turns whatever `OrdersGateway.addMiCode` threw into the errors of the «افزودن کد MI» form. */
+/** Turns whatever `OrdersGateway.addMiCode` threw into the errors of the «افزودن روش تولید (MI)» form. */
 export function mapAddMiCodeError(
   error: unknown,
   form: FieldTree<AddMiCodeFormModel>,

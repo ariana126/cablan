@@ -171,11 +171,11 @@ describe('OrdersPage', () => {
   });
 
   describe('the list', () => {
-    it('has the columns «شماره سفارش», «محصول» and «تعداد کد MI» — no daily-BOM count', async () => {
+    it('has the columns «شماره سفارش», «محصول» and «تعداد روش تولید (MI)» — no daily-BOM count', async () => {
       const { root } = await loaded(Role.reporter, false);
 
       const headers = Array.from(root.querySelectorAll('th')).map((th) => text(th));
-      expect(headers).toEqual(['شماره سفارش', 'محصول', 'تعداد کد MI']);
+      expect(headers).toEqual(['شماره سفارش', 'محصول', 'تعداد روش تولید (MI)']);
     });
 
     it('shows each order number alone in its cell, as a button naming its details, no icon', async () => {
@@ -282,7 +282,7 @@ describe('OrdersPage', () => {
 
       const description = root.querySelector('app-page-header p.page-header__description');
       expect(text(description)).toBe(
-        'هر سفارش و کدهای MI تخصیص‌یافته به آن؛ آنالیز روزانه فقط با همین کدها ثبت می‌شود',
+        'هر سفارش و روش‌های تولید تخصیص‌یافته به آن؛ آنالیز روزانه فقط با همین کدها ثبت می‌شود',
       );
       expect(text(description?.querySelector('.page-header__description-detail'))).toBe(
         '؛ آنالیز روزانه فقط با همین کدها ثبت می‌شود',
@@ -429,7 +429,7 @@ describe('OrdersPage', () => {
         await open(context, 'ORD-5001');
 
         expect(buttonNamed(context.root, 'تعریف سفارش')).toBeUndefined();
-        for (const name of ['افزودن کد MI', 'ویرایش', 'حذف']) {
+        for (const name of ['افزودن روش تولید (MI)', 'ویرایش', 'حذف']) {
           expect(buttonNamed(detailsDialog()!, name)).toBeUndefined();
         }
       },
@@ -442,7 +442,7 @@ describe('OrdersPage', () => {
         await open(context, 'ORD-5001');
 
         expect(buttonNamed(context.root, 'تعریف سفارش')).toBeDefined();
-        for (const name of ['افزودن کد MI', 'ویرایش', 'حذف']) {
+        for (const name of ['افزودن روش تولید (MI)', 'ویرایش', 'حذف']) {
           expect(buttonNamed(detailsDialog()!, name)).toBeDefined();
         }
       },
@@ -494,12 +494,12 @@ describe('OrdersPage', () => {
       ]);
     });
 
-    it('opens «افزودن کد MI» with that order', async () => {
+    it('opens «افزودن روش تولید (MI)» with that order', async () => {
       const context = await loaded(Role.management, true);
       const { actionCalls } = stubActionDialogs();
       await open(context, 'ORD-5002');
 
-      buttonNamed(detailsDialog()!, 'افزودن کد MI')?.click();
+      buttonNamed(detailsDialog()!, 'افزودن روش تولید (MI)')?.click();
       await allClosed(context);
 
       expect(actionCalls()).toEqual([
@@ -556,7 +556,7 @@ describe('OrdersPage', () => {
       const context = await loaded(Role.management, true);
       const { answer } = stubActionDialogs();
       await open(context, 'ORD-5002');
-      buttonNamed(detailsDialog()!, 'افزودن کد MI')?.click();
+      buttonNamed(detailsDialog()!, 'افزودن روش تولید (MI)')?.click();
       await allClosed(context);
 
       answer(undefined);

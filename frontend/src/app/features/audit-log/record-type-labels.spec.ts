@@ -9,7 +9,7 @@ describe('RECORD_TYPE_LABELS', () => {
     ['Component', 'جز'],
     ['Material', 'مواد اولیه'],
     // The MI, the recipe of one product variation.
-    ['ManufacturingInstruction', 'روش تولید'],
+    ['ManufacturingInstruction', 'روش تولید (MI)'],
     ['StandardBom', 'آنالیز استاندارد'],
     ['Bom', 'آنالیز روزانه'],
     ['Order', 'سفارش'],

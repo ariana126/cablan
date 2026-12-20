@@ -111,10 +111,21 @@ describe('ManufacturingInstructionsPage', () => {
     document.body.querySelectorAll('.cdk-overlay-container').forEach((node) => node.remove());
   });
 
-  it('is headed «مدیریت روش‌های تولید»', async () => {
+  it('is headed «مدیریت روش‌های تولید (MI)»', async () => {
     const { root } = await openPage();
 
-    expect(root.querySelector('h1')?.textContent?.trim()).toBe('مدیریت روش‌های تولید');
+    expect(root.querySelector('h1')?.textContent?.trim()).toBe('مدیریت روش‌های تولید (MI)');
+  });
+
+  // Issue #167: one name for the MI — «روش تولید (MI)» on labels, never «دستور ساخت».
+  it('describes an MI without «دستور ساخت» and offers «افزودن روش تولید (MI)»', async () => {
+    const { root } = await openPage();
+
+    expect(root.querySelector('.page-header__description')?.textContent?.trim()).toBe(
+      'برای هر گونه از محصول: کد MI، متراژ استاندارد و اجزا و مواد اولیه',
+    );
+    expect(buttonWithText(root, 'افزودن روش تولید (MI)')).toBeDefined();
+    expect(root.textContent).not.toContain('دستور ساخت');
   });
 
   it('lists every MI: its code, product, product code and standard length', async () => {
@@ -159,7 +170,7 @@ describe('ManufacturingInstructionsPage', () => {
 
     expect(menuItems()).toEqual([
       'ویرایش',
-      'تعریف روش تولید مشابه',
+      'تعریف روش تولید (MI) مشابه',
       'تعریف آنالیز استاندارد',
       'حذف',
     ]);
@@ -169,7 +180,7 @@ describe('ManufacturingInstructionsPage', () => {
     const { fixture, httpMock, root } = await openPage();
     const open = answerDialogs(new Map<unknown, unknown>([[MiFormDialog, MI]]));
 
-    buttonWithText(root, 'روش تولید جدید')?.click();
+    buttonWithText(root, 'افزودن روش تولید (MI)')?.click();
     tick();
 
     expect(open).toHaveBeenCalledWith(MiFormDialog, {
@@ -193,7 +204,7 @@ describe('ManufacturingInstructionsPage', () => {
       ]),
     );
 
-    buttonWithText(root, 'روش تولید جدید')?.click();
+    buttonWithText(root, 'افزودن روش تولید (MI)')?.click();
     tick();
     httpMock.expectOne({ method: 'GET', url: LIST }).flush({ items: [miReadModel()] });
     await fixture.whenStable();
@@ -212,7 +223,7 @@ describe('ManufacturingInstructionsPage', () => {
     const { root } = await openPage();
     const open = answerDialogs(new Map([[MiFormDialog, closedWith]]));
 
-    buttonWithText(root, 'روش تولید جدید')?.click();
+    buttonWithText(root, 'افزودن روش تولید (MI)')?.click();
     tick();
 
     expect(open.mock.calls.map(([component]) => component)).toEqual([MiFormDialog]);
@@ -222,7 +233,7 @@ describe('ManufacturingInstructionsPage', () => {
     const { root } = await openPage();
     const open = answerDialogs(new Map([[MiFormDialog, '']]));
 
-    chooseRowAction(root, 'MI-100', 'تعریف روش تولید مشابه');
+    chooseRowAction(root, 'MI-100', 'تعریف روش تولید (MI) مشابه');
     tick();
 
     expect(open.mock.calls.map(([component]) => component)).toEqual([MiFormDialog]);
@@ -253,7 +264,7 @@ describe('ManufacturingInstructionsPage', () => {
     const { root } = await openPage();
     const open = answerDialogs(new Map());
 
-    chooseRowAction(root, 'MI-100', 'تعریف روش تولید مشابه');
+    chooseRowAction(root, 'MI-100', 'تعریف روش تولید (MI) مشابه');
     tick();
 
     expect(open).toHaveBeenCalledWith(MiFormDialog, {
@@ -281,7 +292,7 @@ describe('ManufacturingInstructionsPage', () => {
     });
   });
 
-  it('confirms a delete, then re-reads and puts focus on «روش تولید جدید»', async () => {
+  it('confirms a delete, then re-reads and puts focus on «افزودن روش تولید (MI)»', async () => {
     const { fixture, httpMock, root } = await openPage();
     // Answered once the menu has closed, as a real confirmation is.
     const answer = new Subject<boolean>();
@@ -302,14 +313,14 @@ describe('ManufacturingInstructionsPage', () => {
     });
     httpMock.expectOne({ method: 'GET', url: LIST }).flush({ items: [miReadModel(OTHER_MI)] });
     await fixture.whenStable();
-    expect(document.activeElement).toBe(buttonWithText(root, 'روش تولید جدید'));
+    expect(document.activeElement).toBe(buttonWithText(root, 'افزودن روش تولید (MI)'));
   });
 
   it('lists the MIs for a reader, offering no write action', async () => {
     const { root } = await openPage(Role.reporter);
 
     expect(root.textContent).toContain('MI-100');
-    expect(buttonWithText(root, 'روش تولید جدید')).toBeUndefined();
+    expect(buttonWithText(root, 'افزودن روش تولید (MI)')).toBeUndefined();
     expect(menuButton(root, 'MI-100')).toBeNull();
   });
 

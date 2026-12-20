@@ -45,7 +45,7 @@ function setUp(data: AddOrderMiCodeDialogData = DATA) {
 }
 
 const miCodeInput = (root: HTMLElement) =>
-  fieldLabelled(root, 'کد MI').querySelector('input') as HTMLInputElement;
+  fieldLabelled(root, 'روش تولید (MI)').querySelector('input') as HTMLInputElement;
 
 async function add(fixture: ComponentFixture<unknown>) {
   Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('button'))
@@ -114,7 +114,7 @@ describe('AddOrderMiCodeDialog', () => {
 
     await add(fixture);
 
-    expect(text(root.querySelector('mat-error'))).toBe('کد MI را انتخاب کنید.');
+    expect(text(root.querySelector('mat-error'))).toBe('روش تولید را انتخاب کنید.');
     expect(close).not.toHaveBeenCalled();
   });
 
@@ -125,7 +125,7 @@ describe('AddOrderMiCodeDialog', () => {
     await typeInto(fixture, miCodeInput(root), '20');
     await add(fixture);
 
-    expect(text(root.querySelector('mat-error'))).toBe('کد MI را از فهرست انتخاب کنید.');
+    expect(text(root.querySelector('mat-error'))).toBe('روش تولید را از فهرست انتخاب کنید.');
     expect(close).not.toHaveBeenCalled();
   });
 
@@ -166,6 +166,6 @@ describe('AddOrderMiCodeDialog', () => {
     const { fixture, root } = setUp({ order: order(), miCodeOptions: MI_CODE_OPTIONS.slice(0, 2) });
     await fixture.whenStable();
 
-    expect(text(root)).toContain('همهٔ کدهای MI به این سفارش تخصیص داده شده‌اند.');
+    expect(text(root)).toContain('همهٔ روش‌های تولید به این سفارش تخصیص داده شده‌اند.');
   });
 });

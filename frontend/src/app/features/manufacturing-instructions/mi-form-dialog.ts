@@ -78,7 +78,7 @@ type MoveDirection = 'up' | 'down';
 export type MiFormDialogData = (
   | {
       readonly mode: 'create';
-      /** «تعریف روش تولید مشابه»: the MI the new one starts as a copy of — product, MI code,
+      /** «تعریف روش تولید (MI) مشابه»: the MI the new one starts as a copy of — product, MI code,
        * standard length and composition pre-filled. Unset, the form opens empty. */
       readonly source?: AppManufacturingInstruction;
       /** The product to register the MI for, fixed — the products page's offer right after
@@ -100,7 +100,7 @@ export type MiFormDialogData = (
 export type MiFormDialogResult = AppManufacturingInstruction | true | '' | undefined;
 
 /**
- * Registers or edits an MI («روش تولید»): its product, MI code, standard length and ordered
+ * Registers or edits an MI («روش تولید (MI)»): its product, MI code, standard length and ordered
  * composition — the composition editor that used to be the product form's (MI design). Every
  * component and material row is a picker over the registered catalog, holding its id. On an edit
  * every row keeps the id it opened with (`composition-edit.ts`), so the System Admin's correction
@@ -135,7 +135,9 @@ export type MiFormDialogResult = AppManufacturingInstruction | true | '' | undef
   template: `
     <app-dialog-head
       [heading]="
-        data.mode === 'create' ? 'ثبت روش تولید جدید' : 'ویرایش روش تولید ' + data.mi.miCode
+        data.mode === 'create'
+          ? 'ثبت روش تولید (MI) جدید'
+          : 'ویرایش روش تولید (MI) ' + data.mi.miCode
       "
       subtitle="فیلدهای ستاره‌دار الزامی است."
     />
@@ -284,7 +286,7 @@ export type MiFormDialogResult = AppManufacturingInstruction | true | '' | undef
         </button>
         <button matButton="filled" type="submit" [disabled]="miForm().submitting()">
           <mat-icon appIcon="check" />
-          ثبت روش تولید
+          ثبت روش تولید (MI)
         </button>
       </mat-dialog-actions>
     </form>

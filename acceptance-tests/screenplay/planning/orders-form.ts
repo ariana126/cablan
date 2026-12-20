@@ -130,7 +130,7 @@ export const OpenAddMiCodeForm = (orderNumber: string): Task =>
     ChooseInTheDetailsOf(
       orderNumber,
       OrdersPage.addMiCodeButtonOf(orderNumber),
-      'افزودن کد MI',
+      'افزودن روش تولید (MI)',
     ),
     // Present, not visible: an empty, unfocused field's label covers its centre (see above).
     WaitUntil(OrdersPage.miCodeInput(), isPresent()),
@@ -165,7 +165,7 @@ const PickMiCodeIn = (
     Click.on(OrdersPage.miCodeOption(miCode)),
   );
 
-/** Adds each of `miCodes` to the define/edit dialog's «کدهای MI» chip grid, waiting for its chip. */
+/** Adds each of `miCodes` to the define/edit dialog's «روش‌های تولید (MI)» chip grid, waiting for its chip. */
 export const ChooseMiCodes = (miCodes: string[]): Task =>
   Task.where(
     d`#actor chooses MI codes ${miCodes.join(', ')}`,

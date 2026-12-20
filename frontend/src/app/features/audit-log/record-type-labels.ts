@@ -6,7 +6,7 @@ export const RECORD_TYPE_LABELS: Readonly<Record<AppRecordType, string>> = {
   Product: 'محصول',
   Component: 'جز',
   Material: 'مواد اولیه',
-  ManufacturingInstruction: 'روش تولید',
+  ManufacturingInstruction: 'روش تولید (MI)',
   StandardBom: 'آنالیز استاندارد',
   Bom: 'آنالیز روزانه',
   Order: 'سفارش',

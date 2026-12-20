@@ -186,7 +186,7 @@ export const EnsureTheProductProfileListsTheMis = (
 ): Task =>
   Task.where(
     d`#actor ensures the product page lists the MIs ${expected}`,
-    OpenTheTab('روش‌های تولید'),
+    OpenTheTab('روش‌های تولید (MI)'),
     WaitUntil(
       Question.about("the product page's MIs", async (actor) =>
         byMiCode(
@@ -210,9 +210,9 @@ export const EnsureTheProductProfileListsTheMis = (
 export const EnsureTheProductProfileSaysThereIsNoMi = (): Task =>
   Task.where(
     '#actor ensures the product page says the product has no MI yet',
-    OpenTheTab('روش‌های تولید'),
+    OpenTheTab('روش‌های تولید (MI)'),
     WaitUntil(
-      Text.of(ProductProfilePage.tabContent('روش‌های تولید')),
+      Text.of(ProductProfilePage.tabContent('روش‌های تولید (MI)')),
       includes('برای این محصول هنوز روش تولیدی تعریف نشده است'),
     ),
   );
@@ -225,7 +225,7 @@ export const OpenMiInTheProductProfile = (
   Task.where(
     d`#actor opens MI "${miCode}" in the page of product "${productName}"`,
     OpenTheProductProfile(productName),
-    OpenTheTab('روش‌های تولید'),
+    OpenTheTab('روش‌های تولید (MI)'),
     WaitUntil(ProductProfilePage.miHeader(miCode), isPresent()),
     Check.whether(
       Attribute.called('aria-expanded').of(ProductProfilePage.miHeader(miCode)),
@@ -285,7 +285,7 @@ export const RegisterMiFromTheProductProfile = (
   Task.where(
     d`#actor registers MI "${spec.miCode}" from the page of product "${productName}"`,
     OpenTheProductProfile(productName),
-    OpenTheTab('روش‌های تولید'),
+    OpenTheTab('روش‌های تولید (MI)'),
     WaitUntil(ProductProfilePage.defineMiButton(), isPresent()),
     Click.on(ProductProfilePage.defineMiButton()),
     EnsureTheMiFormIsOpenForProduct(productName),

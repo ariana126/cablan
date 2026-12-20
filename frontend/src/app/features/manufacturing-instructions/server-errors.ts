@@ -127,7 +127,7 @@ function standardWeightRequiredMessage(missing: readonly MissingStandardWeightPr
     ),
   ];
   if (registered.length === 0) {
-    return 'آنالیزهای استاندارد این روش تولید در این فاصله تغییر کرده است. دوباره «ثبت روش تولید» را بزنید.';
+    return 'آنالیزهای استاندارد این روش تولید در این فاصله تغییر کرده است. دوباره «ثبت روش تولید (MI)» را بزنید.';
   }
   const named = registered.map((label) => `«${label}»`).join('، ');
   return `وزن استاندارد مواد اولیهٔ تازه برای آنالیز استاندارد ${named} وارد نشده است.`;

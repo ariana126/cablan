@@ -16,7 +16,7 @@ import { HomePage } from '../ui/home-page';
 const MAIN_MENU_TRAILS: Record<string, readonly string[]> = {
   'داشبورد روزانه': ['کنترل کیفیت', 'گزارشات'],
   اجزا: ['اطلاعات پایه'],
-  'روش تولید': ['اطلاعات پایه'],
+  'روش تولید (MI)': ['اطلاعات پایه'],
   // ASSUMPTION until the frontend draws it: finance's category «مالی» (shown only while
   // `GET /api/features` says `finance: true`) holds the page «پیش‌فاکتورها».
   پیش‌فاکتورها: ['مالی'],

@@ -54,11 +54,14 @@ export const RowActions = {
       By.role('menuitem', { name: 'تعریف آنالیز مشابه', exact: true }),
     ).describedAs('create similar standard BOM menu item'),
 
-  /** «تعریف روش تولید مشابه» — an MI row's menu item opening the new MI form filled from that MI
-   * (plan `2026-12-07-manufacturing-information.md`; frontend built in parallel). */
+  /** «تعریف روش تولید (MI) مشابه» — an MI row's menu item opening the new MI form filled from that
+   * MI (plan `2026-12-07-manufacturing-information.md`; «(MI)» since issue #167). */
   createSimilarMiMenuItem: () =>
     PageElement.located(
-      By.role('menuitem', { name: 'تعریف روش تولید مشابه', exact: true }),
+      By.role('menuitem', {
+        name: 'تعریف روش تولید (MI) مشابه',
+        exact: true,
+      }),
     ).describedAs('create similar MI menu item'),
 
   /** «تعریف آنالیز استاندارد» — an MI row's menu item opening the new standard BOM form for that MI
@@ -111,7 +114,7 @@ const menuItemFor = (action: RowAction) => {
 };
 
 /** Opens one row's actions menu and chooses «ویرایش», «حذف», «غیرفعال‌سازی», «حذف همه سوابق»,
- * «تعریف آنالیز مشابه», «تعریف روش تولید مشابه», «تعریف آنالیز استاندارد» or
+ * «تعریف آنالیز مشابه», «تعریف روش تولید (MI) مشابه», «تعریف آنالیز استاندارد» or
  * «جزئیات ویرایش» in it. */
 export const ChooseRowAction = (record: string, action: RowAction): Task => {
   const item = menuItemFor(action);

@@ -50,7 +50,7 @@ import { ActiveFlag } from './active-flag';
 import { ProductActions } from './product-actions';
 
 /**
- * «روش‌های تولید» of one product: each MI opens in place with its composition, in its defined order,
+ * «روش‌های تولید (MI)» of one product: each MI opens in place with its composition, in its defined order,
  * and its standard BOMs. Writing goes through the same dialogs as the MI page, the product fixed.
  */
 @Component({
@@ -88,7 +88,7 @@ import { ProductActions } from './product-actions';
           [disabled]="actions.catalogLoading()"
           (click)="define()"
         >
-          <mat-icon appIcon="add" />تعریف روش تولید
+          <mat-icon appIcon="add" />افزودن روش تولید (MI)
         </button>
       </div>
     }
@@ -181,7 +181,7 @@ import { ProductActions } from './product-actions';
                       [disabled]="actions.catalogLoading()"
                       (click)="define(mi)"
                     >
-                      <mat-icon appIcon="duplicate" />تعریف روش تولید مشابه
+                      <mat-icon appIcon="duplicate" />تعریف روش تولید (MI) مشابه
                     </button>
                     @if (canManageStandardBoms()) {
                       <button matButton="outlined" type="button" (click)="defineStandardBom(mi)">
@@ -240,7 +240,7 @@ export class ProductMis {
     return this.standardBoms()?.filter((bom) => bom.manufacturingInstructionId === mi.id);
   }
 
-  /** «تعریف روش تولید», or a similar one to `source`; its standard BOM is offered next. */
+  /** «افزودن روش تولید (MI)», or a similar one to `source`; its standard BOM is offered next. */
   protected define(source?: AppManufacturingInstruction): void {
     registerMi(
       this.dialog,

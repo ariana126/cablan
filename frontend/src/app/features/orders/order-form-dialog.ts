@@ -45,7 +45,7 @@ import {
   OrderFormModel,
 } from './server-errors';
 
-/** `miCodeOptions` are what «کدهای MI» offers: every MI code there is, with its product. */
+/** `miCodeOptions` are what «روش‌های تولید (MI)» offers: every MI code there is, with its product. */
 export type OrderFormDialogData =
   | { readonly mode: 'create'; readonly miCodeOptions: readonly MiCodeOption[] }
   | {
@@ -62,7 +62,7 @@ export const MI_CODES_LOCKED_HINT =
  * «تعریف سفارش» and «ویرایش»: an order's number and the MI codes assigned to it (issue #101). An edit
  * sends the number and the **whole** list, which replaces the order's.
  *
- * «کدهای MI» is a chip grid fed by an autocomplete (issue #111): typing narrows the offer by code or
+ * «روش‌های تولید (MI)» is a chip grid fed by an autocomplete (issue #111): typing narrows the offer by code or
  * product name, a picked code becomes a chip («برداشتن <code>» takes it back), and a code already
  * chosen is never offered again.
  *
@@ -122,7 +122,7 @@ export const MI_CODES_LOCKED_HINT =
         </mat-form-field>
 
         <mat-form-field appearance="outline" subscriptSizing="dynamic">
-          <mat-label>کدهای MI</mat-label>
+          <mat-label>روش‌های تولید (MI)</mat-label>
           <mat-chip-grid #chipGrid [formField]="orderForm.miCodes">
             @for (miCode of model().miCodes; track miCode) {
               <mat-chip-row [value]="miCode" [removable]="!locksMiCodes" (removed)="remove(miCode)">

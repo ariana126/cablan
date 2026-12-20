@@ -31,7 +31,7 @@ export interface ConfirmDeleteMiDialogData {
   imports: [ConfirmHead, ErrorBanner, Icon, MatButton, MatDialogActions, MatDialogContent, MatIcon],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-confirm-head heading="حذف روش تولید">
+    <app-confirm-head heading="حذف روش تولید (MI)">
       روش تولید «{{ data.mi.miCode }}» محصول «{{ data.mi.productName }}» حذف می‌شود. محصول، اجزا و
       مواد اولیهٔ آن می‌مانند. این کار قابل بازگشت نیست.
     </app-confirm-head>
@@ -54,7 +54,7 @@ export interface ConfirmDeleteMiDialogData {
         (click)="onConfirm()"
       >
         <mat-icon appIcon="delete" />
-        حذف روش تولید
+        حذف روش تولید (MI)
       </button>
     </mat-dialog-actions>
   `,

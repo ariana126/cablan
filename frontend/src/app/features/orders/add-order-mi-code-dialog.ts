@@ -36,9 +36,9 @@ export interface AddOrderMiCodeDialogData {
 }
 
 /**
- * «افزودن کد MI»: assigns one more MI code to an order — allowed even on an order with daily BOMs,
+ * «افزودن روش تولید (MI)»: assigns one more MI code to an order — allowed even on an order with daily BOMs,
  * which it leaves untouched. It names the order and lists the codes it holds, then offers the others
- * in an autocomplete «کد MI» searchable by code or product (issue #111). What is typed must end up
+ * in an autocomplete «روش تولید (MI)» searchable by code or product (issue #111). What is typed must end up
  * one of those codes — picked, or typed whole; one assigned meanwhile is the API's 409, shown on
  * the field.
  */
@@ -65,7 +65,10 @@ export interface AddOrderMiCodeDialogData {
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-dialog-head heading="افزودن کد MI" [subtitle]="'سفارش ' + data.order.orderNumber" />
+    <app-dialog-head
+      heading="افزودن روش تولید (MI)"
+      [subtitle]="'سفارش ' + data.order.orderNumber"
+    />
 
     <form [appRevealFormErrors]="addForm" novalidate (submit)="onSubmit(); $event.preventDefault()">
       <mat-dialog-content class="stack">
@@ -87,11 +90,11 @@ export interface AddOrderMiCodeDialogData {
         </div>
 
         @if (unassigned.length === 0) {
-          <p>همهٔ کدهای MI به این سفارش تخصیص داده شده‌اند.</p>
+          <p>همهٔ روش‌های تولید به این سفارش تخصیص داده شده‌اند.</p>
         }
 
         <mat-form-field appearance="outline">
-          <mat-label>کد MI</mat-label>
+          <mat-label>روش تولید (MI)</mat-label>
           <input
             matInput
             autocomplete="off"

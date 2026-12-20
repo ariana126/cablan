@@ -212,7 +212,7 @@ const STACKED = '(width < 75rem)';
                 <div class="banner">
                   <app-error-banner
                     message="روش‌های تولید بارگذاری نشد."
-                    detail="تا بارگذاری آن، تعداد روش تولید، جستجوی کد MI و فیلتر «روش تولید» در دسترس نیست."
+                    detail="تا بارگذاری آن، تعداد روش تولید، جستجوی کد MI و فیلتر «روش تولید (MI)» در دسترس نیست."
                     retryLabel="تلاش دوباره"
                     (retry)="misResource.reload()"
                   />

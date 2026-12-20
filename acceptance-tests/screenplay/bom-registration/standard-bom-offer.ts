@@ -34,7 +34,7 @@ export const EnsureTheStandardBomFormIsOpenForMi = (miCode: string): Task =>
       Question.about('the MI the standard BOM form shows', async (actor) =>
         asRead(await actor.answer(Text.of(StandardBomsPage.lockedMi()))),
       ),
-      includes(`روش تولید: ${miCode}`),
+      includes(`روش تولید (MI): ${miCode}`),
     ),
   );
 

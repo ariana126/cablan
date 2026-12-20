@@ -71,7 +71,7 @@ export const OpenEditMiForm = (miCode: string): Task =>
     WaitUntil(MiPage.submitButton(), isVisible()),
   );
 
-/** «تعریف روش تولید مشابه» on the row of `miCode`: the new MI form, filled from it. */
+/** «تعریف روش تولید (MI) مشابه» on the row of `miCode`: the new MI form, filled from it. */
 export const OpenSimilarMiForm = (miCode: string): Task =>
   Task.where(
     d`#actor chooses to define an MI similar to "${miCode}"`,

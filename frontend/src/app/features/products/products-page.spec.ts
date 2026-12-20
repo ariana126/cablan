@@ -432,7 +432,7 @@ describe('ProductsPage', () => {
       const { fixture, root } = await openPage({ mis: 'fails' });
       expect(all(root, 'td.mat-column-miCount').map(text)).toEqual(Array(4).fill('نامشخص'));
       await click(fixture, button(root, 'فیلترها'));
-      expect(selectNamed(root, 'روش تولید')?.getAttribute('aria-disabled')).toBe('true');
+      expect(selectNamed(root, 'روش تولید (MI)')?.getAttribute('aria-disabled')).toBe('true');
 
       button(root, 'تلاش دوباره')!.click();
       tick();
@@ -446,7 +446,7 @@ describe('ProductsPage', () => {
     it('does not apply a filter on MIs kept from before', async () => {
       const { fixture, root } = await openPage();
       await click(fixture, button(root, 'فیلترها'));
-      await choose(fixture, 'روش تولید', 'فاقد روش تولید');
+      await choose(fixture, 'روش تولید (MI)', 'فاقد روش تولید');
       expect(names(root)).toEqual([COAX.fullName, NYY.fullName]);
 
       const { root: after } = await comeBack(fixture, { mis: 'fails' });

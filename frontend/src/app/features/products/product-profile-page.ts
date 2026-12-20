@@ -147,7 +147,7 @@ interface ProductRecipes {
               <app-product-specifications [product]="product" [path]="path()" />
             </div>
           </mat-tab>
-          <mat-tab [label]="withCount('روش‌های تولید', recipes()?.mis)">
+          <mat-tab [label]="withCount('روش‌های تولید (MI)', recipes()?.mis)">
             <div class="tab">
               @if (recipes(); as recipes) {
                 <app-product-mis

@@ -32,7 +32,13 @@ describe('fieldLabel', () => {
   it("names an order's fields as the orders page heads its columns", () => {
     expect(fieldLabel('orderNumber')).toBe('شماره سفارش');
     expect(fieldLabel('miCode')).toBe('کد MI');
-    expect(fieldLabel('miCodes')).toBe('کدهای MI');
+    expect(fieldLabel('miCodes')).toBe('روش‌های تولید (MI)');
+  });
+
+  // Issue #167: an MI field is named «روش تولید (MI)»; its number stays «کد MI».
+  it('names the MI field «روش تولید (MI)»', () => {
+    expect(fieldLabel('manufacturingInstructionId')).toBe('روش تولید (MI)');
+    expect(fieldLabel('standardBomMiCode')).toBe('کد MI آنالیز استاندارد');
   });
 
   it("translates a material's code key", () => {

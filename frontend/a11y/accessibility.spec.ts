@@ -2453,9 +2453,9 @@ for (const colourScheme of colourSchemes) {
       await openMiOffer(opened);
       await opened
         .getByRole('dialog', { name: OFFER_MI })
-        .getByRole('button', { name: 'بله، تعریف روش تولید', exact: true })
+        .getByRole('button', { name: 'بله، افزودن روش تولید (MI)', exact: true })
         .click();
-      const form = opened.getByRole('dialog', { name: 'ثبت روش تولید جدید' });
+      const form = opened.getByRole('dialog', { name: 'ثبت روش تولید (MI) جدید' });
       await expect(form.getByText('محصول تازه')).toBeVisible();
     });
   });
@@ -2464,7 +2464,7 @@ for (const colourScheme of colourSchemes) {
 /**
  * The MI page's dialogs (MI design): its registration form refused empty, an MI's edit, the
  * standard BOM offer once an MI is registered, and the System Admin's correction of an MI in use —
- * a material added and «ثبت روش تولید» refused as in use (a test-local `PATCH` stub answering
+ * a material added and «ثبت روش تولید (MI)» refused as in use (a test-local `PATCH` stub answering
  * `record-has-dependents`), so `StandardWeightsDialog` asks its weight on the MI's one standard
  * BOM; «ادامه» pressed empty, so its field error is graded too.
  */
@@ -2501,7 +2501,7 @@ async function stubMiInUse(page: Page): Promise<void> {
 
 async function openStandardWeightsRefusedEmpty(page: Page): Promise<void> {
   await openMiRowMenuItem(page, '1234', 'ویرایش');
-  const form = page.getByRole('dialog', { name: 'ویرایش روش تولید 1234' });
+  const form = page.getByRole('dialog', { name: 'ویرایش روش تولید (MI) 1234' });
   await form.getByRole('button', { name: 'افزودن مواد اولیه', exact: true }).click();
   // Wait for the added row before picking into it: `.last()` resolves at click time.
   const materialPickers = form.getByRole('combobox', { name: 'اسم مواد اولیه' });
@@ -2509,7 +2509,7 @@ async function openStandardWeightsRefusedEmpty(page: Page): Promise<void> {
   await materialPickers.nth(1).click();
   await page.getByRole('option', { name: 'مادهٔ اولیهٔ تازه' }).click();
   await expect(materialPickers.nth(1)).toHaveValue('مادهٔ اولیهٔ تازه');
-  await form.getByRole('button', { name: 'ثبت روش تولید' }).click();
+  await form.getByRole('button', { name: 'ثبت روش تولید (MI)' }).click();
   const weights = page.getByRole('dialog', { name: 'وزن استاندارد مواد اولیه تازه', exact: true });
   await expect(
     weights.getByLabel(/^وزن استاندارد مادهٔ اولیهٔ تازه جز جز نمونه آنالیز استاندارد /),
@@ -2524,9 +2524,9 @@ for (const colourScheme of colourSchemes) {
   }) => {
     await seedAuthenticatedPage(page);
     await auditRoute(page, '/manufacturing-instructions', colourScheme, async (opened) => {
-      await opened.getByRole('button', { name: 'روش تولید جدید', exact: true }).click();
-      const form = opened.getByRole('dialog', { name: 'ثبت روش تولید جدید' });
-      await form.getByRole('button', { name: 'ثبت روش تولید', exact: true }).click();
+      await opened.getByRole('button', { name: 'افزودن روش تولید (MI)', exact: true }).click();
+      const form = opened.getByRole('dialog', { name: 'ثبت روش تولید (MI) جدید' });
+      await form.getByRole('button', { name: 'ثبت روش تولید (MI)', exact: true }).click();
       await expect(form.getByText('کد MI را وارد کنید.')).toBeVisible();
     });
   });
@@ -2537,7 +2537,7 @@ for (const colourScheme of colourSchemes) {
     await seedAuthenticatedPage(page);
     await auditRoute(page, '/manufacturing-instructions', colourScheme, async (opened) => {
       await openMiRowMenuItem(opened, '1234', 'ویرایش');
-      const form = opened.getByRole('dialog', { name: 'ویرایش روش تولید 1234' });
+      const form = opened.getByRole('dialog', { name: 'ویرایش روش تولید (MI) 1234' });
       await expect(form.getByRole('combobox', { name: 'اسم مواد اولیه' })).toHaveValue(
         'مادهٔ اولیهٔ نمونه',
       );
@@ -2569,10 +2569,10 @@ for (const colourScheme of colourSchemes) {
           : route.fallback(),
     );
     await auditRoute(page, '/manufacturing-instructions', colourScheme, async (opened) => {
-      await openMiRowMenuItem(opened, '1234', 'تعریف روش تولید مشابه');
-      const form = opened.getByRole('dialog', { name: 'ثبت روش تولید جدید' });
+      await openMiRowMenuItem(opened, '1234', 'تعریف روش تولید (MI) مشابه');
+      const form = opened.getByRole('dialog', { name: 'ثبت روش تولید (MI) جدید' });
       await form.getByRole('textbox', { name: 'کد MI', exact: true }).fill('9001');
-      await form.getByRole('button', { name: 'ثبت روش تولید', exact: true }).click();
+      await form.getByRole('button', { name: 'ثبت روش تولید (MI)', exact: true }).click();
       await expect(
         opened.getByRole('button', { name: 'بله، تعریف آنالیز استاندارد', exact: true }),
       ).toBeVisible();
@@ -2814,7 +2814,7 @@ test('/boms registration form: a one-material composition keeps «شماره س�
 
 /**
  * `/orders`' «تعریف سفارش» dialog (issue #101) is reachable only by a click. It is graded submitted
- * empty, so both field errors — the order number's and the «کدهای MI» select's — are on screen.
+ * empty, so both field errors — the order number's and the «روش‌های تولید (MI)» select's — are on screen.
  */
 for (const colourScheme of colourSchemes) {
   test(`/orders' define dialog, submitted empty, has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
@@ -2838,7 +2838,7 @@ for (const colourScheme of colourSchemes) {
 /** `/orders`' two hints and its description, in two parts (issue #166). */
 const ORDERS_POINTER_HINT = 'برای مشاهده جزئیات هر سفارش روی ردیف آن کلیک کنید.';
 const ORDERS_TOUCH_HINT = 'برای دیدن جزئیات هر سفارش روی کارت آن بزنید.';
-const ORDERS_DESCRIPTION = 'هر سفارش و کدهای MI تخصیص‌یافته به آن';
+const ORDERS_DESCRIPTION = 'هر سفارش و روش‌های تولید تخصیص‌یافته به آن';
 const ORDERS_DESCRIPTION_DETAIL = '؛ آنالیز روزانه فقط با همین کدها ثبت می‌شود';
 
 const orderDetailsDialog = (page: Page) =>
@@ -2889,7 +2889,7 @@ async function boxOf(locator: Locator): Promise<DOMRect> {
 
 /** Each MI code's box and its product's, with the width its row offers. */
 async function orderCodeRows(dialog: Locator) {
-  return dialog.getByRole('list', { name: 'کدهای MI' }).evaluate((list) =>
+  return dialog.getByRole('list', { name: 'روش‌های تولید (MI)' }).evaluate((list) =>
     Array.from(list.querySelectorAll<HTMLLIElement>(':scope > li')).map((row) => {
       const code = (row.querySelector('.order-codes__code') as HTMLElement).getBoundingClientRect();
       const product = (
@@ -2934,7 +2934,7 @@ for (const colourScheme of colourSchemes) {
     await auditRoute(page, '/orders', colourScheme, openOrderDetails);
   });
 
-  test(`/orders' «افزودن کد MI» dialog, its autocomplete open, has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
+  test(`/orders' «افزودن روش تولید (MI)» dialog, its autocomplete open, has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
     page,
   }) => {
     await seedAuthenticatedPage(page);
@@ -2942,10 +2942,10 @@ for (const colourScheme of colourSchemes) {
     await auditRoute(page, '/orders', colourScheme, async (opened) => {
       await openOrderDetails(opened);
       await orderDetailsDialog(opened)
-        .getByRole('button', { name: 'افزودن کد MI', exact: true })
+        .getByRole('button', { name: 'افزودن روش تولید (MI)', exact: true })
         .click();
-      const dialog = opened.getByRole('dialog', { name: 'افزودن کد MI' });
-      await dialog.getByRole('combobox', { name: 'کد MI', exact: true }).click();
+      const dialog = opened.getByRole('dialog', { name: 'افزودن روش تولید (MI)' });
+      await dialog.getByRole('combobox', { name: 'روش تولید (MI)', exact: true }).click();
       await expect(opened.getByRole('option')).not.toHaveCount(0);
     });
   });
@@ -3794,17 +3794,19 @@ test.describe('on a phone, portrait', () => {
     await seedAuthenticatedPage(page);
     const dialog = await openOrderWithTwoCodes(page);
 
-    const add = await boxOf(dialog.getByRole('button', { name: 'افزودن کد MI', exact: true }));
+    const add = await boxOf(
+      dialog.getByRole('button', { name: 'افزودن روش تولید (MI)', exact: true }),
+    );
     const edit = await boxOf(dialog.getByRole('button', { name: 'ویرایش', exact: true }));
     const remove = await boxOf(dialog.getByRole('button', { name: 'حذف', exact: true }));
 
     expect(
       Math.abs(add.top - edit.top),
-      '«افزودن کد MI» and «ویرایش» share a row',
+      '«افزودن روش تولید (MI)» and «ویرایش» share a row',
     ).toBeLessThanOrEqual(1);
     expect(remove.top, '«حذف» has its own row under them').toBeGreaterThanOrEqual(edit.bottom);
     for (const [name, box] of [
-      ['افزودن کد MI', add],
+      ['افزودن روش تولید (MI)', add],
       ['ویرایش', edit],
       ['حذف', remove],
     ] as const) {
@@ -4272,7 +4274,9 @@ async function chooseNetwork(page: Page): Promise<void> {
 }
 
 async function openProductPanel(page: Page, tab: string, panel: RegExp): Promise<void> {
-  await page.getByRole('tab', { name: new RegExp(`^${tab}`) }).click();
+  // The tab's name is the label, then its count; the label is matched literally («(MI)»).
+  const label = tab.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  await page.getByRole('tab', { name: new RegExp(`^${label}`) }).click();
   await page.getByRole('button', { name: panel }).click();
   await expect(page.getByRole('tabpanel').getByRole('table').first()).toBeVisible();
 }
@@ -4409,7 +4413,7 @@ const productStates: readonly ProductState[] = [
   {
     name: 'page with an MI open',
     route: '/products/1',
-    open: (page) => openProductPanel(page, 'روش‌های تولید', /^1234/),
+    open: (page) => openProductPanel(page, 'روش‌های تولید (MI)', /^1234/),
   },
   {
     name: 'page with a standard BOM open',

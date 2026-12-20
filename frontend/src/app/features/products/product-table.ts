@@ -115,7 +115,7 @@ export interface ProductRowAction {
       </ng-container>
 
       <ng-container matColumnDef="miCount">
-        <th mat-header-cell *matHeaderCellDef mat-sort-header>تعداد روش تولید</th>
+        <th mat-header-cell *matHeaderCellDef mat-sort-header>تعداد روش تولید (MI)</th>
         <td mat-cell *matCellDef="let row">
           <!-- MIs that could not be read are not "none". -->
           @if (row.miCodes; as miCodes) {

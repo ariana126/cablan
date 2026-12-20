@@ -58,7 +58,7 @@ export type StandardBomFormDialogData =
  * A standard BOM weighs one MI (MI design): its composition is the MI's, read-only here — this form
  * collects one weight per line, plus «فعال بودن» and «توضیحات». The MI code and standard length are
  * the MI's too, shown, never typed. The MI never changes once registered, so in edit mode it renders
- * as a plain «روش تولید: <MI code> — <product>» line, not a picker — as it does in create mode when
+ * as a plain «روش تولید (MI): <MI code> — <product>» line, not a picker — as it does in create mode when
  * the opener fixes it (`lockedMiId`: the MI page, the offer after an MI's registration) and for a
  * similar standard BOM, which is always for its source's MI.
  */
@@ -106,10 +106,10 @@ export type StandardBomFormDialogData =
         }
 
         @if (fixedMi !== undefined) {
-          <p class="mi-name"><strong>روش تولید:</strong> {{ fixedMi.label }}</p>
+          <p class="mi-name"><strong>روش تولید (MI):</strong> {{ fixedMi.label }}</p>
         } @else {
           <app-searchable-select
-            label="روش تولید"
+            label="روش تولید (MI)"
             [field]="standardBomForm.manufacturingInstructionId"
             [options]="miOptions"
             (selected)="onMiChange($event)"
