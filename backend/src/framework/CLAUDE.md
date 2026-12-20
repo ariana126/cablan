@@ -628,8 +628,11 @@ in the toggled module, so it answers while that module is off.
 
 Test support for HTTP specs without a database, not wired into any module: builds an app from the
 given imports plus the real `AuthModule` and `ClockModule`, a stub `UserRoleProvider` with one
-user per `Role`, and `configureApp()`; returns it with `bearerFor(role)`. Used by the features and
-finance specs with `supertest`.
+user per `Role`, a stub `DisplayNameProvider` naming each `user <role>` (`testUsernameOf(role)`),
+and `configureApp()`; returns it with `bearerFor(role)`. An optional second argument,
+`ProviderOverride[]` (`{ token, useValue }`), replaces providers of those imports — finance swaps its
+Prisma-backed status repository and the clock that way. Used by the features and finance specs with
+`supertest`.
 
 ### `HealthModule` / `HealthController` (`http/health/`)
 

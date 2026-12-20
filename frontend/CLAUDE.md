@@ -482,7 +482,7 @@ src/
       maintenance/ one gateway per domain (plus material-weight-edit.ts in bom-dashboard/);
                    maintenance/ has six: equipment, maintenance-activities, pm-plans, pm-schedule,
                    pm-dashboard, pm-plan-import (issue #127)
-      finance/     ProformasGateway (finance area 0, ADR 0012)
+      finance/     ProformasGateway (finance areas 0 and 1, ADR 0012)
       qc/          production QC (issue #119): four gateways (qc-activities, qc-equipment,
                    qc-inspections, qc-executions), the QR payload, the QR sheet PDF, the
                    submission id (issue #132), the camera
@@ -799,12 +799,46 @@ Finance area 0 (ADR 0012, design
 - **The page** (`features/finance/proformas-page.ts`, via `ProformasGateway`) is read-only: an `h1`
   «پیش‌فاکتورها», a data sheet whose `<table mat-table>` is named «پیش‌فاکتورها» (`aria-label`),
   columns «شماره» (Latin digits), «تاریخ», «اعتبار تا» (`null` → «ثبت نشده»), «مشتری» (unknown →
-  «نامشخص»), «کد تفصیلی» (unknown → «—»), «مبلغ نهایی» (`persianNumber`, no unit: area 1 settles the
-  currency); Jalali via `formatJalaliCalendarDate`; the API's order kept. Loading is the sheet's
+  «نامشخص»), «کد تفصیلی» (unknown → «—»), «مبلغ نهایی (ریال)» (`persianNumber`), and area 1's
+  «وضعیت» and «هشدار» (below); Jalali via `formatJalaliCalendarDate`; the API's order kept. Loading is the sheet's
   progress bar; none is `app-empty-state` «پیش‌فاکتوری یافت نشد». **Two error alerts, by problem
   type:** 503 `sales-data-unavailable` (`PROBLEM.salesDataUnavailable`) → «اطلاعات نوسا در دسترس
   نیست.»; anything else (403, 404 once finance is switched off mid-session, 500, network) → «فهرست
   پیش‌فاکتورها بارگذاری نشد.» — both `app-error-banner` with «تلاش دوباره».
+
+**Area 1, pro-forma status** (issue #168, design
+`docs/superpowers/specs/2026-12-20-finance-proforma-status-design.md`; the markup contract is the
+plan's "Pinned contract"). Statuses `awaiting` «در انتظار تأیید», `approved` «تأییدشده», `void`
+«باطل», `closed` «مختومه»; the vocabulary (statuses, flags and their Nosa fixes, move labels and
+dialog titles, the «وضعیت» filter's choices) is `features/finance/proforma-labels.ts`.
+
+- **The list** gained «مبلغ نهایی (ریال)» (the unit settled), «وضعیت» (`app-proforma-status-badge`)
+  and «هشدار» (one `app-proforma-flag-tag` per flag in a `<ul>`, empty for none). Both are
+  icon-and-word pills like `app-approval-status-badge` — **not `mat-chip`s**, nothing about them is
+  interactive — their text exactly the label. The number is a link named by the number alone, to
+  `/finance/proformas/:reference`. A `mat-select` «وضعیت» in the sheet's filter slot filters in the
+  browser: «باز» (awaiting + approved, the default), «همه», then each status; counts, the empty state
+  and `PagedRows` (restarting on the filter) follow the filtered rows.
+- **`/finance/proformas/:reference`** (`ProformaPage`, `guardedRoute`, title «پیش‌فاکتور · کابلان»;
+  `within` the list's entry, so the list's rule, breadcrumb and switched-off redirect apply): back
+  link, `<h1>` «پیش‌فاکتور <number>», a facts `<dl>` (تاریخ، اعتبار تا، مشتری، کد تفصیلی، مبلغ نهایی
+  (ریال)، وضعیت، تاریخ تأیید — «-» when none), the moves as one button per `allowedMoves` in a
+  `role="group"` «تغییر وضعیت», a region «هشدارها» (only with flags; each `<li>` the tag, then its fix),
+  and the history table «سابقه» (کاربر، تاریخ و زمان on Tehran's clock، تغییر، دلیل، تاریخ تأیید;
+  «-» for nothing; no table but a note when empty). 404 renders `app-not-found-page` in place; 503
+  `sales-data-unavailable` the list's Nosa alert.
+- **The moves.** `ProformaApprovalDialog` «تأیید پیش‌فاکتور»: «تاریخ تأیید», a date-only
+  `app-jalali-datetime-field` (bound name = label), today by default, its calendar closed before the
+  pro-forma's date and after today — `[notAfter]` is the field's upper twin of `[notBefore]`.
+  `ProformaReasonDialog`, titled by the move («ابطال پیش‌فاکتور», …), one required «دلیل» (≤ 500,
+  spaces are blank). Both send the status the page showed as `expectedStatus` and close `true` on 204;
+  the page then re-reads and focuses its `<h1>`. Refusals are the dialog's alert
+  (`features/finance/server-errors.ts`, worded client-side); 409 `proforma-status-changed` also
+  re-reads the page behind the dialog and disables «ثبت».
+- **Audit log**: record type `Proforma` «پیش‌فاکتور»; actions `Voided` «ابطال» (delete-toned),
+  `Closed` «مختومه کردن», `Reopened` «بازگشایی»; each move named for the pro-forma («تأیید پیش‌فاکتور»,
+  «برگشت پیش‌فاکتور به در انتظار تأیید», …, `RECORD_ACTION_LABELS`); fields `proforma`, `status`,
+  `approvalDate`, `reason`, whose values the API already writes in Persian.
 
 ## Maintenance (CMMS)
 

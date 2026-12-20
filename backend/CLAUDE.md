@@ -425,7 +425,7 @@ Layer and module boundaries are enforced by **dependency-cruiser** (`.dependency
   `ManufacturingInstructionLookup` (boms, orders) → the same query and read model;
   `StandardBomWeights` (boms) → `GetStandardBomDetailQuery` (+ its read model);
   `audit-logging/application/event-handlers/**` → the other modules' `domain/events/*.ts`
-  (`maintenance` included, in `audit-logging-event-handlers-reuse-is-narrow`'s module list).
+  (`maintenance` and `finance` included, in `audit-logging-event-handlers-reuse-is-narrow`'s module list).
 - **Finance (ADR 0012)** — `finance-apart-from-production-and-maintenance` and
   `production-and-maintenance-apart-from-finance` forbid any import between `finance` and
   `products`/`manufacturing-instructions`/`boms`/`maintenance`, carve-out or not;
@@ -582,6 +582,13 @@ cases build a Nest testing module from the real modules (no HTTP), set the actor
 - `audit-log-legacy-entries.int-spec.ts` — the test stack's legacy audit entries (issue #142): one
   written by username reads back through the details (lines in order, no subject) and the list,
   and an unknown username writes nothing.
+- `finance-proforma-status.int-spec.ts` — finance area 1's pro-forma status against Postgres: an
+  approval committing the record, its move (the actor's name, the date columns as given) and one
+  `Proforma` `Approved` entry with its lines and subject; the moves read back newest first and the
+  list matched by reference; rollback when the audit entry fails; two moves read at the same state
+  (first moves, later moves, and two at once) leaving one move, one audit entry and one
+  `ProformaStatusChanged`; and `Proforma` entries shown to the System Admin only in the audit log's
+  list, filter options and details.
 - `production-qc.int-spec.ts` — production QC (issue #119): a definition, an assignment and a
   record each written with its audit entry, an assignment rolled back with it; assignments saved
   as a diff (one added by another request kept) with the unique key as the backstop; the grouped

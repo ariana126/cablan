@@ -3,8 +3,11 @@
 The sales side of management's cash plan (BRD «مدیریت تعهدات و دریافتی‌های فروش»): ADR 0012,
 design `docs/superpowers/specs/2026-12-08-finance-sales-receivables-big-picture-design.md`. Area 0
 (plan `docs/superpowers/plans/2026-12-08-finance-shell.md`) is the shell: two sales roles, a startup
-toggle, and a read-only list of series-20 pro-formas read **live** from Nosa. Follows the
-vertical-slice layout in `backend/CLAUDE.md`'s "Architecture" section.
+toggle, and a read-only list of series-20 pro-formas read **live** from Nosa. Area 1 (design
+`docs/superpowers/specs/2026-12-20-finance-proforma-status-design.md`, plan
+`docs/superpowers/plans/2026-12-20-finance-proforma-status.md` with its pinned HTTP contract) adds
+each pro-forma's **commercial status** — finance's first records of its own, in Postgres. Follows
+the vertical-slice layout in `backend/CLAUDE.md`'s "Architecture" section.
 
 ## Where it stands among the modules
 
@@ -12,23 +15,38 @@ vertical-slice layout in `backend/CLAUDE.md`'s "Architecture" section.
   (`finance-apart-from-production-and-maintenance` and its reverse in `.dependency-cruiser.cjs`,
   on top of `modules-isolated`). It reaches identity and audit only through framework ports.
 - **Nothing from Nosa is stored.** Every sales document is read when asked for; finance's own
-  records (from area 1 on) hold references to Nosa documents, never copies of their amounts.
+  records (`proforma_status`, `proforma_status_move`) hold Nosa's reference to a document, never
+  its amounts, dates or names. A move's history row holds the acting user's name as it stood, like
+  every other module's history.
 - **Only `infrastructure/nosa/` knows Nosa** — its tables, the SQL Server driver (`mssql`), its
   TLS quirks. `sql-server-driver-only-in-nosa` and `nosa-only-from-finance-infrastructure` enforce
   it. The domain and application see the sales data only through ports.
 
 ## Endpoints
 
-| Route | Roles | Does |
-|---|---|---|
-| `GET /finance/proformas` | `FINANCE_ROLES` | `{ items: ProformaView[] }` — series 20, `date >= start`, date desc then number desc (numeric) |
+Every route is `FINANCE_ROLES`; every other role gets 403.
 
-`ProformaView` is `{ reference, number, date, validUntil, customer: { detailCode, name }, finalAmount }`
-(the contract pinned in the plan): dates ISO `YYYY-MM-DD`, `validUntil` `null` when the pro-forma
+| Route | Does |
+|---|---|
+| `GET /finance/proformas` | `{ items: ProformaView[] }` — series 20, `date >= start`, date desc then number desc (numeric), **every status** (filtering by status is the client's) |
+| `GET /finance/proformas/:reference` | `ProformaDetailView`, or 404 `proforma-not-found` when the reference is not in the sales data now |
+| `POST /finance/proformas/:reference/approval` | `{ expectedStatus, approvalDate? }` (absent = today in Tehran) → 204 |
+| `POST /finance/proformas/:reference/step-back` | `{ expectedStatus, reason }` → 204 |
+| `POST /finance/proformas/:reference/voiding` | the same → 204 |
+| `POST /finance/proformas/:reference/closure` | the same → 204 |
+| `POST /finance/proformas/:reference/reopening` | the same → 204 |
+
+`ProformaView` is `{ reference, number, date, validUntil, customer: { detailCode, name }, finalAmount,
+status, approvalDate, flags }` (the contract pinned in the plans): dates ISO `YYYY-MM-DD`, `validUntil` `null` when the pro-forma
 has none, a customer matching no detail account as `{ detailCode: null, name: null }` (the domain
 holds `customer: null`; `ProformaView.of` spreads it), `finalAmount` a JSON number in Rial — exactly, or a 500: an amount beyond
 `Number.MAX_SAFE_INTEGER` is never rounded; `ProformaView.of` throws and the controller logs it
 (the exception filter logs nothing for an unmapped error).
+`status` is `awaiting` | `approved` | `void` | `closed`; `approvalDate` `null` unless approved (kept
+while void or closed after an approval, cleared by a step back); `flags` (below) in their fixed
+order. `ProformaDetailView` adds `allowedMoves` (`approve` | `step-back` | `void` | `close` |
+`reopen`, in that order) and `history`, newest first, each
+`{ move, fromStatus, toStatus, by /* the name */, at /* ISO instant */, reason, approvalDate }`.
 `reference` is opaque: the client never parses it. The sales data unreadable is **503
 `sales-data-unavailable`** (`FinanceExceptionMapper`, registered in `exception.filter.ts`), detail
 «اطلاعات نوسا در دسترس نیست»; the cause is logged, never sent.
@@ -37,6 +55,72 @@ holds `customer: null`; `ProformaView.of` spreads it), `finalAmount` a JSON numb
 `sales_accountant` («حسابدار فروش») and `sales_manager` («مدیر فروش»), who reach nothing outside
 finance — `src/route-roles.spec.ts` pins both directions. `role` is a plain string column, so the
 two roles needed no migration.
+
+A move's refusals, in the pinned order: 404 `proforma-not-found` (not in the sales data now); 409
+`proforma-status-changed` (`expectedStatus` ≠ the current status); 409 `proforma-move-not-allowed`;
+400 `proforma-move-reason-required` (missing or blank, every move but approve); then approve only,
+400 `approval-date-in-future`, 400 `approval-date-before-proforma`, 409 `proforma-expired` (approval
+date after `validUntil`). Each `detail` is the Persian sentence the contract pins
+(`infrastructure/http/finance-problems.ts`, which the mapper reads — kept apart from the Swagger
+schemas because `FinanceExceptionMapper` is loaded while `@framework/infrastructure` is still
+loading, so nothing it imports may import that barrel). A malformed body is the usual 400
+`validation-error`: an unknown `expectedStatus`, a date that is not an existing `YYYY-MM-DD`, a
+reason that is not a string or longer than 500 characters once trimmed. A missing or blank reason
+is deliberately **not** a validation error (the DTO leaves `reason` optional), so it is refused
+after the status checks, as the contract orders.
+
+## Pro-forma status (area 1)
+
+- **`ProformaStatus`** (`domain/proforma-status.aggregate.ts`), keyed by the sales data's
+  reference (its `Identity` is the reference string): status, approval date, the status before a
+  void or close, and its moves (`ProformaMove`: move, from/to, `by` = user id and name as they
+  stood, `at`, reason, approval date), oldest first. A pro-forma with no record is `untouched` —
+  awaiting, created by its first move; nothing ever deletes a record or a move.
+  `fromPersistence` throws (a 500) on a stored record the moves could not have left: void or
+  closed without the status before, closed from anything but approved, approved without an
+  approval date.
+- **Moves** (design §5.1): approve (awaiting), step back (approved → awaiting, clears the approval
+  date), void (awaiting/approved, remembers the status before), close (approved), reopen
+  (void/closed → the status before; approved keeps its earlier approval date). Every move checks,
+  in order, the status the user saw, the move, then its reason (trimmed, 1–500) or approve's date:
+  not after today in Tehran, not before the pro-forma's date, not after `validUntil` (expired goes
+  by the approval date, not today; a missing validity date or detail code never blocks; reopen is
+  not held to expiry). One event per move — `ProformaApproved`, `ProformaSteppedBack`,
+  `ProformaVoided`, `ProformaClosed`, `ProformaReopened`, all extending `ProformaStatusMoved`
+  (`domain/events/`): reference, number and customer name as they stood (from the sales data at
+  the move), from/to, reason, approval date (ISO). `audit-logging` subscribes to them.
+- **Flags** (`domain/value/proforma-flags.ts`), computed when read from the framework clock's date
+  in Asia/Tehran (`CalendarDate.inTehranOf`), never stored: `expires-soon`
+  (`validUntil − 3 ≤ today ≤ validUntil`) and `expired` (`today > validUntil`) only while awaiting or
+  approved; `no-validity-date`; `no-detail-code` (customer `null`).
+- **`MoveProformaHandler`** (one command, `MoveProformaCommand` with the move kind): the pro-forma
+  by `SalesDocuments.proformaByReference(reference, start)` (and `start.includes`), else
+  `ProformaNotFound`; the record or an untouched one, **by the key the source answered with**
+  (`proforma.reference`, never the route's value — a source may find one pro-forma under several
+  spellings of its key, and each would otherwise get a record and an audit trail of its own;
+  `GetProformaHandler` reads the same way); the actor's name through
+  `DisplayNameProvider`; the move; `ProformaStatusRepository.save()`.
+- **Queries.** `ListProformasHandler`: one sales-data read and one `ProformaStatusReader`
+  (`application/service/`) read of every record's current status, matched by reference; a record
+  whose pro-forma left the sales data is kept and simply not shown (design §5.4).
+  `GetProformaHandler`: one `proformaByReference` read and the record (`ProformaStatusRepository.find`).
+- **Persistence** (`infrastructure/persistence/`, schema `prisma/schema/finance.prisma`, migration
+  `20261220111832_finance_proforma_status`). `PrismaProformaStatusRepository` is not a
+  `PrismaEntityRepository`: a save is a conditional write. `proforma_status.version` is the record's
+  number of moves; a first move inserts the row (the primary key on `reference` is the backstop), a
+  later one updates it `WHERE version = <loaded>`, then the new moves are appended
+  (`proforma_status_move`, `UNIQUE (reference, position)`). Of two racing moves, the later commit
+  finds the insert taken (P2002) or the update matching no row, and is refused as
+  `ProformaStatusChanged` — no lost update, no lock held across the read. The write and its events'
+  handlers (the audit entry) share one transaction (ADR 0007). `@db.Date` columns hold the day at
+  UTC midnight. `PrismaProformaStatusReader` reads on `PrismaService`.
+- **Records in use.** Nothing references a status record yet, so there is no `DependentsProbe`;
+  area 2's terms will need one. No System Admin exception.
+- **Tests.** Handler specs use `application/support/`'s `InMemoryProformaStatusRepository` (the
+  repository and the reader in one, refusing a lost update like the Prisma one), `FixedClock`,
+  `StubDisplayNameProvider`. The HTTP specs (`finance.http.spec.ts`, `proforma-status.http.spec.ts`)
+  run without a database: `signedInTestApp(imports, overrides)` swaps the repository, the reader
+  and the clock. `test/integration/finance-proforma-status.int-spec.ts` covers Postgres.
 
 ## The toggle and the settings
 
@@ -74,15 +158,16 @@ spec documents finance's routes whatever a machine's `.env` says.
 ## The domain and application
 
 - `SalesDocuments` (`domain/service/sales-documents.port.ts`, token `SALES_DOCUMENTS`):
-  `proformasSince(start)` — the series-20 pro-formas on or after the start; the series never
-  leaves the adapter. May throw `SalesDataUnavailable` (`domain/exceptions/`).
+  `proformasSince(start)` — the series-20 pro-formas on or after the start; and
+  `proformaByReference(reference, start)` — the one such pro-forma, or `null` (area 1). The series
+  never leaves the adapter. May throw `SalesDataUnavailable` (`domain/exceptions/`).
 - `FinanceStartDates` (`domain/service/finance-start-dates.port.ts`, token `FINANCE_START_DATES`):
   `current()`, asked on **every** read — the test stack moves it between scenarios.
 - `ProformaSummary` (`domain/value/`): `customer` is `{ detailCode, name } | null`; `finalAmount`
   a `bigint` in Rial as Nosa stores it (area 1 settles Rial against Toman for display).
 - `CalendarDate` / `FinanceStartDate` (`domain/value/`): finance's own copy of the ISO-date
-  convention `maintenance` uses (no module imports another); `FinanceStartDate.includes(date)` is
-  `date >= start`.
+  convention `maintenance` uses (no module imports another), with `inTehranOf(instant)` and
+  `plusDays(n)`; `FinanceStartDate.includes(date)` is `date >= start`.
 - `ListProformasHandler` applies `includes` itself, whatever the port answered (an adapter bounds
   its read by the start too, for efficiency), then sorts. Unit specs use `application/support/`'s
   `StubSalesDocuments` (answers what it is given, unfiltered, or fails) and
@@ -107,8 +192,13 @@ off), encrypted, `readOnlyIntent`, TLS 1.2 at most, and:
 a pro-forma finance cannot read» (a row the mapping cannot read, naming its reference — the
 mapping needs a look). A failed connection is retried on the next read. The pool closes on module destroy.
 
-One parameterised query per read, `PROFORMAS_SINCE_SQL` (`proformas-since.sql.ts`), kept whole so
-it can be run by hand: `dbo._Proformas` (`pr_Key`, `pr_Num`, `pr_Date`, `pr_ValidityDate`,
+One parameterised query per read, `PROFORMAS_SINCE_SQL` and (area 1) `PROFORMA_BY_REFERENCE_SQL`
+(`proformas-since.sql.ts`), both the shared `PROFORMA_ROWS` select plus a `WHERE`, readable as plain
+SQL so they can be run by hand. The one-pro-forma read adds
+`CONVERT(varchar(40), p.pr_Key) = @reference` to the series and start bounds — the key compared as
+text. A reference that is not 1–40 digits is answered `null` without a query: SQL Server ignores
+trailing spaces in that comparison (`'123 '` would find 123) and the parameter would truncate a
+longer one, so either would alias another pro-forma's key. The shared select: `dbo._Proformas` (`pr_Key`, `pr_Num`, `pr_Date`, `pr_ValidityDate`,
 `pr_Series = @series`, `pr_Date >= @start`), `LEFT JOIN dbo._Dets` on `det_Key = pr_CustKey`
 (`det_Code`, `det_Name`; no match → customer `null`), and the final amount
 `SUM(prtr_Price − prtr_DirectDiscount + prtr_DirectTax + prtr_DirectFare)` over
@@ -116,7 +206,8 @@ it can be run by hand: `dbo._Proformas` (`pr_Key`, `pr_Num`, `pr_Date`, `pr_Vali
 `decimal(38, 0)` and read as text into a `bigint`. Dates come back as `CONVERT(char(10), …, 23)`.
 
 **No automated test touches this adapter, not even against a container** (ADR 0012). It is
-verified by hand on staging (plan Task 6): the list against the query run by hand, and two final
+verified by hand on staging (area 0's plan Task 6; area 1's Task 7 for `proformaByReference`,
+**not yet checked**): the list against the query run by hand, and two final
 amounts against Nosa's printed pro-forma (addition/deduction lines, `prtr_TransKind <> 0`, are
 that check's open question).
 
@@ -139,7 +230,8 @@ TDS packets — no login needed.
 
 `InMemorySalesDocuments` holds pro-formas as Nosa would (series included) and answers as the port
 promises: series 20 only, from the start on, an unknown customer kept as `null`; references are
-`in-memory-<n>`. It is the source on the test stack and on a dev stack choosing `in-memory`
+`in-memory-<n>`, `n` the place in the last seeding (so a reseed renumbers them, and a status record
+of an earlier seeding may then match another pro-forma — truncate between scenarios). It is the source on the test stack and on a dev stack choosing `in-memory`
 (where it stays empty).
 
 `FinanceTestingModule.register(financeModule)` — mounted by `AppModule` only at `NODE_ENV=test`
@@ -151,4 +243,6 @@ with finance on, handed the same `FinanceModule` it imports so both share one in
 - `PUT /testing/finance/start-date` — `{ date }` replaces the start date (204); a date that does
   not exist is a 400.
 - `FinanceTestDataReset` is a `PostTruncateHook`: `POST /testing/truncate` empties the set and
-  puts the start date back to `FINANCE_START_DATE`.
+  puts the start date back to `FINANCE_START_DATE`. The status records are ordinary tables, so
+  the truncate itself wipes them.
+- "Today" for the flags and the approval-date bounds is the framework clock (`POST /testing/clock`).

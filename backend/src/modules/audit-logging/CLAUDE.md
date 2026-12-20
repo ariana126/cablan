@@ -1,8 +1,9 @@
 # Audit Logging (`src/modules/audit-logging/`)
 
-A system-wide audit trail ("گزارش رویدادهای سیستم") of every mutating event across the other five
-modules — `identity`, `products`, `manufacturing-instructions`, `boms`, `maintenance` — viewable only by
-`Role.SystemAdmin` and `Role.FactoryManager` (issue #130; read-only, like everything here). Unlike every other module, this one has **no aggregate and no write model of
+A system-wide audit trail ("گزارش رویدادهای سیستم") of every mutating event across the other
+modules — `identity`, `products`, `manufacturing-instructions`, `boms`, `maintenance`, `finance` — viewable only by
+`Role.SystemAdmin` and `Role.FactoryManager` (issue #130; read-only, like everything here), finance's
+`Proforma` entries by the System Admin alone (see [Who sees what](#who-sees-what)). Unlike every other module, this one has **no aggregate and no write model of
 its own**: it is a pure CQRS read-side projector, following the same vertical-slice layout as the
 rest (`backend/CLAUDE.md`'s "Architecture" section) minus the `domain/` layer, which this module has
 no need for.
@@ -25,7 +26,8 @@ into one directory per source module — import exactly one `domain/events/*.ts`
 five source modules each. `.dependency-cruiser.cjs`'s `modules-isolated` rule forbids this in general;
 `audit-logging-event-handlers-reuse-is-narrow` carves out exactly this directory, and pins it to
 importing only `domain/events/*.ts` files — no aggregates, no repositories, no application code, no
-read models — from `identity`, `products`, `manufacturing-instructions`, `boms` and `maintenance`. Material and component events
+read models — from `identity`, `products`, `manufacturing-instructions`, `boms`, `maintenance` and `finance`
+(finance area 1; ADR 0012's isolation rules concern production and maintenance only). Material and component events
 come from `products` (they were separate modules until ADR 0009), so their handlers live in
 `application/event-handlers/products/`.
 This is the same category of justified exception as the cross-module reuse carve-outs
@@ -112,6 +114,8 @@ mutating event across the five source modules maps to exactly one `(recordType, 
 | `QcActivityAssigned` / `QcActivityUnassigned` | **Equipment** | Edited | one `qcActivity` line, `''` → the activity's name or back (an assignment is the equipment's). Subject: `name` = the equipment's name |
 | `QcExecutionRecorded` | QcExecution | Registered | `equipment`, `activity`, `performedAt` (ISO instant), `performedBy`, `trackingNumber`, `notes` (only when given) |
 | `QcExecutionDeleted` | QcExecution | Deleted | `equipment`, `activity`, `performedAt`, `performedBy`, `trackingNumber` → `''` — one entry per record, those of deleted retired equipment included |
+| `ProformaApproved` | Proforma | Approved | `status` (the Persian labels «در انتظار تأیید» / «تأییدشده» / «باطل» / «مختومه», before → after), then `approvalDate` `''` → the Jalali `yyyy/MM/dd` in Latin digits (`proforma-audit-lines.ts`). `recordId` is the sales data's reference. Subject: `proforma` = `<number> — <customer name>`, or the number alone with no customer |
+| `ProformaSteppedBack` / `ProformaVoided` / `ProformaClosed` / `ProformaReopened` | Proforma | ReturnedToPending / Voided / Closed / Reopened | `status` as above, then `reason` `''` → the reason. Same subject (finance area 1) |
 
 Only the `Bom` review rows, `PmPlanItemIntervalChanged`, `MaintenanceActivitySpecialtyAssigned`, a
 `MaintenanceActivityEdited` that kept the name and `QcActivityAssigned`/`QcActivityUnassigned` set a
@@ -331,6 +335,18 @@ unfiltered, `[]` = match nothing; `in: [...]` in Prisma) plus a single free-text
 and the `from`/`to` range. `GET /audit-log/filter-options` (`AuditLogFilterOptionsHandler` →
 `AuditLogRepository.filterOptions()`) returns the unfiltered distinct `{ actors, recordTypes,
 actions }`, sorted ascending, to populate those lists. There is no flat `actorName` any more.
+
+## Who sees what
+
+`recordTypesHiddenFrom(role)` (`application/service/audit-visibility.ts`) names the record types a
+reader may not see: `Proforma` (finance area 1) for every role but the System Admin — the Factory
+Manager reads everything else. The controller looks the reader's current role up through
+`UserRoleProvider` (as `RolesGuard` does, never from the token) and hands it to each query:
+`ListAuditLogQuery` passes the hidden types as `filters.excludedRecordTypes` (`notIn`, whatever
+`recordTypes` asks for — so neither the page nor `total` counts them),
+`AuditLogFilterOptionsQuery` to `filterOptions(excluded)` (all three distinct lists, so an actor or
+action found only on hidden entries is left out too), and `GetAuditLogChangesQuery` answers a hidden
+entry's details as 404, like one that does not exist. A query built with no role hides them too.
 
 ## Legacy entries on the test stack (issue #142)
 
