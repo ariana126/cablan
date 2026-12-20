@@ -212,3 +212,32 @@ stop once void or closed.
 Names of the aggregate, tables, endpoints, events and components; the reason's length cap; how the
 one-pro-forma read is done; the dialog and chip markup within the design system; where the history
 sits on the page.
+
+## Scenarios
+
+This design was adopted as task `finance-proforma-status`; its plan is
+[the area 1 plan](../plans/2026-12-20-finance-proforma-status.md). The stakeholder agreed to the
+scenarios below on the task card. They take the place of the Gherkin that §7 and the plan's Task 1
+left to be written: they are already written, as `@planned @task-finance-proforma-status`, in
+[proforma-status.feature](../../../acceptance-tests/specs/finance/proforma-status.feature) and, for
+the audit-log rule (S8), at the end of
+[viewing-audit-log.feature](../../../acceptance-tests/specs/audit-logging/viewing-audit-log.feature).
+The confirmations §7 asked for (all three roles may make every move, validity's own day still valid,
+expiry flags only while open) are part of what was agreed.
+
+Calls made while writing the scenarios, within this design:
+
+- `viewing-proformas.feature` is left unchanged: its exact-table scenario keeps its columns, and its
+  counts still hold under the «باز» default filter because nothing in it is acted on. Status and
+  flags are asserted in the new feature only.
+- Refusals are named by kind («پیغام خطای … نشان داده شود»), not by their Persian copy, which stays
+  the builder's to pin in the contract.
+- The audit entry's details show the status before and after, the approval date for an approval and
+  the reason for every other move; its record type reads «پیش‌فاکتور».
+- The concurrent-move scenario and the "not in the sales data" scenario stand for the 409 and the
+  not-found refusals of §5.1.
+
+| File | Level | Name | Kind | Rule | Replaces |
+|---|---|---|---|---|---|
+| acceptance-tests/specs/finance/proforma-status.feature | feature | "وضعیت تجاری پیش‌فاکتورها" | new | - | - |
+| acceptance-tests/specs/audit-logging/viewing-audit-log.feature | rule | "تغییر وضعیت پیش‌فاکتورها در گزارش رویدادها ثبت می شود و فقط مدیر سیستم آن را می بیند" | new | - | - |
