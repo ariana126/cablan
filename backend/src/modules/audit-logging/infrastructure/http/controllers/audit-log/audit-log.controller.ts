@@ -8,8 +8,10 @@ import {
   AuditAction,
   AuditRecordType,
 } from '@audit-logging/application/service/audit-log.repository';
-import { Identity, Role } from '@framework/domain';
+import { Identity, Role, UserRoleProvider } from '@framework/domain';
 import {
+  AuthenticatedUser,
+  CurrentUser,
   EntityNotFoundSchema,
   JwtAuthGuard,
   JwtUnauthorizedSchema,
@@ -132,7 +134,17 @@ const ForbiddenResponse = {
 @ApiBearerAuth()
 @Controller('audit-log')
 export class AuditLogController {
-  constructor(private readonly queryBus: QueryBus) {}
+  constructor(
+    private readonly queryBus: QueryBus,
+    private readonly roles: UserRoleProvider,
+  ) {}
+
+  // The reader's current role, looked up like `RolesGuard` does (never from
+  // the token): some record types are the System Admin's alone
+  // (`recordTypesHiddenFrom`).
+  private viewerRole(reader: AuthenticatedUser): Promise<Role | null> {
+    return this.roles.getRole(reader.id);
+  }
 
   @Post()
   @UseGuards(JwtAuthGuard, RolesGuard)
@@ -140,28 +152,37 @@ export class AuditLogController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary:
-      'Search the system-wide audit log of mutating events across every module, newest first',
+      'Search the system-wide audit log of mutating events across every module, newest first; Proforma entries for the System Admin only',
   })
   @ApiOkResponse({ schema: AuditLogPageSchema })
   @ApiBadRequestResponse({ schema: ValidationErrorSchema })
   @ApiUnauthorizedResponse({ schema: JwtUnauthorizedSchema })
   @ApiForbiddenResponse(ForbiddenResponse)
-  async list(@Body() body: ListAuditLogDto): Promise<AuditLogPage> {
+  async list(
+    @Body() body: ListAuditLogDto,
+    @CurrentUser() reader: AuthenticatedUser,
+  ): Promise<AuditLogPage> {
+    const viewerRole = await this.viewerRole(reader);
     return this.queryBus.execute(
-      new ListAuditLogQuery(body.page, body.pageSize, {
-        actors: body.filters?.actors,
-        recordTypes: body.filters?.recordTypes,
-        actions: body.filters?.actions,
-        recordId: body.filters?.recordId,
-        from:
-          body.filters?.from === undefined
-            ? undefined
-            : new Date(body.filters.from),
-        to:
-          body.filters?.to === undefined
-            ? undefined
-            : new Date(body.filters.to),
-      }),
+      new ListAuditLogQuery(
+        body.page,
+        body.pageSize,
+        {
+          actors: body.filters?.actors,
+          recordTypes: body.filters?.recordTypes,
+          actions: body.filters?.actions,
+          recordId: body.filters?.recordId,
+          from:
+            body.filters?.from === undefined
+              ? undefined
+              : new Date(body.filters.from),
+          to:
+            body.filters?.to === undefined
+              ? undefined
+              : new Date(body.filters.to),
+        },
+        viewerRole,
+      ),
     );
   }
 
@@ -170,13 +191,17 @@ export class AuditLogController {
   @Roles(Role.SystemAdmin, Role.FactoryManager)
   @ApiOperation({
     summary:
-      'List every distinct filterable value across the audit log, unfiltered',
+      'List every distinct filterable value across the audit log, unfiltered but for what only Proforma entries carry, left out for every reader but the System Admin',
   })
   @ApiOkResponse({ schema: AuditLogFilterOptionsSchema })
   @ApiUnauthorizedResponse({ schema: JwtUnauthorizedSchema })
   @ApiForbiddenResponse(ForbiddenResponse)
-  async filterOptions(): Promise<AuditLogFilterOptions> {
-    return this.queryBus.execute(new AuditLogFilterOptionsQuery());
+  async filterOptions(
+    @CurrentUser() reader: AuthenticatedUser,
+  ): Promise<AuditLogFilterOptions> {
+    return this.queryBus.execute(
+      new AuditLogFilterOptionsQuery(await this.viewerRole(reader)),
+    );
   }
 
   @Get(':id/changes')
@@ -190,9 +215,15 @@ export class AuditLogController {
   @ApiUnauthorizedResponse({ schema: JwtUnauthorizedSchema })
   @ApiForbiddenResponse(ForbiddenResponse)
   @ApiNotFoundResponse({ schema: EntityNotFoundSchema })
-  async changes(@Param('id') id: string): Promise<AuditLogChanges> {
+  async changes(
+    @Param('id') id: string,
+    @CurrentUser() reader: AuthenticatedUser,
+  ): Promise<AuditLogChanges> {
     return this.queryBus.execute(
-      new GetAuditLogChangesQuery(Identity.fromString(id)),
+      new GetAuditLogChangesQuery(
+        Identity.fromString(id),
+        await this.viewerRole(reader),
+      ),
     );
   }
 }

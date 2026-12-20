@@ -1,4 +1,9 @@
-import { Identity, Role, UserRoleProvider } from '@framework/domain';
+import {
+  DisplayNameProvider,
+  Identity,
+  Role,
+  UserRoleProvider,
+} from '@framework/domain';
 import {
   Global,
   INestApplication,
@@ -7,7 +12,7 @@ import {
 } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
-import { Test } from '@nestjs/testing';
+import { Test, TestingModuleBuilder } from '@nestjs/testing';
 import { App } from 'supertest/types';
 
 import { configureApp } from '../../../../configure-app';
@@ -27,21 +32,48 @@ const USER_IDS: Readonly<Record<Role, string>> = {
   [Role.SalesManager]: '00000000-0000-4000-8000-000000000009',
 };
 
+function roleOf(userId: Identity): Role | null {
+  const found = Object.entries(USER_IDS).find(
+    ([, id]) => id === userId.asString(),
+  );
+  return found ? (found[0] as Role) : null;
+}
+
 class StubUserRoleProvider extends UserRoleProvider {
   getRole(userId: Identity): Promise<Role | null> {
-    const found = Object.entries(USER_IDS).find(
-      ([, id]) => id === userId.asString(),
-    );
-    return Promise.resolve(found ? (found[0] as Role) : null);
+    return Promise.resolve(roleOf(userId));
+  }
+}
+
+/** Names each signed-in user after their role: `user <role>`. */
+export function testUsernameOf(role: Role): string {
+  return `user ${role}`;
+}
+
+class StubDisplayNameProvider extends DisplayNameProvider {
+  getName(userId: Identity): Promise<string> {
+    const role = roleOf(userId);
+    return role === null
+      ? Promise.reject(new Error(`No test user ${userId.asString()}`))
+      : Promise.resolve(testUsernameOf(role));
   }
 }
 
 @Global()
 @Module({
-  providers: [{ provide: UserRoleProvider, useClass: StubUserRoleProvider }],
-  exports: [UserRoleProvider],
+  providers: [
+    { provide: UserRoleProvider, useClass: StubUserRoleProvider },
+    { provide: DisplayNameProvider, useClass: StubDisplayNameProvider },
+  ],
+  exports: [UserRoleProvider, DisplayNameProvider],
 })
 class StubIdentityModule {}
+
+/** A provider of the app replaced by a value, e.g. a store with no database. */
+export interface ProviderOverride {
+  readonly token: Parameters<TestingModuleBuilder['overrideProvider']>[0];
+  readonly useValue: unknown;
+}
 
 /** An app under test, and a bearer token for a user of any role. */
 export interface SignedInTestApp {
@@ -51,21 +83,27 @@ export interface SignedInTestApp {
 
 /**
  * For HTTP specs of a module, without a database: the real JWT and role
- * guards, a stub role lookup (one user per role), and the app's own
- * `configureApp()` (prefix, validation pipe, problem-detail filter). Not
- * wired into any module.
+ * guards, a stub role lookup and display names (one user per role, named
+ * `user <role>`), and the app's own `configureApp()` (prefix, validation
+ * pipe, problem-detail filter). `overrides` replace providers the imports
+ * bind, such as a Prisma-backed store. Not wired into any module.
  */
 export async function signedInTestApp(
   imports: NonNullable<ModuleMetadata['imports']>,
+  overrides: readonly ProviderOverride[] = [],
 ): Promise<SignedInTestApp> {
   const config = ConfigModule.forRoot({
     isGlobal: true,
     ignoreEnvFile: true,
     load: [() => ({ JWT_SECRET: 'signed-in-test-app-secret' })],
   });
-  const moduleRef = await Test.createTestingModule({
+  const builder = Test.createTestingModule({
     imports: [config, ClockModule, AuthModule, StubIdentityModule, ...imports],
-  }).compile();
+  });
+  for (const { token, useValue } of overrides) {
+    builder.overrideProvider(token).useValue(useValue);
+  }
+  const moduleRef = await builder.compile();
   const app = moduleRef.createNestApplication<INestApplication<App>>();
   configureApp(app);
   await app.init();

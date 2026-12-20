@@ -240,6 +240,21 @@ export const PROBLEM = {
   /** `GET /api/finance/proformas` (503) — Nosa, where the sales documents are kept, cannot be read
    * (finance area 0, ADR 0012). */
   salesDataUnavailable: 'https://my-api-doc.dev/problems/sales-data-unavailable',
+  /** `GET`/`POST /api/finance/proformas/{reference}…` (404) — not in the sales data now (finance
+   * area 1: series 20, on or after the finance start date). */
+  proformaNotFound: 'https://my-api-doc.dev/problems/proforma-not-found',
+  /** A move's `expectedStatus` is not the pro-forma's status: someone else moved it meanwhile. */
+  proformaStatusChanged: 'https://my-api-doc.dev/problems/proforma-status-changed',
+  /** The move is not one the pro-forma's current status allows. */
+  proformaMoveNotAllowed: 'https://my-api-doc.dev/problems/proforma-move-not-allowed',
+  /** Every move but an approval: the reason is missing or blank. */
+  proformaMoveReasonRequired: 'https://my-api-doc.dev/problems/proforma-move-reason-required',
+  /** An approval dated after today in Tehran. */
+  approvalDateInFuture: 'https://my-api-doc.dev/problems/approval-date-in-future',
+  /** An approval dated before the pro-forma's own date. */
+  approvalDateBeforeProforma: 'https://my-api-doc.dev/problems/approval-date-before-proforma',
+  /** An approval dated after the pro-forma's validity date (design S9). */
+  proformaExpired: 'https://my-api-doc.dev/problems/proforma-expired',
 } as const;
 
 /** One entry of a validation error's `errors` array. `field` matches the DTO property name. */

@@ -3,6 +3,7 @@ import {
   AuditRecordType,
 } from '@audit-logging/application/service/audit-log.repository';
 import { InMemoryAuditLogRepository } from '@audit-logging/application/support/in-memory-audit-log-repository';
+import { Role } from '@framework/domain';
 
 import {
   endOfCalendarDayExclusive,
@@ -29,6 +30,24 @@ describe('endOfCalendarDayExclusive', () => {
     ).toEqual(new Date('2026-07-01T00:00:00.000Z'));
   });
 });
+
+// A daily BOM's entry and a pro-forma's, at one instant.
+async function bomAndProformaEntries(): Promise<InMemoryAuditLogRepository> {
+  const repository = new InMemoryAuditLogRepository();
+  for (const recordType of [AuditRecordType.Bom, AuditRecordType.Proforma]) {
+    await repository.record({
+      occurredAt: new Date('2026-06-24T10:00:00.000Z'),
+      actorId: 'actor-1',
+      actorName: 'کریمی',
+      recordType,
+      recordId: `${recordType}-1`,
+      action: AuditAction.Approved,
+      changes: [],
+      subject: null,
+    });
+  }
+  return repository;
+}
 
 describe('ListAuditLogHandler', () => {
   it("passes an entry occurring at 10:00 through a 'to' filter given as 00:00 the same day — the acceptance scenario this day-boundary logic exists for", async () => {
@@ -219,5 +238,52 @@ describe('ListAuditLogHandler', () => {
 
     expect(auditLogRepository.lastSearchCriteria?.page).toBe(2);
     expect(auditLogRepository.lastSearchCriteria?.pageSize).toBe(10);
+  });
+
+  describe('pro-forma entries (finance)', () => {
+    it('are listed for the System Admin', async () => {
+      const sut = new ListAuditLogHandler(await bomAndProformaEntries());
+
+      const result = await sut.execute(
+        new ListAuditLogQuery(1, 20, {}, Role.SystemAdmin),
+      );
+
+      expect(result.items.map((item) => item.recordType)).toEqual([
+        AuditRecordType.Proforma,
+        AuditRecordType.Bom,
+      ]);
+      expect(result.total).toBe(2);
+    });
+
+    it('are never listed for the Factory Manager, even when filtered for', async () => {
+      const sut = new ListAuditLogHandler(await bomAndProformaEntries());
+
+      const unfiltered = await sut.execute(
+        new ListAuditLogQuery(1, 20, {}, Role.FactoryManager),
+      );
+      const filtered = await sut.execute(
+        new ListAuditLogQuery(
+          1,
+          20,
+          { recordTypes: [AuditRecordType.Proforma] },
+          Role.FactoryManager,
+        ),
+      );
+
+      expect(unfiltered.items.map((item) => item.recordType)).toEqual([
+        AuditRecordType.Bom,
+      ]);
+      expect(unfiltered.total).toBe(1);
+      expect(filtered.items).toEqual([]);
+      expect(filtered.total).toBe(0);
+    });
+
+    it('are hidden when the reader is not known', async () => {
+      const sut = new ListAuditLogHandler(await bomAndProformaEntries());
+
+      const result = await sut.execute(new ListAuditLogQuery(1, 20, {}));
+
+      expect(result.total).toBe(1);
+    });
   });
 });

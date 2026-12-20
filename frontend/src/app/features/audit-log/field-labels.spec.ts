@@ -12,6 +12,22 @@ describe('fieldLabel', () => {
     expect(fieldLabel('brand')).toBe('برند');
   });
 
+  // Finance area 1: a pro-forma's move — its subject, status, approval date and reason.
+  it.each([
+    ['proforma', 'پیش‌فاکتور'],
+    ['status', 'وضعیت'],
+    ['approvalDate', 'تاریخ تأیید'],
+    ['reason', 'دلیل'],
+  ])("names a pro-forma move's '%s' line", (field, label) => {
+    expect(fieldLabel(field)).toBe(label);
+  });
+
+  it("shows a pro-forma move's values as the API words them", () => {
+    expect(fieldValue('status', 'تأییدشده')).toBe('تأییدشده');
+    expect(fieldValue('approvalDate', '1405/09/12')).toBe('1405/09/12');
+    expect(fieldValue('reason', '')).toBe('—');
+  });
+
   // Issue #101: an order's lines — its number, each MI code, and an edit's whole list.
   it("names an order's fields as the orders page heads its columns", () => {
     expect(fieldLabel('orderNumber')).toBe('شماره سفارش');

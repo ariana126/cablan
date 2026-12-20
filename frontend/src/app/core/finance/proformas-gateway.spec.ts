@@ -3,7 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { AppProforma, ProformasGateway } from './proformas-gateway';
+import { AppProforma, AppProformaDetail, ProformasGateway } from './proformas-gateway';
 
 const PROFORMA = {
   reference: '20-1405091401',
@@ -12,6 +12,9 @@ const PROFORMA = {
   validUntil: null,
   customer: { detailCode: '02/1/001', name: 'بازرگانی آرین سیم' },
   finalAmount: 168520000,
+  status: 'awaiting',
+  approvalDate: null,
+  flags: ['no-validity-date'],
 };
 
 describe('ProformasGateway', () => {
@@ -68,7 +71,115 @@ describe('ProformasGateway', () => {
         validUntil: null,
         customer: { detailCode: null, name: null },
         finalAmount: 0,
+        status: 'awaiting',
+        approvalDate: null,
+        flags: [],
       },
     ]);
+  });
+
+  it('carries each pro-forma’s status, approval date and flags as the API sends them', () => {
+    let proformas: AppProforma[] | undefined;
+    gateway.list().subscribe((value) => (proformas = value));
+
+    httpMock.expectOne('/api/finance/proformas').flush({
+      items: [
+        {
+          ...PROFORMA,
+          status: 'approved',
+          approvalDate: '2026-12-02',
+          flags: ['expires-soon', 'no-detail-code'],
+        },
+      ],
+    });
+
+    expect(proformas?.[0]).toMatchObject({
+      status: 'approved',
+      approvalDate: '2026-12-02',
+      flags: ['expires-soon', 'no-detail-code'],
+    });
+  });
+
+  describe('one pro-forma', () => {
+    const MOVE = {
+      move: 'approve',
+      fromStatus: 'awaiting',
+      toStatus: 'approved',
+      by: 'فرهادی',
+      at: '2026-12-02T06:30:00.000Z',
+      reason: null,
+      approvalDate: '2026-12-01',
+    };
+
+    it('reads it by reference, with the moves allowed now and its history newest first', () => {
+      let detail: AppProformaDetail | undefined;
+      gateway.get('20-1405091401').subscribe((value) => (detail = value));
+
+      httpMock
+        .expectOne({ method: 'GET', url: '/api/finance/proformas/20-1405091401' })
+        .flush({ ...PROFORMA, allowedMoves: ['step-back', 'void', 'close'], history: [MOVE] });
+
+      expect(detail).toEqual({
+        ...PROFORMA,
+        allowedMoves: ['step-back', 'void', 'close'],
+        history: [MOVE],
+      });
+    });
+
+    it('fills what a detail leaves out — never undefined', () => {
+      let detail: AppProformaDetail | undefined;
+      gateway.get('r1').subscribe((value) => (detail = value));
+
+      httpMock.expectOne('/api/finance/proformas/r1').flush({ reference: 'r1', history: [{}] });
+
+      expect(detail?.allowedMoves).toEqual([]);
+      expect(detail?.history).toEqual([
+        {
+          move: 'approve',
+          fromStatus: 'awaiting',
+          toStatus: 'awaiting',
+          by: '',
+          at: '',
+          reason: null,
+          approvalDate: null,
+        },
+      ]);
+    });
+
+    it('approves it with the status the visitor saw and the day picked', () => {
+      let done = false;
+      gateway.approve('r1', 'awaiting', '2026-12-01').subscribe({ complete: () => (done = true) });
+
+      const request = httpMock.expectOne({
+        method: 'POST',
+        url: '/api/finance/proformas/r1/approval',
+      });
+      expect(request.request.body).toEqual({
+        expectedStatus: 'awaiting',
+        approvalDate: '2026-12-01',
+      });
+      request.flush(null, { status: 204, statusText: 'No Content' });
+
+      expect(done).toBe(true);
+    });
+
+    it.each([
+      ['step-back', 'step-back'],
+      ['void', 'voiding'],
+      ['close', 'closure'],
+      ['reopen', 'reopening'],
+    ] as const)('makes the %s move on its own route, with the reason', (move, route) => {
+      gateway.moveWithReason('r1', move, 'approved', 'مشتری منصرف شد').subscribe();
+
+      const request = httpMock.expectOne({
+        method: 'POST',
+        url: `/api/finance/proformas/r1/${route}`,
+      });
+      expect(request.request.body).toEqual({
+        expectedStatus: 'approved',
+        reason: 'مشتری منصرف شد',
+      });
+      request.flush(null, { status: 204, statusText: 'No Content' });
+    });
   });
 });

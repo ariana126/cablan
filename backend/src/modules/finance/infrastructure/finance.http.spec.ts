@@ -1,8 +1,20 @@
+import { ProformaStatusReader } from '@finance/application/service/proforma-status.reader';
+import { FixedClock } from '@finance/application/support/fixed-clock';
+import { InMemoryProformaStatusRepository } from '@finance/application/support/in-memory-proforma-status-repository';
 import { SalesDataUnavailable } from '@finance/domain/exceptions/sales-data-unavailable.exception';
+import { ProformaStatusRepository } from '@finance/domain/service/proforma-status.repository';
 import { CalendarDate } from '@finance/domain/value/calendar-date.vo';
-import { FINANCE_ROLES, PostTruncateHook, Role } from '@framework/domain';
+import {
+  Clock,
+  FINANCE_ROLES,
+  PostTruncateHook,
+  Role,
+} from '@framework/domain';
 import { FeatureFlags, FeaturesModule } from '@framework/infrastructure';
-import { signedInTestApp } from '@framework/infrastructure/http/support/signed-in-test-app';
+import {
+  ProviderOverride,
+  signedInTestApp,
+} from '@framework/infrastructure/http/support/signed-in-test-app';
 import { DynamicModule, Logger } from '@nestjs/common';
 import { CqrsModule } from '@nestjs/cqrs';
 import { ConnectionPool } from 'mssql';
@@ -69,16 +81,33 @@ const NON_FINANCE_ROLES = Object.values(Role).filter(
   (role) => !FINANCE_ROLES.includes(role),
 );
 
+// Status records in memory: these specs run without a database. "Today" is
+// held at 2026-12-01 (Tehran), so no pro-forma here is near its expiry.
+function statusesInMemory(): ProviderOverride[] {
+  const statuses = new InMemoryProformaStatusRepository();
+  return [
+    { token: ProformaStatusRepository, useValue: statuses },
+    { token: ProformaStatusReader, useValue: statuses },
+    {
+      token: Clock,
+      useValue: new FixedClock(new Date('2026-12-01T06:30:00.000Z')),
+    },
+  ];
+}
+
 async function financeOn(settings = TEST_STACK) {
   const finance: DynamicModule = FinanceModule.register(settings);
-  return signedInTestApp([
-    CqrsModule.forRoot(),
-    FeaturesModule.register(
-      FeatureFlags.fromEnvironment({ FINANCE_ENABLED: 'true' }),
-    ),
-    finance,
-    FinanceTestingModule.register(finance),
-  ]);
+  return signedInTestApp(
+    [
+      CqrsModule.forRoot(),
+      FeaturesModule.register(
+        FeatureFlags.fromEnvironment({ FINANCE_ENABLED: 'true' }),
+      ),
+      finance,
+      FinanceTestingModule.register(finance),
+    ],
+    statusesInMemory(),
+  );
 }
 
 async function financeOff() {
@@ -125,6 +154,9 @@ describe('finance over HTTP', () => {
               validUntil: null,
               customer: { detailCode: '02/1/001', name: 'بازرگانی آرین سیم' },
               finalAmount: 168_520_000,
+              status: 'awaiting',
+              approvalDate: null,
+              flags: ['no-validity-date'],
             },
             {
               reference: ANY_REFERENCE,
@@ -133,6 +165,9 @@ describe('finance over HTTP', () => {
               validUntil: '2026-12-11',
               customer: { detailCode: '02/1/002', name: 'الکتریک پارس' },
               finalAmount: 165_920_000,
+              status: 'awaiting',
+              approvalDate: null,
+              flags: [],
             },
           ],
         });
@@ -245,22 +280,25 @@ describe('finance over HTTP', () => {
   it('opens no connection to Nosa at startup, even with Nosa as the source', async () => {
     const connect = jest.spyOn(ConnectionPool.prototype, 'connect');
 
-    const sut = await signedInTestApp([
-      CqrsModule.forRoot(),
-      FinanceModule.register(
-        FinanceSettings.fromEnvironment({
-          NODE_ENV: 'production',
-          FINANCE_START_DATE: '2026-10-01',
-          SALES_DATA_SOURCE: 'nosa',
-          NOSA_HOST: '192.0.2.10',
-          NOSA_PORT: '1433',
-          NOSA_USER: 'reader',
-          NOSA_PASSWORD: 'secret',
-          NOSA_DATABASE: '_AccXP_14055',
-          NOSA_TLS_INSECURE: 'true',
-        }),
-      ),
-    ]);
+    const sut = await signedInTestApp(
+      [
+        CqrsModule.forRoot(),
+        FinanceModule.register(
+          FinanceSettings.fromEnvironment({
+            NODE_ENV: 'production',
+            FINANCE_START_DATE: '2026-10-01',
+            SALES_DATA_SOURCE: 'nosa',
+            NOSA_HOST: '192.0.2.10',
+            NOSA_PORT: '1433',
+            NOSA_USER: 'reader',
+            NOSA_PASSWORD: 'secret',
+            NOSA_DATABASE: '_AccXP_14055',
+            NOSA_TLS_INSECURE: 'true',
+          }),
+        ),
+      ],
+      statusesInMemory(),
+    );
     close = () => sut.app.close();
 
     expect(connect).not.toHaveBeenCalled();

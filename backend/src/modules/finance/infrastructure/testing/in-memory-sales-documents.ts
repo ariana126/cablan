@@ -54,4 +54,12 @@ export class InMemorySalesDocuments implements SalesDocuments {
         .filter((proforma) => start.includes(proforma.date)),
     );
   }
+
+  async proformaByReference(
+    reference: string,
+    start: FinanceStartDate,
+  ): Promise<ProformaSummary | null> {
+    const since = await this.proformasSince(start);
+    return since.find((proforma) => proforma.reference === reference) ?? null;
+  }
 }

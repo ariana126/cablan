@@ -19,6 +19,12 @@ import { SPECIALTY_LABELS } from '../../core/i18n/specialty-labels';
  * than disappearing or throwing.
  */
 const FIELD_LABELS: Readonly<Record<string, string>> = {
+  // Finance area 1: a pro-forma's move — its subject, and the lines the API writes already in
+  // Persian (the status words, a Jalali approval day), so no value map is needed.
+  proforma: 'پیش‌فاکتور',
+  status: 'وضعیت',
+  approvalDate: 'تاریخ تأیید',
+  reason: 'دلیل',
   // Shared / User
   name: 'نام',
   username: 'نام کاربری',

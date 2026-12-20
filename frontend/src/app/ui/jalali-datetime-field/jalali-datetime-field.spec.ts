@@ -4,6 +4,8 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { HarnessLoader } from '@angular/cdk/testing';
 import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
 import { MatDatepickerToggleHarness } from '@angular/material/datepicker/testing';
+import { MatDatepickerInput } from '@angular/material/datepicker';
+import { By } from '@angular/platform-browser';
 import {
   MatTimepickerHarness,
   MatTimepickerToggleHarness,
@@ -307,5 +309,47 @@ describe('JalaliDatetimeField in a filter row', () => {
       '.mat-mdc-form-field-subscript-wrapper',
     );
     expect(subscript?.classList.contains('mat-mdc-form-field-subscript-dynamic-size')).toBe(true);
+  });
+});
+
+@Component({
+  imports: [JalaliDatetimeField],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <app-jalali-datetime-field
+      [field]="testForm.at"
+      dateLabel="تاریخ تأیید"
+      boundName="تاریخ تأیید"
+      [withTime]="false"
+      [notBefore]="earliest"
+      [notAfter]="latest"
+    />
+  `,
+})
+class BoundedHostComponent {
+  readonly earliest = new Date(2026, 11, 1);
+  readonly latest = new Date(2026, 11, 7);
+  readonly model = signal<{ at: Date | null }>({ at: null });
+  readonly testForm = form(this.model);
+}
+
+describe('JalaliDatetimeField between two days', () => {
+  it('opens only the days from its earliest to its latest, both included', async () => {
+    await TestBed.configureTestingModule({
+      imports: [BoundedHostComponent],
+      providers: [provideJalaliDateAdapter()],
+    }).compileComponents();
+    const fixture = TestBed.createComponent(BoundedHostComponent);
+    await fixture.whenStable();
+
+    const datepickerInput = fixture.debugElement
+      .query(By.directive(MatDatepickerInput))
+      .injector.get(MatDatepickerInput<Date>);
+    const opens = (day: Date) => datepickerInput.dateFilter?.(day) ?? true;
+
+    expect(opens(new Date(2026, 10, 30))).toBe(false);
+    expect(opens(new Date(2026, 11, 1))).toBe(true);
+    expect(opens(new Date(2026, 11, 7))).toBe(true);
+    expect(opens(new Date(2026, 11, 8))).toBe(false);
   });
 });

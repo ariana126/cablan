@@ -2,6 +2,7 @@ import {
   AuditAction,
   AuditRecordType,
 } from '@audit-logging/application/service/audit-log.repository';
+import { Role } from '@framework/domain';
 
 // `to`, if given, is the *calendar day* filter's raw upper bound — still an
 // instant at this point, not yet adjusted to the exclusive start-of-next-day
@@ -19,10 +20,14 @@ export interface ListAuditLogFilters {
   readonly to?: Date;
 }
 
+// `viewerRole` is the reader's current role: entries of record types hidden
+// from it are never listed (`recordTypesHiddenFrom`); `null`, a reader not
+// known, sees what every reader but the System Admin does.
 export class ListAuditLogQuery {
   constructor(
     public readonly page: number,
     public readonly pageSize: number,
     public readonly filters: ListAuditLogFilters,
+    public readonly viewerRole: Role | null = null,
   ) {}
 }

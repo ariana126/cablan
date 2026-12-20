@@ -1,4 +1,5 @@
 import { AuditLogRepository } from '@audit-logging/application/service/audit-log.repository';
+import { recordTypesHiddenFrom } from '@audit-logging/application/service/audit-visibility';
 import { EntityNotFound } from '@framework/domain';
 import { IQueryHandler, QueryHandler } from '@nestjs/cqrs';
 
@@ -17,7 +18,10 @@ export class GetAuditLogChangesHandler implements IQueryHandler<GetAuditLogChang
     const record = await this.auditLogRepository.findChangesByEntryId(
       query.auditLogEntryId,
     );
-    if (record === null) {
+    if (
+      record === null ||
+      recordTypesHiddenFrom(query.viewerRole).includes(record.recordType)
+    ) {
       throw EntityNotFound.withId(query.auditLogEntryId);
     }
 

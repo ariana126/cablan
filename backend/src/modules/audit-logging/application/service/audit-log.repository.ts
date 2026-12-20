@@ -39,6 +39,10 @@ export enum AuditRecordType {
   // The switch that lets temporary products be registered (issue #152): one
   // record for the whole system.
   TemporaryProductRegistration = 'TemporaryProductRegistration',
+  // A sales pro-forma's commercial status (finance, area 1); `recordId` is
+  // the sales data's reference. Shown to the System Admin only
+  // (`recordTypesHiddenFrom`).
+  Proforma = 'Proforma',
 }
 
 export enum AuditAction {
@@ -81,6 +85,11 @@ export enum AuditAction {
   // A product registered by its full name alone, without a family (issue
   // #152), so the list tells it from a `Registered` one. The same lines.
   RegisteredTemporarily = 'RegisteredTemporarily',
+  // A pro-forma's status moves (finance, area 1): approve is `Approved` and a
+  // step back `ReturnedToPending`, as a daily BOM's; these three are its own.
+  Voided = 'Voided',
+  Closed = 'Closed',
+  Reopened = 'Reopened',
 }
 
 // A single field-level line — the shape every `*Edited`/`*Renamed` domain
@@ -138,6 +147,9 @@ export interface AuditLogEntryRecord {
 export interface AuditLogFilters {
   readonly actors?: string[];
   readonly recordTypes?: AuditRecordType[];
+  // Never matched, whatever `recordTypes` says: the types the reader may not
+  // see (`recordTypesHiddenFrom`). Absent or `[]` hides nothing.
+  readonly excludedRecordTypes?: AuditRecordType[];
   readonly actions?: AuditAction[];
   readonly recordId?: string;
   readonly from?: Date;
@@ -168,6 +180,7 @@ export interface AuditLogChangeRecord {
 }
 
 export interface AuditLogChangesRecord {
+  readonly recordType: AuditRecordType;
   readonly changes: AuditLogChangeRecord[];
   readonly subject: AuditSubject | null;
 }
@@ -196,9 +209,13 @@ export abstract class AuditLogRepository {
 
   /**
    * Every distinct value currently present for each multi-select filter,
-   * unfiltered — what populates the client's "excel-style" filter lists.
+   * unfiltered but for the entries of `excludedRecordTypes` (those the
+   * reader may not see) — what populates the client's "excel-style" filter
+   * lists.
    */
-  abstract filterOptions(): Promise<AuditLogFilterOptionsRecord>;
+  abstract filterOptions(
+    excludedRecordTypes?: AuditRecordType[],
+  ): Promise<AuditLogFilterOptionsRecord>;
 
   /**
    * Returns `null` when no entry exists with the given id — distinct from an
@@ -206,7 +223,8 @@ export abstract class AuditLogRepository {
    * (the switch of temporary products, whose action says it all, and rows
    * written before entries carried details — see
    * src/modules/audit-logging/CLAUDE.md). Lines come back in the order they
-   * were recorded, beside the entry's subject (`null` when it has none).
+   * were recorded, beside the entry's subject (`null` when it has none) and
+   * its record type.
    */
   abstract findChangesByEntryId(
     id: Identity,

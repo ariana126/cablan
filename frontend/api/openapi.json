@@ -23433,7 +23433,8 @@
                               "ProductFolder",
                               "ProductFamily",
                               "ProductAttribute",
-                              "TemporaryProductRegistration"
+                              "TemporaryProductRegistration",
+                              "Proforma"
                             ],
                             "example": "StandardBom"
                           },
@@ -23458,7 +23459,10 @@
                               "Reactivated",
                               "Moved",
                               "Activated",
-                              "RegisteredTemporarily"
+                              "RegisteredTemporarily",
+                              "Voided",
+                              "Closed",
+                              "Reopened"
                             ],
                             "example": "Edited"
                           }
@@ -23561,7 +23565,7 @@
             "bearer": []
           }
         ],
-        "summary": "Search the system-wide audit log of mutating events across every module, newest first",
+        "summary": "Search the system-wide audit log of mutating events across every module, newest first; Proforma entries for the System Admin only",
         "tags": [
           "Audit Log"
         ]
@@ -23610,7 +23614,8 @@
                           "ProductFolder",
                           "ProductFamily",
                           "ProductAttribute",
-                          "TemporaryProductRegistration"
+                          "TemporaryProductRegistration",
+                          "Proforma"
                         ]
                       },
                       "example": [
@@ -23637,7 +23642,10 @@
                           "Reactivated",
                           "Moved",
                           "Activated",
-                          "RegisteredTemporarily"
+                          "RegisteredTemporarily",
+                          "Voided",
+                          "Closed",
+                          "Reopened"
                         ]
                       },
                       "example": [
@@ -23695,7 +23703,7 @@
             "bearer": []
           }
         ],
-        "summary": "List every distinct filterable value across the audit log, unfiltered",
+        "summary": "List every distinct filterable value across the audit log, unfiltered but for what only Proforma entries carry, left out for every reader but the System Admin",
         "tags": [
           "Audit Log"
         ]
@@ -23915,7 +23923,1348 @@
             "bearer": []
           }
         ],
-        "summary": "The series-20 pro-formas from the finance start date on, newest first",
+        "summary": "The series-20 pro-formas from the finance start date on, newest first, every status",
+        "tags": [
+          "Finance"
+        ]
+      }
+    },
+    "/api/finance/proformas/{reference}": {
+      "get": {
+        "operationId": "ProformaController_detail",
+        "parameters": [
+          {
+            "name": "reference",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProformaDetailView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "about:blank"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Unauthorized"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 401
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in user’s role may not do this"
+          },
+          "404": {
+            "description": "No series-20 pro-forma dated on or after the start date has this reference in the sales data now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "https://my-api-doc.dev/problems/proforma-not-found"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Proforma Not Found"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 404
+                    },
+                    "detail": {
+                      "type": "string",
+                      "example": "این پیش‌فاکتور در اطلاعات فروش یافت نشد."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Nosa, where the sales documents are kept, cannot be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "https://my-api-doc.dev/problems/sales-data-unavailable"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Sales Data Unavailable"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 503
+                    },
+                    "detail": {
+                      "type": "string",
+                      "example": "اطلاعات نوسا در دسترس نیست"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "One pro-forma: its facts, status, flags, the moves allowed now and its history (newest first)",
+        "tags": [
+          "Finance"
+        ]
+      }
+    },
+    "/api/finance/proformas/{reference}/approval": {
+      "post": {
+        "operationId": "ProformaController_approve",
+        "parameters": [
+          {
+            "name": "reference",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproveProformaDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Approved"
+          },
+          "400": {
+            "description": "A malformed body (validation-error), or a refused reason or approval date",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/validation-error"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Validation Error"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "One or more fields failed validation."
+                        },
+                        "errors": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "field": {
+                                "type": "string",
+                                "example": "email"
+                              },
+                              "message": {
+                                "type": "string",
+                                "example": "email must be an email"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/approval-date-in-future"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Approval Date In Future"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "تاریخ تأیید نمی تواند بعد از امروز باشد."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/approval-date-before-proforma"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Approval Date Before Proforma"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "تاریخ تأیید نمی تواند قبل از تاریخ پیش‌فاکتور باشد."
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "about:blank"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Unauthorized"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 401
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in user’s role may not do this"
+          },
+          "404": {
+            "description": "No series-20 pro-forma dated on or after the start date has this reference in the sales data now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "https://my-api-doc.dev/problems/proforma-not-found"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Proforma Not Found"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 404
+                    },
+                    "detail": {
+                      "type": "string",
+                      "example": "این پیش‌فاکتور در اطلاعات فروش یافت نشد."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The status moved since the user saw it, the move is not allowed from it, or the approval date is after the validity date",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/proforma-status-changed"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Proforma Status Changed"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 409
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "وضعیت این پیش‌فاکتور در این فاصله توسط کاربر دیگری تغییر کرده است. صفحه را دوباره بارگذاری کنید."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/proforma-move-not-allowed"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Proforma Move Not Allowed"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 409
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "این تغییر وضعیت در وضعیت فعلی پیش‌فاکتور مجاز نیست."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/proforma-expired"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Proforma Expired"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 409
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "اعتبار این پیش‌فاکتور به پایان رسیده است؛ پیش‌فاکتور جدیدی با تاریخ اعتبار جدید در نوسا صادر کنید."
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Nosa, where the sales documents are kept, cannot be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "https://my-api-doc.dev/problems/sales-data-unavailable"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Sales Data Unavailable"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 503
+                    },
+                    "detail": {
+                      "type": "string",
+                      "example": "اطلاعات نوسا در دسترس نیست"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Approve an awaiting pro-forma, on the date given or today",
+        "tags": [
+          "Finance"
+        ]
+      }
+    },
+    "/api/finance/proformas/{reference}/step-back": {
+      "post": {
+        "operationId": "ProformaController_stepBack",
+        "parameters": [
+          {
+            "name": "reference",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MoveProformaWithReasonDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Stepped back"
+          },
+          "400": {
+            "description": "A malformed body (validation-error), or a refused reason or approval date",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/validation-error"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Validation Error"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "One or more fields failed validation."
+                        },
+                        "errors": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "field": {
+                                "type": "string",
+                                "example": "email"
+                              },
+                              "message": {
+                                "type": "string",
+                                "example": "email must be an email"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/proforma-move-reason-required"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Proforma Move Reason Required"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "دلیل را بنویسید."
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "about:blank"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Unauthorized"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 401
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in user’s role may not do this"
+          },
+          "404": {
+            "description": "No series-20 pro-forma dated on or after the start date has this reference in the sales data now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "https://my-api-doc.dev/problems/proforma-not-found"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Proforma Not Found"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 404
+                    },
+                    "detail": {
+                      "type": "string",
+                      "example": "این پیش‌فاکتور در اطلاعات فروش یافت نشد."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The status moved since the user saw it, or the move is not allowed from it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/proforma-status-changed"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Proforma Status Changed"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 409
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "وضعیت این پیش‌فاکتور در این فاصله توسط کاربر دیگری تغییر کرده است. صفحه را دوباره بارگذاری کنید."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/proforma-move-not-allowed"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Proforma Move Not Allowed"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 409
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "این تغییر وضعیت در وضعیت فعلی پیش‌فاکتور مجاز نیست."
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Nosa, where the sales documents are kept, cannot be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "https://my-api-doc.dev/problems/sales-data-unavailable"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Sales Data Unavailable"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 503
+                    },
+                    "detail": {
+                      "type": "string",
+                      "example": "اطلاعات نوسا در دسترس نیست"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Step an approved pro-forma back to awaiting, with a reason",
+        "tags": [
+          "Finance"
+        ]
+      }
+    },
+    "/api/finance/proformas/{reference}/voiding": {
+      "post": {
+        "operationId": "ProformaController_voiding",
+        "parameters": [
+          {
+            "name": "reference",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MoveProformaWithReasonDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Voided"
+          },
+          "400": {
+            "description": "A malformed body (validation-error), or a refused reason or approval date",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/validation-error"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Validation Error"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "One or more fields failed validation."
+                        },
+                        "errors": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "field": {
+                                "type": "string",
+                                "example": "email"
+                              },
+                              "message": {
+                                "type": "string",
+                                "example": "email must be an email"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/proforma-move-reason-required"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Proforma Move Reason Required"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "دلیل را بنویسید."
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "about:blank"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Unauthorized"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 401
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in user’s role may not do this"
+          },
+          "404": {
+            "description": "No series-20 pro-forma dated on or after the start date has this reference in the sales data now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "https://my-api-doc.dev/problems/proforma-not-found"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Proforma Not Found"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 404
+                    },
+                    "detail": {
+                      "type": "string",
+                      "example": "این پیش‌فاکتور در اطلاعات فروش یافت نشد."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The status moved since the user saw it, or the move is not allowed from it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/proforma-status-changed"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Proforma Status Changed"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 409
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "وضعیت این پیش‌فاکتور در این فاصله توسط کاربر دیگری تغییر کرده است. صفحه را دوباره بارگذاری کنید."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/proforma-move-not-allowed"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Proforma Move Not Allowed"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 409
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "این تغییر وضعیت در وضعیت فعلی پیش‌فاکتور مجاز نیست."
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Nosa, where the sales documents are kept, cannot be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "https://my-api-doc.dev/problems/sales-data-unavailable"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Sales Data Unavailable"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 503
+                    },
+                    "detail": {
+                      "type": "string",
+                      "example": "اطلاعات نوسا در دسترس نیست"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Void an awaiting or approved pro-forma, with a reason",
+        "tags": [
+          "Finance"
+        ]
+      }
+    },
+    "/api/finance/proformas/{reference}/closure": {
+      "post": {
+        "operationId": "ProformaController_closure",
+        "parameters": [
+          {
+            "name": "reference",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MoveProformaWithReasonDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Closed"
+          },
+          "400": {
+            "description": "A malformed body (validation-error), or a refused reason or approval date",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/validation-error"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Validation Error"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "One or more fields failed validation."
+                        },
+                        "errors": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "field": {
+                                "type": "string",
+                                "example": "email"
+                              },
+                              "message": {
+                                "type": "string",
+                                "example": "email must be an email"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/proforma-move-reason-required"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Proforma Move Reason Required"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "دلیل را بنویسید."
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "about:blank"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Unauthorized"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 401
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in user’s role may not do this"
+          },
+          "404": {
+            "description": "No series-20 pro-forma dated on or after the start date has this reference in the sales data now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "https://my-api-doc.dev/problems/proforma-not-found"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Proforma Not Found"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 404
+                    },
+                    "detail": {
+                      "type": "string",
+                      "example": "این پیش‌فاکتور در اطلاعات فروش یافت نشد."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The status moved since the user saw it, or the move is not allowed from it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/proforma-status-changed"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Proforma Status Changed"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 409
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "وضعیت این پیش‌فاکتور در این فاصله توسط کاربر دیگری تغییر کرده است. صفحه را دوباره بارگذاری کنید."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/proforma-move-not-allowed"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Proforma Move Not Allowed"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 409
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "این تغییر وضعیت در وضعیت فعلی پیش‌فاکتور مجاز نیست."
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Nosa, where the sales documents are kept, cannot be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "https://my-api-doc.dev/problems/sales-data-unavailable"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Sales Data Unavailable"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 503
+                    },
+                    "detail": {
+                      "type": "string",
+                      "example": "اطلاعات نوسا در دسترس نیست"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Close an approved pro-forma, with a reason",
+        "tags": [
+          "Finance"
+        ]
+      }
+    },
+    "/api/finance/proformas/{reference}/reopening": {
+      "post": {
+        "operationId": "ProformaController_reopening",
+        "parameters": [
+          {
+            "name": "reference",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MoveProformaWithReasonDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Reopened"
+          },
+          "400": {
+            "description": "A malformed body (validation-error), or a refused reason or approval date",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/validation-error"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Validation Error"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "One or more fields failed validation."
+                        },
+                        "errors": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "field": {
+                                "type": "string",
+                                "example": "email"
+                              },
+                              "message": {
+                                "type": "string",
+                                "example": "email must be an email"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/proforma-move-reason-required"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Proforma Move Reason Required"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "دلیل را بنویسید."
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "about:blank"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Unauthorized"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 401
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in user’s role may not do this"
+          },
+          "404": {
+            "description": "No series-20 pro-forma dated on or after the start date has this reference in the sales data now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "https://my-api-doc.dev/problems/proforma-not-found"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Proforma Not Found"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 404
+                    },
+                    "detail": {
+                      "type": "string",
+                      "example": "این پیش‌فاکتور در اطلاعات فروش یافت نشد."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The status moved since the user saw it, or the move is not allowed from it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/proforma-status-changed"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Proforma Status Changed"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 409
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "وضعیت این پیش‌فاکتور در این فاصله توسط کاربر دیگری تغییر کرده است. صفحه را دوباره بارگذاری کنید."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/proforma-move-not-allowed"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Proforma Move Not Allowed"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 409
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "این تغییر وضعیت در وضعیت فعلی پیش‌فاکتور مجاز نیست."
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Nosa, where the sales documents are kept, cannot be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "https://my-api-doc.dev/problems/sales-data-unavailable"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Sales Data Unavailable"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 503
+                    },
+                    "detail": {
+                      "type": "string",
+                      "example": "اطلاعات نوسا در دسترس نیست"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Reopen a void or closed pro-forma to the status it had before, with a reason",
         "tags": [
           "Finance"
         ]
@@ -26527,7 +27876,8 @@
                 "ProductFolder",
                 "ProductFamily",
                 "ProductAttribute",
-                "TemporaryProductRegistration"
+                "TemporaryProductRegistration",
+                "Proforma"
               ]
             },
             "example": [
@@ -26554,7 +27904,10 @@
                 "Reactivated",
                 "Moved",
                 "Activated",
-                "RegisteredTemporarily"
+                "RegisteredTemporarily",
+                "Voided",
+                "Closed",
+                "Reopened"
               ]
             },
             "example": [
@@ -26650,6 +28003,40 @@
             "type": "number",
             "description": "In Rial, as Nosa stores it",
             "example": 168520000
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "awaiting",
+              "approved",
+              "void",
+              "closed"
+            ],
+            "description": "Its commercial status; awaiting when nobody has acted on it",
+            "example": "awaiting"
+          },
+          "approvalDate": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "description": "The day it was approved; kept while void or closed after an approval, cleared by a step back",
+            "example": null
+          },
+          "flags": {
+            "type": "array",
+            "description": "What needs follow-up as of today in Tehran, in this order; the expiry flags only while awaiting or approved",
+            "example": [
+              "no-validity-date"
+            ],
+            "items": {
+              "type": "string",
+              "enum": [
+                "expires-soon",
+                "expired",
+                "no-validity-date",
+                "no-detail-code"
+              ]
+            }
           }
         },
         "required": [
@@ -26658,7 +28045,10 @@
           "date",
           "validUntil",
           "customer",
-          "finalAmount"
+          "finalAmount",
+          "status",
+          "approvalDate",
+          "flags"
         ]
       },
       "ProformaListView": {
@@ -26673,6 +28063,234 @@
         },
         "required": [
           "items"
+        ]
+      },
+      "ProformaMoveView": {
+        "type": "object",
+        "properties": {
+          "move": {
+            "type": "string",
+            "enum": [
+              "approve",
+              "step-back",
+              "void",
+              "close",
+              "reopen"
+            ],
+            "example": "approve"
+          },
+          "fromStatus": {
+            "type": "string",
+            "enum": [
+              "awaiting",
+              "approved",
+              "void",
+              "closed"
+            ],
+            "example": "awaiting"
+          },
+          "toStatus": {
+            "type": "string",
+            "enum": [
+              "awaiting",
+              "approved",
+              "void",
+              "closed"
+            ],
+            "example": "approved"
+          },
+          "by": {
+            "type": "string",
+            "description": "The name of the user who made it, as it stood then",
+            "example": "کریمی"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-12-20T06:30:00.000Z"
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true,
+            "description": "Every move’s but an approval’s",
+            "example": null
+          },
+          "approvalDate": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "description": "An approval’s only",
+            "example": "2026-12-18"
+          }
+        },
+        "required": [
+          "move",
+          "fromStatus",
+          "toStatus",
+          "by",
+          "at",
+          "reason",
+          "approvalDate"
+        ]
+      },
+      "ProformaDetailView": {
+        "type": "object",
+        "properties": {
+          "reference": {
+            "type": "string",
+            "description": "The source’s key for the document — opaque, never parsed"
+          },
+          "number": {
+            "type": "string",
+            "example": "1405091401"
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-12-05"
+          },
+          "validUntil": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "example": null
+          },
+          "customer": {
+            "description": "Both null when the customer matches no detail account",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ProformaCustomerView"
+              }
+            ]
+          },
+          "finalAmount": {
+            "type": "number",
+            "description": "In Rial, as Nosa stores it",
+            "example": 168520000
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "awaiting",
+              "approved",
+              "void",
+              "closed"
+            ],
+            "description": "Its commercial status; awaiting when nobody has acted on it",
+            "example": "awaiting"
+          },
+          "approvalDate": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "description": "The day it was approved; kept while void or closed after an approval, cleared by a step back",
+            "example": null
+          },
+          "flags": {
+            "type": "array",
+            "description": "What needs follow-up as of today in Tehran, in this order; the expiry flags only while awaiting or approved",
+            "example": [
+              "no-validity-date"
+            ],
+            "items": {
+              "type": "string",
+              "enum": [
+                "expires-soon",
+                "expired",
+                "no-validity-date",
+                "no-detail-code"
+              ]
+            }
+          },
+          "allowedMoves": {
+            "type": "array",
+            "description": "The moves its status allows now, in this order",
+            "example": [
+              "approve",
+              "void"
+            ],
+            "items": {
+              "type": "string",
+              "enum": [
+                "approve",
+                "step-back",
+                "void",
+                "close",
+                "reopen"
+              ]
+            }
+          },
+          "history": {
+            "description": "Its moves, newest first",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProformaMoveView"
+            }
+          }
+        },
+        "required": [
+          "reference",
+          "number",
+          "date",
+          "validUntil",
+          "customer",
+          "finalAmount",
+          "status",
+          "approvalDate",
+          "flags",
+          "allowedMoves",
+          "history"
+        ]
+      },
+      "ApproveProformaDto": {
+        "type": "object",
+        "properties": {
+          "expectedStatus": {
+            "enum": [
+              "awaiting",
+              "approved",
+              "void",
+              "closed"
+            ],
+            "type": "string",
+            "description": "The status the user saw; a different current status is 409 proforma-status-changed",
+            "example": "awaiting"
+          },
+          "approvalDate": {
+            "type": "string",
+            "format": "date",
+            "description": "The day the customer accepted; absent = today in Tehran",
+            "example": "2026-12-18"
+          }
+        },
+        "required": [
+          "expectedStatus"
+        ]
+      },
+      "MoveProformaWithReasonDto": {
+        "type": "object",
+        "properties": {
+          "expectedStatus": {
+            "enum": [
+              "awaiting",
+              "approved",
+              "void",
+              "closed"
+            ],
+            "type": "string",
+            "description": "The status the user saw; a different current status is 409 proforma-status-changed",
+            "example": "approved"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "Why; trimmed, required and not blank (400 proforma-move-reason-required), at most 500 characters",
+            "example": "مشتری انصراف داد"
+          }
+        },
+        "required": [
+          "expectedStatus",
+          "reason"
         ]
       }
     }

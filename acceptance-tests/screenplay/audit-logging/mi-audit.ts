@@ -25,7 +25,7 @@ import {
 } from './audit-log-details';
 import {
   AuditAction,
-  AuditRecordType,
+  auditRecordTypeFor,
   TheAuditLogItems,
   ViewAuditLog,
 } from './view-audit-log';
@@ -194,10 +194,6 @@ export const deleteMiForTheAuditLog = async (
 // ---------------------------------------------------------------------------------------------
 // «رویداد «…» توسط … با نوع رکورد «…» در لیست رویدادهای سیستم باشد»
 
-const RECORD_TYPE_BY_LABEL: Record<string, AuditRecordType> = {
-  'روش تولید': 'ManufacturingInstruction',
-};
-
 /** The action a label opens with: «ثبت …», «تغییر …» / «ویرایش …», «حذف …». */
 const actionOf = (label: string): AuditAction => {
   if (label.startsWith('ثبت')) {
@@ -224,10 +220,7 @@ export const ensureTheListHoldsAnEventOfType = async (
   personaName: string,
   recordTypeLabel: string,
 ): Promise<void> => {
-  const recordType = RECORD_TYPE_BY_LABEL[recordTypeLabel];
-  if (!recordType) {
-    throw new Error(`"${recordTypeLabel}" is not a known record type label.`);
-  }
+  const recordType = auditRecordTypeFor(recordTypeLabel);
   const expected = {
     actorName: realNameFor(personaName),
     recordType,

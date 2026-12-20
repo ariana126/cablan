@@ -180,12 +180,22 @@ export class JalaliDatetimeField {
    */
   readonly notBefore = input<Date | null>(null);
 
+  /**
+   * The latest day the calendar offers (a local midnight, as `tehranToday()` gives it) — a pro-forma's
+   * approval date, never after today. Every later day is shown but closed; like `notBefore`, a filter
+   * that only guides the pick, the schema saying why a later day is wrong.
+   */
+  readonly notAfter = input<Date | null>(null);
+
   private readonly datepickerInput = viewChild(MatDatepickerInput<Date>);
 
   private readonly dateFilter = computed(() => {
     const earliest = this.notBefore();
+    const latest = this.notAfter();
     return (day: Date | null): boolean =>
-      earliest === null || day === null || day.getTime() >= earliest.getTime();
+      day === null ||
+      ((earliest === null || day.getTime() >= earliest.getTime()) &&
+        (latest === null || day.getTime() <= latest.getTime()));
   });
 
   /**

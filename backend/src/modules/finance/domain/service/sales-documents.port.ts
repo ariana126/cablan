@@ -18,4 +18,14 @@ export interface SalesDocuments {
    * unknown is kept, its customer `null`.
    */
   proformasSince(start: FinanceStartDate): Promise<ProformaSummary[]>;
+
+  /**
+   * The one series-20 pro-forma with this reference, dated on or after
+   * `start` — `null` when the sales data has none such (another series, an
+   * earlier date, or no such document). One light read.
+   */
+  proformaByReference(
+    reference: string,
+    start: FinanceStartDate,
+  ): Promise<ProformaSummary | null>;
 }

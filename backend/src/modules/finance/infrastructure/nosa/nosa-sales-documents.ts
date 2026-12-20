@@ -7,9 +7,16 @@ import { Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { config as SqlConfig, ConnectionPool, Int, VarChar } from 'mssql';
 
 import { NosaConnectionSettings } from './nosa-connection-settings';
-import { ProformaRow, PROFORMAS_SINCE_SQL } from './proformas-since.sql';
+import {
+  PROFORMA_BY_REFERENCE_SQL,
+  ProformaRow,
+  PROFORMAS_SINCE_SQL,
+} from './proformas-since.sql';
 
 const PROFORMA_SERIES = 20;
+const REFERENCE_MAX_LENGTH = 40;
+// Digits only, at most `REFERENCE_MAX_LENGTH` of them.
+const REFERENCE_PATTERN = /^\d{1,40}$/;
 
 /**
  * The sales documents read live from Nosa (SQL Server 2017, ADR 0012) — the
@@ -38,7 +45,23 @@ export class NosaSalesDocuments
   }
 
   async proformasSince(start: FinanceStartDate): Promise<ProformaSummary[]> {
-    const rows = await this.rowsSince(start);
+    return this.read(await this.rowsSince(start));
+  }
+
+  async proformaByReference(
+    reference: string,
+    start: FinanceStartDate,
+  ): Promise<ProformaSummary | null> {
+    // A key is a whole number, read back as at most 40 digits (`reference`
+    // in the SQL). Anything else names no pro-forma: SQL Server would ignore
+    // trailing spaces (`'123 '` finding 123) and the parameter would truncate
+    // a longer one, each an alias of another key.
+    if (!REFERENCE_PATTERN.test(reference)) return null;
+    const rows = await this.query(PROFORMA_BY_REFERENCE_SQL, start, reference);
+    return this.read(rows)[0] ?? null;
+  }
+
+  private read(rows: ProformaRow[]): ProformaSummary[] {
     try {
       return rows.map((row) => toProforma(row));
     } catch (error) {
@@ -52,14 +75,25 @@ export class NosaSalesDocuments
     }
   }
 
-  private async rowsSince(start: FinanceStartDate): Promise<ProformaRow[]> {
+  private rowsSince(start: FinanceStartDate): Promise<ProformaRow[]> {
+    return this.query(PROFORMAS_SINCE_SQL, start);
+  }
+
+  private async query(
+    sql: string,
+    start: FinanceStartDate,
+    reference?: string,
+  ): Promise<ProformaRow[]> {
     try {
       const pool = await this.connected();
-      const result = await pool
+      const request = pool
         .request()
         .input('series', Int, PROFORMA_SERIES)
-        .input('start', VarChar(10), start.asString())
-        .query<ProformaRow>(PROFORMAS_SINCE_SQL);
+        .input('start', VarChar(10), start.asString());
+      if (reference !== undefined) {
+        request.input('reference', VarChar(REFERENCE_MAX_LENGTH), reference);
+      }
+      const result = await request.query<ProformaRow>(sql);
       return result.recordset;
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);

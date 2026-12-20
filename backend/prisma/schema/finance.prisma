@@ -1,0 +1,50 @@
+// Finance's own records (ADR 0012). They hold the sales data's (Nosa's)
+// reference to a document and nothing else of it — never an amount, a date
+// or a name read from Nosa (design D4). See src/modules/finance/CLAUDE.md.
+
+// A pro-forma's commercial status (area 1): created by its first move,
+// never deleted. A pro-forma without a row is awaiting.
+model ProformaStatusRecord {
+  // Nosa's key for the pro-forma, as the sales data reads it (opaque).
+  reference           String               @id
+  // 'awaiting' | 'approved' | 'void' | 'closed' — plain `String`, the set is
+  // the domain's (`ProformaStatusName`).
+  status              String
+  approvalDate        DateTime?            @map("approval_date") @db.Date
+  // The status a void or closed pro-forma had before, for a reopen.
+  statusBeforeClosing String?              @map("status_before_closing")
+  // The number of moves the record holds: a save updates the row only where
+  // it still has the count it was loaded with, so a move committed in
+  // between refuses the later one (no lost update).
+  version             Int
+  moves               ProformaStatusMove[]
+
+  @@map("proforma_status")
+}
+
+// One move of a pro-forma's status — history, never edited or deleted.
+model ProformaStatusMove {
+  id           String               @id @default(uuid())
+  reference    String
+  // 0-based, in the order made: the history's order, and with the unique
+  // key below a backstop against two moves taking one place.
+  position     Int
+  // 'approve' | 'step-back' | 'void' | 'close' | 'reopen'
+  move         String
+  fromStatus   String               @map("from_status")
+  toStatus     String               @map("to_status")
+  // Who made it: the user's id and their name as it stood then — a
+  // snapshot, like every other module's history, never a join to app_user.
+  byUserId     String               @map("by_user_id")
+  byName       String               @map("by_name")
+  occurredAt   DateTime             @map("occurred_at") @db.Timestamptz
+  // Every move but an approval.
+  reason       String?
+  // An approval's only.
+  approvalDate DateTime?            @map("approval_date") @db.Date
+
+  record ProformaStatusRecord @relation(fields: [reference], references: [reference], onDelete: Restrict)
+
+  @@unique([reference, position])
+  @@map("proforma_status_move")
+}

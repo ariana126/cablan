@@ -40,7 +40,9 @@ export type AppRecordType =
   | 'ProductFamily'
   | 'ProductAttribute'
   /** The switch for registering temporary products (issue #152). */
-  | 'TemporaryProductRegistration';
+  | 'TemporaryProductRegistration'
+  /** Finance area 1: a pro-forma's commercial status moved. */
+  | 'Proforma';
 
 /** The kinds of event the audit log records: the three mutations every record type has, a daily
  * BOM's review — approved, rejected, or sent back to pending by an edit — and a bulk material
@@ -63,7 +65,12 @@ export type AppAuditAction =
   | 'Moved'
   /** Temporary product registration switched on, and a product registered by it (issue #152). */
   | 'Activated'
-  | 'RegisteredTemporarily';
+  | 'RegisteredTemporarily'
+  /** Finance area 1: a pro-forma voided, closed, and reopened (its approval and step back reuse
+   * `Approved` and `ReturnedToPending`). */
+  | 'Voided'
+  | 'Closed'
+  | 'Reopened';
 
 /** One row of the audit log — every field always present, unlike the generated response item. */
 export interface AppAuditLogEntry {

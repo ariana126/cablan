@@ -1,0 +1,81 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  admitsStatus,
+  FLAG_FIXES,
+  FLAG_LABELS,
+  MOVE_LABELS,
+  MOVE_TITLES,
+  STATUS_FILTER_CHOICES,
+  STATUS_LABELS,
+} from './proforma-labels';
+
+describe('the pro-forma vocabulary', () => {
+  it('names each status in the reader’s words', () => {
+    expect(STATUS_LABELS).toEqual({
+      awaiting: 'در انتظار تأیید',
+      approved: 'تأییدشده',
+      void: 'باطل',
+      closed: 'مختومه',
+    });
+  });
+
+  it('names each flag as design §5.2 does', () => {
+    expect(FLAG_LABELS).toEqual({
+      'expires-soon': 'نزدیک به پایان اعتبار',
+      expired: 'منقضی',
+      'no-validity-date': 'اطلاعات ناقص: تاریخ اعتبار ثبت نشده',
+      'no-detail-code': 'مشتری بدون کد تفصیلی',
+    });
+  });
+
+  it('says how each flag is fixed in Nosa', () => {
+    expect(FLAG_FIXES['no-validity-date']).toBe('پیش‌فاکتور جدید با تاریخ اعتبار در نوسا صادر شود');
+    expect(FLAG_FIXES.expired).toContain('پیش‌فاکتور جدید');
+    expect(FLAG_FIXES['expires-soon']).toContain('پیش‌فاکتور جدید');
+    expect(FLAG_FIXES['no-detail-code']).toContain('حساب تفصیلی');
+  });
+
+  it('labels each move’s button as the contract pins it', () => {
+    expect(MOVE_LABELS).toEqual({
+      approve: 'تأیید',
+      'step-back': 'برگشت به در انتظار تأیید',
+      void: 'ابطال',
+      close: 'مختومه کردن',
+      reopen: 'بازگشایی',
+    });
+  });
+
+  it('titles each move’s dialog by the move', () => {
+    expect(MOVE_TITLES).toEqual({
+      approve: 'تأیید پیش‌فاکتور',
+      'step-back': 'برگشت پیش‌فاکتور به در انتظار تأیید',
+      void: 'ابطال پیش‌فاکتور',
+      close: 'مختومه کردن پیش‌فاکتور',
+      reopen: 'بازگشایی پیش‌فاکتور',
+    });
+  });
+
+  it('offers the status filter’s choices in order, «باز» first', () => {
+    expect(STATUS_FILTER_CHOICES.map((choice) => choice.label)).toEqual([
+      'باز',
+      'همه',
+      'در انتظار تأیید',
+      'تأییدشده',
+      'باطل',
+      'مختومه',
+    ]);
+  });
+
+  it.each([
+    ['open', ['awaiting', 'approved']],
+    ['all', ['awaiting', 'approved', 'void', 'closed']],
+    ['awaiting', ['awaiting']],
+    ['approved', ['approved']],
+    ['void', ['void']],
+    ['closed', ['closed']],
+  ] as const)('lets the «%s» choice through exactly its statuses', (choice, admitted) => {
+    const statuses = ['awaiting', 'approved', 'void', 'closed'] as const;
+    expect(statuses.filter((status) => admitsStatus(choice, status))).toEqual(admitted);
+  });
+});

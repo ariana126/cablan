@@ -1,4 +1,4 @@
-import { d, Task } from '@serenity-js/core';
+import { d, Interaction, Task } from '@serenity-js/core';
 import {
   and,
   Ensure,
@@ -16,9 +16,35 @@ export interface ProformaInNosa {
   date: string;
   /** Jalali, or `null` when Nosa records no validity. */
   validUntil: string | null;
-  customer: { detailCode: string; name: string };
+  /** `null` for a customer matching no detail account — the Gherkin leaves both cells empty. */
+  customer: { detailCode: string; name: string } | null;
   finalAmount: number;
 }
+
+/**
+ * What the suite last made true of the world outside Cablan, this scenario: the start date and the
+ * pro-formas in Nosa. Only for reaching a pro-forma finance can't see
+ * (`proforma-status.ts#referenceOfTheProforma`); reset before every scenario, since the truncate
+ * resets the backend's side.
+ */
+let financeStartDate: string | undefined;
+let proformasInNosa: readonly ProformaInNosa[] = [];
+
+export const forgetTheSalesDocuments = (): void => {
+  financeStartDate = undefined;
+  proformasInNosa = [];
+};
+
+/** The Jalali start date the scenario set, if it set one. */
+export const theFinanceStartDate = (): string | undefined => financeStartDate;
+
+/** The series-20 pro-forma with this number the scenario put in Nosa, if any. */
+export const theProformaInNosaNumbered = (
+  number: string,
+): ProformaInNosa | undefined =>
+  proformasInNosa.find(
+    (proforma) => proforma.series === 20 && proforma.number === number,
+  );
 
 /** The test stack's answer to a testing call — whichever 2xx it chooses. */
 const EnsureTheTestStackAgreed = () =>
@@ -33,6 +59,16 @@ const EnsureTheTestStackAgreed = () =>
 export const LetTheFinanceStartDateBe = (jalaliDate: string): Task =>
   Task.where(
     d`#actor lets the finance start date be ${jalaliDate}`,
+    PutTheFinanceStartDate(jalaliDate),
+    Interaction.where(d`#actor notes the start date ${jalaliDate}`, () => {
+      financeStartDate = jalaliDate;
+    }),
+  );
+
+/** The start date moved without noting it — for a look behind the scenes that puts it back. */
+export const PutTheFinanceStartDate = (jalaliDate: string): Task =>
+  Task.where(
+    d`#actor puts the finance start date at ${jalaliDate}`,
     Send.a(
       PutRequest.to('testing/finance/start-date').with({
         date: jalaliDateToIsoDate(jalaliDate),
@@ -45,7 +81,8 @@ export const LetTheFinanceStartDateBe = (jalaliDate: string): Task =>
  * «پیش‌فاکتورهای زیر در نوسا ثبت شده باشند» — exactly these pro-formas are in Nosa. The suite never
  * reaches Nosa: under `NODE_ENV=test` the backend reads sales documents from an in-memory source,
  * which `POST testing/finance/proformas` replaces wholesale (and the between-scenario truncate
- * clears). Dates cross HTTP as ISO Gregorian, an empty «اعتبار تا» as `null`.
+ * clears). Dates cross HTTP as ISO Gregorian, an empty «اعتبار تا» as `null`, and a customer
+ * with neither a detail code nor a name as `null` (the endpoint refuses empty strings).
  */
 export const RecordProformasInNosa = (
   proformas: readonly ProformaInNosa[],
@@ -62,10 +99,14 @@ export const RecordProformasInNosa = (
             proforma.validUntil === null
               ? null
               : jalaliDateToIsoDate(proforma.validUntil),
-          customer: { ...proforma.customer },
+          customer:
+            proforma.customer === null ? null : { ...proforma.customer },
           finalAmount: proforma.finalAmount,
         })),
       }),
     ),
     EnsureTheTestStackAgreed(),
+    Interaction.where('#actor notes the pro-formas in Nosa', () => {
+      proformasInNosa = [...proformas];
+    }),
   );

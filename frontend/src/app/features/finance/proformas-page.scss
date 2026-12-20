@@ -11,3 +11,23 @@ tr[mat-row]:hover {
 .cell-missing {
   color: var(--mat-sys-on-surface-variant);
 }
+
+.status-filter {
+  inline-size: 12rem;
+  max-inline-size: 100%;
+}
+
+/* The number is the row's way to its page: a link, still read as the identifier it is. */
+.proforma-link {
+  color: var(--mat-sys-primary);
+}
+
+/* One tag per flag, wrapping inside the cell rather than widening the table. */
+.flag-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cablan-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}

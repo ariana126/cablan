@@ -99,19 +99,28 @@ export class PrismaAuditLogRepository implements AuditLogRepository {
     };
   }
 
-  async filterOptions(): Promise<AuditLogFilterOptionsRecord> {
+  async filterOptions(
+    excludedRecordTypes: AuditRecordType[] = [],
+  ): Promise<AuditLogFilterOptionsRecord> {
+    const where: Prisma.AuditLogEntryWhereInput =
+      excludedRecordTypes.length === 0
+        ? {}
+        : { recordType: { notIn: excludedRecordTypes } };
     const [actors, recordTypes, actions] = await Promise.all([
       this.prisma.auditLogEntry.findMany({
+        where,
         distinct: ['actorName'],
         select: { actorName: true },
         orderBy: { actorName: 'asc' },
       }),
       this.prisma.auditLogEntry.findMany({
+        where,
         distinct: ['recordType'],
         select: { recordType: true },
         orderBy: { recordType: 'asc' },
       }),
       this.prisma.auditLogEntry.findMany({
+        where,
         distinct: ['action'],
         select: { action: true },
         orderBy: { action: 'asc' },
@@ -139,6 +148,7 @@ export class PrismaAuditLogRepository implements AuditLogRepository {
     }
 
     return {
+      recordType: record.recordType as AuditRecordType,
       changes: record.changes.map((change) => ({
         field: change.field,
         previousValue: change.previousValue,
@@ -167,8 +177,12 @@ function toWhereInput(
   if (filters.actors !== undefined) {
     where.actorName = { in: filters.actors };
   }
-  if (filters.recordTypes !== undefined) {
-    where.recordType = { in: filters.recordTypes };
+  const excluded = filters.excludedRecordTypes ?? [];
+  if (filters.recordTypes !== undefined || excluded.length > 0) {
+    where.recordType = {
+      ...(filters.recordTypes === undefined ? {} : { in: filters.recordTypes }),
+      ...(excluded.length === 0 ? {} : { notIn: excluded }),
+    };
   }
   if (filters.actions !== undefined) {
     where.action = { in: filters.actions };

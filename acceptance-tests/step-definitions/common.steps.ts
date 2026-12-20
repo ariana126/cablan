@@ -30,6 +30,7 @@ import {
   HasJustTriedToLogInThroughTheBrowser,
 } from '../screenplay/authentication/logging-in';
 import { EnsureListIsEmpty } from '../screenplay/common/data-table';
+import { moveTheProformaAsAPrecondition } from '../screenplay/finance/proforma-status';
 import {
   freshMaterialInComponent,
   freshProductDetails,
@@ -722,4 +723,15 @@ Then(
         )
       : performAsTheSystemAdmin(RegisterStandardBomWeighing(miCode, line));
   },
+);
+
+// A pro-forma approved by a named persona over the API, on the frozen clock: proforma-status's
+// history rule and viewing-audit-log's pro-forma rule both state it. In the second the move is
+// watched in the audit log (`common/proforma-audit-context.ts`): it waits for the entry.
+Given(
+  '{actorName} پیش‌فاکتور {string} را با تاریخ تأیید {string} تأیید کرده باشد',
+  (personaName: string, number: string, approvalDate: string) =>
+    moveTheProformaAsAPrecondition(personaName, number, 'approve', {
+      approvalDate,
+    }),
 );

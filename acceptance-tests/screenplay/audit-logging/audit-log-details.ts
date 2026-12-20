@@ -71,7 +71,16 @@ const fieldKeyByLabel: Record<string, string> = {
   // An MI's composition change: one line «جز: مواد اولیه، …» per component (issue #136's wording,
   // moved to the MI). ASSUMPTION: the MI's entry keeps the product's field name, `component`.
   ترکیب: 'component',
+  // A pro-forma's move (finance area 1, pinned contract): its status (Persian labels, verbatim), the
+  // approval date of an approval (Jalali `yyyy/MM/dd`) and the reason of every other move.
+  وضعیت: 'status',
+  'تاریخ تأیید': 'approvalDate',
+  دلیل: 'reason',
 };
+
+/** The pro-forma move's fields, carried verbatim; «-» is a value it didn't have, which the backend
+ * stores as `''` (`previous_value` is non-null) — compared as `''` either way (see `normalized`). */
+const PROFORMA_FIELD_KEYS = new Set(['status', 'approvalDate', 'reason']);
 
 /** «وزن جز {component} مواد اولیه {material}» — a daily BOM edit that only moves the weight of an
  * existing line is recorded one line per material, under `materialWeight:{component}:{material}`
@@ -112,6 +121,9 @@ export const auditValueFor = (fieldKey: string, shown: string): string => {
   }
   if (fieldKey === 'reviewedBy') {
     return shown === '-' ? '' : realNameFor(shown);
+  }
+  if (PROFORMA_FIELD_KEYS.has(fieldKey)) {
+    return shown === '-' ? '' : shown;
   }
   if (fieldKey === 'managementNote') {
     return shown === '-' ? '' : shown.split(NOTE_LINE_SEPARATOR).join('\n');

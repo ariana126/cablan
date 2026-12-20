@@ -2,6 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ApplicationRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import {
@@ -23,6 +24,9 @@ const PROFORMAS = [
     validUntil: null,
     customer: { detailCode: '02/1/001', name: 'بازرگانی آرین سیم' },
     finalAmount: 168520000,
+    status: 'awaiting',
+    approvalDate: null,
+    flags: ['no-validity-date'],
   },
   {
     reference: 'k-2',
@@ -31,7 +35,17 @@ const PROFORMAS = [
     validUntil: '2026-12-11',
     customer: { detailCode: '02/1/002', name: 'الکتریک پارس' },
     finalAmount: 165920000,
+    status: 'approved',
+    approvalDate: '2026-12-01',
+    flags: [],
   },
+];
+
+/** One of every status the default «باز» leaves out, beside the open two. */
+const EVERY_STATUS = [
+  ...PROFORMAS,
+  { ...PROFORMAS[0], reference: 'k-3', number: '1405090501', status: 'void', flags: [] },
+  { ...PROFORMAS[0], reference: 'k-4', number: '1405090301', status: 'closed', flags: [] },
 ];
 
 /** The API's refusal when Nosa cannot be read. */
@@ -44,7 +58,7 @@ const SALES_DATA_UNAVAILABLE = {
 /** Creates the page and ticks once, so its read is dispatched but left unanswered. */
 function setUp() {
   TestBed.configureTestingModule({
-    providers: [provideHttpClient(), provideHttpClientTesting()],
+    providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
   });
 
   const fixture = TestBed.createComponent(ProformasPage);
@@ -120,7 +134,9 @@ describe('ProformasPage', () => {
       'اعتبار تا',
       'مشتری',
       'کد تفصیلی',
-      'مبلغ نهایی',
+      'مبلغ نهایی (ریال)',
+      'وضعیت',
+      'هشدار',
     ]);
   });
 
@@ -128,8 +144,26 @@ describe('ProformasPage', () => {
     const root = await answered({ items: PROFORMAS });
 
     expect(rows(root)).toEqual([
-      ['1405091401', '۱۴۰۵/۰۹/۱۴', 'ثبت نشده', 'بازرگانی آرین سیم', '02/1/001', '۱۶۸٬۵۲۰٬۰۰۰'],
-      ['1405090801', '۱۴۰۵/۰۹/۰۸', '۱۴۰۵/۰۹/۲۰', 'الکتریک پارس', '02/1/002', '۱۶۵٬۹۲۰٬۰۰۰'],
+      [
+        '1405091401',
+        '۱۴۰۵/۰۹/۱۴',
+        'ثبت نشده',
+        'بازرگانی آرین سیم',
+        '02/1/001',
+        '۱۶۸٬۵۲۰٬۰۰۰',
+        'در انتظار تأیید',
+        'اطلاعات ناقص: تاریخ اعتبار ثبت نشده',
+      ],
+      [
+        '1405090801',
+        '۱۴۰۵/۰۹/۰۸',
+        '۱۴۰۵/۰۹/۲۰',
+        'الکتریک پارس',
+        '02/1/002',
+        '۱۶۵٬۹۲۰٬۰۰۰',
+        'تأییدشده',
+        '',
+      ],
     ]);
   });
 
@@ -224,6 +258,88 @@ describe('ProformasPage', () => {
 
     expect(rows(root)).toHaveLength(2);
     expect(root.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('links each number to its pro-forma’s page, the link named by the number alone', async () => {
+    const root = await answered({ items: PROFORMAS });
+
+    const link = table(root)?.querySelector<HTMLAnchorElement>('tbody tr td a');
+    expect(text(link)).toBe('1405091401');
+    expect(link?.getAttribute('href')).toBe('/finance/proformas/k-1');
+  });
+
+  it('shows every flag of a pro-forma as its own tag, in the API’s order', async () => {
+    const root = await answered({
+      items: [{ ...PROFORMAS[0], flags: ['expired', 'no-detail-code'] }],
+    });
+
+    const tags = [...(table(root)?.querySelectorAll('td.mat-column-flags li') ?? [])].map(text);
+    expect(tags).toEqual(['منقضی', 'مشتری بدون کد تفصیلی']);
+  });
+
+  describe('the «وضعیت» filter', () => {
+    async function choose(
+      fixture: { whenStable(): Promise<unknown> },
+      root: HTMLElement,
+      label: string,
+    ): Promise<string[]> {
+      const field = [...root.querySelectorAll('mat-form-field')].find(
+        (candidate) => text(candidate.querySelector('mat-label')) === 'وضعیت',
+      );
+      field?.querySelector<HTMLElement>('.mat-mdc-select-trigger')?.click();
+      await fixture.whenStable();
+      const options = [...document.body.querySelectorAll<HTMLElement>('mat-option')];
+      options.find((option) => text(option) === label)?.click();
+      await fixture.whenStable();
+      return options.map(text);
+    }
+
+    const shownNumbers = (root: HTMLElement) => rows(root).map((row) => row[0]);
+
+    it('lists the open pro-formas by default — awaiting and approved', async () => {
+      const root = await answered({ items: EVERY_STATUS });
+
+      expect(shownNumbers(root)).toEqual(['1405091401', '1405090801']);
+      expect(resultCount(root)).toBe('۲ نتیجه');
+    });
+
+    it('offers «باز», «همه» and each status, and «همه» lists every one', async () => {
+      const { fixture, httpMock, root } = setUp();
+      httpMock.expectOne('/api/finance/proformas').flush({ items: EVERY_STATUS });
+      await fixture.whenStable();
+
+      expect(await choose(fixture, root, 'همه')).toEqual([
+        'باز',
+        'همه',
+        'در انتظار تأیید',
+        'تأییدشده',
+        'باطل',
+        'مختومه',
+      ]);
+      expect(shownNumbers(root)).toEqual(['1405091401', '1405090801', '1405090501', '1405090301']);
+      expect(resultCount(root)).toBe('۴ نتیجه');
+    });
+
+    it('narrows the list to one status', async () => {
+      const { fixture, httpMock, root } = setUp();
+      httpMock.expectOne('/api/finance/proformas').flush({ items: EVERY_STATUS });
+      await fixture.whenStable();
+
+      await choose(fixture, root, 'باطل');
+
+      expect(shownNumbers(root)).toEqual(['1405090501']);
+    });
+
+    it('says none was found when no pro-forma has the chosen status', async () => {
+      const { fixture, httpMock, root } = setUp();
+      httpMock.expectOne('/api/finance/proformas').flush({ items: PROFORMAS });
+      await fixture.whenStable();
+
+      await choose(fixture, root, 'مختومه');
+
+      expect(table(root)).toBeNull();
+      expect([...root.querySelectorAll('p')].map(text)).toContain('پیش‌فاکتوری یافت نشد');
+    });
   });
 
   describe('pages', () => {

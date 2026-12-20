@@ -1,4 +1,5 @@
 import { By, PageElement, PageElements } from '@serenity-js/web';
+import { escapedForARegExp } from '../common/text-patterns';
 
 const PROFORMAS = 'پیش‌فاکتورها';
 
@@ -13,8 +14,8 @@ const PROFORMAS = 'پیش‌فاکتورها';
  * thing to check against the screenshot in the living documentation.
  *
  * The table is read **by column header** — «شماره», «تاریخ», «اعتبار تا», «مشتری», «کد تفصیلی»,
- * «مبلغ نهایی» — so column order and any further column do not matter; header text is **not
- * gated** by the accessibility check.
+ * «مبلغ نهایی (ریال)» and, since area 1 (pro-forma status), «وضعیت» and «هشدار» — so column order
+ * and any further column do not matter; header text is **not gated** by the accessibility check.
  */
 const table = () =>
   PageElement.located(
@@ -64,6 +65,24 @@ export const ProformasPage = {
     PageElement.located(
       By.cssContainingText('p', 'پیش‌فاکتوری یافت نشد'),
     ).describedAs('no pro-formas message'),
+
+  /**
+   * ASSUMPTION (area 1): a `mat-select` labelled «وضعیت» above the table — «باز» (default), «همه»,
+   * «در انتظار تأیید», «تأییدشده», «باطل», «مختومه». A `combobox` named by its label, followed by its
+   * value once it holds one, so the name is matched by its start.
+   */
+  statusFilter: () =>
+    PageElement.located(
+      By.role('combobox', {
+        name: new RegExp(`^${escapedForARegExp('وضعیت')}( .*)?$`),
+      }),
+    ).describedAs('pro-forma status filter'),
+
+  /** ASSUMPTION (area 1): the number cell is a link named by the number, to the pro-forma's page. */
+  proformaLink: (number: string) =>
+    PageElement.located(By.role('link', { name: number, exact: true }))
+      .of(table())
+      .describedAs(`link to pro-forma ${number}`),
 
   /**
    * ASSUMPTION: when Nosa cannot be read (503 `sales-data-unavailable`) the page says so in a

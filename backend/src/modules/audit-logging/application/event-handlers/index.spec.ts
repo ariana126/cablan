@@ -27,6 +27,11 @@ import { MaterialRevisedByImport } from '@products/domain/events/material-revise
 import { MaterialWithdrawnByImport } from '@products/domain/events/material-withdrawn-by-import.event';
 import { MaterialsImported } from '@products/domain/events/materials-imported.event';
 
+import { ProformaApprovedAuditHandler } from './finance/proforma-approved.handler';
+import { ProformaClosedAuditHandler } from './finance/proforma-closed.handler';
+import { ProformaReopenedAuditHandler } from './finance/proforma-reopened.handler';
+import { ProformaSteppedBackAuditHandler } from './finance/proforma-stepped-back.handler';
+import { ProformaVoidedAuditHandler } from './finance/proforma-voided.handler';
 import { EquipmentDeletedAuditHandler } from './maintenance/equipment-deleted.handler';
 import { EquipmentReactivatedAuditHandler } from './maintenance/equipment-reactivated.handler';
 import { EquipmentRegisteredAuditHandler } from './maintenance/equipment-registered.handler';
@@ -154,6 +159,18 @@ describe('EventHandlers', () => {
 
   // One audit entry per import, none per material (issue #74): the import's
   // own `MaterialsImported`/`MaterialImportReverted` entry lists every change.
+  it('subscribes the audit trail to every move of a pro-forma’s status', () => {
+    expect(EventHandlers).toEqual(
+      expect.arrayContaining([
+        ProformaApprovedAuditHandler,
+        ProformaSteppedBackAuditHandler,
+        ProformaVoidedAuditHandler,
+        ProformaClosedAuditHandler,
+        ProformaReopenedAuditHandler,
+      ]),
+    );
+  });
+
   it('subscribes nothing to the per-material events an import or its reversion records', () => {
     const subscribedEvents = EventHandlers.map(
       (handler): unknown =>

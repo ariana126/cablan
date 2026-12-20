@@ -1,0 +1,38 @@
+import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { MatIcon } from '@angular/material/icon';
+
+import { AppProformaFlag } from '../../core/finance/proformas-gateway';
+import { Icon, IconName } from '../../ui/icon/icon';
+import { FLAG_LABELS } from './proforma-labels';
+
+const ICONS: Readonly<Record<AppProformaFlag, IconName>> = {
+  'expires-soon': 'clock',
+  expired: 'alert',
+  'no-validity-date': 'calendar',
+  'no-detail-code': 'users',
+};
+
+/**
+ * One follow-up flag of a pro-forma (design §5.2) as an icon-and-word tag: expired in the error
+ * pair, expiring soon in the attention pair, the two missing-detail flags neutral. A state pill like
+ * `app-proforma-status-badge`, not a `mat-chip`: nothing about it is interactive, and a chip set's
+ * roles would add nothing a reader needs. The icon is `aria-hidden`, so its text is exactly the
+ * flag's label.
+ */
+@Component({
+  selector: 'app-proforma-flag-tag',
+  imports: [Icon, MatIcon],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <span [class]="'proforma-tag proforma-tag--' + flag()">
+      <mat-icon class="icon--small proforma-tag__icon" [appIcon]="icon()" />
+      {{ label() }}
+    </span>
+  `,
+  styleUrl: './proforma-tag.scss',
+})
+export class ProformaFlagTag {
+  readonly flag = input.required<AppProformaFlag>();
+  protected readonly label = computed(() => FLAG_LABELS[this.flag()]);
+  protected readonly icon = computed(() => ICONS[this.flag()]);
+}

@@ -35,7 +35,9 @@ export type AuditRecordType =
   | 'Equipment'
   | 'MaintenanceActivity'
   | 'PmPlanItem'
-  | 'MaintenanceExecution';
+  | 'MaintenanceExecution'
+  /** Finance area 1: a pro-forma's status moves, keyed by its Nosa reference; System Admin only. */
+  | 'Proforma';
 
 export type AuditAction =
   | 'Registered'
@@ -52,7 +54,12 @@ export type AuditAction =
    * registered (which is not also `Registered`). */
   | 'Activated'
   | 'Deactivated'
-  | 'RegisteredTemporarily';
+  | 'RegisteredTemporarily'
+  /** Finance area 1: a pro-forma voided, closed, reopened (approve and step back reuse `Approved`
+   * and `ReturnedToPending`). */
+  | 'Voided'
+  | 'Closed'
+  | 'Reopened';
 
 export interface AuditLogEntry {
   id: string;
@@ -227,6 +234,23 @@ export const EnsureAuditLogWasNotDisplayed = (): Task =>
     '#actor ensures the audit log was not displayed',
     Ensure.that(LastResponse.status(), isGreaterThan(399)),
   );
+
+/** «نوع رکورد» as the Gherkin writes it, to the wire `recordType`. */
+const RECORD_TYPE_BY_LABEL: Record<string, AuditRecordType> = {
+  'روش تولید': 'ManufacturingInstruction',
+  پیش‌فاکتور: 'Proforma',
+};
+
+export const auditRecordTypeFor = (label: string): AuditRecordType => {
+  const recordType = RECORD_TYPE_BY_LABEL[label];
+  if (!recordType) {
+    throw new Error(
+      `"${label}" is not a known record type label (expected one of: ` +
+        `${Object.keys(RECORD_TYPE_BY_LABEL).join(', ')}).`,
+    );
+  }
+  return recordType;
+};
 
 /** «نوع رویداد» as the audit-log list labels it, to the wire `action` — only the labels this
  * feature's tables use. */

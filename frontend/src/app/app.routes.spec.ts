@@ -14,6 +14,7 @@ import { ACCESS_TOKEN_STORAGE_KEY } from './core/identity/access-token-storage-k
 import { SessionStore } from './core/identity/session-store';
 import { moveClock } from './core/identity/testing/clock';
 import { fakeAccessToken } from './core/identity/testing/fake-access-token';
+import { ProformaPage } from './features/finance/proforma-page';
 import { ProformasPage } from './features/finance/proformas-page';
 import { HomePage } from './features/home/home-page';
 import { LoginPage } from './features/login/login-page';
@@ -378,6 +379,54 @@ describe('routes', () => {
 
       expect(harness.routeDebugElement?.componentInstance).toBeInstanceOf(ProformasPage);
       expect(TestBed.inject(Title).getTitle()).toBe('پیش‌فاکتورها · کابلان');
+    });
+
+    // Finance area 1.
+    it('renders a pro-forma’s page for a Sales Manager while finance is on', async () => {
+      session.store(fakeAccessToken());
+      const harness = await RouterTestingHarness.create('/login');
+
+      const navigation = harness.navigateByUrl('/finance/proformas/20-1405090801');
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      httpMock
+        .expectOne({ method: 'GET', url: '/api/users/me' })
+        .flush({ id: '1', name: 'کریمی', username: 'karimi', role: Role.sales_manager });
+      await answerFeatures({ finance: true });
+      await navigation;
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      TestBed.inject(ApplicationRef).tick();
+      httpMock
+        .expectOne({ method: 'GET', url: '/api/finance/proformas/20-1405090801' })
+        .flush({ reference: '20-1405090801', number: '1405090801', date: '2026-11-29' });
+      await harness.fixture.whenStable();
+
+      expect(harness.routeDebugElement?.componentInstance).toBeInstanceOf(ProformaPage);
+      expect(TestBed.inject(Title).getTitle()).toBe('پیش‌فاکتور · کابلان');
+    });
+
+    it('withholds a pro-forma’s page from a Factory Manager', async () => {
+      session.store(fakeAccessToken());
+      const harness = await RouterTestingHarness.create('/login');
+
+      const navigation = harness.navigateByUrl('/finance/proformas/20-1405090801');
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      httpMock
+        .expectOne({ method: 'GET', url: '/api/users/me' })
+        .flush({ id: '1', name: 'نادری', username: 'naderi', role: Role.factory_manager });
+      await answerFeatures({ finance: true });
+      await navigation;
+      await harness.fixture.whenStable();
+
+      expect(harness.routeDebugElement?.componentInstance).toBeInstanceOf(NotFoundPage);
+    });
+
+    it('sends a bookmark to a pro-forma’s page home while finance is off', async () => {
+      session.store(fakeAccessToken());
+      const harness = await RouterTestingHarness.create('/login');
+
+      await visit(harness, '/finance/proformas/20-1405090801', { role: Role.sales_accountant });
+
+      expect(router.url).toBe('/');
     });
 
     it('sends a bookmark to «پیش‌فاکتورها» home while finance is off', async () => {

@@ -1,0 +1,79 @@
+import {
+  AppProformaFlag,
+  AppProformaMoveKind,
+  AppProformaStatus,
+} from '../../core/finance/proformas-gateway';
+
+/**
+ * Finance area 1's words (design `2026-12-20-finance-proforma-status-design.md` §5.2, §5.3; the
+ * pinned contract in its plan). The acceptance suite reads every one of them verbatim — the list's
+ * «وضعیت» and «هشدار» cells, the page's facts, move buttons, warnings and history — so a change here
+ * is a change of that contract. «تأیید» is written with the hamza, as the finance Gherkin writes it
+ * (the daily-BOM review's older «تایید» is a different vocabulary).
+ */
+export const STATUS_LABELS: Readonly<Record<AppProformaStatus, string>> = {
+  awaiting: 'در انتظار تأیید',
+  approved: 'تأییدشده',
+  void: 'باطل',
+  closed: 'مختومه',
+};
+
+export const FLAG_LABELS: Readonly<Record<AppProformaFlag, string>> = {
+  'expires-soon': 'نزدیک به پایان اعتبار',
+  expired: 'منقضی',
+  'no-validity-date': 'اطلاعات ناقص: تاریخ اعتبار ثبت نشده',
+  'no-detail-code': 'مشتری بدون کد تفصیلی',
+};
+
+/** How each flag is fixed — every fix is in Nosa; Cablan only reads it. */
+export const FLAG_FIXES: Readonly<Record<AppProformaFlag, string>> = {
+  'expires-soon': 'برای تمدید اعتبار، پیش‌فاکتور جدید با تاریخ اعتبار تازه در نوسا صادر شود',
+  expired: 'برای تمدید اعتبار، پیش‌فاکتور جدید با تاریخ اعتبار تازه در نوسا صادر شود',
+  'no-validity-date': 'پیش‌فاکتور جدید با تاریخ اعتبار در نوسا صادر شود',
+  'no-detail-code': 'حساب تفصیلی مشتری در نوسا تعریف شود',
+};
+
+/** Each move's button on the page, and its name in the history's «تغییر» column. */
+export const MOVE_LABELS: Readonly<Record<AppProformaMoveKind, string>> = {
+  approve: 'تأیید',
+  'step-back': 'برگشت به در انتظار تأیید',
+  void: 'ابطال',
+  close: 'مختومه کردن',
+  reopen: 'بازگشایی',
+};
+
+/** Each move's dialog title — its accessible name — and the audit log's name for the same event. */
+export const MOVE_TITLES: Readonly<Record<AppProformaMoveKind, string>> = {
+  approve: 'تأیید پیش‌فاکتور',
+  'step-back': 'برگشت پیش‌فاکتور به در انتظار تأیید',
+  void: 'ابطال پیش‌فاکتور',
+  close: 'مختومه کردن پیش‌فاکتور',
+  reopen: 'بازگشایی پیش‌فاکتور',
+};
+
+/** The list's «وضعیت» filter: «باز» (awaiting and approved, the default), «همه», or one status. */
+export type ProformaStatusFilter = 'open' | 'all' | AppProformaStatus;
+
+export const STATUS_FILTER_CHOICES: readonly {
+  readonly value: ProformaStatusFilter;
+  readonly label: string;
+}[] = [
+  { value: 'open', label: 'باز' },
+  { value: 'all', label: 'همه' },
+  { value: 'awaiting', label: STATUS_LABELS.awaiting },
+  { value: 'approved', label: STATUS_LABELS.approved },
+  { value: 'void', label: STATUS_LABELS.void },
+  { value: 'closed', label: STATUS_LABELS.closed },
+];
+
+/** Whether a pro-forma of this status is listed under the chosen filter. */
+export function admitsStatus(filter: ProformaStatusFilter, status: AppProformaStatus): boolean {
+  switch (filter) {
+    case 'all':
+      return true;
+    case 'open':
+      return status === 'awaiting' || status === 'approved';
+    default:
+      return status === filter;
+  }
+}

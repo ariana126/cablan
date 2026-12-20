@@ -2,12 +2,14 @@ import { d, Question, QuestionAdapter, Task } from '@serenity-js/core';
 import {
   Ensure,
   equals,
+  includes,
   isFalse,
   isGreaterThan,
   isTrue,
 } from '@serenity-js/assertions';
 import { GetRequest, LastResponse, Send } from '@serenity-js/rest';
 import { isVisible, Text } from '@serenity-js/web';
+import { ChooseFromSelect } from '../common/choose-from-select';
 import { WaitUntil } from '../common/polling';
 import { OpenFromTheMainMenu } from '../home/main-menu-access';
 import { ProformasPage } from '../ui/proformas-page';
@@ -16,13 +18,14 @@ import { ProformasPage } from '../ui/proformas-page';
 export type ProformaListRow = Record<string, string>;
 
 /**
- * A cell as the Gherkin writes it: bidi marks dropped, whitespace collapsed, Persian digits made
+ * A cell as the Gherkin writes it: bidi marks and ZWNJ dropped (applied to both sides, so «تأییدشده»
+ * reads the same written joined or with a ZWNJ), whitespace collapsed, Persian digits made
  * Latin and the Persian thousands separator «٬» a comma — the page renders «۱۶۸٬۵۲۰٬۰۰۰» where the
  * Gherkin writes «168,520,000» — and a Jalali date zero-padded, so «۱۴۰۵/۹/۱۴» reads «1405/09/14».
  */
-const asTheGherkinWritesIt = (text: string): string =>
+export const asTheGherkinWritesIt = (text: string): string =>
   text
-    .replace(/[‎‏؜‪-‮⁦-⁩]/g, '')
+    .replace(/[‎‏؜‪-‮⁦-⁩\u200c]/g, '')
     .replace(/[۰-۹]/g, (digit) => String(digit.charCodeAt(0) - 0x06f0))
     .replace(/[٠-٩]/g, (digit) => String(digit.charCodeAt(0) - 0x0660))
     .replace(/٬/g, ',')
@@ -55,12 +58,22 @@ const TheProformaListHasLoaded = () =>
     return alert.isPresent();
   });
 
+/**
+ * Area 1 labels the amount column «مبلغ نهایی (ریال)» (pinned contract); viewing-proformas.feature
+ * still names it «مبلغ نهایی». The unit is the header's, not the column's, so it is dropped before
+ * the header is matched.
+ */
+const withoutTheCurrency = (header: string): string =>
+  header.replace(/\s*\(ریال\)$/, '');
+
 /** Every row of the list, in the order shown, each keyed by its column's header. */
 const TheProformaRows = (): QuestionAdapter<ProformaListRow[]> =>
   Question.about('the rows of the pro-forma list', async (actor) => {
     const headers = (
       await actor.answer(Text.ofAll(ProformasPage.columnHeaders()))
-    ).map(asTheGherkinWritesIt);
+    )
+      .map(asTheGherkinWritesIt)
+      .map(withoutTheCurrency);
     const read: ProformaListRow[] = [];
     for (const row of await actor.answer(ProformasPage.rows())) {
       const cells = (
@@ -84,9 +97,43 @@ const TheProformaRowsIn = (
     async (actor) =>
       (await actor.answer(TheProformaRows())).map((row) =>
         Object.fromEntries(
-          columns.map((column) => [column, row[column] ?? '(ستون نیست)']),
+          columns.map((column) => [
+            column,
+            row[asTheGherkinWritesIt(column)] ?? '(ستون نیست)',
+          ]),
         ),
       ),
+  );
+
+/** The statuses each choice of the «وضعیت» filter admits; «همه» admits every one. */
+const STATUSES_A_FILTER_ADMITS: Record<string, readonly string[] | 'all'> = {
+  باز: ['در انتظار تأیید', 'تأییدشده'],
+  همه: 'all',
+  'در انتظار تأیید': ['در انتظار تأیید'],
+  تأییدشده: ['تأییدشده'],
+  باطل: ['باطل'],
+  مختومه: ['مختومه'],
+};
+
+const EveryRowAnswersTheFilter = (choice: string) =>
+  Question.about(
+    d`whether every row answers the status filter «${choice}»`,
+    async (actor) => {
+      const admitted = STATUSES_A_FILTER_ADMITS[choice];
+      if (admitted === undefined) {
+        throw new Error(
+          `"${choice}" is not a choice of the pro-forma status filter (expected one of: ` +
+            `${Object.keys(STATUSES_A_FILTER_ADMITS).join(', ')}).`,
+        );
+      }
+      if (admitted === 'all') {
+        return true;
+      }
+      const wanted = admitted.map(asTheGherkinWritesIt);
+      return (await actor.answer(TheProformaRowsIn(['وضعیت']))).every((row) =>
+        wanted.includes(row['وضعیت']),
+      );
+    },
   );
 
 export const ViewTheProformaList = {
@@ -100,6 +147,25 @@ export const ViewTheProformaList = {
       OpenFromTheMainMenu.thePage('پیش‌فاکتورها'),
       WaitUntil(ProformasPage.heading(), isVisible()),
       WaitUntil(TheProformaListHasLoaded(), isTrue()),
+    ),
+
+  /**
+   * «… لیست پیش‌فاکتورها را با فیلتر وضعیت «…» مشاهده می کند» (area 1) — the list from the main
+   * menu, then the «وضعیت» select set to the choice. The filter is the page's own (the API answers
+   * every status), so the list has answered once the select shows the choice and every row's
+   * «وضعیت» is one the choice admits.
+   */
+  withTheStatusFilter: (choice: string): Task =>
+    Task.where(
+      d`#actor views the pro-forma list filtered by status «${choice}»`,
+      ViewTheProformaList.fromTheMainMenu(),
+      ChooseFromSelect(ProformasPage.statusFilter(), choice),
+      WaitUntil(TheProformaListHasLoaded(), isTrue()),
+      WaitUntil(EveryRowAnswersTheFilter(choice), isTrue()),
+      Ensure.that(
+        Text.of(ProformasPage.statusFilter()).as(asTheGherkinWritesIt),
+        includes(asTheGherkinWritesIt(choice)),
+      ),
     ),
 
   /**
@@ -163,5 +229,22 @@ export const EnsureTheProformaListWasWithheld = (): Task =>
         return Array.isArray(body?.items);
       }),
       isFalse(),
+    ),
+  );
+
+/**
+ * «پیش‌فاکتورهای «A, B» نمایش داده شوند» (area 1) — the list the actor viewed shows exactly these
+ * numbers, in this order (newest first); «-» is none.
+ */
+export const EnsureTheProformasShownAre = (numbers: readonly string[]): Task =>
+  Task.where(
+    d`#actor ensures the pro-formas shown are ${numbers.join(', ') || 'none'}`,
+    Ensure.that(
+      Question.about('the numbers of the pro-formas shown', async (actor) =>
+        (await actor.answer(TheProformaRowsIn(['شماره']))).map(
+          (row) => row['شماره'],
+        ),
+      ),
+      equals(numbers.map(asTheGherkinWritesIt)),
     ),
   );

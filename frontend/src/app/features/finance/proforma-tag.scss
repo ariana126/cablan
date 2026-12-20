@@ -1,0 +1,53 @@
+:host {
+  display: inline-flex;
+  max-inline-size: 100%;
+}
+
+/* The design system's 24px state pill; a long flag wraps rather than widening its cell. */
+.proforma-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cablan-space-1);
+  min-block-size: 1.5rem;
+  padding-block: var(--cablan-space-0);
+  padding-inline: var(--cablan-space-2);
+  border-radius: var(--mat-sys-corner-full);
+  font: var(--cablan-meta);
+  font-weight: var(--cablan-weight-semibold);
+}
+
+.proforma-tag__icon {
+  flex: none;
+}
+
+.proforma-tag--awaiting,
+.proforma-tag--no-validity-date,
+.proforma-tag--no-detail-code {
+  background-color: var(--mat-sys-surface-container-high);
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.proforma-tag--approved {
+  background-color: var(--mat-sys-primary-container);
+  color: var(--mat-sys-on-primary-container);
+}
+
+.proforma-tag--void {
+  background-color: var(--mat-sys-surface-container-highest);
+  color: var(--mat-sys-on-surface);
+}
+
+.proforma-tag--closed {
+  background-color: var(--mat-sys-secondary-container);
+  color: var(--mat-sys-on-secondary-container);
+}
+
+.proforma-tag--expires-soon {
+  background-color: var(--mat-sys-tertiary-container);
+  color: var(--mat-sys-on-tertiary-container);
+}
+
+.proforma-tag--expired {
+  background-color: var(--mat-sys-error-container);
+  color: var(--mat-sys-on-error-container);
+}

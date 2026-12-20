@@ -1,17 +1,5 @@
-/**
- * Every series-20 pro-forma dated on or after `@start`, one row each, in one
- * query (ADR 0012: never a query per row). Kept whole in this constant so it
- * can be run by hand against Nosa when the mapping is checked on staging —
- * the adapter has no automated test (no test reaches Nosa).
- *
- * - header `dbo._Proformas`; customer by LEFT JOIN on `dbo._Dets`, so a
- *   pro-forma whose customer matches no detail account is kept
- *   (`customerKnown` 0);
- * - final amount: the sum of its lines' price − direct discount + direct tax
- *   + direct fare (each NULL read as 0), as an exact whole number in text —
- *   never through a float.
- */
-export const PROFORMAS_SINCE_SQL = `
+/** The columns of one pro-forma row, and the tables they come from. */
+const PROFORMA_ROWS = `
 SELECT
   CONVERT(varchar(40), p.pr_Key)            AS reference,
   CONVERT(nvarchar(40), p.pr_Num)           AS number,
@@ -31,8 +19,35 @@ SELECT
   ), 0) AS decimal(38, 0)))                 AS finalAmount
 FROM dbo._Proformas AS p
 LEFT JOIN dbo._Dets AS d ON d.det_Key = p.pr_CustKey
-WHERE p.pr_Series = @series
+`;
+
+/**
+ * Every series-20 pro-forma dated on or after `@start`, one row each, in one
+ * query (ADR 0012: never a query per row). Kept as plain SQL (the shared
+ * `PROFORMA_ROWS` plus its `WHERE`) so it can be run by hand against Nosa when the mapping is checked on staging —
+ * the adapter has no automated test (no test reaches Nosa).
+ *
+ * - header `dbo._Proformas`; customer by LEFT JOIN on `dbo._Dets`, so a
+ *   pro-forma whose customer matches no detail account is kept
+ *   (`customerKnown` 0);
+ * - final amount: the sum of its lines' price − direct discount + direct tax
+ *   + direct fare (each NULL read as 0), as an exact whole number in text —
+ *   never through a float.
+ */
+export const PROFORMAS_SINCE_SQL = `${PROFORMA_ROWS}WHERE p.pr_Series = @series
   AND p.pr_Date >= CAST(@start AS date)
+`;
+
+/**
+ * The one series-20 pro-forma with the reference `@reference` (its key as
+ * text, as `reference` reads it), dated on or after `@start` — the same row
+ * as `PROFORMAS_SINCE_SQL`, one at most. The key is compared as text, so a
+ * reference that is not a number never fails the conversion; the series
+ * and date bounds narrow the rows first.
+ */
+export const PROFORMA_BY_REFERENCE_SQL = `${PROFORMA_ROWS}WHERE p.pr_Series = @series
+  AND p.pr_Date >= CAST(@start AS date)
+  AND CONVERT(varchar(40), p.pr_Key) = @reference
 `;
 
 /** One row of `PROFORMAS_SINCE_SQL`. */

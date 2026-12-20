@@ -1,18 +1,48 @@
+import { MoveProformaCommand } from '@finance/application/commands/move-proforma/move-proforma.command';
+import { GetProformaQuery } from '@finance/application/queries/get-proforma/get-proforma.query';
 import { ListProformasQuery } from '@finance/application/queries/list-proformas/list-proformas.query';
-import { ProformaSummary } from '@finance/domain/value/proforma-summary';
-import { SalesDataUnavailableResponse } from '@finance/infrastructure/http/finance-schemas';
+import {
+  ProformaDetail,
+  ProformaListItem,
+} from '@finance/application/queries/proforma.read-model';
+import { CalendarDate } from '@finance/domain/value/calendar-date.vo';
+import { ProformaMoveName } from '@finance/domain/value/proforma-status-name';
+import { FINANCE_PROBLEMS } from '@finance/infrastructure/http/finance-problems';
+import {
+  moveConflictResponse,
+  ProformaNotFoundResponse,
+  SalesDataUnavailableResponse,
+} from '@finance/infrastructure/http/finance-schemas';
 import { FINANCE_ROLES } from '@framework/domain';
 import {
+  AuthenticatedUser,
+  CurrentUser,
+  domainErrorSchema,
   JwtAuthGuard,
   JwtUnauthorizedSchema,
   Roles,
   RolesGuard,
+  ValidationErrorSchema,
 } from '@framework/infrastructure';
-import { Controller, Get, Logger, UseGuards } from '@nestjs/common';
-import { QueryBus } from '@nestjs/cqrs';
 import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Logger,
+  Param,
+  Post,
+  UseGuards,
+} from '@nestjs/common';
+import { CommandBus, QueryBus } from '@nestjs/cqrs';
+import {
+  ApiBadRequestResponse,
   ApiBearerAuth,
+  ApiConflictResponse,
   ApiForbiddenResponse,
+  ApiNoContentResponse,
+  ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
   ApiServiceUnavailableResponse,
@@ -20,9 +50,41 @@ import {
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 
-import { ProformaListView, ProformaView } from './dto/proforma.view';
+import { ApproveProformaDto } from './dto/approve-proforma.dto';
+import { MoveProformaWithReasonDto } from './dto/move-proforma-with-reason.dto';
+import {
+  ProformaDetailView,
+  ProformaListView,
+  ProformaView,
+} from './dto/proforma.view';
 
-/** «پیش‌فاکتورها»: the sales pro-formas, read live from Nosa (ADR 0012). */
+function badRequestResponse(
+  ...problems: (typeof FINANCE_PROBLEMS)[keyof typeof FINANCE_PROBLEMS][]
+) {
+  return {
+    description:
+      'A malformed body (validation-error), or a refused reason or approval date',
+    schema: {
+      oneOf: [
+        ValidationErrorSchema,
+        ...problems.map((problem) =>
+          domainErrorSchema(
+            problem.type,
+            problem.title,
+            problem.status,
+            problem.detail,
+          ),
+        ),
+      ],
+    },
+  };
+}
+
+/**
+ * «پیش‌فاکتورها»: the sales pro-formas, read live from Nosa (ADR 0012), and
+ * their commercial status (area 1). Every move answers 204; the client then
+ * reads the pro-forma again.
+ */
 @ApiTags('Finance')
 @ApiBearerAuth()
 @Controller('finance/proformas')
@@ -32,28 +94,183 @@ import { ProformaListView, ProformaView } from './dto/proforma.view';
 @ApiForbiddenResponse({
   description: 'The signed-in user’s role may not do this',
 })
+@ApiServiceUnavailableResponse(SalesDataUnavailableResponse)
 export class ProformaController {
   private readonly logger = new Logger(ProformaController.name);
 
-  constructor(private readonly queryBus: QueryBus) {}
+  constructor(
+    private readonly queryBus: QueryBus,
+    private readonly commandBus: CommandBus,
+  ) {}
 
   @Get()
   @ApiOperation({
     summary:
-      'The series-20 pro-formas from the finance start date on, newest first',
+      'The series-20 pro-formas from the finance start date on, newest first, every status',
   })
   @ApiOkResponse({ type: ProformaListView })
-  @ApiServiceUnavailableResponse(SalesDataUnavailableResponse)
   async list(): Promise<ProformaListView> {
-    const proformas = await this.queryBus.execute<
+    const items = await this.queryBus.execute<
       ListProformasQuery,
-      ProformaSummary[]
+      ProformaListItem[]
     >(new ListProformasQuery());
+    return {
+      items: this.logged(() => items.map((item) => ProformaView.of(item))),
+    };
+  }
+
+  @Get(':reference')
+  @ApiOperation({
+    summary:
+      'One pro-forma: its facts, status, flags, the moves allowed now and its history (newest first)',
+  })
+  @ApiOkResponse({ type: ProformaDetailView })
+  @ApiNotFoundResponse(ProformaNotFoundResponse)
+  async detail(
+    @Param('reference') reference: string,
+  ): Promise<ProformaDetailView> {
+    const detail = await this.queryBus.execute<
+      GetProformaQuery,
+      ProformaDetail
+    >(new GetProformaQuery(reference));
+    return this.logged(() => ProformaDetailView.of(detail));
+  }
+
+  @Post(':reference/approval')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    summary: 'Approve an awaiting pro-forma, on the date given or today',
+  })
+  @ApiNoContentResponse({ description: 'Approved' })
+  @ApiBadRequestResponse(
+    badRequestResponse(
+      FINANCE_PROBLEMS.approvalDateInFuture,
+      FINANCE_PROBLEMS.approvalDateBeforeProforma,
+    ),
+  )
+  @ApiNotFoundResponse(ProformaNotFoundResponse)
+  @ApiConflictResponse(moveConflictResponse(true))
+  async approve(
+    @Param('reference') reference: string,
+    @Body() body: ApproveProformaDto,
+    @CurrentUser() actingUser: AuthenticatedUser,
+  ): Promise<void> {
+    await this.commandBus.execute(
+      new MoveProformaCommand(
+        reference,
+        'approve',
+        body.expectedStatus,
+        null,
+        body.approvalDate === undefined
+          ? null
+          : CalendarDate.fromString(body.approvalDate),
+        actingUser.id,
+      ),
+    );
+  }
+
+  @Post(':reference/step-back')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    summary: 'Step an approved pro-forma back to awaiting, with a reason',
+  })
+  @ApiNoContentResponse({ description: 'Stepped back' })
+  @ApiBadRequestResponse(
+    badRequestResponse(FINANCE_PROBLEMS.proformaMoveReasonRequired),
+  )
+  @ApiNotFoundResponse(ProformaNotFoundResponse)
+  @ApiConflictResponse(moveConflictResponse(false))
+  async stepBack(
+    @Param('reference') reference: string,
+    @Body() body: MoveProformaWithReasonDto,
+    @CurrentUser() actingUser: AuthenticatedUser,
+  ): Promise<void> {
+    await this.moveWithReason(reference, 'step-back', body, actingUser);
+  }
+
+  @Post(':reference/voiding')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    summary: 'Void an awaiting or approved pro-forma, with a reason',
+  })
+  @ApiNoContentResponse({ description: 'Voided' })
+  @ApiBadRequestResponse(
+    badRequestResponse(FINANCE_PROBLEMS.proformaMoveReasonRequired),
+  )
+  @ApiNotFoundResponse(ProformaNotFoundResponse)
+  @ApiConflictResponse(moveConflictResponse(false))
+  async voiding(
+    @Param('reference') reference: string,
+    @Body() body: MoveProformaWithReasonDto,
+    @CurrentUser() actingUser: AuthenticatedUser,
+  ): Promise<void> {
+    await this.moveWithReason(reference, 'void', body, actingUser);
+  }
+
+  @Post(':reference/closure')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: 'Close an approved pro-forma, with a reason' })
+  @ApiNoContentResponse({ description: 'Closed' })
+  @ApiBadRequestResponse(
+    badRequestResponse(FINANCE_PROBLEMS.proformaMoveReasonRequired),
+  )
+  @ApiNotFoundResponse(ProformaNotFoundResponse)
+  @ApiConflictResponse(moveConflictResponse(false))
+  async closure(
+    @Param('reference') reference: string,
+    @Body() body: MoveProformaWithReasonDto,
+    @CurrentUser() actingUser: AuthenticatedUser,
+  ): Promise<void> {
+    await this.moveWithReason(reference, 'close', body, actingUser);
+  }
+
+  @Post(':reference/reopening')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    summary:
+      'Reopen a void or closed pro-forma to the status it had before, with a reason',
+  })
+  @ApiNoContentResponse({ description: 'Reopened' })
+  @ApiBadRequestResponse(
+    badRequestResponse(FINANCE_PROBLEMS.proformaMoveReasonRequired),
+  )
+  @ApiNotFoundResponse(ProformaNotFoundResponse)
+  @ApiConflictResponse(moveConflictResponse(false))
+  async reopening(
+    @Param('reference') reference: string,
+    @Body() body: MoveProformaWithReasonDto,
+    @CurrentUser() actingUser: AuthenticatedUser,
+  ): Promise<void> {
+    await this.moveWithReason(reference, 'reopen', body, actingUser);
+  }
+
+  private async moveWithReason(
+    reference: string,
+    move: Exclude<ProformaMoveName, 'approve'>,
+    body: MoveProformaWithReasonDto,
+    actingUser: AuthenticatedUser,
+  ): Promise<void> {
+    await this.commandBus.execute(
+      new MoveProformaCommand(
+        reference,
+        move,
+        body.expectedStatus,
+        body.reason ?? null,
+        null,
+        actingUser.id,
+      ),
+    );
+  }
+
+  /**
+   * The exception filter answers an unmapped error with a bare 500 and logs
+   * nothing, so a view that cannot be built (an amount JSON cannot carry
+   * exactly) is logged here.
+   */
+  private logged<T>(build: () => T): T {
     try {
-      return { items: proformas.map((proforma) => ProformaView.of(proforma)) };
+      return build();
     } catch (error) {
-      // The exception filter answers an unmapped error with a bare 500 and
-      // logs nothing, so the reason is logged here.
       this.logger.error(error instanceof Error ? error.message : String(error));
       throw error;
     }

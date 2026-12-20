@@ -184,6 +184,13 @@ export const routes: Routes = [
     title: 'پیش‌فاکتورها · کابلان',
     load: () => import('./features/finance/proformas-page').then((m) => m.ProformasPage),
   }),
+  // Finance area 1: one pro-forma, `:reference` bound as the page's input; the list's rule
+  // (`within` in navigation.ts), so a bookmark lands home while finance is off.
+  guardedRoute({
+    path: 'finance/proformas/:reference',
+    title: 'پیش‌فاکتور · کابلان',
+    load: () => import('./features/finance/proforma-page').then((m) => m.ProformaPage),
+  }),
   guardedRoute({
     path: 'audit-log',
     title: 'رویداد های سیستم · کابلان',

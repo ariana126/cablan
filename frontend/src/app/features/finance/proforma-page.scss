@@ -1,0 +1,108 @@
+.page {
+  max-inline-size: var(--cablan-page-width);
+  min-inline-size: 0;
+}
+
+.proforma-head {
+  align-items: flex-start;
+}
+
+.proforma-head__title {
+  font: var(--cablan-page-title);
+  overflow-wrap: anywhere;
+}
+
+/* The design system's container: tone and a hairline, never a shadow. */
+.facts-panel,
+.warnings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cablan-space-4);
+  padding: var(--cablan-space-4);
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: var(--mat-sys-corner-medium);
+  background-color: var(--mat-sys-surface-container-lowest);
+}
+
+.panel-title {
+  font: var(--cablan-card-title);
+}
+
+/* Key facts: label over value, as many columns as fit — one on a phone. */
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 11rem), 1fr));
+  gap: var(--cablan-space-4);
+  margin: 0;
+}
+
+.fact {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cablan-space-1);
+  min-inline-size: 0;
+
+  dt {
+    color: var(--mat-sys-on-surface-variant);
+    font: var(--cablan-table-header);
+  }
+
+  dd {
+    margin: 0;
+    font: var(--cablan-data);
+    overflow-wrap: anywhere;
+  }
+}
+
+.fact__number {
+  font-variant-numeric: tabular-nums;
+}
+
+/* What Nosa does not record reads as absent, not as data. */
+.fact__missing {
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.moves {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cablan-space-2);
+  padding-block-start: var(--cablan-space-4);
+  border-block-start: 1px solid var(--mat-sys-outline-variant);
+}
+
+/* Attention, not error: the panel's edge says it, each item's tag says which. */
+.warnings {
+  border-inline-start: var(--cablan-space-1) solid var(--mat-sys-tertiary);
+}
+
+.warnings__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cablan-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.warning {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cablan-space-2);
+  min-inline-size: 0;
+}
+
+.warning__fix {
+  min-inline-size: 0;
+  max-inline-size: var(--cablan-measure);
+}
+
+table {
+  inline-size: 100%;
+}
+
+.history__reason {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}

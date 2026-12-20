@@ -514,6 +514,7 @@ describe('daily BOM review', () => {
         ),
     );
     expect(returned).toEqual({
+      recordType: 'Bom',
       changes: [
         {
           field: 'approvalStatus',
@@ -525,6 +526,7 @@ describe('daily BOM review', () => {
       subject: { field: 'trackingNumber', value: newTrackingNumber },
     });
     expect(edited).toEqual({
+      recordType: 'Bom',
       changes: [
         {
           field: 'trackingNumber',

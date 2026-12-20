@@ -19,6 +19,20 @@ export const toIsoCalendarDate = (date: Date): string =>
     String(date.getDate()).padStart(2, '0'),
   ].join('-');
 
+/** An ISO date as the local midnight of that day — the shape the datepickers write — or `null` when
+ * it is not one (an impossible month or day included). */
+export const fromIsoCalendarDate = (isoDate: string): Date | null => {
+  const match = ISO_CALENDAR_DATE.exec(isoDate);
+  if (match === null) {
+    return null;
+  }
+  const [, year, month, day] = match.map(Number);
+  const date = new Date(year, month - 1, day);
+  return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day
+    ? date
+    : null;
+};
+
 /** An ISO date as a visitor reads it: zero-padded Jalali `۱۴۰۵/۰۷/۰۱`, or `—` when unreadable. */
 export const formatJalaliCalendarDate = (isoDate: string): string => {
   const match = ISO_CALENDAR_DATE.exec(isoDate);

@@ -94,8 +94,20 @@ import {
   ReactivateEquipment,
 } from '../../screenplay/maintenance-management/equipment-lifecycle';
 import { DeleteMaintenanceExecution } from '../../screenplay/maintenance-management/pm-execution-deletion';
+import { performAsTheSystemAdmin } from '../../screenplay/common/observer';
+import { proformaMovesAre } from '../../screenplay/common/proforma-audit-context';
+import { RecordProformasInNosa } from '../../screenplay/finance/sales-documents';
+import { moveTheProformaAsAPrecondition } from '../../screenplay/finance/proforma-status';
+import {
+  EnsureNoAuditEventOfRecordType,
+  EnsureTheLatestAuditEventIsOfType,
+} from '../../screenplay/audit-logging/proforma-audit';
 
 const NOT_SET = '-';
+
+/** What viewing-audit-log's pro-forma leaves unstated, and the seeding endpoint requires. */
+const UNSTATED_DETAIL_CODE = '02/1/002';
+const UNSTATED_FINAL_AMOUNT = 100_000_000;
 
 // Also tells the shared «مواد اولیه «…» با کد «…» در سیستم ثبت شده باشد» that, in this feature, it
 // states a precondition (`material-statement-context.ts`).
@@ -448,12 +460,20 @@ Then(
     ),
 );
 
+// Said of a bulk import (a «تغییرات» table of sentences, the latest entry's lines in file order)
+// and of a pro-forma move (a «فیلد | مقدار قبلی | مقدار جدید» table, on the entry «آخرین رویداد، رویداد
+// … با نوع رکورد …» took as «آن رویداد», regardless of order) — told apart by the table's header.
 Then('جزئیات تغییرات آن رویداد به صورت زیر باشد', (table: DataTable) =>
-  actorInTheSpotlight().attemptsTo(
-    EnsureTheChangesOfTheLatestAuditEventAre(
-      table.hashes().map((row) => importChangeLineFor(row['تغییرات'])),
-    ),
-  ),
+  table.raw()[0]?.includes('فیلد')
+    ? actorInTheSpotlight().attemptsTo(
+        ViewTargetAuditEventDetails(),
+        EnsureAuditEventChangesAreExactly(changesFrom(table)),
+      )
+    : actorInTheSpotlight().attemptsTo(
+        EnsureTheChangesOfTheLatestAuditEventAre(
+          table.hashes().map((row) => importChangeLineFor(row['تغییرات'])),
+        ),
+      ),
 );
 
 Given(
@@ -709,5 +729,54 @@ Then(
       label,
       personaName,
       recordTypeLabel,
+    ),
+);
+
+// قانون: تغییر وضعیت پیش‌فاکتورها در گزارش رویدادها ثبت می شود و فقط مدیر سیستم آن را می بیند
+// (finance area 1). The pro-forma is put in Nosa through the test stack's door; the moves are made by
+// the persona named and waited for in the log (`finance/proforma-status.ts`). «{persona} پیش‌فاکتور
+// … را با تاریخ تأیید … تأیید کرده باشد» is proforma-status's too: step-definitions/common.steps.ts.
+// «… لیست رویدادهای سیستم را بدون فیلتر مشاهده می کند», «رویدادهای سیستم به او نشان داده شود» and
+// «جزئیات تغییرات آن رویداد به صورت زیر باشد» are above.
+
+Given(
+  'اینکه پیش‌فاکتور سری {int} با شماره {string} و تاریخ {string} برای مشتری {string} در نوسا ثبت شده باشد',
+  (series: number, number: string, date: string, customerName: string) => {
+    proformaMovesAre('watched');
+    return performAsTheSystemAdmin(
+      RecordProformasInNosa([
+        {
+          series,
+          number,
+          date,
+          validUntil: null,
+          // The Gherkin names the customer only; the seeding endpoint needs a detail code too.
+          customer: { detailCode: UNSTATED_DETAIL_CODE, name: customerName },
+          finalAmount: UNSTATED_FINAL_AMOUNT,
+        },
+      ]),
+    );
+  },
+);
+
+Given(
+  '{actorName} پیش‌فاکتور {string} را با دلیل {string} باطل کرده باشد',
+  (personaName: string, number: string, reason: string) =>
+    moveTheProformaAsAPrecondition(personaName, number, 'void', { reason }),
+);
+
+Then(
+  'آخرین رویداد، رویداد {string} توسط {actorName} با نوع رکورد {string} باشد',
+  (label: string, personaName: string, recordTypeLabel: string) =>
+    actorInTheSpotlight().attemptsTo(
+      EnsureTheLatestAuditEventIsOfType(label, personaName, recordTypeLabel),
+    ),
+);
+
+Then(
+  'هیچ رویدادی با نوع رکورد {string} در آن نباشد',
+  (recordTypeLabel: string) =>
+    actorInTheSpotlight().attemptsTo(
+      EnsureNoAuditEventOfRecordType(recordTypeLabel),
     ),
 );

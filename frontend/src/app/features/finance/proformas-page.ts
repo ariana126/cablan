@@ -1,6 +1,8 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
+import { MatFormField, MatLabel } from '@angular/material/form-field';
+import { MatOption, MatSelect } from '@angular/material/select';
 import {
   MatCell,
   MatCellDef,
@@ -13,6 +15,7 @@ import {
   MatRowDef,
   MatTable,
 } from '@angular/material/table';
+import { RouterLink } from '@angular/router';
 
 import { formatJalaliCalendarDate } from '../../core/date/calendar-date';
 import { AppProforma, ProformasGateway } from '../../core/finance/proformas-gateway';
@@ -24,19 +27,35 @@ import { PageHeader } from '../../ui/page-header/page-header';
 import { PersianNumberPipe } from '../../ui/persian-number/persian-number-pipe';
 import { PagedRows } from '../../ui/paged-rows/paged-rows';
 import { RowsPaginator } from '../../ui/paged-rows/rows-paginator';
+import { ProformaFlagTag } from './proforma-flag-tag';
+import { admitsStatus, ProformaStatusFilter, STATUS_FILTER_CHOICES } from './proforma-labels';
+import { ProformaStatusBadge } from './proforma-status-badge';
 
-const DISPLAYED_COLUMNS = ['number', 'date', 'validUntil', 'customer', 'detailCode', 'finalAmount'];
+const DISPLAYED_COLUMNS = [
+  'number',
+  'date',
+  'validUntil',
+  'customer',
+  'detailCode',
+  'finalAmount',
+  'status',
+  'flags',
+];
 
 /**
  * `/finance/proformas` — «مالی › پیش‌فاکتورها» (finance area 0, ADR 0012): Nosa's series-20
- * pro-formas from the finance start date on, newest first, read live and only read. The API does
- * the choosing and the ordering; this page only shows what it answers.
+ * pro-formas from the finance start date on, newest first, read live. The API does the choosing
+ * and the ordering, and answers every status; since area 1 (pro-forma status) the page filters by
+ * status itself — «باز» (awaiting and approved) by default — and counts and pages what is left.
  *
- * **The markup is a contract** with the acceptance suite: the `h1` «پیش‌فاکتورها»; a native
- * `<table mat-table>` named «پیش‌فاکتورها» (`aria-label`) whose `thead th` name the columns —
- * «شماره»، «تاریخ»، «اعتبار تا»، «مشتری»، «کد تفصیلی»، «مبلغ نهایی» — and whose `tbody tr` / `td`
- * are the pro-formas; the data sheet's `mat-progress-bar` (`role="progressbar"`) only while
- * loading; «پیش‌فاکتوری یافت نشد» in a `<p>` for none; and instead of the table a `role="alert"`:
+ * **The markup is a contract** with the acceptance suite: the `h1` «پیش‌فاکتورها»; a `mat-select`
+ * labelled «وضعیت» in the sheet's filter slot; a native `<table mat-table>` named «پیش‌فاکتورها»
+ * (`aria-label`) whose `thead th` name the columns — «شماره»، «تاریخ»، «اعتبار تا»، «مشتری»، «کد
+ * تفصیلی»، «مبلغ نهایی (ریال)»، «وضعیت»، «هشدار» — and whose `tbody tr` / `td` are the pro-formas;
+ * the number a link named by the number alone, to `/finance/proformas/:reference`; «هشدار» one tag
+ * per flag in a list, empty for none; the data sheet's `mat-progress-bar` (`role="progressbar"`)
+ * only while loading; «پیش‌فاکتوری یافت نشد» in a `<p>` for none (under the filter too); and
+ * instead of the table a `role="alert"`:
  * «اطلاعات نوسا در دسترس نیست.» for a 503 `sales-data-unavailable`, the ordinary «فهرست پیش‌فاکتورها
  * بارگذاری نشد.» for any other failure.
  */
@@ -47,6 +66,10 @@ const DISPLAYED_COLUMNS = ['number', 'date', 'validUntil', 'customer', 'detailCo
     EmptyState,
     ErrorBanner,
     MatCell,
+    MatFormField,
+    MatLabel,
+    MatOption,
+    MatSelect,
     MatCellDef,
     MatColumnDef,
     MatHeaderCell,
@@ -58,6 +81,9 @@ const DISPLAYED_COLUMNS = ['number', 'date', 'validUntil', 'customer', 'detailCo
     MatTable,
     PageHeader,
     PersianNumberPipe,
+    ProformaFlagTag,
+    ProformaStatusBadge,
+    RouterLink,
     RowsPaginator,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -74,6 +100,22 @@ const DISPLAYED_COLUMNS = ['number', 'date', 'validUntil', 'customer', 'detailCo
         [loading]="proformasResource.isLoading()"
         loadingLabel="در حال بارگذاری پیش‌فاکتورها"
       >
+        @if (proformasResource.hasValue()) {
+          <mat-form-field
+            sheetFilters
+            class="status-filter"
+            appearance="outline"
+            subscriptSizing="dynamic"
+          >
+            <mat-label>وضعیت</mat-label>
+            <mat-select [(value)]="statusFilter">
+              @for (choice of statusChoices; track choice.value) {
+                <mat-option [value]="choice.value">{{ choice.label }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+        }
+
         @if (proformasResource.isLoading()) {
           <!-- The sheet's progress bar says it; nothing to draw until the answer arrives. -->
         } @else if (salesDataUnavailable()) {
@@ -96,7 +138,11 @@ const DISPLAYED_COLUMNS = ['number', 'date', 'validUntil', 'customer', 'detailCo
             <ng-container matColumnDef="number">
               <th mat-header-cell *matHeaderCellDef>شماره</th>
               <td mat-cell *matCellDef="let proforma">
-                <bdi class="cell-id">{{ proforma.number }}</bdi>
+                <a
+                  class="cell-id proforma-link"
+                  [routerLink]="['/finance/proformas', proforma.reference]"
+                  ><bdi>{{ proforma.number }}</bdi></a
+                >
               </td>
             </ng-container>
 
@@ -141,9 +187,29 @@ const DISPLAYED_COLUMNS = ['number', 'date', 'validUntil', 'customer', 'detailCo
             </ng-container>
 
             <ng-container matColumnDef="finalAmount">
-              <th mat-header-cell *matHeaderCellDef>مبلغ نهایی</th>
+              <th mat-header-cell *matHeaderCellDef>مبلغ نهایی (ریال)</th>
               <td mat-cell *matCellDef="let proforma">
                 <span class="cell-end">{{ proforma.finalAmount | persianNumber }}</span>
+              </td>
+            </ng-container>
+
+            <ng-container matColumnDef="status">
+              <th mat-header-cell *matHeaderCellDef>وضعیت</th>
+              <td mat-cell *matCellDef="let proforma">
+                <app-proforma-status-badge [status]="proforma.status" />
+              </td>
+            </ng-container>
+
+            <ng-container matColumnDef="flags">
+              <th mat-header-cell *matHeaderCellDef>هشدار</th>
+              <td mat-cell *matCellDef="let proforma">
+                @if (proforma.flags.length) {
+                  <ul class="flag-list">
+                    @for (flag of proforma.flags; track flag) {
+                      <li><app-proforma-flag-tag [flag]="flag" /></li>
+                    }
+                  </ul>
+                }
               </td>
             </ng-container>
 
@@ -162,20 +228,30 @@ export class ProformasPage {
   private readonly gateway = inject(ProformasGateway);
 
   protected readonly displayedColumns = DISPLAYED_COLUMNS;
+  protected readonly statusChoices = STATUS_FILTER_CHOICES;
+
+  /** The «وضعیت» filter — «باز» until the visitor picks another. */
+  protected readonly statusFilter = signal<ProformaStatusFilter>('open');
 
   protected readonly proformasResource = rxResource({
     stream: () => this.gateway.list(),
     defaultValue: [] as AppProforma[],
   });
 
-  /** The pro-formas, or none while loading or failed — `value()` throws in an error state. Typed
-   * explicitly: the table's row context otherwise infers `any`. */
-  protected readonly rows = computed<AppProforma[]>(() =>
-    this.proformasResource.hasValue() ? this.proformasResource.value() : [],
-  );
+  /** The pro-formas the filter lets through, or none while loading or failed — `value()` throws in
+   * an error state. Typed explicitly: the table's row context otherwise infers `any`. */
+  protected readonly rows = computed<AppProforma[]>(() => {
+    if (!this.proformasResource.hasValue()) {
+      return [];
+    }
+    const filter = this.statusFilter();
+    return this.proformasResource
+      .value()
+      .filter((proforma) => admitsStatus(filter, proforma.status));
+  });
 
-  /** The page of the pro-formas the table shows. */
-  protected readonly paged = new PagedRows(this.rows);
+  /** The page of the pro-formas the table shows; another status filter starts from the first. */
+  protected readonly paged = new PagedRows(this.rows, this.statusFilter);
 
   /**
    * Whether the API refused because Nosa cannot be read — 503 `sales-data-unavailable`, by its

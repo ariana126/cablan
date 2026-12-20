@@ -8,6 +8,11 @@ import { OrderDefinedAuditHandler } from '@audit-logging/application/event-handl
 import { OrderDeletedAuditHandler } from '@audit-logging/application/event-handlers/boms/order-deleted.handler';
 import { OrderEditedAuditHandler } from '@audit-logging/application/event-handlers/boms/order-edited.handler';
 import { OrderMiCodeAddedAuditHandler } from '@audit-logging/application/event-handlers/boms/order-mi-code-added.handler';
+import { ProformaApprovedAuditHandler } from '@audit-logging/application/event-handlers/finance/proforma-approved.handler';
+import { ProformaClosedAuditHandler } from '@audit-logging/application/event-handlers/finance/proforma-closed.handler';
+import { ProformaReopenedAuditHandler } from '@audit-logging/application/event-handlers/finance/proforma-reopened.handler';
+import { ProformaSteppedBackAuditHandler } from '@audit-logging/application/event-handlers/finance/proforma-stepped-back.handler';
+import { ProformaVoidedAuditHandler } from '@audit-logging/application/event-handlers/finance/proforma-voided.handler';
 import { UserDeletedAuditHandler } from '@audit-logging/application/event-handlers/identity/user-deleted.handler';
 import { UserEditedAuditHandler } from '@audit-logging/application/event-handlers/identity/user-edited.handler';
 import { UserRegisteredAuditHandler } from '@audit-logging/application/event-handlers/identity/user-registered.handler';
@@ -146,4 +151,11 @@ export const EventHandlers = [
   QcActivityUnassignedAuditHandler,
   QcExecutionRecordedAuditHandler,
   QcExecutionDeletedAuditHandler,
+  // finance: a pro-forma's commercial status (area 1). Its events exist only
+  // while finance is on; with it off these handlers simply never fire.
+  ProformaApprovedAuditHandler,
+  ProformaSteppedBackAuditHandler,
+  ProformaVoidedAuditHandler,
+  ProformaClosedAuditHandler,
+  ProformaReopenedAuditHandler,
 ];

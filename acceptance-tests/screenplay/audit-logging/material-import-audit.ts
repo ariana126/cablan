@@ -224,6 +224,15 @@ const EVENT_BY_LABEL: Record<
   { recordType: AuditRecordType; action: AuditAction }
 > = {
   'بارگذاری گروهی': { recordType: 'MaterialImport', action: 'Imported' },
+  // Finance area 1's pro-forma moves (pinned contract's event names).
+  'تأیید پیش‌فاکتور': { recordType: 'Proforma', action: 'Approved' },
+  'برگشت پیش‌فاکتور به در انتظار تأیید': {
+    recordType: 'Proforma',
+    action: 'ReturnedToPending',
+  },
+  'ابطال پیش‌فاکتور': { recordType: 'Proforma', action: 'Voided' },
+  'مختومه کردن پیش‌فاکتور': { recordType: 'Proforma', action: 'Closed' },
+  'بازگشایی پیش‌فاکتور': { recordType: 'Proforma', action: 'Reopened' },
 };
 
 export const auditEventFor = (label: string) => {

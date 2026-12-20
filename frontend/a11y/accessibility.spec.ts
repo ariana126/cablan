@@ -71,7 +71,11 @@ const authenticatedRoutes: string[] = [
   '/qc-executions',
   // Finance area 0 (ADR 0012), with finance switched on by the `/api/features` stub: a pro-forma
   // with no validity date and one whose customer matches no detail account are among its rows.
+  // Area 1 added the «وضعیت» filter and the status and flag pills to it, and a pro-forma's page:
+  // one awaiting approval with every flag and a history, and one approved, expiring soon.
   '/finance/proformas',
+  '/finance/proformas/1',
+  '/finance/proformas/2',
 ];
 
 /**
@@ -234,6 +238,57 @@ const SAMPLE_EDIT_HISTORY = [
   },
 ];
 
+/** Finance area 1: the pro-formas whose page is audited, by reference. */
+const SAMPLE_PROFORMAS: Readonly<Record<string, object>> = {
+  // Awaiting approval, every flag up, a history of an approval and its step back.
+  '1': {
+    reference: '1',
+    number: '1405091401',
+    date: '2026-12-05',
+    validUntil: null,
+    customer: { detailCode: null, name: 'بازرگانی نمونه' },
+    finalAmount: 168520000,
+    status: 'awaiting',
+    approvalDate: null,
+    flags: ['expired', 'no-validity-date', 'no-detail-code'],
+    allowedMoves: ['approve', 'void'],
+    history: [
+      {
+        move: 'step-back',
+        fromStatus: 'approved',
+        toStatus: 'awaiting',
+        by: 'کاربر نمونه',
+        at: '2026-12-07T08:00:00.000Z',
+        reason: 'تاریخ تأیید اشتباه ثبت شده بود',
+        approvalDate: null,
+      },
+      {
+        move: 'approve',
+        fromStatus: 'awaiting',
+        toStatus: 'approved',
+        by: 'کاربر نمونه',
+        at: '2026-12-06T06:30:00.000Z',
+        reason: null,
+        approvalDate: '2026-12-06',
+      },
+    ],
+  },
+  // Approved, expiring soon, never moved since — so its history is the empty note.
+  '2': {
+    reference: '2',
+    number: '1405090801',
+    date: '2026-11-29',
+    validUntil: '2026-12-11',
+    customer: { detailCode: '02/1/002', name: 'الکتریک نمونه' },
+    finalAmount: 165920000,
+    status: 'approved',
+    approvalDate: '2026-12-01',
+    flags: ['expires-soon'],
+    allowedMoves: ['step-back', 'void', 'close'],
+    history: [],
+  },
+};
+
 async function seedAuthenticatedPage(page: Page): Promise<void> {
   await page.addInitScript(
     ({ tokenKey, receivedAtKey, token }) => {
@@ -273,6 +328,9 @@ async function seedAuthenticatedPage(page: Page): Promise<void> {
             validUntil: null,
             customer: { detailCode: '02/1/001', name: 'بازرگانی نمونه' },
             finalAmount: 168520000,
+            status: 'awaiting',
+            approvalDate: null,
+            flags: ['no-validity-date'],
           },
           {
             reference: '2',
@@ -281,11 +339,50 @@ async function seedAuthenticatedPage(page: Page): Promise<void> {
             validUntil: '2026-12-11',
             customer: { detailCode: null, name: null },
             finalAmount: 165920000,
+            status: 'approved',
+            approvalDate: '2026-12-01',
+            flags: ['expires-soon', 'no-detail-code'],
+          },
+          // Out of the default «باز» view; graded with «همه» chosen (`showEveryProforma`).
+          {
+            reference: '3',
+            number: '1405080101',
+            date: '2026-10-23',
+            validUntil: '2026-11-02',
+            customer: { detailCode: '02/1/003', name: 'سیم و کابل نمونه' },
+            finalAmount: 98000000,
+            status: 'void',
+            approvalDate: null,
+            flags: ['expired'],
+          },
+          {
+            reference: '4',
+            number: '1405070101',
+            date: '2026-09-23',
+            validUntil: '2026-10-03',
+            customer: { detailCode: '02/1/004', name: 'الکتریک نمونه' },
+            finalAmount: 54000000,
+            status: 'closed',
+            approvalDate: '2026-09-25',
+            flags: [],
           },
         ],
       },
     }),
   );
+  // Finance area 1: a pro-forma's page, by reference (the single `*` stops at the next `/`, so the
+  // moves' POSTs under it fall through to their own stubs).
+  await page.route('**/api/finance/proformas/*', (route) => {
+    const reference = new URL(route.request().url()).pathname.split('/').pop();
+    const proforma = SAMPLE_PROFORMAS[reference ?? ''];
+    return proforma === undefined
+      ? route.fulfill({
+          status: 404,
+          contentType: 'application/problem+json',
+          json: { type: `${PROBLEMS}/proforma-not-found`, title: 'Not Found', status: 404 },
+        })
+      : route.fulfill({ json: proforma });
+  });
   await page.route('**/api/materials', (route) =>
     route.fulfill({ json: [{ id: '1', name: 'مادهٔ اولیهٔ نمونه', code: 'RM-001' }] }),
   );
@@ -2585,6 +2682,72 @@ for (const colourScheme of colourSchemes) {
   }) => {
     await seedAuthenticatedPage(page);
     await auditRoute(page, '/boms', colourScheme, useStatusFilter);
+  });
+}
+
+/** Finance area 1: the list with «همه» chosen, so a void and a closed pro-forma are on it. */
+async function showEveryProforma(page: Page): Promise<void> {
+  await page.getByRole('combobox', { name: 'وضعیت' }).click();
+  await page.getByRole('option', { name: 'همه', exact: true }).click();
+  await expect(page.getByRole('cell', { name: '1405070101', exact: true })).toBeVisible();
+}
+
+/** Finance area 1: a pro-forma's move dialog, opened from its button on the page. */
+async function openProformaMove(page: Page, move: string, title: string): Promise<Locator> {
+  await page.getByRole('button', { name: move, exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: title, exact: true });
+  await expect(dialog).toBeVisible();
+  return dialog;
+}
+
+for (const colourScheme of colourSchemes) {
+  test(`/finance/proformas with every status shown has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
+    page,
+  }) => {
+    await seedAuthenticatedPage(page);
+    await auditRoute(page, '/finance/proformas', colourScheme, showEveryProforma);
+  });
+
+  test(`/finance/proformas/1's approval dialog has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
+    page,
+  }) => {
+    await seedAuthenticatedPage(page);
+    await auditRoute(page, '/finance/proformas/1', colourScheme, async (opened) => {
+      await openProformaMove(opened, 'تأیید', 'تأیید پیش‌فاکتور');
+    });
+  });
+
+  test(`/finance/proformas/1's void dialog sent without a reason has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
+    page,
+  }) => {
+    await seedAuthenticatedPage(page);
+    await auditRoute(page, '/finance/proformas/1', colourScheme, async (opened) => {
+      const dialog = await openProformaMove(opened, 'ابطال', 'ابطال پیش‌فاکتور');
+      await dialog.getByRole('button', { name: 'ثبت', exact: true }).click();
+      await expect(dialog.getByText('دلیل را بنویسید.')).toBeVisible();
+    });
+  });
+
+  test(`/finance/proformas/2's close refused, in its dialog, has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
+    page,
+  }) => {
+    await seedAuthenticatedPage(page);
+    await refuse(page, '**/api/finance/proformas/2/closure', {
+      type: `${PROBLEMS}/proforma-move-not-allowed`,
+    });
+    await auditRoute(page, '/finance/proformas/2', colourScheme, async (opened) => {
+      const dialog = await openProformaMove(opened, 'مختومه کردن', 'مختومه کردن پیش‌فاکتور');
+      await dialog.getByRole('textbox', { name: 'دلیل' }).fill('پرداخت کامل شد');
+      await dialog.getByRole('button', { name: 'ثبت', exact: true }).click();
+      await expect(dialog.getByRole('alert')).toBeVisible();
+    });
+  });
+
+  test(`a pro-forma not in the sales data has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
+    page,
+  }) => {
+    await seedAuthenticatedPage(page);
+    await auditRoute(page, '/finance/proformas/no-such', colourScheme);
   });
 }
 

@@ -19,10 +19,14 @@ export const ACTION_LABELS: Readonly<Record<AppAuditAction, string>> = {
   Moved: 'انتقال',
   Activated: 'فعال‌سازی',
   RegisteredTemporarily: 'ثبت موقت',
+  Voided: 'ابطال',
+  Closed: 'مختومه کردن',
+  Reopened: 'بازگشایی',
 };
 
 /** The entries whose action reads better named for its record — the System Admin's maintenance
- * deletions and reactivation (issue #110), and temporary products (issue #152). */
+ * deletions and reactivation (issue #110), temporary products (issue #152), and a pro-forma's moves
+ * (finance area 1). */
 const RECORD_ACTION_LABELS: Readonly<
   Partial<Record<AppRecordType, Partial<Record<AppAuditAction, string>>>>
 > = {
@@ -35,6 +39,14 @@ const RECORD_ACTION_LABELS: Readonly<
     Deactivated: 'غیرفعال‌سازی ثبت محصول موقت',
   },
   Product: { RegisteredTemporarily: 'ثبت محصول موقت' },
+  // Finance area 1: each move named as its dialog on the pro-forma's page is titled.
+  Proforma: {
+    Approved: 'تأیید پیش‌فاکتور',
+    ReturnedToPending: 'برگشت پیش‌فاکتور به در انتظار تأیید',
+    Voided: 'ابطال پیش‌فاکتور',
+    Closed: 'مختومه کردن پیش‌فاکتور',
+    Reopened: 'بازگشایی پیش‌فاکتور',
+  },
 };
 
 /** What the log's «نوع رویداد» column says for one entry. */

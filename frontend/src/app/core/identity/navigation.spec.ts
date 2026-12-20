@@ -328,6 +328,28 @@ describe('navigation', () => {
     ).toEqual(['صفحهٔ اصلی', 'مالی', 'پیش‌فاکتورها']);
   });
 
+  // Finance area 1: a pro-forma's page stands in for the list.
+  it('leads a pro-forma’s page through «مالی» to the pro-formas', () => {
+    expect(
+      breadcrumbFor(
+        navigationFor(Role.sales_manager, FINANCE_ON),
+        'finance/proformas/20-1405090801',
+      ).map((crumb) => crumb.label),
+    ).toEqual(['صفحهٔ اصلی', 'مالی', 'پیش‌فاکتورها']);
+  });
+
+  it.each(['finance/proformas/:reference', 'finance/proformas/20-1405090801'])(
+    'lets exactly the finance staff reach a pro-forma’s page while finance is on (%s)',
+    (path) => {
+      expect(Object.values(Role).filter((role) => canReach(path, role, FINANCE_ON))).toEqual([
+        Role.system_admin,
+        Role.sales_accountant,
+        Role.sales_manager,
+      ]);
+      expect(Object.values(Role).filter((role) => canReach(path, role))).toEqual([]);
+    },
+  );
+
   it('lists the pages under a category, nested ones included, in menu order', () => {
     const qualityControl = category(navigationFor(Role.system_admin), 'quality-control');
 
@@ -611,6 +633,10 @@ describe('navigation', () => {
   describe('switchedOff', () => {
     it('names a page of a section that is off', () => {
       expect(isSwitchedOff('finance/proformas', NO_FEATURES)).toBe(true);
+    });
+
+    it('names a pro-forma’s page while finance is off', () => {
+      expect(isSwitchedOff('finance/proformas/20-1405090801', NO_FEATURES)).toBe(true);
     });
 
     it('leaves a page of a section that is on', () => {

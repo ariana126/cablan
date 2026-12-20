@@ -94,4 +94,31 @@ describe('InMemorySalesDocuments', () => {
 
     expect(answered.map((proforma) => proforma.number)).toEqual(['1405090801']);
   });
+
+  describe('one pro-forma by reference', () => {
+    it('answers the one with that reference', async () => {
+      const sut = new InMemorySalesDocuments();
+      sut.replaceWith([ARIAN_SIM, ELECTRIC_PARS]);
+
+      const answered = await sut.proformaByReference('in-memory-2', START);
+
+      expect(answered?.number).toBe('1405090801');
+    });
+
+    it.each([
+      ['another series', 'in-memory-3'],
+      ['a date before the start', 'in-memory-4'],
+      ['no such reference', 'in-memory-9'],
+    ])('answers null for %s', async (_case, reference) => {
+      const sut = new InMemorySalesDocuments();
+      sut.replaceWith([
+        ARIAN_SIM,
+        ELECTRIC_PARS,
+        NOOR_TABAN_SERIES_10,
+        NOOR_TABAN_BEFORE_START,
+      ]);
+
+      expect(await sut.proformaByReference(reference, START)).toBeNull();
+    });
+  });
 });

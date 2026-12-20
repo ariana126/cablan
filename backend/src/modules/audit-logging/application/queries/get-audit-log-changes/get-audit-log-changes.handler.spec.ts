@@ -1,5 +1,6 @@
+import { AuditRecordType } from '@audit-logging/application/service/audit-log.repository';
 import { InMemoryAuditLogRepository } from '@audit-logging/application/support/in-memory-audit-log-repository';
-import { EntityNotFound, Identity } from '@framework/domain';
+import { EntityNotFound, Identity, Role } from '@framework/domain';
 
 import { GetAuditLogChangesHandler } from './get-audit-log-changes.handler';
 import { GetAuditLogChangesQuery } from './get-audit-log-changes.query';
@@ -66,6 +67,27 @@ describe('GetAuditLogChangesHandler', () => {
 
     await expect(
       sut.execute(new GetAuditLogChangesQuery(Identity.new())),
+    ).rejects.toBeInstanceOf(EntityNotFound);
+  });
+
+  it('answers a pro-forma entry to the System Admin and as not found to anyone else', async () => {
+    const auditLogRepository = new InMemoryAuditLogRepository();
+    const id = Identity.new();
+    auditLogRepository.seedChanges(
+      id.asString(),
+      [{ field: 'reason', previousValue: '', newValue: 'دلیل' }],
+      { field: 'proforma', value: '1405091401' },
+      AuditRecordType.Proforma,
+    );
+    const sut = new GetAuditLogChangesHandler(auditLogRepository);
+
+    const shown = await sut.execute(
+      new GetAuditLogChangesQuery(id, Role.SystemAdmin),
+    );
+
+    expect(shown.changes).toHaveLength(1);
+    await expect(
+      sut.execute(new GetAuditLogChangesQuery(id, Role.FactoryManager)),
     ).rejects.toBeInstanceOf(EntityNotFound);
   });
 });

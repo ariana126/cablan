@@ -1,4 +1,5 @@
 import { AuditLogRepository } from '@audit-logging/application/service/audit-log.repository';
+import { recordTypesHiddenFrom } from '@audit-logging/application/service/audit-visibility';
 import { IQueryHandler, QueryHandler } from '@nestjs/cqrs';
 
 import { AuditLogEntryItem, AuditLogPage } from './audit-log.read-model';
@@ -31,6 +32,7 @@ export class ListAuditLogHandler implements IQueryHandler<ListAuditLogQuery> {
       filters: {
         actors: query.filters.actors,
         recordTypes: query.filters.recordTypes,
+        excludedRecordTypes: recordTypesHiddenFrom(query.viewerRole),
         actions: query.filters.actions,
         recordId: query.filters.recordId,
         from: query.filters.from,

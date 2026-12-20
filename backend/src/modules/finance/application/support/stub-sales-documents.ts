@@ -8,10 +8,19 @@ import { ProformaSummary } from '@finance/domain/value/proforma-summary';
  */
 export class StubSalesDocuments implements SalesDocuments {
   private answer: ProformaSummary[] = [];
+  private readonly aliases = new Map<string, string>();
   private unreachable = false;
 
   answers(...proformas: ProformaSummary[]): void {
     this.answer = proformas;
+  }
+
+  /**
+   * Also finds the pro-forma keyed `reference` when asked for `alias` — as
+   * SQL Server finds `'123'` for `'123 '` (trailing spaces are ignored).
+   */
+  resolvesAlias(alias: string, reference: string): void {
+    this.aliases.set(alias, reference);
   }
 
   becomesUnreachable(): void {
@@ -25,5 +34,21 @@ export class StubSalesDocuments implements SalesDocuments {
       );
     }
     return Promise.resolve([...this.answer]);
+  }
+
+  /**
+   * The one given with this reference (or the one an alias resolves to),
+   * unfiltered by the start date.
+   */
+  proformaByReference(asked: string): Promise<ProformaSummary | null> {
+    if (this.unreachable) {
+      return Promise.reject(
+        SalesDataUnavailable.because('the source is unreachable'),
+      );
+    }
+    const reference = this.aliases.get(asked) ?? asked;
+    return Promise.resolve(
+      this.answer.find((proforma) => proforma.reference === reference) ?? null,
+    );
   }
 }

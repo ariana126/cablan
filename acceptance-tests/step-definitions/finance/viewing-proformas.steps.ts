@@ -1,6 +1,7 @@
 import { DataTable, Given, Then, When } from '@cucumber/cucumber';
 import { Actor, actorInTheSpotlight } from '@serenity-js/core';
 import { performAsTheSystemAdmin } from '../../screenplay/common/observer';
+import { proformaMovesAre } from '../../screenplay/common/proforma-audit-context';
 import { withLatinDigits } from '../../screenplay/common/persian-digits';
 import {
   LetTheFinanceStartDateBe,
@@ -27,20 +28,27 @@ Given(/^اینکه تاریخ شروع مالی ([۰-۹0-9/]+) باشد$/, (date
   performAsTheSystemAdmin(LetTheFinanceStartDateBe(withLatinDigits(date))),
 );
 
-Given('پیش‌فاکتورهای زیر در نوسا ثبت شده باشند', (table: DataTable) =>
-  performAsTheSystemAdmin(
+Given('پیش‌فاکتورهای زیر در نوسا ثبت شده باشند', (table: DataTable) => {
+  // Area 1's moves in this background's scenarios are not watched in the audit log.
+  proformaMovesAre('unwatched');
+  return performAsTheSystemAdmin(
     RecordProformasInNosa(
       table.hashes().map((row): ProformaInNosa => ({
         series: Number(withLatinDigits(row['سری'])),
         number: row['شماره'],
         date: row['تاریخ'],
         validUntil: row['اعتبار تا'].trim() === '' ? null : row['اعتبار تا'],
-        customer: { detailCode: row['کد تفصیلی'], name: row['مشتری'] },
+        // proforma-status.feature's 1405091001 leaves both empty: a customer matching no detail
+        // account, which the seeding endpoint takes as `null` (it refuses empty strings).
+        customer:
+          row['کد تفصیلی'].trim() === '' && row['مشتری'].trim() === ''
+            ? null
+            : { detailCode: row['کد تفصیلی'], name: row['مشتری'] },
         finalAmount: Number(withLatinDigits(row['مبلغ نهایی'])),
       })),
     ),
-  ),
-);
+  );
+});
 
 // قانون: فقط پیش‌فاکتورهای سری ۲۰ از تاریخ شروع به بعد دیده می‌شوند، جدیدترین اول
 

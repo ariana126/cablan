@@ -5,6 +5,7 @@ import {
   AuditLogRepository,
   AuditLogSearchCriteria,
   AuditLogSearchResult,
+  AuditRecordType,
   AuditSubject,
   RecordAuditLogEntryInput,
 } from '@audit-logging/application/service/audit-log.repository';
@@ -40,7 +41,9 @@ export class InMemoryAuditLogRepository extends AuditLogRepository {
     this.lastSearchCriteria = criteria;
     const { actors, recordTypes, actions, recordId, from, to } =
       criteria.filters;
+    const excluded = criteria.filters.excludedRecordTypes ?? [];
     const matching = this.recorded
+      .filter((entry) => !excluded.includes(entry.recordType))
       .filter(
         (entry) => actors === undefined || actors.includes(entry.actorName),
       )
@@ -81,14 +84,19 @@ export class InMemoryAuditLogRepository extends AuditLogRepository {
 
   // Scripted when `respondToFilterOptionsWith` was called; otherwise the
   // distinct recorded values, sorted — enough for the handler's own spec.
-  filterOptions(): Promise<AuditLogFilterOptionsRecord> {
+  filterOptions(
+    excludedRecordTypes: AuditRecordType[] = [],
+  ): Promise<AuditLogFilterOptionsRecord> {
     if (this.filterOptionsResult !== undefined) {
       return Promise.resolve(this.filterOptionsResult);
     }
+    const visible = this.recorded.filter(
+      (entry) => !excludedRecordTypes.includes(entry.recordType),
+    );
     return Promise.resolve({
-      actors: distinct(this.recorded.map((entry) => entry.actorName)),
-      recordTypes: distinct(this.recorded.map((entry) => entry.recordType)),
-      actions: distinct(this.recorded.map((entry) => entry.action)),
+      actors: distinct(visible.map((entry) => entry.actorName)),
+      recordTypes: distinct(visible.map((entry) => entry.recordType)),
+      actions: distinct(visible.map((entry) => entry.action)),
     });
   }
 
@@ -96,8 +104,9 @@ export class InMemoryAuditLogRepository extends AuditLogRepository {
     id: string,
     changes: AuditLogChangeRecord[],
     subject: AuditSubject | null = null,
+    recordType: AuditRecordType = AuditRecordType.Bom,
   ): void {
-    this.changesByEntryId.set(id, { changes, subject });
+    this.changesByEntryId.set(id, { recordType, changes, subject });
   }
 
   findChangesByEntryId(id: Identity): Promise<AuditLogChangesRecord | null> {

@@ -1,6 +1,11 @@
+import { TZDate } from '@date-fns/tz';
 import { ValueObject } from '@framework/domain';
 
 const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
+const MS_PER_DAY = 86_400_000;
+
+/** The zone finance's "today" is read in, wherever the server runs. */
+export const FINANCE_TIME_ZONE = 'Asia/Tehran';
 
 /**
  * A Gregorian calendar date with no time of day — a pro-forma's date or its
@@ -30,6 +35,28 @@ export class CalendarDate extends ValueObject {
       throw new Error(`Not an existing calendar date: ${value}`);
     }
     return new CalendarDate(value);
+  }
+
+  /** The calendar date `instant` falls on in Tehran — what "today" means here. */
+  static inTehranOf(instant: Date): CalendarDate {
+    const local = new TZDate(instant.getTime(), FINANCE_TIME_ZONE);
+    return CalendarDate.fromEpochDay(
+      Date.UTC(local.getFullYear(), local.getMonth(), local.getDate()) /
+        MS_PER_DAY,
+    );
+  }
+
+  /** This date moved by whole days (back, when `days` is negative). */
+  plusDays(days: number): CalendarDate {
+    return CalendarDate.fromEpochDay(
+      Date.parse(`${this.value}T00:00:00.000Z`) / MS_PER_DAY + days,
+    );
+  }
+
+  private static fromEpochDay(epochDay: number): CalendarDate {
+    return CalendarDate.fromString(
+      new Date(epochDay * MS_PER_DAY).toISOString().slice(0, 10),
+    );
   }
 
   isBefore(other: CalendarDate): boolean {
