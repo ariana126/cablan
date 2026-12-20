@@ -2954,6 +2954,21 @@ for (const colourScheme of colourSchemes) {
   });
 }
 
+/** Issue #163: the phone's cards never reach a desktop — there the list is still a table. */
+test('stacked list stays a table on a desktop', async ({ page }) => {
+  await seedAuthenticatedPage(page);
+  await page.goto('/orders');
+  await expect(page.locator('tbody tr').first()).toBeVisible();
+
+  await expect(page.locator('thead th', { hasText: 'شماره سفارش' })).toBeVisible();
+  expect(
+    await page
+      .locator('tbody tr')
+      .first()
+      .evaluate((row) => getComputedStyle(row).display),
+  ).toBe('table-row');
+});
+
 /**
  * The same audit on a phone held upright (issue #41), plus the check the issue was about: nothing on
  * the page scrolls sideways.
@@ -3237,6 +3252,101 @@ test.describe('on a phone, portrait', () => {
       await expectNoSidewaysScroll(page);
     });
   }
+
+  /**
+   * Issue #163: on a phone each list row is a framed card — its first cell the bold title without a
+   * label, every other cell its label over a full-width value, and the actions a divided footer.
+   * jsdom has no layout, so the card is measured here. Light only: contrast is graded per scheme
+   * by the audits above.
+   */
+  test(`stacked list rows are titled cards at ${phone.width}px`, async ({ page }) => {
+    await seedAuthenticatedPage(page);
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.goto('/orders');
+    await expect(page.locator('tbody tr').first()).toBeVisible();
+
+    const cards = await page.evaluate(() => {
+      const rows = Array.from(document.querySelectorAll<HTMLTableRowElement>('tbody tr')).slice(
+        0,
+        2,
+      );
+      return rows.map((row) => {
+        const [title, products] = Array.from(row.cells);
+        const list = products.querySelector('ul.products') as HTMLElement;
+        const style = getComputedStyle(row);
+        const box = row.getBoundingClientRect();
+        return {
+          titleLabel: getComputedStyle(title, '::before').content,
+          titleWeight: Number(
+            getComputedStyle(title.querySelector('bdi.cell-id') as HTMLElement).fontWeight,
+          ),
+          productsWidth: list.getBoundingClientRect().width,
+          productsCellWidth: products.clientWidth,
+          borderBlockStart: style.borderBlockStartWidth,
+          borderInlineStart: style.borderInlineStartWidth,
+          top: box.top,
+          bottom: box.bottom,
+        };
+      });
+    });
+
+    expect(cards).toHaveLength(2);
+    for (const card of cards) {
+      expect(card.titleLabel, 'the title shows no label').toBe('none');
+      expect(card.titleWeight, 'the title is semibold').toBeGreaterThanOrEqual(600);
+      expect(card.productsWidth, '«محصول» spans the card').toBeGreaterThanOrEqual(
+        card.productsCellWidth - 1,
+      );
+      expect(card.borderBlockStart, 'the card is framed').toBe('1px');
+      expect(card.borderInlineStart, 'the card is framed').toBe('1px');
+    }
+    expect(cards[1].top - cards[0].bottom, 'a gap separates the cards').toBeGreaterThan(0);
+  });
+
+  /** Issue #114's row-wide hit area must still cover the whole card, not just its title. */
+  test(`orders card is tappable across its width at ${phone.width}px`, async ({ page }) => {
+    await seedAuthenticatedPage(page);
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.goto('/orders');
+    const row = page.locator('tbody tr').first();
+    await expect(row).toBeVisible();
+    await row.scrollIntoViewIfNeeded();
+
+    // The far edge from the order number: in RTL that is the card's left.
+    const box = await row.boundingBox();
+    if (!box) {
+      throw new Error('the first order row has no box');
+    }
+    await page.mouse.click(box.x + 10, box.y + box.height / 2);
+
+    await expect(
+      page.getByRole('dialog', { name: 'جزئیات سفارش SO-9999', exact: true }),
+    ).toBeVisible();
+  });
+
+  test(`actions cell is the card footer at ${phone.width}px`, async ({ page }) => {
+    await seedAuthenticatedPage(page);
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.goto('/users');
+    await expect(page.locator('tbody tr').first()).toBeVisible();
+
+    const cells = await page.evaluate(() =>
+      Array.from(document.querySelector<HTMLTableRowElement>('tbody tr')?.cells ?? []).map(
+        (cell) => ({
+          labelled: cell.hasAttribute('data-label'),
+          borderBlockStart: getComputedStyle(cell).borderBlockStartWidth,
+        }),
+      ),
+    );
+
+    const footer = cells.at(-1);
+    expect(footer?.labelled, 'the last cell is the unlabelled actions cell').toBe(false);
+    expect(footer?.borderBlockStart, 'the footer has a divider').toBe('1px');
+    expect(
+      cells.filter((cell) => cell.labelled).map((cell) => cell.borderBlockStart),
+      'no labelled cell has a divider',
+    ).toEqual(cells.filter((cell) => cell.labelled).map(() => '0px'));
+  });
 });
 
 /** The nine lists paged in the browser share one paginator, so one of them stands for all. */

@@ -1,18 +1,19 @@
 import { afterNextRender, DestroyRef, Directive, ElementRef, inject } from '@angular/core';
 
 /**
- * Lets the tables inside its host fold into labelled cards on a narrow screen — a phone held
- * upright — instead of scrolling sideways (issue #41).
+ * Lets the tables inside its host fold into titled cards on a narrow screen — a phone held
+ * upright — instead of scrolling sideways (issues #41 and #163).
  *
  * It does two things, and changes nothing else about the markup:
  *
  * - It adds the `stacked-table` class to its host, which makes the host a size container. The
  *   layout itself is global CSS in `styles/_stacked-table.scss`: below 40rem of *container* width
- *   each row becomes a card and each cell a line, «label: value». A container query, not a media
- *   query, so a table that has the room stays a table wherever it sits — on desktop every data sheet
- *   is wider than that, and its layout does not change at all.
+ *   each row becomes a framed card: its first labelled cell is the card's bold title, its label
+ *   not shown; every other labelled cell shows its label above a full-width value. A container
+ *   query, not a media query, so a table that has the room stays a table wherever it sits — on
+ *   desktop every data sheet is wider than that, and its layout does not change at all.
  * - It writes each body cell's column header text into a `data-label` attribute, which that CSS
- *   shows in front of the value. Kept in step by a `MutationObserver`, because rows arrive and leave
+ *   shows above the value. Kept in step by a `MutationObserver`, because rows arrive and leave
  *   with the data, and those changes belong to the page's view, not to this directive's.
  *
  * What it deliberately keeps: the `<table>`, its rows, cells and header cells, their explicit
@@ -22,7 +23,9 @@ import { afterNextRender, DestroyRef, Directive, ElementRef, inject } from '@ang
  * stacked layout; a sortable header (`th[aria-sort]`) stays visible, so sorting stays available.
  *
  * A column whose header is for a screen reader only (the row actions' «عملیات» is
- * `.visually-hidden`) gets no label: its cell is the card's footer.
+ * `.visually-hidden`) gets no label: its cell is the card's footer, under a divider. The title is
+ * whichever column comes first, so keep the row's identifier there — never move a cell with CSS
+ * `order`, which would part the visual order from the reading and focus order.
  *
  * `app-data-sheet` applies this to its body, so every list page gets it for free. Apply it yourself
  * only to a table that does not live in a data sheet (the dashboard's per-analysis lines).

@@ -1,6 +1,14 @@
 /**
- * Stacked tables: a table that folds into one labelled card per row when its container is narrow —
- * a phone held upright — instead of scrolling sideways (issue #41).
+ * Stacked tables: a table that folds into one titled card per row when its container is narrow —
+ * a phone held upright — instead of scrolling sideways (issues #41 and #163).
+ *
+ * Each row becomes a framed card, with a gap before the next. The row's first labelled cell is the
+ * card's title: semibold, its label not shown, since the first column is the row's identifier (an
+ * order number, a product's name). Every other labelled cell shows its label above a full-width
+ * value. The unlabelled cell — the row actions, whose header is for a screen reader only — is the
+ * card's footer, under a divider. The title is positional on purpose: moving a cell with CSS `order`
+ * would part what the eye reads from the reading and focus order (WCAG 1.3.2 / 2.4.3), so a table
+ * keeps its identifier as its first column instead.
  *
  * `.stacked-table` is put on a table's container by the `appStackedTable` directive
  * (`ui/stacked-table/stacked-table.ts`), which also copies each column header's text onto the body
@@ -16,7 +24,9 @@
  *
  * Only the presentation changes. The DOM, its order and the explicit `role`s Material writes on the
  * table, rows and cells all stay, so a screen reader still walks a table and the acceptance suite
- * still finds every row, cell and button by role and accessible name.
+ * still finds every row, cell and button by role and accessible name. Nothing here positions a row
+ * either: a page that stretches a control's hit area over its row (`/orders`, `/products`) anchors
+ * it with `position: relative` on that row in its own stylesheet, and the card is that row.
  */
 
 .stacked-table {
@@ -58,30 +68,37 @@
     padding: var(--cablan-space-2) var(--cablan-space-4);
   }
 
-  /* One card per row: its cells one under another, separated from the next row by the table rule. */
+  /* The cards, one under another with a gap, inset from the sheet's frame. */
+  .stacked-table tbody {
+    display: flex;
+    flex-direction: column;
+    gap: var(--cablan-space-3);
+    padding: var(--cablan-space-3);
+  }
+
+  /* One framed card per row, on the sheet's own surface: its cells one under another. */
   .stacked-table tbody tr {
     display: flex;
     flex-direction: column;
-    gap: var(--cablan-space-1);
+    gap: var(--cablan-space-2);
     block-size: auto;
     padding: var(--cablan-space-3) var(--cablan-space-4);
-    border-block-end: 1px solid var(--mat-sys-outline-variant);
+    border: 1px solid var(--mat-sys-outline-variant);
+    border-radius: var(--mat-sys-corner-medium);
+    background-color: var(--mat-sys-surface-container-lowest);
   }
 
-  .stacked-table tbody tr:last-child {
-    border-block-end: 0;
-  }
-
-  /* «label   value» on one line, the label in the table-header style. The value column is the wider
-     one, and both may shrink, so a long name wraps inside the card instead of widening it. */
+  /* The label line, then the value under it across the card's full width. The one track may shrink
+     and a long unbroken name or code may break, so it wraps inside the card instead of widening it. */
   .stacked-table tbody td {
     display: grid;
-    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-    align-items: baseline;
-    gap: var(--cablan-space-3);
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--cablan-space-1);
     min-block-size: auto;
+    min-inline-size: 0;
     padding: 0;
     border: 0;
+    overflow-wrap: anywhere;
   }
 
   /* The label is decoration for the eye only: `/ ''` gives it empty alternative text, so a screen
@@ -94,13 +111,34 @@
     font: var(--cablan-table-header);
   }
 
-  /* A column with no visible header — the row's actions — is the card's footer, full width, its
-     buttons still pushed to the end by `.cell-actions`. */
-  .stacked-table tbody td:not([data-label]) {
-    display: block;
+  /* The card's title: the row's first cell, its value semibold and its label not shown — the
+     column header still names it in the accessibility tree. A control in it (the orders list's
+     order-number button, a checklist's checkbox) keeps its own width at the start, rather than
+     stretching across the card. */
+  .stacked-table tbody td:first-child[data-label] {
+    justify-items: start;
+    padding-block-end: var(--cablan-space-2);
+    font-weight: var(--cablan-weight-semibold);
   }
 
-  /* Quantities and dates sit beside their label rather than at the far edge of the card. */
+  .stacked-table tbody td:first-child[data-label]::before {
+    content: none;
+  }
+
+  /* An identifier's own medium weight gives way to the title's. */
+  .stacked-table tbody td:first-child[data-label] .cell-id {
+    font-weight: inherit;
+  }
+
+  /* A column with no visible header — the row's actions — is the card's footer, full width under a
+     divider, its buttons still pushed to the end by `.cell-actions`. */
+  .stacked-table tbody td:not([data-label]) {
+    display: block;
+    padding-block-start: var(--cablan-space-2);
+    border-block-start: 1px solid var(--mat-sys-outline-variant);
+  }
+
+  /* Quantities and dates sit at the start, under their label, rather than at the far edge. */
   .stacked-table tbody td .cell-end {
     margin-inline-start: 0;
   }

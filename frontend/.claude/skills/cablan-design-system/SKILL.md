@@ -278,11 +278,14 @@ emoji.
   as separate pieces. Quantities are tabular and end-aligned with the unit in the column header
   («وزن (کیلوگرم)»); identifiers keep Latin digits.
 - **Tables on a phone fold into cards — do not hand-roll a mobile version.** `app-data-sheet`
-  applies `appStackedTable` to its body: below 40rem of sheet width each row becomes a card and each
-  cell a line labelled with its column header (copied from the `<th>` as `data-label`, laid out by
+  applies `appStackedTable` to its body: below 40rem of sheet width each row becomes a framed card
+  (outline-variant hairline, `--mat-sys-corner-medium`, a gap between cards). The row's first
+  labelled cell is the card's semibold title with no label shown; every other cell shows its column
+  header as a label above a full-width value (copied from the `<th>` as `data-label`, laid out by
   `styles/_stacked-table.scss` with a container query, so desktop is unchanged). Keep one `<th>` per
   column whose visible text names it — that text _is_ the label; a `.visually-hidden` header (row
-  actions) gives no label and makes the cell the card's footer. A table outside a data sheet opts in
+  actions) gives no label and makes the cell the card's footer, under a divider. **Keep the row's
+  identifier as the first column** — the title is positional, and CSS `order` is never the fix. A table outside a data sheet opts in
   with `appStackedTable` on its wrapper. Never restructure the table's DOM or swap it for a list at
   a breakpoint: the roles, names and order are what screen readers and the acceptance suite rely on.
 - **Page header:** every page opens with the `--cablan-page-title` `h1`, a one-line description

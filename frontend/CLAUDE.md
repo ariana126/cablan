@@ -74,14 +74,19 @@ action still reachable** — issue #41. A new page gets this by using the existi
   `mat-sidenav-content`**, the app's scroll container — `document.documentElement.scrollWidth`
   stays equal to the viewport either way, so measure the scroller, not the document.
 - **Tables fold into cards.** `app-data-sheet` puts `appStackedTable` (`ui/stacked-table/`) on its
-  body: below 40rem of container width each row becomes a card and each cell a «label value» line.
-  The directive copies each header's text onto the cells as `data-label`;
-  `styles/_stacked-table.scss` lays it out with a **container** query. It is CSS over the same DOM —
-  the `<table>`, Material's explicit `role`s, every accessible name and the DOM order stay, which is
-  what the acceptance suite's role-and-name locators and screen-reader table navigation depend on. A
-  `.visually-hidden` header column (row actions) becomes the card footer; a sortable
-  `th[aria-sort]` stays visible. A table outside a data sheet opts in on its own wrapper (the
-  dashboard's lines do). Never restructure a table's markup for mobile.
+  body: below 40rem of container width each row becomes a framed card (issue #163) — a 1px
+  `--mat-sys-outline-variant` frame, `--mat-sys-corner-medium` corners, a gap before the next. Its
+  first labelled cell is the card's **bold title**, its label not shown; every other labelled cell
+  shows its label above a full-width value. The directive copies each header's text onto the cells
+  as `data-label`; `styles/_stacked-table.scss` lays it out with a **container** query. It is CSS
+  over the same DOM — the `<table>`, Material's explicit `role`s, every accessible name and the DOM
+  order stay, which is what the acceptance suite's role-and-name locators and screen-reader table
+  navigation depend on. A `.visually-hidden` header column (row actions) becomes the card's footer,
+  under a divider; a sortable `th[aria-sort]` stays visible. The title is positional and never
+  reordered with CSS `order` (that would part visual from reading and focus order), so **a table
+  whose first column isn't its identifier reads oddly as a card — put the identifier first.** A table
+  outside a data sheet opts in on its own wrapper (the dashboard's lines do). Never restructure a
+  table's markup for mobile.
 - **A wide table's row actions are pinned** with Material's `stickyEnd`. Without it the trailing
   «عملیات بیشتر برای …» button is correctly named but off-screen.
 - **`/boms` fits a 1280px window with the drawer open** (issue #131): its cells are condensed to
@@ -1900,7 +1905,10 @@ test.
 explicitly so Chromium's default can't silently decide which half is covered. The usual failure is a
 `--mat-sys-*-fixed` token — it does not change between schemes, so its text stays dark on dark.
 **And again at phone width** (375×812, both schemes), where it also fails on any sideways scroll in
-any scroll container (see [Phones](#phones)) — the only place the stacked tables are graded.
+any scroll container (see [Phones](#phones)) — the only place the stacked tables are graded. The
+phone run also checks the card layout on `/orders` (a titled, framed card per row, the value as wide
+as the card, a gap between cards, a tap anywhere on the card opening the order) and the actions
+footer's divider on `/users`; one desktop check keeps `/orders` a table.
 
 **The drawer's names are measured too**, at 1280px and 375px: none may be cut off, leave its row or
 overlap the next. A long name wraps and its row grows (`.entry` in `app-shell.scss`), so a new
