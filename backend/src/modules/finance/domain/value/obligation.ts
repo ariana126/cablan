@@ -1,0 +1,183 @@
+import { Entity, Identity } from '@framework/domain';
+
+import { CalendarDate } from './calendar-date.vo';
+import { PaymentMethod } from './settlement-term';
+
+/** `firm` from a prepayment term, owed at its due date (BRD §5.2); `forecast` from any other. */
+export const OBLIGATION_KINDS = ['firm', 'forecast'] as const;
+export type ObligationKind = (typeof OBLIGATION_KINDS)[number];
+
+/** Counted in the totals (`active`), or taken out of them (`out`, «خارج از محاسبه»). */
+export const OBLIGATION_STATES = ['active', 'out'] as const;
+export type ObligationState = (typeof OBLIGATION_STATES)[number];
+
+/** What took an obligation out of the totals (design §5.3). */
+export const OBLIGATION_OUT_REASONS = [
+  'terms-changed',
+  'delivery-date-changed',
+  'stepped-back',
+  'voided',
+  'closed',
+] as const;
+export type ObligationOutReason = (typeof OBLIGATION_OUT_REASONS)[number];
+
+/** What a term gives an obligation when it is derived — kept as it was then. */
+export interface DerivedObligation {
+  /** The place of the term it came from, in the terms as they were then. */
+  readonly termPosition: number;
+  /** The term's title then: a later change of the terms never renames it. */
+  readonly termTitle: string;
+  readonly kind: ObligationKind;
+  /** In Rial. */
+  readonly amount: bigint;
+  readonly dueDate: CalendarDate;
+  readonly methods: readonly PaymentMethod[];
+}
+
+/** An obligation as the store holds it. */
+export interface StoredObligation extends DerivedObligation {
+  readonly id: string;
+  readonly state: ObligationState;
+  readonly outReason: ObligationOutReason | null;
+  readonly outAt: Date | null;
+  readonly outVersion: number | null;
+}
+
+/** What a derived obligation starts as. */
+const ACTIVE = {
+  state: 'active',
+  outReason: null,
+  outAt: null,
+  outVersion: null,
+} as const;
+
+/**
+ * Money the company counts on from a pro-forma (design §5.3), derived from
+ * one of its terms when it was approved with complete terms — Cablan's own
+ * record, a local entity of the pro-forma's record with an identity given
+ * when it is derived, stored, never recomputed from the terms (area 3 will
+ * shrink forecasts by the user's choice). It keeps what the view shows of
+ * it as it was derived. Never deleted, and never active again once out:
+ * taken out of the totals, it stays with what took it out, when, and by
+ * which write of the record (`outVersion`, the record's version that write
+ * produced — the order of several taken out at one instant).
+ */
+export class Obligation extends Entity implements DerivedObligation {
+  readonly termPosition: number;
+  readonly termTitle: string;
+  readonly kind: ObligationKind;
+  readonly amount: bigint;
+  readonly dueDate: CalendarDate;
+  readonly methods: readonly PaymentMethod[];
+  private currentState: ObligationState;
+  private takenOutFor: ObligationOutReason | null;
+  private takenOutAt: Date | null;
+  private takenOutBy: number | null;
+
+  private constructor(
+    id: Identity,
+    fields: DerivedObligation,
+    out: Pick<StoredObligation, 'state' | 'outReason' | 'outAt' | 'outVersion'>,
+  ) {
+    super(id);
+    this.termPosition = fields.termPosition;
+    this.termTitle = fields.termTitle;
+    this.kind = fields.kind;
+    this.amount = fields.amount;
+    this.dueDate = fields.dueDate;
+    this.methods = [...fields.methods];
+    this.currentState = out.state;
+    this.takenOutFor = out.outReason;
+    this.takenOutAt = out.outAt;
+    this.takenOutBy = out.outVersion;
+  }
+
+  /** A new active obligation, with an identity of its own. */
+  static derived(fields: DerivedObligation): Obligation {
+    return new Obligation(Identity.new(), fields, ACTIVE);
+  }
+
+  static fromPersistence(stored: StoredObligation): Obligation {
+    const out = stored.state === 'out';
+    if (
+      out !==
+      (stored.outReason !== null &&
+        stored.outAt !== null &&
+        stored.outVersion !== null)
+    ) {
+      throw new Error(
+        `Obligation ${stored.id} is ${stored.state} with ${out ? 'nothing' : 'something'} having taken it out`,
+      );
+    }
+    return new Obligation(Identity.fromString(stored.id), stored, stored);
+  }
+
+  get state(): ObligationState {
+    return this.currentState;
+  }
+
+  get outReason(): ObligationOutReason | null {
+    return this.takenOutFor;
+  }
+
+  get outAt(): Date | null {
+    return this.takenOutAt;
+  }
+
+  get outVersion(): number | null {
+    return this.takenOutBy;
+  }
+
+  isActive(): boolean {
+    return this.currentState === 'active';
+  }
+
+  /** Out of the totals for good, by the write producing `version`. */
+  takeOut(reason: ObligationOutReason, at: Date, version: number): void {
+    if (!this.isActive()) {
+      throw new Error(
+        `Obligation ${this.id.asString()} is already out (${this.takenOutFor})`,
+      );
+    }
+    this.currentState = 'out';
+    this.takenOutFor = reason;
+    this.takenOutAt = at;
+    this.takenOutBy = version;
+  }
+
+  /** The same term and amount owed on another day: a new obligation. */
+  redatedTo(dueDate: CalendarDate): Obligation {
+    return Obligation.derived({ ...this.derivedFields(), dueDate });
+  }
+
+  private derivedFields(): DerivedObligation {
+    return {
+      termPosition: this.termPosition,
+      termTitle: this.termTitle,
+      kind: this.kind,
+      amount: this.amount,
+      dueDate: this.dueDate,
+      methods: this.methods,
+    };
+  }
+}
+
+/**
+ * How a pro-forma's obligations are read (the HTTP contract): the active
+ * ones first, in term order, then those taken out — the most recently taken
+ * out first, then in term order. Ties keep the order they were made in.
+ */
+export function obligationsInReadingOrder(
+  obligations: readonly Obligation[],
+): Obligation[] {
+  const active = obligations.filter((each) => each.state === 'active');
+  const out = obligations.filter((each) => each.state === 'out');
+  return [
+    ...active.toSorted((left, right) => left.termPosition - right.termPosition),
+    ...out.toSorted(
+      (left, right) =>
+        (right.outVersion ?? 0) - (left.outVersion ?? 0) ||
+        left.termPosition - right.termPosition,
+    ),
+  ];
+}

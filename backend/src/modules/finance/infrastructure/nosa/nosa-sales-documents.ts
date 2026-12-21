@@ -176,5 +176,15 @@ function readProforma(row: ProformaRow): ProformaSummary {
           }
         : null,
     finalAmount: BigInt(row.finalAmount),
+    paymentTerms: {
+      method: textOrNull(row.paymentMethod),
+      description: textOrNull(row.description),
+    },
   };
+}
+
+/** Trimmed; blank, `NULL` or not read (the list's row) is `null`. */
+function textOrNull(value: string | null | undefined): string | null {
+  const trimmed = value?.trim() ?? '';
+  return trimmed === '' ? null : trimmed;
 }

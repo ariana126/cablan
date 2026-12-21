@@ -41,7 +41,7 @@ export type AppRecordType =
   | 'ProductAttribute'
   /** The switch for registering temporary products (issue #152). */
   | 'TemporaryProductRegistration'
-  /** Finance area 1: a pro-forma's commercial status moved. */
+  /** Finance areas 1 and 2: a pro-forma's commercial status moved, its terms or schedule saved. */
   | 'Proforma';
 
 /** The kinds of event the audit log records: the three mutations every record type has, a daily
@@ -70,7 +70,12 @@ export type AppAuditAction =
    * `Approved` and `ReturnedToPending`). */
   | 'Voided'
   | 'Closed'
-  | 'Reopened';
+  | 'Reopened'
+  /** Finance area 2: a pro-forma's settlement terms and delivery schedule, first saved or changed. */
+  | 'TermsRegistered'
+  | 'TermsChanged'
+  | 'DeliveriesRegistered'
+  | 'DeliveriesChanged';
 
 /** One row of the audit log — every field always present, unlike the generated response item. */
 export interface AppAuditLogEntry {

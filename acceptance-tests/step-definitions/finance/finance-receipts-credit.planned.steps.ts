@@ -34,10 +34,7 @@ Given(
   () => 'pending',
 );
 
-Given(
-  'اینکه شرایط تسویه پیش‌فاکتور "1405091401" فقط پیش‌پرداخت "50000000 ریال" "3 روز پس از تأیید" باشد',
-  () => 'pending',
-);
+// «اینکه شرایط تسویه پیش‌فاکتور … فقط پیش‌پرداخت … … باشد» lives in settlement-terms.steps.ts.
 
 // Allocations, credit and set-asides already made.
 

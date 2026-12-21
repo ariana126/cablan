@@ -1,5 +1,11 @@
+import { Answerable } from '@serenity-js/core';
 import { By, PageElement, PageElements } from '@serenity-js/web';
-import { JalaliDateTimeField } from './jalali-datetime-field';
+import { escapedForARegExp } from '../common/text-patterns';
+import { xpathLiteral } from './form-field';
+import {
+  JalaliDateTimeField,
+  JalaliDateTimeFieldElements,
+} from './jalali-datetime-field';
 
 const PROFORMA = 'پیش‌فاکتور';
 const WARNINGS = 'هشدارها';
@@ -32,6 +38,263 @@ const warnings = () =>
 const openDialog = () =>
   PageElement.located(By.role('dialog')).describedAs('the open move dialog');
 
+// ---------------------------------------------------------------------------------------------
+// Area 2 — settlement terms, delivery schedule, obligations (markup contract pinned in
+// `docs/superpowers/plans/2026-12-21-finance-settlement-terms.md`, "UI markup contract").
+//
+// Every locator below is confirmed against the frontend's source (`features/finance/proforma-page.ts`,
+// `proforma-terms-dialog.ts`, `proforma-deliveries-dialog.ts`, `settlement-labels.ts`), not yet by a
+// suite run. The sections are `app-data-sheet`s (a `<section>` labelled by its `<h2>`); the rows are
+// `<fieldset>`s named by their `<legend>`; row and delivery numbers keep Latin digits («ردیف 1»,
+// «تحویل 2»); the dialogs are named by their `app-dialog-head` title.
+
+const TERMS = 'شرایط تسویه';
+const DELIVERIES = 'برنامه تحویل';
+const TERMS_DIALOG = 'ویرایش شرایط تسویه';
+const DELIVERIES_DIALOG = 'ویرایش برنامه تحویل';
+
+const sectionNamed = (name: string) =>
+  PageElement.located(By.role('region', { name, exact: true })).describedAs(
+    `«${name}» section`,
+  );
+
+const tableNamed = (name: string) =>
+  PageElement.located(By.role('table', { name, exact: true }))
+    .of(sectionNamed(name))
+    .describedAs(`«${name}» table`);
+
+const termsDialog = () =>
+  PageElement.located(
+    By.role('dialog', { name: TERMS_DIALOG, exact: true }),
+  ).describedAs('settlement terms dialog');
+
+const deliveriesDialog = () =>
+  PageElement.located(
+    By.role('dialog', { name: DELIVERIES_DIALOG, exact: true }),
+  ).describedAs('delivery schedule dialog');
+
+const groupNamed = (scope: Answerable<PageElement>, name: string) =>
+  PageElement.located(By.role('group', { name, exact: true }))
+    .of(scope)
+    .describedAs(`group «${name}»`);
+
+const termRow = (position: number) =>
+  groupNamed(termsDialog(), `ردیف ${position}`);
+
+const deliveryRow = (number: number) =>
+  groupNamed(deliveriesDialog(), `تحویل ${number}`);
+
+/**
+ * A `mat-select` inside `scope`, an ARIA `combobox` named by its `mat-label` and then, once it holds
+ * one, by its value. `values` lists what it may hold, where another label in the same row starts
+ * with this one («نوع» / «نوع مبلغ»); otherwise any value follows the label.
+ */
+const selectIn = (
+  scope: Answerable<PageElement>,
+  label: string,
+  values?: readonly string[],
+) =>
+  PageElement.located(
+    By.role('combobox', {
+      name: new RegExp(
+        `^${escapedForARegExp(label)}( ${
+          values ? `(${values.map(escapedForARegExp).join('|')})` : '.*'
+        })?$`,
+      ),
+    }),
+  )
+    .of(scope)
+    .describedAs(`«${label}» select`);
+
+/**
+ * The `<input>` / `<textarea>` of the `mat-form-field` labelled exactly `label` inside `scope`,
+ * whatever its role (`type="number"` is a spinbutton). The `mat-form-field` / `mat-label` anchors
+ * are structural and ungated; the label text is gated.
+ */
+const inputIn = (scope: Answerable<PageElement>, label: string) =>
+  PageElement.located(
+    By.xpath(
+      `.//mat-form-field[.//mat-label[${[label, `${label}*`, `${label} *`]
+        .map((accepted) => `normalize-space(.)=${xpathLiteral(accepted)}`)
+        .join(' or ')}]]//*[self::input or self::textarea]`,
+    ),
+  )
+    .of(scope)
+    .describedAs(`«${label}» field`);
+
+/**
+ * The shared Jalali date control inside one row: its textbox and calendar toggle scoped to the row
+ * (every row has one of the same name), its calendar popup — drawn outside the dialog, one open at
+ * a time — found by the label as everywhere else.
+ */
+const jalaliDateIn = (
+  scope: Answerable<PageElement>,
+  label: string,
+): JalaliDateTimeFieldElements => {
+  const field = JalaliDateTimeField.labelled({
+    dateLabel: label,
+    timeLabel: `ساعت ${label}`,
+    boundName: label,
+  });
+  return {
+    ...field,
+    dateInput: () => field.dateInput().of(scope),
+    openCalendarButton: () => field.openCalendarButton().of(scope),
+  };
+};
+
+const buttonIn = (scope: Answerable<PageElement>, name: string) =>
+  PageElement.located(By.role('button', { name, exact: true }))
+    .of(scope)
+    .describedAs(`«${name}» button`);
+
+/** Area 2's parts of the pro-forma page and its two dialogs. */
+export const ProformaSettlement = {
+  /** a `<section>` region named by its `<h2>`: «شرایط تسویه», «برنامه تحویل», «تعهدات». */
+  section: sectionNamed,
+
+  /** the «شرایط تسویه» section's `<dl>`, read pairwise. Structural, ungated. */
+  termsFactTerms: () =>
+    PageElements.located(By.css('dl dt'))
+      .of(sectionNamed(TERMS))
+      .describedAs('settlement terms fact terms'),
+
+  termsFactValues: () =>
+    PageElements.located(By.css('dl dd'))
+      .of(sectionNamed(TERMS))
+      .describedAs('settlement terms fact values'),
+
+  /**
+   * the tables «شرایط تسویه», «برنامه تحویل», «تعهدات», each a native `<table mat-table>`
+   * named by `aria-label`, inside the section of the same name; absent while there is nothing in it.
+   */
+  table: tableNamed,
+
+  tables: (name: string) =>
+    PageElements.located(By.role('table', { name, exact: true }))
+      .of(sectionNamed(name))
+      .describedAs(`«${name}» tables`),
+
+  /** a table's header cells (`<th>`). Structural, ungated. */
+  headers: (name: string) =>
+    PageElements.located(By.css('thead th'))
+      .of(tableNamed(name))
+      .describedAs(`«${name}» headers`),
+
+  /** a table's body rows. Structural, ungated. */
+  rows: (name: string) =>
+    PageElements.located(By.css('tbody tr'))
+      .of(tableNamed(name))
+      .describedAs(`«${name}» rows`),
+
+  /** a row's cells — scope with `.of(row)`. Structural, ungated. */
+  cells: () => PageElements.located(By.css('td')).describedAs('table cells'),
+
+  /** «ویرایش شرایط تسویه» / «ویرایش برنامه تحویل», present while awaiting or approved. */
+  editTermsButton: () => buttonIn(sectionNamed(TERMS), TERMS_DIALOG),
+  editDeliveriesButton: () =>
+    buttonIn(sectionNamed(DELIVERIES), DELIVERIES_DIALOG),
+
+  termsDialog,
+  deliveriesDialog,
+
+  /** one `role="group"` per term row, named «ردیف N» (N from 1). */
+  termRow,
+  termRows: () =>
+    PageElements.located(By.role('group', { name: /^ردیف \d+$/ }))
+      .of(termsDialog())
+      .describedAs('term rows'),
+
+  /** `mat-select` «نوع» — «پیش‌پرداخت» / «قسط». */
+  termTypeSelect: (position: number) =>
+    selectIn(termRow(position), 'نوع', ['پیش‌پرداخت', 'قسط']),
+
+  /** `mat-select` «نوع مبلغ» — «مبلغ ثابت» / «درصد» / «الباقی». */
+  amountKindSelect: (position: number) =>
+    selectIn(termRow(position), 'نوع مبلغ'),
+
+  /** input «مبلغ (ریال)» (fixed) or «درصد» (percentage); none for «الباقی». */
+  amountField: (position: number, label: 'مبلغ (ریال)' | 'درصد') =>
+    inputIn(termRow(position), label),
+
+  /**
+   * multiple `mat-select` «روش پرداخت»; its trigger writes the chosen methods joined by «، », so its
+   * name is the label, then that text.
+   */
+  methodsSelect: (position: number) =>
+    selectIn(termRow(position), 'روش پرداخت'),
+
+  /** `mat-select` «مبنای سررسید» — «تاریخ ثابت» / «پس از تأیید» / «پس از تحویل» / «پس از فاکتور تحویل». */
+  dueBasisSelect: (position: number) =>
+    selectIn(termRow(position), 'مبنای سررسید'),
+
+  /**
+   * the shared Jalali date field «تاریخ سررسید» (`[withTime]="false"`, bound name = label, so the
+   * toggle is «باز کردن تقویم تاریخ سررسید»); its input shows the date in Latin digits.
+   */
+  dueDateField: (position: number) =>
+    jalaliDateIn(termRow(position), 'تاریخ سررسید'),
+
+  /** input «تعداد روز». */
+  dueDaysField: (position: number) => inputIn(termRow(position), 'تعداد روز'),
+
+  /** `mat-select` «تحویل», options «تحویل K». */
+  dueDeliverySelect: (position: number) => selectIn(termRow(position), 'تحویل'),
+
+  /** «حذف ردیف N» inside the row; «افزودن ردیف» below the rows. */
+  removeTermRowButton: (position: number) =>
+    buttonIn(termRow(position), `حذف ردیف ${position}`),
+  addTermRowButton: () => buttonIn(termsDialog(), 'افزودن ردیف'),
+
+  /** one `role="group"` per delivery, named «تحویل K». */
+  deliveryRow,
+  deliveryRows: () =>
+    PageElements.located(By.role('group', { name: /^تحویل \d+$/ }))
+      .of(deliveriesDialog())
+      .describedAs('delivery rows'),
+
+  /** the shared Jalali date field «تاریخ تحویل». */
+  deliveryDateField: (number: number) =>
+    jalaliDateIn(deliveryRow(number), 'تاریخ تحویل'),
+
+  /** checkbox «تاریخ نامشخص» (disables the date). */
+  unknownDateCheckbox: (number: number) =>
+    PageElement.located(
+      By.role('checkbox', { name: 'تاریخ نامشخص', exact: true }),
+    )
+      .of(deliveryRow(number))
+      .describedAs(`«تاریخ نامشخص» of delivery ${number}`),
+
+  /** input «توضیح». */
+  deliveryNoteField: (number: number) => inputIn(deliveryRow(number), 'توضیح'),
+
+  /** «حذف تحویل K» inside the group; «افزودن تحویل» below the groups. */
+  removeDeliveryButton: (number: number) =>
+    buttonIn(deliveryRow(number), `حذف تحویل ${number}`),
+  addDeliveryButton: () => buttonIn(deliveriesDialog(), 'افزودن تحویل'),
+
+  /** textarea «دلیل», only while approved. */
+  reasonFieldOf: (dialog: Answerable<PageElement>) =>
+    PageElement.located(By.role('textbox', { name: REASON, exact: true }))
+      .of(dialog)
+      .describedAs('reason field'),
+
+  /** the dialog's «ثبت». */
+  submitButtonOf: (dialog: Answerable<PageElement>) => buttonIn(dialog, SUBMIT),
+
+  /** field errors are `mat-error`s. Structural, ungated. */
+  fieldErrorsOf: (dialog: Answerable<PageElement>) =>
+    PageElements.located(By.css('mat-error'))
+      .of(dialog)
+      .describedAs('dialog field errors'),
+
+  /** a refusal shows in the dialog's `role="alert"` banner. */
+  alertOf: (dialog: Answerable<PageElement>) =>
+    PageElement.located(By.role('alert'))
+      .of(dialog)
+      .describedAs('dialog alert'),
+};
+
 export const ProformaPage = {
   /** ASSUMPTION: the `<h1>` reads «پیش‌فاکتور <number>». */
   heading: (number: string) =>
@@ -44,9 +307,11 @@ export const ProformaPage = {
     ).describedAs(`heading of pro-forma ${number}`),
 
   /**
-   * ASSUMPTION: the facts are one `<dl>` — «تاریخ», «اعتبار تا», «مشتری», «کد تفصیلی», «مبلغ نهایی
+   * ASSUMPTION: the facts are a `<dl>` — «تاریخ», «اعتبار تا», «مشتری», «کد تفصیلی», «مبلغ نهایی
    * (ریال)», «وضعیت», «تاریخ تأیید» — each `<dt>` followed by its `<dd>`. Read pairwise, by
-   * position. Structural, ungated.
+   * position, across the page: since area 2 the «شرایط تسویه» section has a `<dl>` of its own, whose
+   * terms differ from these, and every `<dt>` still has exactly one `<dd>` (frontend's report), so
+   * the pairs stay aligned. Structural, ungated.
    */
   factTerms: () =>
     PageElements.located(By.css('dl dt')).describedAs('pro-forma fact terms'),

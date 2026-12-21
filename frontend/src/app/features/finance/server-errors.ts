@@ -1,6 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 
-import { PROBLEM, toProblemDetails } from '../../core/http/problem-details';
+import { PROBLEM, ProblemDetails, toProblemDetails } from '../../core/http/problem-details';
 
 const ACCESS_DENIED = 'شما اجازهٔ انجام این عملیات را ندارید.';
 const UNREACHABLE = 'خطایی در برقراری ارتباط با سرور رخ داد. دوباره تلاش کنید.';
@@ -49,4 +49,77 @@ export function proformaMoveRefusal(error: unknown): ProformaMoveRefusal {
 /** Someone else moved the pro-forma since the page read it: the page must read it again. */
 export function isProformaStatusChanged(error: unknown): boolean {
   return toProblemDetails(error)?.type === PROBLEM.proformaStatusChanged;
+}
+
+const SETTLEMENT_GENERIC = 'تغییرات ثبت نشد. دوباره تلاش کنید.';
+
+/**
+ * Finance area 2's refusals of a save of the terms or the delivery schedule, by problem `type`,
+ * worded as the pinned contract words them for the API. A missing reason is the «دلیل» field's
+ * error; everything else the open dialog's alert.
+ */
+const SETTLEMENT_MESSAGES: Readonly<Record<string, string>> = {
+  [PROBLEM.proformaChanged]:
+    'این پیش‌فاکتور در این فاصله توسط کاربر دیگری تغییر کرده است. صفحه را دوباره بارگذاری کنید.',
+  [PROBLEM.settlementNotEditable]:
+    'شرایط تسویه و برنامه تحویل پیش‌فاکتور باطل یا مختومه تغییر نمی کند؛ ابتدا آن را بازگشایی کنید.',
+  [PROBLEM.settlementTermsMultipleRemainders]: 'فقط یک ردیف شرایط تسویه می تواند الباقی باشد.',
+  [PROBLEM.settlementPrepaymentDueBasis]:
+    'سررسید پیش‌پرداخت باید تاریخی ثابت یا چند روز پس از تأیید باشد.',
+  [PROBLEM.settlementDueDateBeforeProforma]: 'تاریخ سررسید نمی تواند قبل از تاریخ پیش‌فاکتور باشد.',
+  [PROBLEM.settlementTermsExceedFinalAmount]:
+    'مجموع شرایط تسویه از مبلغ نهایی پیش‌فاکتور بیشتر است.',
+  [PROBLEM.settlementRemainderZero]:
+    'الباقی صفر می شود؛ ردیف الباقی را بردارید یا مبالغ دیگر را کم کنید.',
+  [PROBLEM.deliveryDateBeforeProforma]: 'تاریخ تحویل نمی تواند قبل از تاریخ پیش‌فاکتور باشد.',
+  [PROBLEM.validationError]: 'اطلاعات واردشده کامل یا درست نیست؛ ردیف‌ها را بررسی کنید.',
+  [PROBLEM.proformaNotFound]: MESSAGES[PROBLEM.proformaNotFound],
+  [PROBLEM.salesDataUnavailable]: MESSAGES[PROBLEM.salesDataUnavailable],
+};
+
+/**
+ * Words a refused save. The two refusals about a delivery name it by number, which the API puts in
+ * its `detail` only: `deliveryOf` is the dialog's own answer — the delivery the terms in
+ * `delivery-in-use`'s `terms` follow, the one a term names that the schedule lacks.
+ */
+export function settlementRefusal(
+  error: unknown,
+  deliveryOf: (problem: ProblemDetails) => number | undefined = () => undefined,
+): ProformaMoveRefusal {
+  const alert = (message: string): ProformaMoveRefusal => ({ message, onReason: false });
+  if (error instanceof HttpErrorResponse && error.status === 403) {
+    return alert(ACCESS_DENIED);
+  }
+  const problem = toProblemDetails(error);
+  if (problem === undefined) {
+    return alert(
+      error instanceof HttpErrorResponse && error.status === 0 ? UNREACHABLE : SETTLEMENT_GENERIC,
+    );
+  }
+  switch (problem.type) {
+    case PROBLEM.proformaMoveReasonRequired:
+      return { message: REASON_REQUIRED, onReason: true };
+    case PROBLEM.deliveryInUse: {
+      const delivery = deliveryOf(problem);
+      const titles = (problem.terms ?? []).map((title) => `«${title}»`).join('، ');
+      return alert(
+        `${delivery === undefined ? 'این تحویل' : `تحویل ${delivery}`} در ${titles || 'شرایط تسویه'} استفاده شده است و حذف نمی شود.`,
+      );
+    }
+    case PROBLEM.settlementDeliveryNotFound: {
+      const delivery = deliveryOf(problem);
+      return alert(
+        delivery === undefined
+          ? 'تحویلی که شرایط تسویه به آن وابسته است در برنامه تحویل این پیش‌فاکتور نیست.'
+          : `تحویل ${delivery} در برنامه تحویل این پیش‌فاکتور نیست.`,
+      );
+    }
+    default:
+      return alert(SETTLEMENT_MESSAGES[problem.type] ?? SETTLEMENT_GENERIC);
+  }
+}
+
+/** Someone else wrote the pro-forma since the page read it: the page must read it again. */
+export function isProformaChanged(error: unknown): boolean {
+  return toProblemDetails(error)?.type === PROBLEM.proformaChanged;
 }

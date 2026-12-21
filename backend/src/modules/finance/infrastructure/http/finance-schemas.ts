@@ -36,3 +36,38 @@ export function moveConflictResponse(withExpired: boolean) {
     schema: { oneOf: problems.map((problem) => schemaOf(problem)) },
   };
 }
+
+/**
+ * A terms or deliveries save's 409s: the record moved on from the version
+ * the user saw, the pro-forma is void or closed, or (deliveries) a removed
+ * delivery is one the terms name.
+ */
+export function settlementConflictResponse(withDeliveryInUse: boolean) {
+  const problems = [
+    schemaOf(FINANCE_PROBLEMS.proformaChanged),
+    schemaOf(FINANCE_PROBLEMS.settlementNotEditable),
+    ...(withDeliveryInUse
+      ? [
+          domainErrorSchema(
+            FINANCE_PROBLEMS.deliveryInUse.type,
+            FINANCE_PROBLEMS.deliveryInUse.title,
+            FINANCE_PROBLEMS.deliveryInUse.status,
+            FINANCE_PROBLEMS.deliveryInUse.detail,
+            {
+              terms: {
+                type: 'array',
+                items: { type: 'string' },
+                example: ['قسط 1', 'قسط 2'],
+              },
+            },
+          ),
+        ]
+      : []),
+  ];
+  return {
+    description: withDeliveryInUse
+      ? 'The pro-forma changed since the user read it, it is void or closed, or a removed delivery is named by the terms (their titles in `terms`)'
+      : 'The pro-forma changed since the user read it, or it is void or closed',
+    schema: { oneOf: problems },
+  };
+}

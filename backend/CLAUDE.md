@@ -589,6 +589,13 @@ cases build a Nest testing module from the real modules (no HTTP), set the actor
   (first moves, later moves, and two at once) leaving one move, one audit entry and one
   `ProformaStatusChanged`; and `Proforma` entries shown to the System Admin only in the audit log's
   list, filter options and details.
+- `finance-settlement-terms.int-spec.ts` — finance area 2: the schedule, the terms as entered and
+  the obligations an approval derives stored row by row, each save with its audit entry and lines;
+  stored obligations keeping their ids when a later save inserts a re-dated one;
+  the detail and list read back (version, resolved terms, history, no flag); a re-dated delivery's
+  obligation taken out (`out_at`, `out_version`) and stored again re-dated; a fixed amount and date
+  stored exactly; rollback when the audit entry fails; and two saves at one version leaving one,
+  the other `ProformaChanged`.
 - `production-qc.int-spec.ts` — production QC (issue #119): a definition, an assignment and a
   record each written with its audit entry, an assignment rolled back with it; assignments saved
   as a diff (one added by another request kept) with the unique key as the backstop; the grouped

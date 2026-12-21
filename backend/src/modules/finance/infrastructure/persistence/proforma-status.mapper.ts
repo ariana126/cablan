@@ -1,18 +1,48 @@
 import { ProformaStatusState } from '@finance/domain/proforma-status.aggregate';
 import { CalendarDate } from '@finance/domain/value/calendar-date.vo';
+import {
+  Delivery,
+  DeliverySchedule,
+} from '@finance/domain/value/delivery-schedule';
+import {
+  Obligation,
+  OBLIGATION_KINDS,
+  OBLIGATION_OUT_REASONS,
+  OBLIGATION_STATES,
+} from '@finance/domain/value/obligation';
 import { ProformaMove } from '@finance/domain/value/proforma-move';
 import {
-  PROFORMA_MOVE_NAMES,
+  PROFORMA_HISTORY_MOVES,
   PROFORMA_STATUS_NAMES,
-  ProformaMoveName,
+  ProformaHistoryMove,
   ProformaStatusName,
 } from '@finance/domain/value/proforma-status-name';
+import {
+  PAYMENT_METHODS,
+  PaymentMethod,
+  SettlementTerm,
+  TermAmount,
+  TermDue,
+} from '@finance/domain/value/settlement-term';
+import { SettlementTerms } from '@finance/domain/value/settlement-terms';
 import { Prisma } from '@prisma/client';
 
+/** What a record is loaded with: its history, terms and obligations in their order, its deliveries. */
+export const PROFORMA_RECORD_INCLUDE = {
+  moves: { orderBy: { position: 'asc' } },
+  terms: { orderBy: { position: 'asc' } },
+  deliveries: { orderBy: { number: 'asc' } },
+  obligations: { orderBy: { position: 'asc' } },
+} satisfies Prisma.ProformaStatusRecordInclude;
+
 export type ProformaStatusRecordRow = Prisma.ProformaStatusRecordGetPayload<{
-  include: { moves: true };
+  include: typeof PROFORMA_RECORD_INCLUDE;
 }>;
 export type ProformaStatusMoveRow = Prisma.ProformaStatusMoveGetPayload<object>;
+export type ProformaSettlementTermRow =
+  Prisma.ProformaSettlementTermGetPayload<object>;
+export type ProformaDeliveryRow = Prisma.ProformaDeliveryGetPayload<object>;
+export type ProformaObligationRow = Prisma.ProformaObligationGetPayload<object>;
 
 /** A `@db.Date` column holds the day at UTC midnight. */
 export function toDateColumn(date: CalendarDate | null): Date | null {
@@ -33,15 +63,30 @@ export function statusName(value: string): ProformaStatusName {
   return found;
 }
 
-function moveName(value: string): ProformaMoveName {
-  const found = PROFORMA_MOVE_NAMES.find((name) => name === value);
+/** One of `names`, or a thrown `Error` (a 500) for a value nothing writes. */
+function oneOf<T extends string>(
+  names: readonly T[],
+  value: string,
+  what: string,
+): T {
+  const found = names.find((name) => name === value);
   if (found === undefined) {
-    throw new Error(`Not a pro-forma move: ${value}`);
+    throw new Error(`Not ${what}: ${value}`);
   }
   return found;
 }
 
-/** Moves are expected oldest first (by `position`). */
+function moveName(value: string): ProformaHistoryMove {
+  return oneOf(PROFORMA_HISTORY_MOVES, value, 'a pro-forma history move');
+}
+
+function methodsOf(values: readonly string[]): PaymentMethod[] {
+  return values.map((value) =>
+    oneOf(PAYMENT_METHODS, value, 'a payment method'),
+  );
+}
+
+/** Every child row is expected in its order (`PROFORMA_RECORD_INCLUDE`). */
 export function toState(row: ProformaStatusRecordRow): ProformaStatusState {
   return {
     reference: row.reference,
@@ -52,6 +97,171 @@ export function toState(row: ProformaStatusRecordRow): ProformaStatusState {
         ? null
         : statusName(row.statusBeforeClosing),
     moves: row.moves.map((move) => toMove(move)),
+    terms: termsOf(row.terms),
+    deliveries: DeliverySchedule.of(
+      row.deliveries.map((each) => toDelivery(each)),
+    ),
+    obligations: row.obligations.map((each) => toObligation(each)),
+  };
+}
+
+/** `null` while no terms were ever saved; a save always holds at least one. */
+export function termsOf(
+  rows: readonly ProformaSettlementTermRow[],
+): SettlementTerms | null {
+  return rows.length === 0
+    ? null
+    : SettlementTerms.of(rows.map((each) => toTerm(each)));
+}
+
+export function toDelivery(row: {
+  number: number;
+  date: Date | null;
+  note: string | null;
+}): Delivery {
+  return { number: row.number, date: fromDateColumn(row.date), note: row.note };
+}
+
+function toTerm(row: ProformaSettlementTermRow): SettlementTerm {
+  return SettlementTerm.of({
+    prepayment: row.prepayment,
+    amount: amountOf(row),
+    methods: methodsOf(row.methods),
+    due: dueOf(row),
+  });
+}
+
+function amountOf(row: ProformaSettlementTermRow): TermAmount {
+  if (row.amountKind === 'remainder') return { kind: 'remainder' };
+  if (row.amount === null) {
+    throw new Error(
+      `A ${row.amountKind} term without an amount: ${row.reference}`,
+    );
+  }
+  if (row.amountKind === 'fixed') return { kind: 'fixed', rials: row.amount };
+  if (row.amountKind === 'percentage') {
+    return { kind: 'percentage', percent: Number(row.amount) };
+  }
+  throw new Error(`Not an amount kind: ${row.amountKind}`);
+}
+
+function dueOf(row: ProformaSettlementTermRow): TermDue {
+  if (row.dueBasis === 'date') {
+    const date = fromDateColumn(row.dueDate);
+    if (date === null)
+      throw new Error(`A date term without a date: ${row.reference}`);
+    return { basis: 'date', date };
+  }
+  if (row.dueDays === null) {
+    throw new Error(`A ${row.dueBasis} term without days: ${row.reference}`);
+  }
+  if (row.dueBasis === 'after-approval') {
+    return { basis: 'after-approval', days: row.dueDays };
+  }
+  if (row.dueBasis === 'after-delivery' || row.dueBasis === 'after-invoice') {
+    if (row.deliveryNumber === null) {
+      throw new Error(
+        `A ${row.dueBasis} term without a delivery: ${row.reference}`,
+      );
+    }
+    return {
+      basis: row.dueBasis,
+      days: row.dueDays,
+      deliveryNumber: row.deliveryNumber,
+    };
+  }
+  throw new Error(`Not a due basis: ${row.dueBasis}`);
+}
+
+function toObligation(row: ProformaObligationRow): Obligation {
+  const dueDate = fromDateColumn(row.dueDate);
+  if (dueDate === null)
+    throw new Error(`An obligation without a due date: ${row.reference}`);
+  return Obligation.fromPersistence({
+    id: row.id,
+    termPosition: row.termPosition,
+    termTitle: row.termTitle,
+    kind: oneOf(OBLIGATION_KINDS, row.kind, 'an obligation kind'),
+    amount: row.amount,
+    dueDate,
+    methods: methodsOf(row.methods),
+    state: oneOf(OBLIGATION_STATES, row.state, 'an obligation state'),
+    outReason:
+      row.outReason === null
+        ? null
+        : oneOf(
+            OBLIGATION_OUT_REASONS,
+            row.outReason,
+            'an obligation out reason',
+          ),
+    outAt: row.outAt,
+    outVersion: row.outVersion,
+  });
+}
+
+/** A term as its row stores it, at `position` in the user's order. */
+export function termRow(
+  reference: string,
+  term: SettlementTerm,
+  position: number,
+) {
+  const { amount, due } = term;
+  return {
+    reference,
+    position,
+    prepayment: term.prepayment,
+    amountKind: amount.kind,
+    amount: storedAmount(amount),
+    methods: [...term.methods],
+    dueBasis: due.basis,
+    dueDate: due.basis === 'date' ? toDateColumn(due.date) : null,
+    dueDays: due.basis === 'date' ? null : due.days,
+    deliveryNumber: term.deliveryNumber(),
+  };
+}
+
+/** Fixed Rials, the whole percentage, or `null` for the remainder. */
+function storedAmount(amount: TermAmount): bigint | null {
+  if (amount.kind === 'fixed') return amount.rials;
+  if (amount.kind === 'percentage') return BigInt(amount.percent);
+  return null;
+}
+
+export function deliveryRow(reference: string, delivery: Delivery) {
+  return {
+    reference,
+    number: delivery.number,
+    date: toDateColumn(delivery.date),
+    note: delivery.note,
+  };
+}
+
+export function obligationRow(
+  reference: string,
+  obligation: Obligation,
+  position: number,
+) {
+  return {
+    id: obligation.id.asString(),
+    reference,
+    position,
+    termPosition: obligation.termPosition,
+    termTitle: obligation.termTitle,
+    kind: obligation.kind,
+    amount: obligation.amount,
+    dueDate: toDateColumn(obligation.dueDate) as Date,
+    methods: [...obligation.methods],
+    ...obligationState(obligation),
+  };
+}
+
+/** What taking an obligation out changes of its row — the only change a row ever sees. */
+export function obligationState(obligation: Obligation) {
+  return {
+    state: obligation.state,
+    outReason: obligation.outReason,
+    outAt: obligation.outAt,
+    outVersion: obligation.outVersion,
   };
 }
 

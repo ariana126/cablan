@@ -1,6 +1,10 @@
 import { CalendarDate } from './calendar-date.vo';
-import { proformaFlags } from './proforma-flags';
+import { DeliverySchedule } from './delivery-schedule';
+import { proformaFlags, settlementFlags } from './proforma-flags';
+import { ProformaStatusName } from './proforma-status-name';
 import { ProformaSummary } from './proforma-summary';
+import { SettlementTerm } from './settlement-term';
+import { SettlementTerms } from './settlement-terms';
 
 const TODAY = CalendarDate.fromString('2026-12-20');
 
@@ -12,6 +16,7 @@ function proforma(overrides: Partial<ProformaSummary> = {}): ProformaSummary {
     validUntil: CalendarDate.fromString('2027-01-31'),
     customer: { detailCode: '02/1/001', name: 'بازرگانی آرین سیم' },
     finalAmount: 1000n,
+    paymentTerms: { method: null, description: null },
     ...overrides,
   };
 }
@@ -79,4 +84,51 @@ describe('proformaFlags', () => {
       ),
     ).toEqual(['expired', 'no-detail-code']);
   });
+});
+
+/** Half up front three days after approval, the rest on a fixed day. */
+const HALF_AND_REST = SettlementTerms.of([
+  SettlementTerm.of({
+    prepayment: true,
+    amount: { kind: 'percentage', percent: 50 },
+    methods: ['cash'],
+    due: { basis: 'after-approval', days: 3 },
+  }),
+  SettlementTerm.of({
+    prepayment: false,
+    amount: { kind: 'remainder' },
+    methods: ['cheque'],
+    due: { basis: 'date', date: CalendarDate.fromString('2027-01-31') },
+  }),
+]);
+
+function standing(
+  status: ProformaStatusName,
+  terms: SettlementTerms | null,
+  activeObligationsTotal: bigint,
+) {
+  return {
+    status,
+    approvalDate:
+      status === 'approved' ? CalendarDate.fromString('2026-12-10') : null,
+    terms,
+    deliveries: DeliverySchedule.none(),
+    activeObligationsTotal,
+  };
+}
+
+describe('settlementFlags', () => {
+  it.each([
+    ['awaiting', HALF_AND_REST, 0n, []],
+    ['approved', null, 0n, ['incomplete-terms']],
+    ['approved', HALF_AND_REST, 1000n, []],
+    ['approved', HALF_AND_REST, 800n, ['obligations-mismatch']],
+  ] as const)(
+    'resolves a %s pro-forma’s terms against the final amount now, then flags it',
+    (status, terms, activeObligationsTotal, flags) => {
+      expect(
+        settlementFlags(standing(status, terms, activeObligationsTotal), 1000n),
+      ).toEqual(flags);
+    },
+  );
 });

@@ -10,6 +10,7 @@ import {
   type SalesDocuments,
 } from '@finance/domain/service/sales-documents.port';
 import { CalendarDate } from '@finance/domain/value/calendar-date.vo';
+import { obligationsInReadingOrder } from '@finance/domain/value/obligation';
 import { proformaFlags } from '@finance/domain/value/proforma-flags';
 import { Clock } from '@framework/domain';
 import { Inject } from '@nestjs/common';
@@ -19,9 +20,11 @@ import { ProformaDetail } from '../proforma.read-model';
 import { GetProformaQuery } from './get-proforma.query';
 
 /**
- * One pro-forma's page: its facts from the sales data now, its status
- * record (or awaiting, untouched), the moves allowed now and its history
- * newest first. A reference not in the sales data now (series 20, from the
+ * One pro-forma's page: its facts from the sales data now (Nosa's payment
+ * terms among them), its record (or awaiting, untouched) — the moves allowed
+ * now, its history newest first, its version, its terms resolved against
+ * the final amount now, its deliveries and its obligations. Reading never
+ * creates or changes an obligation. A reference not in the sales data now (series 20, from the
  * start date on) is `ProformaNotFound` — even when a record of it is kept.
  */
 @QueryHandler(GetProformaQuery)
@@ -51,9 +54,16 @@ export class GetProformaHandler implements IQueryHandler<GetProformaQuery> {
       proforma,
       status: record.status(),
       approvalDate: record.approvalDate(),
-      flags: proformaFlags(proforma, record.status(), today),
+      flags: [
+        ...proformaFlags(proforma, record.status(), today),
+        ...record.settlementFlags(proforma.finalAmount),
+      ],
       allowedMoves: record.allowedMoves(),
       history: record.moves().toReversed(),
+      version: record.version(),
+      settlement: record.resolvedSettlement(proforma.finalAmount),
+      deliveries: record.deliveries().list(),
+      obligations: obligationsInReadingOrder(record.obligations()),
     };
   }
 }

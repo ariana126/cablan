@@ -1,14 +1,29 @@
 import { ProformaNotFound } from '@finance/application/exceptions';
 import { ApprovalDateBeforeProforma } from '@finance/domain/exceptions/approval-date-before-proforma.exception';
 import { ApprovalDateInFuture } from '@finance/domain/exceptions/approval-date-in-future.exception';
+import { DeliveryDateBeforeProforma } from '@finance/domain/exceptions/delivery-date-before-proforma.exception';
+import { DeliveryInUse } from '@finance/domain/exceptions/delivery-in-use.exception';
+import { ProformaChanged } from '@finance/domain/exceptions/proforma-changed.exception';
 import { ProformaExpired } from '@finance/domain/exceptions/proforma-expired.exception';
 import { ProformaMoveNotAllowed } from '@finance/domain/exceptions/proforma-move-not-allowed.exception';
 import { ProformaMoveReasonRequired } from '@finance/domain/exceptions/proforma-move-reason-required.exception';
 import { ProformaStatusChanged } from '@finance/domain/exceptions/proforma-status-changed.exception';
 import { SalesDataUnavailable } from '@finance/domain/exceptions/sales-data-unavailable.exception';
+import { SettlementDeliveryNotFound } from '@finance/domain/exceptions/settlement-delivery-not-found.exception';
+import { SettlementDueDateBeforeProforma } from '@finance/domain/exceptions/settlement-due-date-before-proforma.exception';
+import { SettlementNotEditable } from '@finance/domain/exceptions/settlement-not-editable.exception';
+import { SettlementPrepaymentDueBasis } from '@finance/domain/exceptions/settlement-prepayment-due-basis.exception';
+import { SettlementRemainderZero } from '@finance/domain/exceptions/settlement-remainder-zero.exception';
+import { SettlementTermsExceedFinalAmount } from '@finance/domain/exceptions/settlement-terms-exceed-final-amount.exception';
+import { SettlementTermsMultipleRemainders } from '@finance/domain/exceptions/settlement-terms-multiple-remainders.exception';
 import { ExceptionMapper, ProblemDetail } from '@framework/infrastructure';
 
-import { FINANCE_PROBLEMS, FinanceProblem } from './finance-problems';
+import {
+  deliveryInUseDetail,
+  FINANCE_PROBLEMS,
+  FinanceProblem,
+  settlementDeliveryNotFoundDetail,
+} from './finance-problems';
 
 // What `instanceof` needs, rather than a constructor type:
 // `SalesDataUnavailable`'s constructor is private (its factories make it).
@@ -26,10 +41,31 @@ const PROBLEM_OF: ReadonlyArray<[ExceptionClass, FinanceProblem]> = [
   [ApprovalDateInFuture, FINANCE_PROBLEMS.approvalDateInFuture],
   [ApprovalDateBeforeProforma, FINANCE_PROBLEMS.approvalDateBeforeProforma],
   [ProformaExpired, FINANCE_PROBLEMS.proformaExpired],
+  [ProformaChanged, FINANCE_PROBLEMS.proformaChanged],
+  [SettlementNotEditable, FINANCE_PROBLEMS.settlementNotEditable],
+  [
+    SettlementTermsMultipleRemainders,
+    FINANCE_PROBLEMS.settlementTermsMultipleRemainders,
+  ],
+  [SettlementPrepaymentDueBasis, FINANCE_PROBLEMS.settlementPrepaymentDueBasis],
+  [
+    SettlementDueDateBeforeProforma,
+    FINANCE_PROBLEMS.settlementDueDateBeforeProforma,
+  ],
+  [SettlementDeliveryNotFound, FINANCE_PROBLEMS.settlementDeliveryNotFound],
+  [
+    SettlementTermsExceedFinalAmount,
+    FINANCE_PROBLEMS.settlementTermsExceedFinalAmount,
+  ],
+  [SettlementRemainderZero, FINANCE_PROBLEMS.settlementRemainderZero],
+  [DeliveryDateBeforeProforma, FINANCE_PROBLEMS.deliveryDateBeforeProforma],
+  [DeliveryInUse, FINANCE_PROBLEMS.deliveryInUse],
 ];
 
 /**
- * Finance's problems, each `detail` the Persian sentence the user reads.
+ * Finance's problems, each `detail` the Persian sentence the user reads —
+ * built from the exception where it names a delivery (and, for
+ * `delivery-in-use`, the terms naming it, also sent as `terms`).
  * The sales data being unreadable is the server's side, not the request's:
  * a 503, so the client shows it and the rest of the app carries on; its
  * cause stays in the log, never in the response.
@@ -41,6 +77,24 @@ export class FinanceExceptionMapper implements ExceptionMapper {
 
   toProblemDetail(exception: unknown): ProblemDetail {
     const problem = problemOf(exception)!;
+    if (exception instanceof SettlementDeliveryNotFound) {
+      return new ProblemDetail(
+        problem.type,
+        problem.title,
+        problem.status,
+        settlementDeliveryNotFoundDetail(exception.deliveryNumber),
+      );
+    }
+    if (exception instanceof DeliveryInUse) {
+      return new ProblemDetail(
+        problem.type,
+        problem.title,
+        problem.status,
+        deliveryInUseDetail(exception.deliveryNumber, exception.termTitles),
+        undefined,
+        { terms: [...exception.termTitles] },
+      );
+    }
     return new ProblemDetail(
       problem.type,
       problem.title,

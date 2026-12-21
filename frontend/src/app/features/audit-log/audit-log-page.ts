@@ -134,6 +134,11 @@ const ACTION_KINDS: Readonly<Record<AppAuditAction, 'create' | 'update' | 'delet
   Voided: 'delete',
   Closed: 'update',
   Reopened: 'update',
+  // Finance area 2: a pro-forma's terms or schedule saved — a first save registers, a later one edits.
+  TermsRegistered: 'create',
+  TermsChanged: 'update',
+  DeliveriesRegistered: 'create',
+  DeliveriesChanged: 'update',
 };
 
 /**

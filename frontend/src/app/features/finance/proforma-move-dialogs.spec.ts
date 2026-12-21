@@ -22,6 +22,12 @@ const PROFORMA: AppProformaDetail = {
   flags: [],
   allowedMoves: ['approve', 'void'],
   history: [],
+  version: 0,
+  nosaPaymentMethod: null,
+  nosaDescription: null,
+  settlementTerms: null,
+  deliveries: [],
+  obligations: [],
 };
 
 /** A flushed answer resolves the submission a macrotask later; then the view settles. */

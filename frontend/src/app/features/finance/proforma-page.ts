@@ -32,10 +32,14 @@ import { RouterLink } from '@angular/router';
 import { formatJalaliCalendarDate } from '../../core/date/calendar-date';
 import { formatTehranJalaliDateTime } from '../../core/date/jalali-datetime';
 import {
+  AppDelivery,
+  AppObligation,
   AppProformaDetail,
   AppProformaFlag,
+  AppProformaHistoryKind,
   AppProformaMove,
   AppProformaMoveKind,
+  AppSettlementTerm,
   ProformasGateway,
 } from '../../core/finance/proformas-gateway';
 import { PROBLEM, toProblemDetails } from '../../core/http/problem-details';
@@ -47,14 +51,33 @@ import { PersianNumberPipe } from '../../ui/persian-number/persian-number-pipe';
 import { NotFoundPage } from '../not-found/not-found-page';
 import { ProformaApprovalDialog, ProformaApprovalDialogData } from './proforma-approval-dialog';
 import { ProformaFlagTag } from './proforma-flag-tag';
-import { FLAG_FIXES, MOVE_LABELS } from './proforma-labels';
+import { ProformaDeliveriesDialog } from './proforma-deliveries-dialog';
+import { FLAG_FIXES, HISTORY_LABELS, MOVE_LABELS } from './proforma-labels';
 import { ProformaReasonDialog, ProformaReasonDialogData } from './proforma-reason-dialog';
 import { ProformaStatusBadge } from './proforma-status-badge';
+import { ProformaSettlementDialogData, ProformaTermsDialog } from './proforma-terms-dialog';
+import {
+  methodsText,
+  obligationKindText,
+  obligationStateText,
+  SETTLEMENT_DIALOG_TITLES,
+  termAmountText,
+  termDueText,
+  termsStateText,
+  termsSumText,
+  UNKNOWN_DATE,
+} from './settlement-labels';
 
 /** What the page writes for a history cell with nothing in it — the Gherkin's «-». */
 const NOTHING = '-';
 
 const HISTORY_COLUMNS = ['by', 'at', 'move', 'reason', 'approvalDate'];
+const TERM_COLUMNS = ['title', 'amount', 'methods', 'due', 'dueOn'];
+const DELIVERY_COLUMNS = ['number', 'date', 'note'];
+const OBLIGATION_COLUMNS = ['kind', 'amount', 'dueDate', 'methods', 'state'];
+
+/** What Nosa leaves blank reads «ثبت نشده», as the facts say of a missing validity date. */
+const NOT_RECORDED = 'ثبت نشده';
 
 const MOVE_ICONS: Readonly<Record<AppProformaMoveKind, IconName>> = {
   approve: 'check',
@@ -81,6 +104,16 @@ type Failure = 'not-found' | 'sales-data-unavailable' | 'forbidden' | 'other';
  * «تاریخ تأیید» — newest first, «-» where a move has nothing. A `role="progressbar"` only while the
  * first read is on its way. A reference not in the sales data (404) is the not-found page, in place;
  * Nosa unreadable (503 `sales-data-unavailable`) is the list's alert.
+ *
+ * Area 2 (design §5.4) adds three regions between the warnings and the history, each a data sheet
+ * named by its `h2`: «شرایط تسویه» — a `<dl>` («روش پرداخت در نوسا», «توضیحات در نوسا», «وضعیت
+ * شرایط تسویه», and «جمع شرایط تسویه (ریال)» once there are terms), then the table «شرایط تسویه»
+ * («عنوان», «مبلغ», «روش پرداخت», «سررسید», «تاریخ سررسید») or «شرایط تسویه ثبت نشده است.»;
+ * «برنامه تحویل» — «تحویل», «تاریخ», «توضیح», or «برنامه تحویل ثبت نشده است.»; and «تعهدات» —
+ * «نوع», «مبلغ», «سررسید», «روش پرداخت», «وضعیت», the active ones first, or «تعهدی ثبت نشده است.».
+ * While awaiting or approved the first two carry «ویرایش شرایط تسویه» / «ویرایش برنامه تحویل»,
+ * which open `ProformaTermsDialog` / `ProformaDeliveriesDialog` with the `version` the page read; a
+ * save, or someone else's write found by one, re-reads the page.
  *
  * A move opens its dialog (`ProformaApprovalDialog`, `ProformaReasonDialog`) with the pro-forma as
  * the page shows it, so the move carries the status seen. A move taken, or overtaken by someone
@@ -234,9 +267,165 @@ type Failure = 'not-found' | 'sales-data-unavailable' | 'forbidden' | 'other';
             </section>
           }
 
-          <app-data-sheet heading="سابقه تغییر وضعیت">
+          <app-data-sheet class="settlement-terms" heading="شرایط تسویه">
+            @if (editable()) {
+              <button sheetActions matButton="outlined" type="button" (click)="editTerms(current)">
+                <mat-icon appIcon="edit" />
+                {{ titles.terms }}
+              </button>
+            }
+            <dl class="settlement-summary">
+              <div class="fact">
+                <dt>روش پرداخت در نوسا</dt>
+                <dd [class.fact__missing]="!current.nosaPaymentMethod">
+                  {{ current.nosaPaymentMethod || notRecorded }}
+                </dd>
+              </div>
+              <div class="fact">
+                <dt>توضیحات در نوسا</dt>
+                <dd [class.fact__missing]="!current.nosaDescription">
+                  {{ current.nosaDescription || notRecorded }}
+                </dd>
+              </div>
+              <div class="fact">
+                <dt>وضعیت شرایط تسویه</dt>
+                <dd>{{ termsState(current) }}</dd>
+              </div>
+              @if (current.settlementTerms; as settlement) {
+                <div class="fact">
+                  <dt>جمع شرایط تسویه (ریال)</dt>
+                  <dd class="fact__number">{{ termsSum(settlement) }}</dd>
+                </div>
+              }
+            </dl>
+            @if (terms().length === 0) {
+              <p class="section-empty">شرایط تسویه ثبت نشده است.</p>
+            } @else {
+              <table
+                mat-table
+                class="table--labelled-title"
+                [dataSource]="terms()"
+                aria-label="شرایط تسویه"
+              >
+                <ng-container matColumnDef="title">
+                  <th mat-header-cell *matHeaderCellDef>عنوان</th>
+                  <td mat-cell *matCellDef="let term">{{ term.title }}</td>
+                </ng-container>
+                <ng-container matColumnDef="amount">
+                  <th mat-header-cell *matHeaderCellDef><span class="cell-end">مبلغ</span></th>
+                  <td mat-cell *matCellDef="let term">
+                    <span class="cell-end">{{ termAmount(term) }}</span>
+                  </td>
+                </ng-container>
+                <ng-container matColumnDef="methods">
+                  <th mat-header-cell *matHeaderCellDef>روش پرداخت</th>
+                  <td mat-cell *matCellDef="let term">{{ methods(term.methods) }}</td>
+                </ng-container>
+                <ng-container matColumnDef="due">
+                  <th mat-header-cell *matHeaderCellDef>سررسید</th>
+                  <td mat-cell *matCellDef="let term">{{ termDue(term) }}</td>
+                </ng-container>
+                <ng-container matColumnDef="dueOn">
+                  <th mat-header-cell *matHeaderCellDef>
+                    <span class="cell-end">تاریخ سررسید</span>
+                  </th>
+                  <td mat-cell *matCellDef="let term">
+                    <span class="cell-end">{{ calendarDay(term.dueOn) }}</span>
+                  </td>
+                </ng-container>
+                <tr mat-header-row *matHeaderRowDef="termColumns"></tr>
+                <tr mat-row *matRowDef="let term; columns: termColumns"></tr>
+              </table>
+            }
+          </app-data-sheet>
+
+          <app-data-sheet heading="برنامه تحویل">
+            @if (editable()) {
+              <button
+                sheetActions
+                matButton="outlined"
+                type="button"
+                (click)="editDeliveries(current)"
+              >
+                <mat-icon appIcon="edit" />
+                {{ titles.deliveries }}
+              </button>
+            }
+            @if (deliveries().length === 0) {
+              <p class="section-empty">برنامه تحویل ثبت نشده است.</p>
+            } @else {
+              <table
+                mat-table
+                class="table--labelled-title"
+                [dataSource]="deliveries()"
+                aria-label="برنامه تحویل"
+              >
+                <ng-container matColumnDef="number">
+                  <th mat-header-cell *matHeaderCellDef>تحویل</th>
+                  <td mat-cell *matCellDef="let delivery">
+                    <bdi class="cell-id">{{ delivery.number }}</bdi>
+                  </td>
+                </ng-container>
+                <ng-container matColumnDef="date">
+                  <th mat-header-cell *matHeaderCellDef><span class="cell-end">تاریخ</span></th>
+                  <td mat-cell *matCellDef="let delivery">
+                    <span class="cell-end">{{ calendarDay(delivery.date) }}</span>
+                  </td>
+                </ng-container>
+                <ng-container matColumnDef="note">
+                  <th mat-header-cell *matHeaderCellDef>توضیح</th>
+                  <td mat-cell *matCellDef="let delivery" class="history__reason">
+                    {{ delivery.note || nothing }}
+                  </td>
+                </ng-container>
+                <tr mat-header-row *matHeaderRowDef="deliveryColumns"></tr>
+                <tr mat-row *matRowDef="let delivery; columns: deliveryColumns"></tr>
+              </table>
+            }
+          </app-data-sheet>
+
+          <app-data-sheet heading="تعهدات">
+            @if (obligations().length === 0) {
+              <p class="section-empty">تعهدی ثبت نشده است.</p>
+            } @else {
+              <table mat-table [dataSource]="obligations()" aria-label="تعهدات">
+                <ng-container matColumnDef="kind">
+                  <th mat-header-cell *matHeaderCellDef>نوع</th>
+                  <td mat-cell *matCellDef="let obligation">{{ obligationKind(obligation) }}</td>
+                </ng-container>
+                <ng-container matColumnDef="amount">
+                  <th mat-header-cell *matHeaderCellDef><span class="cell-end">مبلغ</span></th>
+                  <td mat-cell *matCellDef="let obligation">
+                    <span class="cell-end">{{ obligation.amount | persianNumber }}</span>
+                  </td>
+                </ng-container>
+                <ng-container matColumnDef="dueDate">
+                  <th mat-header-cell *matHeaderCellDef><span class="cell-end">سررسید</span></th>
+                  <td mat-cell *matCellDef="let obligation">
+                    <span class="cell-end">{{ calendarDay(obligation.dueDate) }}</span>
+                  </td>
+                </ng-container>
+                <ng-container matColumnDef="methods">
+                  <th mat-header-cell *matHeaderCellDef>روش پرداخت</th>
+                  <td mat-cell *matCellDef="let obligation">{{ methods(obligation.methods) }}</td>
+                </ng-container>
+                <ng-container matColumnDef="state">
+                  <th mat-header-cell *matHeaderCellDef>وضعیت</th>
+                  <td mat-cell *matCellDef="let obligation">{{ obligationState(obligation) }}</td>
+                </ng-container>
+                <tr mat-header-row *matHeaderRowDef="obligationColumns"></tr>
+                <tr
+                  mat-row
+                  *matRowDef="let obligation; columns: obligationColumns"
+                  [class.obligation--out]="obligation.state === 'out'"
+                ></tr>
+              </table>
+            }
+          </app-data-sheet>
+
+          <app-data-sheet heading="سابقه تغییرات">
             @if (current.history.length === 0) {
-              <app-empty-state message="هنوز تغییر وضعیتی ثبت نشده است." />
+              <app-empty-state message="هنوز تغییری ثبت نشده است." />
             } @else {
               <table mat-table [dataSource]="history()" aria-label="سابقه">
                 <ng-container matColumnDef="by">
@@ -253,7 +442,7 @@ type Failure = 'not-found' | 'sales-data-unavailable' | 'forbidden' | 'other';
 
                 <ng-container matColumnDef="move">
                   <th mat-header-cell *matHeaderCellDef>تغییر</th>
-                  <td mat-cell *matCellDef="let entry">{{ moveLabel(entry.move) }}</td>
+                  <td mat-cell *matCellDef="let entry">{{ historyLabel(entry.move) }}</td>
                 </ng-container>
 
                 <ng-container matColumnDef="reason">
@@ -291,7 +480,12 @@ export class ProformaPage {
   readonly reference = input.required<string>();
 
   protected readonly historyColumns = HISTORY_COLUMNS;
+  protected readonly termColumns = TERM_COLUMNS;
+  protected readonly deliveryColumns = DELIVERY_COLUMNS;
+  protected readonly obligationColumns = OBLIGATION_COLUMNS;
   protected readonly nothing = NOTHING;
+  protected readonly notRecorded = NOT_RECORDED;
+  protected readonly titles = SETTLEMENT_DIALOG_TITLES;
 
   /** Re-read after a move (`reloading` keeps the page on screen); reset for another reference. */
   protected readonly proformaResource = rxResource({
@@ -307,6 +501,29 @@ export class ProformaPage {
   protected readonly history = computed<readonly AppProformaMove[]>(
     () => this.proforma()?.history ?? [],
   );
+
+  protected readonly terms = computed<readonly AppSettlementTerm[]>(
+    () => this.proforma()?.settlementTerms?.terms ?? [],
+  );
+
+  protected readonly deliveries = computed<readonly AppDelivery[]>(
+    () => this.proforma()?.deliveries ?? [],
+  );
+
+  /** The active obligations first, then the ones out of the reckoning — each part in the API's order. */
+  protected readonly obligations = computed<readonly AppObligation[]>(() => {
+    const all = this.proforma()?.obligations ?? [];
+    return [
+      ...all.filter((obligation) => obligation.state === 'active'),
+      ...all.filter((obligation) => obligation.state !== 'active'),
+    ];
+  });
+
+  /** Terms and deliveries are written only while awaiting or approved (design T9). */
+  protected readonly editable = computed(() => {
+    const status = this.proforma()?.status;
+    return status === 'awaiting' || status === 'approved';
+  });
 
   protected readonly heading = computed(() => {
     const number = this.proforma()?.number;
@@ -364,6 +581,76 @@ export class ProformaPage {
         this.proformaResource.reload();
       }
     });
+  }
+
+  protected editTerms(proforma: AppProformaDetail): void {
+    this.openSettlement(ProformaTermsDialog, proforma);
+  }
+
+  protected editDeliveries(proforma: AppProformaDetail): void {
+    this.openSettlement(ProformaDeliveriesDialog, proforma);
+  }
+
+  /**
+   * A settlement dialog, wide for its rows. Saved, the page reads the pro-forma again; the button
+   * that opened it stays, so Material's own focus return is right.
+   */
+  private openSettlement(
+    component: typeof ProformaTermsDialog | typeof ProformaDeliveriesDialog,
+    proforma: AppProformaDetail,
+  ): void {
+    const data: ProformaSettlementDialogData = {
+      proforma,
+      changed: () => this.proformaResource.reload(),
+    };
+    this.dialog
+      .open<unknown, ProformaSettlementDialogData, boolean>(component, {
+        data,
+        panelClass: 'dialog--wide',
+      })
+      .afterClosed()
+      .subscribe((saved) => {
+        if (saved === true) {
+          this.proformaResource.reload();
+        }
+      });
+  }
+
+  protected historyLabel(kind: AppProformaHistoryKind): string {
+    return HISTORY_LABELS[kind];
+  }
+
+  protected termsState(proforma: AppProformaDetail): string {
+    return termsStateText(proforma.settlementTerms);
+  }
+
+  protected termsSum(settlement: NonNullable<AppProformaDetail['settlementTerms']>): string {
+    return termsSumText(settlement);
+  }
+
+  protected termAmount(term: AppSettlementTerm): string {
+    return termAmountText(term);
+  }
+
+  protected termDue(term: AppSettlementTerm): string {
+    return termDueText(term);
+  }
+
+  protected methods(methods: AppSettlementTerm['methods']): string {
+    return methodsText(methods);
+  }
+
+  protected obligationKind(obligation: AppObligation): string {
+    return obligationKindText(obligation);
+  }
+
+  protected obligationState(obligation: AppObligation): string {
+    return obligationStateText(obligation);
+  }
+
+  /** A calendar day that may not be known yet: Jalali, or «نامشخص». */
+  protected calendarDay(isoDate: string | null): string {
+    return isoDate === null ? UNKNOWN_DATE : formatJalaliCalendarDate(isoDate);
   }
 
   protected moveLabel(move: AppProformaMoveKind): string {

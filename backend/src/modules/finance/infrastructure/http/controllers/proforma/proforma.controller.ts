@@ -1,4 +1,6 @@
 import { MoveProformaCommand } from '@finance/application/commands/move-proforma/move-proforma.command';
+import { SaveDeliveriesCommand } from '@finance/application/commands/save-deliveries/save-deliveries.command';
+import { SaveSettlementTermsCommand } from '@finance/application/commands/save-settlement-terms/save-settlement-terms.command';
 import { GetProformaQuery } from '@finance/application/queries/get-proforma/get-proforma.query';
 import { ListProformasQuery } from '@finance/application/queries/list-proformas/list-proformas.query';
 import {
@@ -12,6 +14,7 @@ import {
   moveConflictResponse,
   ProformaNotFoundResponse,
   SalesDataUnavailableResponse,
+  settlementConflictResponse,
 } from '@finance/infrastructure/http/finance-schemas';
 import { FINANCE_ROLES } from '@framework/domain';
 import {
@@ -33,6 +36,7 @@ import {
   Logger,
   Param,
   Post,
+  Put,
   UseGuards,
 } from '@nestjs/common';
 import { CommandBus, QueryBus } from '@nestjs/cqrs';
@@ -57,13 +61,15 @@ import {
   ProformaListView,
   ProformaView,
 } from './dto/proforma.view';
+import { SaveDeliveriesDto } from './dto/save-deliveries.dto';
+import { SaveSettlementTermsDto } from './dto/save-settlement-terms.dto';
 
 function badRequestResponse(
   ...problems: (typeof FINANCE_PROBLEMS)[keyof typeof FINANCE_PROBLEMS][]
 ) {
   return {
     description:
-      'A malformed body (validation-error), or a refused reason or approval date',
+      'A malformed body (validation-error), or a refused reason, approval date, term or delivery',
     schema: {
       oneOf: [
         ValidationErrorSchema,
@@ -82,8 +88,9 @@ function badRequestResponse(
 
 /**
  * «پیش‌فاکتورها»: the sales pro-formas, read live from Nosa (ADR 0012), and
- * their commercial status (area 1). Every move answers 204; the client then
- * reads the pro-forma again.
+ * their commercial status (area 1), settlement terms and delivery schedule
+ * (area 2). Every write answers 204; the client then reads the pro-forma
+ * again.
  */
 @ApiTags('Finance')
 @ApiBearerAuth()
@@ -242,6 +249,73 @@ export class ProformaController {
     @CurrentUser() actingUser: AuthenticatedUser,
   ): Promise<void> {
     await this.moveWithReason(reference, 'reopen', body, actingUser);
+  }
+
+  @Put(':reference/settlement-terms')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    summary:
+      'Save an awaiting or approved pro-forma’s settlement terms, the whole list; once approved, with a reason, its obligations taken out and derived again',
+  })
+  @ApiNoContentResponse({ description: 'Saved' })
+  @ApiBadRequestResponse(
+    badRequestResponse(
+      FINANCE_PROBLEMS.proformaMoveReasonRequired,
+      FINANCE_PROBLEMS.settlementTermsMultipleRemainders,
+      FINANCE_PROBLEMS.settlementPrepaymentDueBasis,
+      FINANCE_PROBLEMS.settlementDueDateBeforeProforma,
+      FINANCE_PROBLEMS.settlementDeliveryNotFound,
+      FINANCE_PROBLEMS.settlementTermsExceedFinalAmount,
+      FINANCE_PROBLEMS.settlementRemainderZero,
+    ),
+  )
+  @ApiNotFoundResponse(ProformaNotFoundResponse)
+  @ApiConflictResponse(settlementConflictResponse(false))
+  async saveSettlementTerms(
+    @Param('reference') reference: string,
+    @Body() body: SaveSettlementTermsDto,
+    @CurrentUser() actingUser: AuthenticatedUser,
+  ): Promise<void> {
+    await this.commandBus.execute(
+      new SaveSettlementTermsCommand(
+        reference,
+        body.expectedVersion,
+        body.reason ?? null,
+        body.terms.map((term) => term.toTerm()),
+        actingUser.id,
+      ),
+    );
+  }
+
+  @Put(':reference/deliveries')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    summary:
+      'Save an awaiting or approved pro-forma’s delivery schedule, the whole schedule; once approved, with a reason, obligations following a re-dated delivery re-dated',
+  })
+  @ApiNoContentResponse({ description: 'Saved' })
+  @ApiBadRequestResponse(
+    badRequestResponse(
+      FINANCE_PROBLEMS.proformaMoveReasonRequired,
+      FINANCE_PROBLEMS.deliveryDateBeforeProforma,
+    ),
+  )
+  @ApiNotFoundResponse(ProformaNotFoundResponse)
+  @ApiConflictResponse(settlementConflictResponse(true))
+  async saveDeliveries(
+    @Param('reference') reference: string,
+    @Body() body: SaveDeliveriesDto,
+    @CurrentUser() actingUser: AuthenticatedUser,
+  ): Promise<void> {
+    await this.commandBus.execute(
+      new SaveDeliveriesCommand(
+        reference,
+        body.expectedVersion,
+        body.reason ?? null,
+        body.deliveries.map((delivery) => delivery.toDelivery()),
+        actingUser.id,
+      ),
+    );
   }
 
   private async moveWithReason(

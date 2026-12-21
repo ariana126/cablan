@@ -4,6 +4,7 @@ import {
   admitsStatus,
   FLAG_FIXES,
   FLAG_LABELS,
+  HISTORY_LABELS,
   MOVE_LABELS,
   MOVE_TITLES,
   STATUS_FILTER_CHOICES,
@@ -26,6 +27,27 @@ describe('the pro-forma vocabulary', () => {
       expired: 'منقضی',
       'no-validity-date': 'اطلاعات ناقص: تاریخ اعتبار ثبت نشده',
       'no-detail-code': 'مشتری بدون کد تفصیلی',
+      'incomplete-terms': 'شرایط تسویه ناقص',
+      'obligations-mismatch': 'مغایرت مبلغ با تعهدات',
+    });
+  });
+
+  it('says how the two settlement flags are fixed — in Cablan, not in Nosa', () => {
+    expect(FLAG_FIXES['incomplete-terms']).toBe('شرایط تسویه را کامل کنید.');
+    expect(FLAG_FIXES['obligations-mismatch']).toBe('شرایط تسویه را با مبلغ تازه دوباره ثبت کنید.');
+  });
+
+  it('names every entry of the history, the four settlement saves included', () => {
+    expect(HISTORY_LABELS).toEqual({
+      approve: 'تأیید',
+      'step-back': 'برگشت به در انتظار تأیید',
+      void: 'ابطال',
+      close: 'مختومه کردن',
+      reopen: 'بازگشایی',
+      'register-terms': 'ثبت شرایط تسویه',
+      'change-terms': 'تغییر شرایط تسویه',
+      'register-deliveries': 'ثبت برنامه تحویل',
+      'change-deliveries': 'تغییر برنامه تحویل',
     });
   });
 

@@ -65,6 +65,74 @@ const problem = (type: string, status: number) => ({
   status,
 });
 
+/** The pro-forma with area 2 filled in: two terms, two deliveries, an active and an out obligation. */
+const SETTLED = {
+  ...PROFORMA,
+  version: 4,
+  nosaPaymentMethod: '۳۰ درصد پیش پرداخت، الباقی چک',
+  nosaDescription: null,
+  flags: ['incomplete-terms'],
+  settlementTerms: {
+    terms: [
+      {
+        title: 'پیش‌پرداخت',
+        prepayment: true,
+        amountKind: 'percentage',
+        amount: 30,
+        resolvedAmount: 49776000,
+        methods: ['cash'],
+        dueBasis: 'after-approval',
+        dueDate: null,
+        dueDays: 3,
+        deliveryNumber: null,
+        dueOn: '2026-12-06',
+      },
+      {
+        title: 'قسط 1',
+        prepayment: false,
+        amountKind: 'fixed',
+        amount: 50000000,
+        resolvedAmount: 50000000,
+        methods: ['credit', 'cheque'],
+        dueBasis: 'after-invoice',
+        dueDate: null,
+        dueDays: 30,
+        deliveryNumber: 2,
+        dueOn: null,
+      },
+    ],
+    total: 99776000,
+    finalAmount: 165920000,
+    complete: false,
+  },
+  deliveries: [
+    { number: 1, date: '2026-12-26', note: 'مرحله اول' },
+    { number: 2, date: null, note: null },
+  ],
+  obligations: [
+    {
+      termTitle: 'پیش‌پرداخت',
+      kind: 'forecast',
+      amount: 40000000,
+      dueDate: '2026-12-01',
+      methods: ['cash'],
+      state: 'out',
+      outReason: 'terms-changed',
+      outAt: '2026-12-04T08:00:00.000Z',
+    },
+    {
+      termTitle: 'پیش‌پرداخت',
+      kind: 'firm',
+      amount: 49776000,
+      dueDate: '2026-12-06',
+      methods: ['cash'],
+      state: 'active',
+      outReason: null,
+      outAt: null,
+    },
+  ],
+};
+
 function setUp() {
   TestBed.configureTestingModule({
     providers: [
@@ -119,10 +187,29 @@ function text(element: Element | null | undefined): string {
   return element?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
 }
 
-function facts(root: HTMLElement): [string, string][] {
-  const terms = [...root.querySelectorAll('dl dt')].map(text);
-  const values = [...root.querySelectorAll('dl dd')].map(text);
+/** The `<dt>`/`<dd>` pairs of the facts panel, or of `scope` when given. */
+function facts(root: HTMLElement, scope = '.facts-panel'): [string, string][] {
+  const list = root.querySelector(`${scope} dl`);
+  const terms = [...(list?.querySelectorAll('dt') ?? [])].map(text);
+  const values = [...(list?.querySelectorAll('dd') ?? [])].map(text);
   return terms.map((term, index) => [term, values[index]]);
+}
+
+/** The region named by an `h2` holding exactly `name`. */
+function region(root: HTMLElement, name: string): HTMLElement | null {
+  const heading = [...root.querySelectorAll('h2')].find((h2) => text(h2) === name);
+  const section = heading?.closest('section');
+  return section?.getAttribute('aria-labelledby') === heading?.id ? (section ?? null) : null;
+}
+
+function tableIn(scope: ParentNode | null) {
+  const table = scope?.querySelector('table');
+  return {
+    headers: [...(table?.querySelectorAll('thead th') ?? [])].map(text),
+    rows: [...(table?.querySelectorAll('tbody tr') ?? [])].map((row) =>
+      [...row.querySelectorAll('td')].map(text),
+    ),
+  };
 }
 
 function buttonNamed(scope: ParentNode, name: string): HTMLButtonElement | undefined {
@@ -250,7 +337,7 @@ describe('ProformaPage', () => {
     const { root } = await loaded(AWAITING);
 
     expect(root.querySelector('table[aria-label="سابقه"]')).toBeNull();
-    expect(text(root)).toContain('هنوز تغییر وضعیتی ثبت نشده است.');
+    expect(text(root)).toContain('هنوز تغییری ثبت نشده است.');
   });
 
   it('is the not-found page for a pro-forma not in the sales data', async () => {
@@ -369,6 +456,208 @@ describe('ProformaPage', () => {
         'توسط کاربر دیگری تغییر کرده است',
       );
       expect(facts(root).find(([term]) => term === 'وضعیت')?.[1]).toBe('در انتظار تأیید');
+    });
+  });
+
+  describe('settlement terms, deliveries and obligations', () => {
+    it('places «شرایط تسویه», «برنامه تحویل» and «تعهدات» after the warnings and before the history', async () => {
+      const { root } = await loaded(SETTLED);
+
+      expect([...root.querySelectorAll('h2')].map(text)).toEqual([
+        'مشخصات و وضعیت',
+        'هشدارها',
+        'شرایط تسویه',
+        'برنامه تحویل',
+        'تعهدات',
+        'سابقه تغییرات',
+      ]);
+    });
+
+    it('states Nosa’s payment text, the terms’ state and their sum as one list', async () => {
+      const { root } = await loaded(SETTLED);
+
+      expect(region(root, 'شرایط تسویه')).not.toBeNull();
+      expect(facts(root, '.settlement-terms')).toEqual([
+        ['روش پرداخت در نوسا', '۳۰ درصد پیش پرداخت، الباقی چک'],
+        ['توضیحات در نوسا', 'ثبت نشده'],
+        ['وضعیت شرایط تسویه', 'ناقص'],
+        ['جمع شرایط تسویه (ریال)', '۹۹٬۷۷۶٬۰۰۰ از ۱۶۵٬۹۲۰٬۰۰۰'],
+      ]);
+    });
+
+    it('lists the terms: kind and amount, methods in order, due basis and due date', async () => {
+      const { root } = await loaded(SETTLED);
+
+      const table = region(root, 'شرایط تسویه')?.querySelector('table');
+      expect(table?.getAttribute('aria-label')).toBe('شرایط تسویه');
+      expect(tableIn(region(root, 'شرایط تسویه'))).toEqual({
+        headers: ['عنوان', 'مبلغ', 'روش پرداخت', 'سررسید', 'تاریخ سررسید'],
+        rows: [
+          ['پیش‌پرداخت', '۳۰ درصد: ۴۹٬۷۷۶٬۰۰۰', 'نقد/واریز', '۳ روز پس از تأیید', '۱۴۰۵/۰۹/۱۵'],
+          ['قسط 1', '۵۰٬۰۰۰٬۰۰۰', 'چک، اعتبار حساب مشتری', '۳۰ روز پس از فاکتور تحویل 2', 'نامشخص'],
+        ],
+      });
+    });
+
+    it('says no terms are recorded, with no table and no sum, for a pro-forma without them', async () => {
+      const { root } = await loaded(AWAITING);
+
+      const terms = region(root, 'شرایط تسویه');
+      expect(terms?.querySelector('table')).toBeNull();
+      expect(text(terms)).toContain('شرایط تسویه ثبت نشده است.');
+      expect(facts(root, '.settlement-terms')).toEqual([
+        ['روش پرداخت در نوسا', 'ثبت نشده'],
+        ['توضیحات در نوسا', 'ثبت نشده'],
+        ['وضعیت شرایط تسویه', 'ثبت نشده'],
+      ]);
+    });
+
+    it('lists the deliveries, an undated one «نامشخص» and a missing note «-»', async () => {
+      const { root } = await loaded(SETTLED);
+
+      expect(tableIn(region(root, 'برنامه تحویل'))).toEqual({
+        headers: ['تحویل', 'تاریخ', 'توضیح'],
+        rows: [
+          ['1', '۱۴۰۵/۱۰/۰۵', 'مرحله اول'],
+          ['2', 'نامشخص', '-'],
+        ],
+      });
+    });
+
+    it('says no delivery is scheduled, with no table, when there is none', async () => {
+      const { root } = await loaded(AWAITING);
+
+      const deliveries = region(root, 'برنامه تحویل');
+      expect(deliveries?.querySelector('table')).toBeNull();
+      expect(text(deliveries)).toContain('برنامه تحویل ثبت نشده است.');
+    });
+
+    it('lists the active obligations first, then the ones out of the reckoning with why', async () => {
+      const { root } = await loaded(SETTLED);
+
+      expect(tableIn(region(root, 'تعهدات'))).toEqual({
+        headers: ['نوع', 'مبلغ', 'سررسید', 'روش پرداخت', 'وضعیت'],
+        rows: [
+          ['قطعی', '۴۹٬۷۷۶٬۰۰۰', '۱۴۰۵/۰۹/۱۵', 'نقد/واریز', 'فعال'],
+          [
+            'پیش‌بینی',
+            '۴۰٬۰۰۰٬۰۰۰',
+            '۱۴۰۵/۰۹/۱۰',
+            'نقد/واریز',
+            'خارج از محاسبه — شرایط تسویه تغییر کرد',
+          ],
+        ],
+      });
+    });
+
+    it('says no obligation is recorded when there is none', async () => {
+      const { root } = await loaded(AWAITING);
+
+      expect(region(root, 'تعهدات')?.querySelector('table')).toBeNull();
+      expect(text(region(root, 'تعهدات'))).toContain('تعهدی ثبت نشده است.');
+    });
+
+    it('offers both edits while awaiting or approved, and neither once void or closed', async () => {
+      const approved = await loaded(SETTLED);
+      expect(buttonNamed(approved.root, 'ویرایش شرایط تسویه')).toBeDefined();
+      expect(buttonNamed(approved.root, 'ویرایش برنامه تحویل')).toBeDefined();
+      TestBed.resetTestingModule();
+
+      const voided = await loaded({ ...SETTLED, status: 'void', allowedMoves: ['reopen'] });
+      expect(buttonNamed(voided.root, 'ویرایش شرایط تسویه')).toBeUndefined();
+      expect(buttonNamed(voided.root, 'ویرایش برنامه تحویل')).toBeUndefined();
+    });
+
+    it('names the new flags in «هشدارها» with what to do', async () => {
+      const { root } = await loaded({
+        ...SETTLED,
+        flags: ['incomplete-terms', 'obligations-mismatch'],
+      });
+
+      const items = [...(region(root, 'هشدارها')?.querySelectorAll('li') ?? [])].map(text);
+      expect(items[0]).toBe('شرایط تسویه ناقص : شرایط تسویه را کامل کنید.');
+      expect(items[1]).toBe('مغایرت مبلغ با تعهدات : شرایط تسویه را با مبلغ تازه دوباره ثبت کنید.');
+    });
+
+    it('names a terms or deliveries change in the history', async () => {
+      const { root } = await loaded({
+        ...SETTLED,
+        history: [
+          {
+            move: 'change-deliveries',
+            fromStatus: 'approved',
+            toStatus: 'approved',
+            by: 'کریمی',
+            at: '2026-12-06T08:00:00.000Z',
+            reason: 'تاریخ دوم معلوم شد',
+            approvalDate: null,
+          },
+          {
+            move: 'register-terms',
+            fromStatus: 'awaiting',
+            toStatus: 'awaiting',
+            by: 'فرهادی',
+            at: '2026-12-03T06:30:00.000Z',
+            reason: null,
+            approvalDate: null,
+          },
+        ],
+      });
+
+      expect(history(root).rows.map((row) => row[2])).toEqual([
+        'تغییر برنامه تحویل',
+        'ثبت شرایط تسویه',
+      ]);
+    });
+
+    it('says nothing is recorded yet in the history for an untouched pro-forma', async () => {
+      const { root } = await loaded(AWAITING);
+
+      expect(text(root)).toContain('هنوز تغییری ثبت نشده است.');
+    });
+
+    it('opens «ویرایش شرایط تسویه» with the page’s version and reads the page again once saved', async () => {
+      const { fixture, httpMock, root } = await loaded(SETTLED);
+
+      buttonNamed(root, 'ویرایش شرایط تسویه')?.click();
+      await fixture.whenStable();
+      const dialog = openDialog()!;
+      expect(text(dialog.querySelector('h2'))).toBe('ویرایش شرایط تسویه');
+      const reason = dialog.querySelector('textarea')!;
+      reason.value = 'به درخواست مشتری';
+      reason.dispatchEvent(new Event('input'));
+      buttonNamed(dialog, 'ثبت')?.click();
+      await fixture.whenStable();
+
+      const request = httpMock.expectOne({ method: 'PUT', url: `${DETAIL_URL}/settlement-terms` });
+      expect(request.request.body.expectedVersion).toBe(4);
+      request.flush(null, { status: 204, statusText: 'No Content' });
+      await rereadAnswered(httpMock, fixture, { ...SETTLED, version: 5 });
+
+      expect(openDialog()).toBeNull();
+    });
+
+    it('reads the page again behind «ویرایش برنامه تحویل» when someone else changed the pro-forma', async () => {
+      const { fixture, httpMock, root } = await loaded(SETTLED);
+
+      buttonNamed(root, 'ویرایش برنامه تحویل')?.click();
+      await fixture.whenStable();
+      const dialog = openDialog()!;
+      expect(text(dialog.querySelector('h2'))).toBe('ویرایش برنامه تحویل');
+      const reason = dialog.querySelector('textarea')!;
+      reason.value = 'تاریخ دوم معلوم شد';
+      reason.dispatchEvent(new Event('input'));
+      buttonNamed(dialog, 'ثبت')?.click();
+      await fixture.whenStable();
+
+      httpMock
+        .expectOne({ method: 'PUT', url: `${DETAIL_URL}/deliveries` })
+        .flush(problem('proforma-changed', 409), { status: 409, statusText: 'Conflict' });
+      await rereadAnswered(httpMock, fixture, { ...SETTLED, version: 6 });
+
+      expect(text(openDialog()?.querySelector('[role="alert"]'))).toContain(
+        'توسط کاربر دیگری تغییر کرده است',
+      );
     });
   });
 });

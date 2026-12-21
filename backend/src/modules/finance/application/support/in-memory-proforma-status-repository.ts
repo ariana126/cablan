@@ -5,40 +5,64 @@ import {
   ProformaStatusState,
 } from '@finance/domain/proforma-status.aggregate';
 import { ProformaStatusRepository } from '@finance/domain/service/proforma-status.repository';
+import { Obligation } from '@finance/domain/value/obligation';
 import { DomainEvent } from '@framework/domain';
 
 /**
  * The status records in memory, for unit specs — the write side and the
- * reader in one. A save refuses a lost update as the Prisma one does: the
- * stored record must have exactly the moves the saved one was loaded with.
+ * reader in one. A save refuses a lost update as the Prisma one does
+ * (`ProformaStatusChanged`): the stored record must have exactly the history
+ * the saved one was loaded with.
  */
 export class InMemoryProformaStatusRepository extends ProformaStatusRepository {
   private readonly records = new Map<string, ProformaStatusState>();
   public readonly dispatched: DomainEvent[] = [];
   public saves = 0;
+  private concurrentCommit: (() => ProformaStatus) | null = null;
+
+  /**
+   * Before the next save, another write commits the record `commit` makes —
+   * a write that read the record at the same state and won the race.
+   */
+  commitsBeforeNextSave(commit: () => ProformaStatus): void {
+    this.concurrentCommit = commit;
+  }
 
   find(reference: string): Promise<ProformaStatus | null> {
     const state = this.records.get(reference);
     return Promise.resolve(
-      state ? ProformaStatus.fromPersistence(state) : null,
+      state ? ProformaStatus.fromPersistence(copied(state)) : null,
     );
   }
 
   save(status: ProformaStatus): Promise<void> {
+    const concurrent = this.concurrentCommit;
+    this.concurrentCommit = null;
+    if (concurrent !== null) this.keep(concurrent());
     const stored = this.records.get(status.reference())?.moves.length ?? 0;
     if (stored !== status.loadedMoveCount()) {
       return Promise.reject(new ProformaStatusChanged(status.reference()));
     }
-    this.records.set(status.reference(), {
-      reference: status.reference(),
-      status: status.status(),
-      approvalDate: status.approvalDate(),
-      statusBeforeClosing: status.statusBeforeClosing(),
-      moves: status.moves(),
-    });
+    this.keep(status);
     this.saves += 1;
     this.dispatched.push(...status.releaseEvents());
     return Promise.resolve();
+  }
+
+  private keep(status: ProformaStatus): void {
+    this.records.set(
+      status.reference(),
+      copied({
+        reference: status.reference(),
+        status: status.status(),
+        approvalDate: status.approvalDate(),
+        statusBeforeClosing: status.statusBeforeClosing(),
+        moves: status.moves(),
+        terms: status.settlementTerms(),
+        deliveries: status.deliveries(),
+        obligations: status.obligations(),
+      }),
+    );
   }
 
   currentStatuses(): Promise<ProformaStatusRow[]> {
@@ -47,7 +71,36 @@ export class InMemoryProformaStatusRepository extends ProformaStatusRepository {
         reference: state.reference,
         status: state.status,
         approvalDate: state.approvalDate,
+        terms: state.terms,
+        deliveries: state.deliveries,
+        activeObligationsTotal:
+          ProformaStatus.fromPersistence(state).activeObligationsTotal(),
       })),
     );
   }
+}
+
+/**
+ * The state with obligations of its own: a loaded record's writes change its
+ * obligations in place, and must not reach the store before it is saved.
+ */
+function copied(state: ProformaStatusState): ProformaStatusState {
+  return {
+    ...state,
+    obligations: state.obligations.map((obligation) =>
+      Obligation.fromPersistence({
+        id: obligation.id.asString(),
+        termPosition: obligation.termPosition,
+        termTitle: obligation.termTitle,
+        kind: obligation.kind,
+        amount: obligation.amount,
+        dueDate: obligation.dueDate,
+        methods: obligation.methods,
+        state: obligation.state,
+        outReason: obligation.outReason,
+        outAt: obligation.outAt,
+        outVersion: obligation.outVersion,
+      }),
+    ),
+  };
 }

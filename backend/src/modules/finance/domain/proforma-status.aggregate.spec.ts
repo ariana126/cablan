@@ -14,6 +14,7 @@ import {
   ProformaStatus,
 } from './proforma-status.aggregate';
 import { CalendarDate } from './value/calendar-date.vo';
+import { DeliverySchedule } from './value/delivery-schedule';
 import { ProformaSummary } from './value/proforma-summary';
 
 // 2026-12-20 10:00 in Tehran.
@@ -28,6 +29,7 @@ function proforma(overrides: Partial<ProformaSummary> = {}): ProformaSummary {
     validUntil: CalendarDate.fromString('2026-12-31'),
     customer: { detailCode: '02/1/001', name: 'بازرگانی آرین سیم' },
     finalAmount: 168_520_000n,
+    paymentTerms: { method: null, description: null },
     ...overrides,
   };
 }
@@ -54,6 +56,13 @@ function approved(approvalDate = '2026-12-18'): ProformaStatus {
   return status;
 }
 
+// A stored record with no terms, deliveries or obligations (area 2).
+const NO_SETTLEMENT = {
+  terms: null,
+  deliveries: DeliverySchedule.none(),
+  obligations: [],
+};
+
 // Loading a stored record with these fields, deferred so a refusal can be expected.
 function stored(
   status: 'awaiting' | 'approved' | 'void' | 'closed',
@@ -67,6 +76,7 @@ function stored(
       approvalDate: approvalDate === null ? null : date(approvalDate),
       statusBeforeClosing,
       moves: [],
+      ...NO_SETTLEMENT,
     });
 }
 
@@ -488,6 +498,7 @@ describe('ProformaStatus', () => {
             approvalDate: date('2026-12-18'),
           },
         ],
+        ...NO_SETTLEMENT,
       });
 
       sut.close('approved', 'دلیل', context());

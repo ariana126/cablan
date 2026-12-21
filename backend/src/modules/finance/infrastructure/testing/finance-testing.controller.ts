@@ -49,6 +49,8 @@ export class FinanceTestingController {
                 name: proforma.customer.name,
               },
         finalAmount: BigInt(proforma.finalAmount),
+        paymentMethod: proforma.paymentMethod ?? null,
+        description: proforma.description ?? null,
       })),
     );
   }

@@ -7,6 +7,17 @@ export interface ProformaCustomer {
 }
 
 /**
+ * The payment terms the sales team wrote in the sales data as free text
+ * (design §2, T11): Nosa's payment method name and the pro-forma's
+ * description, each `null` when absent or blank. Shown beside Cablan's own
+ * terms as the hint to enter them from; never parsed.
+ */
+export interface ProformaPaymentTerms {
+  readonly method: string | null;
+  readonly description: string | null;
+}
+
+/**
  * A sales pro-forma as finance sees it, read live from the sales data
  * (ADR 0012) — never stored. Its series never reaches here: the port answers
  * with the series finance reads (20) only.
@@ -25,4 +36,5 @@ export interface ProformaSummary {
    * settles Rial against Toman for display; area 0 shows the stored number.
    */
   readonly finalAmount: bigint;
+  readonly paymentTerms: ProformaPaymentTerms;
 }

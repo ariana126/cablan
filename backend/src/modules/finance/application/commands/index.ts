@@ -1,3 +1,9 @@
 import { MoveProformaHandler } from '@finance/application/commands/move-proforma/move-proforma.handler';
+import { SaveDeliveriesHandler } from '@finance/application/commands/save-deliveries/save-deliveries.handler';
+import { SaveSettlementTermsHandler } from '@finance/application/commands/save-settlement-terms/save-settlement-terms.handler';
 
-export const CommandHandlers = [MoveProformaHandler];
+export const CommandHandlers = [
+  MoveProformaHandler,
+  SaveSettlementTermsHandler,
+  SaveDeliveriesHandler,
+];

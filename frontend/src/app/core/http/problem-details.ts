@@ -255,6 +255,26 @@ export const PROBLEM = {
   approvalDateBeforeProforma: 'https://my-api-doc.dev/problems/approval-date-before-proforma',
   /** An approval dated after the pro-forma's validity date (design S9). */
   proformaExpired: 'https://my-api-doc.dev/problems/proforma-expired',
+  /** Finance area 2 — `PUT …/settlement-terms` and `…/deliveries`: the `expectedVersion` is not the
+   * pro-forma's version; someone else wrote it meanwhile. */
+  proformaChanged: 'https://my-api-doc.dev/problems/proforma-changed',
+  /** The pro-forma is void or closed: reopened first. */
+  settlementNotEditable: 'https://my-api-doc.dev/problems/settlement-not-editable',
+  /** Terms only, in the order the API checks them. */
+  settlementTermsMultipleRemainders:
+    'https://my-api-doc.dev/problems/settlement-terms-multiple-remainders',
+  settlementPrepaymentDueBasis: 'https://my-api-doc.dev/problems/settlement-prepayment-due-basis',
+  settlementDueDateBeforeProforma:
+    'https://my-api-doc.dev/problems/settlement-due-date-before-proforma',
+  /** A term follows a delivery the schedule lacks (the number is in `detail` only). */
+  settlementDeliveryNotFound: 'https://my-api-doc.dev/problems/settlement-delivery-not-found',
+  settlementTermsExceedFinalAmount:
+    'https://my-api-doc.dev/problems/settlement-terms-exceed-final-amount',
+  settlementRemainderZero: 'https://my-api-doc.dev/problems/settlement-remainder-zero',
+  /** Deliveries only. */
+  deliveryDateBeforeProforma: 'https://my-api-doc.dev/problems/delivery-date-before-proforma',
+  /** A removed delivery a term follows (409); `terms` names those terms. */
+  deliveryInUse: 'https://my-api-doc.dev/problems/delivery-in-use',
 } as const;
 
 /** One entry of a validation error's `errors` array. `field` matches the DTO property name. */
@@ -298,6 +318,8 @@ export interface ProblemDetails {
   readonly products?: readonly unknown[];
   /** `product-family-structure-incomplete` — each branch, «مس › 0.52». */
   readonly branches?: readonly string[];
+  /** `delivery-in-use` — the titles of the terms that follow the delivery. */
+  readonly terms?: readonly string[];
   /** `mi-code-already-exists` — the colliding MI code. */
   readonly miCode?: string;
   /** `mi-composition-duplicate-entry` — the component named twice (or holding the material). */

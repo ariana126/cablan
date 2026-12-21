@@ -119,6 +119,7 @@ describe('pro-forma status against Postgres', () => {
       validUntil: CalendarDate.fromString('2026-12-31'),
       customer: { detailCode: '02/1/001', name: 'بازرگانی آرین سیم' },
       finalAmount: 168_520_000n,
+      paymentTerms: { method: null, description: null },
       ...overrides,
     };
     salesDocuments.answers(proforma);

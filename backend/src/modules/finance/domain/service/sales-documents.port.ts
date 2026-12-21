@@ -15,14 +15,17 @@ export interface SalesDocuments {
    * The series-20 pro-formas dated on or after `start`, in no particular
    * order — an adapter bounds its read by `start`, though callers apply
    * `FinanceStartDate.includes` themselves too. A pro-forma whose customer is
-   * unknown is kept, its customer `null`.
+   * unknown is kept, its customer `null`. Light on purpose — every list
+   * read reaches the live source: `paymentTerms` is left empty (`method`
+   * and `description` `null`); only `proformaByReference` reads it.
    */
   proformasSince(start: FinanceStartDate): Promise<ProformaSummary[]>;
 
   /**
    * The one series-20 pro-forma with this reference, dated on or after
    * `start` — `null` when the sales data has none such (another series, an
-   * earlier date, or no such document). One light read.
+   * earlier date, or no such document). One light read, with its
+   * `paymentTerms` as the source has them.
    */
   proformaByReference(
     reference: string,

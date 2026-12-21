@@ -106,3 +106,26 @@ table {
   white-space: pre-line;
   overflow-wrap: anywhere;
 }
+
+/* The terms' summary: the facts' own label-over-value grid, inset like the sheet's bar. */
+.settlement-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr));
+  gap: var(--cablan-space-4);
+  margin: 0;
+  padding: var(--cablan-space-4);
+  border-block-end: 1px solid var(--mat-sys-outline-variant);
+}
+
+/* A section with nothing in it yet: a quiet line where its table would be. */
+.section-empty {
+  margin: 0;
+  padding: var(--cablan-space-4);
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--mat-sys-body-medium);
+}
+
+/* An obligation out of the reckoning is history: muted, its state cell saying why. */
+.obligation--out {
+  color: var(--mat-sys-on-surface-variant);
+}

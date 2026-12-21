@@ -7,6 +7,8 @@ import { ProformaStatus } from '@finance/domain/proforma-status.aggregate';
 import { CalendarDate } from '@finance/domain/value/calendar-date.vo';
 import { FinanceStartDate } from '@finance/domain/value/finance-start-date.vo';
 import { ProformaSummary } from '@finance/domain/value/proforma-summary';
+import { SettlementTerm } from '@finance/domain/value/settlement-term';
+import { SettlementTerms } from '@finance/domain/value/settlement-terms';
 
 import { ListProformasHandler } from './list-proformas.handler';
 import { ListProformasQuery } from './list-proformas.query';
@@ -44,6 +46,7 @@ function proforma(
     validUntil: null,
     customer: { detailCode: '02/1/001', name: 'بازرگانی آرین سیم' },
     finalAmount: 1000n,
+    paymentTerms: { method: null, description: null },
     ...overrides,
   };
 }
@@ -174,5 +177,65 @@ describe('ListProformasHandler', () => {
     const [item] = await sut.execute(new ListProformasQuery());
 
     expect(item.flags).toEqual(['expired', 'no-detail-code']);
+  });
+
+  describe('settlement flags (area 2)', () => {
+    const BY = { userId: 'user-1', name: 'کریمی' };
+    const AT = new Date('2026-12-20T06:30:00.000Z');
+    const HALF_NOW = SettlementTerm.of({
+      prepayment: true,
+      amount: { kind: 'percentage', percent: 50 },
+      methods: ['cash'],
+      due: { basis: 'after-approval', days: 3 },
+    });
+    const REST = SettlementTerm.of({
+      prepayment: false,
+      amount: { kind: 'remainder' },
+      methods: ['cheque'],
+      due: { basis: 'date', date: CalendarDate.fromString('2027-03-06') },
+    });
+
+    async function listedFlags(
+      finalAmountNow: bigint,
+      terms: SettlementTerm[] | null,
+    ): Promise<string[]> {
+      const { sut, salesDocuments, statuses } = makeSut();
+      const approvedThen = proforma('1405091401', '2026-12-05');
+      const record = ProformaStatus.untouched(approvedThen.reference);
+      const context = { proforma: approvedThen, by: BY, at: AT };
+      if (terms !== null) {
+        record.saveTerms(0, SettlementTerms.of(terms), null, context);
+      }
+      record.approve(
+        'awaiting',
+        CalendarDate.fromString('2026-12-18'),
+        context,
+      );
+      await statuses.save(record);
+      salesDocuments.answers({ ...approvedThen, finalAmount: finalAmountNow });
+
+      const [item] = await sut.execute(new ListProformasQuery());
+      return item.flags;
+    }
+
+    it('flags an approved pro-forma without terms as incomplete, after area 1’s flags', async () => {
+      expect(await listedFlags(1000n, null)).toEqual([
+        'no-validity-date',
+        'incomplete-terms',
+      ]);
+    });
+
+    it('flags nothing more while its obligations add up to the final amount now', async () => {
+      expect(await listedFlags(1000n, [HALF_NOW, REST])).toEqual([
+        'no-validity-date',
+      ]);
+    });
+
+    it('flags a mismatch once the final amount changed under complete terms', async () => {
+      expect(await listedFlags(1200n, [HALF_NOW, REST])).toEqual([
+        'no-validity-date',
+        'obligations-mismatch',
+      ]);
+    });
   });
 });

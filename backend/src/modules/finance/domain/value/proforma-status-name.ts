@@ -21,3 +21,18 @@ export const PROFORMA_MOVE_NAMES = [
 ] as const;
 
 export type ProformaMoveName = (typeof PROFORMA_MOVE_NAMES)[number];
+
+/**
+ * What a pro-forma's history records: its status moves, and (area 2) each
+ * save of its settlement terms or delivery schedule — «ثبت …» when it had
+ * none before, «تغییر …» after. Stored and carried as these exact strings.
+ */
+export const PROFORMA_HISTORY_MOVES = [
+  ...PROFORMA_MOVE_NAMES,
+  'register-terms',
+  'change-terms',
+  'register-deliveries',
+  'change-deliveries',
+] as const;
+
+export type ProformaHistoryMove = (typeof PROFORMA_HISTORY_MOVES)[number];

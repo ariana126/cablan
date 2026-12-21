@@ -1,5 +1,6 @@
 import {
   AppProformaFlag,
+  AppProformaHistoryKind,
   AppProformaMoveKind,
   AppProformaStatus,
 } from '../../core/finance/proformas-gateway';
@@ -23,14 +24,22 @@ export const FLAG_LABELS: Readonly<Record<AppProformaFlag, string>> = {
   expired: 'منقضی',
   'no-validity-date': 'اطلاعات ناقص: تاریخ اعتبار ثبت نشده',
   'no-detail-code': 'مشتری بدون کد تفصیلی',
+  // Finance area 2 (design §5.4), only while approved.
+  'incomplete-terms': 'شرایط تسویه ناقص',
+  'obligations-mismatch': 'مغایرت مبلغ با تعهدات',
 };
 
-/** How each flag is fixed — every fix is in Nosa; Cablan only reads it. */
+/**
+ * How each flag is fixed. Area 1's four are fixed in Nosa (Cablan only reads it); area 2's two in
+ * Cablan, on this very page, through «ویرایش شرایط تسویه».
+ */
 export const FLAG_FIXES: Readonly<Record<AppProformaFlag, string>> = {
   'expires-soon': 'برای تمدید اعتبار، پیش‌فاکتور جدید با تاریخ اعتبار تازه در نوسا صادر شود',
   expired: 'برای تمدید اعتبار، پیش‌فاکتور جدید با تاریخ اعتبار تازه در نوسا صادر شود',
   'no-validity-date': 'پیش‌فاکتور جدید با تاریخ اعتبار در نوسا صادر شود',
   'no-detail-code': 'حساب تفصیلی مشتری در نوسا تعریف شود',
+  'incomplete-terms': 'شرایط تسویه را کامل کنید.',
+  'obligations-mismatch': 'شرایط تسویه را با مبلغ تازه دوباره ثبت کنید.',
 };
 
 /** Each move's button on the page, and its name in the history's «تغییر» column. */
@@ -40,6 +49,18 @@ export const MOVE_LABELS: Readonly<Record<AppProformaMoveKind, string>> = {
   void: 'ابطال',
   close: 'مختومه کردن',
   reopen: 'بازگشایی',
+};
+
+/**
+ * The history's «تغییر» column: each move by its button's name, and (area 2) each save of the terms
+ * or the schedule — «ثبت» when there were none before, else «تغییر».
+ */
+export const HISTORY_LABELS: Readonly<Record<AppProformaHistoryKind, string>> = {
+  ...MOVE_LABELS,
+  'register-terms': 'ثبت شرایط تسویه',
+  'change-terms': 'تغییر شرایط تسویه',
+  'register-deliveries': 'ثبت برنامه تحویل',
+  'change-deliveries': 'تغییر برنامه تحویل',
 };
 
 /** Each move's dialog title — its accessible name — and the audit log's name for the same event. */

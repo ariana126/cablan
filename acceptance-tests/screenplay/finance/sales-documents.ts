@@ -19,6 +19,10 @@ export interface ProformaInNosa {
   /** `null` for a customer matching no detail account — the Gherkin leaves both cells empty. */
   customer: { detailCode: string; name: string } | null;
   finalAmount: number;
+  /** Nosa's payment-method text (`_PaymentMethods.pm_Name`, area 2); absent = none. */
+  paymentMethod?: string;
+  /** Nosa's description (`pr_Desc`, area 2); absent = none. */
+  description?: string;
 }
 
 /**
@@ -102,6 +106,13 @@ export const RecordProformasInNosa = (
           customer:
             proforma.customer === null ? null : { ...proforma.customer },
           finalAmount: proforma.finalAmount,
+          // Sent only when stated: area 0's and area 1's seeding stays as it was.
+          ...(proforma.paymentMethod !== undefined
+            ? { paymentMethod: proforma.paymentMethod }
+            : {}),
+          ...(proforma.description !== undefined
+            ? { description: proforma.description }
+            : {}),
         })),
       }),
     ),
@@ -110,3 +121,33 @@ export const RecordProformasInNosa = (
       proformasInNosa = [...proformas];
     }),
   );
+
+/**
+ * «مبلغ نهایی پیش‌فاکتور … در نوسا … شده باشد», «روش پرداخت / توضیحات پیش‌فاکتور … در نوسا … باشد»
+ * (area 2) — one series-20 pro-forma changed in place in Nosa. The in-memory source keys a
+ * pro-forma by its seeding position (`in-memory-<n>`), so the **same list in the same order** is
+ * sent again with only that pro-forma changed — reordering would give it another key and orphan the
+ * record Cablan keeps for it (terms, deliveries, obligations, status).
+ */
+export const ChangeTheProformaInNosa = (
+  number: string,
+  change: Partial<
+    Pick<ProformaInNosa, 'finalAmount' | 'paymentMethod' | 'description'>
+  >,
+): Task => {
+  if (!theProformaInNosaNumbered(number)) {
+    throw new Error(
+      `Pro-forma ${number} is not among the series-20 pro-formas this scenario put in Nosa.`,
+    );
+  }
+  return Task.where(
+    d`#actor changes pro-forma ${number} in Nosa`,
+    RecordProformasInNosa(
+      proformasInNosa.map((proforma) =>
+        proforma.series === 20 && proforma.number === number
+          ? { ...proforma, ...change }
+          : proforma,
+      ),
+    ),
+  );
+};

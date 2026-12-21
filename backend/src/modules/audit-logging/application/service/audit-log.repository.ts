@@ -90,6 +90,12 @@ export enum AuditAction {
   Voided = 'Voided',
   Closed = 'Closed',
   Reopened = 'Reopened',
+  // A save of a pro-forma's settlement terms or delivery schedule (finance,
+  // area 2): the first one `…Registered`, every later one `…Changed`.
+  TermsRegistered = 'TermsRegistered',
+  TermsChanged = 'TermsChanged',
+  DeliveriesRegistered = 'DeliveriesRegistered',
+  DeliveriesChanged = 'DeliveriesChanged',
 }
 
 // A single field-level line — the shape every `*Edited`/`*Renamed` domain

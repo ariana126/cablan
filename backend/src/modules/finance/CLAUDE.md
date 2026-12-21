@@ -6,7 +6,10 @@ design `docs/superpowers/specs/2026-12-08-finance-sales-receivables-big-picture-
 toggle, and a read-only list of series-20 pro-formas read **live** from Nosa. Area 1 (design
 `docs/superpowers/specs/2026-12-20-finance-proforma-status-design.md`, plan
 `docs/superpowers/plans/2026-12-20-finance-proforma-status.md` with its pinned HTTP contract) adds
-each pro-forma's **commercial status** — finance's first records of its own, in Postgres. Follows
+each pro-forma's **commercial status** — finance's first records of its own, in Postgres. Area 2
+(design `docs/superpowers/specs/2026-12-21-finance-settlement-terms-design.md`, plan
+`docs/superpowers/plans/2026-12-21-finance-settlement-terms.md` with its pinned contract) adds its
+**settlement terms, delivery schedule and obligations** to the same record. Follows
 the vertical-slice layout in `backend/CLAUDE.md`'s "Architecture" section.
 
 ## Where it stands among the modules
@@ -35,6 +38,8 @@ Every route is `FINANCE_ROLES`; every other role gets 403.
 | `POST /finance/proformas/:reference/voiding` | the same → 204 |
 | `POST /finance/proformas/:reference/closure` | the same → 204 |
 | `POST /finance/proformas/:reference/reopening` | the same → 204 |
+| `PUT /finance/proformas/:reference/settlement-terms` | `{ expectedVersion, reason?, terms: [...] }` → 204 (area 2) |
+| `PUT /finance/proformas/:reference/deliveries` | `{ expectedVersion, reason?, deliveries: [...] }` → 204 (area 2) |
 
 `ProformaView` is `{ reference, number, date, validUntil, customer: { detailCode, name }, finalAmount,
 status, approvalDate, flags }` (the contract pinned in the plans): dates ISO `YYYY-MM-DD`, `validUntil` `null` when the pro-forma
@@ -114,13 +119,83 @@ after the status checks, as the contract orders.
   `ProformaStatusChanged` — no lost update, no lock held across the read. The write and its events'
   handlers (the audit entry) share one transaction (ADR 0007). `@db.Date` columns hold the day at
   UTC midnight. `PrismaProformaStatusReader` reads on `PrismaService`.
-- **Records in use.** Nothing references a status record yet, so there is no `DependentsProbe`;
-  area 2's terms will need one. No System Admin exception.
+- **Records in use.** Nothing outside the record references it, so there is no
+  `DependentsProbe` (area 2's terms live inside the record). No System Admin exception.
 - **Tests.** Handler specs use `application/support/`'s `InMemoryProformaStatusRepository` (the
   repository and the reader in one, refusing a lost update like the Prisma one), `FixedClock`,
   `StubDisplayNameProvider`. The HTTP specs (`finance.http.spec.ts`, `proforma-status.http.spec.ts`)
   run without a database: `signedInTestApp(imports, overrides)` swaps the repository, the reader
   and the clock. `test/integration/finance-proforma-status.int-spec.ts` covers Postgres.
+
+## Settlement terms, deliveries and obligations (area 2)
+
+Approach A: the `ProformaStatus` aggregate grew rather than a second one, so a move and the
+obligations it creates or takes out commit together. The shapes, the check order and the Persian
+details are the plan's pinned contract; what is worth knowing beyond it:
+
+- **One history entry per write.** Every write — a move, a terms save, a deliveries save —
+  appends exactly one `ProformaMove` (`register-terms`, `change-terms`, `register-deliveries`,
+  `change-deliveries` keep `fromStatus = toStatus`), so **`version()` is the history's length**
+  and `proforma_status.version` keeps meaning what area 1 made it mean. The detail view shows it;
+  both PUTs send it back as `expectedVersion` (area 1's moves keep `expectedStatus`). The save
+  handlers turn the repository's lost-update `ProformaStatusChanged` into `ProformaChanged` (409
+  `proforma-changed`), so a race reads the same as a stale version.
+- **Values** (`domain/value/`): `SettlementTerm` (amount, methods held in `PAYMENT_METHODS` order,
+  due basis), `SettlementTerms` (titles, `resolve(finalAmount, approvalDate, schedule)` → the
+  `ResolvedSettlement` read model, `assertAcceptable` in the contract's order), `DeliverySchedule`,
+  `Obligation` (`obligationsInReadingOrder`). Money is `bigint` throughout; they are not framework
+  `ValueObject`s, whose `JSON.stringify` equality cannot read a `bigint`. `delivery-schedule.ts`
+  names the terms through a structural `TermsNamingDeliveries`, not an import, to keep
+  `no-circular` quiet. A remainder term beside percentages adding up to 100 or more is refused as
+  `SettlementRemainderZero`, whatever rounding would leave it.
+- **`Obligation` is a local entity** of the record (framework `Entity`): an identity given when it
+  is derived (`Obligation.derived`), the term's title, kind, amount, due date and methods kept as
+  they were then (so one taken out keeps its title after the terms change), and `takeOut(reason,
+  at, version)`, which refuses an obligation already out — nothing makes one active again. A
+  re-dated obligation is a new one (`redatedTo`). The aggregate checks what every write leaves
+  (`assertObligationsConsistent`, at the end of each write and in `fromPersistence`, a 500): at
+  most one active obligation per term, none active without terms, none active unless approved —
+  or closed, firm ones only. `fromPersistence` also refuses a void or closed record that was
+  approved without its approval date.
+- **One derivation rule.** While approved with terms complete against the final amount *now*,
+  every term without an active obligation gets one, dated from the approval date and the
+  schedule. Approve, reopen to approved, a terms save (after taking every active one out,
+  `terms-changed`) and a deliveries save (after re-dating those of a re-dated delivery,
+  `delivery-date-changed`) all end with it; step back and void take every active one out, close
+  the forecasts. `outVersion` is the version the taking-out write produced. **Reads never create or
+  change an obligation**; the two flags (`incomplete-terms`, `obligations-mismatch`) are computed
+  when read, after area 1's, by one domain function, `settlementFlags(standing, finalAmount)` in
+  `proforma-flags.ts`, which resolves the terms itself — the aggregate and the list handler's
+  reader rows both call it. A missing term is derived at its amount against the final amount now,
+  **capped in term order** so the active obligations never add up to more than that amount (design
+  §3) — a final amount that fell since approval leaves the kept ones as they were and the new ones
+  only the room left; a term left none gets no obligation. Not an aggregate invariant: a write that
+  derives nothing (a close, a deliveries save) keeps amounts a fallen final amount may now be below,
+  which `obligations-mismatch` signals.
+- **The deliveries entry** reads «ثبت» (`register-deliveries`) only when the history holds none
+  yet; an emptied schedule saved again is a change.
+- **The reason** (trimmed, ≤ 500) is required only while approved and dropped while awaiting.
+  A malformed body is the ValidationPipe's 400 `validation-error`, which comes **before** the
+  404/409/409/400 checks the contract lists as 1–4, since the pipe runs before the handler.
+- **Persistence**: migration `20261221101747_finance_settlement_terms`, tables `proforma_settlement_term` (as entered: a
+  percentage's whole number in `amount`) and `proforma_delivery`, keyed by (reference,
+  position/number) and **replaced whole** on every save, and `proforma_obligation`, keyed by the
+  obligation's id (unique on reference and position): **never deleted** — a save inserts the
+  obligations derived since the load (`obligationsSinceLoad`) after those stored, and updates those
+  taken out since (`obligationsTakenOutSinceLoad`) only `WHERE state = 'active'`. All of it inside
+  the version-guarded write. `PrismaProformaStatusReader`
+  reads the terms, deliveries and active obligations' total for the list's flags.
+- **Nosa** adds `pm_Name` (`LEFT JOIN dbo._PaymentMethods ON pm_Key = pr_PaymentMethodKey`) and
+  `pr_Desc` to the **by-reference query only** (the detail page), trimmed, blank as `null`
+  (`ProformaSummary.paymentTerms`); the list query stays without them, since the list shows neither
+  and every list read hits live Nosa, so `proformasSince` answers them empty (the in-memory source
+  too). Not yet checked by hand on staging. The seed takes optional `paymentMethod` / `description`.
+- **Audit**: `Proforma` `TermsRegistered` / `TermsChanged` / `DeliveriesRegistered` /
+  `DeliveriesChanged`, lines `settlementTerms`, `deliveries` and `reason` when given
+  (`audit-logging/.../finance/settlement-audit-lines.ts`).
+- **Records in use**: still no `DependentsProbe` and no System Admin exception — nothing outside
+  the record references it.
+- **Tests**: `settlement-terms.http.spec.ts`; `test/integration/finance-settlement-terms.int-spec.ts`.
 
 ## The toggle and the settings
 

@@ -4,6 +4,7 @@ import {
   IsArray,
   IsInt,
   IsNotEmpty,
+  IsOptional,
   IsString,
   ValidateIf,
   ValidateNested,
@@ -46,6 +47,16 @@ export class SeedProformaDto {
   /** In Rial, a whole number. */
   @IsInt()
   finalAmount: number;
+
+  /** Nosa's payment method name; absent or `null` for none (area 2). */
+  @IsOptional()
+  @IsString()
+  paymentMethod?: string | null;
+
+  /** Nosa's description of the pro-forma; absent or `null` for none (area 2). */
+  @IsOptional()
+  @IsString()
+  description?: string | null;
 }
 
 export class SeedProformasDto {

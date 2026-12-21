@@ -2,8 +2,11 @@
 // reference to a document and nothing else of it — never an amount, a date
 // or a name read from Nosa (design D4). See src/modules/finance/CLAUDE.md.
 
-// A pro-forma's commercial status (area 1): created by its first move,
-// never deleted. A pro-forma without a row is awaiting.
+// A pro-forma's agreement: its commercial status (area 1) and, since area 2,
+// its settlement terms, delivery schedule and obligations (child tables) —
+// one aggregate, so a move and the obligations it creates or takes out
+// commit together. Created by its first write, never deleted. A pro-forma
+// without a row is awaiting.
 model ProformaStatusRecord {
   // Nosa's key for the pro-forma, as the sales data reads it (opaque).
   reference           String               @id
@@ -13,23 +16,29 @@ model ProformaStatusRecord {
   approvalDate        DateTime?            @map("approval_date") @db.Date
   // The status a void or closed pro-forma had before, for a reopen.
   statusBeforeClosing String?              @map("status_before_closing")
-  // The number of moves the record holds: a save updates the row only where
-  // it still has the count it was loaded with, so a move committed in
-  // between refuses the later one (no lost update).
+  // The number of history entries the record holds — every write (a move,
+  // terms, deliveries) appends one: a save updates the row only where it
+  // still has the count it was loaded with, so a write committed in between
+  // refuses the later one (no lost update).
   version             Int
   moves               ProformaStatusMove[]
+  terms               ProformaSettlementTerm[]
+  deliveries          ProformaDelivery[]
+  obligations         ProformaObligation[]
 
   @@map("proforma_status")
 }
 
-// One move of a pro-forma's status — history, never edited or deleted.
+// One entry of a pro-forma's history — a status move or (area 2) a save of
+// its terms or deliveries; never edited or deleted.
 model ProformaStatusMove {
   id           String               @id @default(uuid())
   reference    String
   // 0-based, in the order made: the history's order, and with the unique
   // key below a backstop against two moves taking one place.
   position     Int
-  // 'approve' | 'step-back' | 'void' | 'close' | 'reopen'
+  // 'approve' | 'step-back' | 'void' | 'close' | 'reopen' | 'register-terms'
+  // | 'change-terms' | 'register-deliveries' | 'change-deliveries'
   move         String
   fromStatus   String               @map("from_status")
   toStatus     String               @map("to_status")
@@ -38,7 +47,7 @@ model ProformaStatusMove {
   byUserId     String               @map("by_user_id")
   byName       String               @map("by_name")
   occurredAt   DateTime             @map("occurred_at") @db.Timestamptz
-  // Every move but an approval.
+  // Every move but an approval; a terms or deliveries save once approved.
   reason       String?
   // An approval's only.
   approvalDate DateTime?            @map("approval_date") @db.Date
@@ -47,4 +56,77 @@ model ProformaStatusMove {
 
   @@unique([reference, position])
   @@map("proforma_status_move")
+}
+
+// One settlement term of a pro-forma (area 2), as entered — never what it
+// resolves to, which depends on Nosa's final amount now (design D4). The
+// rows are the terms in the user's order; a save replaces them all.
+model ProformaSettlementTerm {
+  reference      String
+  // 0-based, the user's order.
+  position       Int
+  prepayment     Boolean
+  // 'fixed' | 'percentage' | 'remainder'
+  amountKind     String               @map("amount_kind")
+  // Rials for a fixed amount, the whole percentage for a percentage, null
+  // for the remainder.
+  amount         BigInt?
+  // In the order 'cash', 'cheque', 'credit', 'goods'; at least one.
+  methods        String[]
+  // 'date' | 'after-approval' | 'after-delivery' | 'after-invoice'
+  dueBasis       String               @map("due_basis")
+  dueDate        DateTime?            @map("due_date") @db.Date
+  dueDays        Int?                 @map("due_days")
+  deliveryNumber Int?                 @map("delivery_number")
+
+  record ProformaStatusRecord @relation(fields: [reference], references: [reference], onDelete: Restrict)
+
+  @@id([reference, position])
+  @@map("proforma_settlement_term")
+}
+
+// One delivery of a pro-forma's schedule (area 2); a save replaces them all.
+model ProformaDelivery {
+  reference String
+  // The user's number for it, unique in the schedule.
+  number    Int
+  // Null while «نامشخص».
+  date      DateTime?            @db.Date
+  note      String?
+
+  record ProformaStatusRecord @relation(fields: [reference], references: [reference], onDelete: Restrict)
+
+  @@id([reference, number])
+  @@map("proforma_delivery")
+}
+
+// An obligation derived from a term (area 2): Cablan's own record, inserted
+// once and never deleted or re-inserted — its state only ever moves from
+// active to out, keeping what took it out.
+model ProformaObligation {
+  // Given by the domain when it is derived.
+  id           String               @id
+  reference    String
+  // 0-based, in the order made.
+  position     Int
+  // The place of the term it came from, in the terms as they were then.
+  termPosition Int                  @map("term_position")
+  termTitle    String               @map("term_title")
+  // 'firm' | 'forecast'
+  kind         String
+  amount       BigInt
+  dueDate      DateTime             @map("due_date") @db.Date
+  methods      String[]
+  // 'active' | 'out'
+  state        String
+  // 'terms-changed' | 'delivery-date-changed' | 'stepped-back' | 'voided' | 'closed'
+  outReason    String?              @map("out_reason")
+  outAt        DateTime?            @map("out_at") @db.Timestamptz
+  // The record's version the write taking it out produced.
+  outVersion   Int?                 @map("out_version")
+
+  record ProformaStatusRecord @relation(fields: [reference], references: [reference], onDelete: Restrict)
+
+  @@unique([reference, position])
+  @@map("proforma_obligation")
 }

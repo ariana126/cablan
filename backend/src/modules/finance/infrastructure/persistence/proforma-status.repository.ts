@@ -8,13 +8,24 @@ import { TransactionHost } from '@nestjs-cls/transactional';
 import { TransactionalAdapterPrisma } from '@nestjs-cls/transactional-adapter-prisma';
 import { Prisma } from '@prisma/client';
 
-import { toDateColumn, toState } from './proforma-status.mapper';
+import {
+  deliveryRow,
+  obligationRow,
+  obligationState,
+  PROFORMA_RECORD_INCLUDE,
+  termRow,
+  toDateColumn,
+  toState,
+} from './proforma-status.mapper';
 
 /**
- * Pro-forma status records in `proforma_status` and their moves in
- * `proforma_status_move`. Not a `PrismaEntityRepository`: a save is a
+ * Pro-forma records in `proforma_status`, their history in
+ * `proforma_status_move` and (area 2) their terms, deliveries and
+ * obligations in `proforma_settlement_term`, `proforma_delivery` (both
+ * replaced whole on each save) and `proforma_obligation` (each inserted once,
+ * then only taken out). Not a `PrismaEntityRepository`: a save is a
  * conditional write, not an upsert. The row's `version` is its number of
- * moves; a save inserts the row (a first move) or updates it only where the
+ * history entries (every write appends one); a save inserts the row (a first move) or updates it only where the
  * version is still the one loaded, then appends the new moves — so of two
  * moves racing on one pro-forma, the later commit finds the insert taken
  * (unique violation) or the update matching nothing, and is refused as
@@ -35,7 +46,7 @@ export class PrismaProformaStatusRepository extends ProformaStatusRepository {
   async find(reference: string): Promise<ProformaStatus | null> {
     const row = await this.txHost.tx.proformaStatusRecord.findUnique({
       where: { reference },
-      include: { moves: { orderBy: { position: 'asc' } } },
+      include: PROFORMA_RECORD_INCLUDE,
     });
     return row ? ProformaStatus.fromPersistence(toState(row)) : null;
   }
@@ -60,6 +71,7 @@ export class PrismaProformaStatusRepository extends ProformaStatusRepository {
             approvalDate: toDateColumn(move.approvalDate),
           })),
         });
+        await this.writeSettlement(status);
       } catch (error) {
         if (isUniqueViolation(error)) {
           throw new ProformaStatusChanged(status.reference());
@@ -67,6 +79,50 @@ export class PrismaProformaStatusRepository extends ProformaStatusRepository {
         throw error;
       }
       await this.dispatcher.dispatch(status.releaseEvents());
+    });
+  }
+
+  /**
+   * The terms and deliveries, replaced whole: the row's version guard above
+   * already made this save the only one at this version, so nothing else is
+   * writing them. Obligations are never deleted: the new ones are inserted
+   * after those stored, and those a write took out are updated — only from
+   * active, so a row never comes back.
+   */
+  private async writeSettlement(status: ProformaStatus): Promise<void> {
+    const reference = status.reference();
+    const where = { reference };
+    await this.txHost.tx.proformaSettlementTerm.deleteMany({ where });
+    await this.txHost.tx.proformaDelivery.deleteMany({ where });
+    const terms = status.settlementTerms()?.list() ?? [];
+    await this.txHost.tx.proformaSettlementTerm.createMany({
+      data: terms.map((term, position) => termRow(reference, term, position)),
+    });
+    await this.txHost.tx.proformaDelivery.createMany({
+      data: status
+        .deliveries()
+        .list()
+        .map((delivery) => deliveryRow(reference, delivery)),
+    });
+    for (const obligation of status.obligationsTakenOutSinceLoad()) {
+      const { count } = await this.txHost.tx.proformaObligation.updateMany({
+        where: { id: obligation.id.asString(), reference, state: 'active' },
+        data: obligationState(obligation),
+      });
+      if (count === 0) {
+        throw new Error(
+          `Obligation ${obligation.id.asString()} of ${reference} was not active in the store`,
+        );
+      }
+    }
+    const stored =
+      status.obligations().length - status.obligationsSinceLoad().length;
+    await this.txHost.tx.proformaObligation.createMany({
+      data: status
+        .obligationsSinceLoad()
+        .map((obligation, index) =>
+          obligationRow(reference, obligation, stored + index),
+        ),
     });
   }
 

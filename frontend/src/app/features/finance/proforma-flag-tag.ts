@@ -10,11 +10,14 @@ const ICONS: Readonly<Record<AppProformaFlag, IconName>> = {
   expired: 'alert',
   'no-validity-date': 'calendar',
   'no-detail-code': 'users',
+  'incomplete-terms': 'list-check',
+  'obligations-mismatch': 'scale',
 };
 
 /**
- * One follow-up flag of a pro-forma (design §5.2) as an icon-and-word tag: expired in the error
- * pair, expiring soon in the attention pair, the two missing-detail flags neutral. A state pill like
+ * One follow-up flag of a pro-forma (design §5.2) as an icon-and-word tag: expired and (area 2) the
+ * obligations' mismatch with Nosa's amount in the error pair, expiring soon and incomplete terms in
+ * the attention pair, the two missing-detail flags neutral. A state pill like
  * `app-proforma-status-badge`, not a `mat-chip`: nothing about it is interactive, and a chip set's
  * roles would add nothing a reader needs. The icon is `aria-hidden`, so its text is exactly the
  * flag's label.

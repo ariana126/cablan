@@ -10,8 +10,12 @@ import { OrderEditedAuditHandler } from '@audit-logging/application/event-handle
 import { OrderMiCodeAddedAuditHandler } from '@audit-logging/application/event-handlers/boms/order-mi-code-added.handler';
 import { ProformaApprovedAuditHandler } from '@audit-logging/application/event-handlers/finance/proforma-approved.handler';
 import { ProformaClosedAuditHandler } from '@audit-logging/application/event-handlers/finance/proforma-closed.handler';
+import { ProformaDeliveriesChangedAuditHandler } from '@audit-logging/application/event-handlers/finance/proforma-deliveries-changed.handler';
+import { ProformaDeliveriesRegisteredAuditHandler } from '@audit-logging/application/event-handlers/finance/proforma-deliveries-registered.handler';
 import { ProformaReopenedAuditHandler } from '@audit-logging/application/event-handlers/finance/proforma-reopened.handler';
 import { ProformaSteppedBackAuditHandler } from '@audit-logging/application/event-handlers/finance/proforma-stepped-back.handler';
+import { ProformaTermsChangedAuditHandler } from '@audit-logging/application/event-handlers/finance/proforma-terms-changed.handler';
+import { ProformaTermsRegisteredAuditHandler } from '@audit-logging/application/event-handlers/finance/proforma-terms-registered.handler';
 import { ProformaVoidedAuditHandler } from '@audit-logging/application/event-handlers/finance/proforma-voided.handler';
 import { UserDeletedAuditHandler } from '@audit-logging/application/event-handlers/identity/user-deleted.handler';
 import { UserEditedAuditHandler } from '@audit-logging/application/event-handlers/identity/user-edited.handler';
@@ -158,4 +162,9 @@ export const EventHandlers = [
   ProformaVoidedAuditHandler,
   ProformaClosedAuditHandler,
   ProformaReopenedAuditHandler,
+  // finance, area 2: a save of a pro-forma's terms or delivery schedule.
+  ProformaTermsRegisteredAuditHandler,
+  ProformaTermsChangedAuditHandler,
+  ProformaDeliveriesRegisteredAuditHandler,
+  ProformaDeliveriesChangedAuditHandler,
 ];

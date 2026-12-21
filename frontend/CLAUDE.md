@@ -861,6 +861,18 @@ dialog titles, the «وضعیت» filter's choices) is `features/finance/proform
   the page then re-reads and focuses its `<h1>`. Refusals are the dialog's alert
   (`features/finance/server-errors.ts`, worded client-side); 409 `proforma-status-changed` also
   re-reads the page behind the dialog and disables «ثبت».
+- **Area 2, settlement terms** (issue #172, design
+  `docs/superpowers/specs/2026-12-21-finance-settlement-terms-design.md`, contract in its plan): the
+  page adds three data sheets between «هشدارها» and the history (renamed «سابقه تغییرات», table still
+  «سابقه»): «شرایط تسویه» (a `<dl>` of Nosa's payment text and description, the terms' state and
+  sum, then the table «شرایط تسویه» or a note), «برنامه تحویل» and «تعهدات» (active first). Wording
+  is `settlement-labels.ts`; amounts and days Persian, **row and delivery numbers Latin** («ردیف 1»,
+  «تحویل 2», like the server's titles «قسط 1»). While awaiting or approved, «ویرایش شرایط تسویه» /
+  «ویرایش برنامه تحویل» open `ProformaTermsDialog` / `ProformaDeliveriesDialog` (`dialog--wide`):
+  one `<fieldset>` per row named by its `<legend>`, «دلیل» only once approved, the page's `version`
+  sent as `expectedVersion`; 409 `proforma-changed` re-reads the page behind the dialog and disables
+  «ثبت». Form models and their mapping are `settlement-form.ts`; refusals `settlementRefusal`. The
+  facts helper in the page spec reads `.facts-panel dl`, since the page now has two.
 - **Audit log**: record type `Proforma` «پیش‌فاکتور»; actions `Voided` «ابطال» (delete-toned),
   `Closed` «مختومه کردن», `Reopened` «بازگشایی»; each move named for the pro-forma («تأیید پیش‌فاکتور»,
   «برگشت پیش‌فاکتور به در انتظار تأیید», …, `RECORD_ACTION_LABELS`); fields `proforma`, `status`,

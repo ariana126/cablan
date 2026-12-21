@@ -42,12 +42,14 @@
   color: var(--mat-sys-on-secondary-container);
 }
 
-.proforma-tag--expires-soon {
+.proforma-tag--expires-soon,
+.proforma-tag--incomplete-terms {
   background-color: var(--mat-sys-tertiary-container);
   color: var(--mat-sys-on-tertiary-container);
 }
 
-.proforma-tag--expired {
+.proforma-tag--expired,
+.proforma-tag--obligations-mismatch {
   background-color: var(--mat-sys-error-container);
   color: var(--mat-sys-on-error-container);
 }

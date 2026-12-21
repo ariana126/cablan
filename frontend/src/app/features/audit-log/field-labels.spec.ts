@@ -18,6 +18,9 @@ describe('fieldLabel', () => {
     ['status', 'وضعیت'],
     ['approvalDate', 'تاریخ تأیید'],
     ['reason', 'دلیل'],
+    // Finance area 2: its settlement terms and delivery schedule.
+    ['settlementTerms', 'شرایط تسویه'],
+    ['deliveries', 'برنامه تحویل'],
   ])("names a pro-forma move's '%s' line", (field, label) => {
     expect(fieldLabel(field)).toBe(label);
   });

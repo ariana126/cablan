@@ -25,6 +25,9 @@ const FIELD_LABELS: Readonly<Record<string, string>> = {
   status: 'وضعیت',
   approvalDate: 'تاریخ تأیید',
   reason: 'دلیل',
+  // Finance area 2: its terms and schedule, each value already written by the API in Persian.
+  settlementTerms: 'شرایط تسویه',
+  deliveries: 'برنامه تحویل',
   // Shared / User
   name: 'نام',
   username: 'نام کاربری',

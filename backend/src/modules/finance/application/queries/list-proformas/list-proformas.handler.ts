@@ -8,7 +8,10 @@ import {
   type SalesDocuments,
 } from '@finance/domain/service/sales-documents.port';
 import { CalendarDate } from '@finance/domain/value/calendar-date.vo';
-import { proformaFlags } from '@finance/domain/value/proforma-flags';
+import {
+  proformaFlags,
+  settlementFlags,
+} from '@finance/domain/value/proforma-flags';
 import { ProformaSummary } from '@finance/domain/value/proforma-summary';
 import { Clock } from '@framework/domain';
 import { Inject } from '@nestjs/common';
@@ -22,7 +25,8 @@ import { ListProformasQuery } from './list-proformas.query';
  * date on (the domain's rule, applied here whatever the port answered),
  * newest first — by date, then by number — every status. One read of the
  * sales data and one of the status records, matched by reference; a
- * pro-forma without a record is awaiting. Flags are as of today in Tehran.
+ * pro-forma without a record is awaiting. Flags are as of today in Tehran
+ * and, for the settlement's, the final amount the sales data reads now.
  * `SalesDataUnavailable` propagates.
  */
 @QueryHandler(ListProformasQuery)
@@ -46,11 +50,15 @@ export class ListProformasHandler implements IQueryHandler<ListProformasQuery> {
       .map((proforma) => {
         const record = records.get(proforma.reference);
         const status = record?.status ?? 'awaiting';
+        const approvalDate = record?.approvalDate ?? null;
         return {
           proforma,
           status,
-          approvalDate: record?.approvalDate ?? null,
-          flags: proformaFlags(proforma, status, today),
+          approvalDate,
+          flags: [
+            ...proformaFlags(proforma, status, today),
+            ...(record ? settlementFlags(record, proforma.finalAmount) : []),
+          ],
         };
       });
   }

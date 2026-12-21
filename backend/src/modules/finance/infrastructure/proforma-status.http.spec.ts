@@ -125,6 +125,12 @@ describe('pro-forma status over HTTP', () => {
         flags: [],
         allowedMoves: ['approve', 'void'],
         history: [],
+        version: 0,
+        nosaPaymentMethod: null,
+        nosaDescription: null,
+        settlementTerms: null,
+        deliveries: [],
+        obligations: [],
       });
     });
 

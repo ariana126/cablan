@@ -1,4 +1,3 @@
-import { ProformaNotFound } from '@finance/application/exceptions';
 import {
   ProformaMoveContext,
   ProformaStatus,
@@ -16,6 +15,7 @@ import { Clock, DisplayNameProvider } from '@framework/domain';
 import { Inject } from '@nestjs/common';
 import { CommandHandler, ICommandHandler } from '@nestjs/cqrs';
 
+import { loadProformaForWrite } from '../proforma-write';
 import { MoveProformaCommand } from './move-proforma.command';
 
 /**
@@ -38,29 +38,19 @@ export class MoveProformaHandler implements ICommandHandler<MoveProformaCommand>
   ) {}
 
   async execute(command: MoveProformaCommand): Promise<void> {
-    const start = this.startDates.current();
-    const proforma = await this.salesDocuments.proformaByReference(
-      command.reference,
-      start,
-    );
-    if (proforma === null || !start.includes(proforma.date)) {
-      throw new ProformaNotFound(command.reference);
-    }
-    // The record is keyed by the source's own key, never the value asked
-    // for: a source may find one pro-forma under several spellings of its key.
-    const status =
-      (await this.statuses.find(proforma.reference)) ??
-      ProformaStatus.untouched(proforma.reference);
-    const context: ProformaMoveContext = {
-      proforma,
-      by: {
-        userId: command.actorId.asString(),
-        name: await this.displayNames.getName(command.actorId),
+    const { record, context } = await loadProformaForWrite(
+      {
+        salesDocuments: this.salesDocuments,
+        startDates: this.startDates,
+        statuses: this.statuses,
+        displayNames: this.displayNames,
+        clock: this.clock,
       },
-      at: this.clock.now(),
-    };
-    applyMove(status, command, context);
-    await this.statuses.save(status);
+      command.reference,
+      command.actorId,
+    );
+    applyMove(record, command, context);
+    await this.statuses.save(record);
   }
 }
 

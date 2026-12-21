@@ -169,7 +169,7 @@ export interface ProformaDetail {
   history: ProformaMoveView[];
 }
 
-const detailPath = (reference: string): string =>
+export const detailPath = (reference: string): string =>
   `finance/proformas/${encodeURIComponent(reference)}`;
 
 // ---------------------------------------------------------------------------------------------
@@ -180,6 +180,11 @@ let thatProformaNumber: string | undefined;
 
 export const forgetThatProforma = (): void => {
   thatProformaNumber = undefined;
+};
+
+/** A precondition of another area of finance (area 2's terms and deliveries) names «آن». */
+export const rememberThatProforma = (number: string): void => {
+  thatProformaNumber = number;
 };
 
 export const thatProforma = (): string => {
@@ -539,7 +544,7 @@ const TheProformaPageHasLoaded = () =>
  * «وضعیت» filter on «همه» (a void or closed one is not in the default «باز»), then the number's
  * link — waited for until it names the pro-forma and states its status.
  */
-const OpenTheProforma = (number: string): Task =>
+export const OpenTheProforma = (number: string): Task =>
   Task.where(
     d`#actor opens pro-forma ${number}`,
     ViewTheProformaList.withTheStatusFilter('همه'),
@@ -715,12 +720,17 @@ export const EnsureTheMovesOfferedAre = (labels: readonly string[]): Task =>
     Ensure.that(TheMovesOffered(), equals([...labels])),
   );
 
-/** The flags as design §5.2 labels them; an item on the page is its label, then its fix in Nosa. */
+/**
+ * The flags as design §5.2 labels them, then area 2's two (its pinned contract); an item on the
+ * page is its label, then its fix.
+ */
 const FLAG_LABELS = [
   'اطلاعات ناقص: تاریخ اعتبار ثبت نشده',
   'مشتری بدون کد تفصیلی',
   'نزدیک به پایان اعتبار',
   'منقضی',
+  'شرایط تسویه ناقص',
+  'مغایرت مبلغ با تعهدات',
 ].map(asTheGherkinWritesIt);
 
 const TheWarningsShown = (): QuestionAdapter<string[]> =>

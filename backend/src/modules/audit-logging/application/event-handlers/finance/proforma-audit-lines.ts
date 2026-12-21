@@ -50,7 +50,10 @@ export function proformaMoveChanges(event: ProformaStatusMoved): AuditChange[] {
 }
 
 /** `<number> — <customer name>`, or the number alone for an unknown customer. */
-export function proformaSubject(event: ProformaStatusMoved): AuditSubject {
+export function proformaSubject(event: {
+  readonly number: string;
+  readonly customerName: string | null;
+}): AuditSubject {
   return {
     field: 'proforma',
     value:
@@ -61,6 +64,6 @@ export function proformaSubject(event: ProformaStatusMoved): AuditSubject {
 }
 
 /** An ISO calendar date as its Jalali day — read at UTC noon, in UTC. */
-function jalaliDayOf(isoDate: string): string {
+export function jalaliDayOf(isoDate: string): string {
   return jalaliDateAndTime(new Date(`${isoDate}T12:00:00.000Z`), 'UTC').date;
 }

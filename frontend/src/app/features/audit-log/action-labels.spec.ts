@@ -29,6 +29,11 @@ describe('ACTION_LABELS', () => {
     ['Voided', 'ابطال'],
     ['Closed', 'مختومه کردن'],
     ['Reopened', 'بازگشایی'],
+    // Finance area 2: a pro-forma's settlement terms and delivery schedule saved.
+    ['TermsRegistered', 'ثبت شرایط تسویه'],
+    ['TermsChanged', 'تغییر شرایط تسویه'],
+    ['DeliveriesRegistered', 'ثبت برنامه تحویل'],
+    ['DeliveriesChanged', 'تغییر برنامه تحویل'],
   ] as const)("names the '%s' action in Persian", (action, label) => {
     expect(ACTION_LABELS[action]).toBe(label);
   });

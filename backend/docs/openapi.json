@@ -23462,7 +23462,11 @@
                               "RegisteredTemporarily",
                               "Voided",
                               "Closed",
-                              "Reopened"
+                              "Reopened",
+                              "TermsRegistered",
+                              "TermsChanged",
+                              "DeliveriesRegistered",
+                              "DeliveriesChanged"
                             ],
                             "example": "Edited"
                           }
@@ -23645,7 +23649,11 @@
                           "RegisteredTemporarily",
                           "Voided",
                           "Closed",
-                          "Reopened"
+                          "Reopened",
+                          "TermsRegistered",
+                          "TermsChanged",
+                          "DeliveriesRegistered",
+                          "DeliveriesChanged"
                         ]
                       },
                       "example": [
@@ -24073,7 +24081,7 @@
             "description": "Approved"
           },
           "400": {
-            "description": "A malformed body (validation-error), or a refused reason or approval date",
+            "description": "A malformed body (validation-error), or a refused reason, approval date, term or delivery",
             "content": {
               "application/json": {
                 "schema": {
@@ -24350,7 +24358,7 @@
             "description": "Stepped back"
           },
           "400": {
-            "description": "A malformed body (validation-error), or a refused reason or approval date",
+            "description": "A malformed body (validation-error), or a refused reason, approval date, term or delivery",
             "content": {
               "application/json": {
                 "schema": {
@@ -24587,7 +24595,7 @@
             "description": "Voided"
           },
           "400": {
-            "description": "A malformed body (validation-error), or a refused reason or approval date",
+            "description": "A malformed body (validation-error), or a refused reason, approval date, term or delivery",
             "content": {
               "application/json": {
                 "schema": {
@@ -24824,7 +24832,7 @@
             "description": "Closed"
           },
           "400": {
-            "description": "A malformed body (validation-error), or a refused reason or approval date",
+            "description": "A malformed body (validation-error), or a refused reason, approval date, term or delivery",
             "content": {
               "application/json": {
                 "schema": {
@@ -25061,7 +25069,7 @@
             "description": "Reopened"
           },
           "400": {
-            "description": "A malformed body (validation-error), or a refused reason or approval date",
+            "description": "A malformed body (validation-error), or a refused reason, approval date, term or delivery",
             "content": {
               "application/json": {
                 "schema": {
@@ -25265,6 +25273,650 @@
           }
         ],
         "summary": "Reopen a void or closed pro-forma to the status it had before, with a reason",
+        "tags": [
+          "Finance"
+        ]
+      }
+    },
+    "/api/finance/proformas/{reference}/settlement-terms": {
+      "put": {
+        "operationId": "ProformaController_saveSettlementTerms",
+        "parameters": [
+          {
+            "name": "reference",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveSettlementTermsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Saved"
+          },
+          "400": {
+            "description": "A malformed body (validation-error), or a refused reason, approval date, term or delivery",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/validation-error"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Validation Error"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "One or more fields failed validation."
+                        },
+                        "errors": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "field": {
+                                "type": "string",
+                                "example": "email"
+                              },
+                              "message": {
+                                "type": "string",
+                                "example": "email must be an email"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/proforma-move-reason-required"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Proforma Move Reason Required"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "دلیل را بنویسید."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/settlement-terms-multiple-remainders"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Settlement Terms Multiple Remainders"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "فقط یک ردیف شرایط تسویه می تواند الباقی باشد."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/settlement-prepayment-due-basis"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Settlement Prepayment Due Basis"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "سررسید پیش‌پرداخت باید تاریخی ثابت یا چند روز پس از تأیید باشد."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/settlement-due-date-before-proforma"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Settlement Due Date Before Proforma"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "تاریخ سررسید نمی تواند قبل از تاریخ پیش‌فاکتور باشد."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/settlement-delivery-not-found"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Settlement Delivery Not Found"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "تحویل 1 در برنامه تحویل این پیش‌فاکتور نیست."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/settlement-terms-exceed-final-amount"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Settlement Terms Exceed Final Amount"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "مجموع شرایط تسویه از مبلغ نهایی پیش‌فاکتور بیشتر است."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/settlement-remainder-zero"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Settlement Remainder Zero"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "الباقی صفر می شود؛ ردیف الباقی را بردارید یا مبالغ دیگر را کم کنید."
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "about:blank"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Unauthorized"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 401
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in user’s role may not do this"
+          },
+          "404": {
+            "description": "No series-20 pro-forma dated on or after the start date has this reference in the sales data now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "https://my-api-doc.dev/problems/proforma-not-found"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Proforma Not Found"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 404
+                    },
+                    "detail": {
+                      "type": "string",
+                      "example": "این پیش‌فاکتور در اطلاعات فروش یافت نشد."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The pro-forma changed since the user read it, or it is void or closed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/proforma-changed"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Proforma Changed"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 409
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "این پیش‌فاکتور در این فاصله توسط کاربر دیگری تغییر کرده است. صفحه را دوباره بارگذاری کنید."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/settlement-not-editable"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Settlement Not Editable"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 409
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "شرایط تسویه و برنامه تحویل پیش‌فاکتور باطل یا مختومه تغییر نمی کند؛ ابتدا آن را بازگشایی کنید."
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Nosa, where the sales documents are kept, cannot be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "https://my-api-doc.dev/problems/sales-data-unavailable"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Sales Data Unavailable"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 503
+                    },
+                    "detail": {
+                      "type": "string",
+                      "example": "اطلاعات نوسا در دسترس نیست"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Save an awaiting or approved pro-forma’s settlement terms, the whole list; once approved, with a reason, its obligations taken out and derived again",
+        "tags": [
+          "Finance"
+        ]
+      }
+    },
+    "/api/finance/proformas/{reference}/deliveries": {
+      "put": {
+        "operationId": "ProformaController_saveDeliveries",
+        "parameters": [
+          {
+            "name": "reference",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveDeliveriesDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Saved"
+          },
+          "400": {
+            "description": "A malformed body (validation-error), or a refused reason, approval date, term or delivery",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/validation-error"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Validation Error"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "One or more fields failed validation."
+                        },
+                        "errors": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "field": {
+                                "type": "string",
+                                "example": "email"
+                              },
+                              "message": {
+                                "type": "string",
+                                "example": "email must be an email"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/proforma-move-reason-required"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Proforma Move Reason Required"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "دلیل را بنویسید."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/delivery-date-before-proforma"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Delivery Date Before Proforma"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "تاریخ تحویل نمی تواند قبل از تاریخ پیش‌فاکتور باشد."
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "about:blank"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Unauthorized"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 401
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in user’s role may not do this"
+          },
+          "404": {
+            "description": "No series-20 pro-forma dated on or after the start date has this reference in the sales data now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "https://my-api-doc.dev/problems/proforma-not-found"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Proforma Not Found"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 404
+                    },
+                    "detail": {
+                      "type": "string",
+                      "example": "این پیش‌فاکتور در اطلاعات فروش یافت نشد."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The pro-forma changed since the user read it, it is void or closed, or a removed delivery is named by the terms (their titles in `terms`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/proforma-changed"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Proforma Changed"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 409
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "این پیش‌فاکتور در این فاصله توسط کاربر دیگری تغییر کرده است. صفحه را دوباره بارگذاری کنید."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/settlement-not-editable"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Settlement Not Editable"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 409
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "شرایط تسویه و برنامه تحویل پیش‌فاکتور باطل یا مختومه تغییر نمی کند؛ ابتدا آن را بازگشایی کنید."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/delivery-in-use"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Delivery In Use"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 409
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "تحویل 1 در «قسط 1»، «قسط 2» استفاده شده است و حذف نمی شود."
+                        },
+                        "terms": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "example": [
+                            "قسط 1",
+                            "قسط 2"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Nosa, where the sales documents are kept, cannot be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "https://my-api-doc.dev/problems/sales-data-unavailable"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Sales Data Unavailable"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 503
+                    },
+                    "detail": {
+                      "type": "string",
+                      "example": "اطلاعات نوسا در دسترس نیست"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Save an awaiting or approved pro-forma’s delivery schedule, the whole schedule; once approved, with a reason, obligations following a re-dated delivery re-dated",
         "tags": [
           "Finance"
         ]
@@ -27907,7 +28559,11 @@
                 "RegisteredTemporarily",
                 "Voided",
                 "Closed",
-                "Reopened"
+                "Reopened",
+                "TermsRegistered",
+                "TermsChanged",
+                "DeliveriesRegistered",
+                "DeliveriesChanged"
               ]
             },
             "example": [
@@ -28034,7 +28690,9 @@
                 "expires-soon",
                 "expired",
                 "no-validity-date",
-                "no-detail-code"
+                "no-detail-code",
+                "incomplete-terms",
+                "obligations-mismatch"
               ]
             }
           }
@@ -28075,8 +28733,13 @@
               "step-back",
               "void",
               "close",
-              "reopen"
+              "reopen",
+              "register-terms",
+              "change-terms",
+              "register-deliveries",
+              "change-deliveries"
             ],
+            "description": "A status move, or (area 2) a save of its terms or deliveries, the status unchanged",
             "example": "approve"
           },
           "fromStatus": {
@@ -28112,7 +28775,7 @@
           "reason": {
             "type": "string",
             "nullable": true,
-            "description": "Every move’s but an approval’s",
+            "description": "Every move’s but an approval’s; a terms or deliveries save’s once approved",
             "example": null
           },
           "approvalDate": {
@@ -28131,6 +28794,241 @@
           "at",
           "reason",
           "approvalDate"
+        ]
+      },
+      "SettlementTermView": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "description": "Computed: «پیش‌پرداخت» (numbered when there are several), else «قسط n» in order",
+            "example": "پیش‌پرداخت"
+          },
+          "prepayment": {
+            "type": "boolean",
+            "example": true
+          },
+          "amountKind": {
+            "type": "string",
+            "enum": [
+              "fixed",
+              "percentage",
+              "remainder"
+            ],
+            "example": "percentage"
+          },
+          "amount": {
+            "type": "number",
+            "nullable": true,
+            "description": "Rials for a fixed amount, the whole percentage for a percentage, null for the remainder",
+            "example": 30
+          },
+          "resolvedAmount": {
+            "type": "number",
+            "description": "In Rial, against the final amount now; a remainder may be ≤ 0 once Nosa’s amount fell",
+            "example": 49776000
+          },
+          "methods": {
+            "type": "array",
+            "example": [
+              "cash"
+            ],
+            "items": {
+              "type": "string",
+              "enum": [
+                "cash",
+                "cheque",
+                "credit",
+                "goods"
+              ]
+            }
+          },
+          "dueBasis": {
+            "type": "string",
+            "enum": [
+              "date",
+              "after-approval",
+              "after-delivery",
+              "after-invoice"
+            ],
+            "example": "after-approval"
+          },
+          "dueDate": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "example": null
+          },
+          "dueDays": {
+            "type": "number",
+            "nullable": true,
+            "example": 3
+          },
+          "deliveryNumber": {
+            "type": "number",
+            "nullable": true,
+            "example": null
+          },
+          "dueOn": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "description": "When it falls due; null while that cannot be computed (no approval date, its delivery undated)",
+            "example": "2026-12-13"
+          }
+        },
+        "required": [
+          "title",
+          "prepayment",
+          "amountKind",
+          "amount",
+          "resolvedAmount",
+          "methods",
+          "dueBasis",
+          "dueDate",
+          "dueDays",
+          "deliveryNumber",
+          "dueOn"
+        ]
+      },
+      "SettlementTermsView": {
+        "type": "object",
+        "properties": {
+          "terms": {
+            "description": "In the user’s order",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SettlementTermView"
+            }
+          },
+          "total": {
+            "type": "number",
+            "description": "The resolved amounts’ sum",
+            "example": 165920000
+          },
+          "finalAmount": {
+            "type": "number",
+            "description": "Nosa’s final amount now",
+            "example": 165920000
+          },
+          "complete": {
+            "type": "boolean",
+            "description": "The total equals the final amount, every amount is above 0, and every delivery a term follows is dated",
+            "example": true
+          }
+        },
+        "required": [
+          "terms",
+          "total",
+          "finalAmount",
+          "complete"
+        ]
+      },
+      "DeliveryView": {
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "number",
+            "description": "Unique in the schedule, never renumbered",
+            "example": 1
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "description": "null while «نامشخص»",
+            "example": "2026-12-26"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true,
+            "example": "مرحله اول"
+          }
+        },
+        "required": [
+          "number",
+          "date",
+          "note"
+        ]
+      },
+      "ObligationView": {
+        "type": "object",
+        "properties": {
+          "termTitle": {
+            "type": "string",
+            "description": "Its term’s title when it was made",
+            "example": "پیش‌پرداخت"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "firm",
+              "forecast"
+            ],
+            "example": "firm"
+          },
+          "amount": {
+            "type": "number",
+            "description": "In Rial",
+            "example": 49776000
+          },
+          "dueDate": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-12-13"
+          },
+          "methods": {
+            "type": "array",
+            "example": [
+              "cash"
+            ],
+            "items": {
+              "type": "string",
+              "enum": [
+                "cash",
+                "cheque",
+                "credit",
+                "goods"
+              ]
+            }
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "active",
+              "out"
+            ],
+            "example": "active"
+          },
+          "outReason": {
+            "type": "string",
+            "enum": [
+              "terms-changed",
+              "delivery-date-changed",
+              "stepped-back",
+              "voided",
+              "closed"
+            ],
+            "nullable": true,
+            "description": "What took it out of the totals; null while active",
+            "example": null
+          },
+          "outAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "example": null
+          }
+        },
+        "required": [
+          "termTitle",
+          "kind",
+          "amount",
+          "dueDate",
+          "methods",
+          "state",
+          "outReason",
+          "outAt"
         ]
       },
       "ProformaDetailView": {
@@ -28198,7 +29096,9 @@
                 "expires-soon",
                 "expired",
                 "no-validity-date",
-                "no-detail-code"
+                "no-detail-code",
+                "incomplete-terms",
+                "obligations-mismatch"
               ]
             }
           },
@@ -28226,6 +29126,47 @@
             "items": {
               "$ref": "#/components/schemas/ProformaMoveView"
             }
+          },
+          "version": {
+            "type": "number",
+            "description": "Its record’s version, 0 while nobody has acted on it; every write bumps it. The PUTs send it back as expectedVersion",
+            "example": 0
+          },
+          "nosaPaymentMethod": {
+            "type": "string",
+            "nullable": true,
+            "description": "Nosa’s payment method for it, read live",
+            "example": null
+          },
+          "nosaDescription": {
+            "type": "string",
+            "nullable": true,
+            "description": "Nosa’s description of it, read live",
+            "example": null
+          },
+          "settlementTerms": {
+            "nullable": true,
+            "description": "null while no terms were ever saved",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SettlementTermsView"
+              }
+            ]
+          },
+          "deliveries": {
+            "description": "Its delivery schedule by number; [] when none",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeliveryView"
+            }
+          },
+          "obligations": {
+            "description": "Active first in term order, then those taken out — the most recently taken out first; [] when none",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ObligationView"
+            }
           }
         },
         "required": [
@@ -28239,7 +29180,13 @@
           "approvalDate",
           "flags",
           "allowedMoves",
-          "history"
+          "history",
+          "version",
+          "nosaPaymentMethod",
+          "nosaDescription",
+          "settlementTerms",
+          "deliveries",
+          "obligations"
         ]
       },
       "ApproveProformaDto": {
@@ -28291,6 +29238,181 @@
         "required": [
           "expectedStatus",
           "reason"
+        ]
+      },
+      "SettlementTermDto": {
+        "type": "object",
+        "properties": {
+          "prepayment": {
+            "type": "boolean",
+            "example": true
+          },
+          "amountKind": {
+            "enum": [
+              "fixed",
+              "percentage",
+              "remainder"
+            ],
+            "type": "string",
+            "example": "percentage"
+          },
+          "amount": {
+            "type": "number",
+            "nullable": true,
+            "description": "Rials > 0 for a fixed amount, a whole 1–100 for a percentage; ignored for the remainder",
+            "example": 30
+          },
+          "methods": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "enum": [
+                "cash",
+                "cheque",
+                "credit",
+                "goods"
+              ]
+            },
+            "example": [
+              "cash"
+            ]
+          },
+          "dueBasis": {
+            "enum": [
+              "date",
+              "after-approval",
+              "after-delivery",
+              "after-invoice"
+            ],
+            "type": "string",
+            "example": "after-approval"
+          },
+          "dueDate": {
+            "type": "string",
+            "nullable": true,
+            "format": "date",
+            "description": "A fixed date’s; ignored for the other bases",
+            "example": null
+          },
+          "dueDays": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 36500,
+            "description": "Days after the basis, ≥ 0; ignored for a fixed date",
+            "example": 3
+          },
+          "deliveryNumber": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 2147483647,
+            "description": "The delivery an after-delivery or after-invoice term follows; ignored for the other bases",
+            "example": null
+          }
+        },
+        "required": [
+          "prepayment",
+          "amountKind",
+          "amount",
+          "methods",
+          "dueBasis",
+          "dueDate",
+          "dueDays",
+          "deliveryNumber"
+        ]
+      },
+      "SaveSettlementTermsDto": {
+        "type": "object",
+        "properties": {
+          "expectedVersion": {
+            "type": "number",
+            "minimum": 0,
+            "description": "The pro-forma’s version the user saw (its detail’s `version`); another current version is 409 proforma-changed",
+            "example": 0
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500,
+            "description": "Why; trimmed. Required and not blank once approved (400 proforma-move-reason-required), ignored while awaiting",
+            "example": null
+          },
+          "terms": {
+            "minItems": 1,
+            "description": "At least one term",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SettlementTermDto"
+            }
+          }
+        },
+        "required": [
+          "expectedVersion",
+          "terms"
+        ]
+      },
+      "DeliveryDto": {
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 2147483647,
+            "description": "Unique in the schedule; a new delivery takes the largest + 1, and numbers never shift",
+            "example": 1
+          },
+          "date": {
+            "type": "string",
+            "nullable": true,
+            "format": "date",
+            "description": "null while «نامشخص»",
+            "example": "2026-12-26"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 200,
+            "description": "Trimmed; blank is null",
+            "example": "مرحله اول"
+          }
+        },
+        "required": [
+          "number",
+          "date",
+          "note"
+        ]
+      },
+      "SaveDeliveriesDto": {
+        "type": "object",
+        "properties": {
+          "expectedVersion": {
+            "type": "number",
+            "minimum": 0,
+            "description": "The pro-forma’s version the user saw (its detail’s `version`); another current version is 409 proforma-changed",
+            "example": 1
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500,
+            "description": "Why; trimmed. Required and not blank once approved (400 proforma-move-reason-required), ignored while awaiting",
+            "example": null
+          },
+          "deliveries": {
+            "uniqueItems": true,
+            "description": "Every delivery of the schedule; [] for none",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeliveryDto"
+            }
+          }
+        },
+        "required": [
+          "expectedVersion",
+          "deliveries"
         ]
       }
     }

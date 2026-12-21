@@ -123,6 +123,13 @@ describe('ProformasGateway', () => {
         ...PROFORMA,
         allowedMoves: ['step-back', 'void', 'close'],
         history: [MOVE],
+        // Area 2's fields, absent from this answer, read as nothing recorded.
+        version: 0,
+        nosaPaymentMethod: null,
+        nosaDescription: null,
+        settlementTerms: null,
+        deliveries: [],
+        obligations: [],
       });
     });
 
@@ -161,6 +168,128 @@ describe('ProformasGateway', () => {
       request.flush(null, { status: 204, statusText: 'No Content' });
 
       expect(done).toBe(true);
+    });
+
+    it('reads its settlement terms, deliveries, obligations, version and Nosa’s payment text', () => {
+      let detail: AppProformaDetail | undefined;
+      gateway.get('r1').subscribe((value) => (detail = value));
+
+      const terms = {
+        terms: [
+          {
+            title: 'پیش‌پرداخت',
+            prepayment: true,
+            amountKind: 'percentage',
+            amount: 30,
+            resolvedAmount: 49776000,
+            methods: ['cash'],
+            dueBasis: 'after-approval',
+            dueDate: null,
+            dueDays: 3,
+            deliveryNumber: null,
+            dueOn: '2026-12-13',
+          },
+        ],
+        total: 49776000,
+        finalAmount: 165920000,
+        complete: false,
+      };
+      const deliveries = [{ number: 1, date: null, note: 'مرحله اول' }];
+      const obligations = [
+        {
+          termTitle: 'پیش‌پرداخت',
+          kind: 'firm',
+          amount: 49776000,
+          dueDate: '2026-12-13',
+          methods: ['cash'],
+          state: 'out',
+          outReason: 'terms-changed',
+          outAt: '2026-12-14T06:30:00.000Z',
+        },
+      ];
+      httpMock.expectOne('/api/finance/proformas/r1').flush({
+        ...PROFORMA,
+        flags: ['incomplete-terms'],
+        allowedMoves: [],
+        history: [{ ...MOVE, move: 'register-terms', reason: 'به درخواست مشتری' }],
+        version: 4,
+        nosaPaymentMethod: '۳۰ درصد پیش پرداخت',
+        nosaDescription: null,
+        settlementTerms: terms,
+        deliveries,
+        obligations,
+      });
+
+      expect(detail).toMatchObject({
+        flags: ['incomplete-terms'],
+        version: 4,
+        nosaPaymentMethod: '۳۰ درصد پیش پرداخت',
+        nosaDescription: null,
+        settlementTerms: terms,
+        deliveries,
+        obligations,
+      });
+      expect(detail?.history[0].move).toBe('register-terms');
+    });
+
+    it('reads no terms as null and no deliveries or obligations as empty', () => {
+      let detail: AppProformaDetail | undefined;
+      gateway.get('r1').subscribe((value) => (detail = value));
+
+      httpMock.expectOne('/api/finance/proformas/r1').flush({ reference: 'r1' });
+
+      expect(detail).toMatchObject({
+        version: 0,
+        nosaPaymentMethod: null,
+        nosaDescription: null,
+        settlementTerms: null,
+        deliveries: [],
+        obligations: [],
+      });
+    });
+
+    it('saves its terms with the version the visitor saw and the reason', () => {
+      const term = {
+        prepayment: false,
+        amountKind: 'remainder',
+        amount: null,
+        methods: ['cheque'],
+        dueBasis: 'after-invoice',
+        dueDate: null,
+        dueDays: 30,
+        deliveryNumber: 1,
+      } as const;
+      let done = false;
+      gateway
+        .saveSettlementTerms('r1', 3, [term], 'به درخواست مشتری')
+        .subscribe({ complete: () => (done = true) });
+
+      const request = httpMock.expectOne({
+        method: 'PUT',
+        url: '/api/finance/proformas/r1/settlement-terms',
+      });
+      expect(request.request.body).toEqual({
+        expectedVersion: 3,
+        reason: 'به درخواست مشتری',
+        terms: [term],
+      });
+      request.flush(null, { status: 204, statusText: 'No Content' });
+      expect(done).toBe(true);
+    });
+
+    it('saves its delivery schedule with the version the visitor saw, no reason while awaiting', () => {
+      const deliveries = [
+        { number: 1, date: '2026-12-26', note: null },
+        { number: 3, date: null, note: 'مرحله دوم' },
+      ];
+      gateway.saveDeliveries('r1', 0, deliveries, null).subscribe();
+
+      const request = httpMock.expectOne({
+        method: 'PUT',
+        url: '/api/finance/proformas/r1/deliveries',
+      });
+      expect(request.request.body).toEqual({ expectedVersion: 0, reason: null, deliveries });
+      request.flush(null, { status: 204, statusText: 'No Content' });
     });
 
     it.each([

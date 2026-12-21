@@ -1,5 +1,8 @@
 import { CalendarDate } from './calendar-date.vo';
-import { ProformaMoveName, ProformaStatusName } from './proforma-status-name';
+import {
+  ProformaHistoryMove,
+  ProformaStatusName,
+} from './proforma-status-name';
 
 /** Who made a move: the user's id and their name as it stood then. */
 export interface ProformaActor {
@@ -8,12 +11,15 @@ export interface ProformaActor {
 }
 
 /**
- * One move in a pro-forma's history — never edited, never deleted (design
- * §2). `reason` is `null` for an approval, which needs none; `approvalDate`
- * is set for an approval only.
+ * One entry in a pro-forma's history — never edited, never deleted (design
+ * §2): a status move or (area 2) a save of its terms or deliveries, which
+ * keeps the status (`fromStatus` = `toStatus`). `reason` is `null` for an
+ * approval, which needs none, and for a terms or deliveries save while
+ * awaiting; `approvalDate` is set for an approval only. Its place in the
+ * history is its recording order — entries of one instant keep it.
  */
 export interface ProformaMove {
-  readonly move: ProformaMoveName;
+  readonly move: ProformaHistoryMove;
   readonly fromStatus: ProformaStatusName;
   readonly toStatus: ProformaStatusName;
   readonly by: ProformaActor;

@@ -5,8 +5,11 @@ import { InMemoryProformaStatusRepository } from '@finance/application/support/i
 import { StubSalesDocuments } from '@finance/application/support/stub-sales-documents';
 import { ProformaStatus } from '@finance/domain/proforma-status.aggregate';
 import { CalendarDate } from '@finance/domain/value/calendar-date.vo';
+import { DeliverySchedule } from '@finance/domain/value/delivery-schedule';
 import { FinanceStartDate } from '@finance/domain/value/finance-start-date.vo';
 import { ProformaSummary } from '@finance/domain/value/proforma-summary';
+import { SettlementTerm } from '@finance/domain/value/settlement-term';
+import { SettlementTerms } from '@finance/domain/value/settlement-terms';
 
 import { GetProformaHandler } from './get-proforma.handler';
 import { GetProformaQuery } from './get-proforma.query';
@@ -20,6 +23,10 @@ const PROFORMA: ProformaSummary = {
   validUntil: null,
   customer: { detailCode: '02/1/001', name: 'بازرگانی آرین سیم' },
   finalAmount: 168_520_000n,
+  paymentTerms: {
+    method: '60 درصد پیش پرداخت الباقی نقد در زمان تحویل کالا',
+    description: 'تحویل در دو مرحله',
+  },
 };
 
 function makeSut() {
@@ -46,6 +53,10 @@ describe('GetProformaHandler', () => {
       flags: ['no-validity-date'],
       allowedMoves: ['approve', 'void'],
       history: [],
+      version: 0,
+      settlement: null,
+      deliveries: [],
+      obligations: [],
     });
   });
 
@@ -109,5 +120,144 @@ describe('GetProformaHandler', () => {
     expect(detail.proforma.reference).toBe('ref-1');
     expect(detail.status).toBe('void');
     expect(detail.history).toHaveLength(1);
+  });
+
+  describe('the settlement (area 2)', () => {
+    const BY = { userId: 'user-1', name: 'کریمی' };
+    const DELIVERY = '2027-01-10';
+
+    // Delivery 1 on 2027-01-10; 30% 3 days after approval and the rest 30
+    // days after the invoice of delivery 1; approved on 2026-12-18.
+    function approvedWithTerms() {
+      const record = ProformaStatus.untouched('ref-1');
+      const context = { proforma: PROFORMA, by: BY, at: NOW };
+      record.saveDeliveries(
+        0,
+        DeliverySchedule.of([
+          {
+            number: 1,
+            date: CalendarDate.fromString(DELIVERY),
+            note: 'مرحله اول',
+          },
+        ]),
+        null,
+        context,
+      );
+      record.saveTerms(
+        1,
+        SettlementTerms.of([
+          SettlementTerm.of({
+            prepayment: true,
+            amount: { kind: 'percentage', percent: 30 },
+            methods: ['cash'],
+            due: { basis: 'after-approval', days: 3 },
+          }),
+          SettlementTerm.of({
+            prepayment: false,
+            amount: { kind: 'remainder' },
+            methods: ['cheque'],
+            due: { basis: 'after-invoice', days: 30, deliveryNumber: 1 },
+          }),
+        ]),
+        null,
+        context,
+      );
+      record.approve(
+        'awaiting',
+        CalendarDate.fromString('2026-12-18'),
+        context,
+      );
+      return { record, context };
+    }
+
+    it('shows the version, the terms resolved against the final amount now, the deliveries and the obligations', async () => {
+      const { sut, statuses } = makeSut();
+      const { record } = approvedWithTerms();
+      await statuses.save(record);
+
+      const detail = await sut.execute(new GetProformaQuery('ref-1'));
+
+      expect(detail.version).toBe(3);
+      expect(detail.settlement?.complete).toBe(true);
+      expect(
+        detail.settlement?.terms.map((term) => [
+          term.title,
+          term.resolvedAmount,
+          term.dueOn?.asString() ?? null,
+        ]),
+      ).toEqual([
+        ['پیش‌پرداخت', 50_556_000n, '2026-12-21'],
+        ['قسط 1', 117_964_000n, '2027-02-09'],
+      ]);
+      expect(detail.deliveries).toEqual([
+        {
+          number: 1,
+          date: CalendarDate.fromString(DELIVERY),
+          note: 'مرحله اول',
+        },
+      ]);
+      expect(
+        detail.obligations.map((each) => [each.kind, each.amount, each.state]),
+      ).toEqual([
+        ['firm', 50_556_000n, 'active'],
+        ['forecast', 117_964_000n, 'active'],
+      ]);
+      expect(detail.proforma.paymentTerms).toEqual(PROFORMA.paymentTerms);
+    });
+
+    it('lists the active obligations first in term order, then those taken out, the latest taken out first', async () => {
+      const { sut, statuses } = makeSut();
+      const { record, context } = approvedWithTerms();
+      record.saveDeliveries(
+        3,
+        DeliverySchedule.of([
+          {
+            number: 1,
+            date: CalendarDate.fromString('2027-01-20'),
+            note: null,
+          },
+        ]),
+        'عقب افتاد',
+        context,
+      );
+      record.stepBack('approved', 'اشتباه', context);
+      record.approve(
+        'awaiting',
+        CalendarDate.fromString('2026-12-19'),
+        context,
+      );
+      await statuses.save(record);
+
+      const detail = await sut.execute(new GetProformaQuery('ref-1'));
+
+      expect(
+        detail.obligations.map((each) => [
+          each.kind,
+          each.dueDate.asString(),
+          each.outReason,
+        ]),
+      ).toEqual([
+        ['firm', '2026-12-22', null],
+        ['forecast', '2027-02-19', null],
+        ['firm', '2026-12-21', 'stepped-back'],
+        ['forecast', '2027-02-19', 'stepped-back'],
+        ['forecast', '2027-02-09', 'delivery-date-changed'],
+      ]);
+    });
+
+    it('flags an approved pro-forma without terms as incomplete', async () => {
+      const { sut, statuses } = makeSut();
+      const record = ProformaStatus.untouched('ref-1');
+      record.approve('awaiting', CalendarDate.fromString('2026-12-18'), {
+        proforma: PROFORMA,
+        by: BY,
+        at: NOW,
+      });
+      await statuses.save(record);
+
+      const detail = await sut.execute(new GetProformaQuery('ref-1'));
+
+      expect(detail.flags).toEqual(['no-validity-date', 'incomplete-terms']);
+    });
   });
 });

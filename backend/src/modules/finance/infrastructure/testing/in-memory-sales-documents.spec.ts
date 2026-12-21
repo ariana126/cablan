@@ -14,6 +14,8 @@ const ARIAN_SIM: HeldProforma = {
   validUntil: null,
   customer: { detailCode: '02/1/001', name: 'بازرگانی آرین سیم' },
   finalAmount: 168_520_000n,
+  paymentMethod: null,
+  description: null,
 };
 const ELECTRIC_PARS: HeldProforma = {
   series: 20,
@@ -22,6 +24,8 @@ const ELECTRIC_PARS: HeldProforma = {
   validUntil: '2026-12-11', // 1405/09/20
   customer: { detailCode: '02/1/002', name: 'الکتریک پارس' },
   finalAmount: 165_920_000n,
+  paymentMethod: null,
+  description: null,
 };
 const NOOR_TABAN_SERIES_10: HeldProforma = {
   series: 10,
@@ -30,6 +34,8 @@ const NOOR_TABAN_SERIES_10: HeldProforma = {
   validUntil: '2026-12-06',
   customer: { detailCode: '02/1/003', name: 'نور تابان' },
   finalAmount: 50_000_000n,
+  paymentMethod: null,
+  description: null,
 };
 const NOOR_TABAN_BEFORE_START: HeldProforma = {
   series: 20,
@@ -38,6 +44,14 @@ const NOOR_TABAN_BEFORE_START: HeldProforma = {
   validUntil: '2026-10-22',
   customer: { detailCode: '02/1/003', name: 'نور تابان' },
   finalAmount: 99_000_000n,
+  paymentMethod: null,
+  description: null,
+};
+
+const WITH_PAYMENT_TERMS: HeldProforma = {
+  ...ELECTRIC_PARS,
+  paymentMethod: '30 درصد پیش پرداخت',
+  description: 'تحویل در دو مرحله',
 };
 
 const START = FinanceStartDate.fromString('2026-10-23'); // 1405/08/01
@@ -72,8 +86,30 @@ describe('InMemorySalesDocuments', () => {
         validUntil: CalendarDate.fromString('2026-12-11'),
         customer: { detailCode: '02/1/002', name: 'الکتریک پارس' },
         finalAmount: 165_920_000n,
+        paymentTerms: { method: null, description: null },
       },
     ]);
+  });
+
+  it('answers one pro-forma by reference with Nosa’s payment method and description', async () => {
+    const sut = new InMemorySalesDocuments();
+    sut.replaceWith([WITH_PAYMENT_TERMS]);
+
+    const answered = await sut.proformaByReference('in-memory-1', START);
+
+    expect(answered?.paymentTerms).toEqual({
+      method: '30 درصد پیش پرداخت',
+      description: 'تحویل در دو مرحله',
+    });
+  });
+
+  it('leaves the payment method and description out of the list, as the port promises', async () => {
+    const sut = new InMemorySalesDocuments();
+    sut.replaceWith([WITH_PAYMENT_TERMS]);
+
+    const [answered] = await sut.proformasSince(START);
+
+    expect(answered.paymentTerms).toEqual({ method: null, description: null });
   });
 
   it('keeps a pro-forma whose customer is unknown', async () => {

@@ -22,6 +22,10 @@ export const ACTION_LABELS: Readonly<Record<AppAuditAction, string>> = {
   Voided: 'ابطال',
   Closed: 'مختومه کردن',
   Reopened: 'بازگشایی',
+  TermsRegistered: 'ثبت شرایط تسویه',
+  TermsChanged: 'تغییر شرایط تسویه',
+  DeliveriesRegistered: 'ثبت برنامه تحویل',
+  DeliveriesChanged: 'تغییر برنامه تحویل',
 };
 
 /** The entries whose action reads better named for its record — the System Admin's maintenance

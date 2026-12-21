@@ -73,6 +73,8 @@ const authenticatedRoutes: string[] = [
   // with no validity date and one whose customer matches no detail account are among its rows.
   // Area 1 added the «وضعیت» filter and the status and flag pills to it, and a pro-forma's page:
   // one awaiting approval with every flag and a history, and one approved, expiring soon.
+  // Area 2 added the settlement sections: empty on the first, filled on the second (terms, a
+  // schedule with an undated delivery, an active and an out obligation, both new flags).
   '/finance/proformas',
   '/finance/proformas/1',
   '/finance/proformas/2',
@@ -252,6 +254,12 @@ const SAMPLE_PROFORMAS: Readonly<Record<string, object>> = {
     approvalDate: null,
     flags: ['expired', 'no-validity-date', 'no-detail-code'],
     allowedMoves: ['approve', 'void'],
+    version: 2,
+    nosaPaymentMethod: null,
+    nosaDescription: null,
+    settlementTerms: null,
+    deliveries: [],
+    obligations: [],
     history: [
       {
         move: 'step-back',
@@ -283,9 +291,71 @@ const SAMPLE_PROFORMAS: Readonly<Record<string, object>> = {
     finalAmount: 165920000,
     status: 'approved',
     approvalDate: '2026-12-01',
-    flags: ['expires-soon'],
+    flags: ['expires-soon', 'incomplete-terms', 'obligations-mismatch'],
     allowedMoves: ['step-back', 'void', 'close'],
     history: [],
+    version: 4,
+    nosaPaymentMethod: '۳۰ درصد پیش پرداخت، الباقی چک',
+    nosaDescription: 'تحویل در دو مرحله',
+    settlementTerms: {
+      terms: [
+        {
+          title: 'پیش‌پرداخت',
+          prepayment: true,
+          amountKind: 'percentage',
+          amount: 30,
+          resolvedAmount: 49776000,
+          methods: ['cash'],
+          dueBasis: 'after-approval',
+          dueDate: null,
+          dueDays: 3,
+          deliveryNumber: null,
+          dueOn: '2026-12-04',
+        },
+        {
+          title: 'قسط 1',
+          prepayment: false,
+          amountKind: 'remainder',
+          amount: null,
+          resolvedAmount: 116144000,
+          methods: ['cheque', 'credit'],
+          dueBasis: 'after-invoice',
+          dueDate: null,
+          dueDays: 30,
+          deliveryNumber: 2,
+          dueOn: null,
+        },
+      ],
+      total: 165920000,
+      finalAmount: 165920000,
+      complete: true,
+    },
+    deliveries: [
+      { number: 1, date: '2026-12-26', note: 'مرحله اول' },
+      { number: 2, date: null, note: null },
+    ],
+    obligations: [
+      {
+        termTitle: 'پیش‌پرداخت',
+        kind: 'firm',
+        amount: 49776000,
+        dueDate: '2026-12-04',
+        methods: ['cash'],
+        state: 'active',
+        outReason: null,
+        outAt: null,
+      },
+      {
+        termTitle: 'پیش‌پرداخت',
+        kind: 'forecast',
+        amount: 40000000,
+        dueDate: '2026-12-01',
+        methods: ['cash'],
+        state: 'out',
+        outReason: 'terms-changed',
+        outAt: '2026-12-02T08:00:00.000Z',
+      },
+    ],
   },
 };
 
@@ -341,7 +411,7 @@ async function seedAuthenticatedPage(page: Page): Promise<void> {
             finalAmount: 165920000,
             status: 'approved',
             approvalDate: '2026-12-01',
-            flags: ['expires-soon', 'no-detail-code'],
+            flags: ['expires-soon', 'no-detail-code', 'incomplete-terms', 'obligations-mismatch'],
           },
           // Out of the default «باز» view; graded with «همه» chosen (`showEveryProforma`).
           {
@@ -2719,7 +2789,7 @@ async function showEveryProforma(page: Page): Promise<void> {
   await expect(page.getByRole('cell', { name: '1405070101', exact: true })).toBeVisible();
 }
 
-/** Finance area 1: a pro-forma's move dialog, opened from its button on the page. */
+/** Finance areas 1 and 2: a dialog of a pro-forma's page, opened from its button there. */
 async function openProformaMove(page: Page, move: string, title: string): Promise<Locator> {
   await page.getByRole('button', { name: move, exact: true }).click();
   const dialog = page.getByRole('dialog', { name: title, exact: true });
@@ -2765,6 +2835,44 @@ for (const colourScheme of colourSchemes) {
     await auditRoute(page, '/finance/proformas/2', colourScheme, async (opened) => {
       const dialog = await openProformaMove(opened, 'مختومه کردن', 'مختومه کردن پیش‌فاکتور');
       await dialog.getByRole('textbox', { name: 'دلیل' }).fill('پرداخت کامل شد');
+      await dialog.getByRole('button', { name: 'ثبت', exact: true }).click();
+      await expect(dialog.getByRole('alert')).toBeVisible();
+    });
+  });
+
+  // Finance area 2: the settlement dialogs, opened from their sections' buttons.
+  test(`/finance/proformas/1's empty terms dialog has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
+    page,
+  }) => {
+    await seedAuthenticatedPage(page);
+    await auditRoute(page, '/finance/proformas/1', colourScheme, async (opened) => {
+      await openProformaMove(opened, 'ویرایش شرایط تسویه', 'ویرایش شرایط تسویه');
+    });
+  });
+
+  test(`/finance/proformas/2's terms dialog sent without a reason has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
+    page,
+  }) => {
+    await seedAuthenticatedPage(page);
+    await auditRoute(page, '/finance/proformas/2', colourScheme, async (opened) => {
+      const dialog = await openProformaMove(opened, 'ویرایش شرایط تسویه', 'ویرایش شرایط تسویه');
+      await dialog.getByRole('button', { name: 'ثبت', exact: true }).click();
+      await expect(dialog.getByText('دلیل را بنویسید.')).toBeVisible();
+    });
+  });
+
+  test(`/finance/proformas/2's deliveries dialog refused has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
+    page,
+  }) => {
+    await seedAuthenticatedPage(page);
+    await refuse(page, '**/api/finance/proformas/2/deliveries', {
+      type: `${PROBLEMS}/delivery-in-use`,
+      terms: ['قسط 1'],
+    });
+    await auditRoute(page, '/finance/proformas/2', colourScheme, async (opened) => {
+      const dialog = await openProformaMove(opened, 'ویرایش برنامه تحویل', 'ویرایش برنامه تحویل');
+      await dialog.getByRole('button', { name: 'حذف تحویل 2', exact: true }).click();
+      await dialog.getByRole('textbox', { name: 'دلیل' }).fill('مرحله دوم لغو شد');
       await dialog.getByRole('button', { name: 'ثبت', exact: true }).click();
       await expect(dialog.getByRole('alert')).toBeVisible();
     });

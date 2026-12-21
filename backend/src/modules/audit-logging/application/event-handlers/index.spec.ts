@@ -29,8 +29,12 @@ import { MaterialsImported } from '@products/domain/events/materials-imported.ev
 
 import { ProformaApprovedAuditHandler } from './finance/proforma-approved.handler';
 import { ProformaClosedAuditHandler } from './finance/proforma-closed.handler';
+import { ProformaDeliveriesChangedAuditHandler } from './finance/proforma-deliveries-changed.handler';
+import { ProformaDeliveriesRegisteredAuditHandler } from './finance/proforma-deliveries-registered.handler';
 import { ProformaReopenedAuditHandler } from './finance/proforma-reopened.handler';
 import { ProformaSteppedBackAuditHandler } from './finance/proforma-stepped-back.handler';
+import { ProformaTermsChangedAuditHandler } from './finance/proforma-terms-changed.handler';
+import { ProformaTermsRegisteredAuditHandler } from './finance/proforma-terms-registered.handler';
 import { ProformaVoidedAuditHandler } from './finance/proforma-voided.handler';
 import { EquipmentDeletedAuditHandler } from './maintenance/equipment-deleted.handler';
 import { EquipmentReactivatedAuditHandler } from './maintenance/equipment-reactivated.handler';
@@ -167,6 +171,17 @@ describe('EventHandlers', () => {
         ProformaVoidedAuditHandler,
         ProformaClosedAuditHandler,
         ProformaReopenedAuditHandler,
+      ]),
+    );
+  });
+
+  it('subscribes the audit trail to every save of a pro-forma’s terms and deliveries', () => {
+    expect(EventHandlers).toEqual(
+      expect.arrayContaining([
+        ProformaTermsRegisteredAuditHandler,
+        ProformaTermsChangedAuditHandler,
+        ProformaDeliveriesRegisteredAuditHandler,
+        ProformaDeliveriesChangedAuditHandler,
       ]),
     );
   });
