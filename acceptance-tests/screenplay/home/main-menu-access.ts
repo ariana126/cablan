@@ -20,6 +20,8 @@ const MAIN_MENU_TRAILS: Record<string, readonly string[]> = {
   // ASSUMPTION until the frontend draws it: finance's category «مالی» (shown only while
   // `GET /api/features` says `finance: true`) holds the page «پیش‌فاکتورها».
   پیش‌فاکتورها: ['مالی'],
+  // ASSUMPTION until the frontend draws it (area 4's pinned contract): «مالی › حساب‌های مشتریان».
+  'حساب‌های مشتریان': ['مالی'],
 };
 
 const trailTo = (page: string): readonly string[] => {

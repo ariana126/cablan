@@ -11,6 +11,7 @@ import { AuditRecordType } from './audit-log.repository';
  */
 const SYSTEM_ADMIN_ONLY: readonly AuditRecordType[] = [
   AuditRecordType.Proforma,
+  AuditRecordType.CustomerAccount,
 ];
 
 export function recordTypesHiddenFrom(role: Role | null): AuditRecordType[] {

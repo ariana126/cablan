@@ -8,8 +8,14 @@ import { OrderDefinedAuditHandler } from '@audit-logging/application/event-handl
 import { OrderDeletedAuditHandler } from '@audit-logging/application/event-handlers/boms/order-deleted.handler';
 import { OrderEditedAuditHandler } from '@audit-logging/application/event-handlers/boms/order-edited.handler';
 import { OrderMiCodeAddedAuditHandler } from '@audit-logging/application/event-handlers/boms/order-mi-code-added.handler';
+import { AllocationUndoneAuditHandler } from '@audit-logging/application/event-handlers/finance/allocation-undone.handler';
 import { ConversionUndoneAuditHandler } from '@audit-logging/application/event-handlers/finance/conversion-undone.handler';
+import { CreditMoveUndoneAuditHandler } from '@audit-logging/application/event-handlers/finance/credit-move-undone.handler';
+import { CreditSpendUndoneAuditHandler } from '@audit-logging/application/event-handlers/finance/credit-spend-undone.handler';
+import { CreditSpentAuditHandler } from '@audit-logging/application/event-handlers/finance/credit-spent.handler';
 import { InvoiceConvertedAuditHandler } from '@audit-logging/application/event-handlers/finance/invoice-converted.handler';
+import { MovedToCreditAuditHandler } from '@audit-logging/application/event-handlers/finance/moved-to-credit.handler';
+import { OpeningCreditSetAuditHandler } from '@audit-logging/application/event-handlers/finance/opening-credit-set.handler';
 import { ProformaApprovedAuditHandler } from '@audit-logging/application/event-handlers/finance/proforma-approved.handler';
 import { ProformaClosedAuditHandler } from '@audit-logging/application/event-handlers/finance/proforma-closed.handler';
 import { ProformaDeliveriesChangedAuditHandler } from '@audit-logging/application/event-handlers/finance/proforma-deliveries-changed.handler';
@@ -19,6 +25,9 @@ import { ProformaSteppedBackAuditHandler } from '@audit-logging/application/even
 import { ProformaTermsChangedAuditHandler } from '@audit-logging/application/event-handlers/finance/proforma-terms-changed.handler';
 import { ProformaTermsRegisteredAuditHandler } from '@audit-logging/application/event-handlers/finance/proforma-terms-registered.handler';
 import { ProformaVoidedAuditHandler } from '@audit-logging/application/event-handlers/finance/proforma-voided.handler';
+import { ReceiptAllocatedAuditHandler } from '@audit-logging/application/event-handlers/finance/receipt-allocated.handler';
+import { ReceiptBroughtBackAuditHandler } from '@audit-logging/application/event-handlers/finance/receipt-brought-back.handler';
+import { ReceiptSetAsideAuditHandler } from '@audit-logging/application/event-handlers/finance/receipt-set-aside.handler';
 import { UserDeletedAuditHandler } from '@audit-logging/application/event-handlers/identity/user-deleted.handler';
 import { UserEditedAuditHandler } from '@audit-logging/application/event-handlers/identity/user-edited.handler';
 import { UserRegisteredAuditHandler } from '@audit-logging/application/event-handlers/identity/user-registered.handler';
@@ -172,4 +181,14 @@ export const EventHandlers = [
   // finance, area 3: an invoice's conversion and its undo.
   InvoiceConvertedAuditHandler,
   ConversionUndoneAuditHandler,
+  // finance, area 4: a customer account's writes.
+  ReceiptAllocatedAuditHandler,
+  AllocationUndoneAuditHandler,
+  MovedToCreditAuditHandler,
+  CreditMoveUndoneAuditHandler,
+  CreditSpentAuditHandler,
+  CreditSpendUndoneAuditHandler,
+  ReceiptSetAsideAuditHandler,
+  ReceiptBroughtBackAuditHandler,
+  OpeningCreditSetAuditHandler,
 ];

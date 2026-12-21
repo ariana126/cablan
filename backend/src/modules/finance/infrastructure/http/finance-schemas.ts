@@ -1,4 +1,7 @@
-import { domainErrorSchema } from '@framework/infrastructure';
+import {
+  domainErrorSchema,
+  ValidationErrorSchema,
+} from '@framework/infrastructure';
 
 import { FINANCE_PROBLEMS, FinanceProblem } from './finance-problems';
 
@@ -10,6 +13,21 @@ function schemaOf(problem: FinanceProblem) {
     problem.detail,
   );
 }
+
+/** (Area 4) 409 `obligation-settled`, the settled obligations' titles in `obligations`. */
+const OBLIGATION_SETTLED_SCHEMA = domainErrorSchema(
+  FINANCE_PROBLEMS.obligationSettled.type,
+  FINANCE_PROBLEMS.obligationSettled.title,
+  FINANCE_PROBLEMS.obligationSettled.status,
+  FINANCE_PROBLEMS.obligationSettled.detail,
+  {
+    obligations: {
+      type: 'array',
+      items: { type: 'string' },
+      example: ['پیش‌پرداخت', 'قسط 1 فاکتور 10347'],
+    },
+  },
+);
 
 export const SalesDataUnavailableResponse = {
   description: 'Nosa, where the sales documents are kept, cannot be read',
@@ -37,8 +55,13 @@ export function moveConflictResponse(withExpired: boolean) {
   return {
     description: withExpired
       ? 'The status moved since the user saw it, the move is not allowed from it, or the approval date is after the validity date'
-      : 'The status moved since the user saw it, the move is not allowed from it, or (step back, void) an invoice is converted',
-    schema: { oneOf: problems.map((problem) => schemaOf(problem)) },
+      : 'The status moved since the user saw it, the move is not allowed from it, or (step back, void) an obligation is settled (area 4, its titles in `obligations`) or an invoice is converted',
+    schema: {
+      oneOf: [
+        ...problems.map((problem) => schemaOf(problem)),
+        ...(withExpired ? [] : [OBLIGATION_SETTLED_SCHEMA]),
+      ],
+    },
   };
 }
 
@@ -51,10 +74,13 @@ export function settlementConflictResponse(withDeliveryInUse: boolean) {
   const problems = [
     schemaOf(FINANCE_PROBLEMS.proformaChanged),
     schemaOf(FINANCE_PROBLEMS.settlementNotEditable),
-    // (Area 3) the terms only: deliveries stay editable.
+    // (Areas 3, 4) the terms only: deliveries stay editable.
     ...(withDeliveryInUse
       ? []
-      : [schemaOf(FINANCE_PROBLEMS.settlementTermsLockedByConversion)]),
+      : [
+          OBLIGATION_SETTLED_SCHEMA,
+          schemaOf(FINANCE_PROBLEMS.settlementTermsLockedByConversion),
+        ]),
     ...(withDeliveryInUse
       ? [
           domainErrorSchema(
@@ -76,7 +102,7 @@ export function settlementConflictResponse(withDeliveryInUse: boolean) {
   return {
     description: withDeliveryInUse
       ? 'The pro-forma changed since the user read it, it is void or closed, or a removed delivery is named by the terms (their titles in `terms`)'
-      : 'The pro-forma changed since the user read it, it is void or closed, or an invoice is converted',
+      : 'The pro-forma changed since the user read it, it is void or closed, an obligation it would take out is settled (area 4, its titles in `obligations`), or an invoice is converted',
     schema: { oneOf: problems },
   };
 }
@@ -134,11 +160,56 @@ export function conversionConflictResponse(withBody: boolean) {
 /** An undo's 409s (area 3). */
 export const undoConflictResponse = {
   description:
-    'The pro-forma changed since the user read it, or it is not approved',
+    'The pro-forma changed since the user read it, it is not approved, or one of the conversion’s firm obligations is settled (area 4, its titles in `obligations`)',
   schema: {
     oneOf: [
       schemaOf(FINANCE_PROBLEMS.proformaChanged),
       schemaOf(FINANCE_PROBLEMS.proformaNotApproved),
+      OBLIGATION_SETTLED_SCHEMA,
     ],
   },
 };
+
+/** (Area 4) every customer account route's 404 for a customer finance does not know. */
+export const CustomerAccountNotFoundResponse = {
+  description:
+    'No pro-forma or receipt from the start date on names this detail code, and it has no account record',
+  schema: schemaOf(FINANCE_PROBLEMS.customerAccountNotFound),
+};
+
+/** (Area 4) a write's 409: the account changed since the version the user saw, or a lost race. */
+export const CustomerAccountChangedResponse = {
+  description:
+    'The account changed since the version the user saw (`expectedVersion`), or another write won the race',
+  schema: schemaOf(FINANCE_PROBLEMS.customerAccountChanged),
+};
+
+/** (Area 4) a write's 404s beyond the account's own, in the contract's order. */
+export function accountNotFoundResponse(
+  ...problems: readonly FinanceProblem[]
+) {
+  return {
+    description:
+      'The customer, or what the request names of its account, is not found',
+    schema: {
+      oneOf: [
+        schemaOf(FINANCE_PROBLEMS.customerAccountNotFound),
+        ...problems.map((problem) => schemaOf(problem)),
+      ],
+    },
+  };
+}
+
+/** (Area 4) a write's 400 refusals, in the contract's order (a malformed body is the usual `validation-error`). */
+export function accountRefusalResponse(...problems: readonly FinanceProblem[]) {
+  return {
+    description:
+      'A malformed body (validation-error), or the account refuses the write',
+    schema: {
+      oneOf: [
+        ValidationErrorSchema,
+        ...problems.map((problem) => schemaOf(problem)),
+      ],
+    },
+  };
+}

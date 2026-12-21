@@ -1,7 +1,12 @@
+import { CustomerAccountReader } from '@finance/application/service/customer-account.reader';
+import { ProformaObligationReader } from '@finance/application/service/proforma-obligation.reader';
 import { ProformaStatusReader } from '@finance/application/service/proforma-status.reader';
 import { FixedClock } from '@finance/application/support/fixed-clock';
+import { InMemoryCustomerAccountRepository } from '@finance/application/support/in-memory-customer-account-repository';
 import { InMemoryProformaStatusRepository } from '@finance/application/support/in-memory-proforma-status-repository';
 import { SalesDataUnavailable } from '@finance/domain/exceptions/sales-data-unavailable.exception';
+import { CustomerAccountRepository } from '@finance/domain/service/customer-account.repository';
+import { ObligationSettlements } from '@finance/domain/service/obligation-settlements.port';
 import { ProformaStatusRepository } from '@finance/domain/service/proforma-status.repository';
 import { CalendarDate } from '@finance/domain/value/calendar-date.vo';
 import {
@@ -85,9 +90,14 @@ const NON_FINANCE_ROLES = Object.values(Role).filter(
 // held at 2026-12-01 (Tehran), so no pro-forma here is near its expiry.
 function statusesInMemory(): ProviderOverride[] {
   const statuses = new InMemoryProformaStatusRepository();
+  const accounts = new InMemoryCustomerAccountRepository();
   return [
     { token: ProformaStatusRepository, useValue: statuses },
     { token: ProformaStatusReader, useValue: statuses },
+    { token: ProformaObligationReader, useValue: statuses },
+    { token: CustomerAccountRepository, useValue: accounts },
+    { token: CustomerAccountReader, useValue: accounts },
+    { token: ObligationSettlements, useValue: accounts },
     {
       token: Clock,
       useValue: new FixedClock(new Date('2026-12-01T06:30:00.000Z')),

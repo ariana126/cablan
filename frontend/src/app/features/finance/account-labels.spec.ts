@@ -1,0 +1,320 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  AppAccountEntry,
+  AppCustomerAccount,
+  AppReceipt,
+  AppSettlement,
+} from '../../core/finance/customer-accounts-gateway';
+import { AppObligationSettlement } from '../../core/finance/proformas-gateway';
+import {
+  ACCOUNT_FLAG_FIXES,
+  accountFlagsText,
+  accountHeading,
+  allocateTitle,
+  amountFieldLabel,
+  bringBackTitle,
+  historyEntryText,
+  moveToCreditTitle,
+  obligationSourceText,
+  parseRialAmount,
+  proformaNumberText,
+  receiptDescriptionText,
+  receiptFlagsText,
+  receiptKindText,
+  receiptLabels,
+  receiptStateText,
+  setAsideTitle,
+  settlementText,
+  undoSettlementTitle,
+} from './account-labels';
+
+const RECEIPT: AppReceipt = {
+  reference: 'rcp-520-1',
+  kind: 'cash',
+  inNosa: true,
+  date: '2026-12-15',
+  voucherNumber: '520',
+  description: 'واریز به ملی 6007',
+  cheque: null,
+  amount: 20000000,
+  allocated: 0,
+  toCredit: 0,
+  unallocated: 20000000,
+  setAside: null,
+  flags: [],
+  canAllocate: true,
+  canMoveToCredit: true,
+  canSetAside: true,
+  canBringBack: false,
+};
+
+const CHEQUE: AppReceipt = {
+  ...RECEIPT,
+  reference: 'chq-530-594227',
+  kind: 'cheque',
+  voucherNumber: '530',
+  description: null,
+  cheque: { number: '594227', bank: null, dueDate: '2027-01-22' },
+};
+
+const GONE: AppReceipt = {
+  ...RECEIPT,
+  reference: 'rcp-410-1',
+  kind: null,
+  inNosa: false,
+  date: null,
+  voucherNumber: null,
+  description: null,
+  amount: null,
+  flags: ['receipt-mismatch'],
+};
+
+const RECEIPT_REF = {
+  reference: 'rcp-520-1',
+  label: 'دریافت سند 520',
+  description: 'واریز به ملی 6007',
+  inNosa: true,
+};
+
+const OBLIGATION_REF = {
+  proformaReference: '20-1405090801',
+  proformaNumber: '1405090801',
+  obligationId: 'o-1',
+  title: 'پیش‌پرداخت',
+};
+
+function account(receipts: AppReceipt[], settlements: AppSettlement[] = []): AppCustomerAccount {
+  return {
+    detailCode: '02/1/002',
+    name: 'الکتریک پارس',
+    unallocated: 0,
+    creditBalance: 0,
+    firmOutstanding: 0,
+    flags: [],
+    version: 0,
+    openingCredit: 0,
+    receipts,
+    obligations: [],
+    settlements,
+    history: [],
+  };
+}
+
+describe('the customer account vocabulary', () => {
+  it('heads the page by the customer’s name and code, the code alone standing in for no name', () => {
+    expect(accountHeading({ name: 'الکتریک پارس', detailCode: '02/1/002' })).toBe(
+      'حساب مشتری الکتریک پارس (02/1/002)',
+    );
+    expect(accountHeading({ name: null, detailCode: '02/5/700' })).toBe(
+      'حساب مشتری 02/5/700 (02/5/700)',
+    );
+  });
+
+  it('joins an account’s flag labels with «، », and says «-» for none', () => {
+    expect(accountFlagsText(['unallocated-receipt', 'customer-mismatch'])).toBe(
+      'دریافت تخصیص‌نیافته، مغایرت مشتری',
+    );
+    expect(accountFlagsText([])).toBe('-');
+  });
+
+  it('says how every account flag is followed up', () => {
+    expect(Object.keys(ACCOUNT_FLAG_FIXES)).toEqual([
+      'unallocated-receipt',
+      'cheque-mismatch',
+      'receipt-mismatch',
+      'customer-mismatch',
+    ]);
+  });
+
+  it('names a receipt Nosa no longer holds in its mismatch flag', () => {
+    expect(receiptFlagsText(GONE)).toBe('مغایرت دریافت — در نوسا یافت نشد');
+    expect(receiptFlagsText({ ...RECEIPT, flags: ['cheque-mismatch', 'receipt-mismatch'] })).toBe(
+      'مغایرت چک، مغایرت دریافت',
+    );
+    expect(receiptFlagsText(RECEIPT)).toBe('-');
+  });
+
+  it('reads a receipt’s kind, description and state, «-» for nothing', () => {
+    expect(receiptKindText(RECEIPT)).toBe('نقد/واریز');
+    expect(receiptKindText(CHEQUE)).toBe('چک');
+    expect(receiptKindText(GONE)).toBe('-');
+    expect(receiptDescriptionText(RECEIPT)).toBe('واریز به ملی 6007');
+    expect(receiptDescriptionText(CHEQUE)).toBe('-');
+    expect(receiptDescriptionText(GONE)).toBe('rcp-410-1 (در نوسا یافت نشد)');
+    expect(receiptStateText(RECEIPT)).toBe('-');
+    expect(receiptStateText({ ...RECEIPT, setAside: { by: 'فرهادی', at: '', reason: 'مس' } })).toBe(
+      'خارج از فرآیند فروش',
+    );
+  });
+
+  describe('receipt labels', () => {
+    it('names a split cheque by its number, a line by its voucher, a lost one by its reference', () => {
+      const labels = receiptLabels(account([CHEQUE, RECEIPT, GONE]));
+
+      expect(labels.get('chq-530-594227')).toBe('چک 594227');
+      expect(labels.get('rcp-520-1')).toBe('دریافت سند 520');
+      expect(labels.get('rcp-410-1')).toBe('دریافت rcp-410-1');
+    });
+
+    it('numbers the customer’s several lines of one voucher in their order', () => {
+      const second = { ...RECEIPT, reference: 'rcp-520-2' };
+      const labels = receiptLabels(account([RECEIPT, second]));
+
+      expect(labels.get('rcp-520-1')).toBe('دریافت سند 520 (1)');
+      expect(labels.get('rcp-520-2')).toBe('دریافت سند 520 (2)');
+    });
+
+    it('takes the server’s own label wherever a settlement names the receipt', () => {
+      const settlement: AppSettlement = {
+        id: 's-1',
+        kind: 'allocation',
+        amount: 1,
+        at: '',
+        by: '',
+        receipt: { ...RECEIPT_REF, label: 'دریافت سند 520 (2)' },
+        obligation: OBLIGATION_REF,
+      };
+
+      expect(receiptLabels(account([RECEIPT], [settlement])).get('rcp-520-1')).toBe(
+        'دریافت سند 520 (2)',
+      );
+    });
+  });
+
+  it('titles the receipt dialogs exactly as their buttons are named', () => {
+    expect(allocateTitle('دریافت سند 520')).toBe('تخصیص دریافت سند 520');
+    expect(moveToCreditTitle('چک 594227')).toBe('انتقال چک 594227 به اعتبار');
+    expect(setAsideTitle('دریافت سند 520')).toBe('خارج کردن دریافت سند 520 از فرآیند فروش');
+    expect(bringBackTitle('دریافت سند 520')).toBe('بازگرداندن دریافت سند 520 به فرآیند فروش');
+  });
+
+  it('names an obligation’s amount field by its title and pro-forma', () => {
+    expect(amountFieldLabel({ ...OBLIGATION_REF, title: 'قسط 1 فاکتور 10347' })).toBe(
+      'مبلغ قسط 1 فاکتور 10347 پیش‌فاکتور 1405090801',
+    );
+  });
+
+  it('writes a pro-forma Nosa no longer holds by its reference', () => {
+    expect(proformaNumberText(OBLIGATION_REF)).toBe('1405090801');
+    expect(proformaNumberText({ ...OBLIGATION_REF, proformaNumber: null })).toBe(
+      '20-1405090801 (در نوسا یافت نشد)',
+    );
+  });
+
+  describe('settlements', () => {
+    const base = { id: 's', amount: 1, at: '', by: '' };
+
+    it.each([
+      [
+        { ...base, kind: 'allocation', receipt: RECEIPT_REF, obligation: OBLIGATION_REF },
+        'تخصیص دریافت سند 520 به پیش‌پرداخت پیش‌فاکتور 1405090801',
+      ],
+      [
+        { ...base, kind: 'credit-move', receipt: RECEIPT_REF, obligation: null },
+        'انتقال دریافت سند 520 به اعتبار',
+      ],
+      [
+        { ...base, kind: 'credit-spend', receipt: null, obligation: OBLIGATION_REF },
+        'خرج اعتبار برای پیش‌پرداخت پیش‌فاکتور 1405090801',
+      ],
+    ] as const)('reads %o as «%s», its undo «برگشت …»', (settlement, text) => {
+      expect(settlementText(settlement)).toBe(text);
+      expect(undoSettlementTitle(settlement)).toBe(`برگشت ${text}`);
+    });
+  });
+
+  describe('history', () => {
+    const entry = (
+      action: AppAccountEntry['action'],
+      fields: Partial<AppAccountEntry> = {},
+    ): AppAccountEntry => ({
+      action,
+      by: 'فرهادی',
+      at: '',
+      reason: null,
+      amount: 13000000,
+      receipt: RECEIPT_REF,
+      obligation: OBLIGATION_REF,
+      ...fields,
+    });
+
+    it.each([
+      ['allocate', {}, 'تخصیص دریافت سند 520 به پیش‌پرداخت پیش‌فاکتور 1405090801: ۱۳٬۰۰۰٬۰۰۰'],
+      [
+        'undo-allocation',
+        {},
+        'برگشت تخصیص دریافت سند 520 به پیش‌پرداخت پیش‌فاکتور 1405090801: ۱۳٬۰۰۰٬۰۰۰',
+      ],
+      ['move-to-credit', { obligation: null }, 'انتقال دریافت سند 520 به اعتبار: ۱۳٬۰۰۰٬۰۰۰'],
+      [
+        'undo-credit-move',
+        { obligation: null },
+        'برگشت انتقال دریافت سند 520 به اعتبار: ۱۳٬۰۰۰٬۰۰۰',
+      ],
+      [
+        'spend-credit',
+        { receipt: null },
+        'خرج اعتبار برای پیش‌پرداخت پیش‌فاکتور 1405090801: ۱۳٬۰۰۰٬۰۰۰',
+      ],
+      [
+        'undo-credit-spend',
+        { receipt: null },
+        'برگشت خرج اعتبار برای پیش‌پرداخت پیش‌فاکتور 1405090801: ۱۳٬۰۰۰٬۰۰۰',
+      ],
+      ['set-aside', { amount: null, obligation: null }, 'خارج کردن دریافت سند 520 از فرآیند فروش'],
+      [
+        'bring-back',
+        { amount: null, obligation: null },
+        'بازگرداندن دریافت سند 520 به فرآیند فروش',
+      ],
+      [
+        'set-opening-credit',
+        { amount: 25000000, receipt: null, obligation: null },
+        'ثبت اعتبار اولیه: ۲۵٬۰۰۰٬۰۰۰',
+      ],
+    ] as const)('words a %s entry', (action, fields, text) => {
+      expect(historyEntryText(entry(action, fields))).toBe(text);
+    });
+  });
+
+  it('says where a pro-forma’s settlement came from: the receipt and its description, or credit', () => {
+    const allocation: AppObligationSettlement = {
+      id: 's1',
+      kind: 'allocation',
+      amount: 13000000,
+      accountDetailCode: '02/1/002',
+      receipt: RECEIPT_REF,
+    };
+
+    expect(obligationSourceText(allocation)).toBe('دریافت سند 520 (واریز به ملی 6007)');
+    expect(
+      obligationSourceText({
+        ...allocation,
+        receipt: { ...RECEIPT_REF, label: 'چک 594227', description: null },
+      }),
+    ).toBe('چک 594227');
+    expect(obligationSourceText({ ...allocation, kind: 'credit-spend', receipt: null })).toBe(
+      'اعتبار حساب مشتری',
+    );
+  });
+
+  describe('parseRialAmount', () => {
+    it.each([
+      ['13000000', 13000000],
+      ['13,000,000', 13000000],
+      ['۱۳٬۰۰۰٬۰۰۰', 13000000],
+      [' 7000000 ', 7000000],
+      ['0', 0],
+    ])('reads «%s» as %d', (text, amount) => {
+      expect(parseRialAmount(text)).toBe(amount);
+    });
+
+    it('reads blank as nothing typed, anything but whole digits as not an amount', () => {
+      expect(parseRialAmount('  ')).toBeNull();
+      expect(Number.isNaN(parseRialAmount('12.5'))).toBe(true);
+      expect(Number.isNaN(parseRialAmount('-5'))).toBe(true);
+      expect(Number.isNaN(parseRialAmount('دوازده'))).toBe(true);
+    });
+  });
+});

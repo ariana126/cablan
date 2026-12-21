@@ -191,6 +191,20 @@ export const routes: Routes = [
     title: 'پیش‌فاکتور · کابلان',
     load: () => import('./features/finance/proforma-page').then((m) => m.ProformaPage),
   }),
+  // Finance area 4: the customer accounts, and one account by its detail code — which holds «/», so
+  // a link encodes it into the one segment `:detailCode` binds as the page's input.
+  guardedRoute({
+    path: 'finance/customer-accounts',
+    title: 'حساب‌های مشتریان · کابلان',
+    load: () =>
+      import('./features/finance/customer-accounts-page').then((m) => m.CustomerAccountsPage),
+  }),
+  guardedRoute({
+    path: 'finance/customer-accounts/:detailCode',
+    title: 'حساب مشتری · کابلان',
+    load: () =>
+      import('./features/finance/customer-account-page').then((m) => m.CustomerAccountPage),
+  }),
   guardedRoute({
     path: 'audit-log',
     title: 'رویداد های سیستم · کابلان',

@@ -395,6 +395,100 @@ describe('ProformasGateway', () => {
       expect(detail?.history[0].invoice).toEqual({ reference: 'inv-10301', number: '10301' });
     });
 
+    it('reads what settles each firm obligation, and nothing of the kind for a forecast (area 4)', () => {
+      let detail: AppProformaDetail | undefined;
+      gateway.get('r1').subscribe((value) => (detail = value));
+
+      const receipt = {
+        reference: 'rcp-520-1',
+        label: 'دریافت سند 520',
+        description: 'واریز به ملی 6007',
+        inNosa: true,
+      };
+      const obligation = {
+        id: 'o1',
+        termTitle: 'پیش‌پرداخت',
+        kind: 'firm',
+        amount: 30000000,
+        dueDate: '2026-12-06',
+        methods: ['cash'],
+        state: 'active',
+        outReason: null,
+        outAt: null,
+        invoice: null,
+        outInvoice: null,
+      };
+      httpMock.expectOne('/api/finance/proformas/r1').flush({
+        ...PROFORMA,
+        flags: ['customer-mismatch'],
+        obligations: [
+          {
+            ...obligation,
+            settled: 18000000,
+            stillOwed: 12000000,
+            settlements: [
+              {
+                id: 's1',
+                kind: 'allocation',
+                amount: 13000000,
+                accountDetailCode: '02/1/002',
+                receipt,
+              },
+              {
+                id: 's2',
+                kind: 'credit-spend',
+                amount: 5000000,
+                accountDetailCode: '02/1/002',
+                receipt: null,
+              },
+            ],
+          },
+          {
+            ...obligation,
+            id: 'o2',
+            kind: 'forecast',
+            settled: null,
+            stillOwed: null,
+            settlements: [],
+          },
+          // A read from before area 4 carries none of the three.
+          { ...obligation, id: 'o3' },
+        ],
+      });
+
+      expect(detail?.flags).toEqual(['customer-mismatch']);
+      expect(detail?.obligations[0]).toMatchObject({
+        settled: 18000000,
+        stillOwed: 12000000,
+        settlements: [
+          {
+            id: 's1',
+            kind: 'allocation',
+            amount: 13000000,
+            accountDetailCode: '02/1/002',
+            receipt,
+          },
+          {
+            id: 's2',
+            kind: 'credit-spend',
+            amount: 5000000,
+            accountDetailCode: '02/1/002',
+            receipt: null,
+          },
+        ],
+      });
+      expect(detail?.obligations[1]).toMatchObject({
+        settled: null,
+        stillOwed: null,
+        settlements: [],
+      });
+      expect(detail?.obligations[2]).toMatchObject({
+        settled: null,
+        stillOwed: null,
+        settlements: [],
+      });
+    });
+
     it('reads an invoice’s conversion proposal', () => {
       let proposal: AppConversionProposal | undefined;
       gateway.conversionProposal('r1', 'inv-10347').subscribe((value) => (proposal = value));

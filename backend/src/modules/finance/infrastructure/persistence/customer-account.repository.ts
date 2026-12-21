@@ -1,0 +1,153 @@
+import { CustomerAccount } from '@finance/domain/customer-account.aggregate';
+import { CustomerAccountChanged } from '@finance/domain/exceptions/customer-account-changed.exception';
+import { CustomerAccountRepository } from '@finance/domain/service/customer-account.repository';
+import { DomainEventDispatcher } from '@framework/application';
+import { PrismaService } from '@framework/infrastructure';
+import { Injectable } from '@nestjs/common';
+import { TransactionHost } from '@nestjs-cls/transactional';
+import { TransactionalAdapterPrisma } from '@nestjs-cls/transactional-adapter-prisma';
+import { Prisma } from '@prisma/client';
+
+import {
+  broughtBackColumns,
+  CUSTOMER_ACCOUNT_INCLUDE,
+  entryRow,
+  setAsideRow,
+  settlementRow,
+  settlementUndo,
+  toAccountState,
+} from './customer-account.mapper';
+
+/**
+ * Customer accounts (area 4) in `customer_account`, their settlements in
+ * `customer_account_settlement`, their set-asides in
+ * `customer_account_set_aside` (each inserted once, then only undone or
+ * brought back) and their history in `customer_account_entry` (appended).
+ * Not a `PrismaEntityRepository`: a save is area 1's conditional write. The
+ * row's `version` is its number of writes; a save inserts the row (a first
+ * write) or updates it only where the version is still the one loaded —
+ * so of two writes racing on one account the later commit finds the insert
+ * taken (unique violation) or the update matching nothing, and is refused as
+ * `CustomerAccountChanged`. The customer lock (design §5.8) makes such a race
+ * rare; this is what refuses it when it happens. The write and its events'
+ * handlers (the audit entry) share one transaction (ADR 0007). Everything on
+ * `txHost.tx`.
+ */
+@Injectable()
+export class PrismaCustomerAccountRepository extends CustomerAccountRepository {
+  constructor(
+    private readonly txHost: TransactionHost<
+      TransactionalAdapterPrisma<PrismaService>
+    >,
+    private readonly dispatcher: DomainEventDispatcher,
+  ) {
+    super();
+  }
+
+  async find(detailCode: string): Promise<CustomerAccount | null> {
+    const row = await this.txHost.tx.customerAccountRecord.findUnique({
+      where: { detailCode },
+      include: CUSTOMER_ACCOUNT_INCLUDE,
+    });
+    return row ? CustomerAccount.fromPersistence(toAccountState(row)) : null;
+  }
+
+  async save(account: CustomerAccount): Promise<void> {
+    if (account.version() === account.loadedVersion()) return;
+    await this.txHost.withTransaction(async () => {
+      try {
+        await this.writeRecord(account);
+        await this.writeSettlements(account);
+        await this.writeSetAsides(account);
+        const entries = account.entriesSinceLoad();
+        const stored = account.entries().length - entries.length;
+        await this.txHost.tx.customerAccountEntry.createMany({
+          data: entries.map((entry, index) =>
+            entryRow(account.detailCode(), entry, stored + index),
+          ),
+        });
+      } catch (error) {
+        if (isUniqueViolation(error)) {
+          throw new CustomerAccountChanged(account.detailCode());
+        }
+        throw error;
+      }
+      await this.dispatcher.dispatch(account.releaseEvents());
+    });
+  }
+
+  private async writeRecord(account: CustomerAccount): Promise<void> {
+    const detailCode = account.detailCode();
+    const data = {
+      openingCredit: account.openingCredit(),
+      version: account.version(),
+    };
+    if (account.loadedVersion() === 0) {
+      await this.txHost.tx.customerAccountRecord.create({
+        data: { detailCode, ...data },
+      });
+      return;
+    }
+    const { count } = await this.txHost.tx.customerAccountRecord.updateMany({
+      where: { detailCode, version: account.loadedVersion() },
+      data,
+    });
+    if (count === 0) throw new CustomerAccountChanged(detailCode);
+  }
+
+  /** The new ones after those stored; those undone since, only while still active in the store. */
+  private async writeSettlements(account: CustomerAccount): Promise<void> {
+    const detailCode = account.detailCode();
+    const made = account.settlementsSinceLoad();
+    const stored = account.settlements().length - made.length;
+    await this.txHost.tx.customerAccountSettlement.createMany({
+      data: made.map((settlement, index) =>
+        settlementRow(detailCode, settlement, stored + index),
+      ),
+    });
+    for (const settlement of account.settlementsUndoneSinceLoad()) {
+      const { count } =
+        await this.txHost.tx.customerAccountSettlement.updateMany({
+          where: { id: settlement.id, detailCode, undoneAt: null },
+          data: settlementUndo(settlement),
+        });
+      if (count === 0) {
+        throw new Error(
+          `Settlement ${settlement.id} of account ${detailCode} was already undone in the store`,
+        );
+      }
+    }
+  }
+
+  /** The new ones after those stored; those brought back since, only while still in force in the store. */
+  private async writeSetAsides(account: CustomerAccount): Promise<void> {
+    const detailCode = account.detailCode();
+    const made = account.setAsidesSinceLoad();
+    const stored = account.setAsides().length - made.length;
+    await this.txHost.tx.customerAccountSetAside.createMany({
+      data: made.map((setAside, index) =>
+        setAsideRow(detailCode, setAside, stored + index),
+      ),
+    });
+    for (const setAside of account.setAsidesBroughtBackSinceLoad()) {
+      const { count } = await this.txHost.tx.customerAccountSetAside.updateMany(
+        {
+          where: { id: setAside.id, detailCode, broughtBackAt: null },
+          data: broughtBackColumns(setAside.broughtBack),
+        },
+      );
+      if (count === 0) {
+        throw new Error(
+          `Set-aside ${setAside.id} of account ${detailCode} was already brought back in the store`,
+        );
+      }
+    }
+  }
+}
+
+function isUniqueViolation(error: unknown): boolean {
+  return (
+    error instanceof Prisma.PrismaClientKnownRequestError &&
+    error.code === 'P2002'
+  );
+}

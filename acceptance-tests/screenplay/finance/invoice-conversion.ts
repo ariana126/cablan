@@ -47,6 +47,7 @@ import {
 import { PickJalaliDateTime } from '../common/pick-jalali-date-time';
 import { WaitUntil } from '../common/polling';
 import { keepingTheSpotlight } from '../common/spotlight';
+import { theLastVersionedWriteWasOn } from '../common/stale-write-context';
 import { taskDependingOn } from '../common/task-depending-on';
 import { ProformaInvoices, ProformaSettlement } from '../ui/proforma-page';
 import {
@@ -549,6 +550,7 @@ export const attemptToConvert = async (
 ): Promise<void> => {
   const found = await theInvoiceInCablan(invoiceNumber, proformaNumber);
   await noteTheObligationsBeforeTheAttempt(found.proformaReference);
+  theLastVersionedWriteWasOn('proforma');
   const seen = await theProposalTheActorSaw(
     actor,
     found.proformaReference,
@@ -584,6 +586,7 @@ export const attemptToUndo = async (
 ): Promise<void> => {
   const found = await theInvoiceInCablan(invoiceNumber, proformaNumber);
   await noteTheObligationsBeforeTheAttempt(found.proformaReference);
+  theLastVersionedWriteWasOn('proforma');
   await actor.attemptsTo(
     LogInAsPersona(actor.name),
     Send.a(

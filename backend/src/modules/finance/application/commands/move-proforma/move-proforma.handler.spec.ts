@@ -1,18 +1,30 @@
 import { ProformaNotFound } from '@finance/application/exceptions';
+import { customerLockKey } from '@finance/application/service/customer-lock';
+import {
+  accountSettling,
+  prepaymentOf,
+} from '@finance/application/support/account-fixtures';
+import {
+  approvedWithBrdTerms,
+  CONVERSION_PROFORMA,
+} from '@finance/application/support/conversion-fixtures';
 import { FixedClock } from '@finance/application/support/fixed-clock';
 import { FixedFinanceStartDates } from '@finance/application/support/fixed-finance-start-dates';
+import { InMemoryCustomerAccountRepository } from '@finance/application/support/in-memory-customer-account-repository';
 import { InMemoryProformaStatusRepository } from '@finance/application/support/in-memory-proforma-status-repository';
 import { StubDisplayNameProvider } from '@finance/application/support/stub-display-name-provider';
 import { StubSalesDocuments } from '@finance/application/support/stub-sales-documents';
 import { ProformaApproved } from '@finance/domain/events/proforma-approved.event';
 import { ProformaVoided } from '@finance/domain/events/proforma-voided.event';
+import { ObligationSettled } from '@finance/domain/exceptions/obligation-settled.exception';
 import { ProformaExpired } from '@finance/domain/exceptions/proforma-expired.exception';
 import { ProformaMoveNotAllowed } from '@finance/domain/exceptions/proforma-move-not-allowed.exception';
-import { ProformaMoveReasonRequired } from '@finance/domain/exceptions/proforma-move-reason-required.exception';
 import { ProformaStatusChanged } from '@finance/domain/exceptions/proforma-status-changed.exception';
+import { ReasonRequired } from '@finance/domain/exceptions/reason-required.exception';
 import { CalendarDate } from '@finance/domain/value/calendar-date.vo';
 import { FinanceStartDate } from '@finance/domain/value/finance-start-date.vo';
 import { ProformaSummary } from '@finance/domain/value/proforma-summary';
+import { ImmediateUnitOfWork } from '@framework/application/support/immediate-unit-of-work';
 import { Identity } from '@framework/domain';
 
 import { MoveProformaCommand } from './move-proforma.command';
@@ -39,14 +51,18 @@ function makeSut() {
   const salesDocuments = new StubSalesDocuments();
   salesDocuments.answers(proforma());
   const statuses = new InMemoryProformaStatusRepository();
+  const accounts = new InMemoryCustomerAccountRepository();
+  const unitOfWork = new ImmediateUnitOfWork();
   const sut = new MoveProformaHandler(
     salesDocuments,
     new FixedFinanceStartDates(FinanceStartDate.fromString('2026-10-23')),
     statuses,
+    accounts,
     new StubDisplayNameProvider().name(KARIMI, 'کریمی').name(FARHADI, 'فرهادی'),
     new FixedClock(NOW),
+    unitOfWork,
   );
-  return { sut, salesDocuments, statuses };
+  return { sut, accounts, unitOfWork, salesDocuments, statuses };
 }
 
 function approve(
@@ -189,7 +205,7 @@ describe('MoveProformaHandler', () => {
 
     await expect(
       sut.execute(withReason('void', 'awaiting', '  ')),
-    ).rejects.toBeInstanceOf(ProformaMoveReasonRequired);
+    ).rejects.toBeInstanceOf(ReasonRequired);
   });
 
   it('refuses approving an expired pro-forma, saving nothing', async () => {
@@ -230,5 +246,69 @@ describe('MoveProformaHandler', () => {
     expect(statuses.dispatched[0]).toEqual(
       expect.objectContaining({ reference: 'ref-1' }),
     );
+  });
+});
+
+async function settledSut() {
+  const made = makeSut();
+  made.salesDocuments.answers(CONVERSION_PROFORMA);
+  const record = approvedWithBrdTerms(NOW);
+  await made.statuses.save(record);
+  made.accounts.holds(accountSettling(prepaymentOf(record), 1_000_000n, NOW));
+  return made;
+}
+
+describe('MoveProformaHandler with settled obligations (area 4)', () => {
+  it('refuses a void while an obligation is settled, naming it, saving nothing', async () => {
+    const { sut, statuses } = await settledSut();
+    const saves = statuses.saves;
+
+    const refusal = await sut
+      .execute(withReason('void', 'approved', 'انصراف مشتری'))
+      .catch((error: unknown) => error);
+
+    expect(refusal).toBeInstanceOf(ObligationSettled);
+    expect((refusal as ObligationSettled).titles).toEqual(['پیش‌پرداخت']);
+    expect(statuses.saves).toBe(saves);
+  });
+
+  it('closes a pro-forma with a settled obligation', async () => {
+    const { sut, statuses } = await settledSut();
+
+    await sut.execute(withReason('close', 'approved', 'تحویل کامل'));
+
+    const record = await statuses.find('ref-1');
+    expect(record?.status()).toBe('closed');
+  });
+
+  it.each(['step-back', 'void'] as const)(
+    'takes the lock of the pro-forma’s customer for a %s',
+    async (move) => {
+      const { sut, salesDocuments, statuses, unitOfWork } = makeSut();
+      salesDocuments.answers(CONVERSION_PROFORMA);
+      await statuses.save(approvedWithBrdTerms(NOW));
+
+      await sut.execute(withReason(move, 'approved', 'دلیل'));
+
+      expect(unitOfWork.lockKeysTaken()).toEqual([customerLockKey('02/1/002')]);
+    },
+  );
+
+  it('takes no customer lock for an approval', async () => {
+    const { sut, unitOfWork } = makeSut();
+
+    await sut.execute(approve('awaiting', '2026-12-18'));
+
+    expect(unitOfWork.lockKeysTaken()).toEqual([]);
+  });
+
+  it('takes no lock for a pro-forma with no detail code', async () => {
+    const { sut, salesDocuments, unitOfWork } = makeSut();
+    salesDocuments.answers(proforma({ customer: null }));
+    await sut.execute(approve('awaiting', '2026-12-18'));
+
+    await sut.execute(withReason('void', 'approved', 'دلیل'));
+
+    expect(unitOfWork.lockKeysTaken()).toEqual([]);
   });
 });

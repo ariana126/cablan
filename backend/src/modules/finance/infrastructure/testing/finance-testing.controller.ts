@@ -11,6 +11,7 @@ import { ApiNoContentResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { SkipThrottle } from '@nestjs/throttler';
 
 import { SeedInvoicesDto, SeedProformasDto } from './dto/seed-proformas.dto';
+import { SeedReceiptsDto } from './dto/seed-receipts.dto';
 import { SetStartDateDto } from './dto/set-start-date.dto';
 import { InMemorySalesDocuments } from './in-memory-sales-documents';
 import { SettableFinanceStartDates } from './settable-finance-start-dates';
@@ -71,6 +72,36 @@ export class FinanceTestingController {
           proformaNumber: line.proformaNumber,
           amount: BigInt(line.amount),
         })),
+      })),
+    );
+  }
+
+  @Post('receipts')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    summary:
+      'Replace the receipt lines and received cheques the in-memory sales data holds',
+  })
+  @ApiNoContentResponse()
+  seedReceipts(@Body() body: SeedReceiptsDto): void {
+    this.salesDocuments.replaceReceiptsWith(
+      body.receipts.map((receipt) => ({
+        voucherNumber: receipt.voucherNumber,
+        date: receipt.date,
+        customer: {
+          detailCode: receipt.customer.detailCode,
+          name: receipt.customer.name,
+        },
+        description: receipt.description,
+        amount: BigInt(receipt.amount),
+      })),
+      body.cheques.map((cheque) => ({
+        voucherNumber: cheque.voucherNumber,
+        number: cheque.number,
+        bank: cheque.bank,
+        dueDate: cheque.dueDate,
+        detailCode: cheque.detailCode,
+        amount: BigInt(cheque.amount),
       })),
     );
   }

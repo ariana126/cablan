@@ -39,6 +39,7 @@ import {
 } from '../common/personas';
 import { PickJalaliDateTime } from '../common/pick-jalali-date-time';
 import { POLLING_INTERVAL_MS, WaitUntil } from '../common/polling';
+import { theFinancePageOpenedIs } from '../common/finance-page-context';
 import { proformaMovesAreWatchedInTheAuditLog } from '../common/proforma-audit-context';
 import { keepingTheSpotlight } from '../common/spotlight';
 import { taskDependingOn } from '../common/task-depending-on';
@@ -554,6 +555,9 @@ export const OpenTheProforma = (number: string): Task =>
     Click.on(ProformasPage.proformaLink(number)),
     WaitUntil(ProformaPage.heading(number), isVisible()),
     WaitUntil(TheProformaPageHasLoaded(), isTrue()),
+    Interaction.where('#actor notes the pro-forma page is open', () =>
+      theFinancePageOpenedIs('proforma'),
+    ),
   );
 
 /**
@@ -723,8 +727,8 @@ export const EnsureTheMovesOfferedAre = (labels: readonly string[]): Task =>
   );
 
 /**
- * The flags as design §5.2 labels them, then area 2's two and area 3's two (its pinned contract); an item on the
- * page is its label, then its fix.
+ * The flags as design §5.2 labels them, then area 2's two, area 3's two and area 4's one (their pinned
+ * contracts); an item on the page is its label, then its fix.
  */
 const FLAG_LABELS = [
   'اطلاعات ناقص: تاریخ اعتبار ثبت نشده',
@@ -736,6 +740,8 @@ const FLAG_LABELS = [
   // Area 3's (its pinned contract).
   'فاکتور تبدیل‌نشده',
   'مغایرت فاکتور',
+  // Area 4's (its pinned contract).
+  'مغایرت مشتری',
 ].map(asTheGherkinWritesIt);
 
 const TheWarningsShown = (): QuestionAdapter<string[]> =>

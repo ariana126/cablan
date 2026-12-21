@@ -4,24 +4,34 @@ import {
   FINANCE_START_DATES,
   type FinanceStartDates,
 } from '@finance/domain/service/finance-start-dates.port';
+import { ObligationSettlements } from '@finance/domain/service/obligation-settlements.port';
 import { ProformaStatusRepository } from '@finance/domain/service/proforma-status.repository';
 import {
   SALES_DOCUMENTS,
   type SalesDocuments,
 } from '@finance/domain/service/sales-documents.port';
+import { stillOwed } from '@finance/domain/value/account-amounts';
 import { CalendarDate } from '@finance/domain/value/calendar-date.vo';
 import { LinkedInvoice } from '@finance/domain/value/linked-invoice';
-import { proformaFlags } from '@finance/domain/value/proforma-flags';
+import { Obligation } from '@finance/domain/value/obligation';
+import {
+  ProformaFlag,
+  proformaFlags,
+} from '@finance/domain/value/proforma-flags';
 import { ProformaSummary } from '@finance/domain/value/proforma-summary';
+import { Receipt } from '@finance/domain/value/receipt';
+import { SettledObligations } from '@finance/domain/value/settled-obligations';
 import { Clock } from '@framework/domain';
 import { Inject } from '@nestjs/common';
 import { IQueryHandler, QueryHandler } from '@nestjs/cqrs';
 
 import {
   ObligationInvoices,
+  ObligationSettlementDetail,
   ProformaDetail,
   ProformaInvoice,
 } from '../proforma.read-model';
+import { receiptReference } from '../receipt-references';
 import { GetProformaQuery } from './get-proforma.query';
 
 /**
@@ -29,7 +39,10 @@ import { GetProformaQuery } from './get-proforma.query';
  * terms among them), its record (or awaiting, untouched) — the moves allowed
  * now, its history newest first, its version, its terms resolved against
  * the final amount now, its deliveries and its obligations, and (area 3)
- * the invoices the sales data links to it now (one more read). Reading never
+ * the invoices the sales data links to it now (one more read), and (area 4)
+ * what the customer accounts settled of each firm obligation, with the
+ * receipts the allocations name (one read of each, the receipts' only when
+ * there is an allocation) and the `customer-mismatch` flag. Reading never
  * creates or changes an obligation. A reference not in the sales data now (series 20, from the
  * start date on) is `ProformaNotFound` — even when a record of it is kept.
  */
@@ -39,6 +52,7 @@ export class GetProformaHandler implements IQueryHandler<GetProformaQuery> {
     @Inject(SALES_DOCUMENTS) private readonly salesDocuments: SalesDocuments,
     @Inject(FINANCE_START_DATES) private readonly startDates: FinanceStartDates,
     private readonly statuses: ProformaStatusRepository,
+    private readonly settlements: ObligationSettlements,
     private readonly clock: Clock,
   ) {}
 
@@ -59,6 +73,10 @@ export class GetProformaHandler implements IQueryHandler<GetProformaQuery> {
       proforma.reference,
       start,
     );
+    const settled = SettledObligations.of(
+      await this.settlements.activeOn([proforma.reference]),
+    );
+    const receipts = await this.receiptsSettling(settled);
     const today = CalendarDate.inTehranOf(this.clock.now());
     const obligations = record.obligationsInReadingOrder();
     return {
@@ -69,8 +87,9 @@ export class GetProformaHandler implements IQueryHandler<GetProformaQuery> {
         ...proformaFlags(proforma, record.status(), today),
         ...record.settlementFlags(proforma.finalAmount),
         ...record.invoiceFlags(linked),
+        ...customerFlags(proforma, settled),
       ],
-      allowedMoves: record.allowedMoves(),
+      allowedMoves: record.allowedMoves(settled),
       history: record.moves().toReversed(),
       version: record.version(),
       settlement: record.resolvedSettlement(proforma.finalAmount),
@@ -89,8 +108,71 @@ export class GetProformaHandler implements IQueryHandler<GetProformaQuery> {
       invoiceNumbers: new Map(
         linked.map((invoice) => [invoice.reference, invoice.number]),
       ),
+      obligationSettlements: settlementsOf(obligations, settled, receipts),
     };
   }
+
+  /** The receipts the allocations name, as the sales data holds them now — no read when there is none. */
+  private async receiptsSettling(
+    settled: SettledObligations,
+  ): Promise<Receipt[]> {
+    const references = [
+      ...new Set(
+        settled
+          .list()
+          .flatMap((settlement) =>
+            settlement.receiptReference === null
+              ? []
+              : [settlement.receiptReference],
+          ),
+      ),
+    ];
+    if (references.length === 0) return [];
+    return this.salesDocuments.receiptsByReferences(references);
+  }
+}
+
+/** Area 4's `customer-mismatch`: settlements from an account other than the pro-forma's customer's now. */
+function customerFlags(
+  proforma: ProformaSummary,
+  settled: SettledObligations,
+): ProformaFlag[] {
+  return settled.fromAccountOtherThan(proforma.customer?.detailCode ?? null)
+    ? ['customer-mismatch']
+    : [];
+}
+
+/** Each firm obligation's settled and still-owed amounts and its settlements (design §5.2). */
+function settlementsOf(
+  obligations: readonly Obligation[],
+  settled: SettledObligations,
+  receipts: readonly Receipt[],
+): Map<string, ObligationSettlementDetail> {
+  return new Map(
+    obligations
+      .filter((obligation) => obligation.kind === 'firm')
+      .map((obligation) => {
+        const id = obligation.id.asString();
+        const amount = settled.settledOn(id);
+        return [
+          id,
+          {
+            settled: amount,
+            stillOwed: stillOwed(obligation.amount, amount),
+            settlements: settled.on(id).map((settlement) => ({
+              id: settlement.id,
+              kind: settlement.kind,
+              amount: settlement.amount,
+              accountDetailCode: settlement.accountDetailCode,
+              receipt:
+                settlement.receiptReference === null
+                  ? null
+                  : receiptReference(settlement.receiptReference, receipts),
+            })),
+          },
+        ];
+      }),
+  );
 }
 
 /** The linked invoices by date then number, then the unlinked ones an active conversion keeps. */

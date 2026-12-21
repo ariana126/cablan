@@ -23,6 +23,7 @@ const PAGE_PATHS = [
   'pm-plans',
   'pm-plans/:equipmentId',
   'finance/proformas',
+  'finance/customer-accounts',
 ];
 
 describe('AppShell', () => {
@@ -113,7 +114,7 @@ describe('AppShell', () => {
 
   // Finance area 0 (ADR 0012).
   describe('«مالی»', () => {
-    it('offers a Sales Accountant only «مالی», a disclosure holding «پیش‌فاکتورها», while finance is on', async () => {
+    it('offers a Sales Accountant only «مالی», a disclosure holding its two pages, while finance is on', async () => {
       session.store(fakeAccessToken());
       await switchOn({ finance: true });
       const shell = await renderShellFor(Role.sales_accountant);
@@ -125,9 +126,12 @@ describe('AppShell', () => {
       finance.click();
       await settle();
 
-      expect(visibleLabels(shell)).toEqual(['مالی', 'پیش‌فاکتورها']);
-      const link = visibleEntries(shell).find((entry) => entry.tagName === 'A');
-      expect(link?.getAttribute('href')).toBe('/finance/proformas');
+      expect(visibleLabels(shell)).toEqual(['مالی', 'پیش‌فاکتورها', 'حساب‌های مشتریان']);
+      const links = visibleEntries(shell).filter((entry) => entry.tagName === 'A');
+      expect(links.map((link) => link.getAttribute('href'))).toEqual([
+        '/finance/proformas',
+        '/finance/customer-accounts',
+      ]);
     });
 
     it('offers it to a System Admin while finance is on', async () => {

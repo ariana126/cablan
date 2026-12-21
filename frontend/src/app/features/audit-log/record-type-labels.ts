@@ -22,4 +22,6 @@ export const RECORD_TYPE_LABELS: Readonly<Record<AppRecordType, string>> = {
   ProductAttribute: 'ویژگی محصول',
   TemporaryProductRegistration: 'ثبت محصول موقت',
   Proforma: 'پیش‌فاکتور',
+  // Finance area 4.
+  CustomerAccount: 'حساب مشتری',
 };

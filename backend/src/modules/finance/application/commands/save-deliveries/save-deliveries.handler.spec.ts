@@ -1,6 +1,7 @@
 import { ProformaNotFound } from '@finance/application/exceptions';
 import { FixedClock } from '@finance/application/support/fixed-clock';
 import { FixedFinanceStartDates } from '@finance/application/support/fixed-finance-start-dates';
+import { InMemoryCustomerAccountRepository } from '@finance/application/support/in-memory-customer-account-repository';
 import { InMemoryProformaStatusRepository } from '@finance/application/support/in-memory-proforma-status-repository';
 import { StubDisplayNameProvider } from '@finance/application/support/stub-display-name-provider';
 import { StubSalesDocuments } from '@finance/application/support/stub-sales-documents';
@@ -11,6 +12,7 @@ import { CalendarDate } from '@finance/domain/value/calendar-date.vo';
 import { Delivery } from '@finance/domain/value/delivery-schedule';
 import { FinanceStartDate } from '@finance/domain/value/finance-start-date.vo';
 import { ProformaSummary } from '@finance/domain/value/proforma-summary';
+import { ImmediateUnitOfWork } from '@framework/application/support/immediate-unit-of-work';
 import { Identity } from '@framework/domain';
 
 import { SaveDeliveriesCommand } from './save-deliveries.command';
@@ -33,14 +35,18 @@ function makeSut() {
   const salesDocuments = new StubSalesDocuments();
   salesDocuments.answers(PROFORMA);
   const statuses = new InMemoryProformaStatusRepository();
+  const accounts = new InMemoryCustomerAccountRepository();
+  const unitOfWork = new ImmediateUnitOfWork();
   const sut = new SaveDeliveriesHandler(
     salesDocuments,
     new FixedFinanceStartDates(FinanceStartDate.fromString('2026-10-23')),
     statuses,
+    accounts,
     new StubDisplayNameProvider().name(KARIMI, 'کریمی'),
     new FixedClock(NOW),
+    unitOfWork,
   );
-  return { sut, statuses };
+  return { sut, accounts, unitOfWork, statuses };
 }
 
 function delivery(number: number, date: string | null): Delivery {

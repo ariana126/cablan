@@ -179,6 +179,13 @@ const ICONS = {
     'M16 14.5h.01',
   ],
   invoice: ['M5 3h14v18H5z', 'M10 7h6M10 11h6', 'M8 16h8', 'M8 18.5h8'],
+  // Area 4: a customer's account — a card, its lines on the right (RTL) and the person on the left.
+  account: [
+    'M3 7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
+    circle(8.5, 10.5, 2),
+    'M5.5 16c.5-1.5 1.7-2.5 3-2.5s2.5 1 3 2.5',
+    'M14 10h4M14 13.5h3',
+  ],
   camera: [
     'M4 8a2 2 0 0 1 2-2h2l2-2h4l2 2h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z',
     circle(12, 13, 3.5),

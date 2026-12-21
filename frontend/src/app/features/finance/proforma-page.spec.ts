@@ -538,14 +538,25 @@ describe('ProformaPage', () => {
       const { root } = await loaded(SETTLED);
 
       expect(tableIn(region(root, 'تعهدات'))).toEqual({
-        headers: ['نوع', 'مبلغ', 'سررسید', 'روش پرداخت', 'فاکتور', 'وضعیت'],
+        headers: [
+          'نوع',
+          'مبلغ',
+          'سررسید',
+          'روش پرداخت',
+          'فاکتور',
+          'تسویه‌شده',
+          'باقی‌مانده',
+          'وضعیت',
+        ],
         rows: [
-          ['قطعی', '۴۹٬۷۷۶٬۰۰۰', '۱۴۰۵/۰۹/۱۵', 'نقد/واریز', '-', 'فعال'],
+          ['قطعی', '۴۹٬۷۷۶٬۰۰۰', '۱۴۰۵/۰۹/۱۵', 'نقد/واریز', '-', '-', '-', 'فعال'],
           [
             'پیش‌بینی',
             '۴۰٬۰۰۰٬۰۰۰',
             '۱۴۰۵/۰۹/۱۰',
             'نقد/واریز',
+            '-',
+            '-',
             '-',
             'خارج از محاسبه — شرایط تسویه تغییر کرد',
           ],
@@ -661,6 +672,102 @@ describe('ProformaPage', () => {
       expect(text(openDialog()?.querySelector('[role="alert"]'))).toContain(
         'توسط کاربر دیگری تغییر کرده است',
       );
+    });
+  });
+
+  // Finance area 4 (design §5.4): what settles each firm obligation, and from which account.
+  describe('settlements of its firm obligations', () => {
+    const SETTLED_FIRMLY = {
+      ...SETTLED,
+      flags: ['customer-mismatch'],
+      obligations: [
+        {
+          id: 'o-1',
+          termTitle: 'پیش‌پرداخت',
+          kind: 'firm',
+          amount: 49776000,
+          dueDate: '2026-12-06',
+          methods: ['cash'],
+          state: 'active',
+          outReason: null,
+          outAt: null,
+          invoice: null,
+          outInvoice: null,
+          settled: 23000000,
+          stillOwed: 26776000,
+          settlements: [
+            {
+              id: 'a-1',
+              kind: 'allocation',
+              amount: 13000000,
+              accountDetailCode: '02/1/002',
+              receipt: {
+                reference: 'rcp-520-1',
+                label: 'دریافت سند 520',
+                description: 'واریز به ملی 6007',
+                inNosa: true,
+              },
+            },
+            {
+              id: 's-1',
+              kind: 'credit-spend',
+              amount: 10000000,
+              accountDetailCode: '02/1/002',
+              receipt: null,
+            },
+          ],
+        },
+        {
+          id: 'o-2',
+          termTitle: 'قسط 1',
+          kind: 'forecast',
+          amount: 116144000,
+          dueDate: '2027-01-25',
+          methods: ['cheque'],
+          state: 'active',
+          outReason: null,
+          outAt: null,
+          invoice: null,
+          outInvoice: null,
+          settled: null,
+          stillOwed: null,
+          settlements: [],
+        },
+      ],
+    };
+
+    it('shows what is settled and still owed of a firm obligation, «-» for a forecast', async () => {
+      const { root } = await loaded(SETTLED_FIRMLY);
+
+      const rows = tableIn(region(root, 'تعهدات')).rows;
+      expect(rows.map((row) => row.slice(5, 7))).toEqual([
+        ['۲۳٬۰۰۰٬۰۰۰', '۲۶٬۷۷۶٬۰۰۰'],
+        ['-', '-'],
+      ]);
+    });
+
+    it('lists, per firm obligation settled, where each settlement came from', async () => {
+      const { root } = await loaded(SETTLED_FIRMLY);
+
+      const table = root.querySelector('table[aria-label="تسویه‌های پیش‌پرداخت"]');
+      expect([...(table?.querySelectorAll('thead th') ?? [])].map(text)).toEqual(['از', 'مبلغ']);
+      expect(
+        [...(table?.querySelectorAll('tbody tr') ?? [])].map((row) =>
+          [...row.querySelectorAll('td')].map(text),
+        ),
+      ).toEqual([
+        ['دریافت سند 520 (واریز به ملی 6007)', '۱۳٬۰۰۰٬۰۰۰'],
+        ['اعتبار حساب مشتری', '۱۰٬۰۰۰٬۰۰۰'],
+      ]);
+      expect(root.querySelector('table[aria-label="تسویه‌های قسط 1"]')).toBeNull();
+    });
+
+    it('links to the customer’s account, and names a customer mismatch in «هشدارها»', async () => {
+      const { root } = await loaded(SETTLED_FIRMLY);
+
+      const link = [...root.querySelectorAll('a')].find((anchor) => text(anchor) === 'حساب مشتری');
+      expect(link?.getAttribute('href')).toBe('/finance/customer-accounts/02%2F1%2F002');
+      expect(text(region(root, 'هشدارها'))).toContain('مغایرت مشتری');
     });
   });
 
@@ -786,7 +893,7 @@ describe('ProformaPage', () => {
 
       const rows = tableIn(region(root, 'تعهدات')).rows;
       expect(rows.map((row) => row[4])).toEqual(['inv-10301 (در نوسا یافت نشد)', '-']);
-      expect(rows[1][5]).toBe('خارج از محاسبه — تبدیل به قطعی، فاکتور 10347');
+      expect(rows[1][7]).toBe('خارج از محاسبه — تبدیل به قطعی، فاکتور 10347');
     });
 
     it('names a conversion and its undo in the history with the invoice', async () => {

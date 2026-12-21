@@ -1,0 +1,149 @@
+import {
+  AuditChange,
+  AuditSubject,
+} from '@audit-logging/application/service/audit-log.repository';
+import {
+  ObligationSnapshot,
+  ReceiptSnapshot,
+  SettledAmountSnapshot,
+} from '@finance/domain/events/account-snapshots';
+import { AllocationUndone } from '@finance/domain/events/allocation-undone.event';
+import { CreditMoveUndone } from '@finance/domain/events/credit-move-undone.event';
+import { CreditSpendUndone } from '@finance/domain/events/credit-spend-undone.event';
+import { CreditSpent } from '@finance/domain/events/credit-spent.event';
+import { CustomerAccountEvent } from '@finance/domain/events/customer-account-event';
+import { MovedToCredit } from '@finance/domain/events/moved-to-credit.event';
+import { OpeningCreditSet } from '@finance/domain/events/opening-credit-set.event';
+import { ReceiptAllocated } from '@finance/domain/events/receipt-allocated.event';
+import { ReceiptBroughtBack } from '@finance/domain/events/receipt-brought-back.event';
+import { ReceiptSetAside } from '@finance/domain/events/receipt-set-aside.event';
+
+const LINE_SEPARATOR = '؛ ';
+
+/*
+ * A customer account's lines (finance area 4, design §5.5), values as they
+ * stood at the write: `receipt` («دریافت سند 520 (واریز به ملی 6007)»),
+ * `allocations` («پیش‌پرداخت پیش‌فاکتور 1405090801: 13,000,000؛ …», a credit
+ * spend's rows too), `obligation`, `amount`, `openingCredit` (old → new) and
+ * `reason` (only when given). Amounts grouped with «,», digits Latin.
+ */
+
+/** «<name> (<detailCode>)», or the code alone when the sales data gave no name. */
+export function customerAccountSubject(
+  event: CustomerAccountEvent,
+): AuditSubject {
+  return {
+    field: 'customerAccount',
+    value:
+      event.customerName === null
+        ? event.detailCode
+        : `${event.customerName} (${event.detailCode})`,
+  };
+}
+
+export function receiptAllocatedChanges(
+  event: ReceiptAllocated,
+): AuditChange[] {
+  return [
+    receiptLine(event.receipt),
+    added('allocations', amountsLine(event.allocations)),
+  ];
+}
+
+export function allocationUndoneChanges(
+  event: AllocationUndone,
+): AuditChange[] {
+  return [
+    receiptLine(event.receipt),
+    added('obligation', obligationText(event.obligation)),
+    added('amount', rials(event.amount)),
+    ...reasonLine(event),
+  ];
+}
+
+export function movedToCreditChanges(event: MovedToCredit): AuditChange[] {
+  return [receiptLine(event.receipt), added('amount', rials(event.amount))];
+}
+
+export function creditMoveUndoneChanges(
+  event: CreditMoveUndone,
+): AuditChange[] {
+  return [
+    receiptLine(event.receipt),
+    added('amount', rials(event.amount)),
+    ...reasonLine(event),
+  ];
+}
+
+export function creditSpentChanges(event: CreditSpent): AuditChange[] {
+  return [added('allocations', amountsLine(event.spends))];
+}
+
+export function creditSpendUndoneChanges(
+  event: CreditSpendUndone,
+): AuditChange[] {
+  return [
+    added('obligation', obligationText(event.obligation)),
+    added('amount', rials(event.amount)),
+    ...reasonLine(event),
+  ];
+}
+
+export function receiptSetAsideChanges(event: ReceiptSetAside): AuditChange[] {
+  return [receiptLine(event.receipt), ...reasonLine(event)];
+}
+
+export function receiptBroughtBackChanges(
+  event: ReceiptBroughtBack,
+): AuditChange[] {
+  return [receiptLine(event.receipt), ...reasonLine(event)];
+}
+
+export function openingCreditSetChanges(
+  event: OpeningCreditSet,
+): AuditChange[] {
+  return [
+    {
+      field: 'openingCredit',
+      previousValue: rials(event.from),
+      newValue: rials(event.to),
+    },
+    ...reasonLine(event),
+  ];
+}
+
+function added(field: string, newValue: string): AuditChange {
+  return { field, previousValue: '', newValue };
+}
+
+/** The receipt label, then its description in parentheses when it has one. */
+function receiptLine(receipt: ReceiptSnapshot): AuditChange {
+  return added(
+    'receipt',
+    receipt.description === null
+      ? receipt.label
+      : `${receipt.label} (${receipt.description})`,
+  );
+}
+
+function reasonLine(event: CustomerAccountEvent): AuditChange[] {
+  return event.reason === null ? [] : [added('reason', event.reason)];
+}
+
+/** «<title> پیش‌فاکتور <number>» — the title alone when the sales data no longer holds the pro-forma. */
+function obligationText(obligation: ObligationSnapshot): string {
+  return obligation.proformaNumber === null
+    ? obligation.title
+    : `${obligation.title} پیش‌فاکتور ${obligation.proformaNumber}`;
+}
+
+function amountsLine(rows: readonly SettledAmountSnapshot[]): string {
+  return rows
+    .map((row) => `${obligationText(row)}: ${rials(row.amount)}`)
+    .join(LINE_SEPARATOR);
+}
+
+/** Decimal Rial text grouped by thousands: «13,000,000». */
+function rials(amount: string): string {
+  return BigInt(amount).toLocaleString('en-US');
+}

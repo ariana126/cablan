@@ -1,0 +1,479 @@
+import {
+  AccountEntryReading,
+  AccountObligationReading,
+  CustomerAccountDetail,
+  CustomerAccountListItem,
+  ObligationReference,
+  ReceiptReading,
+  SettlementReading,
+} from '@finance/application/queries/customer-account.read-model';
+import {
+  ACCOUNT_ACTIONS,
+  type AccountAction,
+} from '@finance/domain/value/account-entry';
+import {
+  CUSTOMER_ACCOUNT_FLAGS,
+  CustomerAccountFlag,
+  RECEIPT_FLAGS,
+  ReceiptFlag,
+} from '@finance/domain/value/account-flags';
+import {
+  ACCOUNT_SETTLEMENT_KINDS,
+  type AccountSettlementKind,
+} from '@finance/domain/value/account-settlement';
+import { RECEIPT_KINDS, ReceiptKind } from '@finance/domain/value/receipt';
+import {
+  PAYMENT_METHODS,
+  PaymentMethod,
+} from '@finance/domain/value/settlement-term';
+import { ApiProperty } from '@nestjs/swagger';
+
+import { ReceiptRefView } from './receipt-ref.view';
+
+/** A customer in the list of customer accounts (area 4). */
+export class CustomerAccountListItemView {
+  @ApiProperty({
+    description: 'The customer’s detail code',
+    example: '02/1/002',
+  })
+  detailCode: string;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description:
+      'As Nosa names the customer now; null when it names it nowhere',
+    example: 'الکتریک پارس',
+  })
+  name: string | null;
+
+  @ApiProperty({
+    description: 'In Rial: its receipts’ unallocated amounts',
+    example: 17_000_000,
+  })
+  unallocated: number;
+
+  @ApiProperty({
+    description: 'In Rial: opening credit + active moves in − active spends',
+    example: 12_000_000,
+  })
+  creditBalance: number;
+
+  @ApiProperty({
+    description:
+      'In Rial: what the active firm obligations of its pro-formas (its customer now) still owe',
+    example: 36_776_000,
+  })
+  firmOutstanding: number;
+
+  @ApiProperty({
+    enum: [...CUSTOMER_ACCOUNT_FLAGS],
+    isArray: true,
+    description: 'In this fixed order',
+    example: ['unallocated-receipt'],
+  })
+  flags: CustomerAccountFlag[];
+
+  static of(item: CustomerAccountListItem): CustomerAccountListItemView {
+    const of = item.detailCode;
+    return {
+      detailCode: item.detailCode,
+      name: item.name,
+      unallocated: exactRials(item.unallocated, of),
+      creditBalance: exactRials(item.creditBalance, of),
+      firmOutstanding: exactRials(item.firmOutstanding, of),
+      flags: [...item.flags],
+    };
+  }
+}
+
+export class CustomerAccountListView {
+  @ApiProperty({ type: CustomerAccountListItemView, isArray: true })
+  items: CustomerAccountListItemView[];
+}
+
+export class ReceiptChequeView {
+  @ApiProperty({ example: '594227' })
+  number: string;
+
+  @ApiProperty({ type: String, nullable: true, example: 'ملت' })
+  bank: string | null;
+
+  @ApiProperty({ format: 'date', example: '2026-10-18' })
+  dueDate: string;
+}
+
+export class SetAsideView {
+  @ApiProperty({ description: 'The name as it stood', example: 'کریمی' })
+  by: string;
+
+  @ApiProperty({ format: 'date-time', example: '2026-12-21T06:30:00.000Z' })
+  at: string;
+
+  @ApiProperty({ example: 'پرداخت بابت قرارداد دیگر' })
+  reason: string;
+}
+
+export class ReceiptView {
+  @ApiProperty({
+    description: 'Nosa’s key for the receipt — opaque, never parsed',
+    example: 'ln-884213',
+  })
+  reference: string;
+
+  @ApiProperty({
+    enum: [...RECEIPT_KINDS],
+    nullable: true,
+    description: 'null when Nosa no longer holds it',
+    example: 'cash',
+  })
+  kind: ReceiptKind | null;
+
+  @ApiProperty({ example: true })
+  inNosa: boolean;
+
+  @ApiProperty({
+    type: String,
+    format: 'date',
+    nullable: true,
+    example: '2026-12-15',
+  })
+  date: string | null;
+
+  @ApiProperty({ type: String, nullable: true, example: '520' })
+  voucherNumber: string | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'null for a split cheque, or none',
+    example: 'واریز به ملی 6007',
+  })
+  description: string | null;
+
+  @ApiProperty({
+    type: ReceiptChequeView,
+    nullable: true,
+    description: 'A split cheque’s own facts; null for a line',
+    example: null,
+  })
+  cheque: ReceiptChequeView | null;
+
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description: 'In Rial; null when Nosa no longer holds it',
+    example: 30_000_000,
+  })
+  amount: number | null;
+
+  @ApiProperty({
+    description: 'In Rial: active allocations',
+    example: 13_000_000,
+  })
+  allocated: number;
+
+  @ApiProperty({ description: 'In Rial: active moves to credit', example: 0 })
+  toCredit: number;
+
+  @ApiProperty({
+    description:
+      'In Rial: max(0, amount − allocated − toCredit); 0 when set aside or not in Nosa',
+    example: 17_000_000,
+  })
+  unallocated: number;
+
+  @ApiProperty({
+    type: SetAsideView,
+    nullable: true,
+    description: 'Who set it aside, when and why; null when it is not',
+    example: null,
+  })
+  setAside: SetAsideView | null;
+
+  @ApiProperty({
+    enum: [...RECEIPT_FLAGS],
+    isArray: true,
+    description: 'In this fixed order',
+    example: [],
+  })
+  flags: ReceiptFlag[];
+
+  @ApiProperty({ example: true })
+  canAllocate: boolean;
+
+  @ApiProperty({ example: true })
+  canMoveToCredit: boolean;
+
+  @ApiProperty({ example: false })
+  canSetAside: boolean;
+
+  @ApiProperty({ example: false })
+  canBringBack: boolean;
+
+  static of(receipt: ReceiptReading, account: string): ReceiptView {
+    return {
+      reference: receipt.reference,
+      kind: receipt.kind,
+      inNosa: receipt.inNosa,
+      date: receipt.date?.asString() ?? null,
+      voucherNumber: receipt.voucherNumber,
+      description: receipt.description,
+      cheque:
+        receipt.cheque === null
+          ? null
+          : {
+              number: receipt.cheque.number,
+              bank: receipt.cheque.bank,
+              dueDate: receipt.cheque.dueDate.asString(),
+            },
+      amount:
+        receipt.amount === null ? null : exactRials(receipt.amount, account),
+      allocated: exactRials(receipt.allocated, account),
+      toCredit: exactRials(receipt.toCredit, account),
+      unallocated: exactRials(receipt.unallocated, account),
+      setAside:
+        receipt.setAside === null
+          ? null
+          : {
+              by: receipt.setAside.by,
+              at: receipt.setAside.at.toISOString(),
+              reason: receipt.setAside.reason,
+            },
+      flags: [...receipt.flags],
+      canAllocate: receipt.canAllocate,
+      canMoveToCredit: receipt.canMoveToCredit,
+      canSetAside: receipt.canSetAside,
+      canBringBack: receipt.canBringBack,
+    };
+  }
+}
+
+export class ObligationRefView {
+  @ApiProperty({ example: 'in-memory-2' })
+  proformaReference: string;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'null when Nosa no longer holds the pro-forma',
+    example: '1405090801',
+  })
+  proformaNumber: string | null;
+
+  @ApiProperty({ example: '6f1c1f5e-7a8b-4c2d-9e3f-0a1b2c3d4e5f' })
+  obligationId: string;
+
+  @ApiProperty({
+    description:
+      'Its term’s title, with « فاکتور <number>» when it came from an invoice',
+    example: 'پیش‌پرداخت',
+  })
+  title: string;
+
+  static of(obligation: ObligationReference): ObligationRefView {
+    return {
+      proformaReference: obligation.proformaReference,
+      proformaNumber: obligation.proformaNumber,
+      obligationId: obligation.obligationId,
+      title: obligation.title,
+    };
+  }
+}
+
+export class AccountObligationView extends ObligationRefView {
+  @ApiProperty({ description: 'In Rial', example: 49_776_000 })
+  amount: number;
+
+  @ApiProperty({ format: 'date', example: '2026-12-13' })
+  dueDate: string;
+
+  @ApiProperty({ enum: [...PAYMENT_METHODS], isArray: true, example: ['cash'] })
+  methods: PaymentMethod[];
+
+  @ApiProperty({
+    description:
+      'In Rial: active allocations and credit spends from every account',
+    example: 13_000_000,
+  })
+  settled: number;
+
+  @ApiProperty({
+    description: 'In Rial: amount − settled',
+    example: 36_776_000,
+  })
+  stillOwed: number;
+
+  static ofReading(
+    obligation: AccountObligationReading,
+    account: string,
+  ): AccountObligationView {
+    return {
+      ...ObligationRefView.of(obligation),
+      amount: exactRials(obligation.amount, account),
+      dueDate: obligation.dueDate.asString(),
+      methods: [...obligation.methods],
+      settled: exactRials(obligation.settled, account),
+      stillOwed: exactRials(obligation.stillOwed, account),
+    };
+  }
+}
+
+export class SettlementView {
+  @ApiProperty({ example: '9d0e3a52-1f4b-4c6e-8a7d-2b5c9e1f0a3d' })
+  id: string;
+
+  @ApiProperty({ enum: [...ACCOUNT_SETTLEMENT_KINDS], example: 'allocation' })
+  kind: AccountSettlementKind;
+
+  @ApiProperty({ description: 'In Rial', example: 13_000_000 })
+  amount: number;
+
+  @ApiProperty({ format: 'date-time', example: '2026-12-21T06:30:00.000Z' })
+  at: string;
+
+  @ApiProperty({ description: 'The name as it stood', example: 'کریمی' })
+  by: string;
+
+  @ApiProperty({
+    type: ReceiptRefView,
+    nullable: true,
+    description: 'An allocation’s and a move to credit’s receipt',
+  })
+  receipt: ReceiptRefView | null;
+
+  @ApiProperty({
+    type: ObligationRefView,
+    nullable: true,
+    description: 'An allocation’s and a credit spend’s obligation',
+  })
+  obligation: ObligationRefView | null;
+
+  static of(settlement: SettlementReading, account: string): SettlementView {
+    return {
+      id: settlement.id,
+      kind: settlement.kind,
+      amount: exactRials(settlement.amount, account),
+      at: settlement.at.toISOString(),
+      by: settlement.by,
+      receipt:
+        settlement.receipt === null
+          ? null
+          : ReceiptRefView.of(settlement.receipt),
+      obligation:
+        settlement.obligation === null
+          ? null
+          : ObligationRefView.of(settlement.obligation),
+    };
+  }
+}
+
+export class AccountEntryView {
+  @ApiProperty({ enum: [...ACCOUNT_ACTIONS], example: 'allocate' })
+  action: AccountAction;
+
+  @ApiProperty({ description: 'The name as it stood', example: 'کریمی' })
+  by: string;
+
+  @ApiProperty({ format: 'date-time', example: '2026-12-21T06:30:00.000Z' })
+  at: string;
+
+  @ApiProperty({ type: String, nullable: true, example: null })
+  reason: string | null;
+
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description: 'In Rial; an opening credit’s is the new one',
+    example: 13_000_000,
+  })
+  amount: number | null;
+
+  @ApiProperty({ type: ReceiptRefView, nullable: true })
+  receipt: ReceiptRefView | null;
+
+  @ApiProperty({ type: ObligationRefView, nullable: true })
+  obligation: ObligationRefView | null;
+
+  static of(entry: AccountEntryReading, account: string): AccountEntryView {
+    return {
+      action: entry.action,
+      by: entry.by,
+      at: entry.at.toISOString(),
+      reason: entry.reason,
+      amount: entry.amount === null ? null : exactRials(entry.amount, account),
+      receipt: entry.receipt === null ? null : ReceiptRefView.of(entry.receipt),
+      obligation:
+        entry.obligation === null
+          ? null
+          : ObligationRefView.of(entry.obligation),
+    };
+  }
+}
+
+/** A customer's account page (area 4). */
+export class CustomerAccountView extends CustomerAccountListItemView {
+  @ApiProperty({
+    description:
+      'Its number of writes (0 with no record) — sent back as expectedVersion',
+    example: 1,
+  })
+  version: number;
+
+  @ApiProperty({ description: 'In Rial', example: 0 })
+  openingCredit: number;
+
+  @ApiProperty({ type: ReceiptView, isArray: true })
+  receipts: ReceiptView[];
+
+  @ApiProperty({ type: AccountObligationView, isArray: true })
+  obligations: AccountObligationView[];
+
+  @ApiProperty({
+    type: SettlementView,
+    isArray: true,
+    description: 'The active settlements, newest first',
+  })
+  settlements: SettlementView[];
+
+  @ApiProperty({
+    type: AccountEntryView,
+    isArray: true,
+    description: 'Newest first, one entry per row of a write',
+  })
+  history: AccountEntryView[];
+
+  static ofDetail(detail: CustomerAccountDetail): CustomerAccountView {
+    const of = detail.detailCode;
+    return {
+      ...CustomerAccountListItemView.of(detail),
+      version: detail.version,
+      openingCredit: exactRials(detail.openingCredit, of),
+      receipts: detail.receipts.map((receipt) => ReceiptView.of(receipt, of)),
+      obligations: detail.obligations.map((obligation) =>
+        AccountObligationView.ofReading(obligation, of),
+      ),
+      settlements: detail.settlements.map((settlement) =>
+        SettlementView.of(settlement, of),
+      ),
+      history: detail.history.map((entry) => AccountEntryView.of(entry, of)),
+    };
+  }
+}
+
+/**
+ * An amount of the account of `account` as a JSON number — exactly, or not
+ * at all (a 500, logged by the controller): a bigint beyond
+ * `Number.MAX_SAFE_INTEGER` would be rounded silently.
+ */
+function exactRials(amount: bigint, account: string): number {
+  if (
+    amount > BigInt(Number.MAX_SAFE_INTEGER) ||
+    amount < BigInt(Number.MIN_SAFE_INTEGER)
+  ) {
+    throw new Error(
+      `An amount ${amount} of customer account ${account} is beyond what a JSON number carries exactly`,
+    );
+  }
+  return Number(amount);
+}

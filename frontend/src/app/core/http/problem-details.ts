@@ -297,6 +297,36 @@ export const PROBLEM = {
   conversionShrinkTotalMismatch: 'https://my-api-doc.dev/problems/conversion-shrink-total-mismatch',
   /** An undo of an invoice with no active conversion. */
   invoiceConversionNotFound: 'https://my-api-doc.dev/problems/invoice-conversion-not-found',
+  /** Finance area 4 — a step back, a void, a terms save or a conversion undo that would take out an
+   * obligation with an active settlement (409); `obligations` names them. */
+  obligationSettled: 'https://my-api-doc.dev/problems/obligation-settled',
+  /** The customer accounts' writes, in the order the API checks them: the account (404), its
+   * version (409), the receipt (404) and whether it is set aside (400). */
+  customerAccountNotFound: 'https://my-api-doc.dev/problems/customer-account-not-found',
+  customerAccountChanged: 'https://my-api-doc.dev/problems/customer-account-changed',
+  receiptNotFound: 'https://my-api-doc.dev/problems/receipt-not-found',
+  receiptSetAside: 'https://my-api-doc.dev/problems/receipt-set-aside',
+  /** A settlement's row: its obligation, the obligation's customer and kind, the pro-forma's account. */
+  obligationNotFound: 'https://my-api-doc.dev/problems/obligation-not-found',
+  obligationOfAnotherCustomer: 'https://my-api-doc.dev/problems/obligation-of-another-customer',
+  obligationNotFirm: 'https://my-api-doc.dev/problems/obligation-not-firm',
+  proformaSettledFromAnotherAccount:
+    'https://my-api-doc.dev/problems/proforma-settled-from-another-account',
+  /** Amounts: zero or less, more than the receipt, the obligation or the credit has. */
+  settlementAmountZero: 'https://my-api-doc.dev/problems/settlement-amount-zero',
+  receiptAmountExceeded: 'https://my-api-doc.dev/problems/receipt-amount-exceeded',
+  obligationAmountExceeded: 'https://my-api-doc.dev/problems/obligation-amount-exceeded',
+  creditBalanceExceeded: 'https://my-api-doc.dev/problems/credit-balance-exceeded',
+  /** The undos. */
+  settlementNotFound: 'https://my-api-doc.dev/problems/settlement-not-found',
+  settlementAlreadyUndone: 'https://my-api-doc.dev/problems/settlement-already-undone',
+  creditAlreadySpent: 'https://my-api-doc.dev/problems/credit-already-spent',
+  /** Setting a receipt aside and bringing it back. */
+  receiptHasSettlements: 'https://my-api-doc.dev/problems/receipt-has-settlements',
+  receiptAlreadySetAside: 'https://my-api-doc.dev/problems/receipt-already-set-aside',
+  receiptNotSetAside: 'https://my-api-doc.dev/problems/receipt-not-set-aside',
+  /** The opening credit set below what is already spent. */
+  creditBalanceNegative: 'https://my-api-doc.dev/problems/credit-balance-negative',
 } as const;
 
 /** One entry of a validation error's `errors` array. `field` matches the DTO property name. */
@@ -342,6 +372,8 @@ export interface ProblemDetails {
   readonly branches?: readonly string[];
   /** `delivery-in-use` — the titles of the terms that follow the delivery. */
   readonly terms?: readonly string[];
+  /** `obligation-settled` (finance area 4) — the titles of the settled obligations. */
+  readonly obligations?: readonly string[];
   /** `mi-code-already-exists` — the colliding MI code. */
   readonly miCode?: string;
   /** `mi-composition-duplicate-entry` — the component named twice (or holding the material). */

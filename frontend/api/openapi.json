@@ -23434,7 +23434,8 @@
                               "ProductFamily",
                               "ProductAttribute",
                               "TemporaryProductRegistration",
-                              "Proforma"
+                              "Proforma",
+                              "CustomerAccount"
                             ],
                             "example": "StandardBom"
                           },
@@ -23468,7 +23469,16 @@
                               "DeliveriesRegistered",
                               "DeliveriesChanged",
                               "InvoiceConverted",
-                              "ConversionUndone"
+                              "ConversionUndone",
+                              "ReceiptAllocated",
+                              "AllocationUndone",
+                              "MovedToCredit",
+                              "CreditMoveUndone",
+                              "CreditSpent",
+                              "CreditSpendUndone",
+                              "ReceiptSetAside",
+                              "ReceiptBroughtBack",
+                              "OpeningCreditSet"
                             ],
                             "example": "Edited"
                           }
@@ -23621,7 +23631,8 @@
                           "ProductFamily",
                           "ProductAttribute",
                           "TemporaryProductRegistration",
-                          "Proforma"
+                          "Proforma",
+                          "CustomerAccount"
                         ]
                       },
                       "example": [
@@ -23657,7 +23668,16 @@
                           "DeliveriesRegistered",
                           "DeliveriesChanged",
                           "InvoiceConverted",
-                          "ConversionUndone"
+                          "ConversionUndone",
+                          "ReceiptAllocated",
+                          "AllocationUndone",
+                          "MovedToCredit",
+                          "CreditMoveUndone",
+                          "CreditSpent",
+                          "CreditSpendUndone",
+                          "ReceiptSetAside",
+                          "ReceiptBroughtBack",
+                          "OpeningCreditSet"
                         ]
                       },
                       "example": [
@@ -24482,7 +24502,7 @@
             }
           },
           "409": {
-            "description": "The status moved since the user saw it, the move is not allowed from it, or (step back, void) an invoice is converted",
+            "description": "The status moved since the user saw it, the move is not allowed from it, or (step back, void) an obligation is settled (area 4, its titles in `obligations`) or an invoice is converted",
             "content": {
               "application/json": {
                 "schema": {
@@ -24544,6 +24564,36 @@
                         "detail": {
                           "type": "string",
                           "example": "این پیش‌فاکتور فاکتور تبدیل‌شده دارد؛ ابتدا تبدیل‌ها را برگردانید."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/obligation-settled"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Obligation Settled"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 409
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "این تعهد تسویه شده است؛ ابتدا تخصیص‌های آن را برگردانید."
+                        },
+                        "obligations": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "example": [
+                            "پیش‌پرداخت",
+                            "قسط 1 فاکتور 10347"
+                          ]
                         }
                       }
                     }
@@ -24739,7 +24789,7 @@
             }
           },
           "409": {
-            "description": "The status moved since the user saw it, the move is not allowed from it, or (step back, void) an invoice is converted",
+            "description": "The status moved since the user saw it, the move is not allowed from it, or (step back, void) an obligation is settled (area 4, its titles in `obligations`) or an invoice is converted",
             "content": {
               "application/json": {
                 "schema": {
@@ -24801,6 +24851,36 @@
                         "detail": {
                           "type": "string",
                           "example": "این پیش‌فاکتور فاکتور تبدیل‌شده دارد؛ ابتدا تبدیل‌ها را برگردانید."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/obligation-settled"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Obligation Settled"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 409
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "این تعهد تسویه شده است؛ ابتدا تخصیص‌های آن را برگردانید."
+                        },
+                        "obligations": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "example": [
+                            "پیش‌پرداخت",
+                            "قسط 1 فاکتور 10347"
+                          ]
                         }
                       }
                     }
@@ -24996,7 +25076,7 @@
             }
           },
           "409": {
-            "description": "The status moved since the user saw it, the move is not allowed from it, or (step back, void) an invoice is converted",
+            "description": "The status moved since the user saw it, the move is not allowed from it, or (step back, void) an obligation is settled (area 4, its titles in `obligations`) or an invoice is converted",
             "content": {
               "application/json": {
                 "schema": {
@@ -25058,6 +25138,36 @@
                         "detail": {
                           "type": "string",
                           "example": "این پیش‌فاکتور فاکتور تبدیل‌شده دارد؛ ابتدا تبدیل‌ها را برگردانید."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/obligation-settled"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Obligation Settled"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 409
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "این تعهد تسویه شده است؛ ابتدا تخصیص‌های آن را برگردانید."
+                        },
+                        "obligations": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "example": [
+                            "پیش‌پرداخت",
+                            "قسط 1 فاکتور 10347"
+                          ]
                         }
                       }
                     }
@@ -25253,7 +25363,7 @@
             }
           },
           "409": {
-            "description": "The status moved since the user saw it, the move is not allowed from it, or (step back, void) an invoice is converted",
+            "description": "The status moved since the user saw it, the move is not allowed from it, or (step back, void) an obligation is settled (area 4, its titles in `obligations`) or an invoice is converted",
             "content": {
               "application/json": {
                 "schema": {
@@ -25315,6 +25425,36 @@
                         "detail": {
                           "type": "string",
                           "example": "این پیش‌فاکتور فاکتور تبدیل‌شده دارد؛ ابتدا تبدیل‌ها را برگردانید."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/obligation-settled"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Obligation Settled"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 409
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "این تعهد تسویه شده است؛ ابتدا تخصیص‌های آن را برگردانید."
+                        },
+                        "obligations": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "example": [
+                            "پیش‌پرداخت",
+                            "قسط 1 فاکتور 10347"
+                          ]
                         }
                       }
                     }
@@ -25630,7 +25770,7 @@
             }
           },
           "409": {
-            "description": "The pro-forma changed since the user read it, it is void or closed, or an invoice is converted",
+            "description": "The pro-forma changed since the user read it, it is void or closed, an obligation it would take out is settled (area 4, its titles in `obligations`), or an invoice is converted",
             "content": {
               "application/json": {
                 "schema": {
@@ -25672,6 +25812,36 @@
                         "detail": {
                           "type": "string",
                           "example": "شرایط تسویه و برنامه تحویل پیش‌فاکتور باطل یا مختومه تغییر نمی کند؛ ابتدا آن را بازگشایی کنید."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/obligation-settled"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Obligation Settled"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 409
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "این تعهد تسویه شده است؛ ابتدا تخصیص‌های آن را برگردانید."
+                        },
+                        "obligations": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "example": [
+                            "پیش‌پرداخت",
+                            "قسط 1 فاکتور 10347"
+                          ]
                         }
                       }
                     },
@@ -26934,7 +27104,7 @@
             }
           },
           "409": {
-            "description": "The pro-forma changed since the user read it, or it is not approved",
+            "description": "The pro-forma changed since the user read it, it is not approved, or one of the conversion’s firm obligations is settled (area 4, its titles in `obligations`)",
             "content": {
               "application/json": {
                 "schema": {
@@ -26978,6 +27148,36 @@
                           "example": "این پیش‌فاکتور تأییدشده نیست."
                         }
                       }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/obligation-settled"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Obligation Settled"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 409
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "این تعهد تسویه شده است؛ ابتدا تخصیص‌های آن را برگردانید."
+                        },
+                        "obligations": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "example": [
+                            "پیش‌پرداخت",
+                            "قسط 1 فاکتور 10347"
+                          ]
+                        }
+                      }
                     }
                   ]
                 }
@@ -27018,6 +27218,2688 @@
           }
         ],
         "summary": "Undo an invoice’s active conversion on an approved pro-forma, with a reason; Nosa’s link is not required",
+        "tags": [
+          "Finance"
+        ]
+      }
+    },
+    "/api/finance/customer-accounts": {
+      "get": {
+        "operationId": "CustomerAccountController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerAccountListView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "about:blank"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Unauthorized"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 401
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in user’s role may not do this"
+          },
+          "503": {
+            "description": "Nosa, where the sales documents are kept, cannot be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "https://my-api-doc.dev/problems/sales-data-unavailable"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Sales Data Unavailable"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 503
+                    },
+                    "detail": {
+                      "type": "string",
+                      "example": "اطلاعات نوسا در دسترس نیست"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Every customer of a pro-forma or a receipt from the start date on, or with an account record — by detail code, with its totals and flags",
+        "tags": [
+          "Finance"
+        ]
+      }
+    },
+    "/api/finance/customer-account": {
+      "get": {
+        "operationId": "CustomerAccountController_detail",
+        "parameters": [
+          {
+            "name": "detailCode",
+            "required": true,
+            "in": "query",
+            "description": "The customer’s detail code",
+            "schema": {
+              "example": "02/1/002",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerAccountView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "about:blank"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Unauthorized"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 401
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in user’s role may not do this"
+          },
+          "404": {
+            "description": "No pro-forma or receipt from the start date on names this detail code, and it has no account record",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "https://my-api-doc.dev/problems/customer-account-not-found"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Customer Account Not Found"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 404
+                    },
+                    "detail": {
+                      "type": "string",
+                      "example": "حساب این مشتری یافت نشد."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Nosa, where the sales documents are kept, cannot be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "https://my-api-doc.dev/problems/sales-data-unavailable"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Sales Data Unavailable"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 503
+                    },
+                    "detail": {
+                      "type": "string",
+                      "example": "اطلاعات نوسا در دسترس نیست"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "One customer’s account: its totals, receipts, firm obligations, active settlements and history",
+        "tags": [
+          "Finance"
+        ]
+      }
+    },
+    "/api/finance/customer-account/allocations": {
+      "post": {
+        "operationId": "CustomerAccountController_allocate",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AllocateReceiptDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Allocated"
+          },
+          "400": {
+            "description": "A malformed body (validation-error), or the account refuses the write",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/validation-error"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Validation Error"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "One or more fields failed validation."
+                        },
+                        "errors": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "field": {
+                                "type": "string",
+                                "example": "email"
+                              },
+                              "message": {
+                                "type": "string",
+                                "example": "email must be an email"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/receipt-set-aside"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Receipt Set Aside"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "این دریافت خارج از فرآیند فروش است."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/obligation-of-another-customer"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Obligation Of Another Customer"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "این تعهد متعلق به مشتری دیگری است."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/obligation-not-firm"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Obligation Not Firm"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "فقط تعهد قطعی فعال تسویه می شود."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/proforma-settled-from-another-account"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Proforma Settled From Another Account"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "این پیش‌فاکتور تسویه‌هایی از حساب مشتری دیگری دارد؛ ابتدا آن‌ها را برگردانید."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/settlement-amount-zero"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Settlement Amount Zero"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "مبلغ باید بیشتر از صفر باشد."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/receipt-amount-exceeded"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Receipt Amount Exceeded"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "مبلغ بیش از مانده این دریافت است."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/obligation-amount-exceeded"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Obligation Amount Exceeded"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "مبلغ بیش از باقی‌مانده این تعهد است."
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "about:blank"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Unauthorized"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 401
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in user’s role may not do this"
+          },
+          "404": {
+            "description": "The customer, or what the request names of its account, is not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/customer-account-not-found"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Customer Account Not Found"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 404
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "حساب این مشتری یافت نشد."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/receipt-not-found"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Receipt Not Found"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 404
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "این دریافت در حساب این مشتری یافت نشد."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/proforma-not-found"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Proforma Not Found"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 404
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "این پیش‌فاکتور در اطلاعات فروش یافت نشد."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/obligation-not-found"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Obligation Not Found"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 404
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "این تعهد در این پیش‌فاکتور یافت نشد."
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The account changed since the version the user saw (`expectedVersion`), or another write won the race",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "https://my-api-doc.dev/problems/customer-account-changed"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Customer Account Changed"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 409
+                    },
+                    "detail": {
+                      "type": "string",
+                      "example": "این حساب را کاربر دیگری تغییر داده است؛ دوباره ببینید."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Nosa, where the sales documents are kept, cannot be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "https://my-api-doc.dev/problems/sales-data-unavailable"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Sales Data Unavailable"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 503
+                    },
+                    "detail": {
+                      "type": "string",
+                      "example": "اطلاعات نوسا در دسترس نیست"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Allocate a receipt to firm obligations of the customer",
+        "tags": [
+          "Finance"
+        ]
+      }
+    },
+    "/api/finance/customer-account/credit-moves": {
+      "post": {
+        "operationId": "CustomerAccountController_moveToCredit",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MoveToCreditDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Moved to credit"
+          },
+          "400": {
+            "description": "A malformed body (validation-error), or the account refuses the write",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/validation-error"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Validation Error"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "One or more fields failed validation."
+                        },
+                        "errors": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "field": {
+                                "type": "string",
+                                "example": "email"
+                              },
+                              "message": {
+                                "type": "string",
+                                "example": "email must be an email"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/receipt-set-aside"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Receipt Set Aside"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "این دریافت خارج از فرآیند فروش است."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/settlement-amount-zero"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Settlement Amount Zero"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "مبلغ باید بیشتر از صفر باشد."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/receipt-amount-exceeded"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Receipt Amount Exceeded"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "مبلغ بیش از مانده این دریافت است."
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "about:blank"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Unauthorized"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 401
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in user’s role may not do this"
+          },
+          "404": {
+            "description": "The customer, or what the request names of its account, is not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/customer-account-not-found"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Customer Account Not Found"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 404
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "حساب این مشتری یافت نشد."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/receipt-not-found"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Receipt Not Found"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 404
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "این دریافت در حساب این مشتری یافت نشد."
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The account changed since the version the user saw (`expectedVersion`), or another write won the race",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "https://my-api-doc.dev/problems/customer-account-changed"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Customer Account Changed"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 409
+                    },
+                    "detail": {
+                      "type": "string",
+                      "example": "این حساب را کاربر دیگری تغییر داده است؛ دوباره ببینید."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Nosa, where the sales documents are kept, cannot be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "https://my-api-doc.dev/problems/sales-data-unavailable"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Sales Data Unavailable"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 503
+                    },
+                    "detail": {
+                      "type": "string",
+                      "example": "اطلاعات نوسا در دسترس نیست"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Move part of a receipt to the customer’s credit",
+        "tags": [
+          "Finance"
+        ]
+      }
+    },
+    "/api/finance/customer-account/credit-spends": {
+      "post": {
+        "operationId": "CustomerAccountController_spendCredit",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpendCreditDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Spent"
+          },
+          "400": {
+            "description": "A malformed body (validation-error), or the account refuses the write",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/validation-error"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Validation Error"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "One or more fields failed validation."
+                        },
+                        "errors": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "field": {
+                                "type": "string",
+                                "example": "email"
+                              },
+                              "message": {
+                                "type": "string",
+                                "example": "email must be an email"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/obligation-of-another-customer"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Obligation Of Another Customer"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "این تعهد متعلق به مشتری دیگری است."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/obligation-not-firm"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Obligation Not Firm"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "فقط تعهد قطعی فعال تسویه می شود."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/proforma-settled-from-another-account"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Proforma Settled From Another Account"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "این پیش‌فاکتور تسویه‌هایی از حساب مشتری دیگری دارد؛ ابتدا آن‌ها را برگردانید."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/settlement-amount-zero"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Settlement Amount Zero"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "مبلغ باید بیشتر از صفر باشد."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/credit-balance-exceeded"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Credit Balance Exceeded"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "مبلغ بیش از اعتبار حساب مشتری است."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/obligation-amount-exceeded"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Obligation Amount Exceeded"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "مبلغ بیش از باقی‌مانده این تعهد است."
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "about:blank"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Unauthorized"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 401
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in user’s role may not do this"
+          },
+          "404": {
+            "description": "The customer, or what the request names of its account, is not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/customer-account-not-found"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Customer Account Not Found"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 404
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "حساب این مشتری یافت نشد."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/proforma-not-found"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Proforma Not Found"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 404
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "این پیش‌فاکتور در اطلاعات فروش یافت نشد."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/obligation-not-found"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Obligation Not Found"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 404
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "این تعهد در این پیش‌فاکتور یافت نشد."
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The account changed since the version the user saw (`expectedVersion`), or another write won the race",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "https://my-api-doc.dev/problems/customer-account-changed"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Customer Account Changed"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 409
+                    },
+                    "detail": {
+                      "type": "string",
+                      "example": "این حساب را کاربر دیگری تغییر داده است؛ دوباره ببینید."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Nosa, where the sales documents are kept, cannot be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "https://my-api-doc.dev/problems/sales-data-unavailable"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Sales Data Unavailable"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 503
+                    },
+                    "detail": {
+                      "type": "string",
+                      "example": "اطلاعات نوسا در دسترس نیست"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Spend the customer’s credit on its firm obligations",
+        "tags": [
+          "Finance"
+        ]
+      }
+    },
+    "/api/finance/customer-account/allocation-undo": {
+      "post": {
+        "operationId": "CustomerAccountController_undoAllocation",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UndoAllocationDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Undone"
+          },
+          "400": {
+            "description": "A malformed body (validation-error), or the account refuses the write",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/validation-error"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Validation Error"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "One or more fields failed validation."
+                        },
+                        "errors": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "field": {
+                                "type": "string",
+                                "example": "email"
+                              },
+                              "message": {
+                                "type": "string",
+                                "example": "email must be an email"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/settlement-already-undone"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Settlement Already Undone"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "این تسویه قبلاً برگشته است."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/proforma-move-reason-required"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Proforma Move Reason Required"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "دلیل را بنویسید."
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "about:blank"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Unauthorized"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 401
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in user’s role may not do this"
+          },
+          "404": {
+            "description": "The customer, or what the request names of its account, is not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/customer-account-not-found"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Customer Account Not Found"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 404
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "حساب این مشتری یافت نشد."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/settlement-not-found"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Settlement Not Found"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 404
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "این تسویه یافت نشد."
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The account changed since the version the user saw (`expectedVersion`), or another write won the race",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "https://my-api-doc.dev/problems/customer-account-changed"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Customer Account Changed"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 409
+                    },
+                    "detail": {
+                      "type": "string",
+                      "example": "این حساب را کاربر دیگری تغییر داده است؛ دوباره ببینید."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Nosa, where the sales documents are kept, cannot be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "https://my-api-doc.dev/problems/sales-data-unavailable"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Sales Data Unavailable"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 503
+                    },
+                    "detail": {
+                      "type": "string",
+                      "example": "اطلاعات نوسا در دسترس نیست"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Undo an allocation, with a reason",
+        "tags": [
+          "Finance"
+        ]
+      }
+    },
+    "/api/finance/customer-account/credit-spend-undo": {
+      "post": {
+        "operationId": "CustomerAccountController_undoCreditSpend",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UndoCreditSpendDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Undone"
+          },
+          "400": {
+            "description": "A malformed body (validation-error), or the account refuses the write",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/validation-error"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Validation Error"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "One or more fields failed validation."
+                        },
+                        "errors": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "field": {
+                                "type": "string",
+                                "example": "email"
+                              },
+                              "message": {
+                                "type": "string",
+                                "example": "email must be an email"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/settlement-already-undone"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Settlement Already Undone"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "این تسویه قبلاً برگشته است."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/proforma-move-reason-required"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Proforma Move Reason Required"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "دلیل را بنویسید."
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "about:blank"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Unauthorized"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 401
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in user’s role may not do this"
+          },
+          "404": {
+            "description": "The customer, or what the request names of its account, is not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/customer-account-not-found"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Customer Account Not Found"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 404
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "حساب این مشتری یافت نشد."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/settlement-not-found"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Settlement Not Found"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 404
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "این تسویه یافت نشد."
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The account changed since the version the user saw (`expectedVersion`), or another write won the race",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "https://my-api-doc.dev/problems/customer-account-changed"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Customer Account Changed"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 409
+                    },
+                    "detail": {
+                      "type": "string",
+                      "example": "این حساب را کاربر دیگری تغییر داده است؛ دوباره ببینید."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Nosa, where the sales documents are kept, cannot be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "https://my-api-doc.dev/problems/sales-data-unavailable"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Sales Data Unavailable"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 503
+                    },
+                    "detail": {
+                      "type": "string",
+                      "example": "اطلاعات نوسا در دسترس نیست"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Undo a credit spend, with a reason",
+        "tags": [
+          "Finance"
+        ]
+      }
+    },
+    "/api/finance/customer-account/credit-move-undo": {
+      "post": {
+        "operationId": "CustomerAccountController_undoCreditMove",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UndoCreditMoveDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Undone"
+          },
+          "400": {
+            "description": "A malformed body (validation-error), or the account refuses the write",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/validation-error"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Validation Error"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "One or more fields failed validation."
+                        },
+                        "errors": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "field": {
+                                "type": "string",
+                                "example": "email"
+                              },
+                              "message": {
+                                "type": "string",
+                                "example": "email must be an email"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/settlement-already-undone"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Settlement Already Undone"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "این تسویه قبلاً برگشته است."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/proforma-move-reason-required"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Proforma Move Reason Required"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "دلیل را بنویسید."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/credit-already-spent"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Credit Already Spent"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "این اعتبار خرج شده است؛ ابتدا مصرف آن را برگردانید."
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "about:blank"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Unauthorized"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 401
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in user’s role may not do this"
+          },
+          "404": {
+            "description": "The customer, or what the request names of its account, is not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/customer-account-not-found"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Customer Account Not Found"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 404
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "حساب این مشتری یافت نشد."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/settlement-not-found"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Settlement Not Found"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 404
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "این تسویه یافت نشد."
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The account changed since the version the user saw (`expectedVersion`), or another write won the race",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "https://my-api-doc.dev/problems/customer-account-changed"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Customer Account Changed"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 409
+                    },
+                    "detail": {
+                      "type": "string",
+                      "example": "این حساب را کاربر دیگری تغییر داده است؛ دوباره ببینید."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Nosa, where the sales documents are kept, cannot be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "https://my-api-doc.dev/problems/sales-data-unavailable"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Sales Data Unavailable"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 503
+                    },
+                    "detail": {
+                      "type": "string",
+                      "example": "اطلاعات نوسا در دسترس نیست"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Move credit back to its receipt, with a reason — while the balance still holds it",
+        "tags": [
+          "Finance"
+        ]
+      }
+    },
+    "/api/finance/customer-account/set-asides": {
+      "post": {
+        "operationId": "CustomerAccountController_setAside",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReceiptReasonDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Set aside"
+          },
+          "400": {
+            "description": "A malformed body (validation-error), or the account refuses the write",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/validation-error"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Validation Error"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "One or more fields failed validation."
+                        },
+                        "errors": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "field": {
+                                "type": "string",
+                                "example": "email"
+                              },
+                              "message": {
+                                "type": "string",
+                                "example": "email must be an email"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/receipt-has-settlements"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Receipt Has Settlements"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "از این دریافت تخصیص یا انتقال به اعتبار ثبت شده است؛ ابتدا آن را برگردانید."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/receipt-already-set-aside"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Receipt Already Set Aside"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "این دریافت پیش‌تر از فرآیند فروش خارج شده است."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/proforma-move-reason-required"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Proforma Move Reason Required"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "دلیل را بنویسید."
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "about:blank"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Unauthorized"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 401
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in user’s role may not do this"
+          },
+          "404": {
+            "description": "The customer, or what the request names of its account, is not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/customer-account-not-found"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Customer Account Not Found"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 404
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "حساب این مشتری یافت نشد."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/receipt-not-found"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Receipt Not Found"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 404
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "این دریافت در حساب این مشتری یافت نشد."
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The account changed since the version the user saw (`expectedVersion`), or another write won the race",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "https://my-api-doc.dev/problems/customer-account-changed"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Customer Account Changed"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 409
+                    },
+                    "detail": {
+                      "type": "string",
+                      "example": "این حساب را کاربر دیگری تغییر داده است؛ دوباره ببینید."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Nosa, where the sales documents are kept, cannot be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "https://my-api-doc.dev/problems/sales-data-unavailable"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Sales Data Unavailable"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 503
+                    },
+                    "detail": {
+                      "type": "string",
+                      "example": "اطلاعات نوسا در دسترس نیست"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Set a receipt aside from the sales process, with a reason",
+        "tags": [
+          "Finance"
+        ]
+      }
+    },
+    "/api/finance/customer-account/bring-backs": {
+      "post": {
+        "operationId": "CustomerAccountController_bringBack",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReceiptReasonDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Brought back"
+          },
+          "400": {
+            "description": "A malformed body (validation-error), or the account refuses the write",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/validation-error"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Validation Error"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "One or more fields failed validation."
+                        },
+                        "errors": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "field": {
+                                "type": "string",
+                                "example": "email"
+                              },
+                              "message": {
+                                "type": "string",
+                                "example": "email must be an email"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/receipt-not-set-aside"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Receipt Not Set Aside"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "این دریافت خارج از فرآیند فروش نیست."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/proforma-move-reason-required"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Proforma Move Reason Required"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "دلیل را بنویسید."
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "about:blank"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Unauthorized"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 401
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in user’s role may not do this"
+          },
+          "404": {
+            "description": "No pro-forma or receipt from the start date on names this detail code, and it has no account record",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "https://my-api-doc.dev/problems/customer-account-not-found"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Customer Account Not Found"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 404
+                    },
+                    "detail": {
+                      "type": "string",
+                      "example": "حساب این مشتری یافت نشد."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The account changed since the version the user saw (`expectedVersion`), or another write won the race",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "https://my-api-doc.dev/problems/customer-account-changed"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Customer Account Changed"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 409
+                    },
+                    "detail": {
+                      "type": "string",
+                      "example": "این حساب را کاربر دیگری تغییر داده است؛ دوباره ببینید."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Nosa, where the sales documents are kept, cannot be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "https://my-api-doc.dev/problems/sales-data-unavailable"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Sales Data Unavailable"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 503
+                    },
+                    "detail": {
+                      "type": "string",
+                      "example": "اطلاعات نوسا در دسترس نیست"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Bring a receipt set aside back into the sales process, with a reason",
+        "tags": [
+          "Finance"
+        ]
+      }
+    },
+    "/api/finance/customer-account/opening-credit": {
+      "post": {
+        "operationId": "CustomerAccountController_setOpeningCredit",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetOpeningCreditDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Set"
+          },
+          "400": {
+            "description": "A malformed body (validation-error), or the account refuses the write",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/validation-error"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Validation Error"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "One or more fields failed validation."
+                        },
+                        "errors": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "field": {
+                                "type": "string",
+                                "example": "email"
+                              },
+                              "message": {
+                                "type": "string",
+                                "example": "email must be an email"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/proforma-move-reason-required"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Proforma Move Reason Required"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "دلیل را بنویسید."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/credit-balance-negative"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Credit Balance Negative"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "با این مبلغ اعتبار حساب مشتری منفی می شود."
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "about:blank"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Unauthorized"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 401
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in user’s role may not do this"
+          },
+          "404": {
+            "description": "No pro-forma or receipt from the start date on names this detail code, and it has no account record",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "https://my-api-doc.dev/problems/customer-account-not-found"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Customer Account Not Found"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 404
+                    },
+                    "detail": {
+                      "type": "string",
+                      "example": "حساب این مشتری یافت نشد."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The account changed since the version the user saw (`expectedVersion`), or another write won the race",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "https://my-api-doc.dev/problems/customer-account-changed"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Customer Account Changed"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 409
+                    },
+                    "detail": {
+                      "type": "string",
+                      "example": "این حساب را کاربر دیگری تغییر داده است؛ دوباره ببینید."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Nosa, where the sales documents are kept, cannot be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "https://my-api-doc.dev/problems/sales-data-unavailable"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Sales Data Unavailable"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 503
+                    },
+                    "detail": {
+                      "type": "string",
+                      "example": "اطلاعات نوسا در دسترس نیست"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Set the customer’s opening credit, with a reason (the System Admin only)",
         "tags": [
           "Finance"
         ]
@@ -29630,7 +32512,8 @@
                 "ProductFamily",
                 "ProductAttribute",
                 "TemporaryProductRegistration",
-                "Proforma"
+                "Proforma",
+                "CustomerAccount"
               ]
             },
             "example": [
@@ -29666,7 +32549,16 @@
                 "DeliveriesRegistered",
                 "DeliveriesChanged",
                 "InvoiceConverted",
-                "ConversionUndone"
+                "ConversionUndone",
+                "ReceiptAllocated",
+                "AllocationUndone",
+                "MovedToCredit",
+                "CreditMoveUndone",
+                "CreditSpent",
+                "CreditSpendUndone",
+                "ReceiptSetAside",
+                "ReceiptBroughtBack",
+                "OpeningCreditSet"
               ]
             },
             "example": [
@@ -29797,7 +32689,8 @@
                 "incomplete-terms",
                 "obligations-mismatch",
                 "invoice-to-convert",
-                "invoice-mismatch"
+                "invoice-mismatch",
+                "customer-mismatch"
               ]
             }
           }
@@ -30090,6 +32983,82 @@
           "note"
         ]
       },
+      "ReceiptRefView": {
+        "type": "object",
+        "properties": {
+          "reference": {
+            "type": "string",
+            "description": "Nosa’s key for the receipt — opaque, never parsed",
+            "example": "ln-884213"
+          },
+          "label": {
+            "type": "string",
+            "description": "«چک <number>» for a split cheque, «دریافت سند <voucher>» (« (<k>)» when the customer has several lines in it), or «دریافت <reference>» when Nosa no longer holds it",
+            "example": "دریافت سند 520"
+          },
+          "description": {
+            "type": "string",
+            "nullable": true,
+            "description": "Nosa’s description of it; null for a split cheque or none",
+            "example": "واریز به ملی 6007"
+          },
+          "inNosa": {
+            "type": "boolean",
+            "description": "Whether Nosa still holds it",
+            "example": true
+          }
+        },
+        "required": [
+          "reference",
+          "label",
+          "description",
+          "inNosa"
+        ]
+      },
+      "ObligationSettlementView": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "9d0e3a52-1f4b-4c6e-8a7d-2b5c9e1f0a3d"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "allocation",
+              "credit-spend"
+            ],
+            "example": "allocation"
+          },
+          "amount": {
+            "type": "number",
+            "description": "In Rial",
+            "example": 13000000
+          },
+          "accountDetailCode": {
+            "type": "string",
+            "description": "The customer account it came from: its detail code",
+            "example": "02/1/002"
+          },
+          "receipt": {
+            "nullable": true,
+            "description": "An allocation’s receipt; null for a credit spend",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReceiptRefView"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "amount",
+          "accountDetailCode",
+          "receipt"
+        ]
+      },
       "ObligationView": {
         "type": "object",
         "properties": {
@@ -30186,6 +33155,25 @@
                 "$ref": "#/components/schemas/InvoiceRefView"
               }
             ]
+          },
+          "settled": {
+            "type": "number",
+            "nullable": true,
+            "description": "(Area 4) in Rial: its active allocations and credit spends from every customer account; null for a forecast",
+            "example": 13000000
+          },
+          "stillOwed": {
+            "type": "number",
+            "nullable": true,
+            "description": "(Area 4) in Rial: amount − settled; null for a forecast",
+            "example": 36776000
+          },
+          "settlements": {
+            "description": "(Area 4) its active settlements, oldest first; [] for a forecast",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ObligationSettlementView"
+            }
           }
         },
         "required": [
@@ -30199,7 +33187,10 @@
           "outReason",
           "outAt",
           "invoice",
-          "outInvoice"
+          "outInvoice",
+          "settled",
+          "stillOwed",
+          "settlements"
         ]
       },
       "ProformaInvoiceView": {
@@ -30339,7 +33330,8 @@
                 "incomplete-terms",
                 "obligations-mismatch",
                 "invoice-to-convert",
-                "invoice-mismatch"
+                "invoice-mismatch",
+                "customer-mismatch"
               ]
             }
           },
@@ -30959,6 +33951,859 @@
         },
         "required": [
           "expectedVersion"
+        ]
+      },
+      "CustomerAccountListItemView": {
+        "type": "object",
+        "properties": {
+          "detailCode": {
+            "type": "string",
+            "description": "The customer’s detail code",
+            "example": "02/1/002"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true,
+            "description": "As Nosa names the customer now; null when it names it nowhere",
+            "example": "الکتریک پارس"
+          },
+          "unallocated": {
+            "type": "number",
+            "description": "In Rial: its receipts’ unallocated amounts",
+            "example": 17000000
+          },
+          "creditBalance": {
+            "type": "number",
+            "description": "In Rial: opening credit + active moves in − active spends",
+            "example": 12000000
+          },
+          "firmOutstanding": {
+            "type": "number",
+            "description": "In Rial: what the active firm obligations of its pro-formas (its customer now) still owe",
+            "example": 36776000
+          },
+          "flags": {
+            "type": "array",
+            "description": "In this fixed order",
+            "example": [
+              "unallocated-receipt"
+            ],
+            "items": {
+              "type": "string",
+              "enum": [
+                "unallocated-receipt",
+                "cheque-mismatch",
+                "receipt-mismatch",
+                "customer-mismatch"
+              ]
+            }
+          }
+        },
+        "required": [
+          "detailCode",
+          "name",
+          "unallocated",
+          "creditBalance",
+          "firmOutstanding",
+          "flags"
+        ]
+      },
+      "CustomerAccountListView": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CustomerAccountListItemView"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "ReceiptChequeView": {
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "string",
+            "example": "594227"
+          },
+          "bank": {
+            "type": "string",
+            "nullable": true,
+            "example": "ملت"
+          },
+          "dueDate": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-10-18"
+          }
+        },
+        "required": [
+          "number",
+          "bank",
+          "dueDate"
+        ]
+      },
+      "SetAsideView": {
+        "type": "object",
+        "properties": {
+          "by": {
+            "type": "string",
+            "description": "The name as it stood",
+            "example": "کریمی"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-12-21T06:30:00.000Z"
+          },
+          "reason": {
+            "type": "string",
+            "example": "پرداخت بابت قرارداد دیگر"
+          }
+        },
+        "required": [
+          "by",
+          "at",
+          "reason"
+        ]
+      },
+      "ReceiptView": {
+        "type": "object",
+        "properties": {
+          "reference": {
+            "type": "string",
+            "description": "Nosa’s key for the receipt — opaque, never parsed",
+            "example": "ln-884213"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "cheque",
+              "cash"
+            ],
+            "nullable": true,
+            "description": "null when Nosa no longer holds it",
+            "example": "cash"
+          },
+          "inNosa": {
+            "type": "boolean",
+            "example": true
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "example": "2026-12-15"
+          },
+          "voucherNumber": {
+            "type": "string",
+            "nullable": true,
+            "example": "520"
+          },
+          "description": {
+            "type": "string",
+            "nullable": true,
+            "description": "null for a split cheque, or none",
+            "example": "واریز به ملی 6007"
+          },
+          "cheque": {
+            "nullable": true,
+            "description": "A split cheque’s own facts; null for a line",
+            "example": null,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReceiptChequeView"
+              }
+            ]
+          },
+          "amount": {
+            "type": "number",
+            "nullable": true,
+            "description": "In Rial; null when Nosa no longer holds it",
+            "example": 30000000
+          },
+          "allocated": {
+            "type": "number",
+            "description": "In Rial: active allocations",
+            "example": 13000000
+          },
+          "toCredit": {
+            "type": "number",
+            "description": "In Rial: active moves to credit",
+            "example": 0
+          },
+          "unallocated": {
+            "type": "number",
+            "description": "In Rial: max(0, amount − allocated − toCredit); 0 when set aside or not in Nosa",
+            "example": 17000000
+          },
+          "setAside": {
+            "nullable": true,
+            "description": "Who set it aside, when and why; null when it is not",
+            "example": null,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SetAsideView"
+              }
+            ]
+          },
+          "flags": {
+            "type": "array",
+            "description": "In this fixed order",
+            "example": [],
+            "items": {
+              "type": "string",
+              "enum": [
+                "cheque-mismatch",
+                "receipt-mismatch"
+              ]
+            }
+          },
+          "canAllocate": {
+            "type": "boolean",
+            "example": true
+          },
+          "canMoveToCredit": {
+            "type": "boolean",
+            "example": true
+          },
+          "canSetAside": {
+            "type": "boolean",
+            "example": false
+          },
+          "canBringBack": {
+            "type": "boolean",
+            "example": false
+          }
+        },
+        "required": [
+          "reference",
+          "kind",
+          "inNosa",
+          "date",
+          "voucherNumber",
+          "description",
+          "cheque",
+          "amount",
+          "allocated",
+          "toCredit",
+          "unallocated",
+          "setAside",
+          "flags",
+          "canAllocate",
+          "canMoveToCredit",
+          "canSetAside",
+          "canBringBack"
+        ]
+      },
+      "AccountObligationView": {
+        "type": "object",
+        "properties": {
+          "proformaReference": {
+            "type": "string",
+            "example": "in-memory-2"
+          },
+          "proformaNumber": {
+            "type": "string",
+            "nullable": true,
+            "description": "null when Nosa no longer holds the pro-forma",
+            "example": "1405090801"
+          },
+          "obligationId": {
+            "type": "string",
+            "example": "6f1c1f5e-7a8b-4c2d-9e3f-0a1b2c3d4e5f"
+          },
+          "title": {
+            "type": "string",
+            "description": "Its term’s title, with « فاکتور <number>» when it came from an invoice",
+            "example": "پیش‌پرداخت"
+          },
+          "amount": {
+            "type": "number",
+            "description": "In Rial",
+            "example": 49776000
+          },
+          "dueDate": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-12-13"
+          },
+          "methods": {
+            "type": "array",
+            "example": [
+              "cash"
+            ],
+            "items": {
+              "type": "string",
+              "enum": [
+                "cash",
+                "cheque",
+                "credit",
+                "goods"
+              ]
+            }
+          },
+          "settled": {
+            "type": "number",
+            "description": "In Rial: active allocations and credit spends from every account",
+            "example": 13000000
+          },
+          "stillOwed": {
+            "type": "number",
+            "description": "In Rial: amount − settled",
+            "example": 36776000
+          }
+        },
+        "required": [
+          "proformaReference",
+          "proformaNumber",
+          "obligationId",
+          "title",
+          "amount",
+          "dueDate",
+          "methods",
+          "settled",
+          "stillOwed"
+        ]
+      },
+      "ObligationRefView": {
+        "type": "object",
+        "properties": {
+          "proformaReference": {
+            "type": "string",
+            "example": "in-memory-2"
+          },
+          "proformaNumber": {
+            "type": "string",
+            "nullable": true,
+            "description": "null when Nosa no longer holds the pro-forma",
+            "example": "1405090801"
+          },
+          "obligationId": {
+            "type": "string",
+            "example": "6f1c1f5e-7a8b-4c2d-9e3f-0a1b2c3d4e5f"
+          },
+          "title": {
+            "type": "string",
+            "description": "Its term’s title, with « فاکتور <number>» when it came from an invoice",
+            "example": "پیش‌پرداخت"
+          }
+        },
+        "required": [
+          "proformaReference",
+          "proformaNumber",
+          "obligationId",
+          "title"
+        ]
+      },
+      "SettlementView": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "9d0e3a52-1f4b-4c6e-8a7d-2b5c9e1f0a3d"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "allocation",
+              "credit-move",
+              "credit-spend"
+            ],
+            "example": "allocation"
+          },
+          "amount": {
+            "type": "number",
+            "description": "In Rial",
+            "example": 13000000
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-12-21T06:30:00.000Z"
+          },
+          "by": {
+            "type": "string",
+            "description": "The name as it stood",
+            "example": "کریمی"
+          },
+          "receipt": {
+            "nullable": true,
+            "description": "An allocation’s and a move to credit’s receipt",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReceiptRefView"
+              }
+            ]
+          },
+          "obligation": {
+            "nullable": true,
+            "description": "An allocation’s and a credit spend’s obligation",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ObligationRefView"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "amount",
+          "at",
+          "by",
+          "receipt",
+          "obligation"
+        ]
+      },
+      "AccountEntryView": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "allocate",
+              "undo-allocation",
+              "move-to-credit",
+              "undo-credit-move",
+              "spend-credit",
+              "undo-credit-spend",
+              "set-aside",
+              "bring-back",
+              "set-opening-credit"
+            ],
+            "example": "allocate"
+          },
+          "by": {
+            "type": "string",
+            "description": "The name as it stood",
+            "example": "کریمی"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-12-21T06:30:00.000Z"
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true,
+            "example": null
+          },
+          "amount": {
+            "type": "number",
+            "nullable": true,
+            "description": "In Rial; an opening credit’s is the new one",
+            "example": 13000000
+          },
+          "receipt": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReceiptRefView"
+              }
+            ]
+          },
+          "obligation": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ObligationRefView"
+              }
+            ]
+          }
+        },
+        "required": [
+          "action",
+          "by",
+          "at",
+          "reason",
+          "amount",
+          "receipt",
+          "obligation"
+        ]
+      },
+      "CustomerAccountView": {
+        "type": "object",
+        "properties": {
+          "detailCode": {
+            "type": "string",
+            "description": "The customer’s detail code",
+            "example": "02/1/002"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true,
+            "description": "As Nosa names the customer now; null when it names it nowhere",
+            "example": "الکتریک پارس"
+          },
+          "unallocated": {
+            "type": "number",
+            "description": "In Rial: its receipts’ unallocated amounts",
+            "example": 17000000
+          },
+          "creditBalance": {
+            "type": "number",
+            "description": "In Rial: opening credit + active moves in − active spends",
+            "example": 12000000
+          },
+          "firmOutstanding": {
+            "type": "number",
+            "description": "In Rial: what the active firm obligations of its pro-formas (its customer now) still owe",
+            "example": 36776000
+          },
+          "flags": {
+            "type": "array",
+            "description": "In this fixed order",
+            "example": [
+              "unallocated-receipt"
+            ],
+            "items": {
+              "type": "string",
+              "enum": [
+                "unallocated-receipt",
+                "cheque-mismatch",
+                "receipt-mismatch",
+                "customer-mismatch"
+              ]
+            }
+          },
+          "version": {
+            "type": "number",
+            "description": "Its number of writes (0 with no record) — sent back as expectedVersion",
+            "example": 1
+          },
+          "openingCredit": {
+            "type": "number",
+            "description": "In Rial",
+            "example": 0
+          },
+          "receipts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReceiptView"
+            }
+          },
+          "obligations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccountObligationView"
+            }
+          },
+          "settlements": {
+            "description": "The active settlements, newest first",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SettlementView"
+            }
+          },
+          "history": {
+            "description": "Newest first, one entry per row of a write",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccountEntryView"
+            }
+          }
+        },
+        "required": [
+          "detailCode",
+          "name",
+          "unallocated",
+          "creditBalance",
+          "firmOutstanding",
+          "flags",
+          "version",
+          "openingCredit",
+          "receipts",
+          "obligations",
+          "settlements",
+          "history"
+        ]
+      },
+      "SettlementRowDto": {
+        "type": "object",
+        "properties": {
+          "proformaReference": {
+            "type": "string",
+            "example": "in-memory-2"
+          },
+          "obligationId": {
+            "type": "string",
+            "example": "6f1c1f5e-7a8b-4c2d-9e3f-0a1b2c3d4e5f"
+          },
+          "amount": {
+            "type": "number",
+            "description": "In Rial, a whole number; 0 or less is 400 settlement-amount-zero, not a validation error",
+            "example": 13000000
+          }
+        },
+        "required": [
+          "proformaReference",
+          "obligationId",
+          "amount"
+        ]
+      },
+      "AllocateReceiptDto": {
+        "type": "object",
+        "properties": {
+          "detailCode": {
+            "type": "string",
+            "description": "The customer’s detail code",
+            "example": "02/1/002"
+          },
+          "expectedVersion": {
+            "type": "number",
+            "minimum": 0,
+            "description": "The account’s version the user saw (its page’s `version`); another current version is 409 customer-account-changed",
+            "example": 1
+          },
+          "receiptReference": {
+            "type": "string",
+            "example": "ln-884213"
+          },
+          "rows": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SettlementRowDto"
+            }
+          }
+        },
+        "required": [
+          "detailCode",
+          "expectedVersion",
+          "receiptReference",
+          "rows"
+        ]
+      },
+      "MoveToCreditDto": {
+        "type": "object",
+        "properties": {
+          "detailCode": {
+            "type": "string",
+            "description": "The customer’s detail code",
+            "example": "02/1/002"
+          },
+          "expectedVersion": {
+            "type": "number",
+            "minimum": 0,
+            "description": "The account’s version the user saw (its page’s `version`); another current version is 409 customer-account-changed",
+            "example": 1
+          },
+          "receiptReference": {
+            "type": "string",
+            "example": "ln-884213"
+          },
+          "amount": {
+            "type": "number",
+            "description": "In Rial, a whole number; 0 or less is 400 settlement-amount-zero, not a validation error",
+            "example": 12000000
+          }
+        },
+        "required": [
+          "detailCode",
+          "expectedVersion",
+          "receiptReference",
+          "amount"
+        ]
+      },
+      "SpendCreditDto": {
+        "type": "object",
+        "properties": {
+          "detailCode": {
+            "type": "string",
+            "description": "The customer’s detail code",
+            "example": "02/1/002"
+          },
+          "expectedVersion": {
+            "type": "number",
+            "minimum": 0,
+            "description": "The account’s version the user saw (its page’s `version`); another current version is 409 customer-account-changed",
+            "example": 1
+          },
+          "rows": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SettlementRowDto"
+            }
+          }
+        },
+        "required": [
+          "detailCode",
+          "expectedVersion",
+          "rows"
+        ]
+      },
+      "UndoAllocationDto": {
+        "type": "object",
+        "properties": {
+          "detailCode": {
+            "type": "string",
+            "description": "The customer’s detail code",
+            "example": "02/1/002"
+          },
+          "expectedVersion": {
+            "type": "number",
+            "minimum": 0,
+            "description": "The account’s version the user saw (its page’s `version`); another current version is 409 customer-account-changed",
+            "example": 1
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500,
+            "description": "Why; trimmed. Required and not blank (400 proforma-move-reason-required, after the version)",
+            "example": "اشتباه ثبت شد"
+          },
+          "allocationId": {
+            "type": "string",
+            "example": "9d0e3a52-1f4b-4c6e-8a7d-2b5c9e1f0a3d"
+          }
+        },
+        "required": [
+          "detailCode",
+          "expectedVersion",
+          "allocationId"
+        ]
+      },
+      "UndoCreditSpendDto": {
+        "type": "object",
+        "properties": {
+          "detailCode": {
+            "type": "string",
+            "description": "The customer’s detail code",
+            "example": "02/1/002"
+          },
+          "expectedVersion": {
+            "type": "number",
+            "minimum": 0,
+            "description": "The account’s version the user saw (its page’s `version`); another current version is 409 customer-account-changed",
+            "example": 1
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500,
+            "description": "Why; trimmed. Required and not blank (400 proforma-move-reason-required, after the version)",
+            "example": "اشتباه ثبت شد"
+          },
+          "creditSpendId": {
+            "type": "string",
+            "example": "9d0e3a52-1f4b-4c6e-8a7d-2b5c9e1f0a3d"
+          }
+        },
+        "required": [
+          "detailCode",
+          "expectedVersion",
+          "creditSpendId"
+        ]
+      },
+      "UndoCreditMoveDto": {
+        "type": "object",
+        "properties": {
+          "detailCode": {
+            "type": "string",
+            "description": "The customer’s detail code",
+            "example": "02/1/002"
+          },
+          "expectedVersion": {
+            "type": "number",
+            "minimum": 0,
+            "description": "The account’s version the user saw (its page’s `version`); another current version is 409 customer-account-changed",
+            "example": 1
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500,
+            "description": "Why; trimmed. Required and not blank (400 proforma-move-reason-required, after the version)",
+            "example": "اشتباه ثبت شد"
+          },
+          "creditMoveId": {
+            "type": "string",
+            "example": "9d0e3a52-1f4b-4c6e-8a7d-2b5c9e1f0a3d"
+          }
+        },
+        "required": [
+          "detailCode",
+          "expectedVersion",
+          "creditMoveId"
+        ]
+      },
+      "ReceiptReasonDto": {
+        "type": "object",
+        "properties": {
+          "detailCode": {
+            "type": "string",
+            "description": "The customer’s detail code",
+            "example": "02/1/002"
+          },
+          "expectedVersion": {
+            "type": "number",
+            "minimum": 0,
+            "description": "The account’s version the user saw (its page’s `version`); another current version is 409 customer-account-changed",
+            "example": 1
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500,
+            "description": "Why; trimmed. Required and not blank (400 proforma-move-reason-required, after the version)",
+            "example": "اشتباه ثبت شد"
+          },
+          "receiptReference": {
+            "type": "string",
+            "example": "ln-884213"
+          }
+        },
+        "required": [
+          "detailCode",
+          "expectedVersion",
+          "receiptReference"
+        ]
+      },
+      "SetOpeningCreditDto": {
+        "type": "object",
+        "properties": {
+          "detailCode": {
+            "type": "string",
+            "description": "The customer’s detail code",
+            "example": "02/1/002"
+          },
+          "expectedVersion": {
+            "type": "number",
+            "minimum": 0,
+            "description": "The account’s version the user saw (its page’s `version`); another current version is 409 customer-account-changed",
+            "example": 1
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500,
+            "description": "Why; trimmed. Required and not blank (400 proforma-move-reason-required, after the version)",
+            "example": "اشتباه ثبت شد"
+          },
+          "amount": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "In Rial, a whole number ≥ 0",
+            "example": 25000000
+          }
+        },
+        "required": [
+          "detailCode",
+          "expectedVersion",
+          "amount"
         ]
       }
     }

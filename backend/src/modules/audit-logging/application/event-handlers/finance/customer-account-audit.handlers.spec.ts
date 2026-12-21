@@ -1,0 +1,255 @@
+import {
+  AuditAction,
+  AuditRecordType,
+} from '@audit-logging/application/service/audit-log.repository';
+import { AuditLogProjector } from '@audit-logging/application/service/audit-log-projector.service';
+import { recordTypesHiddenFrom } from '@audit-logging/application/service/audit-visibility';
+import { AllocationUndone } from '@finance/domain/events/allocation-undone.event';
+import { CreditMoveUndone } from '@finance/domain/events/credit-move-undone.event';
+import { CreditSpendUndone } from '@finance/domain/events/credit-spend-undone.event';
+import { CreditSpent } from '@finance/domain/events/credit-spent.event';
+import { MovedToCredit } from '@finance/domain/events/moved-to-credit.event';
+import { OpeningCreditSet } from '@finance/domain/events/opening-credit-set.event';
+import { ReceiptAllocated } from '@finance/domain/events/receipt-allocated.event';
+import { ReceiptBroughtBack } from '@finance/domain/events/receipt-brought-back.event';
+import { ReceiptSetAside } from '@finance/domain/events/receipt-set-aside.event';
+import { Role } from '@framework/domain';
+
+import { AllocationUndoneAuditHandler } from './allocation-undone.handler';
+import { CreditMoveUndoneAuditHandler } from './credit-move-undone.handler';
+import { CreditSpendUndoneAuditHandler } from './credit-spend-undone.handler';
+import { CreditSpentAuditHandler } from './credit-spent.handler';
+import { MovedToCreditAuditHandler } from './moved-to-credit.handler';
+import { OpeningCreditSetAuditHandler } from './opening-credit-set.handler';
+import { ReceiptAllocatedAuditHandler } from './receipt-allocated.handler';
+import { ReceiptBroughtBackAuditHandler } from './receipt-brought-back.handler';
+import { ReceiptSetAsideAuditHandler } from './receipt-set-aside.handler';
+
+const CODE = '02/1/002';
+const NAME = 'الکتریک پارس';
+const SUBJECT = { field: 'customerAccount', value: 'الکتریک پارس (02/1/002)' };
+const RECEIPT = {
+  reference: 'rcp-520-1',
+  label: 'دریافت سند 520',
+  description: 'واریز به ملی 6007',
+};
+const RECEIPT_LINE = {
+  field: 'receipt',
+  previousValue: '',
+  newValue: 'دریافت سند 520 (واریز به ملی 6007)',
+};
+const PREPAYMENT = {
+  proformaReference: 'ref-1',
+  proformaNumber: '1405090801',
+  title: 'پیش‌پرداخت',
+};
+const INSTALMENT = {
+  proformaReference: 'ref-1',
+  proformaNumber: '1405090801',
+  title: 'قسط 1 فاکتور 10347',
+};
+const REASON_LINE = {
+  field: 'reason',
+  previousValue: '',
+  newValue: 'اشتباه ثبت شد',
+};
+
+function fakeProjector() {
+  return { project: jest.fn().mockResolvedValue() };
+}
+
+async function projected<E>(
+  Handler: new (projector: AuditLogProjector) => {
+    handle(event: E): Promise<void>;
+  },
+  event: E,
+) {
+  const projector = fakeProjector();
+  await new Handler(projector as unknown as AuditLogProjector).handle(event);
+  return projector.project.mock.calls[0] as unknown[];
+}
+
+/** The projected entry's action and lines alone. */
+async function actionAndLines<E>(
+  Handler: new (projector: AuditLogProjector) => {
+    handle(event: E): Promise<void>;
+  },
+  event: E,
+) {
+  const call = await projected(Handler, event);
+  return call.slice(2, 4);
+}
+
+describe('customer account audit handlers (finance area 4)', () => {
+  it('projects an allocation as one CustomerAccount entry: the receipt, then every row with its amount', async () => {
+    expect(
+      await projected(
+        ReceiptAllocatedAuditHandler,
+        new ReceiptAllocated(CODE, NAME, RECEIPT, [
+          { ...PREPAYMENT, amount: '13000000' },
+          { ...INSTALMENT, amount: '2000000' },
+        ]),
+      ),
+    ).toEqual([
+      AuditRecordType.CustomerAccount,
+      CODE,
+      AuditAction.ReceiptAllocated,
+      [
+        RECEIPT_LINE,
+        {
+          field: 'allocations',
+          previousValue: '',
+          newValue:
+            'پیش‌پرداخت پیش‌فاکتور 1405090801: 13,000,000؛ قسط 1 فاکتور 10347 پیش‌فاکتور 1405090801: 2,000,000',
+        },
+      ],
+      SUBJECT,
+    ]);
+  });
+
+  it('projects an allocation’s undo with its obligation, amount and reason; an obligation whose pro-forma is gone by its title', async () => {
+    expect(
+      await projected(
+        AllocationUndoneAuditHandler,
+        new AllocationUndone(
+          CODE,
+          NAME,
+          'اشتباه ثبت شد',
+          { ...RECEIPT, description: null },
+          { ...PREPAYMENT, proformaNumber: null },
+          '13000000',
+        ),
+      ),
+    ).toEqual([
+      AuditRecordType.CustomerAccount,
+      CODE,
+      AuditAction.AllocationUndone,
+      [
+        { field: 'receipt', previousValue: '', newValue: 'دریافت سند 520' },
+        { field: 'obligation', previousValue: '', newValue: 'پیش‌پرداخت' },
+        { field: 'amount', previousValue: '', newValue: '13,000,000' },
+        REASON_LINE,
+      ],
+      SUBJECT,
+    ]);
+  });
+
+  it('projects a move to credit and its undo', async () => {
+    expect(
+      await projected(
+        MovedToCreditAuditHandler,
+        new MovedToCredit(CODE, NAME, RECEIPT, '12000000'),
+      ),
+    ).toEqual([
+      AuditRecordType.CustomerAccount,
+      CODE,
+      AuditAction.MovedToCredit,
+      [
+        RECEIPT_LINE,
+        { field: 'amount', previousValue: '', newValue: '12,000,000' },
+      ],
+      SUBJECT,
+    ]);
+    expect(
+      await actionAndLines(
+        CreditMoveUndoneAuditHandler,
+        new CreditMoveUndone(CODE, NAME, 'اشتباه ثبت شد', RECEIPT, '12000000'),
+      ),
+    ).toEqual([
+      AuditAction.CreditMoveUndone,
+      [
+        RECEIPT_LINE,
+        { field: 'amount', previousValue: '', newValue: '12,000,000' },
+        REASON_LINE,
+      ],
+    ]);
+  });
+
+  it('projects a credit spend’s rows and a spend’s undo', async () => {
+    expect(
+      await actionAndLines(
+        CreditSpentAuditHandler,
+        new CreditSpent(CODE, NAME, [{ ...INSTALMENT, amount: '5000000' }]),
+      ),
+    ).toEqual([
+      AuditAction.CreditSpent,
+      [
+        {
+          field: 'allocations',
+          previousValue: '',
+          newValue: 'قسط 1 فاکتور 10347 پیش‌فاکتور 1405090801: 5,000,000',
+        },
+      ],
+    ]);
+    expect(
+      await actionAndLines(
+        CreditSpendUndoneAuditHandler,
+        new CreditSpendUndone(
+          CODE,
+          NAME,
+          'اشتباه ثبت شد',
+          INSTALMENT,
+          '5000000',
+        ),
+      ),
+    ).toEqual([
+      AuditAction.CreditSpendUndone,
+      [
+        {
+          field: 'obligation',
+          previousValue: '',
+          newValue: 'قسط 1 فاکتور 10347 پیش‌فاکتور 1405090801',
+        },
+        { field: 'amount', previousValue: '', newValue: '5,000,000' },
+        REASON_LINE,
+      ],
+    ]);
+  });
+
+  it('projects a set-aside and a bring-back with the receipt and the reason', async () => {
+    expect(
+      await actionAndLines(
+        ReceiptSetAsideAuditHandler,
+        new ReceiptSetAside(CODE, NAME, 'اشتباه ثبت شد', RECEIPT),
+      ),
+    ).toEqual([AuditAction.ReceiptSetAside, [RECEIPT_LINE, REASON_LINE]]);
+    expect(
+      await actionAndLines(
+        ReceiptBroughtBackAuditHandler,
+        new ReceiptBroughtBack(CODE, NAME, 'اشتباه ثبت شد', RECEIPT),
+      ),
+    ).toEqual([AuditAction.ReceiptBroughtBack, [RECEIPT_LINE, REASON_LINE]]);
+  });
+
+  it('projects an opening credit from the old to the new, under the code alone when the customer has no name', async () => {
+    expect(
+      await projected(
+        OpeningCreditSetAuditHandler,
+        new OpeningCreditSet(CODE, null, 'اشتباه ثبت شد', '0', '25000000'),
+      ),
+    ).toEqual([
+      AuditRecordType.CustomerAccount,
+      CODE,
+      AuditAction.OpeningCreditSet,
+      [
+        {
+          field: 'openingCredit',
+          previousValue: '0',
+          newValue: '25,000,000',
+        },
+        REASON_LINE,
+      ],
+      { field: 'customerAccount', value: CODE },
+    ]);
+  });
+
+  it('shows CustomerAccount entries to the System Admin only', () => {
+    expect(recordTypesHiddenFrom(Role.SystemAdmin)).toEqual([]);
+    expect(recordTypesHiddenFrom(Role.FactoryManager)).toContain(
+      AuditRecordType.CustomerAccount,
+    );
+    expect(recordTypesHiddenFrom(null)).toContain(
+      AuditRecordType.CustomerAccount,
+    );
+  });
+});

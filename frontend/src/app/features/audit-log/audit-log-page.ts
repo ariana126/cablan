@@ -142,6 +142,15 @@ const ACTION_KINDS: Readonly<Record<AppAuditAction, 'create' | 'update' | 'delet
   // Finance area 3: a conversion makes firm obligations; its undo takes them out of the totals.
   InvoiceConverted: 'create',
   ConversionUndone: 'update',
+  ReceiptAllocated: 'create',
+  AllocationUndone: 'update',
+  MovedToCredit: 'create',
+  CreditMoveUndone: 'update',
+  CreditSpent: 'create',
+  CreditSpendUndone: 'update',
+  ReceiptSetAside: 'update',
+  ReceiptBroughtBack: 'update',
+  OpeningCreditSet: 'update',
 };
 
 /**

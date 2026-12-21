@@ -27,6 +27,8 @@ describe('RECORD_TYPE_LABELS', () => {
     ['TemporaryProductRegistration', 'ثبت محصول موقت'],
     // Finance area 1.
     ['Proforma', 'پیش‌فاکتور'],
+    // Finance area 4.
+    ['CustomerAccount', 'حساب مشتری'],
   ] as const)("names the '%s' record type in Persian", (recordType, label) => {
     expect(RECORD_TYPE_LABELS[recordType]).toBe(label);
   });

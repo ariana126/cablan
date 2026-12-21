@@ -1,0 +1,124 @@
+.page {
+  max-inline-size: var(--cablan-page-width);
+  min-inline-size: 0;
+}
+
+.account-head {
+  align-items: flex-start;
+}
+
+.account-head__title {
+  font: var(--cablan-page-title);
+  overflow-wrap: anywhere;
+}
+
+/* The design system's container: tone and a hairline, never a shadow. */
+.facts-panel,
+.warnings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cablan-space-4);
+  padding: var(--cablan-space-4);
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: var(--mat-sys-corner-medium);
+  background-color: var(--mat-sys-surface-container-lowest);
+}
+
+.panel-title {
+  font: var(--cablan-card-title);
+}
+
+/* The four balances: label over value, as many columns as fit — one on a phone. */
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr));
+  gap: var(--cablan-space-4);
+  margin: 0;
+}
+
+.fact {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cablan-space-1);
+  min-inline-size: 0;
+
+  dt {
+    color: var(--mat-sys-on-surface-variant);
+    font: var(--cablan-table-header);
+  }
+
+  dd {
+    margin: 0;
+    font: var(--cablan-data);
+    overflow-wrap: anywhere;
+  }
+}
+
+.fact__number {
+  font-variant-numeric: tabular-nums;
+}
+
+.account-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cablan-space-2);
+  padding-block-start: var(--cablan-space-4);
+  border-block-start: 1px solid var(--mat-sys-outline-variant);
+}
+
+/* Attention, not error: the panel's edge says it, each item's tag says which. */
+.warnings {
+  border-inline-start: var(--cablan-space-1) solid var(--mat-sys-tertiary);
+}
+
+.warnings__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cablan-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.warning {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cablan-space-2);
+  min-inline-size: 0;
+}
+
+.warning__fix {
+  min-inline-size: 0;
+  max-inline-size: var(--cablan-measure);
+}
+
+table {
+  inline-size: 100%;
+}
+
+.cell-text {
+  overflow-wrap: anywhere;
+}
+
+.history__reason {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.account-link {
+  color: var(--mat-sys-primary);
+}
+
+/* A section with nothing in it yet: a quiet line where its table would be. */
+.section-empty {
+  margin: 0;
+  padding: var(--cablan-space-4);
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--mat-sys-body-medium);
+}
+
+/* A receipt set aside from the sales process is out of the reckoning: muted, its state saying so. */
+.receipt--aside {
+  color: var(--mat-sys-on-surface-variant);
+}

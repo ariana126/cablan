@@ -1,0 +1,898 @@
+import { AggregateRoot, Identity } from '@framework/domain';
+
+import {
+  ObligationSnapshot,
+  ReceiptSnapshot,
+  SettledAmountSnapshot,
+} from './events/account-snapshots';
+import { AllocationUndone } from './events/allocation-undone.event';
+import { CreditMoveUndone } from './events/credit-move-undone.event';
+import { CreditSpendUndone } from './events/credit-spend-undone.event';
+import { CreditSpent } from './events/credit-spent.event';
+import { MovedToCredit } from './events/moved-to-credit.event';
+import { OpeningCreditSet } from './events/opening-credit-set.event';
+import { ReceiptAllocated } from './events/receipt-allocated.event';
+import { ReceiptBroughtBack } from './events/receipt-brought-back.event';
+import { ReceiptSetAside } from './events/receipt-set-aside.event';
+import { CreditAlreadySpent } from './exceptions/credit-already-spent.exception';
+import { CreditBalanceExceeded } from './exceptions/credit-balance-exceeded.exception';
+import { CreditBalanceNegative } from './exceptions/credit-balance-negative.exception';
+import { CustomerAccountChanged } from './exceptions/customer-account-changed.exception';
+import { ObligationAmountExceeded } from './exceptions/obligation-amount-exceeded.exception';
+import { ObligationNotFirm } from './exceptions/obligation-not-firm.exception';
+import { ObligationNotFound } from './exceptions/obligation-not-found.exception';
+import { ObligationOfAnotherCustomer } from './exceptions/obligation-of-another-customer.exception';
+import { ProformaSettledFromAnotherAccount } from './exceptions/proforma-settled-from-another-account.exception';
+import { ReceiptAlreadySetAside } from './exceptions/receipt-already-set-aside.exception';
+import { ReceiptAmountExceeded } from './exceptions/receipt-amount-exceeded.exception';
+import { ReceiptHasSettlements } from './exceptions/receipt-has-settlements.exception';
+import { ReceiptIsSetAside } from './exceptions/receipt-is-set-aside.exception';
+import { ReceiptNotFound } from './exceptions/receipt-not-found.exception';
+import { ReceiptNotSetAside } from './exceptions/receipt-not-set-aside.exception';
+import { SettlementAlreadyUndone } from './exceptions/settlement-already-undone.exception';
+import { SettlementAmountZero } from './exceptions/settlement-amount-zero.exception';
+import { SettlementNotFound } from './exceptions/settlement-not-found.exception';
+import { SettlementProformaNotFound } from './exceptions/settlement-proforma-not-found.exception';
+import {
+  creditBalance,
+  obligationSettled,
+  ReceiptAmounts,
+  receiptAmounts,
+  SettledObligationRef,
+  stillOwed,
+} from './value/account-amounts';
+import { AccountAction, AccountEntry } from './value/account-entry';
+import {
+  AccountActor,
+  AccountSettlement,
+  AccountSettlementKind,
+  AccountSettlementView,
+  StoredAccountSettlement,
+} from './value/account-settlement';
+import { requiredReason } from './value/reason';
+import { Receipt, receiptLabel } from './value/receipt';
+import { SetAside, SetAsideView, StoredSetAside } from './value/set-aside';
+import { SettleableObligation, SettlementRow } from './value/settlement-target';
+
+/** Who writes on an account, when, and the customer's name the sales data gives now (the audit entry's subject). */
+export interface AccountWriteContext {
+  readonly by: AccountActor;
+  /** The framework clock's now. */
+  readonly at: Date;
+  readonly customerName: string | null;
+}
+
+/**
+ * How an undo or a bring-back names what it concerns in its event, as the
+ * sales data has it now: a receipt by reference (labelled by reference when
+ * the sales data no longer holds it), an obligation by pro-forma and id.
+ */
+export interface AccountDescriber {
+  receipt(reference: string): ReceiptSnapshot;
+  obligation(obligation: SettledObligationRef): ObligationSnapshot;
+}
+
+export interface CustomerAccountState {
+  readonly detailCode: string;
+  /** In Rial, ≥ 0. */
+  readonly openingCredit: bigint;
+  /** The number of writes it has had. */
+  readonly version: number;
+  /** In the order they were made, active and undone alike. */
+  readonly settlements: readonly StoredAccountSettlement[];
+  /** In the order they were made, in force and brought back alike. */
+  readonly setAsides: readonly StoredSetAside[];
+  /** Oldest first. */
+  readonly entries: readonly AccountEntry[];
+}
+
+/** What an undo concerns: the receipts and obligations its event names. */
+export interface SettlementConcern {
+  readonly receipts: readonly string[];
+  readonly obligations: readonly SettledObligationRef[];
+}
+
+/**
+ * A customer's account in Cablan (area 4, design §6 approach A), keyed by
+ * the customer's detail code: the receipts set aside, the allocations of
+ * receipts to obligations, the moves of receipts' surplus to credit, the
+ * credit spent on obligations and the opening credit — every settlement
+ * undoable with a reason, never deleted (R7) — and its history. A customer
+ * nobody has acted on has no record (`opened`); its first write creates one.
+ *
+ * It keeps the two invariants of design §6 inside it: **no receipt is used
+ * beyond its amount** (allocated + to credit ≤ the amount the sales data
+ * reads now, checked at every write that takes from a receipt) and **the
+ * credit balance never goes negative** (a spend, a move back, a lowered
+ * opening credit). "No obligation settled beyond its amount" holds here too:
+ * every settlement of a pro-forma's obligations comes from one account (a
+ * row on a pro-forma settled from another is refused) and an obligation's
+ * amount never changes. Only active firm obligations of the customer's own
+ * pro-formas are settled (R3, R5); methods are never enforced (R11).
+ *
+ * Every write first checks the version the user saw, then what it names,
+ * then its amounts or reason — the order the HTTP contract pins — and a
+ * refused write changes nothing and records nothing. Each write produces
+ * one version, one history entry per row, and one event (so one audit entry).
+ */
+export class CustomerAccount extends AggregateRoot {
+  private opening: bigint;
+  private readonly settlementsSoFar: AccountSettlement[];
+  private readonly loadedSettlements: number;
+  private readonly setAsidesSoFar: SetAside[];
+  private readonly loadedSetAsides: number;
+  private readonly entriesSoFar: AccountEntry[];
+  private readonly loadedEntries: number;
+  private readonly versionAtLoad: number;
+  private currentVersion: number;
+
+  private constructor(state: CustomerAccountState) {
+    super(Identity.fromString(state.detailCode));
+    this.opening = state.openingCredit;
+    this.settlementsSoFar = state.settlements.map((stored) =>
+      AccountSettlement.fromPersistence(stored),
+    );
+    this.loadedSettlements = state.settlements.length;
+    this.setAsidesSoFar = state.setAsides.map((stored) =>
+      SetAside.fromPersistence(stored),
+    );
+    this.loadedSetAsides = state.setAsides.length;
+    this.entriesSoFar = [...state.entries];
+    this.loadedEntries = state.entries.length;
+    this.versionAtLoad = state.version;
+    this.currentVersion = this.versionAtLoad;
+  }
+
+  /** The account of a customer nobody has acted on: version 0, no opening credit. */
+  static opened(detailCode: string): CustomerAccount {
+    return new CustomerAccount({
+      detailCode,
+      openingCredit: 0n,
+      version: 0,
+      settlements: [],
+      setAsides: [],
+      entries: [],
+    });
+  }
+
+  /**
+   * A stored account, refused loudly (a plain `Error`, so a 500) when it
+   * breaks what every write leaves: an opening credit or a credit balance
+   * below 0, a receipt set aside twice at once, or history entries of a
+   * version other than writes it has had. `entries` may be left out (`[]`)
+   * by a read that needs no history — the customer list's totals.
+   */
+  static fromPersistence(state: CustomerAccountState): CustomerAccount {
+    const account = new CustomerAccount(state);
+    const record = `Customer account ${state.detailCode}`;
+    if (state.openingCredit < 0n) {
+      throw new Error(`${record} has a negative opening credit`);
+    }
+    if (account.creditBalance() < 0n) {
+      throw new Error(`${record} has a negative credit balance`);
+    }
+    const latest = Math.max(0, ...state.entries.map((entry) => entry.version));
+    if (state.entries.length > 0 && latest !== state.version) {
+      throw new Error(
+        `${record} is at version ${state.version} but its history at ${latest}`,
+      );
+    }
+    const inForce = state.setAsides
+      .filter((setAside) => setAside.broughtBack === null)
+      .map((setAside) => setAside.receiptReference);
+    if (new Set(inForce).size < inForce.length) {
+      throw new Error(`${record} has a receipt set aside twice at once`);
+    }
+    return account;
+  }
+
+  detailCode(): string {
+    return this.id.asString();
+  }
+
+  /** The number of writes: 0 while nobody has acted on the account. */
+  version(): number {
+    return this.currentVersion;
+  }
+
+  /** The version the account had when it was loaded — what a save's conditional write expects. */
+  loadedVersion(): number {
+    return this.versionAtLoad;
+  }
+
+  /** In Rial. */
+  openingCredit(): bigint {
+    return this.opening;
+  }
+
+  /** Design §5.2: the opening credit, plus the active moves in, less the active spends. */
+  creditBalance(): bigint {
+    return creditBalance(this.opening, this.settlementsSoFar);
+  }
+
+  /** In the order they were made, active and undone alike — frozen copies. */
+  settlements(): readonly AccountSettlementView[] {
+    return this.settlementsSoFar.map((settlement) => settlement.view());
+  }
+
+  /** The settlements not undone, in the order they were made — frozen copies. */
+  activeSettlements(): readonly AccountSettlementView[] {
+    return this.settlementsSoFar
+      .filter((settlement) => settlement.active)
+      .map((settlement) => settlement.view());
+  }
+
+  /** In the order they were made, in force and brought back alike — frozen copies. */
+  setAsides(): readonly SetAsideView[] {
+    return this.setAsidesSoFar.map((setAside) => setAside.view());
+  }
+
+  /** Oldest first. */
+  entries(): readonly AccountEntry[] {
+    return [...this.entriesSoFar];
+  }
+
+  /** The set-aside of `receiptReference` in force (a frozen copy), `null` when it is not set aside. */
+  setAsideOf(receiptReference: string): SetAsideView | null {
+    return this.setAsideInForce(receiptReference)?.view() ?? null;
+  }
+
+  isSetAside(receiptReference: string): boolean {
+    return this.setAsideInForce(receiptReference) !== null;
+  }
+
+  /**
+   * What an undo of the settlement of `kind` with this id concerns — its
+   * receipt and its obligation, for its event to name — or `null` when the
+   * account has no such settlement (the undo then refuses it).
+   */
+  concernedBy(
+    kind: AccountSettlementKind,
+    settlementId: string,
+  ): SettlementConcern | null {
+    const settlement = this.settlementOf(kind, settlementId);
+    if (settlement === null) return null;
+    return {
+      receipts:
+        settlement.receiptReference === null
+          ? []
+          : [settlement.receiptReference],
+      obligations:
+        settlement.obligation === null ? [] : [{ ...settlement.obligation }],
+    };
+  }
+
+  /** Design §5.2 for a receipt whose amount the sales data reads now (`null`: it no longer holds it). */
+  receiptAmounts(
+    receiptReference: string,
+    amount: bigint | null,
+  ): ReceiptAmounts {
+    return receiptAmounts(
+      receiptReference,
+      amount,
+      this.settlementsSoFar,
+      this.isSetAside(receiptReference),
+    );
+  }
+
+  /** What this account settled of an obligation: its active allocations and credit spends. */
+  settledOn(obligation: SettledObligationRef): bigint {
+    return obligationSettled(obligation, this.settlementsSoFar);
+  }
+
+  /** The settlements made since the account was loaded — what a save inserts. */
+  settlementsSinceLoad(): readonly AccountSettlementView[] {
+    return this.settlementsSoFar
+      .slice(this.loadedSettlements)
+      .map((settlement) => settlement.view());
+  }
+
+  /** The loaded settlements a write since then undid — what a save updates. */
+  settlementsUndoneSinceLoad(): readonly AccountSettlementView[] {
+    return this.settlementsSoFar
+      .slice(0, this.loadedSettlements)
+      .filter(
+        (settlement) =>
+          settlement.undo !== null &&
+          settlement.undo.version > this.versionAtLoad,
+      )
+      .map((settlement) => settlement.view());
+  }
+
+  /** The set-asides made since the account was loaded — what a save inserts. */
+  setAsidesSinceLoad(): readonly SetAsideView[] {
+    return this.setAsidesSoFar
+      .slice(this.loadedSetAsides)
+      .map((setAside) => setAside.view());
+  }
+
+  /** The loaded set-asides a write since then brought back — what a save updates. */
+  setAsidesBroughtBackSinceLoad(): readonly SetAsideView[] {
+    return this.setAsidesSoFar
+      .slice(0, this.loadedSetAsides)
+      .filter(
+        (setAside) =>
+          setAside.broughtBack !== null &&
+          setAside.broughtBack.version > this.versionAtLoad,
+      )
+      .map((setAside) => setAside.view());
+  }
+
+  /** The history entries written since the account was loaded, oldest first — what a save appends. */
+  entriesSinceLoad(): readonly AccountEntry[] {
+    return this.entriesSoFar.slice(this.loadedEntries);
+  }
+
+  /**
+   * Allocates `receipt` (the customer's receipt `receiptReference` as the
+   * sales data holds it now, `null` when it holds no such receipt of this
+   * customer) to the rows' obligations (design R3), checked in the
+   * contract's order: the version, the receipt, not set aside, each row
+   * (`assertSettleable`), the amounts above 0, their total within what the
+   * receipt has unallocated, then each obligation's rows within what it
+   * still owes.
+   */
+  allocate(
+    expectedVersion: number,
+    receiptReference: string,
+    receipt: Receipt | null,
+    rows: readonly SettlementRow[],
+    context: AccountWriteContext,
+  ): void {
+    this.assertVersion(expectedVersion);
+    const found = this.assertOwnReceipt(receiptReference, receipt);
+    this.assertNotSetAside(receiptReference);
+    const targets = rows.map((row) => this.assertSettleable(row));
+    this.assertAmountsAboveZero(rows.map((row) => row.amount));
+    const total = sumOf(rows.map((row) => row.amount));
+    if (
+      total > this.receiptAmounts(receiptReference, found.amount).unallocated
+    ) {
+      throw new ReceiptAmountExceeded(this.detailCode(), receiptReference);
+    }
+    this.assertWithinStillOwed(targets, rows);
+    const version = this.nextVersion();
+    for (const [index, row] of rows.entries()) {
+      this.settle(
+        'allocation',
+        receiptReference,
+        refOf(targets[index]),
+        row.amount,
+        'allocate',
+        version,
+        context,
+      );
+    }
+    this.recordThat(
+      new ReceiptAllocated(
+        this.detailCode(),
+        context.customerName,
+        snapshotOf(found),
+        rows.map((row, index) => amountSnapshot(targets[index], row.amount)),
+      ),
+    );
+  }
+
+  /**
+   * Moves `amount` of `receipt` to the customer's credit (design R4):
+   * the version, the receipt, not set aside, the amount above 0 and within
+   * what the receipt has unallocated.
+   */
+  moveToCredit(
+    expectedVersion: number,
+    receiptReference: string,
+    receipt: Receipt | null,
+    amount: bigint,
+    context: AccountWriteContext,
+  ): void {
+    this.assertVersion(expectedVersion);
+    const found = this.assertOwnReceipt(receiptReference, receipt);
+    this.assertNotSetAside(receiptReference);
+    this.assertAmountsAboveZero([amount]);
+    if (
+      amount > this.receiptAmounts(receiptReference, found.amount).unallocated
+    ) {
+      throw new ReceiptAmountExceeded(this.detailCode(), receiptReference);
+    }
+    this.settle(
+      'credit-move',
+      receiptReference,
+      null,
+      amount,
+      'move-to-credit',
+      this.nextVersion(),
+      context,
+    );
+    this.recordThat(
+      new MovedToCredit(
+        this.detailCode(),
+        context.customerName,
+        snapshotOf(found),
+        amount.toString(),
+      ),
+    );
+  }
+
+  /**
+   * Spends the customer's credit on the rows' obligations (design R4): the
+   * version, each row, the amounts above 0, their total within the credit
+   * balance, then each obligation's rows within what it still owes.
+   */
+  spendCredit(
+    expectedVersion: number,
+    rows: readonly SettlementRow[],
+    context: AccountWriteContext,
+  ): void {
+    this.assertVersion(expectedVersion);
+    const targets = rows.map((row) => this.assertSettleable(row));
+    this.assertAmountsAboveZero(rows.map((row) => row.amount));
+    if (sumOf(rows.map((row) => row.amount)) > this.creditBalance()) {
+      throw new CreditBalanceExceeded(this.detailCode());
+    }
+    this.assertWithinStillOwed(targets, rows);
+    const version = this.nextVersion();
+    for (const [index, row] of rows.entries()) {
+      this.settle(
+        'credit-spend',
+        null,
+        refOf(targets[index]),
+        row.amount,
+        'spend-credit',
+        version,
+        context,
+      );
+    }
+    this.recordThat(
+      new CreditSpent(
+        this.detailCode(),
+        context.customerName,
+        rows.map((row, index) => amountSnapshot(targets[index], row.amount)),
+      ),
+    );
+  }
+
+  /**
+   * Undoes the account's settlement of `kind` with this id, with a reason
+   * (design R7): the version, the settlement, not undone already, the
+   * reason, then — moving credit back to its receipt — the credit balance
+   * now holding its amount (`credit-already-spent`). Kept, marked undone.
+   */
+  undoSettlement(
+    expectedVersion: number,
+    kind: AccountSettlementKind,
+    settlementId: string,
+    reason: string | null,
+    context: AccountWriteContext,
+    describer: AccountDescriber,
+  ): void {
+    this.assertVersion(expectedVersion);
+    const settlement = this.settlementOf(kind, settlementId);
+    if (settlement === null) {
+      throw new SettlementNotFound(this.detailCode(), settlementId);
+    }
+    if (!settlement.active) {
+      throw new SettlementAlreadyUndone(this.detailCode(), settlementId);
+    }
+    const given = requiredReason(reason, this.detailCode());
+    if (kind === 'credit-move' && settlement.amount > this.creditBalance()) {
+      throw new CreditAlreadySpent(this.detailCode(), settlementId);
+    }
+    const version = this.nextVersion();
+    settlement.markUndone({
+      by: context.by,
+      at: context.at,
+      reason: given,
+      version,
+    });
+    this.entriesSoFar.push({
+      action: UNDO_ACTIONS[kind],
+      by: context.by,
+      at: context.at,
+      version,
+      reason: given,
+      amount: settlement.amount,
+      receiptReference: settlement.receiptReference,
+      obligation: settlement.obligation,
+      settlementId,
+    });
+    this.recordThat(this.undoneEvent(settlement, given, context, describer));
+  }
+
+  /**
+   * Sets `receipt` aside, with a reason (design R6): the version, the
+   * receipt, nothing allocated or moved to credit from it, not set aside
+   * already, then the reason.
+   */
+  setAside(
+    expectedVersion: number,
+    receiptReference: string,
+    receipt: Receipt | null,
+    reason: string | null,
+    context: AccountWriteContext,
+  ): void {
+    this.assertVersion(expectedVersion);
+    const found = this.assertOwnReceipt(receiptReference, receipt);
+    const used = this.settlementsSoFar.some(
+      (settlement) =>
+        settlement.active && settlement.receiptReference === receiptReference,
+    );
+    if (used) {
+      throw new ReceiptHasSettlements(this.detailCode(), receiptReference);
+    }
+    if (this.isSetAside(receiptReference)) {
+      throw new ReceiptAlreadySetAside(this.detailCode(), receiptReference);
+    }
+    const given = requiredReason(reason, this.detailCode());
+    const version = this.nextVersion();
+    this.setAsidesSoFar.push(
+      SetAside.made(receiptReference, {
+        by: context.by,
+        at: context.at,
+        reason: given,
+        version,
+      }),
+    );
+    this.note('set-aside', version, given, null, receiptReference, context);
+    this.recordThat(
+      new ReceiptSetAside(
+        this.detailCode(),
+        context.customerName,
+        given,
+        snapshotOf(found),
+      ),
+    );
+  }
+
+  /**
+   * Brings a receipt set aside back into the sales process, with a reason
+   * (design R6): the version, set aside now, then the reason. The sales
+   * data need not hold it any more.
+   */
+  bringBack(
+    expectedVersion: number,
+    receiptReference: string,
+    reason: string | null,
+    context: AccountWriteContext,
+    describer: AccountDescriber,
+  ): void {
+    this.assertVersion(expectedVersion);
+    const setAside = this.setAsideInForce(receiptReference);
+    if (setAside === null) {
+      throw new ReceiptNotSetAside(this.detailCode(), receiptReference);
+    }
+    const given = requiredReason(reason, this.detailCode());
+    const version = this.nextVersion();
+    setAside.bringBack({
+      by: context.by,
+      at: context.at,
+      reason: given,
+      version,
+    });
+    this.note('bring-back', version, given, null, receiptReference, context);
+    this.recordThat(
+      new ReceiptBroughtBack(
+        this.detailCode(),
+        context.customerName,
+        given,
+        describer.receipt(receiptReference),
+      ),
+    );
+  }
+
+  /**
+   * Sets the opening credit (design R8, the System Admin's — the caller's
+   * to check), with a reason: the version, the reason, then the balance it
+   * leaves — never below 0, so it is never lowered below what is spent of it.
+   * `amount` ≥ 0 (the DTO refuses less first; a plain `Error` here).
+   */
+  setOpeningCredit(
+    expectedVersion: number,
+    amount: bigint,
+    reason: string | null,
+    context: AccountWriteContext,
+  ): void {
+    if (amount < 0n) {
+      throw new Error(`An opening credit is ≥ 0 Rials, not ${amount}`);
+    }
+    this.assertVersion(expectedVersion);
+    const given = requiredReason(reason, this.detailCode());
+    if (this.creditBalance() - this.opening + amount < 0n) {
+      throw new CreditBalanceNegative(this.detailCode());
+    }
+    const before = this.opening;
+    this.opening = amount;
+    this.note(
+      'set-opening-credit',
+      this.nextVersion(),
+      given,
+      amount,
+      null,
+      context,
+    );
+    this.recordThat(
+      new OpeningCreditSet(
+        this.detailCode(),
+        context.customerName,
+        given,
+        before.toString(),
+        amount.toString(),
+      ),
+    );
+  }
+
+  private assertVersion(expectedVersion: number): void {
+    if (expectedVersion !== this.currentVersion) {
+      throw new CustomerAccountChanged(this.detailCode());
+    }
+  }
+
+  /** The receipt, when the sales data holds it now as this customer's. */
+  private assertOwnReceipt(
+    receiptReference: string,
+    receipt: Receipt | null,
+  ): Receipt {
+    if (
+      receipt === null ||
+      receipt.reference !== receiptReference ||
+      receipt.customer.detailCode !== this.detailCode()
+    ) {
+      throw new ReceiptNotFound(this.detailCode(), receiptReference);
+    }
+    return receipt;
+  }
+
+  private assertNotSetAside(receiptReference: string): void {
+    if (this.isSetAside(receiptReference)) {
+      throw new ReceiptIsSetAside(this.detailCode(), receiptReference);
+    }
+  }
+
+  /**
+   * A row's checks, in the contract's order (R): its pro-forma in the sales
+   * data now, the obligation in its record, the pro-forma this customer's
+   * now, the obligation active and firm, and no obligation of the pro-forma
+   * settled from another account.
+   */
+  private assertSettleable(row: SettlementRow): SettleableObligation {
+    const { target } = row;
+    if (target.found === 'no-proforma') {
+      throw new SettlementProformaNotFound(target.proformaReference);
+    }
+    if (target.found === 'no-obligation') {
+      throw new ObligationNotFound(
+        target.proformaReference,
+        target.obligationId,
+      );
+    }
+    const { obligation } = target;
+    if (obligation.customerDetailCode !== this.detailCode()) {
+      throw new ObligationOfAnotherCustomer(
+        obligation.proformaReference,
+        obligation.obligationId,
+      );
+    }
+    if (!obligation.active || obligation.kind !== 'firm') {
+      throw new ObligationNotFirm(
+        obligation.proformaReference,
+        obligation.obligationId,
+      );
+    }
+    if (!obligation.settled.readUnderLock) {
+      throw new Error(
+        `The settlements of ${obligation.proformaReference} were not read under the customer lock`,
+      );
+    }
+    if (obligation.settled.fromAccountOtherThan(this.detailCode())) {
+      throw new ProformaSettledFromAnotherAccount(obligation.proformaReference);
+    }
+    return obligation;
+  }
+
+  private assertAmountsAboveZero(amounts: readonly bigint[]): void {
+    if (amounts.some((amount) => amount <= 0n)) {
+      throw new SettlementAmountZero(this.detailCode());
+    }
+  }
+
+  /**
+   * The rows on each obligation, summed, within what it still owes — every
+   * account's active settlements counted, as read under the customer lock
+   * (`target.settled`), which must hold this account's own.
+   */
+  private assertWithinStillOwed(
+    targets: readonly SettleableObligation[],
+    rows: readonly SettlementRow[],
+  ): void {
+    const asked = new Map<string, bigint>();
+    for (const [index, target] of targets.entries()) {
+      const key = keyOf(target);
+      asked.set(key, (asked.get(key) ?? 0n) + rows[index].amount);
+    }
+    for (const target of targets) {
+      this.assertSettledHoldsOwn(target);
+      const owed = stillOwed(
+        target.amount,
+        target.settled.settledOn(target.obligationId),
+      );
+      if (asked.get(keyOf(target))! > owed) {
+        throw new ObligationAmountExceeded(
+          target.proformaReference,
+          target.obligationId,
+        );
+      }
+    }
+  }
+
+  /** The settlements read for `target` hold this account's own on it — else they were read from another state of it. */
+  private assertSettledHoldsOwn(target: SettleableObligation): void {
+    const missing = this.settlementsSoFar.find(
+      (settlement) =>
+        settlement.active &&
+        settlement.obligation !== null &&
+        settlement.obligation.proformaReference === target.proformaReference &&
+        settlement.obligation.obligationId === target.obligationId &&
+        !target.settled.includes(settlement.id.asString()),
+    );
+    if (missing !== undefined) {
+      throw new Error(
+        `The settlements read for ${target.proformaReference} lack ${missing.id.asString()} of account ${this.detailCode()}`,
+      );
+    }
+  }
+
+  private settlementOf(
+    kind: AccountSettlementKind,
+    settlementId: string,
+  ): AccountSettlement | null {
+    return (
+      this.settlementsSoFar.find(
+        (each) => each.kind === kind && each.id.asString() === settlementId,
+      ) ?? null
+    );
+  }
+
+  private setAsideInForce(receiptReference: string): SetAside | null {
+    return (
+      this.setAsidesSoFar.find(
+        (setAside) =>
+          setAside.inForce() && setAside.receiptReference === receiptReference,
+      ) ?? null
+    );
+  }
+
+  private nextVersion(): number {
+    this.currentVersion += 1;
+    return this.currentVersion;
+  }
+
+  private settle(
+    kind: AccountSettlementKind,
+    receiptReference: string | null,
+    obligation: SettledObligationRef | null,
+    amount: bigint,
+    action: AccountAction,
+    version: number,
+    context: AccountWriteContext,
+  ): void {
+    const settlement = AccountSettlement.made({
+      kind,
+      receiptReference,
+      obligation,
+      amount,
+      by: context.by,
+      at: context.at,
+      version,
+    });
+    this.settlementsSoFar.push(settlement);
+    this.entriesSoFar.push({
+      action,
+      by: context.by,
+      at: context.at,
+      version,
+      reason: null,
+      amount,
+      receiptReference,
+      obligation,
+      settlementId: settlement.id.asString(),
+    });
+  }
+
+  /** A history entry for a write that makes no settlement. */
+  private note(
+    action: AccountAction,
+    version: number,
+    reason: string,
+    amount: bigint | null,
+    receiptReference: string | null,
+    context: AccountWriteContext,
+  ): void {
+    this.entriesSoFar.push({
+      action,
+      by: context.by,
+      at: context.at,
+      version,
+      reason,
+      amount,
+      receiptReference,
+      obligation: null,
+      settlementId: null,
+    });
+  }
+
+  private undoneEvent(
+    settlement: AccountSettlement,
+    reason: string,
+    context: AccountWriteContext,
+    describer: AccountDescriber,
+  ) {
+    const amount = settlement.amount.toString();
+    const { customerName } = context;
+    if (settlement.kind === 'allocation') {
+      return new AllocationUndone(
+        this.detailCode(),
+        customerName,
+        reason,
+        describer.receipt(settlement.receiptReference!),
+        describer.obligation(settlement.obligation!),
+        amount,
+      );
+    }
+    if (settlement.kind === 'credit-move') {
+      return new CreditMoveUndone(
+        this.detailCode(),
+        customerName,
+        reason,
+        describer.receipt(settlement.receiptReference!),
+        amount,
+      );
+    }
+    return new CreditSpendUndone(
+      this.detailCode(),
+      customerName,
+      reason,
+      describer.obligation(settlement.obligation!),
+      amount,
+    );
+  }
+}
+
+const UNDO_ACTIONS: Readonly<Record<AccountSettlementKind, AccountAction>> = {
+  allocation: 'undo-allocation',
+  'credit-move': 'undo-credit-move',
+  'credit-spend': 'undo-credit-spend',
+};
+
+function refOf(obligation: SettleableObligation): SettledObligationRef {
+  return {
+    proformaReference: obligation.proformaReference,
+    obligationId: obligation.obligationId,
+  };
+}
+
+function keyOf(obligation: SettleableObligation): string {
+  return `${obligation.proformaReference}\u0000${obligation.obligationId}`;
+}
+
+function sumOf(amounts: readonly bigint[]): bigint {
+  return amounts.reduce((total, amount) => total + amount, 0n);
+}
+
+function snapshotOf(receipt: Receipt): ReceiptSnapshot {
+  return {
+    reference: receipt.reference,
+    label: receiptLabel(receipt, receipt.reference),
+    description: receipt.description,
+  };
+}
+
+function amountSnapshot(
+  obligation: SettleableObligation,
+  amount: bigint,
+): SettledAmountSnapshot {
+  return {
+    proformaReference: obligation.proformaReference,
+    proformaNumber: obligation.proformaNumber,
+    title: obligation.title,
+    amount: amount.toString(),
+  };
+}

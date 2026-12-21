@@ -1,0 +1,193 @@
+import { SettlementRowRequest } from '@finance/application/commands/account-write';
+import { PROFORMA_MOVE_REASON_MAX_LENGTH } from '@finance/domain/proforma-status.aggregate';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Transform, Type } from 'class-transformer';
+import {
+  ArrayMinSize,
+  IsArray,
+  IsDefined,
+  IsInt,
+  IsNotEmpty,
+  IsString,
+  Max,
+  MaxLength,
+  Min,
+  ValidateIf,
+  ValidateNested,
+} from 'class-validator';
+
+import { trimmed, whenReasonGiven } from '../../proforma/dto/settlement-reason';
+
+/** A whole number of Rials a JSON number carries exactly. */
+const MAX_RIALS = Number.MAX_SAFE_INTEGER;
+
+const AMOUNT_DESCRIPTION =
+  'In Rial, a whole number; 0 or less is 400 settlement-amount-zero, not a validation error';
+
+const REASON_PROPERTY = {
+  type: String,
+  nullable: true,
+  maxLength: PROFORMA_MOVE_REASON_MAX_LENGTH,
+  description:
+    'Why; trimmed. Required and not blank (400 proforma-move-reason-required, after the version)',
+  example: 'اشتباه ثبت شد',
+};
+
+/** What every write on a customer account carries. */
+export class CustomerAccountWriteDto {
+  @IsDefined()
+  @IsString()
+  @IsNotEmpty()
+  @ApiProperty({
+    description: 'The customer’s detail code',
+    example: '02/1/002',
+  })
+  detailCode: string;
+
+  @IsDefined()
+  @IsInt()
+  @Min(0)
+  @ApiProperty({
+    description:
+      'The account’s version the user saw (its page’s `version`); another current version is 409 customer-account-changed',
+    example: 1,
+  })
+  expectedVersion: number;
+}
+
+/** A write that may need a reason. */
+export class CustomerAccountReasonDto extends CustomerAccountWriteDto {
+  @Transform(trimmed)
+  @ValidateIf(whenReasonGiven)
+  @IsString()
+  @MaxLength(PROFORMA_MOVE_REASON_MAX_LENGTH)
+  @ApiPropertyOptional(REASON_PROPERTY)
+  reason?: string | null;
+
+  /** The reason as the domain takes it: `null` when none was sent. */
+  givenReason(): string | null {
+    return this.reason ?? null;
+  }
+}
+
+/** One row of an allocation or a credit spend. */
+export class SettlementRowDto {
+  @IsDefined()
+  @IsString()
+  @IsNotEmpty()
+  @ApiProperty({ example: 'in-memory-2' })
+  proformaReference: string;
+
+  @IsDefined()
+  @IsString()
+  @IsNotEmpty()
+  @ApiProperty({ example: '6f1c1f5e-7a8b-4c2d-9e3f-0a1b2c3d4e5f' })
+  obligationId: string;
+
+  @IsDefined()
+  @IsInt()
+  @Min(-MAX_RIALS)
+  @Max(MAX_RIALS)
+  @ApiProperty({ description: AMOUNT_DESCRIPTION, example: 13_000_000 })
+  amount: number;
+}
+
+function rowsOf(rows: readonly SettlementRowDto[]): SettlementRowRequest[] {
+  return rows.map((row) => ({
+    proformaReference: row.proformaReference,
+    obligationId: row.obligationId,
+    amount: BigInt(row.amount),
+  }));
+}
+
+export class AllocateReceiptDto extends CustomerAccountWriteDto {
+  @IsDefined()
+  @IsString()
+  @IsNotEmpty()
+  @ApiProperty({ example: 'ln-884213' })
+  receiptReference: string;
+
+  @IsArray()
+  @ArrayMinSize(1)
+  @ValidateNested({ each: true })
+  @Type(() => SettlementRowDto)
+  @ApiProperty({ type: SettlementRowDto, isArray: true, minItems: 1 })
+  rows: SettlementRowDto[];
+
+  settlementRows(): SettlementRowRequest[] {
+    return rowsOf(this.rows);
+  }
+}
+
+export class MoveToCreditDto extends CustomerAccountWriteDto {
+  @IsDefined()
+  @IsString()
+  @IsNotEmpty()
+  @ApiProperty({ example: 'ln-884213' })
+  receiptReference: string;
+
+  @IsDefined()
+  @IsInt()
+  @Min(-MAX_RIALS)
+  @Max(MAX_RIALS)
+  @ApiProperty({ description: AMOUNT_DESCRIPTION, example: 12_000_000 })
+  amount: number;
+}
+
+export class SpendCreditDto extends CustomerAccountWriteDto {
+  @IsArray()
+  @ArrayMinSize(1)
+  @ValidateNested({ each: true })
+  @Type(() => SettlementRowDto)
+  @ApiProperty({ type: SettlementRowDto, isArray: true, minItems: 1 })
+  rows: SettlementRowDto[];
+
+  settlementRows(): SettlementRowRequest[] {
+    return rowsOf(this.rows);
+  }
+}
+
+export class UndoAllocationDto extends CustomerAccountReasonDto {
+  @IsDefined()
+  @IsString()
+  @IsNotEmpty()
+  @ApiProperty({ example: '9d0e3a52-1f4b-4c6e-8a7d-2b5c9e1f0a3d' })
+  allocationId: string;
+}
+
+export class UndoCreditSpendDto extends CustomerAccountReasonDto {
+  @IsDefined()
+  @IsString()
+  @IsNotEmpty()
+  @ApiProperty({ example: '9d0e3a52-1f4b-4c6e-8a7d-2b5c9e1f0a3d' })
+  creditSpendId: string;
+}
+
+export class UndoCreditMoveDto extends CustomerAccountReasonDto {
+  @IsDefined()
+  @IsString()
+  @IsNotEmpty()
+  @ApiProperty({ example: '9d0e3a52-1f4b-4c6e-8a7d-2b5c9e1f0a3d' })
+  creditMoveId: string;
+}
+
+/** A set-aside or a bring-back of a receipt. */
+export class ReceiptReasonDto extends CustomerAccountReasonDto {
+  @IsDefined()
+  @IsString()
+  @IsNotEmpty()
+  @ApiProperty({ example: 'ln-884213' })
+  receiptReference: string;
+}
+
+export class SetOpeningCreditDto extends CustomerAccountReasonDto {
+  @IsDefined()
+  @IsInt()
+  @Min(0)
+  @Max(MAX_RIALS)
+  @ApiProperty({
+    description: 'In Rial, a whole number ≥ 0',
+    example: 25_000_000,
+  })
+  amount: number;
+}

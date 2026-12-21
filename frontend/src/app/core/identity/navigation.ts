@@ -155,6 +155,15 @@ const WORK_AREAS: readonly NavigationCategory[] = [
       ['finance/proformas/:reference'],
       'finance',
     ),
+    // Area 4: each customer's receipts, credit and settlements; an account's page (its detail code
+    // one encoded segment) follows the list's rule.
+    page(
+      'finance/customer-accounts',
+      'حساب‌های مشتریان',
+      FINANCE_STAFF,
+      ['finance/customer-accounts/:detailCode'],
+      'finance',
+    ),
   ]),
 ];
 

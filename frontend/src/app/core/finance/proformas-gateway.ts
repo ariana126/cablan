@@ -5,6 +5,7 @@ import { FinanceService } from '../../api/finance/finance.service';
 import {
   ConversionProposalView,
   DeliveryView,
+  ObligationSettlementView,
   InvoiceRefView,
   ObligationView,
   ProformaInvoiceView,
@@ -14,6 +15,7 @@ import {
   SettlementTermView,
   SettlementTermsView,
 } from '../../api/model';
+import { AppReceiptRef, toAppReceiptRef } from './receipt-ref';
 
 /** A pro-forma's commercial status (finance area 1): awaiting while nobody has acted on it. */
 export type AppProformaStatus = 'awaiting' | 'approved' | 'void' | 'closed';
@@ -21,7 +23,8 @@ export type AppProformaStatus = 'awaiting' | 'approved' | 'void' | 'closed';
 /**
  * What needs follow-up as of today in Tehran, in the API's order; the expiry two only while open,
  * the two settlement ones (finance area 2) only while approved, and never both of those; the two
- * invoice ones (finance area 3) in any status.
+ * invoice ones (finance area 3) in any status, and (area 4) settlements from an account other than
+ * its customer's now in any status.
  */
 export type AppProformaFlag =
   | 'expires-soon'
@@ -31,7 +34,8 @@ export type AppProformaFlag =
   | 'incomplete-terms'
   | 'obligations-mismatch'
   | 'invoice-to-convert'
-  | 'invoice-mismatch';
+  | 'invoice-mismatch'
+  | 'customer-mismatch';
 
 /** A status move, in the API's order. */
 export type AppProformaMoveKind = 'approve' | 'step-back' | 'void' | 'close' | 'reopen';
@@ -150,6 +154,19 @@ export interface AppDelivery {
   readonly note: string | null;
 }
 
+/**
+ * What settles a firm obligation (finance area 4): a receipt allocated to it, or the customer's
+ * credit spent on it — from the account named by its detail code.
+ */
+export interface AppObligationSettlement {
+  readonly id: string;
+  readonly kind: 'allocation' | 'credit-spend';
+  readonly amount: number;
+  readonly accountDetailCode: string;
+  /** An allocation's receipt; `null` for a credit spend. */
+  readonly receipt: AppReceiptRef | null;
+}
+
 /** Money the company counts on: firm from a prepayment term, forecast from the others. */
 export interface AppObligation {
   /** Its identity, given when it was made (area 3: what a conversion's shrink names). */
@@ -176,6 +193,12 @@ export interface AppObligation {
   readonly invoice: AppInvoiceRef | null;
   /** The invoice whose conversion took it out — set when `outReason` is `converted`. */
   readonly outInvoice: AppInvoiceRef | null;
+  /** Area 4, in Rial: active allocations and credit spends from every account; `null` for a forecast. */
+  readonly settled: number | null;
+  /** Area 4, in Rial: amount − settled; `null` for a forecast. */
+  readonly stillOwed: number | null;
+  /** Area 4: its active settlements, oldest first; `[]` for a forecast. */
+  readonly settlements: readonly AppObligationSettlement[];
 }
 
 /**
@@ -418,6 +441,23 @@ function toAppObligation(view: Partial<ObligationView>): AppObligation {
     outAt: view.outAt ?? null,
     invoice: toAppInvoiceRef(view.invoice),
     outInvoice: toAppInvoiceRef(view.outInvoice),
+    settled: view.settled ?? null,
+    stillOwed: view.stillOwed ?? null,
+    settlements: (view.settlements ?? []).map((settlement) =>
+      toAppObligationSettlement(settlement),
+    ),
+  };
+}
+
+function toAppObligationSettlement(
+  view: Partial<ObligationSettlementView>,
+): AppObligationSettlement {
+  return {
+    id: view.id ?? '',
+    kind: view.kind ?? 'allocation',
+    amount: view.amount ?? 0,
+    accountDetailCode: view.accountDetailCode ?? '',
+    receipt: toAppReceiptRef(view.receipt),
   };
 }
 

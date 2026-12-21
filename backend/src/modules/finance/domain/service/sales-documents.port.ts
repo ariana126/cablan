@@ -1,6 +1,7 @@
 import { FinanceStartDate } from '@finance/domain/value/finance-start-date.vo';
 import { LinkedInvoice } from '@finance/domain/value/linked-invoice';
 import { ProformaSummary } from '@finance/domain/value/proforma-summary';
+import { Receipt } from '@finance/domain/value/receipt';
 
 /** Injection token of the `SalesDocuments` port. */
 export const SALES_DOCUMENTS = Symbol('SalesDocuments');
@@ -47,4 +48,22 @@ export interface SalesDocuments {
     reference: string,
     start: FinanceStartDate,
   ): Promise<LinkedInvoice[]>;
+  /**
+   * Every customer's receipts dated on or after `start` (area 4, design
+   * §5.1), cheque lines split into their cheques where they add up alike,
+   * in no particular order. One read for the customer list, never one per
+   * customer.
+   */
+  receiptsSince(start: FinanceStartDate): Promise<Receipt[]>;
+  /** The receipts of the customer with this detail code dated on or after `start`, as `receiptsSince` answers them. */
+  receiptsOfCustomer(
+    detailCode: string,
+    start: FinanceStartDate,
+  ): Promise<Receipt[]>;
+  /**
+   * The receipts with these references, whatever their date or customer —
+   * a receipt with settlements the sales data moved or re-dated (design
+   * §5.6). One read; a reference it no longer holds is simply not answered.
+   */
+  receiptsByReferences(references: readonly string[]): Promise<Receipt[]>;
 }

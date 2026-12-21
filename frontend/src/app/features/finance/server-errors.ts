@@ -28,6 +28,19 @@ const MESSAGES: Readonly<Record<string, string>> = {
     'این پیش‌فاکتور فاکتور تبدیل‌شده دارد؛ ابتدا تبدیل‌ها را برگردانید.',
 };
 
+const OBLIGATION_SETTLED = 'این تعهد تسویه شده است؛ ابتدا تخصیص‌های آن را برگردانید.';
+
+/**
+ * Finance area 4's refusal of an area 1–3 write that would take out a settled obligation — a step
+ * back, a void, a terms save, a conversion undo — naming the obligations when the API lists them.
+ */
+function obligationSettledMessage(problem: ProblemDetails): string {
+  const titles = (problem.obligations ?? []).map((title) => `«${title}»`).join('، ');
+  return titles === ''
+    ? OBLIGATION_SETTLED
+    : `تعهد ${titles} تسویه شده است؛ ابتدا تخصیص‌های آن را برگردانید.`;
+}
+
 export interface ProformaMoveRefusal {
   readonly message: string;
   /** Whether it belongs under the «دلیل» field rather than in the dialog's alert. */
@@ -45,6 +58,9 @@ export function proformaMoveRefusal(error: unknown): ProformaMoveRefusal {
   }
   if (problem.type === PROBLEM.proformaMoveReasonRequired) {
     return { message: REASON_REQUIRED, onReason: true };
+  }
+  if (problem.type === PROBLEM.obligationSettled) {
+    return alert(obligationSettledMessage(problem));
   }
   return alert(MESSAGES[problem.type] ?? GENERIC);
 }
@@ -105,6 +121,8 @@ export function settlementRefusal(
   switch (problem.type) {
     case PROBLEM.proformaMoveReasonRequired:
       return { message: REASON_REQUIRED, onReason: true };
+    case PROBLEM.obligationSettled:
+      return alert(obligationSettledMessage(problem));
     case PROBLEM.deliveryInUse: {
       const delivery = deliveryOf(problem);
       const titles = (problem.terms ?? []).map((title) => `«${title}»`).join('، ');
@@ -174,6 +192,9 @@ export function conversionRefusal(error: unknown): ProformaMoveRefusal {
   if (problem.type === PROBLEM.proformaMoveReasonRequired) {
     return { message: REASON_REQUIRED, onReason: true };
   }
+  if (problem.type === PROBLEM.obligationSettled) {
+    return alert(obligationSettledMessage(problem));
+  }
   return alert(CONVERSION_MESSAGES[problem.type] ?? SETTLEMENT_GENERIC);
 }
 
@@ -184,4 +205,59 @@ export function conversionRefusal(error: unknown): ProformaMoveRefusal {
 export function isConversionStale(error: unknown): boolean {
   const type = toProblemDetails(error)?.type;
   return type === PROBLEM.proformaChanged || type === PROBLEM.invoiceAmountChanged;
+}
+
+/**
+ * Finance area 4's refusals of a customer account's writes — allocating, moving to credit, spending
+ * credit, the undos, setting aside and bringing back, the opening credit — by problem `type`, worded
+ * as the pinned contract words them for the API. A missing reason is the «دلیل» field's error;
+ * everything else the open dialog's alert.
+ */
+const ACCOUNT_MESSAGES: Readonly<Record<string, string>> = {
+  [PROBLEM.customerAccountNotFound]: 'حساب این مشتری یافت نشد.',
+  [PROBLEM.customerAccountChanged]: 'این حساب را کاربر دیگری تغییر داده است؛ دوباره ببینید.',
+  [PROBLEM.receiptNotFound]: 'این دریافت در حساب این مشتری یافت نشد.',
+  [PROBLEM.receiptSetAside]: 'این دریافت خارج از فرآیند فروش است.',
+  [PROBLEM.proformaNotFound]: MESSAGES[PROBLEM.proformaNotFound],
+  [PROBLEM.obligationNotFound]: 'این تعهد در این پیش‌فاکتور یافت نشد.',
+  [PROBLEM.obligationOfAnotherCustomer]: 'این تعهد متعلق به مشتری دیگری است.',
+  [PROBLEM.obligationNotFirm]: 'فقط تعهد قطعی فعال تسویه می شود.',
+  [PROBLEM.proformaSettledFromAnotherAccount]:
+    'این پیش‌فاکتور تسویه‌هایی از حساب مشتری دیگری دارد؛ ابتدا آن‌ها را برگردانید.',
+  [PROBLEM.settlementAmountZero]: 'مبلغ باید بیشتر از صفر باشد.',
+  [PROBLEM.receiptAmountExceeded]: 'مبلغ بیش از مانده این دریافت است.',
+  [PROBLEM.obligationAmountExceeded]: 'مبلغ بیش از باقی‌مانده این تعهد است.',
+  [PROBLEM.creditBalanceExceeded]: 'مبلغ بیش از اعتبار حساب مشتری است.',
+  [PROBLEM.settlementNotFound]: 'این تسویه یافت نشد.',
+  [PROBLEM.settlementAlreadyUndone]: 'این تسویه قبلاً برگشته است.',
+  [PROBLEM.creditAlreadySpent]: 'این اعتبار خرج شده است؛ ابتدا مصرف آن را برگردانید.',
+  [PROBLEM.receiptHasSettlements]:
+    'از این دریافت تخصیص یا انتقال به اعتبار ثبت شده است؛ ابتدا آن را برگردانید.',
+  [PROBLEM.receiptAlreadySetAside]: 'این دریافت پیش‌تر از فرآیند فروش خارج شده است.',
+  [PROBLEM.receiptNotSetAside]: 'این دریافت خارج از فرآیند فروش نیست.',
+  [PROBLEM.creditBalanceNegative]: 'با این مبلغ اعتبار حساب مشتری منفی می شود.',
+  [PROBLEM.validationError]: 'اطلاعات واردشده کامل یا درست نیست؛ مبلغ‌ها را بررسی کنید.',
+  [PROBLEM.salesDataUnavailable]: MESSAGES[PROBLEM.salesDataUnavailable],
+};
+
+export function accountRefusal(error: unknown): ProformaMoveRefusal {
+  const alert = (message: string): ProformaMoveRefusal => ({ message, onReason: false });
+  if (error instanceof HttpErrorResponse && error.status === 403) {
+    return alert(ACCESS_DENIED);
+  }
+  const problem = toProblemDetails(error);
+  if (problem === undefined) {
+    return alert(
+      error instanceof HttpErrorResponse && error.status === 0 ? UNREACHABLE : SETTLEMENT_GENERIC,
+    );
+  }
+  if (problem.type === PROBLEM.proformaMoveReasonRequired) {
+    return { message: REASON_REQUIRED, onReason: true };
+  }
+  return alert(ACCOUNT_MESSAGES[problem.type] ?? SETTLEMENT_GENERIC);
+}
+
+/** Someone else wrote the account since the page read it: the page must read it again. */
+export function isAccountChanged(error: unknown): boolean {
+  return toProblemDetails(error)?.type === PROBLEM.customerAccountChanged;
 }

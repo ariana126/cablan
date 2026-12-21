@@ -1,4 +1,5 @@
 import {
+  CustomerAccountNotFound,
   ProformaInvoiceNotFound,
   ProformaNotFound,
 } from '@finance/application/exceptions';
@@ -9,25 +10,45 @@ import { ConversionFirmTotalMismatch } from '@finance/domain/exceptions/conversi
 import { ConversionForecastBelowZero } from '@finance/domain/exceptions/conversion-forecast-below-zero.exception';
 import { ConversionRowsInvalid } from '@finance/domain/exceptions/conversion-rows-invalid.exception';
 import { ConversionShrinkTotalMismatch } from '@finance/domain/exceptions/conversion-shrink-total-mismatch.exception';
+import { CreditAlreadySpent } from '@finance/domain/exceptions/credit-already-spent.exception';
+import { CreditBalanceExceeded } from '@finance/domain/exceptions/credit-balance-exceeded.exception';
+import { CreditBalanceNegative } from '@finance/domain/exceptions/credit-balance-negative.exception';
+import { CustomerAccountChanged } from '@finance/domain/exceptions/customer-account-changed.exception';
 import { DeliveryDateBeforeProforma } from '@finance/domain/exceptions/delivery-date-before-proforma.exception';
 import { DeliveryInUse } from '@finance/domain/exceptions/delivery-in-use.exception';
 import { InvoiceAlreadyConverted } from '@finance/domain/exceptions/invoice-already-converted.exception';
 import { InvoiceAmountChanged } from '@finance/domain/exceptions/invoice-amount-changed.exception';
 import { InvoiceAmountZero } from '@finance/domain/exceptions/invoice-amount-zero.exception';
 import { InvoiceConversionNotFound } from '@finance/domain/exceptions/invoice-conversion-not-found.exception';
+import { ObligationAmountExceeded } from '@finance/domain/exceptions/obligation-amount-exceeded.exception';
+import { ObligationNotFirm } from '@finance/domain/exceptions/obligation-not-firm.exception';
+import { ObligationNotFound } from '@finance/domain/exceptions/obligation-not-found.exception';
+import { ObligationOfAnotherCustomer } from '@finance/domain/exceptions/obligation-of-another-customer.exception';
+import { ObligationSettled } from '@finance/domain/exceptions/obligation-settled.exception';
 import { ObligationsMismatch } from '@finance/domain/exceptions/obligations-mismatch.exception';
 import { ProformaChanged } from '@finance/domain/exceptions/proforma-changed.exception';
 import { ProformaExpired } from '@finance/domain/exceptions/proforma-expired.exception';
 import { ProformaHasConvertedInvoices } from '@finance/domain/exceptions/proforma-has-converted-invoices.exception';
 import { ProformaMoveNotAllowed } from '@finance/domain/exceptions/proforma-move-not-allowed.exception';
-import { ProformaMoveReasonRequired } from '@finance/domain/exceptions/proforma-move-reason-required.exception';
 import { ProformaNotApproved } from '@finance/domain/exceptions/proforma-not-approved.exception';
+import { ProformaSettledFromAnotherAccount } from '@finance/domain/exceptions/proforma-settled-from-another-account.exception';
 import { ProformaStatusChanged } from '@finance/domain/exceptions/proforma-status-changed.exception';
+import { ReasonRequired } from '@finance/domain/exceptions/reason-required.exception';
+import { ReceiptAlreadySetAside } from '@finance/domain/exceptions/receipt-already-set-aside.exception';
+import { ReceiptAmountExceeded } from '@finance/domain/exceptions/receipt-amount-exceeded.exception';
+import { ReceiptHasSettlements } from '@finance/domain/exceptions/receipt-has-settlements.exception';
+import { ReceiptIsSetAside } from '@finance/domain/exceptions/receipt-is-set-aside.exception';
+import { ReceiptNotFound } from '@finance/domain/exceptions/receipt-not-found.exception';
+import { ReceiptNotSetAside } from '@finance/domain/exceptions/receipt-not-set-aside.exception';
 import { SalesDataUnavailable } from '@finance/domain/exceptions/sales-data-unavailable.exception';
+import { SettlementAlreadyUndone } from '@finance/domain/exceptions/settlement-already-undone.exception';
+import { SettlementAmountZero } from '@finance/domain/exceptions/settlement-amount-zero.exception';
 import { SettlementDeliveryNotFound } from '@finance/domain/exceptions/settlement-delivery-not-found.exception';
 import { SettlementDueDateBeforeProforma } from '@finance/domain/exceptions/settlement-due-date-before-proforma.exception';
 import { SettlementNotEditable } from '@finance/domain/exceptions/settlement-not-editable.exception';
+import { SettlementNotFound } from '@finance/domain/exceptions/settlement-not-found.exception';
 import { SettlementPrepaymentDueBasis } from '@finance/domain/exceptions/settlement-prepayment-due-basis.exception';
+import { SettlementProformaNotFound } from '@finance/domain/exceptions/settlement-proforma-not-found.exception';
 import { SettlementRemainderZero } from '@finance/domain/exceptions/settlement-remainder-zero.exception';
 import { SettlementTermsExceedFinalAmount } from '@finance/domain/exceptions/settlement-terms-exceed-final-amount.exception';
 import { SettlementTermsIncomplete } from '@finance/domain/exceptions/settlement-terms-incomplete.exception';
@@ -55,7 +76,7 @@ const PROBLEM_OF: ReadonlyArray<[ExceptionClass, FinanceProblem]> = [
   [ProformaNotFound, FINANCE_PROBLEMS.proformaNotFound],
   [ProformaStatusChanged, FINANCE_PROBLEMS.proformaStatusChanged],
   [ProformaMoveNotAllowed, FINANCE_PROBLEMS.proformaMoveNotAllowed],
-  [ProformaMoveReasonRequired, FINANCE_PROBLEMS.proformaMoveReasonRequired],
+  [ReasonRequired, FINANCE_PROBLEMS.proformaMoveReasonRequired],
   [ApprovalDateInFuture, FINANCE_PROBLEMS.approvalDateInFuture],
   [ApprovalDateBeforeProforma, FINANCE_PROBLEMS.approvalDateBeforeProforma],
   [ProformaExpired, FINANCE_PROBLEMS.proformaExpired],
@@ -98,12 +119,40 @@ const PROBLEM_OF: ReadonlyArray<[ExceptionClass, FinanceProblem]> = [
     SettlementTermsLockedByConversion,
     FINANCE_PROBLEMS.settlementTermsLockedByConversion,
   ],
+  // Area 4.
+  [CustomerAccountNotFound, FINANCE_PROBLEMS.customerAccountNotFound],
+  [CustomerAccountChanged, FINANCE_PROBLEMS.customerAccountChanged],
+  [ReceiptNotFound, FINANCE_PROBLEMS.receiptNotFound],
+  [ReceiptIsSetAside, FINANCE_PROBLEMS.receiptSetAside],
+  [ObligationNotFound, FINANCE_PROBLEMS.obligationNotFound],
+  [ObligationOfAnotherCustomer, FINANCE_PROBLEMS.obligationOfAnotherCustomer],
+  [ObligationNotFirm, FINANCE_PROBLEMS.obligationNotFirm],
+  [
+    ProformaSettledFromAnotherAccount,
+    FINANCE_PROBLEMS.proformaSettledFromAnotherAccount,
+  ],
+  [SettlementAmountZero, FINANCE_PROBLEMS.settlementAmountZero],
+  [ReceiptAmountExceeded, FINANCE_PROBLEMS.receiptAmountExceeded],
+  [ObligationAmountExceeded, FINANCE_PROBLEMS.obligationAmountExceeded],
+  [CreditBalanceExceeded, FINANCE_PROBLEMS.creditBalanceExceeded],
+  [SettlementNotFound, FINANCE_PROBLEMS.settlementNotFound],
+  [SettlementAlreadyUndone, FINANCE_PROBLEMS.settlementAlreadyUndone],
+  [CreditAlreadySpent, FINANCE_PROBLEMS.creditAlreadySpent],
+  [ReceiptHasSettlements, FINANCE_PROBLEMS.receiptHasSettlements],
+  [ReceiptAlreadySetAside, FINANCE_PROBLEMS.receiptAlreadySetAside],
+  [ReceiptNotSetAside, FINANCE_PROBLEMS.receiptNotSetAside],
+  [CreditBalanceNegative, FINANCE_PROBLEMS.creditBalanceNegative],
+  [ObligationSettled, FINANCE_PROBLEMS.obligationSettled],
+  // A row naming a pro-forma not in the sales data now: area 1's problem.
+  [SettlementProformaNotFound, FINANCE_PROBLEMS.proformaNotFound],
 ];
 
 /**
  * Finance's problems, each `detail` the Persian sentence the user reads —
  * built from the exception where it names a delivery (and, for
- * `delivery-in-use`, the terms naming it, also sent as `terms`).
+ * `delivery-in-use`, the terms naming it, also sent as `terms`); area 4's
+ * `obligation-settled` sends the settled obligations' titles as
+ * `obligations`.
  * The sales data being unreadable is the server's side, not the request's:
  * a 503, so the client shows it and the rest of the app carries on; its
  * cause stays in the log, never in the response.
@@ -149,6 +198,16 @@ export class FinanceExceptionMapper implements ExceptionMapper {
         problem.title,
         problem.status,
         settlementDeliveryNotFoundDetail(exception.deliveryNumber),
+      );
+    }
+    if (exception instanceof ObligationSettled) {
+      return new ProblemDetail(
+        problem.type,
+        problem.title,
+        problem.status,
+        problem.detail,
+        undefined,
+        { obligations: [...exception.titles] },
       );
     }
     if (exception instanceof DeliveryInUse) {

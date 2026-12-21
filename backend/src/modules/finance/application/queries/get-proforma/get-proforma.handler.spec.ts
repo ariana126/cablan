@@ -1,11 +1,18 @@
 import { ProformaNotFound } from '@finance/application/exceptions';
 import {
+  accountSettling,
+  CUSTOMER_CODE,
+  deposit,
+  prepaymentOf,
+} from '@finance/application/support/account-fixtures';
+import {
   approvedWithBrdTerms,
   CONVERSION_PROFORMA,
   linkedInvoice,
 } from '@finance/application/support/conversion-fixtures';
 import { FixedClock } from '@finance/application/support/fixed-clock';
 import { FixedFinanceStartDates } from '@finance/application/support/fixed-finance-start-dates';
+import { InMemoryCustomerAccountRepository } from '@finance/application/support/in-memory-customer-account-repository';
 import { InMemoryProformaStatusRepository } from '@finance/application/support/in-memory-proforma-status-repository';
 import { StubSalesDocuments } from '@finance/application/support/stub-sales-documents';
 import { ProformaStatus } from '@finance/domain/proforma-status.aggregate';
@@ -13,6 +20,7 @@ import { CalendarDate } from '@finance/domain/value/calendar-date.vo';
 import { DeliverySchedule } from '@finance/domain/value/delivery-schedule';
 import { FinanceStartDate } from '@finance/domain/value/finance-start-date.vo';
 import { ProformaSummary } from '@finance/domain/value/proforma-summary';
+import { SettledObligations } from '@finance/domain/value/settled-obligations';
 import { SettlementTerm } from '@finance/domain/value/settlement-term';
 import { SettlementTerms } from '@finance/domain/value/settlement-terms';
 
@@ -38,13 +46,15 @@ function makeSut() {
   const salesDocuments = new StubSalesDocuments();
   salesDocuments.answers(PROFORMA);
   const statuses = new InMemoryProformaStatusRepository();
+  const accounts = new InMemoryCustomerAccountRepository();
   const sut = new GetProformaHandler(
     salesDocuments,
     new FixedFinanceStartDates(FinanceStartDate.fromString('2026-10-23')),
     statuses,
+    accounts,
     new FixedClock(NOW),
   );
-  return { sut, salesDocuments, statuses };
+  return { sut, salesDocuments, statuses, accounts };
 }
 
 describe('GetProformaHandler', () => {
@@ -65,6 +75,7 @@ describe('GetProformaHandler', () => {
       invoices: [],
       obligationInvoices: new Map(),
       invoiceNumbers: new Map(),
+      obligationSettlements: new Map(),
     });
   });
 
@@ -76,8 +87,14 @@ describe('GetProformaHandler', () => {
       proforma: PROFORMA,
       by,
       at: new Date('2026-12-19T06:30:00.000Z'),
+      settled: SettledObligations.none(),
     });
-    record.close('approved', 'تسویه شد', { proforma: PROFORMA, by, at: NOW });
+    record.close('approved', 'تسویه شد', {
+      proforma: PROFORMA,
+      by,
+      at: NOW,
+      settled: SettledObligations.none(),
+    });
     await statuses.save(record);
 
     const detail = await sut.execute(new GetProformaQuery('ref-1'));
@@ -120,6 +137,7 @@ describe('GetProformaHandler', () => {
       proforma: PROFORMA,
       by: { userId: 'user-1', name: 'کریمی' },
       at: NOW,
+      settled: SettledObligations.none(),
     });
     await statuses.save(record);
 
@@ -138,7 +156,12 @@ describe('GetProformaHandler', () => {
     // days after the invoice of delivery 1; approved on 2026-12-18.
     function approvedWithTerms() {
       const record = ProformaStatus.untouched('ref-1');
-      const context = { proforma: PROFORMA, by: BY, at: NOW };
+      const context = {
+        proforma: PROFORMA,
+        by: BY,
+        at: NOW,
+        settled: SettledObligations.none(),
+      };
       record.saveDeliveries(
         0,
         DeliverySchedule.of([
@@ -260,6 +283,7 @@ describe('GetProformaHandler', () => {
         proforma: PROFORMA,
         by: BY,
         at: NOW,
+        settled: SettledObligations.none(),
       });
       await statuses.save(record);
 
@@ -295,6 +319,7 @@ describe('GetProformaHandler', () => {
           proforma: CONVERSION_PROFORMA,
           by: { userId: 'u', name: 'یاشار' },
           at: NOW,
+          settled: SettledObligations.none(),
         },
       );
       await statuses.save(record);
@@ -302,6 +327,7 @@ describe('GetProformaHandler', () => {
         salesDocuments,
         new FixedFinanceStartDates(FinanceStartDate.fromString('2026-10-23')),
         statuses,
+        new InMemoryCustomerAccountRepository(),
         new FixedClock(NOW),
       );
       return { sut, salesDocuments };
@@ -388,5 +414,107 @@ describe('GetProformaHandler', () => {
       expect(detail.invoiceNumbers.get('inv-10347')).toBe('10347');
       expect(detail.history[0].invoiceReference).toBe('inv-10347');
     });
+  });
+});
+
+async function settledSut(accountCode = CUSTOMER_CODE) {
+  const salesDocuments = new StubSalesDocuments();
+  salesDocuments.answers(CONVERSION_PROFORMA);
+  const statuses = new InMemoryProformaStatusRepository();
+  const record = approvedWithBrdTerms(NOW);
+  await statuses.save(record);
+  const prepayment = prepaymentOf(record);
+  const accounts = new InMemoryCustomerAccountRepository().holds(
+    accountSettling(prepayment, 13_000_000n, NOW, accountCode),
+  );
+  const sut = new GetProformaHandler(
+    salesDocuments,
+    new FixedFinanceStartDates(FinanceStartDate.fromString('2026-10-23')),
+    statuses,
+    accounts,
+    new FixedClock(NOW),
+  );
+  return { sut, salesDocuments, prepayment, record };
+}
+
+describe('GetProformaHandler with settlements (area 4)', () => {
+  it('reads what is settled and still owed of each firm obligation, with what settles it', async () => {
+    const { sut, salesDocuments, prepayment } = await settledSut();
+    salesDocuments.receives(deposit('520', 30_000_000n));
+
+    const detail = await sut.execute(new GetProformaQuery('ref-1'));
+
+    const settlement = detail.obligationSettlements.get(
+      prepayment.id.asString(),
+    );
+    expect(settlement?.settled).toBe(13_000_000n);
+    expect(settlement?.stillOwed).toBe(17_000_000n);
+    expect(
+      settlement?.settlements.map((each) => ({ ...each, id: undefined })),
+    ).toEqual([
+      {
+        id: undefined,
+        kind: 'allocation',
+        amount: 13_000_000n,
+        accountDetailCode: CUSTOMER_CODE,
+        receipt: {
+          reference: 'rcp-520-1',
+          label: 'دریافت سند 520',
+          description: 'واریز به ملی 6007',
+          inNosa: true,
+        },
+      },
+    ]);
+  });
+
+  it('reads a firm obligation nothing settles as all owed, and leaves forecasts out', async () => {
+    const { sut, record } = await settledSut();
+    const forecasts = record
+      .obligations()
+      .filter((each) => each.kind === 'forecast');
+
+    const detail = await sut.execute(new GetProformaQuery('ref-1'));
+
+    expect(forecasts.length).toBeGreaterThan(0);
+    for (const forecast of forecasts) {
+      expect(detail.obligationSettlements.has(forecast.id.asString())).toBe(
+        false,
+      );
+    }
+  });
+
+  it('names a receipt the sales data no longer holds by its reference', async () => {
+    const { sut, prepayment } = await settledSut();
+
+    const detail = await sut.execute(new GetProformaQuery('ref-1'));
+
+    expect(
+      detail.obligationSettlements.get(prepayment.id.asString())?.settlements[0]
+        .receipt,
+    ).toEqual({
+      reference: 'rcp-520-1',
+      label: 'دریافت rcp-520-1',
+      description: null,
+      inNosa: false,
+    });
+  });
+
+  it('offers only the close while an obligation is settled', async () => {
+    const { sut } = await settledSut();
+
+    const detail = await sut.execute(new GetProformaQuery('ref-1'));
+
+    expect(detail.allowedMoves).toEqual(['close']);
+  });
+
+  it('flags a customer mismatch when the settlements come from another account than its customer’s now', async () => {
+    const { sut: matching } = await settledSut();
+    const { sut: mismatched } = await settledSut('02/5/620');
+
+    const same = await matching.execute(new GetProformaQuery('ref-1'));
+    const other = await mismatched.execute(new GetProformaQuery('ref-1'));
+
+    expect(same.flags).not.toContain('customer-mismatch');
+    expect(other.flags).toContain('customer-mismatch');
   });
 });

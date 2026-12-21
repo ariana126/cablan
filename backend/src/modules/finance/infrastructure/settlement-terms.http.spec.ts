@@ -1,6 +1,11 @@
+import { CustomerAccountReader } from '@finance/application/service/customer-account.reader';
+import { ProformaObligationReader } from '@finance/application/service/proforma-obligation.reader';
 import { ProformaStatusReader } from '@finance/application/service/proforma-status.reader';
 import { FixedClock } from '@finance/application/support/fixed-clock';
+import { InMemoryCustomerAccountRepository } from '@finance/application/support/in-memory-customer-account-repository';
 import { InMemoryProformaStatusRepository } from '@finance/application/support/in-memory-proforma-status-repository';
+import { CustomerAccountRepository } from '@finance/domain/service/customer-account.repository';
+import { ObligationSettlements } from '@finance/domain/service/obligation-settlements.port';
 import { ProformaStatusRepository } from '@finance/domain/service/proforma-status.repository';
 import { Clock, Role } from '@framework/domain';
 import {
@@ -81,11 +86,16 @@ describe('settlement terms and deliveries over HTTP', () => {
   beforeEach(async () => {
     const finance: DynamicModule = FinanceModule.register(TEST_STACK);
     const statuses = new InMemoryProformaStatusRepository();
+    const accounts = new InMemoryCustomerAccountRepository();
     sut = await signedInTestApp(
       [CqrsModule.forRoot(), finance, FinanceTestingModule.register(finance)],
       [
         { token: ProformaStatusRepository, useValue: statuses },
         { token: ProformaStatusReader, useValue: statuses },
+        { token: ProformaObligationReader, useValue: statuses },
+        { token: CustomerAccountRepository, useValue: accounts },
+        { token: CustomerAccountReader, useValue: accounts },
+        { token: ObligationSettlements, useValue: accounts },
         { token: Clock, useValue: new FixedClock(NOW) },
       ],
     );
@@ -223,6 +233,9 @@ describe('settlement terms and deliveries over HTTP', () => {
         outAt: null,
         invoice: null,
         outInvoice: null,
+        settled: 0,
+        stillOwed: 49_776_000,
+        settlements: [],
       },
       {
         id: ANY_ID,
@@ -236,6 +249,9 @@ describe('settlement terms and deliveries over HTTP', () => {
         outAt: null,
         invoice: null,
         outInvoice: null,
+        settled: null,
+        stillOwed: null,
+        settlements: [],
       },
     ]);
   });

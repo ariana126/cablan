@@ -3,6 +3,7 @@ import {
   FINANCE_START_DATES,
   type FinanceStartDates,
 } from '@finance/domain/service/finance-start-dates.port';
+import { ObligationSettlements } from '@finance/domain/service/obligation-settlements.port';
 import {
   SALES_DOCUMENTS,
   type SalesDocuments,
@@ -15,6 +16,10 @@ import {
   settlementFlags,
 } from '@finance/domain/value/proforma-flags';
 import { ProformaSummary } from '@finance/domain/value/proforma-summary';
+import {
+  ActiveSettlement,
+  SettledObligations,
+} from '@finance/domain/value/settled-obligations';
 import { Clock } from '@framework/domain';
 import { Inject } from '@nestjs/common';
 import { IQueryHandler, QueryHandler } from '@nestjs/cqrs';
@@ -27,7 +32,8 @@ import { ListProformasQuery } from './list-proformas.query';
  * date on (the domain's rule, applied here whatever the port answered),
  * newest first — by date, then by number — every status. One read of the
  * sales data's pro-formas, one of its linked invoices (area 3 — never one
- * per pro-forma) and one of the status records, matched by reference; a
+ * per pro-forma), one of the status records and (area 4) one of the active
+ * settlements on their obligations, for `customer-mismatch`, matched by reference; a
  * pro-forma without a record is awaiting. Flags are as of today in Tehran
  * and, for the settlement's, the final amount the sales data reads now.
  * `SalesDataUnavailable` propagates.
@@ -38,6 +44,7 @@ export class ListProformasHandler implements IQueryHandler<ListProformasQuery> {
     @Inject(SALES_DOCUMENTS) private readonly salesDocuments: SalesDocuments,
     @Inject(FINANCE_START_DATES) private readonly startDates: FinanceStartDates,
     private readonly statuses: ProformaStatusReader,
+    private readonly settlements: ObligationSettlements,
     private readonly clock: Clock,
   ) {}
 
@@ -46,6 +53,16 @@ export class ListProformasHandler implements IQueryHandler<ListProformasQuery> {
     const proformas = await this.salesDocuments.proformasSince(start);
     const invoices = await this.salesDocuments.invoicesLinkedSince(start);
     const rows = await this.statuses.currentStatuses();
+    const settled = await this.settlements.activeOn(
+      proformas.map((proforma) => proforma.reference),
+    );
+    const settledByProforma = new Map<string, ActiveSettlement[]>();
+    for (const settlement of settled) {
+      settledByProforma.set(settlement.proformaReference, [
+        ...(settledByProforma.get(settlement.proformaReference) ?? []),
+        settlement,
+      ]);
+    }
     const linked = new Map<string, LinkedInvoice[]>();
     for (const invoice of invoices) {
       linked.set(invoice.proformaReference, [
@@ -73,6 +90,11 @@ export class ListProformasHandler implements IQueryHandler<ListProformasQuery> {
               linked.get(proforma.reference) ?? [],
               record?.activeConversions ?? [],
             ),
+            ...(SettledObligations.of(
+              settledByProforma.get(proforma.reference) ?? [],
+            ).fromAccountOtherThan(proforma.customer?.detailCode ?? null)
+              ? (['customer-mismatch'] as const)
+              : []),
           ],
         };
       });

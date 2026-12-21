@@ -1,0 +1,286 @@
+import {
+  AppAccountEntry,
+  AppCustomerAccount,
+  AppCustomerAccountFlag,
+  AppCustomerAccountSummary,
+  AppObligationRef,
+  AppReceipt,
+  AppReceiptFlag,
+  AppSettlement,
+} from '../../core/finance/customer-accounts-gateway';
+import { AppObligationSettlement } from '../../core/finance/proformas-gateway';
+import { AppReceiptRef } from '../../core/finance/receipt-ref';
+import { formatPersianNumber, toLatinDigits } from '../../core/i18n/persian-numerals';
+
+/**
+ * Finance area 4's words (design `2026-12-21-finance-receipts-credit-design.md` §5.4; the pinned
+ * contract's "UI markup contract" in its plan). The acceptance suite reads them verbatim — the
+ * account list and page, the buttons, the dialog titles, the amount fields' names and the history —
+ * so a change here is a change of that contract. Amounts are Persian digits, grouped; identifiers
+ * (voucher, cheque and pro-forma numbers, detail codes) keep Latin digits.
+ */
+
+/** What a cell with nothing in it says — the Gherkin's «-». */
+export const NOTHING = '-';
+
+const NOT_IN_NOSA = 'در نوسا یافت نشد';
+
+export const ACCOUNT_FLAG_LABELS: Readonly<Record<AppCustomerAccountFlag, string>> = {
+  'unallocated-receipt': 'دریافت تخصیص‌نیافته',
+  'cheque-mismatch': 'مغایرت چک',
+  'receipt-mismatch': 'مغایرت دریافت',
+  'customer-mismatch': 'مغایرت مشتری',
+};
+
+/** How each account flag is followed up — on this page, or in Nosa. */
+export const ACCOUNT_FLAG_FIXES: Readonly<Record<AppCustomerAccountFlag, string>> = {
+  'unallocated-receipt':
+    'دریافت را در بخش «دریافت‌ها» تخصیص دهید، به اعتبار منتقل کنید یا از فرآیند فروش خارج کنید.',
+  'cheque-mismatch':
+    'سطرهای چک یک سند و چک‌های مشتری در آن در نوسا با هم نمی‌خوانند؛ سند را در نوسا اصلاح کنید.',
+  'receipt-mismatch':
+    'دریافتی که از آن تسویه شده در نوسا تغییر کرده است؛ تسویه‌های آن را بررسی کنید و در صورت نیاز برگردانید.',
+  'customer-mismatch':
+    'پیش‌فاکتوری که از این حساب تسویه شده اکنون در نوسا به مشتری دیگری تعلق دارد؛ تسویه‌های آن را برگردانید.',
+};
+
+const RECEIPT_FLAG_LABELS: Readonly<Record<AppReceiptFlag, string>> = {
+  'cheque-mismatch': ACCOUNT_FLAG_LABELS['cheque-mismatch'],
+  'receipt-mismatch': ACCOUNT_FLAG_LABELS['receipt-mismatch'],
+};
+
+const RECEIPT_KIND_LABELS: Readonly<Record<NonNullable<AppReceipt['kind']>, string>> = {
+  cheque: 'چک',
+  cash: 'نقد/واریز',
+};
+
+export const SET_ASIDE = 'خارج از فرآیند فروش';
+
+/** The page's two account-wide actions: their buttons and their dialogs' titles. */
+export const SPEND_CREDIT = 'تسویه از اعتبار';
+export const SET_OPENING_CREDIT = 'ثبت اعتبار اولیه';
+
+/** Where a pro-forma's settlement came from when it is the customer's credit. */
+export const FROM_CREDIT = 'اعتبار حساب مشتری';
+
+/** «حساب مشتری الکتریک پارس (02/1/002)» — the code stands in for a name Nosa lacks. */
+export function accountHeading(
+  account: Pick<AppCustomerAccountSummary, 'name' | 'detailCode'>,
+): string {
+  return `حساب مشتری ${account.name ?? account.detailCode} (${account.detailCode})`;
+}
+
+/** The labels joined «، », «-» for none. */
+export function accountFlagsText(flags: readonly AppCustomerAccountFlag[]): string {
+  return joined(flags.map((flag) => ACCOUNT_FLAG_LABELS[flag]));
+}
+
+/** A receipt's flags; a mismatch on one Nosa no longer holds says so. */
+export function receiptFlagsText(receipt: Pick<AppReceipt, 'flags' | 'inNosa'>): string {
+  return joined(
+    receipt.flags.map((flag) =>
+      flag === 'receipt-mismatch' && !receipt.inNosa
+        ? `${RECEIPT_FLAG_LABELS[flag]} — ${NOT_IN_NOSA}`
+        : RECEIPT_FLAG_LABELS[flag],
+    ),
+  );
+}
+
+export function receiptKindText(receipt: Pick<AppReceipt, 'kind'>): string {
+  return receipt.kind === null ? NOTHING : RECEIPT_KIND_LABELS[receipt.kind];
+}
+
+/** Nosa's description; a receipt Nosa no longer holds by its reference. */
+export function receiptDescriptionText(
+  receipt: Pick<AppReceipt, 'description' | 'inNosa' | 'reference'>,
+): string {
+  if (!receipt.inNosa) {
+    return `${receipt.reference} (${NOT_IN_NOSA})`;
+  }
+  return receipt.description ?? NOTHING;
+}
+
+export function receiptStateText(receipt: Pick<AppReceipt, 'setAside'>): string {
+  return receipt.setAside === null ? NOTHING : SET_ASIDE;
+}
+
+/**
+ * Every receipt's label (the contract's "Receipt label"): the server's own wherever a settlement or
+ * a history entry names the receipt, else built by the same rule — «چک <number>» for a split cheque,
+ * «دریافت سند <voucher>» for a line (« (<k>)» when the customer has several lines in that voucher, in
+ * the order the page lists them), «دریافت <reference>» for one Nosa no longer holds.
+ */
+export function receiptLabels(
+  account: Pick<AppCustomerAccount, 'receipts' | 'settlements'> &
+    Partial<Pick<AppCustomerAccount, 'history'>>,
+): ReadonlyMap<string, string> {
+  const linesPerVoucher = new Map<string, string[]>();
+  for (const receipt of account.receipts) {
+    if (receipt.inNosa && receipt.cheque === null && receipt.voucherNumber !== null) {
+      const lines = linesPerVoucher.get(receipt.voucherNumber) ?? [];
+      lines.push(receipt.reference);
+      linesPerVoucher.set(receipt.voucherNumber, lines);
+    }
+  }
+  const labels = new Map<string, string>();
+  for (const receipt of account.receipts) {
+    labels.set(receipt.reference, builtLabel(receipt, linesPerVoucher));
+  }
+  const named = [...account.settlements, ...(account.history ?? [])]
+    .map((row) => row.receipt)
+    .filter((ref): ref is AppReceiptRef => ref !== null);
+  for (const ref of named) {
+    if (ref.label !== '') {
+      labels.set(ref.reference, ref.label);
+    }
+  }
+  return labels;
+}
+
+function builtLabel(receipt: AppReceipt, linesPerVoucher: ReadonlyMap<string, string[]>): string {
+  if (!receipt.inNosa || receipt.voucherNumber === null) {
+    return `دریافت ${receipt.reference}`;
+  }
+  if (receipt.cheque !== null) {
+    return `چک ${receipt.cheque.number}`;
+  }
+  const lines = linesPerVoucher.get(receipt.voucherNumber) ?? [];
+  const place = lines.length > 1 ? ` (${lines.indexOf(receipt.reference) + 1})` : '';
+  return `دریافت سند ${receipt.voucherNumber}${place}`;
+}
+
+/** «تخصیص <label>» — the allocate dialog's title and its row button's name. */
+export function allocateTitle(label: string): string {
+  return `تخصیص ${label}`;
+}
+
+export function moveToCreditTitle(label: string): string {
+  return `انتقال ${label} به اعتبار`;
+}
+
+export function setAsideTitle(label: string): string {
+  return `خارج کردن ${label} از فرآیند فروش`;
+}
+
+export function bringBackTitle(label: string): string {
+  return `بازگرداندن ${label} به فرآیند فروش`;
+}
+
+/** A pro-forma inside a sentence or a name: its number, else (Nosa lost it) its reference. */
+function proformaName(obligation: AppObligationRef): string {
+  return obligation.proformaNumber ?? obligation.proformaReference;
+}
+
+/** A table's «پیش‌فاکتور» cell: the number, or «<reference> (در نوسا یافت نشد)». */
+export function proformaNumberText(obligation: AppObligationRef): string {
+  return obligation.proformaNumber ?? `${obligation.proformaReference} (${NOT_IN_NOSA})`;
+}
+
+/** «پیش‌پرداخت پیش‌فاکتور 1405090801». */
+function obligationName(obligation: AppObligationRef | null): string {
+  return obligation === null ? '' : `${obligation.title} پیش‌فاکتور ${proformaName(obligation)}`;
+}
+
+function receiptName(receipt: AppReceiptRef | null): string {
+  return receipt?.label ?? '';
+}
+
+/** «مبلغ <title> پیش‌فاکتور <n>» — an allocatable row's amount field. */
+export function amountFieldLabel(obligation: AppObligationRef): string {
+  return `مبلغ ${obligationName(obligation)}`;
+}
+
+/** «تخصیص <receipt> به <title> پیش‌فاکتور <n>», «انتقال <receipt> به اعتبار», «خرج اعتبار برای …». */
+export function settlementText(
+  settlement: Pick<AppSettlement, 'kind' | 'receipt' | 'obligation'>,
+): string {
+  switch (settlement.kind) {
+    case 'allocation':
+      return `تخصیص ${receiptName(settlement.receipt)} به ${obligationName(settlement.obligation)}`;
+    case 'credit-move':
+      return `انتقال ${receiptName(settlement.receipt)} به اعتبار`;
+    case 'credit-spend':
+      return `خرج اعتبار برای ${obligationName(settlement.obligation)}`;
+  }
+}
+
+/** «برگشت <settlement>» — the undo button's name and its dialog's title. */
+export function undoSettlementTitle(
+  settlement: Pick<AppSettlement, 'kind' | 'receipt' | 'obligation'>,
+): string {
+  return `برگشت ${settlementText(settlement)}`;
+}
+
+/** One history entry's «تغییر», the amount grouped after a colon. */
+export function historyEntryText(entry: AppAccountEntry): string {
+  const amount = entry.amount === null ? '' : `: ${formatPersianNumber(entry.amount)}`;
+  const receipt = receiptName(entry.receipt);
+  const obligation = obligationName(entry.obligation);
+  switch (entry.action) {
+    case 'allocate':
+      return `تخصیص ${receipt} به ${obligation}${amount}`;
+    case 'undo-allocation':
+      return `برگشت تخصیص ${receipt} به ${obligation}${amount}`;
+    case 'move-to-credit':
+      return `انتقال ${receipt} به اعتبار${amount}`;
+    case 'undo-credit-move':
+      return `برگشت انتقال ${receipt} به اعتبار${amount}`;
+    case 'spend-credit':
+      return `خرج اعتبار برای ${obligation}${amount}`;
+    case 'undo-credit-spend':
+      return `برگشت خرج اعتبار برای ${obligation}${amount}`;
+    case 'set-aside':
+      return setAsideTitle(receipt);
+    case 'bring-back':
+      return bringBackTitle(receipt);
+    case 'set-opening-credit':
+      return `${SET_OPENING_CREDIT}${amount}`;
+  }
+}
+
+/** The pro-forma page's «از»: «<receipt label> (<description>)», the label alone, or the credit. */
+export function obligationSourceText(settlement: AppObligationSettlement): string {
+  if (settlement.kind === 'credit-spend' || settlement.receipt === null) {
+    return FROM_CREDIT;
+  }
+  const { label, description } = settlement.receipt;
+  return description ? `${label} (${description})` : label;
+}
+
+/**
+ * A Rial amount as typed: Persian, Arabic-Indic or Latin digits, grouped with «,» or «٬» or spaces.
+ * `null` for nothing typed, `NaN` for anything but a whole number ≥ 0.
+ */
+export function parseRialAmount(text: string): number | null {
+  const plain = toLatinDigits(text).replace(/[,٬\s]/g, '');
+  if (plain === '') {
+    return null;
+  }
+  return /^\d+$/.test(plain) ? Number(plain) : NaN;
+}
+
+function joined(labels: readonly string[]): string {
+  return labels.length === 0 ? NOTHING : labels.join('، ');
+}
+
+export const AMOUNT_REQUIRED = 'مبلغ را وارد کنید.';
+const AMOUNT_NOT_WHOLE = 'مبلغ را با رقم و بدون اعشار بنویسید.';
+const AMOUNT_NOT_POSITIVE = 'مبلغ باید بیشتر از صفر باشد.';
+
+/**
+ * What is wrong with a Rial amount as typed, `undefined` when nothing is: blank (unless `optional`),
+ * not a whole number, or zero where it must be above it.
+ */
+export function rialAmountError(
+  text: string,
+  { allowZero = false, optional = false }: { allowZero?: boolean; optional?: boolean } = {},
+): string | undefined {
+  const amount = parseRialAmount(text);
+  if (amount === null) {
+    return optional ? undefined : AMOUNT_REQUIRED;
+  }
+  if (Number.isNaN(amount)) {
+    return AMOUNT_NOT_WHOLE;
+  }
+  return amount === 0 && !allowZero ? AMOUNT_NOT_POSITIVE : undefined;
+}

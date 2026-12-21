@@ -8,15 +8,15 @@ import { ObligationsMismatch } from './exceptions/obligations-mismatch.exception
 import { ProformaChanged } from './exceptions/proforma-changed.exception';
 import { ProformaHasConvertedInvoices } from './exceptions/proforma-has-converted-invoices.exception';
 import { ProformaMoveNotAllowed } from './exceptions/proforma-move-not-allowed.exception';
-import { ProformaMoveReasonRequired } from './exceptions/proforma-move-reason-required.exception';
 import { ProformaNotApproved } from './exceptions/proforma-not-approved.exception';
+import { ReasonRequired } from './exceptions/reason-required.exception';
 import { SettlementNotEditable } from './exceptions/settlement-not-editable.exception';
 import { SettlementTermsIncomplete } from './exceptions/settlement-terms-incomplete.exception';
 import { SettlementTermsLockedByConversion } from './exceptions/settlement-terms-locked-by-conversion.exception';
 import {
-  ProformaMoveContext,
   ProformaStatus,
   ProformaStatusState,
+  ProformaWriteContext,
 } from './proforma-status.aggregate';
 import { CalendarDate } from './value/calendar-date.vo';
 import { ConversionRequest } from './value/conversion-proposal';
@@ -24,6 +24,7 @@ import { DeliverySchedule } from './value/delivery-schedule';
 import { LinkedInvoice } from './value/linked-invoice';
 import { Obligation } from './value/obligation';
 import { ProformaSummary } from './value/proforma-summary';
+import { SettledObligations } from './value/settled-obligations';
 import { SettlementTerm, TermAmount, TermDue } from './value/settlement-term';
 import { SettlementTerms } from './value/settlement-terms';
 
@@ -54,17 +55,18 @@ function proforma(overrides: Partial<ProformaSummary> = {}): ProformaSummary {
 }
 
 function context(
-  overrides: Partial<ProformaMoveContext> = {},
-): ProformaMoveContext {
+  overrides: Partial<ProformaWriteContext> = {},
+): ProformaWriteContext {
   return {
     proforma: proforma(),
     by: { userId: 'user-1', name: 'فرهادی' },
     at: NOW,
+    settled: SettledObligations.none(),
     ...overrides,
   };
 }
 
-function at(finalAmount: bigint): ProformaMoveContext {
+function at(finalAmount: bigint): ProformaWriteContext {
   return context({ proforma: proforma({ finalAmount }) });
 }
 
@@ -418,7 +420,7 @@ describe('converting an invoice', () => {
       };
 
       expect(attempt(sut, { request: changed, reason: '  ' })).toThrow(
-        ProformaMoveReasonRequired,
+        ReasonRequired,
       );
       expect(sut.obligations()).toHaveLength(3);
       expect(sut.version()).toBe(3);
@@ -617,7 +619,7 @@ describe('undoing a conversion', () => {
       InvoiceConversionNotFound,
     ],
     ['another version', 'inv-10347', 3, 'دلیل', ProformaChanged],
-    ['no reason', 'inv-10347', 4, ' ', ProformaMoveReasonRequired],
+    ['no reason', 'inv-10347', 4, ' ', ReasonRequired],
   ] as const)('is refused for %s', (_case, ref, version, reason, refusal) => {
     const sut = converted();
 
@@ -639,7 +641,9 @@ describe('undoing a conversion', () => {
 
 describe('a pro-forma with a converted invoice', () => {
   it('offers only close', () => {
-    expect(converted().allowedMoves()).toEqual(['close']);
+    expect(converted().allowedMoves(SettledObligations.none())).toEqual([
+      'close',
+    ]);
   });
 
   it.each(['void', 'step back'] as const)(
@@ -823,7 +827,7 @@ function attempt(
     seen?: bigint;
     request?: ConversionRequest;
     reason?: string | null;
-    ctx?: ProformaMoveContext;
+    ctx?: ProformaWriteContext;
   } = {},
 ) {
   return () =>

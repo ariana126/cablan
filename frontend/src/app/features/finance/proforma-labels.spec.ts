@@ -32,7 +32,13 @@ describe('the pro-forma vocabulary', () => {
       'obligations-mismatch': 'مغایرت مبلغ با تعهدات',
       'invoice-to-convert': 'فاکتور تبدیل‌نشده',
       'invoice-mismatch': 'مغایرت فاکتور',
+      'customer-mismatch': 'مغایرت مشتری',
     });
+  });
+
+  it('says how a customer mismatch is fixed — its settlements undone on the other account', () => {
+    expect(FLAG_FIXES['customer-mismatch']).toContain('برگردانید');
+    expect(FLAG_FIXES['customer-mismatch']).toContain('«حساب‌های مشتریان»');
   });
 
   it('says how the two invoice flags are fixed — in «فاکتورها», on this page', () => {

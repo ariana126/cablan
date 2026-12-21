@@ -78,6 +78,11 @@ const authenticatedRoutes: string[] = [
   '/finance/proformas',
   '/finance/proformas/1',
   '/finance/proformas/2',
+  // Area 4: the customer accounts, and one account with every section filled — a line, a split
+  // cheque, a receipt Nosa no longer holds set aside, an obligation, an allocation, a history — its
+  // flags up and credit to spend. Pro-forma 2's prepayment shows what settles it.
+  '/finance/customer-accounts',
+  '/finance/customer-accounts/02%2F1%2F002',
 ];
 
 /**
@@ -291,7 +296,13 @@ const SAMPLE_PROFORMAS: Readonly<Record<string, object>> = {
     finalAmount: 165920000,
     status: 'approved',
     approvalDate: '2026-12-01',
-    flags: ['expires-soon', 'incomplete-terms', 'obligations-mismatch', 'invoice-to-convert'],
+    flags: [
+      'expires-soon',
+      'incomplete-terms',
+      'obligations-mismatch',
+      'invoice-to-convert',
+      'customer-mismatch',
+    ],
     allowedMoves: ['step-back', 'void', 'close'],
     history: [],
     version: 4,
@@ -344,6 +355,30 @@ const SAMPLE_PROFORMAS: Readonly<Record<string, object>> = {
         state: 'active',
         outReason: null,
         outAt: null,
+        // Finance area 4: settled by an allocation and a credit spend.
+        settled: 23000000,
+        stillOwed: 26776000,
+        settlements: [
+          {
+            id: 'a-1',
+            kind: 'allocation',
+            amount: 13000000,
+            accountDetailCode: '02/1/002',
+            receipt: {
+              reference: 'rcp-520-1',
+              label: 'دریافت سند 520',
+              description: 'واریز به ملی 6007',
+              inNosa: true,
+            },
+          },
+          {
+            id: 's-1',
+            kind: 'credit-spend',
+            amount: 10000000,
+            accountDetailCode: '02/1/002',
+            receipt: null,
+          },
+        ],
       },
       {
         termTitle: 'پیش‌پرداخت',
@@ -396,6 +431,139 @@ const SAMPLE_PROFORMAS: Readonly<Record<string, object>> = {
       },
     ],
   },
+};
+
+/** Finance area 4: the account audited, «02/1/002» — every section filled, every flag up. */
+const SAMPLE_RECEIPT_REF = {
+  reference: 'rcp-520-1',
+  label: 'دریافت سند 520',
+  description: 'واریز به ملی 6007',
+  inNosa: true,
+};
+const SAMPLE_OBLIGATION_REF = {
+  proformaReference: '2',
+  proformaNumber: '1405090801',
+  obligationId: 'o-1',
+  title: 'پیش‌پرداخت',
+};
+const SAMPLE_CUSTOMER_ACCOUNT = {
+  detailCode: '02/1/002',
+  name: 'الکتریک نمونه',
+  version: 4,
+  openingCredit: 5000000,
+  creditBalance: 12000000,
+  unallocated: 27000000,
+  firmOutstanding: 26776000,
+  flags: ['unallocated-receipt', 'cheque-mismatch', 'receipt-mismatch', 'customer-mismatch'],
+  receipts: [
+    {
+      reference: 'chq-530-594227',
+      kind: 'cheque',
+      inNosa: true,
+      date: '2026-12-16',
+      voucherNumber: '530',
+      description: null,
+      cheque: { number: '594227', bank: null, dueDate: '2027-01-22' },
+      amount: 20000000,
+      allocated: 0,
+      toCredit: 0,
+      unallocated: 20000000,
+      setAside: null,
+      flags: ['cheque-mismatch'],
+      canAllocate: true,
+      canMoveToCredit: true,
+      canSetAside: true,
+      canBringBack: false,
+    },
+    {
+      reference: 'rcp-520-1',
+      kind: 'cash',
+      inNosa: true,
+      date: '2026-12-15',
+      voucherNumber: '520',
+      description: 'واریز به ملی 6007',
+      cheque: null,
+      amount: 20000000,
+      allocated: 13000000,
+      toCredit: 0,
+      unallocated: 7000000,
+      setAside: null,
+      flags: [],
+      canAllocate: true,
+      canMoveToCredit: true,
+      canSetAside: false,
+      canBringBack: false,
+    },
+    {
+      reference: 'rcp-410-1',
+      kind: null,
+      inNosa: false,
+      date: null,
+      voucherNumber: null,
+      description: null,
+      cheque: null,
+      amount: null,
+      allocated: 0,
+      toCredit: 0,
+      unallocated: 0,
+      setAside: { by: 'کاربر نمونه', at: '2026-12-17T08:00:00.000Z', reason: 'بازپرداخت وام' },
+      flags: ['receipt-mismatch'],
+      canAllocate: false,
+      canMoveToCredit: false,
+      canSetAside: false,
+      canBringBack: true,
+    },
+  ],
+  obligations: [
+    {
+      ...SAMPLE_OBLIGATION_REF,
+      amount: 49776000,
+      dueDate: '2026-12-04',
+      methods: ['cash'],
+      settled: 23000000,
+      stillOwed: 26776000,
+    },
+  ],
+  settlements: [
+    {
+      id: 'a-1',
+      kind: 'allocation',
+      amount: 13000000,
+      at: '2026-12-17T09:30:00.000Z',
+      by: 'کاربر نمونه',
+      receipt: SAMPLE_RECEIPT_REF,
+      obligation: SAMPLE_OBLIGATION_REF,
+    },
+    {
+      id: 's-1',
+      kind: 'credit-spend',
+      amount: 10000000,
+      at: '2026-12-18T09:30:00.000Z',
+      by: 'کاربر نمونه',
+      receipt: null,
+      obligation: SAMPLE_OBLIGATION_REF,
+    },
+  ],
+  history: [
+    {
+      action: 'spend-credit',
+      by: 'کاربر نمونه',
+      at: '2026-12-18T09:30:00.000Z',
+      reason: null,
+      amount: 10000000,
+      receipt: null,
+      obligation: SAMPLE_OBLIGATION_REF,
+    },
+    {
+      action: 'set-opening-credit',
+      by: 'کاربر نمونه',
+      at: '2026-12-16T09:30:00.000Z',
+      reason: 'مانده پیش از تاریخ شروع',
+      amount: 5000000,
+      receipt: null,
+      obligation: null,
+    },
+  ],
 };
 
 /** Finance area 3: the proposal for invoice 10347 of pro-forma 2 — a firm row, a forecast shrunk. */
@@ -530,6 +698,44 @@ async function seedAuthenticatedPage(page: Page): Promise<void> {
   });
   await page.route('**/api/finance/proformas/2/invoices/inv-10347/conversion-proposal', (route) =>
     route.fulfill({ json: SAMPLE_CONVERSION_PROPOSAL }),
+  );
+  // Finance area 4: the customer accounts, and one account by `?detailCode=` — matched on the
+  // pathname, since a glob would have to spell out the query.
+  await page.route('**/api/finance/customer-accounts', (route) =>
+    route.fulfill({
+      json: {
+        items: [
+          {
+            detailCode: '02/1/001',
+            name: 'بازرگانی نمونه',
+            unallocated: 0,
+            creditBalance: 0,
+            firmOutstanding: 0,
+            flags: [],
+          },
+          {
+            detailCode: '02/1/002',
+            name: 'الکتریک نمونه',
+            unallocated: 27000000,
+            creditBalance: 12000000,
+            firmOutstanding: 26776000,
+            flags: ['unallocated-receipt', 'customer-mismatch'],
+          },
+          {
+            detailCode: '02/5/700',
+            name: null,
+            unallocated: 5000000,
+            creditBalance: 0,
+            firmOutstanding: 0,
+            flags: ['unallocated-receipt'],
+          },
+        ],
+      },
+    }),
+  );
+  await page.route(
+    (url) => url.pathname === '/api/finance/customer-account',
+    (route) => route.fulfill({ json: SAMPLE_CUSTOMER_ACCOUNT }),
   );
   await page.route('**/api/materials', (route) =>
     route.fulfill({ json: [{ id: '1', name: 'مادهٔ اولیهٔ نمونه', code: 'RM-001' }] }),
@@ -2860,6 +3066,9 @@ for (const colourScheme of colourSchemes) {
   });
 }
 
+/** Finance area 4: the account whose page and dialogs are audited. */
+const ACCOUNT_ROUTE = '/finance/customer-accounts/02%2F1%2F002';
+
 /** Finance area 1: the list with «همه» chosen, so a void and a closed pro-forma are on it. */
 async function showEveryProforma(page: Page): Promise<void> {
   await page.getByRole('combobox', { name: 'وضعیت' }).click();
@@ -2988,6 +3197,71 @@ for (const colourScheme of colourSchemes) {
       );
       await dialog.getByRole('button', { name: 'ثبت', exact: true }).click();
       await expect(dialog.getByText('دلیل را بنویسید.')).toBeVisible();
+    });
+  });
+
+  // Finance area 4: the customer account's dialogs, opened from their buttons on the page.
+  test(`a customer account's allocation dialog refused has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
+    page,
+  }) => {
+    await seedAuthenticatedPage(page);
+    await refuse(page, '**/api/finance/customer-account/allocations', {
+      type: `${PROBLEMS}/receipt-amount-exceeded`,
+    });
+    await auditRoute(page, ACCOUNT_ROUTE, colourScheme, async (opened) => {
+      const dialog = await openProformaMove(opened, 'تخصیص دریافت سند 520', 'تخصیص دریافت سند 520');
+      await dialog
+        .getByRole('textbox', { name: 'مبلغ پیش‌پرداخت پیش‌فاکتور 1405090801', exact: true })
+        .fill('9000000');
+      await dialog.getByRole('button', { name: 'ثبت', exact: true }).click();
+      await expect(dialog.getByRole('alert')).toBeVisible();
+    });
+  });
+
+  test(`a customer account's credit spend sent empty has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
+    page,
+  }) => {
+    await seedAuthenticatedPage(page);
+    await auditRoute(page, ACCOUNT_ROUTE, colourScheme, async (opened) => {
+      const dialog = await openProformaMove(opened, 'تسویه از اعتبار', 'تسویه از اعتبار');
+      await dialog.getByRole('button', { name: 'ثبت', exact: true }).click();
+      await expect(dialog.getByRole('alert')).toBeVisible();
+    });
+  });
+
+  test(`a customer account's move to credit dialog has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
+    page,
+  }) => {
+    await seedAuthenticatedPage(page);
+    await auditRoute(page, ACCOUNT_ROUTE, colourScheme, async (opened) => {
+      await openProformaMove(opened, 'انتقال چک 594227 به اعتبار', 'انتقال چک 594227 به اعتبار');
+    });
+  });
+
+  test(`a customer account's undo sent without a reason has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
+    page,
+  }) => {
+    await seedAuthenticatedPage(page);
+    await auditRoute(page, ACCOUNT_ROUTE, colourScheme, async (opened) => {
+      const name = 'برگشت خرج اعتبار برای پیش‌پرداخت پیش‌فاکتور 1405090801';
+      const dialog = await openProformaMove(opened, name, name);
+      await dialog.getByRole('button', { name: 'ثبت', exact: true }).click();
+      await expect(dialog.getByText('دلیل را بنویسید.')).toBeVisible();
+    });
+  });
+
+  test(`a customer account's opening credit refused has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
+    page,
+  }) => {
+    await seedAuthenticatedPage(page);
+    await refuse(page, '**/api/finance/customer-account/opening-credit', {
+      type: `${PROBLEMS}/credit-balance-negative`,
+    });
+    await auditRoute(page, ACCOUNT_ROUTE, colourScheme, async (opened) => {
+      const dialog = await openProformaMove(opened, 'ثبت اعتبار اولیه', 'ثبت اعتبار اولیه');
+      await dialog.getByRole('textbox', { name: 'دلیل' }).fill('اصلاح مانده');
+      await dialog.getByRole('button', { name: 'ثبت', exact: true }).click();
+      await expect(dialog.getByRole('alert')).toBeVisible();
     });
   });
 

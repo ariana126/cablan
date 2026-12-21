@@ -36,6 +36,13 @@ const FIELD_LABELS: Readonly<Record<string, string>> = {
   firmObligations: 'تعهد قطعی',
   forecastShrinks: 'کاهش پیش‌بینی',
   surplus: 'مازاد',
+  // Finance area 4: a customer account's writes, each value written by the API (receipts by their
+  // label, obligations by title and pro-forma, amounts grouped).
+  receipt: 'دریافت',
+  allocations: 'تخصیص',
+  obligation: 'تعهد',
+  amount: 'مبلغ',
+  openingCredit: 'اعتبار اولیه',
   // Shared / User
   name: 'نام',
   username: 'نام کاربری',

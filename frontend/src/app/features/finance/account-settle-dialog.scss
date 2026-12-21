@@ -1,0 +1,49 @@
+/* A table of obligations needs more room than a 32rem form: opened with `panelClass: 'dialog--wide'`. */
+:host {
+  display: block;
+  inline-size: 52rem;
+  max-inline-size: 100%;
+}
+
+/* What there is to settle from and the live total: each label over its number, wrapping on a phone. */
+.settle-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr));
+  gap: var(--cablan-space-3);
+  margin: 0;
+  padding: var(--cablan-space-3) var(--cablan-space-4);
+  border-radius: var(--mat-sys-corner-medium);
+  background-color: var(--mat-sys-surface-container-low);
+}
+
+.settle-fact {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cablan-space-1);
+  min-inline-size: 0;
+
+  dt {
+    font: var(--cablan-table-header);
+    color: var(--mat-sys-on-surface-variant);
+  }
+
+  dd {
+    margin: 0;
+    font: var(--cablan-data);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.settle-empty {
+  margin: 0;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+table {
+  inline-size: 100%;
+}
+
+.settle-amount {
+  inline-size: 10rem;
+  max-inline-size: 100%;
+}

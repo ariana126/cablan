@@ -1,0 +1,92 @@
+/** Which obligation a settlement concerns: a pro-forma's obligation, by the pro-forma's reference and the obligation's id. */
+export interface SettledObligationRef {
+  readonly proformaReference: string;
+  readonly obligationId: string;
+}
+
+/** What the amounts of design §5.2 read of a settlement of a customer's account. */
+export interface CountedSettlement {
+  readonly kind: 'allocation' | 'credit-move' | 'credit-spend';
+  /** The receipt it takes money from: an allocation's and a move to credit's. */
+  readonly receiptReference: string | null;
+  /** The obligation it settles: an allocation's and a credit spend's. */
+  readonly obligation: SettledObligationRef | null;
+  /** In Rial, above 0. */
+  readonly amount: bigint;
+  /** Not undone. */
+  readonly active: boolean;
+}
+
+/** What a receipt has given (design §5.2), in Rial. */
+export interface ReceiptAmounts {
+  readonly allocated: bigint;
+  readonly toCredit: bigint;
+  /** Never negative; 0 for a receipt set aside or not in the sales data. */
+  readonly unallocated: bigint;
+}
+
+/**
+ * A receipt's amounts (design §5.2, the contract's "Amounts"): its active
+ * allocations, its active moves to credit, and what is left of `amount` —
+ * never below 0, even when the sales data lowered it below what is used
+ * (the `receipt-mismatch` flag says so); 0 when it is set aside, or when
+ * the sales data no longer holds it (`amount` `null`).
+ */
+export function receiptAmounts(
+  receiptReference: string,
+  amount: bigint | null,
+  settlements: readonly CountedSettlement[],
+  setAside: boolean,
+): ReceiptAmounts {
+  const own = settlements.filter(
+    (settlement) =>
+      settlement.active && settlement.receiptReference === receiptReference,
+  );
+  const allocated = sum(own.filter((each) => each.kind === 'allocation'));
+  const toCredit = sum(own.filter((each) => each.kind === 'credit-move'));
+  if (setAside || amount === null) {
+    return { allocated, toCredit, unallocated: 0n };
+  }
+  const left = amount - allocated - toCredit;
+  return { allocated, toCredit, unallocated: left > 0n ? left : 0n };
+}
+
+/** What is settled of an obligation (design §5.2): its active allocations and credit spends. */
+export function obligationSettled(
+  obligation: SettledObligationRef,
+  settlements: readonly CountedSettlement[],
+): bigint {
+  return sum(
+    settlements.filter(
+      (settlement) =>
+        settlement.active &&
+        settlement.kind !== 'credit-move' &&
+        settlement.obligation !== null &&
+        settlement.obligation.proformaReference ===
+          obligation.proformaReference &&
+        settlement.obligation.obligationId === obligation.obligationId,
+    ),
+  );
+}
+
+/** An obligation's amount less what is settled of it. */
+export function stillOwed(amount: bigint, settled: bigint): bigint {
+  return amount - settled;
+}
+
+/** A customer's credit balance (design §5.2): the opening credit, plus the active moves in, less the active spends. */
+export function creditBalance(
+  openingCredit: bigint,
+  settlements: readonly CountedSettlement[],
+): bigint {
+  const active = settlements.filter((settlement) => settlement.active);
+  return (
+    openingCredit +
+    sum(active.filter((each) => each.kind === 'credit-move')) -
+    sum(active.filter((each) => each.kind === 'credit-spend'))
+  );
+}
+
+function sum(settlements: readonly CountedSettlement[]): bigint {
+  return settlements.reduce((total, each) => total + each.amount, 0n);
+}

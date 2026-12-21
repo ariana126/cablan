@@ -1,0 +1,407 @@
+import { AllocateReceiptCommand } from '@finance/application/commands/allocate-receipt/allocate-receipt.command';
+import { BringBackReceiptCommand } from '@finance/application/commands/bring-back-receipt/bring-back-receipt.command';
+import { MoveToCreditCommand } from '@finance/application/commands/move-to-credit/move-to-credit.command';
+import { SetAsideReceiptCommand } from '@finance/application/commands/set-aside-receipt/set-aside-receipt.command';
+import { SetOpeningCreditCommand } from '@finance/application/commands/set-opening-credit/set-opening-credit.command';
+import { SpendCreditCommand } from '@finance/application/commands/spend-credit/spend-credit.command';
+import { UndoSettlementCommand } from '@finance/application/commands/undo-settlement/undo-settlement.command';
+import {
+  CustomerAccountDetail,
+  CustomerAccountListItem,
+} from '@finance/application/queries/customer-account.read-model';
+import { GetCustomerAccountQuery } from '@finance/application/queries/get-customer-account/get-customer-account.query';
+import { ListCustomerAccountsQuery } from '@finance/application/queries/list-customer-accounts/list-customer-accounts.query';
+import { AccountSettlementKind } from '@finance/domain/value/account-settlement';
+import { FINANCE_PROBLEMS } from '@finance/infrastructure/http/finance-problems';
+import {
+  accountNotFoundResponse,
+  accountRefusalResponse,
+  CustomerAccountChangedResponse,
+  CustomerAccountNotFoundResponse,
+  SalesDataUnavailableResponse,
+} from '@finance/infrastructure/http/finance-schemas';
+import { FINANCE_ROLES, Role } from '@framework/domain';
+import {
+  AuthenticatedUser,
+  CurrentUser,
+  JwtAuthGuard,
+  JwtUnauthorizedSchema,
+  Roles,
+  RolesGuard,
+} from '@framework/infrastructure';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Logger,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
+import { CommandBus, QueryBus } from '@nestjs/cqrs';
+import {
+  ApiBadRequestResponse,
+  ApiBearerAuth,
+  ApiConflictResponse,
+  ApiForbiddenResponse,
+  ApiNoContentResponse,
+  ApiNotFoundResponse,
+  ApiOkResponse,
+  ApiOperation,
+  ApiServiceUnavailableResponse,
+  ApiTags,
+  ApiUnauthorizedResponse,
+} from '@nestjs/swagger';
+
+import {
+  CustomerAccountListItemView,
+  CustomerAccountListView,
+  CustomerAccountView,
+} from './dto/customer-account.view';
+import { CustomerAccountQueryDto } from './dto/customer-account-query.dto';
+import {
+  AllocateReceiptDto,
+  MoveToCreditDto,
+  ReceiptReasonDto,
+  SetOpeningCreditDto,
+  SpendCreditDto,
+  UndoAllocationDto,
+  UndoCreditMoveDto,
+  UndoCreditSpendDto,
+} from './dto/customer-account-writes.dto';
+
+const P = FINANCE_PROBLEMS;
+
+/** A row's refusals (R), in the contract's order: 404s, then 400s. */
+const ROW_NOT_FOUND = [P.proformaNotFound, P.obligationNotFound] as const;
+const ROW_REFUSED = [
+  P.obligationOfAnotherCustomer,
+  P.obligationNotFirm,
+  P.proformaSettledFromAnotherAccount,
+] as const;
+const SETTLEMENT_NOT_FOUND = [P.settlementNotFound] as const;
+const REASON_AND_UNDONE = [
+  P.settlementAlreadyUndone,
+  P.proformaMoveReasonRequired,
+] as const;
+
+/**
+ * «حساب‌های مشتریان» (finance area 4): each customer's account — its
+ * receipts read live from Nosa, their allocation to the firm obligations of
+ * its pro-formas, its credit and the receipts set aside. A customer is its
+ * detail code, sent in the query or the body (it holds a «/»). Every write
+ * carries the account's `expectedVersion` and answers 204; the client then
+ * reads the account again.
+ */
+@ApiTags('Finance')
+@ApiBearerAuth()
+@Controller('finance')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(...FINANCE_ROLES)
+@ApiUnauthorizedResponse({ schema: JwtUnauthorizedSchema })
+@ApiForbiddenResponse({
+  description: 'The signed-in user’s role may not do this',
+})
+@ApiServiceUnavailableResponse(SalesDataUnavailableResponse)
+export class CustomerAccountController {
+  private readonly logger = new Logger(CustomerAccountController.name);
+
+  constructor(
+    private readonly queryBus: QueryBus,
+    private readonly commandBus: CommandBus,
+  ) {}
+
+  @Get('customer-accounts')
+  @ApiOperation({
+    summary:
+      'Every customer of a pro-forma or a receipt from the start date on, or with an account record — by detail code, with its totals and flags',
+  })
+  @ApiOkResponse({ type: CustomerAccountListView })
+  async list(): Promise<CustomerAccountListView> {
+    const items = await this.queryBus.execute<
+      ListCustomerAccountsQuery,
+      CustomerAccountListItem[]
+    >(new ListCustomerAccountsQuery());
+    return {
+      items: this.logged(() =>
+        items.map((item) => CustomerAccountListItemView.of(item)),
+      ),
+    };
+  }
+
+  @Get('customer-account')
+  @ApiOperation({
+    summary:
+      'One customer’s account: its totals, receipts, firm obligations, active settlements and history',
+  })
+  @ApiOkResponse({ type: CustomerAccountView })
+  @ApiNotFoundResponse(CustomerAccountNotFoundResponse)
+  async detail(
+    @Query() query: CustomerAccountQueryDto,
+  ): Promise<CustomerAccountView> {
+    const detail = await this.queryBus.execute<
+      GetCustomerAccountQuery,
+      CustomerAccountDetail
+    >(new GetCustomerAccountQuery(query.detailCode));
+    return this.logged(() => CustomerAccountView.ofDetail(detail));
+  }
+
+  @Post('customer-account/allocations')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    summary: 'Allocate a receipt to firm obligations of the customer',
+  })
+  @ApiNoContentResponse({ description: 'Allocated' })
+  @ApiBadRequestResponse(
+    accountRefusalResponse(
+      P.receiptSetAside,
+      ...ROW_REFUSED,
+      P.settlementAmountZero,
+      P.receiptAmountExceeded,
+      P.obligationAmountExceeded,
+    ),
+  )
+  @ApiNotFoundResponse(
+    accountNotFoundResponse(P.receiptNotFound, ...ROW_NOT_FOUND),
+  )
+  @ApiConflictResponse(CustomerAccountChangedResponse)
+  async allocate(
+    @Body() body: AllocateReceiptDto,
+    @CurrentUser() actingUser: AuthenticatedUser,
+  ): Promise<void> {
+    await this.commandBus.execute(
+      new AllocateReceiptCommand(
+        body.detailCode,
+        body.expectedVersion,
+        body.receiptReference,
+        body.settlementRows(),
+        actingUser.id,
+      ),
+    );
+  }
+
+  @Post('customer-account/credit-moves')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    summary: 'Move part of a receipt to the customer’s credit',
+  })
+  @ApiNoContentResponse({ description: 'Moved to credit' })
+  @ApiBadRequestResponse(
+    accountRefusalResponse(
+      P.receiptSetAside,
+      P.settlementAmountZero,
+      P.receiptAmountExceeded,
+    ),
+  )
+  @ApiNotFoundResponse(accountNotFoundResponse(P.receiptNotFound))
+  @ApiConflictResponse(CustomerAccountChangedResponse)
+  async moveToCredit(
+    @Body() body: MoveToCreditDto,
+    @CurrentUser() actingUser: AuthenticatedUser,
+  ): Promise<void> {
+    await this.commandBus.execute(
+      new MoveToCreditCommand(
+        body.detailCode,
+        body.expectedVersion,
+        body.receiptReference,
+        BigInt(body.amount),
+        actingUser.id,
+      ),
+    );
+  }
+
+  @Post('customer-account/credit-spends')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    summary: 'Spend the customer’s credit on its firm obligations',
+  })
+  @ApiNoContentResponse({ description: 'Spent' })
+  @ApiBadRequestResponse(
+    accountRefusalResponse(
+      ...ROW_REFUSED,
+      P.settlementAmountZero,
+      P.creditBalanceExceeded,
+      P.obligationAmountExceeded,
+    ),
+  )
+  @ApiNotFoundResponse(accountNotFoundResponse(...ROW_NOT_FOUND))
+  @ApiConflictResponse(CustomerAccountChangedResponse)
+  async spendCredit(
+    @Body() body: SpendCreditDto,
+    @CurrentUser() actingUser: AuthenticatedUser,
+  ): Promise<void> {
+    await this.commandBus.execute(
+      new SpendCreditCommand(
+        body.detailCode,
+        body.expectedVersion,
+        body.settlementRows(),
+        actingUser.id,
+      ),
+    );
+  }
+
+  @Post('customer-account/allocation-undo')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: 'Undo an allocation, with a reason' })
+  @ApiNoContentResponse({ description: 'Undone' })
+  @ApiBadRequestResponse(accountRefusalResponse(...REASON_AND_UNDONE))
+  @ApiNotFoundResponse(accountNotFoundResponse(...SETTLEMENT_NOT_FOUND))
+  @ApiConflictResponse(CustomerAccountChangedResponse)
+  async undoAllocation(
+    @Body() body: UndoAllocationDto,
+    @CurrentUser() actingUser: AuthenticatedUser,
+  ): Promise<void> {
+    await this.undo(body, 'allocation', body.allocationId, actingUser);
+  }
+
+  @Post('customer-account/credit-spend-undo')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: 'Undo a credit spend, with a reason' })
+  @ApiNoContentResponse({ description: 'Undone' })
+  @ApiBadRequestResponse(accountRefusalResponse(...REASON_AND_UNDONE))
+  @ApiNotFoundResponse(accountNotFoundResponse(...SETTLEMENT_NOT_FOUND))
+  @ApiConflictResponse(CustomerAccountChangedResponse)
+  async undoCreditSpend(
+    @Body() body: UndoCreditSpendDto,
+    @CurrentUser() actingUser: AuthenticatedUser,
+  ): Promise<void> {
+    await this.undo(body, 'credit-spend', body.creditSpendId, actingUser);
+  }
+
+  @Post('customer-account/credit-move-undo')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    summary:
+      'Move credit back to its receipt, with a reason — while the balance still holds it',
+  })
+  @ApiNoContentResponse({ description: 'Undone' })
+  @ApiBadRequestResponse(
+    accountRefusalResponse(...REASON_AND_UNDONE, P.creditAlreadySpent),
+  )
+  @ApiNotFoundResponse(accountNotFoundResponse(...SETTLEMENT_NOT_FOUND))
+  @ApiConflictResponse(CustomerAccountChangedResponse)
+  async undoCreditMove(
+    @Body() body: UndoCreditMoveDto,
+    @CurrentUser() actingUser: AuthenticatedUser,
+  ): Promise<void> {
+    await this.undo(body, 'credit-move', body.creditMoveId, actingUser);
+  }
+
+  @Post('customer-account/set-asides')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    summary: 'Set a receipt aside from the sales process, with a reason',
+  })
+  @ApiNoContentResponse({ description: 'Set aside' })
+  @ApiBadRequestResponse(
+    accountRefusalResponse(
+      P.receiptHasSettlements,
+      P.receiptAlreadySetAside,
+      P.proformaMoveReasonRequired,
+    ),
+  )
+  @ApiNotFoundResponse(accountNotFoundResponse(P.receiptNotFound))
+  @ApiConflictResponse(CustomerAccountChangedResponse)
+  async setAside(
+    @Body() body: ReceiptReasonDto,
+    @CurrentUser() actingUser: AuthenticatedUser,
+  ): Promise<void> {
+    await this.commandBus.execute(
+      new SetAsideReceiptCommand(
+        body.detailCode,
+        body.expectedVersion,
+        body.receiptReference,
+        body.givenReason(),
+        actingUser.id,
+      ),
+    );
+  }
+
+  @Post('customer-account/bring-backs')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    summary:
+      'Bring a receipt set aside back into the sales process, with a reason',
+  })
+  @ApiNoContentResponse({ description: 'Brought back' })
+  @ApiBadRequestResponse(
+    accountRefusalResponse(P.receiptNotSetAside, P.proformaMoveReasonRequired),
+  )
+  @ApiNotFoundResponse(CustomerAccountNotFoundResponse)
+  @ApiConflictResponse(CustomerAccountChangedResponse)
+  async bringBack(
+    @Body() body: ReceiptReasonDto,
+    @CurrentUser() actingUser: AuthenticatedUser,
+  ): Promise<void> {
+    await this.commandBus.execute(
+      new BringBackReceiptCommand(
+        body.detailCode,
+        body.expectedVersion,
+        body.receiptReference,
+        body.givenReason(),
+        actingUser.id,
+      ),
+    );
+  }
+
+  @Post('customer-account/opening-credit')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @Roles(Role.SystemAdmin)
+  @ApiOperation({
+    summary:
+      'Set the customer’s opening credit, with a reason (the System Admin only)',
+  })
+  @ApiNoContentResponse({ description: 'Set' })
+  @ApiBadRequestResponse(
+    accountRefusalResponse(
+      P.proformaMoveReasonRequired,
+      P.creditBalanceNegative,
+    ),
+  )
+  @ApiNotFoundResponse(CustomerAccountNotFoundResponse)
+  @ApiConflictResponse(CustomerAccountChangedResponse)
+  async setOpeningCredit(
+    @Body() body: SetOpeningCreditDto,
+    @CurrentUser() actingUser: AuthenticatedUser,
+  ): Promise<void> {
+    await this.commandBus.execute(
+      new SetOpeningCreditCommand(
+        body.detailCode,
+        body.expectedVersion,
+        BigInt(body.amount),
+        body.givenReason(),
+        actingUser.id,
+      ),
+    );
+  }
+
+  private async undo(
+    body: UndoAllocationDto | UndoCreditSpendDto | UndoCreditMoveDto,
+    kind: AccountSettlementKind,
+    settlementId: string,
+    actingUser: AuthenticatedUser,
+  ): Promise<void> {
+    await this.commandBus.execute(
+      new UndoSettlementCommand(
+        body.detailCode,
+        body.expectedVersion,
+        kind,
+        settlementId,
+        body.givenReason(),
+        actingUser.id,
+      ),
+    );
+  }
+
+  /** A view that cannot be built (an amount beyond a JSON number) is logged here: the exception filter logs nothing for a 500. */
+  private logged<T>(build: () => T): T {
+    try {
+      return build();
+    } catch (error) {
+      this.logger.error(error instanceof Error ? error.message : String(error));
+      throw error;
+    }
+  }
+}

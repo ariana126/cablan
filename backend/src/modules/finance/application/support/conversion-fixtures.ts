@@ -3,6 +3,7 @@ import { CalendarDate } from '@finance/domain/value/calendar-date.vo';
 import { DeliverySchedule } from '@finance/domain/value/delivery-schedule';
 import { LinkedInvoice } from '@finance/domain/value/linked-invoice';
 import { ProformaSummary } from '@finance/domain/value/proforma-summary';
+import { SettledObligations } from '@finance/domain/value/settled-obligations';
 import { SettlementTerm } from '@finance/domain/value/settlement-term';
 import { SettlementTerms } from '@finance/domain/value/settlement-terms';
 
@@ -65,6 +66,7 @@ export function approvedWithBrdTerms(at: Date): ProformaStatus {
     proforma: CONVERSION_PROFORMA,
     by: { userId: 'user-0', name: 'یاشار' },
     at,
+    settled: SettledObligations.none(),
   };
   const record = ProformaStatus.untouched('ref-1');
   record.saveDeliveries(

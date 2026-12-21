@@ -1,0 +1,290 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import {
+  AppCustomerAccount,
+  AppCustomerAccountSummary,
+  CustomerAccountsGateway,
+} from './customer-accounts-gateway';
+
+const SUMMARY = {
+  detailCode: '02/1/002',
+  name: 'الکتریک پارس',
+  unallocated: 15000000,
+  creditBalance: 0,
+  firmOutstanding: 10000000,
+  flags: ['unallocated-receipt'],
+};
+
+const RECEIPT_REF = {
+  reference: 'rcp-520-1',
+  label: 'دریافت سند 520',
+  description: 'واریز به ملی 6007',
+  inNosa: true,
+};
+
+const OBLIGATION_REF = {
+  proformaReference: '20-1405090801',
+  proformaNumber: '1405090801',
+  obligationId: 'o-1',
+  title: 'پیش‌پرداخت',
+};
+
+/** The account of «الکتریک پارس» with a line, a split cheque, an obligation, a settlement, history. */
+const ACCOUNT = {
+  ...SUMMARY,
+  version: 3,
+  openingCredit: 0,
+  receipts: [
+    {
+      reference: 'chq-530-594227',
+      kind: 'cheque',
+      inNosa: true,
+      date: '2026-12-17',
+      voucherNumber: '530',
+      description: null,
+      cheque: { number: '594227', bank: null, dueDate: '2027-01-22' },
+      amount: 8000000,
+      allocated: 0,
+      toCredit: 0,
+      unallocated: 8000000,
+      setAside: null,
+      flags: [],
+      canAllocate: true,
+      canMoveToCredit: true,
+      canSetAside: true,
+      canBringBack: false,
+    },
+    {
+      reference: 'rcp-520-1',
+      kind: 'cash',
+      inNosa: true,
+      date: '2026-12-15',
+      voucherNumber: '520',
+      description: 'واریز به ملی 6007',
+      cheque: null,
+      amount: 20000000,
+      allocated: 13000000,
+      toCredit: 0,
+      unallocated: 7000000,
+      setAside: null,
+      flags: [],
+      canAllocate: true,
+      canMoveToCredit: true,
+      canSetAside: false,
+      canBringBack: false,
+    },
+  ],
+  obligations: [
+    {
+      ...OBLIGATION_REF,
+      amount: 30000000,
+      dueDate: '2026-12-06',
+      methods: ['cash'],
+      settled: 13000000,
+      stillOwed: 17000000,
+    },
+  ],
+  settlements: [
+    {
+      id: 's-1',
+      kind: 'allocation',
+      amount: 13000000,
+      at: '2026-12-31T05:30:00.000Z',
+      by: 'فرهادی',
+      receipt: RECEIPT_REF,
+      obligation: OBLIGATION_REF,
+    },
+  ],
+  history: [
+    {
+      action: 'allocate',
+      by: 'فرهادی',
+      at: '2026-12-31T05:30:00.000Z',
+      reason: null,
+      amount: 13000000,
+      receipt: RECEIPT_REF,
+      obligation: OBLIGATION_REF,
+    },
+  ],
+};
+
+const ACCOUNT_SEEN = { detailCode: '02/1/002', expectedVersion: 3 };
+
+describe('CustomerAccountsGateway', () => {
+  let gateway: CustomerAccountsGateway;
+  let httpMock: HttpTestingController;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    });
+    gateway = TestBed.inject(CustomerAccountsGateway);
+    httpMock = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => {
+    httpMock.verify();
+  });
+
+  it('lists the customer accounts in the order the API sends them', () => {
+    let accounts: AppCustomerAccountSummary[] | undefined;
+    gateway.list().subscribe((value) => (accounts = value));
+
+    const nameless = { ...SUMMARY, detailCode: '02/5/700', name: null, flags: [] };
+    httpMock
+      .expectOne({ method: 'GET', url: '/api/finance/customer-accounts' })
+      .flush({ items: [SUMMARY, nameless] });
+
+    expect(accounts).toEqual([SUMMARY, nameless]);
+  });
+
+  it('reads one account by its detail code, the code sent as a query parameter', () => {
+    let account: AppCustomerAccount | undefined;
+    gateway.get('02/1/002').subscribe((value) => (account = value));
+
+    const request = httpMock.expectOne(
+      (req) => req.method === 'GET' && req.url === '/api/finance/customer-account',
+    );
+    expect(request.request.params.get('detailCode')).toBe('02/1/002');
+    request.flush(ACCOUNT);
+
+    expect(account).toEqual(ACCOUNT);
+  });
+
+  it('reads a receipt Nosa no longer holds with no kind, date, amount or cheque', () => {
+    let account: AppCustomerAccount | undefined;
+    gateway.get('02/1/002').subscribe((value) => (account = value));
+
+    const gone = {
+      reference: 'rcp-410-1',
+      kind: null,
+      inNosa: false,
+      date: null,
+      voucherNumber: null,
+      description: null,
+      cheque: null,
+      amount: null,
+      allocated: 9000000,
+      toCredit: 0,
+      unallocated: 0,
+      setAside: null,
+      flags: ['receipt-mismatch'],
+      canAllocate: false,
+      canMoveToCredit: false,
+      canSetAside: false,
+      canBringBack: false,
+    };
+    httpMock
+      .expectOne((req) => req.url === '/api/finance/customer-account')
+      .flush({ ...ACCOUNT, receipts: [gone] });
+
+    expect(account?.receipts).toEqual([gone]);
+  });
+
+  it('allocates a receipt with the version seen and every row', () => {
+    gateway
+      .allocate(ACCOUNT_SEEN, 'rcp-520-1', [
+        { proformaReference: '20-1405090801', obligationId: 'o-1', amount: 5000000 },
+      ])
+      .subscribe();
+
+    const request = httpMock.expectOne({
+      method: 'POST',
+      url: '/api/finance/customer-account/allocations',
+    });
+    expect(request.request.body).toEqual({
+      detailCode: '02/1/002',
+      expectedVersion: 3,
+      receiptReference: 'rcp-520-1',
+      rows: [{ proformaReference: '20-1405090801', obligationId: 'o-1', amount: 5000000 }],
+    });
+    request.flush(null, { status: 204, statusText: 'No Content' });
+  });
+
+  it('moves part of a receipt to the account’s credit', () => {
+    gateway.moveToCredit(ACCOUNT_SEEN, 'rcp-520-1', 7000000).subscribe();
+
+    const request = httpMock.expectOne({
+      method: 'POST',
+      url: '/api/finance/customer-account/credit-moves',
+    });
+    expect(request.request.body).toEqual({
+      ...ACCOUNT_SEEN,
+      receiptReference: 'rcp-520-1',
+      amount: 7000000,
+    });
+    request.flush(null, { status: 204, statusText: 'No Content' });
+  });
+
+  it('spends the account’s credit on obligations', () => {
+    const rows = [{ proformaReference: '20-1405090801', obligationId: 'o-1', amount: 2000000 }];
+    gateway.spendCredit(ACCOUNT_SEEN, rows).subscribe();
+
+    const request = httpMock.expectOne({
+      method: 'POST',
+      url: '/api/finance/customer-account/credit-spends',
+    });
+    expect(request.request.body).toEqual({ ...ACCOUNT_SEEN, rows });
+    request.flush(null, { status: 204, statusText: 'No Content' });
+  });
+
+  it.each([
+    ['allocation', '/api/finance/customer-account/allocation-undo', 'allocationId'],
+    ['credit-move', '/api/finance/customer-account/credit-move-undo', 'creditMoveId'],
+    ['credit-spend', '/api/finance/customer-account/credit-spend-undo', 'creditSpendId'],
+  ] as const)('undoes a settlement of kind %s by its own route and id key', (kind, url, key) => {
+    gateway.undo(ACCOUNT_SEEN, { kind, id: 's-1' }, 'مبلغ اشتباه وارد شد').subscribe();
+
+    const request = httpMock.expectOne({ method: 'POST', url });
+    expect(request.request.body).toEqual({
+      ...ACCOUNT_SEEN,
+      [key]: 's-1',
+      reason: 'مبلغ اشتباه وارد شد',
+    });
+    request.flush(null, { status: 204, statusText: 'No Content' });
+  });
+
+  it('sets a receipt aside, and brings it back, with the reason', () => {
+    gateway.setAside(ACCOUNT_SEEN, 'rcp-520-1', 'بابت خرید مس است').subscribe();
+    gateway.bringBack(ACCOUNT_SEEN, 'rcp-520-1', 'اشتباه بود').subscribe();
+
+    const setAside = httpMock.expectOne({
+      method: 'POST',
+      url: '/api/finance/customer-account/set-asides',
+    });
+    expect(setAside.request.body).toEqual({
+      ...ACCOUNT_SEEN,
+      receiptReference: 'rcp-520-1',
+      reason: 'بابت خرید مس است',
+    });
+    setAside.flush(null, { status: 204, statusText: 'No Content' });
+    const bringBack = httpMock.expectOne({
+      method: 'POST',
+      url: '/api/finance/customer-account/bring-backs',
+    });
+    expect(bringBack.request.body).toEqual({
+      ...ACCOUNT_SEEN,
+      receiptReference: 'rcp-520-1',
+      reason: 'اشتباه بود',
+    });
+    bringBack.flush(null, { status: 204, statusText: 'No Content' });
+  });
+
+  it('sets the opening credit with the reason', () => {
+    gateway.setOpeningCredit(ACCOUNT_SEEN, 25000000, 'مانده از سال قبل').subscribe();
+
+    const request = httpMock.expectOne({
+      method: 'POST',
+      url: '/api/finance/customer-account/opening-credit',
+    });
+    expect(request.request.body).toEqual({
+      ...ACCOUNT_SEEN,
+      amount: 25000000,
+      reason: 'مانده از سال قبل',
+    });
+    request.flush(null, { status: 204, statusText: 'No Content' });
+  });
+});

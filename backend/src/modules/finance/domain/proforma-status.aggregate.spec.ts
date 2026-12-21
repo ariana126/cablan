@@ -7,15 +7,16 @@ import { ApprovalDateBeforeProforma } from './exceptions/approval-date-before-pr
 import { ApprovalDateInFuture } from './exceptions/approval-date-in-future.exception';
 import { ProformaExpired } from './exceptions/proforma-expired.exception';
 import { ProformaMoveNotAllowed } from './exceptions/proforma-move-not-allowed.exception';
-import { ProformaMoveReasonRequired } from './exceptions/proforma-move-reason-required.exception';
 import { ProformaStatusChanged } from './exceptions/proforma-status-changed.exception';
+import { ReasonRequired } from './exceptions/reason-required.exception';
 import {
-  ProformaMoveContext,
   ProformaStatus,
+  ProformaWriteContext,
 } from './proforma-status.aggregate';
 import { CalendarDate } from './value/calendar-date.vo';
 import { DeliverySchedule } from './value/delivery-schedule';
 import { ProformaSummary } from './value/proforma-summary';
+import { SettledObligations } from './value/settled-obligations';
 
 // 2026-12-20 10:00 in Tehran.
 const NOW = new Date('2026-12-20T06:30:00.000Z');
@@ -35,12 +36,13 @@ function proforma(overrides: Partial<ProformaSummary> = {}): ProformaSummary {
 }
 
 function context(
-  overrides: Partial<ProformaMoveContext> = {},
-): ProformaMoveContext {
+  overrides: Partial<ProformaWriteContext> = {},
+): ProformaWriteContext {
   return {
     proforma: proforma(),
     by: { userId: 'user-1', name: 'کریمی' },
     at: NOW,
+    settled: SettledObligations.none(),
     ...overrides,
   };
 }
@@ -90,7 +92,10 @@ describe('ProformaStatus', () => {
       expect(sut.status()).toBe('awaiting');
       expect(sut.approvalDate()).toBeNull();
       expect(sut.moves()).toEqual([]);
-      expect(sut.allowedMoves()).toEqual(['approve', 'void']);
+      expect(sut.allowedMoves(SettledObligations.none())).toEqual([
+        'approve',
+        'void',
+      ]);
     });
   });
 
@@ -114,7 +119,11 @@ describe('ProformaStatus', () => {
           invoiceReference: null,
         },
       ]);
-      expect(sut.allowedMoves()).toEqual(['step-back', 'void', 'close']);
+      expect(sut.allowedMoves(SettledObligations.none())).toEqual([
+        'step-back',
+        'void',
+        'close',
+      ]);
     });
 
     it('approves on today, in Tehran, when no date is given', () => {
@@ -309,7 +318,7 @@ describe('ProformaStatus', () => {
         const sut = approved();
 
         expect(() => sut.stepBack('approved', reason, context())).toThrow(
-          ProformaMoveReasonRequired,
+          ReasonRequired,
         );
         expect(sut.status()).toBe('approved');
       },
@@ -331,7 +340,7 @@ describe('ProformaStatus', () => {
       sut.voidProforma('awaiting', 'مشتری منصرف شد', context());
 
       expect(sut.status()).toBe('void');
-      expect(sut.allowedMoves()).toEqual(['reopen']);
+      expect(sut.allowedMoves(SettledObligations.none())).toEqual(['reopen']);
       expect(sut.releaseEvents()).toStrictEqual([
         new ProformaVoided(
           'ref-1',
@@ -369,7 +378,7 @@ describe('ProformaStatus', () => {
       const sut = ProformaStatus.untouched('ref-1');
 
       expect(() => sut.voidProforma('awaiting', ' ', context())).toThrow(
-        ProformaMoveReasonRequired,
+        ReasonRequired,
       );
     });
   });
@@ -381,7 +390,7 @@ describe('ProformaStatus', () => {
       sut.close('approved', 'تسویه شد', context());
 
       expect(sut.status()).toBe('closed');
-      expect(sut.allowedMoves()).toEqual(['reopen']);
+      expect(sut.allowedMoves(SettledObligations.none())).toEqual(['reopen']);
       expect(sut.releaseEvents()).toStrictEqual([
         new ProformaClosed(
           'ref-1',
@@ -465,7 +474,7 @@ describe('ProformaStatus', () => {
       sut.close('approved', 'دلیل', context());
 
       expect(() => sut.reopen('closed', null, context())).toThrow(
-        ProformaMoveReasonRequired,
+        ReasonRequired,
       );
     });
   });

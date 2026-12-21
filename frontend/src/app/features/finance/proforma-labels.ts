@@ -31,11 +31,14 @@ export const FLAG_LABELS: Readonly<Record<AppProformaFlag, string>> = {
   // Finance area 3 (design §5.5), in any status.
   'invoice-to-convert': 'فاکتور تبدیل‌نشده',
   'invoice-mismatch': 'مغایرت فاکتور',
+  // Finance area 4 (design §5.6), in any status.
+  'customer-mismatch': 'مغایرت مشتری',
 };
 
 /**
  * How each flag is fixed. Area 1's four are fixed in Nosa (Cablan only reads it); area 2's two in
- * Cablan, on this very page, through «ویرایش شرایط تسویه»; area 3's two in its «فاکتورها» section.
+ * Cablan, on this very page, through «ویرایش شرایط تسویه»; area 3's two in its «فاکتورها» section;
+ * area 4's on the customer account that holds the settlements.
  */
 export const FLAG_FIXES: Readonly<Record<AppProformaFlag, string>> = {
   'expires-soon': 'برای تمدید اعتبار، پیش‌فاکتور جدید با تاریخ اعتبار تازه در نوسا صادر شود',
@@ -47,6 +50,8 @@ export const FLAG_FIXES: Readonly<Record<AppProformaFlag, string>> = {
   'invoice-to-convert': 'فاکتور را در بخش «فاکتورها» به تعهد قطعی تبدیل کنید.',
   'invoice-mismatch':
     'تبدیل فاکتور مغایر را در بخش «فاکتورها» برگردانید و در صورت نیاز دوباره تبدیل کنید.',
+  'customer-mismatch':
+    'این پیش‌فاکتور از حساب مشتری دیگری تسویه شده است؛ آن تسویه‌ها را در «حساب‌های مشتریان» برگردانید.',
 };
 
 /** Each move's button on the page, and its name in the history's «تغییر» column. */

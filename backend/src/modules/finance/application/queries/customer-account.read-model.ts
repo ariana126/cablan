@@ -1,0 +1,119 @@
+import { AccountAction } from '@finance/domain/value/account-entry';
+import {
+  CustomerAccountFlag,
+  ReceiptFlag,
+} from '@finance/domain/value/account-flags';
+import { AccountSettlementKind } from '@finance/domain/value/account-settlement';
+import { CalendarDate } from '@finance/domain/value/calendar-date.vo';
+import { ReceiptCheque, ReceiptKind } from '@finance/domain/value/receipt';
+import { PaymentMethod } from '@finance/domain/value/settlement-term';
+
+import { ReceiptReference } from './proforma.read-model';
+
+export type { ReceiptReference } from './proforma.read-model';
+
+/**
+ * A customer as the customer list shows it (area 4, design §5.4): every
+ * amount in Rial, as of the sales data now.
+ */
+export interface CustomerAccountListItem {
+  readonly detailCode: string;
+  /** As the sales data names the customer now; `null` when it names it nowhere. */
+  readonly name: string | null;
+  /** The customer's receipts' unallocated amounts (set aside, not counted). */
+  readonly unallocated: bigint;
+  readonly creditBalance: bigint;
+  /** What the active firm obligations of its pro-formas (its customer now) still owe. */
+  readonly firmOutstanding: bigint;
+  readonly flags: CustomerAccountFlag[];
+}
+
+/** A customer's account page (area 4, design §5.4). */
+export interface CustomerAccountDetail extends CustomerAccountListItem {
+  readonly version: number;
+  readonly openingCredit: bigint;
+  /**
+   * The customer's receipts in the sales data now, then each with an active
+   * settlement or set-aside of this account the sales data no longer holds
+   * as the customer's — by date (newest first), voucher number (highest
+   * first), cheque number; those it no longer holds at all last.
+   */
+  readonly receipts: readonly ReceiptReading[];
+  /**
+   * Every active firm obligation of its pro-formas, then any other this
+   * account settles — by due date, pro-forma number, then reading order.
+   */
+  readonly obligations: readonly AccountObligationReading[];
+  /** The active settlements, newest first. */
+  readonly settlements: readonly SettlementReading[];
+  /** Newest first, one per row of a write. */
+  readonly history: readonly AccountEntryReading[];
+}
+
+/** One receipt on the account page; the sales data's facts all `null` when it no longer holds it (`inNosa` false). */
+export interface ReceiptReading {
+  readonly reference: string;
+  /** `null` when the sales data no longer holds it (the contract has no value for that yet). */
+  readonly kind: ReceiptKind | null;
+  readonly inNosa: boolean;
+  readonly date: CalendarDate | null;
+  readonly voucherNumber: string | null;
+  readonly description: string | null;
+  readonly cheque: ReceiptCheque | null;
+  readonly amount: bigint | null;
+  readonly allocated: bigint;
+  readonly toCredit: bigint;
+  readonly unallocated: bigint;
+  /** Who set it aside, when, why (the name as it stood); `null` when it is not set aside. */
+  readonly setAside: {
+    readonly by: string;
+    readonly at: Date;
+    readonly reason: string;
+  } | null;
+  readonly flags: ReceiptFlag[];
+  readonly canAllocate: boolean;
+  readonly canMoveToCredit: boolean;
+  readonly canSetAside: boolean;
+  readonly canBringBack: boolean;
+}
+
+/** An obligation as a reference to it reads; its pro-forma's number `null` when the sales data no longer holds it. */
+export interface ObligationReference {
+  readonly proformaReference: string;
+  readonly proformaNumber: string | null;
+  readonly obligationId: string;
+  readonly title: string;
+}
+
+/** One obligation on the account page, with what every account settled of it. */
+export interface AccountObligationReading extends ObligationReference {
+  readonly amount: bigint;
+  readonly dueDate: CalendarDate;
+  readonly methods: readonly PaymentMethod[];
+  readonly settled: bigint;
+  readonly stillOwed: bigint;
+}
+
+/** One active settlement of the account. */
+export interface SettlementReading {
+  readonly id: string;
+  readonly kind: AccountSettlementKind;
+  readonly amount: bigint;
+  readonly at: Date;
+  /** The name as it stood. */
+  readonly by: string;
+  readonly receipt: ReceiptReference | null;
+  readonly obligation: ObligationReference | null;
+}
+
+/** One entry of the account's history. */
+export interface AccountEntryReading {
+  readonly action: AccountAction;
+  /** The name as it stood. */
+  readonly by: string;
+  readonly at: Date;
+  readonly reason: string | null;
+  readonly amount: bigint | null;
+  readonly receipt: ReceiptReference | null;
+  readonly obligation: ObligationReference | null;
+}

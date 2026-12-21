@@ -4,9 +4,19 @@ import { CalendarDate } from '@finance/domain/value/calendar-date.vo';
 import { FinanceStartDate } from '@finance/domain/value/finance-start-date.vo';
 import { LinkedInvoice } from '@finance/domain/value/linked-invoice';
 import { ProformaSummary } from '@finance/domain/value/proforma-summary';
+import { Receipt } from '@finance/domain/value/receipt';
 import { Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
-import { config as SqlConfig, ConnectionPool, Int, VarChar } from 'mssql';
+import {
+  config as SqlConfig,
+  ConnectionPool,
+  Int,
+  MAX,
+  NVarChar,
+  Request,
+  VarChar,
+} from 'mssql';
 
+import { groupReceipts, ReceiptCheque, ReceiptLine } from '../receipt-grouping';
 import {
   INVOICES_LINKED_SINCE_SQL,
   INVOICES_OF_PROFORMA_SQL,
@@ -18,11 +28,25 @@ import {
   ProformaRow,
   PROFORMAS_SINCE_SQL,
 } from './proformas-since.sql';
+import {
+  RECEIPT_CHEQUES_BY_REFERENCES_SQL,
+  RECEIPT_CHEQUES_OF_CUSTOMER_SQL,
+  RECEIPT_CHEQUES_SINCE_SQL,
+  RECEIPT_LINES_BY_REFERENCES_SQL,
+  RECEIPT_LINES_OF_CUSTOMER_SQL,
+  RECEIPT_LINES_SINCE_SQL,
+  ReceiptChequeRow,
+  ReceiptLineRow,
+} from './receipts.sql';
 
 const PROFORMA_SERIES = 20;
 const REFERENCE_MAX_LENGTH = 40;
 // Digits only, at most `REFERENCE_MAX_LENGTH` of them.
 const REFERENCE_PATTERN = /^\d{1,40}$/;
+const DETAIL_CODE_MAX_LENGTH = 100;
+// (Area 4) a receipt's reference: a ledger line's, or a received cheque's.
+const LINE_PREFIX = 'ln-';
+const CHEQUE_PREFIX = 'chq-';
 
 /**
  * The sales documents read live from Nosa (SQL Server 2017, ADR 0012) — the
@@ -92,6 +116,79 @@ export class NosaSalesDocuments
     );
   }
 
+  // Area 4 (issue #175): receipts are the bank-account credit lines grouped
+  // per voucher and customer, a split cheque's own rows replacing them (§5.1).
+  /** (Area 4) every customer's receipts from the start on: two queries, never one per customer. */
+  async receiptsSince(start: FinanceStartDate): Promise<Receipt[]> {
+    return this.receipts(
+      RECEIPT_LINES_SINCE_SQL,
+      RECEIPT_CHEQUES_SINCE_SQL,
+      (request) => request.input('start', VarChar(10), start.asString()),
+    );
+  }
+
+  async receiptsOfCustomer(
+    detailCode: string,
+    start: FinanceStartDate,
+  ): Promise<Receipt[]> {
+    const receipts = await this.receipts(
+      RECEIPT_LINES_OF_CUSTOMER_SQL,
+      RECEIPT_CHEQUES_OF_CUSTOMER_SQL,
+      (request) =>
+        request
+          .input('start', VarChar(10), start.asString())
+          .input('detailCode', NVarChar(DETAIL_CODE_MAX_LENGTH), detailCode),
+    );
+    // SQL Server ignores trailing spaces in `=`: keep the exact code only.
+    return receipts.filter(
+      (receipt) => receipt.customer.detailCode === detailCode,
+    );
+  }
+
+  /**
+   * Whatever their date and customer. A reference this adapter never gave
+   * (`ln-<digits>` / `chq-<digits>`, at most 40 digits) finds nothing,
+   * without a query when none is one.
+   */
+  async receiptsByReferences(
+    references: readonly string[],
+  ): Promise<Receipt[]> {
+    const lineKeys = keysOf(references, LINE_PREFIX);
+    const chequeKeys = keysOf(references, CHEQUE_PREFIX);
+    if (lineKeys.length === 0 && chequeKeys.length === 0) return [];
+    const receipts = await this.receipts(
+      RECEIPT_LINES_BY_REFERENCES_SQL,
+      RECEIPT_CHEQUES_BY_REFERENCES_SQL,
+      (request) =>
+        request
+          .input('lineKeys', VarChar(MAX), lineKeys.join(','))
+          .input('chequeKeys', VarChar(MAX), chequeKeys.join(',')),
+    );
+    const asked = new Set(references);
+    return receipts.filter((receipt) => asked.has(receipt.reference));
+  }
+
+  private async receipts(
+    linesSql: string,
+    chequesSql: string,
+    bind: (request: Request) => Request,
+  ): Promise<Receipt[]> {
+    const lines = await this.queryWith<ReceiptLineRow>(linesSql, bind);
+    const cheques = await this.queryWith<ReceiptChequeRow>(chequesSql, bind);
+    try {
+      return groupReceipts(
+        lines.map((row) => toReceiptLine(row)),
+        cheques.flatMap((row) => toReceiptCheque(row)),
+      );
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      this.logger.error(
+        `Nosa answered a receipt finance cannot read: ${reason}`,
+      );
+      throw SalesDataUnavailable.because(reason);
+    }
+  }
+
   private readInvoices(rows: LinkedInvoiceRow[]): LinkedInvoice[] {
     try {
       return rows.map((row) => toInvoice(row));
@@ -122,21 +219,30 @@ export class NosaSalesDocuments
     return this.query<ProformaRow>(PROFORMAS_SINCE_SQL, start);
   }
 
-  private async query<Row>(
+  private query<Row>(
     sql: string,
     start: FinanceStartDate,
     reference?: string,
   ): Promise<Row[]> {
-    try {
-      const pool = await this.connected();
-      const request = pool
-        .request()
+    return this.queryWith<Row>(sql, (request) => {
+      request
         .input('series', Int, PROFORMA_SERIES)
         .input('start', VarChar(10), start.asString());
       if (reference !== undefined) {
         request.input('reference', VarChar(REFERENCE_MAX_LENGTH), reference);
       }
-      const result = await request.query<Row>(sql);
+      return request;
+    });
+  }
+
+  /** One parameterised query, its parameters bound by `bind`; any failure `SalesDataUnavailable`. */
+  private async queryWith<Row>(
+    sql: string,
+    bind: (request: Request) => Request,
+  ): Promise<Row[]> {
+    try {
+      const pool = await this.connected();
+      const result = await bind(pool.request()).query<Row>(sql);
       return result.recordset;
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
@@ -247,5 +353,58 @@ function toInvoice(row: LinkedInvoiceRow): LinkedInvoice {
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
     throw new Error(`invoice ${row.reference}: ${reason}`);
+  }
+}
+
+/** The keys of `references` carrying `prefix`, each 1–40 digits; any other is no reference of this adapter's. */
+function keysOf(references: readonly string[], prefix: string): string[] {
+  return [
+    ...new Set(
+      references
+        .filter((reference) => reference.startsWith(prefix))
+        .map((reference) => reference.slice(prefix.length))
+        .filter((key) => REFERENCE_PATTERN.test(key)),
+    ),
+  ];
+}
+
+function toReceiptLine(row: ReceiptLineRow): ReceiptLine {
+  try {
+    const detailCode = textOrNull(row.detailCode);
+    if (detailCode === null) throw new Error('no detail code (det_Code)');
+    return {
+      reference: `${LINE_PREFIX}${row.lineKey}`,
+      voucherKey: row.voucherKey,
+      voucherNumber: (row.voucherNumber ?? '').trim(),
+      date: CalendarDate.fromString(row.date),
+      customer: { detailCode, name: (row.customerName ?? '').trim() },
+      description: textOrNull(row.description),
+      amount: BigInt(row.amount),
+    };
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    throw new Error(`receipt line ${row.lineKey}: ${reason}`);
+  }
+}
+
+/** A cheque of no detail code is no customer's: left out (its voucher's lines then stay, as a mismatch shows). */
+function toReceiptCheque(row: ReceiptChequeRow): ReceiptCheque[] {
+  const detailCode = textOrNull(row.detailCode);
+  if (detailCode === null) return [];
+  try {
+    return [
+      {
+        reference: `${CHEQUE_PREFIX}${row.chequeKey}`,
+        voucherKey: row.voucherKey,
+        detailCode,
+        number: textOrNull(row.number) ?? row.chequeKey,
+        bank: textOrNull(row.bank),
+        dueDate: CalendarDate.fromString(row.dueDate),
+        amount: BigInt(row.amount),
+      },
+    ];
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    throw new Error(`cheque ${row.chequeKey}: ${reason}`);
   }
 }

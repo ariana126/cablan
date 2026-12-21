@@ -1,3 +1,7 @@
+import {
+  ProformaObligationReader,
+  ProformaObligationRow,
+} from '@finance/application/service/proforma-obligation.reader';
 import { ProformaStatusRow } from '@finance/application/service/proforma-status.reader';
 import { ProformaStatusChanged } from '@finance/domain/exceptions/proforma-status-changed.exception';
 import {
@@ -10,12 +14,15 @@ import { Obligation } from '@finance/domain/value/obligation';
 import { DomainEvent } from '@framework/domain';
 
 /**
- * The status records in memory, for unit specs — the write side and the
- * reader in one. A save refuses a lost update as the Prisma one does
+ * The status records in memory, for unit specs — the write side, the
+ * reader and (area 4) the obligation reader in one. A save refuses a lost update as the Prisma one does
  * (`ProformaStatusChanged`): the stored record must have exactly the history
  * the saved one was loaded with.
  */
-export class InMemoryProformaStatusRepository extends ProformaStatusRepository {
+export class InMemoryProformaStatusRepository
+  extends ProformaStatusRepository
+  implements ProformaObligationReader
+{
   private readonly records = new Map<string, ProformaStatusState>();
   public readonly dispatched: DomainEvent[] = [];
   public saves = 0;
@@ -48,6 +55,32 @@ export class InMemoryProformaStatusRepository extends ProformaStatusRepository {
     this.saves += 1;
     this.dispatched.push(...status.releaseEvents());
     return Promise.resolve();
+  }
+
+  obligationsOf(
+    proformaReferences: readonly string[],
+  ): Promise<ProformaObligationRow[]> {
+    return Promise.resolve(
+      proformaReferences.flatMap((reference) => {
+        const state = this.records.get(reference);
+        if (state === undefined) return [];
+        const record = ProformaStatus.fromPersistence(copied(state));
+        return record.obligationsInReadingOrder().map(
+          (obligation, position): ProformaObligationRow => ({
+            proformaReference: reference,
+            obligationId: obligation.id.asString(),
+            termTitle: obligation.termTitle,
+            kind: obligation.kind,
+            active: obligation.isActive(),
+            amount: obligation.amount,
+            dueDate: obligation.dueDate,
+            methods: obligation.methods,
+            invoiceReference: record.invoiceOf(obligation),
+            position,
+          }),
+        );
+      }),
+    );
   }
 
   private keep(status: ProformaStatus): void {

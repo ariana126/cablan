@@ -28,6 +28,16 @@ export const ACTION_LABELS: Readonly<Record<AppAuditAction, string>> = {
   DeliveriesChanged: 'تغییر برنامه تحویل',
   InvoiceConverted: 'تبدیل فاکتور',
   ConversionUndone: 'برگشت تبدیل فاکتور',
+  // Finance area 4: a customer account's writes.
+  ReceiptAllocated: 'تخصیص دریافت',
+  AllocationUndone: 'برگشت تخصیص',
+  MovedToCredit: 'انتقال به اعتبار',
+  CreditMoveUndone: 'برگشت انتقال به اعتبار',
+  CreditSpent: 'خرج اعتبار',
+  CreditSpendUndone: 'برگشت خرج اعتبار',
+  ReceiptSetAside: 'خارج کردن از فرآیند فروش',
+  ReceiptBroughtBack: 'بازگرداندن به فرآیند فروش',
+  OpeningCreditSet: 'ثبت اعتبار اولیه',
 };
 
 /** The entries whose action reads better named for its record — the System Admin's maintenance

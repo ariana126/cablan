@@ -1,8 +1,15 @@
+import { AllocateReceiptHandler } from '@finance/application/commands/allocate-receipt/allocate-receipt.handler';
+import { BringBackReceiptHandler } from '@finance/application/commands/bring-back-receipt/bring-back-receipt.handler';
 import { ConvertInvoiceHandler } from '@finance/application/commands/convert-invoice/convert-invoice.handler';
 import { MoveProformaHandler } from '@finance/application/commands/move-proforma/move-proforma.handler';
+import { MoveToCreditHandler } from '@finance/application/commands/move-to-credit/move-to-credit.handler';
 import { SaveDeliveriesHandler } from '@finance/application/commands/save-deliveries/save-deliveries.handler';
 import { SaveSettlementTermsHandler } from '@finance/application/commands/save-settlement-terms/save-settlement-terms.handler';
+import { SetAsideReceiptHandler } from '@finance/application/commands/set-aside-receipt/set-aside-receipt.handler';
+import { SetOpeningCreditHandler } from '@finance/application/commands/set-opening-credit/set-opening-credit.handler';
+import { SpendCreditHandler } from '@finance/application/commands/spend-credit/spend-credit.handler';
 import { UndoConversionHandler } from '@finance/application/commands/undo-conversion/undo-conversion.handler';
+import { UndoSettlementHandler } from '@finance/application/commands/undo-settlement/undo-settlement.handler';
 
 export const CommandHandlers = [
   MoveProformaHandler,
@@ -10,4 +17,11 @@ export const CommandHandlers = [
   SaveDeliveriesHandler,
   ConvertInvoiceHandler,
   UndoConversionHandler,
+  AllocateReceiptHandler,
+  MoveToCreditHandler,
+  SpendCreditHandler,
+  UndoSettlementHandler,
+  SetAsideReceiptHandler,
+  BringBackReceiptHandler,
+  SetOpeningCreditHandler,
 ];

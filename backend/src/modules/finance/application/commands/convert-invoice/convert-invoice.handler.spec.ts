@@ -9,6 +9,7 @@ import {
 } from '@finance/application/support/conversion-fixtures';
 import { FixedClock } from '@finance/application/support/fixed-clock';
 import { FixedFinanceStartDates } from '@finance/application/support/fixed-finance-start-dates';
+import { InMemoryCustomerAccountRepository } from '@finance/application/support/in-memory-customer-account-repository';
 import { InMemoryProformaStatusRepository } from '@finance/application/support/in-memory-proforma-status-repository';
 import { StubDisplayNameProvider } from '@finance/application/support/stub-display-name-provider';
 import { StubSalesDocuments } from '@finance/application/support/stub-sales-documents';
@@ -17,6 +18,8 @@ import { InvoiceAmountChanged } from '@finance/domain/exceptions/invoice-amount-
 import { ProformaChanged } from '@finance/domain/exceptions/proforma-changed.exception';
 import { CalendarDate } from '@finance/domain/value/calendar-date.vo';
 import { FinanceStartDate } from '@finance/domain/value/finance-start-date.vo';
+import { SettledObligations } from '@finance/domain/value/settled-obligations';
+import { ImmediateUnitOfWork } from '@framework/application/support/immediate-unit-of-work';
 import { Identity } from '@framework/domain';
 
 import { ConvertInvoiceCommand } from './convert-invoice.command';
@@ -33,14 +36,18 @@ async function makeSut() {
   const statuses = new InMemoryProformaStatusRepository();
   await statuses.save(approvedWithBrdTerms(NOW));
   statuses.dispatched.length = 0;
+  const accounts = new InMemoryCustomerAccountRepository();
+  const unitOfWork = new ImmediateUnitOfWork();
   const sut = new ConvertInvoiceHandler(
     salesDocuments,
     new FixedFinanceStartDates(FinanceStartDate.fromString('2026-10-23')),
     statuses,
+    accounts,
     new StubDisplayNameProvider().name(FARHADI, 'فرهادی'),
     new FixedClock(NOW),
+    unitOfWork,
   );
-  return { sut, statuses, salesDocuments };
+  return { sut, accounts, unitOfWork, statuses, salesDocuments };
 }
 
 /** The BRD's proposal for invoice 10347, as the dialog sends it back. */
@@ -157,6 +164,7 @@ describe('ConvertInvoiceHandler', () => {
         proforma: CONVERSION_PROFORMA,
         by: { userId: 'user-0', name: 'یاشار' },
         at: NOW,
+        settled: SettledObligations.none(),
       });
       return other;
     });

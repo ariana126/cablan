@@ -34,6 +34,7 @@ import { formatTehranJalaliDateTime } from '../../core/date/jalali-datetime';
 import {
   AppDelivery,
   AppObligation,
+  AppObligationSettlement,
   AppProformaDetail,
   AppProformaFlag,
   AppProformaInvoice,
@@ -50,6 +51,7 @@ import { ErrorBanner } from '../../ui/error-banner/error-banner';
 import { Icon, IconName } from '../../ui/icon/icon';
 import { PersianNumberPipe } from '../../ui/persian-number/persian-number-pipe';
 import { NotFoundPage } from '../not-found/not-found-page';
+import { obligationSourceText } from './account-labels';
 import { ProformaApprovalDialog, ProformaApprovalDialogData } from './proforma-approval-dialog';
 import { ProformaFlagTag } from './proforma-flag-tag';
 import { ProformaDeliveriesDialog } from './proforma-deliveries-dialog';
@@ -83,7 +85,17 @@ const NOTHING = '-';
 const HISTORY_COLUMNS = ['by', 'at', 'move', 'reason', 'approvalDate'];
 const TERM_COLUMNS = ['title', 'amount', 'methods', 'due', 'dueOn'];
 const DELIVERY_COLUMNS = ['number', 'date', 'note'];
-const OBLIGATION_COLUMNS = ['kind', 'amount', 'dueDate', 'methods', 'invoice', 'state'];
+const OBLIGATION_COLUMNS = [
+  'kind',
+  'amount',
+  'dueDate',
+  'methods',
+  'invoice',
+  'settled',
+  'stillOwed',
+  'state',
+];
+const OBLIGATION_SETTLEMENT_COLUMNS = ['source', 'amount'];
 const INVOICE_COLUMNS = ['number', 'date', 'amountForProforma', 'totalAmount', 'status', 'actions'];
 
 /** What Nosa leaves blank reads «ثبت نشده», as the facts say of a missing validity date. */
@@ -134,6 +146,11 @@ type Failure = 'not-found' | 'sales-data-unavailable' | 'forbidden' | 'other';
  * «برگشت تبدیل فاکتور <number>») when `canUndo`, opening `ProformaConversionDialog` /
  * `ProformaUndoConversionDialog`; a conversion or an undo, or a stale write found by one, re-reads
  * the page.
+ *
+ * Area 4 (design §5.4) adds «تسویه‌شده» and «باقی‌مانده» to the obligations after «فاکتور» («-» for a
+ * forecast), then one table per firm obligation something settles, «تسویه‌های <title>» — «از» (the
+ * receipt's label and description, or «اعتبار حساب مشتری») and «مبلغ»; and a link to the customer's
+ * account beside the facts — outside their `<dl>`, which the suite reads pairwise.
  *
  * A move opens its dialog (`ProformaApprovalDialog`, `ProformaReasonDialog`) with the pro-forma as
  * the page shows it, so the move carries the status seen. A move taken, or overtaken by someone
@@ -255,6 +272,17 @@ type Failure = 'not-found' | 'sales-data-unavailable' | 'forbidden' | 'other';
                 }
               </div>
             </dl>
+
+            @if (current.customer.detailCode; as detailCode) {
+              <a
+                matButton
+                class="account-link"
+                [routerLink]="['/finance/customer-accounts', detailCode]"
+              >
+                <mat-icon appIcon="account" />
+                حساب مشتری
+              </a>
+            }
 
             @if (current.allowedMoves.length) {
               <div class="moves" role="group" aria-label="تغییر وضعیت">
@@ -435,6 +463,22 @@ type Failure = 'not-found' | 'sales-data-unavailable' | 'forbidden' | 'other';
                     <bdi class="cell-id">{{ invoiceNumber(obligation.invoice) }}</bdi>
                   </td>
                 </ng-container>
+                <ng-container matColumnDef="settled">
+                  <th mat-header-cell *matHeaderCellDef>
+                    <span class="cell-end">تسویه‌شده</span>
+                  </th>
+                  <td mat-cell *matCellDef="let obligation">
+                    <span class="cell-end">{{ amount(obligation.settled) }}</span>
+                  </td>
+                </ng-container>
+                <ng-container matColumnDef="stillOwed">
+                  <th mat-header-cell *matHeaderCellDef>
+                    <span class="cell-end">باقی‌مانده</span>
+                  </th>
+                  <td mat-cell *matCellDef="let obligation">
+                    <span class="cell-end">{{ amount(obligation.stillOwed) }}</span>
+                  </td>
+                </ng-container>
                 <ng-container matColumnDef="state">
                   <th mat-header-cell *matHeaderCellDef>وضعیت</th>
                   <td mat-cell *matCellDef="let obligation">{{ obligationState(obligation) }}</td>
@@ -446,6 +490,37 @@ type Failure = 'not-found' | 'sales-data-unavailable' | 'forbidden' | 'other';
                   [class.obligation--out]="obligation.state === 'out'"
                 ></tr>
               </table>
+
+              @for (obligation of settledObligations(); track obligation.id) {
+                <div class="obligation-settlements">
+                  <h3 class="obligation-settlements__title">
+                    {{ settlementsTitle(obligation) }}
+                  </h3>
+                  <table
+                    mat-table
+                    [dataSource]="obligation.settlements"
+                    [attr.aria-label]="settlementsTitle(obligation)"
+                  >
+                    <ng-container matColumnDef="source">
+                      <th mat-header-cell *matHeaderCellDef>از</th>
+                      <td mat-cell *matCellDef="let settlement">{{ source(settlement) }}</td>
+                    </ng-container>
+                    <ng-container matColumnDef="amount">
+                      <th mat-header-cell *matHeaderCellDef>
+                        <span class="cell-end">مبلغ</span>
+                      </th>
+                      <td mat-cell *matCellDef="let settlement">
+                        <span class="cell-end">{{ settlement.amount | persianNumber }}</span>
+                      </td>
+                    </ng-container>
+                    <tr mat-header-row *matHeaderRowDef="obligationSettlementColumns"></tr>
+                    <tr
+                      mat-row
+                      *matRowDef="let settlement; columns: obligationSettlementColumns"
+                    ></tr>
+                  </table>
+                </div>
+              }
             }
           </app-data-sheet>
 
@@ -590,6 +665,7 @@ export class ProformaPage {
   protected readonly termColumns = TERM_COLUMNS;
   protected readonly deliveryColumns = DELIVERY_COLUMNS;
   protected readonly obligationColumns = OBLIGATION_COLUMNS;
+  protected readonly obligationSettlementColumns = OBLIGATION_SETTLEMENT_COLUMNS;
   protected readonly invoiceColumns = INVOICE_COLUMNS;
   protected readonly nothing = NOTHING;
   protected readonly notRecorded = NOT_RECORDED;
@@ -626,6 +702,11 @@ export class ProformaPage {
       ...all.filter((obligation) => obligation.state !== 'active'),
     ];
   });
+
+  /** Area 4: the firm obligations something settles, each with its own table of settlements. */
+  protected readonly settledObligations = computed<readonly AppObligation[]>(() =>
+    this.obligations().filter((obligation) => obligation.settlements.length > 0),
+  );
 
   protected readonly invoices = computed<readonly AppProformaInvoice[]>(
     () => this.proforma()?.invoices ?? [],
@@ -760,6 +841,15 @@ export class ProformaPage {
           this.proformaResource.reload();
         }
       });
+  }
+
+  /** «تسویه‌های <title>» — its table's name and heading. */
+  protected settlementsTitle(obligation: AppObligation): string {
+    return `تسویه‌های ${obligation.termTitle}`;
+  }
+
+  protected source(settlement: AppObligationSettlement): string {
+    return obligationSourceText(settlement);
   }
 
   protected historyLabel(entry: AppProformaMove): string {

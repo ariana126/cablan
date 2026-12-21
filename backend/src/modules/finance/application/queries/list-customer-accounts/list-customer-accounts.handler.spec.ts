@@ -1,0 +1,183 @@
+import {
+  accountSettling,
+  cheque,
+  CUSTOMER_CODE,
+  CUSTOMER_NAME,
+  deposit,
+  prepaymentOf,
+} from '@finance/application/support/account-fixtures';
+import {
+  approvedWithBrdTerms,
+  CONVERSION_PROFORMA,
+} from '@finance/application/support/conversion-fixtures';
+import { FixedFinanceStartDates } from '@finance/application/support/fixed-finance-start-dates';
+import { InMemoryCustomerAccountRepository } from '@finance/application/support/in-memory-customer-account-repository';
+import { InMemoryProformaStatusRepository } from '@finance/application/support/in-memory-proforma-status-repository';
+import { StubSalesDocuments } from '@finance/application/support/stub-sales-documents';
+import { CustomerAccount } from '@finance/domain/customer-account.aggregate';
+import { CalendarDate } from '@finance/domain/value/calendar-date.vo';
+import { FinanceStartDate } from '@finance/domain/value/finance-start-date.vo';
+
+import { ListCustomerAccountsHandler } from './list-customer-accounts.handler';
+
+const APPROVED_AT = new Date('2026-12-03T06:30:00.000Z');
+
+async function makeSut() {
+  const salesDocuments = new StubSalesDocuments();
+  salesDocuments.answers(CONVERSION_PROFORMA);
+  const statuses = new InMemoryProformaStatusRepository();
+  const record = approvedWithBrdTerms(APPROVED_AT);
+  await statuses.save(record);
+  const accounts = new InMemoryCustomerAccountRepository();
+  const sut = new ListCustomerAccountsHandler(
+    salesDocuments,
+    new FixedFinanceStartDates(FinanceStartDate.fromString('2026-10-23')),
+    accounts,
+    statuses,
+  );
+  return { sut, salesDocuments, accounts, record };
+}
+
+/** What the customer owes before anything is settled. */
+async function firmOutstandingUnsettled(): Promise<bigint> {
+  const { sut } = await makeSut();
+  const [item] = await sut.execute();
+  return item.firmOutstanding;
+}
+
+describe('ListCustomerAccountsHandler', () => {
+  it('lists a customer known by a pro-forma alone, owing every active firm obligation whole', async () => {
+    const { sut, record } = await makeSut();
+    const firm = record
+      .obligations()
+      .filter((each) => each.isActive() && each.kind === 'firm')
+      .reduce((total, each) => total + each.amount, 0n);
+
+    expect(await sut.execute()).toEqual([
+      {
+        detailCode: CUSTOMER_CODE,
+        name: CUSTOMER_NAME,
+        unallocated: 0n,
+        creditBalance: 0n,
+        firmOutstanding: firm,
+        flags: [],
+      },
+    ]);
+    expect(firm).toBeGreaterThan(0n);
+  });
+
+  it('counts what is allocated, moved to credit and left of each receipt, set-aside ones not', async () => {
+    const { sut, salesDocuments, accounts, record } = await makeSut();
+    salesDocuments.receives(
+      deposit('520', 30_000_000n),
+      deposit('513', 4_305_000n),
+    );
+    const account = accountSettling(
+      prepaymentOf(record),
+      13_000_000n,
+      APPROVED_AT,
+    );
+    const ctx = {
+      by: { userId: 'u', name: 'یاشار' },
+      at: APPROVED_AT,
+      customerName: null,
+    };
+    account.moveToCredit(
+      1,
+      'rcp-520-1',
+      deposit('520', 30_000_000n),
+      2_000_000n,
+      ctx,
+    );
+    account.setAside(
+      2,
+      'rcp-513-1',
+      deposit('513', 4_305_000n),
+      'تعدیل مس',
+      ctx,
+    );
+    account.releaseEvents();
+    accounts.holds(account);
+    const firmBefore = await firmOutstandingUnsettled();
+
+    const [item] = await sut.execute();
+
+    expect(item.unallocated).toBe(15_000_000n);
+    expect(item.creditBalance).toBe(2_000_000n);
+    expect(item.firmOutstanding).toBe(firmBefore - 13_000_000n);
+    expect(item.flags).toEqual(['unallocated-receipt']);
+  });
+
+  it('lists every customer of a receipt or an account by detail code, each named as the sales data names it', async () => {
+    const { sut, salesDocuments, accounts } = await makeSut();
+    salesDocuments.receives(
+      cheque('600', '771', 5_000_000n, {
+        customer: { detailCode: '02/0/100', name: 'سیم‌گستر' },
+        chequeMismatch: true,
+      }),
+    );
+    accounts.holds(CustomerAccount.opened('02/9/900'));
+
+    const items = await sut.execute();
+
+    expect(
+      items.map((item) => [item.detailCode, item.name, item.flags]),
+    ).toEqual([
+      ['02/0/100', 'سیم‌گستر', ['unallocated-receipt', 'cheque-mismatch']],
+      [CUSTOMER_CODE, CUSTOMER_NAME, []],
+      ['02/9/900', null, []],
+    ]);
+  });
+
+  it('leaves out a receipt dated before the start date', async () => {
+    const { sut, salesDocuments } = await makeSut();
+    salesDocuments.receives(
+      deposit('100', 1n, {
+        customer: { detailCode: '02/0/100', name: 'سیم‌گستر' },
+        date: CalendarDate.fromString('2026-10-22'),
+      }),
+    );
+
+    const items = await sut.execute();
+
+    expect(items.map((item) => item.detailCode)).toEqual([CUSTOMER_CODE]);
+  });
+
+  it('flags a receipt mismatch when the sales data no longer holds a used receipt', async () => {
+    const { sut, accounts, record } = await makeSut();
+    accounts.holds(
+      accountSettling(prepaymentOf(record), 13_000_000n, APPROVED_AT),
+    );
+
+    const [item] = await sut.execute();
+
+    expect(item.flags).toEqual(['receipt-mismatch']);
+  });
+
+  it('flags a customer mismatch on both accounts when a pro-forma is settled from another one, counting its settlement for its customer', async () => {
+    const { sut, accounts, record } = await makeSut();
+    accounts.holds(
+      accountSettling(
+        prepaymentOf(record),
+        13_000_000n,
+        APPROVED_AT,
+        '02/5/620',
+      ),
+    );
+    const firmBefore = await firmOutstandingUnsettled();
+
+    const items = await sut.execute();
+
+    expect(
+      items.map((item) => [
+        item.detailCode,
+        item.flags.includes('customer-mismatch'),
+      ]),
+    ).toEqual([
+      [CUSTOMER_CODE, true],
+      ['02/5/620', true],
+    ]);
+    expect(items[0].firmOutstanding).toBe(firmBefore - 13_000_000n);
+    expect(items[1].firmOutstanding).toBe(0n);
+  });
+});

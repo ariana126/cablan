@@ -43,6 +43,9 @@ export enum AuditRecordType {
   // the sales data's reference. Shown to the System Admin only
   // (`recordTypesHiddenFrom`).
   Proforma = 'Proforma',
+  // A customer's account in finance (area 4): its allocations, credit and
+  // set-asides; `recordId` is the customer's detail code. System Admin only.
+  CustomerAccount = 'CustomerAccount',
 }
 
 export enum AuditAction {
@@ -100,6 +103,16 @@ export enum AuditAction {
   // (finance, area 3).
   InvoiceConverted = 'InvoiceConverted',
   ConversionUndone = 'ConversionUndone',
+  // A customer account's writes (finance, area 4), one entry per write.
+  ReceiptAllocated = 'ReceiptAllocated',
+  AllocationUndone = 'AllocationUndone',
+  MovedToCredit = 'MovedToCredit',
+  CreditMoveUndone = 'CreditMoveUndone',
+  CreditSpent = 'CreditSpent',
+  CreditSpendUndone = 'CreditSpendUndone',
+  ReceiptSetAside = 'ReceiptSetAside',
+  ReceiptBroughtBack = 'ReceiptBroughtBack',
+  OpeningCreditSet = 'OpeningCreditSet',
 }
 
 // A single field-level line — the shape every `*Edited`/`*Renamed` domain

@@ -154,3 +154,12 @@ const MI_WRITERS: readonly Role[] = [Role.system_admin, Role.management, Role.fa
 export function canManageManufacturingInstructions(role: Role | null): boolean {
   return role !== null && MI_WRITERS.includes(role);
 }
+
+/** Who sets a customer account's opening credit (finance area 4, design R8) — the System Admin
+ * alone; the two sales roles settle everything else on the account. */
+const OPENING_CREDIT_SETTERS: readonly Role[] = [Role.system_admin];
+
+/** Whether this role may set a customer account's opening credit. */
+export function canSetOpeningCredit(role: Role | null): boolean {
+  return role !== null && OPENING_CREDIT_SETTERS.includes(role);
+}

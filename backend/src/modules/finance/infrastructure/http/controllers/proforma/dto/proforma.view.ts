@@ -1,6 +1,8 @@
 import {
   ConversionProposalReading,
   ObligationInvoices,
+  ObligationSettlementDetail,
+  ObligationSettlementReading,
   ProformaDetail,
   ProformaInvoice,
   ProformaListItem,
@@ -46,6 +48,8 @@ import {
   ResolvedTerm,
 } from '@finance/domain/value/settlement-terms';
 import { ApiProperty } from '@nestjs/swagger';
+
+import { ReceiptRefView } from '../../customer-account/dto/receipt-ref.view';
 
 export class ProformaCustomerView {
   @ApiProperty({ type: String, nullable: true, example: '02/1/001' })
@@ -429,11 +433,37 @@ export class ObligationView {
   })
   outInvoice: InvoiceRefView | null;
 
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description:
+      '(Area 4) in Rial: its active allocations and credit spends from every customer account; null for a forecast',
+    example: 13_000_000,
+  })
+  settled: number | null;
+
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description: '(Area 4) in Rial: amount − settled; null for a forecast',
+    example: 36_776_000,
+  })
+  stillOwed: number | null;
+
+  @ApiProperty({
+    type: () => ObligationSettlementView,
+    isArray: true,
+    description:
+      '(Area 4) its active settlements, oldest first; [] for a forecast',
+  })
+  settlements: ObligationSettlementView[];
+
   static of(
     obligation: Obligation,
     proforma: string,
     invoices: ObligationInvoices | undefined = undefined,
     invoiceNumbers: ReadonlyMap<string, string> = new Map(),
+    settlement: ObligationSettlementDetail | undefined = undefined,
   ): ObligationView {
     return {
       id: obligation.id.asString(),
@@ -450,6 +480,58 @@ export class ObligationView {
         invoices?.outInvoice ?? null,
         invoiceNumbers,
       ),
+      settled:
+        settlement === undefined
+          ? null
+          : exactRials(settlement.settled, proforma, 'settled amount'),
+      stillOwed:
+        settlement === undefined
+          ? null
+          : exactRials(settlement.stillOwed, proforma, 'amount still owed'),
+      settlements: (settlement?.settlements ?? []).map((each) =>
+        ObligationSettlementView.of(each, proforma),
+      ),
+    };
+  }
+}
+
+/** (Area 4) one active settlement of a firm obligation. */
+export class ObligationSettlementView {
+  @ApiProperty({ example: '9d0e3a52-1f4b-4c6e-8a7d-2b5c9e1f0a3d' })
+  id: string;
+
+  @ApiProperty({ enum: ['allocation', 'credit-spend'], example: 'allocation' })
+  kind: 'allocation' | 'credit-spend';
+
+  @ApiProperty({ description: 'In Rial', example: 13_000_000 })
+  amount: number;
+
+  @ApiProperty({
+    description: 'The customer account it came from: its detail code',
+    example: '02/1/002',
+  })
+  accountDetailCode: string;
+
+  @ApiProperty({
+    type: ReceiptRefView,
+    nullable: true,
+    description: 'An allocation’s receipt; null for a credit spend',
+  })
+  receipt: ReceiptRefView | null;
+
+  static of(
+    settlement: ObligationSettlementReading,
+    proforma: string,
+  ): ObligationSettlementView {
+    return {
+      id: settlement.id,
+      kind: settlement.kind,
+      amount: exactRials(settlement.amount, proforma, 'settlement'),
+      accountDetailCode: settlement.accountDetailCode,
+      receipt:
+        settlement.receipt === null
+          ? null
+          : ReceiptRefView.of(settlement.receipt),
     };
   }
 }
@@ -629,6 +711,7 @@ export class ProformaDetailView extends ProformaView {
           number,
           detail.obligationInvoices.get(obligation.id.asString()),
           detail.invoiceNumbers,
+          detail.obligationSettlements.get(obligation.id.asString()),
         ),
       ),
       invoices: detail.invoices.map((invoice) =>

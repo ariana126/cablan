@@ -4,6 +4,7 @@ import { Ensure, equals } from '@serenity-js/assertions';
 import { LastResponse } from '@serenity-js/rest';
 import { performAsTheSystemAdmin } from '../../screenplay/common/observer';
 import { EnsureProblemDetail } from '../../screenplay/common/problem-detail';
+import { theStaleVersionRefusal } from '../../screenplay/common/stale-write-context';
 import { thatProforma } from '../../screenplay/finance/proforma-status';
 import { ChangeTheProformaInNosa } from '../../screenplay/finance/sales-documents';
 import {
@@ -360,7 +361,6 @@ const REFUSALS: Record<string, { status: number; type: string }> = {
     status: 409,
     type: 'settlement-not-editable',
   },
-  'تغییر توسط کاربر دیگر': { status: 409, type: 'proforma-changed' },
 };
 
 Then(
@@ -382,4 +382,13 @@ Then(
         equals(titles.split('،').map((title) => title.trim())),
       ),
     ),
+);
+
+// A stale version: 409 `proforma-changed` for a pro-forma (areas 2 and 3), `customer-account-changed`
+// for a customer's account (area 4, receipts-and-credit.feature) — whichever the last «تلاش …» wrote
+// (`common/stale-write-context.ts`).
+Then('پیغام خطای تغییر توسط کاربر دیگر نشان داده شود', () =>
+  actorInTheSpotlight().attemptsTo(
+    EnsureProblemDetail(409, theStaleVersionRefusal()),
+  ),
 );

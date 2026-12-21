@@ -37,6 +37,16 @@ describe('ACTION_LABELS', () => {
     // Finance area 3: an invoice of a pro-forma converted, and the conversion undone.
     ['InvoiceConverted', 'تبدیل فاکتور'],
     ['ConversionUndone', 'برگشت تبدیل فاکتور'],
+    // Finance area 4: a customer account's receipts, allocations and credit.
+    ['ReceiptAllocated', 'تخصیص دریافت'],
+    ['AllocationUndone', 'برگشت تخصیص'],
+    ['MovedToCredit', 'انتقال به اعتبار'],
+    ['CreditMoveUndone', 'برگشت انتقال به اعتبار'],
+    ['CreditSpent', 'خرج اعتبار'],
+    ['CreditSpendUndone', 'برگشت خرج اعتبار'],
+    ['ReceiptSetAside', 'خارج کردن از فرآیند فروش'],
+    ['ReceiptBroughtBack', 'بازگرداندن به فرآیند فروش'],
+    ['OpeningCreditSet', 'ثبت اعتبار اولیه'],
   ] as const)("names the '%s' action in Persian", (action, label) => {
     expect(ACTION_LABELS[action]).toBe(label);
   });

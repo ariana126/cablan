@@ -1,6 +1,15 @@
+import {
+  accountSettling,
+  prepaymentOf,
+} from '@finance/application/support/account-fixtures';
 import { linkedInvoice } from '@finance/application/support/conversion-fixtures';
+import {
+  approvedWithBrdTerms,
+  CONVERSION_PROFORMA,
+} from '@finance/application/support/conversion-fixtures';
 import { FixedClock } from '@finance/application/support/fixed-clock';
 import { FixedFinanceStartDates } from '@finance/application/support/fixed-finance-start-dates';
+import { InMemoryCustomerAccountRepository } from '@finance/application/support/in-memory-customer-account-repository';
 import { InMemoryProformaStatusRepository } from '@finance/application/support/in-memory-proforma-status-repository';
 import { StubSalesDocuments } from '@finance/application/support/stub-sales-documents';
 import { SalesDataUnavailable } from '@finance/domain/exceptions/sales-data-unavailable.exception';
@@ -8,6 +17,7 @@ import { ProformaStatus } from '@finance/domain/proforma-status.aggregate';
 import { CalendarDate } from '@finance/domain/value/calendar-date.vo';
 import { FinanceStartDate } from '@finance/domain/value/finance-start-date.vo';
 import { ProformaSummary } from '@finance/domain/value/proforma-summary';
+import { SettledObligations } from '@finance/domain/value/settled-obligations';
 import { SettlementTerm } from '@finance/domain/value/settlement-term';
 import { SettlementTerms } from '@finance/domain/value/settlement-terms';
 
@@ -21,13 +31,15 @@ function makeSut(start = '2026-10-23') {
   );
   const statuses = new InMemoryProformaStatusRepository();
   const clock = new FixedClock(new Date('2026-12-20T06:30:00.000Z'));
+  const accounts = new InMemoryCustomerAccountRepository();
   const sut = new ListProformasHandler(
     salesDocuments,
     startDates,
     statuses,
+    accounts,
     clock,
   );
-  return { sut, salesDocuments, startDates, statuses, clock };
+  return { sut, salesDocuments, startDates, statuses, accounts, clock };
 }
 
 async function listed(sut: ListProformasHandler): Promise<ProformaSummary[]> {
@@ -148,6 +160,7 @@ describe('ListProformasHandler', () => {
       proforma: acted,
       by: { userId: 'user-1', name: 'کریمی' },
       at: new Date('2026-12-20T06:30:00.000Z'),
+      settled: SettledObligations.none(),
     });
     await statuses.save(record);
 
@@ -203,7 +216,12 @@ describe('ListProformasHandler', () => {
       const { sut, salesDocuments, statuses } = makeSut();
       const approvedThen = proforma('1405091401', '2026-12-05');
       const record = ProformaStatus.untouched(approvedThen.reference);
-      const context = { proforma: approvedThen, by: BY, at: AT };
+      const context = {
+        proforma: approvedThen,
+        by: BY,
+        at: AT,
+        settled: SettledObligations.none(),
+      };
       if (terms !== null) {
         record.saveTerms(0, SettlementTerms.of(terms), null, context);
       }
@@ -259,5 +277,33 @@ describe('ListProformasHandler', () => {
       ]);
       expect(salesDocuments.invoiceReads).toBe(1);
     });
+  });
+});
+
+describe('ListProformasHandler with settlements (area 4)', () => {
+  it('flags a pro-forma settled from an account other than its customer’s now', async () => {
+    const { sut, salesDocuments, statuses, accounts } = makeSut();
+    salesDocuments.answers(CONVERSION_PROFORMA, {
+      ...CONVERSION_PROFORMA,
+      reference: 'ref-2',
+      number: '1405090802',
+    });
+    const record = approvedWithBrdTerms(new Date('2026-12-03T06:30:00.000Z'));
+    await statuses.save(record);
+    accounts.holds(
+      accountSettling(prepaymentOf(record), 1_000_000n, new Date(), '02/5/620'),
+    );
+
+    const items = await sut.execute();
+
+    expect(
+      items.map((item) => [
+        item.proforma.reference,
+        item.flags.includes('customer-mismatch'),
+      ]),
+    ).toEqual([
+      ['ref-2', false],
+      ['ref-1', true],
+    ]);
   });
 });

@@ -1,0 +1,524 @@
+import { randomUUID } from 'node:crypto';
+
+import { AuditLogRepository } from '@audit-logging/application/service/audit-log.repository';
+import { AuditLoggingModule } from '@audit-logging/infrastructure/audit-logging.module';
+import { AllocateReceiptCommand } from '@finance/application/commands/allocate-receipt/allocate-receipt.command';
+import { MoveProformaCommand } from '@finance/application/commands/move-proforma/move-proforma.command';
+import { SaveDeliveriesCommand } from '@finance/application/commands/save-deliveries/save-deliveries.command';
+import { SaveSettlementTermsCommand } from '@finance/application/commands/save-settlement-terms/save-settlement-terms.command';
+import { CustomerAccountDetail } from '@finance/application/queries/customer-account.read-model';
+import { GetCustomerAccountQuery } from '@finance/application/queries/get-customer-account/get-customer-account.query';
+import { GetProformaQuery } from '@finance/application/queries/get-proforma/get-proforma.query';
+import { ProformaDetail } from '@finance/application/queries/proforma.read-model';
+import { BRD_TERMS } from '@finance/application/support/conversion-fixtures';
+import { FixedClock } from '@finance/application/support/fixed-clock';
+import { StubSalesDocuments } from '@finance/application/support/stub-sales-documents';
+import { CustomerAccount } from '@finance/domain/customer-account.aggregate';
+import { CustomerAccountChanged } from '@finance/domain/exceptions/customer-account-changed.exception';
+import { ObligationNotFirm } from '@finance/domain/exceptions/obligation-not-firm.exception';
+import { ObligationSettled } from '@finance/domain/exceptions/obligation-settled.exception';
+import { CustomerAccountRepository } from '@finance/domain/service/customer-account.repository';
+import { SALES_DOCUMENTS } from '@finance/domain/service/sales-documents.port';
+import { CalendarDate } from '@finance/domain/value/calendar-date.vo';
+import { ProformaSummary } from '@finance/domain/value/proforma-summary';
+import { Receipt } from '@finance/domain/value/receipt';
+import { FinanceModule } from '@finance/infrastructure/finance.module';
+import { FinanceSettings } from '@finance/infrastructure/finance-settings';
+import { Clock, Identity, Role } from '@framework/domain';
+import {
+  ActorContextMiddleware,
+  ActorContextModule,
+  AuthModule,
+  ClockModule,
+  DomainEventsModule,
+  EmailModule,
+  PrismaModule,
+  PrismaService,
+  PrismaTransactionsModule,
+} from '@framework/infrastructure';
+import { IdentityModule } from '@identity/infrastructure/identity.module';
+import { ConfigModule } from '@nestjs/config';
+import { CommandBus, CqrsModule, QueryBus } from '@nestjs/cqrs';
+import { JwtService } from '@nestjs/jwt';
+import { Test, TestingModule } from '@nestjs/testing';
+import { Request, Response } from 'express';
+
+// Finance area 4 against Postgres: a customer account's allocation stored as
+// its row, settlement and history entry with one `CustomerAccount` audit
+// entry in the version-guarded write's transaction (ADR 0007); its rollback;
+// two writes at one version leaving one; and the customer lock of design
+// §5.8 — an allocation and a void of the same customer's pro-forma never
+// both committing. The BRD's pro-forma of 100,000,000 approved 2026-12-03:
+// a firm prepayment of 30,000,000 (due 2026-12-06), forecasts after the
+// invoice of delivery 1. The sales data is a stub (no test reaches Nosa);
+// every case uses a fresh customer code and pro-forma reference and deletes
+// its own rows.
+
+const UNUSABLE_HASH = '$2b$10$integration.tests.never.log.in.with.this.x';
+// 10:00 on 1405/09/16 (2026-12-07) in Tehran.
+const NOW = new Date('2026-12-07T06:30:00.000Z');
+const NAME = 'الکتریک پارس';
+
+interface Actor {
+  readonly id: string;
+  readonly name: string;
+}
+
+describe('customer accounts against Postgres (finance area 4)', () => {
+  let moduleRef: TestingModule;
+  let prisma: PrismaService;
+  let commandBus: CommandBus;
+  let queryBus: QueryBus;
+  let auditLog: AuditLogRepository;
+  let accounts: CustomerAccountRepository;
+  let jwt: JwtService;
+  let actorMiddleware: ActorContextMiddleware;
+  const salesDocuments = new StubSalesDocuments();
+  let karimi: Actor;
+  let references: string[] = [];
+  let codes: string[] = [];
+
+  function runAs<T>(work: () => Promise<T>): Promise<T> {
+    const request = {
+      headers: { authorization: `Bearer ${jwt.sign({ sub: karimi.id })}` },
+    } as unknown as Request;
+    return new Promise<T>((resolve, reject) => {
+      actorMiddleware.use(request, {} as Response, () => {
+        work().then(resolve, reject);
+      });
+    });
+  }
+
+  const actor = () => Identity.fromString(karimi.id);
+
+  /** A fresh customer with a pro-forma of 100,000,000 and a deposit of 30,000,000 in voucher 520, in the stubbed sales data. */
+  function aCustomer(): {
+    code: string;
+    proforma: ProformaSummary;
+    receipt: Receipt;
+  } {
+    const code = `int-${randomUUID()}`;
+    const reference = `int-${randomUUID()}`;
+    codes.push(code);
+    references.push(reference);
+    const proforma: ProformaSummary = {
+      reference,
+      number: '1405090801',
+      date: CalendarDate.fromString('2026-11-29'),
+      validUntil: CalendarDate.fromString('2026-12-11'),
+      customer: { detailCode: code, name: NAME },
+      finalAmount: 100_000_000n,
+      paymentTerms: { method: null, description: null },
+    };
+    const receipt: Receipt = {
+      reference: `rcp-${randomUUID()}`,
+      kind: 'cash',
+      customer: { detailCode: code, name: NAME },
+      date: CalendarDate.fromString('2026-12-05'),
+      voucherNumber: '520',
+      lineInVoucher: null,
+      description: 'واریز به ملی 6007',
+      cheque: null,
+      amount: 30_000_000n,
+      chequeMismatch: false,
+    };
+    salesDocuments.answers(proforma);
+    salesDocuments.links();
+    salesDocuments.receives(receipt);
+    return { code, proforma, receipt };
+  }
+
+  /** Deliveries, the BRD's terms, then the approval: version 3, a firm prepayment of 30,000,000. */
+  async function approvedWithBrdTerms(reference: string): Promise<string> {
+    await runAs(() =>
+      commandBus.execute(
+        new SaveDeliveriesCommand(
+          reference,
+          0,
+          null,
+          [
+            {
+              number: 1,
+              date: CalendarDate.fromString('2026-12-26'),
+              note: null,
+            },
+          ],
+          actor(),
+        ),
+      ),
+    );
+    await runAs(() =>
+      commandBus.execute(
+        new SaveSettlementTermsCommand(
+          reference,
+          1,
+          null,
+          [...BRD_TERMS.list()],
+          actor(),
+        ),
+      ),
+    );
+    await runAs(() =>
+      commandBus.execute(
+        new MoveProformaCommand(
+          reference,
+          'approve',
+          'awaiting',
+          null,
+          CalendarDate.fromString('2026-12-03'),
+          actor(),
+        ),
+      ),
+    );
+    const prepayment = await prisma.proformaObligation.findFirstOrThrow({
+      where: { reference, kind: 'firm', state: 'active' },
+    });
+    return prepayment.id;
+  }
+
+  function allocate(
+    code: string,
+    receipt: Receipt,
+    reference: string,
+    obligationId: string,
+    amount: bigint,
+    expectedVersion = 0,
+  ): Promise<void> {
+    return runAs(() =>
+      commandBus.execute(
+        new AllocateReceiptCommand(
+          code,
+          expectedVersion,
+          receipt.reference,
+          [{ proformaReference: reference, obligationId, amount }],
+          actor(),
+        ),
+      ),
+    );
+  }
+
+  function voidProforma(reference: string): Promise<void> {
+    return runAs(() =>
+      commandBus.execute(
+        new MoveProformaCommand(
+          reference,
+          'void',
+          'approved',
+          'دلیل',
+          null,
+          actor(),
+        ),
+      ),
+    );
+  }
+
+  /** The account as the write side loads it (the repository's `find`, not an array's). */
+  function loadAccount(detailCode: string): Promise<CustomerAccount | null> {
+    // eslint-disable-next-line unicorn/no-array-callback-reference -- a repository's find, not Array#find
+    return accounts.find(detailCode);
+  }
+
+  function auditEntriesFor(recordId: string) {
+    return prisma.auditLogEntry.findMany({
+      where: { recordId },
+      orderBy: { sequence: 'asc' },
+      include: { changes: { orderBy: { position: 'asc' } } },
+    });
+  }
+
+  beforeAll(async () => {
+    moduleRef = await Test.createTestingModule({
+      imports: [
+        ConfigModule.forRoot({ isGlobal: true, ignoreEnvFile: true }),
+        CqrsModule.forRoot(),
+        AuthModule,
+        ActorContextModule,
+        ClockModule,
+        EmailModule,
+        PrismaModule,
+        PrismaTransactionsModule,
+        DomainEventsModule,
+        IdentityModule,
+        AuditLoggingModule,
+        FinanceModule.register(
+          FinanceSettings.fromEnvironment({
+            NODE_ENV: 'test',
+            FINANCE_START_DATE: '2026-10-23',
+          }),
+        ),
+      ],
+    })
+      .overrideProvider(SALES_DOCUMENTS)
+      .useValue(salesDocuments)
+      .overrideProvider(Clock)
+      .useValue(new FixedClock(NOW))
+      .compile();
+    await moduleRef.init();
+
+    prisma = moduleRef.get(PrismaService, { strict: false });
+    commandBus = moduleRef.get(CommandBus, { strict: false });
+    queryBus = moduleRef.get(QueryBus, { strict: false });
+    auditLog = moduleRef.get(AuditLogRepository, { strict: false });
+    accounts = moduleRef.get(CustomerAccountRepository, { strict: false });
+    jwt = moduleRef.get(JwtService, { strict: false });
+    actorMiddleware = moduleRef.get(ActorContextMiddleware, { strict: false });
+
+    const id = randomUUID();
+    await prisma.user.create({
+      data: {
+        id,
+        name: `کریمی ${id}`,
+        username: `finance-${id}`,
+        passwordHash: UNUSABLE_HASH,
+        role: Role.SalesAccountant,
+      },
+    });
+    karimi = { id, name: `کریمی ${id}` };
+  });
+
+  afterEach(async () => {
+    jest.restoreAllMocks();
+    const byCode = { detailCode: { in: codes } };
+    const byReference = { reference: { in: references } };
+    await prisma.auditLogEntry.deleteMany({
+      where: { recordId: { in: [...codes, ...references] } },
+    });
+    await prisma.customerAccountEntry.deleteMany({ where: byCode });
+    await prisma.customerAccountSetAside.deleteMany({ where: byCode });
+    await prisma.customerAccountSettlement.deleteMany({ where: byCode });
+    await prisma.customerAccountRecord.deleteMany({ where: byCode });
+    await prisma.proformaObligation.deleteMany({ where: byReference });
+    await prisma.proformaSettlementTerm.deleteMany({ where: byReference });
+    await prisma.proformaDelivery.deleteMany({ where: byReference });
+    await prisma.proformaStatusMove.deleteMany({ where: byReference });
+    await prisma.proformaStatusRecord.deleteMany({ where: byReference });
+    references = [];
+    codes = [];
+  });
+
+  afterAll(async () => {
+    if (karimi) await prisma?.user.deleteMany({ where: { id: karimi.id } });
+    await moduleRef?.close();
+  });
+
+  it('stores an allocation as the account row, its settlement and its history entry, with one CustomerAccount audit entry', async () => {
+    const { code, proforma, receipt } = aCustomer();
+    const prepayment = await approvedWithBrdTerms(proforma.reference);
+
+    await allocate(code, receipt, proforma.reference, prepayment, 13_000_000n);
+
+    expect(
+      await prisma.customerAccountRecord.findUniqueOrThrow({
+        where: { detailCode: code },
+      }),
+    ).toEqual({ detailCode: code, openingCredit: 0n, version: 1 });
+    expect(
+      await prisma.customerAccountSettlement.findMany({
+        where: { detailCode: code },
+      }),
+    ).toEqual([
+      expect.objectContaining({
+        detailCode: code,
+        position: 0,
+        kind: 'allocation',
+        receiptReference: receipt.reference,
+        proformaReference: proforma.reference,
+        obligationId: prepayment,
+        amount: 13_000_000n,
+        byUserId: karimi.id,
+        byName: karimi.name,
+        madeAt: NOW,
+        version: 1,
+        undoneAt: null,
+      }),
+    ]);
+    expect(
+      await prisma.customerAccountEntry.findMany({
+        where: { detailCode: code },
+      }),
+    ).toEqual([
+      expect.objectContaining({
+        position: 0,
+        action: 'allocate',
+        byName: karimi.name,
+        occurredAt: NOW,
+        version: 1,
+        reason: null,
+        amount: 13_000_000n,
+        receiptReference: receipt.reference,
+        proformaReference: proforma.reference,
+        obligationId: prepayment,
+      }),
+    ]);
+    const entries = await auditEntriesFor(code);
+    expect(
+      entries.map((entry) => [
+        entry.recordType,
+        entry.action,
+        entry.subjectField,
+        entry.subjectValue,
+      ]),
+    ).toEqual([
+      [
+        'CustomerAccount',
+        'ReceiptAllocated',
+        'customerAccount',
+        `${NAME} (${code})`,
+      ],
+    ]);
+    expect(linesOf(entries[0])).toEqual([
+      ['receipt', '', 'دریافت سند 520 (واریز به ملی 6007)'],
+      ['allocations', '', 'پیش‌پرداخت پیش‌فاکتور 1405090801: 13,000,000'],
+    ]);
+  });
+
+  it('reads it back: the account’s page and the pro-forma’s obligation', async () => {
+    const { code, proforma, receipt } = aCustomer();
+    const prepayment = await approvedWithBrdTerms(proforma.reference);
+    await allocate(code, receipt, proforma.reference, prepayment, 13_000_000n);
+
+    const page = await queryBus.execute<
+      GetCustomerAccountQuery,
+      CustomerAccountDetail
+    >(new GetCustomerAccountQuery(code));
+    const detail = await queryBus.execute<GetProformaQuery, ProformaDetail>(
+      new GetProformaQuery(proforma.reference),
+    );
+
+    expect(page).toEqual(
+      expect.objectContaining({
+        version: 1,
+        unallocated: 17_000_000n,
+        creditBalance: 0n,
+        firmOutstanding: 17_000_000n,
+      }),
+    );
+    expect(page.history.map((entry) => entry.action)).toEqual(['allocate']);
+    expect(detail.obligationSettlements.get(prepayment)).toEqual(
+      expect.objectContaining({ settled: 13_000_000n, stillOwed: 17_000_000n }),
+    );
+  });
+
+  it('rolls the allocation back when its audit entry cannot be written', async () => {
+    const { code, proforma, receipt } = aCustomer();
+    const prepayment = await approvedWithBrdTerms(proforma.reference);
+    jest
+      .spyOn(auditLog, 'record')
+      .mockRejectedValueOnce(new Error('audit store unavailable'));
+
+    await expect(
+      allocate(code, receipt, proforma.reference, prepayment, 13_000_000n),
+    ).rejects.toThrow('audit store unavailable');
+
+    expect(
+      await prisma.customerAccountRecord.count({ where: { detailCode: code } }),
+    ).toBe(0);
+    expect(
+      await prisma.customerAccountSettlement.count({
+        where: { detailCode: code },
+      }),
+    ).toBe(0);
+    expect(
+      await prisma.customerAccountEntry.count({ where: { detailCode: code } }),
+    ).toBe(0);
+  });
+
+  it('lets exactly one of two allocations at one version through, refusing the other as customer-account-changed', async () => {
+    const { code, proforma, receipt } = aCustomer();
+    const prepayment = await approvedWithBrdTerms(proforma.reference);
+
+    const outcomes = await Promise.allSettled([
+      allocate(code, receipt, proforma.reference, prepayment, 10_000_000n),
+      allocate(code, receipt, proforma.reference, prepayment, 5_000_000n),
+    ]);
+
+    expect(outcomes.filter((each) => each.status === 'fulfilled')).toHaveLength(
+      1,
+    );
+    const refused = outcomes.find(
+      (each): each is PromiseRejectedResult => each.status === 'rejected',
+    );
+    expect(refused?.reason).toBeInstanceOf(CustomerAccountChanged);
+    expect(
+      await prisma.customerAccountSettlement.count({
+        where: { detailCode: code },
+      }),
+    ).toBe(1);
+    const entries = await auditEntriesFor(code);
+    expect(entries.map((entry) => entry.action)).toEqual(['ReceiptAllocated']);
+  });
+
+  it('refuses, by its conditional write alone, the later save of two accounts loaded at one version', async () => {
+    const { code: detailCode } = aCustomer();
+    const context = {
+      by: { userId: karimi.id, name: karimi.name },
+      at: NOW,
+      customerName: NAME,
+    };
+    const first = CustomerAccount.opened(detailCode);
+    first.setOpeningCredit(0, 1_000_000n, 'مانده از دفاتر قبلی', context);
+    const second = CustomerAccount.opened(detailCode);
+    second.setOpeningCredit(0, 2_000_000n, 'مانده از دفاتر قبلی', context);
+    await runAs(() => accounts.save(first));
+
+    await expect(runAs(() => accounts.save(second))).rejects.toBeInstanceOf(
+      CustomerAccountChanged,
+    );
+
+    const third = (await runAs(() => loadAccount(detailCode)))!;
+    third.setOpeningCredit(1, 3_000_000n, 'اصلاح', context);
+    const stale = (await runAs(() => loadAccount(detailCode)))!;
+    stale.setOpeningCredit(1, 4_000_000n, 'اصلاح', context);
+    await runAs(() => accounts.save(third));
+    await expect(runAs(() => accounts.save(stale))).rejects.toBeInstanceOf(
+      CustomerAccountChanged,
+    );
+    expect(
+      await prisma.customerAccountRecord.findUniqueOrThrow({
+        where: { detailCode: detailCode },
+      }),
+    ).toEqual({ detailCode, openingCredit: 3_000_000n, version: 2 });
+  });
+
+  it('never lets an allocation and a void of the customer’s pro-forma both commit: one always sees the other (the customer lock)', async () => {
+    for (let round = 0; round < 3; round += 1) {
+      const { code, proforma, receipt } = aCustomer();
+      const prepayment = await approvedWithBrdTerms(proforma.reference);
+
+      const [allocation, voiding] = await Promise.allSettled([
+        allocate(code, receipt, proforma.reference, prepayment, 13_000_000n),
+        voidProforma(proforma.reference),
+      ]);
+
+      const status = await prisma.proformaStatusRecord.findUniqueOrThrow({
+        where: { reference: proforma.reference },
+      });
+      const settlements = await prisma.customerAccountSettlement.count({
+        where: { detailCode: code, undoneAt: null },
+      });
+      if (allocation.status === 'fulfilled') {
+        // The allocation committed first: the void saw it settled.
+        expect(voiding.status).toBe('rejected');
+        expect((voiding as PromiseRejectedResult).reason).toBeInstanceOf(
+          ObligationSettled,
+        );
+        expect([status.status, settlements]).toEqual(['approved', 1]);
+      } else {
+        // The void committed first: the allocation saw the obligation out.
+        expect(voiding.status).toBe('fulfilled');
+        expect(allocation.reason).toBeInstanceOf(ObligationNotFirm);
+        expect([status.status, settlements]).toEqual(['void', 0]);
+      }
+    }
+  });
+});
+
+function linesOf(entry: {
+  changes: { field: string; previousValue: string; newValue: string }[];
+}) {
+  return entry.changes.map(({ field, previousValue, newValue }) => [
+    field,
+    previousValue,
+    newValue,
+  ]);
+}

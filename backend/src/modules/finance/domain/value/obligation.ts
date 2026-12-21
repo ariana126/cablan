@@ -213,3 +213,18 @@ export function obligationsInReadingOrder(
     ),
   ];
 }
+
+/**
+ * How an obligation is named on a customer's account, in its refusals and in
+ * the audit log (area 4's contract, "Obligation title"): its term's title,
+ * plus « فاکتور <number>» when it came from an invoice whose number the
+ * sales data gives now — «پیش‌پرداخت», «قسط 1 فاکتور 10347».
+ */
+export function obligationTitle(
+  termTitle: string,
+  invoiceNumber: string | null,
+): string {
+  return invoiceNumber === null
+    ? termTitle
+    : `${termTitle} فاکتور ${invoiceNumber}`;
+}

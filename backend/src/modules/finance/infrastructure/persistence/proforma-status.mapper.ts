@@ -71,7 +71,7 @@ export function statusName(value: string): ProformaStatusName {
 }
 
 /** One of `names`, or a thrown `Error` (a 500) for a value nothing writes. */
-function oneOf<T extends string>(
+export function oneOf<T extends string>(
   names: readonly T[],
   value: string,
   what: string,

@@ -2,6 +2,7 @@ import { SalesDataUnavailable } from '@finance/domain/exceptions/sales-data-unav
 import { SalesDocuments } from '@finance/domain/service/sales-documents.port';
 import { LinkedInvoice } from '@finance/domain/value/linked-invoice';
 import { ProformaSummary } from '@finance/domain/value/proforma-summary';
+import { Receipt } from '@finance/domain/value/receipt';
 
 /**
  * `SalesDocuments` for unit specs: answers whatever it was given, unfiltered —
@@ -10,9 +11,12 @@ import { ProformaSummary } from '@finance/domain/value/proforma-summary';
 export class StubSalesDocuments implements SalesDocuments {
   private answer: ProformaSummary[] = [];
   private invoices: LinkedInvoice[] = [];
+  private receipts: Receipt[] = [];
+  public receiptReads = 0;
   public invoiceReads = 0;
   private readonly aliases = new Map<string, string>();
   private unreachable = false;
+  private lockHeld: () => boolean = () => false;
 
   answers(...proformas: ProformaSummary[]): void {
     this.answer = proformas;
@@ -31,11 +35,31 @@ export class StubSalesDocuments implements SalesDocuments {
     this.invoices = invoices;
   }
 
+  /** The receipts it holds, unfiltered by the start date. */
+  receives(...receipts: Receipt[]): void {
+    this.receipts = receipts;
+  }
+
   becomesUnreachable(): void {
     this.unreachable = true;
   }
 
+  /**
+   * Fails any read made while `held()` — a lock is held (area 4, design
+   * §5.8: the sales data is read before the customer lock, never under it).
+   */
+  refusesReadsWhile(held: () => boolean): void {
+    this.lockHeld = held;
+  }
+
+  private assertNotLocked(): void {
+    if (this.lockHeld()) {
+      throw new Error('The sales data was read while a lock was held');
+    }
+  }
+
   proformasSince(): Promise<ProformaSummary[]> {
+    this.assertNotLocked();
     if (this.unreachable) {
       return Promise.reject(
         SalesDataUnavailable.because('the source is unreachable'),
@@ -49,6 +73,7 @@ export class StubSalesDocuments implements SalesDocuments {
    * unfiltered by the start date.
    */
   proformaByReference(asked: string): Promise<ProformaSummary | null> {
+    this.assertNotLocked();
     if (this.unreachable) {
       return Promise.reject(
         SalesDataUnavailable.because('the source is unreachable'),
@@ -61,6 +86,7 @@ export class StubSalesDocuments implements SalesDocuments {
   }
 
   invoicesLinkedSince(): Promise<LinkedInvoice[]> {
+    this.assertNotLocked();
     if (this.unreachable) {
       return Promise.reject(
         SalesDataUnavailable.because('the source is unreachable'),
@@ -71,6 +97,7 @@ export class StubSalesDocuments implements SalesDocuments {
   }
 
   invoicesOfProforma(reference: string): Promise<LinkedInvoice[]> {
+    this.assertNotLocked();
     if (this.unreachable) {
       return Promise.reject(
         SalesDataUnavailable.because('the source is unreachable'),
@@ -82,5 +109,34 @@ export class StubSalesDocuments implements SalesDocuments {
         (invoice) => invoice.proformaReference === reference,
       ),
     );
+  }
+
+  receiptsSince(): Promise<Receipt[]> {
+    return this.answerReceipts(() => this.receipts);
+  }
+
+  receiptsOfCustomer(detailCode: string): Promise<Receipt[]> {
+    return this.answerReceipts(() =>
+      this.receipts.filter(
+        (receipt) => receipt.customer.detailCode === detailCode,
+      ),
+    );
+  }
+
+  receiptsByReferences(references: readonly string[]): Promise<Receipt[]> {
+    return this.answerReceipts(() =>
+      this.receipts.filter((receipt) => references.includes(receipt.reference)),
+    );
+  }
+
+  private answerReceipts(answer: () => Receipt[]): Promise<Receipt[]> {
+    this.assertNotLocked();
+    if (this.unreachable) {
+      return Promise.reject(
+        SalesDataUnavailable.because('the source is unreachable'),
+      );
+    }
+    this.receiptReads += 1;
+    return Promise.resolve([...answer()]);
   }
 }

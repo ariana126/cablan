@@ -25,12 +25,12 @@ import { InvoiceAlreadyConverted } from './exceptions/invoice-already-converted.
 import { InvoiceAmountChanged } from './exceptions/invoice-amount-changed.exception';
 import { InvoiceAmountZero } from './exceptions/invoice-amount-zero.exception';
 import { InvoiceConversionNotFound } from './exceptions/invoice-conversion-not-found.exception';
+import { ObligationSettled } from './exceptions/obligation-settled.exception';
 import { ObligationsMismatch } from './exceptions/obligations-mismatch.exception';
 import { ProformaChanged } from './exceptions/proforma-changed.exception';
 import { ProformaExpired } from './exceptions/proforma-expired.exception';
 import { ProformaHasConvertedInvoices } from './exceptions/proforma-has-converted-invoices.exception';
 import { ProformaMoveNotAllowed } from './exceptions/proforma-move-not-allowed.exception';
-import { ProformaMoveReasonRequired } from './exceptions/proforma-move-reason-required.exception';
 import { ProformaNotApproved } from './exceptions/proforma-not-approved.exception';
 import { ProformaStatusChanged } from './exceptions/proforma-status-changed.exception';
 import { SettlementNotEditable } from './exceptions/settlement-not-editable.exception';
@@ -68,6 +68,8 @@ import {
   ProformaStatusName,
 } from './value/proforma-status-name';
 import { ProformaSummary } from './value/proforma-summary';
+import { optionalReason, requiredReason } from './value/reason';
+import { SettledObligations } from './value/settled-obligations';
 import { SettlementTerm, TermAmount } from './value/settlement-term';
 import {
   ResolvedSettlement,
@@ -76,15 +78,18 @@ import {
   termDueOn,
 } from './value/settlement-terms';
 
-/** A reason's longest, once trimmed. The DTO refuses longer as a 400 first. */
-export const PROFORMA_MOVE_REASON_MAX_LENGTH = 500;
-
-/** What a move happens against: the pro-forma as the sales data has it now, who, when. */
-export interface ProformaMoveContext {
+/**
+ * What a write happens against: the pro-forma as the sales data has it now,
+ * who, when, and (area 4) what the customer accounts have settled of its
+ * obligations now — read under the customer's lock by a write that takes
+ * obligations out (design §5.8).
+ */
+export interface ProformaWriteContext {
   readonly proforma: ProformaSummary;
   readonly by: ProformaActor;
   /** The framework clock's now; "today" is its date in Tehran. */
   readonly at: Date;
+  readonly settled: SettledObligations;
 }
 
 /** Where each move may start, and where it ends (`reopen`'s end is the status before). */
@@ -381,12 +386,20 @@ export class ProformaStatus extends AggregateRoot {
     return this.movesSoFar.slice(this.loadedMoves);
   }
 
-  /** The moves the current status allows, in the contract's order. */
-  allowedMoves(): ProformaMoveName[] {
+  /**
+   * The moves the current status allows, in the contract's order — never a
+   * step back or a void while a conversion is active (area 3) or an
+   * obligation has an active settlement (area 4, `settled`).
+   */
+  allowedMoves(settled: SettledObligations): ProformaMoveName[] {
     return PROFORMA_MOVE_NAMES.filter(
       (move) =>
         MOVES_FROM[move].includes(this.currentStatus) &&
-        !this.heldByConversions(move),
+        !this.heldByConversions(move) &&
+        !(
+          takesEveryObligationOut(move) &&
+          this.settledActive(settled).length > 0
+        ),
     );
   }
 
@@ -399,7 +412,7 @@ export class ProformaStatus extends AggregateRoot {
   approve(
     expected: ProformaStatusName,
     approvalDate: CalendarDate | null,
-    context: ProformaMoveContext,
+    context: ProformaWriteContext,
   ): void {
     this.assertMayMove(expected, 'approve');
     const today = CalendarDate.inTehranOf(context.at);
@@ -424,9 +437,9 @@ export class ProformaStatus extends AggregateRoot {
   stepBack(
     expected: ProformaStatusName,
     reason: string | null,
-    context: ProformaMoveContext,
+    context: ProformaWriteContext,
   ): void {
-    this.assertMayMove(expected, 'step-back');
+    this.assertMayMove(expected, 'step-back', context.settled);
     const given = requiredReason(reason, this.reference());
     this.takeOut(() => true, 'stepped-back', context);
     this.currentApprovalDate = null;
@@ -448,9 +461,9 @@ export class ProformaStatus extends AggregateRoot {
   voidProforma(
     expected: ProformaStatusName,
     reason: string | null,
-    context: ProformaMoveContext,
+    context: ProformaWriteContext,
   ): void {
-    this.assertMayMove(expected, 'void');
+    this.assertMayMove(expected, 'void', context.settled);
     const given = requiredReason(reason, this.reference());
     this.takeOut(() => true, 'voided', context);
     this.statusBefore = this.currentStatus;
@@ -462,7 +475,7 @@ export class ProformaStatus extends AggregateRoot {
   close(
     expected: ProformaStatusName,
     reason: string | null,
-    context: ProformaMoveContext,
+    context: ProformaWriteContext,
   ): void {
     this.assertMayMove(expected, 'close');
     const given = requiredReason(reason, this.reference());
@@ -485,7 +498,7 @@ export class ProformaStatus extends AggregateRoot {
   reopen(
     expected: ProformaStatusName,
     reason: string | null,
-    context: ProformaMoveContext,
+    context: ProformaWriteContext,
   ): void {
     this.assertMayMove(expected, 'reopen');
     const given = requiredReason(reason, this.reference());
@@ -515,9 +528,13 @@ export class ProformaStatus extends AggregateRoot {
     expectedVersion: number,
     terms: SettlementTerms,
     reason: string | null,
-    context: ProformaMoveContext,
+    context: ProformaWriteContext,
   ): void {
-    const given = this.assertMayChangeSettlement(expectedVersion, reason, true);
+    const given = this.assertMayChangeTerms(
+      expectedVersion,
+      reason,
+      context.settled,
+    );
     terms.assertAcceptable(context.proforma, this.schedule, this.reference());
     const before = this.terms;
     this.terms = terms;
@@ -557,9 +574,9 @@ export class ProformaStatus extends AggregateRoot {
     expectedVersion: number,
     schedule: DeliverySchedule,
     reason: string | null,
-    context: ProformaMoveContext,
+    context: ProformaWriteContext,
   ): void {
-    const given = this.assertMayChangeSettlement(expectedVersion, reason);
+    const given = this.assertMayChangeDeliveries(expectedVersion, reason);
     schedule.assertAcceptable(
       context.proforma.date,
       this.terms,
@@ -628,7 +645,7 @@ export class ProformaStatus extends AggregateRoot {
     expectedInvoiceAmount: bigint,
     request: ConversionRequest,
     reason: string | null,
-    context: ProformaMoveContext,
+    context: ProformaWriteContext,
   ): void {
     if (expectedVersion !== this.version()) {
       throw new ProformaChanged(this.reference());
@@ -746,7 +763,7 @@ export class ProformaStatus extends AggregateRoot {
     expectedVersion: number,
     reason: string | null,
     invoiceNumber: string | null,
-    context: ProformaMoveContext,
+    context: ProformaWriteContext,
   ): void {
     const conversion = this.conversionOf(invoiceReference);
     if (conversion === undefined) {
@@ -758,9 +775,15 @@ export class ProformaStatus extends AggregateRoot {
     if (this.currentStatus !== 'approved') {
       throw new ProformaNotApproved(this.reference());
     }
+    const id = conversion.id.asString();
+    this.assertNoneSettled(
+      this.obligationsSoFar.filter(
+        (obligation) => obligation.isActive() && obligation.conversionId === id,
+      ),
+      context.settled,
+    );
     const given = requiredReason(reason, this.reference());
     const outVersion = this.version() + 1;
-    const id = conversion.id.asString();
     this.takeOut(
       (obligation) => obligation.conversionId === id,
       'conversion-undone',
@@ -1024,23 +1047,50 @@ export class ProformaStatus extends AggregateRoot {
   }
 
   /**
-   * The version, the status, then — terms only — no active conversion
-   * (§5.6), then the reason (approved only); the reason to keep.
+   * A terms save's checks: the version, the status, then — approved — no
+   * settled obligation it would take out (area 4, §5.7), then no active
+   * conversion (area 3, §5.6), then the reason (approved only); the reason
+   * to keep.
    */
-  private assertMayChangeSettlement(
+  private assertMayChangeTerms(
     expectedVersion: number,
     reason: string | null,
-    terms = false,
+    settled: SettledObligations,
   ): string | null {
+    this.assertSettlementEditable(expectedVersion);
+    if (this.currentStatus === 'approved') {
+      this.assertNoneSettled(this.activeObligations(), settled);
+    }
+    if (this.activeConversions().length > 0) {
+      throw new SettlementTermsLockedByConversion(this.reference());
+    }
+    return this.reasonWhileApproved(reason);
+  }
+
+  /**
+   * A deliveries save's checks: the version, the status, then the reason
+   * (approved only); the reason to keep. It never takes a firm obligation
+   * out — those it re-dates are forecasts (`redateObligations`) — so no
+   * settlement can hold it.
+   */
+  private assertMayChangeDeliveries(
+    expectedVersion: number,
+    reason: string | null,
+  ): string | null {
+    this.assertSettlementEditable(expectedVersion);
+    return this.reasonWhileApproved(reason);
+  }
+
+  private assertSettlementEditable(expectedVersion: number): void {
     if (expectedVersion !== this.version()) {
       throw new ProformaChanged(this.reference());
     }
     if (this.currentStatus === 'void' || this.currentStatus === 'closed') {
       throw new SettlementNotEditable(this.reference());
     }
-    if (terms && this.activeConversions().length > 0) {
-      throw new SettlementTermsLockedByConversion(this.reference());
-    }
+  }
+
+  private reasonWhileApproved(reason: string | null): string | null {
     return this.currentStatus === 'approved'
       ? requiredReason(reason, this.reference())
       : null;
@@ -1050,7 +1100,7 @@ export class ProformaStatus extends AggregateRoot {
   private takeOut(
     which: (obligation: Obligation) => boolean,
     outReason: ObligationOutReason,
-    context: ProformaMoveContext,
+    context: ProformaWriteContext,
   ): void {
     const outVersion = this.version() + 1;
     for (const obligation of this.obligationsSoFar) {
@@ -1068,7 +1118,7 @@ export class ProformaStatus extends AggregateRoot {
    */
   private redateObligations(
     before: DeliverySchedule,
-    context: ProformaMoveContext,
+    context: ProformaWriteContext,
   ): void {
     const terms = this.terms;
     if (terms === null) return;
@@ -1085,6 +1135,14 @@ export class ProformaStatus extends AggregateRoot {
     const redated = this.obligationsSoFar.filter(
       (obligation) => obligation.isActive() && moved(obligation),
     );
+    // A prepayment never follows a delivery (`SettlementPrepaymentDueBasis`)
+    // and a conversion's never moves, so only forecasts are re-dated — which
+    // is why a deliveries save needs no settlement check (area 4, §5.7).
+    if (redated.some((obligation) => obligation.kind === 'firm')) {
+      throw new Error(
+        `A deliveries save of ${this.reference()} would re-date a firm obligation`,
+      );
+    }
     this.takeOut(moved, 'delivery-date-changed', context);
     for (const obligation of redated) {
       const term = terms.list()[obligation.termPosition];
@@ -1187,7 +1245,7 @@ export class ProformaStatus extends AggregateRoot {
   private record(
     move: ProformaHistoryMove,
     reason: string | null,
-    context: ProformaMoveContext,
+    context: ProformaWriteContext,
     invoiceReference: string | null = null,
   ): void {
     this.movesSoFar.push({
@@ -1202,9 +1260,15 @@ export class ProformaStatus extends AggregateRoot {
     });
   }
 
+  /**
+   * The status the user saw, the move from it, then — a step back or a void,
+   * `settled` given — no settled obligation it would take out (area 4,
+   * §5.7), then no active conversion (area 3).
+   */
   private assertMayMove(
     expected: ProformaStatusName,
     move: ProformaMoveName,
+    settled: SettledObligations | null = null,
   ): void {
     if (expected !== this.currentStatus) {
       throw new ProformaStatusChanged(this.reference());
@@ -1212,9 +1276,50 @@ export class ProformaStatus extends AggregateRoot {
     if (!MOVES_FROM[move].includes(this.currentStatus)) {
       throw new ProformaMoveNotAllowed(this.reference());
     }
+    if (settled !== null && takesEveryObligationOut(move)) {
+      this.assertNoneSettled(this.activeObligations(), settled);
+    }
     if (this.heldByConversions(move)) {
       throw new ProformaHasConvertedInvoices(this.reference());
     }
+  }
+
+  private activeObligations(): Obligation[] {
+    return this.obligationsSoFar.filter((obligation) => obligation.isActive());
+  }
+
+  /** The active obligations with an active settlement now (area 4). */
+  private settledActive(settled: SettledObligations): Obligation[] {
+    return settled.settledAmong(this.activeObligations());
+  }
+
+  /**
+   * An obligation with an active settlement never goes out (area 4, design
+   * §5.7): refused, naming those of `leaving` that are settled, in reading
+   * order.
+   */
+  private assertNoneSettled(
+    leaving: readonly Obligation[],
+    settled: SettledObligations,
+  ): void {
+    if (!settled.readUnderLock) {
+      throw new Error(
+        `The settlements of ${this.reference()} were read without the customer lock`,
+      );
+    }
+    const held = settled.settledAmong(
+      this.obligationsInReadingOrder().filter((obligation) =>
+        leaving.includes(obligation),
+      ),
+    );
+    if (held.length === 0) return;
+    throw new ObligationSettled(
+      this.reference(),
+      held.map((obligation) => ({
+        termTitle: obligation.termTitle,
+        invoiceReference: this.invoiceOf(obligation),
+      })),
+    );
   }
 
   /** A void or step back while a conversion is active (design C6). */
@@ -1230,7 +1335,7 @@ export class ProformaStatus extends AggregateRoot {
     move: ProformaMoveName,
     reason: string | null,
     approvalDate: CalendarDate | null,
-    context: ProformaMoveContext,
+    context: ProformaWriteContext,
     Event: MovedEvent,
   ): void {
     const fromStatus = this.currentStatus;
@@ -1260,31 +1365,11 @@ export class ProformaStatus extends AggregateRoot {
 }
 
 /**
- * The reason trimmed — required and not blank. Longer than the cap is a plain
- * error (a 500): the DTO refuses it as a 400 before it gets here.
+ * A step back or a void takes every active obligation out (design §5.3) —
+ * so it decides on settlements read under the customer lock (area 4, §5.8).
  */
-function requiredReason(reason: string | null, reference: string): string {
-  const trimmed = reason?.trim() ?? '';
-  if (trimmed === '') {
-    throw new ProformaMoveReasonRequired(reference);
-  }
-  if (trimmed.length > PROFORMA_MOVE_REASON_MAX_LENGTH) {
-    throw new Error(
-      `A reason is at most ${PROFORMA_MOVE_REASON_MAX_LENGTH} characters`,
-    );
-  }
-  return trimmed;
-}
-
-/** The reason trimmed, blank as `null`; longer than the cap is a plain error (a 500). */
-function optionalReason(reason: string | null): string | null {
-  const trimmed = reason?.trim() ?? '';
-  if (trimmed.length > PROFORMA_MOVE_REASON_MAX_LENGTH) {
-    throw new Error(
-      `A reason is at most ${PROFORMA_MOVE_REASON_MAX_LENGTH} characters`,
-    );
-  }
-  return trimmed === '' ? null : trimmed;
+export function takesEveryObligationOut(move: ProformaMoveName): boolean {
+  return move === 'step-back' || move === 'void';
 }
 
 /** The smaller of two amounts (`Math.min` takes no `bigint`). */
@@ -1358,3 +1443,5 @@ function assertConsistent(state: ProformaStatusState): void {
     );
   }
 }
+
+export { REASON_MAX_LENGTH as PROFORMA_MOVE_REASON_MAX_LENGTH } from './value/reason';

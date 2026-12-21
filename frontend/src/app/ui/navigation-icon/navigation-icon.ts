@@ -42,6 +42,8 @@ const PAGE_ICONS: Readonly<Record<string, IconName>> = {
   'qc-executions': 'history',
   // Finance area 0 (ADR 0012).
   'finance/proformas': 'invoice',
+  // Area 4: a customer's account — a card naming the person, its lines beside them.
+  'finance/customer-accounts': 'account',
   'audit-log': 'activity',
   users: 'users',
 };

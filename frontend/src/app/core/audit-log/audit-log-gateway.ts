@@ -42,7 +42,8 @@ export type AppRecordType =
   /** The switch for registering temporary products (issue #152). */
   | 'TemporaryProductRegistration'
   /** Finance areas 1 and 2: a pro-forma's commercial status moved, its terms or schedule saved. */
-  | 'Proforma';
+  | 'Proforma'
+  | 'CustomerAccount';
 
 /** The kinds of event the audit log records: the three mutations every record type has, a daily
  * BOM's review — approved, rejected, or sent back to pending by an edit — and a bulk material
@@ -78,7 +79,16 @@ export type AppAuditAction =
   | 'DeliveriesChanged'
   /** Finance area 3: an invoice of a pro-forma converted to firm obligations, and undone. */
   | 'InvoiceConverted'
-  | 'ConversionUndone';
+  | 'ConversionUndone'
+  | 'ReceiptAllocated'
+  | 'AllocationUndone'
+  | 'MovedToCredit'
+  | 'CreditMoveUndone'
+  | 'CreditSpent'
+  | 'CreditSpendUndone'
+  | 'ReceiptSetAside'
+  | 'ReceiptBroughtBack'
+  | 'OpeningCreditSet';
 
 /** One row of the audit log — every field always present, unlike the generated response item. */
 export interface AppAuditLogEntry {

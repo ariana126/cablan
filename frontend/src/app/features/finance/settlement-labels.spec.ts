@@ -40,6 +40,9 @@ const OBLIGATION: AppObligation = {
   outAt: null,
   invoice: null,
   outInvoice: null,
+  settled: 0,
+  stillOwed: 49776000,
+  settlements: [],
 };
 
 describe('the settlement vocabulary', () => {

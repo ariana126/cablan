@@ -68,6 +68,7 @@ const NO_SETTLEMENT = {
   invoices: [],
   obligationInvoices: new Map(),
   invoiceNumbers: new Map(),
+  obligationSettlements: new Map(),
 };
 
 describe('ProformaDetailView', () => {
@@ -213,6 +214,29 @@ describe('ProformaDetailView', () => {
       invoices: [],
       obligationInvoices: new Map(),
       invoiceNumbers: new Map(),
+      obligationSettlements: new Map([
+        [
+          'obligation-1',
+          {
+            settled: 13_000_000n,
+            stillOwed: 36_776_000n,
+            settlements: [
+              {
+                id: 'settlement-1',
+                kind: 'allocation',
+                amount: 13_000_000n,
+                accountDetailCode: '02/1/002',
+                receipt: {
+                  reference: 'rcp-520-1',
+                  label: 'دریافت سند 520',
+                  description: 'واریز به ملی 6007',
+                  inNosa: true,
+                },
+              },
+            ],
+          },
+        ],
+      ]),
     });
 
     expect(view.version).toBe(4);
@@ -265,6 +289,22 @@ describe('ProformaDetailView', () => {
         outAt: '2026-12-11T06:30:00.000Z',
         invoice: null,
         outInvoice: null,
+        settled: 13_000_000,
+        stillOwed: 36_776_000,
+        settlements: [
+          {
+            id: 'settlement-1',
+            kind: 'allocation',
+            amount: 13_000_000,
+            accountDetailCode: '02/1/002',
+            receipt: {
+              reference: 'rcp-520-1',
+              label: 'دریافت سند 520',
+              description: 'واریز به ملی 6007',
+              inNosa: true,
+            },
+          },
+        ],
       },
     ]);
   });
@@ -312,6 +352,7 @@ describe('ProformaDetailView', () => {
         ['forecast-1', { invoice: null, outInvoice: 'inv-2' }],
       ]),
       invoiceNumbers: new Map([['inv-1', '1405100101']]),
+      obligationSettlements: new Map(),
       invoices: [
         {
           reference: 'inv-1',

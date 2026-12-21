@@ -129,3 +129,22 @@ table {
 .obligation--out {
   color: var(--mat-sys-on-surface-variant);
 }
+
+/* The customer's account sits under the facts, as a way on rather than a fact. */
+.account-link {
+  align-self: flex-start;
+}
+
+/* What settles one firm obligation: a small titled table under the obligations. */
+.obligation-settlements {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cablan-space-2);
+  padding: var(--cablan-space-4);
+  border-block-start: 1px solid var(--mat-sys-outline-variant);
+}
+
+.obligation-settlements__title {
+  margin: 0;
+  font: var(--cablan-card-title);
+}

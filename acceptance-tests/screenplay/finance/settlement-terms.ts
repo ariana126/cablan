@@ -49,6 +49,7 @@ import {
   ChooseFromSelect,
 } from '../common/choose-from-select';
 import { keepingTheSpotlight } from '../common/spotlight';
+import { theLastVersionedWriteWasOn } from '../common/stale-write-context';
 import { taskDependingOn } from '../common/task-depending-on';
 import { ProformaSettlement } from '../ui/proforma-page';
 import { noteTheObligationsBeforeTheAttempt } from './obligation-baseline';
@@ -598,6 +599,7 @@ const attemptTheWrite = async (
 ): Promise<void> => {
   const { reference, detail } = await readTheDetail(number);
   await noteTheObligationsBeforeTheAttempt(reference);
+  theLastVersionedWriteWasOn('proforma');
   const seen = await whatTheActorSaw(actor, reference);
   await actor.attemptsTo(
     LogInAsPersona(actor.name),

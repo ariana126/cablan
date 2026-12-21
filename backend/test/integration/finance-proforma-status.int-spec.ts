@@ -30,6 +30,7 @@ import {
   ProformaStatusName,
 } from '@finance/domain/value/proforma-status-name';
 import { ProformaSummary } from '@finance/domain/value/proforma-summary';
+import { SettledObligations } from '@finance/domain/value/settled-obligations';
 import { FinanceModule } from '@finance/infrastructure/finance.module';
 import { FinanceSettings } from '@finance/infrastructure/finance-settings';
 import { Clock, Identity, Role } from '@framework/domain';
@@ -160,6 +161,7 @@ describe('pro-forma status against Postgres', () => {
       proforma,
       by: { userId: actor.id, name: actor.name },
       at: NOW,
+      settled: SettledObligations.none(),
     };
   }
 

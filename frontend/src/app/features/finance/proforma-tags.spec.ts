@@ -51,6 +51,7 @@ describe('the pro-forma tags', () => {
     ['no-detail-code', 'مشتری بدون کد تفصیلی'],
     ['invoice-to-convert', 'فاکتور تبدیل‌نشده'],
     ['invoice-mismatch', 'مغایرت فاکتور'],
+    ['customer-mismatch', 'مغایرت مشتری'],
   ] as const)('reads the %s flag as exactly its label, the icon hidden', async (flag, label) => {
     const { flag: shown, root } = await render('awaiting', flag);
 

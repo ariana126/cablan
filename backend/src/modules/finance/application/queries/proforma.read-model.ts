@@ -49,6 +49,46 @@ export interface ProformaDetail extends ProformaListItem {
   readonly obligationInvoices: ReadonlyMap<string, ObligationInvoices>;
   /** The number of every invoice the sales data links to it now, by reference. */
   readonly invoiceNumbers: ReadonlyMap<string, string>;
+  /**
+   * (Area 4) by obligation id, for its firm obligations alone (active or
+   * out): what is settled of each, what it still owes, and the active
+   * settlements that settle it.
+   */
+  readonly obligationSettlements: ReadonlyMap<
+    string,
+    ObligationSettlementDetail
+  >;
+}
+
+/**
+ * A receipt as a reference to it reads (area 4's `ReceiptRefView`): its
+ * label, the sales data's description, and whether the sales data still
+ * holds it — named by its reference when it no longer does.
+ */
+export interface ReceiptReference {
+  readonly reference: string;
+  readonly label: string;
+  readonly description: string | null;
+  readonly inNosa: boolean;
+}
+
+/** One active settlement of a firm obligation, as its pro-forma's page shows it (area 4). */
+export interface ObligationSettlementReading {
+  readonly id: string;
+  readonly kind: 'allocation' | 'credit-spend';
+  /** In Rial. */
+  readonly amount: bigint;
+  /** The customer account it came from. */
+  readonly accountDetailCode: string;
+  /** An allocation's receipt; `null` for a credit spend. */
+  readonly receipt: ReceiptReference | null;
+}
+
+/** What is settled of a firm obligation (area 4, design §5.2), in Rial, and by what, oldest first. */
+export interface ObligationSettlementDetail {
+  readonly settled: bigint;
+  readonly stillOwed: bigint;
+  readonly settlements: readonly ObligationSettlementReading[];
 }
 
 /**

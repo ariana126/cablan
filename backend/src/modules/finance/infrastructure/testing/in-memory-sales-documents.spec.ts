@@ -240,3 +240,123 @@ function seeded(): InMemorySalesDocuments {
   ]);
   return sut;
 }
+
+describe('InMemorySalesDocuments receipts (area 4)', () => {
+  const KARIMI = { detailCode: '02/1/002', name: 'الکتریک پارس' };
+  const OTHER = { detailCode: '02/1/001', name: 'بازرگانی آرین سیم' };
+
+  function seeded(): InMemorySalesDocuments {
+    const sut = new InMemorySalesDocuments();
+    sut.replaceReceiptsWith(
+      [
+        {
+          voucherNumber: '520',
+          date: '2026-12-15',
+          customer: KARIMI,
+          description: 'واریز به ملی 6007',
+          amount: 30_000_000n,
+        },
+        {
+          voucherNumber: '520',
+          date: '2026-12-15',
+          customer: OTHER,
+          description: null,
+          amount: 4_000_000n,
+        },
+        {
+          voucherNumber: '512',
+          date: '2026-12-10',
+          customer: KARIMI,
+          description: 'دریافت چک',
+          amount: 47_500_000n,
+        },
+        {
+          voucherNumber: '400',
+          date: '2026-10-01',
+          customer: KARIMI,
+          description: 'پیش از شروع',
+          amount: 1n,
+        },
+      ],
+      [
+        {
+          voucherNumber: '512',
+          number: '594227',
+          bank: 'ملت',
+          dueDate: '2026-10-18',
+          detailCode: KARIMI.detailCode,
+          amount: 40_000_000n,
+        },
+        {
+          voucherNumber: '512',
+          number: '594228',
+          bank: null,
+          dueDate: '2027-01-18',
+          detailCode: KARIMI.detailCode,
+          amount: 7_500_000n,
+        },
+      ],
+    );
+    return sut;
+  }
+
+  it('answers a customer’s receipts from the start on, a voucher’s matching cheques in place of its line', async () => {
+    const receipts = await seeded().receiptsOfCustomer(
+      KARIMI.detailCode,
+      START,
+    );
+
+    expect(receipts.map((receipt) => receipt.reference)).toEqual([
+      'rcp-520-1',
+      'chq-512-594227',
+      'chq-512-594228',
+    ]);
+    expect(receipts[1]).toEqual(
+      expect.objectContaining({
+        kind: 'cheque',
+        date: CalendarDate.fromString('2026-12-10'),
+        voucherNumber: '512',
+        description: null,
+        cheque: {
+          number: '594227',
+          bank: 'ملت',
+          dueDate: CalendarDate.fromString('2026-10-18'),
+        },
+        amount: 40_000_000n,
+      }),
+    );
+  });
+
+  it('numbers a line by its place among its voucher’s seeded lines, whatever their customers', async () => {
+    const receipts = await seeded().receiptsSince(START);
+
+    expect(
+      receipts.map((receipt) => [receipt.reference, receipt.customer.name]),
+    ).toEqual([
+      ['rcp-520-1', KARIMI.name],
+      ['rcp-520-2', OTHER.name],
+      ['chq-512-594227', KARIMI.name],
+      ['chq-512-594228', KARIMI.name],
+    ]);
+  });
+
+  it('answers receipts by reference whatever their date', async () => {
+    const receipts = await seeded().receiptsByReferences([
+      'rcp-400-1',
+      'chq-512-594228',
+      'rcp-999-1',
+    ]);
+
+    expect(receipts.map((receipt) => receipt.reference)).toEqual([
+      'chq-512-594228',
+      'rcp-400-1',
+    ]);
+  });
+
+  it('holds none once cleared', async () => {
+    const sut = seeded();
+    sut.clear();
+
+    expect(await sut.receiptsSince(START)).toEqual([]);
+  });
+});

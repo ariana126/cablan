@@ -218,6 +218,129 @@ export const FINANCE_PROBLEMS = {
     detail:
       'شرایط تسویه پیش‌فاکتوری که فاکتور تبدیل‌شده دارد تغییر نمی کند؛ ابتدا تبدیل‌ها را برگردانید.',
   },
+  // Area 4: customer accounts, receipts and credit.
+  customerAccountNotFound: {
+    type: 'customer-account-not-found',
+    title: 'Customer Account Not Found',
+    status: HttpStatus.NOT_FOUND,
+    detail: 'حساب این مشتری یافت نشد.',
+  },
+  customerAccountChanged: {
+    type: 'customer-account-changed',
+    title: 'Customer Account Changed',
+    status: HttpStatus.CONFLICT,
+    detail: 'این حساب را کاربر دیگری تغییر داده است؛ دوباره ببینید.',
+  },
+  receiptNotFound: {
+    type: 'receipt-not-found',
+    title: 'Receipt Not Found',
+    status: HttpStatus.NOT_FOUND,
+    detail: 'این دریافت در حساب این مشتری یافت نشد.',
+  },
+  receiptSetAside: {
+    type: 'receipt-set-aside',
+    title: 'Receipt Set Aside',
+    status: HttpStatus.BAD_REQUEST,
+    detail: 'این دریافت خارج از فرآیند فروش است.',
+  },
+  obligationNotFound: {
+    type: 'obligation-not-found',
+    title: 'Obligation Not Found',
+    status: HttpStatus.NOT_FOUND,
+    detail: 'این تعهد در این پیش‌فاکتور یافت نشد.',
+  },
+  obligationOfAnotherCustomer: {
+    type: 'obligation-of-another-customer',
+    title: 'Obligation Of Another Customer',
+    status: HttpStatus.BAD_REQUEST,
+    detail: 'این تعهد متعلق به مشتری دیگری است.',
+  },
+  obligationNotFirm: {
+    type: 'obligation-not-firm',
+    title: 'Obligation Not Firm',
+    status: HttpStatus.BAD_REQUEST,
+    detail: 'فقط تعهد قطعی فعال تسویه می شود.',
+  },
+  proformaSettledFromAnotherAccount: {
+    type: 'proforma-settled-from-another-account',
+    title: 'Proforma Settled From Another Account',
+    status: HttpStatus.BAD_REQUEST,
+    detail:
+      'این پیش‌فاکتور تسویه‌هایی از حساب مشتری دیگری دارد؛ ابتدا آن‌ها را برگردانید.',
+  },
+  settlementAmountZero: {
+    type: 'settlement-amount-zero',
+    title: 'Settlement Amount Zero',
+    status: HttpStatus.BAD_REQUEST,
+    detail: 'مبلغ باید بیشتر از صفر باشد.',
+  },
+  receiptAmountExceeded: {
+    type: 'receipt-amount-exceeded',
+    title: 'Receipt Amount Exceeded',
+    status: HttpStatus.BAD_REQUEST,
+    detail: 'مبلغ بیش از مانده این دریافت است.',
+  },
+  obligationAmountExceeded: {
+    type: 'obligation-amount-exceeded',
+    title: 'Obligation Amount Exceeded',
+    status: HttpStatus.BAD_REQUEST,
+    detail: 'مبلغ بیش از باقی‌مانده این تعهد است.',
+  },
+  creditBalanceExceeded: {
+    type: 'credit-balance-exceeded',
+    title: 'Credit Balance Exceeded',
+    status: HttpStatus.BAD_REQUEST,
+    detail: 'مبلغ بیش از اعتبار حساب مشتری است.',
+  },
+  settlementNotFound: {
+    type: 'settlement-not-found',
+    title: 'Settlement Not Found',
+    status: HttpStatus.NOT_FOUND,
+    detail: 'این تسویه یافت نشد.',
+  },
+  settlementAlreadyUndone: {
+    type: 'settlement-already-undone',
+    title: 'Settlement Already Undone',
+    status: HttpStatus.BAD_REQUEST,
+    detail: 'این تسویه قبلاً برگشته است.',
+  },
+  creditAlreadySpent: {
+    type: 'credit-already-spent',
+    title: 'Credit Already Spent',
+    status: HttpStatus.BAD_REQUEST,
+    detail: 'این اعتبار خرج شده است؛ ابتدا مصرف آن را برگردانید.',
+  },
+  receiptHasSettlements: {
+    type: 'receipt-has-settlements',
+    title: 'Receipt Has Settlements',
+    status: HttpStatus.BAD_REQUEST,
+    detail:
+      'از این دریافت تخصیص یا انتقال به اعتبار ثبت شده است؛ ابتدا آن را برگردانید.',
+  },
+  receiptAlreadySetAside: {
+    type: 'receipt-already-set-aside',
+    title: 'Receipt Already Set Aside',
+    status: HttpStatus.BAD_REQUEST,
+    detail: 'این دریافت پیش‌تر از فرآیند فروش خارج شده است.',
+  },
+  receiptNotSetAside: {
+    type: 'receipt-not-set-aside',
+    title: 'Receipt Not Set Aside',
+    status: HttpStatus.BAD_REQUEST,
+    detail: 'این دریافت خارج از فرآیند فروش نیست.',
+  },
+  creditBalanceNegative: {
+    type: 'credit-balance-negative',
+    title: 'Credit Balance Negative',
+    status: HttpStatus.BAD_REQUEST,
+    detail: 'با این مبلغ اعتبار حساب مشتری منفی می شود.',
+  },
+  obligationSettled: {
+    type: 'obligation-settled',
+    title: 'Obligation Settled',
+    status: HttpStatus.CONFLICT,
+    detail: 'این تعهد تسویه شده است؛ ابتدا تخصیص‌های آن را برگردانید.',
+  },
 } as const satisfies Record<string, FinanceProblem>;
 
 /** `settlement-delivery-not-found`'s detail for delivery `deliveryNumber`. */

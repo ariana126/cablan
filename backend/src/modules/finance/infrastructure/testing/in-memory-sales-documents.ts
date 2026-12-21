@@ -6,6 +6,9 @@ import {
   ProformaCustomer,
   ProformaSummary,
 } from '@finance/domain/value/proforma-summary';
+import { Receipt, ReceiptCustomer } from '@finance/domain/value/receipt';
+
+import { groupReceipts, ReceiptCheque, ReceiptLine } from '../receipt-grouping';
 
 /** A pro-forma as the sales source holds it — series included. */
 export interface HeldProforma {
@@ -36,6 +39,26 @@ export interface HeldInvoice {
   }[];
 }
 
+/** (Area 4) a credit line on a customer's receivables ledger, as the sales source holds it. */
+export interface HeldReceiptLine {
+  readonly voucherNumber: string;
+  /** The voucher's date. */
+  readonly date: string;
+  readonly customer: ReceiptCustomer;
+  readonly description: string | null;
+  readonly amount: bigint;
+}
+
+/** (Area 4) a received cheque, entered in a voucher for a customer. */
+export interface HeldCheque {
+  readonly voucherNumber: string;
+  readonly number: string;
+  readonly bank: string | null;
+  readonly dueDate: string;
+  readonly detailCode: string;
+  readonly amount: bigint;
+}
+
 const PROFORMA_SERIES = 20;
 
 /**
@@ -43,11 +66,14 @@ const PROFORMA_SERIES = 20;
  * not reach it: always on the test stack, where a test runner sets them
  * (`POST /testing/finance/proformas`, `…/invoices`), and on a dev stack that
  * chooses it. It answers as the port promises — series 20, from the start
- * on. An invoice's reference is `inv-<number>`, so a re-seed keeps it.
+ * on. An invoice's reference is `inv-<number>`, so a re-seed keeps it; so
+ * do a receipt line's and a cheque's (`…/receipts`, area 4).
  */
 export class InMemorySalesDocuments implements SalesDocuments {
   private held: readonly HeldProforma[] = [];
   private invoices: readonly HeldInvoice[] = [];
+  private receiptLines: readonly HeldReceiptLine[] = [];
+  private cheques: readonly HeldCheque[] = [];
 
   replaceWith(proformas: readonly HeldProforma[]): void {
     this.held = [...proformas];
@@ -57,9 +83,20 @@ export class InMemorySalesDocuments implements SalesDocuments {
     this.invoices = [...invoices];
   }
 
+  /** (Area 4) replaces every held receipt line and received cheque. */
+  replaceReceiptsWith(
+    lines: readonly HeldReceiptLine[],
+    cheques: readonly HeldCheque[],
+  ): void {
+    this.receiptLines = [...lines];
+    this.cheques = [...cheques];
+  }
+
   clear(): void {
     this.held = [];
     this.invoices = [];
+    this.receiptLines = [];
+    this.cheques = [];
   }
 
   /**
@@ -105,6 +142,69 @@ export class InMemorySalesDocuments implements SalesDocuments {
   ): Promise<LinkedInvoice[]> {
     const linked = await this.invoicesLinkedSince(start);
     return linked.filter((invoice) => invoice.proformaReference === reference);
+  }
+
+  /** (Area 4) the customers' receipts from the start on, grouped as design §5.1 says. */
+  receiptsSince(start: FinanceStartDate): Promise<Receipt[]> {
+    return Promise.resolve(
+      this.receipts().filter((receipt) => start.includes(receipt.date)),
+    );
+  }
+
+  receiptsOfCustomer(
+    detailCode: string,
+    start: FinanceStartDate,
+  ): Promise<Receipt[]> {
+    return Promise.resolve(
+      this.receipts().filter(
+        (receipt) =>
+          receipt.customer.detailCode === detailCode &&
+          start.includes(receipt.date),
+      ),
+    );
+  }
+
+  /** Whatever their date and customer. */
+  receiptsByReferences(references: readonly string[]): Promise<Receipt[]> {
+    const asked = new Set(references);
+    return Promise.resolve(
+      this.receipts().filter((receipt) => asked.has(receipt.reference)),
+    );
+  }
+
+  /**
+   * Every held line and cheque, grouped: a line is `rcp-<voucher>-<k>` (`k`
+   * its 1-based place among the voucher's held lines, in seed order), a
+   * cheque `chq-<voucher>-<number>`, so a reseed keeps both references. A
+   * cheque's voucher is told by its number alone.
+   */
+  private receipts(): Receipt[] {
+    const places = new Map<string, number>();
+    const lines = this.receiptLines.map((line): ReceiptLine => {
+      const place = (places.get(line.voucherNumber) ?? 0) + 1;
+      places.set(line.voucherNumber, place);
+      return {
+        reference: `rcp-${line.voucherNumber}-${place}`,
+        voucherKey: line.voucherNumber,
+        voucherNumber: line.voucherNumber,
+        date: CalendarDate.fromString(line.date),
+        customer: line.customer,
+        description: line.description,
+        amount: line.amount,
+      };
+    });
+    const cheques = this.cheques.map(
+      (cheque): ReceiptCheque => ({
+        reference: `chq-${cheque.voucherNumber}-${cheque.number}`,
+        voucherKey: cheque.voucherNumber,
+        detailCode: cheque.detailCode,
+        number: cheque.number,
+        bank: cheque.bank,
+        dueDate: CalendarDate.fromString(cheque.dueDate),
+        amount: cheque.amount,
+      }),
+    );
+    return groupReceipts(lines, cheques);
   }
 
   /** Without the payment method and description, as the port promises. */

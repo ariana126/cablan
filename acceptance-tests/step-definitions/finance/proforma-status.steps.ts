@@ -1,6 +1,8 @@
 import { Before, DataTable, Given, Then, When } from '@cucumber/cucumber';
 import { Actor, actorInTheSpotlight } from '@serenity-js/core';
+import { theFinancePageOpened } from '../../screenplay/common/finance-page-context';
 import { proformaMovesAre } from '../../screenplay/common/proforma-audit-context';
+import { EnsureTheAccountHistoryIs } from '../../screenplay/finance/receipts-and-credit';
 import { forgetTheSalesDocuments } from '../../screenplay/finance/sales-documents';
 import {
   EnsureTheProformaListIs,
@@ -251,10 +253,16 @@ Then('هشدارهای آن {string} باشد', (labels: string) =>
   actorInTheSpotlight().attemptsTo(EnsureTheWarningsAre(listFrom(labels, /،/))),
 );
 
+// Said of a pro-forma's page and (area 4) of a customer's account page alike: the history of the
+// page the scenario last opened (`common/finance-page-context.ts`).
 Then(
   'سابقه آن از جدیدترین به قدیمی ترین به صورت زیر باشد',
   (table: DataTable) =>
-    actorInTheSpotlight().attemptsTo(EnsureTheHistoryIs(table.hashes())),
+    actorInTheSpotlight().attemptsTo(
+      theFinancePageOpened() === 'customer-account'
+        ? EnsureTheAccountHistoryIs(table.hashes())
+        : EnsureTheHistoryIs(table.hashes()),
+    ),
 );
 
 // The list, after «… لیست پیش‌فاکتورها را (با فیلتر وضعیت …) مشاهده می کند».

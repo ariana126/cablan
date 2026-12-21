@@ -1,0 +1,374 @@
+import { inject, Injectable } from '@angular/core';
+import { map, Observable } from 'rxjs';
+
+import { FinanceService } from '../../api/finance/finance.service';
+import {
+  AccountEntryView,
+  AccountObligationView,
+  CustomerAccountListItemView,
+  CustomerAccountView,
+  ObligationRefView,
+  ReceiptView,
+  SettlementView,
+} from '../../api/model';
+import { AppPaymentMethod } from './proformas-gateway';
+import { AppReceiptRef, toAppReceiptRef } from './receipt-ref';
+
+/** What needs follow-up on a customer's account, in the API's fixed order. */
+export type AppCustomerAccountFlag =
+  'unallocated-receipt' | 'cheque-mismatch' | 'receipt-mismatch' | 'customer-mismatch';
+
+/** What needs follow-up on one receipt, in the API's fixed order. */
+export type AppReceiptFlag = 'cheque-mismatch' | 'receipt-mismatch';
+
+/** One customer of the list: who it is, and what its account holds now (finance area 4). */
+export interface AppCustomerAccountSummary {
+  /** The account's key: the customer's detail code (it holds `/`, «02/1/002»). */
+  readonly detailCode: string;
+  /** As Nosa names the customer now; `null` when Nosa names it nowhere. */
+  readonly name: string | null;
+  /** In Rial: what its receipts still have to give. */
+  readonly unallocated: number;
+  readonly creditBalance: number;
+  /** In Rial: what the firm obligations of its pro-formas still owe. */
+  readonly firmOutstanding: number;
+  readonly flags: readonly AppCustomerAccountFlag[];
+}
+
+/** A split cheque's own facts. */
+export interface AppReceiptCheque {
+  /** An identifier: Latin digits. */
+  readonly number: string;
+  readonly bank: string | null;
+  /** ISO calendar date. */
+  readonly dueDate: string;
+}
+
+/** Who set a receipt aside from the sales process, when and why. */
+export interface AppSetAside {
+  readonly by: string;
+  /** ISO instant. */
+  readonly at: string;
+  readonly reason: string;
+}
+
+/**
+ * One receipt of the account: a ledger line or a split cheque as Nosa holds it now, with what
+ * Cablan settled from it. A receipt Nosa no longer holds has no kind, date, voucher, amount or
+ * cheque (`inNosa: false`).
+ */
+export interface AppReceipt {
+  readonly reference: string;
+  readonly kind: 'cheque' | 'cash' | null;
+  readonly inNosa: boolean;
+  /** ISO calendar date. */
+  readonly date: string | null;
+  /** An identifier: Latin digits. */
+  readonly voucherNumber: string | null;
+  /** `null` for a split cheque, or none. */
+  readonly description: string | null;
+  readonly cheque: AppReceiptCheque | null;
+  readonly amount: number | null;
+  readonly allocated: number;
+  readonly toCredit: number;
+  readonly unallocated: number;
+  readonly setAside: AppSetAside | null;
+  readonly flags: readonly AppReceiptFlag[];
+  readonly canAllocate: boolean;
+  readonly canMoveToCredit: boolean;
+  readonly canSetAside: boolean;
+  readonly canBringBack: boolean;
+}
+
+/** A firm obligation as an account refers to it. */
+export interface AppObligationRef {
+  readonly proformaReference: string;
+  /** An identifier: Latin digits; `null` once Nosa no longer holds the pro-forma. */
+  readonly proformaNumber: string | null;
+  readonly obligationId: string;
+  /** Its term's title, with « فاکتور <number>» when it came from an invoice. */
+  readonly title: string;
+}
+
+/** A firm obligation of the customer's pro-formas, and how much of it is settled. */
+export interface AppAccountObligation extends AppObligationRef {
+  readonly amount: number;
+  /** ISO calendar date. */
+  readonly dueDate: string;
+  readonly methods: readonly AppPaymentMethod[];
+  readonly settled: number;
+  readonly stillOwed: number;
+}
+
+export type AppSettlementKind = 'allocation' | 'credit-move' | 'credit-spend';
+
+/** An active settlement: a receipt allocated, a receipt moved to credit, or credit spent. */
+export interface AppSettlement {
+  readonly id: string;
+  readonly kind: AppSettlementKind;
+  readonly amount: number;
+  /** ISO instant. */
+  readonly at: string;
+  readonly by: string;
+  /** An allocation's and a move to credit's. */
+  readonly receipt: AppReceiptRef | null;
+  /** An allocation's and a credit spend's. */
+  readonly obligation: AppObligationRef | null;
+}
+
+export type AppAccountAction =
+  | 'allocate'
+  | 'undo-allocation'
+  | 'move-to-credit'
+  | 'undo-credit-move'
+  | 'spend-credit'
+  | 'undo-credit-spend'
+  | 'set-aside'
+  | 'bring-back'
+  | 'set-opening-credit';
+
+/** One row of the account's history (a write of several rows is several entries). */
+export interface AppAccountEntry {
+  readonly action: AppAccountAction;
+  /** The user's name, as it stood then. */
+  readonly by: string;
+  /** ISO instant. */
+  readonly at: string;
+  readonly reason: string | null;
+  /** In Rial; an opening credit's is the new one. */
+  readonly amount: number | null;
+  readonly receipt: AppReceiptRef | null;
+  readonly obligation: AppObligationRef | null;
+}
+
+/** One customer's account page: the list's figures and everything behind them. */
+export interface AppCustomerAccount extends AppCustomerAccountSummary {
+  /** Its number of writes; every write sends it back as `expectedVersion`. */
+  readonly version: number;
+  readonly openingCredit: number;
+  /** By date, newest first; the ones Nosa no longer holds last. */
+  readonly receipts: readonly AppReceipt[];
+  /** By due date, then pro-forma number. */
+  readonly obligations: readonly AppAccountObligation[];
+  /** Newest first. */
+  readonly settlements: readonly AppSettlement[];
+  /** Newest first. */
+  readonly history: readonly AppAccountEntry[];
+}
+
+/** The account as the page read it — what every write names. */
+export interface AppAccountSeen {
+  readonly detailCode: string;
+  readonly expectedVersion: number;
+}
+
+/** An amount put on one obligation, by an allocation or a credit spend. */
+export interface AppSettlementRow {
+  readonly proformaReference: string;
+  readonly obligationId: string;
+  readonly amount: number;
+}
+
+function toAppSummary(view: Partial<CustomerAccountListItemView>): AppCustomerAccountSummary {
+  return {
+    detailCode: view.detailCode ?? '',
+    name: view.name ?? null,
+    unallocated: view.unallocated ?? 0,
+    creditBalance: view.creditBalance ?? 0,
+    firmOutstanding: view.firmOutstanding ?? 0,
+    flags: view.flags ?? [],
+  };
+}
+
+function toAppReceipt(view: Partial<ReceiptView>): AppReceipt {
+  return {
+    reference: view.reference ?? '',
+    kind: view.kind ?? null,
+    inNosa: view.inNosa ?? true,
+    date: view.date ?? null,
+    voucherNumber: view.voucherNumber ?? null,
+    description: view.description ?? null,
+    cheque: view.cheque
+      ? {
+          number: view.cheque.number ?? '',
+          bank: view.cheque.bank ?? null,
+          dueDate: view.cheque.dueDate ?? '',
+        }
+      : null,
+    amount: view.amount ?? null,
+    allocated: view.allocated ?? 0,
+    toCredit: view.toCredit ?? 0,
+    unallocated: view.unallocated ?? 0,
+    setAside: view.setAside
+      ? {
+          by: view.setAside.by ?? '',
+          at: view.setAside.at ?? '',
+          reason: view.setAside.reason ?? '',
+        }
+      : null,
+    flags: view.flags ?? [],
+    canAllocate: view.canAllocate ?? false,
+    canMoveToCredit: view.canMoveToCredit ?? false,
+    canSetAside: view.canSetAside ?? false,
+    canBringBack: view.canBringBack ?? false,
+  };
+}
+
+function toAppObligationRef(
+  view: Partial<ObligationRefView> | null | undefined,
+): AppObligationRef | null {
+  if (!view) {
+    return null;
+  }
+  return {
+    proformaReference: view.proformaReference ?? '',
+    proformaNumber: view.proformaNumber ?? null,
+    obligationId: view.obligationId ?? '',
+    title: view.title ?? '',
+  };
+}
+
+function toAppAccountObligation(view: Partial<AccountObligationView>): AppAccountObligation {
+  return {
+    proformaReference: view.proformaReference ?? '',
+    proformaNumber: view.proformaNumber ?? null,
+    obligationId: view.obligationId ?? '',
+    title: view.title ?? '',
+    amount: view.amount ?? 0,
+    dueDate: view.dueDate ?? '',
+    methods: view.methods ?? [],
+    settled: view.settled ?? 0,
+    stillOwed: view.stillOwed ?? 0,
+  };
+}
+
+function toAppSettlement(view: Partial<SettlementView>): AppSettlement {
+  return {
+    id: view.id ?? '',
+    kind: view.kind ?? 'allocation',
+    amount: view.amount ?? 0,
+    at: view.at ?? '',
+    by: view.by ?? '',
+    receipt: toAppReceiptRef(view.receipt),
+    obligation: toAppObligationRef(view.obligation),
+  };
+}
+
+function toAppEntry(view: Partial<AccountEntryView>): AppAccountEntry {
+  return {
+    action: view.action ?? 'allocate',
+    by: view.by ?? '',
+    at: view.at ?? '',
+    reason: view.reason ?? null,
+    amount: view.amount ?? null,
+    receipt: toAppReceiptRef(view.receipt),
+    obligation: toAppObligationRef(view.obligation),
+  };
+}
+
+function toAppAccount(view: Partial<CustomerAccountView>): AppCustomerAccount {
+  return {
+    ...toAppSummary(view),
+    version: view.version ?? 0,
+    openingCredit: view.openingCredit ?? 0,
+    receipts: (view.receipts ?? []).map((receipt) => toAppReceipt(receipt)),
+    obligations: (view.obligations ?? []).map((obligation) => toAppAccountObligation(obligation)),
+    settlements: (view.settlements ?? []).map((settlement) => toAppSettlement(settlement)),
+    history: (view.history ?? []).map((entry) => toAppEntry(entry)),
+  };
+}
+
+/**
+ * `/api/finance/customer-account(s)/**` (finance area 4) — the System Admin's and the two sales
+ * roles' (opening credit the System Admin's alone); 403 for anyone else, 404 while finance is off,
+ * 503 `sales-data-unavailable` when Nosa cannot be read. A write answers 204 and the caller reads
+ * the account again; every write names the account by its detail code and the `version` the page
+ * read, so a write someone else made meanwhile is refused (409 `customer-account-changed`) rather
+ * than overtaken. Refusals are `features/finance/server-errors.ts`'.
+ */
+@Injectable({ providedIn: 'root' })
+export class CustomerAccountsGateway {
+  private readonly api = inject(FinanceService);
+
+  /** By detail code, as the API orders them. */
+  list(): Observable<AppCustomerAccountSummary[]> {
+    return this.api
+      .customerAccountControllerList()
+      .pipe(map((view) => (view?.items ?? []).map((item) => toAppSummary(item))));
+  }
+
+  /** 404 `customer-account-not-found` when the code names no customer the list holds. */
+  get(detailCode: string): Observable<AppCustomerAccount> {
+    return this.api
+      .customerAccountControllerDetail({ detailCode })
+      .pipe(map((view) => toAppAccount(view)));
+  }
+
+  allocate(
+    account: AppAccountSeen,
+    receiptReference: string,
+    rows: readonly AppSettlementRow[],
+  ): Observable<void> {
+    return this.api.customerAccountControllerAllocate({
+      ...account,
+      receiptReference,
+      rows: rows.map((row) => ({ ...row })),
+    });
+  }
+
+  moveToCredit(
+    account: AppAccountSeen,
+    receiptReference: string,
+    amount: number,
+  ): Observable<void> {
+    return this.api.customerAccountControllerMoveToCredit({ ...account, receiptReference, amount });
+  }
+
+  spendCredit(account: AppAccountSeen, rows: readonly AppSettlementRow[]): Observable<void> {
+    return this.api.customerAccountControllerSpendCredit({
+      ...account,
+      rows: rows.map((row) => ({ ...row })),
+    });
+  }
+
+  /** An active settlement undone, by the route its kind has. */
+  undo(
+    account: AppAccountSeen,
+    settlement: Pick<AppSettlement, 'kind' | 'id'>,
+    reason: string,
+  ): Observable<void> {
+    switch (settlement.kind) {
+      case 'allocation':
+        return this.api.customerAccountControllerUndoAllocation({
+          ...account,
+          allocationId: settlement.id,
+          reason,
+        });
+      case 'credit-move':
+        return this.api.customerAccountControllerUndoCreditMove({
+          ...account,
+          creditMoveId: settlement.id,
+          reason,
+        });
+      case 'credit-spend':
+        return this.api.customerAccountControllerUndoCreditSpend({
+          ...account,
+          creditSpendId: settlement.id,
+          reason,
+        });
+    }
+  }
+
+  setAside(account: AppAccountSeen, receiptReference: string, reason: string): Observable<void> {
+    return this.api.customerAccountControllerSetAside({ ...account, receiptReference, reason });
+  }
+
+  bringBack(account: AppAccountSeen, receiptReference: string, reason: string): Observable<void> {
+    return this.api.customerAccountControllerBringBack({ ...account, receiptReference, reason });
+  }
+
+  /** The System Admin's: a whole Rial amount ≥ 0. */
+  setOpeningCredit(account: AppAccountSeen, amount: number, reason: string): Observable<void> {
+    return this.api.customerAccountControllerSetOpeningCredit({ ...account, amount, reason });
+  }
+}

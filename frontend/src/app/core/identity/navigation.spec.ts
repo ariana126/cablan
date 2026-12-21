@@ -66,9 +66,13 @@ const EVERY_PATH = [
   'pm-schedule/daily',
   'pm-schedule/overview',
   'finance/proformas',
+  'finance/customer-accounts',
   'audit-log',
   'users',
 ];
+
+/** Finance's pages, which exist for no one while finance is off. */
+const FINANCE_PAGES = ['finance/proformas', 'finance/customer-accounts'];
 
 describe('navigation', () => {
   // Issue #78: whatever categories come and go, «مدیریت سیستم» closes the menu and «اطلاعات پایه»
@@ -184,6 +188,7 @@ describe('navigation', () => {
       '--داشبورد مدیریتی فنی',
       'مالی',
       '-پیش‌فاکتورها',
+      '-حساب‌های مشتریان',
       'اطلاعات پایه',
       '-روش تولید (MI)',
       '-محصولات',
@@ -302,7 +307,11 @@ describe('navigation', () => {
   it.each([Role.sales_accountant, Role.sales_manager])(
     'offers a %s only «مالی» and its pro-formas while finance is on',
     (role) => {
-      expect(outline(navigationFor(role, FINANCE_ON))).toEqual(['مالی', '-پیش‌فاکتورها']);
+      expect(outline(navigationFor(role, FINANCE_ON))).toEqual([
+        'مالی',
+        '-پیش‌فاکتورها',
+        '-حساب‌های مشتریان',
+      ]);
     },
   );
 
@@ -338,17 +347,29 @@ describe('navigation', () => {
     ).toEqual(['صفحهٔ اصلی', 'مالی', 'پیش‌فاکتورها']);
   });
 
-  it.each(['finance/proformas/:reference', 'finance/proformas/20-1405090801'])(
-    'lets exactly the finance staff reach a pro-forma’s page while finance is on (%s)',
-    (path) => {
-      expect(Object.values(Role).filter((role) => canReach(path, role, FINANCE_ON))).toEqual([
-        Role.system_admin,
-        Role.sales_accountant,
-        Role.sales_manager,
-      ]);
-      expect(Object.values(Role).filter((role) => canReach(path, role))).toEqual([]);
-    },
-  );
+  // Finance area 4: the customer accounts, and one customer's account standing in for the list.
+  it('leads a customer’s account through «مالی» to the customer accounts', () => {
+    expect(
+      breadcrumbFor(
+        navigationFor(Role.sales_accountant, FINANCE_ON),
+        'finance/customer-accounts/02%2F1%2F002',
+      ).map((crumb) => crumb.label),
+    ).toEqual(['صفحهٔ اصلی', 'مالی', 'حساب‌های مشتریان']);
+  });
+
+  it.each([
+    'finance/proformas/:reference',
+    'finance/proformas/20-1405090801',
+    'finance/customer-accounts/:detailCode',
+    'finance/customer-accounts/02%2F1%2F002',
+  ])('lets exactly the finance staff reach a pro-forma’s page while finance is on (%s)', (path) => {
+    expect(Object.values(Role).filter((role) => canReach(path, role, FINANCE_ON))).toEqual([
+      Role.system_admin,
+      Role.sales_accountant,
+      Role.sales_manager,
+    ]);
+    expect(Object.values(Role).filter((role) => canReach(path, role))).toEqual([]);
+  });
 
   it('lists the pages under a category, nested ones included, in menu order', () => {
     const qualityControl = category(navigationFor(Role.system_admin), 'quality-control');
@@ -567,12 +588,12 @@ describe('navigation', () => {
       [Role.qc_inspector]: ['', 'boms', 'qc-inspection'],
       // Issue #130: every page but the users — and finance, which is no factory role's.
       [Role.factory_manager]: EVERY_PATH.filter(
-        (path) => path !== 'users' && path !== 'finance/proformas',
+        (path) => path !== 'users' && !FINANCE_PAGES.includes(path),
       ),
       [Role.reporter]: ['', 'orders', 'boms', 'standard-boms', 'boms/dashboard'],
       // Finance area 0: the sales roles reach nothing outside «مالی».
-      [Role.sales_accountant]: ['', 'finance/proformas'],
-      [Role.sales_manager]: ['', 'finance/proformas'],
+      [Role.sales_accountant]: ['', ...FINANCE_PAGES],
+      [Role.sales_manager]: ['', ...FINANCE_PAGES],
     };
 
     for (const role of Object.values(Role)) {
@@ -584,7 +605,7 @@ describe('navigation', () => {
 
       it(`lets ${role} reach no finance page while finance is off`, () => {
         expect(EVERY_PATH.filter((path) => canReach(path, role))).toEqual(
-          expected[role].filter((path) => path !== 'finance/proformas'),
+          expected[role].filter((path) => !FINANCE_PAGES.includes(path)),
         );
       });
     }

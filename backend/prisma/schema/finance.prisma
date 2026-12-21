@@ -132,8 +132,10 @@ model ProformaObligation {
   // The conversion a firm obligation came from (area 3); null for a term's own.
   conversionId String?              @map("conversion_id")
 
-  record     ProformaStatusRecord       @relation(fields: [reference], references: [reference], onDelete: Restrict)
-  conversion ProformaInvoiceConversion? @relation(fields: [conversionId], references: [id], onDelete: Restrict)
+  record      ProformaStatusRecord        @relation(fields: [reference], references: [reference], onDelete: Restrict)
+  conversion  ProformaInvoiceConversion?  @relation(fields: [conversionId], references: [id], onDelete: Restrict)
+  // (Area 4) what customer accounts settled of it.
+  settlements CustomerAccountSettlement[]
 
   @@unique([reference, position])
   @@map("proforma_obligation")
@@ -193,4 +195,120 @@ model ProformaConversionShrink {
 
   @@id([conversionId, position])
   @@map("proforma_conversion_shrink")
+}
+
+// A customer's account in Cablan (area 4), keyed by the customer's detail
+// code: its opening credit and how many writes it has had. Its settlements,
+// set-asides and history are child tables. Created by its first write, never
+// deleted. A customer without a row has an empty account (version 0). It
+// holds receipt references, never a receipt's amount, date or name (D4).
+model CustomerAccountRecord {
+  detailCode    String                      @id @map("detail_code")
+  // In Rial, >= 0 (R8).
+  openingCredit BigInt                      @map("opening_credit")
+  // The number of writes (a write of several rows is one): a save updates
+  // the row only where it still has the count it was loaded with, so a
+  // write committed in between refuses the later one (no lost update).
+  version       Int
+  settlements   CustomerAccountSettlement[]
+  setAsides     CustomerAccountSetAside[]
+  entries       CustomerAccountEntry[]
+
+  @@map("customer_account")
+}
+
+// An allocation of a receipt to an obligation, a move of a receipt's surplus
+// to credit, or a spend of credit on an obligation: inserted once, never
+// deleted — an undo only marks it undone (R7).
+model CustomerAccountSettlement {
+  // Given by the domain when it is made.
+  id                String              @id
+  detailCode        String              @map("detail_code")
+  // 0-based, in the order made.
+  position          Int
+  // 'allocation' | 'credit-move' | 'credit-spend'
+  kind              String
+  // Nosa's key for the receipt (opaque); an allocation's and a move's.
+  receiptReference  String?             @map("receipt_reference")
+  // The obligation settled; an allocation's and a spend's.
+  proformaReference String?             @map("proforma_reference")
+  obligationId      String?             @map("obligation_id")
+  // In Rial, > 0.
+  amount            BigInt
+  byUserId          String              @map("by_user_id")
+  byName            String              @map("by_name")
+  madeAt            DateTime            @map("made_at") @db.Timestamptz
+  // The account's version the write making it produced.
+  version           Int
+  // Set together, once, by its undo.
+  undoneByUserId    String?             @map("undone_by_user_id")
+  undoneByName      String?             @map("undone_by_name")
+  undoneAt          DateTime?           @map("undone_at") @db.Timestamptz
+  undoReason        String?             @map("undo_reason")
+  undoneVersion     Int?                @map("undone_version")
+
+  account    CustomerAccountRecord @relation(fields: [detailCode], references: [detailCode], onDelete: Restrict)
+  obligation ProformaObligation?   @relation(fields: [obligationId], references: [id], onDelete: Restrict)
+
+  @@unique([detailCode, position])
+  // `ObligationSettlements.activeOn`: the active settlements of pro-formas.
+  @@index([proformaReference])
+  @@map("customer_account_settlement")
+}
+
+// A receipt set aside («خارج از فرآیند فروش», R6) and, once, brought back:
+// inserted once, never deleted.
+model CustomerAccountSetAside {
+  id                  String    @id
+  detailCode          String    @map("detail_code")
+  // 0-based, in the order made.
+  position            Int
+  // Nosa's key for the receipt (opaque).
+  receiptReference    String    @map("receipt_reference")
+  byUserId            String    @map("by_user_id")
+  byName              String    @map("by_name")
+  setAsideAt          DateTime  @map("set_aside_at") @db.Timestamptz
+  reason              String
+  version             Int
+  // Set together, once, when it is brought back.
+  broughtBackByUserId String?   @map("brought_back_by_user_id")
+  broughtBackByName   String?   @map("brought_back_by_name")
+  broughtBackAt       DateTime? @map("brought_back_at") @db.Timestamptz
+  broughtBackReason   String?   @map("brought_back_reason")
+  broughtBackVersion  Int?      @map("brought_back_version")
+
+  account CustomerAccountRecord @relation(fields: [detailCode], references: [detailCode], onDelete: Restrict)
+
+  @@unique([detailCode, position])
+  @@map("customer_account_set_aside")
+}
+
+// One entry of an account's history — one per row of a write; never edited
+// or deleted.
+model CustomerAccountEntry {
+  detailCode        String   @map("detail_code")
+  // 0-based, in the order made.
+  position          Int
+  // 'allocate' | 'undo-allocation' | 'move-to-credit' | 'undo-credit-move' |
+  // 'spend-credit' | 'undo-credit-spend' | 'set-aside' | 'bring-back' |
+  // 'set-opening-credit'
+  action            String
+  byUserId          String   @map("by_user_id")
+  byName            String   @map("by_name")
+  occurredAt        DateTime @map("occurred_at") @db.Timestamptz
+  // The account's version its write produced.
+  version           Int
+  reason            String?
+  // In Rial; an opening credit's is the new one.
+  amount            BigInt?
+  receiptReference  String?  @map("receipt_reference")
+  proformaReference String?  @map("proforma_reference")
+  obligationId      String?  @map("obligation_id")
+  // The settlement it made or undid.
+  settlementId      String?  @map("settlement_id")
+
+  account CustomerAccountRecord @relation(fields: [detailCode], references: [detailCode], onDelete: Restrict)
+
+  @@id([detailCode, position])
+  @@map("customer_account_entry")
 }

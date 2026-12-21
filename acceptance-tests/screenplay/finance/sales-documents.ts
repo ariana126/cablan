@@ -25,6 +25,28 @@ export interface ProformaInNosa {
   description?: string;
 }
 
+/** One receipt line as Nosa holds it (area 4): a credit line on the customer's receivable account. */
+export interface ReceiptLineInNosa {
+  voucherNumber: string;
+  /** Jalali, as the Gherkin writes it. */
+  date: string;
+  customer: { detailCode: string; name: string };
+  /** `null` for an empty «شرح». */
+  description: string | null;
+  amount: number;
+}
+
+/** One received cheque as Nosa holds it (area 4), on a debit line of its voucher. */
+export interface ChequeInNosa {
+  voucherNumber: string;
+  number: string;
+  bank: string | null;
+  /** Jalali, as the Gherkin writes it. */
+  dueDate: string;
+  detailCode: string;
+  amount: number;
+}
+
 /** One sales invoice as Nosa holds it (area 3): a line per pro-forma it was issued from. */
 export interface InvoiceInNosa {
   number: string;
@@ -43,11 +65,15 @@ export interface InvoiceInNosa {
 let financeStartDate: string | undefined;
 let proformasInNosa: readonly ProformaInNosa[] = [];
 let invoicesInNosa: readonly InvoiceInNosa[] = [];
+let receiptsInNosa: readonly ReceiptLineInNosa[] = [];
+let chequesInNosa: readonly ChequeInNosa[] = [];
 
 export const forgetTheSalesDocuments = (): void => {
   financeStartDate = undefined;
   proformasInNosa = [];
   invoicesInNosa = [];
+  receiptsInNosa = [];
+  chequesInNosa = [];
 };
 
 /** The Jalali start date the scenario set, if it set one. */
@@ -143,7 +169,10 @@ export const RecordProformasInNosa = (
 export const ChangeTheProformaInNosa = (
   number: string,
   change: Partial<
-    Pick<ProformaInNosa, 'finalAmount' | 'paymentMethod' | 'description'>
+    Pick<
+      ProformaInNosa,
+      'finalAmount' | 'paymentMethod' | 'description' | 'customer'
+    >
   >,
 ): Task => {
   if (!theProformaInNosaNumbered(number)) {
@@ -268,3 +297,141 @@ export const UnlinkTheInvoiceInNosa = (
 /** «فاکتور … در نوسا حذف شده باشد» — the invoice is no longer in Nosa at all. */
 export const DeleteTheInvoiceInNosa = (number: string): Task =>
   ChangeTheInvoiceInNosa(number, 'deletes', () => null);
+
+/**
+ * The name Nosa gives a detail code, as far as this scenario has told: the customer of a receipt or a
+ * pro-forma it put in Nosa under that code. A detail account has one name in Nosa, so a pro-forma or
+ * a receipt moved to another code takes that code's name (area 4).
+ */
+export const theCustomerNameInNosaOf = (
+  detailCode: string,
+): string | undefined =>
+  [
+    ...receiptsInNosa.map((receipt) => receipt.customer),
+    ...proformasInNosa.flatMap((proforma) =>
+      proforma.customer === null ? [] : [proforma.customer],
+    ),
+  ].find((customer) => customer.detailCode === detailCode)?.name;
+
+/**
+ * The detail code Nosa holds for a customer of this name, as far as this scenario has told — the
+ * account «حساب مشتری "<name>"» means. Throws when the scenario put no such customer in Nosa, or
+ * put two codes under that name.
+ */
+export const theDetailCodeInNosaOf = (name: string): string => {
+  const codes = new Set(
+    [
+      ...receiptsInNosa.map((receipt) => receipt.customer),
+      ...proformasInNosa.flatMap((proforma) =>
+        proforma.customer === null ? [] : [proforma.customer],
+      ),
+    ]
+      .filter((customer) => customer.name.trim() === name.trim())
+      .map((customer) => customer.detailCode),
+  );
+  if (codes.size !== 1) {
+    throw new Error(
+      `The scenario put ${codes.size === 0 ? 'no customer' : `${codes.size} detail codes`} ` +
+        `named «${name}» in Nosa.`,
+    );
+  }
+  return [...codes][0];
+};
+
+/** The receipt lines of this voucher the scenario put in Nosa. */
+export const theReceiptLinesInNosaOf = (
+  voucherNumber: string,
+): readonly ReceiptLineInNosa[] =>
+  receiptsInNosa.filter((receipt) => receipt.voucherNumber === voucherNumber);
+
+/** The cheque of this number the scenario put in Nosa, if any. */
+export const theChequeInNosaNumbered = (
+  number: string,
+): ChequeInNosa | undefined =>
+  chequesInNosa.find((cheque) => cheque.number === number);
+
+/**
+ * Every receipt line and cheque Nosa holds, sent as one set: `POST testing/finance/receipts`
+ * replaces what the in-memory source holds (the finance test reset clears it). A line's reference is
+ * its voucher number and its place among that voucher's lines, a cheque's its voucher and number —
+ * so the order of the lists is kept on every resend, and a line changed in place keeps its reference.
+ */
+const RecordReceiptsInNosa = (
+  receipts: readonly ReceiptLineInNosa[],
+  cheques: readonly ChequeInNosa[],
+): Task =>
+  Task.where(
+    `#actor records ${receipts.length} receipt lines and ${cheques.length} cheques in Nosa`,
+    Send.a(
+      PostRequest.to('testing/finance/receipts').with({
+        receipts: receipts.map((receipt) => ({
+          voucherNumber: receipt.voucherNumber,
+          date: jalaliDateToIsoDate(receipt.date),
+          customer: { ...receipt.customer },
+          description: receipt.description,
+          amount: receipt.amount,
+        })),
+        cheques: cheques.map((cheque) => ({
+          voucherNumber: cheque.voucherNumber,
+          number: cheque.number,
+          bank: cheque.bank,
+          dueDate: jalaliDateToIsoDate(cheque.dueDate),
+          detailCode: cheque.detailCode,
+          amount: cheque.amount,
+        })),
+      }),
+    ),
+    EnsureTheTestStackAgreed(),
+    Interaction.where('#actor notes the receipts in Nosa', () => {
+      receiptsInNosa = receipts.map((receipt) => ({
+        ...receipt,
+        customer: { ...receipt.customer },
+      }));
+      chequesInNosa = cheques.map((cheque) => ({ ...cheque }));
+    }),
+  );
+
+/**
+ * «دریافت‌های زیر در نوسا ثبت شده باشند» — these lines join what the scenario put in Nosa (the
+ * background's 520 and 530, then a scenario's own): the whole set is sent again with them added.
+ */
+export const AddReceiptLinesInNosa = (
+  receipts: readonly ReceiptLineInNosa[],
+): Task =>
+  RecordReceiptsInNosa([...receiptsInNosa, ...receipts], chequesInNosa);
+
+/** «چک‌های دریافتی زیر در نوسا ثبت شده باشند» — likewise, for cheques. */
+export const AddChequesInNosa = (cheques: readonly ChequeInNosa[]): Task =>
+  RecordReceiptsInNosa(receiptsInNosa, [...chequesInNosa, ...cheques]);
+
+/**
+ * One voucher's receipt line changed in Nosa (area 4's «مغایرت دریافت»): the same lists sent again,
+ * only that line changed — or left out, when `change` answers `null` — so every other reference,
+ * and that line's own, stays what it was.
+ */
+export const ChangeTheReceiptLineInNosa = (
+  voucherNumber: string,
+  description: string,
+  change: (line: ReceiptLineInNosa) => ReceiptLineInNosa | null,
+): Task => {
+  const lines = theReceiptLinesInNosaOf(voucherNumber);
+  if (lines.length !== 1) {
+    throw new Error(
+      `The scenario put ${lines.length} receipt lines of voucher ${voucherNumber} in Nosa; ` +
+        'exactly one can be changed by its voucher number.',
+    );
+  }
+  return Task.where(
+    d`#actor ${description} the receipt of voucher ${voucherNumber} in Nosa`,
+    RecordReceiptsInNosa(
+      receiptsInNosa.flatMap((line) => {
+        if (line.voucherNumber !== voucherNumber) {
+          return [line];
+        }
+        const changed = change(line);
+        return changed === null ? [] : [changed];
+      }),
+      chequesInNosa,
+    ),
+  );
+};

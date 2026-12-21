@@ -67,6 +67,15 @@ const ACTED_LABELS: Readonly<Record<AppAuditAction, string>> = {
   DeliveriesChanged: 'برنامه تحویل تغییرکرده',
   InvoiceConverted: 'فاکتور تبدیل‌شده',
   ConversionUndone: 'تبدیل فاکتور برگشته',
+  ReceiptAllocated: 'تخصیص‌یافته',
+  AllocationUndone: 'تخصیص برگشته',
+  MovedToCredit: 'به اعتبار منتقل‌شده',
+  CreditMoveUndone: 'انتقال به اعتبار برگشته',
+  CreditSpent: 'اعتبار خرج‌شده',
+  CreditSpendUndone: 'خرج اعتبار برگشته',
+  ReceiptSetAside: 'از فرآیند فروش خارج‌شده',
+  ReceiptBroughtBack: 'به فرآیند فروش بازگشته',
+  OpeningCreditSet: 'اعتبار اولیه ثبت‌شده',
 };
 
 export interface AuditLogChangesDialogData {

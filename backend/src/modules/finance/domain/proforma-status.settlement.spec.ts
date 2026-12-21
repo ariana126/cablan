@@ -3,18 +3,19 @@ import { ProformaDeliveriesRegistered } from './events/proforma-deliveries-regis
 import { ProformaTermsRegistered } from './events/proforma-terms-registered.event';
 import { DeliveryInUse } from './exceptions/delivery-in-use.exception';
 import { ProformaChanged } from './exceptions/proforma-changed.exception';
-import { ProformaMoveReasonRequired } from './exceptions/proforma-move-reason-required.exception';
+import { ReasonRequired } from './exceptions/reason-required.exception';
 import { SettlementNotEditable } from './exceptions/settlement-not-editable.exception';
 import { SettlementTermsExceedFinalAmount } from './exceptions/settlement-terms-exceed-final-amount.exception';
 import {
-  ProformaMoveContext,
   ProformaStatus,
   ProformaStatusState,
+  ProformaWriteContext,
 } from './proforma-status.aggregate';
 import { CalendarDate } from './value/calendar-date.vo';
 import { Delivery, DeliverySchedule } from './value/delivery-schedule';
 import { Obligation } from './value/obligation';
 import { ProformaSummary } from './value/proforma-summary';
+import { SettledObligations } from './value/settled-obligations';
 import { SettlementTerm, TermAmount, TermDue } from './value/settlement-term';
 import { SettlementTerms } from './value/settlement-terms';
 
@@ -43,12 +44,13 @@ function proforma(overrides: Partial<ProformaSummary> = {}): ProformaSummary {
 }
 
 function context(
-  overrides: Partial<ProformaMoveContext> = {},
-): ProformaMoveContext {
+  overrides: Partial<ProformaWriteContext> = {},
+): ProformaWriteContext {
   return {
     proforma: proforma(),
     by: { userId: 'user-1', name: 'فرهادی' },
     at: NOW,
+    settled: SettledObligations.none(),
     ...overrides,
   };
 }
@@ -255,7 +257,7 @@ describe('ProformaStatus — settlement terms, deliveries and obligations', () =
 
         expect(() =>
           sut.saveTerms(3, prepaymentOf(40), reason, context()),
-        ).toThrow(ProformaMoveReasonRequired);
+        ).toThrow(ReasonRequired);
       },
     );
 
@@ -270,7 +272,7 @@ describe('ProformaStatus — settlement terms, deliveries and obligations', () =
       ]);
 
       expect(() => sut.saveTerms(3, tooMuch, null, context())).toThrow(
-        ProformaMoveReasonRequired,
+        ReasonRequired,
       );
       expect(() => sut.saveTerms(3, tooMuch, 'دلیل', context())).toThrow(
         SettlementTermsExceedFinalAmount,
@@ -453,7 +455,7 @@ describe('ProformaStatus — settlement terms, deliveries and obligations', () =
 
       expect(() =>
         sut.saveDeliveries(3, deliveryOne('2027-01-05'), ' ', context()),
-      ).toThrow(ProformaMoveReasonRequired);
+      ).toThrow(ReasonRequired);
     });
 
     it.each([
@@ -816,7 +818,7 @@ function storedObligation(
 }
 
 /** A write's context against the pro-forma with `finalAmount` now. */
-function at(finalAmount: bigint): ProformaMoveContext {
+function at(finalAmount: bigint): ProformaWriteContext {
   return context({ proforma: proforma({ finalAmount }) });
 }
 

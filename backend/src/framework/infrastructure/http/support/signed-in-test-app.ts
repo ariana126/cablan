@@ -1,3 +1,5 @@
+import { UnitOfWork } from '@framework/application';
+import { ImmediateUnitOfWork } from '@framework/application/support/immediate-unit-of-work';
 import {
   DisplayNameProvider,
   Identity,
@@ -69,6 +71,14 @@ class StubDisplayNameProvider extends DisplayNameProvider {
 })
 class StubIdentityModule {}
 
+/** With no database, a unit of work runs its work at once (no transaction, no lock). */
+@Global()
+@Module({
+  providers: [{ provide: UnitOfWork, useClass: ImmediateUnitOfWork }],
+  exports: [UnitOfWork],
+})
+class ImmediateUnitOfWorkModule {}
+
 /** A provider of the app replaced by a value, e.g. a store with no database. */
 export interface ProviderOverride {
   readonly token: Parameters<TestingModuleBuilder['overrideProvider']>[0];
@@ -84,7 +94,7 @@ export interface SignedInTestApp {
 /**
  * For HTTP specs of a module, without a database: the real JWT and role
  * guards, a stub role lookup and display names (one user per role, named
- * `user <role>`), and the app's own `configureApp()` (prefix, validation
+ * `user <role>`), an immediate unit of work, and the app's own `configureApp()` (prefix, validation
  * pipe, problem-detail filter). `overrides` replace providers the imports
  * bind, such as a Prisma-backed store. Not wired into any module.
  */
@@ -98,7 +108,14 @@ export async function signedInTestApp(
     load: [() => ({ JWT_SECRET: 'signed-in-test-app-secret' })],
   });
   const builder = Test.createTestingModule({
-    imports: [config, ClockModule, AuthModule, StubIdentityModule, ...imports],
+    imports: [
+      config,
+      ClockModule,
+      AuthModule,
+      StubIdentityModule,
+      ImmediateUnitOfWorkModule,
+      ...imports,
+    ],
   });
   for (const { token, useValue } of overrides) {
     builder.overrideProvider(token).useValue(useValue);

@@ -5,6 +5,7 @@ import { BomController } from '@boms/infrastructure/http/controllers/bom/bom.con
 import { BomDashboardController } from '@boms/infrastructure/http/controllers/bom-dashboard/bom-dashboard.controller';
 import { OrderController } from '@boms/infrastructure/http/controllers/order/order.controller';
 import { Controllers as FinanceControllers } from '@finance/infrastructure/http/controllers';
+import { CustomerAccountController } from '@finance/infrastructure/http/controllers/customer-account/customer-account.controller';
 import { FINANCE_ROLES, PRODUCTION_ROLES, Role } from '@framework/domain';
 import { JwtAuthGuard, ROLES_KEY } from '@framework/infrastructure';
 import { FeaturesController } from '@framework/infrastructure/http/features/features.controller';
@@ -100,6 +101,11 @@ const PM_CONTROLLERS = (MaintenanceControllers as ControllerClass[]).filter(
 // The caller's own session: answered for whoever is signed in, whatever
 // their role (src/modules/identity/CLAUDE.md).
 const OPEN_TO_EVERY_SIGNED_IN_USER = [`${UserController.name}.me`];
+
+/** The finance routes the System Admin alone may take (finance area 4). */
+const FINANCE_SYSTEM_ADMIN_ONLY: readonly string[] = [
+  `${CustomerAccountController.name}.setOpeningCredit`,
+];
 
 describe('route roles', () => {
   it('restricts every signed-in route to named roles, but the caller’s own session', () => {
@@ -409,12 +415,26 @@ describe('route roles', () => {
   // ADR 0012: finance is the system admin's and the two sales roles', who
   // reach nothing else — no route outside finance names a sales role.
   it('restricts every finance route to the system admin and the two sales roles', () => {
-    const routes = guardedRoutes(FinanceControllers);
+    const routes = guardedRoutes(FinanceControllers).filter(
+      (route) => !FINANCE_SYSTEM_ADMIN_ONLY.includes(route.name),
+    );
 
     expect(routes.length).toBeGreaterThan(0);
     for (const route of routes) {
       expect([route.name, route.roles]).toEqual([route.name, FINANCE_ROLES]);
     }
+  });
+
+  // Finance area 4: a customer's opening credit is the System Admin's alone
+  // (design R8) — the one finance route narrower than FINANCE_ROLES.
+  it('lets only the system admin set a customer’s opening credit', () => {
+    const routes = guardedRoutes(FinanceControllers).filter((route) =>
+      FINANCE_SYSTEM_ADMIN_ONLY.includes(route.name),
+    );
+
+    expect(routes.map((route) => [route.name, route.roles])).toEqual(
+      FINANCE_SYSTEM_ADMIN_ONLY.map((name) => [name, [Role.SystemAdmin]]),
+    );
   });
 
   it('opens no route outside finance to a sales role', () => {

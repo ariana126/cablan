@@ -15,10 +15,23 @@ import {
   canManageProducts,
   canReactivateEquipment,
   canRevertMaterialImports,
+  canSetOpeningCredit,
   canSwitchTemporaryProducts,
 } from './permissions';
 
 describe('permissions', () => {
+  // Finance area 4 (design R8): the opening credit is the System Admin's alone.
+  it.each([
+    [Role.system_admin, true],
+    [Role.sales_accountant, false],
+    [Role.sales_manager, false],
+    [Role.management, false],
+    [Role.factory_manager, false],
+    [null, false],
+  ] as const)('lets %s set a customer account’s opening credit: %s', (role, allowed) => {
+    expect(canSetOpeningCredit(role)).toBe(allowed);
+  });
+
   // Issue #152: the Factory Manager reaches the classification page too, but never switches this.
   it.each([
     [Role.system_admin, true],

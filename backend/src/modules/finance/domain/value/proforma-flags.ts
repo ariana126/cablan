@@ -5,7 +5,7 @@ import { resolveSettlement, SettlementStanding } from './settlement-terms';
 
 /**
  * What needs follow-up on a pro-forma (area 1's design §5.2, then area 2's
- * §5.4, then area 3's §5.5), in this order.
+ * §5.4, then area 3's §5.5, then area 4's §5.6), in this order.
  */
 export const PROFORMA_FLAGS = [
   'expires-soon',
@@ -16,6 +16,7 @@ export const PROFORMA_FLAGS = [
   'obligations-mismatch',
   'invoice-to-convert',
   'invoice-mismatch',
+  'customer-mismatch',
 ] as const;
 
 export type ProformaFlag = (typeof PROFORMA_FLAGS)[number];

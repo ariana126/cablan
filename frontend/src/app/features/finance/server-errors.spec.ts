@@ -2,7 +2,9 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { describe, expect, it } from 'vitest';
 
 import {
+  accountRefusal,
   conversionRefusal,
+  isAccountChanged,
   isConversionStale,
   isProformaChanged,
   isProformaStatusChanged,
@@ -248,5 +250,102 @@ describe('conversionRefusal', () => {
     expect(isConversionStale(problem('proforma-changed', 409))).toBe(true);
     expect(isConversionStale(problem('invoice-amount-changed', 409))).toBe(true);
     expect(isConversionStale(problem('invoice-already-converted', 409))).toBe(false);
+  });
+});
+
+describe('area 4’s refusal of the area 1–3 writes that would take a settled obligation out', () => {
+  const settled = (obligations?: string[]) =>
+    new HttpErrorResponse({
+      status: 409,
+      error: {
+        type: 'https://my-api-doc.dev/problems/obligation-settled',
+        title: 'obligation-settled',
+        status: 409,
+        ...(obligations ? { obligations } : {}),
+      },
+    });
+
+  it('names the settled obligations, for a move, a terms save and a conversion undo alike', () => {
+    const message =
+      'تعهد «پیش‌پرداخت»، «قسط 1 فاکتور 10347» تسویه شده است؛ ابتدا تخصیص‌های آن را برگردانید.';
+    const error = settled(['پیش‌پرداخت', 'قسط 1 فاکتور 10347']);
+
+    expect(proformaMoveRefusal(error)).toEqual({ message, onReason: false });
+    expect(settlementRefusal(error)).toEqual({ message, onReason: false });
+    expect(conversionRefusal(error)).toEqual({ message, onReason: false });
+  });
+
+  it('says it as the contract does when the titles are missing', () => {
+    expect(proformaMoveRefusal(settled()).message).toBe(
+      'این تعهد تسویه شده است؛ ابتدا تخصیص‌های آن را برگردانید.',
+    );
+  });
+});
+
+describe('accountRefusal', () => {
+  it.each([
+    ['customer-account-not-found', 404, 'حساب این مشتری یافت نشد.'],
+    ['customer-account-changed', 409, 'این حساب را کاربر دیگری تغییر داده است؛ دوباره ببینید.'],
+    ['receipt-not-found', 404, 'این دریافت در حساب این مشتری یافت نشد.'],
+    ['receipt-set-aside', 400, 'این دریافت خارج از فرآیند فروش است.'],
+    ['proforma-not-found', 404, 'این پیش‌فاکتور دیگر در پیش‌فاکتورهای فروش نوسا نیست.'],
+    ['obligation-not-found', 404, 'این تعهد در این پیش‌فاکتور یافت نشد.'],
+    ['obligation-of-another-customer', 400, 'این تعهد متعلق به مشتری دیگری است.'],
+    ['obligation-not-firm', 400, 'فقط تعهد قطعی فعال تسویه می شود.'],
+    [
+      'proforma-settled-from-another-account',
+      400,
+      'این پیش‌فاکتور تسویه‌هایی از حساب مشتری دیگری دارد؛ ابتدا آن‌ها را برگردانید.',
+    ],
+    ['settlement-amount-zero', 400, 'مبلغ باید بیشتر از صفر باشد.'],
+    ['receipt-amount-exceeded', 400, 'مبلغ بیش از مانده این دریافت است.'],
+    ['obligation-amount-exceeded', 400, 'مبلغ بیش از باقی‌مانده این تعهد است.'],
+    ['credit-balance-exceeded', 400, 'مبلغ بیش از اعتبار حساب مشتری است.'],
+    ['settlement-not-found', 404, 'این تسویه یافت نشد.'],
+    ['settlement-already-undone', 400, 'این تسویه قبلاً برگشته است.'],
+    ['credit-already-spent', 400, 'این اعتبار خرج شده است؛ ابتدا مصرف آن را برگردانید.'],
+    [
+      'receipt-has-settlements',
+      400,
+      'از این دریافت تخصیص یا انتقال به اعتبار ثبت شده است؛ ابتدا آن را برگردانید.',
+    ],
+    ['receipt-already-set-aside', 400, 'این دریافت پیش‌تر از فرآیند فروش خارج شده است.'],
+    ['receipt-not-set-aside', 400, 'این دریافت خارج از فرآیند فروش نیست.'],
+    ['credit-balance-negative', 400, 'با این مبلغ اعتبار حساب مشتری منفی می شود.'],
+    ['sales-data-unavailable', 503, 'اطلاعات نوسا در دسترس نیست. کمی بعد دوباره تلاش کنید.'],
+  ])('words %s in Persian, for the dialog’s alert', (type, status, message) => {
+    expect(accountRefusal(problem(type, status))).toEqual({ message, onReason: false });
+  });
+
+  it('puts a missing reason on the «دلیل» field', () => {
+    expect(accountRefusal(problem('proforma-move-reason-required', 400))).toEqual({
+      message: 'دلیل را بنویسید.',
+      onReason: true,
+    });
+  });
+
+  it('says access is denied on a 403, and the server could not be reached on a status 0', () => {
+    expect(accountRefusal(new HttpErrorResponse({ status: 403 })).message).toBe(
+      'شما اجازهٔ انجام این عملیات را ندارید.',
+    );
+    expect(accountRefusal(new HttpErrorResponse({ status: 0 })).message).toBe(
+      'خطایی در برقراری ارتباط با سرور رخ داد. دوباره تلاش کنید.',
+    );
+  });
+
+  it('falls back to a general failure, never echoing the API', () => {
+    expect(
+      accountRefusal(
+        new HttpErrorResponse({
+          status: 500,
+          error: { type: 'https://my-api-doc.dev/problems/unknown', detail: 'boom' },
+        }),
+      ).message,
+    ).toBe('تغییرات ثبت نشد. دوباره تلاش کنید.');
+  });
+
+  it('tells a stale version apart, so the page reads the account again', () => {
+    expect(isAccountChanged(problem('customer-account-changed', 409))).toBe(true);
+    expect(isAccountChanged(problem('receipt-amount-exceeded', 400))).toBe(false);
   });
 });

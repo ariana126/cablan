@@ -396,6 +396,51 @@ export const ProformaInvoices = {
     buttonIn(undoDialog(invoiceNumber), SUBMIT),
 };
 
+// ---------------------------------------------------------------------------------------------
+// Area 4 — what settles each firm obligation (markup contract pinned in
+// `docs/superpowers/plans/2026-12-21-finance-receipts-credit.md`, "UI markup contract"). The
+// «تعهدات» table's new «تسویه‌شده» / «باقی‌مانده» columns are read through `ProformaSettlement`
+// by header, like its other columns.
+//
+// ASSUMPTION — the frontend is built in parallel to this file: the pinned contract, not yet confirmed
+// against source or a suite run.
+
+const settlementsTableName = (obligationTitle: string) =>
+  `تسویه‌های ${obligationTitle}`;
+
+const settlementsTable = (obligationTitle: string) =>
+  PageElement.located(
+    By.role('table', {
+      name: settlementsTableName(obligationTitle),
+      exact: true,
+    }),
+  ).describedAs(`«${settlementsTableName(obligationTitle)}» table`);
+
+/** Area 4's parts of the pro-forma page. */
+export const ProformaSettlements = {
+  /**
+   * ASSUMPTION: after the «تعهدات» table, one native table per firm obligation with an active
+   * settlement, named «تسویه‌های <title>» (`aria-label`), columns «از» and «مبلغ»; located anywhere
+   * on the page, since the contract places it after the table rather than in a section of its own.
+   */
+  table: settlementsTable,
+
+  /** its header cells. Structural, ungated. */
+  headers: (obligationTitle: string) =>
+    PageElements.located(By.css('thead th'))
+      .of(settlementsTable(obligationTitle))
+      .describedAs(`«${settlementsTableName(obligationTitle)}» headers`),
+
+  /** its body rows, oldest settlement first. Structural, ungated. */
+  rows: (obligationTitle: string) =>
+    PageElements.located(By.css('tbody tr'))
+      .of(settlementsTable(obligationTitle))
+      .describedAs(`«${settlementsTableName(obligationTitle)}» rows`),
+
+  /** a row's cells — scope with `.of(row)`. Structural, ungated. */
+  cells: () => PageElements.located(By.css('td')).describedAs('table cells'),
+};
+
 export const ProformaPage = {
   /** ASSUMPTION: the `<h1>` reads «پیش‌فاکتور <number>». */
   heading: (number: string) =>

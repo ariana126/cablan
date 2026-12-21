@@ -14,11 +14,13 @@ const ICONS: Readonly<Record<AppProformaFlag, IconName>> = {
   'obligations-mismatch': 'scale',
   'invoice-to-convert': 'invoice',
   'invoice-mismatch': 'receipt',
+  'customer-mismatch': 'users',
 };
 
 /**
  * One follow-up flag of a pro-forma (design §5.2) as an icon-and-word tag: expired, (area 2) the
- * obligations' mismatch with Nosa's amount and (area 3) an invoice's mismatch in the error pair,
+ * obligations' mismatch with Nosa's amount, (area 3) an invoice's mismatch and (area 4) a customer
+ * mismatch in the error pair,
  * expiring soon, incomplete terms and an invoice to convert in the attention pair, the two
  * missing-detail flags neutral. A state pill like
  * `app-proforma-status-badge`, not a `mat-chip`: nothing about it is interactive, and a chip set's
