@@ -1,33 +1,51 @@
+import { Answerable } from '@serenity-js/core';
 import { By, PageElement, PageElements } from '@serenity-js/web';
 
 /**
- * The table of one equipment's activities: the first table after the `h3` that names the
- * equipment, inside the equipment's `<section>`. Equipment names in the specs never hold an
+ * One equipment's `mat-expansion-panel` — the one whose header's `.qc-equipment__title` reads
+ * exactly the name. Found structurally rather than by role, so it is still reachable while an open
+ * dialog marks the page behind it `aria-hidden`. Equipment names in the specs never hold an
  * apostrophe, so the name is a plain XPath string literal. Structural, **not gated**.
  */
-const activitiesTableOf = (equipmentName: string) =>
+const equipmentPanel = (equipmentName: string) =>
   PageElement.located(
     By.xpath(
-      `(//h3[normalize-space(.)='${equipmentName}']/following::table)[1]`,
+      `//app-data-sheet//mat-expansion-panel[.//*[contains(concat(' ', normalize-space(@class), ' '), ' qc-equipment__title ')][normalize-space(.)='${equipmentName}']]`,
     ),
-  ).describedAs(`QC activities table of "${equipmentName}"`);
+  ).describedAs(`the QC panel of "${equipmentName}"`);
+
+/**
+ * The table of one equipment's activities, inside its panel — drawn only while the panel is open,
+ * so a closed equipment has none. Structural, **not gated**.
+ */
+const activitiesTableOf = (equipmentName: string) =>
+  PageElement.located(By.css('table'))
+    .of(equipmentPanel(equipmentName))
+    .describedAs(`QC activities table of "${equipmentName}"`);
 
 /**
  * Lean Page Object for `/qc-inspection` («بازرسی حین تولید» under «کنترل کیفیت» — issue #119): the
- * «اسکن QR تجهیز» button, and below it every in-service equipment's assigned activities with their
- * last execution, which the inspector schedules their next inspections from. **The list is view
- * only** (the scan-only rule, `docs/superpowers/specs/2026-11-24-qc-scan-only-recording-design.md`):
- * nothing on it records — recording starts from a scan, in `QcRecordingDialog` below. Locates
- * elements and reports what they say — nothing else; the behaviour lives in
- * `screenplay/quality-control/qc-inspection.ts` and `qc-submission.ts`.
+ * «اسکن QR تجهیز» button, and below it every in-service equipment with QC activities, which the
+ * inspector schedules their next inspections from. **The list is view only** (the scan-only rule,
+ * `docs/superpowers/specs/2026-11-24-qc-scan-only-recording-design.md`): nothing on it records —
+ * recording starts from a scan, in `QcRecordingDialog` below. Locates elements and reports what
+ * they say — nothing else; the behaviour lives in `screenplay/quality-control/qc-inspection.ts` and
+ * `qc-submission.ts`.
  *
- * Confirmed against the source (`frontend/src/app/features/qc-inspection/qc-inspection-page.ts`):
- * an `<h1>` «بازرسی حین تولید»; per equipment a `<section>` named by its `h3` (the equipment's
- * name) around a `mat-table` whose header cells read «فعالیت» and «آخرین انجام»; a last execution
- * in Tehran time with **Persian digits** («۱۴۰۵/۰۷/۰۱ ۱۰:۰۰») or «بدون سابقه» — the domain layer reads
+ * Structure (design `docs/superpowers/specs/2026-12-21-collapse-qc-inspection-by-equipment-design.md`):
+ * an `<h1>` «بازرسی حین تولید»; inside `app-data-sheet` one `mat-accordion.qc-equipment-list` with
+ * one `mat-expansion-panel` per equipment, in the API's order, **all closed when the page opens**,
+ * several may be open at once. A panel's header (`mat-expansion-panel-header`, role `button` with
+ * `aria-expanded`) holds `.qc-equipment__title` (exactly the name) and `.qc-equipment__last-visit`
+ * (a decorative SVG icon, so no text of its own, and the time since the equipment's last visit:
+ * «همین الان», «۲۵ دقیقه پیش», «۲ ساعت پیش», «۳ روز پیش», or «بدون بازدید»). Its content — a
+ * `mat-table` whose header cells read «فعالیت» and «آخرین انجام», each last execution written the
+ * same relative way or «بدون سابقه» — is **drawn only once the panel is opened**. There is no
+ * `<section>` or `h3` any more. Every relative text is in **Persian digits**; the domain layer reads
  * it back as the Gherkin writes it (`maintenance-pages.ts#asTheGherkinWritesIt`). A `role=
- * "progressbar"` only while the list loads. Header text and table structure are **not gated** by
- * the accessibility check.
+ * "progressbar"` only while the list loads, `app-empty-state` when there is no equipment. Header
+ * text, classes and table structure are **not gated** by the accessibility check. ASSUMPTION: the
+ * panel markup follows the plan's interface, not yet a rendered page.
  */
 export const QcInspectionPage = {
   heading: () =>
@@ -39,6 +57,41 @@ export const QcInspectionPage = {
     PageElement.located(By.css('[role="progressbar"]')).describedAs(
       'QC inspection loading indicator',
     ),
+
+  /** The «no equipment» message the sheet shows instead of a list. Structural, ungated. */
+  emptyState: () =>
+    PageElement.located(By.css('app-data-sheet app-empty-state')).describedAs(
+      'QC inspection empty state',
+    ),
+
+  /** Every equipment panel, in the page's order. Structural, **not gated**. */
+  equipmentPanels: () =>
+    PageElements.located(
+      By.css('app-data-sheet mat-expansion-panel'),
+    ).describedAs('QC inspection equipment panels'),
+
+  equipmentPanel,
+
+  /**
+   * A panel's header — the `button` that opens and closes it; whether it is open is its
+   * `aria-expanded`. Structural anchor, ungated.
+   */
+  equipmentHeaderOf: (panel: Answerable<PageElement>) =>
+    PageElement.located(By.css('mat-expansion-panel-header'))
+      .of(panel)
+      .describedAs('QC equipment panel header'),
+
+  /** The equipment's name in a panel's header. Structural, ungated. */
+  equipmentNameOf: (panel: Answerable<PageElement>) =>
+    PageElement.located(By.css('.qc-equipment__title'))
+      .of(panel)
+      .describedAs('QC equipment panel title'),
+
+  /** The time since the equipment's last visit, in a panel's header. Structural, ungated. */
+  lastVisitOf: (panel: Answerable<PageElement>) =>
+    PageElement.located(By.css('.qc-equipment__last-visit'))
+      .of(panel)
+      .describedAs('QC equipment panel last visit'),
 
   activitiesTableOf,
 
@@ -69,28 +122,23 @@ export const QcInspectionPage = {
     ).describedAs('the scan button of the QC inspection page'),
 
   /**
-   * One equipment's `<section>` — the one holding the `h3` that names it — found structurally
-   * rather than as a `region` by role, so it is still reachable while an open dialog marks the page
-   * behind it `aria-hidden`. Used to prove what the section does **not** hold. Structural, **not
-   * gated**.
+   * The last equipment panel in the list — the end of the list (issue #160). The list is not paged,
+   * so this is the last equipment there is. Structural, **not gated**.
    */
-  equipmentSection: (equipmentName: string) =>
+  lastEquipmentPanel: () =>
     PageElement.located(
-      By.xpath(`//section[.//h3[normalize-space(.)='${equipmentName}']]`),
-    ).describedAs(`the QC section of "${equipmentName}"`),
+      By.xpath('(//app-data-sheet//mat-expansion-panel)[last()]'),
+    ).describedAs('the last equipment panel of the QC inspection list'),
 
-  /**
-   * The last equipment's `<section>` in the list — the end of the list (issue #160). The list is not
-   * paged, so this is the last equipment there is. Structural, **not gated**.
-   */
-  lastEquipmentSection: () =>
-    PageElement.located(By.xpath(`(//section[h3])[last()]`)).describedAs(
-      'the last equipment section of the QC inspection list',
+  /** Every dialog open over the page, whichever it is. */
+  openDialogs: () =>
+    PageElements.located(By.role('dialog')).describedAs(
+      'dialogs open over the QC inspection page',
     ),
 
   /**
    * Any checkbox — native or ARIA, hidden from assistive technology or not. Scope with
-   * `.of(section)`; the view-only list draws none. Structural, ungated.
+   * `.of(panel)`; the view-only list draws none. Structural, ungated.
    */
   checkboxes: () =>
     PageElements.located(
@@ -98,8 +146,8 @@ export const QcInspectionPage = {
     ).describedAs('checkboxes'),
 
   /**
-   * Any button reading «ثبت انجام» — scope with `.of(section)`; the view-only list draws none. By
-   * text rather than role for the same reason as `equipmentSection`. Structural, ungated.
+   * Any button reading «ثبت انجام» — scope with `.of(panel)`; the view-only list draws none. By
+   * text rather than role for the same reason as `equipmentPanel`. Structural, ungated.
    */
   recordButtons: () =>
     PageElements.located(

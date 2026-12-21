@@ -23,11 +23,17 @@ import {
 } from '../../screenplay/quality-control/qc-execution';
 import {
   DownloadTheQrAgain,
+  EnsureNoQcEquipmentIsOpen,
   EnsureNotOfferedToRecordTheQcActivitiesOf,
   EnsureOfferedToRecordTheQcActivitiesOf,
+  EnsureOnlyTheQcEquipmentOpenIs,
   EnsureShownTheLastQcExecutionsOf,
   EnsureShownTheQcActivitiesOf,
   EnsureTheLastQcExecutionsShownFor,
+  EnsureTheLastVisitShownFor,
+  EnsureTheQcInspectionEquipmentIs,
+  LocateTheQcInspectionList,
+  OpenQcEquipment,
   PrintTheQrOf,
   ScanTheQr,
   ScrollToTheEndOfTheQcInspectionList,
@@ -481,4 +487,55 @@ When(
   '{actor} در صفحه بازرسی حین تولید تا انتهای فهرست تجهیزات پایین می رود',
   (actor: Actor) =>
     performAsTheActor(actor, ScrollToTheEndOfTheQcInspectionList()),
+);
+
+// ---------------------------------------------------------------------------------------------
+// Closed equipment cards with the time since the last visit — the browser throughout, since what
+// the page shows at first and on a click is the rule (`qc-inspection.ts`). The preconditions are
+// the shared «… ثبت کرده باشد», «اکنون … ساعت … باشد» and «اینکه تجهیز … در سیستم ثبت شده باشد».
+
+// قانون: بازرسی حین تولید در نگاه اول فقط تجهیزات را با زمان گذشته از آخرین بازدیدشان نشان می دهد
+
+When('{actor} صفحه بازرسی حین تولید را باز می کند', (actor: Actor) =>
+  performAsTheActor(actor, LocateTheQcInspectionList()),
+);
+
+Then('تجهیزات بازرسی حین تولید به صورت زیر باشند', (table: DataTable) =>
+  actorInTheSpotlight().attemptsTo(
+    EnsureTheQcInspectionEquipmentIs(table.hashes()),
+  ),
+);
+
+Then('فعالیت های هیچ تجهیزی در بازرسی حین تولید باز نباشد', () =>
+  actorInTheSpotlight().attemptsTo(EnsureNoQcEquipmentIsOpen()),
+);
+
+// قانون: فعالیت های هر تجهیز با انتخاب آن تجهیز در بازرسی حین تولید برای مشاهده باز می شوند
+
+When(
+  '{actor} تجهیز {string} را در بازرسی حین تولید انتخاب می کند',
+  (actor: Actor, equipmentName: string) =>
+    performAsTheActor(
+      actor,
+      LocateTheQcInspectionList(),
+      OpenQcEquipment(equipmentName),
+    ),
+);
+
+Then(
+  'فقط فعالیت های تجهیز {string} در بازرسی حین تولید باز باشد',
+  (equipmentName: string) =>
+    actorInTheSpotlight().attemptsTo(
+      EnsureOnlyTheQcEquipmentOpenIs(equipmentName),
+    ),
+);
+
+// قانون: زمان گذشته فقط با بزرگ ترین واحدش، دقیقه، ساعت یا روز، گفته می شود
+
+Then(
+  'آخرین بازدید {string} در بازرسی حین تولید {string} باشد',
+  (equipmentName: string, expected: string) =>
+    actorInTheSpotlight().attemptsTo(
+      EnsureTheLastVisitShownFor(equipmentName, expected),
+    ),
 );
