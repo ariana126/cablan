@@ -27,6 +27,7 @@ import {
   theDialogWasNotAnswered,
   theOpenDialogShowsAnAlert,
 } from '../common/dialog-answer';
+import { hasVanished } from '../common/is-gone';
 
 /**
  * Establishes a real browser session before the daily BOMs page is ever navigated to — mirrors
@@ -149,10 +150,18 @@ const AFormErrorIsVisible = () =>
 
 /**
  * Submitting a form means clicking *and* waiting for the answer (this suite's waiting convention):
- * polls until either the dialog has closed — the order number field is no longer visible, meaning
+ * polls until either the dialog has closed — the order number field is gone from the page, meaning
  * the request succeeded — or the site has told the visitor what was wrong (a field-level or
  * root-level error became visible). Mirrors
  * `screenplay/bom-registration/standard-bom-form.ts#WaitForTheStandardBomFormToBeAnswered`.
+ *
+ * "Closed" is judged by the field's **absence**, never by `isVisible()`: the order number field
+ * sits at the top of a scrolling `mat-dialog-content`, and typing the last of several weights
+ * scrolls it out of the scrollport, where `isVisible()`'s hit-test reads it as invisible. The
+ * poll then returned on its first pass, the request still in flight, and the next step's
+ * `GET boms` could run before the daily BOM was stored (CI run 50772313818, shards 1 and 3:
+ * registring-bom's three-line and two-line «آنالیز روزانه زیر …» registrations, answered in
+ * 8–18 ms, the screenshot showing the dialog open and scrolled to its weights).
  */
 export const WaitForTheBomFormToBeAnswered = (): Interaction =>
   Interaction.where(
@@ -160,10 +169,7 @@ export const WaitForTheBomFormToBeAnswered = (): Interaction =>
     async (actor) => {
       const deadline = Date.now() + 5_000;
       do {
-        const orderNumberField = await actor.answer(
-          BomsPage.orderNumberField(),
-        );
-        if (!(await orderNumberField.isVisible())) {
+        if (await hasVanished(actor, BomsPage.orderNumberField())) {
           return;
         }
         if (await aFormErrorIsVisible(actor)) {

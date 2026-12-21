@@ -138,6 +138,9 @@ make run ACCEPTANCE_PATHS="specs/finance specs/home/role-based-home-page.feature
                          # run only these paths (space-separated, relative to this directory; folders,
                          # feature files or file:line) via `npm test -- -p selected …`; also read from
                          # the environment, and empty or unset runs everything
+make run ACCEPTANCE_SHARD=2/4      # run only shard 2 of 4 (Cucumber's `--shard INDEX/TOTAL`, 1-based),
+                         # alone or of the ACCEPTANCE_PATHS selection; CI splits the suite into 4
+                         # parallel jobs this way. Also read from the environment; empty means no sharding
 make render-living-documentation   # render the living documentation from the last run
 make open-living-documentation     # render it, then open it in the browser
 make npm <script>        # run any package.json script inside the container

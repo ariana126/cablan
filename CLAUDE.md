@@ -361,6 +361,17 @@ creates its `.env` from the committed `.env.example` (see [Env files](#env-files
 `lint-api-contract` is the one exception that needs no container at all: it is a `cmp` between two
 files in the checkout. The two artifact-uploading jobs are the only ones with extra steps.
 
+**The acceptance check is sharded** (design `docs/superpowers/specs/2026-12-21-sharded-acceptance-ci-design.md`):
+it runs as four parallel matrix jobs, **Run acceptance tests (shard n/4)**, each on its own runner and
+stacks with `ACCEPTANCE_SHARD=n/4` — Cucumber's `--shard`, which deals the selected scenarios out
+round-robin, so the shards balance themselves and a scoped run's `ACCEPTANCE_PATHS` is split the same
+way. They can't share a stack, because the suite truncates the database between scenarios.
+`fail-fast` is off, so one failing shard never hides another's failures. Two jobs follow every shard,
+pass or fail: **Run acceptance tests** is the verdict, green only when every shard succeeded (a
+cancelled or skipped shard fails it), and **Render living documentation** merges the shards' raw
+results (`acceptance-results-<n>`, kept a day) and renders them once. The verdict never depends on the
+render. Before sharding, the suite ran one scenario after another for ~69 of a 48–75 min run; sharded, a full run takes ~22–25 min, with accessibility now the slowest job.
+
 **CI does not run on every change.** Both the `pull_request` and `push` triggers carry the same
 `paths-ignore`:
 
@@ -438,13 +449,13 @@ should: CI only ever runs the read-only checks.
 The accessibility job uploads `frontend/a11y/report` as the `accessibility-report` artifact, pass or
 fail: axe's own report shows the offending element, where the job log only names it.
 
-The acceptance-tests job also renders the living documentation
-(`make render-living-documentation`) and uploads `acceptance-tests/target/site/serenity` as the
-`living-documentation` artifact — on every run, pass or fail. A failing UI step attaches a
+The Render living documentation job gathers every shard's results into
+`acceptance-tests/target/site/serenity`, renders them (`make render-living-documentation`) and uploads
+that directory as the `living-documentation` artifact — on every run, pass or fail. A failing UI step attaches a
 screenshot to that artifact, for the same reason the accessibility job uploads axe's report: the
 job log can name the element, only the picture shows the page.
 
-That job's image carries Chromium, so it is the slowest to cold-build after the accessibility one.
+The shards' image carries Chromium, so it is the slowest to cold-build after the accessibility one.
 Nothing else about the workflow changed when the suite started driving the UI — `run-acceptance-tests`
 already brought the frontend test stack up, which is exactly what that step was reserved for.
 

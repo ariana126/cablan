@@ -1,5 +1,6 @@
 import {
   Answerable,
+  AnswersQuestions,
   Expectation,
   ExpectationDetails,
   ExpectationMet,
@@ -32,6 +33,21 @@ import type { Locator } from 'playwright';
  */
 export const isGone = (): Expectation<PageElement> => new IsGone();
 
+/**
+ * `isGone()` as a single check, for the hand-written `WaitFor…ToBeAnswered`
+ * polls: whether nothing in the page matches `element` right now.
+ *
+ * Those polls must judge "the dialog closed" by this, not by a field's
+ * `isVisible()`: `isVisible()` hit-tests the element's centre, so a field
+ * scrolled out of a scrolling `mat-dialog-content` reads as "not visible"
+ * while its dialog is still open and its request still in flight.
+ */
+export const hasVanished = (
+  actor: AnswersQuestions,
+  element: Answerable<PageElement>,
+): Promise<boolean> =>
+  IsGone.hasVanished(element, (answerable) => actor.answer(answerable));
+
 class IsGone extends Expectation<PageElement> {
   constructor() {
     super('isGone', 'become gone', async (actor, actual) => {
@@ -54,7 +70,7 @@ class IsGone extends Expectation<PageElement> {
     });
   }
 
-  private static async hasVanished(
+  static async hasVanished(
     element: Answerable<PageElement>,
     answer: (answerable: Answerable<PageElement>) => Promise<PageElement>,
   ): Promise<boolean> {

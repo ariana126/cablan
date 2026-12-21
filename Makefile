@@ -145,13 +145,15 @@ run-integration-tests: ## Run the backend integration tests against the test sta
 # one after another was ~6.5 min of every CI run. Output is grouped per project, so each build's log
 # lands as one block. Start-up then stays ordered — the frontend and the suite talk to the backend
 # — and each `up --build` finds its image already built. A failed build stops here, before any start.
+# ACCEPTANCE_SHARD (optional, e.g. 2/4) runs only that share of the selected scenarios; CI splits the
+# suite into 4 parallel jobs with it. Empty runs every selected scenario.
 run-acceptance-tests: ## Start the test environment if needed, then run the BDD acceptance suite
 	$(REFUSE_HEAVY)
 	@$(MAKE) -j3 --output-sync=target backend/test-build frontend/test-build acceptance-tests/build
 	@$(MAKE) -C backend test-up
 	@$(MAKE) -C frontend test-up
 	@$(MAKE) -C acceptance-tests up
-	@$(MAKE) -C acceptance-tests run ACCEPTANCE_PATHS="$(ACCEPTANCE_PATHS)"
+	@$(MAKE) -C acceptance-tests run ACCEPTANCE_PATHS="$(ACCEPTANCE_PATHS)" ACCEPTANCE_SHARD="$(ACCEPTANCE_SHARD)"
 
 # One recipe line per gate, not prerequisites: prerequisites are free to run in parallel
 # under -j, and the cheapest-first ordering is the whole point. Make already stops at the
@@ -169,7 +171,7 @@ run-guardrails: ## Run every check CI enforces, cheapest first
 	@$(MAKE) run-unit-tests
 	@$(MAKE) run-integration-tests
 	@$(MAKE) lint-accessibility
-	@$(MAKE) run-acceptance-tests ACCEPTANCE_PATHS=  # always the whole suite, even if one is exported
+	@$(MAKE) run-acceptance-tests ACCEPTANCE_PATHS= ACCEPTANCE_SHARD=  # always the whole suite, even if either is exported
 
 # Recipe lines, not prerequisites, for the same reason as run-guardrails: order matters and
 # prerequisites may run in parallel under -j. In the backend and acceptance-tests ESLint embeds
