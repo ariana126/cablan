@@ -247,3 +247,37 @@ prepayment firm, and the percentage rounding rule.
 Names of the aggregate, tables, endpoints, events and components; the version used for concurrency;
 the dialogs' markup within the design system (a row-per-term editor); where the sections sit on the
 page; the reason's length cap (area 1's 500 is the default).
+
+## Scenarios
+
+Agreed with the stakeholder on the task card (adopted as `finance-settlement-terms`, 2026-12-21). They
+replace §8's "the plan's first task writes the Gherkin" and its checkpoint: the scenarios are written,
+tagged `@planned @task-finance-settlement-terms`, in
+[settlement-terms.feature](../../../acceptance-tests/specs/finance/settlement-terms.feature); their
+pending step definitions are in
+[finance-settlement-terms.planned.steps.ts](../../../acceptance-tests/step-definitions/finance/finance-settlement-terms.planned.steps.ts).
+The technical person decided, in the chat, that T6, T7, "close keeps the prepayment firm" and the
+rounding rule needed no separate confirmation by Sina beyond the stakeholder's agreement on the card.
+How to build them is in the [plan](../plans/2026-12-21-finance-settlement-terms.md), section
+"Building the agreed scenarios".
+
+Notes for the builder, read from the agreed scenarios:
+
+- The System Admin (یاشار) is called «مدیرعامل» in the rule names, as in area 1.
+- Refusals named in the scenarios, each a Persian problem detail: the over-amount sum, «الباقی» that
+  resolves to zero, more than one «الباقی», a fixed due date before the pro-forma's date, a prepayment
+  tied to a delivery or an invoice, a delivery date before the pro-forma's date, removing a delivery a
+  term uses (naming the term), editing terms of a void or closed pro-forma, a missing reason once
+  approved (area 1's `proforma-move-reason-required` wording is reused in the Gherkin), and a stale
+  version («تغییر توسط کاربر دیگر», a 409).
+- An out obligation reads «خارج از محاسبه — <what took it out>», with the §5.3 wordings.
+- History rows: «ثبت شرایط تسویه», «ثبت برنامه تحویل», «تغییر برنامه تحویل» (and, by the same
+  pattern, «تغییر شرایط تسویه»), each with its reason; entries at the same minute keep the order they
+  were recorded in, newest first.
+- A term's due basis is written in the Gherkin as «تاریخ <date>», «N روز پس از تأیید», «N روز پس از
+  تحویل K» and «N روز پس از فاکتور تحویل K»; amounts as «<n> ریال», «<p> درصد» and «الباقی»; methods
+  as «نقد/واریز», «چک», «اعتبار حساب مشتری», «تسویه کالایی», several joined by «، ».
+
+| File | Level | Name | Kind | Rule | Replaces |
+|---|---|---|---|---|---|
+| acceptance-tests/specs/finance/settlement-terms.feature | feature | "شرایط تسویه، برنامه تحویل و تعهدات پیش‌فاکتورها" | new | - | - |
