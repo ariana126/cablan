@@ -307,3 +307,52 @@ after conversion, and that a closed pro-forma's late invoice needs a reopen.
 Names of the records, tables, endpoints, events and components; where the section sits on the page; the
 dialog's markup within the design system; whether the proposal comes from its own endpoint or the
 pro-forma read; the reason's length cap (500 as before).
+
+## 12. Adoption (2026-12-21)
+
+Adopted through Cablan Director; the stakeholder agreed to the card. The scenarios are in
+[invoice-conversion.feature](../../../acceptance-tests/specs/finance/invoice-conversion.feature), the
+build tasks for them at the end of the [plan](../plans/2026-12-21-finance-invoice-conversion.md). They
+replace the Gherkin that §8 and the plan's Task 1 would have written; Task 1's HTTP contract is still
+to be pinned.
+
+Settled in the adoption chat (proposed by the director, confirmed by the technical person, then on the
+card the stakeholder agreed to):
+
+- **Moves offered while an invoice is converted.** Following area 1's contract ("a move not allowed
+  has no button"), void and step back are not offered on the page while any conversion is active; only
+  «مختومه کردن» is. The API still refuses them with C6's message (problem detail «پیش‌فاکتور دارای
+  فاکتور تبدیل‌شده»).
+- **Undo on a closed pro-forma** is not offered and is refused («پیش‌فاکتور تأییدشده نیست»): reopen
+  first, consistent with "undo only while approved" (§5.4).
+- **Delivery-based installments split by ratio** (§5.2, the point §8 asked Sina to confirm): an invoice
+  is spread over every installment term by ratio, even when the terms depend on different deliveries,
+  each due on invoice date + N. The stakeholder agreed to this on the card (scenario «قسط‌های وابسته به
+  تحویل‌های مختلف هم به نسبت قطعی می شوند …»).
+- **No existing scenario changes.** §5.6's changes to areas 1–2 give the same results as today when no
+  conversion exists (reopen, delivery-date change, «مغایرت مبلغ با تعهدات»), checked against
+  `settlement-terms.feature` and `proforma-status.feature`; the new behaviour is covered in the new file.
+- **Persian refusal names** used in the Gherkin, for the contract to map to problem types: «جمع تعهد
+  قطعی با مبلغ قابل تبدیل برابر نیست», «مبلغ تعهد قطعی صفر», «سررسید قبل از تاریخ پیش‌فاکتور», «جمع
+  کاهش پیش‌بینی با مبلغ قابل تبدیل برابر نیست», «پیش‌بینی کمتر از صفر», «پیش‌فاکتور تأییدشده نیست»,
+  «شرایط تسویه ناقص», «مغایرت مبلغ با تعهدات», «فاکتور قبلاً تبدیل شده», «پیش‌فاکتور دارای فاکتور
+  تبدیل‌شده», «تغییر شرایط تسویه پیش‌فاکتور دارای فاکتور تبدیل‌شده», «تغییر توسط کاربر دیگر» (409,
+  version), «تغییر مبلغ فاکتور در نوسا» (409, invoice amount seen), «لزوم ذکر دلیل», «عدم دسترسی».
+- **Out-of-calculation label** for a shrunk forecast: «خارج از محاسبه — تبدیل به قطعی، فاکتور 10347»;
+  for an undone firm obligation: «خارج از محاسبه — برگشت تبدیل». History rows: «تبدیل فاکتور 10347»,
+  «برگشت تبدیل فاکتور 10347».
+
+## Scenarios
+
+The agreed scenarios are in
+[invoice-conversion.feature](../../../acceptance-tests/specs/finance/invoice-conversion.feature),
+tagged `@planned @task-finance-invoice-conversion`; the tasks that build them are at the end of the
+[plan](../plans/2026-12-21-finance-invoice-conversion.md).
+
+| File | Level | Name | Kind | Rule | Replaces |
+|---|---|---|---|---|---|
+| acceptance-tests/specs/finance/invoice-conversion.feature | feature | "تبدیل فاکتورهای فروش پیش‌فاکتور به تعهد قطعی" | new | - | - |
+
+## Handed over to the director
+
+- Must be finished first: #172

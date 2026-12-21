@@ -33,3 +33,14 @@ Design: `docs/superpowers/specs/2026-12-21-finance-invoice-conversion-design.md`
 - Run the invoice reads against the real Nosa; check that `sart_Series` is the invoice number the office knows; convert invoice 10347 and compare.
 
 Review focus: an amount changed in Nosa after conversion, an invoice re-linked in Nosa, undo after a delivery date changed, two people converting the same invoice at once, an invoice bigger than all forecasts left.
+
+## Building the agreed scenarios (added at adoption, 2026-12-21)
+
+The Gherkin of Task 1 is already written and agreed: `acceptance-tests/specs/finance/invoice-conversion.feature`, one new feature file (the spec's "Scenarios" table), tagged `@planned @task-finance-invoice-conversion` on its feature line. Its pending steps are in `acceptance-tests/step-definitions/finance/finance-invoice-conversion.planned.steps.ts`. Task 1 now only pins the HTTP contract (the Persian refusal names and labels listed in the spec's §12 map onto its problem types and strings); Tasks 2–7 stand as written. Nothing is replaced or removed in other feature files.
+
+- **S1 — Automate (part of Task 2).** Replace every pending definition in `finance-invoice-conversion.planned.steps.ts` with a real one in a new `acceptance-tests/step-definitions/finance/invoice-conversion.steps.ts`, generalising the literal steps with `{actor}`/`{actorName}`/`{string}` where the same wording recurs (invoice numbers, pro-forma numbers, the roles, the refusal names — add the new refusals to one map the way `proforma-status.steps.ts` does). Where a step of area 2 is still pending in `finance-settlement-terms.planned.steps.ts` («شرایط تسویه پیش‌فاکتور "1405090801" به صورت زیر ثبت شده باشد», «تعهدات (فعال) پیش‌فاکتور … به صورت زیر باشد», the delivery-date change, «پیغام خطای سررسید قبل از تاریخ پیش‌فاکتور …», «پیغام خطای تغییر توسط کاربر دیگر …»), use area 2's real definition once #172 has landed and do not define it twice; the obligations table gains the «فاکتور» column. Then delete `finance-invoice-conversion.planned.steps.ts`.
+- **S2 — Seeding.** The in-memory sales data and the testing seeding endpoint take invoices with per-pro-forma amounts (one invoice may carry several pro-formas), and can change an invoice's amount for a pro-forma, unlink it or delete it (the mismatch and stale-proposal scenarios).
+- **S3 — Make them pass.** Tasks 3–5 make every scenario of the file pass, including the §5.6 interactions (void/step back not offered and refused, terms change refused, reopen restores the shrunk forecasts, re-dated forecasts keep their amount, no «مغایرت مبلغ با تعهدات» after a surplus).
+- **S4 — Remove `@planned @task-finance-invoice-conversion`** from the feature line of `invoice-conversion.feature` once all its scenarios pass, in the same change as S1–S3; check that no `@planned` or `@task-finance-invoice-conversion` tag and no pending step of this task is left.
+
+Must be finished first: #172
