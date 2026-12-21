@@ -4,14 +4,22 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  DestroyRef,
   ElementRef,
   inject,
   input,
+  signal,
   viewChild,
 } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { MatButton } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
+import {
+  MatAccordion,
+  MatExpansionPanel,
+  MatExpansionPanelContent,
+  MatExpansionPanelHeader,
+} from '@angular/material/expansion';
 import { MatIcon } from '@angular/material/icon';
 import {
   MatCell,
@@ -29,7 +37,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 
 import { AppQcEquipment } from '../../core/qc/qc-equipment-gateway';
 import { QcInspectionsGateway } from '../../core/qc/qc-inspections-gateway';
-import { qcLastExecution } from '../../core/qc/qc-time';
+import { qcLastVisit, qcTimeAgo } from '../../core/qc/qc-time';
 import { DataSheet } from '../../ui/data-sheet/data-sheet';
 import { EmptyState } from '../../ui/empty-state/empty-state';
 import { ErrorBanner } from '../../ui/error-banner/error-banner';
@@ -41,6 +49,9 @@ import { QcScanDialog } from './qc-scan-dialog';
 
 const COLUMNS = ['activity', 'lastPerformedAt'];
 
+/** How often the relative times move on: a minute is the finest unit they show. */
+const TICK_MS = 60_000;
+
 /**
  * `/qc-inspection` — «بازرسی حین تولید» under «کنترل کیفیت» (issue #119), the QC inspector's page
  * (Management, the Factory Manager and the System Admin too). «اسکن QR تجهیز» opens the camera
@@ -50,11 +61,25 @@ const COLUMNS = ['activity', 'lastPerformedAt'];
  * issue #130) starts that scan on arrival.
  *
  * Below, every in-service equipment with QC activities assigned (`GET /qc-inspections`, by name),
- * each a `<section>` named by its `h3` — the equipment's name — around a table «فعالیت» | «آخرین
- * انجام» («بدون سابقه» when never recorded), which the inspector plans the next inspections from.
- * The acceptance suite finds each table as the first after the heading naming the equipment, and
- * waits for the sheet's progress bar to go. Recording starts from a scan only: the code on the
- * machine is the proof the inspector stood at it — the list has no checkbox and no «ثبت انجام».
+ * as a closed list the inspector plans the next inspections from: a `mat-accordion multi` of one
+ * panel per equipment, whose header (a button with `aria-expanded`) gives `.qc-equipment__title` —
+ * exactly the name — and `.qc-equipment__last-visit`: a clock glyph and the time since the
+ * equipment's last visit, the latest `lastPerformedAt` of its activities («۲ ساعت پیش», or «بدون
+ * بازدید» when none was ever recorded; `qcLastVisit`). Nothing is open at first; a click opens an
+ * equipment's table «فعالیت» | «آخرین انجام» (drawn on its first opening), its last executions
+ * worded the same relative way («بدون سابقه» when never recorded; `qcTimeAgo`), another closes it,
+ * and several may be open at once. There is no `<section>` or `h3` per equipment any more — the
+ * panel names it. The header stays one line: the name takes the free space and wraps when very
+ * long, the time never does and stays at the end edge before the arrow.
+ *
+ * Which equipment are open is kept here, by id, rather than only in the panels: a failed re-read
+ * replaces the list with an error, and after «تلاش دوباره» the same equipment open again; after a
+ * recording its equipment stays open and its times move. Nothing is remembered after leaving the
+ * page. The relative times are worded against `now`, which moves on every minute while the page is
+ * open, so they never go stale.
+ *
+ * The sheet's progress bar is the "loading" signal. Recording starts from a scan only: the code on
+ * the machine is the proof the inspector stood at it — the list has no checkbox and no «ثبت انجام».
  *
  * **On a phone the scan button stays in reach** (issue #160): the page column is a
  * `.pinned-actions` column and the button sits in its `.pinned-actions__bar`, so below 40rem of
@@ -72,10 +97,14 @@ const COLUMNS = ['activity', 'lastPerformedAt'];
     EmptyState,
     ErrorBanner,
     Icon,
+    MatAccordion,
     MatButton,
     MatCell,
     MatCellDef,
     MatColumnDef,
+    MatExpansionPanel,
+    MatExpansionPanelContent,
+    MatExpansionPanelHeader,
     MatHeaderCell,
     MatHeaderCellDef,
     MatHeaderRow,
@@ -124,35 +153,51 @@ const COLUMNS = ['activity', 'lastPerformedAt'];
             description="فعالیت‌های QC در «کنترل کیفیت › پرونده QC تجهیزات» به تجهیزات تخصیص داده می‌شوند."
           />
         } @else {
-          <div class="inspection-boxes">
+          <mat-accordion class="qc-equipment-list" multi>
             @for (item of equipment(); track item.id) {
-              <section class="inspection-box" [attr.aria-labelledby]="headingId(item)">
-                <h3 class="inspection-box__title" [id]="headingId(item)">{{ item.name }}</h3>
-                <table mat-table [dataSource]="item.activities">
-                  <ng-container matColumnDef="activity">
-                    <th mat-header-cell *matHeaderCellDef>فعالیت</th>
-                    <td mat-cell *matCellDef="let activity" class="inspection-box__activity">
-                      {{ activity.activityName }}
-                    </td>
-                  </ng-container>
-                  <ng-container matColumnDef="lastPerformedAt">
-                    <th mat-header-cell *matHeaderCellDef>
-                      <span class="cell-end">آخرین انجام</span>
-                    </th>
-                    <td mat-cell *matCellDef="let activity">
-                      <span
-                        class="cell-end"
-                        [class.inspection-box__none]="activity.lastPerformedAt === null"
-                        >{{ lastExecution(activity.lastPerformedAt) }}</span
-                      >
-                    </td>
-                  </ng-container>
-                  <tr mat-header-row *matHeaderRowDef="columns"></tr>
-                  <tr mat-row *matRowDef="let row; columns: columns"></tr>
-                </table>
-              </section>
+              <mat-expansion-panel
+                [expanded]="openEquipment().has(item.id)"
+                (opened)="setOpen(item.id, true)"
+                (closed)="setOpen(item.id, false)"
+              >
+                <mat-expansion-panel-header>
+                  <span class="qc-equipment__head">
+                    <span class="qc-equipment__title">{{ item.name }}</span
+                    >&ngsp;<span class="qc-equipment__last-visit"
+                      ><mat-icon class="qc-equipment__clock" appIcon="clock" />{{
+                        lastVisit(item)
+                      }}</span
+                    >
+                  </span>
+                </mat-expansion-panel-header>
+
+                <ng-template matExpansionPanelContent>
+                  <table mat-table [dataSource]="item.activities">
+                    <ng-container matColumnDef="activity">
+                      <th mat-header-cell *matHeaderCellDef>فعالیت</th>
+                      <td mat-cell *matCellDef="let activity" class="qc-equipment__activity">
+                        {{ activity.activityName }}
+                      </td>
+                    </ng-container>
+                    <ng-container matColumnDef="lastPerformedAt">
+                      <th mat-header-cell *matHeaderCellDef>
+                        <span class="cell-end">آخرین انجام</span>
+                      </th>
+                      <td mat-cell *matCellDef="let activity">
+                        <span
+                          class="cell-end"
+                          [class.qc-equipment__none]="activity.lastPerformedAt === null"
+                          >{{ timeAgo(activity.lastPerformedAt) }}</span
+                        >
+                      </td>
+                    </ng-container>
+                    <tr mat-header-row *matHeaderRowDef="columns"></tr>
+                    <tr mat-row *matRowDef="let row; columns: columns"></tr>
+                  </table>
+                </ng-template>
+              </mat-expansion-panel>
             }
-          </div>
+          </mat-accordion>
         }
       </app-data-sheet>
     </div>
@@ -174,6 +219,9 @@ export class QcInspectionPage {
   readonly scan = input<string>();
 
   constructor() {
+    const tick = setInterval(() => this.now.set(Date.now()), TICK_MS);
+    inject(DestroyRef).onDestroy(() => clearInterval(tick));
+
     // After the first render, so the scan dialog has the page's own button to hand focus back to.
     afterNextRender(() => {
       if (this.scan() !== 'true') {
@@ -190,7 +238,12 @@ export class QcInspectionPage {
   }
 
   protected readonly columns = COLUMNS;
-  protected readonly lastExecution = qcLastExecution;
+
+  /** The instant the relative times are worded against, moved on every minute. */
+  protected readonly now = signal(Date.now());
+
+  /** The ids of the equipment whose activities are showing — kept here, so a re-read keeps them. */
+  protected readonly openEquipment = signal<ReadonlySet<string>>(new Set());
 
   protected readonly inspectionsResource = rxResource({
     stream: () => this.gateway.list(),
@@ -209,8 +262,30 @@ export class QcInspectionPage {
   /** Equipment id → its checklist, for as long as the page is open. */
   private readonly checklists = new Map<string, QcChecklist>();
 
-  protected headingId(item: AppQcEquipment): string {
-    return `qc-inspection-${item.id}`;
+  /** The time since the equipment's last visit, or «بدون بازدید». */
+  protected lastVisit(item: AppQcEquipment): string {
+    return qcLastVisit(
+      item.activities.map((activity) => activity.lastPerformedAt),
+      this.now(),
+    );
+  }
+
+  /** The time since an activity's last execution, or «بدون سابقه». */
+  protected timeAgo(lastPerformedAt: string | null): string {
+    return qcTimeAgo(lastPerformedAt, this.now());
+  }
+
+  protected setOpen(equipmentId: string, open: boolean): void {
+    if (this.openEquipment().has(equipmentId) === open) {
+      return;
+    }
+    const next = new Set(this.openEquipment());
+    if (open) {
+      next.add(equipmentId);
+    } else {
+      next.delete(equipmentId);
+    }
+    this.openEquipment.set(next);
   }
 
   /** One dialog at a time: the scan closes with the equipment, the recording opens in its place. */
@@ -235,6 +310,7 @@ export class QcInspectionPage {
           .afterClosed()
           .subscribe((sent) => {
             if (sent) {
+              // The open equipment stay open (`openEquipment`), their times moved on.
               this.inspectionsResource.reload();
             }
           });

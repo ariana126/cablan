@@ -1836,6 +1836,30 @@ for (const colourScheme of colourSchemes) {
  * «اسکن QR تجهیز» (issue #119). The audit's Chromium has no camera to give, so the dialog lands on
  * its camera message — the state a visitor without one sees, graded with its «اسکن دوباره».
  */
+/**
+ * Opens an equipment's panel on `/qc-inspection` by its title and waits for its table — the list
+ * opens closed, and a closed panel draws no table to grade.
+ */
+async function openQcEquipment(page: Page, name: string): Promise<void> {
+  const panel = page
+    .locator('mat-expansion-panel')
+    .filter({ has: page.locator('.qc-equipment__title', { hasText: name }) });
+  await panel.locator('mat-expansion-panel-header').click();
+  await expect(panel.locator('table')).toBeVisible();
+}
+
+/** The in-production inspection list with an equipment open: its card header and table graded. */
+for (const colourScheme of colourSchemes) {
+  test(`/qc-inspection with an equipment open has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
+    page,
+  }) => {
+    await seedAuthenticatedPage(page);
+    await auditRoute(page, '/qc-inspection', colourScheme, (opened) =>
+      openQcEquipment(opened, 'اکسترودر نمونه'),
+    );
+  });
+}
+
 for (const colourScheme of colourSchemes) {
   test(`/qc-inspection's scan dialog without a camera has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
     page,
@@ -1899,6 +1923,9 @@ async function fakeCameraShowing(page: Page, text: string): Promise<void> {
  * since the scan refuses anything else as «QR نامعتبر است».
  */
 const SCANNED_EQUIPMENT_ID = '7f3c2a10-5b4e-4d6a-9c1f-2e8b7a6d5c40';
+
+/** An equipment name long enough to wrap on a phone's `/qc-inspection` card. */
+const LONG_QC_EQUIPMENT_NAME = 'اکسترودر خط تولید کابل‌های فشار متوسط شمارهٔ سه با روکش دوگانه';
 
 /** «اسکن QR تجهیز» on `/qc-inspection` with the fake camera showing «اکسترودر نمونه»'s code. */
 async function scanIntoRecordingDialog(opened: Page) {
@@ -3413,6 +3440,18 @@ test.describe('on a phone, portrait', () => {
   }
 
   for (const colourScheme of colourSchemes) {
+    test(`/qc-inspection with an equipment open has no violations and no sideways scroll at ${phone.width}px (${colourScheme})`, async ({
+      page,
+    }) => {
+      await seedAuthenticatedPage(page);
+      await auditRoute(page, '/qc-inspection', colourScheme, (opened) =>
+        openQcEquipment(opened, 'اکسترودر نمونه'),
+      );
+      await expectNoSidewaysScroll(page);
+    });
+  }
+
+  for (const colourScheme of colourSchemes) {
     test(`/qc-inspection's recording dialog with an activity ticked has no violations and no sideways scroll at ${phone.width}px (${colourScheme})`, async ({
       page,
     }) => {
@@ -3426,9 +3465,10 @@ test.describe('on a phone, portrait', () => {
   /**
    * Issue #160: «اسکن QR تجهیز» is pinned to the bottom of a phone's screen however far the list
    * scrolls (`src/styles/_pinned-actions.scss`). Thirty equipment make the list several screens
-   * long; scrolled to its end, the audit grades the pinned bar over the list (and stacked on the
-   * back-to-top bar, which shows by then), and the button must still be hit at its own centre — in
-   * view, and covered by nothing.
+   * long; scrolled to its last equipment's card, the audit grades the pinned bar over the list (and
+   * stacked on the back-to-top bar, which shows by then), and the button must still be hit at its
+   * own centre — in view, and covered by nothing. One equipment has a long name: its card's name
+   * wraps while the time since the last visit stays whole, on the name's line at the end edge.
    */
   for (const colourScheme of colourSchemes) {
     test(`/qc-inspection scrolled to the end of a long list has no violations and no sideways scroll at ${phone.width}px, its scan button in view (${colourScheme})`, async ({
@@ -3440,7 +3480,7 @@ test.describe('on a phone, portrait', () => {
         route.fulfill({
           json: Array.from({ length: 30 }, (_, index) => ({
             id: `long-${index + 1}`,
-            name: `اکسترودر ${index + 1}`,
+            name: index === 0 ? LONG_QC_EQUIPMENT_NAME : `اکسترودر ${index + 1}`,
             retired: false,
             activities: [
               {
@@ -3453,12 +3493,38 @@ test.describe('on a phone, portrait', () => {
           })),
         }),
       );
+      const headerOf = (opened: Page, name: string | RegExp) =>
+        opened
+          .locator('mat-expansion-panel')
+          .filter({ has: opened.locator('.qc-equipment__title', { hasText: name }) })
+          .locator('mat-expansion-panel-header');
       await auditRoute(page, '/qc-inspection', colourScheme, async (opened) => {
-        const last = opened.getByRole('heading', { name: 'اکسترودر 30', exact: true });
-        await last.scrollIntoViewIfNeeded();
+        await headerOf(opened, /^اکسترودر 30$/).scrollIntoViewIfNeeded();
+        await page.evaluate(() => window.scrollBy(0, document.documentElement.scrollHeight));
         await expect(opened.getByRole('button', { name: 'بازگشت به بالا' })).toBeVisible();
       });
       await expectNoSidewaysScroll(page);
+
+      // The long name wraps; the time stays one line, inside the header, after the name (RTL: to
+      // its left) and level with its first line.
+      const card = await headerOf(page, LONG_QC_EQUIPMENT_NAME).evaluate((header) => {
+        const box = (selector: string) => header.querySelector(selector)!.getBoundingClientRect();
+        const outer = header.getBoundingClientRect();
+        const title = box('.qc-equipment__title');
+        const time = box('.qc-equipment__last-visit');
+        return {
+          nameWraps: title.height > time.height * 1.5,
+          timeInside: time.left >= outer.left && time.right <= outer.right,
+          timeAfterName: time.right <= title.left,
+          timeOnNameLine: time.top < title.bottom && time.bottom > title.top,
+        };
+      });
+      expect(card, 'the long-named card’s header').toEqual({
+        nameWraps: true,
+        timeInside: true,
+        timeAfterName: true,
+        timeOnNameLine: true,
+      });
 
       const hitAtCentre = await page
         .getByRole('button', { name: 'اسکن QR تجهیز', exact: true })

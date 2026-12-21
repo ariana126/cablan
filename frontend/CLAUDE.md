@@ -1360,13 +1360,31 @@ shortcuts (issue #130): the QC Inspector's «بازرسی حین تولید» an
   dialogs open with `panelClass: 'dialog--wide'`; the inspector's is derived client-side
   (`qc-inspector-profile.ts`). Gaps are worded by `formatQcGap` (`null` → «قابل محاسبه نیست»).
 - **Every QC time is on Tehran's wall clock** (`core/qc/qc-time.ts` → `formatTehranJalaliDateTime`),
-  as the business states it; never the viewer's zone here.
+  as the business states it; never the viewer's zone here. **`/qc-inspection` says how long ago**
+  instead (`qcTimeAgo(iso, nowMs)`, `qcLastVisit(lastPerformedAts, nowMs)`): the largest whole unit
+  only, rounded down, Persian digits — «همین الان» under a minute (and for an instant a little ahead
+  of the browser's clock, never a negative number), «N دقیقه پیش», «N ساعت پیش», «N روز پیش» from 24
+  hours on (a day is 24 hours, not a calendar day). `null` is «بدون سابقه»; an equipment none of whose
+  activities was recorded is «بدون بازدید» (`NO_VISIT`). The recording dialog's checklist keeps
+  `qcLastExecution`'s exact time, as do the history, the folder and the dashboard.
 - **The interval** (`core/qc/qc-interval.ts`): the API's whole `intervalMinutes` as its non-zero day,
   hour and minute parts joined by « و », Persian digits — «۱ روز و ۳ ساعت و ۲۰ دقیقه», «۲ ساعت»; `0` is
   «۰ دقیقه», `null` «بدون سابقه قبلی». The API computes it over every record, so no filter changes it.
-- **`/qc-inspection`**: h1 «بازرسی حین تولید», filled «اسکن QR تجهیز», then a data sheet whose every
-  equipment (`GET /qc-inspections`) is a `<section>` named by an `h3` holding exactly its name, around
-  a table with exactly «فعالیت» | «آخرین انجام», activity cells **plain text** — keep that shape and
+- **`/qc-inspection`**: h1 «بازرسی حین تولید», filled «اسکن QR تجهیز», then a data sheet holding one
+  `mat-accordion.qc-equipment-list[multi]` of **closed** panels, one per equipment
+  (`GET /qc-inspections`, the API's order), as `/pm-schedule/daily` does. The header (a button with
+  `aria-expanded`) is one line: `.qc-equipment__title` (exactly the name; it takes the free space and
+  wraps only when very long) and `.qc-equipment__last-visit` (a clock glyph and the time since the
+  equipment's last visit — the latest `lastPerformedAt` of its activities — via `qcLastVisit`; plain
+  secondary text, «بدون بازدید» included, never a warning colour; `nowrap`, at the end edge before the
+  arrow — no «از آخرین بازدید» label, it ran too long on a phone). Opening a panel draws
+  (`matExpansionPanelContent`) a table with exactly «فعالیت» | «آخرین انجام», activity cells **plain
+  text**, each last execution worded by `qcTimeAgo`; there is no `<section>` or `h3` per equipment.
+  Nothing is open at first; several may be. **The open ids live in the page** (`openEquipment`), so a
+  re-read after a recording, or a failed one then «تلاش دوباره», keeps the same equipment open;
+  nothing is remembered after leaving. A `now` signal, moved on every minute by a `setInterval`
+  cleared through `DestroyRef`, keeps the times current. The accessibility gate opens «اکسترودر
+  نمونه» (`openQcEquipment`) before grading the table. Keep the shape and
   keep it free of other progress bars (the sheet's is the "loading" signal). **Recording starts from
   a scan only** (issue #119, restored after #132 had made the list itself recordable): the code on
   the machine is the proof the person stood at it, so the page has no checkbox, no notes and no
@@ -2040,8 +2058,10 @@ confirmation and refusals, and its temporary registration switch off and refused
 (`classificationStates`, desktop and phone), the `/boms` preview, the `/boms` edit-details dialog, `/orders`' details panel (desktop and
 phone) and its «افزودن روش تولید (MI)» autocomplete, and
 `/pm-schedule/overview`'s table view, occurrence details dialog and busy-day list, and the QC
-pages' define dialog refusing a blank title, a record's details dialog, the scan dialog, the
-`/qc-inspection` recording dialog (its "choose one" alert, and a ticked row's notes — desktop and
+pages' define dialog refusing a blank title, a record's details dialog, the scan dialog,
+`/qc-inspection` with an equipment open (desktop and phone; scrolled to the end of a long list at
+375px, one card's long name wrapping beside its whole last-visit time), the `/qc-inspection`
+recording dialog (its "choose one" alert, and a ticked row's notes — desktop and
 phone) and its submission dialog answered (a test-local `POST …/executions` stub, one activity
 recorded, one refused), and the same three for `/pm-schedule/daily` (issue #161: its recording
 dialog's "choose one" alert and a ticked row's hours refused — desktop and phone — and its submission

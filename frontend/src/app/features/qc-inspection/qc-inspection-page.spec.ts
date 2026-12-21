@@ -5,7 +5,7 @@ import { TestBed } from '@angular/core/testing';
 import { MatDialog, MatDialogRef } from '@angular/material/dialog';
 import { provideRouter, Router } from '@angular/router';
 import { of } from 'rxjs';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { QrCameraScanner } from '../../core/qc/qr-camera-scanner';
 import { QcInspectionPage } from './qc-inspection-page';
@@ -13,14 +13,29 @@ import { QcRecordingDialog, QcRecordingDialogData } from './qc-recording-dialog'
 import { QcScanDialog } from './qc-scan-dialog';
 
 const LIST = { method: 'GET', url: '/api/qc-inspections' };
+
+/** The browser's clock in these specs: 1405/07/01 08:00 on Tehran's clock. */
+const AT = Date.parse('2026-09-23T04:30:00Z');
+const MIN = 60_000;
+const H = 60 * MIN;
+const iso = (ms: number) => new Date(ms).toISOString();
+
 const EQUIPMENT = [
   {
     id: 'e1',
     name: 'اکسترودر 1',
     retired: false,
     activities: [
-      { activityId: 'q1', activityName: 'بازرسی ابعادی', lastPerformedAt: '2026-09-23T06:30:00Z' },
-      { activityId: 'q2', activityName: 'بازرسی ظاهری', lastPerformedAt: null },
+      {
+        activityId: 'q1',
+        activityName: 'بازرسی ابعادی',
+        lastPerformedAt: iso(AT - 2 * H - 30 * MIN),
+      },
+      {
+        activityId: 'q2',
+        activityName: 'بازرسی ظاهری',
+        lastPerformedAt: iso(AT - 4 * H - 30 * MIN),
+      },
     ],
   },
   {
@@ -51,18 +66,52 @@ async function loaded(list: object = EQUIPMENT) {
   return context;
 }
 
-/** The table following the heading that names `equipment`: its headers and its rows' cells. */
-function tableOf(root: HTMLElement, equipment: string) {
-  const heading = Array.from(root.querySelectorAll('h2, h3, h4')).find(
-    (candidate) => candidate.textContent?.trim() === equipment,
+const texts = (elements: Iterable<Element>): string[] =>
+  Array.from(elements).map((element) => element.textContent?.replace(/\s+/g, ' ').trim() ?? '');
+
+const titleOf = (candidate: Element): string =>
+  texts([candidate.querySelector('.qc-equipment__title')!])[0];
+
+/** Every equipment's name, in the page's order. */
+const titles = (root: Element): string[] =>
+  Array.from(root.querySelectorAll('mat-expansion-panel')).map(titleOf);
+
+/** The panel of one equipment, found by its name. */
+const panel = (root: Element, name: string): Element | undefined =>
+  Array.from(root.querySelectorAll('mat-expansion-panel')).find(
+    (candidate) => titleOf(candidate) === name,
   );
-  const table = heading?.closest('section')?.querySelector('table');
+
+/** What an equipment's card says of its last visit. */
+const lastVisitOf = (root: Element, name: string): string =>
+  texts([panel(root, name)!.querySelector('.qc-equipment__last-visit')!])[0];
+
+/** Clicks an equipment's header, opening or closing it. */
+async function toggle(
+  context: { fixture: { whenStable(): Promise<unknown> }; root: Element },
+  name: string,
+): Promise<void> {
+  panel(context.root, name)!.querySelector<HTMLElement>('mat-expansion-panel-header')!.click();
+  await context.fixture.whenStable();
+}
+
+/** The names of the equipment whose activities are showing. */
+const openNames = (root: Element): string[] =>
+  Array.from(root.querySelectorAll('mat-expansion-panel'))
+    .filter(
+      (candidate) =>
+        candidate.querySelector('mat-expansion-panel-header')?.getAttribute('aria-expanded') ===
+        'true',
+    )
+    .map(titleOf);
+
+/** The table inside an equipment's panel: its headers and its rows' cells. */
+function tableOf(root: HTMLElement, name: string) {
+  const table = panel(root, name)?.querySelector('table');
   return {
-    headers: Array.from(table?.querySelectorAll('thead th') ?? []).map((cell) =>
-      cell.textContent?.trim(),
-    ),
+    headers: texts(table?.querySelectorAll('thead th') ?? []),
     rows: Array.from(table?.querySelectorAll('tbody tr') ?? []).map((row) =>
-      Array.from(row.querySelectorAll('td')).map((cell) => cell.textContent?.trim()),
+      texts(row.querySelectorAll('td')),
     ),
   };
 }
@@ -73,7 +122,15 @@ const scanButton = (root: HTMLElement) =>
   );
 
 describe('QcInspectionPage', () => {
-  afterEach(() => TestBed.inject(HttpTestingController).verify());
+  // `setInterval` too, so the page's minute tick can be moved on; nothing else Angular waits on.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: AT });
+  });
+
+  afterEach(() => {
+    TestBed.inject(HttpTestingController).verify();
+    vi.useRealTimers();
+  });
 
   it('is headed «بازرسی حین تولید», with «اسکن QR تجهیز» its action', async () => {
     const { root } = await loaded();
@@ -111,17 +168,76 @@ describe('QcInspectionPage', () => {
     expect(root.querySelector('[role="progressbar"]')).toBeNull();
   });
 
-  it('lists each equipment under its own heading: activity and last execution, or «بدون سابقه»', async () => {
+  it('opens as a closed list of equipment', async () => {
     const { root } = await loaded();
 
-    expect(tableOf(root, 'اکسترودر 1')).toEqual({
+    expect(titles(root)).toEqual(['اکسترودر 1', 'اکسترودر 2']);
+    expect(openNames(root)).toEqual([]);
+    expect(root.querySelector('table')).toBeNull();
+  });
+
+  it('lets several equipment be open at once, in one accordion', async () => {
+    const { root } = await loaded();
+
+    const accordion = root.querySelector('mat-accordion.qc-equipment-list');
+    expect(accordion?.querySelectorAll('mat-expansion-panel')).toHaveLength(2);
+  });
+
+  it('shows the time since the last visit on each card', async () => {
+    const { root } = await loaded();
+
+    expect(lastVisitOf(root, 'اکسترودر 1')).toBe('۲ ساعت پیش');
+    expect(
+      panel(root, 'اکسترودر 1')!.querySelector('.qc-equipment__last-visit mat-icon'),
+    ).not.toBeNull();
+    expect(lastVisitOf(root, 'اکسترودر 2')).toBe('بدون بازدید');
+  });
+
+  it('shows an equipment’s activities on a click, and hides them on another', async () => {
+    const context = await loaded();
+
+    await toggle(context, 'اکسترودر 1');
+    expect(openNames(context.root)).toEqual(['اکسترودر 1']);
+    expect(context.root.querySelectorAll('table')).toHaveLength(1);
+
+    await toggle(context, 'اکسترودر 1');
+    expect(openNames(context.root)).toEqual([]);
+  });
+
+  it('keeps several open at once', async () => {
+    const context = await loaded();
+
+    await toggle(context, 'اکسترودر 1');
+    await toggle(context, 'اکسترودر 2');
+
+    expect(openNames(context.root)).toEqual(['اکسترودر 1', 'اکسترودر 2']);
+  });
+
+  it('writes each last execution as time ago, or «بدون سابقه»', async () => {
+    const context = await loaded();
+
+    await toggle(context, 'اکسترودر 1');
+    expect(tableOf(context.root, 'اکسترودر 1')).toEqual({
       headers: ['فعالیت', 'آخرین انجام'],
       rows: [
-        ['بازرسی ابعادی', '۱۴۰۵/۰۷/۰۱ ۱۰:۰۰'],
-        ['بازرسی ظاهری', 'بدون سابقه'],
+        ['بازرسی ابعادی', '۲ ساعت پیش'],
+        ['بازرسی ظاهری', '۴ ساعت پیش'],
       ],
     });
-    expect(tableOf(root, 'اکسترودر 2').rows).toEqual([['بازرسی ابعادی', 'بدون سابقه']]);
+
+    await toggle(context, 'اکسترودر 2');
+    expect(tableOf(context.root, 'اکسترودر 2').rows).toEqual([['بازرسی ابعادی', 'بدون سابقه']]);
+  });
+
+  it('moves the times on every minute', async () => {
+    const context = await loaded();
+    await toggle(context, 'اکسترودر 1');
+
+    vi.advanceTimersByTime(60 * MIN);
+    await context.fixture.whenStable();
+
+    expect(lastVisitOf(context.root, 'اکسترودر 1')).toBe('۳ ساعت پیش');
+    expect(tableOf(context.root, 'اکسترودر 1').rows[0]).toEqual(['بازرسی ابعادی', '۳ ساعت پیش']);
   });
 
   it('says so when no equipment has an activity to inspect', async () => {
@@ -131,22 +247,14 @@ describe('QcInspectionPage', () => {
   });
 
   it('only shows each equipment’s activities: no checkbox, no notes, no «ثبت انجام» without a scan', async () => {
-    const { root } = await loaded();
+    const context = await loaded();
+    await toggle(context, 'اکسترودر 1');
+    await toggle(context, 'اکسترودر 2');
 
-    expect(root.querySelector('input, textarea, mat-checkbox')).toBeNull();
+    expect(context.root.querySelector('input, textarea, mat-checkbox')).toBeNull();
     expect(
-      Array.from(root.querySelectorAll('button')).map((each) => each.textContent?.trim()),
+      Array.from(context.root.querySelectorAll('button')).map((each) => each.textContent?.trim()),
     ).not.toContain('ثبت انجام');
-  });
-
-  it('names every equipment’s section by its heading', async () => {
-    const { root } = await loaded();
-
-    const names = Array.from(root.querySelectorAll('section'))
-      .map((section) => root.querySelector(`#${section.getAttribute('aria-labelledby')}`))
-      .filter((heading) => heading?.tagName === 'H3')
-      .map((heading) => heading?.textContent?.trim());
-    expect(names).toEqual(['اکسترودر 1', 'اکسترودر 2']);
   });
 
   describe('after a scan', () => {
@@ -190,6 +298,48 @@ describe('QcInspectionPage', () => {
 
       httpMock.expectOne(LIST).flush(EQUIPMENT);
       await fixture.whenStable();
+    });
+
+    it('keeps the equipment open after a recording, its card saying «همین الان»', async () => {
+      const context = await loaded();
+      await toggle(context, 'اکسترودر 1');
+      scanning(EQUIPMENT[0], true);
+
+      scanButton(context.root)?.click();
+      TestBed.inject(ApplicationRef).tick();
+      const recorded = {
+        ...EQUIPMENT[0],
+        activities: [
+          { ...EQUIPMENT[0].activities[0], lastPerformedAt: iso(Date.now()) },
+          EQUIPMENT[0].activities[1],
+        ],
+      };
+      context.httpMock.expectOne(LIST).flush([recorded, EQUIPMENT[1]]);
+      await context.fixture.whenStable();
+
+      expect(openNames(context.root)).toEqual(['اکسترودر 1']);
+      expect(lastVisitOf(context.root, 'اکسترودر 1')).toBe('همین الان');
+    });
+
+    it('keeps it open through a failed re-read', async () => {
+      const context = await loaded();
+      await toggle(context, 'اکسترودر 1');
+      scanning(EQUIPMENT[0], true);
+
+      scanButton(context.root)?.click();
+      TestBed.inject(ApplicationRef).tick();
+      context.httpMock
+        .expectOne(LIST)
+        .flush({ title: 'Boom' }, { status: 500, statusText: 'Server Error' });
+      await context.fixture.whenStable();
+      Array.from(context.root.querySelectorAll<HTMLButtonElement>('button'))
+        .find((button) => button.textContent?.trim() === 'تلاش دوباره')!
+        .click();
+      TestBed.inject(ApplicationRef).tick();
+      context.httpMock.expectOne(LIST).flush(EQUIPMENT);
+      await context.fixture.whenStable();
+
+      expect(openNames(context.root)).toEqual(['اکسترودر 1']);
     });
 
     it('reads nothing again when nothing was sent', async () => {
