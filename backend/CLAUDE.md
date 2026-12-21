@@ -325,7 +325,7 @@ Each is documented in `src/framework/CLAUDE.md`; this is the index.
 - **`DomainEventDispatcher`** / **`@DomainEventHandler(EventClass)`** — in-transaction domain-event delivery (ADR 0007).
 - **`PrismaTransactionsModule`** / **`PrismaService`** / **`PrismaModule`** — the connection and the `TransactionHost`.
 - **`Clock`** — **never call `new Date()` in a handler or an aggregate**; inject `Clock`. A `TunableClock` replaces it at `NODE_ENV=test`.
-- **`Role`**, **`PRODUCTION_ROLES`**, **`PRODUCTION_OVERSIGHT_ROLES`**, **`@Roles(...)`**, **`RolesGuard`**, **`UserRoleProvider`** — role-based access; the role is looked up per request, never read from the token. Nine roles: the four production ones, the two maintenance ones (`technical_manager`, `pm_inspector`), which reach only `maintenance`, the two sales ones (`sales_accountant`, `sales_manager`), which reach only `finance` (`FINANCE_ROLES`, with the system admin), and the factory manager (`factory_manager`, issue #130), who reaches everything Management, the technical manager, both inspectors and the reporter do plus the audit log's reads — never users, never a `@Roles(Role.SystemAdmin)`-only route, never a System Admin exception. Every signed-in route names its roles, the production reads included (`@Roles(...PRODUCTION_ROLES)`), except identity's `me`; the orders list and `GET orders/:id`, the standard-BOM report family and the daily-BOM dashboard name `PRODUCTION_OVERSIGHT_ROLES` (every production role but the QC inspector). `src/route-roles.spec.ts` fails on a route outside `maintenance` that is `JwtAuthGuard`-only or that admits a maintenance role, inside it on a PM route admitting a production role other than the factory manager or a QC route admitting a maintenance one (issue #119's QC routes are `maintenance`'s production-role exception), on any drift in the factory manager's reach or the QC inspector's narrowing, on a finance route admitting anyone but `FINANCE_ROLES`, and on a route outside finance admitting a sales role.
+- **`Role`**, **`PRODUCTION_ROLES`**, **`PRODUCTION_OVERSIGHT_ROLES`**, **`@Roles(...)`**, **`RolesGuard`**, **`UserRoleProvider`** — role-based access; the role is looked up per request, never read from the token. Nine roles: the four production ones, the two maintenance ones (`technical_manager`, `pm_inspector`), which reach only `maintenance`, the two sales ones (`sales_accountant`, `sales_manager`), which reach only `finance` (`FINANCE_ROLES`, with the system admin), and the factory manager (`factory_manager`, issue #130), who reaches everything Management, the technical manager, both inspectors and the reporter do plus the audit log's reads — never users, never a `@Roles(Role.SystemAdmin)`-only route, never a System Admin exception. Every signed-in route names its roles, the production reads included (`@Roles(...PRODUCTION_ROLES)`), except identity's `me`; the orders list and `GET orders/:id`, the standard-BOM report family and the daily-BOM dashboard name `PRODUCTION_OVERSIGHT_ROLES` (every production role but the QC inspector). `src/route-roles.spec.ts` fails on a route outside `maintenance` that is `JwtAuthGuard`-only or that admits a maintenance role, inside it on a PM route admitting a production role other than the factory manager or a QC route admitting a maintenance one (issue #119's QC routes are `maintenance`'s production-role exception), on any drift in the factory manager's reach or the QC inspector's narrowing, on a finance route admitting anyone but `FINANCE_ROLES` (bar one carve-out: the customer opening credit, `CustomerAccountController.setOpeningCredit`, is `@Roles(Role.SystemAdmin)` alone, and pinned so), and on a route outside finance admitting a sales role.
 - **`ActorContext`** / **`ActorContextMiddleware`** / **`ActorContextModule`** — "who is making this request", for application code (the audit projector).
 - **`DisplayNameProvider`** — a user's display name from an id, for cloning "who did this".
 - **`PostTruncateHook`** — work awaited after the test stack's truncate; every provider extending it is discovered and run (identity's admin re-seed, finance's test data).
@@ -602,6 +602,14 @@ cases build a Nest testing module from the real modules (no HTTP), set the actor
   list read back (the invoice converted, no `invoice-to-convert`); an undo marking the conversion
   undone and putting the forecasts back whole, audited; rollback when the audit entry fails; and two
   conversions of one invoice at one version leaving one, the other `ProformaChanged`.
+- `finance-receipts-credit.int-spec.ts` — finance area 4: an allocation stored as its
+  `customer_account` row, settlement and history entry with one `CustomerAccount`
+  `ReceiptAllocated` entry (lines, subject); the account page and the pro-forma's obligation read
+  back (settled, still owed); rollback when the audit entry fails; two allocations at one version
+  leaving one, the other `CustomerAccountChanged`, and the conditional write refusing a stale save
+  on insert and on update; and the per-customer advisory lock — an allocation and a void of the
+  customer's pro-forma racing, one always seeing the other (`obligation-settled` or
+  `obligation-not-firm`).
 - `production-qc.int-spec.ts` — production QC (issue #119): a definition, an assignment and a
   record each written with its audit entry, an assignment rolled back with it; assignments saved
   as a diff (one added by another request kept) with the unique key as the backstop; the grouped
@@ -630,7 +638,7 @@ client can reach any more mounts its own testing module beside it, under the sam
 `src/modules/boms/CLAUDE.md`), `products`' `ProductsTestingModule`
 (`POST /api/testing/products/legacy-products`, `legacy-folders` and `classification-carry-over`), `audit-logging`'s `AuditLoggingTestingModule` (`POST /api/testing/audit-log/legacy-entries`)
 and — with finance on too — `finance`'s `FinanceTestingModule` (`POST /api/testing/finance/proformas`,
-`POST /api/testing/finance/invoices`, `PUT /api/testing/finance/start-date`, standing in for Nosa), each documented in its module's `CLAUDE.md`.
+`POST /api/testing/finance/invoices`, `POST /api/testing/finance/receipts`, `PUT /api/testing/finance/start-date`, standing in for Nosa), each documented in its module's `CLAUDE.md`.
 
 ### Prisma
 

@@ -719,7 +719,12 @@ lists them, each with its own Gherkin as its PRD.
   move and its obligations commit together. Obligations are never deleted, only taken out of the totals
   with the reason; amounts are resolved against Nosa's final amount *now*, and a mismatch is a read-time
   flag. Terms and delivery saves carry the record's `version` (409 `proforma-changed`); moves keep
-  `expectedStatus`. Details in
+  `expectedStatus`. Since area 4 (issue #175) each customer also has an **account** record, keyed by its
+  detail code: allocations of Nosa receipts (referenced, never copied) to firm obligations, moves to
+  and spends of its credit, set-asides and the opening credit, each undone with a reason, never deleted;
+  writes carry the account's `version` (409 `customer-account-changed`) and take a per-customer advisory
+  lock, which area 1–3 writes that take obligations out take too (an obligation with an active
+  settlement never goes out, 409 `obligation-settled`). Details in
   `backend/src/modules/finance/CLAUDE.md`.
 - Roles: the CEO is the System Admin; `sales_accountant` and `sales_manager` reach finance only, and
   no other role reaches finance.

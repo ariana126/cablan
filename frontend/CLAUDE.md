@@ -522,7 +522,8 @@ src/
       maintenance/ one gateway per domain (plus material-weight-edit.ts in bom-dashboard/);
                    maintenance/ has six: equipment, maintenance-activities, pm-plans, pm-schedule,
                    pm-dashboard, pm-plan-import (issue #127)
-      finance/     ProformasGateway (finance areas 0 and 1, ADR 0012)
+      finance/     ProformasGateway (finance areas 0–3, ADR 0012), CustomerAccountsGateway (area 4),
+                   receipt-ref.ts (the receipt reference both gateways map)
       qc/          production QC (issue #119): four gateways (qc-activities, qc-equipment,
                    qc-inspections, qc-executions), the QR payload, the QR sheet PDF, the
                    submission id (issue #132), the camera
@@ -627,7 +628,8 @@ inside that padding.
 _filtered_ rows and the signal of what they were filtered by: a new search starts from the first page,
 while rows read again after an edit keep the page. Counts and empty states stay on the whole list.
 `/orders`, `/materials`, `/components`, `/manufacturing-instructions`, `/equipment`,
-`/maintenance-activities`, `/qc-activities`, `/users` and `/finance/proformas` use it, and, starting
+`/maintenance-activities`, `/qc-activities`, `/users`, `/finance/proformas`, `/finance/customer-accounts`
+and a customer account's receipts and history use it, and, starting
 at 10, `/pm-dashboard`'s two short tables and the two histories (`PmHistorySection`,
 `QcExecutionHistory`). A list whose read can fail while its last rows stay on screen hides
 `app-rows-paginator` itself during the error (`@if (!resource.error())`), or the paginator would
@@ -930,13 +932,76 @@ dialog titles, the «وضعیت» filter's choices) is `features/finance/proform
     `proforma-changed` re-reads the page and disables «ثبت», as area 2.
   - Both close `true`; the page re-reads and focuses its `<h1>`. Areas 1–2's dialogs word the new
     refusals `proforma-has-converted-invoices` and `settlement-terms-locked-by-conversion`.
+- **Area 4, receipts, allocation and customer credit** (issue #175, design
+  `docs/superpowers/specs/2026-12-21-finance-receipts-credit-design.md`, contract in its plan). A
+  second page under «مالی», `finance/customer-accounts` «حساب‌های مشتریان» (`FINANCE_STAFF`, icon
+  `account`, no home shortcut), with `finance/customer-accounts/:detailCode` in its `within`. Wording is
+  `account-labels.ts`; reads and writes go through `CustomerAccountsGateway`.
+  - **The list** (`CustomerAccountsPage`): `h1` and table «حساب‌های مشتریان» — «کد تفصیلی», «مشتری» (a
+    link named by the name, the code when Nosa has none), «دریافت تخصیص‌نیافته», «اعتبار حساب», «تعهد
+    قطعی باقی‌مانده», «هشدار» (labels joined «، », «-» for none); «حسابی یافت نشد.» when empty.
+  - **The detail code holds «/»** («02/1/002»). A `routerLink` array encodes it into one segment
+    (`02%2F1%2F002`) and the router hands the page the decoded value. The API reads it as a query
+    parameter (`GET /customer-account?detailCode=`), so the a11y stub matches it with a pathname
+    predicate, not a glob.
+  - **The page** (`CustomerAccountPage`, title «حساب مشتری · کابلان»): `<h1>` «حساب مشتری <name>
+    (<code>)». A facts panel holds the page's **only `<dl>`** — «اعتبار حساب (ریال)», «اعتبار اولیه
+    (ریال)», «دریافت تخصیص‌نیافته (ریال)», «تعهد قطعی باقی‌مانده (ریال)». The suite reads every `dl dt` /
+    `dl dd` on the page in pairs, so the warnings are a `<ul>` and nothing else on the page may hold a
+    `<dl>`. Then come «هشدارها» (only when flagged, `app-account-flag-tag` and the follow-up) and four
+    data sheets, each holding a table of the same name, or a sentence and no table while empty:
+    «دریافت‌ها» (14 columns, «-» for anything missing; a receipt Nosa no longer holds reads «<reference>
+    (در نوسا یافت نشد)» in «شرح»; one set aside reads «خارج از فرآیند فروش» in «وضعیت»), «تعهدات قطعی»,
+    «تسویه‌های فعال», «سابقه» (Tehran clock). The sheets show no count, which would put four `role="status"`
+    regions on one page.
+  - **Receipt labels.** Settlements and history carry the server's label (`ReceiptRefView.label`). A
+    receipt row has none, so `receiptLabels()` builds it by the server's rule and lets the server's
+    label win wherever one exists: «چک <number>» for a split cheque; «دریافت سند <voucher>» for a
+    line, plus « (k)» when the customer has several lines in that voucher; «دریافت <reference>» once
+    Nosa has lost the receipt. Keep the rule in step with the backend's `receiptLabel`.
+  - **Row buttons show short text; `aria-label` holds the full name.** «تخصیص» / «انتقال به اعتبار» /
+    «خارج کردن» / «بازگرداندن» / «برگشت» are named «تخصیص <label>», «انتقال <label> به اعتبار»,
+    «خارج کردن <label> از فرآیند فروش», «بازگرداندن <label> به فرآیند فروش», «برگشت <settlement>».
+    Each is offered only when the API's `can*` flag allows it. The dialog it opens is titled exactly
+    that name. The page's «تسویه از اعتبار» appears only while there is credit; «ثبت اعتبار اولیه» only
+    for `canSetOpeningCredit` (System Admin alone).
+  - **Three generic dialogs, given a `send` closure and no gateway.** The page builds each closure
+    with the account's detail code and the `version` it read (`expectedVersion`), so the dialogs never
+    know which write they make:
+    - `AccountSettleDialog` (`dialog--wide`) serves allocation and credit spend. A `<dl>` holds
+      «مانده دریافت (ریال)» or «اعتبار حساب (ریال)» and a live «جمع (ریال)». The table «تعهدات قابل
+      تخصیص» lists obligations still owed, by due date then pro-forma number, with their methods
+      shown but not enforced. Each row has an input with `aria-label` «مبلغ <title> پیش‌فاکتور <n>».
+      A blank row is not sent, and at least one row is needed.
+    - `AccountAmountDialog` serves «مبلغ (ریال)» (opens with what the receipt still has) and «اعتبار
+      اولیه (ریال)» (zero allowed, with a required «دلیل»).
+    - `AccountReasonDialog` serves the undos, set aside and bring back.
+
+    Amounts are `type="text"` `inputmode="numeric"` and read Persian or Latin digits, grouped or not
+    (`parseRialAmount`, `rialAmountError`). Limits are the API's. Refusals come from `accountRefusal`;
+    on 409 `customer-account-changed` (`isAccountChanged`) the page re-reads and «ثبت» is disabled.
+    Done, a dialog closes `true`, and the page re-reads and focuses its `<h1>`.
+
+  - **The pro-forma page**: «تعهدات» gains «تسویه‌شده» and «باقی‌مانده» after «فاکتور» («-» for a
+    forecast, whose values are `null`). Under the table comes one `<table>` per firm obligation with
+    settlements, named «تسویه‌های <termTitle>»: «از» shows the receipt label and « (description)», or
+    «اعتبار حساب مشتری»; then «مبلغ». A «حساب مشتری» link sits in the facts panel, outside its `<dl>`.
+    The flag `customer-mismatch` reads «مغایرت مشتری» (error tone). Areas 1–3's refusal maps word
+    `obligation-settled`, naming the titles in its `obligations` extension.
 - **Audit log**: record type `Proforma` «پیش‌فاکتور»; actions `Voided` «ابطال» (delete-toned),
   `Closed` «مختومه کردن», `Reopened` «بازگشایی»; each move named for the pro-forma («تأیید پیش‌فاکتور»,
   «برگشت پیش‌فاکتور به در انتظار تأیید», …, `RECORD_ACTION_LABELS`); fields `proforma`, `status`,
   `approvalDate`, `reason`, whose values the API already writes in Persian. Area 3 adds actions
   `InvoiceConverted` «تبدیل فاکتور» (create-toned) and `ConversionUndone` «برگشت تبدیل فاکتور», and
   fields `invoice`, `invoiceAmount`, `prepaymentShare`, `firmObligations`, `forecastShrinks`,
-  `surplus`.
+  `surplus`. Area 4 adds record type `CustomerAccount` «حساب مشتری» and nine actions:
+  - `ReceiptAllocated` «تخصیص دریافت», `MovedToCredit` «انتقال به اعتبار» and `CreditSpent` «خرج اعتبار»
+    (create-toned);
+  - the rest update-toned: their undos («برگشت تخصیص», «برگشت انتقال به اعتبار», «برگشت خرج اعتبار»),
+    `ReceiptSetAside` «خارج کردن از فرآیند فروش», `ReceiptBroughtBack` «بازگرداندن به فرآیند فروش» and
+    `OpeningCreditSet` «ثبت اعتبار اولیه».
+
+  Its fields are `receipt`, `allocations`, `obligation`, `amount` and `openingCredit`.
 
 ## Maintenance (CMMS)
 

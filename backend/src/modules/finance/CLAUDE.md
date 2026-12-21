@@ -13,7 +13,11 @@ each pro-forma's **commercial status** — finance's first records of its own, i
 `docs/superpowers/specs/2026-12-21-finance-invoice-conversion-design.md`, plan
 `docs/superpowers/plans/2026-12-21-finance-invoice-conversion.md` with its pinned contract) adds the
 **conversion of the invoices Nosa links to a pro-forma** into firm obligations, inside the same
-record too. Follows
+record too. Area 4 (issue #175, design
+`docs/superpowers/specs/2026-12-21-finance-receipts-credit-design.md`, plan
+`docs/superpowers/plans/2026-12-21-finance-receipts-credit.md` with its pinned contract) adds the
+**receipts read from Nosa, their allocation to firm obligations and each customer's credit**, in a
+second aggregate, the customer account. Follows
 the vertical-slice layout in `backend/CLAUDE.md`'s "Architecture" section.
 
 ## Where it stands among the modules
@@ -31,7 +35,8 @@ the vertical-slice layout in `backend/CLAUDE.md`'s "Architecture" section.
 
 ## Endpoints
 
-Every route is `FINANCE_ROLES`; every other role gets 403.
+Every route is `FINANCE_ROLES`; every other role gets 403 — except the opening credit, the System
+Admin's alone.
 
 | Route | Does |
 |---|---|
@@ -47,6 +52,14 @@ Every route is `FINANCE_ROLES`; every other role gets 403.
 | `GET /finance/proformas/:reference/invoices/:invoiceReference/conversion-proposal` | the proposal (area 3), with the record's `version` |
 | `POST /finance/proformas/:reference/invoices/:invoiceReference/conversion` | `{ expectedVersion, expectedInvoiceAmount, reason?, firm: [...], shrinks: [...] }` → 204 (area 3) |
 | `POST /finance/proformas/:reference/invoices/:invoiceReference/conversion-undo` | `{ expectedVersion, reason? }` → 204 (area 3) |
+| `GET /finance/customer-accounts` | `{ items }` — every customer of a pro-forma or receipt from the start on, or with an account record, with its totals and flags (area 4) |
+| `GET /finance/customer-account?detailCode=` | the account page, or 404 `customer-account-not-found` (area 4); the detail code holds «/», so it travels in the query or the body, never the path |
+| `POST /finance/customer-account/allocations` | `{ detailCode, expectedVersion, receiptReference, rows: [{ proformaReference, obligationId, amount }] }` → 204 |
+| `POST /finance/customer-account/credit-moves` | `{ detailCode, expectedVersion, receiptReference, amount }` → 204 |
+| `POST /finance/customer-account/credit-spends` | `{ detailCode, expectedVersion, rows }` → 204 |
+| `POST /finance/customer-account/allocation-undo` · `credit-spend-undo` · `credit-move-undo` | `{ detailCode, expectedVersion, allocationId` / `creditSpendId` / `creditMoveId`, `reason? }` → 204 |
+| `POST /finance/customer-account/set-asides` · `bring-backs` | `{ detailCode, expectedVersion, receiptReference, reason? }` → 204 |
+| `POST /finance/customer-account/opening-credit` | `{ detailCode, expectedVersion, amount ≥ 0, reason? }` → 204 — **System Admin only** |
 
 `ProformaView` is `{ reference, number, date, validUntil, customer: { detailCode, name }, finalAmount,
 status, approvalDate, flags }` (the contract pinned in the plans): dates ISO `YYYY-MM-DD`, `validUntil` `null` when the pro-forma
@@ -268,6 +281,75 @@ plan's pinned contract; beyond it:
 - **Tests**: `invoice-conversion.http.spec.ts`;
   `test/integration/finance-invoice-conversion.int-spec.ts`.
 
+## Receipts, allocation and customer credit (area 4)
+
+Approach A of this design (§6): a second aggregate, one per customer, because a receipt is the customer's, not a pro-forma's.
+The shapes, the check order and the Persian details are the plan's pinned contract; beyond it:
+
+- **`CustomerAccount`** (`domain/customer-account.aggregate.ts`), keyed by the customer's detail
+  code: opening credit, `version` (its history's length — every write appends one `AccountEntry`
+  per row), its settlements (`AccountSettlement`: `allocation` | `credit-move` | `credit-spend`,
+  never deleted, only marked undone with who/when/reason/version) and set-asides (`SetAside`,
+  brought back the same way). A customer with no record is `opened(code)` by its first write.
+  Every getter hands out **frozen views** (`AccountSettlementView`, `SetAsideView`), never the
+  entities, so nothing bypasses the root's checks; `concernedBy(kind, id)` names what an undo
+  concerns. Nine events extending `CustomerAccountEvent` (`ReceiptAllocated`, `AllocationUndone`,
+  `MovedToCredit`, `CreditMoveUndone`, `CreditSpent`, `CreditSpendUndone`, `ReceiptSetAside`,
+  `ReceiptBroughtBack`, `OpeningCreditSet`); `CustomerAccountChanged` is the 409 exception, not an
+  event. A reason is `ReasonRequired` in the domain, `proforma-move-reason-required` on the wire.
+- **Amounts** (§5.2): a receipt's allocated, to credit and unallocated; a firm obligation's
+  settled (active allocations + credit spends, **across every account**) and still owed, computed
+  once, in `obligationSettled` (`domain/value/account-amounts.ts`), and gathered per pro-forma in
+  `SettledObligations`; the credit balance. Flags (`account-flags.ts`) are read-time:
+  `unallocated-receipt`, `cheque-mismatch`, `receipt-mismatch`, `customer-mismatch`
+  (`customerMismatch`, also on the pro-forma's list and page). A settlement on a pro-forma another
+  account has settled is refused (`proforma-settled-from-another-account`), so an obligation is
+  never settled from two accounts.
+- **The lock** (§5.8): a settling write and a pro-forma write that takes obligations out both take
+  a **per-customer transaction-scoped advisory lock** — `UnitOfWork.runExclusively(customerLockKey(code))`,
+  `pg_advisory_xact_lock(hashtext('finance:customer:<code>'))`, through
+  `application/service/customer-lock.ts` (`exclusivelyForCustomers` takes several in sorted
+  order) — then read the other side. Under Read Committed, one of two racing writes always sees the
+  other's commit. **Nosa is read before the lock** (`account-write.ts`): inside it only the
+  database reads and checks run, and a concern that moved meanwhile is refused as
+  `CustomerAccountChanged`. `SettledObligations.readUnderLock` makes an unlocked read visible: the
+  aggregates refuse to decide on one (a 500, a bug).
+- **What changes in areas 1–3** (§5.7): an obligation with an active settlement never goes out.
+  Step back, void, a terms save while approved and a conversion undo — the writes that take every
+  (or a conversion's) obligation out — take the customer lock (`ProformaWriteLock`) and are refused
+  with 409 `obligation-settled`, whose extension `obligations` names their titles. Close and a
+  delivery re-dating stay allowed (only forecasts go, never settled); `redateObligations` refuses a
+  firm one. The pro-forma detail's `ObligationView` gains `settled`/`stillOwed` (numbers for firm,
+  `null` for forecasts) and `settlements` (`obligationSettlements` in the read model).
+- **Persistence**: migration `20261221191402_finance_receipts_credit` — tables `customer_account`
+  (detail_code, opening_credit, version), `customer_account_settlement` (FK to
+  `proforma_obligation.id`, the undo's five columns set together, unique on detail code and
+  position), `customer_account_set_aside` (the bring-back's five columns) and
+  `customer_account_entry` (keyed by detail code and position). `PrismaCustomerAccountRepository`
+  is area 1's conditional write: insert at version 0, else `updateMany … WHERE version = <loaded>`;
+  a miss or a P2002 is `CustomerAccountChanged`; undos and bring-backs update only
+  `WHERE undone_at` / `brought_back_at IS NULL`. `PrismaObligationSettlements` (the active
+  settlements on given pro-formas) is on `txHost.tx`; `PrismaCustomerAccountReader` (`all()` without
+  histories, for the list) and `PrismaProformaObligationReader` on `PrismaService`.
+- **Nosa** (`infrastructure/nosa/receipts.sql.ts`, §5.1): two queries per read — the credit lines of
+  the receivables account (`acc_Code = N'1/103/01/01'`, `tr_Cre > 0`, the customer `tr_Det1Key` →
+  `_Dets`, voucher `_Arts`, `art_Date >= @start`) and the received cheques (`_CFCDocs`,
+  `cfcd_Type = 0`) — grouped in `infrastructure/receipt-grouping.ts` per voucher and customer: no
+  cheques, the lines are cash receipts; totals equal, one receipt per cheque; otherwise the lines as
+  kind cheque, `cheque-mismatch`. References `ln-<tr key>` / `chq-<cheque key>`, digits checked.
+  **Not yet checked by hand on staging**, and four assumptions are unverified: the join
+  `t.tr_AccKey = acc.acc_Key`; the cheque's voucher line as `tr_CFCDocRel = 2` with `tr_Deb > 0`;
+  the bank (always `NULL` for now); and the by-reference read's `LIKE` over comma lists in place of
+  `STRING_SPLIT`.
+- **Audit**: `CustomerAccount` (System Admin only, like `Proforma`), the nine actions, subject
+  «<name> (<detailCode>)» (`customerAccount`), lines `receipt`, `allocations`, `obligation`,
+  `amount`, `openingCredit` (old → new) and `reason` when given —
+  `audit-logging/.../finance/customer-account-audit-lines.ts`.
+- **Records in use**: no `DependentsProbe` and no System Admin exception; the settlement's FK to
+  `proforma_obligation` is a backstop (obligations are never deleted).
+- **Tests**: `customer-account.http.spec.ts` (every route, problems, role 403s);
+  `receipt-grouping.spec.ts`; `test/integration/finance-receipts-credit.int-spec.ts`.
+
 ## The toggle and the settings
 
 `AppModule` reads `FeatureFlags.fromEnvironment(process.env)` (framework) at load time — from
@@ -308,7 +390,9 @@ spec documents finance's routes whatever a machine's `.env` says.
   `proformaByReference(reference, start)` — the one such pro-forma, or `null` (area 1);
   `invoicesLinkedSince(start)` and `invoicesOfProforma(reference, start)` — the sales invoices
   dated on or after the start linked to series-20 pro-formas, one `LinkedInvoice` per invoice and
-  pro-forma (area 3). The series never leaves the adapter. May throw `SalesDataUnavailable` (`domain/exceptions/`).
+  pro-forma (area 3). The series never leaves the adapter. (Area 4) `receiptsSince(start)`,
+  `receiptsOfCustomer(detailCode, start)` and `receiptsByReferences(references)` — the receipts
+  grouped as §5.1 says, the last any date (it finds the receipts a record holds). May throw `SalesDataUnavailable` (`domain/exceptions/`).
 - `FinanceStartDates` (`domain/service/finance-start-dates.port.ts`, token `FINANCE_START_DATES`):
   `current()`, asked on **every** read — the test stack moves it between scenarios.
 - `ProformaSummary` (`domain/value/`): `customer` is `{ detailCode, name } | null`; `finalAmount`
@@ -404,8 +488,12 @@ with finance on, handed the same `FinanceModule` it imports so both share one in
   (an invoice linked to no pro-forma) and `totalAmount` is never checked against the lines. A line
   names a held series-20 pro-forma by number; its lines are summed per pro-forma, and the invoice's
   reference is `inv-<number>`, so a reseed keeps references.
+- `POST /testing/finance/receipts` — `{ receipts: [{ voucherNumber, date, customer, description,
+  amount }], cheques: [{ voucherNumber, number, bank, dueDate, detailCode, amount }] }` replaces every
+  held receipt line and cheque (204), area 4, grouped as Nosa's are; references `rcp-<voucher>-<k>`
+  (the customer's k-th line in the voucher) and `chq-<voucher>-<number>`.
 - `FinanceTestDataReset` is a `PostTruncateHook`: `POST /testing/truncate` empties the set (the
-  invoices too) and
+  invoices and receipts too) and
   puts the start date back to `FINANCE_START_DATE`. The status records are ordinary tables, so
   the truncate itself wipes them.
 - "Today" for the flags and the approval-date bounds is the framework clock (`POST /testing/clock`).

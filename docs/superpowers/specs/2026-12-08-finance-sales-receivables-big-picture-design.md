@@ -241,6 +241,20 @@ from what the Nosa mapping shows and handed to management to announce.
   expired-and-approved example now also shows «شرایط تسویه ناقص» (business, 2026-12-21). Still to do by
   hand on staging: the `_PaymentMethods` join in `PROFORMA_BY_REFERENCE_SQL` (and that `pm_Key` is
   unique), and entering one real pro-forma's terms against the sales team's text.
+- **Area 3 (invoice conversion)** — issue #174, design
+  `docs/superpowers/specs/2026-12-21-finance-invoice-conversion-design.md`, plan of the same date (its
+  "Pinned contract"), Gherkin `acceptance-tests/specs/finance/invoice-conversion.feature`, commit `6b52ee2`.
+  Still to do by hand on staging: the linked-invoices SQL.
+- **Area 4 (receipts, allocation and customer credit)** — issue #175, design
+  `docs/superpowers/specs/2026-12-21-finance-receipts-credit-design.md`, plan of the same date (its
+  "Pinned contract"), Gherkin `acceptance-tests/specs/finance/receipts-and-credit.feature`, commit `7f6d7c5`.
+  One customer-account record per detail code; firm obligations only; opening credit by the System Admin.
+  Calls made while building: «تسویه از اعتبار» is offered only while the account has credit; a receipt
+  moved to another customer in Nosa is flagged on the old account only and shows as fresh money on the
+  new one (design §5.6, no pairing). Still to do by hand on staging (plan Task 7): the receipt SQL —
+  the `tr_AccKey` join, the cheque side (`tr_Deb > 0`, `tr_CFCDocRel = 2`), the cheque's bank (not read
+  yet, always empty), the by-reference read — voucher 10978 splitting into four cheques, voucher 11130
+  showing «مغایرت چک», one customer's receipts against Nosa's ledger screen.
 - **Nosa certificate pinned**: self-signed `CN=WMSvc-SERVER`, valid to 2029-03-03, not regenerated on
   SQL Server restart; `NOSA_TLS_SERVER_NAME=WMSvc-SERVER` because `NOSA_HOST` is an IP. Pinning it
   works (dev and staging, 2026-12-09). `NOSA_TLS_INSECURE` is only an emergency fallback for a changed
@@ -271,7 +285,5 @@ publishing: the go-live start date (area 9).
 
 ### Next
 
-Area 3 (invoice conversion): designed and planned (`2026-12-21-finance-invoice-conversion-design.md`
-and its plan), next, on area 2's code. Area 4 (receipts, allocation and customer credit): designed and planned
-(`2026-12-21-finance-receipts-credit-design.md` and its plan), built after area 3; goods settlement and
-unknown deposits split off as area 4b.
+Area 4b (goods settlement and deposits with no known customer) waits on the sales accountant's account
+of how each is recorded in Nosa (design 4 §10). Area 5 onwards as in §6.
