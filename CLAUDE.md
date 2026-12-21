@@ -169,6 +169,7 @@ make run-unit-tests         # backend Jest + frontend Vitest unit tests, plus th
 make run-integration-tests  # backend Jest integration tests against the backend test stack's Postgres
 make run-acceptance-tests   # start the test environment, then run the acceptance suite
                             #   ACCEPTANCE_PATHS="specs/finance specs/x.feature:12" runs only those
+                            #   ACCEPTANCE_SHARD=2/4 runs only that shard of them (CI runs 4)
 make acceptance-scope       # print the acceptance areas the current changes must run (BASE=origin/main)
                             #   CHECK="finance home" exits non-zero unless the selection covers them
 make render-living-documentation  # render the living documentation from the last acceptance run
@@ -352,14 +353,16 @@ exists rather than the suite reusing the dev one. See `backend/CLAUDE.md`.
 `.github/workflows/ci.yml` runs on pull requests, on pushes to **`staging`** (a promotion — see
 [Branches and environments](#branches-and-environments)), and on `workflow_dispatch`. **Nothing runs
 on a push to `main`.**
-Ten jobs run in parallel, one per check:
+Ten checks run in parallel, each a job of its own except the acceptance suite, which runs as four
+shards (below):
 `make format`, `make lint`, `make lint-styles`, `make lint-architecture`, `make lint-swagger`,
 `make lint-api-contract`, `make lint-accessibility`, `make run-unit-tests`,
 `make run-integration-tests`, `make run-acceptance-tests`. Each job is a checkout plus a single root target
 — no npm, no Node setup, no secrets, because every target already builds its own container and
 creates its `.env` from the committed `.env.example` (see [Env files](#env-files)).
 `lint-api-contract` is the one exception that needs no container at all: it is a `cmp` between two
-files in the checkout. The two artifact-uploading jobs are the only ones with extra steps.
+files in the checkout. The artifact-uploading jobs (accessibility, the acceptance shards and the
+living-documentation render) are the only ones with extra steps.
 
 **The acceptance check is sharded** (design `docs/superpowers/specs/2026-12-21-sharded-acceptance-ci-design.md`):
 it runs as four parallel matrix jobs, **Run acceptance tests (shard n/4)**, each on its own runner and
@@ -418,7 +421,7 @@ Never inline a command into the workflow: the Makefile stays the single source o
 CI enforces is exactly what runs locally. Each job cold-builds its image, since a fresh runner
 has no Docker layer cache.
 
-`make run-guardrails` is the local mirror of these ten jobs — the one command that answers "will
+`make run-guardrails` is the local mirror of these ten checks — the one command that answers "will
 CI pass?". It runs them sequentially rather than in parallel, cheapest first, so it stops at the
 first failure. That order is **not** the order they are listed in above, which is CI's; it is:
 

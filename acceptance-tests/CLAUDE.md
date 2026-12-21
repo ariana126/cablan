@@ -518,6 +518,12 @@ never becomes "visible" though it is plainly on screen — wait on `isPresent()`
 type (`planning/orders-form.ts`, the orders search box). A dialog's autofocused first field, or a
 field already holding a value, floats its label and is unaffected.
 
+**A hand-written answer poll decides "the dialog closed" by absence, never by `isVisible()`.** Use
+`common/is-gone.ts#hasVanished` (nothing in the page matches the element); a field scrolled out of
+a scrolling `mat-dialog-content` reads as invisible while its dialog is still open and its request
+still in flight, so the poll returns too early. `bom-registration/bom-form.ts#WaitForTheBomFormToBeAnswered`
+is the worked example (CI run 50772313818).
+
 **Submitting a form means clicking *and waiting for the answer*.** A submit task should poll until
 the site has had its say — the dialog has closed, or it has told the visitor what was wrong
 (`WaitForThe…FormToBeAnswered`) — because a person doesn't walk away from a form mid-request, and

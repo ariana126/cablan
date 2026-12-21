@@ -85,3 +85,27 @@ A dispatched full `ci.yml` run on a `wip/*` branch is green. Its 4 parts each re
 of the scenarios, and their totals add up to today's. The single `living-documentation` artifact
 opens with every area present. One scoped run (`ci-scoped.yml` with a couple of areas) is also green.
 Record the new wall time.
+
+## Outcome (2026-12-21)
+
+Landed in `886edf9`, as designed, with two deviations: `actions/download-artifact@v8` (the current
+release) rather than v7, and the merge and verdict as two jobs, **Render living documentation** and
+**Run acceptance tests**, so a render failure never touches the verdict.
+
+- **Time.** A full run takes ~22 min, down from 48–75. The four shards ran 349 scenarios each and
+  finished in 13–17 min, setup included; accessibility (~22 min) is now the slowest job. The final
+  green run is [50783807164](https://github.com/ariana126/cablan/actions/runs/50783807164); its
+  living documentation holds all ten areas, 691 passing and 108 pending.
+- **A race the old order hid.** The first full run failed in two shards on registring-bom's
+  table-driven daily BOM registrations (run 50772313818). The daily BOM form's answer poll read "the
+  order number field is not visible" as "the dialog closed"; with several weight lines that field
+  scrolls out of the dialog, so the poll returned in 8–18 ms, before the save, and the next `GET boms`
+  missed the daily BOM. The serial run had the same race and was lucky. The poll now waits for the
+  field to be gone from the page (`is-gone.ts#hasVanished`), and acceptance-tests' `CLAUDE.md` states
+  the rule. About eight other answer polls still judge "closed" by visibility; their fields don't
+  scroll away, so they were left, and are the first place to look if one turns flaky.
+- **Scoped runs.** A `paths` fix-loop run on `specs/home specs/finance` shard as expected (34–35
+  scenarios a shard, one merged artifact). A scoped `areas` run can't verify a change to `ci.yml` or
+  the Makefiles itself, since those put the floor at `all`.
+- **Next, if CI should be faster still:** shard accessibility the same way, and cache image builds
+  between runs; each shard spends ~4 min building and starting stacks, which caps what more shards buy.
