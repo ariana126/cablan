@@ -232,6 +232,15 @@ from what the Nosa mapping shows and handed to management to announce.
   "Pinned contract"), Gherkin `acceptance-tests/specs/finance/proforma-status.feature`. Amounts shown
   in Rial («ریال»). Still to do by hand on staging: the one-pro-forma Nosa read
   (`PROFORMA_BY_REFERENCE_SQL`), and whether Nosa has a shared «متفرقه» customer account to flag.
+- **Area 2 (settlement terms and obligations)** — issue #172, design
+  `docs/superpowers/specs/2026-12-21-finance-settlement-terms-design.md`, plan of the same date (its
+  "Pinned contract", amended as built), Gherkin `acceptance-tests/specs/finance/settlement-terms.feature`.
+  Terms for the whole pro-forma only; obligations are stored, each with its own id, never deleted. Calls
+  made while building: an obligation derived for a term that had none (reopen from closed, a delivery
+  dated again) is capped so the active total never exceeds today's final amount; area 1's
+  expired-and-approved example now also shows «شرایط تسویه ناقص» (business, 2026-12-21). Still to do by
+  hand on staging: the `_PaymentMethods` join in `PROFORMA_BY_REFERENCE_SQL` (and that `pm_Key` is
+  unique), and entering one real pro-forma's terms against the sales team's text.
 - **Nosa certificate pinned**: self-signed `CN=WMSvc-SERVER`, valid to 2029-03-03, not regenerated on
   SQL Server restart; `NOSA_TLS_SERVER_NAME=WMSvc-SERVER` because `NOSA_HOST` is an IP. Pinning it
   works (dev and staging, 2026-12-09). `NOSA_TLS_INSECURE` is only an emergency fallback for a changed
@@ -262,9 +271,7 @@ publishing: the go-live start date (area 9).
 
 ### Next
 
-Area 2 (settlement terms and obligations, issue #172): designed and planned
-(`2026-12-21-finance-settlement-terms-design.md` and its plan), being built. Area 3 (invoice conversion):
-designed and planned (`2026-12-21-finance-invoice-conversion-design.md` and its plan), built after area 2
-lands, on area 2's code. Area 4 (receipts, allocation and customer credit): designed and planned
+Area 3 (invoice conversion): designed and planned (`2026-12-21-finance-invoice-conversion-design.md`
+and its plan), next, on area 2's code. Area 4 (receipts, allocation and customer credit): designed and planned
 (`2026-12-21-finance-receipts-credit-design.md` and its plan), built after area 3; goods settlement and
 unknown deposits split off as area 4b.

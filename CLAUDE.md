@@ -714,6 +714,13 @@ lists them, each with its own Gherkin as its PRD.
   `backend/src/modules/finance/CLAUDE.md`. There a 503 `sales-data-unavailable` means Nosa is
   unreachable, not a bug, and every call reads the live accounting database — keep them light.
 - **`FINANCE_START_DATE`** bounds every read: nothing in Nosa dated before it exists for finance.
+- **What finance stores is its own.** Since area 2 (issue #172) a pro-forma's record holds its status,
+  settlement terms, delivery schedule and **obligations** (firm / forecast), one aggregate so a status
+  move and its obligations commit together. Obligations are never deleted, only taken out of the totals
+  with the reason; amounts are resolved against Nosa's final amount *now*, and a mismatch is a read-time
+  flag. Terms and delivery saves carry the record's `version` (409 `proforma-changed`); moves keep
+  `expectedStatus`. Details in
+  `backend/src/modules/finance/CLAUDE.md`.
 - Roles: the CEO is the System Admin; `sales_accountant` and `sales_manager` reach finance only, and
   no other role reaches finance.
 
