@@ -1,5 +1,6 @@
 import { SalesDataUnavailable } from '@finance/domain/exceptions/sales-data-unavailable.exception';
 import { SalesDocuments } from '@finance/domain/service/sales-documents.port';
+import { LinkedInvoice } from '@finance/domain/value/linked-invoice';
 import { ProformaSummary } from '@finance/domain/value/proforma-summary';
 
 /**
@@ -8,6 +9,8 @@ import { ProformaSummary } from '@finance/domain/value/proforma-summary';
  */
 export class StubSalesDocuments implements SalesDocuments {
   private answer: ProformaSummary[] = [];
+  private invoices: LinkedInvoice[] = [];
+  public invoiceReads = 0;
   private readonly aliases = new Map<string, string>();
   private unreachable = false;
 
@@ -21,6 +24,11 @@ export class StubSalesDocuments implements SalesDocuments {
    */
   resolvesAlias(alias: string, reference: string): void {
     this.aliases.set(alias, reference);
+  }
+
+  /** The invoices it links, unfiltered by the start date. */
+  links(...invoices: LinkedInvoice[]): void {
+    this.invoices = invoices;
   }
 
   becomesUnreachable(): void {
@@ -49,6 +57,30 @@ export class StubSalesDocuments implements SalesDocuments {
     const reference = this.aliases.get(asked) ?? asked;
     return Promise.resolve(
       this.answer.find((proforma) => proforma.reference === reference) ?? null,
+    );
+  }
+
+  invoicesLinkedSince(): Promise<LinkedInvoice[]> {
+    if (this.unreachable) {
+      return Promise.reject(
+        SalesDataUnavailable.because('the source is unreachable'),
+      );
+    }
+    this.invoiceReads += 1;
+    return Promise.resolve([...this.invoices]);
+  }
+
+  invoicesOfProforma(reference: string): Promise<LinkedInvoice[]> {
+    if (this.unreachable) {
+      return Promise.reject(
+        SalesDataUnavailable.because('the source is unreachable'),
+      );
+    }
+    this.invoiceReads += 1;
+    return Promise.resolve(
+      this.invoices.filter(
+        (invoice) => invoice.proformaReference === reference,
+      ),
     );
   }
 }

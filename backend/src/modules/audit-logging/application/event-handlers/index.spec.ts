@@ -27,6 +27,8 @@ import { MaterialRevisedByImport } from '@products/domain/events/material-revise
 import { MaterialWithdrawnByImport } from '@products/domain/events/material-withdrawn-by-import.event';
 import { MaterialsImported } from '@products/domain/events/materials-imported.event';
 
+import { ConversionUndoneAuditHandler } from './finance/conversion-undone.handler';
+import { InvoiceConvertedAuditHandler } from './finance/invoice-converted.handler';
 import { ProformaApprovedAuditHandler } from './finance/proforma-approved.handler';
 import { ProformaClosedAuditHandler } from './finance/proforma-closed.handler';
 import { ProformaDeliveriesChangedAuditHandler } from './finance/proforma-deliveries-changed.handler';
@@ -182,6 +184,15 @@ describe('EventHandlers', () => {
         ProformaTermsChangedAuditHandler,
         ProformaDeliveriesRegisteredAuditHandler,
         ProformaDeliveriesChangedAuditHandler,
+      ]),
+    );
+  });
+
+  it('subscribes the audit trail to an invoice’s conversion and its undo', () => {
+    expect(EventHandlers).toEqual(
+      expect.arrayContaining([
+        InvoiceConvertedAuditHandler,
+        ConversionUndoneAuditHandler,
       ]),
     );
   });

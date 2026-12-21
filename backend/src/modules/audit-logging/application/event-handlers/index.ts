@@ -8,6 +8,8 @@ import { OrderDefinedAuditHandler } from '@audit-logging/application/event-handl
 import { OrderDeletedAuditHandler } from '@audit-logging/application/event-handlers/boms/order-deleted.handler';
 import { OrderEditedAuditHandler } from '@audit-logging/application/event-handlers/boms/order-edited.handler';
 import { OrderMiCodeAddedAuditHandler } from '@audit-logging/application/event-handlers/boms/order-mi-code-added.handler';
+import { ConversionUndoneAuditHandler } from '@audit-logging/application/event-handlers/finance/conversion-undone.handler';
+import { InvoiceConvertedAuditHandler } from '@audit-logging/application/event-handlers/finance/invoice-converted.handler';
 import { ProformaApprovedAuditHandler } from '@audit-logging/application/event-handlers/finance/proforma-approved.handler';
 import { ProformaClosedAuditHandler } from '@audit-logging/application/event-handlers/finance/proforma-closed.handler';
 import { ProformaDeliveriesChangedAuditHandler } from '@audit-logging/application/event-handlers/finance/proforma-deliveries-changed.handler';
@@ -167,4 +169,7 @@ export const EventHandlers = [
   ProformaTermsChangedAuditHandler,
   ProformaDeliveriesRegisteredAuditHandler,
   ProformaDeliveriesChangedAuditHandler,
+  // finance, area 3: an invoice's conversion and its undo.
+  InvoiceConvertedAuditHandler,
+  ConversionUndoneAuditHandler,
 ];

@@ -96,6 +96,10 @@ export enum AuditAction {
   TermsChanged = 'TermsChanged',
   DeliveriesRegistered = 'DeliveriesRegistered',
   DeliveriesChanged = 'DeliveriesChanged',
+  // An invoice converted into firm obligations on a pro-forma, and its undo
+  // (finance, area 3).
+  InvoiceConverted = 'InvoiceConverted',
+  ConversionUndone = 'ConversionUndone',
 }
 
 // A single field-level line — the shape every `*Edited`/`*Renamed` domain

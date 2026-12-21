@@ -5,7 +5,7 @@ import { resolveSettlement, SettlementStanding } from './settlement-terms';
 
 /**
  * What needs follow-up on a pro-forma (area 1's design §5.2, then area 2's
- * §5.4), in this order.
+ * §5.4, then area 3's §5.5), in this order.
  */
 export const PROFORMA_FLAGS = [
   'expires-soon',
@@ -14,6 +14,8 @@ export const PROFORMA_FLAGS = [
   'no-detail-code',
   'incomplete-terms',
   'obligations-mismatch',
+  'invoice-to-convert',
+  'invoice-mismatch',
 ] as const;
 
 export type ProformaFlag = (typeof PROFORMA_FLAGS)[number];
@@ -50,6 +52,8 @@ export interface SettlementFlagStanding extends SettlementStanding {
   readonly status: ProformaStatusName;
   /** The active obligations' total, 0 when none. */
   readonly activeObligationsTotal: bigint;
+  /** The active conversions' surplus (area 3), 0 when none. */
+  readonly activeConversionSurplus: bigint;
 }
 
 /**
@@ -58,8 +62,9 @@ export interface SettlementFlagStanding extends SettlementStanding {
  * approved and never both: the terms resolved against the final amount now,
  * then `incomplete-terms` with no terms or terms that are not complete;
  * `obligations-mismatch` with complete terms whose active obligations (0
- * when none) add up to something else than the final amount now — Nosa's
- * amount edited in place.
+ * when none), less the active conversions' surplus (area 3: firm with no
+ * forecast to shrink), add up to something else than the final amount now —
+ * Nosa's amount edited in place.
  */
 export function settlementFlags(
   standing: SettlementFlagStanding,
@@ -68,7 +73,53 @@ export function settlementFlags(
   if (standing.status !== 'approved') return [];
   const settlement = resolveSettlement(standing, finalAmount);
   if (settlement === null || !settlement.complete) return ['incomplete-terms'];
-  return standing.activeObligationsTotal === settlement.finalAmount
+  return standing.activeObligationsTotal - standing.activeConversionSurplus ===
+    settlement.finalAmount
     ? []
     : ['obligations-mismatch'];
+}
+
+/** What the invoice flags read of an active conversion. */
+export interface ConvertedInvoiceStanding {
+  readonly invoiceReference: string;
+  /** I, in Rial, as converted. */
+  readonly invoiceAmount: bigint;
+}
+
+/** What the invoice flags read of an invoice the sales data links now. */
+export interface LinkedInvoiceStanding {
+  readonly reference: string;
+  /** In Rial: its lines of this pro-forma. */
+  readonly amountForProforma: bigint;
+}
+
+/**
+ * The invoice flags (area 3, design §5.5), at any status, computed when
+ * read: `invoice-to-convert` when the sales data links an invoice to the
+ * pro-forma with no active conversion; `invoice-mismatch` when an active
+ * conversion's invoice is no longer linked to it — or no longer held — or
+ * now gives another amount for it than the one converted.
+ */
+export function invoiceFlags(
+  linked: readonly LinkedInvoiceStanding[],
+  activeConversions: readonly ConvertedInvoiceStanding[],
+): ProformaFlag[] {
+  const flags: ProformaFlag[] = [];
+  const converted = (reference: string) =>
+    activeConversions.some(
+      (conversion) => conversion.invoiceReference === reference,
+    );
+  if (linked.some((invoice) => !converted(invoice.reference))) {
+    flags.push('invoice-to-convert');
+  }
+  const mismatched = activeConversions.some((conversion) => {
+    const now = linked.find(
+      (invoice) => invoice.reference === conversion.invoiceReference,
+    );
+    return (
+      now === undefined || now.amountForProforma !== conversion.invoiceAmount
+    );
+  });
+  if (mismatched) flags.push('invoice-mismatch');
+  return flags;
 }

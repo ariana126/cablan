@@ -9,6 +9,7 @@ import { toIsoCalendarDate } from '../../core/date/calendar-date';
 import { tehranToday } from '../../core/date/tehran-today';
 import { provideJalaliDateAdapter } from '../../core/material/jalali-date-adapter';
 import { ProformaPage } from './proforma-page';
+import { PROPOSAL } from './testing/conversion-proposal';
 
 const DETAIL_URL = '/api/finance/proformas/20-1405090801';
 
@@ -469,6 +470,7 @@ describe('ProformaPage', () => {
         'شرایط تسویه',
         'برنامه تحویل',
         'تعهدات',
+        'فاکتورها',
         'سابقه تغییرات',
       ]);
     });
@@ -536,14 +538,15 @@ describe('ProformaPage', () => {
       const { root } = await loaded(SETTLED);
 
       expect(tableIn(region(root, 'تعهدات'))).toEqual({
-        headers: ['نوع', 'مبلغ', 'سررسید', 'روش پرداخت', 'وضعیت'],
+        headers: ['نوع', 'مبلغ', 'سررسید', 'روش پرداخت', 'فاکتور', 'وضعیت'],
         rows: [
-          ['قطعی', '۴۹٬۷۷۶٬۰۰۰', '۱۴۰۵/۰۹/۱۵', 'نقد/واریز', 'فعال'],
+          ['قطعی', '۴۹٬۷۷۶٬۰۰۰', '۱۴۰۵/۰۹/۱۵', 'نقد/واریز', '-', 'فعال'],
           [
             'پیش‌بینی',
             '۴۰٬۰۰۰٬۰۰۰',
             '۱۴۰۵/۰۹/۱۰',
             'نقد/واریز',
+            '-',
             'خارج از محاسبه — شرایط تسویه تغییر کرد',
           ],
         ],
@@ -658,6 +661,236 @@ describe('ProformaPage', () => {
       expect(text(openDialog()?.querySelector('[role="alert"]'))).toContain(
         'توسط کاربر دیگری تغییر کرده است',
       );
+    });
+  });
+
+  describe('invoices and their conversion', () => {
+    const CONVERTIBLE = {
+      reference: 'inv-10347',
+      number: '10347',
+      date: '2026-12-23',
+      amountForProforma: 20000000,
+      totalAmount: 24000000,
+      linked: true,
+      status: 'not-converted',
+      canConvert: true,
+      canUndo: false,
+    };
+    const CONVERTED = {
+      reference: 'inv-10412',
+      number: '10412',
+      date: '2026-12-28',
+      amountForProforma: 10000000,
+      totalAmount: 10000000,
+      linked: true,
+      status: 'converted',
+      canConvert: false,
+      canUndo: true,
+    };
+    const UNLINKED = {
+      reference: 'inv-10301',
+      number: null,
+      date: null,
+      amountForProforma: null,
+      totalAmount: null,
+      linked: false,
+      status: 'converted',
+      canConvert: false,
+      canUndo: true,
+    };
+    const WITH_INVOICES = {
+      ...SETTLED,
+      version: 7,
+      invoices: [CONVERTIBLE, CONVERTED, UNLINKED],
+    };
+
+    function buttonLabelled(scope: ParentNode | null, name: string) {
+      return [...(scope?.querySelectorAll<HTMLButtonElement>('button') ?? [])].find(
+        (button) => (button.getAttribute('aria-label') ?? text(button)) === name,
+      );
+    }
+
+    it('lists the invoices Nosa issued from it, one Nosa no longer has by its reference', async () => {
+      const { root } = await loaded(WITH_INVOICES);
+      const invoices = region(root, 'فاکتورها');
+
+      expect(invoices?.querySelector('table')?.getAttribute('aria-label')).toBe('فاکتورها');
+      expect(tableIn(invoices)).toEqual({
+        headers: [
+          'شماره',
+          'تاریخ',
+          'مبلغ برای این پیش‌فاکتور',
+          'مبلغ کل فاکتور',
+          'وضعیت',
+          'اقدامات',
+        ],
+        rows: [
+          ['10347', '۱۴۰۵/۱۰/۰۲', '۲۰٬۰۰۰٬۰۰۰', '۲۴٬۰۰۰٬۰۰۰', 'تبدیل‌نشده', 'تبدیل'],
+          ['10412', '۱۴۰۵/۱۰/۰۷', '۱۰٬۰۰۰٬۰۰۰', '۱۰٬۰۰۰٬۰۰۰', 'تبدیل‌شده', 'برگشت تبدیل'],
+          ['inv-10301 (در نوسا یافت نشد)', '-', '-', '-', 'تبدیل‌شده', 'برگشت تبدیل'],
+        ],
+      });
+    });
+
+    it('names each row’s action by its invoice, offered only as the API allows', async () => {
+      const { root } = await loaded(WITH_INVOICES);
+      const invoices = region(root, 'فاکتورها');
+
+      expect(buttonLabelled(invoices, 'تبدیل فاکتور 10347 به تعهد قطعی')).toBeDefined();
+      expect(buttonLabelled(invoices, 'برگشت تبدیل فاکتور 10347')).toBeUndefined();
+      expect(buttonLabelled(invoices, 'برگشت تبدیل فاکتور 10412')).toBeDefined();
+      expect(buttonLabelled(invoices, 'تبدیل فاکتور 10412 به تعهد قطعی')).toBeUndefined();
+      expect(buttonLabelled(invoices, 'برگشت تبدیل فاکتور inv-10301')).toBeDefined();
+    });
+
+    it('says no invoice was issued from it, with no table, when there is none', async () => {
+      const { root } = await loaded(SETTLED);
+      const invoices = region(root, 'فاکتورها');
+
+      expect(invoices?.querySelector('table')).toBeNull();
+      expect(text(invoices)).toContain('فاکتوری از این پیش‌فاکتور در نوسا صادر نشده است.');
+    });
+
+    it('names the invoice a firm obligation came from, and the one whose conversion shrank a forecast', async () => {
+      const { root } = await loaded({
+        ...SETTLED,
+        obligations: [
+          {
+            id: 'o-9',
+            termTitle: 'قسط 1',
+            kind: 'firm',
+            amount: 7000000,
+            dueDate: '2027-01-22',
+            methods: ['cheque'],
+            state: 'active',
+            outReason: null,
+            outAt: null,
+            invoice: { reference: 'inv-10301', number: null },
+            outInvoice: null,
+          },
+          {
+            id: 'o-1',
+            termTitle: 'قسط 1',
+            kind: 'forecast',
+            amount: 35000000,
+            dueDate: '2027-01-25',
+            methods: ['cheque'],
+            state: 'out',
+            outReason: 'converted',
+            outAt: '2026-12-24T06:30:00.000Z',
+            invoice: null,
+            outInvoice: { reference: 'inv-10347', number: '10347' },
+          },
+        ],
+      });
+
+      const rows = tableIn(region(root, 'تعهدات')).rows;
+      expect(rows.map((row) => row[4])).toEqual(['inv-10301 (در نوسا یافت نشد)', '-']);
+      expect(rows[1][5]).toBe('خارج از محاسبه — تبدیل به قطعی، فاکتور 10347');
+    });
+
+    it('names a conversion and its undo in the history with the invoice', async () => {
+      const entry = {
+        fromStatus: 'approved',
+        toStatus: 'approved',
+        by: 'فرهادی',
+        at: '2026-12-24T06:30:00.000Z',
+        approvalDate: null,
+      };
+      const { root } = await loaded({
+        ...SETTLED,
+        history: [
+          {
+            ...entry,
+            move: 'undo-conversion',
+            reason: 'فاکتور اشتباه بود',
+            invoice: { reference: 'inv-10301', number: null },
+          },
+          {
+            ...entry,
+            move: 'convert-invoice',
+            reason: null,
+            invoice: { reference: 'inv-10347', number: '10347' },
+          },
+        ],
+      });
+
+      expect(history(root).rows.map((row) => row[2])).toEqual([
+        'برگشت تبدیل فاکتور inv-10301',
+        'تبدیل فاکتور 10347',
+      ]);
+    });
+
+    it('names the two invoice flags in «هشدارها» with what to do', async () => {
+      const { root } = await loaded({
+        ...SETTLED,
+        flags: ['invoice-to-convert', 'invoice-mismatch'],
+      });
+
+      const items = [...(region(root, 'هشدارها')?.querySelectorAll('li') ?? [])].map(text);
+      expect(items[0]).toContain('فاکتور تبدیل‌نشده');
+      expect(items[1]).toContain('مغایرت فاکتور');
+    });
+
+    it('converts an invoice from its row and reads the page again', async () => {
+      const { fixture, httpMock, root } = await loaded(WITH_INVOICES);
+
+      buttonLabelled(region(root, 'فاکتورها'), 'تبدیل فاکتور 10347 به تعهد قطعی')?.click();
+      await vi.waitFor(() => {
+        TestBed.inject(ApplicationRef).tick();
+        return httpMock
+          .expectOne({ method: 'GET', url: `${DETAIL_URL}/invoices/inv-10347/conversion-proposal` })
+          .flush(PROPOSAL);
+      });
+      await settle(fixture);
+      const dialog = openDialog()!;
+      expect(text(dialog.querySelector('h2'))).toBe('تبدیل فاکتور 10347 به تعهد قطعی');
+
+      buttonNamed(dialog, 'تبدیل')?.click();
+      await fixture.whenStable();
+      const request = httpMock.expectOne({
+        method: 'POST',
+        url: `${DETAIL_URL}/invoices/inv-10347/conversion`,
+      });
+      expect(request.request.body.expectedVersion).toBe(7);
+      request.flush(null, { status: 204, statusText: 'No Content' });
+      await rereadAnswered(httpMock, fixture, {
+        ...WITH_INVOICES,
+        invoices: [{ ...CONVERTIBLE, status: 'converted', canConvert: false, canUndo: true }],
+      });
+
+      expect(openDialog()).toBeNull();
+      expect(buttonLabelled(region(root, 'فاکتورها'), 'برگشت تبدیل فاکتور 10347')).toBeDefined();
+    });
+
+    it('undoes a conversion from its row with the page’s version and reads the page again', async () => {
+      const { fixture, httpMock, root } = await loaded(WITH_INVOICES);
+
+      buttonLabelled(region(root, 'فاکتورها'), 'برگشت تبدیل فاکتور 10412')?.click();
+      await fixture.whenStable();
+      const dialog = openDialog()!;
+      expect(text(dialog.querySelector('h2'))).toBe('برگشت تبدیل فاکتور 10412');
+      const reason = dialog.querySelector('textarea')!;
+      reason.value = 'فاکتور اشتباه صادر شده بود';
+      reason.dispatchEvent(new Event('input'));
+      buttonNamed(dialog, 'ثبت')?.click();
+      await fixture.whenStable();
+
+      const request = httpMock.expectOne({
+        method: 'POST',
+        url: `${DETAIL_URL}/invoices/inv-10412/conversion-undo`,
+      });
+      expect(request.request.body).toEqual({
+        expectedVersion: 7,
+        reason: 'فاکتور اشتباه صادر شده بود',
+      });
+      request.flush(null, { status: 204, statusText: 'No Content' });
+      await rereadAnswered(httpMock, fixture, {
+        ...WITH_INVOICES,
+        invoices: [CONVERTIBLE, { ...CONVERTED, status: 'not-converted', canUndo: false }],
+      });
+
+      expect(openDialog()).toBeNull();
     });
   });
 });

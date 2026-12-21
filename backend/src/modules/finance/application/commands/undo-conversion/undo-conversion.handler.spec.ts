@@ -1,0 +1,129 @@
+import { ProformaNotFound } from '@finance/application/exceptions';
+import {
+  approvedWithBrdTerms,
+  CONVERSION_PROFORMA,
+  linkedInvoice,
+} from '@finance/application/support/conversion-fixtures';
+import { FixedClock } from '@finance/application/support/fixed-clock';
+import { FixedFinanceStartDates } from '@finance/application/support/fixed-finance-start-dates';
+import { InMemoryProformaStatusRepository } from '@finance/application/support/in-memory-proforma-status-repository';
+import { StubDisplayNameProvider } from '@finance/application/support/stub-display-name-provider';
+import { StubSalesDocuments } from '@finance/application/support/stub-sales-documents';
+import { ConversionUndone } from '@finance/domain/events/conversion-undone.event';
+import { InvoiceConversionNotFound } from '@finance/domain/exceptions/invoice-conversion-not-found.exception';
+import { ProformaChanged } from '@finance/domain/exceptions/proforma-changed.exception';
+import { FinanceStartDate } from '@finance/domain/value/finance-start-date.vo';
+import { Identity } from '@framework/domain';
+
+import { UndoConversionCommand } from './undo-conversion.command';
+import { UndoConversionHandler } from './undo-conversion.handler';
+
+const NOW = new Date('2026-12-31T06:30:00.000Z');
+const FARHADI = Identity.fromString('00000000-0000-4000-8000-000000000007');
+const INVOICE_10347 = linkedInvoice('10347', 20_000_000n);
+
+async function makeSut() {
+  const salesDocuments = new StubSalesDocuments();
+  salesDocuments.answers(CONVERSION_PROFORMA);
+  salesDocuments.links(INVOICE_10347);
+  const statuses = new InMemoryProformaStatusRepository();
+  const record = approvedWithBrdTerms(NOW);
+  const proposal = record.proposeConversion(INVOICE_10347, CONVERSION_PROFORMA);
+  record.convertInvoice(
+    3,
+    INVOICE_10347,
+    20_000_000n,
+    {
+      firm: proposal.firm,
+      shrinks: proposal.shrinks.map((row) => ({
+        obligationId: row.obligationId,
+        shrink: row.shrink,
+        remainderDueDate: row.remainderDueDate,
+      })),
+    },
+    null,
+    {
+      proforma: CONVERSION_PROFORMA,
+      by: { userId: 'u', name: 'یاشار' },
+      at: NOW,
+    },
+  );
+  await statuses.save(record);
+  statuses.dispatched.length = 0;
+  const sut = new UndoConversionHandler(
+    salesDocuments,
+    new FixedFinanceStartDates(FinanceStartDate.fromString('2026-10-23')),
+    statuses,
+    new StubDisplayNameProvider().name(FARHADI, 'فرهادی'),
+    new FixedClock(NOW),
+  );
+  return { sut, statuses, salesDocuments };
+}
+
+function undo(
+  invoiceReference = 'inv-10347',
+  expectedVersion = 4,
+  reference = 'ref-1',
+): UndoConversionCommand {
+  return new UndoConversionCommand(
+    reference,
+    invoiceReference,
+    expectedVersion,
+    'مبلغ فاکتور در نوسا اصلاح می شود',
+    FARHADI,
+  );
+}
+
+describe('UndoConversionHandler', () => {
+  it('undoes the conversion, naming the invoice by its number now', async () => {
+    const { sut, statuses } = await makeSut();
+
+    await sut.execute(undo());
+
+    const saved = await statuses.find('ref-1');
+    expect(saved?.activeConversions()).toEqual([]);
+    expect(saved?.moves().at(-1)).toMatchObject({
+      move: 'undo-conversion',
+      by: { userId: FARHADI.asString(), name: 'فرهادی' },
+    });
+    expect(statuses.dispatched).toEqual([
+      expect.objectContaining({ invoiceNumber: '10347' }),
+    ]);
+    expect(statuses.dispatched[0]).toBeInstanceOf(ConversionUndone);
+  });
+
+  it('undoes a conversion whose invoice the sales data no longer links, its number unknown', async () => {
+    const { sut, statuses, salesDocuments } = await makeSut();
+    salesDocuments.links();
+
+    await sut.execute(undo());
+
+    expect(statuses.dispatched).toEqual([
+      expect.objectContaining({ invoiceNumber: null }),
+    ]);
+  });
+
+  it('refuses a pro-forma not in the sales data', async () => {
+    const { sut } = await makeSut();
+
+    await expect(
+      sut.execute(undo('inv-10347', 4, 'ref-9')),
+    ).rejects.toBeInstanceOf(ProformaNotFound);
+  });
+
+  it('refuses an invoice with no active conversion', async () => {
+    const { sut } = await makeSut();
+
+    await expect(sut.execute(undo('inv-10412'))).rejects.toBeInstanceOf(
+      InvoiceConversionNotFound,
+    );
+  });
+
+  it('refuses a stale version', async () => {
+    const { sut } = await makeSut();
+
+    await expect(sut.execute(undo('inv-10347', 3))).rejects.toBeInstanceOf(
+      ProformaChanged,
+    );
+  });
+});

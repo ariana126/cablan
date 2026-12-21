@@ -18,6 +18,8 @@ export const OBLIGATION_OUT_REASONS = [
   'stepped-back',
   'voided',
   'closed',
+  'converted',
+  'conversion-undone',
 ] as const;
 export type ObligationOutReason = (typeof OBLIGATION_OUT_REASONS)[number];
 
@@ -32,6 +34,8 @@ export interface DerivedObligation {
   readonly amount: bigint;
   readonly dueDate: CalendarDate;
   readonly methods: readonly PaymentMethod[];
+  /** The conversion a firm obligation came from (area 3); `null` or absent otherwise. */
+  readonly conversionId?: string | null;
 }
 
 /** An obligation as the store holds it. */
@@ -69,6 +73,7 @@ export class Obligation extends Entity implements DerivedObligation {
   readonly amount: bigint;
   readonly dueDate: CalendarDate;
   readonly methods: readonly PaymentMethod[];
+  readonly conversionId: string | null;
   private currentState: ObligationState;
   private takenOutFor: ObligationOutReason | null;
   private takenOutAt: Date | null;
@@ -86,6 +91,7 @@ export class Obligation extends Entity implements DerivedObligation {
     this.amount = fields.amount;
     this.dueDate = fields.dueDate;
     this.methods = [...fields.methods];
+    this.conversionId = fields.conversionId ?? null;
     this.currentState = out.state;
     this.takenOutFor = out.outReason;
     this.takenOutAt = out.outAt;
@@ -150,6 +156,16 @@ export class Obligation extends Entity implements DerivedObligation {
     return Obligation.derived({ ...this.derivedFields(), dueDate });
   }
 
+  /** The same term owing `amount` on `dueDate`: a new obligation (a conversion's remainder, an undo's return). */
+  replacedBy(amount: bigint, dueDate: CalendarDate): Obligation {
+    return Obligation.derived({ ...this.derivedFields(), amount, dueDate });
+  }
+
+  /** A firm obligation a conversion made, not a term's own. */
+  isFromConversion(): boolean {
+    return this.conversionId !== null;
+  }
+
   private derivedFields(): DerivedObligation {
     return {
       termPosition: this.termPosition,
@@ -158,26 +174,42 @@ export class Obligation extends Entity implements DerivedObligation {
       amount: this.amount,
       dueDate: this.dueDate,
       methods: this.methods,
+      conversionId: this.conversionId,
     };
   }
 }
 
 /**
- * How a pro-forma's obligations are read (the HTTP contract): the active
- * ones first, in term order, then those taken out — the most recently taken
- * out first, then in term order. Ties keep the order they were made in.
+ * How a pro-forma's obligations are read (area 3's HTTP contract, replacing
+ * area 2's): the active ones first — firm before forecast: the terms' own
+ * firm ones in term order, then those from invoices by conversion order
+ * (`conversionOrder`, the conversions' ids as made) then term order; the
+ * forecasts in term order — then those taken out, the most recently taken
+ * out first, then in the same order. Ties keep the order they were made in.
  */
 export function obligationsInReadingOrder(
   obligations: readonly Obligation[],
+  conversionOrder: readonly string[] = [],
 ): Obligation[] {
+  const rank = (each: Obligation): number => {
+    if (each.kind === 'forecast') return 2;
+    return each.isFromConversion() ? 1 : 0;
+  };
+  const conversionAt = (each: Obligation): number =>
+    each.conversionId === null
+      ? -1
+      : conversionOrder.indexOf(each.conversionId);
+  const byKind = (left: Obligation, right: Obligation): number =>
+    rank(left) - rank(right) ||
+    conversionAt(left) - conversionAt(right) ||
+    left.termPosition - right.termPosition;
   const active = obligations.filter((each) => each.state === 'active');
   const out = obligations.filter((each) => each.state === 'out');
   return [
-    ...active.toSorted((left, right) => left.termPosition - right.termPosition),
+    ...active.toSorted(byKind),
     ...out.toSorted(
       (left, right) =>
-        (right.outVersion ?? 0) - (left.outVersion ?? 0) ||
-        left.termPosition - right.termPosition,
+        (right.outVersion ?? 0) - (left.outVersion ?? 0) || byKind(left, right),
     ),
   ];
 }

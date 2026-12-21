@@ -34,6 +34,9 @@ describe('ACTION_LABELS', () => {
     ['TermsChanged', 'تغییر شرایط تسویه'],
     ['DeliveriesRegistered', 'ثبت برنامه تحویل'],
     ['DeliveriesChanged', 'تغییر برنامه تحویل'],
+    // Finance area 3: an invoice of a pro-forma converted, and the conversion undone.
+    ['InvoiceConverted', 'تبدیل فاکتور'],
+    ['ConversionUndone', 'برگشت تبدیل فاکتور'],
   ] as const)("names the '%s' action in Persian", (action, label) => {
     expect(ACTION_LABELS[action]).toBe(label);
   });

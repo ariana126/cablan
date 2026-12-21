@@ -139,6 +139,9 @@ const ACTION_KINDS: Readonly<Record<AppAuditAction, 'create' | 'update' | 'delet
   TermsChanged: 'update',
   DeliveriesRegistered: 'create',
   DeliveriesChanged: 'update',
+  // Finance area 3: a conversion makes firm obligations; its undo takes them out of the totals.
+  InvoiceConverted: 'create',
+  ConversionUndone: 'update',
 };
 
 /**

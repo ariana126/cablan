@@ -36,13 +36,14 @@ import {
   AppObligation,
   AppProformaDetail,
   AppProformaFlag,
-  AppProformaHistoryKind,
+  AppProformaInvoice,
   AppProformaMove,
   AppProformaMoveKind,
   AppSettlementTerm,
   ProformasGateway,
 } from '../../core/finance/proformas-gateway';
 import { PROBLEM, toProblemDetails } from '../../core/http/problem-details';
+import { formatPersianNumber } from '../../core/i18n/persian-numerals';
 import { DataSheet } from '../../ui/data-sheet/data-sheet';
 import { EmptyState } from '../../ui/empty-state/empty-state';
 import { ErrorBanner } from '../../ui/error-banner/error-banner';
@@ -52,9 +53,17 @@ import { NotFoundPage } from '../not-found/not-found-page';
 import { ProformaApprovalDialog, ProformaApprovalDialogData } from './proforma-approval-dialog';
 import { ProformaFlagTag } from './proforma-flag-tag';
 import { ProformaDeliveriesDialog } from './proforma-deliveries-dialog';
-import { FLAG_FIXES, HISTORY_LABELS, MOVE_LABELS } from './proforma-labels';
+import {
+  conversionTitle,
+  INVOICE_STATUS_LABELS,
+  invoiceNumberText,
+  undoTitle,
+} from './invoice-labels';
+import { ProformaConversionDialog, ProformaInvoiceDialogData } from './proforma-conversion-dialog';
+import { FLAG_FIXES, historyEntryLabel, MOVE_LABELS } from './proforma-labels';
 import { ProformaReasonDialog, ProformaReasonDialogData } from './proforma-reason-dialog';
 import { ProformaStatusBadge } from './proforma-status-badge';
+import { ProformaUndoConversionDialog } from './proforma-undo-conversion-dialog';
 import { ProformaSettlementDialogData, ProformaTermsDialog } from './proforma-terms-dialog';
 import {
   methodsText,
@@ -74,7 +83,8 @@ const NOTHING = '-';
 const HISTORY_COLUMNS = ['by', 'at', 'move', 'reason', 'approvalDate'];
 const TERM_COLUMNS = ['title', 'amount', 'methods', 'due', 'dueOn'];
 const DELIVERY_COLUMNS = ['number', 'date', 'note'];
-const OBLIGATION_COLUMNS = ['kind', 'amount', 'dueDate', 'methods', 'state'];
+const OBLIGATION_COLUMNS = ['kind', 'amount', 'dueDate', 'methods', 'invoice', 'state'];
+const INVOICE_COLUMNS = ['number', 'date', 'amountForProforma', 'totalAmount', 'status', 'actions'];
 
 /** What Nosa leaves blank reads «ثبت نشده», as the facts say of a missing validity date. */
 const NOT_RECORDED = 'ثبت نشده';
@@ -114,6 +124,16 @@ type Failure = 'not-found' | 'sales-data-unavailable' | 'forbidden' | 'other';
  * While awaiting or approved the first two carry «ویرایش شرایط تسویه» / «ویرایش برنامه تحویل»,
  * which open `ProformaTermsDialog` / `ProformaDeliveriesDialog` with the `version` the page read; a
  * save, or someone else's write found by one, re-reads the page.
+ *
+ * Area 3 (design §5.5) adds «فاکتور» to the obligations — the invoice a firm one came from, «-» for
+ * none — and a fourth data sheet before the history, «فاکتورها»: the table «فاکتورها» («شماره»,
+ * «تاریخ», «مبلغ برای این پیش‌فاکتور», «مبلغ کل فاکتور», «وضعیت» «تبدیل‌شده» / «تبدیل‌نشده»,
+ * «اقدامات»), an invoice Nosa no longer has written «<reference> (در نوسا یافت نشد)» with «-» for
+ * what it no longer says, or «فاکتوری از این پیش‌فاکتور در نوسا صادر نشده است.». A row offers
+ * «تبدیل» (named «تبدیل فاکتور <number> به تعهد قطعی») when `canConvert` and «برگشت تبدیل» (named
+ * «برگشت تبدیل فاکتور <number>») when `canUndo`, opening `ProformaConversionDialog` /
+ * `ProformaUndoConversionDialog`; a conversion or an undo, or a stale write found by one, re-reads
+ * the page.
  *
  * A move opens its dialog (`ProformaApprovalDialog`, `ProformaReasonDialog`) with the pro-forma as
  * the page shows it, so the move carries the status seen. A move taken, or overtaken by someone
@@ -409,6 +429,12 @@ type Failure = 'not-found' | 'sales-data-unavailable' | 'forbidden' | 'other';
                   <th mat-header-cell *matHeaderCellDef>روش پرداخت</th>
                   <td mat-cell *matCellDef="let obligation">{{ methods(obligation.methods) }}</td>
                 </ng-container>
+                <ng-container matColumnDef="invoice">
+                  <th mat-header-cell *matHeaderCellDef>فاکتور</th>
+                  <td mat-cell *matCellDef="let obligation">
+                    <bdi class="cell-id">{{ invoiceNumber(obligation.invoice) }}</bdi>
+                  </td>
+                </ng-container>
                 <ng-container matColumnDef="state">
                   <th mat-header-cell *matHeaderCellDef>وضعیت</th>
                   <td mat-cell *matCellDef="let obligation">{{ obligationState(obligation) }}</td>
@@ -419,6 +445,87 @@ type Failure = 'not-found' | 'sales-data-unavailable' | 'forbidden' | 'other';
                   *matRowDef="let obligation; columns: obligationColumns"
                   [class.obligation--out]="obligation.state === 'out'"
                 ></tr>
+              </table>
+            }
+          </app-data-sheet>
+
+          <app-data-sheet heading="فاکتورها">
+            @if (invoices().length === 0) {
+              <p class="section-empty">فاکتوری از این پیش‌فاکتور در نوسا صادر نشده است.</p>
+            } @else {
+              <table
+                mat-table
+                class="table--labelled-title"
+                [dataSource]="invoices()"
+                aria-label="فاکتورها"
+              >
+                <ng-container matColumnDef="number">
+                  <th mat-header-cell *matHeaderCellDef>شماره</th>
+                  <td mat-cell *matCellDef="let invoice">
+                    <bdi class="cell-id">{{ invoiceNumber(invoice) }}</bdi>
+                  </td>
+                </ng-container>
+                <ng-container matColumnDef="date">
+                  <th mat-header-cell *matHeaderCellDef><span class="cell-end">تاریخ</span></th>
+                  <td mat-cell *matCellDef="let invoice">
+                    <span class="cell-end">{{
+                      invoice.date ? jalali(invoice.date) : nothing
+                    }}</span>
+                  </td>
+                </ng-container>
+                <ng-container matColumnDef="amountForProforma">
+                  <th mat-header-cell *matHeaderCellDef>
+                    <span class="cell-end">مبلغ برای این پیش‌فاکتور</span>
+                  </th>
+                  <td mat-cell *matCellDef="let invoice">
+                    <span class="cell-end">{{ amount(invoice.amountForProforma) }}</span>
+                  </td>
+                </ng-container>
+                <ng-container matColumnDef="totalAmount">
+                  <th mat-header-cell *matHeaderCellDef>
+                    <span class="cell-end">مبلغ کل فاکتور</span>
+                  </th>
+                  <td mat-cell *matCellDef="let invoice">
+                    <span class="cell-end">{{ amount(invoice.totalAmount) }}</span>
+                  </td>
+                </ng-container>
+                <ng-container matColumnDef="status">
+                  <th mat-header-cell *matHeaderCellDef>وضعیت</th>
+                  <td mat-cell *matCellDef="let invoice">{{ invoiceStatus(invoice) }}</td>
+                </ng-container>
+                <ng-container matColumnDef="actions">
+                  <th mat-header-cell *matHeaderCellDef>
+                    <span class="visually-hidden">اقدامات</span>
+                  </th>
+                  <td mat-cell *matCellDef="let invoice" class="cell-actions">
+                    @if (invoice.canConvert) {
+                      <button
+                        matButton="outlined"
+                        type="button"
+                        class="button--small"
+                        [attr.aria-label]="convertLabel(invoice)"
+                        (click)="convert(current, invoice)"
+                      >
+                        <mat-icon appIcon="invoice" />
+                        تبدیل
+                      </button>
+                    }
+                    @if (invoice.canUndo) {
+                      <button
+                        matButton
+                        type="button"
+                        class="button--small"
+                        [attr.aria-label]="undoLabel(invoice)"
+                        (click)="undo(current, invoice)"
+                      >
+                        <mat-icon appIcon="undo" />
+                        برگشت تبدیل
+                      </button>
+                    }
+                  </td>
+                </ng-container>
+                <tr mat-header-row *matHeaderRowDef="invoiceColumns"></tr>
+                <tr mat-row *matRowDef="let invoice; columns: invoiceColumns"></tr>
               </table>
             }
           </app-data-sheet>
@@ -442,7 +549,7 @@ type Failure = 'not-found' | 'sales-data-unavailable' | 'forbidden' | 'other';
 
                 <ng-container matColumnDef="move">
                   <th mat-header-cell *matHeaderCellDef>تغییر</th>
-                  <td mat-cell *matCellDef="let entry">{{ historyLabel(entry.move) }}</td>
+                  <td mat-cell *matCellDef="let entry">{{ historyLabel(entry) }}</td>
                 </ng-container>
 
                 <ng-container matColumnDef="reason">
@@ -483,6 +590,7 @@ export class ProformaPage {
   protected readonly termColumns = TERM_COLUMNS;
   protected readonly deliveryColumns = DELIVERY_COLUMNS;
   protected readonly obligationColumns = OBLIGATION_COLUMNS;
+  protected readonly invoiceColumns = INVOICE_COLUMNS;
   protected readonly nothing = NOTHING;
   protected readonly notRecorded = NOT_RECORDED;
   protected readonly titles = SETTLEMENT_DIALOG_TITLES;
@@ -518,6 +626,10 @@ export class ProformaPage {
       ...all.filter((obligation) => obligation.state !== 'active'),
     ];
   });
+
+  protected readonly invoices = computed<readonly AppProformaInvoice[]>(
+    () => this.proforma()?.invoices ?? [],
+  );
 
   /** Terms and deliveries are written only while awaiting or approved (design T9). */
   protected readonly editable = computed(() => {
@@ -616,8 +728,63 @@ export class ProformaPage {
       });
   }
 
-  protected historyLabel(kind: AppProformaHistoryKind): string {
-    return HISTORY_LABELS[kind];
+  /**
+   * An invoice's conversion or its undo, in a dialog of its own. Done, the page reads the pro-forma
+   * again and focus goes to the `<h1>`, as after a move: the row's button is gone with it.
+   */
+  protected convert(proforma: AppProformaDetail, invoice: AppProformaInvoice): void {
+    this.openInvoiceDialog(ProformaConversionDialog, proforma, invoice, 'dialog--wide');
+  }
+
+  protected undo(proforma: AppProformaDetail, invoice: AppProformaInvoice): void {
+    this.openInvoiceDialog(ProformaUndoConversionDialog, proforma, invoice);
+  }
+
+  private openInvoiceDialog(
+    component: typeof ProformaConversionDialog | typeof ProformaUndoConversionDialog,
+    proforma: AppProformaDetail,
+    invoice: AppProformaInvoice,
+    panelClass?: string,
+  ): void {
+    const data: ProformaInvoiceDialogData = {
+      proforma,
+      invoice,
+      changed: () => this.proformaResource.reload(),
+    };
+    this.dialog
+      .open<unknown, ProformaInvoiceDialogData, boolean>(component, { data, panelClass })
+      .afterClosed()
+      .subscribe((done) => {
+        if (done === true) {
+          this.focusHeadingOnceRead.set(true);
+          this.proformaResource.reload();
+        }
+      });
+  }
+
+  protected historyLabel(entry: AppProformaMove): string {
+    return historyEntryLabel(entry);
+  }
+
+  protected invoiceNumber(invoice: AppProformaInvoice | AppObligation['invoice']): string {
+    return invoiceNumberText(invoice);
+  }
+
+  protected invoiceStatus(invoice: AppProformaInvoice): string {
+    return INVOICE_STATUS_LABELS[invoice.status];
+  }
+
+  protected convertLabel(invoice: AppProformaInvoice): string {
+    return conversionTitle(invoice);
+  }
+
+  protected undoLabel(invoice: AppProformaInvoice): string {
+    return undoTitle(invoice);
+  }
+
+  /** An amount Nosa no longer gives reads «-». */
+  protected amount(value: number | null): string {
+    return value === null ? NOTHING : formatPersianNumber(value);
   }
 
   protected termsState(proforma: AppProformaDetail): string {

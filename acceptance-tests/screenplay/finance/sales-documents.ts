@@ -25,6 +25,15 @@ export interface ProformaInNosa {
   description?: string;
 }
 
+/** One sales invoice as Nosa holds it (area 3): a line per pro-forma it was issued from. */
+export interface InvoiceInNosa {
+  number: string;
+  /** Jalali, as the Gherkin writes it. */
+  date: string;
+  totalAmount: number;
+  lines: { proformaNumber: string; amount: number }[];
+}
+
 /**
  * What the suite last made true of the world outside Cablan, this scenario: the start date and the
  * pro-formas in Nosa. Only for reaching a pro-forma finance can't see
@@ -33,10 +42,12 @@ export interface ProformaInNosa {
  */
 let financeStartDate: string | undefined;
 let proformasInNosa: readonly ProformaInNosa[] = [];
+let invoicesInNosa: readonly InvoiceInNosa[] = [];
 
 export const forgetTheSalesDocuments = (): void => {
   financeStartDate = undefined;
   proformasInNosa = [];
+  invoicesInNosa = [];
 };
 
 /** The Jalali start date the scenario set, if it set one. */
@@ -151,3 +162,109 @@ export const ChangeTheProformaInNosa = (
     ),
   );
 };
+
+/**
+ * «فاکتورهای فروش زیر در نوسا ثبت شده باشند» (area 3) — exactly these invoices are in Nosa:
+ * `POST testing/finance/invoices` replaces every in-memory invoice (the finance test reset clears
+ * them). An invoice's `reference` is derived from its number, so a re-seed keeps it.
+ */
+export const RecordInvoicesInNosa = (
+  invoices: readonly InvoiceInNosa[],
+): Task =>
+  Task.where(
+    `#actor records ${invoices.length} sales invoices in Nosa`,
+    Send.a(
+      PostRequest.to('testing/finance/invoices').with({
+        invoices: invoices.map((invoice) => ({
+          number: invoice.number,
+          date: jalaliDateToIsoDate(invoice.date),
+          totalAmount: invoice.totalAmount,
+          lines: invoice.lines.map((line) => ({ ...line })),
+        })),
+      }),
+    ),
+    EnsureTheTestStackAgreed(),
+    Interaction.where('#actor notes the invoices in Nosa', () => {
+      invoicesInNosa = invoices.map((invoice) => ({
+        ...invoice,
+        lines: invoice.lines.map((line) => ({ ...line })),
+      }));
+    }),
+  );
+
+/**
+ * One invoice changed in Nosa (area 3's mismatch and stale-proposal rules): the invoices the
+ * scenario put there sent again, only that one changed — or left out, when `change` answers `null`.
+ */
+const ChangeTheInvoiceInNosa = (
+  number: string,
+  description: string,
+  change: (invoice: InvoiceInNosa) => InvoiceInNosa | null,
+): Task => {
+  if (!invoicesInNosa.some((invoice) => invoice.number === number)) {
+    throw new Error(
+      `Invoice ${number} is not among the invoices this scenario put in Nosa.`,
+    );
+  }
+  return Task.where(
+    d`#actor ${description} invoice ${number} in Nosa`,
+    RecordInvoicesInNosa(
+      invoicesInNosa.flatMap((invoice) => {
+        if (invoice.number !== number) {
+          return [invoice];
+        }
+        const changed = change(invoice);
+        return changed === null ? [] : [changed];
+      }),
+    ),
+  );
+};
+
+const lineFor = (invoice: InvoiceInNosa, proformaNumber: string) => {
+  if (!invoice.lines.some((line) => line.proformaNumber === proformaNumber)) {
+    throw new Error(
+      `Invoice ${invoice.number} has no line for pro-forma ${proformaNumber} in Nosa.`,
+    );
+  }
+};
+
+/**
+ * «مبلغ فاکتور … برای پیش‌فاکتور … در نوسا … شده باشد» — that line's amount changed; the invoice's
+ * total grows with it should the lines now exceed it (the Gherkin states only the line).
+ */
+export const ChangeTheInvoiceAmountInNosa = (
+  number: string,
+  proformaNumber: string,
+  amount: number,
+): Task =>
+  ChangeTheInvoiceInNosa(number, 'changes the amount of', (invoice) => {
+    lineFor(invoice, proformaNumber);
+    const lines = invoice.lines.map((line) =>
+      line.proformaNumber === proformaNumber ? { ...line, amount } : line,
+    );
+    const linesTotal = lines.reduce((sum, line) => sum + line.amount, 0);
+    return {
+      ...invoice,
+      totalAmount: Math.max(invoice.totalAmount, linesTotal),
+      lines,
+    };
+  });
+
+/** «فاکتور … در نوسا دیگر به پیش‌فاکتور … وصل نباشد» — the invoice stays, that line goes. */
+export const UnlinkTheInvoiceInNosa = (
+  number: string,
+  proformaNumber: string,
+): Task =>
+  ChangeTheInvoiceInNosa(number, 'unlinks', (invoice) => {
+    lineFor(invoice, proformaNumber);
+    return {
+      ...invoice,
+      lines: invoice.lines.filter(
+        (line) => line.proformaNumber !== proformaNumber,
+      ),
+    };
+  });
+
+/** «فاکتور … در نوسا حذف شده باشد» — the invoice is no longer in Nosa at all. */
+export const DeleteTheInvoiceInNosa = (number: string): Task =>
+  ChangeTheInvoiceInNosa(number, 'deletes', () => null);

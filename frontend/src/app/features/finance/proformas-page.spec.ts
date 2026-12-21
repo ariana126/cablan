@@ -284,6 +284,15 @@ describe('ProformasPage', () => {
     expect(tags).toEqual(['منقضی', 'مشتری بدون کد تفصیلی']);
   });
 
+  it('shows the two invoice flags as tags too', async () => {
+    const root = await answered({
+      items: [{ ...PROFORMAS[0], flags: ['invoice-to-convert', 'invoice-mismatch'] }],
+    });
+
+    const tags = [...(table(root)?.querySelectorAll('td.mat-column-flags li') ?? [])].map(text);
+    expect(tags).toEqual(['فاکتور تبدیل‌نشده', 'مغایرت فاکتور']);
+  });
+
   describe('the «وضعیت» filter', () => {
     async function choose(
       fixture: { whenStable(): Promise<unknown> },

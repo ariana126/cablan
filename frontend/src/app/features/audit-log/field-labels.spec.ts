@@ -21,6 +21,13 @@ describe('fieldLabel', () => {
     // Finance area 2: its settlement terms and delivery schedule.
     ['settlementTerms', 'شرایط تسویه'],
     ['deliveries', 'برنامه تحویل'],
+    // Finance area 3: an invoice's conversion and its undo.
+    ['invoice', 'فاکتور'],
+    ['invoiceAmount', 'مبلغ فاکتور برای پیش‌فاکتور'],
+    ['prepaymentShare', 'سهم پیش‌پرداخت'],
+    ['firmObligations', 'تعهد قطعی'],
+    ['forecastShrinks', 'کاهش پیش‌بینی'],
+    ['surplus', 'مازاد'],
   ])("names a pro-forma move's '%s' line", (field, label) => {
     expect(fieldLabel(field)).toBe(label);
   });

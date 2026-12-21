@@ -1,12 +1,14 @@
 import { CalendarDate } from '@finance/domain/value/calendar-date.vo';
 import { DeliverySchedule } from '@finance/domain/value/delivery-schedule';
+import { ConvertedInvoiceStanding } from '@finance/domain/value/proforma-flags';
 import { ProformaStatusName } from '@finance/domain/value/proforma-status-name';
 import { SettlementTerms } from '@finance/domain/value/settlement-terms';
 
 /**
  * A record as the list needs it: its current status, and what its
  * settlement flags are computed from against the final amount now — the
- * terms (`null` while none), the schedule and the active obligations' total.
+ * terms (`null` while none), the schedule and the active obligations' total
+ * — and (area 3) what its invoice flags read of its active conversions.
  */
 export interface ProformaStatusRow {
   readonly reference: string;
@@ -16,6 +18,10 @@ export interface ProformaStatusRow {
   readonly deliveries: DeliverySchedule;
   /** In Rial; 0 when none is active. */
   readonly activeObligationsTotal: bigint;
+  /** In Rial: the active conversions' surplus (area 3); 0 when none. */
+  readonly activeConversionSurplus: bigint;
+  /** The active conversions' invoices and amounts, for the invoice flags (area 3). */
+  readonly activeConversions: readonly ConvertedInvoiceStanding[];
 }
 
 /**

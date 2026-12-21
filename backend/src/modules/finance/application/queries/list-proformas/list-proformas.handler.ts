@@ -8,7 +8,9 @@ import {
   type SalesDocuments,
 } from '@finance/domain/service/sales-documents.port';
 import { CalendarDate } from '@finance/domain/value/calendar-date.vo';
+import { LinkedInvoice } from '@finance/domain/value/linked-invoice';
 import {
+  invoiceFlags,
   proformaFlags,
   settlementFlags,
 } from '@finance/domain/value/proforma-flags';
@@ -24,7 +26,8 @@ import { ListProformasQuery } from './list-proformas.query';
  * The pro-formas finance sees: series 20 (the port's promise) from the start
  * date on (the domain's rule, applied here whatever the port answered),
  * newest first — by date, then by number — every status. One read of the
- * sales data and one of the status records, matched by reference; a
+ * sales data's pro-formas, one of its linked invoices (area 3 — never one
+ * per pro-forma) and one of the status records, matched by reference; a
  * pro-forma without a record is awaiting. Flags are as of today in Tehran
  * and, for the settlement's, the final amount the sales data reads now.
  * `SalesDataUnavailable` propagates.
@@ -41,7 +44,15 @@ export class ListProformasHandler implements IQueryHandler<ListProformasQuery> {
   async execute(): Promise<ProformaListItem[]> {
     const start = this.startDates.current();
     const proformas = await this.salesDocuments.proformasSince(start);
+    const invoices = await this.salesDocuments.invoicesLinkedSince(start);
     const rows = await this.statuses.currentStatuses();
+    const linked = new Map<string, LinkedInvoice[]>();
+    for (const invoice of invoices) {
+      linked.set(invoice.proformaReference, [
+        ...(linked.get(invoice.proformaReference) ?? []),
+        invoice,
+      ]);
+    }
     const records = new Map(rows.map((row) => [row.reference, row]));
     const today = CalendarDate.inTehranOf(this.clock.now());
     return proformas
@@ -58,6 +69,10 @@ export class ListProformasHandler implements IQueryHandler<ListProformasQuery> {
           flags: [
             ...proformaFlags(proforma, status, today),
             ...(record ? settlementFlags(record, proforma.finalAmount) : []),
+            ...invoiceFlags(
+              linked.get(proforma.reference) ?? [],
+              record?.activeConversions ?? [],
+            ),
           ],
         };
       });

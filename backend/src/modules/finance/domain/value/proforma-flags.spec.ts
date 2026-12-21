@@ -1,6 +1,6 @@
 import { CalendarDate } from './calendar-date.vo';
 import { DeliverySchedule } from './delivery-schedule';
-import { proformaFlags, settlementFlags } from './proforma-flags';
+import { invoiceFlags, proformaFlags, settlementFlags } from './proforma-flags';
 import { ProformaStatusName } from './proforma-status-name';
 import { ProformaSummary } from './proforma-summary';
 import { SettlementTerm } from './settlement-term';
@@ -108,6 +108,7 @@ function standing(
   status: ProformaStatusName,
   terms: SettlementTerms | null,
   activeObligationsTotal: bigint,
+  activeConversionSurplus = 0n,
 ) {
   return {
     status,
@@ -116,6 +117,7 @@ function standing(
     terms,
     deliveries: DeliverySchedule.none(),
     activeObligationsTotal,
+    activeConversionSurplus,
   };
 }
 
@@ -133,4 +135,60 @@ describe('settlementFlags', () => {
       ).toEqual(flags);
     },
   );
+
+  it.each([
+    [1200n, 200n, []],
+    [1200n, 0n, ['obligations-mismatch']],
+  ] as const)(
+    'nets the active obligations %s of the conversions’ surplus %s',
+    (total, surplus, flags) => {
+      expect(
+        settlementFlags(
+          standing('approved', HALF_AND_REST, total, surplus),
+          1000n,
+        ),
+      ).toEqual(flags);
+    },
+  );
+});
+
+function linked(reference: string, amountForProforma: bigint) {
+  return { reference, amountForProforma };
+}
+
+function converted(invoiceReference: string, invoiceAmount: bigint) {
+  return { invoiceReference, invoiceAmount };
+}
+
+describe('invoiceFlags', () => {
+  it.each([
+    ['no invoice', [], [], []],
+    ['an invoice not converted', [linked('a', 5n)], [], ['invoice-to-convert']],
+    [
+      'an invoice converted as it stands',
+      [linked('a', 5n)],
+      [converted('a', 5n)],
+      [],
+    ],
+    [
+      'a converted invoice now another amount',
+      [linked('a', 6n)],
+      [converted('a', 5n)],
+      ['invoice-mismatch'],
+    ],
+    [
+      'a converted invoice no longer linked',
+      [],
+      [converted('a', 5n)],
+      ['invoice-mismatch'],
+    ],
+    [
+      'one of each',
+      [linked('a', 6n), linked('b', 1n)],
+      [converted('a', 5n)],
+      ['invoice-to-convert', 'invoice-mismatch'],
+    ],
+  ] as const)('flags %s', (_case, invoices, conversions, flags) => {
+    expect(invoiceFlags(invoices, conversions)).toEqual(flags);
+  });
 });

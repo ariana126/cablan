@@ -2,6 +2,8 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { describe, expect, it } from 'vitest';
 
 import {
+  conversionRefusal,
+  isConversionStale,
   isProformaChanged,
   isProformaStatusChanged,
   proformaMoveRefusal,
@@ -157,5 +159,94 @@ describe('settlementRefusal', () => {
   it('tells a stale version apart, so the page reads the pro-forma again', () => {
     expect(isProformaChanged(problem('proforma-changed', 409))).toBe(true);
     expect(isProformaChanged(problem('settlement-not-editable', 409))).toBe(false);
+  });
+});
+
+describe('area 3’s refusals of the area 1–2 writes', () => {
+  it('says a pro-forma with converted invoices is neither voided nor stepped back', () => {
+    expect(proformaMoveRefusal(problem('proforma-has-converted-invoices', 409)).message).toBe(
+      'این پیش‌فاکتور فاکتور تبدیل‌شده دارد؛ ابتدا تبدیل‌ها را برگردانید.',
+    );
+  });
+
+  it('says its terms are locked while an invoice is converted', () => {
+    expect(settlementRefusal(problem('settlement-terms-locked-by-conversion', 409)).message).toBe(
+      'شرایط تسویه پیش‌فاکتوری که فاکتور تبدیل‌شده دارد تغییر نمی کند؛ ابتدا تبدیل‌ها را برگردانید.',
+    );
+  });
+});
+
+describe('conversionRefusal', () => {
+  it.each([
+    ['proforma-invoice-not-found', 404, 'این فاکتور در نوسا از روی این پیش‌فاکتور صادر نشده است.'],
+    [
+      'proforma-changed',
+      409,
+      'این پیش‌فاکتور در این فاصله توسط کاربر دیگری تغییر کرده است. صفحه را دوباره بارگذاری کنید.',
+    ],
+    [
+      'invoice-amount-changed',
+      409,
+      'مبلغ این فاکتور برای این پیش‌فاکتور در نوسا تغییر کرده است؛ پیشنهاد را دوباره ببینید.',
+    ],
+    ['proforma-not-approved', 409, 'این پیش‌فاکتور تأییدشده نیست.'],
+    [
+      'settlement-terms-incomplete',
+      409,
+      'شرایط تسویه این پیش‌فاکتور کامل نیست؛ ابتدا آن را کامل کنید.',
+    ],
+    [
+      'obligations-mismatch',
+      409,
+      'مبلغ نهایی این پیش‌فاکتور در نوسا با تعهدات آن نمی خواند؛ ابتدا شرایط تسویه را دوباره ثبت کنید.',
+    ],
+    ['invoice-already-converted', 409, 'این فاکتور قبلاً برای این پیش‌فاکتور تبدیل شده است.'],
+    ['invoice-amount-zero', 409, 'مبلغ این فاکتور برای این پیش‌فاکتور صفر است.'],
+    ['conversion-firm-amount-zero', 400, 'مبلغ هر تعهد قطعی باید بیشتر از صفر باشد.'],
+    [
+      'settlement-due-date-before-proforma',
+      400,
+      'تاریخ سررسید نمی تواند قبل از تاریخ پیش‌فاکتور باشد.',
+    ],
+    ['conversion-firm-total-mismatch', 400, 'جمع تعهدات قطعی باید با مبلغ قابل تبدیل برابر باشد.'],
+    ['conversion-forecast-below-zero', 400, 'هیچ پیش‌بینی ای نمی تواند کمتر از صفر شود.'],
+    [
+      'conversion-shrink-total-mismatch',
+      400,
+      'جمع کاهش پیش‌بینی ها باید با مبلغ قابل تبدیل برابر باشد.',
+    ],
+    ['invoice-conversion-not-found', 404, 'این فاکتور برای این پیش‌فاکتور تبدیل نشده است.'],
+    ['proforma-not-found', 404, 'این پیش‌فاکتور دیگر در پیش‌فاکتورهای فروش نوسا نیست.'],
+    ['sales-data-unavailable', 503, 'اطلاعات نوسا در دسترس نیست. کمی بعد دوباره تلاش کنید.'],
+  ])('words %s in Persian, for the dialog’s alert', (type, status, message) => {
+    expect(conversionRefusal(problem(type, status))).toEqual({ message, onReason: false });
+  });
+
+  it('puts a missing reason on the «دلیل» field', () => {
+    expect(conversionRefusal(problem('proforma-move-reason-required', 400))).toEqual({
+      message: 'دلیل را بنویسید.',
+      onReason: true,
+    });
+  });
+
+  it('says access is denied on a 403, and the server could not be reached on a status 0', () => {
+    expect(conversionRefusal(new HttpErrorResponse({ status: 403 })).message).toBe(
+      'شما اجازهٔ انجام این عملیات را ندارید.',
+    );
+    expect(conversionRefusal(new HttpErrorResponse({ status: 0 })).message).toContain(
+      'برقراری ارتباط',
+    );
+  });
+
+  it('falls back to a general failure, never echoing the API', () => {
+    expect(conversionRefusal(problem('something-new', 409)).message).toBe(
+      'تغییرات ثبت نشد. دوباره تلاش کنید.',
+    );
+  });
+
+  it('tells a stale version or invoice amount apart, so the page and proposal are read again', () => {
+    expect(isConversionStale(problem('proforma-changed', 409))).toBe(true);
+    expect(isConversionStale(problem('invoice-amount-changed', 409))).toBe(true);
+    expect(isConversionStale(problem('invoice-already-converted', 409))).toBe(false);
   });
 });

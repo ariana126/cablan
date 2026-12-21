@@ -28,6 +28,14 @@ const FIELD_LABELS: Readonly<Record<string, string>> = {
   // Finance area 2: its terms and schedule, each value already written by the API in Persian.
   settlementTerms: 'شرایط تسویه',
   deliveries: 'برنامه تحویل',
+  // Finance area 3: an invoice's conversion and its undo, each value written by the API (amounts
+  // grouped, dates Jalali).
+  invoice: 'فاکتور',
+  invoiceAmount: 'مبلغ فاکتور برای پیش‌فاکتور',
+  prepaymentShare: 'سهم پیش‌پرداخت',
+  firmObligations: 'تعهد قطعی',
+  forecastShrinks: 'کاهش پیش‌بینی',
+  surplus: 'مازاد',
   // Shared / User
   name: 'نام',
   username: 'نام کاربری',

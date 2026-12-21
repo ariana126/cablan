@@ -129,6 +129,95 @@ export const FINANCE_PROBLEMS = {
     // The delivery and the terms naming it in place of the example's (`deliveryInUseDetail`).
     detail: 'تحویل 1 در «قسط 1»، «قسط 2» استفاده شده است و حذف نمی شود.',
   },
+  // Area 3 — invoice conversion.
+  proformaInvoiceNotFound: {
+    type: 'proforma-invoice-not-found',
+    title: 'Proforma Invoice Not Found',
+    status: HttpStatus.NOT_FOUND,
+    detail: 'این فاکتور در نوسا از روی این پیش‌فاکتور صادر نشده است.',
+  },
+  invoiceAmountChanged: {
+    type: 'invoice-amount-changed',
+    title: 'Invoice Amount Changed',
+    status: HttpStatus.CONFLICT,
+    detail:
+      'مبلغ این فاکتور برای این پیش‌فاکتور در نوسا تغییر کرده است؛ پیشنهاد را دوباره ببینید.',
+  },
+  proformaNotApproved: {
+    type: 'proforma-not-approved',
+    title: 'Proforma Not Approved',
+    status: HttpStatus.CONFLICT,
+    detail: 'این پیش‌فاکتور تأییدشده نیست.',
+  },
+  settlementTermsIncomplete: {
+    type: 'settlement-terms-incomplete',
+    title: 'Settlement Terms Incomplete',
+    status: HttpStatus.CONFLICT,
+    detail: 'شرایط تسویه این پیش‌فاکتور کامل نیست؛ ابتدا آن را کامل کنید.',
+  },
+  obligationsMismatch: {
+    type: 'obligations-mismatch',
+    title: 'Obligations Mismatch',
+    status: HttpStatus.CONFLICT,
+    detail:
+      'مبلغ نهایی این پیش‌فاکتور در نوسا با تعهدات آن نمی خواند؛ ابتدا شرایط تسویه را دوباره ثبت کنید.',
+  },
+  invoiceAlreadyConverted: {
+    type: 'invoice-already-converted',
+    title: 'Invoice Already Converted',
+    status: HttpStatus.CONFLICT,
+    detail: 'این فاکتور قبلاً برای این پیش‌فاکتور تبدیل شده است.',
+  },
+  invoiceAmountZero: {
+    type: 'invoice-amount-zero',
+    title: 'Invoice Amount Zero',
+    status: HttpStatus.CONFLICT,
+    detail: 'مبلغ این فاکتور برای این پیش‌فاکتور صفر است.',
+  },
+  conversionFirmAmountZero: {
+    type: 'conversion-firm-amount-zero',
+    title: 'Conversion Firm Amount Zero',
+    status: HttpStatus.BAD_REQUEST,
+    detail: 'مبلغ هر تعهد قطعی باید بیشتر از صفر باشد.',
+  },
+  conversionFirmTotalMismatch: {
+    type: 'conversion-firm-total-mismatch',
+    title: 'Conversion Firm Total Mismatch',
+    status: HttpStatus.BAD_REQUEST,
+    detail: 'جمع تعهدات قطعی باید با مبلغ قابل تبدیل برابر باشد.',
+  },
+  conversionForecastBelowZero: {
+    type: 'conversion-forecast-below-zero',
+    title: 'Conversion Forecast Below Zero',
+    status: HttpStatus.BAD_REQUEST,
+    detail: 'هیچ پیش‌بینی ای نمی تواند کمتر از صفر شود.',
+  },
+  conversionShrinkTotalMismatch: {
+    type: 'conversion-shrink-total-mismatch',
+    title: 'Conversion Shrink Total Mismatch',
+    status: HttpStatus.BAD_REQUEST,
+    detail: 'جمع کاهش پیش‌بینی ها باید با مبلغ قابل تبدیل برابر باشد.',
+  },
+  invoiceConversionNotFound: {
+    type: 'invoice-conversion-not-found',
+    title: 'Invoice Conversion Not Found',
+    status: HttpStatus.NOT_FOUND,
+    detail: 'این فاکتور برای این پیش‌فاکتور تبدیل نشده است.',
+  },
+  proformaHasConvertedInvoices: {
+    type: 'proforma-has-converted-invoices',
+    title: 'Proforma Has Converted Invoices',
+    status: HttpStatus.CONFLICT,
+    detail:
+      'این پیش‌فاکتور فاکتور تبدیل‌شده دارد؛ ابتدا تبدیل‌ها را برگردانید.',
+  },
+  settlementTermsLockedByConversion: {
+    type: 'settlement-terms-locked-by-conversion',
+    title: 'Settlement Terms Locked By Conversion',
+    status: HttpStatus.CONFLICT,
+    detail:
+      'شرایط تسویه پیش‌فاکتوری که فاکتور تبدیل‌شده دارد تغییر نمی کند؛ ابتدا تبدیل‌ها را برگردانید.',
+  },
 } as const satisfies Record<string, FinanceProblem>;
 
 /** `settlement-delivery-not-found`'s detail for delivery `deliveryNumber`. */

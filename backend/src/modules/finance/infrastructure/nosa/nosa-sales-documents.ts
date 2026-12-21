@@ -2,10 +2,16 @@ import { SalesDataUnavailable } from '@finance/domain/exceptions/sales-data-unav
 import { SalesDocuments } from '@finance/domain/service/sales-documents.port';
 import { CalendarDate } from '@finance/domain/value/calendar-date.vo';
 import { FinanceStartDate } from '@finance/domain/value/finance-start-date.vo';
+import { LinkedInvoice } from '@finance/domain/value/linked-invoice';
 import { ProformaSummary } from '@finance/domain/value/proforma-summary';
 import { Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { config as SqlConfig, ConnectionPool, Int, VarChar } from 'mssql';
 
+import {
+  INVOICES_LINKED_SINCE_SQL,
+  INVOICES_OF_PROFORMA_SQL,
+  LinkedInvoiceRow,
+} from './linked-invoices.sql';
 import { NosaConnectionSettings } from './nosa-connection-settings';
 import {
   PROFORMA_BY_REFERENCE_SQL,
@@ -57,8 +63,45 @@ export class NosaSalesDocuments
     // trailing spaces (`'123 '` finding 123) and the parameter would truncate
     // a longer one, each an alias of another key.
     if (!REFERENCE_PATTERN.test(reference)) return null;
-    const rows = await this.query(PROFORMA_BY_REFERENCE_SQL, start, reference);
+    const rows = await this.query<ProformaRow>(
+      PROFORMA_BY_REFERENCE_SQL,
+      start,
+      reference,
+    );
     return this.read(rows)[0] ?? null;
+  }
+
+  async invoicesLinkedSince(start: FinanceStartDate): Promise<LinkedInvoice[]> {
+    return this.readInvoices(
+      await this.query<LinkedInvoiceRow>(INVOICES_LINKED_SINCE_SQL, start),
+    );
+  }
+
+  async invoicesOfProforma(
+    reference: string,
+    start: FinanceStartDate,
+  ): Promise<LinkedInvoice[]> {
+    // As for `proformaByReference`: only a key's digits name a pro-forma.
+    if (!REFERENCE_PATTERN.test(reference)) return [];
+    return this.readInvoices(
+      await this.query<LinkedInvoiceRow>(
+        INVOICES_OF_PROFORMA_SQL,
+        start,
+        reference,
+      ),
+    );
+  }
+
+  private readInvoices(rows: LinkedInvoiceRow[]): LinkedInvoice[] {
+    try {
+      return rows.map((row) => toInvoice(row));
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      this.logger.error(
+        `Nosa answered an invoice finance cannot read: ${reason}`,
+      );
+      throw SalesDataUnavailable.because(reason);
+    }
   }
 
   private read(rows: ProformaRow[]): ProformaSummary[] {
@@ -76,14 +119,14 @@ export class NosaSalesDocuments
   }
 
   private rowsSince(start: FinanceStartDate): Promise<ProformaRow[]> {
-    return this.query(PROFORMAS_SINCE_SQL, start);
+    return this.query<ProformaRow>(PROFORMAS_SINCE_SQL, start);
   }
 
-  private async query(
+  private async query<Row>(
     sql: string,
     start: FinanceStartDate,
     reference?: string,
-  ): Promise<ProformaRow[]> {
+  ): Promise<Row[]> {
     try {
       const pool = await this.connected();
       const request = pool
@@ -93,7 +136,7 @@ export class NosaSalesDocuments
       if (reference !== undefined) {
         request.input('reference', VarChar(REFERENCE_MAX_LENGTH), reference);
       }
-      const result = await request.query<ProformaRow>(sql);
+      const result = await request.query<Row>(sql);
       return result.recordset;
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
@@ -187,4 +230,22 @@ function readProforma(row: ProformaRow): ProformaSummary {
 function textOrNull(value: string | null | undefined): string | null {
   const trimmed = value?.trim() ?? '';
   return trimmed === '' ? null : trimmed;
+}
+
+function toInvoice(row: LinkedInvoiceRow): LinkedInvoice {
+  try {
+    const number = textOrNull(row.number);
+    if (number === null) throw new Error('no number (sart_Series)');
+    return {
+      reference: row.reference,
+      number,
+      date: CalendarDate.fromString(row.date),
+      proformaReference: row.proformaReference,
+      amountForProforma: BigInt(row.amountForProforma),
+      totalAmount: BigInt(row.totalAmount),
+    };
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    throw new Error(`invoice ${row.reference}: ${reason}`);
+  }
 }

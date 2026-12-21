@@ -14,8 +14,8 @@ export interface ProformaActor {
  * One entry in a pro-forma's history — never edited, never deleted (design
  * §2): a status move or (area 2) a save of its terms or deliveries, which
  * keeps the status (`fromStatus` = `toStatus`). `reason` is `null` for an
- * approval, which needs none, and for a terms or deliveries save while
- * awaiting; `approvalDate` is set for an approval only. Its place in the
+ * approval, which needs none, for a terms or deliveries save while
+ * awaiting, and for a conversion as proposed with none given; `approvalDate` is set for an approval only. Its place in the
  * history is its recording order — entries of one instant keep it.
  */
 export interface ProformaMove {
@@ -26,4 +26,6 @@ export interface ProformaMove {
   readonly at: Date;
   readonly reason: string | null;
   readonly approvalDate: CalendarDate | null;
+  /** The invoice a conversion or its undo was about (area 3); `null` otherwise. */
+  readonly invoiceReference: string | null;
 }

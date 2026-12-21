@@ -1,5 +1,8 @@
 import {
+  ConversionProposalReading,
+  ObligationInvoices,
   ProformaDetail,
+  ProformaInvoice,
   ProformaListItem,
 } from '@finance/application/queries/proforma.read-model';
 import { Delivery } from '@finance/domain/value/delivery-schedule';
@@ -100,7 +103,7 @@ export class ProformaView {
     enum: [...PROFORMA_FLAGS],
     isArray: true,
     description:
-      'What needs follow-up as of today in Tehran, in this order; the expiry flags only while awaiting or approved',
+      'What needs follow-up as of today in Tehran, in this order; the expiry flags only while awaiting',
     example: ['no-validity-date'],
   })
   flags: ProformaFlag[];
@@ -128,11 +131,37 @@ export class ProformaView {
   }
 }
 
+/** An invoice as an obligation or a history entry names it (area 3). */
+export class InvoiceRefView {
+  @ApiProperty({
+    description: 'Nosa’s key for the invoice — opaque, never parsed',
+    example: 'inv-1405100101',
+  })
+  reference: string;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'null when Nosa no longer links it to this pro-forma',
+    example: '1405100101',
+  })
+  number: string | null;
+
+  static of(
+    reference: string | null,
+    numbers: ReadonlyMap<string, string>,
+  ): InvoiceRefView | null {
+    return reference === null
+      ? null
+      : { reference, number: numbers.get(reference) ?? null };
+  }
+}
+
 export class ProformaMoveView {
   @ApiProperty({
     enum: [...PROFORMA_HISTORY_MOVES],
     description:
-      'A status move, or (area 2) a save of its terms or deliveries, the status unchanged',
+      'A status move, (area 2) a save of its terms or deliveries, or (area 3) an invoice’s conversion or its undo, the status unchanged',
     example: 'approve',
   })
   move: ProformaHistoryMove;
@@ -173,7 +202,18 @@ export class ProformaMoveView {
   })
   approvalDate: string | null;
 
-  static of(move: ProformaMove): ProformaMoveView {
+  @ApiProperty({
+    type: InvoiceRefView,
+    nullable: true,
+    description: 'The invoice of a convert-invoice or undo-conversion entry',
+    example: null,
+  })
+  invoice: InvoiceRefView | null;
+
+  static of(
+    move: ProformaMove,
+    invoiceNumbers: ReadonlyMap<string, string> = new Map(),
+  ): ProformaMoveView {
     return {
       move: move.move,
       fromStatus: move.fromStatus,
@@ -182,6 +222,7 @@ export class ProformaMoveView {
       at: move.at.toISOString(),
       reason: move.reason,
       approvalDate: move.approvalDate?.asString() ?? null,
+      invoice: InvoiceRefView.of(move.invoiceReference, invoiceNumbers),
     };
   }
 }
@@ -329,6 +370,12 @@ export class DeliveryView {
 
 export class ObligationView {
   @ApiProperty({
+    description: 'Its identity, given when it was made',
+    example: '6f1c1f5e-7a8b-4c2d-9e3f-0a1b2c3d4e5f',
+  })
+  id: string;
+
+  @ApiProperty({
     description: 'Its term’s title when it was made',
     example: 'پیش‌پرداخت',
   })
@@ -365,8 +412,31 @@ export class ObligationView {
   })
   outAt: string | null;
 
-  static of(obligation: Obligation, proforma: string): ObligationView {
+  @ApiProperty({
+    type: InvoiceRefView,
+    nullable: true,
+    description: 'The invoice a firm obligation came from (area 3)',
+    example: null,
+  })
+  invoice: InvoiceRefView | null;
+
+  @ApiProperty({
+    type: InvoiceRefView,
+    nullable: true,
+    description:
+      'The invoice whose conversion took it out, set when outReason is converted',
+    example: null,
+  })
+  outInvoice: InvoiceRefView | null;
+
+  static of(
+    obligation: Obligation,
+    proforma: string,
+    invoices: ObligationInvoices | undefined = undefined,
+    invoiceNumbers: ReadonlyMap<string, string> = new Map(),
+  ): ObligationView {
     return {
+      id: obligation.id.asString(),
       termTitle: obligation.termTitle,
       kind: obligation.kind,
       amount: exactRials(obligation.amount, proforma),
@@ -375,6 +445,93 @@ export class ObligationView {
       state: obligation.state,
       outReason: obligation.outReason,
       outAt: obligation.outAt?.toISOString() ?? null,
+      invoice: InvoiceRefView.of(invoices?.invoice ?? null, invoiceNumbers),
+      outInvoice: InvoiceRefView.of(
+        invoices?.outInvoice ?? null,
+        invoiceNumbers,
+      ),
+    };
+  }
+}
+
+/** An invoice of a pro-forma (area 3). */
+export class ProformaInvoiceView {
+  @ApiProperty({
+    description: 'Nosa’s key for the invoice — opaque, never parsed',
+    example: 'inv-1405100101',
+  })
+  reference: string;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'null when Nosa no longer links it to this pro-forma',
+    example: '1405100101',
+  })
+  number: string | null;
+
+  @ApiProperty({
+    type: String,
+    format: 'date',
+    nullable: true,
+    example: '2026-12-23',
+  })
+  date: string | null;
+
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description: 'In Rial, its lines from this pro-forma; null when not linked',
+    example: 10_000_000,
+  })
+  amountForProforma: number | null;
+
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description: 'In Rial, every line; null when not linked',
+    example: 12_000_000,
+  })
+  totalAmount: number | null;
+
+  @ApiProperty({
+    description: 'Nosa links it to this pro-forma now',
+    example: true,
+  })
+  linked: boolean;
+
+  @ApiProperty({ enum: ['converted', 'not-converted'], example: 'converted' })
+  status: 'converted' | 'not-converted';
+
+  @ApiProperty({
+    description: 'Every condition of a conversion holds now',
+    example: false,
+  })
+  canConvert: boolean;
+
+  @ApiProperty({
+    description: 'Converted, and the pro-forma approved',
+    example: true,
+  })
+  canUndo: boolean;
+
+  static of(invoice: ProformaInvoice, proforma: string): ProformaInvoiceView {
+    return {
+      reference: invoice.reference,
+      number: invoice.number,
+      date: invoice.date?.asString() ?? null,
+      amountForProforma:
+        invoice.amountForProforma === null
+          ? null
+          : exactRials(invoice.amountForProforma, proforma),
+      totalAmount:
+        invoice.totalAmount === null
+          ? null
+          : exactRials(invoice.totalAmount, proforma),
+      linked: invoice.linked,
+      status: invoice.status,
+      canConvert: invoice.canConvert,
+      canUndo: invoice.canUndo,
     };
   }
 }
@@ -436,16 +593,26 @@ export class ProformaDetailView extends ProformaView {
     type: ObligationView,
     isArray: true,
     description:
-      'Active first in term order, then those taken out — the most recently taken out first; [] when none',
+      'Active first — firm before forecast: firms of the terms in term order, then firms from invoices by conversion order, then forecasts in term order — then those taken out, the most recently taken out first; [] when none',
   })
   obligations: ObligationView[];
+
+  @ApiProperty({
+    type: ProformaInvoiceView,
+    isArray: true,
+    description:
+      'Every invoice Nosa links to it now, then any of an active conversion Nosa no longer links; by date, then number, unlinked last; [] when none',
+  })
+  invoices: ProformaInvoiceView[];
 
   static of(detail: ProformaDetail): ProformaDetailView {
     const { number, paymentTerms } = detail.proforma;
     return {
       ...ProformaView.of(detail),
       allowedMoves: [...detail.allowedMoves],
-      history: detail.history.map((move) => ProformaMoveView.of(move)),
+      history: detail.history.map((move) =>
+        ProformaMoveView.of(move, detail.invoiceNumbers),
+      ),
       version: detail.version,
       nosaPaymentMethod: paymentTerms.method,
       nosaDescription: paymentTerms.description,
@@ -457,7 +624,15 @@ export class ProformaDetailView extends ProformaView {
         DeliveryView.of(delivery),
       ),
       obligations: detail.obligations.map((obligation) =>
-        ObligationView.of(obligation, number),
+        ObligationView.of(
+          obligation,
+          number,
+          detail.obligationInvoices.get(obligation.id.asString()),
+          detail.invoiceNumbers,
+        ),
+      ),
+      invoices: detail.invoices.map((invoice) =>
+        ProformaInvoiceView.of(invoice, number),
       ),
     };
   }
@@ -494,4 +669,151 @@ function exactRials(
 export class ProformaListView {
   @ApiProperty({ type: ProformaView, isArray: true })
   items: ProformaView[];
+}
+
+/** The invoice a proposal is for, as Nosa links it now. */
+export class ProposalInvoiceView {
+  @ApiProperty({ example: 'inv-1405100101' })
+  reference: string;
+
+  @ApiProperty({ example: '1405100101' })
+  number: string;
+
+  @ApiProperty({ format: 'date', example: '2026-12-23' })
+  date: string;
+
+  @ApiProperty({ example: 10_000_000 })
+  amountForProforma: number;
+
+  @ApiProperty({ example: 12_000_000 })
+  totalAmount: number;
+}
+
+export class ProposedFirmView {
+  @ApiProperty({ example: 1 })
+  termPosition: number;
+
+  @ApiProperty({ example: 'قسط 1' })
+  termTitle: string;
+
+  @ApiProperty({ description: 'In Rial', example: 7_000_000 })
+  amount: number;
+
+  @ApiProperty({ format: 'date', example: '2027-01-22' })
+  dueDate: string;
+
+  @ApiProperty({
+    enum: [...PAYMENT_METHODS],
+    isArray: true,
+    example: ['cheque'],
+  })
+  methods: PaymentMethod[];
+}
+
+export class ProposedShrinkView {
+  @ApiProperty({ description: 'The active forecast’s id' })
+  obligationId: string;
+
+  @ApiProperty({ example: 'قسط 1' })
+  termTitle: string;
+
+  @ApiProperty({ example: 35_000_000 })
+  currentAmount: number;
+
+  @ApiProperty({ example: 7_000_000 })
+  shrink: number;
+
+  @ApiProperty({ example: 28_000_000 })
+  remainingAmount: number;
+
+  @ApiProperty({ format: 'date', example: '2027-01-25' })
+  remainderDueDate: string;
+}
+
+/** The proposal for converting one invoice (area 3, design §5.2), never stored. */
+export class ConversionProposalView {
+  @ApiProperty({ type: ProposalInvoiceView })
+  invoice: ProposalInvoiceView;
+
+  @ApiProperty({
+    description: 's, deducted from the invoice for the prepayment',
+    example: 3_000_000,
+  })
+  prepaymentShare: number;
+
+  @ApiProperty({
+    description: 'Pp − U: the prepayment share left before this invoice',
+    example: 30_000_000,
+  })
+  prepaymentShareLeft: number;
+
+  @ApiProperty({ description: 'f = I − s', example: 7_000_000 })
+  convertible: number;
+
+  @ApiProperty({
+    type: ProposedFirmView,
+    isArray: true,
+    description: 'In term order; a row rounding to 0 left out',
+  })
+  firm: ProposedFirmView[];
+
+  @ApiProperty({
+    type: ProposedShrinkView,
+    isArray: true,
+    description: 'Every active forecast, in term order, a shrink of 0 included',
+  })
+  shrinks: ProposedShrinkView[];
+
+  @ApiProperty({
+    description: 'min(f, Σ active forecasts)',
+    example: 7_000_000,
+  })
+  shrinkTotal: number;
+
+  @ApiProperty({ description: 'f − shrinkTotal', example: 0 })
+  surplus: number;
+
+  @ApiProperty({
+    description: 'The record’s version, sent back as expectedVersion',
+    example: 3,
+  })
+  version: number;
+
+  static of(
+    reading: ConversionProposalReading,
+    proforma: string,
+  ): ConversionProposalView {
+    const { invoice, proposal } = reading;
+    const rials = (amount: bigint) => exactRials(amount, proforma);
+    return {
+      invoice: {
+        reference: invoice.reference,
+        number: invoice.number,
+        date: invoice.date.asString(),
+        amountForProforma: rials(invoice.amountForProforma),
+        totalAmount: rials(invoice.totalAmount),
+      },
+      prepaymentShare: rials(proposal.prepaymentShare),
+      prepaymentShareLeft: rials(proposal.prepaymentShareLeft),
+      convertible: rials(proposal.convertible),
+      firm: proposal.firm.map((row) => ({
+        termPosition: row.termPosition,
+        termTitle: row.termTitle,
+        amount: rials(row.amount),
+        dueDate: row.dueDate.asString(),
+        methods: [...row.methods],
+      })),
+      shrinks: proposal.shrinks.map((row) => ({
+        obligationId: row.obligationId,
+        termTitle: row.termTitle,
+        currentAmount: rials(row.currentAmount),
+        shrink: rials(row.shrink),
+        remainingAmount: rials(row.remainingAmount),
+        remainderDueDate: row.remainderDueDate.asString(),
+      })),
+      shrinkTotal: rials(proposal.shrinkTotal),
+      surplus: rials(proposal.surplus),
+      version: reading.version,
+    };
+  }
 }

@@ -1,0 +1,51 @@
+/* The proposal's facts and the live totals: each label over its number, wrapping on a phone. */
+.conversion-facts,
+.conversion-totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr));
+  gap: var(--cablan-space-3);
+  margin: 0;
+}
+
+.conversion-totals {
+  padding: var(--cablan-space-3) var(--cablan-space-4);
+  border-radius: var(--mat-sys-corner-medium);
+  background-color: var(--mat-sys-surface-container-low);
+}
+
+.conversion-fact {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cablan-space-1);
+  min-inline-size: 0;
+
+  dt {
+    font: var(--cablan-table-header);
+    color: var(--mat-sys-on-surface-variant);
+  }
+
+  dd {
+    margin: 0;
+    font: var(--cablan-data);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* A row's facts as text: «مبلغ فعلی ۳۵٬۰۰۰٬۰۰۰», «روش پرداخت: چک». */
+.conversion-row__text {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cablan-space-1) var(--cablan-space-6);
+  margin: 0;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.conversion-row__pair {
+  display: inline-flex;
+  gap: var(--cablan-space-2);
+}
+
+.conversion-row__number {
+  color: var(--mat-sys-on-surface);
+  font-variant-numeric: tabular-nums;
+}

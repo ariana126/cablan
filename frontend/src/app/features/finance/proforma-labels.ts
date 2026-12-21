@@ -1,5 +1,6 @@
 import {
   AppProformaFlag,
+  AppProformaMove,
   AppProformaHistoryKind,
   AppProformaMoveKind,
   AppProformaStatus,
@@ -27,11 +28,14 @@ export const FLAG_LABELS: Readonly<Record<AppProformaFlag, string>> = {
   // Finance area 2 (design §5.4), only while approved.
   'incomplete-terms': 'شرایط تسویه ناقص',
   'obligations-mismatch': 'مغایرت مبلغ با تعهدات',
+  // Finance area 3 (design §5.5), in any status.
+  'invoice-to-convert': 'فاکتور تبدیل‌نشده',
+  'invoice-mismatch': 'مغایرت فاکتور',
 };
 
 /**
  * How each flag is fixed. Area 1's four are fixed in Nosa (Cablan only reads it); area 2's two in
- * Cablan, on this very page, through «ویرایش شرایط تسویه».
+ * Cablan, on this very page, through «ویرایش شرایط تسویه»; area 3's two in its «فاکتورها» section.
  */
 export const FLAG_FIXES: Readonly<Record<AppProformaFlag, string>> = {
   'expires-soon': 'برای تمدید اعتبار، پیش‌فاکتور جدید با تاریخ اعتبار تازه در نوسا صادر شود',
@@ -40,6 +44,9 @@ export const FLAG_FIXES: Readonly<Record<AppProformaFlag, string>> = {
   'no-detail-code': 'حساب تفصیلی مشتری در نوسا تعریف شود',
   'incomplete-terms': 'شرایط تسویه را کامل کنید.',
   'obligations-mismatch': 'شرایط تسویه را با مبلغ تازه دوباره ثبت کنید.',
+  'invoice-to-convert': 'فاکتور را در بخش «فاکتورها» به تعهد قطعی تبدیل کنید.',
+  'invoice-mismatch':
+    'تبدیل فاکتور مغایر را در بخش «فاکتورها» برگردانید و در صورت نیاز دوباره تبدیل کنید.',
 };
 
 /** Each move's button on the page, and its name in the history's «تغییر» column. */
@@ -52,8 +59,9 @@ export const MOVE_LABELS: Readonly<Record<AppProformaMoveKind, string>> = {
 };
 
 /**
- * The history's «تغییر» column: each move by its button's name, and (area 2) each save of the terms
- * or the schedule — «ثبت» when there were none before, else «تغییر».
+ * The history's «تغییر» column: each move by its button's name, (area 2) each save of the terms or
+ * the schedule — «ثبت» when there were none before, else «تغییر» — and (area 3) an invoice's
+ * conversion or its undo, which `historyEntryLabel` follows with the invoice.
  */
 export const HISTORY_LABELS: Readonly<Record<AppProformaHistoryKind, string>> = {
   ...MOVE_LABELS,
@@ -61,7 +69,20 @@ export const HISTORY_LABELS: Readonly<Record<AppProformaHistoryKind, string>> = 
   'change-terms': 'تغییر شرایط تسویه',
   'register-deliveries': 'ثبت برنامه تحویل',
   'change-deliveries': 'تغییر برنامه تحویل',
+  'convert-invoice': 'تبدیل فاکتور',
+  'undo-conversion': 'برگشت تبدیل فاکتور',
 };
+
+/**
+ * One history entry's «تغییر»: its kind, then — for a conversion or its undo — the invoice, by
+ * number or (Nosa no longer holding it) by reference: «تبدیل فاکتور 10347».
+ */
+export function historyEntryLabel(entry: Pick<AppProformaMove, 'move' | 'invoice'>): string {
+  const label = HISTORY_LABELS[entry.move];
+  return entry.invoice === null
+    ? label
+    : `${label} ${entry.invoice.number ?? entry.invoice.reference}`;
+}
 
 /** Each move's dialog title — its accessible name — and the audit log's name for the same event. */
 export const MOVE_TITLES: Readonly<Record<AppProformaMoveKind, string>> = {

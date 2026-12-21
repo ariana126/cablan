@@ -43,13 +43,15 @@
 }
 
 .proforma-tag--expires-soon,
-.proforma-tag--incomplete-terms {
+.proforma-tag--incomplete-terms,
+.proforma-tag--invoice-to-convert {
   background-color: var(--mat-sys-tertiary-container);
   color: var(--mat-sys-on-tertiary-container);
 }
 
 .proforma-tag--expired,
-.proforma-tag--obligations-mismatch {
+.proforma-tag--obligations-mismatch,
+.proforma-tag--invoice-mismatch {
   background-color: var(--mat-sys-error-container);
   color: var(--mat-sys-on-error-container);
 }

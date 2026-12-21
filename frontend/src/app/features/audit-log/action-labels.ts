@@ -26,6 +26,8 @@ export const ACTION_LABELS: Readonly<Record<AppAuditAction, string>> = {
   TermsChanged: 'تغییر شرایط تسویه',
   DeliveriesRegistered: 'ثبت برنامه تحویل',
   DeliveriesChanged: 'تغییر برنامه تحویل',
+  InvoiceConverted: 'تبدیل فاکتور',
+  ConversionUndone: 'برگشت تبدیل فاکتور',
 };
 
 /** The entries whose action reads better named for its record — the System Admin's maintenance

@@ -291,7 +291,7 @@ const SAMPLE_PROFORMAS: Readonly<Record<string, object>> = {
     finalAmount: 165920000,
     status: 'approved',
     approvalDate: '2026-12-01',
-    flags: ['expires-soon', 'incomplete-terms', 'obligations-mismatch'],
+    flags: ['expires-soon', 'incomplete-terms', 'obligations-mismatch', 'invoice-to-convert'],
     allowedMoves: ['step-back', 'void', 'close'],
     history: [],
     version: 4,
@@ -355,8 +355,83 @@ const SAMPLE_PROFORMAS: Readonly<Record<string, object>> = {
         outReason: 'terms-changed',
         outAt: '2026-12-02T08:00:00.000Z',
       },
+      // Finance area 3: a firm obligation from an invoice Nosa no longer has.
+      {
+        id: 'o-3',
+        termTitle: 'قسط 1',
+        kind: 'firm',
+        amount: 7000000,
+        dueDate: '2027-01-22',
+        methods: ['cheque'],
+        state: 'active',
+        outReason: null,
+        outAt: null,
+        invoice: { reference: 'inv-10301', number: null },
+        outInvoice: null,
+      },
+    ],
+    // Finance area 3: one invoice to convert, one converted that Nosa no longer links.
+    invoices: [
+      {
+        reference: 'inv-10347',
+        number: '10347',
+        date: '2026-12-23',
+        amountForProforma: 20000000,
+        totalAmount: 24000000,
+        linked: true,
+        status: 'not-converted',
+        canConvert: true,
+        canUndo: false,
+      },
+      {
+        reference: 'inv-10301',
+        number: null,
+        date: null,
+        amountForProforma: null,
+        totalAmount: null,
+        linked: false,
+        status: 'converted',
+        canConvert: false,
+        canUndo: true,
+      },
     ],
   },
+};
+
+/** Finance area 3: the proposal for invoice 10347 of pro-forma 2 — a firm row, a forecast shrunk. */
+const SAMPLE_CONVERSION_PROPOSAL = {
+  invoice: {
+    reference: 'inv-10347',
+    number: '10347',
+    date: '2026-12-23',
+    amountForProforma: 20000000,
+    totalAmount: 24000000,
+  },
+  prepaymentShare: 6000000,
+  prepaymentShareLeft: 30000000,
+  convertible: 14000000,
+  firm: [
+    {
+      termPosition: 2,
+      termTitle: 'قسط 1',
+      amount: 14000000,
+      dueDate: '2027-01-22',
+      methods: ['cheque', 'credit'],
+    },
+  ],
+  shrinks: [
+    {
+      obligationId: 'o-9',
+      termTitle: 'قسط 1',
+      currentAmount: 116144000,
+      shrink: 14000000,
+      remainingAmount: 102144000,
+      remainderDueDate: '2027-01-25',
+    },
+  ],
+  shrinkTotal: 14000000,
+  surplus: 0,
+  version: 4,
 };
 
 async function seedAuthenticatedPage(page: Page): Promise<void> {
@@ -453,6 +528,9 @@ async function seedAuthenticatedPage(page: Page): Promise<void> {
         })
       : route.fulfill({ json: proforma });
   });
+  await page.route('**/api/finance/proformas/2/invoices/inv-10347/conversion-proposal', (route) =>
+    route.fulfill({ json: SAMPLE_CONVERSION_PROPOSAL }),
+  );
   await page.route('**/api/materials', (route) =>
     route.fulfill({ json: [{ id: '1', name: 'مادهٔ اولیهٔ نمونه', code: 'RM-001' }] }),
   );
@@ -2875,6 +2953,41 @@ for (const colourScheme of colourSchemes) {
       await dialog.getByRole('textbox', { name: 'دلیل' }).fill('مرحله دوم لغو شد');
       await dialog.getByRole('button', { name: 'ثبت', exact: true }).click();
       await expect(dialog.getByRole('alert')).toBeVisible();
+    });
+  });
+
+  // Finance area 3: the conversion dialog with its proposal, refused; the undo dialog sent empty.
+  test(`/finance/proformas/2's conversion dialog refused has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
+    page,
+  }) => {
+    await seedAuthenticatedPage(page);
+    await refuse(page, '**/api/finance/proformas/2/invoices/inv-10347/conversion', {
+      type: `${PROBLEMS}/conversion-firm-total-mismatch`,
+    });
+    await auditRoute(page, '/finance/proformas/2', colourScheme, async (opened) => {
+      const dialog = await openProformaMove(
+        opened,
+        'تبدیل فاکتور 10347 به تعهد قطعی',
+        'تبدیل فاکتور 10347 به تعهد قطعی',
+      );
+      await expect(dialog.getByRole('group', { name: 'تعهد قطعی قسط 1' })).toBeVisible();
+      await dialog.getByRole('button', { name: 'تبدیل', exact: true }).click();
+      await expect(dialog.getByRole('alert')).toBeVisible();
+    });
+  });
+
+  test(`/finance/proformas/2's undo dialog sent without a reason has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
+    page,
+  }) => {
+    await seedAuthenticatedPage(page);
+    await auditRoute(page, '/finance/proformas/2', colourScheme, async (opened) => {
+      const dialog = await openProformaMove(
+        opened,
+        'برگشت تبدیل فاکتور inv-10301',
+        'برگشت تبدیل فاکتور inv-10301',
+      );
+      await dialog.getByRole('button', { name: 'ثبت', exact: true }).click();
+      await expect(dialog.getByText('دلیل را بنویسید.')).toBeVisible();
     });
   });
 

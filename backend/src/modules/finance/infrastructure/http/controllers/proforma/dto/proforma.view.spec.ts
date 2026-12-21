@@ -1,5 +1,6 @@
 import { ProformaListItem } from '@finance/application/queries/proforma.read-model';
 import { CalendarDate } from '@finance/domain/value/calendar-date.vo';
+import { Obligation } from '@finance/domain/value/obligation';
 import { SettlementTerm } from '@finance/domain/value/settlement-term';
 
 import { ProformaDetailView, ProformaView } from './proforma.view';
@@ -64,6 +65,9 @@ const NO_SETTLEMENT = {
   settlement: null,
   deliveries: [],
   obligations: [],
+  invoices: [],
+  obligationInvoices: new Map(),
+  invoiceNumbers: new Map(),
 };
 
 describe('ProformaDetailView', () => {
@@ -83,6 +87,7 @@ describe('ProformaDetailView', () => {
           at: new Date('2026-12-19T07:00:00.000Z'),
           reason: 'دلیل',
           approvalDate: null,
+          invoiceReference: null,
         },
         {
           move: 'approve',
@@ -92,6 +97,7 @@ describe('ProformaDetailView', () => {
           at: new Date('2026-12-18T07:00:00.000Z'),
           reason: null,
           approvalDate: CalendarDate.fromString('2026-12-18'),
+          invoiceReference: null,
         },
       ],
     });
@@ -106,6 +112,7 @@ describe('ProformaDetailView', () => {
         at: '2026-12-19T07:00:00.000Z',
         reason: 'دلیل',
         approvalDate: null,
+        invoice: null,
       },
       {
         move: 'approve',
@@ -115,6 +122,7 @@ describe('ProformaDetailView', () => {
         at: '2026-12-18T07:00:00.000Z',
         reason: null,
         approvalDate: '2026-12-18',
+        invoice: null,
       },
     ]);
   });
@@ -187,7 +195,8 @@ describe('ProformaDetailView', () => {
       },
       deliveries: [{ number: 1, date: null, note: 'مرحله اول' }],
       obligations: [
-        {
+        Obligation.fromPersistence({
+          id: 'obligation-1',
           termPosition: 0,
           termTitle: 'پیش‌پرداخت',
           kind: 'firm',
@@ -198,8 +207,12 @@ describe('ProformaDetailView', () => {
           outReason: 'delivery-date-changed',
           outAt: new Date('2026-12-11T06:30:00.000Z'),
           outVersion: 4,
-        },
+          conversionId: null,
+        }),
       ],
+      invoices: [],
+      obligationInvoices: new Map(),
+      invoiceNumbers: new Map(),
     });
 
     expect(view.version).toBe(4);
@@ -241,6 +254,7 @@ describe('ProformaDetailView', () => {
     ]);
     expect(view.obligations).toEqual([
       {
+        id: 'obligation-1',
         termTitle: 'پیش‌پرداخت',
         kind: 'firm',
         amount: 49_776_000,
@@ -249,6 +263,125 @@ describe('ProformaDetailView', () => {
         state: 'out',
         outReason: 'delivery-date-changed',
         outAt: '2026-12-11T06:30:00.000Z',
+        invoice: null,
+        outInvoice: null,
+      },
+    ]);
+  });
+
+  it('names the invoices obligations and history entries concern, the number null once Nosa no longer links it, and lists the invoices', () => {
+    const converted = (id: string, conversionId: string | null) =>
+      Obligation.fromPersistence({
+        id,
+        termPosition: 1,
+        termTitle: 'قسط 1',
+        kind: conversionId === null ? 'forecast' : 'firm',
+        amount: 3_500_000n,
+        dueDate: CalendarDate.fromString('2027-01-22'),
+        methods: ['cheque'],
+        state: conversionId === null ? 'out' : 'active',
+        outReason: conversionId === null ? 'converted' : null,
+        outAt:
+          conversionId === null ? new Date('2026-12-07T06:30:00.000Z') : null,
+        outVersion: conversionId === null ? 4 : null,
+        conversionId,
+      });
+
+    const view = ProformaDetailView.of({
+      ...proforma(100_000_000n),
+      allowedMoves: ['close'],
+      ...NO_SETTLEMENT,
+      history: [
+        {
+          move: 'convert-invoice',
+          fromStatus: 'approved',
+          toStatus: 'approved',
+          by: { userId: 'user-1', name: 'کریمی' },
+          at: new Date('2026-12-07T06:30:00.000Z'),
+          reason: null,
+          approvalDate: null,
+          invoiceReference: 'inv-2',
+        },
+      ],
+      obligations: [
+        converted('firm-1', 'conversion-1'),
+        converted('forecast-1', null),
+      ],
+      obligationInvoices: new Map([
+        ['firm-1', { invoice: 'inv-1', outInvoice: null }],
+        ['forecast-1', { invoice: null, outInvoice: 'inv-2' }],
+      ]),
+      invoiceNumbers: new Map([['inv-1', '1405100101']]),
+      invoices: [
+        {
+          reference: 'inv-1',
+          number: '1405100101',
+          date: CalendarDate.fromString('2026-12-23'),
+          amountForProforma: 10_000_000n,
+          totalAmount: 12_000_000n,
+          linked: true,
+          status: 'converted',
+          canConvert: false,
+          canUndo: true,
+        },
+        {
+          reference: 'inv-2',
+          number: null,
+          date: null,
+          amountForProforma: null,
+          totalAmount: null,
+          linked: false,
+          status: 'converted',
+          canConvert: false,
+          canUndo: true,
+        },
+      ],
+    });
+
+    expect(view.history[0].invoice).toEqual({
+      reference: 'inv-2',
+      number: null,
+    });
+    expect(
+      view.obligations.map(({ id, invoice, outInvoice }) => ({
+        id,
+        invoice,
+        outInvoice,
+      })),
+    ).toEqual([
+      {
+        id: 'firm-1',
+        invoice: { reference: 'inv-1', number: '1405100101' },
+        outInvoice: null,
+      },
+      {
+        id: 'forecast-1',
+        invoice: null,
+        outInvoice: { reference: 'inv-2', number: null },
+      },
+    ]);
+    expect(view.invoices).toEqual([
+      {
+        reference: 'inv-1',
+        number: '1405100101',
+        date: '2026-12-23',
+        amountForProforma: 10_000_000,
+        totalAmount: 12_000_000,
+        linked: true,
+        status: 'converted',
+        canConvert: false,
+        canUndo: true,
+      },
+      {
+        reference: 'inv-2',
+        number: null,
+        date: null,
+        amountForProforma: null,
+        totalAmount: null,
+        linked: false,
+        status: 'converted',
+        canConvert: false,
+        canUndo: true,
       },
     ]);
   });

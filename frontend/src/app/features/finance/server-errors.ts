@@ -23,6 +23,9 @@ const MESSAGES: Readonly<Record<string, string>> = {
     'اعتبار این پیش‌فاکتور به پایان رسیده است؛ پیش‌فاکتور جدیدی با تاریخ اعتبار جدید در نوسا صادر کنید.',
   [PROBLEM.proformaNotFound]: 'این پیش‌فاکتور دیگر در پیش‌فاکتورهای فروش نوسا نیست.',
   [PROBLEM.salesDataUnavailable]: 'اطلاعات نوسا در دسترس نیست. کمی بعد دوباره تلاش کنید.',
+  // Finance area 3: a step back or a void while an invoice is converted.
+  [PROBLEM.proformaHasConvertedInvoices]:
+    'این پیش‌فاکتور فاکتور تبدیل‌شده دارد؛ ابتدا تبدیل‌ها را برگردانید.',
 };
 
 export interface ProformaMoveRefusal {
@@ -75,6 +78,9 @@ const SETTLEMENT_MESSAGES: Readonly<Record<string, string>> = {
   [PROBLEM.validationError]: 'اطلاعات واردشده کامل یا درست نیست؛ ردیف‌ها را بررسی کنید.',
   [PROBLEM.proformaNotFound]: MESSAGES[PROBLEM.proformaNotFound],
   [PROBLEM.salesDataUnavailable]: MESSAGES[PROBLEM.salesDataUnavailable],
+  // Finance area 3: the terms of a pro-forma with a converted invoice.
+  [PROBLEM.settlementTermsLockedByConversion]:
+    'شرایط تسویه پیش‌فاکتوری که فاکتور تبدیل‌شده دارد تغییر نمی کند؛ ابتدا تبدیل‌ها را برگردانید.',
 };
 
 /**
@@ -122,4 +128,60 @@ export function settlementRefusal(
 /** Someone else wrote the pro-forma since the page read it: the page must read it again. */
 export function isProformaChanged(error: unknown): boolean {
   return toProblemDetails(error)?.type === PROBLEM.proformaChanged;
+}
+
+/**
+ * Finance area 3's refusals of an invoice's conversion proposal, its conversion and its undo, by
+ * problem `type`, worded as the pinned contract words them for the API. A missing reason is the
+ * «دلیل» field's error; everything else the open dialog's alert.
+ */
+const CONVERSION_MESSAGES: Readonly<Record<string, string>> = {
+  [PROBLEM.proformaInvoiceNotFound]: 'این فاکتور در نوسا از روی این پیش‌فاکتور صادر نشده است.',
+  [PROBLEM.proformaChanged]: SETTLEMENT_MESSAGES[PROBLEM.proformaChanged],
+  [PROBLEM.invoiceAmountChanged]:
+    'مبلغ این فاکتور برای این پیش‌فاکتور در نوسا تغییر کرده است؛ پیشنهاد را دوباره ببینید.',
+  [PROBLEM.proformaNotApproved]: 'این پیش‌فاکتور تأییدشده نیست.',
+  [PROBLEM.settlementTermsIncomplete]:
+    'شرایط تسویه این پیش‌فاکتور کامل نیست؛ ابتدا آن را کامل کنید.',
+  [PROBLEM.obligationsMismatch]:
+    'مبلغ نهایی این پیش‌فاکتور در نوسا با تعهدات آن نمی خواند؛ ابتدا شرایط تسویه را دوباره ثبت کنید.',
+  [PROBLEM.invoiceAlreadyConverted]: 'این فاکتور قبلاً برای این پیش‌فاکتور تبدیل شده است.',
+  [PROBLEM.invoiceAmountZero]: 'مبلغ این فاکتور برای این پیش‌فاکتور صفر است.',
+  [PROBLEM.validationError]: SETTLEMENT_MESSAGES[PROBLEM.validationError],
+  [PROBLEM.conversionFirmAmountZero]: 'مبلغ هر تعهد قطعی باید بیشتر از صفر باشد.',
+  [PROBLEM.settlementDueDateBeforeProforma]:
+    SETTLEMENT_MESSAGES[PROBLEM.settlementDueDateBeforeProforma],
+  [PROBLEM.conversionFirmTotalMismatch]: 'جمع تعهدات قطعی باید با مبلغ قابل تبدیل برابر باشد.',
+  [PROBLEM.conversionForecastBelowZero]: 'هیچ پیش‌بینی ای نمی تواند کمتر از صفر شود.',
+  [PROBLEM.conversionShrinkTotalMismatch]:
+    'جمع کاهش پیش‌بینی ها باید با مبلغ قابل تبدیل برابر باشد.',
+  [PROBLEM.invoiceConversionNotFound]: 'این فاکتور برای این پیش‌فاکتور تبدیل نشده است.',
+  [PROBLEM.proformaNotFound]: MESSAGES[PROBLEM.proformaNotFound],
+  [PROBLEM.salesDataUnavailable]: MESSAGES[PROBLEM.salesDataUnavailable],
+};
+
+export function conversionRefusal(error: unknown): ProformaMoveRefusal {
+  const alert = (message: string): ProformaMoveRefusal => ({ message, onReason: false });
+  if (error instanceof HttpErrorResponse && error.status === 403) {
+    return alert(ACCESS_DENIED);
+  }
+  const problem = toProblemDetails(error);
+  if (problem === undefined) {
+    return alert(
+      error instanceof HttpErrorResponse && error.status === 0 ? UNREACHABLE : SETTLEMENT_GENERIC,
+    );
+  }
+  if (problem.type === PROBLEM.proformaMoveReasonRequired) {
+    return { message: REASON_REQUIRED, onReason: true };
+  }
+  return alert(CONVERSION_MESSAGES[problem.type] ?? SETTLEMENT_GENERIC);
+}
+
+/**
+ * Someone else wrote the pro-forma, or Nosa changed the invoice's amount, since the proposal was
+ * read: the page reads the pro-forma again and the conversion dialog its proposal.
+ */
+export function isConversionStale(error: unknown): boolean {
+  const type = toProblemDetails(error)?.type;
+  return type === PROBLEM.proformaChanged || type === PROBLEM.invoiceAmountChanged;
 }

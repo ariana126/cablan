@@ -65,3 +65,42 @@ export class SeedProformasDto {
   @Type(() => SeedProformaDto)
   proformas: SeedProformaDto[];
 }
+
+/** A line of an invoice: the pro-forma it delivers, by number, and its amount. */
+export class SeedInvoiceLineDto {
+  @IsString()
+  @IsNotEmpty()
+  proformaNumber: string;
+
+  /** In Rial, a whole number. */
+  @IsInt()
+  amount: number;
+}
+
+/** A sales invoice as Nosa holds it (area 3). */
+export class SeedInvoiceDto {
+  @IsString()
+  @IsNotEmpty()
+  number: string;
+
+  @IsString()
+  @IsCalendarDate()
+  date: string;
+
+  /** In Rial, a whole number; never checked against the lines. */
+  @IsInt()
+  totalAmount: number;
+
+  /** `[]` for an invoice linked to no pro-forma. */
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => SeedInvoiceLineDto)
+  lines: SeedInvoiceLineDto[];
+}
+
+export class SeedInvoicesDto {
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => SeedInvoiceDto)
+  invoices: SeedInvoiceDto[];
+}

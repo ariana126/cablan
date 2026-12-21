@@ -1,5 +1,10 @@
 import { AggregateRoot, Identity } from '@framework/domain';
 
+import { ConversionUndone } from './events/conversion-undone.event';
+import {
+  ForecastShrinkSnapshot,
+  InvoiceConverted,
+} from './events/invoice-converted.event';
 import { ProformaApproved } from './events/proforma-approved.event';
 import { ProformaClosed } from './events/proforma-closed.event';
 import { ProformaDeliveriesChanged } from './events/proforma-deliveries-changed.event';
@@ -16,20 +21,45 @@ import {
 } from './events/settlement-snapshots';
 import { ApprovalDateBeforeProforma } from './exceptions/approval-date-before-proforma.exception';
 import { ApprovalDateInFuture } from './exceptions/approval-date-in-future.exception';
+import { InvoiceAlreadyConverted } from './exceptions/invoice-already-converted.exception';
+import { InvoiceAmountChanged } from './exceptions/invoice-amount-changed.exception';
+import { InvoiceAmountZero } from './exceptions/invoice-amount-zero.exception';
+import { InvoiceConversionNotFound } from './exceptions/invoice-conversion-not-found.exception';
+import { ObligationsMismatch } from './exceptions/obligations-mismatch.exception';
 import { ProformaChanged } from './exceptions/proforma-changed.exception';
 import { ProformaExpired } from './exceptions/proforma-expired.exception';
+import { ProformaHasConvertedInvoices } from './exceptions/proforma-has-converted-invoices.exception';
 import { ProformaMoveNotAllowed } from './exceptions/proforma-move-not-allowed.exception';
 import { ProformaMoveReasonRequired } from './exceptions/proforma-move-reason-required.exception';
+import { ProformaNotApproved } from './exceptions/proforma-not-approved.exception';
 import { ProformaStatusChanged } from './exceptions/proforma-status-changed.exception';
 import { SettlementNotEditable } from './exceptions/settlement-not-editable.exception';
+import { SettlementTermsIncomplete } from './exceptions/settlement-terms-incomplete.exception';
+import { SettlementTermsLockedByConversion } from './exceptions/settlement-terms-locked-by-conversion.exception';
 import { CalendarDate } from './value/calendar-date.vo';
+import {
+  assessConversionRequest,
+  ConversionProposal,
+  ConversionRequest,
+  proposeConversion,
+} from './value/conversion-proposal';
 import { DeliverySchedule } from './value/delivery-schedule';
+import {
+  ConversionShrink,
+  InvoiceConversion,
+} from './value/invoice-conversion';
+import { LinkedInvoice } from './value/linked-invoice';
 import {
   Obligation,
   ObligationKind,
   ObligationOutReason,
+  obligationsInReadingOrder,
 } from './value/obligation';
-import { ProformaFlag, settlementFlags } from './value/proforma-flags';
+import {
+  invoiceFlags,
+  ProformaFlag,
+  settlementFlags,
+} from './value/proforma-flags';
 import { ProformaActor, ProformaMove } from './value/proforma-move';
 import {
   PROFORMA_MOVE_NAMES,
@@ -83,6 +113,8 @@ export interface ProformaStatusState {
   readonly deliveries: DeliverySchedule;
   /** In the order they were made. */
   readonly obligations: readonly Obligation[];
+  /** In the order they were made, active and undone alike (area 3). */
+  readonly conversions: readonly InvoiceConversion[];
 }
 
 /**
@@ -109,12 +141,22 @@ export interface ProformaStatusState {
  * active obligation gets one, dated from the approval date and the
  * schedule — approve, completing the terms, changing them, and reopening to
  * approved all come down to it.
+ *
+ * Area 3 converts the pro-forma's invoices into firm obligations (design
+ * §5.2–§5.4, approach A): each conversion is kept in the record with the
+ * firm obligations it made and the forecasts it shrank, so a conversion,
+ * its undo and the version bump commit together. While one is active, the
+ * pro-forma can't be voided or stepped back and its terms can't change
+ * (§5.6); what a conversion consumed of a term's forecast is never derived
+ * again.
  */
 export class ProformaStatus extends AggregateRoot {
   private readonly movesSoFar: ProformaMove[];
   private readonly loadedMoves: number;
   private readonly obligationsSoFar: Obligation[];
   private readonly loadedObligations: number;
+  private readonly conversionsSoFar: InvoiceConversion[];
+  private readonly loadedConversions: number;
 
   private constructor(
     private currentStatus: ProformaStatusName,
@@ -125,12 +167,15 @@ export class ProformaStatus extends AggregateRoot {
     private terms: SettlementTerms | null,
     private schedule: DeliverySchedule,
     obligations: readonly Obligation[],
+    conversions: readonly InvoiceConversion[],
   ) {
     super(Identity.fromString(reference));
     this.movesSoFar = [...moves];
     this.loadedMoves = moves.length;
     this.obligationsSoFar = [...obligations];
     this.loadedObligations = obligations.length;
+    this.conversionsSoFar = [...conversions];
+    this.loadedConversions = conversions.length;
   }
 
   static untouched(reference: string): ProformaStatus {
@@ -142,6 +187,7 @@ export class ProformaStatus extends AggregateRoot {
       [],
       null,
       DeliverySchedule.none(),
+      [],
       [],
     );
   }
@@ -165,6 +211,7 @@ export class ProformaStatus extends AggregateRoot {
       state.terms,
       state.deliveries,
       state.obligations,
+      state.conversions,
     );
     record.assertObligationsConsistent();
     return record;
@@ -213,6 +260,79 @@ export class ProformaStatus extends AggregateRoot {
     return [...this.obligationsSoFar];
   }
 
+  /** In the order they were made, active and undone alike. */
+  conversions(): readonly InvoiceConversion[] {
+    return [...this.conversionsSoFar];
+  }
+
+  /** The conversions not undone, in the order they were made. */
+  activeConversions(): readonly InvoiceConversion[] {
+    return this.conversionsSoFar.filter((conversion) => conversion.isActive());
+  }
+
+  /** The conversions made since the record was loaded — what a save inserts. */
+  conversionsSinceLoad(): readonly InvoiceConversion[] {
+    return this.conversionsSoFar.slice(this.loadedConversions);
+  }
+
+  /** The loaded conversions a write since then undid — what a save updates. */
+  conversionsUndoneSinceLoad(): readonly InvoiceConversion[] {
+    return this.conversionsSoFar
+      .slice(0, this.loadedConversions)
+      .filter(
+        (conversion) =>
+          conversion.undo !== null &&
+          conversion.undo.version > this.loadedMoves,
+      );
+  }
+
+  /** The active conversions' surplus, 0 when none. */
+  activeConversionSurplus(): bigint {
+    return this.activeConversions().reduce(
+      (total, conversion) => total + conversion.surplus,
+      0n,
+    );
+  }
+
+  /** Whether `invoice` passes every condition of a conversion now (design §5.1). */
+  mayConvert(invoice: LinkedInvoice, proforma: ProformaSummary): boolean {
+    return this.conversionRefusal(invoice, proforma) === null;
+  }
+
+  /** Whether `invoiceReference` has an active conversion here. */
+  isConverted(invoiceReference: string): boolean {
+    return this.conversionOf(invoiceReference) !== undefined;
+  }
+
+  /** The invoice a firm obligation came from; `null` for a term's own. */
+  invoiceOf(obligation: Obligation): string | null {
+    if (obligation.conversionId === null) return null;
+    return (
+      this.conversionsSoFar.find(
+        (conversion) => conversion.id.asString() === obligation.conversionId,
+      )?.invoiceReference ?? null
+    );
+  }
+
+  /** The invoice whose conversion took a forecast out (`converted`); `null` otherwise. */
+  outInvoiceOf(obligation: Obligation): string | null {
+    if (obligation.outReason !== 'converted') return null;
+    const id = obligation.id.asString();
+    return (
+      this.conversionsSoFar.find((conversion) =>
+        conversion.shrinks.some((shrink) => shrink.forecastId === id),
+      )?.invoiceReference ?? null
+    );
+  }
+
+  /** The obligations as the contract reads them (`obligationsInReadingOrder`). */
+  obligationsInReadingOrder(): Obligation[] {
+    return obligationsInReadingOrder(
+      this.obligationsSoFar,
+      this.conversionsSoFar.map((conversion) => conversion.id.asString()),
+    );
+  }
+
   /** The terms against `finalAmount` now; `null` while there are none. */
   resolvedSettlement(finalAmount: bigint): ResolvedSettlement | null {
     return resolveSettlement(this.standing(), finalAmount);
@@ -228,6 +348,11 @@ export class ProformaStatus extends AggregateRoot {
   /** Area 2's flags against the final amount the sales data reads now (design §5.4). */
   settlementFlags(finalAmount: bigint): ProformaFlag[] {
     return settlementFlags(this.standing(), finalAmount);
+  }
+
+  /** Area 3's flags against the invoices the sales data links to the pro-forma now (design §5.5). */
+  invoiceFlags(linked: readonly LinkedInvoice[]): ProformaFlag[] {
+    return invoiceFlags(linked, this.activeConversions());
   }
 
   /** The obligations derived since the record was loaded, in the order made — what a save inserts. */
@@ -258,8 +383,10 @@ export class ProformaStatus extends AggregateRoot {
 
   /** The moves the current status allows, in the contract's order. */
   allowedMoves(): ProformaMoveName[] {
-    return PROFORMA_MOVE_NAMES.filter((move) =>
-      MOVES_FROM[move].includes(this.currentStatus),
+    return PROFORMA_MOVE_NAMES.filter(
+      (move) =>
+        MOVES_FROM[move].includes(this.currentStatus) &&
+        !this.heldByConversions(move),
     );
   }
 
@@ -365,8 +492,13 @@ export class ProformaStatus extends AggregateRoot {
     // Never null here: void and close set it, and `fromPersistence` refuses
     // a void or closed record without it.
     const back = this.statusBefore!;
+    const closedBy =
+      this.currentStatus === 'closed' ? this.closingVersion() : null;
     this.statusBefore = null;
     this.moveTo(back, 'reopen', given, null, context, ProformaReopened);
+    if (closedBy !== null) {
+      this.restoreForecastsClosedBy(closedBy, context.proforma);
+    }
     this.deriveMissingObligations(context.proforma);
     this.assertObligationsConsistent();
   }
@@ -385,7 +517,7 @@ export class ProformaStatus extends AggregateRoot {
     reason: string | null,
     context: ProformaMoveContext,
   ): void {
-    const given = this.assertMayChangeSettlement(expectedVersion, reason);
+    const given = this.assertMayChangeSettlement(expectedVersion, reason, true);
     terms.assertAcceptable(context.proforma, this.schedule, this.reference());
     const before = this.terms;
     this.terms = terms;
@@ -466,16 +598,448 @@ export class ProformaStatus extends AggregateRoot {
     this.assertObligationsConsistent();
   }
 
-  /** The version, the status, then the reason (approved only); the reason to keep. */
+  /**
+   * The proposal for converting `invoice` (design §5.2), refused like a
+   * conversion's checks 4–8: approved, terms complete and obligations
+   * matching against the final amount now, the invoice not converted
+   * already, its amount above 0.
+   */
+  proposeConversion(
+    invoice: LinkedInvoice,
+    proforma: ProformaSummary,
+  ): ConversionProposal {
+    this.assertMayConvert(invoice, proforma);
+    return this.proposalFor(invoice, proforma);
+  }
+
+  /**
+   * Converts `invoice` into firm obligations as `request` asks (design
+   * §5.3–§5.4), checked in the contract's order: the version the user saw,
+   * the invoice's amount the proposal was made from, the proposal's checks
+   * (`proposeConversion`), then the request against the proposal and — when
+   * it differs — the reason. Each firm row becomes an active firm obligation
+   * of its term linked to the conversion; each forecast shrunk (or whose
+   * remainder's date moved) goes out, `converted`, and comes back with the
+   * remainder when there is one.
+   */
+  convertInvoice(
+    expectedVersion: number,
+    invoice: LinkedInvoice,
+    expectedInvoiceAmount: bigint,
+    request: ConversionRequest,
+    reason: string | null,
+    context: ProformaMoveContext,
+  ): void {
+    if (expectedVersion !== this.version()) {
+      throw new ProformaChanged(this.reference());
+    }
+    if (expectedInvoiceAmount !== invoice.amountForProforma) {
+      throw new InvoiceAmountChanged(this.reference(), invoice.reference);
+    }
+    const { proforma } = context;
+    this.assertMayConvert(invoice, proforma);
+    const proposal = this.proposalFor(invoice, proforma);
+    const assessed = assessConversionRequest(
+      proposal,
+      request,
+      proforma.date,
+      this.reference(),
+    );
+    const given = assessed.differsFromProposal
+      ? requiredReason(reason, this.reference())
+      : optionalReason(reason);
+    const outVersion = this.version() + 1;
+    const conversionId = Identity.new();
+    for (const row of request.firm) {
+      const term = proposal.firm.find(
+        (each) => each.termPosition === row.termPosition,
+      )!;
+      this.obligationsSoFar.push(
+        Obligation.derived({
+          termPosition: row.termPosition,
+          termTitle: term.termTitle,
+          kind: 'firm',
+          amount: row.amount,
+          dueDate: row.dueDate,
+          methods: term.methods,
+          conversionId: conversionId.asString(),
+        }),
+      );
+    }
+    const shrinks: ConversionShrink[] = [];
+    const changed: ForecastShrinkSnapshot[] = [];
+    for (const row of assessed.shrinks) {
+      const forecast = this.obligationNamed(row.obligationId);
+      if (row.shrink === 0n && row.remainderDueDate.equals(forecast.dueDate)) {
+        continue;
+      }
+      forecast.takeOut('converted', context.at, outVersion);
+      const remainder =
+        row.remainingAmount > 0n
+          ? forecast.replacedBy(row.remainingAmount, row.remainderDueDate)
+          : null;
+      if (remainder !== null) this.obligationsSoFar.push(remainder);
+      shrinks.push({
+        forecastId: row.obligationId,
+        shrink: row.shrink,
+        returnedId: remainder?.id.asString() ?? null,
+        deliveryDate: this.followedDeliveryDate(forecast.termPosition),
+      });
+      changed.push({
+        title: row.termTitle,
+        from: row.currentAmount.toString(),
+        to: row.remainingAmount.toString(),
+        remainderDueDate: row.remainderDueDate.asString(),
+      });
+    }
+    this.conversionsSoFar.push(
+      InvoiceConversion.made(conversionId, {
+        invoiceReference: invoice.reference,
+        invoiceAmount: invoice.amountForProforma,
+        prepaymentShare: proposal.prepaymentShare,
+        surplus: proposal.surplus,
+        shrinks,
+        reason: given,
+        by: context.by,
+        at: context.at,
+      }),
+    );
+    this.record('convert-invoice', given, context, invoice.reference);
+    this.recordThat(
+      new InvoiceConverted(
+        this.reference(),
+        proforma.number,
+        proforma.customer?.name ?? null,
+        invoice.reference,
+        invoice.number,
+        invoice.amountForProforma.toString(),
+        proposal.prepaymentShare.toString(),
+        proposal.surplus.toString(),
+        given,
+        request.firm
+          .toSorted((left, right) => left.termPosition - right.termPosition)
+          .map((row) => ({
+            title: proposal.firm.find(
+              (each) => each.termPosition === row.termPosition,
+            )!.termTitle,
+            amount: row.amount.toString(),
+            dueDate: row.dueDate.asString(),
+          })),
+        changed,
+      ),
+    );
+    this.assertObligationsConsistent();
+  }
+
+  /**
+   * Undoes the active conversion of `invoiceReference` (design §5.4): no
+   * such conversion, the version, approved, then the reason. Its firm
+   * obligations go out, `conversion-undone`; each forecast it shrank gets
+   * the shrink back — the term's forecast active now goes out and returns
+   * larger by it, dated as it is; with none active (shrunk to 0), a new one
+   * of the shrink, dated like the one it took out (from its delivery now,
+   * for a term following one). The conversion is kept, marked undone.
+   * `invoiceNumber` is the sales data's number now, for the event.
+   */
+  undoConversion(
+    invoiceReference: string,
+    expectedVersion: number,
+    reason: string | null,
+    invoiceNumber: string | null,
+    context: ProformaMoveContext,
+  ): void {
+    const conversion = this.conversionOf(invoiceReference);
+    if (conversion === undefined) {
+      throw new InvoiceConversionNotFound(this.reference(), invoiceReference);
+    }
+    if (expectedVersion !== this.version()) {
+      throw new ProformaChanged(this.reference());
+    }
+    if (this.currentStatus !== 'approved') {
+      throw new ProformaNotApproved(this.reference());
+    }
+    const given = requiredReason(reason, this.reference());
+    const outVersion = this.version() + 1;
+    const id = conversion.id.asString();
+    this.takeOut(
+      (obligation) => obligation.conversionId === id,
+      'conversion-undone',
+      context,
+    );
+    for (const shrink of conversion.shrinks) {
+      if (shrink.shrink === 0n) continue;
+      const taken = this.obligationNamed(shrink.forecastId);
+      const current = this.obligationsSoFar.find(
+        (obligation) =>
+          obligation.isActive() &&
+          obligation.kind === 'forecast' &&
+          obligation.termPosition === taken.termPosition,
+      );
+      if (current === undefined) {
+        // Only a forecast this conversion shrank to 0, with nothing of its
+        // term since, comes back as the shrink; one that went out for
+        // another reason (a delivery made undated, say) brings back
+        // nothing here — the derivation below gives the term again whole.
+        if (this.shrunkToZeroBy(shrink, taken)) {
+          this.obligationsSoFar.push(
+            taken.replacedBy(shrink.shrink, this.undoneDueDate(taken, shrink)),
+          );
+        }
+        continue;
+      }
+      current.takeOut('conversion-undone', context.at, outVersion);
+      this.obligationsSoFar.push(
+        current.replacedBy(current.amount + shrink.shrink, current.dueDate),
+      );
+    }
+    conversion.markUndone({
+      by: context.by,
+      at: context.at,
+      reason: given,
+      version: outVersion,
+    });
+    // The conversion no longer active, every term its shrinks no longer
+    // hold is derived as area 2 does.
+    this.deriveMissingObligations(context.proforma);
+    this.record('undo-conversion', given, context, invoiceReference);
+    this.recordThat(
+      new ConversionUndone(
+        this.reference(),
+        context.proforma.number,
+        context.proforma.customer?.name ?? null,
+        invoiceReference,
+        invoiceNumber,
+        given,
+      ),
+    );
+    this.assertObligationsConsistent();
+  }
+
+  /** The contract's checks 4–8 of a conversion and its proposal. */
+  private assertMayConvert(
+    invoice: LinkedInvoice,
+    proforma: ProformaSummary,
+  ): void {
+    const refusal = this.conversionRefusal(invoice, proforma);
+    if (refusal !== null) throw refusal;
+  }
+
+  /** The first of the contract's checks 4–8 `invoice` fails, `null` when it passes them all. */
+  private conversionRefusal(
+    invoice: LinkedInvoice,
+    proforma: ProformaSummary,
+  ): Error | null {
+    const reference = this.reference();
+    if (this.currentStatus !== 'approved') {
+      return new ProformaNotApproved(reference);
+    }
+    const flags = this.settlementFlags(proforma.finalAmount);
+    if (flags.includes('incomplete-terms')) {
+      return new SettlementTermsIncomplete(reference);
+    }
+    if (flags.includes('obligations-mismatch')) {
+      return new ObligationsMismatch(reference);
+    }
+    if (this.conversionOf(invoice.reference) !== undefined) {
+      return new InvoiceAlreadyConverted(reference, invoice.reference);
+    }
+    if (invoice.amountForProforma <= 0n) {
+      return new InvoiceAmountZero(reference, invoice.reference);
+    }
+    return null;
+  }
+
+  private conversionOf(
+    invoiceReference: string,
+  ): InvoiceConversion | undefined {
+    return this.activeConversions().find(
+      (conversion) => conversion.invoiceReference === invoiceReference,
+    );
+  }
+
+  /** §5.2 against the record now; only once `assertMayConvert` passed. */
+  private proposalFor(
+    invoice: LinkedInvoice,
+    proforma: ProformaSummary,
+  ): ConversionProposal {
+    return proposeConversion({
+      // Never null here: `assertMayConvert` found the terms complete.
+      settlement: this.resolvedSettlement(proforma.finalAmount)!,
+      approvalDate: this.currentApprovalDate!,
+      invoice: { date: invoice.date, amount: invoice.amountForProforma },
+      shareUsed: this.activeConversions().reduce(
+        (total, conversion) => total + conversion.prepaymentShare,
+        0n,
+      ),
+      activeForecasts: this.obligationsSoFar
+        .filter(
+          (obligation) =>
+            obligation.isActive() && obligation.kind === 'forecast',
+        )
+        .map((obligation) => ({
+          id: obligation.id.asString(),
+          termPosition: obligation.termPosition,
+          termTitle: obligation.termTitle,
+          amount: obligation.amount,
+          dueDate: obligation.dueDate,
+        })),
+    });
+  }
+
+  private obligationNamed(id: string): Obligation {
+    const obligation = this.obligationsSoFar.find(
+      (each) => each.id.asString() === id,
+    );
+    if (obligation === undefined) {
+      throw new Error(
+        `Pro-forma status record ${this.reference()} has no obligation ${id}`,
+      );
+    }
+    return obligation;
+  }
+
+  /**
+   * The conversion shrank `taken` to 0 (no remainder came back) and no
+   * forecast of its term was made since.
+   */
+  private shrunkToZeroBy(shrink: ConversionShrink, taken: Obligation): boolean {
+    if (shrink.returnedId !== null) return false;
+    const index = this.obligationsSoFar.indexOf(taken);
+    return !this.obligationsSoFar.some(
+      (obligation, position) =>
+        position > index &&
+        obligation.kind === 'forecast' &&
+        obligation.termPosition === taken.termPosition,
+    );
+  }
+
+  /**
+   * The date a forecast shrunk to 0 comes back on when its conversion is
+   * undone (design §5.4): the taken-out row's — a date the user moved
+   * included — re-dated from its term only when the delivery the term
+   * follows has another date than it had at the conversion.
+   */
+  private undoneDueDate(
+    taken: Obligation,
+    shrink: ConversionShrink,
+  ): CalendarDate {
+    const term = this.terms?.list().at(taken.termPosition);
+    if (term === undefined || term.deliveryNumber() === null) {
+      return taken.dueDate;
+    }
+    const now = this.followedDeliveryDate(taken.termPosition);
+    const unchanged =
+      now === null || shrink.deliveryDate === null
+        ? now === shrink.deliveryDate
+        : now.equals(shrink.deliveryDate);
+    if (unchanged) return taken.dueDate;
+    return (
+      termDueOn(term, this.currentApprovalDate, this.schedule) ?? taken.dueDate
+    );
+  }
+
+  /** The date of the delivery `termPosition`'s term follows now, or `null`. */
+  private followedDeliveryDate(termPosition: number): CalendarDate | null {
+    const number =
+      this.terms?.list().at(termPosition)?.deliveryNumber() ?? null;
+    if (number === null) return null;
+    return this.schedule.deliveryNumbered(number)?.date ?? null;
+  }
+
+  /** What active conversions shrank of `termPosition`'s forecasts. */
+  private activeShrinkOn(termPosition: number): bigint {
+    let total = 0n;
+    for (const conversion of this.activeConversions()) {
+      for (const shrink of conversion.shrinks) {
+        if (
+          this.obligationNamed(shrink.forecastId).termPosition === termPosition
+        ) {
+          total += shrink.shrink;
+        }
+      }
+    }
+    return total;
+  }
+
+  /** A term's own active obligation exists (an invoice's firm ones aside). */
+  private termIsCovered(termPosition: number): boolean {
+    return this.obligationsSoFar.some(
+      (obligation) =>
+        obligation.isActive() &&
+        !obligation.isFromConversion() &&
+        obligation.termPosition === termPosition,
+    );
+  }
+
+  /**
+   * What the active obligations leave of the final amount now — their
+   * total less the active conversions' surplus, which no forecast held.
+   */
+  private roomLeft(proforma: ProformaSummary): bigint {
+    return (
+      proforma.finalAmount +
+      this.activeConversionSurplus() -
+      this.activeObligationsTotal()
+    );
+  }
+
+  /** The version the last close produced. */
+  private closingVersion(): number {
+    const index = this.movesSoFar.findLastIndex(
+      (entry) => entry.move === 'close',
+    );
+    return index + 1;
+  }
+
+  /**
+   * Reopening a closed pro-forma (area 3, design §5.6): the forecasts its
+   * close took out of a term an active conversion shrank come back as they
+   * were — amount and date, the shrinking kept — instead of being derived
+   * again; each still capped, in term order, so the active obligations never
+   * exceed the final amount now (area 2's design §3), and only while the
+   * terms are complete then. Every other term is derived again as area 2
+   * does, so with no active conversion a reopen is area 2's.
+   */
+  private restoreForecastsClosedBy(
+    closingVersion: number,
+    proforma: ProformaSummary,
+  ): void {
+    const settlement = this.resolvedSettlement(proforma.finalAmount);
+    if (settlement === null || !settlement.complete) return;
+    let room = this.roomLeft(proforma);
+    const closed = this.obligationsSoFar
+      .filter(
+        (obligation) =>
+          obligation.outReason === 'closed' &&
+          obligation.outVersion === closingVersion &&
+          this.activeShrinkOn(obligation.termPosition) > 0n,
+      )
+      .toSorted((left, right) => left.termPosition - right.termPosition);
+    for (const forecast of closed) {
+      const amount = smallerOf(forecast.amount, room);
+      if (amount <= 0n) continue;
+      room -= amount;
+      this.obligationsSoFar.push(forecast.replacedBy(amount, forecast.dueDate));
+    }
+  }
+
+  /**
+   * The version, the status, then — terms only — no active conversion
+   * (§5.6), then the reason (approved only); the reason to keep.
+   */
   private assertMayChangeSettlement(
     expectedVersion: number,
     reason: string | null,
+    terms = false,
   ): string | null {
     if (expectedVersion !== this.version()) {
       throw new ProformaChanged(this.reference());
     }
     if (this.currentStatus === 'void' || this.currentStatus === 'closed') {
       throw new SettlementNotEditable(this.reference());
+    }
+    if (terms && this.activeConversions().length > 0) {
+      throw new SettlementTermsLockedByConversion(this.reference());
     }
     return this.currentStatus === 'approved'
       ? requiredReason(reason, this.reference())
@@ -498,8 +1062,9 @@ export class ProformaStatus extends AggregateRoot {
 
   /**
    * The active obligations whose term follows a delivery whose date the
-   * new schedule changed go out; each comes back, same amount, re-dated
-   * from the new date when there is one.
+   * new schedule changed go out; each comes back, same amount — a forecast
+   * a conversion shrank keeps its shrunk amount — re-dated from the new date
+   * when there is one.
    */
   private redateObligations(
     before: DeliverySchedule,
@@ -508,6 +1073,8 @@ export class ProformaStatus extends AggregateRoot {
     const terms = this.terms;
     if (terms === null) return;
     const moved = (obligation: Obligation): boolean => {
+      // An invoice's firm obligations never move (§5.6).
+      if (obligation.isFromConversion()) return false;
       const number =
         terms.list().at(obligation.termPosition)?.deliveryNumber() ?? null;
       if (number === null) return false;
@@ -534,21 +1101,22 @@ export class ProformaStatus extends AggregateRoot {
    * capped, in term order, so the active obligations never add up to more
    * than that amount (design §3): those kept hold the amounts they were
    * derived with, which a fallen final amount may no longer leave room for.
-   * A term left no room gets none.
+   * A term left no room gets none. What active conversions shrank of a
+   * term's forecast is not derived again (area 3), and their surplus is
+   * room the firm obligations already took.
    */
   private deriveMissingObligations(proforma: ProformaSummary): void {
     if (this.currentStatus !== 'approved') return;
     const settlement = this.resolvedSettlement(proforma.finalAmount);
     if (settlement === null || !settlement.complete) return;
-    let room = proforma.finalAmount - this.activeObligationsTotal();
+    let room = this.roomLeft(proforma);
     for (const [termPosition, resolved] of settlement.terms.entries()) {
-      const covered = this.obligationsSoFar.some(
-        (obligation) =>
-          obligation.isActive() && obligation.termPosition === termPosition,
-      );
       // Never null here: complete terms on an approved pro-forma are all dated.
-      if (covered || resolved.dueOn === null) continue;
-      const amount = smallerOf(resolved.resolvedAmount, room);
+      if (this.termIsCovered(termPosition) || resolved.dueOn === null) continue;
+      const amount = smallerOf(
+        resolved.resolvedAmount - this.activeShrinkOn(termPosition),
+        room,
+      );
       if (amount <= 0n) continue;
       room -= amount;
       this.obligationsSoFar.push(
@@ -567,7 +1135,7 @@ export class ProformaStatus extends AggregateRoot {
   /**
    * What every write leaves of the obligations, checked at the end of each
    * and on loading a record (a plain `Error`, so a 500): at most one active
-   * obligation per term; none active without terms; none active unless
+   * obligation of a term's own per term (an invoice's firm ones aside); none active without terms; none active unless
    * approved — or closed, with only firm ones still owed (BRD §4.1).
    */
   private assertObligationsConsistent(): void {
@@ -576,8 +1144,13 @@ export class ProformaStatus extends AggregateRoot {
     );
     if (active.length === 0) return;
     const record = `Pro-forma status record ${this.reference()}`;
-    const terms = new Set(active.map((obligation) => obligation.termPosition));
-    if (terms.size < active.length) {
+    const ownActive = active.filter(
+      (obligation) => !obligation.isFromConversion(),
+    );
+    const terms = new Set(
+      ownActive.map((obligation) => obligation.termPosition),
+    );
+    if (terms.size < ownActive.length) {
       throw new Error(`${record} has two active obligations for one term`);
     }
     if (this.terms === null) {
@@ -606,14 +1179,16 @@ export class ProformaStatus extends AggregateRoot {
       terms: this.terms,
       deliveries: this.schedule,
       activeObligationsTotal: this.activeObligationsTotal(),
+      activeConversionSurplus: this.activeConversionSurplus(),
     };
   }
 
-  /** A terms or deliveries save in the history: the status kept. */
+  /** A terms or deliveries save, or a conversion or its undo, in the history: the status kept. */
   private record(
     move: ProformaHistoryMove,
     reason: string | null,
     context: ProformaMoveContext,
+    invoiceReference: string | null = null,
   ): void {
     this.movesSoFar.push({
       move,
@@ -623,6 +1198,7 @@ export class ProformaStatus extends AggregateRoot {
       at: context.at,
       reason,
       approvalDate: null,
+      invoiceReference,
     });
   }
 
@@ -636,6 +1212,17 @@ export class ProformaStatus extends AggregateRoot {
     if (!MOVES_FROM[move].includes(this.currentStatus)) {
       throw new ProformaMoveNotAllowed(this.reference());
     }
+    if (this.heldByConversions(move)) {
+      throw new ProformaHasConvertedInvoices(this.reference());
+    }
+  }
+
+  /** A void or step back while a conversion is active (design C6). */
+  private heldByConversions(move: ProformaMoveName): boolean {
+    return (
+      (move === 'void' || move === 'step-back') &&
+      this.activeConversions().length > 0
+    );
   }
 
   private moveTo(
@@ -656,6 +1243,7 @@ export class ProformaStatus extends AggregateRoot {
       at: context.at,
       reason,
       approvalDate,
+      invoiceReference: null,
     });
     this.recordThat(
       new Event(
@@ -686,6 +1274,17 @@ function requiredReason(reason: string | null, reference: string): string {
     );
   }
   return trimmed;
+}
+
+/** The reason trimmed, blank as `null`; longer than the cap is a plain error (a 500). */
+function optionalReason(reason: string | null): string | null {
+  const trimmed = reason?.trim() ?? '';
+  if (trimmed.length > PROFORMA_MOVE_REASON_MAX_LENGTH) {
+    throw new Error(
+      `A reason is at most ${PROFORMA_MOVE_REASON_MAX_LENGTH} characters`,
+    );
+  }
+  return trimmed === '' ? null : trimmed;
 }
 
 /** The smaller of two amounts (`Math.min` takes no `bigint`). */

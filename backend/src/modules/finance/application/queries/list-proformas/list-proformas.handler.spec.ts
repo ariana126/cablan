@@ -1,3 +1,4 @@
+import { linkedInvoice } from '@finance/application/support/conversion-fixtures';
 import { FixedClock } from '@finance/application/support/fixed-clock';
 import { FixedFinanceStartDates } from '@finance/application/support/fixed-finance-start-dates';
 import { InMemoryProformaStatusRepository } from '@finance/application/support/in-memory-proforma-status-repository';
@@ -236,6 +237,27 @@ describe('ListProformasHandler', () => {
         'no-validity-date',
         'obligations-mismatch',
       ]);
+    });
+  });
+
+  describe('invoice flags (area 3)', () => {
+    it('flags a pro-forma with a linked invoice not converted, whatever its status, reading the invoices once', async () => {
+      const { sut, salesDocuments } = makeSut();
+      salesDocuments.answers(
+        proforma('1405090801', '2026-11-29'),
+        proforma('1405091401', '2026-12-05'),
+      );
+      salesDocuments.links(
+        linkedInvoice('10347', 500n, '2026-12-23', 'ref-1405090801'),
+      );
+
+      const items = await sut.execute(new ListProformasQuery());
+
+      expect(items.map((item) => item.flags)).toEqual([
+        ['no-validity-date'],
+        ['no-validity-date', 'invoice-to-convert'],
+      ]);
+      expect(salesDocuments.invoiceReads).toBe(1);
     });
   });
 });

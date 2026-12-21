@@ -28,6 +28,7 @@ const PROFORMA: AppProformaDetail = {
   settlementTerms: null,
   deliveries: [],
   obligations: [],
+  invoices: [],
 };
 
 /** A flushed answer resolves the submission a macrotask later; then the view settles. */

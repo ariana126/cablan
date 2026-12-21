@@ -49,6 +49,8 @@ describe('the pro-forma tags', () => {
     ['expired', 'منقضی'],
     ['no-validity-date', 'اطلاعات ناقص: تاریخ اعتبار ثبت نشده'],
     ['no-detail-code', 'مشتری بدون کد تفصیلی'],
+    ['invoice-to-convert', 'فاکتور تبدیل‌نشده'],
+    ['invoice-mismatch', 'مغایرت فاکتور'],
   ] as const)('reads the %s flag as exactly its label, the icon hidden', async (flag, label) => {
     const { flag: shown, root } = await render('awaiting', flag);
 

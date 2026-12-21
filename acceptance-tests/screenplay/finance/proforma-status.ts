@@ -51,6 +51,7 @@ import { AuditAction } from '../audit-logging/view-audit-log';
 import { OpenDialog } from '../ui/dialog-alert';
 import { ProformaPage } from '../ui/proforma-page';
 import { ProformasPage } from '../ui/proformas-page';
+import { noteTheObligationsBeforeTheAttempt } from './obligation-baseline';
 import { asTheGherkinWritesIt, ViewTheProformaList } from './proforma-list';
 import {
   PutTheFinanceStartDate,
@@ -462,6 +463,7 @@ export const attemptToMoveTheProforma = async (
   details: MoveDetails = {},
 ): Promise<void> => {
   const reference = await referenceOfTheProforma(number);
+  await noteTheObligationsBeforeTheAttempt(reference);
   const expectedStatus =
     (await theStatusTheActorSaw(actor, reference)) ??
     (await currentStatusOf(reference)) ??
@@ -721,7 +723,7 @@ export const EnsureTheMovesOfferedAre = (labels: readonly string[]): Task =>
   );
 
 /**
- * The flags as design §5.2 labels them, then area 2's two (its pinned contract); an item on the
+ * The flags as design §5.2 labels them, then area 2's two and area 3's two (its pinned contract); an item on the
  * page is its label, then its fix.
  */
 const FLAG_LABELS = [
@@ -731,6 +733,9 @@ const FLAG_LABELS = [
   'منقضی',
   'شرایط تسویه ناقص',
   'مغایرت مبلغ با تعهدات',
+  // Area 3's (its pinned contract).
+  'فاکتور تبدیل‌نشده',
+  'مغایرت فاکتور',
 ].map(asTheGherkinWritesIt);
 
 const TheWarningsShown = (): QuestionAdapter<string[]> =>
@@ -753,6 +758,20 @@ export const EnsureTheWarningsAre = (labels: readonly string[]): Task =>
   );
 
 const USER = 'کاربر';
+
+/** A Gherkin history row as the page would write it: «کاربر» is the name the system stores. */
+const historyRowAsShown = (
+  row: Record<string, string>,
+  columns: readonly string[],
+): Record<string, string> =>
+  Object.fromEntries(
+    columns.map((column) => [
+      column,
+      asTheGherkinWritesIt(
+        column === USER ? realNameFor(row[column]) : row[column],
+      ),
+    ]),
+  );
 
 /** The history table's rows, each keyed by its header, only the columns named. */
 const TheHistoryRows = (
@@ -792,18 +811,26 @@ export const EnsureTheHistoryIs = (
     d`#actor ensures the pro-forma's history has ${expected.length} moves`,
     Ensure.that(
       TheHistoryRows(columns),
-      equals(
-        expected.map((row) =>
-          Object.fromEntries(
-            columns.map((column) => [
-              column,
-              asTheGherkinWritesIt(
-                column === USER ? realNameFor(row[column]) : row[column],
-              ),
-            ]),
-          ),
-        ),
+      equals(expected.map((row) => historyRowAsShown(row, columns))),
+    ),
+  );
+};
+
+/**
+ * «سابقه آن از جدیدترین به قدیمی ترین با ردیف‌های زیر شروع شود» (area 3) — the page's «سابقه»
+ * table opens with exactly these rows, in this order; older rows after them are not compared.
+ */
+export const EnsureTheHistoryStartsWith = (
+  expected: readonly Record<string, string>[],
+): Task => {
+  const columns = Object.keys(expected[0] ?? {});
+  return Task.where(
+    d`#actor ensures the pro-forma's history starts with ${expected.length} moves`,
+    Ensure.that(
+      Question.about("the pro-forma's newest moves", async (actor) =>
+        (await actor.answer(TheHistoryRows(columns))).slice(0, expected.length),
       ),
+      equals(expected.map((row) => historyRowAsShown(row, columns))),
     ),
   );
 };

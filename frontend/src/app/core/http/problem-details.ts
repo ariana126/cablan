@@ -275,6 +275,28 @@ export const PROBLEM = {
   deliveryDateBeforeProforma: 'https://my-api-doc.dev/problems/delivery-date-before-proforma',
   /** A removed delivery a term follows (409); `terms` names those terms. */
   deliveryInUse: 'https://my-api-doc.dev/problems/delivery-in-use',
+  /** Finance area 3 — a `step-back` or `void` move while an invoice is converted. */
+  proformaHasConvertedInvoices: 'https://my-api-doc.dev/problems/proforma-has-converted-invoices',
+  /** `PUT …/settlement-terms` while an invoice is converted. */
+  settlementTermsLockedByConversion:
+    'https://my-api-doc.dev/problems/settlement-terms-locked-by-conversion',
+  /** An invoice's conversion and its proposal, in the order the API checks them. */
+  proformaInvoiceNotFound: 'https://my-api-doc.dev/problems/proforma-invoice-not-found',
+  /** The invoice's amount for the pro-forma is no longer the one the proposal was made from. */
+  invoiceAmountChanged: 'https://my-api-doc.dev/problems/invoice-amount-changed',
+  proformaNotApproved: 'https://my-api-doc.dev/problems/proforma-not-approved',
+  settlementTermsIncomplete: 'https://my-api-doc.dev/problems/settlement-terms-incomplete',
+  obligationsMismatch: 'https://my-api-doc.dev/problems/obligations-mismatch',
+  invoiceAlreadyConverted: 'https://my-api-doc.dev/problems/invoice-already-converted',
+  invoiceAmountZero: 'https://my-api-doc.dev/problems/invoice-amount-zero',
+  conversionFirmAmountZero: 'https://my-api-doc.dev/problems/conversion-firm-amount-zero',
+  /** `expected` names the convertible amount. */
+  conversionFirmTotalMismatch: 'https://my-api-doc.dev/problems/conversion-firm-total-mismatch',
+  conversionForecastBelowZero: 'https://my-api-doc.dev/problems/conversion-forecast-below-zero',
+  /** `expected` names what the shrinks must add up to. */
+  conversionShrinkTotalMismatch: 'https://my-api-doc.dev/problems/conversion-shrink-total-mismatch',
+  /** An undo of an invoice with no active conversion. */
+  invoiceConversionNotFound: 'https://my-api-doc.dev/problems/invoice-conversion-not-found',
 } as const;
 
 /** One entry of a validation error's `errors` array. `field` matches the DTO property name. */

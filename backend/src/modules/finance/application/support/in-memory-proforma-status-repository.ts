@@ -5,6 +5,7 @@ import {
   ProformaStatusState,
 } from '@finance/domain/proforma-status.aggregate';
 import { ProformaStatusRepository } from '@finance/domain/service/proforma-status.repository';
+import { InvoiceConversion } from '@finance/domain/value/invoice-conversion';
 import { Obligation } from '@finance/domain/value/obligation';
 import { DomainEvent } from '@framework/domain';
 
@@ -61,28 +62,37 @@ export class InMemoryProformaStatusRepository extends ProformaStatusRepository {
         terms: status.settlementTerms(),
         deliveries: status.deliveries(),
         obligations: status.obligations(),
+        conversions: status.conversions(),
       }),
     );
   }
 
   currentStatuses(): Promise<ProformaStatusRow[]> {
     return Promise.resolve(
-      [...this.records.values()].map((state) => ({
-        reference: state.reference,
-        status: state.status,
-        approvalDate: state.approvalDate,
-        terms: state.terms,
-        deliveries: state.deliveries,
-        activeObligationsTotal:
-          ProformaStatus.fromPersistence(state).activeObligationsTotal(),
-      })),
+      [...this.records.values()].map((state) => {
+        const record = ProformaStatus.fromPersistence(copied(state));
+        return {
+          reference: state.reference,
+          status: state.status,
+          approvalDate: state.approvalDate,
+          terms: state.terms,
+          deliveries: state.deliveries,
+          activeObligationsTotal: record.activeObligationsTotal(),
+          activeConversionSurplus: record.activeConversionSurplus(),
+          activeConversions: record.activeConversions().map((conversion) => ({
+            invoiceReference: conversion.invoiceReference,
+            invoiceAmount: conversion.invoiceAmount,
+          })),
+        };
+      }),
     );
   }
 }
 
 /**
- * The state with obligations of its own: a loaded record's writes change its
- * obligations in place, and must not reach the store before it is saved.
+ * The state with obligations and conversions of its own: a loaded record's
+ * writes change them in place, and must not reach the store before it is
+ * saved.
  */
 function copied(state: ProformaStatusState): ProformaStatusState {
   return {
@@ -100,6 +110,21 @@ function copied(state: ProformaStatusState): ProformaStatusState {
         outReason: obligation.outReason,
         outAt: obligation.outAt,
         outVersion: obligation.outVersion,
+        conversionId: obligation.conversionId,
+      }),
+    ),
+    conversions: state.conversions.map((conversion) =>
+      InvoiceConversion.fromPersistence({
+        id: conversion.id.asString(),
+        invoiceReference: conversion.invoiceReference,
+        invoiceAmount: conversion.invoiceAmount,
+        prepaymentShare: conversion.prepaymentShare,
+        surplus: conversion.surplus,
+        shrinks: conversion.shrinks,
+        reason: conversion.reason,
+        by: conversion.by,
+        at: conversion.at,
+        undo: conversion.undo,
       }),
     ),
   };

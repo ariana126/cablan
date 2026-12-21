@@ -1,9 +1,13 @@
+import { ConvertInvoiceCommand } from '@finance/application/commands/convert-invoice/convert-invoice.command';
 import { MoveProformaCommand } from '@finance/application/commands/move-proforma/move-proforma.command';
 import { SaveDeliveriesCommand } from '@finance/application/commands/save-deliveries/save-deliveries.command';
 import { SaveSettlementTermsCommand } from '@finance/application/commands/save-settlement-terms/save-settlement-terms.command';
+import { UndoConversionCommand } from '@finance/application/commands/undo-conversion/undo-conversion.command';
+import { GetConversionProposalQuery } from '@finance/application/queries/get-conversion-proposal/get-conversion-proposal.query';
 import { GetProformaQuery } from '@finance/application/queries/get-proforma/get-proforma.query';
 import { ListProformasQuery } from '@finance/application/queries/list-proformas/list-proformas.query';
 import {
+  ConversionProposalReading,
   ProformaDetail,
   ProformaListItem,
 } from '@finance/application/queries/proforma.read-model';
@@ -11,10 +15,14 @@ import { CalendarDate } from '@finance/domain/value/calendar-date.vo';
 import { ProformaMoveName } from '@finance/domain/value/proforma-status-name';
 import { FINANCE_PROBLEMS } from '@finance/infrastructure/http/finance-problems';
 import {
+  conversionConflictResponse,
+  ConversionNotFoundResponse,
   moveConflictResponse,
   ProformaNotFoundResponse,
   SalesDataUnavailableResponse,
   settlementConflictResponse,
+  undoConflictResponse,
+  UndoNotFoundResponse,
 } from '@finance/infrastructure/http/finance-schemas';
 import { FINANCE_ROLES } from '@framework/domain';
 import {
@@ -55,8 +63,13 @@ import {
 } from '@nestjs/swagger';
 
 import { ApproveProformaDto } from './dto/approve-proforma.dto';
+import {
+  ConvertInvoiceDto,
+  UndoConversionDto,
+} from './dto/convert-invoice.dto';
 import { MoveProformaWithReasonDto } from './dto/move-proforma-with-reason.dto';
 import {
+  ConversionProposalView,
   ProformaDetailView,
   ProformaListView,
   ProformaView,
@@ -89,7 +102,8 @@ function badRequestResponse(
 /**
  * «پیش‌فاکتورها»: the sales pro-formas, read live from Nosa (ADR 0012), and
  * their commercial status (area 1), settlement terms and delivery schedule
- * (area 2). Every write answers 204; the client then reads the pro-forma
+ * (area 2), and (area 3) the conversion of its invoices into firm
+ * obligations. Every write answers 204; the client then reads the pro-forma
  * again.
  */
 @ApiTags('Finance')
@@ -313,6 +327,94 @@ export class ProformaController {
         body.expectedVersion,
         body.reason ?? null,
         body.deliveries.map((delivery) => delivery.toDelivery()),
+        actingUser.id,
+      ),
+    );
+  }
+
+  @Get(':reference/invoices/:invoiceReference/conversion-proposal')
+  @ApiOperation({
+    summary:
+      'The proposal for converting one invoice of the pro-forma into firm obligations (design §5.2); changes nothing',
+  })
+  @ApiOkResponse({ type: ConversionProposalView })
+  @ApiNotFoundResponse(ConversionNotFoundResponse)
+  @ApiConflictResponse(conversionConflictResponse(false))
+  async conversionProposal(
+    @Param('reference') reference: string,
+    @Param('invoiceReference') invoiceReference: string,
+  ): Promise<ConversionProposalView> {
+    const reading = await this.queryBus.execute<
+      GetConversionProposalQuery,
+      ConversionProposalReading
+    >(new GetConversionProposalQuery(reference, invoiceReference));
+    return this.logged(() =>
+      ConversionProposalView.of(reading, reading.invoice.proformaReference),
+    );
+  }
+
+  @Post(':reference/invoices/:invoiceReference/conversion')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    summary:
+      'Convert one invoice of an approved pro-forma into firm obligations, its forecasts shrunk; a reason when a row differs from the proposal',
+  })
+  @ApiNoContentResponse({ description: 'Converted' })
+  @ApiBadRequestResponse(
+    badRequestResponse(
+      FINANCE_PROBLEMS.conversionFirmAmountZero,
+      FINANCE_PROBLEMS.settlementDueDateBeforeProforma,
+      FINANCE_PROBLEMS.conversionFirmTotalMismatch,
+      FINANCE_PROBLEMS.conversionForecastBelowZero,
+      FINANCE_PROBLEMS.conversionShrinkTotalMismatch,
+      FINANCE_PROBLEMS.proformaMoveReasonRequired,
+    ),
+  )
+  @ApiNotFoundResponse(ConversionNotFoundResponse)
+  @ApiConflictResponse(conversionConflictResponse(true))
+  async convertInvoice(
+    @Param('reference') reference: string,
+    @Param('invoiceReference') invoiceReference: string,
+    @Body() body: ConvertInvoiceDto,
+    @CurrentUser() actingUser: AuthenticatedUser,
+  ): Promise<void> {
+    await this.commandBus.execute(
+      new ConvertInvoiceCommand(
+        reference,
+        invoiceReference,
+        body.expectedVersion,
+        BigInt(body.expectedInvoiceAmount),
+        body.reason ?? null,
+        body.toRequest(),
+        actingUser.id,
+      ),
+    );
+  }
+
+  @Post(':reference/invoices/:invoiceReference/conversion-undo')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    summary:
+      'Undo an invoice’s active conversion on an approved pro-forma, with a reason; Nosa’s link is not required',
+  })
+  @ApiNoContentResponse({ description: 'Undone' })
+  @ApiBadRequestResponse(
+    badRequestResponse(FINANCE_PROBLEMS.proformaMoveReasonRequired),
+  )
+  @ApiNotFoundResponse(UndoNotFoundResponse)
+  @ApiConflictResponse(undoConflictResponse)
+  async undoConversion(
+    @Param('reference') reference: string,
+    @Param('invoiceReference') invoiceReference: string,
+    @Body() body: UndoConversionDto,
+    @CurrentUser() actingUser: AuthenticatedUser,
+  ): Promise<void> {
+    await this.commandBus.execute(
+      new UndoConversionCommand(
+        reference,
+        invoiceReference,
+        body.expectedVersion,
+        body.reason ?? null,
         actingUser.id,
       ),
     );

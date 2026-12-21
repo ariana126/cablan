@@ -295,6 +295,107 @@ export const ProformaSettlement = {
       .describedAs('dialog alert'),
 };
 
+// ---------------------------------------------------------------------------------------------
+// Area 3 — invoices and their conversion (markup contract pinned in
+// `docs/superpowers/plans/2026-12-21-finance-invoice-conversion.md`, "UI markup contract").
+//
+// ASSUMPTION — the frontend is built in parallel to this file, so every locator below is the pinned
+// contract read the way area 2's markup turned out (sections are `app-data-sheet`s named by their
+// `<h2>`, rows `<fieldset>`s named by their `<legend>`, dialogs named by their head's title), not
+// yet confirmed against source or a suite run.
+
+const INVOICES = 'فاکتورها';
+const FIRM_ROW = 'تعهد قطعی';
+const SHRINK_ROW = 'کاهش پیش‌بینی';
+
+const conversionName = (invoiceNumber: string) =>
+  `تبدیل فاکتور ${invoiceNumber} به تعهد قطعی`;
+const undoName = (invoiceNumber: string) =>
+  `برگشت تبدیل فاکتور ${invoiceNumber}`;
+
+const conversionDialog = (invoiceNumber: string) =>
+  PageElement.located(
+    By.role('dialog', { name: conversionName(invoiceNumber), exact: true }),
+  ).describedAs(`conversion dialog of invoice ${invoiceNumber}`);
+
+const undoDialog = (invoiceNumber: string) =>
+  PageElement.located(
+    By.role('dialog', { name: undoName(invoiceNumber), exact: true }),
+  ).describedAs(`undo dialog of invoice ${invoiceNumber}`);
+
+/** Area 3's parts of the pro-forma page and its two dialogs. */
+export const ProformaInvoices = {
+  /**
+   * The «فاکتورها» section and its table «فاکتورها» are read through `ProformaSettlement.section`
+   * / `.table` / `.headers` / `.rows` / `.cells` with that name, like area 2's tables.
+   */
+  sectionName: INVOICES,
+
+  /** «تبدیل فاکتور <number> به تعهد قطعی», in the invoice's row, only when it can be converted. */
+  convertButton: (invoiceNumber: string) =>
+    buttonIn(sectionNamed(INVOICES), conversionName(invoiceNumber)),
+
+  /** «برگشت تبدیل فاکتور <number>», in the invoice's row, only when it can be undone. */
+  undoButton: (invoiceNumber: string) =>
+    buttonIn(sectionNamed(INVOICES), undoName(invoiceNumber)),
+
+  conversionDialog,
+  undoDialog,
+
+  /** the conversion dialog's `<dl>` («سهم پیش‌پرداخت (ریال)», …), read pairwise. Structural, ungated. */
+  conversionFactTerms: (invoiceNumber: string) =>
+    PageElements.located(By.css('dl dt'))
+      .of(conversionDialog(invoiceNumber))
+      .describedAs('conversion fact terms'),
+
+  conversionFactValues: (invoiceNumber: string) =>
+    PageElements.located(By.css('dl dd'))
+      .of(conversionDialog(invoiceNumber))
+      .describedAs('conversion fact values'),
+
+  /** one `role="group"` per firm row, named «تعهد قطعی <termTitle>». */
+  firmRow: (invoiceNumber: string, termTitle: string) =>
+    groupNamed(conversionDialog(invoiceNumber), `${FIRM_ROW} ${termTitle}`),
+
+  firmRows: (invoiceNumber: string) =>
+    PageElements.located(
+      By.role('group', { name: new RegExp(`^${FIRM_ROW} `) }),
+    )
+      .of(conversionDialog(invoiceNumber))
+      .describedAs('firm rows'),
+
+  /** one `role="group"` per active forecast, named «کاهش پیش‌بینی <termTitle>». */
+  shrinkRow: (invoiceNumber: string, termTitle: string) =>
+    groupNamed(conversionDialog(invoiceNumber), `${SHRINK_ROW} ${termTitle}`),
+
+  shrinkRows: (invoiceNumber: string) =>
+    PageElements.located(
+      By.role('group', { name: new RegExp(`^${SHRINK_ROW} `) }),
+    )
+      .of(conversionDialog(invoiceNumber))
+      .describedAs('forecast shrink rows'),
+
+  /** a row's `<legend>` — its name. Structural, ungated; scope with `.of(row)`. */
+  rowLegend: () => PageElement.located(By.css('legend')).describedAs('legend'),
+
+  /** a firm row's input «مبلغ (ریال)» and its Jalali date field «سررسید». */
+  firmAmountField: (row: Answerable<PageElement>) =>
+    inputIn(row, 'مبلغ (ریال)'),
+  firmDueDateField: (row: Answerable<PageElement>) =>
+    jalaliDateIn(row, 'سررسید'),
+
+  /** a forecast row's input «کاهش (ریال)» and its Jalali date field «تاریخ مانده». */
+  shrinkField: (row: Answerable<PageElement>) => inputIn(row, 'کاهش (ریال)'),
+  remainderDateField: (row: Answerable<PageElement>) =>
+    jalaliDateIn(row, 'تاریخ مانده'),
+
+  /** «تبدیل» in the conversion dialog, «ثبت» in the undo dialog. */
+  convertSubmitButton: (invoiceNumber: string) =>
+    buttonIn(conversionDialog(invoiceNumber), 'تبدیل'),
+  undoSubmitButton: (invoiceNumber: string) =>
+    buttonIn(undoDialog(invoiceNumber), SUBMIT),
+};
+
 export const ProformaPage = {
   /** ASSUMPTION: the `<h1>` reads «پیش‌فاکتور <number>». */
   heading: (number: string) =>

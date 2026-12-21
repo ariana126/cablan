@@ -168,6 +168,7 @@ describe('ProformaStatus — settlement terms, deliveries and obligations', () =
         at: NOW,
         reason: null,
         approvalDate: null,
+        invoiceReference: null,
       });
     });
 
@@ -830,5 +831,6 @@ function stateOf(sut: ProformaStatus): ProformaStatusState {
     terms: sut.settlementTerms(),
     deliveries: sut.deliveries(),
     obligations: sut.obligations(),
+    conversions: sut.conversions(),
   };
 }

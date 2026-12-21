@@ -16700,6 +16700,8 @@ paths:
                             - TermsChanged
                             - DeliveriesRegistered
                             - DeliveriesChanged
+                            - InvoiceConverted
+                            - ConversionUndone
                           example: Edited
                   total:
                     type: number
@@ -16836,6 +16838,8 @@ paths:
                         - TermsChanged
                         - DeliveriesRegistered
                         - DeliveriesChanged
+                        - InvoiceConverted
+                        - ConversionUndone
                     example:
                       - Registered
                       - Edited
@@ -17393,8 +17397,8 @@ paths:
                     example: این پیش‌فاکتور در اطلاعات فروش یافت نشد.
         '409':
           description: >-
-            The status moved since the user saw it, or the move is not allowed
-            from it
+            The status moved since the user saw it, the move is not allowed from
+            it, or (step back, void) an invoice is converted
           content:
             application/json:
               schema:
@@ -17429,6 +17433,22 @@ paths:
                       detail:
                         type: string
                         example: این تغییر وضعیت در وضعیت فعلی پیش‌فاکتور مجاز نیست.
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/proforma-has-converted-invoices
+                      title:
+                        type: string
+                        example: Proforma Has Converted Invoices
+                      status:
+                        type: number
+                        example: 409
+                      detail:
+                        type: string
+                        example: >-
+                          این پیش‌فاکتور فاکتور تبدیل‌شده دارد؛ ابتدا تبدیل‌ها
+                          را برگردانید.
         '503':
           description: Nosa, where the sales documents are kept, cannot be read
           content:
@@ -17555,8 +17575,8 @@ paths:
                     example: این پیش‌فاکتور در اطلاعات فروش یافت نشد.
         '409':
           description: >-
-            The status moved since the user saw it, or the move is not allowed
-            from it
+            The status moved since the user saw it, the move is not allowed from
+            it, or (step back, void) an invoice is converted
           content:
             application/json:
               schema:
@@ -17591,6 +17611,22 @@ paths:
                       detail:
                         type: string
                         example: این تغییر وضعیت در وضعیت فعلی پیش‌فاکتور مجاز نیست.
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/proforma-has-converted-invoices
+                      title:
+                        type: string
+                        example: Proforma Has Converted Invoices
+                      status:
+                        type: number
+                        example: 409
+                      detail:
+                        type: string
+                        example: >-
+                          این پیش‌فاکتور فاکتور تبدیل‌شده دارد؛ ابتدا تبدیل‌ها
+                          را برگردانید.
         '503':
           description: Nosa, where the sales documents are kept, cannot be read
           content:
@@ -17717,8 +17753,8 @@ paths:
                     example: این پیش‌فاکتور در اطلاعات فروش یافت نشد.
         '409':
           description: >-
-            The status moved since the user saw it, or the move is not allowed
-            from it
+            The status moved since the user saw it, the move is not allowed from
+            it, or (step back, void) an invoice is converted
           content:
             application/json:
               schema:
@@ -17753,6 +17789,22 @@ paths:
                       detail:
                         type: string
                         example: این تغییر وضعیت در وضعیت فعلی پیش‌فاکتور مجاز نیست.
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/proforma-has-converted-invoices
+                      title:
+                        type: string
+                        example: Proforma Has Converted Invoices
+                      status:
+                        type: number
+                        example: 409
+                      detail:
+                        type: string
+                        example: >-
+                          این پیش‌فاکتور فاکتور تبدیل‌شده دارد؛ ابتدا تبدیل‌ها
+                          را برگردانید.
         '503':
           description: Nosa, where the sales documents are kept, cannot be read
           content:
@@ -17879,8 +17931,8 @@ paths:
                     example: این پیش‌فاکتور در اطلاعات فروش یافت نشد.
         '409':
           description: >-
-            The status moved since the user saw it, or the move is not allowed
-            from it
+            The status moved since the user saw it, the move is not allowed from
+            it, or (step back, void) an invoice is converted
           content:
             application/json:
               schema:
@@ -17915,6 +17967,22 @@ paths:
                       detail:
                         type: string
                         example: این تغییر وضعیت در وضعیت فعلی پیش‌فاکتور مجاز نیست.
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/proforma-has-converted-invoices
+                      title:
+                        type: string
+                        example: Proforma Has Converted Invoices
+                      status:
+                        type: number
+                        example: 409
+                      detail:
+                        type: string
+                        example: >-
+                          این پیش‌فاکتور فاکتور تبدیل‌شده دارد؛ ابتدا تبدیل‌ها
+                          را برگردانید.
         '503':
           description: Nosa, where the sales documents are kept, cannot be read
           content:
@@ -18131,8 +18199,8 @@ paths:
                     example: این پیش‌فاکتور در اطلاعات فروش یافت نشد.
         '409':
           description: >-
-            The pro-forma changed since the user read it, or it is void or
-            closed
+            The pro-forma changed since the user read it, it is void or closed,
+            or an invoice is converted
           content:
             application/json:
               schema:
@@ -18168,6 +18236,22 @@ paths:
                         example: >-
                           شرایط تسویه و برنامه تحویل پیش‌فاکتور باطل یا مختومه
                           تغییر نمی کند؛ ابتدا آن را بازگشایی کنید.
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/settlement-terms-locked-by-conversion
+                      title:
+                        type: string
+                        example: Settlement Terms Locked By Conversion
+                      status:
+                        type: number
+                        example: 409
+                      detail:
+                        type: string
+                        example: >-
+                          شرایط تسویه پیش‌فاکتوری که فاکتور تبدیل‌شده دارد تغییر
+                          نمی کند؛ ابتدا تبدیل‌ها را برگردانید.
         '503':
           description: Nosa, where the sales documents are kept, cannot be read
           content:
@@ -18395,6 +18479,693 @@ paths:
         Save an awaiting or approved pro-forma’s delivery schedule, the whole
         schedule; once approved, with a reason, obligations following a re-dated
         delivery re-dated
+      tags:
+        - Finance
+  /api/finance/proformas/{reference}/invoices/{invoiceReference}/conversion-proposal:
+    get:
+      operationId: ProformaController_conversionProposal
+      parameters:
+        - name: reference
+          required: true
+          in: path
+          schema:
+            type: string
+        - name: invoiceReference
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConversionProposalView'
+        '401':
+          description: ''
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: about:blank
+                  title:
+                    type: string
+                    example: Unauthorized
+                  status:
+                    type: number
+                    example: 401
+        '403':
+          description: The signed-in user’s role may not do this
+        '404':
+          description: >-
+            The pro-forma is not in the sales data now, or Nosa does not link
+            this invoice to it
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - properties:
+                      type:
+                        type: string
+                        example: https://my-api-doc.dev/problems/proforma-not-found
+                      title:
+                        type: string
+                        example: Proforma Not Found
+                      status:
+                        type: number
+                        example: 404
+                      detail:
+                        type: string
+                        example: این پیش‌فاکتور در اطلاعات فروش یافت نشد.
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/proforma-invoice-not-found
+                      title:
+                        type: string
+                        example: Proforma Invoice Not Found
+                      status:
+                        type: number
+                        example: 404
+                      detail:
+                        type: string
+                        example: >-
+                          این فاکتور در نوسا از روی این پیش‌فاکتور صادر نشده
+                          است.
+        '409':
+          description: A conversion’s condition does not hold
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - properties:
+                      type:
+                        type: string
+                        example: https://my-api-doc.dev/problems/proforma-not-approved
+                      title:
+                        type: string
+                        example: Proforma Not Approved
+                      status:
+                        type: number
+                        example: 409
+                      detail:
+                        type: string
+                        example: این پیش‌فاکتور تأییدشده نیست.
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/settlement-terms-incomplete
+                      title:
+                        type: string
+                        example: Settlement Terms Incomplete
+                      status:
+                        type: number
+                        example: 409
+                      detail:
+                        type: string
+                        example: >-
+                          شرایط تسویه این پیش‌فاکتور کامل نیست؛ ابتدا آن را کامل
+                          کنید.
+                  - properties:
+                      type:
+                        type: string
+                        example: https://my-api-doc.dev/problems/obligations-mismatch
+                      title:
+                        type: string
+                        example: Obligations Mismatch
+                      status:
+                        type: number
+                        example: 409
+                      detail:
+                        type: string
+                        example: >-
+                          مبلغ نهایی این پیش‌فاکتور در نوسا با تعهدات آن نمی
+                          خواند؛ ابتدا شرایط تسویه را دوباره ثبت کنید.
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/invoice-already-converted
+                      title:
+                        type: string
+                        example: Invoice Already Converted
+                      status:
+                        type: number
+                        example: 409
+                      detail:
+                        type: string
+                        example: این فاکتور قبلاً برای این پیش‌فاکتور تبدیل شده است.
+                  - properties:
+                      type:
+                        type: string
+                        example: https://my-api-doc.dev/problems/invoice-amount-zero
+                      title:
+                        type: string
+                        example: Invoice Amount Zero
+                      status:
+                        type: number
+                        example: 409
+                      detail:
+                        type: string
+                        example: مبلغ این فاکتور برای این پیش‌فاکتور صفر است.
+        '503':
+          description: Nosa, where the sales documents are kept, cannot be read
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: https://my-api-doc.dev/problems/sales-data-unavailable
+                  title:
+                    type: string
+                    example: Sales Data Unavailable
+                  status:
+                    type: number
+                    example: 503
+                  detail:
+                    type: string
+                    example: اطلاعات نوسا در دسترس نیست
+      security:
+        - bearer: []
+      summary: >-
+        The proposal for converting one invoice of the pro-forma into firm
+        obligations (design §5.2); changes nothing
+      tags:
+        - Finance
+  /api/finance/proformas/{reference}/invoices/{invoiceReference}/conversion:
+    post:
+      operationId: ProformaController_convertInvoice
+      parameters:
+        - name: reference
+          required: true
+          in: path
+          schema:
+            type: string
+        - name: invoiceReference
+          required: true
+          in: path
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConvertInvoiceDto'
+      responses:
+        '204':
+          description: Converted
+        '400':
+          description: >-
+            A malformed body (validation-error), or a refused reason, approval
+            date, term or delivery
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - properties:
+                      type:
+                        type: string
+                        example: https://my-api-doc.dev/problems/validation-error
+                      title:
+                        type: string
+                        example: Validation Error
+                      status:
+                        type: number
+                        example: 400
+                      detail:
+                        type: string
+                        example: One or more fields failed validation.
+                      errors:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            field:
+                              type: string
+                              example: email
+                            message:
+                              type: string
+                              example: email must be an email
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/conversion-firm-amount-zero
+                      title:
+                        type: string
+                        example: Conversion Firm Amount Zero
+                      status:
+                        type: number
+                        example: 400
+                      detail:
+                        type: string
+                        example: مبلغ هر تعهد قطعی باید بیشتر از صفر باشد.
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/settlement-due-date-before-proforma
+                      title:
+                        type: string
+                        example: Settlement Due Date Before Proforma
+                      status:
+                        type: number
+                        example: 400
+                      detail:
+                        type: string
+                        example: تاریخ سررسید نمی تواند قبل از تاریخ پیش‌فاکتور باشد.
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/conversion-firm-total-mismatch
+                      title:
+                        type: string
+                        example: Conversion Firm Total Mismatch
+                      status:
+                        type: number
+                        example: 400
+                      detail:
+                        type: string
+                        example: جمع تعهدات قطعی باید با مبلغ قابل تبدیل برابر باشد.
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/conversion-forecast-below-zero
+                      title:
+                        type: string
+                        example: Conversion Forecast Below Zero
+                      status:
+                        type: number
+                        example: 400
+                      detail:
+                        type: string
+                        example: هیچ پیش‌بینی ای نمی تواند کمتر از صفر شود.
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/conversion-shrink-total-mismatch
+                      title:
+                        type: string
+                        example: Conversion Shrink Total Mismatch
+                      status:
+                        type: number
+                        example: 400
+                      detail:
+                        type: string
+                        example: >-
+                          جمع کاهش پیش‌بینی ها باید با مبلغ قابل تبدیل برابر
+                          باشد.
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/proforma-move-reason-required
+                      title:
+                        type: string
+                        example: Proforma Move Reason Required
+                      status:
+                        type: number
+                        example: 400
+                      detail:
+                        type: string
+                        example: دلیل را بنویسید.
+        '401':
+          description: ''
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: about:blank
+                  title:
+                    type: string
+                    example: Unauthorized
+                  status:
+                    type: number
+                    example: 401
+        '403':
+          description: The signed-in user’s role may not do this
+        '404':
+          description: >-
+            The pro-forma is not in the sales data now, or Nosa does not link
+            this invoice to it
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - properties:
+                      type:
+                        type: string
+                        example: https://my-api-doc.dev/problems/proforma-not-found
+                      title:
+                        type: string
+                        example: Proforma Not Found
+                      status:
+                        type: number
+                        example: 404
+                      detail:
+                        type: string
+                        example: این پیش‌فاکتور در اطلاعات فروش یافت نشد.
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/proforma-invoice-not-found
+                      title:
+                        type: string
+                        example: Proforma Invoice Not Found
+                      status:
+                        type: number
+                        example: 404
+                      detail:
+                        type: string
+                        example: >-
+                          این فاکتور در نوسا از روی این پیش‌فاکتور صادر نشده
+                          است.
+        '409':
+          description: >-
+            The pro-forma changed since the user read it, the invoice’s amount
+            changed since the proposal, or a conversion’s condition does not
+            hold
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - properties:
+                      type:
+                        type: string
+                        example: https://my-api-doc.dev/problems/proforma-changed
+                      title:
+                        type: string
+                        example: Proforma Changed
+                      status:
+                        type: number
+                        example: 409
+                      detail:
+                        type: string
+                        example: >-
+                          این پیش‌فاکتور در این فاصله توسط کاربر دیگری تغییر
+                          کرده است. صفحه را دوباره بارگذاری کنید.
+                  - properties:
+                      type:
+                        type: string
+                        example: https://my-api-doc.dev/problems/invoice-amount-changed
+                      title:
+                        type: string
+                        example: Invoice Amount Changed
+                      status:
+                        type: number
+                        example: 409
+                      detail:
+                        type: string
+                        example: >-
+                          مبلغ این فاکتور برای این پیش‌فاکتور در نوسا تغییر کرده
+                          است؛ پیشنهاد را دوباره ببینید.
+                  - properties:
+                      type:
+                        type: string
+                        example: https://my-api-doc.dev/problems/proforma-not-approved
+                      title:
+                        type: string
+                        example: Proforma Not Approved
+                      status:
+                        type: number
+                        example: 409
+                      detail:
+                        type: string
+                        example: این پیش‌فاکتور تأییدشده نیست.
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/settlement-terms-incomplete
+                      title:
+                        type: string
+                        example: Settlement Terms Incomplete
+                      status:
+                        type: number
+                        example: 409
+                      detail:
+                        type: string
+                        example: >-
+                          شرایط تسویه این پیش‌فاکتور کامل نیست؛ ابتدا آن را کامل
+                          کنید.
+                  - properties:
+                      type:
+                        type: string
+                        example: https://my-api-doc.dev/problems/obligations-mismatch
+                      title:
+                        type: string
+                        example: Obligations Mismatch
+                      status:
+                        type: number
+                        example: 409
+                      detail:
+                        type: string
+                        example: >-
+                          مبلغ نهایی این پیش‌فاکتور در نوسا با تعهدات آن نمی
+                          خواند؛ ابتدا شرایط تسویه را دوباره ثبت کنید.
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/invoice-already-converted
+                      title:
+                        type: string
+                        example: Invoice Already Converted
+                      status:
+                        type: number
+                        example: 409
+                      detail:
+                        type: string
+                        example: این فاکتور قبلاً برای این پیش‌فاکتور تبدیل شده است.
+                  - properties:
+                      type:
+                        type: string
+                        example: https://my-api-doc.dev/problems/invoice-amount-zero
+                      title:
+                        type: string
+                        example: Invoice Amount Zero
+                      status:
+                        type: number
+                        example: 409
+                      detail:
+                        type: string
+                        example: مبلغ این فاکتور برای این پیش‌فاکتور صفر است.
+        '503':
+          description: Nosa, where the sales documents are kept, cannot be read
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: https://my-api-doc.dev/problems/sales-data-unavailable
+                  title:
+                    type: string
+                    example: Sales Data Unavailable
+                  status:
+                    type: number
+                    example: 503
+                  detail:
+                    type: string
+                    example: اطلاعات نوسا در دسترس نیست
+      security:
+        - bearer: []
+      summary: >-
+        Convert one invoice of an approved pro-forma into firm obligations, its
+        forecasts shrunk; a reason when a row differs from the proposal
+      tags:
+        - Finance
+  /api/finance/proformas/{reference}/invoices/{invoiceReference}/conversion-undo:
+    post:
+      operationId: ProformaController_undoConversion
+      parameters:
+        - name: reference
+          required: true
+          in: path
+          schema:
+            type: string
+        - name: invoiceReference
+          required: true
+          in: path
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UndoConversionDto'
+      responses:
+        '204':
+          description: Undone
+        '400':
+          description: >-
+            A malformed body (validation-error), or a refused reason, approval
+            date, term or delivery
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - properties:
+                      type:
+                        type: string
+                        example: https://my-api-doc.dev/problems/validation-error
+                      title:
+                        type: string
+                        example: Validation Error
+                      status:
+                        type: number
+                        example: 400
+                      detail:
+                        type: string
+                        example: One or more fields failed validation.
+                      errors:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            field:
+                              type: string
+                              example: email
+                            message:
+                              type: string
+                              example: email must be an email
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/proforma-move-reason-required
+                      title:
+                        type: string
+                        example: Proforma Move Reason Required
+                      status:
+                        type: number
+                        example: 400
+                      detail:
+                        type: string
+                        example: دلیل را بنویسید.
+        '401':
+          description: ''
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: about:blank
+                  title:
+                    type: string
+                    example: Unauthorized
+                  status:
+                    type: number
+                    example: 401
+        '403':
+          description: The signed-in user’s role may not do this
+        '404':
+          description: >-
+            The pro-forma is not in the sales data now, or the invoice has no
+            active conversion on it
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - properties:
+                      type:
+                        type: string
+                        example: https://my-api-doc.dev/problems/proforma-not-found
+                      title:
+                        type: string
+                        example: Proforma Not Found
+                      status:
+                        type: number
+                        example: 404
+                      detail:
+                        type: string
+                        example: این پیش‌فاکتور در اطلاعات فروش یافت نشد.
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/invoice-conversion-not-found
+                      title:
+                        type: string
+                        example: Invoice Conversion Not Found
+                      status:
+                        type: number
+                        example: 404
+                      detail:
+                        type: string
+                        example: این فاکتور برای این پیش‌فاکتور تبدیل نشده است.
+        '409':
+          description: The pro-forma changed since the user read it, or it is not approved
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - properties:
+                      type:
+                        type: string
+                        example: https://my-api-doc.dev/problems/proforma-changed
+                      title:
+                        type: string
+                        example: Proforma Changed
+                      status:
+                        type: number
+                        example: 409
+                      detail:
+                        type: string
+                        example: >-
+                          این پیش‌فاکتور در این فاصله توسط کاربر دیگری تغییر
+                          کرده است. صفحه را دوباره بارگذاری کنید.
+                  - properties:
+                      type:
+                        type: string
+                        example: https://my-api-doc.dev/problems/proforma-not-approved
+                      title:
+                        type: string
+                        example: Proforma Not Approved
+                      status:
+                        type: number
+                        example: 409
+                      detail:
+                        type: string
+                        example: این پیش‌فاکتور تأییدشده نیست.
+        '503':
+          description: Nosa, where the sales documents are kept, cannot be read
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: https://my-api-doc.dev/problems/sales-data-unavailable
+                  title:
+                    type: string
+                    example: Sales Data Unavailable
+                  status:
+                    type: number
+                    example: 503
+                  detail:
+                    type: string
+                    example: اطلاعات نوسا در دسترس نیست
+      security:
+        - bearer: []
+      summary: >-
+        Undo an invoice’s active conversion on an approved pro-forma, with a
+        reason; Nosa’s link is not required
       tags:
         - Finance
 info:
@@ -20552,6 +21323,8 @@ components:
               - TermsChanged
               - DeliveriesRegistered
               - DeliveriesChanged
+              - InvoiceConverted
+              - ConversionUndone
           example:
             - Edited
         recordId:
@@ -20640,7 +21413,7 @@ components:
           type: array
           description: >-
             What needs follow-up as of today in Tehran, in this order; the
-            expiry flags only while awaiting or approved
+            expiry flags only while awaiting
           example:
             - no-validity-date
           items:
@@ -20652,6 +21425,8 @@ components:
               - no-detail-code
               - incomplete-terms
               - obligations-mismatch
+              - invoice-to-convert
+              - invoice-mismatch
       required:
         - reference
         - number
@@ -20671,6 +21446,21 @@ components:
             $ref: '#/components/schemas/ProformaView'
       required:
         - items
+    InvoiceRefView:
+      type: object
+      properties:
+        reference:
+          type: string
+          description: Nosa’s key for the invoice — opaque, never parsed
+          example: inv-1405100101
+        number:
+          type: string
+          nullable: true
+          description: null when Nosa no longer links it to this pro-forma
+          example: '1405100101'
+      required:
+        - reference
+        - number
     ProformaMoveView:
       type: object
       properties:
@@ -20686,9 +21476,11 @@ components:
             - change-terms
             - register-deliveries
             - change-deliveries
+            - convert-invoice
+            - undo-conversion
           description: >-
-            A status move, or (area 2) a save of its terms or deliveries, the
-            status unchanged
+            A status move, (area 2) a save of its terms or deliveries, or (area
+            3) an invoice’s conversion or its undo, the status unchanged
           example: approve
         fromStatus:
           type: string
@@ -20727,6 +21519,13 @@ components:
           nullable: true
           description: An approval’s only
           example: '2026-12-18'
+        invoice:
+          nullable: true
+          description: The invoice of a convert-invoice or undo-conversion entry
+          example: null
+          type: object
+          allOf:
+            - $ref: '#/components/schemas/InvoiceRefView'
       required:
         - move
         - fromStatus
@@ -20735,6 +21534,7 @@ components:
         - at
         - reason
         - approvalDate
+        - invoice
     SettlementTermView:
       type: object
       properties:
@@ -20870,6 +21670,10 @@ components:
     ObligationView:
       type: object
       properties:
+        id:
+          type: string
+          description: Its identity, given when it was made
+          example: 6f1c1f5e-7a8b-4c2d-9e3f-0a1b2c3d4e5f
         termTitle:
           type: string
           description: Its term’s title when it was made
@@ -20913,6 +21717,8 @@ components:
             - stepped-back
             - voided
             - closed
+            - converted
+            - conversion-undone
           nullable: true
           description: What took it out of the totals; null while active
           example: null
@@ -20921,7 +21727,24 @@ components:
           format: date-time
           nullable: true
           example: null
+        invoice:
+          nullable: true
+          description: The invoice a firm obligation came from (area 3)
+          example: null
+          type: object
+          allOf:
+            - $ref: '#/components/schemas/InvoiceRefView'
+        outInvoice:
+          nullable: true
+          description: >-
+            The invoice whose conversion took it out, set when outReason is
+            converted
+          example: null
+          type: object
+          allOf:
+            - $ref: '#/components/schemas/InvoiceRefView'
       required:
+        - id
         - termTitle
         - kind
         - amount
@@ -20930,6 +21753,63 @@ components:
         - state
         - outReason
         - outAt
+        - invoice
+        - outInvoice
+    ProformaInvoiceView:
+      type: object
+      properties:
+        reference:
+          type: string
+          description: Nosa’s key for the invoice — opaque, never parsed
+          example: inv-1405100101
+        number:
+          type: string
+          nullable: true
+          description: null when Nosa no longer links it to this pro-forma
+          example: '1405100101'
+        date:
+          type: string
+          format: date
+          nullable: true
+          example: '2026-12-23'
+        amountForProforma:
+          type: number
+          nullable: true
+          description: In Rial, its lines from this pro-forma; null when not linked
+          example: 10000000
+        totalAmount:
+          type: number
+          nullable: true
+          description: In Rial, every line; null when not linked
+          example: 12000000
+        linked:
+          type: boolean
+          description: Nosa links it to this pro-forma now
+          example: true
+        status:
+          type: string
+          enum:
+            - converted
+            - not-converted
+          example: converted
+        canConvert:
+          type: boolean
+          description: Every condition of a conversion holds now
+          example: false
+        canUndo:
+          type: boolean
+          description: Converted, and the pro-forma approved
+          example: true
+      required:
+        - reference
+        - number
+        - date
+        - amountForProforma
+        - totalAmount
+        - linked
+        - status
+        - canConvert
+        - canUndo
     ProformaDetailView:
       type: object
       properties:
@@ -20977,7 +21857,7 @@ components:
           type: array
           description: >-
             What needs follow-up as of today in Tehran, in this order; the
-            expiry flags only while awaiting or approved
+            expiry flags only while awaiting
           example:
             - no-validity-date
           items:
@@ -20989,6 +21869,8 @@ components:
               - no-detail-code
               - incomplete-terms
               - obligations-mismatch
+              - invoice-to-convert
+              - invoice-mismatch
         allowedMoves:
           type: array
           description: The moves its status allows now, in this order
@@ -21037,11 +21919,21 @@ components:
             $ref: '#/components/schemas/DeliveryView'
         obligations:
           description: >-
-            Active first in term order, then those taken out — the most recently
-            taken out first; [] when none
+            Active first — firm before forecast: firms of the terms in term
+            order, then firms from invoices by conversion order, then forecasts
+            in term order — then those taken out, the most recently taken out
+            first; [] when none
           type: array
           items:
             $ref: '#/components/schemas/ObligationView'
+        invoices:
+          description: >-
+            Every invoice Nosa links to it now, then any of an active conversion
+            Nosa no longer links; by date, then number, unlinked last; [] when
+            none
+          type: array
+          items:
+            $ref: '#/components/schemas/ProformaInvoiceView'
       required:
         - reference
         - number
@@ -21060,6 +21952,7 @@ components:
         - settlementTerms
         - deliveries
         - obligations
+        - invoices
     ApproveProformaDto:
       type: object
       properties:
@@ -21258,3 +22151,245 @@ components:
       required:
         - expectedVersion
         - deliveries
+    ProposalInvoiceView:
+      type: object
+      properties:
+        reference:
+          type: string
+          example: inv-1405100101
+        number:
+          type: string
+          example: '1405100101'
+        date:
+          type: string
+          format: date
+          example: '2026-12-23'
+        amountForProforma:
+          type: number
+          example: 10000000
+        totalAmount:
+          type: number
+          example: 12000000
+      required:
+        - reference
+        - number
+        - date
+        - amountForProforma
+        - totalAmount
+    ProposedFirmView:
+      type: object
+      properties:
+        termPosition:
+          type: number
+          example: 1
+        termTitle:
+          type: string
+          example: قسط 1
+        amount:
+          type: number
+          description: In Rial
+          example: 7000000
+        dueDate:
+          type: string
+          format: date
+          example: '2027-01-22'
+        methods:
+          type: array
+          example:
+            - cheque
+          items:
+            type: string
+            enum:
+              - cash
+              - cheque
+              - credit
+              - goods
+      required:
+        - termPosition
+        - termTitle
+        - amount
+        - dueDate
+        - methods
+    ProposedShrinkView:
+      type: object
+      properties:
+        obligationId:
+          type: string
+          description: The active forecast’s id
+        termTitle:
+          type: string
+          example: قسط 1
+        currentAmount:
+          type: number
+          example: 35000000
+        shrink:
+          type: number
+          example: 7000000
+        remainingAmount:
+          type: number
+          example: 28000000
+        remainderDueDate:
+          type: string
+          format: date
+          example: '2027-01-25'
+      required:
+        - obligationId
+        - termTitle
+        - currentAmount
+        - shrink
+        - remainingAmount
+        - remainderDueDate
+    ConversionProposalView:
+      type: object
+      properties:
+        invoice:
+          $ref: '#/components/schemas/ProposalInvoiceView'
+        prepaymentShare:
+          type: number
+          description: s, deducted from the invoice for the prepayment
+          example: 3000000
+        prepaymentShareLeft:
+          type: number
+          description: 'Pp − U: the prepayment share left before this invoice'
+          example: 30000000
+        convertible:
+          type: number
+          description: f = I − s
+          example: 7000000
+        firm:
+          description: In term order; a row rounding to 0 left out
+          type: array
+          items:
+            $ref: '#/components/schemas/ProposedFirmView'
+        shrinks:
+          description: Every active forecast, in term order, a shrink of 0 included
+          type: array
+          items:
+            $ref: '#/components/schemas/ProposedShrinkView'
+        shrinkTotal:
+          type: number
+          description: min(f, Σ active forecasts)
+          example: 7000000
+        surplus:
+          type: number
+          description: f − shrinkTotal
+          example: 0
+        version:
+          type: number
+          description: The record’s version, sent back as expectedVersion
+          example: 3
+      required:
+        - invoice
+        - prepaymentShare
+        - prepaymentShareLeft
+        - convertible
+        - firm
+        - shrinks
+        - shrinkTotal
+        - surplus
+        - version
+    ConversionFirmDto:
+      type: object
+      properties:
+        termPosition:
+          type: number
+          minimum: 0
+          description: >-
+            The proposal’s term position; exactly the proposal’s, once each
+            (else 400 validation-error)
+          example: 1
+        amount:
+          type: number
+          minimum: 0
+          maximum: 9007199254740991
+          description: In Rial; 0 is 400 conversion-firm-amount-zero
+          example: 7000000
+        dueDate:
+          type: string
+          format: date
+          example: '2027-01-22'
+      required:
+        - termPosition
+        - amount
+        - dueDate
+    ConversionShrinkDto:
+      type: object
+      properties:
+        obligationId:
+          type: string
+          description: >-
+            An active forecast’s id, once each (else 400 validation-error); one
+            left out shrinks 0, its date kept
+        shrink:
+          type: number
+          minimum: 0
+          maximum: 9007199254740991
+          description: In Rial
+          example: 7000000
+        remainderDueDate:
+          type: string
+          format: date
+          example: '2027-01-25'
+      required:
+        - obligationId
+        - shrink
+        - remainderDueDate
+    ConvertInvoiceDto:
+      type: object
+      properties:
+        expectedVersion:
+          type: number
+          minimum: 0
+          description: >-
+            The pro-forma’s version the user saw (its detail’s `version`);
+            another current version is 409 proforma-changed
+          example: 3
+        expectedInvoiceAmount:
+          type: number
+          minimum: 0
+          maximum: 9007199254740991
+          description: >-
+            The invoice’s amount for the pro-forma the proposal was made from;
+            another amount now is 409 invoice-amount-changed
+          example: 10000000
+        reason:
+          type: string
+          nullable: true
+          maxLength: 500
+          example: null
+          description: >-
+            Why; trimmed. Required and not blank only when a row differs from
+            the proposal (400 proforma-move-reason-required)
+        firm:
+          type: array
+          items:
+            $ref: '#/components/schemas/ConversionFirmDto'
+        shrinks:
+          type: array
+          items:
+            $ref: '#/components/schemas/ConversionShrinkDto'
+      required:
+        - expectedVersion
+        - expectedInvoiceAmount
+        - firm
+        - shrinks
+    UndoConversionDto:
+      type: object
+      properties:
+        expectedVersion:
+          type: number
+          minimum: 0
+          description: >-
+            The pro-forma’s version the user saw (its detail’s `version`);
+            another current version is 409 proforma-changed
+          example: 4
+        reason:
+          type: string
+          nullable: true
+          maxLength: 500
+          example: null
+          description: >-
+            Why; trimmed. Missing or blank is 400 proforma-move-reason-required,
+            after the other checks
+      required:
+        - expectedVersion

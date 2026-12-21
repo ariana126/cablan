@@ -25,6 +25,7 @@ model ProformaStatusRecord {
   terms               ProformaSettlementTerm[]
   deliveries          ProformaDelivery[]
   obligations         ProformaObligation[]
+  conversions         ProformaInvoiceConversion[]
 
   @@map("proforma_status")
 }
@@ -39,6 +40,7 @@ model ProformaStatusMove {
   position     Int
   // 'approve' | 'step-back' | 'void' | 'close' | 'reopen' | 'register-terms'
   // | 'change-terms' | 'register-deliveries' | 'change-deliveries'
+  // | 'convert-invoice' | 'undo-conversion'
   move         String
   fromStatus   String               @map("from_status")
   toStatus     String               @map("to_status")
@@ -51,6 +53,8 @@ model ProformaStatusMove {
   reason       String?
   // An approval's only.
   approvalDate DateTime?            @map("approval_date") @db.Date
+  // The invoice a conversion or its undo was about (area 3): Nosa's key.
+  invoiceReference String?          @map("invoice_reference")
 
   record ProformaStatusRecord @relation(fields: [reference], references: [reference], onDelete: Restrict)
 
@@ -119,14 +123,74 @@ model ProformaObligation {
   methods      String[]
   // 'active' | 'out'
   state        String
-  // 'terms-changed' | 'delivery-date-changed' | 'stepped-back' | 'voided' | 'closed'
+  // 'terms-changed' | 'delivery-date-changed' | 'stepped-back' | 'voided' |
+  // 'closed' | 'converted' | 'conversion-undone'
   outReason    String?              @map("out_reason")
   outAt        DateTime?            @map("out_at") @db.Timestamptz
   // The record's version the write taking it out produced.
   outVersion   Int?                 @map("out_version")
+  // The conversion a firm obligation came from (area 3); null for a term's own.
+  conversionId String?              @map("conversion_id")
+
+  record     ProformaStatusRecord       @relation(fields: [reference], references: [reference], onDelete: Restrict)
+  conversion ProformaInvoiceConversion? @relation(fields: [conversionId], references: [id], onDelete: Restrict)
+
+  @@unique([reference, position])
+  @@map("proforma_obligation")
+}
+
+// An invoice converted into firm obligations on a pro-forma (area 3): Cablan's
+// own record, inserted once and never deleted — an undo only marks it undone.
+// It holds Nosa's key for the invoice and the amounts as converted (I and the
+// prepayment share), which are the conversion's own facts, not Nosa's now.
+model ProformaInvoiceConversion {
+  // Given by the domain when it is made.
+  id               String                     @id
+  reference        String
+  // 0-based, in the order made: the conversions' order.
+  position         Int
+  // Nosa's key for the invoice (opaque).
+  invoiceReference String                     @map("invoice_reference")
+  // I: the invoice's amount for the pro-forma when it was converted.
+  invoiceAmount    BigInt                     @map("invoice_amount")
+  prepaymentShare  BigInt                     @map("prepayment_share")
+  surplus          BigInt
+  reason           String?
+  byUserId         String                     @map("by_user_id")
+  byName           String                     @map("by_name")
+  convertedAt      DateTime                   @map("converted_at") @db.Timestamptz
+  // Set together, once, by its undo.
+  undoneByUserId   String?                    @map("undone_by_user_id")
+  undoneByName     String?                    @map("undone_by_name")
+  undoneAt         DateTime?                  @map("undone_at") @db.Timestamptz
+  undoReason       String?                    @map("undo_reason")
+  // The record's version the undo produced.
+  undoneVersion    Int?                       @map("undone_version")
+  shrinks          ProformaConversionShrink[]
+  obligations      ProformaObligation[]
 
   record ProformaStatusRecord @relation(fields: [reference], references: [reference], onDelete: Restrict)
 
   @@unique([reference, position])
-  @@map("proforma_obligation")
+  @@map("proforma_invoice_conversion")
+}
+
+// A forecast a conversion took out: by how much it shrank, the row that came
+// back with the remainder (null when shrunk to 0), and its delivery's date then.
+model ProformaConversionShrink {
+  conversionId String                    @map("conversion_id")
+  // 0-based, term order.
+  position     Int
+  forecastId   String                    @map("forecast_id")
+  shrink       BigInt
+  returnedId   String?                   @map("returned_id")
+  // The date the delivery its term follows had at the conversion (null for
+  // a term following none, or an undated one): an undo re-dates a forecast
+  // shrunk to 0 only when that delivery's date changed since.
+  deliveryDate DateTime?                 @map("delivery_date") @db.Date
+
+  conversion ProformaInvoiceConversion @relation(fields: [conversionId], references: [id], onDelete: Restrict)
+
+  @@id([conversionId, position])
+  @@map("proforma_conversion_shrink")
 }

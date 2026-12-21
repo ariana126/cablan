@@ -3,7 +3,12 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { AppProforma, AppProformaDetail, ProformasGateway } from './proformas-gateway';
+import {
+  AppConversionProposal,
+  AppProforma,
+  AppProformaDetail,
+  ProformasGateway,
+} from './proformas-gateway';
 
 const PROFORMA = {
   reference: '20-1405091401',
@@ -109,6 +114,7 @@ describe('ProformasGateway', () => {
       at: '2026-12-02T06:30:00.000Z',
       reason: null,
       approvalDate: '2026-12-01',
+      invoice: null,
     };
 
     it('reads it by reference, with the moves allowed now and its history newest first', () => {
@@ -130,6 +136,7 @@ describe('ProformasGateway', () => {
         settlementTerms: null,
         deliveries: [],
         obligations: [],
+        invoices: [],
       });
     });
 
@@ -149,6 +156,7 @@ describe('ProformasGateway', () => {
           at: '',
           reason: null,
           approvalDate: null,
+          invoice: null,
         },
       ]);
     });
@@ -197,6 +205,7 @@ describe('ProformasGateway', () => {
       const deliveries = [{ number: 1, date: null, note: 'مرحله اول' }];
       const obligations = [
         {
+          id: 'o1',
           termTitle: 'پیش‌پرداخت',
           kind: 'firm',
           amount: 49776000,
@@ -205,6 +214,8 @@ describe('ProformasGateway', () => {
           state: 'out',
           outReason: 'terms-changed',
           outAt: '2026-12-14T06:30:00.000Z',
+          invoice: null,
+          outInvoice: null,
         },
       ];
       httpMock.expectOne('/api/finance/proformas/r1').flush({
@@ -245,6 +256,7 @@ describe('ProformasGateway', () => {
         settlementTerms: null,
         deliveries: [],
         obligations: [],
+        invoices: [],
       });
     });
 
@@ -308,6 +320,172 @@ describe('ProformasGateway', () => {
         expectedStatus: 'approved',
         reason: 'مشتری منصرف شد',
       });
+      request.flush(null, { status: 204, statusText: 'No Content' });
+    });
+  });
+  describe('invoices and their conversion (finance area 3)', () => {
+    const INVOICE = {
+      reference: 'inv-10347',
+      number: '10347',
+      date: '2026-12-23',
+      amountForProforma: 20000000,
+      totalAmount: 24000000,
+      linked: true,
+      status: 'not-converted',
+      canConvert: true,
+      canUndo: false,
+    };
+
+    it('reads the invoices Nosa links to the pro-forma, and where each obligation came from', () => {
+      let detail: AppProformaDetail | undefined;
+      gateway.get('r1').subscribe((value) => (detail = value));
+
+      const unlinked = {
+        ...INVOICE,
+        reference: 'inv-10301',
+        number: null,
+        date: null,
+        amountForProforma: null,
+        totalAmount: null,
+        linked: false,
+        status: 'converted',
+        canConvert: false,
+        canUndo: true,
+      };
+      httpMock.expectOne('/api/finance/proformas/r1').flush({
+        ...PROFORMA,
+        flags: ['invoice-to-convert', 'invoice-mismatch'],
+        invoices: [INVOICE, unlinked],
+        obligations: [
+          {
+            id: 'o2',
+            termTitle: 'قسط 1',
+            kind: 'firm',
+            amount: 7000000,
+            dueDate: '2027-01-22',
+            methods: ['cheque'],
+            state: 'active',
+            outReason: null,
+            outAt: null,
+            invoice: { reference: 'inv-10301', number: null },
+            outInvoice: null,
+          },
+        ],
+        history: [
+          {
+            move: 'convert-invoice',
+            fromStatus: 'approved',
+            toStatus: 'approved',
+            by: 'فرهادی',
+            at: '2026-12-24T06:30:00.000Z',
+            reason: null,
+            approvalDate: null,
+            invoice: { reference: 'inv-10301', number: '10301' },
+          },
+        ],
+      });
+
+      expect(detail?.flags).toEqual(['invoice-to-convert', 'invoice-mismatch']);
+      expect(detail?.invoices).toEqual([INVOICE, unlinked]);
+      expect(detail?.obligations[0]).toMatchObject({
+        id: 'o2',
+        invoice: { reference: 'inv-10301', number: null },
+        outInvoice: null,
+      });
+      expect(detail?.history[0].invoice).toEqual({ reference: 'inv-10301', number: '10301' });
+    });
+
+    it('reads an invoice’s conversion proposal', () => {
+      let proposal: AppConversionProposal | undefined;
+      gateway.conversionProposal('r1', 'inv-10347').subscribe((value) => (proposal = value));
+
+      const body = {
+        invoice: {
+          reference: 'inv-10347',
+          number: '10347',
+          date: '2026-12-23',
+          amountForProforma: 20000000,
+          totalAmount: 24000000,
+        },
+        prepaymentShare: 6000000,
+        prepaymentShareLeft: 30000000,
+        convertible: 14000000,
+        firm: [
+          {
+            termPosition: 2,
+            termTitle: 'قسط 1',
+            amount: 7000000,
+            dueDate: '2027-01-22',
+            methods: ['cheque'],
+          },
+        ],
+        shrinks: [
+          {
+            obligationId: 'o3',
+            termTitle: 'قسط 1',
+            currentAmount: 35000000,
+            shrink: 7000000,
+            remainingAmount: 28000000,
+            remainderDueDate: '2027-01-25',
+          },
+        ],
+        shrinkTotal: 14000000,
+        surplus: 0,
+        version: 7,
+      };
+      httpMock
+        .expectOne({
+          method: 'GET',
+          url: '/api/finance/proformas/r1/invoices/inv-10347/conversion-proposal',
+        })
+        .flush(body);
+
+      expect(proposal).toEqual(body);
+    });
+
+    it('converts an invoice with the version and invoice amount seen, every row and the reason', () => {
+      let done = false;
+      const input = {
+        expectedVersion: 7,
+        expectedInvoiceAmount: 20000000,
+        reason: 'مشتری قسط اول را بیشتر می دهد',
+        firm: [{ termPosition: 2, amount: 7000000, dueDate: '2027-01-22' }],
+        shrinks: [{ obligationId: 'o3', shrink: 7000000, remainderDueDate: '2027-01-25' }],
+      };
+      gateway.convertInvoice('r1', 'inv-10347', input).subscribe({ complete: () => (done = true) });
+
+      const request = httpMock.expectOne({
+        method: 'POST',
+        url: '/api/finance/proformas/r1/invoices/inv-10347/conversion',
+      });
+      expect(request.request.body).toEqual(input);
+      request.flush(null, { status: 204, statusText: 'No Content' });
+      expect(done).toBe(true);
+    });
+
+    it('converts without a reason when none is given — the key left out', () => {
+      gateway
+        .convertInvoice('r1', 'inv-10347', {
+          expectedVersion: 7,
+          expectedInvoiceAmount: 20000000,
+          firm: [],
+          shrinks: [],
+        })
+        .subscribe();
+
+      const request = httpMock.expectOne('/api/finance/proformas/r1/invoices/inv-10347/conversion');
+      expect('reason' in request.request.body).toBe(false);
+      request.flush(null, { status: 204, statusText: 'No Content' });
+    });
+
+    it('undoes a conversion with the version seen and the reason', () => {
+      gateway.undoConversion('r1', 'inv-10347', 8, 'فاکتور اشتباه بود').subscribe();
+
+      const request = httpMock.expectOne({
+        method: 'POST',
+        url: '/api/finance/proformas/r1/invoices/inv-10347/conversion-undo',
+      });
+      expect(request.request.body).toEqual({ expectedVersion: 8, reason: 'فاکتور اشتباه بود' });
       request.flush(null, { status: 204, statusText: 'No Content' });
     });
   });

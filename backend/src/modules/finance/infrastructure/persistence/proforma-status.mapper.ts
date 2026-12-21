@@ -4,6 +4,7 @@ import {
   Delivery,
   DeliverySchedule,
 } from '@finance/domain/value/delivery-schedule';
+import { InvoiceConversion } from '@finance/domain/value/invoice-conversion';
 import {
   Obligation,
   OBLIGATION_KINDS,
@@ -33,6 +34,10 @@ export const PROFORMA_RECORD_INCLUDE = {
   terms: { orderBy: { position: 'asc' } },
   deliveries: { orderBy: { number: 'asc' } },
   obligations: { orderBy: { position: 'asc' } },
+  conversions: {
+    orderBy: { position: 'asc' },
+    include: { shrinks: { orderBy: { position: 'asc' } } },
+  },
 } satisfies Prisma.ProformaStatusRecordInclude;
 
 export type ProformaStatusRecordRow = Prisma.ProformaStatusRecordGetPayload<{
@@ -43,6 +48,8 @@ export type ProformaSettlementTermRow =
   Prisma.ProformaSettlementTermGetPayload<object>;
 export type ProformaDeliveryRow = Prisma.ProformaDeliveryGetPayload<object>;
 export type ProformaObligationRow = Prisma.ProformaObligationGetPayload<object>;
+export type ProformaInvoiceConversionRow =
+  Prisma.ProformaInvoiceConversionGetPayload<{ include: { shrinks: true } }>;
 
 /** A `@db.Date` column holds the day at UTC midnight. */
 export function toDateColumn(date: CalendarDate | null): Date | null {
@@ -102,7 +109,53 @@ export function toState(row: ProformaStatusRecordRow): ProformaStatusState {
       row.deliveries.map((each) => toDelivery(each)),
     ),
     obligations: row.obligations.map((each) => toObligation(each)),
+    conversions: row.conversions.map((each) => toConversion(each)),
   };
+}
+
+function toConversion(row: ProformaInvoiceConversionRow): InvoiceConversion {
+  const undone =
+    row.undoneByUserId !== null &&
+    row.undoneByName !== null &&
+    row.undoneAt !== null &&
+    row.undoReason !== null &&
+    row.undoneVersion !== null;
+  if (
+    !undone &&
+    [
+      row.undoneByUserId,
+      row.undoneByName,
+      row.undoneAt,
+      row.undoReason,
+      row.undoneVersion,
+    ].some((value) => value !== null)
+  ) {
+    throw new Error(`Conversion ${row.id} is partly undone`);
+  }
+  return InvoiceConversion.fromPersistence({
+    id: row.id,
+    invoiceReference: row.invoiceReference,
+    invoiceAmount: row.invoiceAmount,
+    prepaymentShare: row.prepaymentShare,
+    surplus: row.surplus,
+    shrinks: row.shrinks.map((shrink) => ({
+      forecastId: shrink.forecastId,
+      shrink: shrink.shrink,
+      returnedId: shrink.returnedId,
+      deliveryDate: fromDateColumn(shrink.deliveryDate),
+    })),
+    reason: row.reason,
+    by: { userId: row.byUserId, name: row.byName },
+    at: row.convertedAt,
+    undo: undone
+      ? {
+          by: { userId: row.undoneByUserId!, name: row.undoneByName! },
+          at: row.undoneAt!,
+          reason: row.undoReason!,
+          version: row.undoneVersion!,
+        }
+      : null,
+  });
 }
 
 /** `null` while no terms were ever saved; a save always holds at least one. */
@@ -196,6 +249,7 @@ function toObligation(row: ProformaObligationRow): Obligation {
           ),
     outAt: row.outAt,
     outVersion: row.outVersion,
+    conversionId: row.conversionId,
   });
 }
 
@@ -251,8 +305,54 @@ export function obligationRow(
     amount: obligation.amount,
     dueDate: toDateColumn(obligation.dueDate) as Date,
     methods: [...obligation.methods],
+    conversionId: obligation.conversionId,
     ...obligationState(obligation),
   };
+}
+
+/** A conversion as its row stores it, at `position` in the order made. */
+export function conversionRow(
+  reference: string,
+  conversion: InvoiceConversion,
+  position: number,
+) {
+  return {
+    id: conversion.id.asString(),
+    reference,
+    position,
+    invoiceReference: conversion.invoiceReference,
+    invoiceAmount: conversion.invoiceAmount,
+    prepaymentShare: conversion.prepaymentShare,
+    surplus: conversion.surplus,
+    reason: conversion.reason,
+    byUserId: conversion.by.userId,
+    byName: conversion.by.name,
+    convertedAt: conversion.at,
+    ...conversionUndo(conversion),
+  };
+}
+
+/** What an undo changes of a conversion's row — the only change a row ever sees. */
+export function conversionUndo(conversion: InvoiceConversion) {
+  const undo = conversion.undo;
+  return {
+    undoneByUserId: undo?.by.userId ?? null,
+    undoneByName: undo?.by.name ?? null,
+    undoneAt: undo?.at ?? null,
+    undoReason: undo?.reason ?? null,
+    undoneVersion: undo?.version ?? null,
+  };
+}
+
+export function shrinkRows(conversion: InvoiceConversion) {
+  return conversion.shrinks.map((shrink, position) => ({
+    conversionId: conversion.id.asString(),
+    position,
+    forecastId: shrink.forecastId,
+    shrink: shrink.shrink,
+    returnedId: shrink.returnedId,
+    deliveryDate: toDateColumn(shrink.deliveryDate),
+  }));
 }
 
 /** What taking an obligation out changes of its row — the only change a row ever sees. */
@@ -274,5 +374,6 @@ function toMove(row: ProformaStatusMoveRow): ProformaMove {
     at: row.occurredAt,
     reason: row.reason,
     approvalDate: fromDateColumn(row.approvalDate),
+    invoiceReference: row.invoiceReference,
   };
 }

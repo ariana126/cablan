@@ -8,6 +8,7 @@ import {
 } from '../../core/finance/proformas-gateway';
 import { formatJalaliCalendarDate } from '../../core/date/calendar-date';
 import { formatPersianNumber } from '../../core/i18n/persian-numerals';
+import { invoiceNumberText } from './invoice-labels';
 
 /**
  * Finance area 2's words (design `2026-12-21-finance-settlement-terms-design.md` §5; the pinned
@@ -51,13 +52,24 @@ export const SETTLEMENT_DIALOG_TITLES = {
 /** What the page writes for a date not known yet — a term's due date, a delivery's date. */
 export const UNKNOWN_DATE = 'نامشخص';
 
-const OUT_REASON_LABELS: Readonly<Record<NonNullable<AppObligation['outReason']>, string>> = {
+type OutReason = NonNullable<AppObligation['outReason']>;
+
+const OUT_REASON_LABELS: Readonly<Record<Exclude<OutReason, 'converted'>, string>> = {
   'terms-changed': 'شرایط تسویه تغییر کرد',
   'delivery-date-changed': 'تاریخ تحویل تغییر کرد',
   'stepped-back': 'برگشت به در انتظار تأیید',
   voided: 'باطل',
   closed: 'مختومه',
+  // Finance area 3: a conversion's firm obligation, and the forecast row an undo replaced.
+  'conversion-undone': 'برگشت تبدیل',
 };
+
+/** Why an obligation is out; a conversion's shrink names its invoice (area 3). */
+function outReasonText(obligation: AppObligation, reason: OutReason): string {
+  return reason === 'converted'
+    ? `تبدیل به قطعی، فاکتور ${invoiceNumberText(obligation.outInvoice)}`
+    : OUT_REASON_LABELS[reason];
+}
 
 /** «تحویل 1» — a delivery by its number, as the dialogs' options and groups name it. */
 export function deliveryName(deliveryNumber: number): string {
@@ -123,5 +135,5 @@ export function obligationStateText(obligation: AppObligation): string {
   }
   return obligation.outReason === null
     ? 'خارج از محاسبه'
-    : `خارج از محاسبه — ${OUT_REASON_LABELS[obligation.outReason]}`;
+    : `خارج از محاسبه — ${outReasonText(obligation, obligation.outReason)}`;
 }

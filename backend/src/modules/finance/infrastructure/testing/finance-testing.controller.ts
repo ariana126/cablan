@@ -10,7 +10,7 @@ import {
 import { ApiNoContentResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { SkipThrottle } from '@nestjs/throttler';
 
-import { SeedProformasDto } from './dto/seed-proformas.dto';
+import { SeedInvoicesDto, SeedProformasDto } from './dto/seed-proformas.dto';
 import { SetStartDateDto } from './dto/set-start-date.dto';
 import { InMemorySalesDocuments } from './in-memory-sales-documents';
 import { SettableFinanceStartDates } from './settable-finance-start-dates';
@@ -51,6 +51,26 @@ export class FinanceTestingController {
         finalAmount: BigInt(proforma.finalAmount),
         paymentMethod: proforma.paymentMethod ?? null,
         description: proforma.description ?? null,
+      })),
+    );
+  }
+
+  @Post('invoices')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    summary: 'Replace the sales invoices the in-memory sales data holds',
+  })
+  @ApiNoContentResponse()
+  seedInvoices(@Body() body: SeedInvoicesDto): void {
+    this.salesDocuments.replaceInvoicesWith(
+      body.invoices.map((invoice) => ({
+        number: invoice.number,
+        date: invoice.date,
+        totalAmount: BigInt(invoice.totalAmount),
+        lines: invoice.lines.map((line) => ({
+          proformaNumber: line.proformaNumber,
+          amount: BigInt(line.amount),
+        })),
       })),
     );
   }

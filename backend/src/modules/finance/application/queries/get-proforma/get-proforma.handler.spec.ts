@@ -1,4 +1,9 @@
 import { ProformaNotFound } from '@finance/application/exceptions';
+import {
+  approvedWithBrdTerms,
+  CONVERSION_PROFORMA,
+  linkedInvoice,
+} from '@finance/application/support/conversion-fixtures';
 import { FixedClock } from '@finance/application/support/fixed-clock';
 import { FixedFinanceStartDates } from '@finance/application/support/fixed-finance-start-dates';
 import { InMemoryProformaStatusRepository } from '@finance/application/support/in-memory-proforma-status-repository';
@@ -57,6 +62,9 @@ describe('GetProformaHandler', () => {
       settlement: null,
       deliveries: [],
       obligations: [],
+      invoices: [],
+      obligationInvoices: new Map(),
+      invoiceNumbers: new Map(),
     });
   });
 
@@ -258,6 +266,127 @@ describe('GetProformaHandler', () => {
       const detail = await sut.execute(new GetProformaQuery('ref-1'));
 
       expect(detail.flags).toEqual(['no-validity-date', 'incomplete-terms']);
+    });
+  });
+
+  describe('the invoices (area 3)', () => {
+    const CONVERTED = linkedInvoice('10347', 20_000_000n);
+
+    async function withConversion() {
+      const salesDocuments = new StubSalesDocuments();
+      salesDocuments.answers(CONVERSION_PROFORMA);
+      const statuses = new InMemoryProformaStatusRepository();
+      const record = approvedWithBrdTerms(NOW);
+      const proposal = record.proposeConversion(CONVERTED, CONVERSION_PROFORMA);
+      record.convertInvoice(
+        3,
+        CONVERTED,
+        20_000_000n,
+        {
+          firm: proposal.firm,
+          shrinks: proposal.shrinks.map((row) => ({
+            obligationId: row.obligationId,
+            shrink: row.shrink,
+            remainderDueDate: row.remainderDueDate,
+          })),
+        },
+        null,
+        {
+          proforma: CONVERSION_PROFORMA,
+          by: { userId: 'u', name: 'یاشار' },
+          at: NOW,
+        },
+      );
+      await statuses.save(record);
+      const sut = new GetProformaHandler(
+        salesDocuments,
+        new FixedFinanceStartDates(FinanceStartDate.fromString('2026-10-23')),
+        statuses,
+        new FixedClock(NOW),
+      );
+      return { sut, salesDocuments };
+    }
+
+    it('lists every linked invoice by date then number, what may be done with it, and the invoice flags', async () => {
+      const { sut, salesDocuments } = await withConversion();
+      salesDocuments.links(
+        linkedInvoice('10412', 48_000_000n, '2026-12-29'),
+        CONVERTED,
+        linkedInvoice('10400', 0n, '2026-12-29'),
+      );
+
+      const detail = await sut.execute(new GetProformaQuery('ref-1'));
+
+      expect(
+        detail.invoices.map((each) => [
+          each.number,
+          each.date?.asString(),
+          each.amountForProforma,
+          each.linked,
+          each.status,
+          each.canConvert,
+          each.canUndo,
+        ]),
+      ).toEqual([
+        ['10347', '2026-12-23', 20_000_000n, true, 'converted', false, true],
+        ['10400', '2026-12-29', 0n, true, 'not-converted', false, false],
+        [
+          '10412',
+          '2026-12-29',
+          48_000_000n,
+          true,
+          'not-converted',
+          true,
+          false,
+        ],
+      ]);
+      // CONVERSION_PROFORMA has a validity date and is approved: no area 1 flag.
+      expect(detail.flags).toEqual(['invoice-to-convert']);
+    });
+
+    it('keeps a converted invoice the sales data no longer links, last, with nothing of it known', async () => {
+      const { sut, salesDocuments } = await withConversion();
+      salesDocuments.links(linkedInvoice('10412', 48_000_000n, '2026-12-29'));
+
+      const detail = await sut.execute(new GetProformaQuery('ref-1'));
+
+      expect(detail.invoices.at(-1)).toEqual({
+        reference: 'inv-10347',
+        number: null,
+        date: null,
+        amountForProforma: null,
+        totalAmount: null,
+        linked: false,
+        status: 'converted',
+        canConvert: false,
+        canUndo: true,
+      });
+      expect(detail.flags).toEqual(['invoice-to-convert', 'invoice-mismatch']);
+    });
+
+    it('names the invoice behind each firm obligation and each forecast it shrank, and the history entry', async () => {
+      const { sut, salesDocuments } = await withConversion();
+      salesDocuments.links(CONVERTED);
+
+      const detail = await sut.execute(new GetProformaQuery('ref-1'));
+
+      expect(
+        detail.obligations.map((each) => [
+          each.kind,
+          each.state,
+          detail.obligationInvoices.get(each.id.asString()) ?? null,
+        ]),
+      ).toEqual([
+        ['firm', 'active', null],
+        ['firm', 'active', { invoice: 'inv-10347', outInvoice: null }],
+        ['firm', 'active', { invoice: 'inv-10347', outInvoice: null }],
+        ['forecast', 'active', null],
+        ['forecast', 'active', null],
+        ['forecast', 'out', { invoice: null, outInvoice: 'inv-10347' }],
+        ['forecast', 'out', { invoice: null, outInvoice: 'inv-10347' }],
+      ]);
+      expect(detail.invoiceNumbers.get('inv-10347')).toBe('10347');
+      expect(detail.history[0].invoiceReference).toBe('inv-10347');
     });
   });
 });

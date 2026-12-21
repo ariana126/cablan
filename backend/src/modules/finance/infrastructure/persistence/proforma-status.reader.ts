@@ -14,8 +14,9 @@ import {
 } from './proforma-status.mapper';
 
 /**
- * The read side: every record's current status, terms, deliveries and
- * active obligations' total, in one query, on `PrismaService`.
+ * The read side: every record's current status, terms, deliveries, active
+ * obligations' total and (area 3) active conversions, in one query, on
+ * `PrismaService`.
  */
 @Injectable()
 export class PrismaProformaStatusReader extends ProformaStatusReader {
@@ -32,6 +33,14 @@ export class PrismaProformaStatusReader extends ProformaStatusReader {
         terms: { orderBy: { position: 'asc' } },
         deliveries: { orderBy: { number: 'asc' } },
         obligations: { where: { state: 'active' }, select: { amount: true } },
+        conversions: {
+          where: { undoneAt: null },
+          select: {
+            invoiceReference: true,
+            invoiceAmount: true,
+            surplus: true,
+          },
+        },
       },
     });
     return rows.map((row) => ({
@@ -46,6 +55,14 @@ export class PrismaProformaStatusReader extends ProformaStatusReader {
         (total, obligation) => total + obligation.amount,
         0n,
       ),
+      activeConversionSurplus: row.conversions.reduce(
+        (total, conversion) => total + conversion.surplus,
+        0n,
+      ),
+      activeConversions: row.conversions.map((conversion) => ({
+        invoiceReference: conversion.invoiceReference,
+        invoiceAmount: conversion.invoiceAmount,
+      })),
     }));
   }
 }

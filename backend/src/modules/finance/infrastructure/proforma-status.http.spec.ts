@@ -131,6 +131,7 @@ describe('pro-forma status over HTTP', () => {
         settlementTerms: null,
         deliveries: [],
         obligations: [],
+        invoices: [],
       });
     });
 

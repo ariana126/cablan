@@ -3,8 +3,11 @@ import { map, Observable } from 'rxjs';
 
 import { FinanceService } from '../../api/finance/finance.service';
 import {
+  ConversionProposalView,
   DeliveryView,
+  InvoiceRefView,
   ObligationView,
+  ProformaInvoiceView,
   ProformaDetailView,
   ProformaMoveView,
   ProformaView,
@@ -17,7 +20,8 @@ export type AppProformaStatus = 'awaiting' | 'approved' | 'void' | 'closed';
 
 /**
  * What needs follow-up as of today in Tehran, in the API's order; the expiry two only while open,
- * the two settlement ones (finance area 2) only while approved, and never both of those.
+ * the two settlement ones (finance area 2) only while approved, and never both of those; the two
+ * invoice ones (finance area 3) in any status.
  */
 export type AppProformaFlag =
   | 'expires-soon'
@@ -25,18 +29,35 @@ export type AppProformaFlag =
   | 'no-validity-date'
   | 'no-detail-code'
   | 'incomplete-terms'
-  | 'obligations-mismatch';
+  | 'obligations-mismatch'
+  | 'invoice-to-convert'
+  | 'invoice-mismatch';
 
 /** A status move, in the API's order. */
 export type AppProformaMoveKind = 'approve' | 'step-back' | 'void' | 'close' | 'reopen';
 
-/** What a history entry records: a status move, or a save of its terms or deliveries (area 2). */
+/**
+ * What a history entry records: a status move, a save of its terms or deliveries (area 2), or an
+ * invoice's conversion or its undo (area 3), the status unchanged.
+ */
 export type AppProformaHistoryKind =
   | AppProformaMoveKind
   | 'register-terms'
   | 'change-terms'
   | 'register-deliveries'
-  | 'change-deliveries';
+  | 'change-deliveries'
+  | 'convert-invoice'
+  | 'undo-conversion';
+
+/**
+ * An invoice as finance names it (area 3): by Nosa's opaque key, with its number read live —
+ * `null` once Nosa no longer holds it (or, for an invoice of the pro-forma, no longer links it).
+ */
+export interface AppInvoiceRef {
+  readonly reference: string;
+  /** An identifier: kept in Latin digits. */
+  readonly number: string | null;
+}
 
 /** An agreed way of paying, in the order the page lists them. */
 export type AppPaymentMethod = 'cash' | 'cheque' | 'credit' | 'goods';
@@ -88,6 +109,8 @@ export interface AppProformaMove {
   readonly reason: string | null;
   /** An approval's only: ISO calendar date. */
   readonly approvalDate: string | null;
+  /** A conversion's or an undo's (area 3): the invoice. */
+  readonly invoice: AppInvoiceRef | null;
 }
 
 /** One term as the user entered it, with what the server computed for it against today's amount. */
@@ -129,6 +152,8 @@ export interface AppDelivery {
 
 /** Money the company counts on: firm from a prepayment term, forecast from the others. */
 export interface AppObligation {
+  /** Its identity, given when it was made (area 3: what a conversion's shrink names). */
+  readonly id: string;
   readonly termTitle: string;
   readonly kind: 'firm' | 'forecast';
   readonly amount: number;
@@ -138,8 +163,98 @@ export interface AppObligation {
   readonly state: 'active' | 'out';
   /** What took it out of the totals; `null` while active. */
   readonly outReason:
-    'terms-changed' | 'delivery-date-changed' | 'stepped-back' | 'voided' | 'closed' | null;
+    | 'terms-changed'
+    | 'delivery-date-changed'
+    | 'stepped-back'
+    | 'voided'
+    | 'closed'
+    | 'converted'
+    | 'conversion-undone'
+    | null;
   readonly outAt: string | null;
+  /** The invoice a firm obligation came from (area 3). */
+  readonly invoice: AppInvoiceRef | null;
+  /** The invoice whose conversion took it out — set when `outReason` is `converted`. */
+  readonly outInvoice: AppInvoiceRef | null;
+}
+
+/**
+ * One invoice of the pro-forma (area 3): every one Nosa links to it now, plus any of an active
+ * conversion Nosa no longer links (`linked: false`, its number, date and amounts then `null`).
+ */
+export interface AppProformaInvoice extends AppInvoiceRef {
+  /** ISO calendar date. */
+  readonly date: string | null;
+  /** In Rial: its lines from this pro-forma. */
+  readonly amountForProforma: number | null;
+  /** In Rial: every line. */
+  readonly totalAmount: number | null;
+  readonly linked: boolean;
+  readonly status: 'converted' | 'not-converted';
+  /** Every condition of a conversion holds now. */
+  readonly canConvert: boolean;
+  /** Converted, and the pro-forma approved. */
+  readonly canUndo: boolean;
+}
+
+/** A firm obligation the conversion proposes, one per instalment (or one for the whole). */
+export interface AppProposedFirm {
+  readonly termPosition: number;
+  readonly termTitle: string;
+  readonly amount: number;
+  /** ISO calendar date. */
+  readonly dueDate: string;
+  readonly methods: readonly AppPaymentMethod[];
+}
+
+/** One active forecast and how much the conversion proposes to take off it. */
+export interface AppProposedShrink {
+  readonly obligationId: string;
+  readonly termTitle: string;
+  readonly currentAmount: number;
+  readonly shrink: number;
+  readonly remainingAmount: number;
+  /** ISO calendar date. */
+  readonly remainderDueDate: string;
+}
+
+/** What converting an invoice would do now (design §5.2), and the version it was computed at. */
+export interface AppConversionProposal {
+  readonly invoice: {
+    readonly reference: string;
+    readonly number: string;
+    readonly date: string;
+    readonly amountForProforma: number;
+    readonly totalAmount: number;
+  };
+  readonly prepaymentShare: number;
+  /** The prepayment share left before this invoice. */
+  readonly prepaymentShareLeft: number;
+  /** The invoice's amount for the pro-forma less its prepayment share. */
+  readonly convertible: number;
+  readonly firm: readonly AppProposedFirm[];
+  /** Every active forecast, in term order, a shrink of 0 included. */
+  readonly shrinks: readonly AppProposedShrink[];
+  readonly shrinkTotal: number;
+  readonly surplus: number;
+  readonly version: number;
+}
+
+/** A conversion as it is sent; `reason` left out when none is given. */
+export interface AppConversionInput {
+  readonly expectedVersion: number;
+  readonly expectedInvoiceAmount: number;
+  readonly reason?: string;
+  readonly firm: readonly {
+    readonly termPosition: number;
+    readonly amount: number;
+    readonly dueDate: string;
+  }[];
+  readonly shrinks: readonly {
+    readonly obligationId: string;
+    readonly shrink: number;
+    readonly remainderDueDate: string;
+  }[];
 }
 
 /**
@@ -159,6 +274,8 @@ export interface AppProformaDetail extends AppProforma {
   readonly deliveries: readonly AppDelivery[];
   /** Active first, then out. */
   readonly obligations: readonly AppObligation[];
+  /** Area 3: by date, then number, the unlinked last. */
+  readonly invoices: readonly AppProformaInvoice[];
 }
 
 /** One term as a save sends it; fields its basis or kind doesn't use are `null`. */
@@ -199,6 +316,58 @@ function toAppMove(view: Partial<ProformaMoveView>): AppProformaMove {
     at: view.at ?? '',
     reason: view.reason ?? null,
     approvalDate: view.approvalDate ?? null,
+    invoice: toAppInvoiceRef(view.invoice),
+  };
+}
+
+function toAppInvoiceRef(view: Partial<InvoiceRefView> | null | undefined): AppInvoiceRef | null {
+  return view ? { reference: view.reference ?? '', number: view.number ?? null } : null;
+}
+
+function toAppInvoice(view: Partial<ProformaInvoiceView>): AppProformaInvoice {
+  return {
+    reference: view.reference ?? '',
+    number: view.number ?? null,
+    date: view.date ?? null,
+    amountForProforma: view.amountForProforma ?? null,
+    totalAmount: view.totalAmount ?? null,
+    linked: view.linked ?? false,
+    status: view.status ?? 'not-converted',
+    canConvert: view.canConvert ?? false,
+    canUndo: view.canUndo ?? false,
+  };
+}
+
+function toAppProposal(view: Partial<ConversionProposalView>): AppConversionProposal {
+  return {
+    invoice: {
+      reference: view.invoice?.reference ?? '',
+      number: view.invoice?.number ?? '',
+      date: view.invoice?.date ?? '',
+      amountForProforma: view.invoice?.amountForProforma ?? 0,
+      totalAmount: view.invoice?.totalAmount ?? 0,
+    },
+    prepaymentShare: view.prepaymentShare ?? 0,
+    prepaymentShareLeft: view.prepaymentShareLeft ?? 0,
+    convertible: view.convertible ?? 0,
+    firm: (view.firm ?? []).map((firm) => ({
+      termPosition: firm.termPosition ?? 0,
+      termTitle: firm.termTitle ?? '',
+      amount: firm.amount ?? 0,
+      dueDate: firm.dueDate ?? '',
+      methods: firm.methods ?? [],
+    })),
+    shrinks: (view.shrinks ?? []).map((shrink) => ({
+      obligationId: shrink.obligationId ?? '',
+      termTitle: shrink.termTitle ?? '',
+      currentAmount: shrink.currentAmount ?? 0,
+      shrink: shrink.shrink ?? 0,
+      remainingAmount: shrink.remainingAmount ?? 0,
+      remainderDueDate: shrink.remainderDueDate ?? '',
+    })),
+    shrinkTotal: view.shrinkTotal ?? 0,
+    surplus: view.surplus ?? 0,
+    version: view.version ?? 0,
   };
 }
 
@@ -238,6 +407,7 @@ function toAppDelivery(view: Partial<DeliveryView>): AppDelivery {
 
 function toAppObligation(view: Partial<ObligationView>): AppObligation {
   return {
+    id: view.id ?? '',
     termTitle: view.termTitle ?? '',
     kind: view.kind ?? 'forecast',
     amount: view.amount ?? 0,
@@ -246,6 +416,8 @@ function toAppObligation(view: Partial<ObligationView>): AppObligation {
     state: view.state ?? 'active',
     outReason: view.outReason ?? null,
     outAt: view.outAt ?? null,
+    invoice: toAppInvoiceRef(view.invoice),
+    outInvoice: toAppInvoiceRef(view.outInvoice),
   };
 }
 
@@ -260,6 +432,7 @@ function toAppDetail(view: Partial<ProformaDetailView>): AppProformaDetail {
     settlementTerms: toAppTerms(view.settlementTerms),
     deliveries: (view.deliveries ?? []).map((delivery) => toAppDelivery(delivery)),
     obligations: (view.obligations ?? []).map((obligation) => toAppObligation(obligation)),
+    invoices: (view.invoices ?? []).map((invoice) => toAppInvoice(invoice)),
   };
 }
 
@@ -269,6 +442,8 @@ function toAppDetail(view: Partial<ProformaDetailView>): AppProformaDetail {
  * 204 and the caller reads the pro-forma again; its refusals are `features/finance/server-errors.ts`'.
  * A save of the terms or the deliveries (area 2) sends the `version` the page read, so a write
  * someone else made meanwhile is refused (409 `proforma-changed`) rather than overwritten.
+ * Converting an invoice (area 3) also sends the invoice's amount the proposal was made from, so an
+ * amount Nosa changed meanwhile is refused (409 `invoice-amount-changed`).
  */
 @Injectable({ providedIn: 'root' })
 export class ProformasGateway {
@@ -339,6 +514,44 @@ export class ProformasGateway {
       expectedVersion,
       reason,
       deliveries: deliveries.map((delivery) => ({ ...delivery })),
+    });
+  }
+
+  /** What converting the invoice would do now; refused like a conversion (no body checks). */
+  conversionProposal(
+    reference: string,
+    invoiceReference: string,
+  ): Observable<AppConversionProposal> {
+    return this.api
+      .proformaControllerConversionProposal(reference, invoiceReference)
+      .pipe(map((view) => toAppProposal(view)));
+  }
+
+  /** Every firm row of the proposal and every shrink; `reason` only when given. */
+  convertInvoice(
+    reference: string,
+    invoiceReference: string,
+    input: AppConversionInput,
+  ): Observable<void> {
+    const { reason, ...rest } = input;
+    return this.api.proformaControllerConvertInvoice(reference, invoiceReference, {
+      ...rest,
+      ...(reason === undefined ? {} : { reason }),
+      firm: input.firm.map((firm) => ({ ...firm })),
+      shrinks: input.shrinks.map((shrink) => ({ ...shrink })),
+    });
+  }
+
+  /** The reason is required (not blank); Nosa's link to the invoice is not. */
+  undoConversion(
+    reference: string,
+    invoiceReference: string,
+    expectedVersion: number,
+    reason: string,
+  ): Observable<void> {
+    return this.api.proformaControllerUndoConversion(reference, invoiceReference, {
+      expectedVersion,
+      reason,
     });
   }
 }

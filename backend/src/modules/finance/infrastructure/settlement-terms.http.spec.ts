@@ -37,6 +37,8 @@ const ELECTRIC_PARS = {
   description: 'تحویل در دو مرحله',
 };
 const REF = 'in-memory-1';
+/** Any obligation id: the domain gives it. */
+const ANY_ID: unknown = expect.any(String);
 
 const PREPAYMENT_30 = {
   prepayment: true,
@@ -210,6 +212,7 @@ describe('settlement terms and deliveries over HTTP', () => {
 
     expect(body.obligations).toEqual([
       {
+        id: ANY_ID,
         termTitle: 'پیش‌پرداخت',
         kind: 'firm',
         amount: 49_776_000,
@@ -218,8 +221,11 @@ describe('settlement terms and deliveries over HTTP', () => {
         state: 'active',
         outReason: null,
         outAt: null,
+        invoice: null,
+        outInvoice: null,
       },
       {
+        id: ANY_ID,
         termTitle: 'قسط 1',
         kind: 'forecast',
         amount: 116_144_000,
@@ -228,6 +234,8 @@ describe('settlement terms and deliveries over HTTP', () => {
         state: 'active',
         outReason: null,
         outAt: null,
+        invoice: null,
+        outInvoice: null,
       },
     ]);
   });

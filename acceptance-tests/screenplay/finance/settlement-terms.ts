@@ -51,6 +51,7 @@ import {
 import { keepingTheSpotlight } from '../common/spotlight';
 import { taskDependingOn } from '../common/task-depending-on';
 import { ProformaSettlement } from '../ui/proforma-page';
+import { noteTheObligationsBeforeTheAttempt } from './obligation-baseline';
 import { asTheGherkinWritesIt } from './proforma-list';
 import {
   detailPath,
@@ -133,6 +134,8 @@ const OUT_REASON_LABELS: Record<string, string> = {
   'stepped-back': 'برگشت به در انتظار تأیید',
   voided: 'باطل',
   closed: 'مختومه',
+  // Area 3's; `converted` names its invoice, so it is written by `outReasonLabelOf`.
+  'conversion-undone': 'برگشت تبدیل',
 };
 
 const PREPAYMENT = 'پیش‌پرداخت';
@@ -291,7 +294,15 @@ interface SettlementTermView extends TermBody {
   dueOn: string | null;
 }
 
-interface ObligationView {
+/** Area 3: the invoice a firm obligation came from, or the one whose conversion took it out. */
+export interface InvoiceRefView {
+  reference: string;
+  /** `null` when Nosa no longer holds the invoice. */
+  number: string | null;
+}
+
+export interface ObligationView {
+  id?: string;
   termTitle: string;
   kind: string;
   amount: number;
@@ -299,6 +310,8 @@ interface ObligationView {
   methods: string[];
   state: string;
   outReason: string | null;
+  invoice?: InvoiceRefView | null;
+  outInvoice?: InvoiceRefView | null;
 }
 
 interface SettlementDetail {
@@ -584,6 +597,7 @@ const attemptTheWrite = async (
   reason?: string,
 ): Promise<void> => {
   const { reference, detail } = await readTheDetail(number);
+  await noteTheObligationsBeforeTheAttempt(reference);
   const seen = await whatTheActorSaw(actor, reference);
   await actor.attemptsTo(
     LogInAsPersona(actor.name),
@@ -639,14 +653,15 @@ export const attemptToSaveOneDelivery = (
 const ROUTINE_REASON = 'بررسی شد';
 
 /**
- * «{actor} تلاش می کند پیش‌پرداخت پیش‌فاکتور … را (بدون دلیل) به "P درصد" تغییر دهد» — the terms the
- * actor saw (else the saved ones) with only the prepayment's amount changed; «بدون دلیل» sends none.
+ * «{actor} تلاش می کند پیش‌پرداخت پیش‌فاکتور … را (بدون دلیل / با دلیل …) به "P درصد" تغییر دهد» —
+ * the terms the actor saw (else the saved ones) with only the prepayment's amount changed;
+ * «بدون دلیل» sends none, «با دلیل …» (area 3) that reason, otherwise a routine one.
  */
 export const attemptToChangeThePrepayment = (
   actor: Actor,
   number: string,
   amount: string,
-  { withoutAReason }: { withoutAReason: boolean },
+  { withoutAReason, reason }: { withoutAReason: boolean; reason?: string },
 ): Promise<void> =>
   attemptTheWrite(
     actor,
@@ -655,7 +670,7 @@ export const attemptToChangeThePrepayment = (
     (detail, seen) => ({
       terms: withThePrepaymentAt(seen?.terms ?? savedTermsOf(detail), amount),
     }),
-    withoutAReason ? undefined : ROUTINE_REASON,
+    withoutAReason ? undefined : (reason ?? ROUTINE_REASON),
   );
 
 // ---------------------------------------------------------------------------------------------
@@ -732,23 +747,38 @@ export const ensureThePrepaymentAmountIs = (
     ),
   );
 
-/** One obligation as the Gherkin writes it, on every column it may name. */
-const obligationAsWritten = (
+/** An invoice as the page names it: its number, or its reference when Nosa no longer holds it. */
+export const invoiceLabelOf = (invoice: InvoiceRefView): string =>
+  invoice.number ?? `${invoice.reference} (در نوسا یافت نشد)`;
+
+const outReasonLabelOf = (obligation: ObligationView): string =>
+  obligation.outReason === 'converted'
+    ? `تبدیل به قطعی، فاکتور ${
+        obligation.outInvoice ? invoiceLabelOf(obligation.outInvoice) : '?'
+      }`
+    : (OUT_REASON_LABELS[obligation.outReason ?? ''] ??
+      String(obligation.outReason));
+
+/**
+ * One obligation as the Gherkin writes it, on every column it may name — «فاکتور» (area 3) is the
+ * invoice a firm obligation came from, «-» when none.
+ */
+export const obligationAsWritten = (
   obligation: ObligationView,
 ): Record<string, string> => ({
+  عنوان: obligation.termTitle,
   نوع: KIND_LABELS[obligation.kind] ?? obligation.kind,
   مبلغ: rials(obligation.amount),
   سررسید: isoDateToJalaliDate(obligation.dueDate),
   'روش پرداخت': methodsLabel(obligation.methods),
+  فاکتور: obligation.invoice ? invoiceLabelOf(obligation.invoice) : '-',
   وضعیت:
     obligation.state === 'active'
       ? 'فعال'
-      : `خارج از محاسبه — ${
-          OUT_REASON_LABELS[obligation.outReason ?? ''] ?? obligation.outReason
-        }`,
+      : `خارج از محاسبه — ${outReasonLabelOf(obligation)}`,
 });
 
-const onTheColumns = (
+export const onTheColumns = (
   rows: readonly Record<string, string>[],
   columns: readonly string[],
 ): Record<string, string>[] =>
@@ -760,8 +790,9 @@ const onTheColumns = (
 
 /**
  * «تعهدات (فعال) پیش‌فاکتور … به صورت زیر باشد» — exactly these obligations (only the active ones
- * when «فعال»), in the system's order (active first, in term order; then out, most recently taken
- * out first), on the columns the Gherkin names.
+ * when «فعال»), in the system's order (area 3's contract: active first — firm before forecast, the
+ * firms not from an invoice, then those from invoices by conversion order; then out, most recently
+ * taken out first), on the columns the Gherkin names.
  */
 export const ensureTheObligationsAre = (
   number: string,
@@ -843,7 +874,7 @@ export const ensureTheForecastFallsDueOn = (
 // The browser door — the page's sections
 
 /** A table of the page's area-2 sections, each row keyed by the columns named. */
-const TheTableRows = (
+export const TheTableRows = (
   table: string,
   columns: readonly string[],
 ): QuestionAdapter<Record<string, string>[]> =>
@@ -972,7 +1003,7 @@ export const EnsureTheNosaHintShownIs = (
  * A dialog has been answered once it has closed (saved), or shows its alert or a field error
  * (refused). Five seconds of silence throw: no step may judge a save whose answer never came.
  */
-const WaitForTheDialogToBeAnswered = (
+export const WaitForTheDialogToBeAnswered = (
   dialog: () => Answerable<PageElement>,
   name: string,
 ): Interaction =>
@@ -1010,7 +1041,7 @@ const WaitForTheDialogToBeAnswered = (
   );
 
 /** The save was taken: the dialog closed — or the failure says what it said instead. */
-const EnsureTheDialogClosed = (
+export const EnsureTheDialogClosed = (
   dialog: () => Answerable<PageElement>,
   name: string,
 ): Interaction =>

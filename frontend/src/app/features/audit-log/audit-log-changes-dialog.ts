@@ -65,6 +65,8 @@ const ACTED_LABELS: Readonly<Record<AppAuditAction, string>> = {
   TermsChanged: 'شرایط تسویه تغییرکرده',
   DeliveriesRegistered: 'برنامه تحویل ثبت‌شده',
   DeliveriesChanged: 'برنامه تحویل تغییرکرده',
+  InvoiceConverted: 'فاکتور تبدیل‌شده',
+  ConversionUndone: 'تبدیل فاکتور برگشته',
 };
 
 export interface AuditLogChangesDialogData {

@@ -61,6 +61,7 @@ const NO_SETTLEMENT = {
   terms: null,
   deliveries: DeliverySchedule.none(),
   obligations: [],
+  conversions: [],
 };
 
 // Loading a stored record with these fields, deferred so a refusal can be expected.
@@ -110,6 +111,7 @@ describe('ProformaStatus', () => {
           at: NOW,
           reason: null,
           approvalDate: date('2026-12-18'),
+          invoiceReference: null,
         },
       ]);
       expect(sut.allowedMoves()).toEqual(['step-back', 'void', 'close']);

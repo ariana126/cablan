@@ -29,6 +29,7 @@ const TERM: AppSettlementTerm = {
 };
 
 const OBLIGATION: AppObligation = {
+  id: 'o1',
   termTitle: 'پیش‌پرداخت',
   kind: 'firm',
   amount: 49776000,
@@ -37,6 +38,8 @@ const OBLIGATION: AppObligation = {
   state: 'active',
   outReason: null,
   outAt: null,
+  invoice: null,
+  outInvoice: null,
 };
 
 describe('the settlement vocabulary', () => {
@@ -109,6 +112,29 @@ describe('the settlement vocabulary', () => {
     expect(
       obligationStateText({ ...OBLIGATION, state: 'out', outReason, outAt: '2026-12-14T06:30Z' }),
     ).toBe(shown);
+  });
+
+  it('says a forecast a conversion shrank is out, naming the invoice', () => {
+    expect(
+      obligationStateText({
+        ...OBLIGATION,
+        state: 'out',
+        outReason: 'converted',
+        outAt: '2026-12-24T06:30Z',
+        outInvoice: { reference: 'inv-10347', number: '10347' },
+      }),
+    ).toBe('خارج از محاسبه — تبدیل به قطعی، فاکتور 10347');
+  });
+
+  it('says a conversion undone took its obligations out', () => {
+    expect(
+      obligationStateText({
+        ...OBLIGATION,
+        state: 'out',
+        outReason: 'conversion-undone',
+        outAt: '2026-12-24T06:30Z',
+      }),
+    ).toBe('خارج از محاسبه — برگشت تبدیل');
   });
 
   it('says an active obligation is active', () => {

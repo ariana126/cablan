@@ -19,6 +19,7 @@ export const AWAITING_PROFORMA: AppProformaDetail = {
   settlementTerms: null,
   deliveries: [],
   obligations: [],
+  invoices: [],
 };
 
 /** A 30 % prepayment three days after approval. */

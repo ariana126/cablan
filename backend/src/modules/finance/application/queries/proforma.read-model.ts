@@ -1,5 +1,7 @@
 import { CalendarDate } from '@finance/domain/value/calendar-date.vo';
+import { ConversionProposal } from '@finance/domain/value/conversion-proposal';
 import { Delivery } from '@finance/domain/value/delivery-schedule';
+import { LinkedInvoice } from '@finance/domain/value/linked-invoice';
 import { Obligation } from '@finance/domain/value/obligation';
 import { ProformaFlag } from '@finance/domain/value/proforma-flags';
 import { ProformaMove } from '@finance/domain/value/proforma-move';
@@ -23,7 +25,8 @@ export interface ProformaListItem {
  * One pro-forma's page: the list's item, the moves allowed now, its history,
  * and (area 2) its record's version, its terms against the final amount now
  * (`null` while none were saved), its deliveries by number and its
- * obligations in reading order. Nosa's payment terms ride on `proforma`.
+ * obligations in reading order, and (area 3) its invoices. Nosa's payment
+ * terms ride on `proforma`.
  */
 export interface ProformaDetail extends ProformaListItem {
   readonly allowedMoves: ProformaMoveName[];
@@ -33,4 +36,49 @@ export interface ProformaDetail extends ProformaListItem {
   readonly settlement: ResolvedSettlement | null;
   readonly deliveries: readonly Delivery[];
   readonly obligations: readonly Obligation[];
+  /**
+   * (Area 3) every invoice the sales data links to it now, then any of an
+   * active conversion it no longer links — by date, then number, unlinked
+   * last.
+   */
+  readonly invoices: readonly ProformaInvoice[];
+  /**
+   * By obligation id, for those an invoice concerns: the invoice a firm one
+   * came from, and the one whose conversion took a forecast out.
+   */
+  readonly obligationInvoices: ReadonlyMap<string, ObligationInvoices>;
+  /** The number of every invoice the sales data links to it now, by reference. */
+  readonly invoiceNumbers: ReadonlyMap<string, string>;
+}
+
+/**
+ * An invoice of a pro-forma as its page shows it (area 3): what the sales
+ * data says of it now — all `null` when it no longer links it — whether it
+ * has an active conversion here, and what may be done with it.
+ */
+export interface ProformaInvoice {
+  readonly reference: string;
+  readonly number: string | null;
+  readonly date: CalendarDate | null;
+  readonly amountForProforma: bigint | null;
+  readonly totalAmount: bigint | null;
+  readonly linked: boolean;
+  readonly status: 'converted' | 'not-converted';
+  /** Every condition of a conversion holds now (design §5.1). */
+  readonly canConvert: boolean;
+  /** Converted, and the pro-forma approved. */
+  readonly canUndo: boolean;
+}
+
+/** The invoices an obligation concerns, by reference. */
+export interface ObligationInvoices {
+  readonly invoice: string | null;
+  readonly outInvoice: string | null;
+}
+
+/** The proposal for one invoice (area 3), the invoice as linked now, and the version it was made at. */
+export interface ConversionProposalReading {
+  readonly invoice: LinkedInvoice;
+  readonly proposal: ConversionProposal;
+  readonly version: number;
 }

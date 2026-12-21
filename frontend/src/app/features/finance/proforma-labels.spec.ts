@@ -5,6 +5,7 @@ import {
   FLAG_FIXES,
   FLAG_LABELS,
   HISTORY_LABELS,
+  historyEntryLabel,
   MOVE_LABELS,
   MOVE_TITLES,
   STATUS_FILTER_CHOICES,
@@ -29,7 +30,14 @@ describe('the pro-forma vocabulary', () => {
       'no-detail-code': 'مشتری بدون کد تفصیلی',
       'incomplete-terms': 'شرایط تسویه ناقص',
       'obligations-mismatch': 'مغایرت مبلغ با تعهدات',
+      'invoice-to-convert': 'فاکتور تبدیل‌نشده',
+      'invoice-mismatch': 'مغایرت فاکتور',
     });
+  });
+
+  it('says how the two invoice flags are fixed — in «فاکتورها», on this page', () => {
+    expect(FLAG_FIXES['invoice-to-convert']).toContain('«فاکتورها»');
+    expect(FLAG_FIXES['invoice-mismatch']).toContain('برگردانید');
   });
 
   it('says how the two settlement flags are fixed — in Cablan, not in Nosa', () => {
@@ -48,7 +56,24 @@ describe('the pro-forma vocabulary', () => {
       'change-terms': 'تغییر شرایط تسویه',
       'register-deliveries': 'ثبت برنامه تحویل',
       'change-deliveries': 'تغییر برنامه تحویل',
+      'convert-invoice': 'تبدیل فاکتور',
+      'undo-conversion': 'برگشت تبدیل فاکتور',
     });
+  });
+
+  it.each([
+    ['convert-invoice', { reference: 'inv-10347', number: '10347' }, 'تبدیل فاکتور 10347'],
+    ['undo-conversion', { reference: 'inv-10347', number: '10347' }, 'برگشت تبدیل فاکتور 10347'],
+    ['undo-conversion', { reference: 'inv-10301', number: null }, 'برگشت تبدیل فاکتور inv-10301'],
+  ] as const)(
+    'names a %s entry with its invoice’s number, else its reference',
+    (move, invoice, shown) => {
+      expect(historyEntryLabel({ move, invoice })).toBe(shown);
+    },
+  );
+
+  it('names every other entry by its kind alone', () => {
+    expect(historyEntryLabel({ move: 'change-terms', invoice: null })).toBe('تغییر شرایط تسویه');
   });
 
   it('says how each flag is fixed in Nosa', () => {

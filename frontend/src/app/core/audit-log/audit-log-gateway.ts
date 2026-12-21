@@ -75,7 +75,10 @@ export type AppAuditAction =
   | 'TermsRegistered'
   | 'TermsChanged'
   | 'DeliveriesRegistered'
-  | 'DeliveriesChanged';
+  | 'DeliveriesChanged'
+  /** Finance area 3: an invoice of a pro-forma converted to firm obligations, and undone. */
+  | 'InvoiceConverted'
+  | 'ConversionUndone';
 
 /** One row of the audit log — every field always present, unlike the generated response item. */
 export interface AppAuditLogEntry {

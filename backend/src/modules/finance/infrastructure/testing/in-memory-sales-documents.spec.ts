@@ -157,4 +157,86 @@ describe('InMemorySalesDocuments', () => {
       expect(await sut.proformaByReference(reference, START)).toBeNull();
     });
   });
+
+  describe('invoices (area 3)', () => {
+    it('answers one entry per invoice and series-20 pro-forma from the start on, its lines summed', async () => {
+      const invoices = await seeded().invoicesLinkedSince(START);
+
+      expect(
+        invoices.map((each) => [
+          each.reference,
+          each.number,
+          each.date.asString(),
+          each.proformaReference,
+          each.amountForProforma,
+          each.totalAmount,
+        ]),
+      ).toEqual([
+        [
+          'inv-10347',
+          '10347',
+          '2026-12-23',
+          'in-memory-2',
+          20_000_000n,
+          30_000_000n,
+        ],
+        [
+          'inv-10347',
+          '10347',
+          '2026-12-23',
+          'in-memory-1',
+          10_000_000n,
+          30_000_000n,
+        ],
+      ]);
+    });
+
+    it('answers one pro-forma’s invoices', async () => {
+      const invoices = await seeded().invoicesOfProforma('in-memory-1', START);
+
+      expect(invoices.map((each) => each.amountForProforma)).toEqual([
+        10_000_000n,
+      ]);
+    });
+
+    it('holds no invoice once cleared', async () => {
+      const sut = seeded();
+
+      sut.clear();
+
+      expect(await sut.invoicesLinkedSince(START)).toEqual([]);
+    });
+  });
 });
+
+/** Three pro-formas and four invoices: one linking two of them, one before the start, one naming a series-10 pro-forma, one with no lines. */
+function seeded(): InMemorySalesDocuments {
+  const sut = new InMemorySalesDocuments();
+  sut.replaceWith([ARIAN_SIM, ELECTRIC_PARS, NOOR_TABAN_SERIES_10]);
+  sut.replaceInvoicesWith([
+    {
+      number: '10347',
+      date: '2026-12-23',
+      totalAmount: 30_000_000n,
+      lines: [
+        { proformaNumber: '1405090801', amount: 15_000_000n },
+        { proformaNumber: '1405090801', amount: 5_000_000n },
+        { proformaNumber: '1405091401', amount: 10_000_000n },
+      ],
+    },
+    {
+      number: '10001',
+      date: '2026-10-01',
+      totalAmount: 1000n,
+      lines: [{ proformaNumber: '1405090801', amount: 1000n }],
+    },
+    {
+      number: '10500',
+      date: '2026-12-29',
+      totalAmount: 7n,
+      lines: [{ proformaNumber: '1405090501', amount: 7n }],
+    },
+    { number: '10600', date: '2026-12-29', totalAmount: 9n, lines: [] },
+  ]);
+  return sut;
+}

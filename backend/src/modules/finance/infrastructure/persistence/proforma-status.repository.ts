@@ -9,10 +9,13 @@ import { TransactionalAdapterPrisma } from '@nestjs-cls/transactional-adapter-pr
 import { Prisma } from '@prisma/client';
 
 import {
+  conversionRow,
+  conversionUndo,
   deliveryRow,
   obligationRow,
   obligationState,
   PROFORMA_RECORD_INCLUDE,
+  shrinkRows,
   termRow,
   toDateColumn,
   toState,
@@ -23,7 +26,9 @@ import {
  * `proforma_status_move` and (area 2) their terms, deliveries and
  * obligations in `proforma_settlement_term`, `proforma_delivery` (both
  * replaced whole on each save) and `proforma_obligation` (each inserted once,
- * then only taken out). Not a `PrismaEntityRepository`: a save is a
+ * then only taken out), and (area 3) its conversions in
+ * `proforma_invoice_conversion` with their shrinks in
+ * `proforma_conversion_shrink` (each inserted once, then only undone). Not a `PrismaEntityRepository`: a save is a
  * conditional write, not an upsert. The row's `version` is its number of
  * history entries (every write appends one); a save inserts the row (a first move) or updates it only where the
  * version is still the one loaded, then appends the new moves — so of two
@@ -69,8 +74,10 @@ export class PrismaProformaStatusRepository extends ProformaStatusRepository {
             occurredAt: move.at,
             reason: move.reason,
             approvalDate: toDateColumn(move.approvalDate),
+            invoiceReference: move.invoiceReference,
           })),
         });
+        await this.writeConversions(status);
         await this.writeSettlement(status);
       } catch (error) {
         if (isUniqueViolation(error)) {
@@ -124,6 +131,37 @@ export class PrismaProformaStatusRepository extends ProformaStatusRepository {
           obligationRow(reference, obligation, stored + index),
         ),
     });
+  }
+
+  /**
+   * (Area 3) the conversions made since the load, inserted after those
+   * stored with their shrinks — before the obligations, which name them —
+   * and those undone since, updated only while not undone in the store.
+   */
+  private async writeConversions(status: ProformaStatus): Promise<void> {
+    const reference = status.reference();
+    const made = status.conversionsSinceLoad();
+    const stored = status.conversions().length - made.length;
+    await this.txHost.tx.proformaInvoiceConversion.createMany({
+      data: made.map((conversion, index) =>
+        conversionRow(reference, conversion, stored + index),
+      ),
+    });
+    await this.txHost.tx.proformaConversionShrink.createMany({
+      data: made.flatMap((conversion) => shrinkRows(conversion)),
+    });
+    for (const conversion of status.conversionsUndoneSinceLoad()) {
+      const { count } =
+        await this.txHost.tx.proformaInvoiceConversion.updateMany({
+          where: { id: conversion.id.asString(), reference, undoneAt: null },
+          data: conversionUndo(conversion),
+        });
+      if (count === 0) {
+        throw new Error(
+          `Conversion ${conversion.id.asString()} of ${reference} was already undone in the store`,
+        );
+      }
+    }
   }
 
   private async writeRecord(status: ProformaStatus): Promise<void> {
