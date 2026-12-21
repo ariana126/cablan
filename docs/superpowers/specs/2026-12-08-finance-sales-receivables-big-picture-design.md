@@ -175,7 +175,8 @@ design. The Nosa adapter's part is verified by hand on staging after the area la
 | 0 | **Finance shell** | ADR 0012 (finance module, sales-data ports, toggle); `finance` module skeleton with isolation rules; the toggle end to end (setting, enabled endpoint, hidden menu and routes, 404s); two new roles in identity and the frontend; the start date (D11) as a setting applied by every port; the sales-data port with its Nosa adapter (connection with legacy TLS, credentials) and its in-memory test implementation with seeding endpoint. Walking skeleton: **a read-only list of series-20 pro-formas** read live from Nosa (customer, number, date, amount, validity date) — proves the whole path on staging. | — |
 | 1 | **Pro-forma status** | Commercial status (awaiting → approved / void / closed; reopen and step back with reason); approval date by the user; validity: flagged from three days before expiry, never auto-voided; missing validity date flagged as incomplete; customer without detail code flagged. Settles Rial vs Toman. | 0 |
 | 2 | **Settlement terms and obligations** | Terms per pro-forma or line, all payment methods, mixed-method installments, due basis fixed or relative to approval/delivery/invoice; staged delivery dates, changing one with a reason moves dependent forecasts; on approval: firm prepayment obligations and forecast obligations; approved-with-incomplete-terms flagged. | 1 |
-| 3 | **Invoice conversion** | Link invoices to pro-formas (via the goods-request slip; one-to-many both ways); convert to firm obligations by the invoice's amount and terms, prepayment share deducted pro rata even if unpaid, surplus beyond the prepayment share spread by the installment ratio; the user picks which forecasts shrink, forecast never negative, remainder's date kept or moved with a reason; invoice without a pro-forma (terms set by an authorised user); fixing a wrong link re-derives obligations, decisions kept. | 2 |
+| 3 | **Invoice conversion** | *Narrowed by area 3's design (`2026-12-21-finance-invoice-conversion-design.md`):* invoices linked in Nosa through the goods-request slip only (Cablan never links); convert each (invoice, pro-forma) to firm obligations by the invoice's amount and terms, prepayment share deducted pro rata even if unpaid, surplus beyond the prepayment share spread by the installment ratio; the user may adjust amounts and dates (total fixed, reason) and picks which forecasts shrink, forecast never negative; undo with a reason; a link changed in Nosa shows as a mismatch, fixed by undo. | 2 |
+| 3b | **Invoices without a pro-forma** | Split from row 3 (user, 2026-12-21): terms set by an authorised user (or the whole amount due on the invoice date), firm obligations from them. Until it lands, the تراز lacks direct sales. | 3 |
 | 4 | **Receipts and customer credit** | Read receipts from the detail ledger (cash, transfer, each cheque, goods settlement); allocate many-to-many by authorised users; surplus to customer credit; spend credit on obligations; exclude non-sales receipts (reversible); owner-unknown deposits shown apart, original deposit date kept once the customer is set; goods settlement (copper) valued at the customer's invoice and kept distinct from cash; opening credit per customer. | 2 (3 for invoice obligations) |
 | 5 | **Cheques** | Cheque allocation counts as settled at receipt, but sits in the plan at the cheque's due date as a cheque; bounced cheques detected from the ledger, the user notified and deciding whether the obligation goes back to unpaid (never automatic); replacement payments matched; what the plan shows between bounce and decision (settled with Sina). | 4 |
 | 6 | **Sales cash plan (تراز فروش)** | Per Jalali day and per month, each period on its own (no running balance), all customers or one, open-ended into the future; received, cheques by due date, firm, forecast, unallocated, owner-unknown, goods settlement distinct; overdue unpaid firm obligations and overdue forecasts without an invoice left out of the current plan and listed for a decision. Can ship a first cut right after area 3 and grow with 4–5. | 3 (grows with 4, 5) |
@@ -185,7 +186,7 @@ design. The Nosa adapter's part is verified by hand on staging after the area la
 
 Outside the code, alongside area 0–1: the **Nosa operating protocol** (BRD §3.3) — series 20 for
 every in-scope pro-forma, a validity date always set, never editing an issued document in place
-(new pro-forma or a correction document instead), detail code per customer — written by the team
+(new pro-forma or a correction document instead), detail code per customer, every invoice of a pro-forma issued through the goods-request slip (area 3) — written by the team
 from what the Nosa mapping shows and handed to management to announce.
 
 ## 7. Calls made while writing this (open to correction)
@@ -216,7 +217,7 @@ from what the Nosa mapping shows and handed to management to announce.
 
 ## 9. Where things stand (kept up to date as areas land)
 
-**Last updated 2026-12-20.**
+**Last updated 2026-12-21.**
 
 ### Done
 
@@ -260,5 +261,7 @@ publishing: the go-live start date (area 9).
 
 ### Next
 
-Area 2 (settlement terms and obligations). Path per §6. Its terms reference area 1's status record,
-so it registers a `DependentsProbe` for it.
+Area 2 (settlement terms and obligations, issue #172): designed and planned
+(`2026-12-21-finance-settlement-terms-design.md` and its plan), being built. Area 3 (invoice conversion):
+designed and planned (`2026-12-21-finance-invoice-conversion-design.md` and its plan), built after area 2
+lands, on area 2's code.

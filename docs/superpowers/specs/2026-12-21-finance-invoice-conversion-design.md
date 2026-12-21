@@ -1,7 +1,7 @@
 # Finance area 3: invoice conversion — design
 
 - **Date:** 2026-12-21
-- **Status:** Draft, awaiting approval
+- **Status:** Approved 2026-12-21
 - **Roadmap:** `2026-12-08-finance-sales-receivables-big-picture-design.md`, §6 row 3. Where the two
   disagree, this document wins for area 3 (it narrows row 3: see C1, C2).
 - **Source:** BRD v2.0 (`.tmp/BRD_Cablan_Sales_Business_V2.md`) §4.1, §5.1, §6.1, §6.2, §8, §11.
