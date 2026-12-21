@@ -3449,13 +3449,13 @@ for (const colourScheme of colourSchemes) {
 }
 
 /**
- * Thirty equipment due today, which make `/pm-schedule/daily` several screens long. Call it after
- * `seedAuthenticatedPage`, so this stub answers: Playwright consults routes newest first.
+ * Thirty equipment due today (or `count`), which make `/pm-schedule/daily` several screens long. Call
+ * it after `seedAuthenticatedPage`, so this stub answers: Playwright consults routes newest first.
  */
-async function stubLongDailyList(page: Page): Promise<void> {
+async function stubLongDailyList(page: Page, count = 30): Promise<void> {
   await page.route('**/api/pm-schedule/daily', (route) =>
     route.fulfill({
-      json: Array.from({ length: 30 }, (_, index) => ({
+      json: Array.from({ length: count }, (_, index) => ({
         equipmentId: `long-${index + 1}`,
         equipmentName: `اکسترودر ${index + 1}`,
         planItemId: `p-${index + 1}`,
@@ -3486,6 +3486,191 @@ test('the top bar does not tuck at 1280px', async ({ page }) => {
     'the page did not scroll',
   ).toBeGreaterThan(100);
   await expect(page.locator('mat-toolbar')).not.toHaveClass(/toolbar--tucked/);
+});
+
+/**
+ * Issue #173: on a wide screen the top bar is sticky and the pinned drawer is fixed under it, so only
+ * the page between them scrolls (`app-shell.scss`); the document is still the scroller. Over a daily
+ * list of sixty equipment — longer than the phone tests' thirty, so a 1280×720 window is sure to pass
+ * one screen and show «بازگشت به بالا» — scrolled to its end: the bar, the account button, the
+ * menu and «بازگشت به بالا» are in view and hit at their centres, and a click on the account button
+ * or a menu entry does not scroll the page (before this, Playwright had to scroll back to the top to
+ * reach them). A menu taller than the window scrolls on its own; Tab backwards leaves the control
+ * below the bar (`scroll-padding-block-start`), focus on the bar's own controls moves nothing
+ * (`scroll-margin-block-start` cancels the padding for them), and the menu still closes.
+ */
+test.describe('on a wide screen, the top bar and menu stay in place', () => {
+  const desktop = { width: 1280, height: 720 };
+  test.use({ viewport: desktop });
+
+  const accountButton = (page: Page) => page.getByRole('button', { name: /^حساب کاربری/ });
+  const drawerNav = (page: Page) => page.getByRole('navigation', { name: 'بخش های سامانه' });
+  const documentScrollTop = (page: Page) => page.evaluate(() => document.documentElement.scrollTop);
+  const hitAtCentre = (locator: Locator) =>
+    locator.evaluate((element) => {
+      const box = element.getBoundingClientRect();
+      const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+      return box.top >= 0 && box.bottom <= window.innerHeight && element.contains(hit);
+    });
+
+  async function openLongDailyList(page: Page): Promise<void> {
+    await page.goto('/pm-schedule/daily');
+    await expect(page.locator('mat-expansion-panel').first()).toBeVisible();
+    await waitForRenderToSettle(page);
+  }
+
+  async function scrollToEnd(page: Page): Promise<void> {
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await expect(backToTop(page)).toBeVisible();
+    // The back-to-top bar's spacer has just lengthened the page: go to its new end.
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await waitForRenderToSettle(page);
+    expect(await documentScrollTop(page), 'the page did not scroll').toBeGreaterThan(
+      desktop.height,
+    );
+  }
+
+  for (const colourScheme of colourSchemes) {
+    test(`the bar and the menu stay in view at the end of a long page (${colourScheme})`, async ({
+      page,
+    }) => {
+      await seedAuthenticatedPage(page);
+      await stubLongDailyList(page, 60);
+      await auditRoute(page, '/pm-schedule/daily', colourScheme, async (opened) => {
+        await expect(opened.locator('mat-expansion-panel').first()).toBeVisible();
+        await scrollToEnd(opened);
+      });
+
+      const bar = await boxOf(page.locator('mat-toolbar'));
+      expect(Math.abs(bar.top), 'the bar left the top of the screen').toBeLessThanOrEqual(1);
+      expect(await hitAtCentre(accountButton(page)), 'the account button is covered').toBe(true);
+
+      const drawer = await boxOf(page.locator('mat-sidenav'));
+      const nav = await boxOf(drawerNav(page));
+      expect(drawer.top, 'the menu does not hang from the bar').toBeGreaterThanOrEqual(
+        bar.bottom - 1,
+      );
+      expect(drawer.top, 'the menu runs under the bar').toBeLessThanOrEqual(bar.bottom + 1);
+      expect(nav.top, 'the menu’s navigation is under the bar').toBeGreaterThanOrEqual(
+        bar.bottom - 1,
+      );
+      expect(drawer.bottom, 'the menu runs past the screen').toBeLessThanOrEqual(
+        desktop.height + 1,
+      );
+      expect(
+        await hitAtCentre(drawerNav(page).getByRole('button').first()),
+        'the menu’s first entry is out of view',
+      ).toBe(true);
+
+      expect(await hitAtCentre(backToTop(page)), '«بازگشت به بالا» is covered').toBe(true);
+      await backToTop(page).click();
+      await expect.poll(() => documentScrollTop(page)).toBe(0);
+    });
+  }
+
+  test('a menu entry and log-out work from the bottom of the page', async ({ page }) => {
+    await seedAuthenticatedPage(page);
+    await stubLongDailyList(page, 60);
+    await openLongDailyList(page);
+    await scrollToEnd(page);
+    const end = await documentScrollTop(page);
+
+    await accountButton(page).click();
+    const logOut = page.getByRole('menuitem', { name: 'خروج از سیستم' });
+    await expect(logOut).toBeVisible();
+    // Polled: for its 120ms enter animation Material gives the menu panel `pointer-events: none`
+    // (`mat-menu-panel-animating`), so until it ends `elementFromPoint` sees through it to the page.
+    await expect
+      .poll(() => hitAtCentre(logOut), { message: '«خروج از سیستم» is covered' })
+      .toBe(true);
+    // Not clicked: logging out is the unit tests' business. Closing hands focus back to the button.
+    await page.keyboard.press('Escape');
+    await expect(logOut).toBeHidden();
+    await expect(accountButton(page)).toBeFocused();
+    expect(await documentScrollTop(page), 'the account menu scrolled the page').toBe(end);
+
+    await drawerNav(page).getByRole('button', { name: 'اطلاعات پایه', exact: true }).click();
+    expect(await documentScrollTop(page), 'opening a category scrolled the page').toBe(end);
+    await drawerNav(page).getByRole('link', { name: 'فعالیت های PM', exact: true }).click();
+    await expect(page).toHaveURL(/\/maintenance-activities$/);
+  });
+
+  test('the menu scrolls on its own when it is taller than the window', async ({ page }) => {
+    const short = { width: desktop.width, height: 480 };
+    await page.setViewportSize(short);
+    await seedAuthenticatedPage(page);
+    await stubLongDailyList(page, 60);
+    await openLongDailyList(page);
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await waitForRenderToSettle(page);
+    const scrolled = await documentScrollTop(page);
+    expect(scrolled, 'the page did not scroll').toBeGreaterThan(0);
+
+    await openWholeDrawer(page);
+    const menuScroll = () =>
+      page.locator('mat-sidenav').evaluate((drawer) => {
+        const scroller = [drawer, ...drawer.querySelectorAll<HTMLElement>('*')].find(
+          (element) =>
+            ['auto', 'scroll'].includes(getComputedStyle(element).overflowY) &&
+            element.scrollHeight > element.clientHeight + 1,
+        );
+        return scroller === undefined ? null : scroller.scrollTop;
+      });
+    expect(await menuScroll(), 'nothing in the menu scrolls').not.toBeNull();
+
+    const lastLink = drawerNav(page).getByRole('link').last();
+    await lastLink.scrollIntoViewIfNeeded();
+    expect(await hitAtCentre(lastLink), 'the menu’s last entry is out of reach').toBe(true);
+    expect(await menuScroll(), 'the menu did not scroll').toBeGreaterThan(0);
+    expect(await documentScrollTop(page), 'scrolling the menu scrolled the page').toBe(scrolled);
+  });
+
+  test('Tab backwards leaves the control below the bar, and the bar’s own controls take focus in place', async ({
+    page,
+  }) => {
+    await seedAuthenticatedPage(page);
+    await stubLongDailyList(page, 60);
+    await openLongDailyList(page);
+    await scrollToEnd(page);
+    const end = await documentScrollTop(page);
+
+    // Focus on the bar's own controls moves nothing: the sticky bar is already in view.
+    await accountButton(page).focus();
+    expect(await documentScrollTop(page), 'focusing the account button scrolled the page').toBe(
+      end,
+    );
+
+    await backToTop(page).focus();
+    let scrolledUp = false;
+    for (let press = 0; press < 30 && !scrolledUp; press++) {
+      await page.keyboard.press('Shift+Tab');
+      scrolledUp = (await documentScrollTop(page)) < end - 1;
+    }
+    expect(scrolledUp, 'Tab backwards never scrolled the page up').toBe(true);
+    const bar = await boxOf(page.locator('mat-toolbar'));
+    await expect
+      .poll(
+        () => page.evaluate(() => document.activeElement?.getBoundingClientRect().top ?? -Infinity),
+        { message: 'the focused control is under the bar' },
+      )
+      .toBeGreaterThanOrEqual(bar.bottom - 1);
+  });
+
+  test('closing the pinned menu while scrolled', async ({ page }) => {
+    await seedAuthenticatedPage(page);
+    await stubLongDailyList(page, 60);
+    await openLongDailyList(page);
+    await scrollToEnd(page);
+
+    await page.getByRole('button', { name: 'بستن منو', exact: true }).click();
+    await expect(page.locator('mat-sidenav')).toBeHidden();
+    const viewportWidth = await page.evaluate(() => document.documentElement.clientWidth);
+    await expect
+      .poll(async () => (await boxOf(page.locator('main'))).width, {
+        message: 'the page did not take the menu’s width',
+      })
+      .toBeGreaterThanOrEqual(viewportWidth - 1);
+  });
 });
 
 /** Issue #163: the phone's cards never reach a desktop — there the list is still a table. */

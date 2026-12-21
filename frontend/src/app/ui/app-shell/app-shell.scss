@@ -12,13 +12,37 @@
  * The bar's height and fill come from the global toolbar overrides (`styles/_overrides.scss`).
  */
 
-/* `min-inline-size: 0` because a grid item will otherwise grow to its min-content, and the toolbar's
+/* The bar and the drawer stay on screen while the page scrolls under them (issues #171 and #173).
+   The document is still the scroller. The bar is sticky: that works because no ancestor of the
+   toolbar clips (it sits outside `mat-sidenav-container`), and it keeps its grid row, so nothing
+   reflows. `z-index: 2` lifts it over `mat-sidenav-container`'s stacking context (z-index 1, holding
+   the whole page and its bottom bars), and stays below every CDK overlay. The drawer, pinned on a
+   wide screen and floating on a narrow one, is fixed from the bar's lower edge to the screen's
+   bottom: pinned, it stays beside the page and a menu taller than the screen scrolls on its own
+   (Material's inner container is `height: 100%; overflow: auto`); floating, it opens in view
+   wherever the page is scrolled. Material's container sets no transform, filter or contain, so
+   `fixed` is placed against the viewport, and Material still measures the drawer's width for the
+   page's start margin.
+
+   `min-inline-size: 0` because a grid item will otherwise grow to its min-content, and the toolbar's
    min-content includes the whole breadcrumb: on a phone the bar would run off the screen, avatar and
    all, instead of letting the breadcrumb give way. */
 mat-toolbar {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 2;
   gap: var(--cablan-space-3);
   min-inline-size: 0;
   border-block-end: 1px solid var(--mat-sys-outline-variant);
+}
+
+/* `html`'s `scroll-padding-block-start` (`_a11y.scss`) keeps everything else clear of the bar, but
+   it would also apply to the bar's own controls: they lie inside that padding, so focusing one
+   (Tab, the account menu handing focus back) scrolled the page up by hundreds of pixels even though
+   the sticky bar was already in view — and scrolling can't move a stuck bar anyway. The same amount
+   of negative scroll margin cancels it for them. */
+mat-toolbar * {
+  scroll-margin-block-start: calc(-1 * var(--cablan-app-bar-height));
 }
 
 mat-sidenav-container {
@@ -200,36 +224,24 @@ mat-sidenav-container {
   }
 }
 
-/* The bar tucks away on the way down and comes back on a small pull up (`toolbar--tucked`, set by
-   `AppShell` from `TopBarReveal`). Sticky works because no ancestor of the toolbar clips — it sits
-   outside `mat-sidenav-container` — and it keeps its grid row, so nothing reflows when it moves.
-   `z-index: 2` lifts it over `mat-sidenav-container`'s stacking context (z-index 1, holding the
-   whole page and its bottom bars), and stays below every CDK overlay. `:focus-within` keeps it in
-   view for a keyboard user who tabs into it; it is never hidden from the keyboard or a screen
-   reader. The floating drawer is fixed, hanging from the bar's lower edge to the screen's bottom,
-   so the menu opens in view wherever the page is scrolled — the bar never tucks while it is open,
-   so that edge is always where the bar is. Material's container sets no transform, filter or
-   contain, so `fixed` is placed against the viewport. */
+/* Below 60rem the bar also tucks away on the way down and comes back on a small pull up
+   (`toolbar--tucked`, set by `AppShell` from `TopBarReveal`). `:focus-within` keeps it in view for a
+   keyboard user who tabs into it; it is never hidden from the keyboard or a screen reader. It never
+   tucks while the floating drawer is open, so the drawer's top edge is always where the bar is. */
 @media (width <= 59.99rem) {
   mat-toolbar {
-    position: sticky;
-    inset-block-start: 0;
-    z-index: 2;
     transition: transform var(--cablan-duration-fast) var(--cablan-ease);
   }
 
   mat-toolbar.toolbar--tucked:not(:focus-within) {
     transform: translateY(-100%);
   }
-
-  mat-sidenav.drawer--over {
-    position: fixed;
-    inset-block: var(--cablan-app-bar-height) 0;
-  }
 }
 
-/* 15rem pinned; 17.5rem (280px) when it floats over the page. */
+/* Fixed under the bar (see above). 15rem pinned; 17.5rem (280px) when it floats over the page. */
 mat-sidenav {
+  position: fixed;
+  inset-block: var(--cablan-app-bar-height) 0;
   width: 15rem;
   padding: var(--cablan-space-3);
 }

@@ -126,13 +126,10 @@ action still reachable** — issue #41. A new page gets this by using the existi
   has come 8px above the lowest. Readings are clamped to the scroll range, so iOS rubber-banding
   reads as standing still. The toolbar then carries `toolbar--tucked` — never while the floating
   drawer or the account menu is open (both hang from the bar), and reset on every `NavigationEnd`.
-  The bar is **sticky, not fixed** (no spacer, no reflow: nothing above it clips, as it sits outside
-  `mat-sidenav-container`), slides by `transform`, sits at `z-index: 2` over the container and under
-  every overlay, and `:focus-within` overrides the tuck; it is never `hidden`, `inert` or
-  `aria-hidden`. The floating drawer is `position: fixed` from `--cablan-app-bar-height` to the
-  bottom, so it opens in view mid-page (Material's container sets no transform, filter or contain).
-  `_a11y.scss` adds `scroll-padding-block-start: var(--cablan-app-bar-height)` on `html` at the same
-  width, so a control scrolled into view while moving up lands below the returning bar. The token,
+  The bar is sticky on every width (below), slides by `transform`, and `:focus-within` overrides
+  the tuck; it is never `hidden`, `inert` or `aria-hidden`. The floating drawer is fixed under it
+  like the pinned one, so it opens in view mid-page. The top scroll padding (below) means a control
+  scrolled into view while moving up lands below the returning bar. The token,
   `_overrides.scss`'s toolbar height and `APP_BAR_HEIGHT_PX` in TypeScript must stay equal.
 - **A detail dialog can fill a phone's screen** (issue #165, `/orders`' «جزئیات سفارش»): open it
   with `panelClass: 'dialog--full-on-phone'` (`_dialog.scss`). Below 40rem of **viewport** — a media
@@ -607,6 +604,22 @@ scrolling, an opaque bar at the bottom edge holds «بازگشت به بالا»
 a bar and not a floating button so that it never lies on a row's actions. Anything else fixed to the
 bottom edge has to make room for it: the bar is exactly `--cablan-space-16` tall, and while it shows
 its host carries `back-to-top--shown` — what `.pinned-actions__bar` reads to sit on top of it.
+
+**The bar and the drawer stay on screen; only the page scrolls** (issue #173, design
+`../docs/superpowers/specs/2026-12-21-desktop-fixed-top-bar-and-menu-design.md`; on a phone the bar
+also tucks, see "Phones"). It is all CSS in `app-shell.scss`, on every width. `mat-toolbar` is
+**sticky, not fixed** — no spacer, no reflow: nothing above it clips, as it sits outside
+`mat-sidenav-container` — at `z-index: 2`, over the container's stacking context and under every
+overlay. `mat-sidenav`, pinned or floating, is `position: fixed` from `--cablan-app-bar-height` to
+the screen's bottom (Material's container sets no transform, filter or contain, so that is the
+viewport), and a menu taller than the screen scrolls on its own in Material's inner container. The
+**document stays the scroller** — `mat-sidenav-content` is not made one, so `scrollerOf`, the
+back-to-top bar and `_pinned-actions.scss` hold as they were. `html` carries
+`scroll-padding-block-start: var(--cablan-app-bar-height)` (`_a11y.scss`), so a control scrolled
+into view (Tab backwards, a focused error, `scrollIntoView`) lands below the bar, and the bar's own
+controls carry the same amount of negative `scroll-margin-block-start`: without it, focusing one
+(the account menu handing focus back, say) scrolled the page up by hundreds of pixels, the bar being
+inside that padding.
 
 **A list read whole is paged in the browser** with `PagedRows` and `app-rows-paginator`
 (`ui/paged-rows/`): 20 rows at first unless told otherwise (its third argument,
@@ -2090,6 +2103,13 @@ checks keep `/orders` a table with no arrow, the pointer hint, the full descript
 **The drawer's names are measured too**, at 1280px and 375px: none may be cut off, leave its row or
 overlap the next. A long name wraps and its row grows (`.entry` in `app-shell.scss`), so a new
 `navigation.ts` entry needs no shortening.
+
+**The app bar is driven too**, over the daily PM list made long by `stubLongDailyList`: at 375px it
+tucks on the way down and returns on a pull up (issue #171); at 1280px it never tucks, and scrolled
+to the end of the list the bar, the account button, the menu and «بازگشت به بالا» stay in view and
+clickable without scrolling the page, a menu taller than a 480px window scrolls on its own, Tab
+backwards leaves the control below the bar, focus on the bar's controls moves nothing, and the menu
+still closes (issue #173, both schemes audited there).
 
 **When you add a page, add its route to `publicRoutes` or `authenticatedRoutes`** — a page in
 neither is unchecked. Every route but `/login` is guarded, so the authenticated block seeds a

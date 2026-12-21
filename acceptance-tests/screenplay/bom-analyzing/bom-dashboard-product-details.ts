@@ -259,13 +259,18 @@ const DailyBomLinesInPanel = (
  * the date-range control — exactly the way `ViewBomDashboard.filteredByDateRangeBetween` does,
  * no `parseJalaliDateTime` here either.
  *
- * `Scroll.to` before the visibility wait is load-bearing, not decorative: with the background's
- * real daily-BOM volume the panel renders taller than the default Playwright viewport (1280×720),
- * so its own centre point — what `isVisible()` hit-tests via `elementFromPoint` — lands below the
- * fold. Nothing is wrong with the panel; the actor just hasn't scrolled to it yet, exactly the
- * scenario `@serenity-js/web`'s own `Scroll.to` doc example describes ("an element … outside of
- * the visible area"). Without this, the wait times out no matter how long the budget, because the
- * element never satisfies an in-viewport hit-test until something scrolls to it. */
+ * The wait is on the panel's **heading**, not the whole panel, and `Scroll.to` brings that heading
+ * into view first. Both are load-bearing. `isVisible()` hit-tests the element's centre with
+ * `elementFromPoint`, so it passes only for an element whose centre is on screen and uncovered.
+ * With the background's real daily-BOM volume the panel renders taller than the default
+ * Playwright viewport (1280×720): unscrolled, its centre lies below the fold, and the wait times
+ * out however long the budget. Scrolling to the whole panel was not enough either (issue #173):
+ * on wide screens the app bar is sticky (56 px) and `html` has a matching `scroll-padding`, so a
+ * scrolled-to panel's top lands at ≈80 px (56 + the panel's own 24 px `scroll-margin`). A panel of
+ * four cards (≈1250 px, the no-standard-BOM ORD-7003 scenario) then has its centre at ≈705 px,
+ * right on the fixed «بازگشت به بالا» bar along the bottom (656–720 px), which `elementFromPoint`
+ * finds instead. The heading is one line at the top of the panel, so once it is scrolled to its
+ * centre is clear of both bars whatever the panel's height. */
 export const OpenProductDailyBomList = (
   productName: string,
   {
@@ -295,22 +300,23 @@ export const OpenProductDailyBomList = (
           )
         : ViewBomDashboard.filteredByDateRangeBetween(range.from, range.to),
     Click.on(BomDashboardPage.productSelectButton(productName)),
-    Scroll.to(BomDashboardPage.productPanel(productName)),
-    WaitUntil(BomDashboardPage.productPanel(productName), isVisible()),
+    Scroll.to(BomDashboardPage.productPanelHeading(productName)),
+    WaitUntil(BomDashboardPage.productPanelHeading(productName), isVisible()),
   );
 
 /** "نیکروش آن آنالیز روزانه را در داشبورد مشاهده می کند" — the score-visibility rule's own
  * "انتخاب" step, which doesn't name a product in the Gherkin (the rule's own `Given` registers
  * both product and BOM itself), so this overload takes the product name as a parameter from the
- * caller rather than the feature's own named product. Same `Scroll.to` reasoning as
- * `OpenProductDailyBomList` above — the panel can render below the fold. */
+ * caller rather than the feature's own named product. Same `Scroll.to` and heading-wait reasoning
+ * as `OpenProductDailyBomList` above — the panel can render below the fold, and its centre under
+ * the «بازگشت به بالا» bar. */
 export const OpenThatDailyBomListInTheDashboard = (productName: string): Task =>
   Task.where(
     d`#actor opens that daily BOM's product list in the dashboard`,
     ViewBomDashboard.unfiltered(),
     Click.on(BomDashboardPage.productSelectButton(productName)),
-    Scroll.to(BomDashboardPage.productPanel(productName)),
-    WaitUntil(BomDashboardPage.productPanel(productName), isVisible()),
+    Scroll.to(BomDashboardPage.productPanelHeading(productName)),
+    WaitUntil(BomDashboardPage.productPanelHeading(productName), isVisible()),
   );
 
 /** "انتظار می رود آنالیز های روزانه با شماره سفارش «...» برای آن محصول نمایش داده شود", and the

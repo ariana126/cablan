@@ -75,6 +75,10 @@ const WIDE = '(min-width: 60rem)';
  * bar can now come back mid-page, the floating drawer is fixed under it rather than hung from the
  * top of the page, so the menu opens in view wherever the page is scrolled.
  *
+ * **On a wide screen the bar and the pinned drawer stay in place** (issue #173): the same sticky bar
+ * never tucks, and the drawer, fixed under it, scrolls on its own when it is taller than the screen.
+ * Only the page between them scrolls, and the document is still its scroller. All of it is CSS.
+ *
  * Direction is not configured here. The document is `dir="rtl"`, Material reads that through the
  * CDK's `Directionality`, and the drawer anchors itself accordingly — setting `position` per
  * component would fight it.

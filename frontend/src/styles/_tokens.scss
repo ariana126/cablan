@@ -42,10 +42,10 @@
   --cablan-page-width-home: 64rem;
 
   /**
-   * The app bar's height. The toolbar override (`_overrides.scss`), the phone's floating drawer
-   * hanging under the bar (`app-shell.scss`) and the scroll padding that keeps a control clear of
-   * it (`_a11y.scss`) all read it, so none can drift from the bar. `top-bar-reveal.ts` holds the same
-   * number as `APP_BAR_HEIGHT_PX`.
+   * The app bar's height. The toolbar override (`_overrides.scss`), the drawer hanging under the
+   * bar, pinned or floating (`app-shell.scss`), and the top scroll padding that keeps a control clear
+   * of it (`_a11y.scss`) all read it, so none can drift from the bar. `top-bar-reveal.ts` holds the
+   * same number as `APP_BAR_HEIGHT_PX`.
    */
   --cablan-app-bar-height: 56px;
 

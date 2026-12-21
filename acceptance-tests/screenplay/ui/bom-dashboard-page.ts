@@ -161,6 +161,25 @@ export const BomDashboardPage = {
     ).describedAs(`per-product panel for "${productName}"`),
 
   /**
+   * The per-product panel's heading, «آنالیز های روزانهٔ {productName}» (the `h2` at the top of the
+   * panel; «ٔ» is U+0654, the hamza above, with a plain space in «های»), found by role and name
+   * inside `productPanel`. This, not the whole panel, is what a wait for the panel to have opened
+   * hit-tests: `isVisible()` probes the element's centre with `elementFromPoint`, and a panel of a
+   * few cards is taller than the viewport, so its centre can fall under the fixed «بازگشت به بالا»
+   * bar along the bottom — see `OpenProductDailyBomList`.
+   */
+  productPanelHeading: (productName: string) =>
+    PageElement.located(
+      By.role('heading', {
+        name: `آنالیز های روزانه\u0654 ${productName}`,
+        level: 2,
+        exact: true,
+      }),
+    )
+      .of(PageElement.located(By.css(panelScopes(productName).join(', '))))
+      .describedAs(`heading of the per-product panel for "${productName}"`),
+
+  /**
    * Order-number cells inside a per-product panel, in rendered (top-to-bottom, score-desc) order —
    * one per daily-BOM card currently shown (a card the approval filter excludes is not rendered).
    *
