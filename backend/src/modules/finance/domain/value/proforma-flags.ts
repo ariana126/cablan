@@ -22,8 +22,9 @@ const EXPIRES_SOON_DAYS = 3;
 
 /**
  * The flags of `proforma` in `status` on `today` (Tehran) — computed when
- * read, never stored. The expiry flags only while it is open (awaiting or
- * approved); the validity date's own day is still valid.
+ * read, never stored. The expiry flags only while it is awaiting approval
+ * (an approved pro-forma doesn't expire: validity is only the customer's time
+ * to accept); the validity date's own day is still valid.
  */
 export function proformaFlags(
   proforma: ProformaSummary,
@@ -31,9 +32,8 @@ export function proformaFlags(
   today: CalendarDate,
 ): ProformaFlag[] {
   const flags: ProformaFlag[] = [];
-  const open = status === 'awaiting' || status === 'approved';
   const validUntil = proforma.validUntil;
-  if (open && validUntil !== null) {
+  if (status === 'awaiting' && validUntil !== null) {
     if (today.isAfter(validUntil)) {
       flags.push('expired');
     } else if (!today.isBefore(validUntil.plusDays(-EXPIRES_SOON_DAYS))) {

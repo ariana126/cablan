@@ -96,8 +96,8 @@ after the status checks, as the contract orders.
   the move), from/to, reason, approval date (ISO). `audit-logging` subscribes to them.
 - **Flags** (`domain/value/proforma-flags.ts`), computed when read from the framework clock's date
   in Asia/Tehran (`CalendarDate.inTehranOf`), never stored: `expires-soon`
-  (`validUntil − 3 ≤ today ≤ validUntil`) and `expired` (`today > validUntil`) only while awaiting or
-  approved; `no-validity-date`; `no-detail-code` (customer `null`).
+  (`validUntil − 3 ≤ today ≤ validUntil`) and `expired` (`today > validUntil`) only while awaiting
+  (an approved pro-forma doesn't expire: validity is only the customer's time to accept); `no-validity-date`; `no-detail-code` (customer `null`).
 - **`MoveProformaHandler`** (one command, `MoveProformaCommand` with the move kind): the pro-forma
   by `SalesDocuments.proformaByReference(reference, start)` (and `start.includes`), else
   `ProformaNotFound`; the record or an untouched one, **by the key the source answered with**

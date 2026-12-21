@@ -41,25 +41,27 @@ describe('proformaFlags', () => {
 
   it('does not flag expires-soon four days ahead', () => {
     expect(
-      proformaFlags(proforma(validUntil('2026-12-24')), 'approved', TODAY),
+      proformaFlags(proforma(validUntil('2026-12-24')), 'awaiting', TODAY),
     ).toEqual([]);
   });
 
   it('flags expired the day after the validity date', () => {
     expect(
-      proformaFlags(proforma(validUntil('2026-12-19')), 'approved', TODAY),
+      proformaFlags(proforma(validUntil('2026-12-19')), 'awaiting', TODAY),
     ).toEqual(['expired']);
   });
 
-  it.each(['void', 'closed'] as const)(
-    'flags no expiry on a %s pro-forma',
+  describe.each(['approved', 'void', 'closed'] as const)(
+    'when the pro-forma is %s',
     (status) => {
-      expect(
-        proformaFlags(proforma(validUntil('2026-12-19')), status, TODAY),
-      ).toEqual([]);
-      expect(
-        proformaFlags(proforma(validUntil('2026-12-21')), status, TODAY),
-      ).toEqual([]);
+      it.each(['2026-12-19', '2026-12-20', '2026-12-21', '2026-12-23'])(
+        'flags no expiry when valid until %s',
+        (day) => {
+          expect(
+            proformaFlags(proforma(validUntil(day)), status, TODAY),
+          ).toEqual([]);
+        },
+      );
     },
   );
 
