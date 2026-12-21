@@ -3335,6 +3335,46 @@ for (const colourScheme of colourSchemes) {
   });
 }
 
+/**
+ * Thirty equipment due today, which make `/pm-schedule/daily` several screens long. Call it after
+ * `seedAuthenticatedPage`, so this stub answers: Playwright consults routes newest first.
+ */
+async function stubLongDailyList(page: Page): Promise<void> {
+  await page.route('**/api/pm-schedule/daily', (route) =>
+    route.fulfill({
+      json: Array.from({ length: 30 }, (_, index) => ({
+        equipmentId: `long-${index + 1}`,
+        equipmentName: `اکسترودر ${index + 1}`,
+        planItemId: `p-${index + 1}`,
+        activityId: 'a1',
+        activityName: 'تعویض روغن',
+        activitySpecialty: 'mechanical',
+        dueDate: '2026-10-23',
+        status: 'due',
+        daysOverdue: 0,
+      })),
+    }),
+  );
+}
+
+/** Issue #171: only a phone's top bar tucks away; on a desktop it scrolls with the page as before. */
+test('the top bar does not tuck at 1280px', async ({ page }) => {
+  await seedAuthenticatedPage(page);
+  await stubLongDailyList(page);
+  await page.goto('/pm-schedule/daily');
+  await expect(page.locator('mat-expansion-panel').first()).toBeVisible();
+  await waitForRenderToSettle(page);
+
+  await page.evaluate(() => window.scrollBy(0, 1500));
+  await waitForRenderToSettle(page);
+
+  expect(
+    await page.evaluate(() => document.documentElement.scrollTop),
+    'the page did not scroll',
+  ).toBeGreaterThan(100);
+  await expect(page.locator('mat-toolbar')).not.toHaveClass(/toolbar--tucked/);
+});
+
 /** Issue #163: the phone's cards never reach a desktop — there the list is still a table. */
 test('stacked list stays a table on a desktop', async ({ page }) => {
   await seedAuthenticatedPage(page);
@@ -3490,22 +3530,7 @@ test.describe('on a phone, portrait', () => {
       page,
     }) => {
       await seedAuthenticatedPage(page);
-      // After the seeded stub, so this one answers: Playwright consults routes newest first.
-      await page.route('**/api/pm-schedule/daily', (route) =>
-        route.fulfill({
-          json: Array.from({ length: 30 }, (_, index) => ({
-            equipmentId: `long-${index + 1}`,
-            equipmentName: `اکسترودر ${index + 1}`,
-            planItemId: `p-${index + 1}`,
-            activityId: 'a1',
-            activityName: 'تعویض روغن',
-            activitySpecialty: 'mechanical',
-            dueDate: '2026-10-23',
-            status: 'due',
-            daysOverdue: 0,
-          })),
-        }),
-      );
+      await stubLongDailyList(page);
       const lastHeader = (opened: Page) =>
         opened
           .locator('mat-expansion-panel')
@@ -3534,6 +3559,102 @@ test.describe('on a phone, portrait', () => {
       await page.evaluate(() => window.scrollTo(0, 0));
       await lastHeader(page).focus();
       expect(await hitAtCentre(lastHeader(page)), 'a focused row is under the bars').toBe(true);
+    });
+  }
+
+  /**
+   * Issue #171: on a phone the top bar steps aside while the page scrolls down and comes back on a
+   * small pull up, wherever the page is (`TopBarReveal`, `app-shell.scss`). Over the 30-equipment
+   * daily list: in view at the top; out of view (its box ending at or above the screen's top) once
+   * scrolled down; back after a 20px pull up, «گشودن منو» hit at its own centre, and the audit graded
+   * there, mid-page. Pressed, the floating drawer opens in view under the bar rather than at the top
+   * of the page (it is fixed there). Focus moved into the tucked bar brings it back without
+   * scrolling the page (`:focus-within`) — moved with `preventScroll`, since a real Tab would also
+   * scroll the bar into view and hide whether the rule works.
+   */
+  for (const colourScheme of colourSchemes) {
+    test(`the top bar tucks away on the way down and comes back on a pull up at ${phone.width}px (${colourScheme})`, async ({
+      page,
+    }) => {
+      await seedAuthenticatedPage(page);
+      await stubLongDailyList(page);
+      const toolbar = page.locator('mat-toolbar');
+      const menuButton = page.getByRole('button', { name: 'گشودن منو', exact: true });
+      const toolbarTop = async () => (await boxOf(toolbar)).top;
+      const toolbarBottom = async () => (await boxOf(toolbar)).bottom;
+      const hitAtCentre = (locator: Locator) =>
+        locator.evaluate((element) => {
+          const box = element.getBoundingClientRect();
+          const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+          return box.top >= 0 && box.bottom <= window.innerHeight && element.contains(hit);
+        });
+
+      await auditRoute(page, '/pm-schedule/daily', colourScheme, async (opened) => {
+        await expect(opened.locator('mat-expansion-panel').first()).toBeVisible();
+        expect(await toolbarTop(), 'the bar is out of view at the top').toBeGreaterThanOrEqual(0);
+
+        await opened.mouse.move(phone.width / 2, phone.height / 2);
+        await opened.mouse.wheel(0, 1500);
+        await expect
+          .poll(toolbarBottom, { message: 'the bar did not tuck away on the way down' })
+          .toBeLessThanOrEqual(0);
+
+        await opened.mouse.wheel(0, -20);
+        await expect
+          .poll(toolbarTop, { message: 'the bar did not come back on a pull up' })
+          .toBeGreaterThanOrEqual(0);
+        expect(
+          await opened.evaluate(() => document.documentElement.scrollTop),
+          'the page went back to its top',
+        ).toBeGreaterThan(100);
+        expect(await hitAtCentre(menuButton), '«گشودن منو» is out of view or covered').toBe(true);
+      });
+
+      // The drawer hangs from the bar's lower edge, in view, wherever the page is scrolled.
+      await menuButton.click();
+      const drawer = page.locator('mat-sidenav');
+      const firstEntry = page
+        .getByRole('navigation', { name: 'بخش های سامانه' })
+        .getByRole('button')
+        .first();
+      await expect
+        .poll(async () => (await boxOf(drawer)).left, { message: 'the drawer did not open' })
+        .toBeGreaterThanOrEqual(0);
+      await expect
+        .poll(async () => (await boxOf(drawer)).right, { message: 'the drawer did not open' })
+        .toBeLessThanOrEqual(phone.width);
+      const bar = await boxOf(toolbar);
+      const drawerBox = await boxOf(drawer);
+      expect(
+        drawerBox.top,
+        'the drawer does not start at the bar’s lower edge',
+      ).toBeGreaterThanOrEqual(bar.bottom - 1);
+      expect(drawerBox.bottom, 'the drawer runs past the screen').toBeLessThanOrEqual(
+        phone.height + 1,
+      );
+      expect(await hitAtCentre(firstEntry), 'the menu’s first entry is out of view').toBe(true);
+
+      // Tucked again, with focus outside the bar, then focus moved into it.
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('button', { name: 'گشودن منو', exact: true })).toBeVisible();
+      await page.evaluate(() => {
+        (document.activeElement as HTMLElement | null)?.blur();
+        window.scrollTo(0, 0);
+      });
+      await page.mouse.wheel(0, 1500);
+      await expect
+        .poll(toolbarBottom, { message: 'the bar did not tuck away again' })
+        .toBeLessThanOrEqual(0);
+      await page
+        .getByRole('button', { name: /^حساب کاربری/ })
+        .evaluate((button) => (button as HTMLElement).focus({ preventScroll: true }));
+      await expect
+        .poll(toolbarTop, { message: 'focus inside the tucked bar left it out of view' })
+        .toBeGreaterThanOrEqual(0);
+      expect(
+        await page.evaluate(() => document.documentElement.scrollTop),
+        'focusing the bar scrolled the page back to its top',
+      ).toBeGreaterThan(100);
     });
   }
 

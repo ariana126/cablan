@@ -44,7 +44,7 @@ src/styles/_theme.scss   the tonal palettes and the single mat.theme() call — 
                          --mat-sys-* token, plus the brand, conductor and --cablan-success colours
 src/styles/_overrides.scss  the mat.*-overrides: button, field density, dialog, table, toolbar, …
 src/styles/_tokens.scss  --cablan-space-*, the six type styles (--cablan-page-title …), page widths,
-                         --cablan-measure, --cablan-duration-*
+                         --cablan-app-bar-height, --cablan-measure, --cablan-duration-*
 src/styles/_reset.scss   box-sizing, body, prefers-reduced-motion; zeroes h1–h3's margin, NOT h4 —
                          an h4 needs its own `margin: 0`
 src/styles/_a11y.scss    the global :focus-visible ring, .skip-link, .visually-hidden
@@ -117,6 +117,23 @@ action still reachable** — issue #41. A new page gets this by using the existi
   restore see one element. **Fixed, not sticky:** vertically it is the _document_ that scrolls —
   `mat-sidenav-content` clips (`overflow: auto`) without scrolling, which defeats `position: sticky`
   for anything inside a page.
+- **The app bar tucks away on a phone** (issue #171, design
+  `../docs/superpowers/specs/2026-12-21-phone-top-bar-returns-on-scroll-up-design.md`). Below 60rem
+  `AppShell` feeds the **document's** scroll position (a passive, non-capturing `scroll` listener,
+  so a table scrolled inside a page or a dialog doesn't count) to `TopBarReveal`
+  (`ui/app-shell/top-bar-reveal.ts`): within the bar's 56px of the top it is always shown; shown, it
+  tucks once the page has gone 8px below the highest point reached; tucked, it returns once the page
+  has come 8px above the lowest. Readings are clamped to the scroll range, so iOS rubber-banding
+  reads as standing still. The toolbar then carries `toolbar--tucked` — never while the floating
+  drawer or the account menu is open (both hang from the bar), and reset on every `NavigationEnd`.
+  The bar is **sticky, not fixed** (no spacer, no reflow: nothing above it clips, as it sits outside
+  `mat-sidenav-container`), slides by `transform`, sits at `z-index: 2` over the container and under
+  every overlay, and `:focus-within` overrides the tuck; it is never `hidden`, `inert` or
+  `aria-hidden`. The floating drawer is `position: fixed` from `--cablan-app-bar-height` to the
+  bottom, so it opens in view mid-page (Material's container sets no transform, filter or contain).
+  `_a11y.scss` adds `scroll-padding-block-start: var(--cablan-app-bar-height)` on `html` at the same
+  width, so a control scrolled into view while moving up lands below the returning bar. The token,
+  `_overrides.scss`'s toolbar height and `APP_BAR_HEIGHT_PX` in TypeScript must stay equal.
 - **A detail dialog can fill a phone's screen** (issue #165, `/orders`' «جزئیات سفارش»): open it
   with `panelClass: 'dialog--full-on-phone'` (`_dialog.scss`). Below 40rem of **viewport** — a media
   query, since the overlay sits outside every query container — the pane takes `100vw` × `100dvh`

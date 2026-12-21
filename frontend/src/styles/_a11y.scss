@@ -23,6 +23,17 @@ mat-sidenav-content {
 }
 
 /**
+ * On a phone the app bar comes back on any pull up (`ui/app-shell/`), so a control scrolled into
+ * view while moving up — Tab backwards, a focused error — lands below the bar that the upward scroll
+ * brings back, not under it.
+ */
+@media (width <= 59.99rem) {
+  html {
+    scroll-padding-block-start: var(--cablan-app-bar-height);
+  }
+}
+
+/**
  * `inset-inline-start`, not `left`: the app is `dir="rtl"`, so the skip link belongs in the
  * top-right corner in Persian and the top-left in a mirrored context. Physical properties are a
  * stylelint error for exactly this reason.

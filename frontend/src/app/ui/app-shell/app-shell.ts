@@ -1,15 +1,17 @@
 import { BreakpointObserver } from '@angular/cdk/layout';
 import { CdkAccordionItem } from '@angular/cdk/accordion';
-import { NgTemplateOutlet } from '@angular/common';
+import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  DestroyRef,
   effect,
   inject,
   linkedSignal,
+  signal,
 } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { MatIconButton } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
 import { MatListItem, MatListItemIcon, MatNavList } from '@angular/material/list';
@@ -35,6 +37,7 @@ import { ROLE_LABELS } from '../../core/i18n/role-labels';
 import { SessionStore } from '../../core/identity/session-store';
 import { BackToTop } from '../back-to-top/back-to-top';
 import { NavigationIcon } from '../navigation-icon/navigation-icon';
+import { TopBarReveal } from './top-bar-reveal';
 
 /** Below this the drawer floats over the page instead of holding a column of its own. */
 const WIDE = '(min-width: 60rem)';
@@ -62,6 +65,15 @@ const WIDE = '(min-width: 60rem)';
  *
  * The chrome renders only for a signed-in visitor. `/login` and the not-found page go through this
  * component too, and a drawer there would offer a menu of pages that would only bounce them back.
+ *
+ * **On a narrow screen the bar tucks away on the way down** (issue #171): the document's scroll
+ * position goes through `TopBarReveal`, which says when the bar steps aside and when a small pull up
+ * brings it back, and the toolbar carries `toolbar--tucked` while it is out of view. The stylesheet
+ * makes the bar sticky and slides it by its own height. It never tucks while the floating drawer
+ * or the account menu is open — both hang from it — and a new page starts with it shown. It stays
+ * in the DOM and the tab order, and focus inside it brings it back (`:focus-within`). Because the
+ * bar can now come back mid-page, the floating drawer is fixed under it rather than hung from the
+ * top of the page, so the menu opens in view wherever the page is scrolled.
  *
  * Direction is not configured here. The document is `dir="rtl"`, Material reads that through the
  * CDK's `Directionality`, and the drawer anchors itself accordingly — setting `position` per
@@ -91,7 +103,7 @@ const WIDE = '(min-width: 60rem)';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (isAuthenticated()) {
-      <mat-toolbar>
+      <mat-toolbar [class.toolbar--tucked]="toolbarTucked()">
         <button
           matIconButton
           type="button"
@@ -163,6 +175,8 @@ const WIDE = '(min-width: 60rem)';
           class="user"
           type="button"
           [matMenuTriggerFor]="accountMenu"
+          (menuOpened)="accountMenuOpen.set(true)"
+          (menuClosed)="accountMenuOpen.set(false)"
           [attr.aria-label]="'حساب کاربری: ' + userName() + '، ' + roleLabel()"
         >
           <span class="avatar" aria-hidden="true">{{ initials() }}</span>
@@ -374,7 +388,47 @@ export class AppShell {
    */
   protected readonly drawerOpen = linkedSignal(() => this.isWide());
 
+  protected readonly accountMenuOpen = signal(false);
+
+  private readonly reveal = new TopBarReveal();
+
+  /** Whether the document's scrolling has tucked the bar away, before the conditions below. */
+  private readonly tucked = signal(false);
+
+  /**
+   * Narrow screens only, and never while something opened from the bar hangs from it: the floating
+   * drawer (with its «بستن منو») or the account menu.
+   */
+  protected readonly toolbarTucked = computed(
+    () => !this.isWide() && this.tucked() && !this.drawerOpen() && !this.accountMenuOpen(),
+  );
+
   constructor() {
+    const document = inject(DOCUMENT);
+    const root = document.documentElement;
+    const view = document.defaultView;
+    const update = (): void =>
+      this.tucked.set(this.reveal.read(root.scrollTop, root.scrollHeight - root.clientHeight));
+    // Not capturing, unlike `BackToTop`'s: an element's scroll event doesn't bubble, so this hears
+    // the document's own scrolling only — not a table scrolled sideways, nor a dialog's content.
+    document.addEventListener('scroll', update, { passive: true });
+    view?.addEventListener('resize', update);
+    inject(DestroyRef).onDestroy(() => {
+      document.removeEventListener('scroll', update);
+      view?.removeEventListener('resize', update);
+    });
+
+    // A new page starts with the bar shown.
+    this.router.events
+      .pipe(
+        filter((event) => event instanceof NavigationEnd),
+        takeUntilDestroyed(),
+      )
+      .subscribe(() => {
+        this.reveal.reset();
+        this.tucked.set(false);
+      });
+
     // The route table already resolves the current user before it renders a page, but the shell
     // outlives any one route and must not depend on which one ran first. `load()` fetches once and
     // caches, so calling it here costs nothing when the route got there first.

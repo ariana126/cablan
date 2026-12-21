@@ -94,7 +94,7 @@
   @include mat.toolbar-overrides(
     (
       container-background-color: var(--mat-sys-surface-container-lowest),
-      standard-height: 56px,
+      standard-height: var(--cablan-app-bar-height),
     )
   );
   @include mat.sidenav-overrides(

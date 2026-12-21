@@ -488,4 +488,99 @@ describe('AppShell', () => {
       expect(menuButton(shell).getAttribute('aria-expanded')).toBe('false');
     });
   });
+
+  // Issue #171. jsdom sees a narrow viewport (above) and lays nothing out, so the document's
+  // scroll range is stubbed: a page five screens long on a 812px screen.
+  describe('the top bar on a narrow viewport', () => {
+    const root = document.documentElement;
+
+    beforeEach(() => {
+      Object.defineProperty(root, 'scrollHeight', { configurable: true, value: 5812 });
+      Object.defineProperty(root, 'clientHeight', { configurable: true, value: 812 });
+    });
+
+    afterEach(() => {
+      delete (root as { scrollHeight?: number }).scrollHeight;
+      delete (root as { clientHeight?: number }).clientHeight;
+      root.scrollTop = 0;
+    });
+
+    async function scrollDocument(top: number): Promise<void> {
+      root.scrollTop = top;
+      document.dispatchEvent(new Event('scroll'));
+      await settle();
+    }
+
+    function isTucked(shell: HTMLElement): boolean {
+      return shell.querySelector('mat-toolbar')!.classList.contains('toolbar--tucked');
+    }
+
+    it('is shown at the top', async () => {
+      const shell = await renderShellFor(Role.system_admin);
+
+      expect(isTucked(shell)).toBe(false);
+    });
+
+    it('tucks away while scrolling down, and comes back on a small pull up', async () => {
+      const shell = await renderShellFor(Role.system_admin);
+
+      await scrollDocument(100);
+      await scrollDocument(1000);
+      expect(isTucked(shell)).toBe(true);
+
+      await scrollDocument(990);
+      expect(isTucked(shell)).toBe(false);
+    });
+
+    // An element's scroll event doesn't bubble: a table scrolled inside the page is not the page.
+    it('ignores a scroll inside the page', async () => {
+      const shell = await renderShellFor(Role.system_admin);
+      const inner = document.createElement('div');
+      shell.querySelector('mat-sidenav-content')!.appendChild(inner);
+
+      inner.scrollTop = 1000;
+      inner.dispatchEvent(new Event('scroll'));
+      await settle();
+
+      expect(isTucked(shell)).toBe(false);
+    });
+
+    // Its «بستن منو» stays reachable, and the drawer hangs from the bar's lower edge.
+    it('stays while the drawer is open', async () => {
+      const shell = await renderShellFor(Role.system_admin);
+      shell
+        .querySelector<HTMLButtonElement>('mat-toolbar button[aria-controls="app-drawer"]')!
+        .click();
+      await settle();
+
+      await scrollDocument(100);
+      await scrollDocument(1000);
+
+      expect(isTucked(shell)).toBe(false);
+    });
+
+    // The account menu's overlay is anchored to the account button.
+    it('stays while the account menu is open', async () => {
+      const shell = await renderShellFor(Role.system_admin);
+      shell.querySelector<HTMLButtonElement>('mat-toolbar button[aria-haspopup="menu"]')!.click();
+      await settle();
+
+      await scrollDocument(100);
+      await scrollDocument(1000);
+
+      expect(isTucked(shell)).toBe(false);
+    });
+
+    it('starts shown on the next page', async () => {
+      const shell = await renderShellFor(Role.system_admin);
+      await scrollDocument(100);
+      await scrollDocument(1000);
+      expect(isTucked(shell)).toBe(true);
+
+      await TestBed.inject(Router).navigateByUrl('/boms');
+      await settle();
+
+      expect(isTucked(shell)).toBe(false);
+    });
+  });
 });

@@ -200,6 +200,34 @@ mat-sidenav-container {
   }
 }
 
+/* The bar tucks away on the way down and comes back on a small pull up (`toolbar--tucked`, set by
+   `AppShell` from `TopBarReveal`). Sticky works because no ancestor of the toolbar clips — it sits
+   outside `mat-sidenav-container` — and it keeps its grid row, so nothing reflows when it moves.
+   `z-index: 2` lifts it over `mat-sidenav-container`'s stacking context (z-index 1, holding the
+   whole page and its bottom bars), and stays below every CDK overlay. `:focus-within` keeps it in
+   view for a keyboard user who tabs into it; it is never hidden from the keyboard or a screen
+   reader. The floating drawer is fixed, hanging from the bar's lower edge to the screen's bottom,
+   so the menu opens in view wherever the page is scrolled — the bar never tucks while it is open,
+   so that edge is always where the bar is. Material's container sets no transform, filter or
+   contain, so `fixed` is placed against the viewport. */
+@media (width <= 59.99rem) {
+  mat-toolbar {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 2;
+    transition: transform var(--cablan-duration-fast) var(--cablan-ease);
+  }
+
+  mat-toolbar.toolbar--tucked:not(:focus-within) {
+    transform: translateY(-100%);
+  }
+
+  mat-sidenav.drawer--over {
+    position: fixed;
+    inset-block: var(--cablan-app-bar-height) 0;
+  }
+}
+
 /* 15rem pinned; 17.5rem (280px) when it floats over the page. */
 mat-sidenav {
   width: 15rem;
