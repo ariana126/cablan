@@ -100,3 +100,35 @@ commit. Area 4b (goods settlement, deposits with no known customer) is not in th
   since 2026-10-01): one query, a page that still reads well.
 - A pro-forma moved to another customer in Nosa after settlement: «مغایرت مشتری», and new settlements
   refused.
+
+## Building the agreed scenarios
+
+The scenarios were agreed on the adoption card and are already written, so Task 1's Gherkin is done:
+`acceptance-tests/specs/finance/receipts-and-credit.feature`, tagged `@planned
+@task-finance-receipts-credit` on its feature line, with pending steps in
+`acceptance-tests/step-definitions/finance/finance-receipts-credit.planned.steps.ts`. Task 1 still
+pins the HTTP contract; the refusal names the scenarios use are listed in the spec's "Scenarios"
+section. Sina's checkpoint is already passed (confirmed by the technical person). Nothing is
+replaced or removed in another feature file.
+
+- **S1 — Contract from the scenarios (Task 1).** Map every refusal the feature shows to its problem
+  type, status and Persian text, in the check order. Add the receipt and customer-account entries to
+  the shared refusal map rather than defining «پیغام خطای …» steps one by one, and keep «لزوم ذکر
+  دلیل», «تغییر توسط کاربر دیگر» and «عدم دسترسی» on their existing definitions.
+- **S2 — Real step definitions (Task 2, qa-engineer).** Replace every pending definition in
+  `finance-receipts-credit.planned.steps.ts` with real ones in a
+  `finance/receipts-and-credit.steps.ts` (Cucumber expressions with `{actor}`, `{actorName}`,
+  `{string}` and `{int}` instead of one definition per example row), backed by screenplay tasks and
+  questions under `screenplay/finance/`. Seed receipts and cheques through the testing endpoint
+  (including the mismatched voucher 540 and the Nosa changes of the «مغایرت دریافت» outline), and
+  set "today" and "now" through `testing/clock`. Allocating, moving to credit, spending, undoing,
+  setting aside and the pages go through the UI; preconditions go through the API. Then delete the
+  `.planned.steps.ts` file.
+- **S3 — Area 1–3 steps reused here.** The background and the §5.7 scenarios reuse area 2's and
+  area 3's steps (delivery schedule, terms, invoices, conversion, the refusals tried on a pro-forma).
+  They must be real (areas 2 and 3 built) before this feature can run; if area 3's planned steps are
+  still pending, build them with area 3, not here.
+- **S4 — Untag.** Once every scenario passes on the wip-branch CI run (Task 6), remove
+  `@planned @task-finance-receipts-credit` from the feature line of `receipts-and-credit.feature`.
+
+Must be finished first: #174

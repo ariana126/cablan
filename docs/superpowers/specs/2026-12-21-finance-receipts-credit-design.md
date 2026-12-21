@@ -370,3 +370,36 @@ Names of the records, tables, endpoints, events and components; how the lock of 
 receipt reference format; whether the cheque grouping runs in SQL or in the adapter; where the
 settlement details sit on the pro-forma page; the dialogs' markup within the design system; the order
 of the refusal checks (pinned in the plan's contract).
+
+## Scenarios
+
+The agreed scenarios are in
+[receipts-and-credit.feature](../../../acceptance-tests/specs/finance/receipts-and-credit.feature),
+tagged `@planned @task-finance-receipts-credit`. They replace design §8's plan to write the Gherkin in
+the plan's Task 1: the user agreed the feature on the adoption card, and the technical person
+confirmed that Sina's four points (R5, R8, the cheque split of §5.1 and §5.7) were already confirmed.
+The building tasks are at the end of the [plan](../plans/2026-12-21-finance-receipts-credit.md).
+
+| File | Level | Name | Kind | Rule | Replaces |
+|---|---|---|---|---|---|
+| acceptance-tests/specs/finance/receipts-and-credit.feature | feature | "دریافت‌های مشتری، تخصیص به تعهدات و اعتبار حساب مشتری" | new | - | - |
+
+Settled while agreeing the scenarios (my calls, not in the sections above):
+
+- **A pro-forma with an active settlement offers only «مختومه کردن»** among its moves, as area 3
+  does for a pro-forma with a converted invoice. That way a button never shows only to be refused.
+- **Refusal wording on the scenario side** (each a problem type pinned with its Persian text in the
+  plan's contract): «مبلغ بیش از مانده دریافت», «مبلغ بیش از باقی‌مانده تعهد», «مبلغ تخصیص صفر»,
+  «تعهد قطعی نیست», «تعهد مشتری دیگر», «مبلغ بیش از اعتبار حساب», «اعتبار خرج شده است», «دریافت
+  دارای تخصیص», «دریافت خارج از فرآیند فروش», «اعتبار حساب منفی می شود», «تعهد تسویه شده است» (§5.7)
+  and «تسویه از حساب مشتری دیگر» (§5.6). The missing reason and the stale version reuse «لزوم ذکر
+  دلیل» and «تغییر توسط کاربر دیگر».
+- **A receipt is named in the scenarios** by its voucher number («دریافت سند "520"») or, for a
+  split cheque, by its cheque number («چک "594227"»). An obligation is named «پیش‌پرداخت», «قسط N
+  فاکتور M» (firm, from a conversion) or «پیش‌بینی قسط N» (forecast).
+- **The customer page's history** reads «تخصیص دریافت سند 520 به پیش‌پرداخت پیش‌فاکتور
+  1405090801: 13,000,000» and «برگشت تخصیص …», with the reason.
+
+## Handed over to the director
+
+- Must be finished first: #174
