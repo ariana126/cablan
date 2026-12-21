@@ -890,10 +890,40 @@ dialog titles, the «وضعیت» filter's choices) is `features/finance/proform
   sent as `expectedVersion`; 409 `proforma-changed` re-reads the page behind the dialog and disables
   «ثبت». Form models and their mapping are `settlement-form.ts`; refusals `settlementRefusal`. The
   facts helper in the page spec reads `.facts-panel dl`, since the page now has two.
+- **Area 3, invoice conversion** (issue #174, design
+  `docs/superpowers/specs/2026-12-21-finance-invoice-conversion-design.md`, contract in its plan): a
+  fourth data sheet «فاکتورها» before the history — table «فاکتورها» («شماره», «تاریخ», «مبلغ برای
+  این پیش‌فاکتور», «مبلغ کل فاکتور», «وضعیت» «تبدیل‌شده» / «تبدیل‌نشده», a `.visually-hidden`
+  «اقدامات»), or «فاکتوری از این پیش‌فاکتور در نوسا صادر نشده است.». An invoice Nosa no longer has
+  reads «<reference> (در نوسا یافت نشد)», «-» for its date and amounts. Row buttons show «تبدیل» /
+  «برگشت تبدیل», named by `aria-label` «تبدیل فاکتور <number> به تعهد قطعی» / «برگشت تبدیل فاکتور
+  <number>» (number, else reference; `invoice-labels.ts`), offered only on `canConvert` / `canUndo`.
+  «تعهدات» gains «فاکتور» after «روش پرداخت»; out-reasons `converted` «تبدیل به قطعی، فاکتور <number>»
+  and `conversion-undone` «برگشت تبدیل». History `convert-invoice` / `undo-conversion` add the invoice
+  (`historyEntryLabel`). Flags `invoice-to-convert` «فاکتور تبدیل‌نشده» (attention) and
+  `invoice-mismatch` «مغایرت فاکتور» (error), with fixes in «فاکتورها».
+  - `ProformaConversionDialog` (`dialog--wide`) reads `GET …/conversion-proposal` itself (progress bar
+    meanwhile): a `<dl>` of four facts, one `<fieldset>` per firm row «تعهد قطعی <termTitle>» («مبلغ
+    (ریال)», Jalali «سررسید», methods as text) and per forecast «کاهش پیش‌بینی <termTitle>» («مبلغ فعلی»
+    and live «مبلغ پس از کاهش» as text, «کاهش (ریال)», Jalali «تاریخ مانده»), a second `<dl>` of live
+    totals «جمع تعهد قطعی» / «جمع کاهش پیش‌بینی» (typed sum «از» target), «دلیل», «انصراف» / «تبدیل».
+    It sends `proposal.version` and `invoice.amountForProforma`, every row, `reason` left out when
+    blank; a reason is required (field error) only once a row differs from the proposal, totals are
+    the API's. Models are `conversion-form.ts`; refusals `conversionRefusal`. **On 409
+    `proforma-changed` / `invoice-amount-changed` (`isConversionStale`)** the page re-reads, the
+    dialog re-reads its proposal and its rows start over from it, the alert saying why — «تبدیل» stays
+    enabled with the new version (unlike area 2). A refused proposal is the alert, «تبدیل» disabled.
+  - `ProformaUndoConversionDialog`: required «دلیل», «انصراف» / «ثبت», the page's `version`; 409
+    `proforma-changed` re-reads the page and disables «ثبت», as area 2.
+  - Both close `true`; the page re-reads and focuses its `<h1>`. Areas 1–2's dialogs word the new
+    refusals `proforma-has-converted-invoices` and `settlement-terms-locked-by-conversion`.
 - **Audit log**: record type `Proforma` «پیش‌فاکتور»; actions `Voided` «ابطال» (delete-toned),
   `Closed` «مختومه کردن», `Reopened` «بازگشایی»; each move named for the pro-forma («تأیید پیش‌فاکتور»,
   «برگشت پیش‌فاکتور به در انتظار تأیید», …, `RECORD_ACTION_LABELS`); fields `proforma`, `status`,
-  `approvalDate`, `reason`, whose values the API already writes in Persian.
+  `approvalDate`, `reason`, whose values the API already writes in Persian. Area 3 adds actions
+  `InvoiceConverted` «تبدیل فاکتور» (create-toned) and `ConversionUndone` «برگشت تبدیل فاکتور», and
+  fields `invoice`, `invoiceAmount`, `prepaymentShare`, `firmObligations`, `forecastShrinks`,
+  `surplus`.
 
 ## Maintenance (CMMS)
 

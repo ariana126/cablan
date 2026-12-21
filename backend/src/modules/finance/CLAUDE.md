@@ -9,7 +9,11 @@ toggle, and a read-only list of series-20 pro-formas read **live** from Nosa. Ar
 each pro-forma's **commercial status** — finance's first records of its own, in Postgres. Area 2
 (design `docs/superpowers/specs/2026-12-21-finance-settlement-terms-design.md`, plan
 `docs/superpowers/plans/2026-12-21-finance-settlement-terms.md` with its pinned contract) adds its
-**settlement terms, delivery schedule and obligations** to the same record. Follows
+**settlement terms, delivery schedule and obligations** to the same record. Area 3 (design
+`docs/superpowers/specs/2026-12-21-finance-invoice-conversion-design.md`, plan
+`docs/superpowers/plans/2026-12-21-finance-invoice-conversion.md` with its pinned contract) adds the
+**conversion of the invoices Nosa links to a pro-forma** into firm obligations, inside the same
+record too. Follows
 the vertical-slice layout in `backend/CLAUDE.md`'s "Architecture" section.
 
 ## Where it stands among the modules
@@ -40,6 +44,9 @@ Every route is `FINANCE_ROLES`; every other role gets 403.
 | `POST /finance/proformas/:reference/reopening` | the same → 204 |
 | `PUT /finance/proformas/:reference/settlement-terms` | `{ expectedVersion, reason?, terms: [...] }` → 204 (area 2) |
 | `PUT /finance/proformas/:reference/deliveries` | `{ expectedVersion, reason?, deliveries: [...] }` → 204 (area 2) |
+| `GET /finance/proformas/:reference/invoices/:invoiceReference/conversion-proposal` | the proposal (area 3), with the record's `version` |
+| `POST /finance/proformas/:reference/invoices/:invoiceReference/conversion` | `{ expectedVersion, expectedInvoiceAmount, reason?, firm: [...], shrinks: [...] }` → 204 (area 3) |
+| `POST /finance/proformas/:reference/invoices/:invoiceReference/conversion-undo` | `{ expectedVersion, reason? }` → 204 (area 3) |
 
 `ProformaView` is `{ reference, number, date, validUntil, customer: { detailCode, name }, finalAmount,
 status, approvalDate, flags }` (the contract pinned in the plans): dates ISO `YYYY-MM-DD`, `validUntil` `null` when the pro-forma
@@ -197,6 +204,70 @@ details are the plan's pinned contract; what is worth knowing beyond it:
   the record references it.
 - **Tests**: `settlement-terms.http.spec.ts`; `test/integration/finance-settlement-terms.int-spec.ts`.
 
+## Invoice conversion (area 3)
+
+Approach A again (design §6): conversions live **inside** the `ProformaStatus` aggregate, so a
+conversion, the obligations it makes and takes out, its history entry and its audit entry commit
+together, under the same version guard. The shapes, the check order and the Persian details are the
+plan's pinned contract; beyond it:
+
+- **The proposal is a pure function**, `proposeConversion` (`domain/value/conversion-proposal.ts`,
+  design §5.2), and `assessConversionRequest` checks a request against it in the contract's order
+  (rows outside the proposal → `ConversionRowsInvalid`, mapped to the framework's 400
+  `validation-error` with `errors`; then the 400s 10–14). An active forecast left out of the request
+  shrinks 0, its date kept. The aggregate's `proposeConversion` / `convertInvoice` /
+  `undoConversion` run §5.1's refusals (`conversionRefusal`) after the version and the invoice's
+  amount. A reason is required only when the request differs from the proposal; convert's and
+  undo's `reason` are optional in the DTO, so a missing or blank one is 400
+  `proforma-move-reason-required`, as area 1's moves.
+- **`InvoiceConversion`** (`domain/value/invoice-conversion.ts`) is a local entity: invoice
+  reference, `invoiceAmount` (I), `prepaymentShare` (s), `surplus`, the shrinks (forecast taken
+  out, shrink, the row that came back or `null`), reason, who, when, and its undo (who, when,
+  reason, the version it produced) — **never deleted**, only marked undone. A firm obligation from
+  a conversion carries its `conversionId`; a `ProformaMove` carries `invoiceReference` (the two new
+  moves only). The prepayment share used, U, is the active conversions' `prepaymentShare` sum.
+- **What changes in areas 1–2** (§5.6): step back and void are refused while a conversion is active
+  (`proforma-has-converted-invoices`, after `proforma-move-not-allowed`) and left out of
+  `allowedMoves`; a terms save is refused (`settlement-terms-locked-by-conversion`, after
+  `settlement-not-editable`); deliveries stay editable, and a re-dating never moves a conversion's
+  firm obligations. Derivation counts the active conversions: room is F + surplus − active total,
+  a term is covered by its own (non-conversion) active obligation, and a missing forecast is the
+  term's amount less its active shrinks. A reopen of a closed pro-forma restores **copies** of the
+  forecasts that close took out (amount, date) **only for the terms an active conversion shrank**,
+  in term order and capped by the room left, and only while the terms are complete; every other
+  term is derived again, so with no active conversion a reopen is exactly area 2's. `obligations-mismatch` compares F with the active total **less the
+  active conversions' surplus**. `assertObligationsConsistent` counts only non-conversion
+  obligations per term.
+- **Undo**: the conversion's firms out `conversion-undone`; for each shrink above 0, the term's
+  active forecast now out `conversion-undone` and replaced at its amount + the shrink and its own
+  date. When none is active: if this conversion shrank it to 0 and no forecast of the term was made
+  since, a new forecast of the shrink dated like the row taken out — re-dated from the term only
+  when the delivery it follows has another date than it had at the conversion (each shrink keeps
+  that date, `delivery_date`); if it went out for another reason (a delivery made undated, say),
+  nothing comes back for it. The undo then derives every missing term as area 2 does, the
+  conversion no longer active. A shrink of 0 that only moved a remainder's date is not undone (the
+  date stays).
+- **Flags** `invoice-to-convert` / `invoice-mismatch` come after area 2's, any status, from
+  `invoiceFlags(linked, activeConversions)` in `proforma-flags.ts`. The list reads invoices
+  **once** (`invoicesLinkedSince(start)`, grouped by pro-forma), the detail and the commands
+  `invoicesOfProforma(reference, start)`. An invoice's number in a view is `null` whenever Nosa
+  does not link it to this pro-forma now (only the linked read is made).
+- **Persistence**: migration `20261221154736_finance_invoice_conversion` — tables
+  `proforma_invoice_conversion` (unique on reference and position; the undo's five columns set
+  together) and `proforma_conversion_shrink` (with the followed delivery's date at the conversion), `proforma_obligation.conversion_id` (FK) and
+  `proforma_status_move.invoice_reference`. The repository inserts the conversions made since the
+  load with their shrinks **before** the obligations naming them, and updates those undone since
+  only `WHERE undone_at IS NULL`. `PrismaProformaStatusReader` adds the active conversions and
+  their surplus for the list's flags.
+- **Audit**: `Proforma` `InvoiceConverted` (lines `invoice`, `invoiceAmount`, `prepaymentShare`,
+  `firmObligations`, `forecastShrinks` — each of the last two left out when it has no row —,
+  `surplus` above 0 only, `reason` when given) and `ConversionUndone` (`invoice` — the number, or the
+  reference when Nosa no longer holds it — and `reason`) —
+  `audit-logging/.../finance/conversion-audit-lines.ts`.
+- **Records in use**: still no `DependentsProbe` and no System Admin exception.
+- **Tests**: `invoice-conversion.http.spec.ts`;
+  `test/integration/finance-invoice-conversion.int-spec.ts`.
+
 ## The toggle and the settings
 
 `AppModule` reads `FeatureFlags.fromEnvironment(process.env)` (framework) at load time — from
@@ -234,8 +305,10 @@ spec documents finance's routes whatever a machine's `.env` says.
 
 - `SalesDocuments` (`domain/service/sales-documents.port.ts`, token `SALES_DOCUMENTS`):
   `proformasSince(start)` — the series-20 pro-formas on or after the start; and
-  `proformaByReference(reference, start)` — the one such pro-forma, or `null` (area 1). The series
-  never leaves the adapter. May throw `SalesDataUnavailable` (`domain/exceptions/`).
+  `proformaByReference(reference, start)` — the one such pro-forma, or `null` (area 1);
+  `invoicesLinkedSince(start)` and `invoicesOfProforma(reference, start)` — the sales invoices
+  dated on or after the start linked to series-20 pro-formas, one `LinkedInvoice` per invoice and
+  pro-forma (area 3). The series never leaves the adapter. May throw `SalesDataUnavailable` (`domain/exceptions/`).
 - `FinanceStartDates` (`domain/service/finance-start-dates.port.ts`, token `FINANCE_START_DATES`):
   `current()`, asked on **every** read — the test stack moves it between scenarios.
 - `ProformaSummary` (`domain/value/`): `customer` is `{ detailCode, name } | null`; `finalAmount`
@@ -280,6 +353,15 @@ longer one, so either would alias another pro-forma's key. The shared select: `d
 `dbo._ProformaTranses` by `prtr_ProformaKey`, each term `ISNULL`ed to 0, cast to a whole
 `decimal(38, 0)` and read as text into a `bigint`. Dates come back as `CONVERT(char(10), …, 23)`.
 
+(Area 3) `INVOICES_LINKED_SINCE_SQL` and `INVOICES_OF_PROFORMA_SQL` (`linked-invoices.sql.ts`) run
+design §2's query — invoice line `_SalesTranses.str_InvTransKey` → `_InvTranses` →
+`_InvPreTranses.iptr_ProformaTransKey` → `_ProformaTranses` → `_Proformas` (series 20), header
+`_SalesArts` (`sart_DocKind = 0`, number `sart_Series`), date `_Arts.art_Date >= @start` —
+grouped per invoice and pro-forma, the linked lines' amount plus the invoice's total over every
+line (a correlated sum on `str_ArtKey`), the same price − discount + tax + fare as the pro-forma's
+final amount. The one-pro-forma read adds the key-as-text comparison and the digit check. **Not yet
+checked by hand on staging.**
+
 **No automated test touches this adapter, not even against a container** (ADR 0012). It is
 verified by hand on staging (area 0's plan Task 6; area 1's Task 7 for `proformaByReference`,
 **not yet checked**): the list against the query run by hand, and two final
@@ -317,7 +399,13 @@ with finance on, handed the same `FinanceModule` it imports so both share one in
   `customer: null` (a customer matching no detail account) is accepted beyond the pinned contract.
 - `PUT /testing/finance/start-date` — `{ date }` replaces the start date (204); a date that does
   not exist is a 400.
-- `FinanceTestDataReset` is a `PostTruncateHook`: `POST /testing/truncate` empties the set and
+- `POST /testing/finance/invoices` — `{ invoices: [{ number, date, totalAmount, lines:
+  [{ proformaNumber, amount }] }] }` replaces every held invoice (204), area 3. `lines` may be `[]`
+  (an invoice linked to no pro-forma) and `totalAmount` is never checked against the lines. A line
+  names a held series-20 pro-forma by number; its lines are summed per pro-forma, and the invoice's
+  reference is `inv-<number>`, so a reseed keeps references.
+- `FinanceTestDataReset` is a `PostTruncateHook`: `POST /testing/truncate` empties the set (the
+  invoices too) and
   puts the start date back to `FINANCE_START_DATE`. The status records are ordinary tables, so
   the truncate itself wipes them.
 - "Today" for the flags and the approval-date bounds is the framework clock (`POST /testing/clock`).

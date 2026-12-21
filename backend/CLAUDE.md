@@ -596,6 +596,12 @@ cases build a Nest testing module from the real modules (no HTTP), set the actor
   obligation taken out (`out_at`, `out_version`) and stored again re-dated; a fixed amount and date
   stored exactly; rollback when the audit entry fails; and two saves at one version leaving one,
   the other `ProformaChanged`.
+- `finance-invoice-conversion.int-spec.ts` — finance area 3: an invoice's conversion stored as its
+  conversion row, shrinks, the firm obligations naming it and the forecasts taken out and back, the
+  history entry naming the invoice and one `InvoiceConverted` entry with its lines; the detail and
+  list read back (the invoice converted, no `invoice-to-convert`); an undo marking the conversion
+  undone and putting the forecasts back whole, audited; rollback when the audit entry fails; and two
+  conversions of one invoice at one version leaving one, the other `ProformaChanged`.
 - `production-qc.int-spec.ts` — production QC (issue #119): a definition, an assignment and a
   record each written with its audit entry, an assignment rolled back with it; assignments saved
   as a diff (one added by another request kept) with the unique key as the backstop; the grouped
@@ -624,7 +630,7 @@ client can reach any more mounts its own testing module beside it, under the sam
 `src/modules/boms/CLAUDE.md`), `products`' `ProductsTestingModule`
 (`POST /api/testing/products/legacy-products`, `legacy-folders` and `classification-carry-over`), `audit-logging`'s `AuditLoggingTestingModule` (`POST /api/testing/audit-log/legacy-entries`)
 and — with finance on too — `finance`'s `FinanceTestingModule` (`POST /api/testing/finance/proformas`,
-`PUT /api/testing/finance/start-date`, standing in for Nosa), each documented in its module's `CLAUDE.md`.
+`POST /api/testing/finance/invoices`, `PUT /api/testing/finance/start-date`, standing in for Nosa), each documented in its module's `CLAUDE.md`.
 
 ### Prisma
 
