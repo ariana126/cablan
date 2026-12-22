@@ -184,3 +184,51 @@ jobs:
           GH_TOKEN: ${{ secrets.PROJECT_BOARD_TOKEN }}
           SHA: ${{ needs.ci-passed.outputs.sha }}
         run: make board-advance SHA="$SHA" FROM="Staging Freeze" TO=Staging
+
+  # Publishes the living documentation of the commit now on staging to the team server, where nginx
+  # serves it behind Authelia. The suite isn't run again: the CI run that let this commit through
+  # already rendered the site. Like the board, it can never fail the deploy, and a publish that
+  # fails leaves the previous documentation up. Design:
+  # docs/superpowers/specs/2026-12-22-living-documentation-after-staging-deploy-design.md
+  publish-living-documentation:
+    name: Publish its living documentation
+    needs: [ci-passed, deploy]
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 10
+    steps:
+      # An empty run ID must stop here: `gh run download` without one downloads the artifact of
+      # every run in the repository.
+      - name: Download the site CI rendered
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ needs.ci-passed.outputs.sha }}
+        run: |
+          RUN=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$SHA&branch=staging&status=success" --jq '.workflow_runs[0].id // empty')
+          if [ -z "$RUN" ]; then
+            echo "::error::no successful CI run on staging for $SHA"
+            exit 1
+          fi
+          gh run download "$RUN" -R "$GITHUB_REPOSITORY" -n living-documentation -D site
+          if [ ! -s site/index.html ]; then
+            echo "::error::CI run $RUN rendered no living documentation"
+            exit 1
+          fi
+
+      # The key is forced to `rrsync -wo` into one directory there: no shell, no reads, no writes
+      # outside it. -z matters: the site is ~570 MB, ~22 MB compressed. --checksum compares by
+      # content, so an update is never skipped for having the same size and time. --delay-updates and
+      # --delete-delay change the live files only at the end, so an interrupted transfer leaves the
+      # previous documentation whole.
+      - name: Send it to the team server
+        env:
+          SSH_KEY: ${{ secrets.STAGING_DOCS_SSH_KEY }}
+          KNOWN_HOSTS: ${{ vars.STAGING_KNOWN_HOSTS }}
+          TARGET: cablan-docs@${{ vars.STAGING_HOST }}
+        run: |
+          install -m 700 -d ~/.ssh
+          (umask 077 && printf '%s\n' "$SSH_KEY" > ~/.ssh/docs)
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          rsync -rtz --checksum --delete-delay --delay-updates --chmod=D755,F644 \
+            -e 'ssh -i ~/.ssh/docs -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=20 -o ServerAliveInterval=15' \
+            site/ "$TARGET:/"

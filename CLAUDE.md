@@ -462,8 +462,9 @@ The shards' image carries Chromium, so it is the slowest to cold-build after the
 Nothing else about the workflow changed when the suite started driving the UI — `run-acceptance-tests`
 already brought the frontend test stack up, which is exactly what that step was reserved for.
 
-That artifact is the only place CI's living documentation lives; nothing publishes it to a URL. Read
-it with `gh run download <run-id> -n living-documentation`.
+Read any run's copy with `gh run download <run-id> -n living-documentation`. The copy of the commit on
+staging is also published, behind the login, at `https://<server>:18090`: `deploy-staging.yml` sends it
+there after each deploy (see [Staging](#staging-deploy-stagingyml-and-the-staging-stack)).
 
 ## Branches and environments
 
@@ -473,7 +474,7 @@ The repo follows a GitLab-Flow-style environment-branch model (ADR 0010, design
 ```
 feature/wip ──PR/merge──▶ main ──ff──▶ staging ──────────────────▶ production
                           (nothing)    CI → build images → staging   gate → Hamravesh
-                                       stack                          (same images)
+                                       stack + living documentation   (same images)
 ```
 
 - **`main`** is where feature work lands. **No workflow runs on a push to `main`** — landing there
@@ -546,6 +547,13 @@ nothing. Its concurrency group `deploy-staging` does not cancel-in-progress, and
   never fails a deploy, and with no token it only warns. A failed deploy leaves its cards in Staging
   Freeze; a re-run that succeeds moves them.
 
+- `publish-living-documentation` then sends the site that commit's CI run rendered (its
+  `living-documentation` artifact; the suite is not run again) to the team server with `rsync`, design
+  `docs/superpowers/specs/2026-12-22-living-documentation-after-staging-deploy-design.md`. It is
+  `continue-on-error`: a failed publish never fails the deploy, and the previous documentation stays up.
+  Its own SSH user, `cablan-docs`, isn't in the `docker` group, and its key is forced to `rrsync -wo`
+  into `/var/www/cablan-living-documentation`, so it can write there and do nothing else.
+
 **No workflow uses a self-hosted runner**, and none should: the repo's workflows must not be able to
 run arbitrary code on the team server. The SSH key is `restrict`ed and forced to run
 `/usr/local/bin/cablan-staging-deploy`, whose source is `deploy/staging/remote-deploy.sh`. It accepts
@@ -561,6 +569,8 @@ sudo install -m 755 -o root -g root deploy/staging/remote-deploy.sh /usr/local/b
 
 The job needs four repository-level values: `STAGING_SSH_KEY` (Secret), `STAGING_HOST`,
 `STAGING_USER` and `STAGING_KNOWN_HOSTS` (Variables; the last is the server's pinned SSH host key).
+`publish-living-documentation` shares the host and its key, and has a Secret of its own,
+`STAGING_DOCS_SSH_KEY`.
 Design: `docs/superpowers/specs/2026-12-15-staging-over-ssh-design.md`.
 
 The images are environment-agnostic (the backend reads its database and secrets at runtime, the
@@ -617,9 +627,12 @@ file without them still deploys. Being 600, a person on the server runs the
 - the `cablan-deploy` user, in the `docker` group (so root-equivalent) and with no password, its
   clone, its `authorized_keys`, and the installed deploy script;
 - the env file above;
+- the `cablan-docs` user, its write-only key and its directory (steps in
+  `~/server-setup/auth-gateway/README.txt`);
 - the login gateway (nginx + Authelia, `~/server-setup/auth-gateway/setup.sh`), whose `SERVICES` has
   `cablan-staging:18092:18091`: it serves 18091 over TLS behind the Authelia login, proxies to
-  `127.0.0.1:18092`, and opens 18091 in ufw.
+  `127.0.0.1:18092`, and opens 18091 in ufw. Its `cablan-docs` entry serves the living documentation's
+  directory on 18090 the same way, straight from nginx.
 
 Staging is therefore at `https://<server>:18091`: Authelia first (password + TOTP), then the app's
 own login.
