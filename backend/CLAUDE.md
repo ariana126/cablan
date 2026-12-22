@@ -609,7 +609,9 @@ cases build a Nest testing module from the real modules (no HTTP), set the actor
   leaving one, the other `CustomerAccountChanged`, and the conditional write refusing a stale save
   on insert and on update; and the per-customer advisory lock — an allocation and a void of the
   customer's pro-forma racing, one always seeing the other (`obligation-settled` or
-  `obligation-not-firm`).
+  `obligation-not-firm`). Area 5: a bounced cheque's wait stored with its audit entry, read back on
+  the account and the pro-forma, and rolled back with it; a return to unpaid undoing both settlements
+  with one entry; two returns at one version leaving one.
 - `production-qc.int-spec.ts` — production QC (issue #119): a definition, an assignment and a
   record each written with its audit entry, an assignment rolled back with it; assignments saved
   as a diff (one added by another request kept) with the unique key as the backstop; the grouped

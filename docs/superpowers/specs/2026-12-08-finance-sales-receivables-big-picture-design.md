@@ -179,7 +179,7 @@ design. The Nosa adapter's part is verified by hand on staging after the area la
 | 3b | **Invoices without a pro-forma** | Split from row 3 (user, 2026-12-21). *Designed in `2026-12-22-finance-invoices-without-proforma-design.md`:* an authorised user enters an invoice's terms, one invoice at a time, and they become firm obligations at once; until then it isn't owed. Until it lands, the تراز lacks direct sales. | 3; built after 5 and 6 |
 | 4 | **Receipts and customer credit** | *Narrowed by area 4's design (`2026-12-21-finance-receipts-credit-design.md`):* receipts are credit lines on the customer's receivables ledger, a cheque line split into its cheques (Nosa's cheque records), every other line cash/transfer; allocate many-to-many to **firm** obligations by authorised users (agreed methods shown, not enforced); surplus to customer credit; spend credit on obligations; set aside non-sales receipts (reversible); opening credit per customer (System Admin); a settled obligation never leaves the totals. | 3 |
 | 4b | **Goods settlement and unknown deposits** | Split from row 4 (user, 2026-12-21): goods settlement (copper, recorded in Nosa as a purchase from the customer cleared with «تعدیل حساب» lines) valued and kept distinct from cash; owner-unknown deposits shown apart, original deposit date kept once the customer is set. Waits for the sales accountant's account of how each is recorded in Nosa. | 4 |
-| 5 | **Cheques** | Cheque allocation counts as settled at receipt, but sits in the plan at the cheque's due date as a cheque; bounced cheques detected from the ledger, the user notified and deciding whether the obligation goes back to unpaid (never automatic); replacement payments matched; what the plan shows between bounce and decision (settled with Sina). | 4 |
+| 5 | **Cheques** | *Narrowed by area 5's design (`2026-12-22-finance-cheques-design.md`):* every received cheque shows its state now, read from its moves in Nosa; a cheque is a receipt only in the voucher where it entered the hand; a bounced cheque that paid something is flagged (customer list, account, pro-forma) and stays settled until a person decides, with a reason: back to unpaid (all its allocations and credit moves in one step) or awaiting collection (for that one bounce); the flag clears by itself once it is cashed. A replacement payment is an ordinary receipt, not matched. What the تراز does with a bounced cheque: that design's §5.6. | 4 |
 | 6 | **Sales cash plan (تراز فروش)** | Per Jalali day and per month, each period on its own (no running balance), all customers or one, open-ended into the future; received, cheques by due date, firm, forecast, unallocated, owner-unknown, goods settlement distinct; overdue unpaid firm obligations and overdue forecasts without an invoice left out of the current plan and listed for a decision. Can ship a first cut right after area 3 and grow with 4–5. | 3 (grows with 4, 5) |
 | 7 | **Corrections and changes of agreement** | Void (unpaid obligations out, prior receipts to customer credit) vs close (forecasts dropped, firm obligations stay); replacement pro-forma linked to the old one with a reason, each old obligation and receipt decided by the user, nothing carried over automatically; add-on pro-forma for extra items (own delivery date, original terms proposed); price correction documents (the user picks the obligation affected); sales returns (deducted from the chosen obligation of the same invoice; if already settled: to credit or to other obligations; on an open pro-forma: back to forecast only if the user says so); stepping back with invoices present. | 3, 4 |
 | 8 | **Follow-up work and customer statement** | One place for everything needing a decision: pro-formas near or past expiry, approved with incomplete terms, overdue obligations and forecasts, unallocated receipts, bounced cheques awaiting a decision, computed mismatches; a customer's statement of obligations; the cheque list by due date, filterable by customer, period and status. | 1–7 (can start after 2 and grow) |
@@ -218,7 +218,7 @@ from what the Nosa mapping shows and handed to management to announce.
 
 ## 9. Where things stand (kept up to date as areas land)
 
-**Last updated 2026-12-21.**
+**Last updated 2026-12-22.**
 
 ### Done
 
@@ -255,6 +255,14 @@ from what the Nosa mapping shows and handed to management to announce.
   the `tr_AccKey` join, the cheque side (`tr_Deb > 0`, `tr_CFCDocRel = 2`), the cheque's bank (not read
   yet, always empty), the by-reference read — voucher 10978 splitting into four cheques, voucher 11130
   showing «مغایرت چک», one customer's receipts against Nosa's ledger screen.
+- **Area 5 (cheques)** — issue #183, design
+  `docs/superpowers/specs/2026-12-22-finance-cheques-design.md`, plan of the same date (its "Pinned
+  contract"), Gherkin `acceptance-tests/specs/finance/cheques.feature`. Also narrows area 4's cheque
+  reading to cheques entering the hand, and splits a voucher holding cheques and cash. Still to do by
+  hand on staging (plan Task 9, Step 3): one customer's cheque states against Nosa's screens, including
+  one passed on that came back; the 6 errand-runner cheques read as «وصول‌شده» with no bank entry; the
+  count of vouchers still showing «مغایرت چک» (about 1 expected); allocations made before it that now show
+  «مغایرت دریافت», to be redone.
 - **Nosa certificate pinned**: self-signed `CN=WMSvc-SERVER`, valid to 2029-03-03, not regenerated on
   SQL Server restart; `NOSA_TLS_SERVER_NAME=WMSvc-SERVER` because `NOSA_HOST` is an IP. Pinning it
   works (dev and staging, 2026-12-09). `NOSA_TLS_INSECURE` is only an emergency fallback for a changed
@@ -288,5 +296,5 @@ publishing: the go-live start date (area 9).
 Area 4b (goods settlement and deposits with no known customer) waits on the sales accountant's account
 of how each is recorded in Nosa (design 4 §10).
 
-Designed and planned, to be built in this order: area 5 (#183), area 6 (#184), area 3b. Area 7 is designed
+Designed and planned, to be built in this order: area 6 (#184), area 3b. Area 7 is designed
 after 3b (user, 2026-12-22), because returns and price corrections apply to 3b's obligations too.

@@ -748,7 +748,10 @@ lists them, each with its own Gherkin as its PRD.
   and spends of its credit, set-asides and the opening credit, each undone with a reason, never deleted;
   writes carry the account's `version` (409 `customer-account-changed`) and take a per-customer advisory
   lock, which area 1–3 writes that take obligations out take too (an obligation with an active
-  settlement never goes out, 409 `obligation-settled`). Details in
+  settlement never goes out, 409 `obligation-settled`). Since area 5 (issue #183) a cheque is a receipt
+  only in the voucher where it entered the hand, its state is read from its moves in Nosa every time, and a
+  bounced one that paid something stays settled and flagged until a person returns it to unpaid or marks
+  it awaiting collection (or it is cashed); only that decision is stored. Details in
   `backend/src/modules/finance/CLAUDE.md`.
 - Roles: the CEO is the System Admin; `sales_accountant` and `sales_manager` reach finance only, and
   no other role reaches finance.

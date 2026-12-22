@@ -17,7 +17,10 @@ record too. Area 4 (issue #175, design
 `docs/superpowers/specs/2026-12-21-finance-receipts-credit-design.md`, plan
 `docs/superpowers/plans/2026-12-21-finance-receipts-credit.md` with its pinned contract) adds the
 **receipts read from Nosa, their allocation to firm obligations and each customer's credit**, in a
-second aggregate, the customer account. Follows
+second aggregate, the customer account. Area 5 (issue #183, design
+`docs/superpowers/specs/2026-12-22-finance-cheques-design.md`, plan
+`docs/superpowers/plans/2026-12-22-finance-cheques.md` with its pinned contract) reads **what became of
+each received cheque** and adds the two decisions on a bounced one to that account. Follows
 the vertical-slice layout in `backend/CLAUDE.md`'s "Architecture" section.
 
 ## Where it stands among the modules
@@ -59,6 +62,7 @@ Admin's alone.
 | `POST /finance/customer-account/credit-spends` | `{ detailCode, expectedVersion, rows }` → 204 |
 | `POST /finance/customer-account/allocation-undo` · `credit-spend-undo` · `credit-move-undo` | `{ detailCode, expectedVersion, allocationId` / `creditSpendId` / `creditMoveId`, `reason? }` → 204 |
 | `POST /finance/customer-account/set-asides` · `bring-backs` | `{ detailCode, expectedVersion, receiptReference, reason? }` → 204 |
+| `POST /finance/customer-account/cheque-returns` · `cheque-waits` | the same body → 204 (area 5) |
 | `POST /finance/customer-account/opening-credit` | `{ detailCode, expectedVersion, amount ≥ 0, reason? }` → 204 — **System Admin only** |
 
 `ProformaView` is `{ reference, number, date, validUntil, customer: { detailCode, name }, finalAmount,
@@ -331,17 +335,21 @@ The shapes, the check order and the Persian details are the plan's pinned contra
   `WHERE undone_at` / `brought_back_at IS NULL`. `PrismaObligationSettlements` (the active
   settlements on given pro-formas) is on `txHost.tx`; `PrismaCustomerAccountReader` (`all()` without
   histories, for the list) and `PrismaProformaObligationReader` on `PrismaService`.
-- **Nosa** (`infrastructure/nosa/receipts.sql.ts`, §5.1): two queries per read — the credit lines of
+- **Nosa** (`infrastructure/nosa/receipts.sql.ts`, §5.1): three queries per read (the third, area 5's
+  moves, only when there is a cheque) — the credit lines of
   the receivables account (`acc_Code = N'1/103/01/01'`, `tr_Cre > 0`, the customer `tr_Det1Key` →
   `_Dets`, voucher `_Arts`, `art_Date >= @start`) and the received cheques (`_CFCDocs`,
-  `cfcd_Type = 0`) — grouped in `infrastructure/receipt-grouping.ts` per voucher and customer: no
-  cheques, the lines are cash receipts; totals equal, one receipt per cheque; otherwise the lines as
-  kind cheque, `cheque-mismatch`. Both amounts are read through `inRials`, so totals compare to the
-  Rial. References `ln-<tr key>` / `chq-<cheque key>`, digits checked.
-  **Not yet checked by hand on staging**, and four assumptions are unverified: the join
-  `t.tr_AccKey = acc.acc_Key`; the cheque's voucher line as `tr_CFCDocRel = 2` with `tr_Deb > 0`;
-  the bank (always `NULL` for now); and the by-reference read's `LIKE` over comma lists in place of
-  `STRING_SPLIT`.
+  `cfcd_Type = 0`), each only in the voucher where it **enters the hand** (a debit on `1/103/02/02`:
+  a cheque sent to the bank or bounced in a voucher was not received there) — grouped in
+  `infrastructure/receipt-grouping.ts` per voucher and customer: no cheques, the lines are cash
+  receipts; exactly one set of the lines adding up to the cheques (all of them, else any set of at
+  most 12 lines), one receipt per cheque in its place and the other lines cash; otherwise every line
+  as kind cheque, `cheque-mismatch`. A cheque entering the hand again (area 5) is a receipt in its
+  first voucher alone; a later one's lines of it are dropped when they are one set, else read
+  without it. Both amounts are read through `inRials`, so totals compare to the Rial. References `ln-<tr key>` / `chq-<cheque key>`, digits checked.
+  The bank is always `NULL` (`cfcd_BankName` is empty on every received cheque). **Not yet checked by
+  hand on staging**, the by-reference reads' `LIKE` over comma lists in place of `STRING_SPLIT` above
+  all.
 - **Audit**: `CustomerAccount` (System Admin only, like `Proforma`), the nine actions, subject
   «<name> (<detailCode>)» (`customerAccount`), lines `receipt`, `allocations`, `obligation`,
   `amount`, `openingCredit` (old → new) and `reason` when given —
@@ -350,6 +358,37 @@ The shapes, the check order and the Persian details are the plan's pinned contra
   `proforma_obligation` is a backstop (obligations are never deleted).
 - **Tests**: `customer-account.http.spec.ts` (every route, problems, role 403s);
   `receipt-grouping.spec.ts`; `test/integration/finance-receipts-credit.int-spec.ts`.
+
+## Cheques (area 5)
+
+- **A cheque's standing** (`domain/value/cheque-standing.ts`, §5.2): `chequeStanding(moves)` turns its
+  moves, by date then entry, into a state and the **bounce in force** — the latest move into the
+  bounced account, unless the cheque is `cashed`; a bounced cheque sent out again still counts as
+  bounced. Money that leaves the bank again reads as `in-collection` (not in the design's table).
+  `Receipt.cheque.standing` carries it; `bounceOf(receipt)` is the one way to ask.
+- **Moves from Nosa** (`nosa/cheque-moves.ts`, `RECEIPT_CHEQUE_MOVES_*_SQL`): the account codes become
+  places there and nowhere else; an account not listed is left out with a warning. A later record of
+  the same customer, number and amount whose first move is into the bounced account is the same cheque
+  come back. A received cheque with no move found reads as in hand, with a warning.
+- **While a bounce is in force** nothing is allocated or moved to credit from the cheque
+  (`cheque-bounced`), and its leftover is not unallocated money — in no total and no flag. What it
+  settled stays settled until someone decides, on `CustomerAccount`:
+  - `returnChequeToUnpaid` undoes every active allocation and credit move of it in one version, with
+    one reason and one event; everything is checked first, the credit moves **summed** against the
+    balance, so a refusal changes nothing.
+  - `awaitCheque` records a `StoredChequeWait` for **that bounce** (its reference): another bounce asks
+    again. Never changed or deleted, kept after a return.
+- **Flags** `bounced-cheque` / `bounced-cheque-awaiting`, last in all three lists: one per cheque, and
+  only while something is active from it (`bouncedChequeFlag`). A pro-forma's come from its active
+  allocations, at any status, never from credit; `ActiveSettlement.awaitedBounces` carries the
+  account's waits there, and the pro-forma list reads the allocated receipts once. A cheque now another
+  customer's raises `receipt-mismatch` on the account that used it, and no decision is offered there;
+  the pro-forma still shows `bounced-cheque`, on purpose: the money is dead, and undoing the single
+  allocation (`allocation-undo`) still works.
+- **Persistence**: migration `20261222124141_finance_cheques`, one table,
+  `customer_account_cheque_wait`. **Audit**: `ChequeReturnedToUnpaid` (lines `receipt`, `allocations`
+  and `amount` when there are any, `reason`) and `ChequeAwaitingCollection`.
+- **Records in use**: no probe and no System Admin exception.
 
 ## The toggle and the settings
 
@@ -506,7 +545,9 @@ with finance on, handed the same `FinanceModule` it imports so both share one in
 - `POST /testing/finance/receipts` — `{ receipts: [{ voucherNumber, date, customer, description,
   amount }], cheques: [{ voucherNumber, number, bank, dueDate, detailCode, amount }] }` replaces every
   held receipt line and cheque (204), area 4, grouped as Nosa's are; references `rcp-<voucher>-<k>`
-  (the customer's k-th line in the voucher) and `chq-<voucher>-<number>`.
+  (the customer's k-th line in the voucher) and `chq-<voucher>-<number>`. A cheque may carry `moves:
+  [{ to: collection | bank | bounced | passed-on | handed-back, date }]` (area 5), in order; none is
+  in hand. Its nth bounce is `<cheque reference>-b<n>`.
 - `FinanceTestDataReset` is a `PostTruncateHook`: `POST /testing/truncate` empties the set (the
   invoices and receipts too) and
   puts the start date back to `FINANCE_START_DATE`. The status records are ordinary tables, so

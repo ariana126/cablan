@@ -965,7 +965,7 @@ dialog titles, the «وضعیت» filter's choices) is `features/finance/proform
     `dl dd` on the page in pairs, so the warnings are a `<ul>` and nothing else on the page may hold a
     `<dl>`. Then come «هشدارها» (only when flagged, `app-account-flag-tag` and the follow-up) and four
     data sheets, each holding a table of the same name, or a sentence and no table while empty:
-    «دریافت‌ها» (14 columns, «-» for anything missing; a receipt Nosa no longer holds reads «<reference>
+    «دریافت‌ها» (15 columns with area 5's, «-» for anything missing; a receipt Nosa no longer holds reads «<reference>
     (در نوسا یافت نشد)» in «شرح»; one set aside reads «خارج از فرآیند فروش» in «وضعیت»), «تعهدات قطعی»,
     «تسویه‌های فعال», «سابقه» (Tehran clock). The sheets show no count, which would put four `role="status"`
     regions on one page. Its two actions columns hold their buttons in a `.cell-actions` `<div>` inside
@@ -1006,6 +1006,20 @@ dialog titles, the «وضعیت» filter's choices) is `features/finance/proform
     «اعتبار حساب مشتری»; then «مبلغ». A «حساب مشتری» link sits in the facts panel, outside its `<dl>`.
     The flag `customer-mismatch` reads «مغایرت مشتری» (error tone). Areas 1–3's refusal maps word
     `obligation-settled`, naming the titles in its `obligations` extension.
+- **Area 5, cheques** (issue #183, design
+  `docs/superpowers/specs/2026-12-22-finance-cheques-design.md`, contract in its plan) extends area 4's
+  customer account; wording is `account-labels.ts` too.
+  - «دریافت‌ها» gains «وضعیت چک» after «سررسید چک» (`chequeStateText`): the split cheque's state, plus
+    the Jalali day it bounced for `bounced` and `handed-back` only (a cheque sent out again says where it
+    is, though its bounce is still in force); «-» for anything else.
+  - Two decisions on a bounced cheque something is settled from, first in the row and each only while its
+    `can…` is true: «برگشت <label> به پرداخت‌نشده» (`POST cheque-returns`, undoes everything the cheque
+    settled) and «در انتظار وصول <label>» (`POST cheque-waits`, undoes nothing). Both are an
+    `AccountReasonDialog`; only a stale version makes the page re-read, every other refusal just shows in
+    the dialog.
+  - Flags `bounced-cheque` «چک برگشتی» (error tone) and `bounced-cheque-awaiting` «چک برگشتی در انتظار
+    وصول» (attention), last on receipts, accounts and pro-formas. The pro-forma's follow-up points to
+    «حساب مشتری», where the decision is made.
 - **Audit log**: record type `Proforma` «پیش‌فاکتور»; actions `Voided` «ابطال» (delete-toned),
   `Closed` «مختومه کردن», `Reopened` «بازگشایی»; each move named for the pro-forma («تأیید پیش‌فاکتور»,
   «برگشت پیش‌فاکتور به در انتظار تأیید», …, `RECORD_ACTION_LABELS`); fields `proforma`, `status`,
@@ -1019,7 +1033,9 @@ dialog titles, the «وضعیت» filter's choices) is `features/finance/proform
     `ReceiptSetAside` «خارج کردن از فرآیند فروش», `ReceiptBroughtBack` «بازگرداندن به فرآیند فروش» and
     `OpeningCreditSet` «ثبت اعتبار اولیه».
 
-  Its fields are `receipt`, `allocations`, `obligation`, `amount` and `openingCredit`.
+  Its fields are `receipt`, `allocations`, `obligation`, `amount` and `openingCredit`. Area 5 adds
+  `ChequeReturnedToUnpaid` «برگشت چک به پرداخت‌نشده» and `ChequeAwaitingCollection` «در انتظار وصول چک»
+  (update-toned), with the same fields and `reason`.
 
 ## Maintenance (CMMS)
 
