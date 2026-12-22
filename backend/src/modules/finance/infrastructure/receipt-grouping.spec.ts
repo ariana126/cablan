@@ -41,6 +41,13 @@ function cheque(
   };
 }
 
+/** `count` lines of one voucher, each twice the one before: every set adds up to another total. */
+function linesOfPowers(count: number): ReceiptLine[] {
+  return Array.from({ length: count }, (_, index) =>
+    line(`${index}`, '520', BigInt(2 ** index)),
+  );
+}
+
 /** A cheque whose bank Nosa does not give. */
 const NO_BANK: unknown = expect.objectContaining({ bank: null });
 
@@ -154,5 +161,70 @@ describe('groupReceipts (design §5.1)', () => {
 
   it('reads no receipt from cheques without a line of their customer in the voucher', () => {
     expect(groupReceipts([], [cheque('1', '520', 5n)])).toEqual([]);
+  });
+
+  it('splits the one set of lines that adds up to the cheques and keeps the rest as cash', () => {
+    const receipts = groupReceipts(
+      [line('1', '520', 5_000_000n), line('2', '520', 8_000_000n)],
+      [cheque('7', '520', 8_000_000n)],
+    );
+
+    expect(
+      receipts.map((each) => [
+        each.reference,
+        each.kind,
+        each.chequeMismatch,
+        each.lineInVoucher,
+      ]),
+    ).toEqual([
+      ['ln-1', 'cash', false, null],
+      ['chq-7', 'cheque', false, null],
+    ]);
+  });
+
+  it('puts the cheques where their set’s first line stood, numbering the lines that remain', () => {
+    const receipts = groupReceipts(
+      [
+        line('1', '520', 5n),
+        line('2', '520', 30n),
+        line('3', '520', 7n),
+        line('4', '520', 100n),
+      ],
+      [cheque('7', '520', 60n), cheque('8', '520', 70n)],
+    );
+
+    expect(
+      receipts.map((each) => [each.reference, each.lineInVoucher]),
+    ).toEqual([
+      ['ln-1', 1],
+      ['chq-7', null],
+      ['chq-8', null],
+      ['ln-3', 2],
+    ]);
+  });
+
+  it('keeps every line, mismatched, when two sets add up to the cheques', () => {
+    const receipts = groupReceipts(
+      [line('1', '520', 100n), line('2', '520', 50n), line('3', '520', 50n)],
+      [cheque('7', '520', 100n)],
+    );
+
+    expect(
+      receipts.map((each) => [each.reference, each.chequeMismatch]),
+    ).toEqual([
+      ['ln-1', true],
+      ['ln-2', true],
+      ['ln-3', true],
+    ]);
+  });
+
+  it('splits a set among 12 lines, and tries a group of more only whole', () => {
+    const twelve = groupReceipts(linesOfPowers(12), [cheque('7', '520', 1n)]);
+    const thirteen = groupReceipts(linesOfPowers(13), [cheque('7', '520', 1n)]);
+
+    expect(twelve[0].reference).toBe('chq-7');
+    expect(twelve.every((each) => !each.chequeMismatch)).toBe(true);
+    expect(thirteen).toHaveLength(13);
+    expect(thirteen.every((each) => each.chequeMismatch)).toBe(true);
   });
 });

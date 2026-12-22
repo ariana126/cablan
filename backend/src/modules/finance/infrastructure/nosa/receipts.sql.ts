@@ -14,15 +14,16 @@ import { inRials } from './rial-amount.sql';
  *   is not read), its voucher `_Arts` (`art_Num`, dated `art_Date`), its
  *   description `tr_Desc` trimmed (blank as NULL), its amount `tr_Cre`;
  * - a received cheque: `dbo._CFCDocs` with `cfcd_Type = 0`, its customer
- *   `cfcd_DetKey`, entered on a **debit** line of the voucher
- *   (`tr_CFCDocKey`, `tr_CFCDocRel = 2`); number `cfcd_Num`, due date
- *   `cfcd_Date`, amount `cfcd_Amount`;
+ *   `cfcd_DetKey`, on the line of the voucher where it **enters the hand** —
+ *   a debit (`tr_Deb > 0`, `tr_CFCDocKey`, `tr_CFCDocRel = 2`) on
+ *   `1/103/02/02` «اسناد دریافتنی تجاری نزد صندوق». A cheque sent to the
+ *   bank, or bounced, in a voucher was not received there (area 5, design
+ *   §5.1). Number `cfcd_Num`, due date `cfcd_Date`, amount `cfcd_Amount`;
  * - amounts are `money` in hundreds of Rials, read in whole Rials as text
  *   (`inRials`), as area 0 reads a pro-forma's; keys as text.
  *
- * To check by hand on staging (not seen in the mapping): the line's account
- * column (`tr_AccKey`, by Nosa's naming), the debit side (`tr_Deb`), and
- * where `_CFCDocs` keeps a cheque's bank — read as NULL until it is found.
+ * `cfcd_BankName` is empty on every received cheque (mapped 2026-12-22), so
+ * the bank is answered as NULL.
  *
  * Each read is bounded the same way on both: from the start date on
  * (`@start`, the voucher's date, never a cheque's due date), for one
@@ -32,6 +33,9 @@ import { inRials } from './rial-amount.sql';
  */
 
 const RECEIVABLES_ACCOUNT = `N'1/103/01/01'`;
+
+/** Where a cheque is once received, until it is passed on or sent to be collected. */
+const HAND_ACCOUNT = `N'1/103/02/02'`;
 
 const LINES = `
 SELECT
@@ -66,6 +70,8 @@ FROM dbo._CFCDocs AS c
 JOIN dbo._Transes AS dl ON dl.tr_CFCDocKey = c.cfcd_Key
                        AND dl.tr_CFCDocRel = 2
                        AND dl.tr_Deb > 0
+JOIN dbo._Accs AS acc   ON acc.acc_Key = dl.tr_AccKey
+                       AND acc.acc_Code = ${HAND_ACCOUNT}
 JOIN dbo._Arts AS a     ON a.art_Key = dl.tr_ArtKey
 JOIN dbo._Dets AS d     ON d.det_Key = c.cfcd_DetKey
 WHERE c.cfcd_Type = 0`;
@@ -82,7 +88,7 @@ const OF_CUSTOMER = `${SINCE}
 /**
  * The vouchers and customers (`voucher`, `customer`: the row's voucher key
  * and `_Dets` key) holding an asked line of the receivables ledger, or an
- * asked received cheque.
+ * asked cheque received there.
  */
 function holdingAsked(voucher: string, customer: string): string {
   return `
@@ -97,6 +103,9 @@ function holdingAsked(voucher: string, customer: string): string {
     FROM dbo._CFCDocs AS askedCheque
     JOIN dbo._Transes AS askedLine ON askedLine.tr_CFCDocKey = askedCheque.cfcd_Key
                                   AND askedLine.tr_CFCDocRel = 2
+                                  AND askedLine.tr_Deb > 0
+    JOIN dbo._Accs AS askedAcc ON askedAcc.acc_Key = askedLine.tr_AccKey
+                              AND askedAcc.acc_Code = ${HAND_ACCOUNT}
     WHERE askedLine.tr_ArtKey = ${voucher}
       AND askedCheque.cfcd_DetKey = ${customer}
       AND askedCheque.cfcd_Type = 0

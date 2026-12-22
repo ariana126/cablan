@@ -16,7 +16,7 @@ export interface ReceiptLine {
   readonly amount: bigint;
 }
 
-/** A received cheque (`cfcd_Type = 0`) entered in a voucher, as a source reads it. */
+/** A received cheque in the voucher where it entered the hand, as a source reads it. */
 export interface ReceiptCheque {
   /** The source's reference for the cheque — never one of a line's. */
   readonly reference: string;
@@ -30,20 +30,30 @@ export interface ReceiptCheque {
   readonly amount: bigint;
 }
 
+/** The most lines of one customer in a voucher whose every set is tried (area 5, design §5.1). */
+const MAX_LINES_SPLIT = 12;
+
 /**
- * The receipts design §5.1 reads from a source's credit lines and received
+ * The receipts area 5's design §5.1 reads from a source's credit lines and received
  * cheques, grouped per voucher and customer — what both the Nosa adapter and
  * the in-memory source answer, so the rule is written once:
  *
  * - no cheque of the customer in the voucher: each of its lines is a `cash`
- *   receipt, numbered (`lineInVoucher`) when it has several there;
- * - its lines add up to its cheques there: each cheque is a receipt instead
- *   (dated as the voucher, no description) and the lines are not shown;
- * - else its lines stay, as `cheque` receipts marked `chequeMismatch`.
+ *   receipt;
+ * - exactly one set of its lines (all of them, or some) adds up to its
+ *   cheques there: each cheque is a receipt instead of that set (dated as
+ *   the voucher, no description), and the lines left over are `cash`;
+ * - no such set, or more than one: its lines stay, as `cheque` receipts
+ *   marked `chequeMismatch`. A group of more than `MAX_LINES_SPLIT` lines is
+ *   only tried whole, so the search stays small.
+ *
+ * Only amounts are compared. `cheques` holds only those received in their
+ * voucher — entering the hand there —, never one merely moved in it. The
+ * lines kept are numbered (`lineInVoucher`) when there are several.
  *
  * Receipts come in the lines' order, a group's cheques in the order given,
- * where the group's first line stood. A cheque with no line of its customer
- * in its voucher is no receipt.
+ * where the first line they replace stood. A cheque with no line of its
+ * customer in its voucher is no receipt.
  */
 export function groupReceipts(
   lines: readonly ReceiptLine[],
@@ -68,28 +78,67 @@ function receiptsOf(
   lines: readonly ReceiptLine[],
   cheques: readonly ReceiptCheque[],
 ): Receipt[] {
-  const [first] = lines;
-  if (cheques.length > 0 && totalOf(cheques) === totalOf(lines)) {
-    return cheques.map(
-      (cheque): Receipt => ({
-        reference: cheque.reference,
-        kind: 'cheque',
-        customer: first.customer,
-        date: first.date,
-        voucherNumber: first.voucherNumber,
-        lineInVoucher: null,
-        description: null,
-        cheque: {
-          number: cheque.number,
-          bank: cheque.bank,
-          dueDate: cheque.dueDate,
-        },
-        amount: cheque.amount,
-        chequeMismatch: false,
-      }),
-    );
+  if (cheques.length === 0) return linesKept(lines, false);
+  const replaced = linesOfCheques(lines, totalOf(cheques));
+  if (replaced === null) return linesKept(lines, true);
+  const place = lines.indexOf(replaced[0]);
+  const kept = linesKept(
+    lines.filter((line) => !replaced.includes(line)),
+    false,
+  );
+  // Every line before the first replaced one is kept.
+  return [
+    ...kept.slice(0, place),
+    ...cheques.map((cheque) => chequeReceipt(cheque, lines[0])),
+    ...kept.slice(place),
+  ];
+}
+
+/**
+ * The one set of `lines` adding up to `total`, in their order — all of them
+ * when they do; `null` when no set does, or more than one, or (short of the
+ * whole) when there are too many lines to try.
+ */
+function linesOfCheques(
+  lines: readonly ReceiptLine[],
+  total: bigint,
+): readonly ReceiptLine[] | null {
+  if (totalOf(lines) === total) return lines;
+  if (lines.length > MAX_LINES_SPLIT) return null;
+  let sets: ReceiptLine[][] = [[]];
+  for (const line of lines) {
+    sets = [...sets, ...sets.map((set) => [...set, line])];
   }
-  const mismatch = cheques.length > 0;
+  const matching = sets.filter(
+    (set) => set.length > 0 && totalOf(set) === total,
+  );
+  return matching.length === 1 ? matching[0] : null;
+}
+
+function chequeReceipt(cheque: ReceiptCheque, voucher: ReceiptLine): Receipt {
+  return {
+    reference: cheque.reference,
+    kind: 'cheque',
+    customer: voucher.customer,
+    date: voucher.date,
+    voucherNumber: voucher.voucherNumber,
+    lineInVoucher: null,
+    description: null,
+    cheque: {
+      number: cheque.number,
+      bank: cheque.bank,
+      dueDate: cheque.dueDate,
+    },
+    amount: cheque.amount,
+    chequeMismatch: false,
+  };
+}
+
+/** The lines that stay receipts, numbered in their order when there are several. */
+function linesKept(
+  lines: readonly ReceiptLine[],
+  mismatch: boolean,
+): Receipt[] {
   return lines.map(
     (line, index): Receipt => ({
       reference: line.reference,
