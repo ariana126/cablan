@@ -21,7 +21,8 @@ SELECT
 /** The tables `PROFORMA_ROWS`' columns come from. */
 const PROFORMA_TABLES = `
 FROM dbo._Proformas AS p
-LEFT JOIN dbo._Dets AS d ON d.det_Key = p.pr_CustKey
+LEFT JOIN dbo._InvCenters AS ic ON ic.ic_Key = p.pr_CustKey
+LEFT JOIN dbo._Dets AS d ON d.det_Key = ic.ic_DetKey
 `;
 
 /**
@@ -30,9 +31,12 @@ LEFT JOIN dbo._Dets AS d ON d.det_Key = p.pr_CustKey
  * `PROFORMA_ROWS` plus its `WHERE`) so it can be run by hand against Nosa when the mapping is checked on staging —
  * the adapter has no automated test (no test reaches Nosa).
  *
- * - header `dbo._Proformas`; customer by LEFT JOIN on `dbo._Dets`, so a
- *   pro-forma whose customer matches no detail account is kept
- *   (`customerKnown` 0);
+ * - header `dbo._Proformas`; customer by LEFT JOIN through its centre,
+ *   `dbo._InvCenters` (`ic_Key = pr_CustKey`), to that centre's detail account
+ *   in `dbo._Dets` (`det_Key = ic_DetKey`), so a pro-forma whose centre has no
+ *   detail account is kept (`customerKnown` 0). Never `_Dets` on `pr_CustKey`
+ *   directly: it is a centre's key, and the two tables' integer keys overlap,
+ *   so that join silently names an unrelated customer;
  * - final amount: the sum of its lines' price − direct discount + direct tax
  *   + direct fare (each NULL read as 0), as an exact whole number in text —
  *   never through a float;

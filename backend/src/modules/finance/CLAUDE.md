@@ -431,8 +431,11 @@ SQL so they can be run by hand. The one-pro-forma read adds
 text. A reference that is not 1–40 digits is answered `null` without a query: SQL Server ignores
 trailing spaces in that comparison (`'123 '` would find 123) and the parameter would truncate a
 longer one, so either would alias another pro-forma's key. The shared select: `dbo._Proformas` (`pr_Key`, `pr_Num`, `pr_Date`, `pr_ValidityDate`,
-`pr_Series = @series`, `pr_Date >= @start`), `LEFT JOIN dbo._Dets` on `det_Key = pr_CustKey`
-(`det_Code`, `det_Name`; no match → customer `null`), and the final amount
+`pr_Series = @series`, `pr_Date >= @start`), the customer by `LEFT JOIN dbo._InvCenters` on
+`ic_Key = pr_CustKey`, then `LEFT JOIN dbo._Dets` on `det_Key = ic_DetKey` (`det_Code`, `det_Name`;
+a centre with no detail account → customer `null`) — never `_Dets` on `pr_CustKey` directly: that is
+a centre's key, and the two tables' integer keys overlap, so it silently names an unrelated customer
+(the bug fixed 2026-12-22) — and the final amount
 `SUM(prtr_Price − prtr_DirectDiscount + prtr_DirectTax + prtr_DirectFare)` over
 `dbo._ProformaTranses` by `prtr_ProformaKey`, each term `ISNULL`ed to 0, cast to a whole
 `decimal(38, 0)` and read as text into a `bigint`. Dates come back as `CONVERT(char(10), …, 23)`.
