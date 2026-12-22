@@ -171,6 +171,13 @@ visitor _types_ for the API goes the other way through `toLatinDigits` (Persian 
 Latin; the dashboard's number searches, in `BomDashboardGateway`). Material's own chrome
 is Persian via `PersianPaginatorIntl` and `PersianDatepickerIntl` (`core/material/`).
 
+**A Rial amount a visitor types gets `appRialAmount`** (`ui/rial-amount-input/`, issue #178) on its
+`type="text"` input: the digits group in threes, in Persian digits, while they are typed or pasted
+(«۱۲۵٬۰۰۰٬۰۰۰»), and the caret keeps its place among them. Text that isn't a whole number stays as
+typed, so the field's own validation still explains it. Build the opening value in the model with
+`formatPersianNumber`; the directive leaves it alone. Bind it (`[appRialAmount]="…"`) where the input
+sometimes holds something else: a percentage or a number of days is never grouped.
+
 **Dates are Jalali, in the viewer's own time zone.** `provideJalaliDateAdapter()`
 (`core/material/jalali-date-adapter.ts`, registered in `app.config.ts`) makes every
 `mat-datepicker`/`mat-timepicker` a Jalali calendar and a 24-hour clock via
@@ -591,7 +598,7 @@ per line — see [Daily-BOM edit details](#daily-bom-edit-details)), `app-specia
 occurrence's status as icon-and-word pill, labels from `core/i18n/pm-status-labels.ts`),
 `app-equipment-status` («فعال» / «کنار گذاشته شده» as an icon-and-word pill, `role="status"` unless
 `[announced]="false"` — a table row's pill is no live region), the `persianNumber` pipe, and the
-`appStackedTable` directive. **Every dialog `<form>` carries `[appRevealFormErrors]="itsForm"`**
+`appStackedTable` and `appRialAmount` (`rial-amount-input`) directives. **Every dialog `<form>` carries `[appRevealFormErrors]="itsForm"`**
 (`ui/reveal-form-errors/`, issue #131): after a submit settles invalid — refused as invalid at once,
 or by the API — it scrolls the first error into view and focuses it: the form-level
 `role="alert"` banner itself (made `tabindex="-1"`), or the control of the first field with a
@@ -979,8 +986,9 @@ dialog titles, the «وضعیت» filter's choices) is `features/finance/proform
       اولیه (ریال)» (zero allowed, with a required «دلیل»).
     - `AccountReasonDialog` serves the undos, set aside and bring back.
 
-    Amounts are `type="text"` `inputmode="numeric"` and read Persian or Latin digits, grouped or not
-    (`parseRialAmount`, `rialAmountError`). Limits are the API's. Refusals come from `accountRefusal`;
+    Amounts are `type="text"` `inputmode="numeric"`, group as they are typed (`appRialAmount`, as do
+    the conversion and settlement-terms dialogs' amounts) and read Persian or Latin digits, grouped or
+    not (`parseRialAmount`, `rialAmountError`). Limits are the API's. Refusals come from `accountRefusal`;
     on 409 `customer-account-changed` (`isAccountChanged`) the page re-reads and «ثبت» is disabled.
     Done, a dialog closes `true`, and the page re-reads and focuses its `<h1>`.
 
