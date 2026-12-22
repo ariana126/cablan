@@ -965,7 +965,9 @@ dialog titles, the «وضعیت» filter's choices) is `features/finance/proform
     «دریافت‌ها» (14 columns, «-» for anything missing; a receipt Nosa no longer holds reads «<reference>
     (در نوسا یافت نشد)» in «شرح»; one set aside reads «خارج از فرآیند فروش» in «وضعیت»), «تعهدات قطعی»,
     «تسویه‌های فعال», «سابقه» (Tehran clock). The sheets show no count, which would put four `role="status"`
-    regions on one page.
+    regions on one page. Its two actions columns hold their buttons in a `.cell-actions` `<div>` inside
+    the `<td>`, so a wrapped «شرح» or «هشدار» doesn't break the row's line; on a phone that `<div>` is a
+    block, so the buttons wrap.
   - **Receipt labels.** Settlements and history carry the server's label (`ReceiptRefView.label`). A
     receipt row has none, so `receiptLabels()` builds it by the server's rule and lets the server's
     label win wherever one exists: «چک <number>» for a split cheque; «دریافت سند <voucher>» for a
