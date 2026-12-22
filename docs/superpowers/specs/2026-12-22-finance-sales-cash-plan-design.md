@@ -216,3 +216,31 @@ the user and Sina. Sina is asked to confirm:
 - **3b is now the most valuable next area.** Without it the firm column holds almost nothing.
 - **How 3b removes the coverage sentence**: its design decides which invoices still count as missing.
 - Overdue items and mismatches will also feed area 8's inbox. It can reuse the decision items of §4.4.
+
+## Scenarios
+
+The stakeholder agreed the scenarios of this area on the adoption card. They stand, tagged
+`@planned @task-finance-sales-cash-plan`, in
+[sales-cash-plan.feature](../../../acceptance-tests/specs/finance/sales-cash-plan.feature), and
+their pending steps in `acceptance-tests/step-definitions/finance/finance-sales-cash-plan.planned.steps.ts`.
+They replace Task 1, Steps 1 and 3, of the [plan](../plans/2026-12-22-finance-sales-cash-plan.md): the
+feature is written and agreed, so the checkpoint is passed. The four points of §9 that Sina was to
+confirm are agreed scenarios: a passed-on cheque counts on its due date, a mismatched pro-forma is
+listed whole and once, the overlap sentence stands without netting, and the goods-settlement
+sentence stands.
+
+| File | Level | Name | Kind | Rule | Replaces |
+|---|---|---|---|---|---|
+| acceptance-tests/specs/finance/sales-cash-plan.feature | feature | "تراز فروش" | new | - | - |
+
+Wording the scenarios fix, which the pinned contract leaves open, checked while automating (Task 7):
+- A month's period reads «آذر ۱۴۰۵» (Persian digits, as `periodLabel`), a day's «1405/11/02», and a
+  zero «—».
+- In the details dialog a cheque's description is «چک <number>», and a bounced-cheque decision's
+  title is the same. If `receiptLabel` reads otherwise, the step maps it; the scenario wording stays.
+- The invoices table of the scenarios gains «کد تفصیلی» and «مشتری» for the seed's new `customer`;
+  «-» in «پیش‌فاکتور» and «مبلغ برای پیش‌فاکتور» means an invoice with no pro-forma line.
+
+## Handed over to the director
+
+- Must be finished first: #183

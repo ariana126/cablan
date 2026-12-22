@@ -396,3 +396,27 @@ export function planAmounts(entries: readonly PlanEntry[]): PlanAmounts;
   - compare one past month's «وصول‌شده» and one coming month's «چک‌های دریافتی» with the Excel تراز, and explain each difference;
   - compare the count of invoices without a pro-forma with Nosa's invoice list (88 on 2026-12-22);
   - time the page; if it takes over about 5 seconds, raise the cache of spec §7 with the user.
+
+## Building the agreed scenarios
+
+The spec's "Scenarios" table lists one new feature, `acceptance-tests/specs/finance/sales-cash-plan.feature`
+(«تراز فروش»), already written and agreed, with its pending steps in
+`acceptance-tests/step-definitions/finance/finance-sales-cash-plan.planned.steps.ts`. This changes the
+tasks above as follows; nothing is replaced or removed in any other feature.
+
+- **Task 1:** Step 1 and the checkpoint of Step 3 are done: do not write the feature again or change its
+  wording. Step 2 (the roadmap's two places) still applies.
+- **Task 2:** the seed's invoice `customer` is what the scenarios' «کد تفصیلی» and «مشتری» columns set;
+  «-» in «پیش‌فاکتور» and «مبلغ برای پیش‌فاکتور» seeds an invoice with no pro-forma line.
+- **Task 7, Step 1:** replace every pending definition in
+  `finance-sales-cash-plan.planned.steps.ts` by a real one in
+  `acceptance-tests/step-definitions/finance/sales-cash-plan.steps.ts`, then delete the planned file.
+  Use parameters (`{actor}`, `{string}`, `{receipt}`) where the pending file spells each example out,
+  and define nothing twice. The cheque-movement steps for «594227» that `finance-cheques.planned.steps.ts`
+  still holds belong to task finance-cheques: once it is built they are real, and the steps here for
+  «594300» and for «واگذاری 1405/09/28» without «اینکه» go through the same definition.
+- **Task 7, Step 4:** remove `@planned @task-finance-sales-cash-plan` from the feature line of
+  `sales-cash-plan.feature` once every scenario passes in the scoped run.
+- **Task 8, Step 1:** the wip-branch run includes the feature untagged.
+
+Must be finished first: #183
