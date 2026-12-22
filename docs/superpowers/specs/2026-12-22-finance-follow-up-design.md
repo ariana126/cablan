@@ -264,3 +264,39 @@ Sina is asked to confirm:
 
 Names of functions, files, endpoints and components not pinned in the plan's contract, and the pages' markup
 within the design system.
+
+## Scenarios
+
+The scenarios agreed with the stakeholder on 2026-12-22 stand in three new feature files, tagged
+`@planned @task-finance-follow-up`:
+[follow-up.feature](../../../acceptance-tests/specs/finance/follow-up.feature),
+[customer-statement.feature](../../../acceptance-tests/specs/finance/customer-statement.feature) and
+[cheque-list.feature](../../../acceptance-tests/specs/finance/cheque-list.feature). They take the place of
+the plan's Task 1 Step 1 and its checkpoint (Step 3): the stakeholder's agreement on the card covered the
+four points of §9. The tasks that turn them into passing tests are at the end of the
+[plan](../plans/2026-12-22-finance-follow-up.md).
+
+| File | Level | Name | Kind | Rule | Replaces |
+|---|---|---|---|---|---|
+| acceptance-tests/specs/finance/follow-up.feature | feature | "پیگیری‌ها" | new | - | - |
+| acceptance-tests/specs/finance/customer-statement.feature | feature | "صورت‌حساب تعهدات مشتری" | new | - | - |
+| acceptance-tests/specs/finance/cheque-list.feature | feature | "فهرست چک‌های دریافتی" | new | - | - |
+
+Notes on how the scenarios read the design:
+
+- **Personas.** As in every finance feature, یاشار is the System Admin (مدیرعامل), فرهادی the sales
+  accountant and کریمی the sales manager. «سینا» in the role outlines is the old reporter persona, not the
+  Sina named in §9.
+- **The statement's document column** is headed «پیش‌فاکتور», as the plan's pinned UI contract says (§6's
+  sketch says «سند»); a row of an invoice without a pro-forma shows «-» there, as the existing account
+  scenarios do.
+- **Zeros.** In the statement's rows a zero settled amount reads «0», so the existing step «تعهدات قطعی
+  حساب مشتری … به صورت زیر باشد» keeps its tables (plan Task 9 Step 2). In the totals table and the
+  follow-ups a zero reads «—», as the plan's UI contract says.
+- **Calls of §10** were shown to the stakeholder as assumptions open to correction and agreed unchanged.
+- Background data follow `sales-cash-plan.feature`; today is 1405/10/10.
+
+## Handed over to the director
+
+- Must be finished first: #183, #184, #185, #186, #187 (areas 5, 6, 3b, 7 and 7b; this design reads what
+  they build, see "Builds on" at the top).

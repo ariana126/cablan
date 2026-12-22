@@ -355,3 +355,51 @@ export function statementTotals(lines: readonly StatementLine[], today: Calendar
   - compare the follow-ups' common kinds with the تراز's «نیازمند تعیین تکلیف»: same counts and amounts;
   - compare one coming month of the cheque list with the تراز's «چک‌های دریافتی» for it, and explain any difference by bounced or set-aside cheques;
   - go through the first day's list with Sina and see whether the order of the groups suits them.
+
+---
+
+## Building the agreed scenarios
+
+The stakeholder agreed the scenarios on 2026-12-22, and they are already written, so **Task 1 Step 1 and
+its checkpoint (Step 3) are done**; Task 1 Step 2 (the roadmap) still runs. The spec's "Scenarios" table
+lists three new feature files, each tagged `@planned @task-finance-follow-up` on its feature line. Nothing
+existing is replaced or removed. Their pending steps are in
+`acceptance-tests/step-definitions/finance/finance-follow-up.planned.steps.ts`.
+
+### Task 11: Make the follow-up scenarios pass (qa-engineer, with Task 9)
+
+**Files:**
+- Modify: `acceptance-tests/specs/finance/follow-up.feature`
+- Modify: `acceptance-tests/step-definitions/finance/follow-up.steps.ts` (Task 9), `acceptance-tests/step-definitions/finance/finance-follow-up.planned.steps.ts`
+
+- [ ] **Step 1:** Replace each pending definition used by `follow-up.feature` («… پیگیری‌ها را مشاهده می کند», «پیگیری‌های مشتری / نوع …», «… تلاش می کند پیگیری‌ها را مشاهده کند», «گروه‌های پیگیری …», «موارد پیگیری …», «راهنمای گروه …», «پیگیری‌ها گروه … (ن)داشته باشد», «پیش‌فاکتور … در پیگیری‌ها نباشد», «پیگیری‌ها نمایش داده نشود») by real ones, with parameters (`{actor}`, `{string}`) instead of one literal per persona or value. Delete each literal from the planned file as its real definition lands, so no step is defined twice.
+- [ ] **Step 2:** Every other step of the file is defined already (finance areas 1–7b). Reuse them; define none twice.
+- [ ] **Step 3:** Run the feature with a scoped acceptance run. Expected: PASS. Then remove `@planned @task-finance-follow-up` from its feature line.
+
+### Task 12: Make the statement scenarios pass (qa-engineer, with Task 9)
+
+**Files:**
+- Modify: `acceptance-tests/specs/finance/customer-statement.feature`
+- Modify: `acceptance-tests/screenplay/ui/customer-account-page.ts`, the finance step definitions, `finance-follow-up.planned.steps.ts`
+
+- [ ] **Step 1:** Replace the pending «صورت‌حساب تعهدات آن …», «جمع تعهدات (قطعی) آن …», «وضعیت … در صورت‌حساب تعهدات آن …», the statement's «پیغام …» sentences and the two Givens (an allocation to «قسط 1 فاکتور "10800"» from receipt 570, and closing 1405090801 with its reason) by real definitions. The allocation to an invoice's instalment and the closing step may already be general in 3b's and 7b's real definitions by then: use those and delete the literals.
+- [ ] **Step 2:** Do Task 9 Step 2 (the existing «تعهدات قطعی حساب مشتری …» steps read the «قطعی» rows of «صورت‌حساب تعهدات»).
+- [ ] **Step 3:** Run the feature, then `specs/finance/receipts-and-credit.feature`, `invoices-without-proforma.feature` and `sales-returns.feature`. Expected: PASS. Remove `@planned @task-finance-follow-up` from the feature line.
+
+### Task 13: Make the cheque-list scenarios pass (qa-engineer, with Task 9)
+
+**Files:**
+- Modify: `acceptance-tests/specs/finance/cheque-list.feature`
+- Modify: the new cheque page object (Task 9), the finance step definitions, `finance-follow-up.planned.steps.ts`
+
+- [ ] **Step 1:** Replace the pending «… چک‌های دریافتی را مشاهده می کند» and its customer, range, state and «بدون بازه سررسید» forms, «چک‌ها به صورت زیر باشد», «جمع چک‌ها …», «جمع وضعیت …», «جمع "خارج از فرآیند فروش" …», «شماره چک‌ها به ترتیب …», «چک … (با نشان …) در فهرست (ن)باشد», the page's «پیغام …» sentences, «فهرست چک‌های دریافتی نمایش داده نشود» and the role outlines by real definitions. «و وقتی فرهادی چک‌های دریافتی با وضعیت … را مشاهده می کند» parses as an «و» step whose text starts with «وقتی»; give it its own expression delegating to the same task.
+- [ ] **Step 2:** The Given «اینکه گردش چک "594300" … برگشت 1405/10/06» joins area 5's cheque-movement step if that is general by then; otherwise define it with `{string}`s and delete the literal.
+- [ ] **Step 3:** Run the feature. Expected: PASS. Remove `@planned @task-finance-follow-up` from the feature line.
+
+### Task 14: Close out the planned steps (orchestrator)
+
+- [ ] **Step 1:** `finance-follow-up.planned.steps.ts` is empty of definitions: delete it.
+- [ ] **Step 2:** `grep -r "@task-finance-follow-up" acceptance-tests/specs` finds nothing.
+- [ ] **Step 3:** Run `make acceptance-tests/typecheck`, `make acceptance-tests/lint` and a scoped run of `specs/finance`. Expected: green, no pending or ambiguous step.
+
+Must be finished first: #183, #184, #185, #186, #187
