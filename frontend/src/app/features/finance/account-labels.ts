@@ -23,6 +23,12 @@ import { formatPersianNumber, toLatinDigits } from '../../core/i18n/persian-nume
 /** What a cell with nothing in it says — the Gherkin's «-». */
 export const NOTHING = '-';
 
+/** The account list's search: its field's name, and what it says when nothing matches. */
+export const ACCOUNT_SEARCH_LABEL = 'جستجوی نام یا کد تفصیلی';
+export const NO_ACCOUNT_MATCHES = 'حسابی با این نام یا کد تفصیلی یافت نشد.';
+export const NO_ACCOUNT_MATCHES_HINT =
+  'املای نام را بررسی کنید یا بخشی از کد تفصیلی را جستجو کنید.';
+
 const NOT_IN_NOSA = 'در نوسا یافت نشد';
 
 export const ACCOUNT_FLAG_LABELS: Readonly<Record<AppCustomerAccountFlag, string>> = {

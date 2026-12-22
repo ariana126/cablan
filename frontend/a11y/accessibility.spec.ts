@@ -3069,6 +3069,13 @@ for (const colourScheme of colourSchemes) {
 /** Finance area 4: the account whose page and dialogs are audited. */
 const ACCOUNT_ROUTE = '/finance/customer-accounts/02%2F1%2F002';
 
+/** Finance area 4: the account list searched for a customer it does not hold. */
+async function searchForNoAccount(page: Page): Promise<void> {
+  await page.getByRole('searchbox', { name: 'جستجوی نام یا کد تفصیلی', exact: true }).fill('تهران');
+  await expect(page.getByText('حسابی با این نام یا کد تفصیلی یافت نشد.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'پاک کردن جستجو', exact: true })).toBeVisible();
+}
+
 /** Finance area 1: the list with «همه» chosen, so a void and a closed pro-forma are on it. */
 async function showEveryProforma(page: Page): Promise<void> {
   await page.getByRole('combobox', { name: 'وضعیت' }).click();
@@ -3198,6 +3205,13 @@ for (const colourScheme of colourSchemes) {
       await dialog.getByRole('button', { name: 'ثبت', exact: true }).click();
       await expect(dialog.getByText('دلیل را بنویسید.')).toBeVisible();
     });
+  });
+
+  test(`/finance/customer-accounts searched with no match has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
+    page,
+  }) => {
+    await seedAuthenticatedPage(page);
+    await auditRoute(page, '/finance/customer-accounts', colourScheme, searchForNoAccount);
   });
 
   // Finance area 4: the customer account's dialogs, opened from their buttons on the page.
@@ -4339,6 +4353,14 @@ test.describe('on a phone, portrait', () => {
   }
 
   for (const colourScheme of colourSchemes) {
+    test(`/finance/customer-accounts searched with no match has no violations and no sideways scroll at ${phone.width}px (${colourScheme})`, async ({
+      page,
+    }) => {
+      await seedAuthenticatedPage(page);
+      await auditRoute(page, '/finance/customer-accounts', colourScheme, searchForNoAccount);
+      await expectNoSidewaysScroll(page);
+    });
+
     test(`/orders with an order's details open has no violations and no sideways scroll at ${phone.width}px (${colourScheme})`, async ({
       page,
     }) => {

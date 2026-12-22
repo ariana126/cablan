@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import {
   MatCell,
@@ -20,6 +20,7 @@ import {
   CustomerAccountsGateway,
 } from '../../core/finance/customer-accounts-gateway';
 import { PROBLEM, toProblemDetails } from '../../core/http/problem-details';
+import { matchesSearch } from '../../core/i18n/search-normalizer';
 import { DataSheet } from '../../ui/data-sheet/data-sheet';
 import { EmptyState } from '../../ui/empty-state/empty-state';
 import { ErrorBanner } from '../../ui/error-banner/error-banner';
@@ -27,7 +28,13 @@ import { PageHeader } from '../../ui/page-header/page-header';
 import { PagedRows } from '../../ui/paged-rows/paged-rows';
 import { RowsPaginator } from '../../ui/paged-rows/rows-paginator';
 import { PersianNumberPipe } from '../../ui/persian-number/persian-number-pipe';
-import { accountFlagsText } from './account-labels';
+import { TableSearch } from '../../ui/table-search/table-search';
+import {
+  accountFlagsText,
+  ACCOUNT_SEARCH_LABEL,
+  NO_ACCOUNT_MATCHES,
+  NO_ACCOUNT_MATCHES_HINT,
+} from './account-labels';
 
 const DISPLAYED_COLUMNS = [
   'detailCode',
@@ -48,7 +55,10 @@ const DISPLAYED_COLUMNS = [
  * «اعتبار حساب»، «تعهد قطعی باقی‌مانده»، «هشدار»; «مشتری» a link named by the name (the code where
  * Nosa names none) to `/finance/customer-accounts/<detail code, encoded as one segment>`; «هشدار»
  * the labels joined «، », «-» for none; the sheet's progress bar only while loading; «حسابی یافت
- * نشد.» in a `<p>` for none; the Nosa or ordinary `role="alert"` on a failure.
+ * نشد.» in a `<p>` for none; the Nosa or ordinary `role="alert"` on a failure. Once there is an
+ * account, the sheet's bar holds a searchbox «جستجوی نام یا کد تفصیلی» that narrows the rows and the
+ * count as it is typed in; no match is «حسابی با این نام یا کد تفصیلی یافت نشد.» in a `<p>` and a
+ * button «پاک کردن جستجو».
  */
 @Component({
   selector: 'app-customer-accounts-page',
@@ -70,6 +80,7 @@ const DISPLAYED_COLUMNS = [
     PersianNumberPipe,
     RouterLink,
     RowsPaginator,
+    TableSearch,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -85,6 +96,10 @@ const DISPLAYED_COLUMNS = [
         [loading]="accountsResource.isLoading()"
         loadingLabel="در حال بارگذاری حساب‌های مشتریان"
       >
+        @if (all().length > 0) {
+          <app-table-search sheetSearch [label]="searchLabel" [(value)]="query" />
+        }
+
         @if (accountsResource.isLoading()) {
           <!-- The sheet's progress bar says it. -->
         } @else if (salesDataUnavailable()) {
@@ -100,8 +115,15 @@ const DISPLAYED_COLUMNS = [
             retryLabel="تلاش دوباره"
             (retry)="accountsResource.reload()"
           />
-        } @else if (rows().length === 0) {
+        } @else if (all().length === 0) {
           <app-empty-state message="حسابی یافت نشد." />
+        } @else if (rows().length === 0) {
+          <app-empty-state
+            [message]="noMatches"
+            [description]="noMatchesHint"
+            actionLabel="پاک کردن جستجو"
+            (action)="query.set('')"
+          />
         } @else {
           <table
             mat-table
@@ -176,17 +198,31 @@ export class CustomerAccountsPage {
   private readonly gateway = inject(CustomerAccountsGateway);
 
   protected readonly displayedColumns = DISPLAYED_COLUMNS;
+  protected readonly searchLabel = ACCOUNT_SEARCH_LABEL;
+  protected readonly noMatches = NO_ACCOUNT_MATCHES;
+  protected readonly noMatchesHint = NO_ACCOUNT_MATCHES_HINT;
 
   protected readonly accountsResource = rxResource({
     stream: () => this.gateway.list(),
     defaultValue: [] as AppCustomerAccountSummary[],
   });
 
-  protected readonly rows = computed<AppCustomerAccountSummary[]>(() =>
+  /** What the search box has typed. */
+  protected readonly query = signal('');
+
+  /** Every account, or none while the list is loading or has failed. */
+  protected readonly all = computed<AppCustomerAccountSummary[]>(() =>
     this.accountsResource.hasValue() ? this.accountsResource.value() : [],
   );
 
-  protected readonly paged = new PagedRows(this.rows);
+  /** The accounts the search leaves, all of them while it is empty. */
+  protected readonly rows = computed<AppCustomerAccountSummary[]>(() => {
+    const query = this.query();
+    return this.all().filter((account) => matchesAccount(account, query));
+  });
+
+  /** The page of those rows the table shows; a new search starts again from the first. */
+  protected readonly paged = new PagedRows(this.rows, this.query);
 
   protected readonly salesDataUnavailable = computed(() => {
     const error = this.accountsResource.error();
@@ -200,4 +236,12 @@ export class CustomerAccountsPage {
   protected flagsText(account: AppCustomerAccountSummary): string {
     return accountFlagsText(account.flags);
   }
+}
+
+/** By name or detail code only — never an amount or a warning; Nosa may name no customer. */
+function matchesAccount(account: AppCustomerAccountSummary, query: string): boolean {
+  return (
+    (account.name !== null && matchesSearch(account.name, query)) ||
+    matchesSearch(account.detailCode, query)
+  );
 }

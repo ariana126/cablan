@@ -22,11 +22,14 @@ import {
   ChangeTheProformaCustomerInNosa,
   ChangeTheReceiptAmountInNosa,
   chequeFromGherkin,
+  ClearTheAccountSearch,
   DeleteTheReceiptInNosa,
   EnsureNoReceiptOfTheVoucherIsShown,
+  EnsureOnlyTheseAccountsAreShown,
   EnsureTheAccountFactsShownAre,
   EnsureTheAccountListIs,
   EnsureTheAccountListWasWithheld,
+  EnsureTheAccountSearchMessageIs,
   EnsureTheActiveObligationsShownAre,
   EnsureTheAllocatableObligationsAre,
   EnsureTheChequeIsNotShownApart,
@@ -52,6 +55,7 @@ import {
   MoveTheReceiptInNosa,
   receiptLineFromGherkin,
   RedateTheReceiptInNosa,
+  searchTheAccountList,
   seeTheAccountAsAPrecondition,
   setAsideAsAPrecondition,
   setAsideOnThePage,
@@ -258,6 +262,15 @@ When(
 
 When('{actor} لیست حساب‌های مشتریان را مشاهده می کند', (actor: Actor) =>
   viewTheAccountList(actor),
+);
+
+When(
+  '{actor} در لیست حساب‌های مشتریان {string} را جستجو می کند',
+  (actor: Actor, text: string) => searchTheAccountList(actor, text),
+);
+
+When('{actor} جستجو را پاک کند', (actor: Actor) =>
+  actor.attemptsTo(ClearTheAccountSearch()),
 );
 
 // Allocating, moving to credit, spending, undoing, setting aside — through the account page.
@@ -479,6 +492,25 @@ Then('هشدار {receipt} {string} باشد', (receipt: string, warning: string
 
 Then('حساب‌های مشتریان به صورت زیر باشد', (table: DataTable) =>
   actorInTheSpotlight().attemptsTo(EnsureTheAccountListIs(table.hashes())),
+);
+
+// What the list shows after a search in it, or once that search is cleared.
+
+Then('فقط حساب‌های مشتریان زیر دیده شوند', (table: DataTable) =>
+  actorInTheSpotlight().attemptsTo(
+    EnsureOnlyTheseAccountsAreShown(table.hashes()),
+  ),
+);
+
+// Literal, not «پیغام {string} …»: finance-sales-cash-plan.planned.steps.ts defines its own «پیغام
+// "…" نشان داده شود» texts, which a {string} here would make ambiguous. Whoever builds the sales
+// cash plan can merge them into one {string} definition that dispatches on the page.
+const NO_ACCOUNT_MATCHES = 'حسابی با این نام یا کد تفصیلی یافت نشد.';
+
+Then(`پیغام "${NO_ACCOUNT_MATCHES}" نشان داده شود`, () =>
+  actorInTheSpotlight().attemptsTo(
+    EnsureTheAccountSearchMessageIs(NO_ACCOUNT_MATCHES),
+  ),
 );
 
 Then('لیست حساب‌های مشتریان نمایش داده نشود', () =>

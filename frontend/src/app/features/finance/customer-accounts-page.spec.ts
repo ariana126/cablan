@@ -72,6 +72,14 @@ function table(root: HTMLElement) {
   };
 }
 
+function searchBox(root: HTMLElement): HTMLInputElement | null {
+  return root.querySelector<HTMLInputElement>('input[type="search"]');
+}
+
+function paragraphs(root: HTMLElement): string[] {
+  return [...root.querySelectorAll('p')].map(text);
+}
+
 describe('CustomerAccountsPage', () => {
   afterEach(() => {
     TestBed.inject(HttpTestingController).verify();
@@ -152,5 +160,113 @@ describe('CustomerAccountsPage', () => {
     expect(text(root.querySelector('[role="alert"]'))).toContain(
       'فهرست حساب‌های مشتریان بارگذاری نشد.',
     );
+  });
+
+  describe('its search', () => {
+    async function searchable(body?: object) {
+      const context = await loaded(body);
+      const search = async (value: string) => {
+        const input = searchBox(context.root)!;
+        input.value = value;
+        input.dispatchEvent(new Event('input'));
+        await context.fixture.whenStable();
+      };
+      const codes = () => table(context.root).rows.map((row) => row[0]);
+      return { ...context, search, codes };
+    }
+
+    it('narrows the list by part of the name in «جستجوی نام یا کد تفصیلی»', async () => {
+      const { root, search, codes } = await searchable();
+      expect(text(searchBox(root)?.labels?.[0])).toBe('جستجوی نام یا کد تفصیلی');
+
+      await search('پارس');
+
+      expect(codes()).toEqual(['02/1/002']);
+      expect(text(root.querySelector('app-data-sheet [role="status"]'))).toBe('۱ نتیجه');
+    });
+
+    it('narrows by part of the detail code, Persian digits included', async () => {
+      const { search, codes } = await searchable();
+
+      await search('۰۲/۱');
+      expect(codes()).toEqual(['02/1/001', '02/1/002']);
+
+      await search('02/5');
+      expect(codes()).toEqual(['02/5/700']);
+    });
+
+    it('searches only the name and the code', async () => {
+      const { root, search, codes } = await searchable();
+
+      await search('15000000');
+      expect(table(root).element).toBeNull();
+      expect(paragraphs(root)).toContain('حسابی با این نام یا کد تفصیلی یافت نشد.');
+
+      await search('پارس ');
+      expect(codes()).toEqual(['02/1/002']);
+    });
+
+    it('says no account matched and clears the search', async () => {
+      const { root, fixture, search, codes } = await searchable();
+
+      await search('تهران');
+      expect(paragraphs(root)).toContain('حسابی با این نام یا کد تفصیلی یافت نشد.');
+      expect(paragraphs(root)).toContain(
+        'املای نام را بررسی کنید یا بخشی از کد تفصیلی را جستجو کنید.',
+      );
+      expect(paragraphs(root)).not.toContain('حسابی یافت نشد.');
+
+      [...root.querySelectorAll('button')]
+        .find((button) => text(button) === 'پاک کردن جستجو')!
+        .click();
+      await fixture.whenStable();
+
+      expect(codes()).toEqual(['02/1/001', '02/1/002', '02/5/700']);
+      expect(searchBox(root)?.value).toBe('');
+    });
+
+    it('returns to the first page on a new search', async () => {
+      const items = Array.from({ length: 30 }, (_, index) => ({
+        ...ACCOUNTS[0],
+        detailCode: `02/9/${String(index + 1).padStart(3, '0')}`,
+        name: `مشتری ${index + 1}`,
+      }));
+      const { root, fixture, search, codes } = await searchable({ items });
+      root.querySelector<HTMLButtonElement>('button.mat-mdc-paginator-navigation-next')!.click();
+      await fixture.whenStable();
+      expect(codes()[0]).toBe('02/9/021');
+
+      // Matches all 30, so page 2 still exists: only restarting explains the first page.
+      await search('02/9/0');
+
+      expect(codes()[0]).toBe('02/9/001');
+    });
+  });
+
+  it('offers no search while loading or for an empty list', async () => {
+    const { root, httpMock, fixture } = setUp();
+    expect(searchBox(root)).toBeNull();
+
+    httpMock.expectOne(LIST_URL).flush({ items: [] });
+    await fixture.whenStable();
+
+    expect(searchBox(root)).toBeNull();
+    expect(paragraphs(root)).toContain('حسابی یافت نشد.');
+  });
+
+  it('offers no search when Nosa is out of reach', async () => {
+    const { root, httpMock, fixture } = setUp();
+    httpMock.expectOne(LIST_URL).flush(
+      {
+        type: 'https://my-api-doc.dev/problems/sales-data-unavailable',
+        title: 'Sales Data Unavailable',
+        status: 503,
+      },
+      { status: 503, statusText: 'Service Unavailable' },
+    );
+    await fixture.whenStable();
+
+    expect(root.querySelector('[role="alert"]')).not.toBeNull();
+    expect(searchBox(root)).toBeNull();
   });
 });

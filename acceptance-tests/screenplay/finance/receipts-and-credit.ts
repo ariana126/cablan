@@ -45,6 +45,7 @@ import { WaitUntil } from '../common/polling';
 import { keepingTheSpotlight } from '../common/spotlight';
 import { theLastVersionedWriteWasOn } from '../common/stale-write-context';
 import { taskDependingOn } from '../common/task-depending-on';
+import { TextsAtOnce } from '../common/texts-at-once';
 import { OpenFromTheMainMenu } from '../home/main-menu-access';
 import { CustomerAccountPage } from '../ui/customer-account-page';
 import { CustomerAccountsPage } from '../ui/customer-accounts-page';
@@ -1923,6 +1924,58 @@ export const viewTheAccountList = (actor: Actor): Promise<void> =>
     OpenTheAccountList(),
   );
 
+const TheAccountSearchHasAnswered = () =>
+  Question.about(
+    'whether the customer account search has answered',
+    async (actor) => {
+      if (
+        await (
+          await actor.answer(CustomerAccountsPage.loadingIndicator())
+        ).isPresent()
+      ) {
+        return false;
+      }
+      if ((await actor.answer(CustomerAccountsPage.rows().count())) > 0) {
+        return true;
+      }
+      return (
+        await actor.answer(CustomerAccountsPage.noMatchMessage())
+      ).isPresent();
+    },
+  );
+
+/**
+ * «{actor} در لیست حساب‌های مشتریان "…" را جستجو می کند» — opens the list and types into its search
+ * box, which filters as it is typed.
+ *
+ * The closing wait can't tell the filtered rows from the ones shown before typing, so it proves
+ * only that the page still shows an answer: whatever judges the result must wait for the outcome it
+ * expects, as `EnsureOnlyTheseAccountsAreShown` and `EnsureTheAccountSearchMessageIs` do.
+ */
+export const searchTheAccountList = async (
+  actor: Actor,
+  text: string,
+): Promise<void> => {
+  await viewTheAccountList(actor);
+  await actor.attemptsTo(
+    Task.where(
+      d`#actor searches the customer account list for ${text}`,
+      WaitUntil(CustomerAccountsPage.search(), isPresent()),
+      ...ReplaceTheValue(CustomerAccountsPage.search(), text),
+      WaitUntil(TheAccountSearchHasAnswered(), isTrue()),
+    ),
+  );
+};
+
+/** «{actor} جستجو را پاک کند» — the empty state's «پاک کردن جستجو», which brings the list back. */
+export const ClearTheAccountSearch = (): Task =>
+  Task.where(
+    '#actor clears the customer account search',
+    WaitUntil(CustomerAccountsPage.clearSearchButton(), isPresent()),
+    Click.on(CustomerAccountsPage.clearSearchButton()),
+    WaitUntil(CustomerAccountsPage.table(), isPresent()),
+  );
+
 // ---------------------------------------------------------------------------------------------
 // What the page shows
 
@@ -2074,6 +2127,68 @@ export const EnsureTheAccountListIs = (
     ),
   );
 };
+
+/**
+ * The list's rows on the columns named, the cells read in one browser call: a filter taking effect
+ * between two reads can't leave the reader waiting for a row that has gone. No table is no rows.
+ */
+const TheAccountsShownAtOnce = (columns: readonly string[]) =>
+  Question.about('the customer accounts shown', async (actor) => {
+    const headers = (
+      await actor.answer(TextsAtOnce(CustomerAccountsPage.everyColumnHeader()))
+    ).map(read);
+    const cells = (
+      await actor.answer(TextsAtOnce(CustomerAccountsPage.everyCell()))
+    ).map(read);
+    const rows: Record<string, string>[] = [];
+    for (
+      let start = 0;
+      headers.length > 0 && start < cells.length;
+      start += headers.length
+    ) {
+      rows.push(
+        Object.fromEntries(
+          columns.map((column) => {
+            const index = headers.indexOf(read(column));
+            return [
+              column,
+              index < 0 ? '(ستون نیست)' : (cells[start + index] ?? ''),
+            ];
+          }),
+        ),
+      );
+    }
+    return rows;
+  });
+
+/**
+ * «فقط حساب‌های مشتریان زیر دیده شوند» — the list narrows (or, once the search is cleared, returns)
+ * to exactly these accounts, in order. It waits for them rather than reading once, since the rows
+ * shown before the search took effect look like an answer too.
+ */
+export const EnsureOnlyTheseAccountsAreShown = (
+  expected: readonly Record<string, string>[],
+): Task => {
+  const columns = ['کد تفصیلی', 'مشتری'];
+  return Task.where(
+    d`#actor ensures only ${expected.length} customer accounts are shown`,
+    WaitUntil(
+      TheAccountsShownAtOnce(columns),
+      equals(onTheColumns(expected, columns)),
+    ),
+  );
+};
+
+/** «پیغام "…" نشان داده شود», said of a search no customer account matches. */
+export const EnsureTheAccountSearchMessageIs = (message: string): Task =>
+  Task.where(
+    d`#actor ensures the customer account search says ${message}`,
+    WaitUntil(CustomerAccountsPage.noMatchMessage(), isVisible()),
+    Ensure.that(
+      Text.of(CustomerAccountsPage.noMatchMessage()).as(read),
+      equals(read(message)),
+    ),
+  );
 
 const USER = 'کاربر';
 

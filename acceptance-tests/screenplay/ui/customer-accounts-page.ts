@@ -56,6 +56,46 @@ export const CustomerAccountsPage = {
       .of(table())
       .describedAs(`link to the account of ${name}`),
 
+  /**
+   * Every header cell at once — for `common/texts-at-once.ts`, which reads all the matches of one
+   * locator in a single browser call. Structural, ungated.
+   */
+  everyColumnHeader: () =>
+    PageElement.located(By.css('thead th'))
+      .of(table())
+      .describedAs('all customer accounts column headers'),
+
+  /** Every body cell at once, row after row — see `everyColumnHeader`. Structural, ungated. */
+  everyCell: () =>
+    PageElement.located(By.css('tbody td'))
+      .of(table())
+      .describedAs('all customer account cells'),
+
+  /**
+   * An `<input type="search">` named «جستجوی نام یا کد تفصیلی» by its label, in the page
+   * only once the list has loaded with at least one account. Empty and unfocused, its label covers
+   * it, so wait with `isPresent()`, never `isVisible()`.
+   */
+  search: () =>
+    PageElement.located(
+      By.role('searchbox', { name: 'جستجوی نام یا کد تفصیلی', exact: true }),
+    ).describedAs('customer accounts search box'),
+
+  /**
+   * A search no account matches replaces the table with an empty state whose message is
+   * a paragraph. Structural, ungated.
+   */
+  noMatchMessage: () =>
+    PageElement.located(
+      By.cssContainingText('p', 'حسابی با این نام یا کد تفصیلی یافت نشد'),
+    ).describedAs('no matching customer account message'),
+
+  /** That empty state's «پاک کردن جستجو», which empties the box. */
+  clearSearchButton: () =>
+    PageElement.located(
+      By.role('button', { name: 'پاک کردن جستجو', exact: true }),
+    ).describedAs('clear search button'),
+
   /** ASSUMPTION: while the list loads the page shows a `role="progressbar"`. */
   loadingIndicator: () =>
     PageElement.located(By.css('[role="progressbar"]')).describedAs(
