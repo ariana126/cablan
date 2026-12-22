@@ -23367,7 +23367,7 @@ components:
             - $ref: '#/components/schemas/ProformaCustomerView'
         finalAmount:
           type: number
-          description: In Rial, as Nosa stores it
+          description: In Rial
           example: 168520000
         status:
           type: string
@@ -23892,7 +23892,7 @@ components:
             - $ref: '#/components/schemas/ProformaCustomerView'
         finalAmount:
           type: number
-          description: In Rial, as Nosa stores it
+          description: In Rial
           example: 168520000
         status:
           type: string

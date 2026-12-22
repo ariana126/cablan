@@ -32,8 +32,8 @@ export interface ProformaSummary {
   /** `null` when the pro-forma's customer matches no detail account. */
   readonly customer: ProformaCustomer | null;
   /**
-   * In Rial, exactly as Nosa stores it — never a float. Area 1's design
-   * settles Rial against Toman for display; area 0 shows the stored number.
+   * In whole Rials, whatever unit the source stores — never a float. Area 1's
+   * design settles Rial against Toman for display.
    */
   readonly finalAmount: bigint;
   readonly paymentTerms: ProformaPaymentTerms;

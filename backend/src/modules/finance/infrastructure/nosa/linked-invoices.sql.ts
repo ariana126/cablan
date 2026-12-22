@@ -1,3 +1,23 @@
+import { inRials } from './rial-amount.sql';
+
+/** The sum of the invoice's lines `st` linked to the pro-forma. */
+const AMOUNT_FOR_PROFORMA = inRials(`SUM(
+    ISNULL(st.str_Price, 0)
+    - ISNULL(st.str_DirectDiscount, 0)
+    + ISNULL(st.str_DirectTax, 0)
+    + ISNULL(st.str_DirectFare, 0))`);
+
+/** The sum of every line of the invoice `s`. */
+const TOTAL_AMOUNT = inRials(`ISNULL((
+    SELECT SUM(
+      ISNULL(whole.str_Price, 0)
+      - ISNULL(whole.str_DirectDiscount, 0)
+      + ISNULL(whole.str_DirectTax, 0)
+      + ISNULL(whole.str_DirectFare, 0))
+    FROM dbo._SalesTranses AS whole
+    WHERE whole.str_ArtKey = s.sart_ArtKey
+  ), 0)`);
+
 /**
  * Every sales invoice dated on or after `@start` linked to a series-20
  * pro-forma (area 3), one row per invoice and pro-forma — design §2's query,
@@ -13,8 +33,8 @@
  *   `sart_Series` (the number Nosa's screen shows), its date `_Arts.art_Date`;
  * - amount for the pro-forma: its linked lines' price − direct discount +
  *   direct tax + direct fare (NULL as 0); total: the same over every line of
- *   the invoice (`str_ArtKey`); both exact whole numbers in text, never a
- *   float; keys as text, as the pro-forma's `reference` reads.
+ *   the invoice (`str_ArtKey`); both in whole Rials as text (`inRials`: Nosa
+ *   stores hundreds of Rials); keys as text, as the pro-forma's `reference` reads.
  */
 const LINKED_INVOICES = `
 SELECT
@@ -22,20 +42,8 @@ SELECT
   CONVERT(nvarchar(40), s.sart_Series)      AS number,
   CONVERT(char(10), a.art_Date, 23)         AS date,
   CONVERT(varchar(40), pr.pr_Key)           AS proformaReference,
-  CONVERT(varchar(40), CAST(SUM(
-    ISNULL(st.str_Price, 0)
-    - ISNULL(st.str_DirectDiscount, 0)
-    + ISNULL(st.str_DirectTax, 0)
-    + ISNULL(st.str_DirectFare, 0)) AS decimal(38, 0))) AS amountForProforma,
-  CONVERT(varchar(40), CAST(ISNULL((
-    SELECT SUM(
-      ISNULL(whole.str_Price, 0)
-      - ISNULL(whole.str_DirectDiscount, 0)
-      + ISNULL(whole.str_DirectTax, 0)
-      + ISNULL(whole.str_DirectFare, 0))
-    FROM dbo._SalesTranses AS whole
-    WHERE whole.str_ArtKey = s.sart_ArtKey
-  ), 0) AS decimal(38, 0)))                 AS totalAmount
+  ${AMOUNT_FOR_PROFORMA} AS amountForProforma,
+  ${TOTAL_AMOUNT} AS totalAmount
 FROM dbo._SalesTranses AS st
 JOIN dbo._InvTranses AS it      ON it.itr_Key = st.str_InvTransKey
 JOIN dbo._InvPreTranses AS ip   ON ip.iptr_Key = it.itr_InvPreTransKey

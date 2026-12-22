@@ -1,3 +1,16 @@
+import { inRials } from './rial-amount.sql';
+
+/** The final amount of the pro-forma `p`: its lines' sum. */
+const FINAL_AMOUNT = inRials(`ISNULL((
+    SELECT SUM(
+      ISNULL(t.prtr_Price, 0)
+      - ISNULL(t.prtr_DirectDiscount, 0)
+      + ISNULL(t.prtr_DirectTax, 0)
+      + ISNULL(t.prtr_DirectFare, 0))
+    FROM dbo._ProformaTranses AS t
+    WHERE t.prtr_ProformaKey = p.pr_Key
+  ), 0)`);
+
 /** The columns of one pro-forma row, as the list reads it. */
 const PROFORMA_ROWS = `
 SELECT
@@ -8,15 +21,7 @@ SELECT
   CASE WHEN d.det_Key IS NULL THEN 0 ELSE 1 END AS customerKnown,
   d.det_Code                                AS detailCode,
   d.det_Name                                AS customerName,
-  CONVERT(varchar(40), CAST(ISNULL((
-    SELECT SUM(
-      ISNULL(t.prtr_Price, 0)
-      - ISNULL(t.prtr_DirectDiscount, 0)
-      + ISNULL(t.prtr_DirectTax, 0)
-      + ISNULL(t.prtr_DirectFare, 0))
-    FROM dbo._ProformaTranses AS t
-    WHERE t.prtr_ProformaKey = p.pr_Key
-  ), 0) AS decimal(38, 0)))                 AS finalAmount`;
+  ${FINAL_AMOUNT} AS finalAmount`;
 
 /** The tables `PROFORMA_ROWS`' columns come from. */
 const PROFORMA_TABLES = `
@@ -38,8 +43,8 @@ LEFT JOIN dbo._Dets AS d ON d.det_Key = ic.ic_DetKey
  *   directly: it is a centre's key, and the two tables' integer keys overlap,
  *   so that join silently names an unrelated customer;
  * - final amount: the sum of its lines' price − direct discount + direct tax
- *   + direct fare (each NULL read as 0), as an exact whole number in text —
- *   never through a float;
+ *   + direct fare (each NULL read as 0), in whole Rials as text (`inRials`:
+ *   Nosa stores hundreds of Rials);
  * - no payment method or description: the list shows neither, and every
  *   list read reaches the live database (the port leaves them empty).
  */

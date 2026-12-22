@@ -336,7 +336,8 @@ The shapes, the check order and the Persian details are the plan's pinned contra
   `_Dets`, voucher `_Arts`, `art_Date >= @start`) and the received cheques (`_CFCDocs`,
   `cfcd_Type = 0`) — grouped in `infrastructure/receipt-grouping.ts` per voucher and customer: no
   cheques, the lines are cash receipts; totals equal, one receipt per cheque; otherwise the lines as
-  kind cheque, `cheque-mismatch`. References `ln-<tr key>` / `chq-<cheque key>`, digits checked.
+  kind cheque, `cheque-mismatch`. Both amounts are read through `inRials`, so totals compare to the
+  Rial. References `ln-<tr key>` / `chq-<cheque key>`, digits checked.
   **Not yet checked by hand on staging**, and four assumptions are unverified: the join
   `t.tr_AccKey = acc.acc_Key`; the cheque's voucher line as `tr_CFCDocRel = 2` with `tr_Deb > 0`;
   the bank (always `NULL` for now); and the by-reference read's `LIKE` over comma lists in place of
@@ -396,7 +397,7 @@ spec documents finance's routes whatever a machine's `.env` says.
 - `FinanceStartDates` (`domain/service/finance-start-dates.port.ts`, token `FINANCE_START_DATES`):
   `current()`, asked on **every** read — the test stack moves it between scenarios.
 - `ProformaSummary` (`domain/value/`): `customer` is `{ detailCode, name } | null`; `finalAmount`
-  a `bigint` in Rial as Nosa stores it (area 1 settles Rial against Toman for display).
+  a `bigint` in whole Rials, not Nosa's stored unit (area 1 settles Rial against Toman for display).
 - `CalendarDate` / `FinanceStartDate` (`domain/value/`): finance's own copy of the ISO-date
   convention `maintenance` uses (no module imports another), with `inTehranOf(instant)` and
   `plusDays(n)`; `FinanceStartDate.includes(date)` is `date >= start`.
@@ -437,8 +438,19 @@ a centre with no detail account → customer `null`) — never `_Dets` on `pr_Cu
 a centre's key, and the two tables' integer keys overlap, so it silently names an unrelated customer
 (the bug fixed 2026-12-22) — and the final amount
 `SUM(prtr_Price − prtr_DirectDiscount + prtr_DirectTax + prtr_DirectFare)` over
-`dbo._ProformaTranses` by `prtr_ProformaKey`, each term `ISNULL`ed to 0, cast to a whole
-`decimal(38, 0)` and read as text into a `bigint`. Dates come back as `CONVERT(char(10), …, 23)`.
+`dbo._ProformaTranses` by `prtr_ProformaKey`, each term `ISNULL`ed to 0, read in
+Rials through `inRials` (below) as text into a `bigint`. Dates come back as `CONVERT(char(10), …, 23)`.
+
+**Nosa stores money in hundreds of Rials**, its own screens showing it × 100, so every amount the
+adapter reads goes through `inRials()` (`rial-amount.sql.ts`, the one place the scale is written) and
+the rest of finance only ever sees Rials. The scale is the same for pro-forma lines (`prtr_*`), invoice
+lines (`str_*`), the ledger (`tr_Cre`/`tr_Deb`) and cheques (`cfcd_Amount`); quantities and
+percentages have none. It multiplies **before** the cast to a whole number, since stored amounts
+carry up to two decimals (cheque `26990822.5800`) that are real Rials, and on a `decimal`, since
+`money` × 100 stays `money` and can overflow. Established 2026-12-22 from the data and the screen
+(pro-forma 1405090801: stored `165920000.0000`, shown 16,592,000,000; ledger lines stating quantity ×
+rate), not from a setting: where Nosa's client applies it was not found. A new amount column needs
+the same.
 
 (Area 3) `INVOICES_LINKED_SINCE_SQL` and `INVOICES_OF_PROFORMA_SQL` (`linked-invoices.sql.ts`) run
 design §2's query — invoice line `_SalesTranses.str_InvTransKey` → `_InvTranses` →

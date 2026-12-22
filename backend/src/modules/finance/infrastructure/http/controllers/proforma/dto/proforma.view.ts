@@ -81,7 +81,7 @@ export class ProformaView {
   customer: ProformaCustomerView;
 
   @ApiProperty({
-    description: 'In Rial, as Nosa stores it',
+    description: 'In Rial',
     example: 168_520_000,
   })
   finalAmount: number;

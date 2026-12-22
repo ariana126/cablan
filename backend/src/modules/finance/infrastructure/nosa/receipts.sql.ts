@@ -1,3 +1,5 @@
+import { inRials } from './rial-amount.sql';
+
 /**
  * Area 4's receipts as Nosa holds them (design §2, §5.1) — two plain SQL
  * reads per question, the customers' credit lines and the received cheques
@@ -15,8 +17,8 @@
  *   `cfcd_DetKey`, entered on a **debit** line of the voucher
  *   (`tr_CFCDocKey`, `tr_CFCDocRel = 2`); number `cfcd_Num`, due date
  *   `cfcd_Date`, amount `cfcd_Amount`;
- * - amounts are `money` (four decimals), cast to a whole `decimal(38, 0)`
- *   and read as text, as area 0 reads a pro-forma's; keys as text.
+ * - amounts are `money` in hundreds of Rials, read in whole Rials as text
+ *   (`inRials`), as area 0 reads a pro-forma's; keys as text.
  *
  * To check by hand on staging (not seen in the mapping): the line's account
  * column (`tr_AccKey`, by Nosa's naming), the debit side (`tr_Deb`), and
@@ -40,7 +42,7 @@ SELECT
   d.det_Code                                             AS detailCode,
   d.det_Name                                             AS customerName,
   NULLIF(LTRIM(RTRIM(t.tr_Desc)), N'')                   AS description,
-  CONVERT(varchar(40), CAST(t.tr_Cre AS decimal(38, 0))) AS amount
+  ${inRials('t.tr_Cre')} AS amount
 FROM dbo._Transes AS t
 JOIN dbo._Accs AS acc ON acc.acc_Key = t.tr_AccKey
 JOIN dbo._Arts AS a   ON a.art_Key = t.tr_ArtKey
@@ -59,7 +61,7 @@ SELECT
   CONVERT(nvarchar(40), c.cfcd_Num)                           AS number,
   CAST(NULL AS nvarchar(100))                                 AS bank,
   CONVERT(char(10), c.cfcd_Date, 23)                          AS dueDate,
-  CONVERT(varchar(40), CAST(c.cfcd_Amount AS decimal(38, 0))) AS amount
+  ${inRials('c.cfcd_Amount')} AS amount
 FROM dbo._CFCDocs AS c
 JOIN dbo._Transes AS dl ON dl.tr_CFCDocKey = c.cfcd_Key
                        AND dl.tr_CFCDocRel = 2
