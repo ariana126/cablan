@@ -530,8 +530,8 @@ src/
       maintenance/ one gateway per domain (plus material-weight-edit.ts in bom-dashboard/);
                    maintenance/ has six: equipment, maintenance-activities, pm-plans, pm-schedule,
                    pm-dashboard, pm-plan-import (issue #127)
-      finance/     ProformasGateway (finance areas 0–3, ADR 0012), CustomerAccountsGateway (area 4),
-                   SalesPlanGateway (area 6),
+      finance/     ProformasGateway (finance areas 0–3, ADR 0012), InvoicesGateway (area 3b),
+                   CustomerAccountsGateway (area 4), SalesPlanGateway (area 6),
                    receipt-ref.ts (the receipt reference both gateways map)
       qc/          production QC (issue #119): four gateways (qc-activities, qc-equipment,
                    qc-inspections, qc-executions), the QR payload, the QR sheet PDF, the
@@ -637,7 +637,7 @@ inside that padding.
 _filtered_ rows and the signal of what they were filtered by: a new search starts from the first page,
 while rows read again after an edit keep the page. Counts and empty states stay on the whole list.
 `/orders`, `/materials`, `/components`, `/manufacturing-instructions`, `/equipment`,
-`/maintenance-activities`, `/qc-activities`, `/users`, `/finance/proformas`, `/finance/customer-accounts`
+`/maintenance-activities`, `/qc-activities`, `/users`, `/finance/proformas`, `/finance/invoices`, `/finance/customer-accounts`,
 a customer account's receipts and history, and `/finance/sales-plan`'s two tables and its figure dialog
 use it, and, starting
 at 10, `/pm-dashboard`'s two short tables and the two histories (`PmHistorySection`,
@@ -946,6 +946,27 @@ dialog titles, the «وضعیت» filter's choices) is `features/finance/proform
     `proforma-changed` re-reads the page and disables «ثبت», as area 2.
   - Both close `true`; the page re-reads and focuses its `<h1>`. Areas 1–2's dialogs word the new
     refusals `proforma-has-converted-invoices` and `settlement-terms-locked-by-conversion`.
+- **Area 3b, invoices without a pro-forma** (issue #185, design
+  `docs/superpowers/specs/2026-12-22-finance-invoices-without-proforma-design.md`): `finance/invoices`
+  «فاکتورهای بدون پیش‌فاکتور», after «پیش‌فاکتورها» (`FINANCE_STAFF`, icon `instalments`, no home
+  shortcut), with `finance/invoices/:reference` in its `within`. Wording is `sales-invoice-labels.ts`
+  (`invoice-labels.ts` is area 3's, a pro-forma's own invoices).
+  - The list opens on «بدون شرایط تسویه»; its summary counts and sums those whatever is chosen or
+    searched. An invoice Nosa dropped shows «-» for its number, still a link (`aria-label` «فاکتور <reference>»).
+  - The terms dialog is `invoice-terms-dialog.ts`; it shares `settlement-form.ts` with the pro-forma's,
+    but has no «نوع» or «تحویل». The live «جمع (ریال)» rounds as the API does (`invoiceTermsTotal`); a
+    wrong sum is still the API's refusal. «کل مبلغ در تاریخ فاکتور» fills one row and sends nothing.
+  - A save carries the version **and** the amount seen; either one stale (`isInvoiceStale`) has the page
+    read again and disables «ثبت». `obligation-settled` has it read again too, but leaves «ثبت» enabled.
+  - Nothing is offered while something is paid on the invoice (`canSaveTerms`, `canRemoveTerms`); the
+    terms' sheet then says why. Accounts other than the customer's that paid it (`otherPayingAccounts`)
+    are linked there and beside `customer-mismatch` as «حساب مشتری <code>»; a dropped invoice's are all.
+  - An open pro-forma of the same customer is a warning on the page and in the dialog, never a refusal.
+  - **On the account**, an obligation has a pro-forma or an invoice (`AppObligationRef`, one reference
+    `null`). An invoice's shows «-» under «پیش‌فاکتور», its title links to the invoice, and a settlement
+    row sends exactly one of the two references.
+  - **In «تراز فروش»**, `recordLink` leads to the invoice; the notice counts the invoices without terms
+    and links to the list.
 - **Area 4, receipts, allocation and customer credit** (issue #175, design
   `docs/superpowers/specs/2026-12-21-finance-receipts-credit-design.md`, contract in its plan). A
   second page under «مالی», `finance/customer-accounts` «حساب‌های مشتریان» (`FINANCE_STAFF`, icon
@@ -1053,7 +1074,9 @@ dialog titles, the «وضعیت» filter's choices) is `features/finance/proform
 
   Its fields are `receipt`, `allocations`, `obligation`, `amount` and `openingCredit`. Area 5 adds
   `ChequeReturnedToUnpaid` «برگشت چک به پرداخت‌نشده» and `ChequeAwaitingCollection` «در انتظار وصول چک»
-  (update-toned), with the same fields and `reason`.
+  (update-toned), with the same fields and `reason`. Area 3b adds record type `SalesInvoice` «فاکتور فروش»
+  with `InvoiceTermsRegistered`, `InvoiceTermsChanged` and `InvoiceTermsRemoved` (create-, update- and
+  delete-toned), and fields `settlementTerms` and `reason`.
 
 ## Maintenance (CMMS)
 
@@ -2253,7 +2276,7 @@ and phone: a folder open, filters and chips, nothing found, MIs unread, a marked
 panel open, not found, a dropped value in the form, and the form's temporary way — its switch is
 stubbed on), the product classification's dialogs, change
 confirmation and refusals, and its temporary registration switch off and refused
-(`classificationStates`, desktop and phone), `/finance/customer-accounts` searched with no match
+(`classificationStates`, desktop and phone), `/finance/invoices` with every invoice shown, an invoice's terms and removal dialogs, `/finance/customer-accounts` searched with no match
 (desktop and phone), a `/finance/sales-plan` figure's dialog (desktop and phone), the `/boms` preview, the `/boms` edit-details dialog, `/orders`' details panel (desktop and
 phone) and its «افزودن روش تولید (MI)» autocomplete, and
 `/pm-schedule/overview`'s table view, occurrence details dialog and busy-day list, and the QC

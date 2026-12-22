@@ -602,6 +602,12 @@ cases build a Nest testing module from the real modules (no HTTP), set the actor
   list read back (the invoice converted, no `invoice-to-convert`); an undo marking the conversion
   undone and putting the forecasts back whole, audited; rollback when the audit entry fails; and two
   conversions of one invoice at one version leaving one, the other `ProformaChanged`.
+- `finance-invoice-agreement.int-spec.ts` — finance area 3b: an invoice's own terms stored with their
+  obligations, history and one `SalesInvoice` entry, and read back equal; what a change and a removal
+  take out kept; rollback when the audit entry fails; the conditional write refusing a stale save; a
+  payment stored under the invoice's pair alone (a CHECK refuses both pairs) and read back; the
+  invoice's lock — a payment and a change of the terms, and a conversion and the terms, never both
+  committing; and `activeAmountOf` over several pro-formas, an undone conversion left out.
 - `finance-receipts-credit.int-spec.ts` — finance area 4: an allocation stored as its
   `customer_account` row, settlement and history entry with one `CustomerAccount`
   `ReceiptAllocated` entry (lines, subject); the account page and the pro-forma's obligation read

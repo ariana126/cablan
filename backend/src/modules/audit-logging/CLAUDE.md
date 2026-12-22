@@ -116,6 +116,8 @@ mutating event across the five source modules maps to exactly one `(recordType, 
 | `QcExecutionDeleted` | QcExecution | Deleted | `equipment`, `activity`, `performedAt`, `performedBy`, `trackingNumber` → `''` — one entry per record, those of deleted retired equipment included |
 | `ProformaApproved` | Proforma | Approved | `status` (the Persian labels «در انتظار تأیید» / «تأییدشده» / «باطل» / «مختومه», before → after), then `approvalDate` `''` → the Jalali `yyyy/MM/dd` in Latin digits (`proforma-audit-lines.ts`). `recordId` is the sales data's reference. Subject: `proforma` = `<number> — <customer name>`, or the number alone with no customer |
 | `ProformaSteppedBack` / `ProformaVoided` / `ProformaClosed` / `ProformaReopened` | Proforma | ReturnedToPending / Voided / Closed / Reopened | `status` as above, then `reason` `''` → the reason. Same subject (finance area 1) |
+| `InvoiceTermsRegistered` / `InvoiceTermsChanged` | SalesInvoice | the same | `settlementTerms` before → after, then `reason` when given. Subject: `salesInvoice` = «فاکتور <number>», the reference when the sales data no longer holds it (finance area 3b) |
+| `InvoiceTermsRemoved` | SalesInvoice | InvoiceTermsRemoved | `reason`. Same subject |
 
 Only the `Bom` review rows, `PmPlanItemIntervalChanged`, `MaintenanceActivitySpecialtyAssigned`, a
 `MaintenanceActivityEdited` that kept the name and `QcActivityAssigned`/`QcActivityUnassigned` set a
@@ -339,7 +341,7 @@ actions }`, sorted ascending, to populate those lists. There is no flat `actorNa
 ## Who sees what
 
 `recordTypesHiddenFrom(role)` (`application/service/audit-visibility.ts`) names the record types a
-reader may not see: `Proforma` (finance area 1) for every role but the System Admin — the Factory
+reader may not see: `Proforma`, `CustomerAccount` and `SalesInvoice` (finance) for every role but the System Admin — the Factory
 Manager reads everything else. The controller looks the reader's current role up through
 `UserRoleProvider` (as `RolesGuard` does, never from the token) and hands it to each query:
 `ListAuditLogQuery` passes the hidden types as `filters.excludedRecordTypes` (`notIn`, whatever

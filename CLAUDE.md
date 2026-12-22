@@ -754,7 +754,12 @@ lists them, each with its own Gherkin as its PRD.
   bounced one that paid something stays settled and flagged until a person returns it to unpaid or marks
   it awaiting collection (or it is cashed); only that decision is stored. The sales cash plan
   («تراز فروش», issue #184) stores nothing: one query reads each source once and a pure function puts every
-  amount in one place, a dated column or the list needing a decision. Details in
+  amount in one place, a dated column or the list needing a decision. Since area 3b (issue #185) an invoice
+  with no pro-forma has its own **agreement** record, keyed by its reference: terms that must add up exactly to
+  its unlinked part and become firm obligations at once, paid on the customer's account like a pro-forma's
+  (a settlement names its obligation's document). The same sale is never owed twice: terms and conversions of
+  one invoice refuse each other (409 `invoice-has-own-terms`, `invoice-still-converted`), and terms saves,
+  conversions and payments of it take a per-invoice lock. Details in
   `backend/src/modules/finance/CLAUDE.md`.
 - Roles: the CEO is the System Admin; `sales_accountant` and `sales_manager` reach finance only, and
   no other role reaches finance.

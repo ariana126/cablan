@@ -176,7 +176,7 @@ design. The Nosa adapter's part is verified by hand on staging after the area la
 | 1 | **Pro-forma status** | Commercial status (awaiting → approved / void / closed; reopen and step back with reason); approval date by the user; validity: flagged from three days before expiry, never auto-voided; missing validity date flagged as incomplete; customer without detail code flagged. Settles Rial vs Toman. | 0 |
 | 2 | **Settlement terms and obligations** | Terms per pro-forma or line, all payment methods, mixed-method installments, due basis fixed or relative to approval/delivery/invoice; staged delivery dates, changing one with a reason moves dependent forecasts; on approval: firm prepayment obligations and forecast obligations; approved-with-incomplete-terms flagged. | 1 |
 | 3 | **Invoice conversion** | *Narrowed by area 3's design (`2026-12-21-finance-invoice-conversion-design.md`):* invoices linked in Nosa through the goods-request slip only (Cablan never links); convert each (invoice, pro-forma) to firm obligations by the invoice's amount and terms, prepayment share deducted pro rata even if unpaid, surplus beyond the prepayment share spread by the installment ratio; the user may adjust amounts and dates (total fixed, reason) and picks which forecasts shrink, forecast never negative; undo with a reason; a link changed in Nosa shows as a mismatch, fixed by undo. | 2 |
-| 3b | **Invoices without a pro-forma** | Split from row 3 (user, 2026-12-21). *Designed in `2026-12-22-finance-invoices-without-proforma-design.md`:* an authorised user enters an invoice's terms, one invoice at a time, and they become firm obligations at once; until then it isn't owed. Until it lands, the تراز lacks direct sales. | 3; built after 5 and 6 |
+| 3b | **Invoices without a pro-forma** | Split from row 3 (user, 2026-12-21). *Designed in `2026-12-22-finance-invoices-without-proforma-design.md`:* an authorised user enters an invoice's terms, one invoice at a time, and they become firm obligations at once; until then it isn't owed. Until an invoice has terms, the تراز only says how much is missing. | 3; built after 5 and 6 |
 | 4 | **Receipts and customer credit** | *Narrowed by area 4's design (`2026-12-21-finance-receipts-credit-design.md`):* receipts are credit lines on the customer's receivables ledger, a cheque line split into its cheques (Nosa's cheque records), every other line cash/transfer; allocate many-to-many to **firm** obligations by authorised users (agreed methods shown, not enforced); surplus to customer credit; spend credit on obligations; set aside non-sales receipts (reversible); opening credit per customer (System Admin); a settled obligation never leaves the totals. | 3 |
 | 4b | **Goods settlement and unknown deposits** | Split from row 4 (user, 2026-12-21): goods settlement (copper, recorded in Nosa as a purchase from the customer cleared with «تعدیل حساب» lines) valued and kept distinct from cash; owner-unknown deposits shown apart, original deposit date kept once the customer is set. Waits for the sales accountant's account of how each is recorded in Nosa. | 4 |
 | 5 | **Cheques** | *Narrowed by area 5's design (`2026-12-22-finance-cheques-design.md`):* every received cheque shows its state now, read from its moves in Nosa; a cheque is a receipt only in the voucher where it entered the hand; a bounced cheque that paid something is flagged (customer list, account, pro-forma) and stays settled until a person decides, with a reason: back to unpaid (all its allocations and credit moves in one step) or awaiting collection (for that one bounce); the flag clears by itself once it is cashed. A replacement payment is an ordinary receipt, not matched. What the تراز does with a bounced cheque: that design's §5.6. | 4 |
@@ -269,6 +269,13 @@ from what the Nosa mapping shows and handed to management to announce.
   on staging (plan Task 8, Step 3): one past month's «وصول‌شده» and one coming month's «چک‌های دریافتی»
   against the Excel تراز; the count of invoices without a pro-forma against Nosa's invoice list (88 on
   2026-12-22); the page's load time (over about 5 seconds, raise the short cache of its design §7).
+- **Area 3b (invoices without a pro-forma)** — issue #185, design
+  `docs/superpowers/specs/2026-12-22-finance-invoices-without-proforma-design.md`, plan of the same date (its
+  "Pinned contract"), Gherkin `acceptance-tests/specs/finance/invoices-without-proforma.feature`. A line of a
+  pro-forma from before the start date now counts as unlinked, in the تراز too. Still to do by hand on
+  staging (plan Task 11, Step 3): the list's count and three amounts against Nosa's invoice list (92 on
+  2026-12-22), with 10347 not listed; one real invoice's terms entered, paid, found in the تراز, then
+  undone; the warning on invoice 5132.
 - **Nosa certificate pinned**: self-signed `CN=WMSvc-SERVER`, valid to 2029-03-03, not regenerated on
   SQL Server restart; `NOSA_TLS_SERVER_NAME=WMSvc-SERVER` because `NOSA_HOST` is an IP. Pinning it
   works (dev and staging, 2026-12-09). `NOSA_TLS_INSECURE` is only an emergency fallback for a changed
@@ -302,5 +309,6 @@ publishing: the go-live start date (area 9).
 Area 4b (goods settlement and deposits with no known customer) waits on the sales accountant's account
 of how each is recorded in Nosa (design 4 §10).
 
-Designed and planned, to be built next: area 3b (#185), whose obligations fill the firm column of the
-تراز. Area 7 is designed after 3b (user, 2026-12-22), because returns and price corrections apply to 3b's obligations too.
+Designed and planned, to be built in this order: area 7, sales returns (#186), area 7b, changes of agreement
+(#187), and area 8, follow-up work, the customer statement and the cheque list. All of them apply to
+area 3b's obligations too.

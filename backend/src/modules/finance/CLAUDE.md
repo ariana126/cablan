@@ -23,7 +23,11 @@ second aggregate, the customer account. Area 5 (issue #183, design
 each received cheque** and adds the two decisions on a bounced one to that account. Area 6 (issue
 #184, design `docs/superpowers/specs/2026-12-22-finance-sales-cash-plan-design.md`, plan
 `docs/superpowers/plans/2026-12-22-finance-sales-cash-plan.md` with its pinned contract) is the
-**sales cash plan**, «تراز فروش»: a read-only report over all of it. Follows
+**sales cash plan**, «تراز فروش»: a read-only report over all of it. Area 3b (issue #185, design
+`docs/superpowers/specs/2026-12-22-finance-invoices-without-proforma-design.md`, plan
+`docs/superpowers/plans/2026-12-22-finance-invoices-without-proforma.md` with its pinned contract) gives
+**an invoice no pro-forma stands behind** settlement terms of its own: a third aggregate, paid on the
+customer's account like a pro-forma. Follows
 the vertical-slice layout in `backend/CLAUDE.md`'s "Architecture" section.
 
 ## Where it stands among the modules
@@ -58,9 +62,13 @@ Admin's alone.
 | `GET /finance/proformas/:reference/invoices/:invoiceReference/conversion-proposal` | the proposal (area 3), with the record's `version` |
 | `POST /finance/proformas/:reference/invoices/:invoiceReference/conversion` | `{ expectedVersion, expectedInvoiceAmount, reason?, firm: [...], shrinks: [...] }` → 204 (area 3) |
 | `POST /finance/proformas/:reference/invoices/:invoiceReference/conversion-undo` | `{ expectedVersion, reason? }` → 204 (area 3) |
-| `GET /finance/customer-accounts` | `{ items }` — every customer of a pro-forma or receipt from the start on, or with an account record, with its totals and flags (area 4) |
+| `GET /finance/invoices` | `{ items }` — the invoices with a part no pro-forma stands behind, and those with terms in force; newest first, those not in Nosa last (area 3b) |
+| `GET /finance/invoices/:reference` | the invoice's page, or 404 `sales-invoice-not-found` unless the list shows it or it has a history |
+| `PUT /finance/invoices/:reference/settlement-terms` | `{ expectedVersion, expectedAmount, reason?, terms: [...] }` → 204 |
+| `POST /finance/invoices/:reference/settlement-terms-removal` | `{ expectedVersion, reason? }` → 204 |
+| `GET /finance/customer-accounts` | `{ items }` — every customer of a pro-forma, receipt or invoice with terms from the start on, or with an account record, with its totals and flags (area 4) |
 | `GET /finance/customer-account?detailCode=` | the account page, or 404 `customer-account-not-found` (area 4); the detail code holds «/», so it travels in the query or the body, never the path |
-| `POST /finance/customer-account/allocations` | `{ detailCode, expectedVersion, receiptReference, rows: [{ proformaReference, obligationId, amount }] }` → 204 |
+| `POST /finance/customer-account/allocations` | `{ detailCode, expectedVersion, receiptReference, rows: [{ proformaReference` or `invoiceReference`, obligationId, amount }] }` → 204 |
 | `POST /finance/customer-account/credit-moves` | `{ detailCode, expectedVersion, receiptReference, amount }` → 204 |
 | `POST /finance/customer-account/credit-spends` | `{ detailCode, expectedVersion, rows }` → 204 |
 | `POST /finance/customer-account/allocation-undo` · `credit-spend-undo` · `credit-move-undo` | `{ detailCode, expectedVersion, allocationId` / `creditSpendId` / `creditMoveId`, `reason? }` → 204 |
@@ -289,6 +297,44 @@ plan's pinned contract; beyond it:
 - **Tests**: `invoice-conversion.http.spec.ts`;
   `test/integration/finance-invoice-conversion.int-spec.ts`.
 
+## Invoices without a pro-forma (area 3b)
+
+- **`InvoiceAgreement`** (`domain/invoice-agreement.aggregate.ts`), keyed by the sales data's reference,
+  created by the first terms and never deleted: the `InvoiceTerms` in force (or none), its obligations
+  and its history, whose length is the version. Terms must add up exactly to the invoice's unlinked
+  part and are firm obligations at once; a save again or a removal takes every active one out
+  (`terms-changed`), never while one is settled (409 `obligation-settled`). `resolve` and
+  `termAmountsAgainst` (`value/term-amounts.ts`) are shared with a pro-forma's terms.
+- **Never owed twice** (§5.4), each check read under the invoice's lock: terms are refused while the
+  active conversions of the invoice (`InvoiceConversionReader.activeAmountOf`, any pro-forma) and its
+  unlinked part exceed its total (`invoice-still-converted`); a conversion while the terms in force,
+  those conversions and it do (`invoice-has-own-terms`, `assertConvertible`). An undo of a conversion
+  only frees room, so it takes no invoice lock.
+- **The invoice's lock**, `finance:invoice:<reference>`: a terms save, a removal, a conversion and every
+  payment of the invoice take it. `exclusively()` (`customer-lock.ts`) sorts all of a write's keys,
+  customers' and invoices' together. Undoing or returning a settlement does not take it: that only
+  frees an obligation.
+- **`ObligationSource`** (`value/account-amounts.ts`), `{ document: 'proforma' | 'invoice', reference }`,
+  names whose obligation a settlement is, everywhere in area 4. An invoice is payable while Nosa holds
+  it, wholly linked since or not. A row's refusals differ by document (`sales-invoice-not-found`,
+  `invoice-settled-from-another-account`, `obligation-not-found` with the invoice's sentence).
+- **A customer known only by an invoice with terms** has an account. Its name comes from receipts, then
+  pro-formas, then those invoices, so `account-write.ts` reads the invoices last, once. One
+  only an unlinked invoice without terms names is found by `unlinkedInvoiceOf`, read only in place of a
+  404 (page and writes); the accounts list does not show it.
+- **Flags** (`value/invoice-flags.ts`), computed when read; `openProformas` (§5.5) warns, never refuses.
+- **Persistence**: migrations `20261222175506_finance_invoice_agreement` (`invoice_agreement`,
+  `invoice_term`, `invoice_obligation`, `invoice_agreement_entry`; the conditional write as area 1's)
+  and `20261222203851_finance_invoice_settlements`: `invoice_reference` and `invoice_obligation_id`
+  beside the pro-forma's pair on the account's settlements and entries, a hand-added CHECK letting one
+  pair at most be set. Rows stored before are untouched.
+- **Nosa**: `invoicesByReferences` (any date; a wholly linked invoice with amount 0). **Not yet checked by
+  hand on staging**, nor is the start-date condition on the pro-formas that count as linked.
+- **Audit**: `SalesInvoice` (System Admin only), subject «فاکتور <number>».
+- **Records in use**: no `DependentsProbe` and no System Admin exception; a settled obligation protects
+  the terms.
+- **Tests**: `invoice.http.spec.ts`; `test/integration/finance-invoice-agreement.int-spec.ts`.
+
 ## Receipts, allocation and customer credit (area 4)
 
 Approach A of this design (§6): a second aggregate, one per customer, because a receipt is the customer's, not a pro-forma's.
@@ -316,8 +362,9 @@ The shapes, the check order and the Persian details are the plan's pinned contra
 - **The lock** (§5.8): a settling write and a pro-forma write that takes obligations out both take
   a **per-customer transaction-scoped advisory lock** — `UnitOfWork.runExclusively(customerLockKey(code))`,
   `pg_advisory_xact_lock(hashtext('finance:customer:<code>'))`, through
-  `application/service/customer-lock.ts` (`exclusivelyForCustomers` takes several in sorted
-  order) — then read the other side. Under Read Committed, one of two racing writes always sees the
+  `application/service/customer-lock.ts` — then read the other side. `exclusively(unitOfWork, keys, work)`
+  is the one way to take several: every key of the write in one call, `customerLockKeys(codes)` and,
+  for a write settling an invoice's obligation, its `invoiceLockKey(reference)` (area 3b), sorted together. Under Read Committed, one of two racing writes always sees the
   other's commit. **Nosa is read before the lock** (`account-write.ts`): inside it only the
   database reads and checks run, and a concern that moved meanwhile is refused as
   `CustomerAccountChanged`. `SettledObligations.readUnderLock` makes an unlocked read visible: the
@@ -400,17 +447,23 @@ Nothing is written: no table, event, audit entry or dependency rule. The rules a
 beyond it:
 
 - **`salesPlan`** (`domain/value/sales-plan.ts`) is the one place deciding what counts: pure, from
-  `PlanProforma`s and `PlanReceipt`s to dated `entries` and `decisions`, each amount in one of them at
-  most. The order of precedence is the order of the `if`s in `placeReceipt` and `placeProforma`.
+  `PlanProforma`s, `PlanInvoice`s and `PlanReceipt`s to dated `entries` and `decisions`, each amount in one of them at
+  most. The order of precedence is the order of the `if`s in `placeReceipt`, `placeProforma` and `placeInvoice`.
   `planAmounts` adds entries up, for a row, the totals and `waiting.unallocated` alike, so a figure
   always equals its records.
 - **Titles**: a cheque's is `receiptLabel`; any other receipt's is Nosa's description, `receiptLabel`
-  when it has none.
+  when it has none; an obligation's is «<obligation> · <pro-forma number>», or «قسط 1 · فاکتور 10800» for
+  an invoice's own (not `invoiceObligationTitle`, which is the account's form).
+- **Invoices with terms of their own** (area 3b) are read by `invoiceTermsFlags`: one with
+  `invoice-mismatch` or `customer-mismatch` is one `sales-invoice-mismatch` for all it still owes. One
+  Nosa no longer holds has no customer, so a plan narrowed to a customer doesn't list it, as with
+  `proforma-missing`. `invoicesWithoutTerms` counts the unlinked invoices with no terms in force.
 - **`planPeriods`** (`plan-periods.ts`) splits the range into Jalali months or days. It stops at 120
   months / 366 days while building, so neither a wrong year in Nosa nor an asked range makes a long
   list: a range the data set is cut, an asked one refused. The query DTO takes the years 1900–2999 only.
 - **`GetSalesPlanHandler`** reads each source once: four sales-data reads in parallel, then finance's
-  records. It asks the obligations of every status record too, for the pro-formas Nosa dropped
+  records, then `invoicesByReferences` once, only when an invoice with terms is not among the unlinked
+  ones. It asks the obligations of every status record too, for the pro-formas Nosa dropped
   (`proforma-missing`), and makes a `PlanReceipt` with `receipt: null` for each receipt an account uses
   that is not held as that customer's. The customer filter applies before the range is chosen;
   `customers` is never filtered.
@@ -464,7 +517,8 @@ spec documents finance's routes whatever a machine's `.env` says.
   `invoicesLinkedSince(start)` and `invoicesOfProforma(reference, start)` — the sales invoices
   dated on or after the start linked to series-20 pro-formas, one `LinkedInvoice` per invoice and
   pro-forma (area 3); `invoicesWithoutProformaSince(start)` — what no such pro-forma stands behind
-  (area 6). The series never leaves the adapter. (Area 4) `receiptsSince(start)`,
+  (area 6), and `invoicesByReferences(references, start)` — these invoices, any date or link (area
+  3b). The series never leaves the adapter. (Area 4) `receiptsSince(start)`,
   `receiptsOfCustomer(detailCode, start)` and `receiptsByReferences(references)` — the receipts
   grouped as §5.1 says, the last any date (it finds the receipts a record holds). May throw `SalesDataUnavailable` (`domain/exceptions/`).
 - `FinanceStartDates` (`domain/service/finance-start-dates.port.ts`, token `FINANCE_START_DATES`):
