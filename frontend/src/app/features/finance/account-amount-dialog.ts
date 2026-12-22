@@ -14,10 +14,12 @@ import { MatInput } from '@angular/material/input';
 import { firstValueFrom, Observable } from 'rxjs';
 
 import { submitOrRetry } from '../../core/forms/submit-or-retry';
+import { formatPersianNumber } from '../../core/i18n/persian-numerals';
 import { DialogHead } from '../../ui/dialog-head/dialog-head';
 import { ErrorBanner } from '../../ui/error-banner/error-banner';
 import { Icon } from '../../ui/icon/icon';
 import { RevealFormErrors } from '../../ui/reveal-form-errors/reveal-form-errors';
+import { RialAmountInput } from '../../ui/rial-amount-input/rial-amount-input';
 import { parseRialAmount, rialAmountError } from './account-labels';
 import { accountRefusal, isAccountChanged, REASON_REQUIRED } from './server-errors';
 
@@ -42,7 +44,8 @@ export interface AccountAmountDialogData {
  * Finance area 4's writes of one amount: «انتقال <receipt> به اعتبار» (opens with what the receipt
  * still has) and the System Admin's «ثبت اعتبار اولیه» (opens with the current one, with a required
  * «دلیل»). The amount is a text field (`inputmode="numeric"`) taking Persian or Latin digits, grouped
- * or not — a whole number of Rial. Refusals and a stale version as `AccountReasonDialog`.
+ * or not — a whole number of Rial, shown grouped in Persian digits as it is typed (`appRialAmount`).
+ * Refusals and a stale version as `AccountReasonDialog`.
  */
 @Component({
   selector: 'app-account-amount-dialog',
@@ -62,6 +65,7 @@ export interface AccountAmountDialogData {
     MatInput,
     MatLabel,
     RevealFormErrors,
+    RialAmountInput,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -79,7 +83,13 @@ export interface AccountAmountDialogData {
 
         <mat-form-field appearance="outline">
           <mat-label>{{ data.amountLabel }}</mat-label>
-          <input matInput type="text" inputmode="numeric" [formField]="amountForm.amount" />
+          <input
+            matInput
+            type="text"
+            inputmode="numeric"
+            appRialAmount
+            [formField]="amountForm.amount"
+          />
           @if (amountForm.amount().touched() && amountForm.amount().errors().length) {
             <mat-error>{{ amountForm.amount().errors()[0].message }}</mat-error>
           }
@@ -120,7 +130,10 @@ export class AccountAmountDialog {
 
   protected readonly overtaken = signal(false);
 
-  private readonly model = signal({ amount: String(this.data.initialAmount), reason: '' });
+  private readonly model = signal({
+    amount: formatPersianNumber(this.data.initialAmount),
+    reason: '',
+  });
   protected readonly amountForm = form(this.model, (path) => {
     validate(path.amount, ({ value }) => {
       const message = rialAmountError(value(), { allowZero: this.data.allowZero });

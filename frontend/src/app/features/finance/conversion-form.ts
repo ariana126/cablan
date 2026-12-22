@@ -4,7 +4,7 @@ import {
   AppConversionProposal,
   AppPaymentMethod,
 } from '../../core/finance/proformas-gateway';
-import { toPersianDigits } from '../../core/i18n/persian-numerals';
+import { formatPersianNumber } from '../../core/i18n/persian-numerals';
 import { wholeNumber } from './settlement-form';
 
 /**
@@ -38,8 +38,6 @@ export interface ConversionModel {
   readonly reason: string;
 }
 
-const amountText = (amount: number): string => toPersianDigits(String(amount));
-
 /** A shrink left blank takes nothing off its forecast. */
 const shrinkOf = (row: ShrinkRowModel): number | null =>
   row.shrink.trim() === '' ? 0 : wholeNumber(row.shrink);
@@ -53,14 +51,14 @@ export function toConversionModel(proposal: AppConversionProposal): ConversionMo
       termPosition: firm.termPosition,
       termTitle: firm.termTitle,
       methods: firm.methods,
-      amount: amountText(firm.amount),
+      amount: formatPersianNumber(firm.amount),
       dueDate: fromIsoCalendarDate(firm.dueDate),
     })),
     shrinks: proposal.shrinks.map((shrink) => ({
       obligationId: shrink.obligationId,
       termTitle: shrink.termTitle,
       currentAmount: shrink.currentAmount,
-      shrink: amountText(shrink.shrink),
+      shrink: formatPersianNumber(shrink.shrink),
       remainderDueDate: fromIsoCalendarDate(shrink.remainderDueDate),
     })),
     reason: '',

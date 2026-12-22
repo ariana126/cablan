@@ -37,6 +37,7 @@ import { Icon } from '../../ui/icon/icon';
 import { JalaliDatetimeField } from '../../ui/jalali-datetime-field/jalali-datetime-field';
 import { PersianNumberPipe } from '../../ui/persian-number/persian-number-pipe';
 import { RevealFormErrors } from '../../ui/reveal-form-errors/reveal-form-errors';
+import { RialAmountInput } from '../../ui/rial-amount-input/rial-amount-input';
 import {
   ConversionModel,
   differsFromProposal,
@@ -109,6 +110,7 @@ const EMPTY_MODEL: ConversionModel = { firm: [], shrinks: [], reason: '' };
     MatProgressBar,
     PersianNumberPipe,
     RevealFormErrors,
+    RialAmountInput,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -161,6 +163,7 @@ const EMPTY_MODEL: ConversionModel = { firm: [], shrinks: [], reason: '' };
                     type="text"
                     inputmode="numeric"
                     autocomplete="off"
+                    appRialAmount
                     [formField]="row.amount"
                   />
                   @if (row.amount().touched() && row.amount().errors().length) {
@@ -206,6 +209,7 @@ const EMPTY_MODEL: ConversionModel = { firm: [], shrinks: [], reason: '' };
                     type="text"
                     inputmode="numeric"
                     autocomplete="off"
+                    appRialAmount
                     [formField]="row.shrink"
                   />
                   @if (row.shrink().touched() && row.shrink().errors().length) {

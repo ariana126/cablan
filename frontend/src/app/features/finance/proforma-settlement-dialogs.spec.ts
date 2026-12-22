@@ -9,7 +9,7 @@ import { MatFormFieldHarness } from '@angular/material/form-field/testing';
 import { MatSelectHarness } from '@angular/material/select/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { AppProformaDetail } from '../../core/finance/proformas-gateway';
+import { AppProformaDetail, AppSettlementTerm } from '../../core/finance/proformas-gateway';
 import { provideJalaliDateAdapter } from '../../core/material/jalali-date-adapter';
 import { ProformaDeliveriesDialog } from './proforma-deliveries-dialog';
 import { ProformaTermsDialog } from './proforma-terms-dialog';
@@ -274,6 +274,68 @@ describe('ProformaTermsDialog', () => {
     await settle(dialog.fixture);
 
     expect(dialog.close).toHaveBeenCalledWith(true);
+  });
+
+  describe('grouping amounts', () => {
+    const FIXED_TERM = { ...PREPAYMENT_TERM, amountKind: 'fixed' as const, amount: 50000000 };
+    const withTerms = (terms: AppSettlementTerm[]): AppProformaDetail => ({
+      ...AWAITING_PROFORMA,
+      settlementTerms: { ...APPROVED.settlementTerms!, terms },
+    });
+    const chooseAmountKind = async (
+      dialog: Awaited<ReturnType<typeof render>>,
+      kind: 'مبلغ ثابت' | 'درصد',
+    ) => {
+      const select = await dialog.select('fieldset:nth-of-type(1)', 'نوع مبلغ');
+      await select.clickOptions({ text: kind });
+      await dialog.fixture.whenStable();
+    };
+
+    it('opens a fixed amount grouped', async () => {
+      const dialog = await render(ProformaTermsDialog, withTerms([FIXED_TERM]));
+
+      expect(dialog.field('مبلغ (ریال)')?.value).toBe('۵۰٬۰۰۰٬۰۰۰');
+    });
+
+    it('groups a fixed amount as it is typed, but not a percentage or a number of days', async () => {
+      const dialog = await render(ProformaTermsDialog, AWAITING_PROFORMA);
+
+      await dialog.type(dialog.field('مبلغ (ریال)'), '1000');
+      expect(dialog.field('مبلغ (ریال)')?.value).toBe('۱٬۰۰۰');
+      await dialog.type(dialog.field('تعداد روز'), '1000');
+      expect(dialog.field('تعداد روز')?.value).toBe('1000');
+
+      await chooseAmountKind(dialog, 'درصد');
+      await dialog.type(dialog.field('درصد'), '1000');
+      expect(dialog.field('درصد')?.value).toBe('1000');
+    });
+
+    it('groups a value carried over from a percentage once the amount is fixed', async () => {
+      const dialog = await render(ProformaTermsDialog, AWAITING_PROFORMA);
+      await chooseAmountKind(dialog, 'درصد');
+      await dialog.type(dialog.field('درصد'), '50');
+      expect(dialog.field('درصد')?.value).toBe('50');
+
+      await chooseAmountKind(dialog, 'مبلغ ثابت');
+      expect(dialog.field('مبلغ (ریال)')?.value).toBe('۵۰');
+
+      await dialog.type(dialog.field('مبلغ (ریال)'), '۵۰00');
+      expect(dialog.field('مبلغ (ریال)')?.value).toBe('۵٬۰۰۰');
+    });
+
+    it('keeps a fixed amount when the percentage row above it is removed', async () => {
+      const dialog = await render(ProformaTermsDialog, withTerms([PREPAYMENT_TERM, FIXED_TERM]));
+      await dialog.type(dialog.field('درصد', dialog.group('ردیف 1')), '40');
+
+      await dialog.click('حذف ردیف 1');
+      expect(dialog.field('مبلغ (ریال)', dialog.group('ردیف 1'))?.value).toBe('۵۰٬۰۰۰٬۰۰۰');
+      await dialog.submit();
+
+      const request = dialog.httpMock.expectOne({ method: 'PUT', url: TERMS_URL });
+      expect(request.request.body.terms).toMatchObject([{ amountKind: 'fixed', amount: 50000000 }]);
+      request.flush(null, { status: 204, statusText: 'No Content' });
+      await settle(dialog.fixture);
+    });
   });
 
   it('sends nothing while a row lacks what its kind and basis need, saying so under each field', async () => {

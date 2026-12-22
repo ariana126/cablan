@@ -17,17 +17,17 @@ function edited(change: (model: ConversionModel) => ConversionModel): Conversion
 }
 
 describe('the conversion form', () => {
-  it('opens with the proposal: each firm row and each forecast, amounts in Persian digits', () => {
+  it('opens with the proposal: each firm row and each forecast, amounts grouped in Persian digits', () => {
     const model = toConversionModel(PROPOSAL);
 
     expect(model.firm.map((row) => [row.termTitle, row.amount])).toEqual([
-      ['قسط 1', '۷۰۰۰۰۰۰'],
-      ['قسط 2', '۷۰۰۰۰۰۰'],
+      ['قسط 1', '۷٬۰۰۰٬۰۰۰'],
+      ['قسط 2', '۷٬۰۰۰٬۰۰۰'],
     ]);
     expect(model.firm[0].dueDate).toEqual(fromIsoCalendarDate('2027-01-22'));
     expect(model.shrinks.map((row) => [row.termTitle, row.currentAmount, row.shrink])).toEqual([
-      ['قسط 1', 35000000, '۷۰۰۰۰۰۰'],
-      ['قسط 2', 35000000, '۷۰۰۰۰۰۰'],
+      ['قسط 1', 35000000, '۷٬۰۰۰٬۰۰۰'],
+      ['قسط 2', 35000000, '۷٬۰۰۰٬۰۰۰'],
     ]);
     expect(model.shrinks[1].remainderDueDate).toEqual(fromIsoCalendarDate('2027-02-24'));
     expect(model.reason).toBe('');

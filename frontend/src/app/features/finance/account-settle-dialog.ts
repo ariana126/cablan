@@ -37,6 +37,7 @@ import { ErrorBanner } from '../../ui/error-banner/error-banner';
 import { Icon } from '../../ui/icon/icon';
 import { PersianNumberPipe } from '../../ui/persian-number/persian-number-pipe';
 import { RevealFormErrors } from '../../ui/reveal-form-errors/reveal-form-errors';
+import { RialAmountInput } from '../../ui/rial-amount-input/rial-amount-input';
 import { StackedTable } from '../../ui/stacked-table/stacked-table';
 import {
   amountFieldLabel,
@@ -100,6 +101,7 @@ export interface AccountSettleDialogData {
     MatTable,
     PersianNumberPipe,
     RevealFormErrors,
+    RialAmountInput,
     StackedTable,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -172,6 +174,7 @@ export interface AccountSettleDialogData {
                       matInput
                       type="text"
                       inputmode="numeric"
+                      appRialAmount
                       [attr.aria-label]="amountLabel(obligation)"
                       [formField]="settleForm.rows[index].amount"
                     />

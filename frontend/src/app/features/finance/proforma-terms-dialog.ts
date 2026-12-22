@@ -35,6 +35,7 @@ import { Icon } from '../../ui/icon/icon';
 import { JalaliDatetimeField } from '../../ui/jalali-datetime-field/jalali-datetime-field';
 import { PersianNumberPipe } from '../../ui/persian-number/persian-number-pipe';
 import { RevealFormErrors } from '../../ui/reveal-form-errors/reveal-form-errors';
+import { RialAmountInput } from '../../ui/rial-amount-input/rial-amount-input';
 import {
   emptyTermRow,
   followsDelivery,
@@ -115,6 +116,7 @@ interface TermsModel {
     MatSelectTrigger,
     PersianNumberPipe,
     RevealFormErrors,
+    RialAmountInput,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -174,6 +176,7 @@ interface TermsModel {
                     type="text"
                     inputmode="numeric"
                     autocomplete="off"
+                    [appRialAmount]="row.amountKind().value() === 'fixed'"
                     [formField]="row.amount"
                   />
                   @if (row.amount().touched() && row.amount().errors().length) {

@@ -178,6 +178,20 @@ describe('AccountSettleDialog', () => {
     expect(close).toHaveBeenCalledWith(true);
   });
 
+  it('groups an allocation row as it is typed', async () => {
+    const { field, facts, type, submit, send } = allocate();
+    const amount = field('مبلغ پیش‌پرداخت پیش‌فاکتور 1405090801');
+
+    await type(amount, '7000000');
+
+    expect(amount!.value).toBe('۷٬۰۰۰٬۰۰۰');
+    expect(facts()[1]).toEqual(['جمع (ریال)', '۷٬۰۰۰٬۰۰۰']);
+    await submit();
+    expect(send).toHaveBeenCalledWith([
+      { proformaReference: '20-1405090801', obligationId: 'o-1', amount: 7000000 },
+    ]);
+  });
+
   it('asks for an amount when none is typed, and sends nothing', async () => {
     const { submit, send, alert } = allocate();
 
@@ -247,13 +261,34 @@ describe('AccountAmountDialog', () => {
     const { field, submit, send, close, root } = amountDialog();
 
     expect(text(root.querySelector('app-dialog-head h2'))).toBe('انتقال دریافت سند 520 به اعتبار');
-    expect((field('مبلغ (ریال)') as HTMLInputElement).value).toBe('7000000');
+    expect((field('مبلغ (ریال)') as HTMLInputElement).value).toBe('۷٬۰۰۰٬۰۰۰');
     expect(field('دلیل')).toBeNull();
 
     await submit();
 
     expect(send).toHaveBeenCalledWith(7000000, null);
     expect(close).toHaveBeenCalledWith(true);
+  });
+
+  it('groups the amount as it is typed and sends the same amount', async () => {
+    const { field, type, submit, send } = amountDialog();
+
+    await type(field('مبلغ (ریال)'), '125000000');
+
+    expect(field('مبلغ (ریال)')!.value).toBe('۱۲۵٬۰۰۰٬۰۰۰');
+    await submit();
+    expect(send).toHaveBeenCalledWith(125000000, null);
+  });
+
+  it('still says a decimal amount is wrong, leaving it as typed', async () => {
+    const { field, type, submit, send, root } = amountDialog();
+
+    await type(field('مبلغ (ریال)'), '12.5');
+    await submit();
+
+    expect(field('مبلغ (ریال)')!.value).toBe('12.5');
+    expect(text(root.querySelector('mat-error'))).toBe('مبلغ را با رقم و بدون اعشار بنویسید.');
+    expect(send).not.toHaveBeenCalled();
   });
 
   it('asks for an amount above zero', async () => {
@@ -277,6 +312,7 @@ describe('AccountAmountDialog', () => {
       allowZero: true,
       withReason: true,
     });
+    expect(field('اعتبار اولیه (ریال)')!.value).toBe('۲۵٬۰۰۰٬۰۰۰');
 
     await type(field('اعتبار اولیه (ریال)'), '0');
     await submit();

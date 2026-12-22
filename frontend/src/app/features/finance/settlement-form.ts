@@ -7,7 +7,11 @@ import {
   AppSettlementTerm,
   AppSettlementTermInput,
 } from '../../core/finance/proformas-gateway';
-import { toLatinDigits, toPersianDigits } from '../../core/i18n/persian-numerals';
+import {
+  formatPersianNumber,
+  toLatinDigits,
+  toPersianDigits,
+} from '../../core/i18n/persian-numerals';
 import { METHOD_ORDER } from './settlement-labels';
 
 /**
@@ -72,11 +76,19 @@ export function emptyTermRow(): TermRowModel {
   };
 }
 
+/** A fixed amount opens grouped, as it is typed; a percentage is never grouped. */
+function amountText({ amount, amountKind }: AppSettlementTerm): string {
+  if (amount === null) {
+    return '';
+  }
+  return amountKind === 'fixed' ? formatPersianNumber(amount) : toPersianDigits(String(amount));
+}
+
 export function toTermRow(term: AppSettlementTerm): TermRowModel {
   return {
     kind: term.prepayment ? 'prepayment' : 'instalment',
     amountKind: term.amountKind,
-    amount: term.amount === null ? '' : toPersianDigits(String(term.amount)),
+    amount: amountText(term),
     methods: [...term.methods],
     dueBasis: term.dueBasis,
     dueDate: term.dueDate === null ? null : fromIsoCalendarDate(term.dueDate),

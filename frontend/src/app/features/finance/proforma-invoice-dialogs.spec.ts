@@ -166,7 +166,7 @@ describe('ProformaConversionDialog', () => {
     const { group, field } = await withProposal();
     const row = group('تعهد قطعی قسط 1')!;
 
-    expect(field('مبلغ (ریال)', row)?.value).toBe('۷۰۰۰۰۰۰');
+    expect(field('مبلغ (ریال)', row)?.value).toBe('۷٬۰۰۰٬۰۰۰');
     expect(field('سررسید', row)?.value).not.toBe('');
     expect(text(row)).toContain('روش پرداخت: نقد/واریز، چک');
   });
@@ -177,7 +177,7 @@ describe('ProformaConversionDialog', () => {
 
     expect(text(row)).toContain('مبلغ فعلی ۳۵٬۰۰۰٬۰۰۰');
     expect(text(row)).toContain('مبلغ پس از کاهش ۲۸٬۰۰۰٬۰۰۰');
-    expect(field('کاهش (ریال)', row)?.value).toBe('۷۰۰۰۰۰۰');
+    expect(field('کاهش (ریال)', row)?.value).toBe('۷٬۰۰۰٬۰۰۰');
     expect(field('تاریخ مانده', row)?.value).not.toBe('');
 
     await type(field('کاهش (ریال)', row), '10000000');
@@ -206,6 +206,33 @@ describe('ProformaConversionDialog', () => {
       ['جمع تعهد قطعی', '۱۷٬۰۰۰٬۰۰۰ از ۱۴٬۰۰۰٬۰۰۰'],
       ['جمع کاهش پیش‌بینی', '۷٬۰۰۰٬۰۰۰ از ۱۴٬۰۰۰٬۰۰۰'],
     ]);
+  });
+
+  it('groups a firm amount as it is typed, and the total and what is sent follow', async () => {
+    const dialog = await withProposal();
+    const amount = dialog.field('مبلغ (ریال)', dialog.group('تعهد قطعی قسط 1'));
+
+    await dialog.type(amount, '28000000');
+
+    expect(amount!.value).toBe('۲۸٬۰۰۰٬۰۰۰');
+    expect(text(dialog.root.querySelectorAll('dl')[1])).toContain('۳۵٬۰۰۰٬۰۰۰ از ۱۴٬۰۰۰٬۰۰۰');
+
+    await dialog.type(dialog.field('دلیل'), 'توافق با مشتری');
+    await dialog.click('تبدیل');
+    const request = dialog.httpMock.expectOne(CONVERSION_URL);
+    expect(request.request.body.firm[0].amount).toBe(28000000);
+    request.flush(null, { status: 204, statusText: 'No Content' });
+    await settle(dialog.fixture);
+  });
+
+  it('groups a shrink as it is typed, and what the forecast is left with follows', async () => {
+    const { group, field, type } = await withProposal();
+    const row = group('کاهش پیش‌بینی قسط 1')!;
+
+    await type(field('کاهش (ریال)', row), '1000000');
+
+    expect(field('کاهش (ریال)', row)!.value).toBe('۱٬۰۰۰٬۰۰۰');
+    expect(text(row)).toContain('مبلغ پس از کاهش ۳۴٬۰۰۰٬۰۰۰');
   });
 
   it('converts as proposed with the proposal’s version and invoice amount, no reason, then closes', async () => {
