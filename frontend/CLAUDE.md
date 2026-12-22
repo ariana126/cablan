@@ -948,7 +948,10 @@ dialog titles, the «وضعیت» filter's choices) is `features/finance/proform
   `account-labels.ts`; reads and writes go through `CustomerAccountsGateway`.
   - **The list** (`CustomerAccountsPage`): `h1` and table «حساب‌های مشتریان» — «کد تفصیلی», «مشتری» (a
     link named by the name, the code when Nosa has none), «دریافت تخصیص‌نیافته», «اعتبار حساب», «تعهد
-    قطعی باقی‌مانده», «هشدار» (labels joined «، », «-» for none); «حسابی یافت نشد.» when empty.
+    قطعی باقی‌مانده», «هشدار» (labels joined «، », «-» for none); «حسابی یافت نشد.» when empty. Once
+    it holds an account, one search box «جستجوی نام یا کد تفصیلی» narrows it in the browser by name or
+    detail code only (`matchesSearch`; never by an amount or a warning); no match is «حسابی با این نام یا
+    کد تفصیلی یافت نشد.» with «پاک کردن جستجو».
   - **The detail code holds «/»** («02/1/002»). A `routerLink` array encodes it into one segment
     (`02%2F1%2F002`) and the router hands the page the decoded value. The API reads it as a query
     parameter (`GET /customer-account?detailCode=`), so the a11y stub matches it with a pathname
@@ -2209,7 +2212,8 @@ and phone: a folder open, filters and chips, nothing found, MIs unread, a marked
 panel open, not found, a dropped value in the form, and the form's temporary way — its switch is
 stubbed on), the product classification's dialogs, change
 confirmation and refusals, and its temporary registration switch off and refused
-(`classificationStates`, desktop and phone), the `/boms` preview, the `/boms` edit-details dialog, `/orders`' details panel (desktop and
+(`classificationStates`, desktop and phone), `/finance/customer-accounts` searched with no match
+(desktop and phone), the `/boms` preview, the `/boms` edit-details dialog, `/orders`' details panel (desktop and
 phone) and its «افزودن روش تولید (MI)» autocomplete, and
 `/pm-schedule/overview`'s table view, occurrence details dialog and busy-day list, and the QC
 pages' define dialog refusing a blank title, a record's details dialog, the scan dialog,
