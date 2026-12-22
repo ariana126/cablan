@@ -264,9 +264,9 @@ from what the Nosa mapping shows and handed to management to announce.
 
 | Environment | Finance | Sales data | Notes |
 |---|---|---|---|
-| Dev on the team server (`backend/.env`) | on, from 2026-10-01 | **real Nosa** | so agents can check against actual data; a 503 `sales-data-unavailable` there = Nosa unreachable |
+| Dev on the team server (`backend/.env`) | on, from 2026-12-22 | **real Nosa** | so agents can check against actual data; a 503 `sales-data-unavailable` there = Nosa unreachable |
 | Test stacks (local, CI) | on, from 2026-10-23 | in-memory, forced by `NODE_ENV=test` | no test ever reaches Nosa (D-decision, user 2026-12-08) |
-| Staging | **on**, from 2026-10-01 | real Nosa | settings in `/home/cablan-deploy/cablan-staging.env` |
+| Staging | **on**, from 2026-12-22 | real Nosa | settings in `/home/cablan-deploy/cablan-staging.env` |
 | Production | **off** | — | ships `34f1c66`. Decided: the finance settings may be pre-set in the Hamravesh panel with `FINANCE_ENABLED=false` (exactly `true`/`false`/empty — anything else stops the boot); while off, the other values are not even validated, so copy them from staging's working file |
 
 Production's connection to Nosa was tested by the user on 2026-12-09 and works. Still open before
