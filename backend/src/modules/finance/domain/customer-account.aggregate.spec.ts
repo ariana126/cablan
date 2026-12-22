@@ -4,6 +4,8 @@ import {
   CustomerAccount,
 } from './customer-account.aggregate';
 import { AllocationUndone } from './events/allocation-undone.event';
+import { ChequeAwaitingCollection } from './events/cheque-awaiting-collection.event';
+import { ChequeReturnedToUnpaid } from './events/cheque-returned-to-unpaid.event';
 import { CreditMoveUndone } from './events/credit-move-undone.event';
 import { CreditSpendUndone } from './events/credit-spend-undone.event';
 import { CreditSpent } from './events/credit-spent.event';
@@ -12,6 +14,10 @@ import { OpeningCreditSet } from './events/opening-credit-set.event';
 import { ReceiptAllocated } from './events/receipt-allocated.event';
 import { ReceiptBroughtBack } from './events/receipt-brought-back.event';
 import { ReceiptSetAside } from './events/receipt-set-aside.event';
+import { BouncedChequeUnused } from './exceptions/bounced-cheque-unused.exception';
+import { ChequeAlreadyAwaiting } from './exceptions/cheque-already-awaiting.exception';
+import { ChequeIsBounced } from './exceptions/cheque-is-bounced.exception';
+import { ChequeNotBounced } from './exceptions/cheque-not-bounced.exception';
 import { CreditAlreadySpent } from './exceptions/credit-already-spent.exception';
 import { CreditBalanceExceeded } from './exceptions/credit-balance-exceeded.exception';
 import { CreditBalanceNegative } from './exceptions/credit-balance-negative.exception';
@@ -33,6 +39,7 @@ import { SettlementAmountZero } from './exceptions/settlement-amount-zero.except
 import { SettlementNotFound } from './exceptions/settlement-not-found.exception';
 import { SettlementProformaNotFound } from './exceptions/settlement-proforma-not-found.exception';
 import { CalendarDate } from './value/calendar-date.vo';
+import { ChequeStanding } from './value/cheque-standing';
 import { Receipt } from './value/receipt';
 import { SettledObligations } from './value/settled-obligations';
 import {
@@ -119,6 +126,16 @@ const DESCRIBER: AccountDescriber = {
   }),
 };
 
+/** What a refused write must leave as it was. */
+function snapshot(account: CustomerAccount) {
+  return {
+    version: account.version(),
+    settlements: account.settlements(),
+    entries: account.entries(),
+    waits: account.chequeWaits(),
+  };
+}
+
 /** An account with 13,000,000 of receipt 520 allocated to the prepayment (version 1), events released. */
 function allocated(): { account: CustomerAccount; allocation: string } {
   const account = CustomerAccount.opened(CODE);
@@ -140,6 +157,7 @@ function settledFrom(detailCode: string, amount: bigint): SettledObligations {
       obligationId: 'ob-prepayment',
       amount,
       receiptReference: 'rcp-9-1',
+      awaitedBounces: [],
       at: NOW,
     },
   ]);
@@ -159,6 +177,7 @@ function settledBy(account: CustomerAccount): SettledObligations {
         obligationId: settlement.obligation!.obligationId,
         amount: settlement.amount,
         receiptReference: settlement.receiptReference,
+        awaitedBounces: [],
         at: settlement.at,
       })),
   );
@@ -199,7 +218,7 @@ describe('CustomerAccount', () => {
       );
 
       expect(sut.version()).toBe(1);
-      expect(sut.receiptAmounts('rcp-520-1', 30_000_000n)).toEqual({
+      expect(sut.receiptAmounts('rcp-520-1', 30_000_000n, false)).toEqual({
         allocated: 30_000_000n,
         toCredit: 0n,
         unallocated: 0n,
@@ -296,6 +315,7 @@ describe('CustomerAccount', () => {
             number: '594227',
             bank: null,
             dueDate: CalendarDate.fromString('2026-10-18'),
+            standing: { state: 'in-hand', bounce: null },
           },
           description: null,
         }),
@@ -560,7 +580,7 @@ describe('CustomerAccount', () => {
 
       expect(sut.version()).toBe(1);
       expect(sut.creditBalance()).toBe(12_000_000n);
-      expect(sut.receiptAmounts('rcp-520-1', 30_000_000n)).toEqual({
+      expect(sut.receiptAmounts('rcp-520-1', 30_000_000n, false)).toEqual({
         allocated: 0n,
         toCredit: 12_000_000n,
         unallocated: 18_000_000n,
@@ -710,9 +730,9 @@ describe('CustomerAccount', () => {
         reason: 'اشتباه ثبت شد',
         version: 2,
       });
-      expect(account.receiptAmounts('rcp-520-1', 30_000_000n).unallocated).toBe(
-        30_000_000n,
-      );
+      expect(
+        account.receiptAmounts('rcp-520-1', 30_000_000n, false).unallocated,
+      ).toBe(30_000_000n);
       expect(account.entries().at(-1)).toEqual({
         action: 'undo-allocation',
         by: { userId: 'user-8', name: 'کریمی' },
@@ -769,9 +789,9 @@ describe('CustomerAccount', () => {
       );
 
       expect(account.creditBalance()).toBe(0n);
-      expect(account.receiptAmounts('rcp-520-1', 30_000_000n).unallocated).toBe(
-        30_000_000n,
-      );
+      expect(
+        account.receiptAmounts('rcp-520-1', 30_000_000n, false).unallocated,
+      ).toBe(30_000_000n);
       expect(account.releaseEvents()[0]).toBeInstanceOf(CreditMoveUndone);
     });
 
@@ -889,7 +909,9 @@ describe('CustomerAccount', () => {
       expect(sut.setAsideOf('rcp-513-1')?.setAside.reason).toBe(
         'تعدیل حساب مس',
       );
-      expect(sut.receiptAmounts('rcp-513-1', 4_305_000n).unallocated).toBe(0n);
+      expect(
+        sut.receiptAmounts('rcp-513-1', 4_305_000n, false).unallocated,
+      ).toBe(0n);
       const [setEvent] = sut.releaseEvents() as ReceiptSetAside[];
       expect(setEvent).toBeInstanceOf(ReceiptSetAside);
       expect(setEvent.reason).toBe('تعدیل حساب مس');
@@ -1042,6 +1064,7 @@ describe('CustomerAccount', () => {
         version: 1,
         settlements: account.settlements(),
         setAsides: [],
+        chequeWaits: [],
         entries: account.entries(),
       });
 
@@ -1078,6 +1101,7 @@ describe('CustomerAccount', () => {
         version: 1,
         settlements: [],
         setAsides: first.setAsides(),
+        chequeWaits: [],
         entries: first.entries(),
       });
 
@@ -1123,6 +1147,7 @@ describe('CustomerAccount', () => {
           version: 0,
           settlements: [spend],
           setAsides: [],
+          chequeWaits: [],
           entries: [],
         }),
       ).toThrow(/negative/);
@@ -1140,6 +1165,7 @@ describe('CustomerAccount', () => {
           version: 1,
           settlements: [],
           setAsides: [setAside, setAside],
+          chequeWaits: [],
           entries: first.entries(),
         }),
       ).toThrow(/twice/);
@@ -1155,6 +1181,7 @@ describe('CustomerAccount', () => {
           version: 2,
           settlements: account.settlements(),
           setAsides: [],
+          chequeWaits: [],
           entries: account.entries(),
         }),
       ).toThrow(/version 2 but its history at 1/);
@@ -1169,13 +1196,363 @@ describe('CustomerAccount', () => {
         version: 1,
         settlements: account.settlements(),
         setAsides: [],
+        chequeWaits: [],
         entries: [],
       });
 
       expect(sut.version()).toBe(1);
-      expect(sut.receiptAmounts('rcp-520-1', 30_000_000n).allocated).toBe(
-        13_000_000n,
+      expect(
+        sut.receiptAmounts('rcp-520-1', 30_000_000n, false).allocated,
+      ).toBe(13_000_000n);
+    });
+  });
+
+  describe('a bounced cheque (area 5)', () => {
+    /** Cheque 594227 of 8,000,000, bounced by the move `mv-3` unless said. */
+    function cheque(standing: ChequeStanding = bouncedBy('mv-3')): Receipt {
+      return receipt({
+        reference: 'chq-1',
+        kind: 'cheque',
+        description: null,
+        amount: 8_000_000n,
+        cheque: {
+          number: '594227',
+          bank: null,
+          dueDate: CalendarDate.fromString('2026-12-19'),
+          standing,
+        },
+      });
+    }
+
+    function bouncedBy(reference: string): ChequeStanding {
+      return {
+        state: 'bounced',
+        bounce: { reference, on: CalendarDate.fromString('2026-12-20') },
+      };
+    }
+
+    const IN_HAND: ChequeStanding = { state: 'in-hand', bounce: null };
+
+    /** 5,000,000 of the cheque allocated, 3,000,000 moved to credit before it bounced (version 2), events released. */
+    function used(): CustomerAccount {
+      const account = CustomerAccount.opened(CODE);
+      account.allocate(
+        0,
+        'chq-1',
+        cheque(IN_HAND),
+        [row(5_000_000n)],
+        context(),
       );
+      account.moveToCredit(1, 'chq-1', cheque(IN_HAND), 3_000_000n, context());
+      account.releaseEvents();
+      return account;
+    }
+
+    type Decision = (
+      account: CustomerAccount,
+      held: Receipt | null,
+      reason?: string | null,
+      version?: number,
+    ) => void;
+
+    const DECISIONS: [string, Decision][] = [
+      [
+        'back to unpaid',
+        (account, held, reason = 'برگشت خورد', version = 2) =>
+          account.returnChequeToUnpaid(
+            version,
+            held?.reference ?? 'chq-1',
+            held,
+            reason,
+            DESCRIBER,
+            context(LATER),
+          ),
+      ],
+      [
+        'awaiting collection',
+        (account, held, reason = 'دوباره واگذار می‌شود', version = 2) =>
+          account.awaitCheque(
+            version,
+            held?.reference ?? 'chq-1',
+            held,
+            reason,
+            context(LATER),
+          ),
+      ],
+    ];
+    const [[, returnToUnpaid], [, awaitCollection]] = DECISIONS;
+
+    it('returns every allocation and credit move of a bounced cheque in one write', () => {
+      const sut = used();
+
+      returnToUnpaid(sut, cheque(), '  برگشت خورد ');
+
+      expect(sut.activeSettlements()).toEqual([]);
+      expect(sut.creditBalance()).toBe(0n);
+      expect(sut.version()).toBe(3);
+      expect(
+        sut
+          .entries()
+          .slice(2)
+          .map((entry) => [
+            entry.action,
+            entry.version,
+            entry.reason,
+            entry.amount,
+            entry.receiptReference,
+          ]),
+      ).toEqual([
+        ['return-cheque', 3, 'برگشت خورد', null, 'chq-1'],
+        ['undo-allocation', 3, 'برگشت خورد', 5_000_000n, 'chq-1'],
+        ['undo-credit-move', 3, 'برگشت خورد', 3_000_000n, 'chq-1'],
+      ]);
+      expect(sut.settlements().map((each) => each.undo)).toEqual([
+        expect.objectContaining({
+          reason: 'برگشت خورد',
+          version: 3,
+          at: LATER,
+        }),
+        expect.objectContaining({
+          reason: 'برگشت خورد',
+          version: 3,
+          at: LATER,
+        }),
+      ]);
+    });
+
+    it('records one event of a return: the cheque, each allocation undone and the credit moved back', () => {
+      const sut = used();
+
+      returnToUnpaid(sut, cheque());
+
+      expect(sut.releaseEvents()).toEqual([
+        new ChequeReturnedToUnpaid(
+          CODE,
+          'مهندس پور جعفری',
+          'برگشت خورد',
+          { reference: 'chq-1', label: 'چک 594227', description: null },
+          [
+            {
+              proformaReference: 'ref-1',
+              proformaNumber: '1405090801',
+              title: 'پیش‌پرداخت',
+              amount: '5000000',
+            },
+          ],
+          '3000000',
+        ),
+      ]);
+    });
+
+    it('records no credit moved back when the cheque brought none, and leaves other receipts’ settlements', () => {
+      const { account: sut } = allocated();
+      sut.allocate(
+        1,
+        'chq-1',
+        cheque(IN_HAND),
+        [row(5_000_000n, INSTALMENT)],
+        context(),
+      );
+      sut.releaseEvents();
+
+      returnToUnpaid(sut, cheque());
+
+      expect(
+        sut.activeSettlements().map((each) => each.receiptReference),
+      ).toEqual(['rcp-520-1']);
+      const [event] = sut.releaseEvents() as ChequeReturnedToUnpaid[];
+      expect(event.creditMovedBack).toBeNull();
+    });
+
+    it('changes nothing when credit the cheque brought was spent', () => {
+      const sut = used();
+      sut.spendCredit(2, [row(1_000_000n, INSTALMENT)], context());
+      sut.releaseEvents();
+      const before = snapshot(sut);
+
+      expect(() => returnToUnpaid(sut, cheque(), 'برگشت خورد', 3)).toThrow(
+        CreditAlreadySpent,
+      );
+
+      expect(snapshot(sut)).toEqual(before);
+      expect(sut.releaseEvents()).toEqual([]);
+    });
+
+    it('weighs the cheque’s credit moves together against the balance, not one by one', () => {
+      const sut = CustomerAccount.opened(CODE);
+      sut.moveToCredit(0, 'chq-1', cheque(IN_HAND), 3_000_000n, context());
+      sut.moveToCredit(1, 'chq-1', cheque(IN_HAND), 3_000_000n, context());
+      sut.spendCredit(2, [row(2_000_000n)], context());
+
+      expect(() => returnToUnpaid(sut, cheque(), 'برگشت خورد', 3)).toThrow(
+        CreditAlreadySpent,
+      );
+    });
+
+    it('awaits collection for one bounce only', () => {
+      const sut = used();
+      const settled = sut.activeSettlements();
+
+      awaitCollection(sut, cheque());
+
+      expect(sut.isAwaiting('chq-1', 'mv-3')).toBe(true);
+      expect(sut.isAwaiting('chq-1', 'mv-7')).toBe(false);
+      expect(sut.isAwaiting('chq-2', 'mv-3')).toBe(false);
+      expect(sut.activeSettlements()).toEqual(settled);
+      expect(() => awaitCollection(sut, cheque(), 'دوباره', 3)).toThrow(
+        ChequeAlreadyAwaiting,
+      );
+      awaitCollection(sut, cheque(bouncedBy('mv-7')), 'دوباره', 3);
+      expect(sut.isAwaiting('chq-1', 'mv-7')).toBe(true);
+      expect(sut.version()).toBe(4);
+    });
+
+    it('records a wait in the history and as one event', () => {
+      const sut = used();
+
+      awaitCollection(sut, cheque());
+
+      const entry = sut.entries().at(-1);
+      expect([
+        entry?.action,
+        entry?.version,
+        entry?.reason,
+        entry?.amount,
+      ]).toEqual(['await-cheque', 3, 'دوباره واگذار می‌شود', null]);
+      expect(sut.releaseEvents()).toEqual([
+        new ChequeAwaitingCollection(
+          CODE,
+          'مهندس پور جعفری',
+          'دوباره واگذار می‌شود',
+          { reference: 'chq-1', label: 'چک 594227', description: null },
+        ),
+      ]);
+    });
+
+    it('may return to unpaid a cheque already awaiting', () => {
+      const sut = used();
+      awaitCollection(sut, cheque());
+
+      returnToUnpaid(sut, cheque(), 'برگشت خورد', 3);
+
+      expect(sut.activeSettlements()).toEqual([]);
+    });
+
+    it('tells the waits made since it was loaded', () => {
+      const first = used();
+      awaitCollection(first, cheque());
+      const sut = CustomerAccount.fromPersistence({
+        detailCode: CODE,
+        openingCredit: 0n,
+        version: 3,
+        settlements: first.settlements(),
+        setAsides: [],
+        chequeWaits: first.chequeWaits(),
+        entries: first.entries(),
+      });
+
+      awaitCollection(sut, cheque(bouncedBy('mv-7')), 'دوباره', 3);
+
+      expect(sut.isAwaiting('chq-1', 'mv-3')).toBe(true);
+      expect(
+        sut.chequeWaitsSinceLoad().map((each) => each.bounceReference),
+      ).toEqual(['mv-7']);
+    });
+
+    describe.each(DECISIONS)('%s', (_, decide) => {
+      it.each<[string, Receipt]>([
+        ['a cheque that did not bounce', cheque(IN_HAND)],
+        [
+          'a cheque cashed after its bounce',
+          cheque({ state: 'cashed', bounce: null }),
+        ],
+        ['a cash receipt', receipt()],
+      ])('refuses %s', (_name, held) => {
+        const sut = used();
+        const before = snapshot(sut);
+
+        expect(() => decide(sut, held)).toThrow(ChequeNotBounced);
+        expect(snapshot(sut)).toEqual(before);
+      });
+
+      it('refuses a cheque nothing is active from', () => {
+        const sut = used();
+        returnToUnpaid(sut, cheque());
+
+        expect(() => decide(sut, cheque(), 'دلیل', 3)).toThrow(
+          BouncedChequeUnused,
+        );
+      });
+
+      it('refuses a missing reason, changing nothing', () => {
+        const sut = used();
+        const before = snapshot(sut);
+
+        expect(() => decide(sut, cheque(), '  ')).toThrow(ReasonRequired);
+        expect(snapshot(sut)).toEqual(before);
+      });
+
+      it('refuses a stale version', () => {
+        const sut = used();
+
+        expect(() => decide(sut, cheque(), 'دلیل', 1)).toThrow(
+          CustomerAccountChanged,
+        );
+      });
+
+      it('refuses a cheque the sales data does not hold as this customer’s', () => {
+        const other = {
+          ...cheque(),
+          customer: { detailCode: OTHER_CODE, name: 'دیگری' },
+        };
+
+        expect(() => decide(used(), null)).toThrow(ReceiptNotFound);
+        expect(() => decide(used(), other)).toThrow(ReceiptNotFound);
+      });
+    });
+
+    it('refuses to allocate a bounced cheque or move it to credit, before looking at the rows', () => {
+      const sut = CustomerAccount.opened(CODE);
+
+      expect(() =>
+        sut.allocate(0, 'chq-1', cheque(), [row(0n)], context()),
+      ).toThrow(ChequeIsBounced);
+      expect(() =>
+        sut.moveToCredit(0, 'chq-1', cheque(), 0n, context()),
+      ).toThrow(ChequeIsBounced);
+    });
+
+    it('allows a cheque cashed after its bounce to be allocated', () => {
+      const sut = CustomerAccount.opened(CODE);
+
+      sut.allocate(
+        0,
+        'chq-1',
+        cheque({ state: 'cashed', bounce: null }),
+        [row(8_000_000n)],
+        context(),
+      );
+
+      expect(sut.activeSettlements()).toHaveLength(1);
+    });
+
+    it('reads nothing unallocated of a bounced cheque, keeping what is used', () => {
+      const { account } = allocated();
+
+      expect(account.receiptAmounts('rcp-520-1', 30_000_000n, true)).toEqual({
+        allocated: 13_000_000n,
+        toCredit: 0n,
+        unallocated: 0n,
+      });
+    });
+
+    it('tells what a return concerns: the cheque and the obligations its allocations settle', () => {
+      expect(used().concernedByReturnOf('chq-1')).toEqual({
+        receipts: ['chq-1'],
+        obligations: [
+          { proformaReference: 'ref-1', obligationId: 'ob-prepayment' },
+        ],
+      });
     });
   });
 

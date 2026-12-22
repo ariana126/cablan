@@ -13,7 +13,9 @@ import {
   accountHeading,
   allocateTitle,
   amountFieldLabel,
+  awaitCollectionTitle,
   bringBackTitle,
+  chequeStateText,
   historyEntryText,
   moveToCreditTitle,
   obligationSourceText,
@@ -24,6 +26,7 @@ import {
   receiptKindText,
   receiptLabels,
   receiptStateText,
+  returnToUnpaidTitle,
   setAsideTitle,
   settlementText,
   undoSettlementTitle,
@@ -47,6 +50,8 @@ const RECEIPT: AppReceipt = {
   canMoveToCredit: true,
   canSetAside: true,
   canBringBack: false,
+  canReturnToUnpaid: false,
+  canAwaitCollection: false,
 };
 
 const CHEQUE: AppReceipt = {
@@ -55,7 +60,13 @@ const CHEQUE: AppReceipt = {
   kind: 'cheque',
   voucherNumber: '530',
   description: null,
-  cheque: { number: '594227', bank: null, dueDate: '2027-01-22' },
+  cheque: {
+    number: '594227',
+    bank: null,
+    dueDate: '2027-01-22',
+    state: 'in-hand',
+    bouncedOn: null,
+  },
 };
 
 const GONE: AppReceipt = {
@@ -124,7 +135,50 @@ describe('the customer account vocabulary', () => {
       'cheque-mismatch',
       'receipt-mismatch',
       'customer-mismatch',
+      'bounced-cheque',
+      'bounced-cheque-awaiting',
     ]);
+    expect(ACCOUNT_FLAG_FIXES['bounced-cheque']).toBe(
+      'چکی که از آن تسویه شده برگشت خورده است؛ در بخش «دریافت‌ها» آن را به پرداخت‌نشده برگردانید یا در انتظار وصول بگذارید.',
+    );
+    expect(ACCOUNT_FLAG_FIXES['bounced-cheque-awaiting']).toBe(
+      'چک برگشتی در انتظار وصول است؛ اگر وصول نمی‌شود آن را به پرداخت‌نشده برگردانید.',
+    );
+  });
+
+  // Finance area 5 (design §5.2–5.3).
+  it('names the two bounced-cheque flags on an account and on a receipt', () => {
+    expect(accountFlagsText(['bounced-cheque', 'bounced-cheque-awaiting'])).toBe(
+      'چک برگشتی، چک برگشتی در انتظار وصول',
+    );
+    expect(receiptFlagsText({ ...CHEQUE, flags: ['receipt-mismatch', 'bounced-cheque'] })).toBe(
+      'مغایرت دریافت، چک برگشتی',
+    );
+    expect(receiptFlagsText({ ...CHEQUE, flags: ['bounced-cheque-awaiting'] })).toBe(
+      'چک برگشتی در انتظار وصول',
+    );
+  });
+
+  it.each([
+    ['in-hand', null, 'نزد صندوق'],
+    ['passed-on', null, 'واگذارشده'],
+    ['in-collection', null, 'در جریان وصول'],
+    ['cashed', null, 'وصول‌شده'],
+    ['bounced', '2026-12-23', 'برگشتی ۱۴۰۵/۱۰/۰۲'],
+    ['handed-back', '2026-12-23', 'عودت به مشتری ۱۴۰۵/۱۰/۰۲'],
+    // Sent out again while the bounce is in force: where it is now, not when it bounced.
+    ['passed-on', '2026-12-23', 'واگذارشده'],
+  ] as const)('reads a %s cheque bounced on %s as «%s»', (state, bouncedOn, text) => {
+    expect(chequeStateText({ cheque: { ...CHEQUE.cheque!, state, bouncedOn } })).toBe(text);
+  });
+
+  it('has no cheque state without a split cheque', () => {
+    expect(chequeStateText(RECEIPT)).toBe('-');
+  });
+
+  it('names the two decisions on a bounced cheque by its label', () => {
+    expect(returnToUnpaidTitle('چک 594227')).toBe('برگشت چک 594227 به پرداخت‌نشده');
+    expect(awaitCollectionTitle('چک 594227')).toBe('در انتظار وصول چک 594227');
   });
 
   it('names a receipt Nosa no longer holds in its mismatch flag', () => {
@@ -272,6 +326,16 @@ describe('the customer account vocabulary', () => {
         'set-opening-credit',
         { amount: 25000000, receipt: null, obligation: null },
         'ثبت اعتبار اولیه: ۲۵٬۰۰۰٬۰۰۰',
+      ],
+      [
+        'return-cheque',
+        { amount: null, obligation: null, receipt: { ...RECEIPT_REF, label: 'چک 594227' } },
+        'برگشت چک به پرداخت‌نشده: چک 594227',
+      ],
+      [
+        'await-cheque',
+        { amount: null, obligation: null, receipt: { ...RECEIPT_REF, label: 'چک 594227' } },
+        'در انتظار وصول: چک 594227',
       ],
     ] as const)('words a %s entry', (action, fields, text) => {
       expect(historyEntryText(entry(action, fields))).toBe(text);

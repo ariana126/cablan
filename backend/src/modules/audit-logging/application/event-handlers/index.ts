@@ -9,6 +9,8 @@ import { OrderDeletedAuditHandler } from '@audit-logging/application/event-handl
 import { OrderEditedAuditHandler } from '@audit-logging/application/event-handlers/boms/order-edited.handler';
 import { OrderMiCodeAddedAuditHandler } from '@audit-logging/application/event-handlers/boms/order-mi-code-added.handler';
 import { AllocationUndoneAuditHandler } from '@audit-logging/application/event-handlers/finance/allocation-undone.handler';
+import { ChequeAwaitingCollectionAuditHandler } from '@audit-logging/application/event-handlers/finance/cheque-awaiting-collection.handler';
+import { ChequeReturnedToUnpaidAuditHandler } from '@audit-logging/application/event-handlers/finance/cheque-returned-to-unpaid.handler';
 import { ConversionUndoneAuditHandler } from '@audit-logging/application/event-handlers/finance/conversion-undone.handler';
 import { CreditMoveUndoneAuditHandler } from '@audit-logging/application/event-handlers/finance/credit-move-undone.handler';
 import { CreditSpendUndoneAuditHandler } from '@audit-logging/application/event-handlers/finance/credit-spend-undone.handler';
@@ -189,6 +191,8 @@ export const EventHandlers = [
   CreditSpentAuditHandler,
   CreditSpendUndoneAuditHandler,
   ReceiptSetAsideAuditHandler,
+  ChequeReturnedToUnpaidAuditHandler,
+  ChequeAwaitingCollectionAuditHandler,
   ReceiptBroughtBackAuditHandler,
   OpeningCreditSetAuditHandler,
 ];

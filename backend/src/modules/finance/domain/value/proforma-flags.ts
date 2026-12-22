@@ -1,11 +1,14 @@
+import { BOUNCED_CHEQUE_FLAGS, bouncedChequeFlag } from './account-flags';
 import { CalendarDate } from './calendar-date.vo';
+import { ChequeBounce } from './cheque-standing';
 import { ProformaStatusName } from './proforma-status-name';
 import { ProformaSummary } from './proforma-summary';
+import { ActiveSettlement } from './settled-obligations';
 import { resolveSettlement, SettlementStanding } from './settlement-terms';
 
 /**
  * What needs follow-up on a pro-forma (area 1's design §5.2, then area 2's
- * §5.4, then area 3's §5.5, then area 4's §5.6), in this order.
+ * §5.4, then area 3's §5.5, then area 4's §5.6, then area 5's §5.3), in this order.
  */
 export const PROFORMA_FLAGS = [
   'expires-soon',
@@ -17,6 +20,7 @@ export const PROFORMA_FLAGS = [
   'invoice-to-convert',
   'invoice-mismatch',
   'customer-mismatch',
+  ...BOUNCED_CHEQUE_FLAGS,
 ] as const;
 
 export type ProformaFlag = (typeof PROFORMA_FLAGS)[number];
@@ -123,4 +127,27 @@ export function invoiceFlags(
   });
   if (mismatched) flags.push('invoice-mismatch');
   return flags;
+}
+
+/**
+ * The flags of the bounced cheques a pro-forma's obligations are settled by
+ * (area 5, design §5.3), at any status: each active allocation's, once each.
+ * A credit spend names no receipt — credit is pooled — and flags nothing.
+ * `bounceOf` is the bounce in force of a receipt the sales data holds now.
+ */
+export function bouncedChequeFlags(
+  settlements: readonly Pick<
+    ActiveSettlement,
+    'amount' | 'receiptReference' | 'awaitedBounces'
+  >[],
+  bounceOf: (receiptReference: string) => ChequeBounce | null,
+): ProformaFlag[] {
+  const raised = new Set(
+    settlements.map(({ amount, receiptReference, awaitedBounces }) =>
+      receiptReference === null
+        ? null
+        : bouncedChequeFlag(bounceOf(receiptReference), amount, awaitedBounces),
+    ),
+  );
+  return BOUNCED_CHEQUE_FLAGS.filter((flag) => raised.has(flag));
 }

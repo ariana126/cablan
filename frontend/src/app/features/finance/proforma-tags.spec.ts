@@ -52,6 +52,8 @@ describe('the pro-forma tags', () => {
     ['invoice-to-convert', 'فاکتور تبدیل‌نشده'],
     ['invoice-mismatch', 'مغایرت فاکتور'],
     ['customer-mismatch', 'مغایرت مشتری'],
+    ['bounced-cheque', 'چک برگشتی'],
+    ['bounced-cheque-awaiting', 'چک برگشتی در انتظار وصول'],
   ] as const)('reads the %s flag as exactly its label, the icon hidden', async (flag, label) => {
     const { flag: shown, root } = await render('awaiting', flag);
 

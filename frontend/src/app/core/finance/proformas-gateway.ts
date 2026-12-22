@@ -24,7 +24,8 @@ export type AppProformaStatus = 'awaiting' | 'approved' | 'void' | 'closed';
  * What needs follow-up as of today in Tehran, in the API's order; the expiry two only while open,
  * the two settlement ones (finance area 2) only while approved, and never both of those; the two
  * invoice ones (finance area 3) in any status, and (area 4) settlements from an account other than
- * its customer's now in any status.
+ * its customer's now in any status; (area 5) an allocation from a bounced cheque, undecided or
+ * awaiting collection, in any status.
  */
 export type AppProformaFlag =
   | 'expires-soon'
@@ -35,7 +36,9 @@ export type AppProformaFlag =
   | 'obligations-mismatch'
   | 'invoice-to-convert'
   | 'invoice-mismatch'
-  | 'customer-mismatch';
+  | 'customer-mismatch'
+  | 'bounced-cheque'
+  | 'bounced-cheque-awaiting';
 
 /** A status move, in the API's order. */
 export type AppProformaMoveKind = 'approve' | 'step-back' | 'void' | 'close' | 'reopen';

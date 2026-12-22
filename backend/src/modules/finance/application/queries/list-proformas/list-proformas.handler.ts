@@ -11,11 +11,13 @@ import {
 import { CalendarDate } from '@finance/domain/value/calendar-date.vo';
 import { LinkedInvoice } from '@finance/domain/value/linked-invoice';
 import {
+  bouncedChequeFlags,
   invoiceFlags,
   proformaFlags,
   settlementFlags,
 } from '@finance/domain/value/proforma-flags';
 import { ProformaSummary } from '@finance/domain/value/proforma-summary';
+import { bounceOf } from '@finance/domain/value/receipt';
 import {
   ActiveSettlement,
   SettledObligations,
@@ -33,8 +35,9 @@ import { ListProformasQuery } from './list-proformas.query';
  * newest first — by date, then by number — every status. One read of the
  * sales data's pro-formas, one of its linked invoices (area 3 — never one
  * per pro-forma), one of the status records and (area 4) one of the active
- * settlements on their obligations, for `customer-mismatch`, matched by reference; a
- * pro-forma without a record is awaiting. Flags are as of today in Tehran
+ * settlements on their obligations, for `customer-mismatch`, matched by
+ * reference, and (area 5) one of the receipts allocated to them, when there
+ * is any, for the bounced cheques' flags; a pro-forma without a record is awaiting. Flags are as of today in Tehran
  * and, for the settlement's, the final amount the sales data reads now.
  * `SalesDataUnavailable` propagates.
  */
@@ -55,6 +58,14 @@ export class ListProformasHandler implements IQueryHandler<ListProformasQuery> {
     const rows = await this.statuses.currentStatuses();
     const settled = await this.settlements.activeOn(
       proformas.map((proforma) => proforma.reference),
+    );
+    const allocated = SettledObligations.of(settled).receiptReferences();
+    const receipts =
+      allocated.length === 0
+        ? []
+        : await this.salesDocuments.receiptsByReferences(allocated);
+    const bounces = new Map(
+      receipts.map((receipt) => [receipt.reference, bounceOf(receipt)]),
     );
     const settledByProforma = new Map<string, ActiveSettlement[]>();
     for (const settlement of settled) {
@@ -79,6 +90,7 @@ export class ListProformasHandler implements IQueryHandler<ListProformasQuery> {
         const record = records.get(proforma.reference);
         const status = record?.status ?? 'awaiting';
         const approvalDate = record?.approvalDate ?? null;
+        const settlements = settledByProforma.get(proforma.reference) ?? [];
         return {
           proforma,
           status,
@@ -90,11 +102,15 @@ export class ListProformasHandler implements IQueryHandler<ListProformasQuery> {
               linked.get(proforma.reference) ?? [],
               record?.activeConversions ?? [],
             ),
-            ...(SettledObligations.of(
-              settledByProforma.get(proforma.reference) ?? [],
-            ).fromAccountOtherThan(proforma.customer?.detailCode ?? null)
+            ...(SettledObligations.of(settlements).fromAccountOtherThan(
+              proforma.customer?.detailCode ?? null,
+            )
               ? (['customer-mismatch'] as const)
               : []),
+            ...bouncedChequeFlags(
+              settlements,
+              (reference) => bounces.get(reference) ?? null,
+            ),
           ],
         };
       });

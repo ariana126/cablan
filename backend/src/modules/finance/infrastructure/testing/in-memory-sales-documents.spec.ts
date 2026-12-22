@@ -2,6 +2,7 @@ import { CalendarDate } from '@finance/domain/value/calendar-date.vo';
 import { FinanceStartDate } from '@finance/domain/value/finance-start-date.vo';
 
 import {
+  HeldChequeMove,
   HeldProforma,
   InMemorySalesDocuments,
 } from './in-memory-sales-documents';
@@ -321,6 +322,7 @@ describe('InMemorySalesDocuments receipts (area 4)', () => {
           number: '594227',
           bank: 'ملت',
           dueDate: CalendarDate.fromString('2026-10-18'),
+          standing: { state: 'in-hand', bounce: null },
         },
         amount: 40_000_000n,
       }),
@@ -358,5 +360,92 @@ describe('InMemorySalesDocuments receipts (area 4)', () => {
     sut.clear();
 
     expect(await sut.receiptsSince(START)).toEqual([]);
+  });
+});
+
+describe('InMemorySalesDocuments cheque moves (area 5)', () => {
+  const PARS = { detailCode: '02/1/002', name: 'الکتریک پارس' };
+
+  /** The one cheque of voucher 530, received on 2026-12-17, after `moves`. */
+  async function chequeAfter(moves?: HeldChequeMove[]) {
+    const sut = new InMemorySalesDocuments();
+    sut.replaceReceiptsWith(
+      [
+        {
+          voucherNumber: '530',
+          date: '2026-12-17',
+          customer: PARS,
+          description: null,
+          amount: 8_000_000n,
+        },
+      ],
+      [
+        {
+          voucherNumber: '530',
+          number: '594227',
+          bank: null,
+          dueDate: '2026-12-19',
+          detailCode: PARS.detailCode,
+          amount: 8_000_000n,
+          moves,
+        },
+      ],
+    );
+    const [receipt] = await sut.receiptsSince(START);
+    return receipt.cheque?.standing;
+  }
+
+  it('answers a cheque with no moves as in hand', async () => {
+    const inHand = { state: 'in-hand', bounce: null };
+
+    expect(await chequeAfter()).toEqual(inHand);
+    expect(await chequeAfter([])).toEqual(inHand);
+  });
+
+  it('answers a bounced cheque with its bounce, named after the cheque', async () => {
+    expect(await chequeAfter([{ to: 'bounced', date: '2026-12-20' }])).toEqual({
+      state: 'bounced',
+      bounce: {
+        reference: 'chq-530-594227-b1',
+        on: CalendarDate.fromString('2026-12-20'),
+      },
+    });
+  });
+
+  it.each([
+    ['passed-on', [{ to: 'passed-on', date: '2026-12-19' }]],
+    ['in-collection', [{ to: 'collection', date: '2026-12-19' }]],
+    [
+      'cashed',
+      [
+        { to: 'collection', date: '2026-12-19' },
+        { to: 'bank', date: '2026-12-19' },
+      ],
+    ],
+    [
+      'handed-back',
+      [
+        { to: 'passed-on', date: '2026-12-19' },
+        { to: 'bounced', date: '2026-12-20' },
+        { to: 'handed-back', date: '2026-12-21' },
+      ],
+    ],
+  ] as [string, HeldChequeMove[]][])(
+    'answers a cheque as %s after its moves',
+    async (state, moves) => {
+      const standing = await chequeAfter(moves);
+
+      expect(standing?.state).toBe(state);
+    },
+  );
+
+  it('numbers the bounces of one cheque, the latest in force', async () => {
+    const standing = await chequeAfter([
+      { to: 'bounced', date: '2026-12-20' },
+      { to: 'collection', date: '2026-12-21' },
+      { to: 'bounced', date: '2026-12-22' },
+    ]);
+
+    expect(standing?.bounce?.reference).toBe('chq-530-594227-b2');
   });
 });

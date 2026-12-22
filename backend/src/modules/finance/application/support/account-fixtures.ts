@@ -1,5 +1,6 @@
 import { CustomerAccount } from '@finance/domain/customer-account.aggregate';
 import { CalendarDate } from '@finance/domain/value/calendar-date.vo';
+import { ChequeStanding } from '@finance/domain/value/cheque-standing';
 import { Obligation } from '@finance/domain/value/obligation';
 import { Receipt } from '@finance/domain/value/receipt';
 import { SettledObligations } from '@finance/domain/value/settled-obligations';
@@ -31,7 +32,7 @@ export function deposit(
   };
 }
 
-/** A split cheque of the customer, received in voucher `voucher`. */
+/** A split cheque of the customer, received in voucher `voucher`, in hand unless said. */
 export function cheque(
   voucher: string,
   number: string,
@@ -46,8 +47,29 @@ export function cheque(
       number,
       bank: 'ملت',
       dueDate: CalendarDate.fromString('2026-10-18'),
+      standing: { state: 'in-hand', bounce: null },
     },
     ...overrides,
+  });
+}
+
+/** `receipt`, a split cheque, with `standing` instead. */
+export function standingAt(
+  receipt: Receipt,
+  standing: ChequeStanding,
+): Receipt {
+  return { ...receipt, cheque: { ...receipt.cheque!, standing } };
+}
+
+/** `receipt`, a split cheque, bounced on `on` by the move `bounceReference`. */
+export function bounced(
+  receipt: Receipt,
+  bounceReference = 'mv-3',
+  on = '2026-12-23',
+): Receipt {
+  return standingAt(receipt, {
+    state: 'bounced',
+    bounce: { reference: bounceReference, on: CalendarDate.fromString(on) },
   });
 }
 
@@ -93,6 +115,49 @@ export function accountSettling(
       at,
       customerName: CUSTOMER_NAME,
     },
+  );
+  account.releaseEvents();
+  return account;
+}
+
+/**
+ * The customer's account that moved the whole of `receipt` to credit and
+ * spent it on `obligation` of `ref-1` (version 2), events released.
+ */
+export function accountSpendingCreditOf(
+  receipt: Receipt,
+  obligation: Obligation,
+  at: Date,
+): CustomerAccount {
+  const account = CustomerAccount.opened(CUSTOMER_CODE);
+  const context = {
+    by: { userId: 'user-0', name: 'یاشار' },
+    at,
+    customerName: CUSTOMER_NAME,
+  };
+  account.moveToCredit(0, receipt.reference, receipt, receipt.amount, context);
+  account.spendCredit(
+    1,
+    [
+      {
+        target: {
+          found: 'obligation',
+          obligation: {
+            proformaReference: 'ref-1',
+            proformaNumber: '1405090801',
+            obligationId: obligation.id.asString(),
+            title: obligation.termTitle,
+            kind: 'firm',
+            active: true,
+            amount: obligation.amount,
+            customerDetailCode: CUSTOMER_CODE,
+            settled: SettledObligations.none(),
+          },
+        },
+        amount: receipt.amount,
+      },
+    ],
+    context,
   );
   account.releaseEvents();
   return account;

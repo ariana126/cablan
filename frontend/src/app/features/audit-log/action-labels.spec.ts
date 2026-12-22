@@ -47,6 +47,9 @@ describe('ACTION_LABELS', () => {
     ['ReceiptSetAside', 'خارج کردن از فرآیند فروش'],
     ['ReceiptBroughtBack', 'بازگرداندن به فرآیند فروش'],
     ['OpeningCreditSet', 'ثبت اعتبار اولیه'],
+    // Finance area 5: what was decided about a bounced cheque.
+    ['ChequeReturnedToUnpaid', 'برگشت چک به پرداخت‌نشده'],
+    ['ChequeAwaitingCollection', 'در انتظار وصول چک'],
   ] as const)("names the '%s' action in Persian", (action, label) => {
     expect(ACTION_LABELS[action]).toBe(label);
   });

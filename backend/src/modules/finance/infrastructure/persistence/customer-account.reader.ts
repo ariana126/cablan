@@ -12,7 +12,7 @@ import {
 /**
  * (Area 4) customer accounts for the read side, on `PrismaService`. The list
  * reads every account **without its history** — only the row, its
- * settlements and set-asides, what the totals and flags need — so its cost
+ * settlements, set-asides and cheque waits, what the totals and flags need — so its cost
  * does not grow with the history; a page reads one account whole.
  */
 @Injectable()

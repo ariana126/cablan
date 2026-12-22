@@ -309,6 +309,15 @@ describe('ProformasPage', () => {
     expect(tags).toEqual(['فاکتور تبدیل‌نشده', 'مغایرت فاکتور']);
   });
 
+  it('shows the two bounced-cheque flags as tags too', async () => {
+    const root = await answered({
+      items: [{ ...PROFORMAS[0], flags: ['bounced-cheque', 'bounced-cheque-awaiting'] }],
+    });
+
+    const tags = [...(table(root)?.querySelectorAll('td.mat-column-flags li') ?? [])].map(text);
+    expect(tags).toEqual(['چک برگشتی', 'چک برگشتی در انتظار وصول']);
+  });
+
   describe('the «وضعیت» filter', () => {
     async function choose(
       fixture: { whenStable(): Promise<unknown> },

@@ -615,6 +615,17 @@ describe('ProformaPage', () => {
       expect(items[1]).toBe('مغایرت مبلغ با تعهدات : شرایط تسویه را با مبلغ تازه دوباره ثبت کنید.');
     });
 
+    it('names the bounced-cheque flags in «هشدارها» with where to decide', async () => {
+      const { root } = await loaded({
+        ...SETTLED,
+        flags: ['bounced-cheque', 'bounced-cheque-awaiting'],
+      });
+
+      const items = [...(region(root, 'هشدارها')?.querySelectorAll('li') ?? [])].map(text);
+      expect(items[0]).toMatch(/^چک برگشتی : .*«حساب مشتری»/);
+      expect(items[1]).toMatch(/^چک برگشتی در انتظار وصول : .*«حساب مشتری»/);
+    });
+
     it('names a terms or deliveries change in the history', async () => {
       const { root } = await loaded({
         ...SETTLED,

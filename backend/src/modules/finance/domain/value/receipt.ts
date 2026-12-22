@@ -1,4 +1,5 @@
 import { CalendarDate } from './calendar-date.vo';
+import { ChequeBounce, ChequeStanding } from './cheque-standing';
 
 /**
  * What a receipt is (design R2): a cheque the sales data records as one
@@ -14,19 +15,20 @@ export interface ReceiptCustomer {
   readonly name: string;
 }
 
-/** A received cheque's own facts: its number, bank (when recorded) and due date. */
+/** A received cheque's own facts: its number, bank (when recorded) and due date, and what became of it (area 5). */
 export interface ReceiptCheque {
   readonly number: string;
   readonly bank: string | null;
   readonly dueDate: CalendarDate;
+  readonly standing: ChequeStanding;
 }
 
 /**
  * Money a customer paid, as the sales data holds it now (design §5.1, R1) —
  * read live, never stored: Cablan's records hold its reference alone (D4).
  * A credit line on the customer's receivables ledger dated on or after the
- * start date, or — when a voucher's cheque lines and the customer's cheques
- * in it add up alike — each of those cheques instead (`cheque` set).
+ * start date, or — when one set of a voucher's lines adds up to the cheques
+ * the customer gave in it — each of those cheques instead (`cheque` set).
  */
 export interface Receipt {
   /** The source's key, opaque: a line's and a cheque's are never confused. */
@@ -48,8 +50,16 @@ export interface Receipt {
   readonly cheque: ReceiptCheque | null;
   /** In whole Rial, rounded as area 0 rounds. */
   readonly amount: bigint;
-  /** A line kept because its voucher's cheque lines and the customer's cheques in it differ (design §5.1). */
+  /** A line kept because no one set of its voucher's lines adds up to the customer's cheques in it (area 5, design §5.1). */
   readonly chequeMismatch: boolean;
+}
+
+/**
+ * The bounce in force of `receipt` (area 5, design §5.2) — `null` for
+ * anything but a split cheque, a cheque that never bounced, or one cashed.
+ */
+export function bounceOf(receipt: Receipt | null): ChequeBounce | null {
+  return receipt?.cheque?.standing.bounce ?? null;
 }
 
 /**

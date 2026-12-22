@@ -1,9 +1,12 @@
 import { CalendarDate } from '@finance/domain/value/calendar-date.vo';
+import { ChequeStanding } from '@finance/domain/value/cheque-standing';
 
 import { groupReceipts, ReceiptCheque, ReceiptLine } from './receipt-grouping';
 
 const KARIMI = { detailCode: '02/1/002', name: 'کریمی' };
 const POUR = { detailCode: '02/5/620', name: 'پور جعفری' };
+
+const PASSED_ON: ChequeStanding = { state: 'passed-on', bounce: null };
 
 function line(
   key: string,
@@ -37,6 +40,7 @@ function cheque(
     bank: 'ملت',
     dueDate: CalendarDate.fromString('2027-01-10'),
     amount,
+    standing: PASSED_ON,
     ...overrides,
   };
 }
@@ -113,6 +117,7 @@ describe('groupReceipts (design §5.1)', () => {
           number: '594221',
           bank: 'ملت',
           dueDate: CalendarDate.fromString('2027-01-10'),
+          standing: PASSED_ON,
         },
         amount: 25_000_000n,
         chequeMismatch: false,
@@ -226,5 +231,101 @@ describe('groupReceipts (design §5.1)', () => {
     expect(twelve.every((each) => !each.chequeMismatch)).toBe(true);
     expect(thirteen).toHaveLength(13);
     expect(thirteen.every((each) => each.chequeMismatch)).toBe(true);
+  });
+});
+
+/** Each receipt as its reference, voucher and whether it is a mismatch. */
+function read(lines: ReceiptLine[], cheques: ReceiptCheque[]) {
+  return groupReceipts(lines, cheques).map((each) => [
+    each.reference,
+    each.voucherNumber,
+    each.chequeMismatch,
+  ]);
+}
+
+describe('groupReceipts of a cheque that enters the hand again (area 5)', () => {
+  const LATER = { date: CalendarDate.fromString('2026-12-20') };
+  const RECEIVED = line('1', '520', 80n);
+  const FIRST = cheque('7', '520', 80n);
+  const AGAIN = cheque('7', '530', 80n);
+
+  it('counts a cheque given twice in one voucher once', () => {
+    expect(read([RECEIVED], [FIRST, FIRST])).toEqual([['chq-7', '520', false]]);
+  });
+
+  it('is a receipt in its first voucher alone, the line of its return replaced too', () => {
+    const lines = [RECEIVED, line('2', '530', 80n, LATER)];
+
+    expect(read(lines, [FIRST, AGAIN])).toEqual([['chq-7', '520', false]]);
+  });
+
+  it('tells its first voucher by date, whatever order the vouchers come in', () => {
+    const lines = [line('2', '530', 80n, LATER), RECEIVED];
+
+    expect(read(lines, [AGAIN, FIRST])).toEqual([['chq-7', '520', false]]);
+  });
+
+  it('takes the voucher given first of two on one day', () => {
+    const lines = [line('2', '530', 80n), RECEIVED];
+
+    expect(read(lines, [FIRST, AGAIN])).toEqual([['chq-7', '520', false]]);
+  });
+
+  it('keeps the customer’s cash of the voucher it returns in, unflagged', () => {
+    const cash = line('2', '530', 50n, LATER);
+
+    const receipts = groupReceipts([RECEIVED, cash], [FIRST, AGAIN]);
+
+    expect(
+      receipts.map((each) => [each.reference, each.kind, each.chequeMismatch]),
+    ).toEqual([
+      ['chq-7', 'cheque', false],
+      ['ln-2', 'cash', false],
+    ]);
+  });
+
+  it('keeps the cash beside the line of its return', () => {
+    const lines = [
+      RECEIVED,
+      line('2', '530', 50n, LATER),
+      line('3', '530', 80n, LATER),
+    ];
+
+    expect(read(lines, [FIRST, AGAIN])).toEqual([
+      ['chq-7', '520', false],
+      ['ln-2', '530', false],
+    ]);
+  });
+
+  it('keeps every line as cash when several sets add up to the returned cheque', () => {
+    const lines = [
+      RECEIVED,
+      line('2', '530', 80n, LATER),
+      line('3', '530', 80n, LATER),
+    ];
+
+    expect(read(lines, [FIRST, AGAIN])).toEqual([
+      ['chq-7', '520', false],
+      ['ln-2', '530', false],
+      ['ln-3', '530', false],
+    ]);
+  });
+
+  it('still reads a cheque first received in the voucher another returns in', () => {
+    const lines = [RECEIVED, line('2', '530', 30n, LATER)];
+
+    expect(read(lines, [FIRST, AGAIN, cheque('8', '530', 30n)])).toEqual([
+      ['chq-7', '520', false],
+      ['chq-8', '530', false],
+    ]);
+  });
+
+  it('still marks the lines when the cheques first received there do not add up either', () => {
+    const lines = [RECEIVED, line('2', '530', 31n, LATER)];
+
+    expect(read(lines, [FIRST, AGAIN, cheque('8', '530', 30n)])).toEqual([
+      ['chq-7', '520', false],
+      ['ln-2', '530', true],
+    ]);
   });
 });

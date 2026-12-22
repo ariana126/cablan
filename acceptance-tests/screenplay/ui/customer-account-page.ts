@@ -104,6 +104,9 @@ export const CustomerAccountPage = {
    * <label> به اعتبار», «خارج کردن <label> از فرآیند فروش», «بازگرداندن <label> به فرآیند فروش»; an
    * active settlement's «برگشت <settlement>»; the page's «تسویه از اعتبار» and (System Admin only)
    * «ثبت اعتبار اولیه». An action not allowed has no button.
+   *
+   * ASSUMPTION (area 5, `docs/superpowers/plans/2026-12-22-finance-cheques.md`): a bounced cheque's
+   * row adds «برگشت <label> به پرداخت‌نشده» and «در انتظار وصول <label>».
    */
   button: (name: string) =>
     PageElement.located(By.role('button', { name, exact: true })).describedAs(

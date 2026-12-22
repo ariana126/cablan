@@ -212,6 +212,7 @@ model CustomerAccountRecord {
   version       Int
   settlements   CustomerAccountSettlement[]
   setAsides     CustomerAccountSetAside[]
+  chequeWaits   CustomerAccountChequeWait[]
   entries       CustomerAccountEntry[]
 
   @@map("customer_account")
@@ -283,6 +284,30 @@ model CustomerAccountSetAside {
   @@map("customer_account_set_aside")
 }
 
+// A bounced cheque left to be collected again («در انتظار وصول», area 5), for
+// one bounce of it: inserted once, never changed or deleted.
+model CustomerAccountChequeWait {
+  id               String   @id
+  detailCode       String   @map("detail_code")
+  // 0-based, in the order made.
+  position         Int
+  // Nosa's key for the receipt (opaque).
+  receiptReference String   @map("receipt_reference")
+  // Nosa's key for the move that recorded the bounce (opaque).
+  bounceReference  String   @map("bounce_reference")
+  byUserId         String   @map("by_user_id")
+  byName           String   @map("by_name")
+  awaitedAt        DateTime @map("awaited_at") @db.Timestamptz
+  reason           String
+  // The account's version the write produced.
+  version          Int
+
+  account CustomerAccountRecord @relation(fields: [detailCode], references: [detailCode], onDelete: Restrict)
+
+  @@unique([detailCode, position])
+  @@map("customer_account_cheque_wait")
+}
+
 // One entry of an account's history — one per row of a write; never edited
 // or deleted.
 model CustomerAccountEntry {
@@ -291,7 +316,7 @@ model CustomerAccountEntry {
   position          Int
   // 'allocate' | 'undo-allocation' | 'move-to-credit' | 'undo-credit-move' |
   // 'spend-credit' | 'undo-credit-spend' | 'set-aside' | 'bring-back' |
-  // 'set-opening-credit'
+  // 'set-opening-credit' | 'return-cheque' | 'await-cheque'
   action            String
   byUserId          String   @map("by_user_id")
   byName            String   @map("by_name")

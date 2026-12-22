@@ -1,5 +1,6 @@
 import {
   accountSettling,
+  bounced,
   cheque,
   CUSTOMER_CODE,
   CUSTOMER_NAME,
@@ -179,5 +180,44 @@ describe('ListCustomerAccountsHandler', () => {
     ]);
     expect(items[0].firmOutstanding).toBe(firmBefore - 13_000_000n);
     expect(items[1].firmOutstanding).toBe(0n);
+  });
+
+  it('counts nothing of a bounced cheque as unallocated, flagging it until it is decided on', async () => {
+    const { sut, salesDocuments, accounts, record } = await makeSut();
+    const received = cheque('530', '594227', 8_000_000n);
+    salesDocuments.receives(bounced(received));
+    const account = accountSettling(
+      prepaymentOf(record),
+      5_000_000n,
+      APPROVED_AT,
+      CUSTOMER_CODE,
+      'ref-1',
+      received,
+    );
+    accounts.holds(account);
+
+    const [undecided] = await sut.execute();
+    account.awaitCheque(1, received.reference, bounced(received), 'دلیل', {
+      by: { userId: 'u', name: 'یاشار' },
+      at: APPROVED_AT,
+      customerName: null,
+    });
+    account.releaseEvents();
+    accounts.holds(account);
+    const [awaiting] = await sut.execute();
+
+    expect(undecided.unallocated).toBe(0n);
+    expect(undecided.flags).toEqual(['bounced-cheque']);
+    expect(awaiting.flags).toEqual(['bounced-cheque-awaiting']);
+  });
+
+  it('flags nothing on a bounced cheque nothing is used of, and counts none of it', async () => {
+    const { sut, salesDocuments } = await makeSut();
+    salesDocuments.receives(bounced(cheque('530', '594227', 8_000_000n)));
+
+    const [item] = await sut.execute();
+
+    expect(item.unallocated).toBe(0n);
+    expect(item.flags).toEqual([]);
   });
 });

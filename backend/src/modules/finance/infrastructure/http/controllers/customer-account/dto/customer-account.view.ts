@@ -21,6 +21,10 @@ import {
   ACCOUNT_SETTLEMENT_KINDS,
   type AccountSettlementKind,
 } from '@finance/domain/value/account-settlement';
+import {
+  CHEQUE_STATES,
+  type ChequeState,
+} from '@finance/domain/value/cheque-standing';
 import { RECEIPT_KINDS, ReceiptKind } from '@finance/domain/value/receipt';
 import {
   PAYMENT_METHODS,
@@ -101,6 +105,23 @@ export class ReceiptChequeView {
 
   @ApiProperty({ format: 'date', example: '2026-10-18' })
   dueDate: string;
+
+  @ApiProperty({
+    enum: [...CHEQUE_STATES],
+    description: 'What became of it, read from Nosa’s moves',
+    example: 'bounced',
+  })
+  state: ChequeState;
+
+  @ApiProperty({
+    type: String,
+    format: 'date',
+    nullable: true,
+    description:
+      'The day of the bounce in force; null when it never bounced, or was cashed since',
+    example: '2026-12-23',
+  })
+  bouncedOn: string | null;
 }
 
 export class SetAsideView {
@@ -178,7 +199,7 @@ export class ReceiptView {
 
   @ApiProperty({
     description:
-      'In Rial: max(0, amount − allocated − toCredit); 0 when set aside or not in Nosa',
+      'In Rial: max(0, amount − allocated − toCredit); 0 when set aside, a bounced cheque or not in Nosa',
     example: 17_000_000,
   })
   unallocated: number;
@@ -211,6 +232,19 @@ export class ReceiptView {
   @ApiProperty({ example: false })
   canBringBack: boolean;
 
+  @ApiProperty({
+    description:
+      'A bounced cheque of this customer with something active from it',
+    example: false,
+  })
+  canReturnToUnpaid: boolean;
+
+  @ApiProperty({
+    description: 'The same, not yet awaiting collection for this bounce',
+    example: false,
+  })
+  canAwaitCollection: boolean;
+
   static of(receipt: ReceiptReading, account: string): ReceiptView {
     return {
       reference: receipt.reference,
@@ -226,6 +260,8 @@ export class ReceiptView {
               number: receipt.cheque.number,
               bank: receipt.cheque.bank,
               dueDate: receipt.cheque.dueDate.asString(),
+              state: receipt.cheque.standing.state,
+              bouncedOn: receipt.cheque.standing.bounce?.on.asString() ?? null,
             },
       amount:
         receipt.amount === null ? null : exactRials(receipt.amount, account),
@@ -245,6 +281,8 @@ export class ReceiptView {
       canMoveToCredit: receipt.canMoveToCredit,
       canSetAside: receipt.canSetAside,
       canBringBack: receipt.canBringBack,
+      canReturnToUnpaid: receipt.canReturnToUnpaid,
+      canAwaitCollection: receipt.canAwaitCollection,
     };
   }
 }

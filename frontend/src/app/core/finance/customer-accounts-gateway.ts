@@ -14,12 +14,22 @@ import {
 import { AppPaymentMethod } from './proformas-gateway';
 import { AppReceiptRef, toAppReceiptRef } from './receipt-ref';
 
+/**
+ * A bounced cheque something is still settled from (finance area 5): nothing decided about this
+ * bounce yet, or left awaiting collection. One cheque raises one of the two.
+ */
+export type AppBouncedChequeFlag = 'bounced-cheque' | 'bounced-cheque-awaiting';
+
 /** What needs follow-up on a customer's account, in the API's fixed order. */
 export type AppCustomerAccountFlag =
-  'unallocated-receipt' | 'cheque-mismatch' | 'receipt-mismatch' | 'customer-mismatch';
+  | 'unallocated-receipt'
+  | 'cheque-mismatch'
+  | 'receipt-mismatch'
+  | 'customer-mismatch'
+  | AppBouncedChequeFlag;
 
 /** What needs follow-up on one receipt, in the API's fixed order. */
-export type AppReceiptFlag = 'cheque-mismatch' | 'receipt-mismatch';
+export type AppReceiptFlag = 'cheque-mismatch' | 'receipt-mismatch' | AppBouncedChequeFlag;
 
 /** One customer of the list: who it is, and what its account holds now (finance area 4). */
 export interface AppCustomerAccountSummary {
@@ -35,6 +45,10 @@ export interface AppCustomerAccountSummary {
   readonly flags: readonly AppCustomerAccountFlag[];
 }
 
+/** What became of a split cheque, read from its moves in Nosa (finance area 5). */
+export type AppChequeState =
+  'in-hand' | 'passed-on' | 'in-collection' | 'cashed' | 'bounced' | 'handed-back';
+
 /** A split cheque's own facts. */
 export interface AppReceiptCheque {
   /** An identifier: Latin digits. */
@@ -42,6 +56,9 @@ export interface AppReceiptCheque {
   readonly bank: string | null;
   /** ISO calendar date. */
   readonly dueDate: string;
+  readonly state: AppChequeState;
+  /** ISO calendar date of the bounce in force; `null` when it never bounced or was cashed since. */
+  readonly bouncedOn: string | null;
 }
 
 /** Who set a receipt aside from the sales process, when and why. */
@@ -78,6 +95,10 @@ export interface AppReceipt {
   readonly canMoveToCredit: boolean;
   readonly canSetAside: boolean;
   readonly canBringBack: boolean;
+  /** A bounced cheque something is settled from (area 5): all of it can be undone at once. */
+  readonly canReturnToUnpaid: boolean;
+  /** The same, not yet left awaiting collection for this bounce. */
+  readonly canAwaitCollection: boolean;
 }
 
 /** A firm obligation as an account refers to it. */
@@ -125,7 +146,9 @@ export type AppAccountAction =
   | 'undo-credit-spend'
   | 'set-aside'
   | 'bring-back'
-  | 'set-opening-credit';
+  | 'set-opening-credit'
+  | 'return-cheque'
+  | 'await-cheque';
 
 /** One row of the account's history (a write of several rows is several entries). */
 export interface AppAccountEntry {
@@ -193,6 +216,8 @@ function toAppReceipt(view: Partial<ReceiptView>): AppReceipt {
           number: view.cheque.number ?? '',
           bank: view.cheque.bank ?? null,
           dueDate: view.cheque.dueDate ?? '',
+          state: view.cheque.state ?? 'in-hand',
+          bouncedOn: view.cheque.bouncedOn ?? null,
         }
       : null,
     amount: view.amount ?? null,
@@ -211,6 +236,8 @@ function toAppReceipt(view: Partial<ReceiptView>): AppReceipt {
     canMoveToCredit: view.canMoveToCredit ?? false,
     canSetAside: view.canSetAside ?? false,
     canBringBack: view.canBringBack ?? false,
+    canReturnToUnpaid: view.canReturnToUnpaid ?? false,
+    canAwaitCollection: view.canAwaitCollection ?? false,
   };
 }
 
@@ -365,6 +392,20 @@ export class CustomerAccountsGateway {
 
   bringBack(account: AppAccountSeen, receiptReference: string, reason: string): Observable<void> {
     return this.api.customerAccountControllerBringBack({ ...account, receiptReference, reason });
+  }
+
+  /** A bounced cheque's every active allocation and move to credit undone, in one write (area 5). */
+  returnChequeToUnpaid(
+    account: AppAccountSeen,
+    receiptReference: string,
+    reason: string,
+  ): Observable<void> {
+    return this.api.customerAccountControllerReturnCheque({ ...account, receiptReference, reason });
+  }
+
+  /** A bounced cheque left as it is, awaiting collection: nothing is undone (area 5). */
+  awaitCheque(account: AppAccountSeen, receiptReference: string, reason: string): Observable<void> {
+    return this.api.customerAccountControllerAwaitCheque({ ...account, receiptReference, reason });
   }
 
   /** The System Admin's: a whole Rial amount ≥ 0. */

@@ -1,4 +1,11 @@
-import { accountFlags, customerMismatch, receiptFlags } from './account-flags';
+import {
+  accountFlags,
+  bouncedChequeFlag,
+  customerMismatch,
+  receiptFlags,
+} from './account-flags';
+import { CalendarDate } from './calendar-date.vo';
+import { ChequeBounce } from './cheque-standing';
 import { ActiveSettlement } from './settled-obligations';
 
 const UNUSED = { allocated: 0n, toCredit: 0n, unallocated: 30_000_000n };
@@ -11,28 +18,57 @@ const USED = {
 describe('receiptFlags', () => {
   it('flags nothing on a receipt held as the customer’s with room for what is used', () => {
     expect(
-      receiptFlags({ amount: 30_000_000n, chequeMismatch: false }, USED),
+      receiptFlags({ amount: 30_000_000n, chequeMismatch: false }, USED, null),
     ).toEqual([]);
   });
 
   it('flags a line kept for a cheque mismatch', () => {
-    expect(receiptFlags({ amount: 1n, chequeMismatch: true }, UNUSED)).toEqual([
-      'cheque-mismatch',
-    ]);
+    expect(
+      receiptFlags({ amount: 1n, chequeMismatch: true }, UNUSED, null),
+    ).toEqual(['cheque-mismatch']);
   });
 
   it('flags a receipt mismatch when the sales data no longer holds a used receipt as the customer’s', () => {
-    expect(receiptFlags(null, USED)).toEqual(['receipt-mismatch']);
+    expect(receiptFlags(null, USED, null)).toEqual(['receipt-mismatch']);
   });
 
   it('flags a receipt mismatch when its amount fell below what is used', () => {
     expect(
-      receiptFlags({ amount: 14_999_999n, chequeMismatch: true }, USED),
+      receiptFlags({ amount: 14_999_999n, chequeMismatch: true }, USED, null),
     ).toEqual(['cheque-mismatch', 'receipt-mismatch']);
   });
 
   it('flags no receipt mismatch on an unused receipt the sales data no longer holds', () => {
-    expect(receiptFlags(null, UNUSED)).toEqual([]);
+    expect(receiptFlags(null, UNUSED, null)).toEqual([]);
+  });
+});
+
+describe('receiptFlags of a bounced cheque (area 5)', () => {
+  it('flags the bounce last', () => {
+    expect(
+      receiptFlags(
+        { amount: 14_999_999n, chequeMismatch: false },
+        USED,
+        'bounced-cheque-awaiting',
+      ),
+    ).toEqual(['receipt-mismatch', 'bounced-cheque-awaiting']);
+  });
+});
+
+describe('bouncedChequeFlag (area 5, design §5.3)', () => {
+  const BOUNCE: ChequeBounce = {
+    reference: 'mv-7',
+    on: CalendarDate.fromString('2026-12-20'),
+  };
+
+  it.each<[string, ChequeBounce | null, bigint, string[], string | null]>([
+    ['no bounce in force', null, 5n, [], null],
+    ['nothing used of the cheque', BOUNCE, 0n, [], null],
+    ['no decision for the bounce', BOUNCE, 5n, [], 'bounced-cheque'],
+    ['awaiting collection', BOUNCE, 5n, ['mv-7'], 'bounced-cheque-awaiting'],
+    ['only an earlier bounce awaited', BOUNCE, 5n, ['mv-3'], 'bounced-cheque'],
+  ])('reads %s', (_, bounce, used, awaited, flag) => {
+    expect(bouncedChequeFlag(bounce, used, awaited)).toBe(flag);
   });
 });
 
@@ -44,12 +80,15 @@ describe('accountFlags', () => {
         receiptMismatch: true,
         chequeMismatch: true,
         unallocatedReceipt: true,
+        bouncedCheques: ['bounced-cheque-awaiting', 'bounced-cheque'],
       }),
     ).toEqual([
       'unallocated-receipt',
       'cheque-mismatch',
       'receipt-mismatch',
       'customer-mismatch',
+      'bounced-cheque',
+      'bounced-cheque-awaiting',
     ]);
     expect(
       accountFlags({
@@ -57,6 +96,7 @@ describe('accountFlags', () => {
         receiptMismatch: false,
         chequeMismatch: false,
         unallocatedReceipt: false,
+        bouncedCheques: [],
       }),
     ).toEqual([]);
   });
@@ -71,6 +111,7 @@ function settlement(accountDetailCode: string): ActiveSettlement {
     obligationId: 'ob-1',
     amount: 1n,
     receiptReference: 'rcp-1',
+    awaitedBounces: [],
     at: new Date('2026-12-15T06:30:00.000Z'),
   };
 }

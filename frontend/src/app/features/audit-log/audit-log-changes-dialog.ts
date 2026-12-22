@@ -76,6 +76,8 @@ const ACTED_LABELS: Readonly<Record<AppAuditAction, string>> = {
   ReceiptSetAside: 'از فرآیند فروش خارج‌شده',
   ReceiptBroughtBack: 'به فرآیند فروش بازگشته',
   OpeningCreditSet: 'اعتبار اولیه ثبت‌شده',
+  ChequeReturnedToUnpaid: 'چک به پرداخت‌نشده برگشته',
+  ChequeAwaitingCollection: 'چک در انتظار وصول گذاشته‌شده',
 };
 
 export interface AuditLogChangesDialogData {

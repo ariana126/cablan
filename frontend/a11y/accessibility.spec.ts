@@ -302,6 +302,8 @@ const SAMPLE_PROFORMAS: Readonly<Record<string, object>> = {
       'obligations-mismatch',
       'invoice-to-convert',
       'customer-mismatch',
+      'bounced-cheque',
+      'bounced-cheque-awaiting',
     ],
     allowedMoves: ['step-back', 'void', 'close'],
     history: [],
@@ -454,7 +456,14 @@ const SAMPLE_CUSTOMER_ACCOUNT = {
   creditBalance: 12000000,
   unallocated: 27000000,
   firmOutstanding: 26776000,
-  flags: ['unallocated-receipt', 'cheque-mismatch', 'receipt-mismatch', 'customer-mismatch'],
+  flags: [
+    'unallocated-receipt',
+    'cheque-mismatch',
+    'receipt-mismatch',
+    'customer-mismatch',
+    'bounced-cheque',
+    'bounced-cheque-awaiting',
+  ],
   receipts: [
     {
       reference: 'chq-530-594227',
@@ -463,7 +472,13 @@ const SAMPLE_CUSTOMER_ACCOUNT = {
       date: '2026-12-16',
       voucherNumber: '530',
       description: null,
-      cheque: { number: '594227', bank: null, dueDate: '2027-01-22' },
+      cheque: {
+        number: '594227',
+        bank: null,
+        dueDate: '2027-01-22',
+        state: 'in-hand',
+        bouncedOn: null,
+      },
       amount: 20000000,
       allocated: 0,
       toCredit: 0,
@@ -474,6 +489,8 @@ const SAMPLE_CUSTOMER_ACCOUNT = {
       canMoveToCredit: true,
       canSetAside: true,
       canBringBack: false,
+      canReturnToUnpaid: false,
+      canAwaitCollection: false,
     },
     {
       reference: 'rcp-520-1',
@@ -493,6 +510,63 @@ const SAMPLE_CUSTOMER_ACCOUNT = {
       canMoveToCredit: true,
       canSetAside: false,
       canBringBack: false,
+      canReturnToUnpaid: false,
+      canAwaitCollection: false,
+    },
+    // Finance area 5: a cheque that bounced, undecided, and one awaiting collection.
+    {
+      reference: 'chq-512-594228',
+      kind: 'cheque',
+      inNosa: true,
+      date: '2026-12-14',
+      voucherNumber: '512',
+      description: null,
+      cheque: {
+        number: '594228',
+        bank: 'ملت',
+        dueDate: '2026-12-19',
+        state: 'bounced',
+        bouncedOn: '2026-12-23',
+      },
+      amount: 8000000,
+      allocated: 8000000,
+      toCredit: 0,
+      unallocated: 0,
+      setAside: null,
+      flags: ['bounced-cheque'],
+      canAllocate: false,
+      canMoveToCredit: false,
+      canSetAside: false,
+      canBringBack: false,
+      canReturnToUnpaid: true,
+      canAwaitCollection: true,
+    },
+    {
+      reference: 'chq-512-594229',
+      kind: 'cheque',
+      inNosa: true,
+      date: '2026-12-14',
+      voucherNumber: '512',
+      description: null,
+      cheque: {
+        number: '594229',
+        bank: 'ملت',
+        dueDate: '2026-12-19',
+        state: 'handed-back',
+        bouncedOn: '2026-12-23',
+      },
+      amount: 8000000,
+      allocated: 8000000,
+      toCredit: 0,
+      unallocated: 0,
+      setAside: null,
+      flags: ['bounced-cheque-awaiting'],
+      canAllocate: false,
+      canMoveToCredit: false,
+      canSetAside: false,
+      canBringBack: false,
+      canReturnToUnpaid: true,
+      canAwaitCollection: false,
     },
     {
       reference: 'rcp-410-1',
@@ -512,6 +586,8 @@ const SAMPLE_CUSTOMER_ACCOUNT = {
       canMoveToCredit: false,
       canSetAside: false,
       canBringBack: true,
+      canReturnToUnpaid: false,
+      canAwaitCollection: false,
     },
   ],
   obligations: [
@@ -545,6 +621,20 @@ const SAMPLE_CUSTOMER_ACCOUNT = {
     },
   ],
   history: [
+    {
+      action: 'await-cheque',
+      by: 'کاربر نمونه',
+      at: '2026-12-24T09:30:00.000Z',
+      reason: 'مشتری قول وصول داد',
+      amount: null,
+      receipt: {
+        reference: 'chq-512-594229',
+        label: 'چک 594229',
+        description: null,
+        inNosa: true,
+      },
+      obligation: null,
+    },
     {
       action: 'spend-credit',
       by: 'کاربر نمونه',
@@ -654,7 +744,14 @@ async function seedAuthenticatedPage(page: Page): Promise<void> {
             finalAmount: 165920000,
             status: 'approved',
             approvalDate: '2026-12-01',
-            flags: ['expires-soon', 'no-detail-code', 'incomplete-terms', 'obligations-mismatch'],
+            flags: [
+              'expires-soon',
+              'no-detail-code',
+              'incomplete-terms',
+              'obligations-mismatch',
+              'bounced-cheque',
+              'bounced-cheque-awaiting',
+            ],
           },
           // Out of the default «باز» view; graded with «همه» chosen (`showEveryProforma`).
           {
@@ -719,7 +816,12 @@ async function seedAuthenticatedPage(page: Page): Promise<void> {
             unallocated: 27000000,
             creditBalance: 12000000,
             firmOutstanding: 26776000,
-            flags: ['unallocated-receipt', 'customer-mismatch'],
+            flags: [
+              'unallocated-receipt',
+              'customer-mismatch',
+              'bounced-cheque',
+              'bounced-cheque-awaiting',
+            ],
           },
           {
             detailCode: '02/5/700',
@@ -3261,6 +3363,23 @@ for (const colourScheme of colourSchemes) {
       const dialog = await openProformaMove(opened, name, name);
       await dialog.getByRole('button', { name: 'ثبت', exact: true }).click();
       await expect(dialog.getByText('دلیل را بنویسید.')).toBeVisible();
+    });
+  });
+
+  // Finance area 5: a decision on a bounced cheque, its credit already spent.
+  test(`a bounced cheque's return to unpaid refused has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
+    page,
+  }) => {
+    await seedAuthenticatedPage(page);
+    await refuse(page, '**/api/finance/customer-account/cheque-returns', {
+      type: `${PROBLEMS}/credit-already-spent`,
+    });
+    await auditRoute(page, ACCOUNT_ROUTE, colourScheme, async (opened) => {
+      const name = 'برگشت چک 594228 به پرداخت‌نشده';
+      const dialog = await openProformaMove(opened, name, name);
+      await dialog.getByRole('textbox', { name: 'دلیل' }).fill('مشتری نقد می‌دهد');
+      await dialog.getByRole('button', { name: 'ثبت', exact: true }).click();
+      await expect(dialog.getByRole('alert')).toBeVisible();
     });
   });
 

@@ -102,6 +102,7 @@ export class FinanceTestingController {
         dueDate: cheque.dueDate,
         detailCode: cheque.detailCode,
         amount: BigInt(cheque.amount),
+        moves: (cheque.moves ?? []).map(({ to, date }) => ({ to, date })),
       })),
     );
   }

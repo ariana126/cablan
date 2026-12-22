@@ -23478,7 +23478,9 @@
                               "CreditSpendUndone",
                               "ReceiptSetAside",
                               "ReceiptBroughtBack",
-                              "OpeningCreditSet"
+                              "OpeningCreditSet",
+                              "ChequeReturnedToUnpaid",
+                              "ChequeAwaitingCollection"
                             ],
                             "example": "Edited"
                           }
@@ -23677,7 +23679,9 @@
                           "CreditSpendUndone",
                           "ReceiptSetAside",
                           "ReceiptBroughtBack",
-                          "OpeningCreditSet"
+                          "OpeningCreditSet",
+                          "ChequeReturnedToUnpaid",
+                          "ChequeAwaitingCollection"
                         ]
                       },
                       "example": [
@@ -27505,6 +27509,26 @@
                       "properties": {
                         "type": {
                           "type": "string",
+                          "example": "https://my-api-doc.dev/problems/cheque-bounced"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Cheque Bounced"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "این چک برگشت خورده است و تا وصول نشود قابل استفاده نیست."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
                           "example": "https://my-api-doc.dev/problems/obligation-of-another-customer"
                         },
                         "title": {
@@ -27886,6 +27910,26 @@
                         "detail": {
                           "type": "string",
                           "example": "این دریافت خارج از فرآیند فروش است."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/cheque-bounced"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Cheque Bounced"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "این چک برگشت خورده است و تا وصول نشود قابل استفاده نیست."
                         }
                       }
                     },
@@ -29676,6 +29720,582 @@
           }
         ],
         "summary": "Bring a receipt set aside back into the sales process, with a reason",
+        "tags": [
+          "Finance"
+        ]
+      }
+    },
+    "/api/finance/customer-account/cheque-returns": {
+      "post": {
+        "operationId": "CustomerAccountController_returnCheque",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReceiptReasonDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Returned to unpaid"
+          },
+          "400": {
+            "description": "A malformed body (validation-error), or the account refuses the write",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/validation-error"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Validation Error"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "One or more fields failed validation."
+                        },
+                        "errors": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "field": {
+                                "type": "string",
+                                "example": "email"
+                              },
+                              "message": {
+                                "type": "string",
+                                "example": "email must be an email"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/cheque-not-bounced"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Cheque Not Bounced"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "این دریافت چک برگشتی نیست."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/bounced-cheque-unused"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Bounced Cheque Unused"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "از این چک تخصیص یا انتقال به اعتباری فعال نیست."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/proforma-move-reason-required"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Proforma Move Reason Required"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "دلیل را بنویسید."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/credit-already-spent"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Credit Already Spent"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "این اعتبار خرج شده است؛ ابتدا مصرف آن را برگردانید."
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "about:blank"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Unauthorized"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 401
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in user’s role may not do this"
+          },
+          "404": {
+            "description": "The customer, or what the request names of its account, is not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/customer-account-not-found"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Customer Account Not Found"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 404
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "حساب این مشتری یافت نشد."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/receipt-not-found"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Receipt Not Found"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 404
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "این دریافت در حساب این مشتری یافت نشد."
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The account changed since the version the user saw (`expectedVersion`), or another write won the race",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "https://my-api-doc.dev/problems/customer-account-changed"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Customer Account Changed"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 409
+                    },
+                    "detail": {
+                      "type": "string",
+                      "example": "این حساب را کاربر دیگری تغییر داده است؛ دوباره ببینید."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Nosa, where the sales documents are kept, cannot be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "https://my-api-doc.dev/problems/sales-data-unavailable"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Sales Data Unavailable"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 503
+                    },
+                    "detail": {
+                      "type": "string",
+                      "example": "اطلاعات نوسا در دسترس نیست"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Return a bounced cheque to unpaid, with a reason: every allocation and move to credit of it undone together",
+        "tags": [
+          "Finance"
+        ]
+      }
+    },
+    "/api/finance/customer-account/cheque-waits": {
+      "post": {
+        "operationId": "CustomerAccountController_awaitCheque",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReceiptReasonDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Awaiting collection"
+          },
+          "400": {
+            "description": "A malformed body (validation-error), or the account refuses the write",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/validation-error"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Validation Error"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "One or more fields failed validation."
+                        },
+                        "errors": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "field": {
+                                "type": "string",
+                                "example": "email"
+                              },
+                              "message": {
+                                "type": "string",
+                                "example": "email must be an email"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/cheque-not-bounced"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Cheque Not Bounced"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "این دریافت چک برگشتی نیست."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/bounced-cheque-unused"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Bounced Cheque Unused"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "از این چک تخصیص یا انتقال به اعتباری فعال نیست."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/cheque-already-awaiting"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Cheque Already Awaiting"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "این چک پیش‌تر در انتظار وصول ثبت شده است."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/proforma-move-reason-required"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Proforma Move Reason Required"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "دلیل را بنویسید."
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "about:blank"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Unauthorized"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 401
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in user’s role may not do this"
+          },
+          "404": {
+            "description": "The customer, or what the request names of its account, is not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/customer-account-not-found"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Customer Account Not Found"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 404
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "حساب این مشتری یافت نشد."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/receipt-not-found"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Receipt Not Found"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 404
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "این دریافت در حساب این مشتری یافت نشد."
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The account changed since the version the user saw (`expectedVersion`), or another write won the race",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "https://my-api-doc.dev/problems/customer-account-changed"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Customer Account Changed"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 409
+                    },
+                    "detail": {
+                      "type": "string",
+                      "example": "این حساب را کاربر دیگری تغییر داده است؛ دوباره ببینید."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Nosa, where the sales documents are kept, cannot be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "https://my-api-doc.dev/problems/sales-data-unavailable"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Sales Data Unavailable"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 503
+                    },
+                    "detail": {
+                      "type": "string",
+                      "example": "اطلاعات نوسا در دسترس نیست"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Leave a bounced cheque awaiting collection, with a reason: what it settled is kept",
         "tags": [
           "Finance"
         ]
@@ -32558,7 +33178,9 @@
                 "CreditSpendUndone",
                 "ReceiptSetAside",
                 "ReceiptBroughtBack",
-                "OpeningCreditSet"
+                "OpeningCreditSet",
+                "ChequeReturnedToUnpaid",
+                "ChequeAwaitingCollection"
               ]
             },
             "example": [
@@ -32690,7 +33312,9 @@
                 "obligations-mismatch",
                 "invoice-to-convert",
                 "invoice-mismatch",
-                "customer-mismatch"
+                "customer-mismatch",
+                "bounced-cheque",
+                "bounced-cheque-awaiting"
               ]
             }
           }
@@ -33331,7 +33955,9 @@
                 "obligations-mismatch",
                 "invoice-to-convert",
                 "invoice-mismatch",
-                "customer-mismatch"
+                "customer-mismatch",
+                "bounced-cheque",
+                "bounced-cheque-awaiting"
               ]
             }
           },
@@ -33994,7 +34620,9 @@
                 "unallocated-receipt",
                 "cheque-mismatch",
                 "receipt-mismatch",
-                "customer-mismatch"
+                "customer-mismatch",
+                "bounced-cheque",
+                "bounced-cheque-awaiting"
               ]
             }
           }
@@ -34038,12 +34666,34 @@
             "type": "string",
             "format": "date",
             "example": "2026-10-18"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "in-hand",
+              "passed-on",
+              "in-collection",
+              "cashed",
+              "bounced",
+              "handed-back"
+            ],
+            "description": "What became of it, read from Nosa’s moves",
+            "example": "bounced"
+          },
+          "bouncedOn": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "description": "The day of the bounce in force; null when it never bounced, or was cashed since",
+            "example": "2026-12-23"
           }
         },
         "required": [
           "number",
           "bank",
-          "dueDate"
+          "dueDate",
+          "state",
+          "bouncedOn"
         ]
       },
       "SetAsideView": {
@@ -34138,7 +34788,7 @@
           },
           "unallocated": {
             "type": "number",
-            "description": "In Rial: max(0, amount − allocated − toCredit); 0 when set aside or not in Nosa",
+            "description": "In Rial: max(0, amount − allocated − toCredit); 0 when set aside, a bounced cheque or not in Nosa",
             "example": 17000000
           },
           "setAside": {
@@ -34160,7 +34810,9 @@
               "type": "string",
               "enum": [
                 "cheque-mismatch",
-                "receipt-mismatch"
+                "receipt-mismatch",
+                "bounced-cheque",
+                "bounced-cheque-awaiting"
               ]
             }
           },
@@ -34178,6 +34830,16 @@
           },
           "canBringBack": {
             "type": "boolean",
+            "example": false
+          },
+          "canReturnToUnpaid": {
+            "type": "boolean",
+            "description": "A bounced cheque of this customer with something active from it",
+            "example": false
+          },
+          "canAwaitCollection": {
+            "type": "boolean",
+            "description": "The same, not yet awaiting collection for this bounce",
             "example": false
           }
         },
@@ -34198,7 +34860,9 @@
           "canAllocate",
           "canMoveToCredit",
           "canSetAside",
-          "canBringBack"
+          "canBringBack",
+          "canReturnToUnpaid",
+          "canAwaitCollection"
         ]
       },
       "AccountObligationView": {
@@ -34377,7 +35041,9 @@
               "undo-credit-spend",
               "set-aside",
               "bring-back",
-              "set-opening-credit"
+              "set-opening-credit",
+              "return-cheque",
+              "await-cheque"
             ],
             "example": "allocate"
           },
@@ -34472,7 +35138,9 @@
                 "unallocated-receipt",
                 "cheque-mismatch",
                 "receipt-mismatch",
-                "customer-mismatch"
+                "customer-mismatch",
+                "bounced-cheque",
+                "bounced-cheque-awaiting"
               ]
             }
           },

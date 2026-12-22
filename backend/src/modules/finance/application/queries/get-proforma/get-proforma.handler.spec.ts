@@ -1,6 +1,8 @@
 import { ProformaNotFound } from '@finance/application/exceptions';
 import {
   accountSettling,
+  bounced,
+  cheque,
   CUSTOMER_CODE,
   deposit,
   prepaymentOf,
@@ -417,7 +419,10 @@ describe('GetProformaHandler', () => {
   });
 });
 
-async function settledSut(accountCode = CUSTOMER_CODE) {
+async function settledSut(
+  accountCode = CUSTOMER_CODE,
+  receipt = deposit('520', 13_000_000n),
+) {
   const salesDocuments = new StubSalesDocuments();
   salesDocuments.answers(CONVERSION_PROFORMA);
   const statuses = new InMemoryProformaStatusRepository();
@@ -425,7 +430,14 @@ async function settledSut(accountCode = CUSTOMER_CODE) {
   await statuses.save(record);
   const prepayment = prepaymentOf(record);
   const accounts = new InMemoryCustomerAccountRepository().holds(
-    accountSettling(prepayment, 13_000_000n, NOW, accountCode),
+    accountSettling(
+      prepayment,
+      13_000_000n,
+      NOW,
+      accountCode,
+      'ref-1',
+      receipt,
+    ),
   );
   const sut = new GetProformaHandler(
     salesDocuments,
@@ -516,5 +528,15 @@ describe('GetProformaHandler with settlements (area 4)', () => {
 
     expect(same.flags).not.toContain('customer-mismatch');
     expect(other.flags).toContain('customer-mismatch');
+  });
+
+  it('flags a bounced cheque among what settles it (area 5), last', async () => {
+    const received = cheque('530', '594227', 13_000_000n);
+    const { sut, salesDocuments } = await settledSut('02/5/620', received);
+    salesDocuments.receives(bounced(received));
+
+    const detail = await sut.execute(new GetProformaQuery('ref-1'));
+
+    expect(detail.flags).toEqual(['customer-mismatch', 'bounced-cheque']);
   });
 });

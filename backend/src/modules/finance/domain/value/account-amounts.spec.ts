@@ -100,6 +100,17 @@ describe('receiptAmounts', () => {
     });
   });
 
+  it('reads nothing unallocated for a bounced cheque, keeping what is used', () => {
+    expect(
+      receiptAmounts(
+        'chq-512-594227',
+        8_000_000n,
+        [allocation(5_000_000n, { receiptReference: 'chq-512-594227' })],
+        true,
+      ),
+    ).toEqual({ allocated: 5_000_000n, toCredit: 0n, unallocated: 0n });
+  });
+
   it('reads nothing unallocated for a receipt Nosa no longer holds, keeping what is used', () => {
     expect(
       receiptAmounts('rcp-520-1', null, [allocation(13_000_000n)], false),

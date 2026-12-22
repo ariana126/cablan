@@ -33,7 +33,16 @@ describe('the pro-forma vocabulary', () => {
       'invoice-to-convert': 'فاکتور تبدیل‌نشده',
       'invoice-mismatch': 'مغایرت فاکتور',
       'customer-mismatch': 'مغایرت مشتری',
+      'bounced-cheque': 'چک برگشتی',
+      'bounced-cheque-awaiting': 'چک برگشتی در انتظار وصول',
     });
+  });
+
+  it('says how a bounced cheque is followed up — on the customer’s account', () => {
+    for (const flag of ['bounced-cheque', 'bounced-cheque-awaiting'] as const) {
+      expect(FLAG_FIXES[flag]).toContain('«حساب مشتری»');
+      expect(FLAG_FIXES[flag]).toContain('به پرداخت‌نشده برگردانید');
+    }
   });
 
   it('says how a customer mismatch is fixed — its settlements undone on the other account', () => {

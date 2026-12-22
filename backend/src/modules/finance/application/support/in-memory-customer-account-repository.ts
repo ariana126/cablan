@@ -1,3 +1,4 @@
+import { activeSettlementsOf } from '@finance/application/queries/list-customer-accounts/list-customer-accounts.handler';
 import { CustomerAccountReader } from '@finance/application/service/customer-account.reader';
 import {
   CustomerAccount,
@@ -73,27 +74,11 @@ export class InMemoryCustomerAccountRepository
   activeOn(proformaReferences: readonly string[]): Promise<ActiveSettlement[]> {
     const asked = new Set(proformaReferences);
     return Promise.resolve(
-      [...this.records.values()].flatMap((state) =>
-        CustomerAccount.fromPersistence(state)
-          .activeSettlements()
-          .filter(
-            (settlement) =>
-              settlement.kind !== 'credit-move' &&
-              asked.has(settlement.obligation!.proformaReference),
-          )
-          .map(
-            (settlement): ActiveSettlement => ({
-              id: settlement.id,
-              kind: settlement.kind as ActiveSettlement['kind'],
-              accountDetailCode: state.detailCode,
-              proformaReference: settlement.obligation!.proformaReference,
-              obligationId: settlement.obligation!.obligationId,
-              amount: settlement.amount,
-              receiptReference: settlement.receiptReference,
-              at: settlement.at,
-            }),
-          ),
-      ),
+      [...this.records.values()]
+        .flatMap((state) =>
+          activeSettlementsOf(CustomerAccount.fromPersistence(state)),
+        )
+        .filter((settlement) => asked.has(settlement.proformaReference)),
     );
   }
 
@@ -104,6 +89,7 @@ export class InMemoryCustomerAccountRepository
       version: account.version(),
       settlements: account.settlements().map((view) => storedSettlement(view)),
       setAsides: account.setAsides().map((view) => storedSetAside(view)),
+      chequeWaits: [...account.chequeWaits()],
       entries: [...account.entries()],
     });
   }

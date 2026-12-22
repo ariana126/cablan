@@ -1,5 +1,9 @@
 import {
   accountSettling,
+  accountSpendingCreditOf,
+  bounced,
+  cheque,
+  CUSTOMER_CODE,
   prepaymentOf,
 } from '@finance/application/support/account-fixtures';
 import { linkedInvoice } from '@finance/application/support/conversion-fixtures';
@@ -17,6 +21,7 @@ import { ProformaStatus } from '@finance/domain/proforma-status.aggregate';
 import { CalendarDate } from '@finance/domain/value/calendar-date.vo';
 import { FinanceStartDate } from '@finance/domain/value/finance-start-date.vo';
 import { ProformaSummary } from '@finance/domain/value/proforma-summary';
+import { Receipt } from '@finance/domain/value/receipt';
 import { SettledObligations } from '@finance/domain/value/settled-obligations';
 import { SettlementTerm } from '@finance/domain/value/settlement-term';
 import { SettlementTerms } from '@finance/domain/value/settlement-terms';
@@ -305,5 +310,88 @@ describe('ListProformasHandler with settlements (area 4)', () => {
       ['ref-2', false],
       ['ref-1', true],
     ]);
+  });
+});
+
+describe('ListProformasHandler with bounced cheques (area 5)', () => {
+  const RECEIVED = cheque('530', '594227', 8_000_000n);
+  const AT = new Date('2026-12-15T06:30:00.000Z');
+
+  async function settledBy(receipt: Receipt) {
+    const { sut, salesDocuments, statuses, accounts } = makeSut();
+    salesDocuments.answers(CONVERSION_PROFORMA);
+    const record = approvedWithBrdTerms(new Date('2026-12-03T06:30:00.000Z'));
+    await statuses.save(record);
+    const account = accountSettling(
+      prepaymentOf(record),
+      5_000_000n,
+      AT,
+      CUSTOMER_CODE,
+      'ref-1',
+      receipt,
+    );
+    accounts.holds(account);
+    return { sut, salesDocuments, accounts, account };
+  }
+
+  it('flags a pro-forma settled by a bounced cheque until it is decided on, reading the receipts once', async () => {
+    const { sut, salesDocuments, accounts, account } =
+      await settledBy(RECEIVED);
+    salesDocuments.receives(bounced(RECEIVED));
+
+    const [undecided] = await sut.execute();
+    expect(salesDocuments.receiptReads).toBe(1);
+    account.awaitCheque(1, RECEIVED.reference, bounced(RECEIVED), 'دلیل', {
+      by: { userId: 'u', name: 'یاشار' },
+      at: AT,
+      customerName: null,
+    });
+    accounts.holds(account);
+    const [awaiting] = await sut.execute();
+
+    expect(undecided.flags).toEqual(['bounced-cheque']);
+    expect(awaiting.flags).toEqual(['bounced-cheque-awaiting']);
+  });
+
+  it('asks for each allocated receipt once, however many allocations name it', async () => {
+    const { sut, salesDocuments, accounts, account } =
+      await settledBy(RECEIVED);
+    const { obligation } = account.settlements()[0];
+    const again = accountSettling(
+      prepaymentOf(approvedWithBrdTerms(AT)),
+      1_000_000n,
+      AT,
+      '02/5/620',
+      obligation!.proformaReference,
+      RECEIVED,
+    );
+    accounts.holds(again);
+    const asked = jest.spyOn(salesDocuments, 'receiptsByReferences');
+
+    await sut.execute();
+
+    expect(asked.mock.calls).toEqual([[['chq-530-594227']]]);
+  });
+
+  it('reads no receipt when nothing is allocated', async () => {
+    const { sut, salesDocuments } = makeSut();
+    salesDocuments.answers(CONVERSION_PROFORMA);
+
+    await sut.execute();
+
+    expect(salesDocuments.receiptReads).toBe(0);
+  });
+
+  it('does not flag a pro-forma paid from credit a bounced cheque brought', async () => {
+    const { sut, salesDocuments, statuses, accounts } = makeSut();
+    salesDocuments.answers(CONVERSION_PROFORMA);
+    salesDocuments.receives(bounced(RECEIVED));
+    const record = approvedWithBrdTerms(new Date('2026-12-03T06:30:00.000Z'));
+    await statuses.save(record);
+    accounts.holds(accountSpendingCreditOf(RECEIVED, prepaymentOf(record), AT));
+
+    const [item] = await sut.execute();
+
+    expect(item.flags).toEqual([]);
   });
 });

@@ -311,6 +311,10 @@ describe('accountRefusal', () => {
     ],
     ['receipt-already-set-aside', 400, 'این دریافت پیش‌تر از فرآیند فروش خارج شده است.'],
     ['receipt-not-set-aside', 400, 'این دریافت خارج از فرآیند فروش نیست.'],
+    ['cheque-not-bounced', 400, 'این دریافت چک برگشتی نیست.'],
+    ['bounced-cheque-unused', 400, 'از این چک تخصیص یا انتقال به اعتباری فعال نیست.'],
+    ['cheque-already-awaiting', 400, 'این چک پیش‌تر در انتظار وصول ثبت شده است.'],
+    ['cheque-bounced', 400, 'این چک برگشت خورده است و تا وصول نشود قابل استفاده نیست.'],
     ['credit-balance-negative', 400, 'با این مبلغ اعتبار حساب مشتری منفی می شود.'],
     ['sales-data-unavailable', 503, 'اطلاعات نوسا در دسترس نیست. کمی بعد دوباره تلاش کنید.'],
   ])('words %s in Persian, for the dialog’s alert', (type, status, message) => {

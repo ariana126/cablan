@@ -325,6 +325,13 @@ export const PROBLEM = {
   receiptHasSettlements: 'https://my-api-doc.dev/problems/receipt-has-settlements',
   receiptAlreadySetAside: 'https://my-api-doc.dev/problems/receipt-already-set-aside',
   receiptNotSetAside: 'https://my-api-doc.dev/problems/receipt-not-set-aside',
+  /** Finance area 5 — a bounced cheque: allocated or moved to credit while the bounce is in force
+   * (`chequeBounced`); decided on when it did not bounce, when nothing active comes from it, or
+   * when this bounce already awaits collection. */
+  chequeBounced: 'https://my-api-doc.dev/problems/cheque-bounced',
+  chequeNotBounced: 'https://my-api-doc.dev/problems/cheque-not-bounced',
+  bouncedChequeUnused: 'https://my-api-doc.dev/problems/bounced-cheque-unused',
+  chequeAlreadyAwaiting: 'https://my-api-doc.dev/problems/cheque-already-awaiting',
   /** The opening credit set below what is already spent. */
   creditBalanceNegative: 'https://my-api-doc.dev/problems/credit-balance-negative',
 } as const;

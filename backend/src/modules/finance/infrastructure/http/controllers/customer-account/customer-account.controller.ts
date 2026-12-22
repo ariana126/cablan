@@ -1,6 +1,8 @@
 import { AllocateReceiptCommand } from '@finance/application/commands/allocate-receipt/allocate-receipt.command';
+import { AwaitChequeCommand } from '@finance/application/commands/await-cheque/await-cheque.command';
 import { BringBackReceiptCommand } from '@finance/application/commands/bring-back-receipt/bring-back-receipt.command';
 import { MoveToCreditCommand } from '@finance/application/commands/move-to-credit/move-to-credit.command';
+import { ReturnChequeCommand } from '@finance/application/commands/return-cheque/return-cheque.command';
 import { SetAsideReceiptCommand } from '@finance/application/commands/set-aside-receipt/set-aside-receipt.command';
 import { SetOpeningCreditCommand } from '@finance/application/commands/set-opening-credit/set-opening-credit.command';
 import { SpendCreditCommand } from '@finance/application/commands/spend-credit/spend-credit.command';
@@ -90,7 +92,8 @@ const REASON_AND_UNDONE = [
 /**
  * «حساب‌های مشتریان» (finance area 4): each customer's account — its
  * receipts read live from Nosa, their allocation to the firm obligations of
- * its pro-formas, its credit and the receipts set aside. A customer is its
+ * its pro-formas, its credit, the receipts set aside and
+ * (area 5) the decisions on its bounced cheques. A customer is its
  * detail code, sent in the query or the body (it holds a «/»). Every write
  * carries the account's `expectedVersion` and answers 204; the client then
  * reads the account again.
@@ -157,6 +160,7 @@ export class CustomerAccountController {
   @ApiBadRequestResponse(
     accountRefusalResponse(
       P.receiptSetAside,
+      P.chequeBounced,
       ...ROW_REFUSED,
       P.settlementAmountZero,
       P.receiptAmountExceeded,
@@ -191,6 +195,7 @@ export class CustomerAccountController {
   @ApiBadRequestResponse(
     accountRefusalResponse(
       P.receiptSetAside,
+      P.chequeBounced,
       P.settlementAmountZero,
       P.receiptAmountExceeded,
     ),
@@ -337,6 +342,70 @@ export class CustomerAccountController {
   ): Promise<void> {
     await this.commandBus.execute(
       new BringBackReceiptCommand(
+        body.detailCode,
+        body.expectedVersion,
+        body.receiptReference,
+        body.givenReason(),
+        actingUser.id,
+      ),
+    );
+  }
+
+  @Post('customer-account/cheque-returns')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    summary:
+      'Return a bounced cheque to unpaid, with a reason: every allocation and move to credit of it undone together',
+  })
+  @ApiNoContentResponse({ description: 'Returned to unpaid' })
+  @ApiBadRequestResponse(
+    accountRefusalResponse(
+      P.chequeNotBounced,
+      P.bouncedChequeUnused,
+      P.proformaMoveReasonRequired,
+      P.creditAlreadySpent,
+    ),
+  )
+  @ApiNotFoundResponse(accountNotFoundResponse(P.receiptNotFound))
+  @ApiConflictResponse(CustomerAccountChangedResponse)
+  async returnCheque(
+    @Body() body: ReceiptReasonDto,
+    @CurrentUser() actingUser: AuthenticatedUser,
+  ): Promise<void> {
+    await this.commandBus.execute(
+      new ReturnChequeCommand(
+        body.detailCode,
+        body.expectedVersion,
+        body.receiptReference,
+        body.givenReason(),
+        actingUser.id,
+      ),
+    );
+  }
+
+  @Post('customer-account/cheque-waits')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    summary:
+      'Leave a bounced cheque awaiting collection, with a reason: what it settled is kept',
+  })
+  @ApiNoContentResponse({ description: 'Awaiting collection' })
+  @ApiBadRequestResponse(
+    accountRefusalResponse(
+      P.chequeNotBounced,
+      P.bouncedChequeUnused,
+      P.chequeAlreadyAwaiting,
+      P.proformaMoveReasonRequired,
+    ),
+  )
+  @ApiNotFoundResponse(accountNotFoundResponse(P.receiptNotFound))
+  @ApiConflictResponse(CustomerAccountChangedResponse)
+  async awaitCheque(
+    @Body() body: ReceiptReasonDto,
+    @CurrentUser() actingUser: AuthenticatedUser,
+  ): Promise<void> {
+    await this.commandBus.execute(
+      new AwaitChequeCommand(
         body.detailCode,
         body.expectedVersion,
         body.receiptReference,

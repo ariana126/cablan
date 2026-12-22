@@ -1,6 +1,7 @@
 import { SalesDataUnavailable } from '@finance/domain/exceptions/sales-data-unavailable.exception';
 import { SalesDocuments } from '@finance/domain/service/sales-documents.port';
 import { CalendarDate } from '@finance/domain/value/calendar-date.vo';
+import { ChequeStanding } from '@finance/domain/value/cheque-standing';
 import { FinanceStartDate } from '@finance/domain/value/finance-start-date.vo';
 import { LinkedInvoice } from '@finance/domain/value/linked-invoice';
 import { ProformaSummary } from '@finance/domain/value/proforma-summary';
@@ -17,6 +18,7 @@ import {
 } from 'mssql';
 
 import { groupReceipts, ReceiptCheque, ReceiptLine } from '../receipt-grouping';
+import { ChequeMoves } from './cheque-moves';
 import {
   INVOICES_LINKED_SINCE_SQL,
   INVOICES_OF_PROFORMA_SQL,
@@ -29,12 +31,16 @@ import {
   PROFORMAS_SINCE_SQL,
 } from './proformas-since.sql';
 import {
+  RECEIPT_CHEQUE_MOVES_BY_REFERENCES_SQL,
+  RECEIPT_CHEQUE_MOVES_OF_CUSTOMER_SQL,
+  RECEIPT_CHEQUE_MOVES_SINCE_SQL,
   RECEIPT_CHEQUES_BY_REFERENCES_SQL,
   RECEIPT_CHEQUES_OF_CUSTOMER_SQL,
   RECEIPT_CHEQUES_SINCE_SQL,
   RECEIPT_LINES_BY_REFERENCES_SQL,
   RECEIPT_LINES_OF_CUSTOMER_SQL,
   RECEIPT_LINES_SINCE_SQL,
+  ReceiptChequeMoveRow,
   ReceiptChequeRow,
   ReceiptLineRow,
 } from './receipts.sql';
@@ -116,14 +122,18 @@ export class NosaSalesDocuments
     );
   }
 
-  // Area 4 (issue #175): receipts are the bank-account credit lines grouped
-  // per voucher and customer, a split cheque's own rows replacing them (§5.1).
-  /** (Area 4) every customer's receipts from the start on: two queries, never one per customer. */
+  // Area 4 (issue #175): receipts are the receivables account's credit lines
+  // grouped per voucher and customer, the cheques received there replacing the
+  // lines they add up to (area 5, §5.1).
+  /** (Area 4) every customer's receipts from the start on: three queries, never one per customer or cheque. */
   async receiptsSince(start: FinanceStartDate): Promise<Receipt[]> {
+    const bind = (request: Request) =>
+      request.input('start', VarChar(10), start.asString());
     return this.receipts(
       RECEIPT_LINES_SINCE_SQL,
       RECEIPT_CHEQUES_SINCE_SQL,
-      (request) => request.input('start', VarChar(10), start.asString()),
+      bind,
+      () => this.queryWith(RECEIPT_CHEQUE_MOVES_SINCE_SQL, bind),
     );
   }
 
@@ -131,13 +141,15 @@ export class NosaSalesDocuments
     detailCode: string,
     start: FinanceStartDate,
   ): Promise<Receipt[]> {
+    const bind = (request: Request) =>
+      request
+        .input('start', VarChar(10), start.asString())
+        .input('detailCode', NVarChar(DETAIL_CODE_MAX_LENGTH), detailCode);
     const receipts = await this.receipts(
       RECEIPT_LINES_OF_CUSTOMER_SQL,
       RECEIPT_CHEQUES_OF_CUSTOMER_SQL,
-      (request) =>
-        request
-          .input('start', VarChar(10), start.asString())
-          .input('detailCode', NVarChar(DETAIL_CODE_MAX_LENGTH), detailCode),
+      bind,
+      () => this.queryWith(RECEIPT_CHEQUE_MOVES_OF_CUSTOMER_SQL, bind),
     );
     // SQL Server ignores trailing spaces in `=`: keep the exact code only.
     return receipts.filter(
@@ -163,22 +175,46 @@ export class NosaSalesDocuments
         request
           .input('lineKeys', VarChar(MAX), lineKeys.join(','))
           .input('chequeKeys', VarChar(MAX), chequeKeys.join(',')),
+      // Of every cheque found: an asked line's voucher may hold others.
+      (found) =>
+        this.queryWith(RECEIPT_CHEQUE_MOVES_BY_REFERENCES_SQL, (request) =>
+          request.input('chequeKeys', VarChar(MAX), found.join(',')),
+        ),
     );
     const asked = new Set(references);
     return receipts.filter((receipt) => asked.has(receipt.reference));
   }
 
+  /** `readMoves` reads the moves of the cheques found (their keys) — not asked when none was. */
   private async receipts(
     linesSql: string,
     chequesSql: string,
     bind: (request: Request) => Request,
+    readMoves: (chequeKeys: string[]) => Promise<ReceiptChequeMoveRow[]>,
   ): Promise<Receipt[]> {
     const lines = await this.queryWith<ReceiptLineRow>(linesSql, bind);
     const cheques = await this.queryWith<ReceiptChequeRow>(chequesSql, bind);
+    const moveRows =
+      cheques.length === 0
+        ? []
+        : await readMoves([...new Set(cheques.map((row) => row.chequeKey))]);
     try {
+      const moves = ChequeMoves.fromRows(moveRows, (row) =>
+        this.logger.warn(
+          `Cheque ${row.chequeKey} moved on account ${row.account} (line ${row.moveKey}), no place finance knows: the move is left out`,
+        ),
+      );
       return groupReceipts(
         lines.map((row) => toReceiptLine(row)),
-        cheques.flatMap((row) => toReceiptCheque(row)),
+        cheques.flatMap((row) =>
+          toReceiptCheque(row, () =>
+            moves.standingOf(row.chequeKey, () =>
+              this.logger.warn(
+                `No move of cheque ${row.chequeKey} was found: it is read as in hand`,
+              ),
+            ),
+          ),
+        ),
       );
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
@@ -388,7 +424,10 @@ function toReceiptLine(row: ReceiptLineRow): ReceiptLine {
 }
 
 /** A cheque of no detail code is no customer's: left out (its voucher's lines then stay, as a mismatch shows). */
-function toReceiptCheque(row: ReceiptChequeRow): ReceiptCheque[] {
+function toReceiptCheque(
+  row: ReceiptChequeRow,
+  standing: () => ChequeStanding,
+): ReceiptCheque[] {
   const detailCode = textOrNull(row.detailCode);
   if (detailCode === null) return [];
   try {
@@ -401,6 +440,7 @@ function toReceiptCheque(row: ReceiptChequeRow): ReceiptCheque[] {
         bank: textOrNull(row.bank),
         dueDate: CalendarDate.fromString(row.dueDate),
         amount: BigInt(row.amount),
+        standing: standing(),
       },
     ];
   } catch (error) {

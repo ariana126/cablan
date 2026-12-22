@@ -38,6 +38,9 @@ export const ACTION_LABELS: Readonly<Record<AppAuditAction, string>> = {
   ReceiptSetAside: 'خارج کردن از فرآیند فروش',
   ReceiptBroughtBack: 'بازگرداندن به فرآیند فروش',
   OpeningCreditSet: 'ثبت اعتبار اولیه',
+  // Finance area 5: what was decided about a bounced cheque.
+  ChequeReturnedToUnpaid: 'برگشت چک به پرداخت‌نشده',
+  ChequeAwaitingCollection: 'در انتظار وصول چک',
 };
 
 /** The entries whose action reads better named for its record — the System Admin's maintenance

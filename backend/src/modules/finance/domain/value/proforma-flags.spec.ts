@@ -1,6 +1,11 @@
 import { CalendarDate } from './calendar-date.vo';
 import { DeliverySchedule } from './delivery-schedule';
-import { invoiceFlags, proformaFlags, settlementFlags } from './proforma-flags';
+import {
+  bouncedChequeFlags,
+  invoiceFlags,
+  proformaFlags,
+  settlementFlags,
+} from './proforma-flags';
 import { ProformaStatusName } from './proforma-status-name';
 import { ProformaSummary } from './proforma-summary';
 import { SettlementTerm } from './settlement-term';
@@ -190,5 +195,40 @@ describe('invoiceFlags', () => {
     ],
   ] as const)('flags %s', (_case, invoices, conversions, flags) => {
     expect(invoiceFlags(invoices, conversions)).toEqual(flags);
+  });
+});
+
+function from(receiptReference: string | null, awaitedBounces: string[] = []) {
+  return { amount: 5n, receiptReference, awaitedBounces };
+}
+
+describe('bouncedChequeFlags (area 5, design §5.3)', () => {
+  const BOUNCES = new Map([
+    ['chq-1', { reference: 'mv-3', on: CalendarDate.fromString('2026-12-20') }],
+    ['chq-2', { reference: 'mv-9', on: CalendarDate.fromString('2026-12-21') }],
+  ]);
+
+  it.each([
+    ['no settlement', [], []],
+    ['a receipt that did not bounce', [from('rcp-1')], []],
+    ['a credit spend', [from(null)], []],
+    ['a bounced cheque', [from('rcp-1'), from('chq-1')], ['bounced-cheque']],
+    [
+      'a bounced cheque awaiting collection',
+      [from('chq-1', ['mv-3'])],
+      ['bounced-cheque-awaiting'],
+    ],
+    [
+      'two cheques that differ, once each, in order',
+      [from('chq-1', ['mv-3']), from('chq-2', ['mv-3']), from('chq-2')],
+      ['bounced-cheque', 'bounced-cheque-awaiting'],
+    ],
+  ])('flags %s', (_, settlements, flags) => {
+    expect(
+      bouncedChequeFlags(
+        settlements,
+        (reference) => BOUNCES.get(reference) ?? null,
+      ),
+    ).toEqual(flags);
   });
 });

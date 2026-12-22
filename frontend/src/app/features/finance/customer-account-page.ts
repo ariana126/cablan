@@ -59,7 +59,9 @@ import {
   ACCOUNT_FLAG_FIXES,
   accountHeading,
   allocateTitle,
+  awaitCollectionTitle,
   bringBackTitle,
+  chequeStateText,
   historyEntryText,
   moveToCreditTitle,
   NOTHING,
@@ -69,6 +71,7 @@ import {
   receiptKindText,
   receiptLabels,
   receiptStateText,
+  returnToUnpaidTitle,
   SET_OPENING_CREDIT,
   setAsideTitle,
   settlementText,
@@ -87,6 +90,7 @@ const RECEIPT_COLUMNS = [
   'chequeNumber',
   'bank',
   'chequeDue',
+  'chequeState',
   'amount',
   'allocated',
   'toCredit',
@@ -118,7 +122,9 @@ type Failure = 'not-found' | 'sales-data-unavailable' | 'forbidden' | 'other';
 /**
  * `/finance/customer-accounts/:detailCode` — one customer's account (finance area 4, design §5.4):
  * its receipts as Nosa holds them now, its firm obligations, what Cablan settled between them, its
- * credit and the history of every write.
+ * credit and the history of every write. A split cheque says what became of it, and one that bounced
+ * while something is settled from it asks for a decision (area 5): back to unpaid, or awaiting
+ * collection.
  *
  * **The markup is a contract** with the acceptance suite (the plan's pinned contract): the `<h1>`
  * «حساب مشتری <name> (<detail code>)»; the page's **only** `<dl>`, its four balances «اعتبار حساب
@@ -299,6 +305,10 @@ type Failure = 'not-found' | 'sales-data-unavailable' | 'forbidden' | 'other';
                     <span class="cell-end">{{ calendarDay(receipt.cheque?.dueDate ?? null) }}</span>
                   </td>
                 </ng-container>
+                <ng-container matColumnDef="chequeState">
+                  <th mat-header-cell *matHeaderCellDef>وضعیت چک</th>
+                  <td mat-cell *matCellDef="let receipt">{{ chequeState(receipt) }}</td>
+                </ng-container>
                 <ng-container matColumnDef="amount">
                   <th mat-header-cell *matHeaderCellDef><span class="cell-end">مبلغ</span></th>
                   <td mat-cell *matCellDef="let receipt">
@@ -333,7 +343,9 @@ type Failure = 'not-found' | 'sales-data-unavailable' | 'forbidden' | 'other';
                 </ng-container>
                 <ng-container matColumnDef="flags">
                   <th mat-header-cell *matHeaderCellDef>هشدار</th>
-                  <td mat-cell *matCellDef="let receipt">{{ receiptFlags(receipt) }}</td>
+                  <td mat-cell *matCellDef="let receipt" class="receipt__flags">
+                    {{ receiptFlags(receipt) }}
+                  </td>
                 </ng-container>
                 <ng-container matColumnDef="actions">
                   <th mat-header-cell *matHeaderCellDef>
@@ -341,6 +353,30 @@ type Failure = 'not-found' | 'sales-data-unavailable' | 'forbidden' | 'other';
                   </th>
                   <td mat-cell *matCellDef="let receipt">
                     <div class="cell-actions">
+                      @if (receipt.canReturnToUnpaid) {
+                        <button
+                          matButton="outlined"
+                          type="button"
+                          class="button--small"
+                          [attr.aria-label]="returnToUnpaidLabel(receipt)"
+                          (click)="returnToUnpaid(current, receipt)"
+                        >
+                          <mat-icon appIcon="undo" />
+                          برگشت به پرداخت‌نشده
+                        </button>
+                      }
+                      @if (receipt.canAwaitCollection) {
+                        <button
+                          matButton
+                          type="button"
+                          class="button--small"
+                          [attr.aria-label]="awaitCollectionLabel(receipt)"
+                          (click)="awaitCollection(current, receipt)"
+                        >
+                          <mat-icon appIcon="clock" />
+                          در انتظار وصول
+                        </button>
+                      }
                       @if (receipt.canAllocate) {
                         <button
                           matButton="outlined"
@@ -700,6 +736,26 @@ export class CustomerAccountPage {
     });
   }
 
+  protected returnToUnpaid(account: AppCustomerAccount, receipt: AppReceipt): void {
+    const seen = this.seen(account);
+    this.openReason(account, {
+      title: returnToUnpaidTitle(this.labelOf(receipt)),
+      intro:
+        'همه تخصیص‌ها و انتقال‌های فعال این چک به اعتبار، یکجا و با همین دلیل برگردانده می‌شوند و مبلغ آن‌ها دوباره بدهی مشتری است.',
+      send: (reason) => this.gateway.returnChequeToUnpaid(seen, receipt.reference, reason),
+    });
+  }
+
+  protected awaitCollection(account: AppCustomerAccount, receipt: AppReceipt): void {
+    const seen = this.seen(account);
+    this.openReason(account, {
+      title: awaitCollectionTitle(this.labelOf(receipt)),
+      intro:
+        'تسویه‌های این چک برگشتی تا وصول آن دست‌نخورده می‌ماند. بعداً هم می‌توانید آن را به پرداخت‌نشده برگردانید.',
+      send: (reason) => this.gateway.awaitCheque(seen, receipt.reference, reason),
+    });
+  }
+
   protected undo(account: AppCustomerAccount, settlement: AppSettlement): void {
     const seen = this.seen(account);
     this.openReason(account, {
@@ -789,6 +845,14 @@ export class CustomerAccountPage {
     return bringBackTitle(this.labelOf(receipt));
   }
 
+  protected returnToUnpaidLabel(receipt: AppReceipt): string {
+    return returnToUnpaidTitle(this.labelOf(receipt));
+  }
+
+  protected awaitCollectionLabel(receipt: AppReceipt): string {
+    return awaitCollectionTitle(this.labelOf(receipt));
+  }
+
   protected undoLabel(settlement: AppSettlement): string {
     return undoSettlementTitle(settlement);
   }
@@ -803,6 +867,10 @@ export class CustomerAccountPage {
 
   protected receiptKind(receipt: AppReceipt): string {
     return receiptKindText(receipt);
+  }
+
+  protected chequeState(receipt: AppReceipt): string {
+    return chequeStateText(receipt);
   }
 
   protected receiptDescription(receipt: AppReceipt): string {

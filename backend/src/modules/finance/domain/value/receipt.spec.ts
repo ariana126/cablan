@@ -35,6 +35,7 @@ describe('receiptLabel', () => {
         number: '594227',
         bank: 'ملت',
         dueDate: CalendarDate.fromString('2026-10-18'),
+        standing: { state: 'in-hand', bounce: null },
       },
       description: null,
     });

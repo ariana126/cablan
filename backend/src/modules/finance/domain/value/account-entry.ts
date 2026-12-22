@@ -12,15 +12,19 @@ export const ACCOUNT_ACTIONS = [
   'set-aside',
   'bring-back',
   'set-opening-credit',
+  'return-cheque',
+  'await-cheque',
 ] as const;
 export type AccountAction = (typeof ACCOUNT_ACTIONS)[number];
 
 /**
  * One entry of a customer account's history — never edited, never deleted:
  * one per row of a write (an allocation of two rows is two entries, one
- * `version`), so the account's version is the last entry's. `reason` is
+ * `version`), so the account's version is the last entry's. A cheque
+ * returned to unpaid (area 5) is its own entry and then one per settlement
+ * undone, all of one version and reason. `reason` is
  * `null` where the action needs none; `amount` is the settlement's, or the
- * opening credit set (`null` for a set-aside or bring-back).
+ * opening credit set (`null` for a set-aside, a bring-back or a decision on a bounced cheque).
  */
 export interface AccountEntry {
   readonly action: AccountAction;
@@ -32,6 +36,6 @@ export interface AccountEntry {
   readonly amount: bigint | null;
   readonly receiptReference: string | null;
   readonly obligation: SettledObligationRef | null;
-  /** The settlement it made or undid; `null` for a set-aside, bring-back or opening credit. */
+  /** The settlement it made or undid; `null` for a set-aside, bring-back, opening credit or decision on a bounced cheque. */
   readonly settlementId: string | null;
 }

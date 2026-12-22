@@ -1,4 +1,5 @@
 import { CalendarDate } from '@finance/domain/value/calendar-date.vo';
+import { ChequeStanding } from '@finance/domain/value/cheque-standing';
 import { Receipt, ReceiptCustomer } from '@finance/domain/value/receipt';
 
 /** A credit line on the customer's receivables ledger, as a source reads it. */
@@ -28,6 +29,8 @@ export interface ReceiptCheque {
   readonly dueDate: CalendarDate;
   /** In whole Rial. */
   readonly amount: bigint;
+  /** What became of it since (area 5, design §5.2). */
+  readonly standing: ChequeStanding;
 }
 
 /** The most lines of one customer in a voucher whose every set is tried (area 5, design §5.1). */
@@ -51,6 +54,12 @@ const MAX_LINES_SPLIT = 12;
  * voucher — entering the hand there —, never one merely moved in it. The
  * lines kept are numbered (`lineInVoucher`) when there are several.
  *
+ * A cheque may enter the hand again (returned to it, or given again on the
+ * same record). It is a receipt in its first voucher alone — by date, then
+ * in the order given. In a later one it still counts in the search, so the
+ * lines of its return are replaced, by nothing; when that finds no one set,
+ * the search is made again without it, so plain cash stays plain cash.
+ *
  * Receipts come in the lines' order, a group's cheques in the order given,
  * where the first line they replace stood. A cheque with no line of its
  * customer in its voucher is no receipt.
@@ -64,23 +73,56 @@ export function groupReceipts(
     const key = groupKey(line.voucherKey, line.customer.detailCode);
     groups.set(key, [...(groups.get(key) ?? []), line]);
   }
-  return [...groups.entries()].flatMap(([key, group]) =>
-    receiptsOf(
-      group,
-      cheques.filter(
-        (cheque) => groupKey(cheque.voucherKey, cheque.detailCode) === key,
-      ),
-    ),
+  const firstGroups = firstGroupOfEach(cheques, groups);
+  return [...groups.entries()].flatMap(([key, group]) => {
+    const entered = new Map(
+      cheques
+        .filter((cheque) => groupKeyOf(cheque) === key)
+        .map((cheque) => [cheque.reference, cheque]),
+    );
+    const received = [...entered.values()].filter(
+      (cheque) => firstGroups.get(cheque.reference) === key,
+    );
+    return receiptsOf(group, [...entered.values()], received);
+  });
+}
+
+/** The group each cheque is received in: the earliest dated of those with lines, the first given of one day. */
+function firstGroupOfEach(
+  cheques: readonly ReceiptCheque[],
+  groups: ReadonlyMap<string, readonly ReceiptLine[]>,
+): Map<string, string> {
+  const first = new Map<string, { key: string; date: CalendarDate }>();
+  for (const cheque of cheques) {
+    const key = groupKeyOf(cheque);
+    const date = groups.get(key)?.[0].date;
+    if (date === undefined) continue;
+    const known = first.get(cheque.reference);
+    if (known === undefined || date.isBefore(known.date)) {
+      first.set(cheque.reference, { key, date });
+    }
+  }
+  return new Map(
+    [...first].map(([reference, { key }]): [string, string] => [
+      reference,
+      key,
+    ]),
   );
 }
 
+/** `entered`: every cheque entering the hand in the group's voucher; `received`: those it is the first voucher of. */
 function receiptsOf(
   lines: readonly ReceiptLine[],
-  cheques: readonly ReceiptCheque[],
+  entered: readonly ReceiptCheque[],
+  received: readonly ReceiptCheque[],
 ): Receipt[] {
-  if (cheques.length === 0) return linesKept(lines, false);
-  const replaced = linesOfCheques(lines, totalOf(cheques));
-  if (replaced === null) return linesKept(lines, true);
+  if (entered.length === 0) return linesKept(lines, false);
+  const replaced = linesOfCheques(lines, totalOf(entered));
+  if (replaced === null) {
+    return received.length < entered.length
+      ? receiptsOf(lines, received, received)
+      : linesKept(lines, true);
+  }
   const place = lines.indexOf(replaced[0]);
   const kept = linesKept(
     lines.filter((line) => !replaced.includes(line)),
@@ -89,7 +131,7 @@ function receiptsOf(
   // Every line before the first replaced one is kept.
   return [
     ...kept.slice(0, place),
-    ...cheques.map((cheque) => chequeReceipt(cheque, lines[0])),
+    ...received.map((cheque) => chequeReceipt(cheque, lines[0])),
     ...kept.slice(place),
   ];
 }
@@ -128,6 +170,7 @@ function chequeReceipt(cheque: ReceiptCheque, voucher: ReceiptLine): Receipt {
       number: cheque.number,
       bank: cheque.bank,
       dueDate: cheque.dueDate,
+      standing: cheque.standing,
     },
     amount: cheque.amount,
     chequeMismatch: false,
@@ -153,6 +196,10 @@ function linesKept(
       chequeMismatch: mismatch,
     }),
   );
+}
+
+function groupKeyOf(cheque: ReceiptCheque): string {
+  return groupKey(cheque.voucherKey, cheque.detailCode);
 }
 
 function groupKey(voucherKey: string, detailCode: string): string {

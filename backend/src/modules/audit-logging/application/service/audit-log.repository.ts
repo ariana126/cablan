@@ -113,6 +113,9 @@ export enum AuditAction {
   ReceiptSetAside = 'ReceiptSetAside',
   ReceiptBroughtBack = 'ReceiptBroughtBack',
   OpeningCreditSet = 'OpeningCreditSet',
+  // The two decisions on a bounced cheque (finance, area 5).
+  ChequeReturnedToUnpaid = 'ChequeReturnedToUnpaid',
+  ChequeAwaitingCollection = 'ChequeAwaitingCollection',
 }
 
 // A single field-level line — the shape every `*Edited`/`*Renamed` domain

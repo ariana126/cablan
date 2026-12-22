@@ -1,5 +1,10 @@
 import { SalesDocuments } from '@finance/domain/service/sales-documents.port';
 import { CalendarDate } from '@finance/domain/value/calendar-date.vo';
+import {
+  ChequeMove,
+  ChequePlace,
+  chequeStanding,
+} from '@finance/domain/value/cheque-standing';
 import { FinanceStartDate } from '@finance/domain/value/finance-start-date.vo';
 import { LinkedInvoice } from '@finance/domain/value/linked-invoice';
 import {
@@ -49,6 +54,20 @@ export interface HeldReceiptLine {
   readonly amount: bigint;
 }
 
+/** (Area 5) where a cheque goes next: a place, or out of the books («واگذاری», «عودت به مشتری»). */
+export const HELD_CHEQUE_MOVES = [
+  'collection',
+  'bank',
+  'bounced',
+  'passed-on',
+  'handed-back',
+] as const;
+
+export interface HeldChequeMove {
+  readonly to: (typeof HELD_CHEQUE_MOVES)[number];
+  readonly date: string;
+}
+
 /** (Area 4) a received cheque, entered in a voucher for a customer. */
 export interface HeldCheque {
   readonly voucherNumber: string;
@@ -57,6 +76,8 @@ export interface HeldCheque {
   readonly dueDate: string;
   readonly detailCode: string;
   readonly amount: bigint;
+  /** (Area 5) its moves since it was received, in order; none when still in hand. */
+  readonly moves?: readonly HeldChequeMove[];
 }
 
 const PROFORMA_SERIES = 20;
@@ -193,17 +214,28 @@ export class InMemorySalesDocuments implements SalesDocuments {
         amount: line.amount,
       };
     });
-    const cheques = this.cheques.map(
-      (cheque): ReceiptCheque => ({
-        reference: `chq-${cheque.voucherNumber}-${cheque.number}`,
-        voucherKey: cheque.voucherNumber,
-        detailCode: cheque.detailCode,
-        number: cheque.number,
-        bank: cheque.bank,
-        dueDate: CalendarDate.fromString(cheque.dueDate),
-        amount: cheque.amount,
-      }),
-    );
+    const cheques = this.cheques.flatMap((cheque): ReceiptCheque[] => {
+      const voucher = lines.find(
+        (line) => line.voucherKey === cheque.voucherNumber,
+      );
+      // No line, no voucher: such a cheque is no receipt (`groupReceipts`).
+      if (voucher === undefined) return [];
+      const reference = `chq-${cheque.voucherNumber}-${cheque.number}`;
+      return [
+        {
+          reference,
+          voucherKey: cheque.voucherNumber,
+          detailCode: cheque.detailCode,
+          number: cheque.number,
+          bank: cheque.bank,
+          dueDate: CalendarDate.fromString(cheque.dueDate),
+          amount: cheque.amount,
+          standing: chequeStanding(
+            movesOf(reference, voucher.date, cheque.moves ?? []),
+          ),
+        },
+      ];
+    });
     return groupReceipts(lines, cheques);
   }
 
@@ -251,6 +283,42 @@ export class InMemorySalesDocuments implements SalesDocuments {
       }))
       .filter(({ proforma }) => start.includes(proforma.date));
   }
+}
+
+/**
+ * A held cheque's moves as Nosa would record them (area 5): into the hand on
+ * `received`, then for each move out of where it is and into where it goes —
+ * `passed-on` and `handed-back` only go out. The nth bounce is
+ * `<cheque>-b<n>`.
+ */
+function movesOf(
+  cheque: string,
+  received: CalendarDate,
+  held: readonly HeldChequeMove[],
+): ChequeMove[] {
+  const moves: ChequeMove[] = [];
+  let bounces = 0;
+  const add = (place: ChequePlace, entering: boolean, date: CalendarDate) => {
+    const order = moves.length + 1;
+    const isBounce = place === 'bounced' && entering;
+    if (isBounce) bounces += 1;
+    moves.push({
+      place,
+      entering,
+      date,
+      order,
+      reference: isBounce ? `${cheque}-b${bounces}` : `${cheque}-m${order}`,
+    });
+  };
+  add('hand', true, received);
+  let at: ChequePlace | null = 'hand';
+  for (const { to, date } of held) {
+    const day = CalendarDate.fromString(date);
+    if (at !== null) add(at, false, day);
+    at = to === 'passed-on' || to === 'handed-back' ? null : to;
+    if (at !== null) add(at, true, day);
+  }
+  return moves;
 }
 
 const NO_PAYMENT_TERMS = { method: null, description: null } as const;

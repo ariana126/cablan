@@ -329,6 +329,31 @@ export const FINANCE_PROBLEMS = {
     status: HttpStatus.BAD_REQUEST,
     detail: 'این دریافت خارج از فرآیند فروش نیست.',
   },
+  // Area 5 (cheques): a bounced cheque.
+  chequeBounced: {
+    type: 'cheque-bounced',
+    title: 'Cheque Bounced',
+    status: HttpStatus.BAD_REQUEST,
+    detail: 'این چک برگشت خورده است و تا وصول نشود قابل استفاده نیست.',
+  },
+  chequeNotBounced: {
+    type: 'cheque-not-bounced',
+    title: 'Cheque Not Bounced',
+    status: HttpStatus.BAD_REQUEST,
+    detail: 'این دریافت چک برگشتی نیست.',
+  },
+  bouncedChequeUnused: {
+    type: 'bounced-cheque-unused',
+    title: 'Bounced Cheque Unused',
+    status: HttpStatus.BAD_REQUEST,
+    detail: 'از این چک تخصیص یا انتقال به اعتباری فعال نیست.',
+  },
+  chequeAlreadyAwaiting: {
+    type: 'cheque-already-awaiting',
+    title: 'Cheque Already Awaiting',
+    status: HttpStatus.BAD_REQUEST,
+    detail: 'این چک پیش‌تر در انتظار وصول ثبت شده است.',
+  },
   creditBalanceNegative: {
     type: 'credit-balance-negative',
     title: 'Credit Balance Negative',

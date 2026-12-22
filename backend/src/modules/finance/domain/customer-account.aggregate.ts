@@ -6,6 +6,8 @@ import {
   SettledAmountSnapshot,
 } from './events/account-snapshots';
 import { AllocationUndone } from './events/allocation-undone.event';
+import { ChequeAwaitingCollection } from './events/cheque-awaiting-collection.event';
+import { ChequeReturnedToUnpaid } from './events/cheque-returned-to-unpaid.event';
 import { CreditMoveUndone } from './events/credit-move-undone.event';
 import { CreditSpendUndone } from './events/credit-spend-undone.event';
 import { CreditSpent } from './events/credit-spent.event';
@@ -14,6 +16,10 @@ import { OpeningCreditSet } from './events/opening-credit-set.event';
 import { ReceiptAllocated } from './events/receipt-allocated.event';
 import { ReceiptBroughtBack } from './events/receipt-brought-back.event';
 import { ReceiptSetAside } from './events/receipt-set-aside.event';
+import { BouncedChequeUnused } from './exceptions/bounced-cheque-unused.exception';
+import { ChequeAlreadyAwaiting } from './exceptions/cheque-already-awaiting.exception';
+import { ChequeIsBounced } from './exceptions/cheque-is-bounced.exception';
+import { ChequeNotBounced } from './exceptions/cheque-not-bounced.exception';
 import { CreditAlreadySpent } from './exceptions/credit-already-spent.exception';
 import { CreditBalanceExceeded } from './exceptions/credit-balance-exceeded.exception';
 import { CreditBalanceNegative } from './exceptions/credit-balance-negative.exception';
@@ -49,8 +55,10 @@ import {
   AccountSettlementView,
   StoredAccountSettlement,
 } from './value/account-settlement';
+import { ChequeBounce } from './value/cheque-standing';
+import { StoredChequeWait } from './value/cheque-wait';
 import { requiredReason } from './value/reason';
-import { Receipt, receiptLabel } from './value/receipt';
+import { bounceOf, Receipt, receiptLabel } from './value/receipt';
 import { SetAside, SetAsideView, StoredSetAside } from './value/set-aside';
 import { SettleableObligation, SettlementRow } from './value/settlement-target';
 
@@ -82,6 +90,8 @@ export interface CustomerAccountState {
   readonly settlements: readonly StoredAccountSettlement[];
   /** In the order they were made, in force and brought back alike. */
   readonly setAsides: readonly StoredSetAside[];
+  /** (Area 5) in the order they were made. */
+  readonly chequeWaits: readonly StoredChequeWait[];
   /** Oldest first. */
   readonly entries: readonly AccountEntry[];
 }
@@ -114,6 +124,10 @@ export interface SettlementConcern {
  * then its amounts or reason — the order the HTTP contract pins — and a
  * refused write changes nothing and records nothing. Each write produces
  * one version, one history entry per row, and one event (so one audit entry).
+ *
+ * While a cheque's bounce is in force (area 5) nothing more is taken from
+ * it, and what was already taken stands until the user decides: return it
+ * to unpaid, or keep it awaiting collection.
  */
 export class CustomerAccount extends AggregateRoot {
   private opening: bigint;
@@ -121,6 +135,8 @@ export class CustomerAccount extends AggregateRoot {
   private readonly loadedSettlements: number;
   private readonly setAsidesSoFar: SetAside[];
   private readonly loadedSetAsides: number;
+  private readonly waitsSoFar: StoredChequeWait[];
+  private readonly loadedWaits: number;
   private readonly entriesSoFar: AccountEntry[];
   private readonly loadedEntries: number;
   private readonly versionAtLoad: number;
@@ -137,6 +153,8 @@ export class CustomerAccount extends AggregateRoot {
       SetAside.fromPersistence(stored),
     );
     this.loadedSetAsides = state.setAsides.length;
+    this.waitsSoFar = [...state.chequeWaits];
+    this.loadedWaits = state.chequeWaits.length;
     this.entriesSoFar = [...state.entries];
     this.loadedEntries = state.entries.length;
     this.versionAtLoad = state.version;
@@ -151,6 +169,7 @@ export class CustomerAccount extends AggregateRoot {
       version: 0,
       settlements: [],
       setAsides: [],
+      chequeWaits: [],
       entries: [],
     });
   }
@@ -227,6 +246,23 @@ export class CustomerAccount extends AggregateRoot {
     return this.setAsidesSoFar.map((setAside) => setAside.view());
   }
 
+  /** (Area 5) every wait for a bounced cheque's collection, in the order they were made. */
+  chequeWaits(): readonly StoredChequeWait[] {
+    return [...this.waitsSoFar];
+  }
+
+  /** The bounces of the cheque it awaits the collection of, by reference. */
+  awaitedBounces(receiptReference: string): string[] {
+    return this.waitsSoFar
+      .filter((wait) => wait.receiptReference === receiptReference)
+      .map((wait) => wait.bounceReference);
+  }
+
+  /** Whether the cheque is awaiting collection for that bounce — an earlier bounce's wait does not count. */
+  isAwaiting(receiptReference: string, bounceReference: string): boolean {
+    return this.awaitedBounces(receiptReference).includes(bounceReference);
+  }
+
   /** Oldest first. */
   entries(): readonly AccountEntry[] {
     return [...this.entriesSoFar];
@@ -262,16 +298,30 @@ export class CustomerAccount extends AggregateRoot {
     };
   }
 
-  /** Design §5.2 for a receipt whose amount the sales data reads now (`null`: it no longer holds it). */
+  /** What returning the cheque to unpaid concerns: it, and the obligations its active allocations settle. */
+  concernedByReturnOf(receiptReference: string): SettlementConcern {
+    return {
+      receipts: [receiptReference],
+      obligations: this.activeFrom(receiptReference).flatMap((settlement) =>
+        settlement.obligation === null ? [] : [{ ...settlement.obligation }],
+      ),
+    };
+  }
+
+  /**
+   * Design §5.2 for a receipt whose amount the sales data reads now
+   * (`null`: it no longer holds it); `bounced` when its bounce is in force.
+   */
   receiptAmounts(
     receiptReference: string,
     amount: bigint | null,
+    bounced: boolean,
   ): ReceiptAmounts {
     return receiptAmounts(
       receiptReference,
       amount,
       this.settlementsSoFar,
-      this.isSetAside(receiptReference),
+      bounced || this.isSetAside(receiptReference),
     );
   }
 
@@ -318,6 +368,11 @@ export class CustomerAccount extends AggregateRoot {
       .map((setAside) => setAside.view());
   }
 
+  /** The cheque waits made since the account was loaded — what a save inserts. */
+  chequeWaitsSinceLoad(): readonly StoredChequeWait[] {
+    return this.waitsSoFar.slice(this.loadedWaits);
+  }
+
   /** The history entries written since the account was loaded, oldest first — what a save appends. */
   entriesSinceLoad(): readonly AccountEntry[] {
     return this.entriesSoFar.slice(this.loadedEntries);
@@ -327,7 +382,7 @@ export class CustomerAccount extends AggregateRoot {
    * Allocates `receipt` (the customer's receipt `receiptReference` as the
    * sales data holds it now, `null` when it holds no such receipt of this
    * customer) to the rows' obligations (design R3), checked in the
-   * contract's order: the version, the receipt, not set aside, each row
+   * contract's order: the version, the receipt, not set aside, not bounced, each row
    * (`assertSettleable`), the amounts above 0, their total within what the
    * receipt has unallocated, then each obligation's rows within what it
    * still owes.
@@ -342,11 +397,13 @@ export class CustomerAccount extends AggregateRoot {
     this.assertVersion(expectedVersion);
     const found = this.assertOwnReceipt(receiptReference, receipt);
     this.assertNotSetAside(receiptReference);
+    this.assertNotBounced(found);
     const targets = rows.map((row) => this.assertSettleable(row));
     this.assertAmountsAboveZero(rows.map((row) => row.amount));
     const total = sumOf(rows.map((row) => row.amount));
     if (
-      total > this.receiptAmounts(receiptReference, found.amount).unallocated
+      total >
+      this.receiptAmounts(receiptReference, found.amount, false).unallocated
     ) {
       throw new ReceiptAmountExceeded(this.detailCode(), receiptReference);
     }
@@ -375,7 +432,7 @@ export class CustomerAccount extends AggregateRoot {
 
   /**
    * Moves `amount` of `receipt` to the customer's credit (design R4):
-   * the version, the receipt, not set aside, the amount above 0 and within
+   * the version, the receipt, not set aside, not bounced, the amount above 0 and within
    * what the receipt has unallocated.
    */
   moveToCredit(
@@ -388,9 +445,11 @@ export class CustomerAccount extends AggregateRoot {
     this.assertVersion(expectedVersion);
     const found = this.assertOwnReceipt(receiptReference, receipt);
     this.assertNotSetAside(receiptReference);
+    this.assertNotBounced(found);
     this.assertAmountsAboveZero([amount]);
     if (
-      amount > this.receiptAmounts(receiptReference, found.amount).unallocated
+      amount >
+      this.receiptAmounts(receiptReference, found.amount, false).unallocated
     ) {
       throw new ReceiptAmountExceeded(this.detailCode(), receiptReference);
     }
@@ -477,24 +536,7 @@ export class CustomerAccount extends AggregateRoot {
     if (kind === 'credit-move' && settlement.amount > this.creditBalance()) {
       throw new CreditAlreadySpent(this.detailCode(), settlementId);
     }
-    const version = this.nextVersion();
-    settlement.markUndone({
-      by: context.by,
-      at: context.at,
-      reason: given,
-      version,
-    });
-    this.entriesSoFar.push({
-      action: UNDO_ACTIONS[kind],
-      by: context.by,
-      at: context.at,
-      version,
-      reason: given,
-      amount: settlement.amount,
-      receiptReference: settlement.receiptReference,
-      obligation: settlement.obligation,
-      settlementId,
-    });
+    this.undo(settlement, this.nextVersion(), given, context);
     this.recordThat(this.undoneEvent(settlement, given, context, describer));
   }
 
@@ -512,11 +554,7 @@ export class CustomerAccount extends AggregateRoot {
   ): void {
     this.assertVersion(expectedVersion);
     const found = this.assertOwnReceipt(receiptReference, receipt);
-    const used = this.settlementsSoFar.some(
-      (settlement) =>
-        settlement.active && settlement.receiptReference === receiptReference,
-    );
-    if (used) {
+    if (this.activeFrom(receiptReference).length > 0) {
       throw new ReceiptHasSettlements(this.detailCode(), receiptReference);
     }
     if (this.isSetAside(receiptReference)) {
@@ -620,6 +658,95 @@ export class CustomerAccount extends AggregateRoot {
     );
   }
 
+  /**
+   * Returns a bounced cheque to unpaid (area 5): every active allocation
+   * from it and move to credit of it undone in one write, with one reason.
+   * Checked first, so a refusal changes nothing: the version, the receipt,
+   * its bounce in force, something active from it, the reason, then the
+   * credit balance now holding all it moved to credit
+   * (`credit-already-spent`). Allowed while it awaits collection too.
+   */
+  returnChequeToUnpaid(
+    expectedVersion: number,
+    receiptReference: string,
+    receipt: Receipt | null,
+    reason: string | null,
+    describer: AccountDescriber,
+    context: AccountWriteContext,
+  ): void {
+    this.assertVersion(expectedVersion);
+    const found = this.assertOwnReceipt(receiptReference, receipt);
+    this.assertBounced(found);
+    const undone = this.assertUsed(receiptReference);
+    const given = requiredReason(reason, this.detailCode());
+    const creditMoves = undone.filter((each) => each.kind === 'credit-move');
+    const credit = sumOf(creditMoves.map((each) => each.amount));
+    if (credit > this.creditBalance()) {
+      throw new CreditAlreadySpent(this.detailCode(), receiptReference);
+    }
+    const version = this.nextVersion();
+    this.note('return-cheque', version, given, null, receiptReference, context);
+    for (const settlement of undone) {
+      this.undo(settlement, version, given, context);
+    }
+    this.recordThat(
+      new ChequeReturnedToUnpaid(
+        this.detailCode(),
+        context.customerName,
+        given,
+        snapshotOf(found),
+        undone
+          .filter((each) => each.kind === 'allocation')
+          .map((each) => ({
+            ...describer.obligation(each.obligation!),
+            amount: each.amount.toString(),
+          })),
+        creditMoves.length === 0 ? null : credit.toString(),
+      ),
+    );
+  }
+
+  /**
+   * Keeps what a bounced cheque settled while it is collected again (area
+   * 5), with a reason: the version, the receipt, its bounce in force,
+   * something active from it, not awaiting for this bounce already, then
+   * the reason. Another bounce asks again.
+   */
+  awaitCheque(
+    expectedVersion: number,
+    receiptReference: string,
+    receipt: Receipt | null,
+    reason: string | null,
+    context: AccountWriteContext,
+  ): void {
+    this.assertVersion(expectedVersion);
+    const found = this.assertOwnReceipt(receiptReference, receipt);
+    const bounce = this.assertBounced(found);
+    this.assertUsed(receiptReference);
+    if (this.isAwaiting(receiptReference, bounce.reference)) {
+      throw new ChequeAlreadyAwaiting(this.detailCode(), receiptReference);
+    }
+    const given = requiredReason(reason, this.detailCode());
+    const version = this.nextVersion();
+    this.waitsSoFar.push(
+      Object.freeze({
+        id: Identity.new().asString(),
+        receiptReference,
+        bounceReference: bounce.reference,
+        act: { by: context.by, at: context.at, reason: given, version },
+      }),
+    );
+    this.note('await-cheque', version, given, null, receiptReference, context);
+    this.recordThat(
+      new ChequeAwaitingCollection(
+        this.detailCode(),
+        context.customerName,
+        given,
+        snapshotOf(found),
+      ),
+    );
+  }
+
   private assertVersion(expectedVersion: number): void {
     if (expectedVersion !== this.currentVersion) {
       throw new CustomerAccountChanged(this.detailCode());
@@ -645,6 +772,38 @@ export class CustomerAccount extends AggregateRoot {
     if (this.isSetAside(receiptReference)) {
       throw new ReceiptIsSetAside(this.detailCode(), receiptReference);
     }
+  }
+
+  private assertNotBounced(receipt: Receipt): void {
+    if (bounceOf(receipt) !== null) {
+      throw new ChequeIsBounced(this.detailCode(), receipt.reference);
+    }
+  }
+
+  /** The receipt's bounce in force. */
+  private assertBounced(receipt: Receipt): ChequeBounce {
+    const bounce = bounceOf(receipt);
+    if (bounce === null) {
+      throw new ChequeNotBounced(this.detailCode(), receipt.reference);
+    }
+    return bounce;
+  }
+
+  /** What is active from the bounced cheque: something, or there is nothing to decide. */
+  private assertUsed(receiptReference: string): AccountSettlement[] {
+    const used = this.activeFrom(receiptReference);
+    if (used.length === 0) {
+      throw new BouncedChequeUnused(this.detailCode(), receiptReference);
+    }
+    return used;
+  }
+
+  /** The active allocations and moves to credit of a receipt, in the order they were made. */
+  private activeFrom(receiptReference: string): AccountSettlement[] {
+    return this.settlementsSoFar.filter(
+      (settlement) =>
+        settlement.active && settlement.receiptReference === receiptReference,
+    );
   }
 
   /**
@@ -793,6 +952,28 @@ export class CustomerAccount extends AggregateRoot {
       amount,
       receiptReference,
       obligation,
+      settlementId: settlement.id.asString(),
+    });
+  }
+
+  /** Marks a settlement undone, with its history entry. */
+  private undo(
+    settlement: AccountSettlement,
+    version: number,
+    reason: string,
+    context: AccountWriteContext,
+  ): void {
+    const { by, at } = context;
+    settlement.markUndone({ by, at, reason, version });
+    this.entriesSoFar.push({
+      action: UNDO_ACTIONS[settlement.kind],
+      by,
+      at,
+      version,
+      reason,
+      amount: settlement.amount,
+      receiptReference: settlement.receiptReference,
+      obligation: settlement.obligation,
       settlementId: settlement.id.asString(),
     });
   }

@@ -3,13 +3,17 @@ import { randomUUID } from 'node:crypto';
 import { AuditLogRepository } from '@audit-logging/application/service/audit-log.repository';
 import { AuditLoggingModule } from '@audit-logging/infrastructure/audit-logging.module';
 import { AllocateReceiptCommand } from '@finance/application/commands/allocate-receipt/allocate-receipt.command';
+import { AwaitChequeCommand } from '@finance/application/commands/await-cheque/await-cheque.command';
 import { MoveProformaCommand } from '@finance/application/commands/move-proforma/move-proforma.command';
+import { MoveToCreditCommand } from '@finance/application/commands/move-to-credit/move-to-credit.command';
+import { ReturnChequeCommand } from '@finance/application/commands/return-cheque/return-cheque.command';
 import { SaveDeliveriesCommand } from '@finance/application/commands/save-deliveries/save-deliveries.command';
 import { SaveSettlementTermsCommand } from '@finance/application/commands/save-settlement-terms/save-settlement-terms.command';
 import { CustomerAccountDetail } from '@finance/application/queries/customer-account.read-model';
 import { GetCustomerAccountQuery } from '@finance/application/queries/get-customer-account/get-customer-account.query';
 import { GetProformaQuery } from '@finance/application/queries/get-proforma/get-proforma.query';
 import { ProformaDetail } from '@finance/application/queries/proforma.read-model';
+import { bounced } from '@finance/application/support/account-fixtures';
 import { BRD_TERMS } from '@finance/application/support/conversion-fixtures';
 import { FixedClock } from '@finance/application/support/fixed-clock';
 import { StubSalesDocuments } from '@finance/application/support/stub-sales-documents';
@@ -48,7 +52,7 @@ import { Request, Response } from 'express';
 // entry in the version-guarded write's transaction (ADR 0007); its rollback;
 // two writes at one version leaving one; and the customer lock of design
 // §5.8 — an allocation and a void of the same customer's pro-forma never
-// both committing. The BRD's pro-forma of 100,000,000 approved 2026-12-03:
+// both committing; and (area 5) the two decisions on a bounced cheque. The BRD's pro-forma of 100,000,000 approved 2026-12-03:
 // a firm prepayment of 30,000,000 (due 2026-12-06), forecasts after the
 // invoice of delivery 1. The sales data is a stub (no test reaches Nosa);
 // every case uses a fresh customer code and pro-forma reference and deletes
@@ -212,6 +216,65 @@ describe('customer accounts against Postgres (finance area 4)', () => {
     );
   }
 
+  /**
+   * A customer whose cheque 594227 of 8,000,000 settled 5,000,000 of the
+   * prepayment and brought 3,000,000 of credit (version 2), then bounced as
+   * `mv-3` on 2026-12-06.
+   */
+  async function aBouncedCheque() {
+    const { code, proforma, receipt } = aCustomer();
+    const held: Receipt = {
+      ...receipt,
+      kind: 'cheque',
+      description: null,
+      amount: 8_000_000n,
+      cheque: {
+        number: '594227',
+        bank: null,
+        dueDate: CalendarDate.fromString('2026-12-19'),
+        standing: { state: 'in-hand', bounce: null },
+      },
+    };
+    salesDocuments.receives(held);
+    const prepayment = await approvedWithBrdTerms(proforma.reference);
+    await allocate(code, held, proforma.reference, prepayment, 5_000_000n);
+    await runAs(() =>
+      commandBus.execute(
+        new MoveToCreditCommand(code, 1, held.reference, 3_000_000n, actor()),
+      ),
+    );
+    salesDocuments.receives(bounced(held, 'mv-3', '2026-12-06'));
+    return { code, proforma, prepayment, cheque: held.reference };
+  }
+
+  function returnToUnpaid(code: string, cheque: string): Promise<void> {
+    return runAs(() =>
+      commandBus.execute(
+        new ReturnChequeCommand(code, 2, cheque, 'برگشت خورد', actor()),
+      ),
+    );
+  }
+
+  function awaitCollection(code: string, cheque: string): Promise<void> {
+    return runAs(() =>
+      commandBus.execute(
+        new AwaitChequeCommand(
+          code,
+          2,
+          cheque,
+          'دوباره واگذار می‌شود',
+          actor(),
+        ),
+      ),
+    );
+  }
+
+  function activeSettlements(detailCode: string): Promise<number> {
+    return prisma.customerAccountSettlement.count({
+      where: { detailCode, undoneAt: null },
+    });
+  }
+
   /** The account as the write side loads it (the repository's `find`, not an array's). */
   function loadAccount(detailCode: string): Promise<CustomerAccount | null> {
     // eslint-disable-next-line unicorn/no-array-callback-reference -- a repository's find, not Array#find
@@ -284,6 +347,7 @@ describe('customer accounts against Postgres (finance area 4)', () => {
       where: { recordId: { in: [...codes, ...references] } },
     });
     await prisma.customerAccountEntry.deleteMany({ where: byCode });
+    await prisma.customerAccountChequeWait.deleteMany({ where: byCode });
     await prisma.customerAccountSetAside.deleteMany({ where: byCode });
     await prisma.customerAccountSettlement.deleteMany({ where: byCode });
     await prisma.customerAccountRecord.deleteMany({ where: byCode });
@@ -510,6 +574,122 @@ describe('customer accounts against Postgres (finance area 4)', () => {
         expect([status.status, settlements]).toEqual(['void', 0]);
       }
     }
+  });
+
+  describe('a bounced cheque (area 5)', () => {
+    it('stores a wait with its audit entry, and reads it back on the account and the pro-forma', async () => {
+      const { code, proforma, cheque } = await aBouncedCheque();
+
+      await awaitCollection(code, cheque);
+
+      expect(
+        await prisma.customerAccountChequeWait.findMany({
+          where: { detailCode: code },
+        }),
+      ).toEqual([
+        {
+          id: expect.any(String) as unknown,
+          detailCode: code,
+          position: 0,
+          receiptReference: cheque,
+          bounceReference: 'mv-3',
+          byUserId: karimi.id,
+          byName: karimi.name,
+          awaitedAt: NOW,
+          reason: 'دوباره واگذار می‌شود',
+          version: 3,
+        },
+      ]);
+      const entries = await auditEntriesFor(code);
+      expect(entries.map((entry) => entry.action)).toEqual([
+        'ReceiptAllocated',
+        'MovedToCredit',
+        'ChequeAwaitingCollection',
+      ]);
+      expect(linesOf(entries[2])).toEqual([
+        ['receipt', '', 'چک 594227'],
+        ['reason', '', 'دوباره واگذار می‌شود'],
+      ]);
+      const page = await queryBus.execute<
+        GetCustomerAccountQuery,
+        CustomerAccountDetail
+      >(new GetCustomerAccountQuery(code));
+      const detail = await queryBus.execute<GetProformaQuery, ProformaDetail>(
+        new GetProformaQuery(proforma.reference),
+      );
+      expect(page.flags).toEqual(['bounced-cheque-awaiting']);
+      expect(detail.flags).toContain('bounced-cheque-awaiting');
+    });
+
+    it('rolls a wait back when its audit entry cannot be written', async () => {
+      const { code, cheque } = await aBouncedCheque();
+      jest
+        .spyOn(auditLog, 'record')
+        .mockRejectedValueOnce(new Error('audit store unavailable'));
+
+      await expect(awaitCollection(code, cheque)).rejects.toThrow(
+        'audit store unavailable',
+      );
+
+      expect(
+        await prisma.customerAccountChequeWait.count({
+          where: { detailCode: code },
+        }),
+      ).toBe(0);
+      const account = await runAs(() => loadAccount(code));
+      expect(account?.version()).toBe(2);
+    });
+
+    it('returns a cheque to unpaid: both settlements undone with one audit entry', async () => {
+      const { code, cheque } = await aBouncedCheque();
+
+      await returnToUnpaid(code, cheque);
+
+      expect(await activeSettlements(code)).toBe(0);
+      const undone = await prisma.customerAccountSettlement.findMany({
+        where: { detailCode: code },
+        orderBy: { position: 'asc' },
+      });
+      expect(
+        undone.map((each) => [each.kind, each.undoReason, each.undoneVersion]),
+      ).toEqual([
+        ['allocation', 'برگشت خورد', 3],
+        ['credit-move', 'برگشت خورد', 3],
+      ]);
+      const entries = await auditEntriesFor(code);
+      expect(entries.map((entry) => entry.action)).toEqual([
+        'ReceiptAllocated',
+        'MovedToCredit',
+        'ChequeReturnedToUnpaid',
+      ]);
+      expect(linesOf(entries[2])).toEqual([
+        ['receipt', '', 'چک 594227'],
+        ['allocations', '', 'پیش‌پرداخت پیش‌فاکتور 1405090801: 5,000,000'],
+        ['amount', '', '3,000,000'],
+        ['reason', '', 'برگشت خورد'],
+      ]);
+    });
+
+    it('lets exactly one of two returns at one version through, refusing the other as customer-account-changed', async () => {
+      const { code, cheque } = await aBouncedCheque();
+
+      const outcomes = await Promise.allSettled([
+        returnToUnpaid(code, cheque),
+        returnToUnpaid(code, cheque),
+      ]);
+
+      expect(
+        outcomes.filter((each) => each.status === 'fulfilled'),
+      ).toHaveLength(1);
+      const refused = outcomes.find(
+        (each): each is PromiseRejectedResult => each.status === 'rejected',
+      );
+      expect(refused?.reason).toBeInstanceOf(CustomerAccountChanged);
+      const entries = await auditEntriesFor(code);
+      expect(
+        entries.filter((entry) => entry.action === 'ChequeReturnedToUnpaid'),
+      ).toHaveLength(1);
+    });
   });
 });
 

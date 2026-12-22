@@ -93,7 +93,11 @@ import {
 // ---------------------------------------------------------------------------------------------
 // What the system answers
 
-type ReceiptFlag = 'cheque-mismatch' | 'receipt-mismatch';
+type ReceiptFlag =
+  | 'cheque-mismatch'
+  | 'receipt-mismatch'
+  | 'bounced-cheque'
+  | 'bounced-cheque-awaiting';
 
 interface ReceiptView {
   reference: string;
@@ -166,7 +170,7 @@ interface ProformaRead {
 // ---------------------------------------------------------------------------------------------
 // Values — the Gherkin's wording
 
-const read = (text: string): string =>
+export const read = (text: string): string =>
   asTheGherkinWritesIt(withLatinDigits(text));
 
 const amountFrom = (text: string): number =>
@@ -176,7 +180,7 @@ const SET_ASIDE = 'خارج از فرآیند فروش';
 
 const RECEIPTS = 'دریافت‌ها';
 const ACTIVE_SETTLEMENTS = 'تسویه‌های فعال';
-const HISTORY = 'سابقه';
+export const HISTORY = 'سابقه';
 const CREDIT_BALANCE = 'اعتبار حساب (ریال)';
 const OPENING_CREDIT = 'اعتبار اولیه (ریال)';
 const UNALLOCATED = 'دریافت تخصیص‌نیافته (ریال)';
@@ -184,7 +188,7 @@ const SPEND_CREDIT = 'تسویه از اعتبار';
 const SET_OPENING_CREDIT = 'ثبت اعتبار اولیه';
 const AMOUNT = 'مبلغ (ریال)';
 
-/** The pro-forma flags the contracts of areas 1–4 name, by the label the Gherkin writes. */
+/** The pro-forma flags the contracts of areas 1–5 name, by the label the Gherkin writes. */
 const PROFORMA_FLAGS: Record<string, string> = {
   'نزدیک به پایان اعتبار': 'expires-soon',
   منقضی: 'expired',
@@ -193,6 +197,9 @@ const PROFORMA_FLAGS: Record<string, string> = {
   'شرایط تسویه ناقص': 'incomplete-terms',
   'مغایرت مبلغ با تعهدات': 'obligations-mismatch',
   'مغایرت مشتری': 'customer-mismatch',
+  // Area 5's (its pinned contract).
+  'چک برگشتی': 'bounced-cheque',
+  'چک برگشتی در انتظار وصول': 'bounced-cheque-awaiting',
 };
 
 /** A receipt as the Gherkin names it — and as the page labels it (the pinned receipt label). */
@@ -405,7 +412,7 @@ const accountPath = (detailCode: string): string =>
   `finance/customer-account?detailCode=${encodeURIComponent(detailCode)}`;
 
 /** The account a receipt sits in: where the scenario found it before, else its customer in Nosa. */
-const theAccountHolding = (receipt: ReceiptName): string => {
+export const theAccountHolding = (receipt: ReceiptName): string => {
   const known = noted.get(receipt.label);
   if (known) {
     return known.detailCode;
@@ -589,7 +596,10 @@ type AccountWrite =
   | 'credit-move-undo'
   | 'set-asides'
   | 'bring-backs'
-  | 'opening-credit';
+  | 'opening-credit'
+  // Area 5 (cheques.ts).
+  | 'cheque-returns'
+  | 'cheque-waits';
 
 type WriteContent = (account: CustomerAccountView) => Record<string, unknown>;
 
@@ -681,7 +691,8 @@ export const AccountWrites = {
       };
     },
 
-  setAside:
+  /** A set-aside, or either decision on a bounced cheque (area 5): the receipt and a reason. */
+  aboutTheReceipt:
     (receipt: ReceiptName, reason?: string): WriteContent =>
     (account) => ({
       receiptReference: findTheReceipt(account, receipt).reference,
@@ -722,7 +733,7 @@ const ForgetTheAccountSeen = (): Interaction =>
  * sent as `expectedVersion` — or the version they noted seeing, spent once sent — and the write
  * required to have been taken (204).
  */
-const writeAsAPrecondition = async (
+export const writeAsAPrecondition = async (
   personaName: string,
   detailCode: string,
   write: AccountWrite,
@@ -760,7 +771,7 @@ const writeAsAPrecondition = async (
  * account held is noted first, for «… تغییری نکرده باشد». A 4xx is required; which refusal, the
  * following «پیغام خطای …» judges from the actor's last response.
  */
-const attemptTheWrite = async (
+export const attemptTheWrite = async (
   actor: Actor,
   detailCode: string,
   write: AccountWrite,
@@ -892,7 +903,7 @@ export const setAsideAsAPrecondition = (
     personaName,
     theAccountHolding(receipt),
     'set-asides',
-    AccountWrites.setAside(receipt, reason),
+    AccountWrites.aboutTheReceipt(receipt, reason),
   );
 };
 
@@ -1027,7 +1038,7 @@ export const attemptToSetAside = (
     actor,
     theAccountHolding(receipt),
     'set-asides',
-    AccountWrites.setAside(receipt, reason),
+    AccountWrites.aboutTheReceipt(receipt, reason),
   );
 };
 
@@ -1351,36 +1362,49 @@ export const ensureTheSettledIs = (
     stillOwed === undefined ? read(settled) : [read(settled), read(stillOwed)],
   );
 
+/** The flags a pro-forma carries now, sorted, judged by an observer other than the actor. */
+export const ensureOfTheProformaFlags = async (
+  proformaNumber: string,
+  description: string,
+  answer: (flags: readonly string[]) => string[],
+  expected: readonly string[],
+): Promise<void> => {
+  const reference = await referenceOfTheProforma(proformaNumber);
+  await performAsAnObserverOtherThanTheActor(
+    Send.a(GetRequest.to(detailPath(reference))),
+    Ensure.that(LastResponse.status(), equals(200)),
+    Ensure.that(
+      Question.about(description, async (actor) =>
+        answer(
+          (await actor.answer(LastResponse.body<ProformaRead>())).flags,
+        ).sort(),
+      ),
+      equals([...expected].sort()),
+    ),
+  );
+};
+
 /**
  * «هشدارهای پیش‌فاکتور "…" "…" باشد» — exactly the flags named, as area 1's «هشدارهای آن …»
  * compares (an approved pro-forma carries no validity flag). Compared sorted: the order of the
  * `flags` array is not pinned.
  */
-export const ensureTheProformaFlagsAre = async (
+export const ensureTheProformaFlagsAre = (
   proformaNumber: string,
   labels: readonly string[],
-): Promise<void> => {
-  const reference = await referenceOfTheProforma(proformaNumber);
-  const codes = labels.map((label) => {
-    const code = PROFORMA_FLAGS[label.trim()];
-    if (!code) {
-      throw new Error(`"${label}" names no pro-forma flag this suite knows.`);
-    }
-    return code;
-  });
-  await performAsAnObserverOtherThanTheActor(
-    Send.a(GetRequest.to(detailPath(reference))),
-    Ensure.that(LastResponse.status(), equals(200)),
-    Ensure.that(
-      Question.about("the pro-forma's flags", async (actor) =>
-        [
-          ...(await actor.answer(LastResponse.body<ProformaRead>())).flags,
-        ].sort(),
-      ),
-      equals([...codes].sort()),
-    ),
+): Promise<void> =>
+  ensureOfTheProformaFlags(
+    proformaNumber,
+    "the pro-forma's flags",
+    (flags) => [...flags],
+    labels.map((label) => {
+      const code = PROFORMA_FLAGS[label.trim()];
+      if (!code) {
+        throw new Error(`"${label}" names no pro-forma flag this suite knows.`);
+      }
+      return code;
+    }),
   );
-};
 
 // ---------------------------------------------------------------------------------------------
 // The browser door — reading tables and facts
@@ -1417,7 +1441,10 @@ const TheRowsOf = (
     return found;
   });
 
-const TheAccountTableRows = (table: string, columns: readonly string[]) =>
+export const TheAccountTableRows = (
+  table: string,
+  columns: readonly string[],
+) =>
   TheRowsOf(
     `the «${table}» table of the account page`,
     CustomerAccountPage.headers(table),
@@ -1452,7 +1479,7 @@ const isTheRowOf = (receipt: ReceiptName) => (row: Record<string, string>) => {
 };
 
 /** What the page's «دریافت‌ها» table shows of a receipt in one column — one value per row of it. */
-const TheReceiptShown = (receipt: ReceiptName, column: string) =>
+export const TheReceiptShown = (receipt: ReceiptName, column: string) =>
   Question.about(d`the «${column}» shown for ${receipt.label}`, async (actor) =>
     (
       await actor.answer(
@@ -1505,7 +1532,7 @@ const TheAccountPageHasLoaded = () =>
   });
 
 /** «مالی › حساب‌های مشتریان», waited for until the list has answered. */
-const OpenTheAccountList = (): Task =>
+export const OpenTheAccountList = (): Task =>
   Task.where(
     '#actor opens the customer account list from the main menu',
     OpenFromTheMainMenu.thePage('حساب‌های مشتریان'),
@@ -1517,7 +1544,10 @@ const OpenTheAccountList = (): Task =>
  * A customer's account page, reached the way a person reaches it — the list from the main menu, then
  * the customer's link — waited for until it names the customer and states the credit balance.
  */
-const OpenTheCustomerAccount = (name: string, detailCode: string): Task =>
+export const OpenTheCustomerAccount = (
+  name: string,
+  detailCode: string,
+): Task =>
   Task.where(
     d`#actor opens the account of ${name}`,
     OpenTheAccountList(),
@@ -1536,14 +1566,14 @@ const ReplaceTheValue = (
 ): Activity[] => [Clear.theValueOf(field), Enter.theValue(value).into(field)];
 
 /** Clicks the page's button of that name and waits for the dialog of the same name. */
-const OpenTheDialog = (name: string): Activity[] => [
+export const OpenTheDialog = (name: string): Activity[] => [
   WaitUntil(CustomerAccountPage.button(name), isPresent()),
   Click.on(CustomerAccountPage.button(name)),
   WaitUntil(CustomerAccountPage.dialog(name), isVisible()),
 ];
 
 /** «ثبت», then the dialog must close (the write taken) — or the failure says what it said. */
-const SubmitTheDialog = (name: string): Activity[] => {
+export const SubmitTheDialog = (name: string): Activity[] => {
   const dialog = () => CustomerAccountPage.dialog(name);
   return [
     Click.on(CustomerAccountPage.submitButton(dialog())),
@@ -1571,16 +1601,16 @@ const total = (rows: readonly SettlementRow[]): number =>
   rows.reduce((sum, row) => sum + row.amount, 0);
 
 /** The receipt and its account, as they stand now (behind the scenes). */
-const theReceiptNow = async (receiptText: string) => {
+export const theReceiptNow = async (receiptText: string) => {
   const receipt = receiptNamed(receiptText);
   const account = await readTheAccount(theAccountHolding(receipt));
   return { receipt, account, view: findTheReceipt(account, receipt) };
 };
 
-const nameOf = (account: CustomerAccountView): string =>
+export const nameOf = (account: CustomerAccountView): string =>
   account.name ?? account.detailCode;
 
-const actAsTheActor = async (
+export const actAsTheActor = async (
   actor: Actor,
   description: string,
   ...activities: Activity[]
@@ -2011,7 +2041,7 @@ export const EnsureTheAccountFactsShownAre = (
   );
 
 /** The «دریافت‌ها» rows the page shows that `matches`, on the columns named. */
-const TheReceiptRowsWhere = (
+export const TheReceiptRowsWhere = (
   description: string,
   columns: readonly string[],
   matches: (row: Record<string, string>) => boolean,
@@ -2132,7 +2162,7 @@ export const EnsureTheAccountListIs = (
  * The list's rows on the columns named, the cells read in one browser call: a filter taking effect
  * between two reads can't leave the reader waiting for a row that has gone. No table is no rows.
  */
-const TheAccountsShownAtOnce = (columns: readonly string[]) =>
+export const TheAccountsShownAtOnce = (columns: readonly string[]) =>
   Question.about('the customer accounts shown', async (actor) => {
     const headers = (
       await actor.answer(TextsAtOnce(CustomerAccountsPage.everyColumnHeader()))

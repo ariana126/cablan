@@ -9,6 +9,7 @@ import {
   AccountSettlementView,
   StoredAccountSettlement,
 } from '@finance/domain/value/account-settlement';
+import { StoredChequeWait } from '@finance/domain/value/cheque-wait';
 import {
   SetAsideAct,
   SetAsideView,
@@ -22,6 +23,7 @@ import { oneOf } from './proforma-status.mapper';
 export const CUSTOMER_ACCOUNT_INCLUDE = {
   settlements: { orderBy: { position: 'asc' } },
   setAsides: { orderBy: { position: 'asc' } },
+  chequeWaits: { orderBy: { position: 'asc' } },
   entries: { orderBy: { position: 'asc' } },
 } satisfies Prisma.CustomerAccountRecordInclude;
 
@@ -29,6 +31,7 @@ export const CUSTOMER_ACCOUNT_INCLUDE = {
 export const CUSTOMER_ACCOUNT_TOTALS_INCLUDE = {
   settlements: { orderBy: { position: 'asc' } },
   setAsides: { orderBy: { position: 'asc' } },
+  chequeWaits: { orderBy: { position: 'asc' } },
 } satisfies Prisma.CustomerAccountRecordInclude;
 
 type AccountRow = Prisma.CustomerAccountRecordGetPayload<{
@@ -36,6 +39,7 @@ type AccountRow = Prisma.CustomerAccountRecordGetPayload<{
 }> & { entries?: Prisma.CustomerAccountEntryGetPayload<object>[] };
 type SettlementRow = Prisma.CustomerAccountSettlementGetPayload<object>;
 type SetAsideRow = Prisma.CustomerAccountSetAsideGetPayload<object>;
+type ChequeWaitRow = Prisma.CustomerAccountChequeWaitGetPayload<object>;
 type EntryRow = Prisma.CustomerAccountEntryGetPayload<object>;
 
 /** A stored account; its history `[]` when it was read without it. */
@@ -48,6 +52,7 @@ export function toAccountState(row: AccountRow): CustomerAccountState {
       toStoredSettlement(settlement),
     ),
     setAsides: row.setAsides.map((setAside) => toStoredSetAside(setAside)),
+    chequeWaits: row.chequeWaits.map((wait) => toStoredChequeWait(wait)),
     entries: (row.entries ?? []).map((entry) => toEntry(entry)),
   };
 }
@@ -96,6 +101,20 @@ function toStoredSetAside(row: SetAsideRow): StoredSetAside {
             reason: row.broughtBackReason!,
             version: row.broughtBackVersion!,
           },
+  };
+}
+
+function toStoredChequeWait(row: ChequeWaitRow): StoredChequeWait {
+  return {
+    id: row.id,
+    receiptReference: row.receiptReference,
+    bounceReference: row.bounceReference,
+    act: {
+      by: { userId: row.byUserId, name: row.byName },
+      at: row.awaitedAt,
+      reason: row.reason,
+      version: row.version,
+    },
   };
 }
 
@@ -186,6 +205,25 @@ export function broughtBackColumns(act: SetAsideAct | null) {
     broughtBackAt: act?.at ?? null,
     broughtBackReason: act?.reason ?? null,
     broughtBackVersion: act?.version ?? null,
+  };
+}
+
+export function chequeWaitRow(
+  detailCode: string,
+  wait: StoredChequeWait,
+  position: number,
+): Prisma.CustomerAccountChequeWaitCreateManyInput {
+  return {
+    id: wait.id,
+    detailCode,
+    position,
+    receiptReference: wait.receiptReference,
+    bounceReference: wait.bounceReference,
+    byUserId: wait.act.by.userId,
+    byName: wait.act.by.name,
+    awaitedAt: wait.act.at,
+    reason: wait.act.reason,
+    version: wait.act.version,
   };
 }
 

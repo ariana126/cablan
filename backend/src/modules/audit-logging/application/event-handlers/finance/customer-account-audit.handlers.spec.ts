@@ -5,6 +5,8 @@ import {
 import { AuditLogProjector } from '@audit-logging/application/service/audit-log-projector.service';
 import { recordTypesHiddenFrom } from '@audit-logging/application/service/audit-visibility';
 import { AllocationUndone } from '@finance/domain/events/allocation-undone.event';
+import { ChequeAwaitingCollection } from '@finance/domain/events/cheque-awaiting-collection.event';
+import { ChequeReturnedToUnpaid } from '@finance/domain/events/cheque-returned-to-unpaid.event';
 import { CreditMoveUndone } from '@finance/domain/events/credit-move-undone.event';
 import { CreditSpendUndone } from '@finance/domain/events/credit-spend-undone.event';
 import { CreditSpent } from '@finance/domain/events/credit-spent.event';
@@ -16,6 +18,8 @@ import { ReceiptSetAside } from '@finance/domain/events/receipt-set-aside.event'
 import { Role } from '@framework/domain';
 
 import { AllocationUndoneAuditHandler } from './allocation-undone.handler';
+import { ChequeAwaitingCollectionAuditHandler } from './cheque-awaiting-collection.handler';
+import { ChequeReturnedToUnpaidAuditHandler } from './cheque-returned-to-unpaid.handler';
 import { CreditMoveUndoneAuditHandler } from './credit-move-undone.handler';
 import { CreditSpendUndoneAuditHandler } from './credit-spend-undone.handler';
 import { CreditSpentAuditHandler } from './credit-spent.handler';
@@ -78,6 +82,10 @@ async function actionAndLines<E>(
 ) {
   const call = await projected(Handler, event);
   return call.slice(2, 4);
+}
+
+function fieldsOf(lines: unknown): string[] {
+  return (lines as { field: string }[]).map((line) => line.field);
 }
 
 describe('customer account audit handlers (finance area 4)', () => {
@@ -219,6 +227,101 @@ describe('customer account audit handlers (finance area 4)', () => {
         new ReceiptBroughtBack(CODE, NAME, 'اشتباه ثبت شد', RECEIPT),
       ),
     ).toEqual([AuditAction.ReceiptBroughtBack, [RECEIPT_LINE, REASON_LINE]]);
+  });
+
+  describe('a bounced cheque (area 5)', () => {
+    const CHEQUE = {
+      reference: 'chq-530-594227',
+      label: 'چک 594227',
+      description: null,
+    };
+    const CHEQUE_LINE = {
+      field: 'receipt',
+      previousValue: '',
+      newValue: 'چک 594227',
+    };
+
+    it('projects a return to unpaid as one entry: the cheque, what it settled, the credit moved back and the reason', async () => {
+      expect(
+        await projected(
+          ChequeReturnedToUnpaidAuditHandler,
+          new ChequeReturnedToUnpaid(
+            CODE,
+            NAME,
+            'اشتباه ثبت شد',
+            CHEQUE,
+            [
+              { ...PREPAYMENT, amount: '5000000' },
+              { ...INSTALMENT, amount: '1000000' },
+            ],
+            '2000000',
+          ),
+        ),
+      ).toEqual([
+        AuditRecordType.CustomerAccount,
+        CODE,
+        AuditAction.ChequeReturnedToUnpaid,
+        [
+          CHEQUE_LINE,
+          {
+            field: 'allocations',
+            previousValue: '',
+            newValue:
+              'پیش‌پرداخت پیش‌فاکتور 1405090801: 5,000,000؛ قسط 1 فاکتور 10347 پیش‌فاکتور 1405090801: 1,000,000',
+          },
+          { field: 'amount', previousValue: '', newValue: '2,000,000' },
+          REASON_LINE,
+        ],
+        SUBJECT,
+      ]);
+    });
+
+    it('leaves out the line of what the cheque was not used for', async () => {
+      const [, creditAlone] = await actionAndLines(
+        ChequeReturnedToUnpaidAuditHandler,
+        new ChequeReturnedToUnpaid(
+          CODE,
+          NAME,
+          'اشتباه ثبت شد',
+          CHEQUE,
+          [],
+          '2000000',
+        ),
+      );
+      const [, allocationAlone] = await actionAndLines(
+        ChequeReturnedToUnpaidAuditHandler,
+        new ChequeReturnedToUnpaid(
+          CODE,
+          NAME,
+          'اشتباه ثبت شد',
+          CHEQUE,
+          [{ ...PREPAYMENT, amount: '5000000' }],
+          null,
+        ),
+      );
+
+      expect(fieldsOf(creditAlone)).toEqual(['receipt', 'amount', 'reason']);
+      expect(fieldsOf(allocationAlone)).toEqual([
+        'receipt',
+        'allocations',
+        'reason',
+      ]);
+    });
+
+    it('projects a wait for collection with the cheque and the reason', async () => {
+      expect(
+        await projected(
+          ChequeAwaitingCollectionAuditHandler,
+          new ChequeAwaitingCollection(CODE, NAME, 'اشتباه ثبت شد', CHEQUE),
+        ),
+      ).toEqual([
+        AuditRecordType.CustomerAccount,
+        CODE,
+        AuditAction.ChequeAwaitingCollection,
+        [CHEQUE_LINE, REASON_LINE],
+        SUBJECT,
+      ]);
+    });
   });
 
   it('projects an opening credit from the old to the new, under the code alone when the customer has no name', async () => {

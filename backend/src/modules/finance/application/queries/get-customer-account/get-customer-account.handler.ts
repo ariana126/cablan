@@ -21,12 +21,17 @@ import {
 import { receiptFlags } from '@finance/domain/value/account-flags';
 import { obligationTitle } from '@finance/domain/value/obligation';
 import { ProformaSummary } from '@finance/domain/value/proforma-summary';
-import { Receipt } from '@finance/domain/value/receipt';
+import { bounceOf, Receipt } from '@finance/domain/value/receipt';
 import { SettledObligations } from '@finance/domain/value/settled-obligations';
 import { Inject } from '@nestjs/common';
 import { IQueryHandler, QueryHandler } from '@nestjs/cqrs';
 
-import { customerNameOf, customerNow, standingOf } from '../account-standing';
+import {
+  bouncedChequeFlagOf,
+  customerNameOf,
+  customerNow,
+  standingOf,
+} from '../account-standing';
 import {
   AccountObligationReading,
   CustomerAccountDetail,
@@ -314,7 +319,12 @@ function receiptReading(
   const amounts = account.receiptAmounts(
     receipt.reference,
     customers ? receipt.amount : null,
+    bounceOf(receipt) !== null,
   );
+  // A cheque now another customer's is not this account's to decide on.
+  const bouncedCheque = customers
+    ? bouncedChequeFlagOf(account, receipt)
+    : null;
   const setAside = setAsideOf(account, receipt.reference);
   const open = customers && setAside === null;
   return {
@@ -330,11 +340,13 @@ function receiptReading(
     toCredit: amounts.toCredit,
     unallocated: amounts.unallocated,
     setAside,
-    flags: receiptFlags(customers ? receipt : null, amounts),
+    flags: receiptFlags(customers ? receipt : null, amounts, bouncedCheque),
     canAllocate: open && amounts.unallocated > 0n,
     canMoveToCredit: open && amounts.unallocated > 0n,
     canSetAside: open && amounts.allocated + amounts.toCredit === 0n,
     canBringBack: setAside !== null,
+    canReturnToUnpaid: bouncedCheque !== null,
+    canAwaitCollection: bouncedCheque === 'bounced-cheque',
   };
 }
 
@@ -342,7 +354,7 @@ function goneReading(
   account: CustomerAccount,
   reference: string,
 ): ReceiptReading {
-  const amounts = account.receiptAmounts(reference, null);
+  const amounts = account.receiptAmounts(reference, null, false);
   const setAside = setAsideOf(account, reference);
   return {
     reference,
@@ -357,11 +369,13 @@ function goneReading(
     toCredit: amounts.toCredit,
     unallocated: amounts.unallocated,
     setAside,
-    flags: receiptFlags(null, amounts),
+    flags: receiptFlags(null, amounts, null),
     canAllocate: false,
     canMoveToCredit: false,
     canSetAside: false,
     canBringBack: setAside !== null,
+    canReturnToUnpaid: false,
+    canAwaitCollection: false,
   };
 }
 

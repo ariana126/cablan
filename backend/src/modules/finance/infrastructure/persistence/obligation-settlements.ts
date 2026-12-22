@@ -34,6 +34,7 @@ export class PrismaObligationSettlements extends ObligationSettlements {
       },
       orderBy: [{ madeAt: 'asc' }, { detailCode: 'asc' }, { position: 'asc' }],
     });
+    const waits = await this.awaitedBounces(rows);
     return rows.map(
       (row): ActiveSettlement => ({
         id: row.id,
@@ -43,8 +44,44 @@ export class PrismaObligationSettlements extends ObligationSettlements {
         obligationId: row.obligationId!,
         amount: row.amount,
         receiptReference: row.receiptReference,
+        awaitedBounces:
+          row.receiptReference === null
+            ? []
+            : waits
+                .filter(
+                  (wait) =>
+                    wait.detailCode === row.detailCode &&
+                    wait.receiptReference === row.receiptReference,
+                )
+                .map((wait) => wait.bounceReference),
         at: row.madeAt,
       }),
     );
+  }
+
+  /** (Area 5) the bounces the rows' accounts await the collection of, for the receipts they allocate. */
+  private async awaitedBounces(
+    rows: readonly { detailCode: string; receiptReference: string | null }[],
+  ): Promise<
+    { detailCode: string; receiptReference: string; bounceReference: string }[]
+  > {
+    const receipts = new Set(
+      rows.flatMap((row) =>
+        row.receiptReference === null ? [] : [row.receiptReference],
+      ),
+    );
+    if (receipts.size === 0) return [];
+    return this.txHost.tx.customerAccountChequeWait.findMany({
+      where: {
+        detailCode: { in: [...new Set(rows.map((row) => row.detailCode))] },
+        receiptReference: { in: [...receipts] },
+      },
+      select: {
+        detailCode: true,
+        receiptReference: true,
+        bounceReference: true,
+      },
+      orderBy: [{ detailCode: 'asc' }, { position: 'asc' }],
+    });
   }
 }

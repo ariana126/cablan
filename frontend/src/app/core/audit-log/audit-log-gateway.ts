@@ -88,7 +88,10 @@ export type AppAuditAction =
   | 'CreditSpendUndone'
   | 'ReceiptSetAside'
   | 'ReceiptBroughtBack'
-  | 'OpeningCreditSet';
+  | 'OpeningCreditSet'
+  /** Finance area 5: a bounced cheque's settlements undone, or the cheque left awaiting collection. */
+  | 'ChequeReturnedToUnpaid'
+  | 'ChequeAwaitingCollection';
 
 /** One row of the audit log — every field always present, unlike the generated response item. */
 export interface AppAuditLogEntry {

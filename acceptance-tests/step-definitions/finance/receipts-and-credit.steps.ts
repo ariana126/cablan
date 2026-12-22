@@ -634,6 +634,8 @@ const REFUSALS: Record<string, { status: number; type: string }> = {
     status: 400,
     type: 'proforma-settled-from-another-account',
   },
+  // Area 5's (cheques.feature): a bounced cheque allocated or moved to credit.
+  'چک برگشتی': { status: 400, type: 'cheque-bounced' },
 };
 
 Then(

@@ -223,6 +223,19 @@ describe('AccountSettleDialog', () => {
     expect(close).not.toHaveBeenCalled();
   });
 
+  it('says a cheque that bounced meanwhile can’t be allocated', async () => {
+    const { field, type, submit, close, alert, changed } = allocate(
+      vi.fn(() => refusal('cheque-bounced', 400)),
+    );
+
+    await type(field('مبلغ پیش‌پرداخت پیش‌فاکتور 1405090801'), '1000');
+    await submit();
+
+    expect(alert()).toBe('این چک برگشت خورده است و تا وصول نشود قابل استفاده نیست.');
+    expect(close).not.toHaveBeenCalled();
+    expect(changed).not.toHaveBeenCalled();
+  });
+
   it('has the page read the account again when someone else wrote it, and sends no more', async () => {
     const { field, type, submit, changed, button, alert } = allocate(
       vi.fn(() => refusal('customer-account-changed', 409)),
@@ -333,6 +346,18 @@ describe('AccountAmountDialog', () => {
     await submit();
 
     expect(alert()).toBe('این دریافت خارج از فرآیند فروش است.');
+    expect(close).not.toHaveBeenCalled();
+  });
+
+  it('says a cheque that bounced meanwhile can’t be moved to credit', async () => {
+    const { submit, alert, close } = amountDialog(
+      {},
+      vi.fn(() => refusal('cheque-bounced', 400)),
+    );
+
+    await submit();
+
+    expect(alert()).toBe('این چک برگشت خورده است و تا وصول نشود قابل استفاده نیست.');
     expect(close).not.toHaveBeenCalled();
   });
 });

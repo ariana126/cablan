@@ -5,6 +5,10 @@ import {
 } from '@finance/application/exceptions';
 import { ApprovalDateBeforeProforma } from '@finance/domain/exceptions/approval-date-before-proforma.exception';
 import { ApprovalDateInFuture } from '@finance/domain/exceptions/approval-date-in-future.exception';
+import { BouncedChequeUnused } from '@finance/domain/exceptions/bounced-cheque-unused.exception';
+import { ChequeAlreadyAwaiting } from '@finance/domain/exceptions/cheque-already-awaiting.exception';
+import { ChequeIsBounced } from '@finance/domain/exceptions/cheque-is-bounced.exception';
+import { ChequeNotBounced } from '@finance/domain/exceptions/cheque-not-bounced.exception';
 import { ConversionFirmAmountZero } from '@finance/domain/exceptions/conversion-firm-amount-zero.exception';
 import { ConversionFirmTotalMismatch } from '@finance/domain/exceptions/conversion-firm-total-mismatch.exception';
 import { ConversionForecastBelowZero } from '@finance/domain/exceptions/conversion-forecast-below-zero.exception';
@@ -141,6 +145,10 @@ const PROBLEM_OF: ReadonlyArray<[ExceptionClass, FinanceProblem]> = [
   [ReceiptHasSettlements, FINANCE_PROBLEMS.receiptHasSettlements],
   [ReceiptAlreadySetAside, FINANCE_PROBLEMS.receiptAlreadySetAside],
   [ReceiptNotSetAside, FINANCE_PROBLEMS.receiptNotSetAside],
+  [ChequeIsBounced, FINANCE_PROBLEMS.chequeBounced],
+  [ChequeNotBounced, FINANCE_PROBLEMS.chequeNotBounced],
+  [BouncedChequeUnused, FINANCE_PROBLEMS.bouncedChequeUnused],
+  [ChequeAlreadyAwaiting, FINANCE_PROBLEMS.chequeAlreadyAwaiting],
   [CreditBalanceNegative, FINANCE_PROBLEMS.creditBalanceNegative],
   [ObligationSettled, FINANCE_PROBLEMS.obligationSettled],
   // A row naming a pro-forma not in the sales data now: area 1's problem.

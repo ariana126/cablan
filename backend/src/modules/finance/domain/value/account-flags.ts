@@ -1,16 +1,29 @@
 import { ReceiptAmounts } from './account-amounts';
+import { ChequeBounce } from './cheque-standing';
 import { ActiveSettlement } from './settled-obligations';
 
-/** What needs follow-up on a receipt (area 4, design §5.6), in this order. */
-export const RECEIPT_FLAGS = ['cheque-mismatch', 'receipt-mismatch'] as const;
+/** What a bounced cheque something is used of needs (area 5, design §5.3): a decision, or its collection. */
+export const BOUNCED_CHEQUE_FLAGS = [
+  'bounced-cheque',
+  'bounced-cheque-awaiting',
+] as const;
+export type BouncedChequeFlag = (typeof BOUNCED_CHEQUE_FLAGS)[number];
+
+/** What needs follow-up on a receipt (area 4, design §5.6, then area 5's §5.3), in this order. */
+export const RECEIPT_FLAGS = [
+  'cheque-mismatch',
+  'receipt-mismatch',
+  ...BOUNCED_CHEQUE_FLAGS,
+] as const;
 export type ReceiptFlag = (typeof RECEIPT_FLAGS)[number];
 
-/** What needs follow-up on a customer's account (area 4, design §5.6), in this order. */
+/** What needs follow-up on a customer's account (area 4, design §5.6, then area 5's §5.3), in this order. */
 export const CUSTOMER_ACCOUNT_FLAGS = [
   'unallocated-receipt',
   'cheque-mismatch',
   'receipt-mismatch',
   'customer-mismatch',
+  ...BOUNCED_CHEQUE_FLAGS,
 ] as const;
 export type CustomerAccountFlag = (typeof CUSTOMER_ACCOUNT_FLAGS)[number];
 
@@ -21,16 +34,34 @@ export interface HeldReceipt {
 }
 
 /**
+ * A cheque's flag (area 5, design §5.3): none without a bounce in force or
+ * with nothing used of it (active allocations and moves to credit, in Rial),
+ * else whether that very bounce is among those awaited — a wait for an
+ * earlier one does not count.
+ */
+export function bouncedChequeFlag(
+  bounce: ChequeBounce | null,
+  used: bigint,
+  awaitedBounces: readonly string[],
+): BouncedChequeFlag | null {
+  if (bounce === null || used === 0n) return null;
+  return awaitedBounces.includes(bounce.reference)
+    ? 'bounced-cheque-awaiting'
+    : 'bounced-cheque';
+}
+
+/**
  * A receipt's flags (design §5.6), computed when read: `cheque-mismatch` on
  * a line kept because its voucher's cheque lines and cheques differ;
  * `receipt-mismatch` when something is allocated or moved to credit from it
  * and the sales data no longer holds it as the customer's from the start
  * date on (`held` `null` — gone, re-dated or moved), or holds it for less
- * than is used.
+ * than is used; then its bounced cheque's flag.
  */
 export function receiptFlags(
   held: HeldReceipt | null,
   amounts: ReceiptAmounts,
+  bouncedCheque: BouncedChequeFlag | null,
 ): ReceiptFlag[] {
   const flags: ReceiptFlag[] = [];
   if (held?.chequeMismatch) flags.push('cheque-mismatch');
@@ -38,6 +69,7 @@ export function receiptFlags(
   if (used > 0n && (held === null || held.amount < used)) {
     flags.push('receipt-mismatch');
   }
+  if (bouncedCheque !== null) flags.push(bouncedCheque);
   return flags;
 }
 
@@ -49,6 +81,8 @@ export interface AccountFlagFacts {
   readonly receiptMismatch: boolean;
   /** A pro-forma settled from an account other than its customer's now concerns this account (either side). */
   readonly customerMismatch: boolean;
+  /** The flags of its receipts' bounced cheques. */
+  readonly bouncedCheques: readonly BouncedChequeFlag[];
 }
 
 /** An account's flags (design §5.6) in the contract's order. */
@@ -58,6 +92,10 @@ export function accountFlags(facts: AccountFlagFacts): CustomerAccountFlag[] {
     'cheque-mismatch': facts.chequeMismatch,
     'receipt-mismatch': facts.receiptMismatch,
     'customer-mismatch': facts.customerMismatch,
+    'bounced-cheque': facts.bouncedCheques.includes('bounced-cheque'),
+    'bounced-cheque-awaiting': facts.bouncedCheques.includes(
+      'bounced-cheque-awaiting',
+    ),
   };
   return CUSTOMER_ACCOUNT_FLAGS.filter((flag) => holds[flag]);
 }

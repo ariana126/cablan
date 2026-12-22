@@ -17,6 +17,8 @@ export interface ActiveSettlement {
   readonly amount: bigint;
   /** An allocation's receipt; `null` for a credit spend. */
   readonly receiptReference: string | null;
+  /** (Area 5) the bounces of that receipt its account awaits the collection of (`ChequeBounce.reference`); `[]` for a credit spend. */
+  readonly awaitedBounces: readonly string[];
   readonly at: Date;
 }
 
@@ -53,6 +55,17 @@ export class SettledObligations {
   /** Nothing settled, as read under the customer lock — a pro-forma no account has settled. */
   static none(): SettledObligations {
     return new SettledObligations([], true);
+  }
+
+  /** The receipts its allocations name, each once. */
+  receiptReferences(): string[] {
+    return [
+      ...new Set(
+        this.settlements.flatMap(({ receiptReference }) =>
+          receiptReference === null ? [] : [receiptReference],
+        ),
+      ),
+    ];
   }
 
   /** Every active settlement, in the order given. */

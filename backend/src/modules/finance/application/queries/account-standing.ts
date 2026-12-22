@@ -3,11 +3,13 @@ import { CustomerAccount } from '@finance/domain/customer-account.aggregate';
 import { stillOwed } from '@finance/domain/value/account-amounts';
 import {
   accountFlags,
+  BouncedChequeFlag,
+  bouncedChequeFlag,
   customerMismatch,
   receiptFlags,
 } from '@finance/domain/value/account-flags';
 import { ProformaSummary } from '@finance/domain/value/proforma-summary';
-import { Receipt } from '@finance/domain/value/receipt';
+import { bounceOf, Receipt } from '@finance/domain/value/receipt';
 import {
   ActiveSettlement,
   SettledObligations,
@@ -42,11 +44,29 @@ export function customerNow(
   );
 }
 
+/** The flag of a receipt the sales data holds as the account's customer's, should it be a bounced cheque (area 5, design §5.3). */
+export function bouncedChequeFlagOf(
+  account: CustomerAccount,
+  receipt: Receipt,
+): BouncedChequeFlag | null {
+  const { allocated, toCredit } = account.receiptAmounts(
+    receipt.reference,
+    receipt.amount,
+    true,
+  );
+  return bouncedChequeFlag(
+    bounceOf(receipt),
+    allocated + toCredit,
+    account.awaitedBounces(receipt.reference),
+  );
+}
+
 /**
  * A customer's totals and flags as the list and the page show them: its
  * receipts' unallocated amounts, its credit balance, what its pro-formas'
  * active firm obligations still owe (every account's settlements counted),
- * and the four flags of design §5.6.
+ * the four flags of design §5.6 and area 5's of its bounced cheques.
+ * What a bounced cheque has left is not unallocated money.
  */
 export function standingOf(
   sources: StandingSources,
@@ -55,7 +75,11 @@ export function standingOf(
   const { account, receipts, proformas, obligations, settlements } = sources;
   const code = account.detailCode();
   const amountsOf = (receipt: Receipt) =>
-    account.receiptAmounts(receipt.reference, receipt.amount);
+    account.receiptAmounts(
+      receipt.reference,
+      receipt.amount,
+      bounceOf(receipt) !== null,
+    );
   const firmOutstanding = obligations
     .filter(
       (row) =>
@@ -86,7 +110,12 @@ export function standingOf(
       receipts.find((receipt) => receipt.reference === reference) ?? null;
     return receiptFlags(
       held,
-      account.receiptAmounts(reference, held?.amount ?? null),
+      account.receiptAmounts(
+        reference,
+        held?.amount ?? null,
+        bounceOf(held) !== null,
+      ),
+      null,
     ).includes('receipt-mismatch');
   });
   return {
@@ -107,6 +136,10 @@ export function standingOf(
       customerMismatch: customerMismatch(code, settlements, (reference) =>
         customerNow(proformas, reference),
       ),
+      bouncedCheques: receipts.flatMap((receipt) => {
+        const flag = bouncedChequeFlagOf(account, receipt);
+        return flag === null ? [] : [flag];
+      }),
     }),
   };
 }

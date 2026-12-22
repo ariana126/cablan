@@ -45,7 +45,8 @@
 .proforma-tag--expires-soon,
 .proforma-tag--incomplete-terms,
 .proforma-tag--invoice-to-convert,
-.proforma-tag--unallocated-receipt {
+.proforma-tag--unallocated-receipt,
+.proforma-tag--bounced-cheque-awaiting {
   background-color: var(--mat-sys-tertiary-container);
   color: var(--mat-sys-on-tertiary-container);
 }
@@ -55,7 +56,8 @@
 .proforma-tag--invoice-mismatch,
 .proforma-tag--customer-mismatch,
 .proforma-tag--cheque-mismatch,
-.proforma-tag--receipt-mismatch {
+.proforma-tag--receipt-mismatch,
+.proforma-tag--bounced-cheque {
   background-color: var(--mat-sys-error-container);
   color: var(--mat-sys-on-error-container);
 }

@@ -45,7 +45,13 @@ const ACCOUNT = {
       date: '2026-12-17',
       voucherNumber: '530',
       description: null,
-      cheque: { number: '594227', bank: null, dueDate: '2027-01-22' },
+      cheque: {
+        number: '594227',
+        bank: null,
+        dueDate: '2027-01-22',
+        state: 'bounced',
+        bouncedOn: '2027-01-24',
+      },
       amount: 8000000,
       allocated: 0,
       toCredit: 0,
@@ -56,6 +62,8 @@ const ACCOUNT = {
       canMoveToCredit: true,
       canSetAside: true,
       canBringBack: false,
+      canReturnToUnpaid: true,
+      canAwaitCollection: true,
     },
     {
       reference: 'rcp-520-1',
@@ -75,6 +83,8 @@ const ACCOUNT = {
       canMoveToCredit: true,
       canSetAside: false,
       canBringBack: false,
+      canReturnToUnpaid: false,
+      canAwaitCollection: false,
     },
   ],
   obligations: [
@@ -176,6 +186,8 @@ describe('CustomerAccountsGateway', () => {
       canMoveToCredit: false,
       canSetAside: false,
       canBringBack: false,
+      canReturnToUnpaid: false,
+      canAwaitCollection: false,
     };
     httpMock
       .expectOne((req) => req.url === '/api/finance/customer-account')
@@ -271,6 +283,24 @@ describe('CustomerAccountsGateway', () => {
       reason: 'اشتباه بود',
     });
     bringBack.flush(null, { status: 204, statusText: 'No Content' });
+  });
+
+  it('returns a bounced cheque to unpaid, and leaves one awaiting collection, with the reason', () => {
+    gateway.returnChequeToUnpaid(ACCOUNT_SEEN, 'chq-530-594227', 'مشتری نقد می‌دهد').subscribe();
+    gateway.awaitCheque(ACCOUNT_SEEN, 'chq-530-594227', 'قول وصول داد').subscribe();
+
+    for (const [url, reason] of [
+      ['/api/finance/customer-account/cheque-returns', 'مشتری نقد می‌دهد'],
+      ['/api/finance/customer-account/cheque-waits', 'قول وصول داد'],
+    ]) {
+      const request = httpMock.expectOne({ method: 'POST', url });
+      expect(request.request.body).toEqual({
+        ...ACCOUNT_SEEN,
+        receiptReference: 'chq-530-594227',
+        reason,
+      });
+      request.flush(null, { status: 204, statusText: 'No Content' });
+    }
   });
 
   it('sets the opening credit with the reason', () => {

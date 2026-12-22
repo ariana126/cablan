@@ -209,6 +209,52 @@ describe('customer accounts over HTTP (area 4)', () => {
     });
   }
 
+  /** Cheque 594227 of 8,000,000 in voucher 530 beside the deposit, after `moves`. */
+  async function chequeAfter(moves?: { to: string; date: string }[]) {
+    await seed('/api/testing/finance/receipts', {
+      receipts: [
+        DEPOSIT,
+        {
+          ...DEPOSIT,
+          voucherNumber: '530',
+          description: 'دریافت چک',
+          amount: 8_000_000,
+        },
+      ],
+      cheques: [
+        {
+          voucherNumber: '530',
+          number: '594227',
+          bank: null,
+          dueDate: '2026-12-19',
+          detailCode: CODE,
+          amount: 8_000_000,
+          ...(moves === undefined ? {} : { moves }),
+        },
+      ],
+    });
+  }
+
+  async function prepaymentSettled() {
+    const [firm] = await obligations();
+    return firm.settled;
+  }
+
+  async function proformaFlagsShown() {
+    const server = sut.app.getHttpServer();
+    const bearer = await sut.bearerFor(Role.SalesManager);
+    const list = await request(server)
+      .get('/api/finance/proformas')
+      .set('Authorization', bearer);
+    const page = await request(server)
+      .get(`/api/finance/proformas/${REF}`)
+      .set('Authorization', bearer);
+    return [
+      (list.body as { items: { flags: string[] }[] }).items[0].flags,
+      (page.body as { flags: string[] }).flags,
+    ];
+  }
+
   it('lists the customer of a pro-forma or a receipt, with its totals and flags', async () => {
     const response = await request(sut.app.getHttpServer())
       .get('/api/finance/customer-accounts')
@@ -263,6 +309,8 @@ describe('customer accounts over HTTP (area 4)', () => {
         canMoveToCredit: true,
         canSetAside: false,
         canBringBack: false,
+        canReturnToUnpaid: false,
+        canAwaitCollection: false,
       },
     ]);
     expect(shown.settlements).toEqual([
@@ -520,6 +568,290 @@ describe('customer accounts over HTTP (area 4)', () => {
         obligations: ['پیش‌پرداخت'],
       }),
     );
+  });
+
+  describe('a cheque that bounces (area 5)', () => {
+    const CHEQUE = 'chq-530-594227';
+    const BOUNCED = [{ to: 'bounced', date: '2026-12-06' }];
+
+    /** 5,000,000 of the cheque allocated to the prepayment and 3,000,000 moved to credit (version 2), then bounced. */
+    async function usedThenBounced() {
+      await chequeAfter();
+      await saved('customer-account/allocations', {
+        ...onCheque(0),
+        rows: [
+          {
+            proformaReference: REF,
+            obligationId: await prepaymentId(),
+            amount: 5_000_000,
+          },
+        ],
+      });
+      await saved('customer-account/credit-moves', {
+        ...onCheque(1),
+        amount: 3_000_000,
+      });
+      await chequeAfter(BOUNCED);
+    }
+
+    function onCheque(expectedVersion: number) {
+      return { detailCode: CODE, expectedVersion, receiptReference: CHEQUE };
+    }
+
+    async function chequeShown() {
+      const shown = await account();
+      return shown.receipts.find((each) => each.reference === CHEQUE);
+    }
+
+    it('shows a cheque’s state, and nothing to decide while it is in hand', async () => {
+      await chequeAfter();
+
+      expect(await chequeShown()).toEqual(
+        expect.objectContaining({
+          cheque: {
+            number: '594227',
+            bank: null,
+            dueDate: '2026-12-19',
+            state: 'in-hand',
+            bouncedOn: null,
+          },
+          unallocated: 8_000_000,
+          canAllocate: true,
+          canReturnToUnpaid: false,
+          canAwaitCollection: false,
+        }),
+      );
+    });
+
+    it('flags a bounced cheque in use on the account and its pro-forma, its settlements kept', async () => {
+      await usedThenBounced();
+
+      expect(await chequeShown()).toEqual(
+        expect.objectContaining({
+          cheque: expect.objectContaining({
+            state: 'bounced',
+            bouncedOn: '2026-12-06',
+          }) as unknown,
+          allocated: 5_000_000,
+          toCredit: 3_000_000,
+          unallocated: 0,
+          flags: ['bounced-cheque'],
+          canAllocate: false,
+          canMoveToCredit: false,
+          canReturnToUnpaid: true,
+          canAwaitCollection: true,
+        }),
+      );
+      const shown = await account();
+      expect(shown.flags).toEqual(['unallocated-receipt', 'bounced-cheque']);
+      expect(await prepaymentSettled()).toBe(5_000_000);
+      const [listed, page] = await proformaFlagsShown();
+      expect(listed).toContain('bounced-cheque');
+      expect(page).toContain('bounced-cheque');
+    });
+
+    it('returns it to unpaid: its settlements undone together, each in the history with the reason', async () => {
+      await usedThenBounced();
+
+      await saved('customer-account/cheque-returns', {
+        ...onCheque(2),
+        reason: 'چک برگشت خورد',
+      });
+
+      const shown = await account();
+      expect([shown.version, shown.creditBalance, shown.settlements]).toEqual([
+        3,
+        0,
+        [],
+      ]);
+      expect(await prepaymentSettled()).toBe(0);
+      expect(
+        shown.history
+          .slice(0, 3)
+          .map((entry) => [entry.action, entry.amount, entry.reason]),
+      ).toEqual([
+        ['undo-credit-move', 3_000_000, 'چک برگشت خورد'],
+        ['undo-allocation', 5_000_000, 'چک برگشت خورد'],
+        ['return-cheque', null, 'چک برگشت خورد'],
+      ]);
+      const again = await send('customer-account/cheque-returns', {
+        ...onCheque(3),
+        reason: 'دلیل',
+      });
+      expect(again.body).toEqual(
+        problem(
+          'bounced-cheque-unused',
+          400,
+          'از این چک تخصیص یا انتقال به اعتباری فعال نیست.',
+        ),
+      );
+    });
+
+    it('leaves it awaiting collection: the flag changes, once per bounce', async () => {
+      await usedThenBounced();
+
+      await saved('customer-account/cheque-waits', {
+        ...onCheque(2),
+        reason: 'دوباره واگذار می‌شود',
+      });
+
+      expect(await chequeShown()).toEqual(
+        expect.objectContaining({
+          flags: ['bounced-cheque-awaiting'],
+          canReturnToUnpaid: true,
+          canAwaitCollection: false,
+        }),
+      );
+      expect(await prepaymentSettled()).toBe(5_000_000);
+      const again = await send('customer-account/cheque-waits', {
+        ...onCheque(3),
+        reason: 'دلیل',
+      });
+      expect(again.status).toBe(400);
+      expect(again.body).toEqual(
+        problem(
+          'cheque-already-awaiting',
+          400,
+          'این چک پیش‌تر در انتظار وصول ثبت شده است.',
+        ),
+      );
+      await chequeAfter([
+        ...BOUNCED,
+        { to: 'collection', date: '2026-12-06' },
+        { to: 'bounced', date: '2026-12-07' },
+      ]);
+      expect(await chequeShown()).toEqual(
+        expect.objectContaining({
+          flags: ['bounced-cheque'],
+          canAwaitCollection: true,
+        }),
+      );
+    });
+
+    it.each(['cheque-returns', 'cheque-waits'])(
+      'refuses %s of a cheque that did not bounce, without a reason, at a stale version, or of no receipt of the customer',
+      async (route) => {
+        const path = `customer-account/${route}`;
+        await chequeAfter();
+        const notBounced = await send(path, { ...onCheque(0), reason: 'دلیل' });
+        expect(notBounced.status).toBe(400);
+        expect(notBounced.body).toEqual(
+          problem('cheque-not-bounced', 400, 'این دریافت چک برگشتی نیست.'),
+        );
+        await usedThenBounced();
+
+        const unreasoned = await send(path, onCheque(2));
+        const stale = await send(path, { ...onCheque(1), reason: 'دلیل' });
+        const unknown = await send(path, {
+          ...onCheque(2),
+          receiptReference: 'chq-9-9',
+          reason: 'دلیل',
+        });
+
+        expect(unreasoned.body).toEqual(
+          problem('proforma-move-reason-required', 400, 'دلیل را بنویسید.'),
+        );
+        expect(stale.body).toEqual(problem('customer-account-changed', 409));
+        expect(unknown.body).toEqual(problem('receipt-not-found', 404));
+      },
+    );
+
+    it('refuses a return while credit the cheque brought is spent, changing nothing', async () => {
+      await usedThenBounced();
+      await saved('customer-account/credit-spends', {
+        detailCode: CODE,
+        expectedVersion: 2,
+        rows: [
+          {
+            proformaReference: REF,
+            obligationId: await prepaymentId(),
+            amount: 1_000_000,
+          },
+        ],
+      });
+      const before = await account();
+
+      const refused = await send('customer-account/cheque-returns', {
+        ...onCheque(3),
+        reason: 'دلیل',
+      });
+
+      expect(refused.status).toBe(400);
+      expect(refused.body).toEqual(
+        problem(
+          'credit-already-spent',
+          400,
+          'این اعتبار خرج شده است؛ ابتدا مصرف آن را برگردانید.',
+        ),
+      );
+      expect(await account()).toEqual(before);
+    });
+
+    it('refuses to allocate a bounced cheque or move it to credit as cheque-bounced', async () => {
+      await chequeAfter(BOUNCED);
+
+      const refused = [
+        await send('customer-account/allocations', {
+          ...onCheque(0),
+          rows: [
+            {
+              proformaReference: REF,
+              obligationId: await prepaymentId(),
+              amount: 1,
+            },
+          ],
+        }),
+        await send('customer-account/credit-moves', {
+          ...onCheque(0),
+          amount: 1,
+        }),
+      ];
+
+      for (const response of refused) {
+        expect(response.status).toBe(400);
+        expect(response.body).toEqual(
+          problem(
+            'cheque-bounced',
+            400,
+            'این چک برگشت خورده است و تا وصول نشود قابل استفاده نیست.',
+          ),
+        );
+      }
+    });
+
+    it('lets the three finance roles decide and no other', async () => {
+      await usedThenBounced();
+      const others = [
+        Role.Management,
+        Role.FactoryManager,
+        Role.QcInspector,
+        Role.TechnicalManager,
+      ];
+
+      for (const role of others) {
+        const returned = await send(
+          'customer-account/cheque-returns',
+          {},
+          role,
+        );
+        const awaited = await send('customer-account/cheque-waits', {}, role);
+        expect([role, returned.status, awaited.status]).toEqual([
+          role,
+          403,
+          403,
+        ]);
+      }
+      await saved(
+        'customer-account/cheque-waits',
+        { ...onCheque(2), reason: 'دلیل' },
+        Role.SalesManager,
+      );
+      await saved(
+        'customer-account/cheque-returns',
+        { ...onCheque(3), reason: 'دلیل' },
+        Role.SystemAdmin,
+      );
+    });
   });
 
   describe('roles', () => {

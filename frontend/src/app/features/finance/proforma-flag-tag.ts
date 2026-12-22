@@ -15,13 +15,16 @@ const ICONS: Readonly<Record<AppProformaFlag, IconName>> = {
   'invoice-to-convert': 'invoice',
   'invoice-mismatch': 'receipt',
   'customer-mismatch': 'users',
+  'bounced-cheque': 'alert',
+  'bounced-cheque-awaiting': 'clock',
 };
 
 /**
  * One follow-up flag of a pro-forma (design §5.2) as an icon-and-word tag: expired, (area 2) the
- * obligations' mismatch with Nosa's amount, (area 3) an invoice's mismatch and (area 4) a customer
- * mismatch in the error pair,
- * expiring soon, incomplete terms and an invoice to convert in the attention pair, the two
+ * obligations' mismatch with Nosa's amount, (area 3) an invoice's mismatch, (area 4) a customer
+ * mismatch and (area 5) a bounced cheque in the error pair,
+ * expiring soon, incomplete terms, an invoice to convert and a bounced cheque awaiting collection in
+ * the attention pair, the two
  * missing-detail flags neutral. A state pill like
  * `app-proforma-status-badge`, not a `mat-chip`: nothing about it is interactive, and a chip set's
  * roles would add nothing a reader needs. The icon is `aria-hidden`, so its text is exactly the

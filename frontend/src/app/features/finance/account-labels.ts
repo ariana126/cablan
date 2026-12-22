@@ -1,5 +1,6 @@
 import {
   AppAccountEntry,
+  AppChequeState,
   AppCustomerAccount,
   AppCustomerAccountFlag,
   AppCustomerAccountSummary,
@@ -10,6 +11,7 @@ import {
 } from '../../core/finance/customer-accounts-gateway';
 import { AppObligationSettlement } from '../../core/finance/proformas-gateway';
 import { AppReceiptRef } from '../../core/finance/receipt-ref';
+import { formatJalaliCalendarDate } from '../../core/date/calendar-date';
 import { formatPersianNumber, toLatinDigits } from '../../core/i18n/persian-numerals';
 
 /**
@@ -17,7 +19,8 @@ import { formatPersianNumber, toLatinDigits } from '../../core/i18n/persian-nume
  * contract's "UI markup contract" in its plan). The acceptance suite reads them verbatim — the
  * account list and page, the buttons, the dialog titles, the amount fields' names and the history —
  * so a change here is a change of that contract. Amounts are Persian digits, grouped; identifiers
- * (voucher, cheque and pro-forma numbers, detail codes) keep Latin digits.
+ * (voucher, cheque and pro-forma numbers, detail codes) keep Latin digits. Area 5's — a cheque's
+ * state, its two flags and its two decisions — are design `2026-12-22-finance-cheques-design.md`'s.
  */
 
 /** What a cell with nothing in it says — the Gherkin's «-». */
@@ -36,6 +39,9 @@ export const ACCOUNT_FLAG_LABELS: Readonly<Record<AppCustomerAccountFlag, string
   'cheque-mismatch': 'مغایرت چک',
   'receipt-mismatch': 'مغایرت دریافت',
   'customer-mismatch': 'مغایرت مشتری',
+  // Finance area 5.
+  'bounced-cheque': 'چک برگشتی',
+  'bounced-cheque-awaiting': 'چک برگشتی در انتظار وصول',
 };
 
 /** How each account flag is followed up — on this page, or in Nosa. */
@@ -48,11 +54,26 @@ export const ACCOUNT_FLAG_FIXES: Readonly<Record<AppCustomerAccountFlag, string>
     'دریافتی که از آن تسویه شده در نوسا تغییر کرده است؛ تسویه‌های آن را بررسی کنید و در صورت نیاز برگردانید.',
   'customer-mismatch':
     'پیش‌فاکتوری که از این حساب تسویه شده اکنون در نوسا به مشتری دیگری تعلق دارد؛ تسویه‌های آن را برگردانید.',
+  'bounced-cheque':
+    'چکی که از آن تسویه شده برگشت خورده است؛ در بخش «دریافت‌ها» آن را به پرداخت‌نشده برگردانید یا در انتظار وصول بگذارید.',
+  'bounced-cheque-awaiting':
+    'چک برگشتی در انتظار وصول است؛ اگر وصول نمی‌شود آن را به پرداخت‌نشده برگردانید.',
 };
 
 const RECEIPT_FLAG_LABELS: Readonly<Record<AppReceiptFlag, string>> = {
   'cheque-mismatch': ACCOUNT_FLAG_LABELS['cheque-mismatch'],
   'receipt-mismatch': ACCOUNT_FLAG_LABELS['receipt-mismatch'],
+  'bounced-cheque': ACCOUNT_FLAG_LABELS['bounced-cheque'],
+  'bounced-cheque-awaiting': ACCOUNT_FLAG_LABELS['bounced-cheque-awaiting'],
+};
+
+const CHEQUE_STATE_LABELS: Readonly<Record<AppChequeState, string>> = {
+  'in-hand': 'نزد صندوق',
+  'passed-on': 'واگذارشده',
+  'in-collection': 'در جریان وصول',
+  cashed: 'وصول‌شده',
+  bounced: 'برگشتی',
+  'handed-back': 'عودت به مشتری',
 };
 
 const RECEIPT_KIND_LABELS: Readonly<Record<NonNullable<AppReceipt['kind']>, string>> = {
@@ -94,6 +115,21 @@ export function receiptFlagsText(receipt: Pick<AppReceipt, 'flags' | 'inNosa'>):
 
 export function receiptKindText(receipt: Pick<AppReceipt, 'kind'>): string {
   return receipt.kind === null ? NOTHING : RECEIPT_KIND_LABELS[receipt.kind];
+}
+
+/**
+ * «وضعیت چک»: what became of a split cheque, followed by the day it bounced while it is bounced or
+ * handed back — «برگشتی ۱۴۰۵/۱۰/۰۲»; «-» for anything else a receipt can be.
+ */
+export function chequeStateText({ cheque }: Pick<AppReceipt, 'cheque'>): string {
+  if (cheque === null) {
+    return NOTHING;
+  }
+  const label = CHEQUE_STATE_LABELS[cheque.state];
+  const dated = cheque.state === 'bounced' || cheque.state === 'handed-back';
+  return dated && cheque.bouncedOn !== null
+    ? `${label} ${formatJalaliCalendarDate(cheque.bouncedOn)}`
+    : label;
 }
 
 /** Nosa's description; a receipt Nosa no longer holds by its reference. */
@@ -172,6 +208,15 @@ export function bringBackTitle(label: string): string {
   return `بازگرداندن ${label} به فرآیند فروش`;
 }
 
+/** The two decisions on a bounced cheque (area 5): each its button's name and its dialog's title. */
+export function returnToUnpaidTitle(label: string): string {
+  return `برگشت ${label} به پرداخت‌نشده`;
+}
+
+export function awaitCollectionTitle(label: string): string {
+  return `در انتظار وصول ${label}`;
+}
+
 /** A pro-forma inside a sentence or a name: its number, else (Nosa lost it) its reference. */
 function proformaName(obligation: AppObligationRef): string {
   return obligation.proformaNumber ?? obligation.proformaReference;
@@ -241,6 +286,10 @@ export function historyEntryText(entry: AppAccountEntry): string {
       return bringBackTitle(receipt);
     case 'set-opening-credit':
       return `${SET_OPENING_CREDIT}${amount}`;
+    case 'return-cheque':
+      return `برگشت چک به پرداخت‌نشده: ${receipt}`;
+    case 'await-cheque':
+      return `در انتظار وصول: ${receipt}`;
   }
 }
 

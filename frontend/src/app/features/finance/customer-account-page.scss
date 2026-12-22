@@ -105,6 +105,16 @@ table {
   }
 }
 
+/* The table is wider than its sheet and scrolls, so every column shrinks to its narrowest: a small
+   button's words stay on its one line, and the flags get room for more than a word a line. */
+.cell-actions .button--small {
+  white-space: nowrap;
+}
+
+.receipt__flags {
+  min-inline-size: 10rem;
+}
+
 .cell-text {
   overflow-wrap: anywhere;
 }

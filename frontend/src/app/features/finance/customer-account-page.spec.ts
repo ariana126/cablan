@@ -58,6 +58,8 @@ const ACCOUNT = {
       canMoveToCredit: true,
       canSetAside: false,
       canBringBack: false,
+      canReturnToUnpaid: false,
+      canAwaitCollection: false,
     },
     {
       reference: 'chq-530-594227',
@@ -66,7 +68,13 @@ const ACCOUNT = {
       date: '2026-12-16',
       voucherNumber: '530',
       description: null,
-      cheque: { number: '594227', bank: null, dueDate: '2027-01-22' },
+      cheque: {
+        number: '594227',
+        bank: null,
+        dueDate: '2027-01-22',
+        state: 'in-collection',
+        bouncedOn: null,
+      },
       amount: 20000000,
       allocated: 0,
       toCredit: 0,
@@ -77,6 +85,8 @@ const ACCOUNT = {
       canMoveToCredit: true,
       canSetAside: true,
       canBringBack: false,
+      canReturnToUnpaid: false,
+      canAwaitCollection: false,
     },
     {
       reference: 'rcp-410-1',
@@ -96,6 +106,8 @@ const ACCOUNT = {
       canMoveToCredit: false,
       canSetAside: false,
       canBringBack: true,
+      canReturnToUnpaid: false,
+      canAwaitCollection: false,
     },
   ],
   obligations: [
@@ -131,6 +143,30 @@ const ACCOUNT = {
     },
   ],
 };
+
+/** Finance area 5: the split cheque bounced, 8,000,000 of it allocated, nothing decided yet. */
+const BOUNCED_CHEQUE = {
+  ...ACCOUNT.receipts[1],
+  cheque: {
+    number: '594227',
+    bank: null,
+    dueDate: '2026-12-19',
+    state: 'bounced',
+    bouncedOn: '2026-12-23',
+  },
+  allocated: 8000000,
+  unallocated: 0,
+  flags: ['bounced-cheque'],
+  canAllocate: false,
+  canMoveToCredit: false,
+  canSetAside: false,
+  canReturnToUnpaid: true,
+  canAwaitCollection: true,
+};
+const BOUNCED_ACCOUNT = { ...ACCOUNT, flags: ['bounced-cheque'], receipts: [BOUNCED_CHEQUE] };
+
+const RETURN_TO_UNPAID = 'برگشت چک 594227 به پرداخت‌نشده';
+const AWAIT_COLLECTION = 'در انتظار وصول چک 594227';
 
 const EMPTY_ACCOUNT = {
   ...ACCOUNT,
@@ -259,6 +295,7 @@ describe('CustomerAccountPage', () => {
       'شماره چک',
       'بانک',
       'سررسید چک',
+      'وضعیت چک',
       'مبلغ',
       'تخصیص‌یافته',
       'به اعتبار',
@@ -267,12 +304,13 @@ describe('CustomerAccountPage', () => {
       'هشدار',
       'اقدامات',
     ]);
-    expect(receipts.rows.map((row) => row.slice(0, 13))).toEqual([
+    expect(receipts.rows.map((row) => row.slice(0, 14))).toEqual([
       [
         '۱۴۰۵/۰۹/۲۴',
         'نقد/واریز',
         'واریز به ملی 6007',
         '520',
+        '-',
         '-',
         '-',
         '-',
@@ -291,6 +329,7 @@ describe('CustomerAccountPage', () => {
         '594227',
         '-',
         '۱۴۰۵/۱۱/۰۲',
+        'در جریان وصول',
         '۲۰٬۰۰۰٬۰۰۰',
         '۰',
         '۰',
@@ -302,6 +341,7 @@ describe('CustomerAccountPage', () => {
         '-',
         '-',
         'rcp-410-1 (در نوسا یافت نشد)',
+        '-',
         '-',
         '-',
         '-',
@@ -326,6 +366,130 @@ describe('CustomerAccountPage', () => {
     expect(button('خارج کردن چک 594227 از فرآیند فروش')).toBeDefined();
     expect(button('بازگرداندن دریافت rcp-410-1 به فرآیند فروش')).toBeDefined();
     expect(button('تخصیص دریافت rcp-410-1')).toBeUndefined();
+  });
+
+  // Finance area 5 (design §5.3–5.5).
+  describe('a bounced cheque', () => {
+    /** The open dialog, by its title. */
+    const dialog = () => {
+      const root = document.querySelector<HTMLElement>('mat-dialog-container')!;
+      return {
+        title: () => text(root.querySelector('h2')),
+        alert: () => text(root.querySelector('[role="alert"]')),
+        async submit(reason: string) {
+          const field = root.querySelector('textarea')!;
+          field.value = reason;
+          field.dispatchEvent(new Event('input'));
+          [...root.querySelectorAll('button')]
+            .find((candidate) => text(candidate) === 'ثبت')!
+            .click();
+          await new Promise((resolve) => setTimeout(resolve));
+        },
+      };
+    };
+
+    afterEach(() => TestBed.inject(MatDialog).closeAll());
+
+    it('says when it bounced, is flagged, and offers both decisions', async () => {
+      const { answer, table, button, region } = await setUp();
+      await answer(BOUNCED_ACCOUNT);
+
+      const { headers, rows } = table('دریافت‌ها');
+      expect(rows[0][headers.indexOf('وضعیت چک')]).toBe('برگشتی ۱۴۰۵/۱۰/۰۲');
+      expect(rows[0][headers.indexOf('هشدار')]).toBe('چک برگشتی');
+      expect(text(region('هشدارها'))).toContain('در انتظار وصول بگذارید.');
+      expect(button(RETURN_TO_UNPAID)).toBeDefined();
+      expect(button(AWAIT_COLLECTION)).toBeDefined();
+    });
+
+    it.each([
+      [true, false],
+      [false, true],
+      [false, false],
+    ])(
+      'offers each decision only when the API allows it (%s, %s)',
+      async (canReturnToUnpaid, canAwaitCollection) => {
+        const { answer, button } = await setUp();
+        await answer({
+          ...BOUNCED_ACCOUNT,
+          receipts: [{ ...BOUNCED_CHEQUE, canReturnToUnpaid, canAwaitCollection }],
+        });
+
+        expect(button(RETURN_TO_UNPAID) !== undefined).toBe(canReturnToUnpaid);
+        expect(button(AWAIT_COLLECTION) !== undefined).toBe(canAwaitCollection);
+      },
+    );
+
+    it.each([
+      [RETURN_TO_UNPAID, 'cheque-returns'],
+      [AWAIT_COLLECTION, 'cheque-waits'],
+    ])('«%s» sends the reason, then the page reads the account again', async (name, route) => {
+      const { answer, button, fixture, httpMock, table } = await setUp();
+      await answer(BOUNCED_ACCOUNT);
+
+      button(name)!.click();
+      await fixture.whenStable();
+      expect(dialog().title()).toBe(name);
+      await dialog().submit(' مشتری نقد می‌دهد ');
+
+      const post = httpMock.expectOne(`/api/finance/customer-account/${route}`);
+      expect(post.request.body).toEqual({
+        detailCode: '02/1/002',
+        expectedVersion: 4,
+        receiptReference: 'chq-530-594227',
+        reason: 'مشتری نقد می‌دهد',
+      });
+      post.flush(null, { status: 204, statusText: 'No Content' });
+      await vi.waitFor(() => {
+        TestBed.inject(ApplicationRef).tick();
+        httpMock.expectOne((request) => request.url === ACCOUNT_URL).flush(ACCOUNT);
+      });
+      await fixture.whenStable();
+
+      const { headers, rows } = table('دریافت‌ها');
+      expect(rows[1][headers.indexOf('وضعیت چک')]).toBe('در جریان وصول');
+    });
+
+    it('shows a refusal inside the open dialog, the page not read again', async () => {
+      const { answer, button, fixture, httpMock } = await setUp();
+      await answer(BOUNCED_ACCOUNT);
+
+      button(RETURN_TO_UNPAID)!.click();
+      await fixture.whenStable();
+      await dialog().submit('مشتری نقد می‌دهد');
+      httpMock
+        .expectOne('/api/finance/customer-account/cheque-returns')
+        .flush(
+          { type: 'https://my-api-doc.dev/problems/credit-already-spent', status: 400 },
+          { status: 400, statusText: 'Bad Request' },
+        );
+      await new Promise((resolve) => setTimeout(resolve));
+      await fixture.whenStable();
+
+      expect(dialog().alert()).toBe('این اعتبار خرج شده است؛ ابتدا مصرف آن را برگردانید.');
+    });
+
+    it('reads the account again when someone else wrote it meanwhile', async () => {
+      const { answer, button, fixture, httpMock } = await setUp();
+      await answer(BOUNCED_ACCOUNT);
+
+      button(AWAIT_COLLECTION)!.click();
+      await fixture.whenStable();
+      await dialog().submit('قول وصول داد');
+      httpMock
+        .expectOne('/api/finance/customer-account/cheque-waits')
+        .flush(
+          { type: 'https://my-api-doc.dev/problems/customer-account-changed', status: 409 },
+          { status: 409, statusText: 'Conflict' },
+        );
+      await vi.waitFor(() => {
+        TestBed.inject(ApplicationRef).tick();
+        httpMock.expectOne((request) => request.url === ACCOUNT_URL).flush(BOUNCED_ACCOUNT);
+      });
+      await fixture.whenStable();
+
+      expect(dialog().alert()).toBe('این حساب را کاربر دیگری تغییر داده است؛ دوباره ببینید.');
+    });
   });
 
   it('lists the firm obligations, their settled share and what is still owed', async () => {

@@ -209,7 +209,8 @@ export function isConversionStale(error: unknown): boolean {
 
 /**
  * Finance area 4's refusals of a customer account's writes — allocating, moving to credit, spending
- * credit, the undos, setting aside and bringing back, the opening credit — by problem `type`, worded
+ * credit, the undos, setting aside and bringing back, the opening credit, and (area 5) the two
+ * decisions on a bounced cheque — by problem `type`, worded
  * as the pinned contract words them for the API. A missing reason is the «دلیل» field's error;
  * everything else the open dialog's alert.
  */
@@ -235,6 +236,10 @@ const ACCOUNT_MESSAGES: Readonly<Record<string, string>> = {
     'از این دریافت تخصیص یا انتقال به اعتبار ثبت شده است؛ ابتدا آن را برگردانید.',
   [PROBLEM.receiptAlreadySetAside]: 'این دریافت پیش‌تر از فرآیند فروش خارج شده است.',
   [PROBLEM.receiptNotSetAside]: 'این دریافت خارج از فرآیند فروش نیست.',
+  [PROBLEM.chequeBounced]: 'این چک برگشت خورده است و تا وصول نشود قابل استفاده نیست.',
+  [PROBLEM.chequeNotBounced]: 'این دریافت چک برگشتی نیست.',
+  [PROBLEM.bouncedChequeUnused]: 'از این چک تخصیص یا انتقال به اعتباری فعال نیست.',
+  [PROBLEM.chequeAlreadyAwaiting]: 'این چک پیش‌تر در انتظار وصول ثبت شده است.',
   [PROBLEM.creditBalanceNegative]: 'با این مبلغ اعتبار حساب مشتری منفی می شود.',
   [PROBLEM.validationError]: 'اطلاعات واردشده کامل یا درست نیست؛ مبلغ‌ها را بررسی کنید.',
   [PROBLEM.salesDataUnavailable]: MESSAGES[PROBLEM.salesDataUnavailable],

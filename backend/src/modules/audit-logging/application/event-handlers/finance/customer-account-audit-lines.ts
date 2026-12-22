@@ -8,6 +8,8 @@ import {
   SettledAmountSnapshot,
 } from '@finance/domain/events/account-snapshots';
 import { AllocationUndone } from '@finance/domain/events/allocation-undone.event';
+import { ChequeAwaitingCollection } from '@finance/domain/events/cheque-awaiting-collection.event';
+import { ChequeReturnedToUnpaid } from '@finance/domain/events/cheque-returned-to-unpaid.event';
 import { CreditMoveUndone } from '@finance/domain/events/credit-move-undone.event';
 import { CreditSpendUndone } from '@finance/domain/events/credit-spend-undone.event';
 import { CreditSpent } from '@finance/domain/events/credit-spent.event';
@@ -110,6 +112,28 @@ export function openingCreditSetChanges(
     },
     ...reasonLine(event),
   ];
+}
+
+/** What the cheque had settled and, when it brought any, the credit moved back. */
+export function chequeReturnedToUnpaidChanges(
+  event: ChequeReturnedToUnpaid,
+): AuditChange[] {
+  return [
+    receiptLine(event.receipt),
+    ...(event.allocations.length === 0
+      ? []
+      : [added('allocations', amountsLine(event.allocations))]),
+    ...(event.creditMovedBack === null
+      ? []
+      : [added('amount', rials(event.creditMovedBack))]),
+    ...reasonLine(event),
+  ];
+}
+
+export function chequeAwaitingCollectionChanges(
+  event: ChequeAwaitingCollection,
+): AuditChange[] {
+  return [receiptLine(event.receipt), ...reasonLine(event)];
 }
 
 function added(field: string, newValue: string): AuditChange {

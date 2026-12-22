@@ -51,6 +51,7 @@ function settlementOn(
     obligationId: obligation.id.asString(),
     amount,
     receiptReference: 'rcp-520-1',
+    awaitedBounces: [],
     at: NOW,
   };
 }

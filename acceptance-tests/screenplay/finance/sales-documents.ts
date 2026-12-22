@@ -36,6 +36,12 @@ export interface ReceiptLineInNosa {
   amount: number;
 }
 
+/** One move of a received cheque in Nosa (area 5): where it went, and on which Jalali day. */
+export interface ChequeMoveInNosa {
+  to: 'passed-on' | 'collection' | 'bank' | 'bounced' | 'handed-back';
+  date: string;
+}
+
 /** One received cheque as Nosa holds it (area 4), on a debit line of its voucher. */
 export interface ChequeInNosa {
   voucherNumber: string;
@@ -45,6 +51,8 @@ export interface ChequeInNosa {
   dueDate: string;
   detailCode: string;
   amount: number;
+  /** Its moves since it was received, in order (area 5); absent = none, still in hand. */
+  moves?: readonly ChequeMoveInNosa[];
 }
 
 /** One sales invoice as Nosa holds it (area 3): a line per pro-forma it was issued from. */
@@ -378,6 +386,15 @@ const RecordReceiptsInNosa = (
           dueDate: jalaliDateToIsoDate(cheque.dueDate),
           detailCode: cheque.detailCode,
           amount: cheque.amount,
+          // Sent only when stated: area 4's seeding stays as it was.
+          ...(cheque.moves !== undefined
+            ? {
+                moves: cheque.moves.map((move) => ({
+                  to: move.to,
+                  date: jalaliDateToIsoDate(move.date),
+                })),
+              }
+            : {}),
         })),
       }),
     ),
@@ -432,6 +449,34 @@ export const ChangeTheReceiptLineInNosa = (
         return changed === null ? [] : [changed];
       }),
       chequesInNosa,
+    ),
+  );
+};
+
+/**
+ * A cheque's moves in Nosa (area 5): the same lists sent again in the same order, only that cheque's
+ * moves set by `change` from the ones it had — so its reference, and every other, stays what it was.
+ */
+export const ChangeTheChequeMovesInNosa = (
+  number: string,
+  change: (moves: readonly ChequeMoveInNosa[]) => readonly ChequeMoveInNosa[],
+): Task => {
+  const matching = chequesInNosa.filter((cheque) => cheque.number === number);
+  if (matching.length !== 1) {
+    throw new Error(
+      `The scenario put ${matching.length} cheques numbered ${number} in Nosa; ` +
+        'exactly one can be moved by its number.',
+    );
+  }
+  return Task.where(
+    d`#actor moves cheque ${number} in Nosa`,
+    RecordReceiptsInNosa(
+      receiptsInNosa,
+      chequesInNosa.map((cheque) =>
+        cheque.number === number
+          ? { ...cheque, moves: change(cheque.moves ?? []) }
+          : cheque,
+      ),
     ),
   );
 };

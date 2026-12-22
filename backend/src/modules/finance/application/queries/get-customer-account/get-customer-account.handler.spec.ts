@@ -1,11 +1,13 @@
 import { CustomerAccountNotFound } from '@finance/application/exceptions';
 import {
   accountSettling,
+  bounced,
   cheque,
   CUSTOMER_CODE,
   CUSTOMER_NAME,
   deposit,
   prepaymentOf,
+  standingAt,
 } from '@finance/application/support/account-fixtures';
 import {
   approvedWithBrdTerms,
@@ -18,7 +20,9 @@ import { StubSalesDocuments } from '@finance/application/support/stub-sales-docu
 import { CustomerAccount } from '@finance/domain/customer-account.aggregate';
 import { CalendarDate } from '@finance/domain/value/calendar-date.vo';
 import { FinanceStartDate } from '@finance/domain/value/finance-start-date.vo';
+import { Receipt } from '@finance/domain/value/receipt';
 
+import { ReceiptReading } from '../customer-account.read-model';
 import { GetCustomerAccountHandler } from './get-customer-account.handler';
 import { GetCustomerAccountQuery } from './get-customer-account.query';
 
@@ -83,6 +87,16 @@ async function settledSut() {
   account.releaseEvents();
   made.accounts.holds(account);
   return { ...made, account };
+}
+
+function whatMayBeDone(receipt: ReceiptReading) {
+  return {
+    canAllocate: receipt.canAllocate,
+    canMoveToCredit: receipt.canMoveToCredit,
+    canSetAside: receipt.canSetAside,
+    canReturnToUnpaid: receipt.canReturnToUnpaid,
+    canAwaitCollection: receipt.canAwaitCollection,
+  };
 }
 
 describe('GetCustomerAccountHandler', () => {
@@ -186,6 +200,8 @@ describe('GetCustomerAccountHandler', () => {
         canMoveToCredit: true,
         canSetAside: false,
         canBringBack: false,
+        canReturnToUnpaid: false,
+        canAwaitCollection: false,
       });
       expect(byReference.get('rcp-513-1')).toMatchObject({
         unallocated: 0n,
@@ -194,11 +210,15 @@ describe('GetCustomerAccountHandler', () => {
         canMoveToCredit: false,
         canSetAside: false,
         canBringBack: true,
+        canReturnToUnpaid: false,
+        canAwaitCollection: false,
       });
       expect(byReference.get('rcp-530-1')).toMatchObject({
         canAllocate: true,
         canSetAside: true,
         canBringBack: false,
+        canReturnToUnpaid: false,
+        canAwaitCollection: false,
       });
     });
 
@@ -293,6 +313,8 @@ describe('GetCustomerAccountHandler', () => {
       canMoveToCredit: false,
       canSetAside: false,
       canBringBack: false,
+      canReturnToUnpaid: false,
+      canAwaitCollection: false,
     });
     expect(page.flags).toEqual(['unallocated-receipt', 'receipt-mismatch']);
   });
@@ -343,5 +365,122 @@ describe('GetCustomerAccountHandler', () => {
     expect(owner.obligations[0].stillOwed).toBe(
       prepayment.amount - 13_000_000n,
     );
+  });
+
+  describe('with a cheque (area 5)', () => {
+    const RECEIVED = cheque('530', '594227', 8_000_000n);
+
+    /** The page's one receipt: the cheque as `held` now, 5,000,000 of it allocated before, awaiting `awaited` when given. */
+    async function chequeRead(held: Receipt, awaited: Receipt | null = null) {
+      const { sut, salesDocuments, accounts, prepayment } = await makeSut();
+      salesDocuments.receives(held);
+      const account = accountSettling(
+        prepayment,
+        5_000_000n,
+        APPROVED_AT,
+        CUSTOMER_CODE,
+        'ref-1',
+        RECEIVED,
+      );
+      if (awaited !== null) {
+        account.awaitCheque(1, RECEIVED.reference, awaited, 'دلیل', {
+          by: YASHAR,
+          at: LATER,
+          customerName: null,
+        });
+      }
+      accounts.holds(account);
+      const page = await sut.execute(read());
+      const [receipt] = page.receipts;
+      return { page, receipt };
+    }
+
+    const NOTHING = {
+      canAllocate: false,
+      canMoveToCredit: false,
+      canSetAside: false,
+      canReturnToUnpaid: false,
+      canAwaitCollection: false,
+    };
+
+    it('offers both decisions on a bounced cheque in use, and nothing more to take from it', async () => {
+      const { page, receipt } = await chequeRead(bounced(RECEIVED));
+
+      expect(receipt.cheque?.standing.state).toBe('bounced');
+      expect([receipt.allocated, receipt.unallocated]).toEqual([
+        5_000_000n,
+        0n,
+      ]);
+      expect(receipt.flags).toEqual(['bounced-cheque']);
+      expect(whatMayBeDone(receipt)).toEqual({
+        ...NOTHING,
+        canReturnToUnpaid: true,
+        canAwaitCollection: true,
+      });
+      expect(page.flags).toEqual(['bounced-cheque']);
+      expect(page.unallocated).toBe(0n);
+    });
+
+    it('offers only the return while it awaits collection', async () => {
+      const held = bounced(RECEIVED);
+
+      const { page, receipt } = await chequeRead(held, held);
+
+      expect(receipt.flags).toEqual(['bounced-cheque-awaiting']);
+      expect(whatMayBeDone(receipt)).toEqual({
+        ...NOTHING,
+        canReturnToUnpaid: true,
+      });
+      expect(page.flags).toEqual(['bounced-cheque-awaiting']);
+      expect(page.history[0].action).toBe('await-cheque');
+    });
+
+    it('asks again when an awaited cheque bounces once more', async () => {
+      const { receipt } = await chequeRead(
+        bounced(RECEIVED, 'mv-7'),
+        bounced(RECEIVED, 'mv-3'),
+      );
+
+      expect(receipt.flags).toEqual(['bounced-cheque']);
+      expect(receipt.canAwaitCollection).toBe(true);
+    });
+
+    it('is an ordinary receipt when no bounce is in force', async () => {
+      const { page, receipt } = await chequeRead(
+        standingAt(RECEIVED, { state: 'cashed', bounce: null }),
+      );
+
+      expect(receipt.unallocated).toBe(3_000_000n);
+      expect(receipt.flags).toEqual([]);
+      expect(whatMayBeDone(receipt)).toEqual({
+        ...NOTHING,
+        canAllocate: true,
+        canMoveToCredit: true,
+      });
+      expect(page.flags).toEqual(['unallocated-receipt']);
+    });
+
+    it('offers no decision on a bounced cheque nothing is used of', async () => {
+      const { sut, salesDocuments } = await makeSut();
+      salesDocuments.receives(bounced(RECEIVED));
+
+      const page = await sut.execute(read());
+
+      expect(page.receipts[0].flags).toEqual([]);
+      expect(whatMayBeDone(page.receipts[0])).toEqual({
+        ...NOTHING,
+        canSetAside: true,
+      });
+    });
+
+    it('offers no decision on a bounced cheque that is now another customer’s', async () => {
+      const { receipt } = await chequeRead({
+        ...bounced(RECEIVED),
+        customer: { detailCode: '02/5/620', name: 'دیگری' },
+      });
+
+      expect(receipt.flags).toEqual(['receipt-mismatch']);
+      expect(whatMayBeDone(receipt)).toEqual(NOTHING);
+    });
   });
 });

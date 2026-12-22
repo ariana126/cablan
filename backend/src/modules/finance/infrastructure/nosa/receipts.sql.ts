@@ -1,10 +1,10 @@
 import { inRials } from './rial-amount.sql';
 
 /**
- * Area 4's receipts as Nosa holds them (design §2, §5.1) — two plain SQL
- * reads per question, the customers' credit lines and the received cheques
- * of the same vouchers, which `groupReceipts` then groups per voucher and
- * customer. Kept as plain SQL so each can be run by hand against Nosa on
+ * Area 4's receipts as Nosa holds them (design §2, §5.1) — three plain SQL
+ * reads per question: the customers' credit lines, the cheques received in
+ * the same vouchers, and (area 5) those cheques' moves since. `groupReceipts`
+ * then groups them per voucher and customer. Kept as plain SQL so each can be run by hand against Nosa on
  * staging; no automated test reaches Nosa (ADR 0012).
  *
  * - a receipt line: a **credit** line (`tr_Cre > 0`) of `dbo._Transes` on the
@@ -128,6 +128,64 @@ export const RECEIPT_LINES_BY_REFERENCES_SQL = `${LINES}${holdingAsked('t.tr_Art
 /** The received cheques of those vouchers and customers. */
 export const RECEIPT_CHEQUES_BY_REFERENCES_SQL = `${CHEQUES}${holdingAsked('dl.tr_ArtKey', 'c.cfcd_DetKey')}${CHEQUES_ORDER}`;
 
+/**
+ * What became of the received cheques (area 5, design §2): every move of
+ * their records, and of every other record of the same customer, number and
+ * amount — a cheque passed on that bounced is entered again as a new
+ * record (`ChequeMoves` tells which count). A cheque with no number still
+ * matches itself, by its key. A move is a line carrying the
+ * cheque, a debit when it enters an account and a credit when it leaves;
+ * `tr_CFCDocRel` is 1 on the bank account and 2 on the others. `received`
+ * bounds which received cheques are asked for.
+ */
+function chequeMoves(received: string): string {
+  return `
+SELECT
+  CONVERT(varchar(40), c.cfcd_Key)        AS chequeKey,
+  d.det_Code                              AS detailCode,
+  CONVERT(nvarchar(40), c.cfcd_Num)       AS number,
+  ${inRials('c.cfcd_Amount')} AS amount,
+  CONVERT(varchar(40), t.tr_Key)          AS moveKey,
+  CONVERT(char(10), a.art_Date, 23)       AS date,
+  acc.acc_Code                            AS account,
+  CASE WHEN t.tr_Deb > 0 THEN 1 ELSE 0 END AS entering
+FROM dbo._CFCDocs AS c
+JOIN dbo._Dets AS d    ON d.det_Key = c.cfcd_DetKey
+JOIN dbo._Transes AS t ON t.tr_CFCDocKey = c.cfcd_Key
+                      AND t.tr_CFCDocRel IN (1, 2)
+JOIN dbo._Accs AS acc  ON acc.acc_Key = t.tr_AccKey
+JOIN dbo._Arts AS a    ON a.art_Key = t.tr_ArtKey
+WHERE c.cfcd_Type = 0
+  AND EXISTS (
+    SELECT 1
+    FROM dbo._CFCDocs AS r
+    JOIN dbo._Transes AS rt ON rt.tr_CFCDocKey = r.cfcd_Key
+                           AND rt.tr_CFCDocRel = 2
+                           AND rt.tr_Deb > 0
+    JOIN dbo._Accs AS ra    ON ra.acc_Key = rt.tr_AccKey
+                           AND ra.acc_Code = ${HAND_ACCOUNT}
+    JOIN dbo._Arts AS rv    ON rv.art_Key = rt.tr_ArtKey
+    WHERE r.cfcd_Type = 0
+      AND (r.cfcd_Key = c.cfcd_Key
+        OR (r.cfcd_DetKey = c.cfcd_DetKey
+          AND r.cfcd_Num = c.cfcd_Num
+          AND r.cfcd_Amount = c.cfcd_Amount))
+      AND ${received}
+  )`;
+}
+
+const RECEIVED_SINCE = `rv.art_Date >= CAST(@start AS date)`;
+
+/** The moves of every cheque received from the start on. */
+export const RECEIPT_CHEQUE_MOVES_SINCE_SQL = chequeMoves(RECEIVED_SINCE);
+/** One customer's (`@detailCode`). */
+export const RECEIPT_CHEQUE_MOVES_OF_CUSTOMER_SQL = `${chequeMoves(RECEIVED_SINCE)}
+  AND d.det_Code = @detailCode`;
+/** The moves of the cheques `@chequeKeys`, received on any date. */
+export const RECEIPT_CHEQUE_MOVES_BY_REFERENCES_SQL = chequeMoves(
+  `N',' + @chequeKeys + N',' LIKE N'%,' + CONVERT(nvarchar(40), r.cfcd_Key) + N',%'`,
+);
+
 /** A receipt line as the SQL answers it: keys, numbers and amounts as text. */
 export interface ReceiptLineRow {
   lineKey: string;
@@ -149,4 +207,16 @@ export interface ReceiptChequeRow {
   bank: string | null;
   dueDate: string;
   amount: string;
+}
+
+/** (Area 5) one move of a cheque record as the SQL answers it: a debit enters the account, a credit leaves it. */
+export interface ReceiptChequeMoveRow {
+  chequeKey: string;
+  detailCode: string | null;
+  number: string | null;
+  amount: string;
+  moveKey: string;
+  date: string;
+  account: string;
+  entering: 0 | 1;
 }

@@ -99,6 +99,10 @@ export function activeSettlementsOf(
             obligationId: settlement.obligation!.obligationId,
             amount: settlement.amount,
             receiptReference: settlement.receiptReference,
+            awaitedBounces:
+              settlement.receiptReference === null
+                ? []
+                : account.awaitedBounces(settlement.receiptReference),
             at: settlement.at,
           },
         ],

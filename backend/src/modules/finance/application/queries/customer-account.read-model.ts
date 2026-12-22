@@ -20,7 +20,7 @@ export interface CustomerAccountListItem {
   readonly detailCode: string;
   /** As the sales data names the customer now; `null` when it names it nowhere. */
   readonly name: string | null;
-  /** The customer's receipts' unallocated amounts (set aside, not counted). */
+  /** The customer's receipts' unallocated amounts (set aside or a bounced cheque, not counted). */
   readonly unallocated: bigint;
   readonly creditBalance: bigint;
   /** What the active firm obligations of its pro-formas (its customer now) still owe. */
@@ -75,6 +75,10 @@ export interface ReceiptReading {
   readonly canMoveToCredit: boolean;
   readonly canSetAside: boolean;
   readonly canBringBack: boolean;
+  /** (Area 5) a bounced cheque something is used of, still this customer's. */
+  readonly canReturnToUnpaid: boolean;
+  /** (Area 5) the same, not yet awaiting collection for this bounce. */
+  readonly canAwaitCollection: boolean;
 }
 
 /** An obligation as a reference to it reads; its pro-forma's number `null` when the sales data no longer holds it. */

@@ -10,6 +10,7 @@ import { Prisma } from '@prisma/client';
 
 import {
   broughtBackColumns,
+  chequeWaitRow,
   CUSTOMER_ACCOUNT_INCLUDE,
   entryRow,
   setAsideRow,
@@ -22,7 +23,9 @@ import {
  * Customer accounts (area 4) in `customer_account`, their settlements in
  * `customer_account_settlement`, their set-asides in
  * `customer_account_set_aside` (each inserted once, then only undone or
- * brought back) and their history in `customer_account_entry` (appended).
+ * brought back), their waits for bounced cheques (area 5) in
+ * `customer_account_cheque_wait` and their history in
+ * `customer_account_entry` (both appended).
  * Not a `PrismaEntityRepository`: a save is area 1's conditional write. The
  * row's `version` is its number of writes; a save inserts the row (a first
  * write) or updates it only where the version is still the one loaded —
@@ -59,6 +62,7 @@ export class PrismaCustomerAccountRepository extends CustomerAccountRepository {
         await this.writeRecord(account);
         await this.writeSettlements(account);
         await this.writeSetAsides(account);
+        await this.writeChequeWaits(account);
         const entries = account.entriesSinceLoad();
         const stored = account.entries().length - entries.length;
         await this.txHost.tx.customerAccountEntry.createMany({
@@ -142,6 +146,17 @@ export class PrismaCustomerAccountRepository extends CustomerAccountRepository {
         );
       }
     }
+  }
+
+  /** The new ones after those stored; a stored one never changes. */
+  private async writeChequeWaits(account: CustomerAccount): Promise<void> {
+    const made = account.chequeWaitsSinceLoad();
+    const stored = account.chequeWaits().length - made.length;
+    await this.txHost.tx.customerAccountChequeWait.createMany({
+      data: made.map((wait, index) =>
+        chequeWaitRow(account.detailCode(), wait, stored + index),
+      ),
+    });
   }
 }
 

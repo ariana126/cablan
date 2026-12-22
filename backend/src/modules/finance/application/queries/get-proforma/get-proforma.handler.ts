@@ -15,11 +15,12 @@ import { CalendarDate } from '@finance/domain/value/calendar-date.vo';
 import { LinkedInvoice } from '@finance/domain/value/linked-invoice';
 import { Obligation } from '@finance/domain/value/obligation';
 import {
+  bouncedChequeFlags,
   ProformaFlag,
   proformaFlags,
 } from '@finance/domain/value/proforma-flags';
 import { ProformaSummary } from '@finance/domain/value/proforma-summary';
-import { Receipt } from '@finance/domain/value/receipt';
+import { bounceOf, Receipt } from '@finance/domain/value/receipt';
 import { SettledObligations } from '@finance/domain/value/settled-obligations';
 import { Clock } from '@framework/domain';
 import { Inject } from '@nestjs/common';
@@ -42,7 +43,7 @@ import { GetProformaQuery } from './get-proforma.query';
  * the invoices the sales data links to it now (one more read), and (area 4)
  * what the customer accounts settled of each firm obligation, with the
  * receipts the allocations name (one read of each, the receipts' only when
- * there is an allocation) and the `customer-mismatch` flag. Reading never
+ * there is an allocation) the `customer-mismatch` flag and the bounced cheques' (area 5). Reading never
  * creates or changes an obligation. A reference not in the sales data now (series 20, from the
  * start date on) is `ProformaNotFound` — even when a record of it is kept.
  */
@@ -88,6 +89,11 @@ export class GetProformaHandler implements IQueryHandler<GetProformaQuery> {
         ...record.settlementFlags(proforma.finalAmount),
         ...record.invoiceFlags(linked),
         ...customerFlags(proforma, settled),
+        ...bouncedChequeFlags(settled.list(), (reference) =>
+          bounceOf(
+            receipts.find((receipt) => receipt.reference === reference) ?? null,
+          ),
+        ),
       ],
       allowedMoves: record.allowedMoves(settled),
       history: record.moves().toReversed(),
@@ -116,17 +122,7 @@ export class GetProformaHandler implements IQueryHandler<GetProformaQuery> {
   private async receiptsSettling(
     settled: SettledObligations,
   ): Promise<Receipt[]> {
-    const references = [
-      ...new Set(
-        settled
-          .list()
-          .flatMap((settlement) =>
-            settlement.receiptReference === null
-              ? []
-              : [settlement.receiptReference],
-          ),
-      ),
-    ];
+    const references = settled.receiptReferences();
     if (references.length === 0) return [];
     return this.salesDocuments.receiptsByReferences(references);
   }
