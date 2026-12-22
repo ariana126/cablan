@@ -296,3 +296,45 @@ Sina is asked to confirm:
 
 Names of records, tables, endpoints, events and components; the order of refusal checks (pinned in the plan's
 contract); the dialogs' markup within the design system.
+
+## Scenarios
+
+The business rules of this design are written as executable scenarios. They were agreed with the stakeholder
+in the Director chat when the task was adopted. Every new or changed block is tagged
+`@planned @task-finance-agreement-changes` until it is built. The tasks that build them are at the end of
+[the plan](../plans/2026-12-22-finance-agreement-changes.md).
+
+- [agreement-changes.feature](../../../acceptance-tests/specs/finance/agreement-changes.feature): the whole new
+  feature (§5.1–§5.7). It covers void and close of a paid pro-forma, the blocks on unconverted invoices and
+  unresolved bounced cheques, release on close, reopening, replacement, add-on, the links on both pages and in
+  the history, the stale-write guard and the roles.
+- [receipts-and-credit.feature](../../../acceptance-tests/specs/finance/receipts-and-credit.feature): area 4's
+  rule on pro-formas with a settled obligation changes. Void is taken out of what it refuses. The close example
+  now releases the unused prepayment and moves its paid part to credit (§5.2). The offered moves become
+  «ابطال، مختومه کردن». The example «پس از برگشت تسویه‌ها پیش‌فاکتور باطل می شود» is dropped.
+- [invoice-conversion.feature](../../../acceptance-tests/specs/finance/invoice-conversion.feature): the outline
+  «تبدیل فاکتور پذیرفته نمی شود» loses its "closed" row. That row would now need the invoice converted before
+  the close (§5.1). It becomes its own scenario: an invoice that arrives after the close is not converted until
+  the pro-forma is reopened.
+
+| File | Level | Name | Kind | Rule | Replaces |
+|---|---|---|---|---|---|
+| acceptance-tests/specs/finance/agreement-changes.feature | feature | "تغییر توافق: ابطال و مختومه کردن پیش‌فاکتور پرداخت‌شده، جایگزین و الحاقیه" | new | - | - |
+| acceptance-tests/specs/finance/receipts-and-credit.feature | rule | "پیش‌فاکتوری که تعهد تسویه‌شده دارد تا برگشت تسویه‌ها به در انتظار تأیید برنمی گردد، شرایط تسویه‌اش تغییر نمی کند و تبدیل فاکتورش برنمی گردد، ولی باطل یا مختومه می شود" | changed | - | "پیش‌فاکتوری که تعهد تسویه‌شده دارد تا برگشت تسویه‌ها باطل نمی شود، به در انتظار تأیید برنمی گردد، شرایط تسویه‌اش تغییر نمی کند و تبدیل فاکتورش برنمی گردد" |
+| acceptance-tests/specs/finance/invoice-conversion.feature | scenario | "تبدیل فاکتور پیش‌فاکتور تأییدنشده، ناقص، مغایر یا تکراری پذیرفته نمی شود" | changed | "فقط فاکتور پیش‌فاکتور تأییدشده‌ای که شرایط تسویه‌اش کامل است و با مبلغ نهایی نوسا مغایرت ندارد تبدیل می شود" | "تبدیل فاکتور پذیرفته نمی شود" in rule "فقط فاکتور پیش‌فاکتور تأییدشده‌ای که شرایط تسویه‌اش کامل است و با مبلغ نهایی نوسا مغایرت ندارد تبدیل می شود" |
+| acceptance-tests/specs/finance/invoice-conversion.feature | scenario | "فاکتوری که پس از مختومه شدن رسیده تا بازگشایی تبدیل نمی شود" | new | "فقط فاکتور پیش‌فاکتور تأییدشده‌ای که شرایط تسویه‌اش کامل است و با مبلغ نهایی نوسا مغایرت ندارد تبدیل می شود" | - |
+
+Steps that no other file defines are pending in
+`acceptance-tests/step-definitions/finance/finance-agreement-changes.planned.steps.ts`.
+
+## Handed over to the director
+
+- Must be finished first: #183, #184, #185, #186
+
+  This design builds on the obligation sources, the cheque bounce and decision rules, and the return
+  settlement kinds of those areas (the plan's Global Constraints).
+- Open with the technical person: `acceptance-tests/specs/finance/invoices-without-proforma.feature` belongs to
+  task finance-invoices-without-proforma. Row 3 of its outline «هشدار پیش‌فاکتوری که هنوز کامل فاکتور نشده»
+  closes 1405090801 while invoice 10801 is still unconverted. §5.1 refuses that close. The row should first
+  convert 10801 and then close, with the warning amount 80,000,000. It is fixed either in that task or here,
+  in plan Task 1 Step 2.

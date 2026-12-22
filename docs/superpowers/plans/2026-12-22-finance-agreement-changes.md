@@ -343,3 +343,33 @@ export function endProforma(sources, facts: EndingSources, record: ProformaStatu
 - [ ] **Step 1:** Run `make fix-violations`, then the wip branch's CI run (scoped if `make acceptance-scope` allows). Expected: green. Then a review, with Tasks 3, 4 and 6 read closely.
 - [ ] **Step 2:** Update the finance parts of the root, backend module and frontend `CLAUDE.md`, and the roadmap's §9 (area 7b done, 8 next).
 - [ ] **Step 3: By hand on staging, with the user:** link two real pro-formas of one customer as an add-on, check both pages, and remove the link. Try a void or a replacement only on a pro-forma the sales team says is really cancelled or replaced.
+
+## Building the agreed scenarios
+
+Must be finished first: #183, #184, #185, #186
+
+The scenarios agreed in the Director chat are listed in the spec's "Scenarios" section. They are in
+`acceptance-tests/specs/finance/agreement-changes.feature` (new), `receipts-and-credit.feature` (a rule
+changed) and `invoice-conversion.feature` (an outline changed, a scenario added). These steps belong to
+Task 9. Its Step 4 (the scoped run until every scenario passes) still applies.
+
+### Task 9a: Swap the replaced scenarios for the agreed ones (qa-engineer, with Task 9)
+
+**Files:**
+- Modify: `acceptance-tests/specs/finance/receipts-and-credit.feature`, `acceptance-tests/specs/finance/invoice-conversion.feature`
+
+- [ ] **Step 1:** In `receipts-and-credit.feature`, delete the old rule «پیش‌فاکتوری که تعهد تسویه‌شده دارد تا برگشت تسویه‌ها باطل نمی شود، به در انتظار تأیید برنمی گردد، شرایط تسویه‌اش تغییر نمی کند و تبدیل فاکتورش برنمی گردد» with all its scenarios. The tagged rule at the end of the file replaces it. Move that rule into the old one's place.
+- [ ] **Step 2:** In `invoice-conversion.feature`, delete the old outline «تبدیل فاکتور پذیرفته نمی شود» from the rule «فقط فاکتور پیش‌فاکتور تأییدشده‌ای که شرایط تسویه‌اش کامل است و با مبلغ نهایی نوسا مغایرت ندارد تبدیل می شود». The tagged outline «تبدیل فاکتور پیش‌فاکتور تأییدنشده، ناقص، مغایر یا تکراری پذیرفته نمی شود» and the scenario «فاکتوری که پس از مختومه شدن رسیده تا بازگشایی تبدیل نمی شود» stay.
+- [ ] **Step 3:** Remove `@planned @task-finance-agreement-changes` from the feature line of `agreement-changes.feature`, from the rule in `receipts-and-credit.feature`, and from the two scenarios in `invoice-conversion.feature`.
+
+### Task 9b: Real step definitions for the pending ones (qa-engineer, with Task 9)
+
+**Files:**
+- Delete: `acceptance-tests/step-definitions/finance/finance-agreement-changes.planned.steps.ts`
+- Create/Modify: `acceptance-tests/step-definitions/finance/agreement-changes.steps.ts`, `acceptance-tests/screenplay/finance/agreement-changes.ts`, and the existing finance step files where a wording joins a parameterised definition
+
+- [ ] **Step 1:** Replace every pending definition in `finance-agreement-changes.planned.steps.ts` with a real, parameterised one. Fold the literal texts into Cucumber expressions: the replacement and add-on recorded, attempted and as preconditions; «… مختومه کرده باشد»; «… مختومه کند» and «… بازگشایی کند» with a reason; «آزادشده … تسویه‌شده آن … باقی‌مانده آن …»; the quoted refusals; the quoted page texts. Then delete the file.
+- [ ] **Step 2:** Where a wording is also pending in another task's planned file (cheque decisions in `finance-cheques.planned.steps.ts`, the sales plan in `finance-sales-cash-plan.planned.steps.ts`), define it once. Keep it in the task that is built first, and leave no duplicate that would make a step ambiguous.
+- [ ] **Step 3:** Map each quoted refusal to its problem type and status in the contract (Task 1). These are the unconverted invoice, the unresolved bounced cheque, the replaced pro-forma, the link refusals and the stale endings.
+- [ ] **Step 4:** Run `make acceptance-tests/typecheck` and `make acceptance-tests/lint`. Expected: green, and no step undefined or ambiguous in a dry run of `specs/finance`.
+- [ ] **Step 5:** Commit with Task 9's commit: `test(finance): changes of agreement`.
