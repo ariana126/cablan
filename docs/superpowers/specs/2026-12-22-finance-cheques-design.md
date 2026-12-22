@@ -234,3 +234,38 @@ which bounces should be handled like any other.
   change.
 - **Bounces of cheques received before the start date** are not seen. Many of the bounces since 2026-10-01
   are of such cheques, so area 9 must decide how they enter.
+
+## Scenarios
+
+Agreed with the stakeholder on 2026-12-22 (Sina's confirmation of the three points in §8 was reported
+by the stakeholder in the chat). The scenarios are in
+[cheques.feature](../../../acceptance-tests/specs/finance/cheques.feature), tagged
+`@planned @task-finance-cheques`; the [plan](../plans/2026-12-22-finance-cheques.md) builds them.
+They fill the plan's Task 1, Step 1, and the stakeholder's agreement, with Sina's confirmation, is
+the checkpoint of Task 1, Step 3; only the roadmap update of Task 1, Step 2 is left.
+
+| File | Level | Name | Kind | Rule | Replaces |
+|---|---|---|---|---|---|
+| acceptance-tests/specs/finance/cheques.feature | feature | "پیگیری چک‌های دریافتی و تصمیم درباره چک برگشتی" | new | - | - |
+
+Notes for whoever builds them:
+
+- **Cheque moves** are written as one quoted list, «گردش چک "594227" در نوسا "واگذاری 1405/09/28،
+  برگشت 1405/10/02" باشد»: each item is a move and its Jalali date, in order, mapped to the seeding
+  `moves` of the pinned contract: «واگذاری» `passed-on`, «ارسال به بانک» `collection`, «وصول» `bank`,
+  «برگشت» `bounced`, «عودت به مشتری» `handed-back`; «-» means none (in hand). «پس از آن گردش …»
+  appends further moves to the same cheque after an earlier decision was recorded.
+- **«وضعیت چک»** reads the new column: the state label, plus the bounce date in force for
+  `bounced` and `handed-back` (so a handed-back cheque reads «عودت به مشتری 1405/10/02», the date
+  of its bounce).
+- **The fixed background** gives cheque 594227 a due date of 1405/09/28, before today 1405/10/10, so
+  a bounce on 1405/10/02 is realistic; it is a different background from `receipts-and-credit.feature`,
+  hence a feature file of its own.
+- **«پیغام خطای چک برگشتی»** is the problem `cheque-bounced`; «لزوم ذکر دلیل», «اعتبار خرج شده است»
+  and «عدم دسترسی» are the existing refusals. The attempts to allocate or move a bounced cheque go
+  through the API, since the page offers no button for them.
+- **The voucher split** example covers §5.1 rule 2 only; the SQL restriction to cheques entering the
+  hand is checked by hand on staging (Task 9), as no test reaches Nosa (D9).
+- Pending definitions for every new step are in
+  `acceptance-tests/step-definitions/finance/finance-cheques.planned.steps.ts`; all other steps reuse
+  `receipts-and-credit.steps.ts`, `proforma-status.steps.ts` and `common.steps.ts`.

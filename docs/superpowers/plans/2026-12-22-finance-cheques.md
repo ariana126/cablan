@@ -362,3 +362,47 @@ export function bouncedChequeFlag(bounce: ChequeBounce | null, used: bigint, awa
   - ask the office about the 6 errand-runner cheques read as «وصول‌شده» without a bank entry (spec §5.2);
   - count the vouchers still showing «مغایرت چک» since 2026-10-01: about 1 is expected;
   - look for allocations made before Task 2 that now show «مغایرت دریافت», and redo them.
+
+---
+
+## Building the agreed scenarios
+
+The director wrote `acceptance-tests/specs/finance/cheques.feature` (spec, "Scenarios") when the
+stakeholder agreed, with Sina's confirmation of spec §8. It stands in for Task 1, Step 1, and that
+agreement is Task 1, Step 3's checkpoint. Task 1, Step 2 (the roadmap) is still to do. Nothing is
+replaced or removed: the feature is new, and every scenario of `receipts-and-credit.feature` still
+holds.
+
+### Task 10: Turn the pending steps into real ones (qa-engineer; part of Task 8)
+
+**Files:**
+- Delete: `acceptance-tests/step-definitions/finance/finance-cheques.planned.steps.ts`
+- Create/modify: as Task 8 (`cheques.steps.ts`, `screenplay/finance/cheques.ts`,
+  `screenplay/finance/sales-documents.ts`)
+
+- [ ] **Step 1:** Replace every pending definition in `finance-cheques.planned.steps.ts` by a real one
+  in `cheques.steps.ts`, with parameters (`{actor}`, `{actorName}`, `{receipt}`, `{string}`) so one
+  definition covers each family of steps:
+  - «(اینکه )گردش چک {string} در نوسا {string} باشد» and «پس از آن گردش چک {string} در نوسا {string}
+    باشد»: parse the list (spec, "Scenarios") into seeded `moves`; the second appends to the moves
+    already seeded for that cheque.
+  - «{actorName} {receipt} را با دلیل {string} در انتظار وصول گذاشته باشد» and «… به پرداخت‌نشده
+    برگردانده باشد» through the API; «{actor} {receipt} را با دلیل {string} به پرداخت‌نشده برمی
+    گرداند», «… در انتظار وصول می گذارد» and the «تلاش می کند …» forms through the UI dialogs, the
+    refused ones through the API.
+  - «وضعیت {receipt} {string} باشد», «هشدار حساب مشتری {string} {string} باشد», «هشدار {receipt} در
+    حساب مشتری {string} {string} باشد», «{receipt} هشدار چک برگشتی نداشته باشد», «پیش‌فاکتور {string}
+    هشدار چک برگشتی نداشته باشد», the two «… و بدون هشدار در دریافت‌های آن باشد» checks and «سابقه
+    حساب مشتری {string} شامل {string} با دلیل {string} باشد».
+  - Add «چک برگشتی» → 400 `cheque-bounced` to `REFUSALS` in `receipts-and-credit.steps.ts` rather
+    than defining «پیغام خطای چک برگشتی نشان داده شود» a second time.
+- [ ] **Step 2:** Delete `finance-cheques.planned.steps.ts` in the same commit, so no step is defined
+  twice. Run `make acceptance-tests/typecheck` and `make acceptance-tests/lint`. Expected: green, and a
+  dry run reports no undefined or ambiguous step in `cheques.feature`.
+
+### Task 11: Untag the feature (qa-engineer; Task 8, Step 4)
+
+- [ ] **Step 1:** After the scoped run of Task 8, Step 3 passes every scenario, remove
+  `@planned @task-finance-cheques` from the feature line of `cheques.feature`. No other tag or line
+  changes.
+- [ ] **Step 2:** Commit with Task 8's: `test(finance): cheques`.
