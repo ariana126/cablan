@@ -461,18 +461,40 @@ describe('ProformaPage', () => {
   });
 
   describe('settlement terms, deliveries and obligations', () => {
-    it('places «شرایط تسویه», «برنامه تحویل» and «تعهدات» after the warnings and before the history', async () => {
+    it('places «برنامه تحویل» before «شرایط تسویه», both after the warnings and before «تعهدات»', async () => {
       const { root } = await loaded(SETTLED);
 
       expect([...root.querySelectorAll('h2')].map(text)).toEqual([
         'مشخصات و وضعیت',
         'هشدارها',
-        'شرایط تسویه',
         'برنامه تحویل',
+        'شرایط تسویه',
         'تعهدات',
         'فاکتورها',
         'سابقه تغییرات',
       ]);
+    });
+
+    it('puts «برنامه تحویل» right after the facts when nothing needs follow-up', async () => {
+      const { root } = await loaded({ ...SETTLED, flags: [] });
+
+      expect([...root.querySelectorAll('h2')].map(text).slice(0, 3)).toEqual([
+        'مشخصات و وضعیت',
+        'برنامه تحویل',
+        'شرایط تسویه',
+      ]);
+    });
+
+    it('reaches «ویرایش برنامه تحویل» before «ویرایش شرایط تسویه» in document order', async () => {
+      const { root } = await loaded(SETTLED);
+      const deliveries = buttonNamed(root, 'ویرایش برنامه تحویل');
+      const terms = buttonNamed(root, 'ویرایش شرایط تسویه');
+
+      expect(deliveries).toBeDefined();
+      expect(terms).toBeDefined();
+      expect(
+        deliveries!.compareDocumentPosition(terms!) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
     });
 
     it('states Nosa’s payment text, the terms’ state and their sum as one list', async () => {

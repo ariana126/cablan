@@ -896,10 +896,12 @@ dialog titles, the «وضعیت» filter's choices) is `features/finance/proform
 - **Area 2, settlement terms** (issue #172, design
   `docs/superpowers/specs/2026-12-21-finance-settlement-terms-design.md`, contract in its plan): the
   page adds three data sheets between «هشدارها» and the history (renamed «سابقه تغییرات», table still
-  «سابقه»): «شرایط تسویه» (a `<dl>` of Nosa's payment text and description, the terms' state and
-  sum, then the table «شرایط تسویه» or a note), «برنامه تحویل» and «تعهدات» (active first). Wording
-  is `settlement-labels.ts`; amounts and days Persian, **row and delivery numbers Latin** («ردیف 1»,
-  «تحویل 2», like the server's titles «قسط 1»). While awaiting or approved, «ویرایش شرایط تسویه» /
+  «سابقه»): «برنامه تحویل», «شرایط تسویه» (a `<dl>` of Nosa's payment text and description, the
+  terms' state and sum, then the table «شرایط تسویه» or a note) and «تعهدات» (active first).
+  «برنامه تحویل» comes before «شرایط تسویه» (2026-12-22 design
+  `docs/superpowers/specs/2026-12-22-proforma-deliveries-above-terms-design.md`): deliveries are set
+  first, terms follow from them. Wording is `settlement-labels.ts`; amounts and days Persian, **row
+  and delivery numbers Latin** («ردیف 1», «تحویل 2», like the server's titles «قسط 1»). While awaiting or approved, «ویرایش شرایط تسویه» /
   «ویرایش برنامه تحویل» open `ProformaTermsDialog` / `ProformaDeliveriesDialog` (`dialog--wide`):
   one `<fieldset>` per row named by its `<legend>`, «دلیل» only once approved, the page's `version`
   sent as `expectedVersion`; 409 `proforma-changed` re-reads the page behind the dialog and disables

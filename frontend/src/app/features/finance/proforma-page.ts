@@ -128,13 +128,13 @@ type Failure = 'not-found' | 'sales-data-unavailable' | 'forbidden' | 'other';
  * Nosa unreadable (503 `sales-data-unavailable`) is the list's alert.
  *
  * Area 2 (design §5.4) adds three regions between the warnings and the history, each a data sheet
- * named by its `h2`: «شرایط تسویه» — a `<dl>` («روش پرداخت در نوسا», «توضیحات در نوسا», «وضعیت
- * شرایط تسویه», and «جمع شرایط تسویه (ریال)» once there are terms), then the table «شرایط تسویه»
- * («عنوان», «مبلغ», «روش پرداخت», «سررسید», «تاریخ سررسید») or «شرایط تسویه ثبت نشده است.»;
- * «برنامه تحویل» — «تحویل», «تاریخ», «توضیح», or «برنامه تحویل ثبت نشده است.»; and «تعهدات» —
+ * named by its `h2`: «برنامه تحویل» — «تحویل», «تاریخ», «توضیح», or «برنامه تحویل ثبت نشده است.»;
+ * «شرایط تسویه» — a `<dl>` («روش پرداخت در نوسا», «توضیحات در نوسا», «وضعیت شرایط تسویه», and «جمع
+ * شرایط تسویه (ریال)» once there are terms), then the table «شرایط تسویه» («عنوان», «مبلغ», «روش
+ * پرداخت», «سررسید», «تاریخ سررسید») or «شرایط تسویه ثبت نشده است.»; and «تعهدات» —
  * «نوع», «مبلغ», «سررسید», «روش پرداخت», «وضعیت», the active ones first, or «تعهدی ثبت نشده است.».
- * While awaiting or approved the first two carry «ویرایش شرایط تسویه» / «ویرایش برنامه تحویل»,
- * which open `ProformaTermsDialog` / `ProformaDeliveriesDialog` with the `version` the page read; a
+ * While awaiting or approved the first two carry «ویرایش برنامه تحویل» / «ویرایش شرایط تسویه»,
+ * which open `ProformaDeliveriesDialog` / `ProformaTermsDialog` with the `version` the page read; a
  * save, or someone else's write found by one, re-reads the page.
  *
  * Area 3 (design §5.5) adds «فاکتور» to the obligations — the invoice a firm one came from, «-» for
@@ -315,6 +315,51 @@ type Failure = 'not-found' | 'sales-data-unavailable' | 'forbidden' | 'other';
             </section>
           }
 
+          <app-data-sheet heading="برنامه تحویل">
+            @if (editable()) {
+              <button
+                sheetActions
+                matButton="outlined"
+                type="button"
+                (click)="editDeliveries(current)"
+              >
+                <mat-icon appIcon="edit" />
+                {{ titles.deliveries }}
+              </button>
+            }
+            @if (deliveries().length === 0) {
+              <p class="section-empty">برنامه تحویل ثبت نشده است.</p>
+            } @else {
+              <table
+                mat-table
+                class="table--labelled-title"
+                [dataSource]="deliveries()"
+                aria-label="برنامه تحویل"
+              >
+                <ng-container matColumnDef="number">
+                  <th mat-header-cell *matHeaderCellDef>تحویل</th>
+                  <td mat-cell *matCellDef="let delivery">
+                    <bdi class="cell-id">{{ delivery.number }}</bdi>
+                  </td>
+                </ng-container>
+                <ng-container matColumnDef="date">
+                  <th mat-header-cell *matHeaderCellDef><span class="cell-end">تاریخ</span></th>
+                  <td mat-cell *matCellDef="let delivery">
+                    <span class="cell-end">{{ calendarDay(delivery.date) }}</span>
+                  </td>
+                </ng-container>
+                <ng-container matColumnDef="note">
+                  <th mat-header-cell *matHeaderCellDef>توضیح</th>
+                  <td mat-cell *matCellDef="let delivery" class="history__reason">
+                    {{ delivery.note || nothing }}
+                  </td>
+                </ng-container>
+                <tr mat-header-row *matHeaderRowDef="deliveryColumns"></tr>
+                <tr mat-row *matRowDef="let delivery; columns: deliveryColumns"></tr>
+              </table>
+            }
+          </app-data-sheet>
+
           <app-data-sheet class="settlement-terms" heading="شرایط تسویه">
             @if (editable()) {
               <button sheetActions matButton="outlined" type="button" (click)="editTerms(current)">
@@ -383,51 +428,6 @@ type Failure = 'not-found' | 'sales-data-unavailable' | 'forbidden' | 'other';
                 </ng-container>
                 <tr mat-header-row *matHeaderRowDef="termColumns"></tr>
                 <tr mat-row *matRowDef="let term; columns: termColumns"></tr>
-              </table>
-            }
-          </app-data-sheet>
-
-          <app-data-sheet heading="برنامه تحویل">
-            @if (editable()) {
-              <button
-                sheetActions
-                matButton="outlined"
-                type="button"
-                (click)="editDeliveries(current)"
-              >
-                <mat-icon appIcon="edit" />
-                {{ titles.deliveries }}
-              </button>
-            }
-            @if (deliveries().length === 0) {
-              <p class="section-empty">برنامه تحویل ثبت نشده است.</p>
-            } @else {
-              <table
-                mat-table
-                class="table--labelled-title"
-                [dataSource]="deliveries()"
-                aria-label="برنامه تحویل"
-              >
-                <ng-container matColumnDef="number">
-                  <th mat-header-cell *matHeaderCellDef>تحویل</th>
-                  <td mat-cell *matCellDef="let delivery">
-                    <bdi class="cell-id">{{ delivery.number }}</bdi>
-                  </td>
-                </ng-container>
-                <ng-container matColumnDef="date">
-                  <th mat-header-cell *matHeaderCellDef><span class="cell-end">تاریخ</span></th>
-                  <td mat-cell *matCellDef="let delivery">
-                    <span class="cell-end">{{ calendarDay(delivery.date) }}</span>
-                  </td>
-                </ng-container>
-                <ng-container matColumnDef="note">
-                  <th mat-header-cell *matHeaderCellDef>توضیح</th>
-                  <td mat-cell *matCellDef="let delivery" class="history__reason">
-                    {{ delivery.note || nothing }}
-                  </td>
-                </ng-container>
-                <tr mat-header-row *matHeaderRowDef="deliveryColumns"></tr>
-                <tr mat-row *matRowDef="let delivery; columns: deliveryColumns"></tr>
               </table>
             }
           </app-data-sheet>
