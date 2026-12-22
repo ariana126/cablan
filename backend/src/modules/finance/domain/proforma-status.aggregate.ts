@@ -70,13 +70,14 @@ import {
 import { ProformaSummary } from './value/proforma-summary';
 import { optionalReason, requiredReason } from './value/reason';
 import { SettledObligations } from './value/settled-obligations';
-import { SettlementTerm, TermAmount } from './value/settlement-term';
+import { SettlementTerm } from './value/settlement-term';
 import {
   ResolvedSettlement,
   resolveSettlement,
   SettlementTerms,
   termDueOn,
 } from './value/settlement-terms';
+import { amountAsEntered } from './value/term-amounts';
 
 /**
  * What a write happens against: the pro-forma as the sales data has it now,
@@ -1398,13 +1399,6 @@ function termSnapshots(terms: SettlementTerms): SettlementTermSnapshot[] {
       deliveryNumber: term.deliveryNumber(),
     };
   });
-}
-
-/** Fixed Rials or the percentage as decimal text; `null` for the remainder. */
-function amountAsEntered(amount: TermAmount): string | null {
-  if (amount.kind === 'fixed') return amount.rials.toString();
-  if (amount.kind === 'percentage') return String(amount.percent);
-  return null;
 }
 
 function deliverySnapshots(schedule: DeliverySchedule): DeliverySnapshot[] {

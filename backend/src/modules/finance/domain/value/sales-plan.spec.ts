@@ -5,6 +5,7 @@ import {
   planAmounts,
   PlanDecision,
   PlanEntry,
+  PlanInvoice,
   PlanObligation,
   PlanProforma,
   PlanReceipt,
@@ -38,6 +39,21 @@ function proforma(
     finalAmount: 100_000_000n,
     mismatched: false,
     termsIncomplete: false,
+    obligations,
+    ...overrides,
+  };
+}
+
+/** Invoice 10800, with terms of its own. */
+function invoice(
+  obligations: PlanObligation[],
+  overrides: Partial<PlanInvoice> = {},
+): PlanInvoice {
+  return {
+    reference: 'inv-10800',
+    number: '10800',
+    customer: CUSTOMER,
+    mismatched: false,
     obligations,
     ...overrides,
   };
@@ -97,9 +113,16 @@ const BOUNCED: ChequeStanding = {
 
 function planOf(sources: {
   proformas?: PlanProforma[];
+  invoices?: PlanInvoice[];
   receipts?: PlanReceipt[];
 }) {
-  return salesPlan({ today: TODAY, proformas: [], receipts: [], ...sources });
+  return salesPlan({
+    today: TODAY,
+    proformas: [],
+    invoices: [],
+    receipts: [],
+    ...sources,
+  });
 }
 
 /** An entry of the pro-forma's first instalment. */
@@ -113,6 +136,7 @@ function entry(overrides: Partial<PlanEntry>): PlanEntry {
     title: 'قسط 1 · 1405090801',
     chequeState: null,
     proformaReference: 'ref-1',
+    invoiceReference: null,
     ...overrides,
   };
 }
@@ -126,6 +150,7 @@ function decision(overrides: Partial<PlanDecision>): PlanDecision {
     customer: CUSTOMER,
     title: 'پیش‌فاکتور 1405090801',
     proformaReference: 'ref-1',
+    invoiceReference: null,
     ...overrides,
   };
 }
@@ -479,6 +504,89 @@ describe('salesPlan', () => {
           decision({ kind: 'incomplete-terms', amount: 30_000_000n }),
         ],
       });
+    });
+  });
+
+  describe('invoices with terms of their own', () => {
+    const ABOUT = { proformaReference: null, invoiceReference: 'inv-10800' };
+
+    it('counts an obligation due today and lists yesterday’s, titled by the invoice', () => {
+      const invoices = [
+        invoice([
+          obligation({ dueDate: YESTERDAY, stillOwed: 20_000_000n }),
+          obligation({ title: 'قسط 2', dueDate: TODAY }),
+        ]),
+      ];
+
+      expect(planOf({ invoices })).toEqual({
+        entries: [
+          entry({ ...ABOUT, date: TODAY, title: 'قسط 2 · فاکتور 10800' }),
+        ],
+        decisions: [
+          decision({
+            ...ABOUT,
+            kind: 'overdue-firm',
+            dueDate: YESTERDAY,
+            amount: 20_000_000n,
+            title: 'قسط 1 · فاکتور 10800',
+          }),
+        ],
+      });
+    });
+
+    it('takes a mismatched one out whole, once, for what it still owes', () => {
+      const invoices = [
+        invoice(
+          [
+            obligation({ dueDate: YESTERDAY, stillOwed: 15_000_000n }),
+            obligation({ stillOwed: 30_000_000n }),
+          ],
+          { mismatched: true },
+        ),
+      ];
+
+      expect(planOf({ invoices })).toEqual({
+        entries: [],
+        decisions: [
+          decision({
+            ...ABOUT,
+            kind: 'sales-invoice-mismatch',
+            amount: 45_000_000n,
+            title: 'فاکتور 10800',
+          }),
+        ],
+      });
+    });
+
+    it('names one the sales data doesn’t hold by its reference', () => {
+      const gone = { number: null, customer: null };
+      const invoices = [
+        invoice([obligation()], { ...gone, mismatched: true }),
+        invoice([obligation()], gone),
+      ];
+
+      const { entries, decisions } = planOf({ invoices });
+
+      expect(decisions).toEqual([
+        decision({
+          ...ABOUT,
+          kind: 'sales-invoice-mismatch',
+          amount: 14_000_000n,
+          customer: null,
+          title: 'فاکتور inv-10800',
+        }),
+      ]);
+      expect(entries.map(({ title }) => title)).toEqual([
+        'قسط 1 · فاکتور inv-10800',
+      ]);
+    });
+
+    it('drops a mismatched one that is fully paid', () => {
+      const invoices = [
+        invoice([obligation({ stillOwed: 0n })], { mismatched: true }),
+      ];
+
+      expect(planOf({ invoices })).toEqual(NOTHING);
     });
   });
 

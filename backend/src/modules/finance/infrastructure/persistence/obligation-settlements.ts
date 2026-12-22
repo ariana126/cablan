@@ -1,15 +1,21 @@
 import { ObligationSettlements } from '@finance/domain/service/obligation-settlements.port';
+import {
+  ObligationSource,
+  referencesOf,
+} from '@finance/domain/value/account-amounts';
 import { ActiveSettlement } from '@finance/domain/value/settled-obligations';
 import { PrismaService } from '@framework/infrastructure';
 import { Injectable } from '@nestjs/common';
 import { TransactionHost } from '@nestjs-cls/transactional';
 import { TransactionalAdapterPrisma } from '@nestjs-cls/transactional-adapter-prisma';
 
+import { obligationOf } from './customer-account.mapper';
+
 /**
  * (Area 4, design §5.6–§5.8) the active allocations and credit spends on
- * pro-formas' obligations, from every customer account — what a pro-forma's
+ * pro-formas' and (area 3b) invoices' obligations, from every customer account — what a document's
  * write decides on, read inside its transaction (`txHost.tx`), so under the
- * customer lock it took it sees every settlement committed before the lock
+ * customer's or invoice's lock it took it sees every settlement committed before the lock
  * was granted; outside a transaction (a page) it is a plain read.
  */
 @Injectable()
@@ -23,12 +29,15 @@ export class PrismaObligationSettlements extends ObligationSettlements {
   }
 
   async activeOn(
-    proformaReferences: readonly string[],
+    sources: readonly ObligationSource[],
   ): Promise<ActiveSettlement[]> {
-    if (proformaReferences.length === 0) return [];
+    if (sources.length === 0) return [];
     const rows = await this.txHost.tx.customerAccountSettlement.findMany({
       where: {
-        proformaReference: { in: [...new Set(proformaReferences)] },
+        OR: [
+          { proformaReference: { in: referencesOf('proforma', sources) } },
+          { invoiceReference: { in: referencesOf('invoice', sources) } },
+        ],
         kind: { in: ['allocation', 'credit-spend'] },
         undoneAt: null,
       },
@@ -40,8 +49,7 @@ export class PrismaObligationSettlements extends ObligationSettlements {
         id: row.id,
         kind: row.kind === 'allocation' ? 'allocation' : 'credit-spend',
         accountDetailCode: row.detailCode,
-        proformaReference: row.proformaReference!,
-        obligationId: row.obligationId!,
+        ...obligationOf(row)!,
         amount: row.amount,
         receiptReference: row.receiptReference,
         awaitedBounces:

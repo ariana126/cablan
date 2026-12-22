@@ -11,6 +11,11 @@ import {
   KARIMI,
 } from '@finance/application/support/account-write-sources';
 import { approvedWithBrdTerms } from '@finance/application/support/conversion-fixtures';
+import {
+  INVOICE_10800,
+  INVOICE_10800_SOURCE,
+  invoiceWithTerms,
+} from '@finance/application/support/invoice-fixtures';
 import { AllocationUndone } from '@finance/domain/events/allocation-undone.event';
 import { CustomerAccountChanged } from '@finance/domain/exceptions/customer-account-changed.exception';
 import { SettlementNotFound } from '@finance/domain/exceptions/settlement-not-found.exception';
@@ -47,6 +52,25 @@ function undo(id: string, kind: 'allocation' | 'credit-spend' = 'allocation') {
   );
 }
 
+function makeInvoiceSut() {
+  const fakes = accountWriteSources();
+  const agreement = invoiceWithTerms();
+  fakes.agreements.holds(agreement);
+  const account = accountSettling(
+    agreement.obligations()[0],
+    5_000_000n,
+    ACCOUNT_NOW,
+    CUSTOMER_CODE,
+    INVOICE_10800_SOURCE,
+  );
+  fakes.accounts.holds(account);
+  return {
+    sut: accountHandler(UndoSettlementHandler, fakes),
+    ...fakes,
+    allocationId: account.settlements()[0].id,
+  };
+}
+
 describe('UndoSettlementHandler', () => {
   it('undoes an allocation, naming its receipt and obligation as the sales data has them now', async () => {
     const { sut, salesDocuments, accounts, allocationId } = await makeSut();
@@ -70,8 +94,8 @@ describe('UndoSettlementHandler', () => {
       description: 'واریز به ملی 6007',
     });
     expect(event.obligation).toEqual({
-      proformaReference: 'ref-1',
-      proformaNumber: '1405090801',
+      source: { document: 'proforma', reference: 'ref-1' },
+      documentNumber: '1405090801',
       title: 'پیش‌پرداخت',
     });
   });
@@ -103,5 +127,38 @@ describe('UndoSettlementHandler', () => {
     await expect(
       sut.execute(undo(allocationId, 'credit-spend')),
     ).rejects.toThrow(SettlementNotFound);
+  });
+
+  describe('of an invoice’s own obligation (area 3b)', () => {
+    it('names it by its invoice, read once, without the invoice’s lock', async () => {
+      const { sut, accounts, salesDocuments, unitOfWork, allocationId } =
+        makeInvoiceSut();
+      salesDocuments.holdsInvoices(INVOICE_10800);
+
+      await sut.execute(undo(allocationId));
+
+      const [event] = accounts.dispatched as AllocationUndone[];
+      expect(event.obligation).toEqual({
+        source: INVOICE_10800_SOURCE,
+        documentNumber: '10800',
+        title: 'قسط 1 فاکتور 10800',
+      });
+      expect(salesDocuments.invoicesAsked).toEqual([['inv-10800']]);
+      expect(unitOfWork.lockKeysTaken()).toEqual(['finance:customer:02/1/002']);
+    });
+
+    it('works once the invoice is gone from the sales data, named by its reference', async () => {
+      const { sut, accounts, salesDocuments, allocationId } = makeInvoiceSut();
+      salesDocuments.holdsInvoices();
+
+      await sut.execute(undo(allocationId));
+
+      expect(
+        (accounts.dispatched[0] as AllocationUndone).obligation,
+      ).toMatchObject({
+        documentNumber: null,
+        title: 'قسط 1 فاکتور inv-10800',
+      });
+    });
   });
 });

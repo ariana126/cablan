@@ -18,15 +18,25 @@ import {
   CONVERSION_PROFORMA,
   linkedInvoice,
 } from '@finance/application/support/conversion-fixtures';
+import {
+  INVOICE_10800,
+  INVOICE_10800_SOURCE,
+  INVOICE_CUSTOMER,
+  invoiceWithTerms,
+} from '@finance/application/support/invoice-fixtures';
 import { CustomerAccount } from '@finance/domain/customer-account.aggregate';
 import { ReceiptAllocated } from '@finance/domain/events/receipt-allocated.event';
 import { CustomerAccountChanged } from '@finance/domain/exceptions/customer-account-changed.exception';
+import { InvoiceObligationNotFound } from '@finance/domain/exceptions/invoice-obligation-not-found.exception';
+import { InvoiceSettledFromAnotherAccount } from '@finance/domain/exceptions/invoice-settled-from-another-account.exception';
 import { ObligationNotFound } from '@finance/domain/exceptions/obligation-not-found.exception';
 import { ObligationOfAnotherCustomer } from '@finance/domain/exceptions/obligation-of-another-customer.exception';
 import { ProformaSettledFromAnotherAccount } from '@finance/domain/exceptions/proforma-settled-from-another-account.exception';
 import { ReceiptNotFound } from '@finance/domain/exceptions/receipt-not-found.exception';
+import { SalesInvoiceNotFound } from '@finance/domain/exceptions/sales-invoice-not-found.exception';
 import { SettlementProformaNotFound } from '@finance/domain/exceptions/settlement-proforma-not-found.exception';
 import { ProformaStatus } from '@finance/domain/proforma-status.aggregate';
+import { ObligationSource } from '@finance/domain/value/account-amounts';
 import { SettledObligations } from '@finance/domain/value/settled-obligations';
 
 import { AllocateReceiptCommand } from './allocate-receipt.command';
@@ -49,7 +59,7 @@ async function makeSut() {
 }
 
 function allocate(
-  rows: { proformaReference?: string; obligationId: string; amount: bigint }[],
+  rows: { source?: ObligationSource; obligationId: string; amount: bigint }[],
   overrides: {
     detailCode?: string;
     expectedVersion?: number;
@@ -60,10 +70,43 @@ function allocate(
     overrides.detailCode ?? CUSTOMER_CODE,
     overrides.expectedVersion ?? 0,
     overrides.receipt ?? 'rcp-520-1',
-    rows.map((row) => ({ proformaReference: 'ref-1', ...row })),
+    rows.map((row) => ({
+      source: { document: 'proforma' as const, reference: 'ref-1' },
+      ...row,
+    })),
     KARIMI,
   );
 }
+
+async function makeInvoiceSut(invoice = INVOICE_10800) {
+  const made = await makeSut();
+  const agreement = invoiceWithTerms(invoice);
+  made.agreements.holds(agreement);
+  made.salesDocuments.holdsInvoices(invoice);
+  made.salesDocuments.receives(
+    deposit('520', 30_000_000n, { customer: INVOICE_CUSTOMER }),
+  );
+  return {
+    ...made,
+    agreement,
+    instalmentId: agreement.obligations()[0].id.asString(),
+  };
+}
+
+const pay = (obligationId: string, amount: bigint, reference?: string) =>
+  allocate(
+    [
+      {
+        source: {
+          document: 'invoice',
+          reference: reference ?? 'inv-10800',
+        },
+        obligationId,
+        amount,
+      },
+    ],
+    { detailCode: INVOICE_CUSTOMER.detailCode },
+  );
 
 describe('AllocateReceiptHandler', () => {
   it('allocates a receipt to the customer’s firm obligation, saving the account and its event', async () => {
@@ -77,7 +120,7 @@ describe('AllocateReceiptHandler', () => {
     expect(saved.version()).toBe(1);
     expect(
       saved.settledOn({
-        proformaReference: 'ref-1',
+        source: { document: 'proforma', reference: 'ref-1' },
         obligationId: prepaymentId,
       }),
     ).toBe(13_000_000n);
@@ -92,8 +135,8 @@ describe('AllocateReceiptHandler', () => {
     expect(event.receipt.label).toBe('دریافت سند 520');
     expect(event.allocations).toEqual([
       {
-        proformaReference: 'ref-1',
-        proformaNumber: '1405090801',
+        source: { document: 'proforma', reference: 'ref-1' },
+        documentNumber: '1405090801',
         title: 'پیش‌پرداخت',
         amount: '13000000',
       },
@@ -174,7 +217,11 @@ describe('AllocateReceiptHandler', () => {
     await expect(
       sut.execute(
         allocate([
-          { proformaReference: 'ref-9', obligationId: 'x', amount: 1n },
+          {
+            source: { document: 'proforma', reference: 'ref-9' },
+            obligationId: 'x',
+            amount: 1n,
+          },
         ]),
       ),
     ).rejects.toThrow(SettlementProformaNotFound);
@@ -260,5 +307,104 @@ describe('AllocateReceiptHandler', () => {
     await expect(
       sut.execute(allocate([{ obligationId: prepaymentId, amount: 1n }])),
     ).rejects.toThrow(CustomerAccountChanged);
+  });
+
+  describe('to an invoice’s own obligations (area 3b)', () => {
+    it('settles one, named by the invoice, holding the customer’s and the invoice’s lock', async () => {
+      const { sut, accounts, unitOfWork, instalmentId } =
+        await makeInvoiceSut();
+
+      await sut.execute(pay(instalmentId, 5_000_000n));
+
+      const [event] = accounts.dispatched as ReceiptAllocated[];
+      expect(event.allocations).toEqual([
+        {
+          source: INVOICE_10800_SOURCE,
+          documentNumber: '10800',
+          title: 'قسط 1 فاکتور 10800',
+          amount: '5000000',
+        },
+      ]);
+      expect(unitOfWork.lockKeysTaken()).toEqual([
+        'finance:customer:02/5/700',
+        'finance:invoice:inv-10800',
+      ]);
+    });
+
+    it('pays an invoice linked after its terms were entered', async () => {
+      const { sut, accounts, salesDocuments, instalmentId } =
+        await makeInvoiceSut();
+      salesDocuments.leavesUnlinked();
+      salesDocuments.holdsInvoices({ ...INVOICE_10800, amount: 0n });
+
+      await sut.execute(pay(instalmentId, 5_000_000n));
+
+      const saved = await accounts.find('02/5/700');
+      expect(
+        saved?.settledOn({
+          source: INVOICE_10800_SOURCE,
+          obligationId: instalmentId,
+        }),
+      ).toBe(5_000_000n);
+    });
+
+    it('refuses an invoice with a settlement from another customer’s account', async () => {
+      const { sut, accounts, agreement, instalmentId } = await makeInvoiceSut();
+      accounts.holds(
+        accountSettling(
+          agreement.obligations()[0],
+          20_000_000n,
+          ACCOUNT_NOW,
+          '02/9/900',
+          INVOICE_10800_SOURCE,
+        ),
+      );
+
+      await expect(sut.execute(pay(instalmentId, 1n))).rejects.toThrow(
+        InvoiceSettledFromAnotherAccount,
+      );
+    });
+
+    it('refuses an invoice not in the sales data, or dated before the start date', async () => {
+      const { sut, salesDocuments, instalmentId } = await makeInvoiceSut();
+      salesDocuments.holdsInvoices({
+        ...INVOICE_10800,
+        date: INVOICE_10800.date.plusDays(-90),
+      });
+
+      await expect(sut.execute(pay(instalmentId, 1n))).rejects.toThrow(
+        SalesInvoiceNotFound,
+      );
+      salesDocuments.holdsInvoices();
+      await expect(sut.execute(pay(instalmentId, 1n))).rejects.toThrow(
+        SalesInvoiceNotFound,
+      );
+    });
+
+    it('refuses an obligation the invoice’s agreement lacks', async () => {
+      const { sut } = await makeInvoiceSut();
+
+      await expect(sut.execute(pay('not-an-obligation', 1n))).rejects.toThrow(
+        InvoiceObligationNotFound,
+      );
+    });
+
+    it('reads the invoices once, whatever the rows name', async () => {
+      const { sut, salesDocuments, agreement } = await makeInvoiceSut();
+      const [first, second] = agreement.obligations();
+
+      await sut.execute(
+        allocate(
+          [first, second].map((obligation) => ({
+            source: INVOICE_10800_SOURCE,
+            obligationId: obligation.id.asString(),
+            amount: 1n,
+          })),
+          { detailCode: '02/5/700' },
+        ),
+      );
+
+      expect(salesDocuments.invoicesAsked).toEqual([['inv-10800']]);
+    });
   });
 });

@@ -213,8 +213,10 @@ describe('SalesPlanPage', () => {
       expect(text(root)).toContain('اعتبار مصرف‌نشده: ۷٬۰۰۰٬۰۰۰ ریال');
       expect(text(root)).toContain(WAITING_SENTENCE);
       expect(text(root)).toContain(
-        '۸۸ فاکتور به مبلغ ۱٬۷۷۰٬۳۷۹٬۸۱۵٬۷۱۰ ریال پیش‌فاکتور ندارد و در تعهد قطعی نیامده است.',
+        '۸۸ فاکتور به مبلغ ۱٬۷۷۰٬۳۷۹٬۸۱۵٬۷۱۰ ریال شرایط تسویه ندارد و در تعهد قطعی نیامده است.',
       );
+      const toInvoices = root.querySelectorAll('a[href="/finance/invoices"]');
+      expect([...toInvoices].map(text)).toEqual(['۸۸ فاکتور به مبلغ ۱٬۷۷۰٬۳۷۹٬۸۱۵٬۷۱۰ ریال']);
       expect(text(root)).toContain(GOODS_SENTENCE);
       expect(text(root)).toContain('داده‌های تراز تا ۱۴۰۵/۱۲/۰۵ ادامه دارد.');
     });
@@ -224,7 +226,8 @@ describe('SalesPlanPage', () => {
 
       expect(text(root)).not.toContain(WAITING_SENTENCE);
       expect(text(root)).not.toContain('اعتبار مصرف‌نشده');
-      expect(text(root)).not.toContain('پیش‌فاکتور ندارد');
+      expect(text(root)).not.toContain('شرایط تسویه ندارد');
+      expect(root.querySelector('a[href="/finance/invoices"]')).toBeNull();
       expect(text(root)).not.toContain('ادامه دارد');
       expect(text(root)).toContain(GOODS_SENTENCE);
     });
@@ -262,13 +265,14 @@ describe('SalesPlanPage', () => {
         ['تعهد قطعی سررسیدگذشته', '02/1/009', 'قسط 1 · 1405090802', '۱۴۰۵/۰۹/۱۶', '۱٬۰۰۰٬۰۰۰'],
         ['چک برگشتی', 'الکتریک پارس', 'چک 594300', '۱۴۰۵/۱۰/۰۵', '۶٬۰۰۰٬۰۰۰'],
         ['پیش‌فاکتور یافت نشد', 'نامشخص', 'پیش‌فاکتور 20-1405080001', '—', '۴٬۰۰۰٬۰۰۰'],
+        ['مغایرت فاکتور', 'پناهنده', 'فاکتور 10800', '—', '۵۰٬۰۰۰٬۰۰۰'],
       ]);
       expect(text(root)).toContain('تعهد قطعی سررسیدگذشته: ۲ مورد، ۳۱٬۰۰۰٬۰۰۰ ریال');
       expect(text(root)).toContain('چک برگشتی: ۱ مورد، ۶٬۰۰۰٬۰۰۰ ریال');
       expect(text(root)).not.toContain(NO_DECISIONS);
     });
 
-    it('leads to the pro-forma, the customer’s account, or nowhere', async () => {
+    it('leads to the pro-forma, the invoice, the customer’s account, or nowhere', async () => {
       const { root } = await loaded();
 
       const rows = table(root, 'نیازمند تعیین تکلیف').element!.querySelectorAll('tbody tr');
@@ -277,6 +281,7 @@ describe('SalesPlanPage', () => {
         '/finance/proformas/20-1405090802',
         '/finance/customer-accounts/02%2F1%2F002',
         undefined,
+        '/finance/invoices/inv-10800',
       ]);
     });
 

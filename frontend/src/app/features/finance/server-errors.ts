@@ -173,6 +173,9 @@ const CONVERSION_MESSAGES: Readonly<Record<string, string>> = {
   [PROBLEM.conversionForecastBelowZero]: 'هیچ پیش‌بینی ای نمی تواند کمتر از صفر شود.',
   [PROBLEM.conversionShrinkTotalMismatch]:
     'جمع کاهش پیش‌بینی ها باید با مبلغ قابل تبدیل برابر باشد.',
+  // Finance area 3b: the same sale is never owed twice.
+  [PROBLEM.invoiceHasOwnTerms]:
+    'این فاکتور شرایط تسویه جداگانه دارد؛ ابتدا آن را در «فاکتورهای بدون پیش‌فاکتور» اصلاح یا حذف کنید.',
   [PROBLEM.invoiceConversionNotFound]: 'این فاکتور برای این پیش‌فاکتور تبدیل نشده است.',
   [PROBLEM.proformaNotFound]: MESSAGES[PROBLEM.proformaNotFound],
   [PROBLEM.salesDataUnavailable]: MESSAGES[PROBLEM.salesDataUnavailable],
@@ -207,6 +210,8 @@ export function isConversionStale(error: unknown): boolean {
   return type === PROBLEM.proformaChanged || type === PROBLEM.invoiceAmountChanged;
 }
 
+const SALES_INVOICE_NOT_FOUND = 'این فاکتور در فاکتورهای بدون پیش‌فاکتور یافت نشد.';
+
 /**
  * Finance area 4's refusals of a customer account's writes — allocating, moving to credit, spending
  * credit, the undos, setting aside and bringing back, the opening credit, and (area 5) the two
@@ -220,11 +225,15 @@ const ACCOUNT_MESSAGES: Readonly<Record<string, string>> = {
   [PROBLEM.receiptNotFound]: 'این دریافت در حساب این مشتری یافت نشد.',
   [PROBLEM.receiptSetAside]: 'این دریافت خارج از فرآیند فروش است.',
   [PROBLEM.proformaNotFound]: MESSAGES[PROBLEM.proformaNotFound],
-  [PROBLEM.obligationNotFound]: 'این تعهد در این پیش‌فاکتور یافت نشد.',
+  [PROBLEM.obligationNotFound]: 'این تعهد یافت نشد.',
   [PROBLEM.obligationOfAnotherCustomer]: 'این تعهد متعلق به مشتری دیگری است.',
   [PROBLEM.obligationNotFirm]: 'فقط تعهد قطعی فعال تسویه می شود.',
   [PROBLEM.proformaSettledFromAnotherAccount]:
     'این پیش‌فاکتور تسویه‌هایی از حساب مشتری دیگری دارد؛ ابتدا آن‌ها را برگردانید.',
+  // Finance area 3b: an invoice's obligation is settled here like a pro-forma's.
+  [PROBLEM.salesInvoiceNotFound]: SALES_INVOICE_NOT_FOUND,
+  [PROBLEM.invoiceSettledFromAnotherAccount]:
+    'این فاکتور تسویه‌هایی از حساب مشتری دیگری دارد؛ ابتدا آن‌ها را برگردانید.',
   [PROBLEM.settlementAmountZero]: 'مبلغ باید بیشتر از صفر باشد.',
   [PROBLEM.receiptAmountExceeded]: 'مبلغ بیش از مانده این دریافت است.',
   [PROBLEM.obligationAmountExceeded]: 'مبلغ بیش از باقی‌مانده این تعهد است.',
@@ -265,4 +274,58 @@ export function accountRefusal(error: unknown): ProformaMoveRefusal {
 /** Someone else wrote the account since the page read it: the page must read it again. */
 export function isAccountChanged(error: unknown): boolean {
   return toProblemDetails(error)?.type === PROBLEM.customerAccountChanged;
+}
+
+/**
+ * Finance area 3b's refusals of saving or removing an invoice's own terms, by problem `type`, worded
+ * as the pinned contract words them for the API. A missing reason is the «دلیل» field's error;
+ * everything else the open dialog's alert.
+ */
+const INVOICE_TERMS_MESSAGES: Readonly<Record<string, string>> = {
+  [PROBLEM.salesInvoiceNotFound]: SALES_INVOICE_NOT_FOUND,
+  [PROBLEM.invoiceAgreementChanged]:
+    'شرایط این فاکتور را کاربر دیگری تغییر داده است؛ دوباره ببینید.',
+  [PROBLEM.salesInvoiceAmountChanged]: 'مبلغ این فاکتور در نوسا تغییر کرده است؛ دوباره ببینید.',
+  [PROBLEM.invoiceStillConverted]:
+    'این فاکتور روی یک پیش‌فاکتور تبدیل شده است؛ ابتدا آن تبدیل را برگردانید.',
+  [PROBLEM.invoiceTermsMissing]: 'این فاکتور شرایط تسویه ندارد.',
+  [PROBLEM.invoiceTermDueBeforeInvoice]: 'تاریخ سررسید نمی تواند قبل از تاریخ فاکتور باشد.',
+  [PROBLEM.invoiceTermsTotalMismatch]: 'مجموع شرایط تسویه باید با مبلغ بدون پیش‌فاکتور برابر باشد.',
+  [PROBLEM.settlementTermsMultipleRemainders]:
+    SETTLEMENT_MESSAGES[PROBLEM.settlementTermsMultipleRemainders],
+  [PROBLEM.settlementRemainderZero]: SETTLEMENT_MESSAGES[PROBLEM.settlementRemainderZero],
+  [PROBLEM.settlementAmountZero]: ACCOUNT_MESSAGES[PROBLEM.settlementAmountZero],
+  [PROBLEM.validationError]: SETTLEMENT_MESSAGES[PROBLEM.validationError],
+  [PROBLEM.salesDataUnavailable]: MESSAGES[PROBLEM.salesDataUnavailable],
+};
+
+export function invoiceTermsRefusal(error: unknown): ProformaMoveRefusal {
+  const alert = (message: string): ProformaMoveRefusal => ({ message, onReason: false });
+  if (error instanceof HttpErrorResponse && error.status === 403) {
+    return alert(ACCESS_DENIED);
+  }
+  const problem = toProblemDetails(error);
+  if (problem === undefined) {
+    return alert(
+      error instanceof HttpErrorResponse && error.status === 0 ? UNREACHABLE : SETTLEMENT_GENERIC,
+    );
+  }
+  if (problem.type === PROBLEM.proformaMoveReasonRequired) {
+    return { message: REASON_REQUIRED, onReason: true };
+  }
+  if (problem.type === PROBLEM.obligationSettled) {
+    return alert(obligationSettledMessage(problem));
+  }
+  return alert(INVOICE_TERMS_MESSAGES[problem.type] ?? SETTLEMENT_GENERIC);
+}
+
+/** Something was paid on the invoice since the page read it. */
+export function isObligationSettled(error: unknown): boolean {
+  return toProblemDetails(error)?.type === PROBLEM.obligationSettled;
+}
+
+/** Someone else wrote the terms, or Nosa changed the amount, since the page read the invoice. */
+export function isInvoiceStale(error: unknown): boolean {
+  const type = toProblemDetails(error)?.type;
+  return type === PROBLEM.invoiceAgreementChanged || type === PROBLEM.salesInvoiceAmountChanged;
 }

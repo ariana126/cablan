@@ -139,6 +139,19 @@ export const SalesCashPlanPage = {
       DETAILS,
     ),
 
+  /**
+   * ASSUMPTION: the notice of invoices without terms holds a real link to their list, the only one
+   * on the page to that address. Structural, ungated.
+   */
+  invoicesNoticeLink: () =>
+    PageElement.located(By.css('a[href="/finance/invoices"]'))
+      .of(
+        PageElement.located(By.role('main')).describedAs(
+          'sales cash plan page',
+        ),
+      )
+      .describedAs('link to the invoices without terms'),
+
   /** Everything the page says — for its sentences and the decisions' counts, which have no name. */
   content: () =>
     PageElement.located(By.role('main')).describedAs('page content'),

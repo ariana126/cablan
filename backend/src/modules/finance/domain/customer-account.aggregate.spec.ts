@@ -22,6 +22,8 @@ import { CreditAlreadySpent } from './exceptions/credit-already-spent.exception'
 import { CreditBalanceExceeded } from './exceptions/credit-balance-exceeded.exception';
 import { CreditBalanceNegative } from './exceptions/credit-balance-negative.exception';
 import { CustomerAccountChanged } from './exceptions/customer-account-changed.exception';
+import { InvoiceObligationNotFound } from './exceptions/invoice-obligation-not-found.exception';
+import { InvoiceSettledFromAnotherAccount } from './exceptions/invoice-settled-from-another-account.exception';
 import { ObligationAmountExceeded } from './exceptions/obligation-amount-exceeded.exception';
 import { ObligationNotFirm } from './exceptions/obligation-not-firm.exception';
 import { ObligationNotFound } from './exceptions/obligation-not-found.exception';
@@ -34,6 +36,7 @@ import { ReceiptHasSettlements } from './exceptions/receipt-has-settlements.exce
 import { ReceiptIsSetAside } from './exceptions/receipt-is-set-aside.exception';
 import { ReceiptNotFound } from './exceptions/receipt-not-found.exception';
 import { ReceiptNotSetAside } from './exceptions/receipt-not-set-aside.exception';
+import { SalesInvoiceNotFound } from './exceptions/sales-invoice-not-found.exception';
 import { SettlementAlreadyUndone } from './exceptions/settlement-already-undone.exception';
 import { SettlementAmountZero } from './exceptions/settlement-amount-zero.exception';
 import { SettlementNotFound } from './exceptions/settlement-not-found.exception';
@@ -80,8 +83,8 @@ function obligation(
   overrides: Partial<SettleableObligation> = {},
 ): SettleableObligation {
   return {
-    proformaReference: 'ref-1',
-    proformaNumber: '1405090801',
+    source: { document: 'proforma', reference: 'ref-1' },
+    documentNumber: '1405090801',
     obligationId: 'ob-prepayment',
     title: 'پیش‌پرداخت',
     kind: 'firm',
@@ -119,9 +122,9 @@ const DESCRIBER: AccountDescriber = {
     label: `دریافت ${reference}`,
     description: null,
   }),
-  obligation: ({ proformaReference }) => ({
-    proformaReference,
-    proformaNumber: '1405090801',
+  obligation: ({ source }) => ({
+    source,
+    documentNumber: '1405090801',
     title: 'پیش‌پرداخت',
   }),
 };
@@ -148,12 +151,12 @@ const OTHER_CODE = '02/1/002';
 
 /** What the accounts settled of the prepayment, read under the customer lock: `amount` from the account of `detailCode`. */
 function settledFrom(detailCode: string, amount: bigint): SettledObligations {
-  return SettledObligations.underCustomerLock([
+  return SettledObligations.underLock([
     {
       id: `settled-by-${detailCode}`,
       kind: 'allocation',
       accountDetailCode: detailCode,
-      proformaReference: 'ref-1',
+      source: { document: 'proforma', reference: 'ref-1' },
       obligationId: 'ob-prepayment',
       amount,
       receiptReference: 'rcp-9-1',
@@ -165,7 +168,7 @@ function settledFrom(detailCode: string, amount: bigint): SettledObligations {
 
 /** What `account` settled itself, as the lock's read of the settlements returns it. */
 function settledBy(account: CustomerAccount): SettledObligations {
-  return SettledObligations.underCustomerLock(
+  return SettledObligations.underLock(
     account
       .activeSettlements()
       .filter((settlement) => settlement.obligation !== null)
@@ -173,7 +176,7 @@ function settledBy(account: CustomerAccount): SettledObligations {
         id: settlement.id,
         kind: settlement.kind as 'allocation' | 'credit-spend',
         accountDetailCode: account.detailCode(),
-        proformaReference: settlement.obligation!.proformaReference,
+        source: settlement.obligation!.source,
         obligationId: settlement.obligation!.obligationId,
         amount: settlement.amount,
         receiptReference: settlement.receiptReference,
@@ -225,7 +228,7 @@ describe('CustomerAccount', () => {
       });
       expect(
         sut.settledOn({
-          proformaReference: 'ref-1',
+          source: { document: 'proforma', reference: 'ref-1' },
           obligationId: 'ob-prepayment',
         }),
       ).toBe(13_000_000n);
@@ -288,14 +291,14 @@ describe('CustomerAccount', () => {
       });
       expect(event.allocations).toEqual([
         {
-          proformaReference: 'ref-1',
-          proformaNumber: '1405090801',
+          source: { document: 'proforma', reference: 'ref-1' },
+          documentNumber: '1405090801',
           title: 'پیش‌پرداخت',
           amount: '13000000',
         },
         {
-          proformaReference: 'ref-1',
-          proformaNumber: '1405090801',
+          source: { document: 'proforma', reference: 'ref-1' },
+          documentNumber: '1405090801',
           title: 'قسط 1 فاکتور 10347',
           amount: '17000000',
         },
@@ -325,7 +328,7 @@ describe('CustomerAccount', () => {
 
       expect(
         account.settledOn({
-          proformaReference: 'ref-1',
+          source: { document: 'proforma', reference: 'ref-1' },
           obligationId: 'ob-prepayment',
         }),
       ).toBe(20_000_000n);
@@ -370,8 +373,8 @@ describe('CustomerAccount', () => {
           [
             rowFor(
               {
-                found: 'no-proforma',
-                proformaReference: 'ref-9',
+                found: 'no-document',
+                source: { document: 'proforma', reference: 'ref-9' },
                 obligationId: 'x',
               },
               1n,
@@ -387,8 +390,8 @@ describe('CustomerAccount', () => {
         'a pro-forma not in the sales data now',
         rowFor(
           {
-            found: 'no-proforma',
-            proformaReference: 'ref-9',
+            found: 'no-document',
+            source: { document: 'proforma', reference: 'ref-9' },
             obligationId: 'x',
           },
           1n,
@@ -400,7 +403,7 @@ describe('CustomerAccount', () => {
         rowFor(
           {
             found: 'no-obligation',
-            proformaReference: 'ref-1',
+            source: { document: 'proforma', reference: 'ref-1' },
             obligationId: 'x',
           },
           1n,
@@ -517,7 +520,7 @@ describe('CustomerAccount', () => {
       ).toThrow(ObligationAmountExceeded);
     });
 
-    it('refuses settlements of the obligation read without the customer lock', () => {
+    it('refuses settlements of the obligation read without the lock', () => {
       const sut = CustomerAccount.opened(CODE);
 
       expect(() =>
@@ -528,7 +531,7 @@ describe('CustomerAccount', () => {
           [row(1n, { settled: SettledObligations.of([]) })],
           context(),
         ),
-      ).toThrow(/not read under the customer lock/);
+      ).toThrow(/not read under the lock/);
     });
 
     it('refuses settlements of the obligation that lack its own — read from another state of it', () => {
@@ -640,7 +643,7 @@ describe('CustomerAccount', () => {
       expect(account.creditBalance()).toBe(0n);
       expect(
         account.settledOn({
-          proformaReference: 'ref-1',
+          source: { document: 'proforma', reference: 'ref-1' },
           obligationId: 'ob-instalment',
         }),
       ).toBe(7_000_000n);
@@ -742,7 +745,7 @@ describe('CustomerAccount', () => {
         amount: 13_000_000n,
         receiptReference: 'rcp-520-1',
         obligation: {
-          proformaReference: 'ref-1',
+          source: { document: 'proforma', reference: 'ref-1' },
           obligationId: 'ob-prepayment',
         },
         settlementId: allocation,
@@ -1130,7 +1133,7 @@ describe('CustomerAccount', () => {
         kind: 'credit-spend' as const,
         receiptReference: null,
         obligation: {
-          proformaReference: 'ref-1',
+          source: { document: 'proforma' as const, reference: 'ref-1' },
           obligationId: 'ob-prepayment',
         },
         amount: 1n,
@@ -1333,8 +1336,8 @@ describe('CustomerAccount', () => {
           { reference: 'chq-1', label: 'چک 594227', description: null },
           [
             {
-              proformaReference: 'ref-1',
-              proformaNumber: '1405090801',
+              source: { document: 'proforma', reference: 'ref-1' },
+              documentNumber: '1405090801',
               title: 'پیش‌پرداخت',
               amount: '5000000',
             },
@@ -1550,7 +1553,10 @@ describe('CustomerAccount', () => {
       expect(used().concernedByReturnOf('chq-1')).toEqual({
         receipts: ['chq-1'],
         obligations: [
-          { proformaReference: 'ref-1', obligationId: 'ob-prepayment' },
+          {
+            source: { document: 'proforma', reference: 'ref-1' },
+            obligationId: 'ob-prepayment',
+          },
         ],
       });
     });
@@ -1586,7 +1592,10 @@ describe('CustomerAccount', () => {
       expect(account.concernedBy('allocation', allocation)).toEqual({
         receipts: ['rcp-520-1'],
         obligations: [
-          { proformaReference: 'ref-1', obligationId: 'ob-prepayment' },
+          {
+            source: { document: 'proforma', reference: 'ref-1' },
+            obligationId: 'ob-prepayment',
+          },
         ],
       });
       expect(credited.concernedBy('credit-move', move)).toEqual({
@@ -1600,6 +1609,134 @@ describe('CustomerAccount', () => {
 
       expect(account.concernedBy('allocation', 'nope')).toBeNull();
       expect(account.concernedBy('credit-spend', allocation)).toBeNull();
+    });
+  });
+
+  describe('an invoice’s own obligations (area 3b)', () => {
+    /** «قسط 1» of invoice 10800, 20,000,000, as a write finds it. */
+    const INVOICE_INSTALMENT: Partial<SettleableObligation> = {
+      source: { document: 'invoice', reference: 'inv-10800' },
+      documentNumber: '10800',
+      obligationId: 'ob-invoice-1',
+      title: 'قسط 1 فاکتور 10800',
+    };
+
+    it('are settled by an allocation and by credit', () => {
+      const sut = CustomerAccount.opened(CODE);
+
+      sut.allocate(
+        0,
+        'rcp-520-1',
+        receipt(),
+        [row(13_000_000n, INVOICE_INSTALMENT)],
+        context(),
+      );
+      sut.moveToCredit(1, 'rcp-520-1', receipt(), 5_000_000n, context());
+      sut.spendCredit(
+        2,
+        [row(2_000_000n, { ...INVOICE_INSTALMENT, settled: settledBy(sut) })],
+        context(),
+      );
+
+      expect(
+        sut.settledOn({
+          source: { document: 'invoice', reference: 'inv-10800' },
+          obligationId: 'ob-invoice-1',
+        }),
+      ).toBe(15_000_000n);
+      const [allocation] = sut.releaseEvents() as ReceiptAllocated[];
+      expect(allocation.allocations).toEqual([
+        {
+          source: { document: 'invoice', reference: 'inv-10800' },
+          documentNumber: '10800',
+          title: 'قسط 1 فاکتور 10800',
+          amount: '13000000',
+        },
+      ]);
+    });
+
+    it('are settled with a pro-forma’s in one write', () => {
+      const sut = CustomerAccount.opened(CODE);
+
+      sut.allocate(
+        0,
+        'rcp-520-1',
+        receipt(),
+        [row(13_000_000n), row(17_000_000n, INVOICE_INSTALMENT)],
+        context(),
+      );
+
+      expect(sut.version()).toBe(1);
+      expect(
+        sut
+          .activeSettlements()
+          .map(({ obligation, amount }) => [obligation?.source, amount]),
+      ).toEqual([
+        [{ document: 'proforma', reference: 'ref-1' }, 13_000_000n],
+        [{ document: 'invoice', reference: 'inv-10800' }, 17_000_000n],
+      ]);
+    });
+
+    it('are never taken for a pro-forma’s of the same reference and id', () => {
+      const sut = CustomerAccount.opened(CODE);
+      sut.allocate(0, 'rcp-520-1', receipt(), [row(1n)], context());
+
+      expect(
+        sut.settledOn({
+          source: { document: 'invoice', reference: 'ref-1' },
+          obligationId: 'ob-prepayment',
+        }),
+      ).toBe(0n);
+    });
+
+    const source = { document: 'invoice', reference: 'inv-10800' } as const;
+    it.each<[string, SettlementRow, new (...args: never[]) => Error]>([
+      [
+        'an invoice not in the sales data',
+        rowFor({ found: 'no-document', source, obligationId: 'x' }, 1n),
+        SalesInvoiceNotFound,
+      ],
+      [
+        'an obligation its agreement lacks',
+        rowFor({ found: 'no-obligation', source, obligationId: 'x' }, 1n),
+        InvoiceObligationNotFound,
+      ],
+      [
+        'an invoice of another customer',
+        row(1n, { ...INVOICE_INSTALMENT, customerDetailCode: OTHER_CODE }),
+        ObligationOfAnotherCustomer,
+      ],
+      [
+        'an invoice of a customer with no detail code',
+        row(1n, { ...INVOICE_INSTALMENT, customerDetailCode: null }),
+        ObligationOfAnotherCustomer,
+      ],
+      [
+        'an obligation that is out',
+        row(1n, { ...INVOICE_INSTALMENT, active: false }),
+        ObligationNotFirm,
+      ],
+      [
+        'an invoice settled from another account',
+        row(1n, {
+          ...INVOICE_INSTALMENT,
+          settled: settledFrom(OTHER_CODE, 1n),
+        }),
+        InvoiceSettledFromAnotherAccount,
+      ],
+      [
+        'more than it still owes',
+        row(20_000_001n, INVOICE_INSTALMENT),
+        ObligationAmountExceeded,
+      ],
+    ])('refuse %s, changing nothing', (_, refused, exception) => {
+      const sut = CustomerAccount.opened(CODE);
+      const before = snapshot(sut);
+
+      expect(() =>
+        sut.allocate(0, 'rcp-520-1', receipt(), [refused], context()),
+      ).toThrow(exception);
+      expect(snapshot(sut)).toEqual(before);
     });
   });
 });

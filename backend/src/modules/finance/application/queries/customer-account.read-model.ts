@@ -23,7 +23,7 @@ export interface CustomerAccountListItem {
   /** The customer's receipts' unallocated amounts (set aside or a bounced cheque, not counted). */
   readonly unallocated: bigint;
   readonly creditBalance: bigint;
-  /** What the active firm obligations of its pro-formas (its customer now) still owe. */
+  /** What the active firm obligations of its pro-formas and invoices (its customer now) still owe. */
   readonly firmOutstanding: bigint;
   readonly flags: CustomerAccountFlag[];
 }
@@ -40,8 +40,8 @@ export interface CustomerAccountDetail extends CustomerAccountListItem {
    */
   readonly receipts: readonly ReceiptReading[];
   /**
-   * Every active firm obligation of its pro-formas, then any other this
-   * account settles — by due date, pro-forma number, then reading order.
+   * Every active firm obligation of its pro-formas and invoices, then any other this
+   * account settles — by due date, document number, then term order.
    */
   readonly obligations: readonly AccountObligationReading[];
   /** The active settlements, newest first. */
@@ -81,10 +81,17 @@ export interface ReceiptReading {
   readonly canAwaitCollection: boolean;
 }
 
-/** An obligation as a reference to it reads; its pro-forma's number `null` when the sales data no longer holds it. */
+/**
+ * An obligation as a reference to it reads: its pro-forma, or (area 3b) the
+ * invoice whose own terms made it — the other pair `null`, a converted
+ * invoice's included. A number is `null` when the sales data no longer holds
+ * the document.
+ */
 export interface ObligationReference {
-  readonly proformaReference: string;
+  readonly proformaReference: string | null;
   readonly proformaNumber: string | null;
+  readonly invoiceReference: string | null;
+  readonly invoiceNumber: string | null;
   readonly obligationId: string;
   readonly title: string;
 }

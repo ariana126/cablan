@@ -1,11 +1,15 @@
 import { CustomerAccountReader } from '@finance/application/service/customer-account.reader';
+import { InvoiceAgreementReader } from '@finance/application/service/invoice-agreement.reader';
+import { InvoiceConversionReader } from '@finance/application/service/invoice-conversion.reader';
 import { ProformaObligationReader } from '@finance/application/service/proforma-obligation.reader';
 import { ProformaStatusReader } from '@finance/application/service/proforma-status.reader';
 import { FixedClock } from '@finance/application/support/fixed-clock';
 import { InMemoryCustomerAccountRepository } from '@finance/application/support/in-memory-customer-account-repository';
+import { InMemoryInvoiceAgreementRepository } from '@finance/application/support/in-memory-invoice-agreement-repository';
 import { InMemoryProformaStatusRepository } from '@finance/application/support/in-memory-proforma-status-repository';
 import { SalesDataUnavailable } from '@finance/domain/exceptions/sales-data-unavailable.exception';
 import { CustomerAccountRepository } from '@finance/domain/service/customer-account.repository';
+import { InvoiceAgreementRepository } from '@finance/domain/service/invoice-agreement.repository';
 import { ObligationSettlements } from '@finance/domain/service/obligation-settlements.port';
 import { ProformaStatusRepository } from '@finance/domain/service/proforma-status.repository';
 import { Clock, FINANCE_ROLES, Role } from '@framework/domain';
@@ -54,6 +58,7 @@ describe('the sales plan over HTTP (area 6)', () => {
     const finance: DynamicModule = FinanceModule.register(TEST_STACK);
     const statuses = new InMemoryProformaStatusRepository();
     const accounts = new InMemoryCustomerAccountRepository();
+    const agreements = new InMemoryInvoiceAgreementRepository();
     sut = await signedInTestApp(
       [CqrsModule.forRoot(), finance, FinanceTestingModule.register(finance)],
       [
@@ -63,6 +68,9 @@ describe('the sales plan over HTTP (area 6)', () => {
         { token: CustomerAccountRepository, useValue: accounts },
         { token: CustomerAccountReader, useValue: accounts },
         { token: ObligationSettlements, useValue: accounts },
+        { token: InvoiceAgreementRepository, useValue: agreements },
+        { token: InvoiceAgreementReader, useValue: agreements },
+        { token: InvoiceConversionReader, useValue: statuses },
         { token: Clock, useValue: new FixedClock(NOW) },
       ],
     );
@@ -187,6 +195,7 @@ describe('the sales plan over HTTP (area 6)', () => {
           title: 'چک 594227',
           chequeState: 'passed-on',
           proformaReference: null,
+          invoiceReference: null,
         },
       ],
       decisions: [
@@ -197,10 +206,11 @@ describe('the sales plan over HTTP (area 6)', () => {
           customer: CUSTOMER,
           title: 'پیش‌فاکتور 1405091401',
           proformaReference: 'in-memory-1',
+          invoiceReference: null,
         },
       ],
       waiting: { unallocated: 8_000_000, credit: 0 },
-      invoicesWithoutProforma: { count: 3, amount: 53_000_000 },
+      invoicesWithoutTerms: { count: 3, amount: 53_000_000 },
       customers: [CUSTOMER, PANAHANDEH],
     });
   });
@@ -224,7 +234,60 @@ describe('the sales plan over HTTP (area 6)', () => {
       rows: [{ from: '2027-01-22' }, { from: '2027-01-23' }],
       entries: [],
       decisions: [],
-      invoicesWithoutProforma: { count: 1, amount: 50_000_000 },
+      invoicesWithoutTerms: { count: 1, amount: 50_000_000 },
+    });
+  });
+
+  it('shows the obligations of an invoice with terms of its own, linked to it', async () => {
+    await seedEverything();
+    await request(sut.app.getHttpServer())
+      .put('/api/finance/invoices/inv-10800/settlement-terms')
+      .set('Authorization', await sut.bearerFor(Role.SalesAccountant))
+      .send({
+        expectedVersion: 0,
+        expectedAmount: 50_000_000,
+        terms: [
+          {
+            amountKind: 'remainder',
+            amount: null,
+            methods: ['cash'],
+            dueBasis: 'after-invoice',
+            dueDate: null,
+            dueDays: 0,
+          },
+        ],
+      })
+      .expect(204);
+    const query = { detailCode: PANAHANDEH.detailCode };
+
+    const inStep = await plan(query);
+    await seed('invoices', { invoices: [] });
+    const gone = await plan();
+
+    expect(inStep.body).toMatchObject({
+      entries: [
+        {
+          column: 'firm',
+          date: '2026-12-24',
+          amount: 50_000_000,
+          customer: PANAHANDEH,
+          title: 'قسط 1 · فاکتور 10800',
+          proformaReference: null,
+          invoiceReference: 'inv-10800',
+        },
+      ],
+      decisions: [],
+      invoicesWithoutTerms: { count: 0, amount: 0 },
+    });
+    const { decisions } = gone.body as { decisions: unknown[] };
+    expect(decisions.at(-1)).toEqual({
+      kind: 'sales-invoice-mismatch',
+      dueDate: null,
+      amount: 50_000_000,
+      customer: null,
+      title: 'فاکتور inv-10800',
+      proformaReference: null,
+      invoiceReference: 'inv-10800',
     });
   });
 

@@ -28,6 +28,8 @@ const RECEIPT_REF = {
 const OBLIGATION_REF = {
   proformaReference: '20-1405090801',
   proformaNumber: '1405090801',
+  invoiceReference: null,
+  invoiceNumber: null,
   obligationId: 'o-1',
   title: 'پیش‌پرداخت',
 };
@@ -213,6 +215,36 @@ describe('CustomerAccountsGateway', () => {
       receiptReference: 'rcp-520-1',
       rows: [{ proformaReference: '20-1405090801', obligationId: 'o-1', amount: 5000000 }],
     });
+    request.flush(null, { status: 204, statusText: 'No Content' });
+  });
+
+  // Finance area 3b: an invoice's own terms make obligations of the invoice, not of a pro-forma.
+  it('reads an obligation of an invoice, and allocates to it by the invoice', () => {
+    const ofInvoice = {
+      proformaReference: null,
+      proformaNumber: null,
+      invoiceReference: 'inv-10800',
+      invoiceNumber: '10800',
+      obligationId: 'o-9',
+      title: 'قسط 1 فاکتور 10800',
+    };
+    let account: AppCustomerAccount | undefined;
+    gateway.get('02/1/002').subscribe((value) => (account = value));
+    httpMock
+      .expectOne((req) => req.url === '/api/finance/customer-account')
+      .flush({
+        ...ACCOUNT,
+        obligations: [{ ...ACCOUNT.obligations[0], ...ofInvoice }],
+        settlements: [{ ...ACCOUNT.settlements[0], obligation: ofInvoice }],
+      });
+
+    expect(account?.obligations[0]).toMatchObject(ofInvoice);
+    expect(account?.settlements[0].obligation).toEqual(ofInvoice);
+
+    const rows = [{ invoiceReference: 'inv-10800', obligationId: 'o-9', amount: 5000000 }];
+    gateway.allocate(ACCOUNT_SEEN, 'rcp-520-1', rows).subscribe();
+    const request = httpMock.expectOne('/api/finance/customer-account/allocations');
+    expect(request.request.body.rows).toEqual(rows);
     request.flush(null, { status: 204, statusText: 'No Content' });
   });
 

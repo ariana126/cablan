@@ -1,10 +1,13 @@
 import { CommandHandlers } from '@finance/application/commands';
 import { QueryHandlers } from '@finance/application/queries';
 import { CustomerAccountReader } from '@finance/application/service/customer-account.reader';
+import { InvoiceAgreementReader } from '@finance/application/service/invoice-agreement.reader';
+import { InvoiceConversionReader } from '@finance/application/service/invoice-conversion.reader';
 import { ProformaObligationReader } from '@finance/application/service/proforma-obligation.reader';
 import { ProformaStatusReader } from '@finance/application/service/proforma-status.reader';
 import { CustomerAccountRepository } from '@finance/domain/service/customer-account.repository';
 import { FINANCE_START_DATES } from '@finance/domain/service/finance-start-dates.port';
+import { InvoiceAgreementRepository } from '@finance/domain/service/invoice-agreement.repository';
 import { ObligationSettlements } from '@finance/domain/service/obligation-settlements.port';
 import { ProformaStatusRepository } from '@finance/domain/service/proforma-status.repository';
 import { SALES_DOCUMENTS } from '@finance/domain/service/sales-documents.port';
@@ -16,6 +19,9 @@ import { FinanceSettings } from './finance-settings';
 import { NosaSalesDocuments } from './nosa/nosa-sales-documents';
 import { PrismaCustomerAccountReader } from './persistence/customer-account.reader';
 import { PrismaCustomerAccountRepository } from './persistence/customer-account.repository';
+import { PrismaInvoiceAgreementReader } from './persistence/invoice-agreement.reader';
+import { PrismaInvoiceAgreementRepository } from './persistence/invoice-agreement.repository';
+import { PrismaInvoiceConversionReader } from './persistence/invoice-conversion.reader';
 import { PrismaObligationSettlements } from './persistence/obligation-settlements';
 import { PrismaProformaObligationReader } from './persistence/proforma-obligation.reader';
 import { PrismaProformaStatusReader } from './persistence/proforma-status.reader';
@@ -31,7 +37,7 @@ import { SettableFinanceStartDates } from './testing/settable-finance-start-date
  * and transaction modules; its moves' events reach the audit log through
  * the global dispatcher. Area 4's customer accounts are its records too;
  * their writes serialise per customer on Postgres advisory locks through the
- * global `UnitOfWork`.
+ * global `UnitOfWork`, and an invoice's agreement (area 3b) per invoice.
  */
 @Module({})
 export class FinanceModule {
@@ -62,6 +68,18 @@ export class FinanceModule {
         {
           provide: ObligationSettlements,
           useClass: PrismaObligationSettlements,
+        },
+        {
+          provide: InvoiceAgreementRepository,
+          useClass: PrismaInvoiceAgreementRepository,
+        },
+        {
+          provide: InvoiceAgreementReader,
+          useClass: PrismaInvoiceAgreementReader,
+        },
+        {
+          provide: InvoiceConversionReader,
+          useClass: PrismaInvoiceConversionReader,
         },
         ...startDateProviders(settings),
         ...salesDocumentProviders(settings),

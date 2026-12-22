@@ -73,7 +73,7 @@ const deliveriesDialog = () =>
     By.role('dialog', { name: DELIVERIES_DIALOG, exact: true }),
   ).describedAs('delivery schedule dialog');
 
-const groupNamed = (scope: Answerable<PageElement>, name: string) =>
+export const groupNamed = (scope: Answerable<PageElement>, name: string) =>
   PageElement.located(By.role('group', { name, exact: true }))
     .of(scope)
     .describedAs(`group «${name}»`);
@@ -89,7 +89,7 @@ const deliveryRow = (number: number) =>
  * one, by its value. `values` lists what it may hold, where another label in the same row starts
  * with this one («نوع» / «نوع مبلغ»); otherwise any value follows the label.
  */
-const selectIn = (
+export const selectIn = (
   scope: Answerable<PageElement>,
   label: string,
   values?: readonly string[],
@@ -111,7 +111,7 @@ const selectIn = (
  * whatever its role (`type="number"` is a spinbutton). The `mat-form-field` / `mat-label` anchors
  * are structural and ungated; the label text is gated.
  */
-const inputIn = (scope: Answerable<PageElement>, label: string) =>
+export const inputIn = (scope: Answerable<PageElement>, label: string) =>
   PageElement.located(
     By.xpath(
       `.//mat-form-field[.//mat-label[${[label, `${label}*`, `${label} *`]
@@ -127,7 +127,7 @@ const inputIn = (scope: Answerable<PageElement>, label: string) =>
  * (every row has one of the same name), its calendar popup — drawn outside the dialog, one open at
  * a time — found by the label as everywhere else.
  */
-const jalaliDateIn = (
+export const jalaliDateIn = (
   scope: Answerable<PageElement>,
   label: string,
 ): JalaliDateTimeFieldElements => {
@@ -143,7 +143,7 @@ const jalaliDateIn = (
   };
 };
 
-const buttonIn = (scope: Answerable<PageElement>, name: string) =>
+export const buttonIn = (scope: Answerable<PageElement>, name: string) =>
   PageElement.located(By.role('button', { name, exact: true }))
     .of(scope)
     .describedAs(`«${name}» button`);

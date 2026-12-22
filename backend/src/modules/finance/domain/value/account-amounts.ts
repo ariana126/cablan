@@ -1,6 +1,33 @@
-/** Which obligation a settlement concerns: a pro-forma's obligation, by the pro-forma's reference and the obligation's id. */
+/** The document an obligation belongs to: a pro-forma, or (area 3b) a sales invoice with terms of its own — by the sales data's reference. */
+export interface ObligationSource {
+  readonly document: 'proforma' | 'invoice';
+  readonly reference: string;
+}
+
+export function sameSource(
+  left: ObligationSource,
+  right: ObligationSource,
+): boolean {
+  return left.document === right.document && left.reference === right.reference;
+}
+
+/** The references of the sources that are `document`s, each once. */
+export function referencesOf(
+  document: ObligationSource['document'],
+  sources: readonly ObligationSource[],
+): string[] {
+  return [
+    ...new Set(
+      sources
+        .filter((source) => source.document === document)
+        .map((source) => source.reference),
+    ),
+  ];
+}
+
+/** Which obligation a settlement concerns, by its document and its id. */
 export interface SettledObligationRef {
-  readonly proformaReference: string;
+  readonly source: ObligationSource;
   readonly obligationId: string;
 }
 
@@ -63,8 +90,7 @@ export function obligationSettled(
         settlement.active &&
         settlement.kind !== 'credit-move' &&
         settlement.obligation !== null &&
-        settlement.obligation.proformaReference ===
-          obligation.proformaReference &&
+        sameSource(settlement.obligation.source, obligation.source) &&
         settlement.obligation.obligationId === obligation.obligationId,
     ),
   );

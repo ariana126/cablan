@@ -311,6 +311,19 @@ export const PROBLEM = {
   receiptNotFound: 'https://my-api-doc.dev/problems/receipt-not-found',
   receiptSetAside: 'https://my-api-doc.dev/problems/receipt-set-aside',
   /** A settlement's row: its obligation, the obligation's customer and kind, the pro-forma's account. */
+  // Finance area 3b: the terms of an invoice without a pro-forma.
+  salesInvoiceNotFound: 'https://my-api-doc.dev/problems/sales-invoice-not-found',
+  invoiceAgreementChanged: 'https://my-api-doc.dev/problems/invoice-agreement-changed',
+  salesInvoiceAmountChanged: 'https://my-api-doc.dev/problems/sales-invoice-amount-changed',
+  invoiceStillConverted: 'https://my-api-doc.dev/problems/invoice-still-converted',
+  invoiceTermsMissing: 'https://my-api-doc.dev/problems/invoice-terms-missing',
+  invoiceTermDueBeforeInvoice: 'https://my-api-doc.dev/problems/invoice-term-due-before-invoice',
+  invoiceTermsTotalMismatch: 'https://my-api-doc.dev/problems/invoice-terms-total-mismatch',
+  /** A conversion of an invoice that has terms of its own. */
+  invoiceHasOwnTerms: 'https://my-api-doc.dev/problems/invoice-has-own-terms',
+  /** A settlement of an invoice already settled from another customer's account. */
+  invoiceSettledFromAnotherAccount:
+    'https://my-api-doc.dev/problems/invoice-settled-from-another-account',
   obligationNotFound: 'https://my-api-doc.dev/problems/obligation-not-found',
   obligationOfAnotherCustomer: 'https://my-api-doc.dev/problems/obligation-of-another-customer',
   obligationNotFirm: 'https://my-api-doc.dev/problems/obligation-not-firm',

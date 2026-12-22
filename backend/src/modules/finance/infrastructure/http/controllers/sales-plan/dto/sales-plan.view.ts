@@ -119,13 +119,13 @@ export class SalesPlanEntryView {
   @ApiProperty({
     type: SalesPlanCustomerView,
     nullable: true,
-    description: 'null for a pro-forma with no detail code',
+    description: 'null for a pro-forma or an invoice with no detail code',
   })
   customer: SalesPlanCustomerView | null;
 
   @ApiProperty({
     description:
-      '«چک <number>» for a cheque, Nosa’s description for any other receipt (else its label), «<obligation> · <pro-forma number>» for an obligation',
+      '«چک <number>» for a cheque, Nosa’s description for any other receipt (else its label), «<obligation> · <pro-forma number>» for an obligation, «<obligation> · فاکتور <number>» for an invoice’s own',
     example: 'چک 594227',
   })
   title: string;
@@ -141,10 +141,20 @@ export class SalesPlanEntryView {
   @ApiProperty({
     type: String,
     nullable: true,
-    description: 'An obligation’s pro-forma; null for a receipt',
+    description:
+      'An obligation’s pro-forma; null for a receipt or an invoice’s own obligation',
     example: null,
   })
   proformaReference: string | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description:
+      'The invoice whose own terms an obligation came from, to link to; null for anything else',
+    example: null,
+  })
+  invoiceReference: string | null;
 
   static of(entry: PlanEntry): SalesPlanEntryView {
     return {
@@ -156,6 +166,7 @@ export class SalesPlanEntryView {
       title: entry.title,
       chequeState: entry.chequeState,
       proformaReference: entry.proformaReference,
+      invoiceReference: entry.invoiceReference,
     };
   }
 }
@@ -182,13 +193,13 @@ export class SalesPlanDecisionView {
     type: SalesPlanCustomerView,
     nullable: true,
     description:
-      'null for a pro-forma with no detail code, or one Nosa no longer holds',
+      'null for a pro-forma or an invoice with no detail code, or one Nosa no longer holds',
   })
   customer: SalesPlanCustomerView | null;
 
   @ApiProperty({
     description:
-      'A receipt or an obligation as an entry’s title reads, or «پیش‌فاکتور <number>» (its reference when Nosa no longer holds it)',
+      'A receipt or an obligation as an entry’s title reads, or «پیش‌فاکتور <number>» or «فاکتور <number>» (its reference when Nosa no longer holds it)',
     example: 'پیش‌پرداخت · 1405090801',
   })
   title: string;
@@ -197,10 +208,19 @@ export class SalesPlanDecisionView {
     type: String,
     nullable: true,
     description:
-      'The pro-forma to decide it on; when null, the customer’s account, or nothing with no customer either',
+      'The pro-forma to decide it on; when this and `invoiceReference` are null, the customer’s account, or nothing with no customer either',
     example: 'in-memory-1',
   })
   proformaReference: string | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description:
+      'The invoice with terms of its own to decide it on; null for anything else',
+    example: null,
+  })
+  invoiceReference: string | null;
 
   static of(decision: PlanDecision): SalesPlanDecisionView {
     return {
@@ -210,6 +230,7 @@ export class SalesPlanDecisionView {
       customer: SalesPlanCustomerView.orNull(decision.customer),
       title: decision.title,
       proformaReference: decision.proformaReference,
+      invoiceReference: decision.invoiceReference,
     };
   }
 }
@@ -229,8 +250,12 @@ export class SalesPlanWaitingView {
   credit: number;
 }
 
-export class SalesPlanInvoicesWithoutProformaView {
-  @ApiProperty({ example: 88 })
+export class SalesPlanInvoicesWithoutTermsView {
+  @ApiProperty({
+    description:
+      'The invoices with a part no pro-forma stands behind and no settlement terms in force',
+    example: 88,
+  })
   count: number;
 
   @ApiProperty({
@@ -296,10 +321,10 @@ export class SalesPlanView {
   waiting: SalesPlanWaitingView;
 
   @ApiProperty({
-    type: SalesPlanInvoicesWithoutProformaView,
+    type: SalesPlanInvoicesWithoutTermsView,
     description: 'What the plan cannot see, whatever the range',
   })
-  invoicesWithoutProforma: SalesPlanInvoicesWithoutProformaView;
+  invoicesWithoutTerms: SalesPlanInvoicesWithoutTermsView;
 
   @ApiProperty({
     type: SalesPlanCustomerView,
@@ -329,9 +354,9 @@ export class SalesPlanView {
         unallocated: rials(plan.waiting.unallocated),
         credit: rials(plan.waiting.credit),
       },
-      invoicesWithoutProforma: {
-        count: plan.invoicesWithoutProforma.count,
-        amount: rials(plan.invoicesWithoutProforma.amount),
+      invoicesWithoutTerms: {
+        count: plan.invoicesWithoutTerms.count,
+        amount: rials(plan.invoicesWithoutTerms.amount),
       },
       customers: plan.customers.map((customer) =>
         SalesPlanCustomerView.of(customer),

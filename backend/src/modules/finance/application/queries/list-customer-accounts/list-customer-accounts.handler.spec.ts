@@ -6,6 +6,7 @@ import {
   CUSTOMER_NAME,
   deposit,
   prepaymentOf,
+  PROFORMA_SOURCE,
 } from '@finance/application/support/account-fixtures';
 import {
   approvedWithBrdTerms,
@@ -13,7 +14,14 @@ import {
 } from '@finance/application/support/conversion-fixtures';
 import { FixedFinanceStartDates } from '@finance/application/support/fixed-finance-start-dates';
 import { InMemoryCustomerAccountRepository } from '@finance/application/support/in-memory-customer-account-repository';
+import { InMemoryInvoiceAgreementRepository } from '@finance/application/support/in-memory-invoice-agreement-repository';
 import { InMemoryProformaStatusRepository } from '@finance/application/support/in-memory-proforma-status-repository';
+import {
+  INVOICE_10800,
+  INVOICE_10800_SOURCE,
+  invoiceWithTerms,
+  invoiceWithTermsRemoved,
+} from '@finance/application/support/invoice-fixtures';
 import { StubSalesDocuments } from '@finance/application/support/stub-sales-documents';
 import { CustomerAccount } from '@finance/domain/customer-account.aggregate';
 import { CalendarDate } from '@finance/domain/value/calendar-date.vo';
@@ -30,13 +38,15 @@ async function makeSut() {
   const record = approvedWithBrdTerms(APPROVED_AT);
   await statuses.save(record);
   const accounts = new InMemoryCustomerAccountRepository();
+  const agreements = new InMemoryInvoiceAgreementRepository();
   const sut = new ListCustomerAccountsHandler(
     salesDocuments,
     new FixedFinanceStartDates(FinanceStartDate.fromString('2026-10-23')),
     accounts,
     statuses,
+    agreements,
   );
-  return { sut, salesDocuments, accounts, record };
+  return { sut, salesDocuments, accounts, agreements, record };
 }
 
 /** What the customer owes before anything is settled. */
@@ -191,7 +201,7 @@ describe('ListCustomerAccountsHandler', () => {
       5_000_000n,
       APPROVED_AT,
       CUSTOMER_CODE,
-      'ref-1',
+      PROFORMA_SOURCE,
       received,
     );
     accounts.holds(account);
@@ -219,5 +229,55 @@ describe('ListCustomerAccountsHandler', () => {
 
     expect(item.unallocated).toBe(0n);
     expect(item.flags).toEqual([]);
+  });
+
+  it('lists a customer known only through an invoice with terms, owing its obligations', async () => {
+    const { sut, salesDocuments, agreements } = await makeSut();
+    agreements.holds(invoiceWithTerms());
+    salesDocuments.holdsInvoices(INVOICE_10800);
+
+    const items = await sut.execute();
+
+    expect(items.find((item) => item.detailCode === '02/5/700')).toEqual({
+      detailCode: '02/5/700',
+      name: 'پناهنده',
+      unallocated: 0n,
+      creditBalance: 0n,
+      firmOutstanding: 50_000_000n,
+      flags: [],
+    });
+    expect(salesDocuments.invoicesAsked).toEqual([['inv-10800']]);
+  });
+
+  it('flags both accounts when a paid invoice changes customer', async () => {
+    const { sut, salesDocuments, agreements, accounts } = await makeSut();
+    const agreement = invoiceWithTerms();
+    agreements.holds(agreement);
+    accounts.holds(
+      accountSettling(
+        agreement.obligations()[0],
+        5_000_000n,
+        APPROVED_AT,
+        '02/9/900',
+        INVOICE_10800_SOURCE,
+      ),
+    );
+    salesDocuments.holdsInvoices(INVOICE_10800);
+
+    const items = await sut.execute();
+
+    const flagged = items
+      .filter((item) => item.flags.includes('customer-mismatch'))
+      .map((item) => item.detailCode);
+    expect(flagged).toEqual(['02/5/700', '02/9/900']);
+  });
+
+  it('reads no invoice when none has terms', async () => {
+    const { sut, salesDocuments, agreements } = await makeSut();
+    agreements.holds(invoiceWithTermsRemoved());
+
+    await sut.execute();
+
+    expect(salesDocuments.invoicesAsked).toEqual([]);
   });
 });

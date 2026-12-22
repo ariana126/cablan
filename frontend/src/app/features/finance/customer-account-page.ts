@@ -465,7 +465,18 @@ type Failure = 'not-found' | 'sales-data-unavailable' | 'forbidden' | 'other';
                 </ng-container>
                 <ng-container matColumnDef="title">
                   <th mat-header-cell *matHeaderCellDef>تعهد</th>
-                  <td mat-cell *matCellDef="let obligation">{{ obligation.title }}</td>
+                  <td mat-cell *matCellDef="let obligation">
+                    <!-- An invoice's own obligation (area 3b) has no pro-forma to link to. -->
+                    @if (obligation.invoiceReference; as invoiceReference) {
+                      <a
+                        class="account-link"
+                        [routerLink]="['/finance/invoices', invoiceReference]"
+                        >{{ obligation.title }}</a
+                      >
+                    } @else {
+                      {{ obligation.title }}
+                    }
+                  </td>
                 </ng-container>
                 <ng-container matColumnDef="amount">
                   <th mat-header-cell *matHeaderCellDef><span class="cell-end">مبلغ</span></th>

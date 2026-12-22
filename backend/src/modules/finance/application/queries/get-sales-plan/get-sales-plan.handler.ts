@@ -1,5 +1,9 @@
 import { CustomerAccountReader } from '@finance/application/service/customer-account.reader';
 import {
+  InvoiceAgreementReader,
+  InvoiceAgreementRow,
+} from '@finance/application/service/invoice-agreement.reader';
+import {
   ProformaObligationReader,
   ProformaObligationRow,
 } from '@finance/application/service/proforma-obligation.reader';
@@ -16,8 +20,12 @@ import {
   SALES_DOCUMENTS,
   type SalesDocuments,
 } from '@finance/domain/service/sales-documents.port';
-import { stillOwed } from '@finance/domain/value/account-amounts';
+import {
+  ObligationSource,
+  stillOwed,
+} from '@finance/domain/value/account-amounts';
 import { CalendarDate } from '@finance/domain/value/calendar-date.vo';
+import { invoiceTermsFlags } from '@finance/domain/value/invoice-flags';
 import { LinkedInvoice } from '@finance/domain/value/linked-invoice';
 import { obligationTitle } from '@finance/domain/value/obligation';
 import { PlanPeriod, planPeriods } from '@finance/domain/value/plan-periods';
@@ -31,6 +39,7 @@ import {
   planAmounts,
   PlanCustomer,
   PlanEntry,
+  PlanInvoice,
   PlanProforma,
   PlanReceipt,
   salesPlan,
@@ -52,6 +61,9 @@ interface PlanSources {
   readonly invoices: readonly LinkedInvoice[];
   readonly receipts: readonly Receipt[];
   readonly unlinked: readonly UnlinkedInvoice[];
+  /** The invoices with terms in force that are not among `unlinked`. */
+  readonly elsewhere: readonly UnlinkedInvoice[];
+  readonly agreements: readonly InvoiceAgreementRow[];
   readonly records: readonly ProformaStatusRow[];
   readonly accounts: readonly CustomerAccount[];
   readonly obligations: readonly ProformaObligationRow[];
@@ -62,7 +74,9 @@ interface PlanSources {
  * data, in parallel, then finance's own records — and `salesPlan` deciding
  * what counts and what is left out. A record whose pro-forma the sales data
  * no longer holds from the start date on is asked for too, and so is what an
- * account used of a receipt no longer held as its customer's. A customer
+ * account used of a receipt no longer held as its customer's. An invoice
+ * with terms in force that the unlinked read did not answer is asked for by
+ * reference, all of them in one more read (area 3b). A customer
  * narrows everything but the choice of customers, before the range is
  * chosen. Reading never writes. `SalesDataUnavailable` propagates.
  */
@@ -74,6 +88,7 @@ export class GetSalesPlanHandler implements IQueryHandler<GetSalesPlanQuery> {
     private readonly statuses: ProformaStatusReader,
     private readonly obligations: ProformaObligationReader,
     private readonly accounts: CustomerAccountReader,
+    private readonly agreements: InvoiceAgreementReader,
     private readonly clock: Clock,
   ) {}
 
@@ -84,6 +99,7 @@ export class GetSalesPlanHandler implements IQueryHandler<GetSalesPlanQuery> {
     const all = salesPlan({
       today,
       proformas: planProformas(sources, customerOf),
+      invoices: planInvoices(sources, customerOf),
       receipts: planReceipts(sources, customerOf),
     });
 
@@ -92,7 +108,13 @@ export class GetSalesPlanHandler implements IQueryHandler<GetSalesPlanQuery> {
     const entries = all.entries.filter((entry) =>
       asked(entry.customer?.detailCode),
     );
-    const unlinked = sources.unlinked.filter((invoice) =>
+    const termed = new Set(
+      sources.agreements.map(({ reference }) => reference),
+    );
+    const allWithoutTerms = sources.unlinked.filter(
+      ({ reference }) => !termed.has(reference),
+    );
+    const withoutTerms = allWithoutTerms.filter((invoice) =>
       asked(invoice.customer?.detailCode),
     );
     const accounts = sources.accounts.filter((account) =>
@@ -120,13 +142,13 @@ export class GetSalesPlanHandler implements IQueryHandler<GetSalesPlanQuery> {
         unallocated: planAmounts(entries).unallocated,
         credit: sum(accounts.map((account) => account.creditBalance())),
       },
-      invoicesWithoutProforma: {
-        count: unlinked.length,
-        amount: sum(unlinked.map((invoice) => invoice.amount)),
+      invoicesWithoutTerms: {
+        count: withoutTerms.length,
+        amount: sum(withoutTerms.map((invoice) => invoice.amount)),
       },
       customers: choicesOf(
         [
-          ...[...all.entries, ...all.decisions, ...sources.unlinked].flatMap(
+          ...[...all.entries, ...all.decisions, ...allWithoutTerms].flatMap(
             ({ customer }) => (customer === null ? [] : [customer.detailCode]),
           ),
           ...sources.accounts
@@ -140,14 +162,26 @@ export class GetSalesPlanHandler implements IQueryHandler<GetSalesPlanQuery> {
 
   private async read(): Promise<PlanSources> {
     const start = this.startDates.current();
-    const [proformas, invoices, receipts, unlinked] = await Promise.all([
+    const [proformas, invoices, receipts, answered] = await Promise.all([
       this.salesDocuments.proformasSince(start),
       this.salesDocuments.invoicesLinkedSince(start),
       this.salesDocuments.receiptsSince(start),
       this.salesDocuments.invoicesWithoutProformaSince(start),
     ]);
+    const unlinked = answered.filter(
+      (invoice) => start.includes(invoice.date) && invoice.amount > 0n,
+    );
     const records = await this.statuses.currentStatuses();
     const accounts = await this.accounts.all();
+    const agreements = await this.agreements.withTerms();
+    const read = new Set(unlinked.map(({ reference }) => reference));
+    const missing = agreements
+      .map(({ reference }) => reference)
+      .filter((reference) => !read.has(reference));
+    const elsewhere =
+      missing.length === 0
+        ? []
+        : await this.salesDocuments.invoicesByReferences(missing, start);
     const references = new Set(
       [...proformas, ...records].map(({ reference }) => reference),
     );
@@ -155,7 +189,9 @@ export class GetSalesPlanHandler implements IQueryHandler<GetSalesPlanQuery> {
       proformas: proformas.filter(({ date }) => start.includes(date)),
       invoices,
       receipts: receipts.filter(({ date }) => start.includes(date)),
-      unlinked: unlinked.filter(({ date }) => start.includes(date)),
+      unlinked,
+      elsewhere: elsewhere.filter(({ date }) => start.includes(date)),
+      agreements,
       records,
       accounts,
       obligations: await this.obligations.obligationsOf([...references]),
@@ -172,6 +208,7 @@ function customersByCode(sources: PlanSources): CustomerOf {
     ...sources.receipts,
     ...sources.proformas,
     ...sources.unlinked,
+    ...sources.elsewhere,
   ]) {
     if (customer !== null && !names.has(customer.detailCode)) {
       names.set(customer.detailCode, customer.name);
@@ -193,16 +230,11 @@ function planProformas(
   const invoiceNumbers = new Map(
     sources.invoices.map((invoice) => [invoice.reference, invoice.number]),
   );
-  const settled = groupedBy(
-    sources.accounts.flatMap((account) => activeSettlementsOf(account)),
-    (settlement) => settlement.proformaReference,
-  );
+  const settledOf = settledOn('proforma', sources.accounts);
   const active = groupedBy(
     sources.obligations.filter((row) => row.active),
     (row) => row.proformaReference,
   );
-  const settledOf = (reference: string) =>
-    SettledObligations.of(settled.get(reference) ?? []);
   const obligationsOf = (reference: string) =>
     (active.get(reference) ?? []).map((row) => ({
       title: obligationTitle(
@@ -257,6 +289,59 @@ function planProformas(
       }),
     );
   return [...held, ...missing];
+}
+
+/** Every invoice with terms in force, held or not (area 3b, design §5.7). */
+function planInvoices(
+  sources: PlanSources,
+  customerOf: CustomerOf,
+): PlanInvoice[] {
+  const invoices = new Map(
+    [...sources.unlinked, ...sources.elsewhere].map((invoice) => [
+      invoice.reference,
+      invoice,
+    ]),
+  );
+  const settledOf = settledOn('invoice', sources.accounts);
+  return sources.agreements.map(({ reference, terms, obligations }) => {
+    const invoice = invoices.get(reference) ?? null;
+    const detailCode = invoice?.customer?.detailCode;
+    const settled = settledOf(reference);
+    const active = obligations.filter((obligation) => obligation.isActive());
+    // Bounced cheques are the receipts' own decisions, so none is looked up here.
+    const flags = invoiceTermsFlags(invoice, terms, active, settled, []);
+    return {
+      reference,
+      number: invoice?.number ?? null,
+      customer: detailCode === undefined ? null : customerOf(detailCode),
+      mismatched:
+        flags.includes('invoice-mismatch') ||
+        flags.includes('customer-mismatch'),
+      obligations: active.map((obligation) => ({
+        title: obligation.termTitle,
+        kind: obligation.kind,
+        dueDate: obligation.dueDate,
+        stillOwed: stillOwed(
+          obligation.amount,
+          settled.settledOn(obligation.id.asString()),
+        ),
+      })),
+    };
+  });
+}
+
+/** What every account settled of each document of this kind, by its reference. */
+function settledOn(
+  document: ObligationSource['document'],
+  accounts: readonly CustomerAccount[],
+): (reference: string) => SettledObligations {
+  const settled = groupedBy(
+    accounts
+      .flatMap((account) => activeSettlementsOf(account))
+      .filter(({ source }) => source.document === document),
+    ({ source }) => source.reference,
+  );
+  return (reference) => SettledObligations.of(settled.get(reference) ?? []);
 }
 
 /** Every receipt held, on its customer's account; then each one an account uses that is not held as that customer's. */

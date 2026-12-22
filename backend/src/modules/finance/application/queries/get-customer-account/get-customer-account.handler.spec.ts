@@ -7,6 +7,7 @@ import {
   CUSTOMER_NAME,
   deposit,
   prepaymentOf,
+  PROFORMA_SOURCE,
   standingAt,
 } from '@finance/application/support/account-fixtures';
 import {
@@ -15,12 +16,21 @@ import {
 } from '@finance/application/support/conversion-fixtures';
 import { FixedFinanceStartDates } from '@finance/application/support/fixed-finance-start-dates';
 import { InMemoryCustomerAccountRepository } from '@finance/application/support/in-memory-customer-account-repository';
+import { InMemoryInvoiceAgreementRepository } from '@finance/application/support/in-memory-invoice-agreement-repository';
 import { InMemoryProformaStatusRepository } from '@finance/application/support/in-memory-proforma-status-repository';
+import {
+  INVOICE_10800,
+  INVOICE_10800_SOURCE,
+  INVOICE_CUSTOMER,
+  invoiceWithTerms,
+  invoiceWithTermsRemoved,
+} from '@finance/application/support/invoice-fixtures';
 import { StubSalesDocuments } from '@finance/application/support/stub-sales-documents';
 import { CustomerAccount } from '@finance/domain/customer-account.aggregate';
 import { CalendarDate } from '@finance/domain/value/calendar-date.vo';
 import { FinanceStartDate } from '@finance/domain/value/finance-start-date.vo';
 import { Receipt } from '@finance/domain/value/receipt';
+import { SettledObligations } from '@finance/domain/value/settled-obligations';
 
 import { ReceiptReading } from '../customer-account.read-model';
 import { GetCustomerAccountHandler } from './get-customer-account.handler';
@@ -37,17 +47,20 @@ async function makeSut() {
   const record = approvedWithBrdTerms(APPROVED_AT);
   await statuses.save(record);
   const accounts = new InMemoryCustomerAccountRepository();
+  const agreements = new InMemoryInvoiceAgreementRepository();
   const sut = new GetCustomerAccountHandler(
     salesDocuments,
     new FixedFinanceStartDates(FinanceStartDate.fromString('2026-10-23')),
     accounts,
     accounts,
     statuses,
+    agreements,
   );
   return {
     sut,
     salesDocuments,
     accounts,
+    agreements,
     record,
     prepayment: prepaymentOf(record),
   };
@@ -141,6 +154,8 @@ describe('GetCustomerAccountHandler', () => {
         {
           proformaReference: 'ref-1',
           proformaNumber: '1405090801',
+          invoiceReference: null,
+          invoiceNumber: null,
           obligationId: prepayment.id.asString(),
           title: 'پیش‌پرداخت',
           amount: prepayment.amount,
@@ -241,6 +256,8 @@ describe('GetCustomerAccountHandler', () => {
       const prepaymentRef = {
         proformaReference: 'ref-1',
         proformaNumber: '1405090801',
+        invoiceReference: null,
+        invoiceNumber: null,
         obligationId: prepayment.id.asString(),
         title: 'پیش‌پرداخت',
       };
@@ -379,7 +396,7 @@ describe('GetCustomerAccountHandler', () => {
         5_000_000n,
         APPROVED_AT,
         CUSTOMER_CODE,
-        'ref-1',
+        PROFORMA_SOURCE,
         RECEIVED,
       );
       if (awaited !== null) {
@@ -481,6 +498,231 @@ describe('GetCustomerAccountHandler', () => {
 
       expect(receipt.flags).toEqual(['receipt-mismatch']);
       expect(whatMayBeDone(receipt)).toEqual(NOTHING);
+    });
+  });
+
+  describe('of a customer only an invoice without terms names (area 3b)', () => {
+    const PANAHANDEH = INVOICE_CUSTOMER.detailCode;
+
+    it('opens empty, with the invoice’s name for the customer', async () => {
+      const { sut, salesDocuments } = await makeSut();
+      salesDocuments.leavesUnlinked(INVOICE_10800);
+
+      const page = await sut.execute(read(PANAHANDEH));
+
+      expect(page).toMatchObject({
+        detailCode: PANAHANDEH,
+        name: 'پناهنده',
+        version: 0,
+        firmOutstanding: 0n,
+        creditBalance: 0n,
+        flags: [],
+        receipts: [],
+        obligations: [],
+        settlements: [],
+        history: [],
+      });
+      expect(salesDocuments.unlinkedReads).toBe(1);
+    });
+
+    it.each([
+      ['wholly linked', { amount: 0n }],
+      [
+        'dated before the start date',
+        { date: CalendarDate.fromString('2026-10-22') },
+      ],
+    ])('is not found by an invoice %s', async (_, facts) => {
+      const { sut, salesDocuments } = await makeSut();
+      salesDocuments.leavesUnlinked({ ...INVOICE_10800, ...facts });
+
+      await expect(sut.execute(read(PANAHANDEH))).rejects.toThrow(
+        CustomerAccountNotFound,
+      );
+    });
+
+    it('is not looked for when the customer is known already, by a record alone too', async () => {
+      const { sut, salesDocuments, accounts } = await makeSut();
+      salesDocuments.leavesUnlinked(INVOICE_10800);
+      accounts.holds(CustomerAccount.opened(PANAHANDEH));
+
+      await sut.execute(read());
+      await sut.execute(read(PANAHANDEH));
+
+      expect(salesDocuments.unlinkedReads).toBe(0);
+    });
+  });
+
+  describe('with invoices of the customer’s own terms (area 3b)', () => {
+    const PANAHANDEH = INVOICE_CUSTOMER.detailCode;
+
+    /** Invoice 10800's agreement with 5,000,000 of its first instalment paid by `detailCode`. */
+    async function paidInvoiceSut(detailCode = PANAHANDEH) {
+      const made = await makeSut();
+      const agreement = invoiceWithTerms();
+      made.agreements.holds(agreement);
+      made.salesDocuments.holdsInvoices(INVOICE_10800);
+      const account = accountSettling(
+        agreement.obligations()[0],
+        5_000_000n,
+        LATER,
+        detailCode,
+        INVOICE_10800_SOURCE,
+      );
+      made.accounts.holds(account);
+      return { ...made, agreement, account };
+    }
+
+    it('finds a customer known only through one, owing its obligations', async () => {
+      const { sut, agreements, salesDocuments } = await makeSut();
+      const agreement = invoiceWithTerms();
+      agreements.holds(agreement);
+      salesDocuments.holdsInvoices(INVOICE_10800);
+
+      const page = await sut.execute(read(PANAHANDEH));
+
+      expect(page).toMatchObject({
+        name: 'پناهنده',
+        firmOutstanding: 50_000_000n,
+        flags: [],
+      });
+      expect(page.obligations).toEqual([
+        {
+          proformaReference: null,
+          proformaNumber: null,
+          invoiceReference: 'inv-10800',
+          invoiceNumber: '10800',
+          obligationId: agreement.obligations()[0].id.asString(),
+          title: 'قسط 1 فاکتور 10800',
+          amount: 20_000_000n,
+          dueDate: CalendarDate.fromString('2026-12-24'),
+          methods: ['cash'],
+          settled: 0n,
+          stillOwed: 20_000_000n,
+        },
+        expect.objectContaining({
+          title: 'قسط 2 فاکتور 10800',
+          amount: 30_000_000n,
+          dueDate: CalendarDate.fromString('2027-02-22'),
+        }),
+      ]);
+    });
+
+    it('does not find the customer of an invoice whose terms were removed and that is wholly linked since', async () => {
+      const { sut, agreements, salesDocuments } = await makeSut();
+      agreements.holds(invoiceWithTermsRemoved());
+      salesDocuments.holdsInvoices(INVOICE_10800);
+
+      await expect(sut.execute(read(PANAHANDEH))).rejects.toThrow(
+        CustomerAccountNotFound,
+      );
+    });
+
+    it('orders them with the pro-formas’ by due date, then number', async () => {
+      const { sut, agreements, salesDocuments } = await makeSut();
+      const customer = CONVERSION_PROFORMA.customer;
+      // The prepayment is due 1405/09/15 (2026-12-06), three days after approval.
+      const early = {
+        ...INVOICE_10800,
+        customer,
+        date: CalendarDate.fromString('2026-12-06'),
+      };
+      agreements.holds(invoiceWithTerms(early));
+      salesDocuments.holdsInvoices(early);
+
+      const page = await sut.execute(read());
+
+      expect(page.obligations.map((each) => each.title)).toEqual([
+        'قسط 1 فاکتور 10800',
+        'پیش‌پرداخت',
+        'قسط 2 فاکتور 10800',
+      ]);
+    });
+
+    it('counts what is paid of them, and names them in the settlements and the history', async () => {
+      const { sut } = await paidInvoiceSut();
+
+      const page = await sut.execute(read(PANAHANDEH));
+
+      expect(page.firmOutstanding).toBe(45_000_000n);
+      expect(page.obligations[0]).toMatchObject({
+        settled: 5_000_000n,
+        stillOwed: 15_000_000n,
+      });
+      const named = {
+        proformaReference: null,
+        invoiceNumber: '10800',
+        title: 'قسط 1 فاکتور 10800',
+      };
+      expect(page.settlements[0].obligation).toMatchObject(named);
+      expect(page.history[0].obligation).toMatchObject(named);
+    });
+
+    it('keeps the paid obligation of an invoice gone from the sales data, titled by its reference', async () => {
+      const { sut, salesDocuments } = await paidInvoiceSut();
+      salesDocuments.holdsInvoices();
+
+      const page = await sut.execute(read(PANAHANDEH));
+
+      expect(page.obligations).toEqual([
+        expect.objectContaining({
+          invoiceReference: 'inv-10800',
+          invoiceNumber: null,
+          title: 'قسط 1 فاکتور inv-10800',
+          stillOwed: 15_000_000n,
+        }),
+      ]);
+      expect(page.flags).toContain('customer-mismatch');
+    });
+
+    it('reads no invoice when none has terms and the account names none', async () => {
+      const { sut, salesDocuments } = await settledSut();
+
+      await sut.execute(read());
+
+      expect(salesDocuments.invoicesAsked).toEqual([]);
+    });
+
+    it('reads the invoices once when only the account’s history names one', async () => {
+      const { sut, salesDocuments, account, accounts, agreements } =
+        await paidInvoiceSut();
+      const [allocation] = account.activeSettlements();
+      account.undoSettlement(
+        1,
+        'allocation',
+        allocation.id,
+        'اشتباه ثبت شد',
+        { by: YASHAR, at: LATER, customerName: null },
+        {
+          receipt: (reference) => ({
+            reference,
+            label: reference,
+            description: null,
+          }),
+          obligation: ({ source }) => ({
+            source,
+            documentNumber: null,
+            title: '',
+          }),
+        },
+      );
+      accounts.holds(account);
+      const agreement = (await agreements.find('inv-10800'))!;
+      agreement.removeTerms(1, 'اشتباه ثبت شد', {
+        invoice: INVOICE_10800,
+        by: YASHAR,
+        at: LATER,
+        settled: SettledObligations.none(),
+      });
+      await agreements.save(agreement);
+
+      const page = await sut.execute(read(PANAHANDEH));
+
+      expect(salesDocuments.invoicesAsked).toEqual([['inv-10800']]);
+      expect(page.obligations).toEqual([]);
+      expect(page.history[0].obligation).toMatchObject({
+        invoiceNumber: '10800',
+        title: 'قسط 1 فاکتور 10800',
+      });
     });
   });
 });

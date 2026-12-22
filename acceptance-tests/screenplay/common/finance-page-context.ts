@@ -1,13 +1,15 @@
 /**
- * Which finance page the scenario last opened: a pro-forma's page (areas 1–3) or a customer's
- * account page (area 4). «سابقه آن از جدیدترین به قدیمی ترین به صورت زیر باشد» is said of both —
+ * Which finance page the scenario last opened: a pro-forma's page (areas 1–3), a customer's
+ * account page (area 4) or a sales invoice's page (area 3b). «سابقه آن از جدیدترین به قدیمی ترین به صورت زیر باشد» is said of each —
  * proforma-status.feature after «… پیش‌فاکتور … را مشاهده می کند» or a move, receipts-and-credit.feature
- * after «… حساب مشتری … را مشاهده می کند» — so it reads the history table of the page the context
- * names. Every step that opens either page sets it: `proforma-status.ts#OpenTheProforma` `proforma`,
- * `receipts-and-credit.ts#OpenTheCustomerAccount` `customer-account`; the finance `Before` hook
+ * after «… حساب مشتری … را مشاهده می کند», invoices-without-proforma.feature after «… فاکتور … را
+ * مشاهده می کند» — so it reads the history table of the page the context
+ * names. Every step that opens such a page sets it: `proforma-status.ts#OpenTheProforma` `proforma`,
+ * `receipts-and-credit.ts#OpenTheCustomerAccount` `customer-account`,
+ * `invoices-without-proforma.ts#OpenTheInvoice` `invoice`; the finance `Before` hook
  * resets it to `proforma`.
  */
-export type FinancePage = 'proforma' | 'customer-account';
+export type FinancePage = 'proforma' | 'customer-account' | 'invoice';
 
 let page: FinancePage = 'proforma';
 

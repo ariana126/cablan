@@ -80,6 +80,13 @@ const authenticatedRoutes: string[] = [
   '/finance/proformas',
   '/finance/proformas/1',
   '/finance/proformas/2',
+  // Area 3b: the invoices without a pro-forma, and three of them: one with terms, an obligation out,
+  // a history and every flag; one whose customer has open pro-formas, with nothing entered yet; and
+  // one Nosa dropped, its terms locked by what is paid.
+  '/finance/invoices',
+  '/finance/invoices/inv-1',
+  '/finance/invoices/inv-2',
+  '/finance/invoices/inv-3',
   // Area 4: the customer accounts, and one account with every section filled — a line, a split
   // cheque, a receipt Nosa no longer holds set aside, an obligation, an allocation, a history — its
   // flags up and credit to spend. Pro-forma 2's prepayment shows what settles it.
@@ -437,6 +444,209 @@ const SAMPLE_PROFORMAS: Readonly<Record<string, object>> = {
   },
 };
 
+/**
+ * Finance area 3b: the invoices without a pro-forma, newest first, each row and page of one fixture.
+ * `inv-1` has terms with every flag up; `inv-2` nothing entered and two open pro-formas; `inv-3` left
+ * Nosa while partly paid.
+ */
+const SAMPLE_INVOICES: Record<string, object> = {
+  'inv-1': {
+    reference: 'inv-1',
+    inNosa: true,
+    number: '10801',
+    date: '2026-12-25',
+    customer: { detailCode: '02/1/002', name: 'الکتریک نمونه' },
+    amount: 50000000,
+    totalAmount: 60000000,
+    status: 'with-terms',
+    stillOwed: 50000000,
+    flags: [
+      'invoice-mismatch',
+      'customer-mismatch',
+      'no-detail-code',
+      'bounced-cheque',
+      'bounced-cheque-awaiting',
+    ],
+    version: 2,
+    terms: [
+      {
+        title: 'قسط 1',
+        amountKind: 'percentage',
+        amount: 40,
+        methods: ['cash'],
+        dueBasis: 'after-invoice',
+        dueDate: null,
+        dueDays: 0,
+      },
+      {
+        title: 'قسط 2',
+        amountKind: 'remainder',
+        amount: null,
+        methods: ['cash', 'cheque'],
+        dueBasis: 'date',
+        dueDate: '2027-02-22',
+        dueDays: null,
+      },
+    ],
+    obligations: [
+      {
+        id: 'o-1',
+        title: 'قسط 1',
+        amount: 20000000,
+        dueDate: '2026-12-25',
+        methods: ['cash'],
+        state: 'active',
+        settled: 0,
+        stillOwed: 20000000,
+        settlements: [],
+      },
+      {
+        id: 'o-2',
+        title: 'قسط 2',
+        amount: 30000000,
+        dueDate: '2027-02-22',
+        methods: ['cash', 'cheque'],
+        state: 'active',
+        settled: 0,
+        stillOwed: 30000000,
+        settlements: [],
+      },
+      {
+        id: 'o-0',
+        title: 'قسط 1',
+        amount: 50000000,
+        dueDate: '2026-12-25',
+        methods: ['cash'],
+        state: 'out',
+        settled: 0,
+        stillOwed: 50000000,
+        settlements: [],
+      },
+    ],
+    openProformas: [],
+    canSaveTerms: true,
+    canRemoveTerms: true,
+    history: [
+      {
+        action: 'change-terms',
+        by: 'کاربر نمونه',
+        at: '2026-12-31T06:30:00.000Z',
+        reason: 'مشتری چک داد',
+      },
+      {
+        action: 'register-terms',
+        by: 'کاربر نمونه',
+        at: '2026-12-31T05:30:00.000Z',
+        reason: null,
+      },
+    ],
+  },
+  'inv-2': {
+    reference: 'inv-2',
+    inNosa: true,
+    number: '10800',
+    date: '2026-12-24',
+    customer: { detailCode: '02/1/001', name: 'بازرگانی نمونه' },
+    amount: 35000000,
+    totalAmount: 35000000,
+    status: 'without-terms',
+    stillOwed: null,
+    flags: [],
+    version: 0,
+    terms: null,
+    obligations: [],
+    openProformas: [
+      { proformaReference: 'k-1', proformaNumber: '1405090201', amount: 12117600000 },
+      { proformaReference: 'k-2', proformaNumber: '1405090801', amount: 80000000 },
+    ],
+    canSaveTerms: true,
+    canRemoveTerms: false,
+    history: [],
+  },
+  'inv-3': {
+    reference: 'inv-3',
+    inNosa: false,
+    number: null,
+    date: null,
+    customer: null,
+    amount: null,
+    totalAmount: null,
+    status: 'with-terms',
+    stillOwed: 7000000,
+    flags: ['invoice-mismatch'],
+    version: 1,
+    terms: [
+      {
+        title: 'قسط 1',
+        amountKind: 'remainder',
+        amount: null,
+        methods: ['cash'],
+        dueBasis: 'after-invoice',
+        dueDate: null,
+        dueDays: 30,
+      },
+    ],
+    obligations: [
+      {
+        id: 'o-3',
+        title: 'قسط 1',
+        amount: 10000000,
+        dueDate: '2027-01-20',
+        methods: ['cash'],
+        state: 'active',
+        settled: 3000000,
+        stillOwed: 7000000,
+        settlements: [
+          {
+            id: 's-1',
+            kind: 'credit-spend',
+            amount: 1000000,
+            accountDetailCode: '02/1/001',
+            receipt: null,
+          },
+          {
+            id: 's-2',
+            kind: 'credit-spend',
+            amount: 2000000,
+            accountDetailCode: '02/1/002',
+            receipt: null,
+          },
+        ],
+      },
+    ],
+    openProformas: [],
+    canSaveTerms: false,
+    canRemoveTerms: false,
+    history: [
+      {
+        action: 'register-terms',
+        by: 'کاربر نمونه',
+        at: '2026-12-21T05:30:00.000Z',
+        reason: null,
+      },
+    ],
+  },
+};
+
+/** Paid from one account, then moved to another customer in Nosa: both notes link the paying account. */
+SAMPLE_INVOICES['inv-4'] = {
+  ...SAMPLE_INVOICES['inv-3'],
+  reference: 'inv-4',
+  inNosa: true,
+  number: '10804',
+  date: '2026-12-21',
+  customer: { detailCode: '02/1/002', name: 'الکتریک نمونه' },
+  amount: 10000000,
+  totalAmount: 10000000,
+  flags: ['customer-mismatch'],
+};
+
+/** How many links to paying accounts each shows: every payer beside the lock, or that and the warning. */
+const PAID_ELSEWHERE = [
+  { invoice: 'inv-3', links: 2 },
+  { invoice: 'inv-4', links: 2 },
+] as const;
+
 /** Finance area 4: the account audited, «02/1/002» — every section filled, every flag up. */
 const SAMPLE_RECEIPT_REF = {
   reference: 'rcp-520-1',
@@ -447,6 +657,8 @@ const SAMPLE_RECEIPT_REF = {
 const SAMPLE_OBLIGATION_REF = {
   proformaReference: '2',
   proformaNumber: '1405090801',
+  invoiceReference: null,
+  invoiceNumber: null,
   obligationId: 'o-1',
   title: 'پیش‌پرداخت',
 };
@@ -457,7 +669,7 @@ const SAMPLE_CUSTOMER_ACCOUNT = {
   openingCredit: 5000000,
   creditBalance: 12000000,
   unallocated: 27000000,
-  firmOutstanding: 26776000,
+  firmOutstanding: 46776000,
   flags: [
     'unallocated-receipt',
     'cheque-mismatch',
@@ -601,6 +813,20 @@ const SAMPLE_CUSTOMER_ACCOUNT = {
       settled: 23000000,
       stillOwed: 26776000,
     },
+    // Area 3b: an invoice's own, with no pro-forma to name.
+    {
+      proformaReference: null,
+      proformaNumber: null,
+      invoiceReference: 'inv-1',
+      invoiceNumber: '10801',
+      obligationId: 'o-9',
+      title: 'قسط 1 فاکتور 10801',
+      amount: 20000000,
+      dueDate: '2026-12-25',
+      methods: ['cash', 'cheque'],
+      settled: 0,
+      stillOwed: 20000000,
+    },
   ],
   settlements: [
     {
@@ -738,6 +964,7 @@ const SAMPLE_SALES_PLAN = {
       title: 'چک 594227',
       chequeState: 'passed-on',
       proformaReference: null,
+      invoiceReference: null,
     },
     {
       column: 'cheques',
@@ -748,6 +975,7 @@ const SAMPLE_SALES_PLAN = {
       title: 'چک 594300',
       chequeState: 'in-hand',
       proformaReference: null,
+      invoiceReference: null,
     },
   ],
   decisions: [
@@ -758,6 +986,7 @@ const SAMPLE_SALES_PLAN = {
       customer: SALES_PLAN_CUSTOMER,
       title: 'پیش‌پرداخت · 1405090801',
       proformaReference: '1',
+      invoiceReference: null,
     },
     {
       kind: 'bounced-cheque',
@@ -766,6 +995,7 @@ const SAMPLE_SALES_PLAN = {
       customer: SALES_PLAN_CUSTOMER,
       title: 'چک 594301',
       proformaReference: null,
+      invoiceReference: null,
     },
     {
       kind: 'proforma-missing',
@@ -774,10 +1004,20 @@ const SAMPLE_SALES_PLAN = {
       customer: null,
       title: 'پیش‌فاکتور 20-1405080001',
       proformaReference: null,
+      invoiceReference: null,
+    },
+    {
+      kind: 'sales-invoice-mismatch',
+      dueDate: null,
+      amount: 7000000,
+      customer: null,
+      title: 'فاکتور inv-3',
+      proformaReference: null,
+      invoiceReference: 'inv-3',
     },
   ],
   waiting: { unallocated: 20000000, credit: 7000000 },
-  invoicesWithoutProforma: { count: 88, amount: 1770379815710 },
+  invoicesWithoutTerms: { count: 88, amount: 1770379815710 },
   customers: [SALES_PLAN_CUSTOMER, { detailCode: '02/5/700', name: null }],
 };
 
@@ -891,6 +1131,14 @@ async function seedAuthenticatedPage(page: Page): Promise<void> {
     (url) => url.pathname === '/api/finance/sales-plan',
     (route) => route.fulfill({ json: SAMPLE_SALES_PLAN }),
   );
+  // Finance area 3b: the invoices without a pro-forma, and one by reference.
+  await page.route('**/api/finance/invoices', (route) =>
+    route.fulfill({ json: { items: Object.values(SAMPLE_INVOICES) } }),
+  );
+  await page.route('**/api/finance/invoices/*', (route) => {
+    const reference = new URL(route.request().url()).pathname.split('/').pop();
+    return route.fulfill({ json: SAMPLE_INVOICES[reference ?? ''] });
+  });
   // Finance area 4: the customer accounts, and one account by `?detailCode=` — matched on the
   // pathname, since a glob would have to spell out the query.
   await page.route('**/api/finance/customer-accounts', (route) =>
@@ -3288,6 +3536,29 @@ async function showEveryProforma(page: Page): Promise<void> {
   await expect(page.getByRole('cell', { name: '1405070101', exact: true })).toBeVisible();
 }
 
+/** The list of invoices without a pro-forma with every one shown, whatever its terms. */
+async function showEveryInvoice(page: Page): Promise<void> {
+  await page.getByRole('combobox', { name: 'وضعیت' }).click();
+  await page.getByRole('option', { name: 'همه', exact: true }).click();
+  await expect(page.getByRole('link', { name: 'فاکتور inv-3', exact: true })).toBeVisible();
+  await waitForRenderToSettle(page);
+}
+
+async function expectPayingAccountLinks(page: Page, count: number): Promise<void> {
+  await expect(page.getByRole('link', { name: /^حساب مشتری 02/ })).toHaveCount(count);
+}
+
+/** An invoice's terms dialog with its warning and both kinds of due date, sent with rows lacking. */
+async function sendIncompleteInvoiceTerms(page: Page): Promise<void> {
+  const dialog = await openProformaMove(page, 'ثبت شرایط تسویه', 'ثبت شرایط تسویه');
+  await dialog.getByRole('button', { name: 'افزودن ردیف', exact: true }).click();
+  const second = dialog.getByRole('group', { name: 'ردیف 2', exact: true });
+  await second.getByRole('combobox', { name: 'مبنای سررسید' }).click();
+  await page.getByRole('option', { name: 'تاریخ مشخص', exact: true }).click();
+  await dialog.getByRole('button', { name: 'ثبت', exact: true }).click();
+  await expect(second.getByText('تاریخ سررسید را انتخاب کنید.')).toBeVisible();
+}
+
 /** Finance areas 1 and 2: a dialog of a pro-forma's page, opened from its button there. */
 async function openProformaMove(page: Page, move: string, title: string): Promise<Locator> {
   await page.getByRole('button', { name: move, exact: true }).click();
@@ -3417,6 +3688,58 @@ for (const colourScheme of colourSchemes) {
   }) => {
     await seedAuthenticatedPage(page);
     await auditRoute(page, '/finance/sales-plan', colourScheme, openSalesPlanFigure);
+  });
+
+  // Finance area 3b: the whole list, and the dialogs of an invoice's own terms.
+  test(`/finance/invoices with every invoice shown has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
+    page,
+  }) => {
+    await seedAuthenticatedPage(page);
+    await auditRoute(page, '/finance/invoices', colourScheme, showEveryInvoice);
+  });
+
+  test(`an invoice's terms dialog sent incomplete has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
+    page,
+  }) => {
+    await seedAuthenticatedPage(page);
+    await auditRoute(page, '/finance/invoices/inv-2', colourScheme, sendIncompleteInvoiceTerms);
+  });
+
+  test(`an invoice's terms dialog refused has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
+    page,
+  }) => {
+    await seedAuthenticatedPage(page);
+    await refuse(page, '**/api/finance/invoices/inv-1/settlement-terms', {
+      type: `${PROBLEMS}/invoice-terms-total-mismatch`,
+    });
+    await auditRoute(page, '/finance/invoices/inv-1', colourScheme, async (opened) => {
+      const dialog = await openProformaMove(opened, 'ویرایش شرایط تسویه', 'ویرایش شرایط تسویه');
+      await dialog.getByRole('textbox', { name: 'دلیل' }).fill('مشتری چک داد');
+      await dialog.getByRole('button', { name: 'ثبت', exact: true }).click();
+      await expect(dialog.getByRole('alert')).toBeVisible();
+    });
+  });
+
+  for (const { invoice, links } of PAID_ELSEWHERE) {
+    test(`/finance/invoices/${invoice}'s links to the accounts that paid it have no WCAG A or AA accessibility violations (${colourScheme})`, async ({
+      page,
+    }) => {
+      await seedAuthenticatedPage(page);
+      await auditRoute(page, `/finance/invoices/${invoice}`, colourScheme, (opened) =>
+        expectPayingAccountLinks(opened, links),
+      );
+    });
+  }
+
+  test(`an invoice's terms removal sent without a reason has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
+    page,
+  }) => {
+    await seedAuthenticatedPage(page);
+    await auditRoute(page, '/finance/invoices/inv-1', colourScheme, async (opened) => {
+      const dialog = await openProformaMove(opened, 'حذف شرایط تسویه', 'حذف شرایط تسویه');
+      await dialog.getByRole('button', { name: 'ثبت', exact: true }).click();
+      await expect(dialog.getByText('دلیل را بنویسید.')).toBeVisible();
+    });
   });
 
   test(`/finance/customer-accounts searched with no match has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
@@ -4288,6 +4611,7 @@ test('orders list is unchanged on a desktop', async ({ page }) => {
  */
 const FINANCE_LISTS = [
   { route: '/finance/proformas', chevron: '.proforma-chevron', opens: '/finance/proformas/1' },
+  { route: '/finance/invoices', chevron: '.invoice-chevron', opens: '/finance/invoices/inv-2' },
   {
     route: '/finance/customer-accounts',
     chevron: '.account-chevron',
@@ -4758,6 +5082,26 @@ test.describe('on a phone, portrait', () => {
     }) => {
       await seedAuthenticatedPage(page);
       await auditRoute(page, '/finance/sales-plan', colourScheme, openSalesPlanFigure);
+      await expectNoSidewaysScroll(page);
+    });
+
+    for (const { invoice, links } of PAID_ELSEWHERE) {
+      test(`/finance/invoices/${invoice}'s links to the accounts that paid it have no violations and no sideways scroll at ${phone.width}px (${colourScheme})`, async ({
+        page,
+      }) => {
+        await seedAuthenticatedPage(page);
+        await auditRoute(page, `/finance/invoices/${invoice}`, colourScheme, (opened) =>
+          expectPayingAccountLinks(opened, links),
+        );
+        await expectNoSidewaysScroll(page);
+      });
+    }
+
+    test(`an invoice's terms dialog sent incomplete has no violations and no sideways scroll at ${phone.width}px (${colourScheme})`, async ({
+      page,
+    }) => {
+      await seedAuthenticatedPage(page);
+      await auditRoute(page, '/finance/invoices/inv-2', colourScheme, sendIncompleteInvoiceTerms);
       await expectNoSidewaysScroll(page);
     });
 

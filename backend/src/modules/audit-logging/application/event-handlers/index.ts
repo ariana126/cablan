@@ -89,6 +89,10 @@ import { TemporaryProductRegisteredAuditHandler } from '@audit-logging/applicati
 import { TemporaryProductRegistrationDisabledAuditHandler } from '@audit-logging/application/event-handlers/products/temporary-product-registration-disabled.handler';
 import { TemporaryProductRegistrationEnabledAuditHandler } from '@audit-logging/application/event-handlers/products/temporary-product-registration-enabled.handler';
 
+import { InvoiceTermsChangedAuditHandler } from './finance/invoice-terms-changed.handler';
+import { InvoiceTermsRegisteredAuditHandler } from './finance/invoice-terms-registered.handler';
+import { InvoiceTermsRemovedAuditHandler } from './finance/invoice-terms-removed.handler';
+
 export const EventHandlers = [
   // identity
   UserRegisteredAuditHandler,
@@ -195,4 +199,8 @@ export const EventHandlers = [
   ChequeAwaitingCollectionAuditHandler,
   ReceiptBroughtBackAuditHandler,
   OpeningCreditSetAuditHandler,
+  // finance, area 3b: an invoice's own settlement terms.
+  InvoiceTermsRegisteredAuditHandler,
+  InvoiceTermsChangedAuditHandler,
+  InvoiceTermsRemovedAuditHandler,
 ];

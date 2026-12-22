@@ -5,6 +5,7 @@ import {
   cheque,
   CUSTOMER_CODE,
   prepaymentOf,
+  PROFORMA_SOURCE,
 } from '@finance/application/support/account-fixtures';
 import {
   ACCOUNT_NOW,
@@ -33,7 +34,7 @@ async function makeSut() {
       5_000_000n,
       ACCOUNT_NOW,
       CUSTOMER_CODE,
-      'ref-1',
+      PROFORMA_SOURCE,
       RECEIVED,
     ),
   );

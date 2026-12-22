@@ -8,6 +8,10 @@ import { CustomerAccountChanged } from '@finance/domain/exceptions/customer-acco
 import { CustomerAccountRepository } from '@finance/domain/service/customer-account.repository';
 import { ObligationSettlements } from '@finance/domain/service/obligation-settlements.port';
 import {
+  ObligationSource,
+  sameSource,
+} from '@finance/domain/value/account-amounts';
+import {
   AccountSettlementView,
   StoredAccountSettlement,
 } from '@finance/domain/value/account-settlement';
@@ -71,14 +75,15 @@ export class InMemoryCustomerAccountRepository
     );
   }
 
-  activeOn(proformaReferences: readonly string[]): Promise<ActiveSettlement[]> {
-    const asked = new Set(proformaReferences);
+  activeOn(sources: readonly ObligationSource[]): Promise<ActiveSettlement[]> {
     return Promise.resolve(
       [...this.records.values()]
         .flatMap((state) =>
           activeSettlementsOf(CustomerAccount.fromPersistence(state)),
         )
-        .filter((settlement) => asked.has(settlement.proformaReference)),
+        .filter((settlement) =>
+          sources.some((source) => sameSource(source, settlement.source)),
+        ),
     );
   }
 

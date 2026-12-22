@@ -32,6 +32,7 @@ const PLAN: AppSalesPlan = {
       title: 'چک 594227',
       chequeState: 'passed-on',
       proformaReference: null,
+      invoiceReference: null,
     },
   ],
   decisions: [
@@ -42,10 +43,21 @@ const PLAN: AppSalesPlan = {
       customer: null,
       title: 'پیش‌فاکتور 20-1',
       proformaReference: null,
+      invoiceReference: null,
+    },
+    // Area 3b.
+    {
+      kind: 'sales-invoice-mismatch',
+      dueDate: null,
+      amount: 50000000,
+      customer: null,
+      title: 'فاکتور inv-10800',
+      proformaReference: null,
+      invoiceReference: 'inv-10800',
     },
   ],
   waiting: { unallocated: 8000000, credit: 0 },
-  invoicesWithoutProforma: { count: 2, amount: 60000000 },
+  invoicesWithoutTerms: { count: 2, amount: 60000000 },
   customers: [{ detailCode: '02/1/002', name: null }],
 };
 

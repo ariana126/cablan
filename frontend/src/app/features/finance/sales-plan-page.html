@@ -57,7 +57,13 @@
     </div>
 
     @if (invoicesNotice(); as notice) {
-      <p class="plan-notice plan-notice--attention"><mat-icon appIcon="alert" />{{ notice }}</p>
+      <p class="plan-notice plan-notice--attention">
+        <mat-icon appIcon="alert" />
+        <span
+          ><a class="plan-notice__link" routerLink="/finance/invoices">{{ notice.invoices }}</a>
+          {{ notice.missing }}</span
+        >
+      </p>
     }
 
     @if (waiting(); as totals) {

@@ -101,17 +101,23 @@ export interface AppReceipt {
   readonly canAwaitCollection: boolean;
 }
 
-/** A firm obligation as an account refers to it. */
+/**
+ * A firm obligation as an account refers to it: a pro-forma's, or (area 3b) an invoice's own — one
+ * of the two references is set, the other `null`.
+ */
 export interface AppObligationRef {
-  readonly proformaReference: string;
+  readonly proformaReference: string | null;
   /** An identifier: Latin digits; `null` once Nosa no longer holds the pro-forma. */
   readonly proformaNumber: string | null;
+  readonly invoiceReference: string | null;
+  /** An identifier: Latin digits; `null` once Nosa no longer holds the invoice. */
+  readonly invoiceNumber: string | null;
   readonly obligationId: string;
   /** Its term's title, with « فاکتور <number>» when it came from an invoice. */
   readonly title: string;
 }
 
-/** A firm obligation of the customer's pro-formas, and how much of it is settled. */
+/** A firm obligation of the customer's pro-formas or invoices, and how much of it is settled. */
 export interface AppAccountObligation extends AppObligationRef {
   readonly amount: number;
   /** ISO calendar date. */
@@ -185,12 +191,17 @@ export interface AppAccountSeen {
   readonly expectedVersion: number;
 }
 
-/** An amount put on one obligation, by an allocation or a credit spend. */
-export interface AppSettlementRow {
-  readonly proformaReference: string;
+/**
+ * An amount put on one obligation, by an allocation or a credit spend. The obligation is named with
+ * its document, exactly one: its pro-forma or (area 3b) its invoice.
+ */
+export type AppSettlementRow = {
   readonly obligationId: string;
   readonly amount: number;
-}
+} & (
+  | { readonly proformaReference: string; readonly invoiceReference?: never }
+  | { readonly invoiceReference: string; readonly proformaReference?: never }
+);
 
 function toAppSummary(view: Partial<CustomerAccountListItemView>): AppCustomerAccountSummary {
   return {
@@ -247,9 +258,15 @@ function toAppObligationRef(
   if (!view) {
     return null;
   }
+  return toRef(view);
+}
+
+function toRef(view: Partial<ObligationRefView>): AppObligationRef {
   return {
-    proformaReference: view.proformaReference ?? '',
+    proformaReference: view.proformaReference ?? null,
     proformaNumber: view.proformaNumber ?? null,
+    invoiceReference: view.invoiceReference ?? null,
+    invoiceNumber: view.invoiceNumber ?? null,
     obligationId: view.obligationId ?? '',
     title: view.title ?? '',
   };
@@ -257,10 +274,7 @@ function toAppObligationRef(
 
 function toAppAccountObligation(view: Partial<AccountObligationView>): AppAccountObligation {
   return {
-    proformaReference: view.proformaReference ?? '',
-    proformaNumber: view.proformaNumber ?? null,
-    obligationId: view.obligationId ?? '',
-    title: view.title ?? '',
+    ...toRef(view),
     amount: view.amount ?? 0,
     dueDate: view.dueDate ?? '',
     methods: view.methods ?? [],

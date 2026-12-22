@@ -14,6 +14,8 @@ import { ACCESS_TOKEN_STORAGE_KEY } from './core/identity/access-token-storage-k
 import { SessionStore } from './core/identity/session-store';
 import { moveClock } from './core/identity/testing/clock';
 import { fakeAccessToken } from './core/identity/testing/fake-access-token';
+import { InvoicePage } from './features/finance/invoice-page';
+import { InvoicesPage } from './features/finance/invoices-page';
 import { ProformaPage } from './features/finance/proforma-page';
 import { ProformasPage } from './features/finance/proformas-page';
 import { HomePage } from './features/home/home-page';
@@ -402,6 +404,32 @@ describe('routes', () => {
 
       expect(harness.routeDebugElement?.componentInstance).toBeInstanceOf(ProformaPage);
       expect(TestBed.inject(Title).getTitle()).toBe('پیش‌فاکتور · کابلان');
+    });
+
+    // Finance area 3b.
+    it.each([
+      ['/finance/invoices', InvoicesPage, 'فاکتورهای بدون پیش‌فاکتور · کابلان'],
+      ['/finance/invoices/inv-10800', InvoicePage, 'فاکتور بدون پیش‌فاکتور · کابلان'],
+    ])('renders %s for a Sales Accountant while finance is on', async (url, page, title) => {
+      session.store(fakeAccessToken());
+      const harness = await RouterTestingHarness.create('/login');
+
+      const navigation = harness.navigateByUrl(url);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      httpMock
+        .expectOne({ method: 'GET', url: '/api/users/me' })
+        .flush({ id: '1', name: 'فرهادی', username: 'farhadi', role: Role.sales_accountant });
+      await answerFeatures({ finance: true });
+      await navigation;
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      TestBed.inject(ApplicationRef).tick();
+      httpMock
+        .expectOne({ method: 'GET', url: `/api${url}` })
+        .flush({ reference: 'inv-10800', items: [] });
+      await harness.fixture.whenStable();
+
+      expect(harness.routeDebugElement?.componentInstance).toBeInstanceOf(page);
+      expect(TestBed.inject(Title).getTitle()).toBe(title);
     });
 
     it('withholds a pro-forma’s page from a Factory Manager', async () => {

@@ -57,8 +57,9 @@ const ACTIVE = {
 
 /**
  * Money the company counts on from a pro-forma (design §5.3), derived from
- * one of its terms when it was approved with complete terms — Cablan's own
- * record, a local entity of the pro-forma's record with an identity given
+ * one of its terms when it was approved with complete terms — or from an
+ * invoice's own terms (area 3b), always firm — Cablan's own record, a local
+ * entity of the pro-forma's record (or the invoice's) with an identity given
  * when it is derived, stored, never recomputed from the terms (area 3 will
  * shrink forecasts by the user's choice). It keeps what the view shows of
  * it as it was derived. Never deleted, and never active again once out:
@@ -227,4 +228,16 @@ export function obligationTitle(
   return invoiceNumber === null
     ? termTitle
     : `${termTitle} فاکتور ${invoiceNumber}`;
+}
+
+/**
+ * How an invoice's own obligation is named outside its invoice's page (area
+ * 3b): «قسط 1 فاکتور 10800», with the invoice's reference in place of its
+ * number (`null`) once the sales data no longer holds it.
+ */
+export function invoiceObligationTitle(
+  termTitle: string,
+  invoice: { readonly reference: string; readonly number: string | null },
+): string {
+  return obligationTitle(termTitle, invoice.number ?? invoice.reference);
 }

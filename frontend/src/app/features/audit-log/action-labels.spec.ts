@@ -50,6 +50,10 @@ describe('ACTION_LABELS', () => {
     // Finance area 5: what was decided about a bounced cheque.
     ['ChequeReturnedToUnpaid', 'برگشت چک به پرداخت‌نشده'],
     ['ChequeAwaitingCollection', 'در انتظار وصول چک'],
+    // Finance area 3b: the terms of an invoice without a pro-forma.
+    ['InvoiceTermsRegistered', 'ثبت شرایط تسویه'],
+    ['InvoiceTermsChanged', 'تغییر شرایط تسویه'],
+    ['InvoiceTermsRemoved', 'حذف شرایط تسویه'],
   ] as const)("names the '%s' action in Persian", (action, label) => {
     expect(ACTION_LABELS[action]).toBe(label);
   });

@@ -6,6 +6,7 @@ import {
   CUSTOMER_CODE,
   deposit,
   prepaymentOf,
+  PROFORMA_SOURCE,
 } from '@finance/application/support/account-fixtures';
 import {
   approvedWithBrdTerms,
@@ -435,7 +436,7 @@ async function settledSut(
       13_000_000n,
       NOW,
       accountCode,
-      'ref-1',
+      PROFORMA_SOURCE,
       receipt,
     ),
   );

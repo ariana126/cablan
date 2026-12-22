@@ -105,7 +105,7 @@ InvoiceObligationView = { id: string; title: string; amount: number; dueDate: st
 - `SettlementRowDto`: `proformaReference?` and `invoiceReference?`. Exactly one is given, else 400 `validation-error`.
 - `ObligationRefView`: `proformaReference: string | null`, plus `invoiceReference: string | null` and `invoiceNumber: string | null`. The pro-forma pair is null for an invoice's own obligation; the invoice pair is null for a pro-forma's, also when a conversion made it.
 - R, for an invoice row: 404 `sales-invoice-not-found`, only when it is not in Nosa from the start date on (a wholly linked one can be paid); 404 `obligation-not-found` with the detail «این تعهد در این فاکتور یافت نشد.»; `obligation-of-another-customer`; `obligation-not-firm`; 400 `invoice-settled-from-another-account` «این فاکتور تسویه‌هایی از حساب مشتری دیگری دارد؛ ابتدا آن‌ها را برگردانید.»
-- The customers known to the list and the page include those of invoices with terms in force. `firmOutstanding` and `obligations` include the invoices'. `obligations` go by due date, then document number, then term order.
+- The customers known to the list and the page include those of invoices with terms in force. The page, and the opening credit, also know a customer named only by an unlinked invoice without terms (amended while building: the invoice's page links there); the list doesn't show one. `firmOutstanding` and `obligations` include the invoices'. `obligations` go by due date, then document number, then term order.
 
 **Sales plan (area 6)**
 - `SalesPlanEntryView` and `SalesPlanDecisionView` gain `invoiceReference: string | null`. A set one links to the invoice's page.

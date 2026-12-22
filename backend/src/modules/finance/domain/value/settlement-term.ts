@@ -68,7 +68,7 @@ export class SettlementTerm {
   ) {}
 
   static of(fields: SettlementTermFields): SettlementTerm {
-    assertAmount(fields.amount);
+    assertTermAmount(fields.amount);
     assertDue(fields.due);
     return new SettlementTerm(
       fields.prepayment,
@@ -91,7 +91,13 @@ export class SettlementTerm {
   }
 }
 
-function assertAmount(amount: TermAmount): void {
+/** «قسط <n>», the nth instalment's title (1-based). */
+export function instalmentTitle(place: number): string {
+  return `قسط ${place}`;
+}
+
+/** Refuses a Rial amount not above 0 and a percentage not a whole 1–100 (a plain `Error`). */
+export function assertTermAmount(amount: TermAmount): void {
   if (amount.kind === 'fixed' && amount.rials <= 0n) {
     throw new Error(`A term's amount is above 0 Rials, not ${amount.rials}`);
   }
@@ -109,11 +115,16 @@ function assertAmount(amount: TermAmount): void {
   }
 }
 
+/** Refuses days not a whole number ≥ 0 (a plain `Error`). */
+export function assertDueDays(days: number): void {
+  if (!(Number.isInteger(days) && days >= 0)) {
+    throw new Error(`A term's days are a whole number ≥ 0, not ${days}`);
+  }
+}
+
 function assertDue(due: TermDue): void {
   if (due.basis === 'date') return;
-  if (!(Number.isInteger(due.days) && due.days >= 0)) {
-    throw new Error(`A term's days are a whole number ≥ 0, not ${due.days}`);
-  }
+  assertDueDays(due.days);
   if (
     due.basis !== 'after-approval' &&
     !(Number.isInteger(due.deliveryNumber) && due.deliveryNumber > 0)
@@ -124,7 +135,10 @@ function assertDue(due: TermDue): void {
   }
 }
 
-function orderedMethods(methods: readonly PaymentMethod[]): PaymentMethod[] {
+/** The methods in `PAYMENT_METHODS` order; none, or one twice, is refused (a plain `Error`). */
+export function orderedMethods(
+  methods: readonly PaymentMethod[],
+): PaymentMethod[] {
   if (methods.length === 0) {
     throw new Error('A term has at least one payment method');
   }

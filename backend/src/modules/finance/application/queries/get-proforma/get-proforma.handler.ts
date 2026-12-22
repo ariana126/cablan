@@ -10,10 +10,8 @@ import {
   SALES_DOCUMENTS,
   type SalesDocuments,
 } from '@finance/domain/service/sales-documents.port';
-import { stillOwed } from '@finance/domain/value/account-amounts';
 import { CalendarDate } from '@finance/domain/value/calendar-date.vo';
 import { LinkedInvoice } from '@finance/domain/value/linked-invoice';
-import { Obligation } from '@finance/domain/value/obligation';
 import {
   bouncedChequeFlags,
   ProformaFlag,
@@ -28,11 +26,10 @@ import { IQueryHandler, QueryHandler } from '@nestjs/cqrs';
 
 import {
   ObligationInvoices,
-  ObligationSettlementDetail,
   ProformaDetail,
   ProformaInvoice,
 } from '../proforma.read-model';
-import { receiptReference } from '../receipt-references';
+import { settlementDetails } from '../settlement-details';
 import { GetProformaQuery } from './get-proforma.query';
 
 /**
@@ -75,7 +72,9 @@ export class GetProformaHandler implements IQueryHandler<GetProformaQuery> {
       start,
     );
     const settled = SettledObligations.of(
-      await this.settlements.activeOn([proforma.reference]),
+      await this.settlements.activeOn([
+        { document: 'proforma', reference: proforma.reference },
+      ]),
     );
     const receipts = await this.receiptsSettling(settled);
     const today = CalendarDate.inTehranOf(this.clock.now());
@@ -114,7 +113,11 @@ export class GetProformaHandler implements IQueryHandler<GetProformaQuery> {
       invoiceNumbers: new Map(
         linked.map((invoice) => [invoice.reference, invoice.number]),
       ),
-      obligationSettlements: settlementsOf(obligations, settled, receipts),
+      obligationSettlements: settlementDetails(
+        obligations.filter((obligation) => obligation.kind === 'firm'),
+        settled,
+        receipts,
+      ),
     };
   }
 
@@ -136,39 +139,6 @@ function customerFlags(
   return settled.fromAccountOtherThan(proforma.customer?.detailCode ?? null)
     ? ['customer-mismatch']
     : [];
-}
-
-/** Each firm obligation's settled and still-owed amounts and its settlements (design §5.2). */
-function settlementsOf(
-  obligations: readonly Obligation[],
-  settled: SettledObligations,
-  receipts: readonly Receipt[],
-): Map<string, ObligationSettlementDetail> {
-  return new Map(
-    obligations
-      .filter((obligation) => obligation.kind === 'firm')
-      .map((obligation) => {
-        const id = obligation.id.asString();
-        const amount = settled.settledOn(id);
-        return [
-          id,
-          {
-            settled: amount,
-            stillOwed: stillOwed(obligation.amount, amount),
-            settlements: settled.on(id).map((settlement) => ({
-              id: settlement.id,
-              kind: settlement.kind,
-              amount: settlement.amount,
-              accountDetailCode: settlement.accountDetailCode,
-              receipt:
-                settlement.receiptReference === null
-                  ? null
-                  : receiptReference(settlement.receiptReference, receipts),
-            })),
-          },
-        ];
-      }),
-  );
 }
 
 /** The linked invoices by date then number, then the unlinked ones an active conversion keeps. */

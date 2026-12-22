@@ -29,6 +29,9 @@ import { MaterialsImported } from '@products/domain/events/materials-imported.ev
 
 import { ConversionUndoneAuditHandler } from './finance/conversion-undone.handler';
 import { InvoiceConvertedAuditHandler } from './finance/invoice-converted.handler';
+import { InvoiceTermsChangedAuditHandler } from './finance/invoice-terms-changed.handler';
+import { InvoiceTermsRegisteredAuditHandler } from './finance/invoice-terms-registered.handler';
+import { InvoiceTermsRemovedAuditHandler } from './finance/invoice-terms-removed.handler';
 import { ProformaApprovedAuditHandler } from './finance/proforma-approved.handler';
 import { ProformaClosedAuditHandler } from './finance/proforma-closed.handler';
 import { ProformaDeliveriesChangedAuditHandler } from './finance/proforma-deliveries-changed.handler';
@@ -193,6 +196,16 @@ describe('EventHandlers', () => {
       expect.arrayContaining([
         InvoiceConvertedAuditHandler,
         ConversionUndoneAuditHandler,
+      ]),
+    );
+  });
+
+  it('subscribes the audit trail to every save and removal of an invoice’s own terms', () => {
+    expect(EventHandlers).toEqual(
+      expect.arrayContaining([
+        InvoiceTermsRegisteredAuditHandler,
+        InvoiceTermsChangedAuditHandler,
+        InvoiceTermsRemovedAuditHandler,
       ]),
     );
   });

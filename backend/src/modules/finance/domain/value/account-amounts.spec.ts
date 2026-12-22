@@ -3,11 +3,18 @@ import {
   creditBalance,
   obligationSettled,
   receiptAmounts,
+  SettledObligationRef,
   stillOwed,
 } from './account-amounts';
 
-const OBLIGATION = { proformaReference: 'ref-1', obligationId: 'ob-1' };
-const OTHER_OBLIGATION = { proformaReference: 'ref-1', obligationId: 'ob-2' };
+const OBLIGATION: SettledObligationRef = {
+  source: { document: 'proforma', reference: 'ref-1' },
+  obligationId: 'ob-1',
+};
+const OTHER_OBLIGATION: SettledObligationRef = {
+  source: { document: 'proforma', reference: 'ref-1' },
+  obligationId: 'ob-2',
+};
 
 function allocation(
   amount: bigint,

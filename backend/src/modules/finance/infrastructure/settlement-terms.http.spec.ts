@@ -1,10 +1,14 @@
 import { CustomerAccountReader } from '@finance/application/service/customer-account.reader';
+import { InvoiceAgreementReader } from '@finance/application/service/invoice-agreement.reader';
+import { InvoiceConversionReader } from '@finance/application/service/invoice-conversion.reader';
 import { ProformaObligationReader } from '@finance/application/service/proforma-obligation.reader';
 import { ProformaStatusReader } from '@finance/application/service/proforma-status.reader';
 import { FixedClock } from '@finance/application/support/fixed-clock';
 import { InMemoryCustomerAccountRepository } from '@finance/application/support/in-memory-customer-account-repository';
+import { InMemoryInvoiceAgreementRepository } from '@finance/application/support/in-memory-invoice-agreement-repository';
 import { InMemoryProformaStatusRepository } from '@finance/application/support/in-memory-proforma-status-repository';
 import { CustomerAccountRepository } from '@finance/domain/service/customer-account.repository';
+import { InvoiceAgreementRepository } from '@finance/domain/service/invoice-agreement.repository';
 import { ObligationSettlements } from '@finance/domain/service/obligation-settlements.port';
 import { ProformaStatusRepository } from '@finance/domain/service/proforma-status.repository';
 import { Clock, Role } from '@framework/domain';
@@ -87,6 +91,7 @@ describe('settlement terms and deliveries over HTTP', () => {
     const finance: DynamicModule = FinanceModule.register(TEST_STACK);
     const statuses = new InMemoryProformaStatusRepository();
     const accounts = new InMemoryCustomerAccountRepository();
+    const agreements = new InMemoryInvoiceAgreementRepository();
     sut = await signedInTestApp(
       [CqrsModule.forRoot(), finance, FinanceTestingModule.register(finance)],
       [
@@ -96,6 +101,9 @@ describe('settlement terms and deliveries over HTTP', () => {
         { token: CustomerAccountRepository, useValue: accounts },
         { token: CustomerAccountReader, useValue: accounts },
         { token: ObligationSettlements, useValue: accounts },
+        { token: InvoiceAgreementRepository, useValue: agreements },
+        { token: InvoiceAgreementReader, useValue: agreements },
+        { token: InvoiceConversionReader, useValue: statuses },
         { token: Clock, useValue: new FixedClock(NOW) },
       ],
     );

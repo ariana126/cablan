@@ -69,7 +69,7 @@ import {
   figureText,
   figureTitle,
   GOODS_SETTLEMENT_NOTE,
-  invoicesWithoutProformaText,
+  invoicesWithoutTermsTexts,
   NO_DECISIONS,
   NO_FIGURE,
   periodLabel,
@@ -264,8 +264,8 @@ export class SalesPlanPage {
   });
 
   protected readonly invoicesNotice = computed(() => {
-    const invoices = this.plan()?.invoicesWithoutProforma;
-    return invoices && invoices.count > 0 ? invoicesWithoutProformaText(invoices) : null;
+    const invoices = this.plan()?.invoicesWithoutTerms;
+    return invoices && invoices.count > 0 ? invoicesWithoutTermsTexts(invoices) : null;
   });
 
   protected readonly beyondRange = computed(() => {

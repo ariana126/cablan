@@ -87,7 +87,7 @@ function moveName(value: string): ProformaHistoryMove {
   return oneOf(PROFORMA_HISTORY_MOVES, value, 'a pro-forma history move');
 }
 
-function methodsOf(values: readonly string[]): PaymentMethod[] {
+export function methodsOf(values: readonly string[]): PaymentMethod[] {
   return values.map((value) =>
     oneOf(PAYMENT_METHODS, value, 'a payment method'),
   );
@@ -184,7 +184,12 @@ function toTerm(row: ProformaSettlementTermRow): SettlementTerm {
   });
 }
 
-function amountOf(row: ProformaSettlementTermRow): TermAmount {
+/** A stored term's amount, a pro-forma's or an invoice's. */
+export function amountOf(row: {
+  readonly reference: string;
+  readonly amountKind: string;
+  readonly amount: bigint | null;
+}): TermAmount {
   if (row.amountKind === 'remainder') return { kind: 'remainder' };
   if (row.amount === null) {
     throw new Error(
@@ -275,7 +280,7 @@ export function termRow(
 }
 
 /** Fixed Rials, the whole percentage, or `null` for the remainder. */
-function storedAmount(amount: TermAmount): bigint | null {
+export function storedAmount(amount: TermAmount): bigint | null {
   if (amount.kind === 'fixed') return amount.rials;
   if (amount.kind === 'percentage') return BigInt(amount.percent);
   return null;

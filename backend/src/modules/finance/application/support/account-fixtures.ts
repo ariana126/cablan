@@ -1,4 +1,5 @@
 import { CustomerAccount } from '@finance/domain/customer-account.aggregate';
+import { ObligationSource } from '@finance/domain/value/account-amounts';
 import { CalendarDate } from '@finance/domain/value/calendar-date.vo';
 import { ChequeStanding } from '@finance/domain/value/cheque-standing';
 import { Obligation } from '@finance/domain/value/obligation';
@@ -10,6 +11,10 @@ import { SettledObligations } from '@finance/domain/value/settled-obligations';
 
 export const CUSTOMER_CODE = '02/1/002';
 export const CUSTOMER_NAME = 'الکتریک پارس';
+export const PROFORMA_SOURCE: ObligationSource = {
+  document: 'proforma',
+  reference: 'ref-1',
+};
 
 /** A deposit of the customer in voucher `voucher`, 1405/09/24 unless said. */
 export function deposit(
@@ -75,15 +80,15 @@ export function bounced(
 
 /**
  * The account of `detailCode` with `amount` of `receipt` allocated to
- * `obligation` of `proformaReference` (version 1), events released — as if
- * that customer settled it when the pro-forma was theirs.
+ * `obligation` of `source` (version 1), events released — as if
+ * that customer settled it when the document was theirs.
  */
 export function accountSettling(
   obligation: Obligation,
   amount: bigint,
   at: Date,
   detailCode = CUSTOMER_CODE,
-  proformaReference = 'ref-1',
+  source: ObligationSource = PROFORMA_SOURCE,
   receipt: Receipt = deposit('520', amount),
 ): CustomerAccount {
   const account = CustomerAccount.opened(detailCode);
@@ -96,8 +101,8 @@ export function accountSettling(
         target: {
           found: 'obligation',
           obligation: {
-            proformaReference,
-            proformaNumber: '1405090801',
+            source,
+            documentNumber: '1405090801',
             obligationId: obligation.id.asString(),
             title: obligation.termTitle,
             kind: 'firm',
@@ -143,8 +148,8 @@ export function accountSpendingCreditOf(
         target: {
           found: 'obligation',
           obligation: {
-            proformaReference: 'ref-1',
-            proformaNumber: '1405090801',
+            source: PROFORMA_SOURCE,
+            documentNumber: '1405090801',
             obligationId: obligation.id.asString(),
             title: obligation.termTitle,
             kind: 'firm',

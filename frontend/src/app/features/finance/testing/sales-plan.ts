@@ -48,6 +48,7 @@ export const SALES_PLAN = {
       title: 'واریز به ملی 6007',
       chequeState: null,
       proformaReference: null,
+      invoiceReference: null,
     },
     {
       column: 'received',
@@ -58,6 +59,7 @@ export const SALES_PLAN = {
       title: 'واریز به ملت',
       chequeState: null,
       proformaReference: null,
+      invoiceReference: null,
     },
     {
       column: 'cheques',
@@ -68,6 +70,7 @@ export const SALES_PLAN = {
       title: 'چک 594227',
       chequeState: 'passed-on',
       proformaReference: null,
+      invoiceReference: null,
     },
     {
       column: 'firm',
@@ -78,6 +81,7 @@ export const SALES_PLAN = {
       title: 'قسط 1 فاکتور 10347 · 1405090801',
       chequeState: null,
       proformaReference: '20-1405090801',
+      invoiceReference: null,
     },
     {
       column: 'forecast',
@@ -88,6 +92,7 @@ export const SALES_PLAN = {
       title: 'قسط 1 · 1405090801',
       chequeState: null,
       proformaReference: '20-1405090801',
+      invoiceReference: null,
     },
   ],
   decisions: [
@@ -98,6 +103,7 @@ export const SALES_PLAN = {
       customer: PARS,
       title: 'پیش‌پرداخت · 1405090801',
       proformaReference: '20-1405090801',
+      invoiceReference: null,
     },
     {
       kind: 'overdue-firm',
@@ -106,6 +112,7 @@ export const SALES_PLAN = {
       customer: { detailCode: '02/1/009', name: null },
       title: 'قسط 1 · 1405090802',
       proformaReference: '20-1405090802',
+      invoiceReference: null,
     },
     {
       kind: 'bounced-cheque',
@@ -114,6 +121,7 @@ export const SALES_PLAN = {
       customer: PARS,
       title: 'چک 594300',
       proformaReference: null,
+      invoiceReference: null,
     },
     {
       kind: 'proforma-missing',
@@ -122,10 +130,20 @@ export const SALES_PLAN = {
       customer: null,
       title: 'پیش‌فاکتور 20-1405080001',
       proformaReference: null,
+      invoiceReference: null,
+    },
+    {
+      kind: 'sales-invoice-mismatch',
+      dueDate: null,
+      amount: 50000000,
+      customer: PANAHANDEH,
+      title: 'فاکتور 10800',
+      proformaReference: null,
+      invoiceReference: 'inv-10800',
     },
   ],
   waiting: { unallocated: 20000000, credit: 7000000 },
-  invoicesWithoutProforma: { count: 88, amount: 1770379815710 },
+  invoicesWithoutTerms: { count: 88, amount: 1770379815710 },
   customers: [PARS, PANAHANDEH, { detailCode: '02/9/001', name: null }],
 };
 
@@ -146,5 +164,5 @@ export const EMPTY_SALES_PLAN = {
   entries: [],
   decisions: [],
   waiting: { unallocated: 0, credit: 0 },
-  invoicesWithoutProforma: { count: 0, amount: 0 },
+  invoicesWithoutTerms: { count: 0, amount: 0 },
 };

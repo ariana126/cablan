@@ -59,6 +59,14 @@ describe('SalesPlanEntriesDialog', () => {
     ]);
   });
 
+  it('links an invoice’s own obligation to the invoice', async () => {
+    const { root } = await open([
+      { ...ENTRIES[3], proformaReference: null, invoiceReference: 'inv-10800' },
+    ]);
+
+    expect(root.querySelector('table a')?.getAttribute('href')).toBe('/finance/invoices/inv-10800');
+  });
+
   it('counts and totals every record, not only the page shown', async () => {
     const many = Array.from({ length: 25 }, () => ({ ...ENTRIES[1], amount: 1000 }));
     const { root, rows } = await open(many);

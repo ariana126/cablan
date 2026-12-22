@@ -47,7 +47,7 @@ function settlementOn(
     id: `settlement-of-${obligation.id.asString()}`,
     kind: 'allocation',
     accountDetailCode: '02/1/002',
-    proformaReference: 'ref-1',
+    source: { document: 'proforma', reference: 'ref-1' },
     obligationId: obligation.id.asString(),
     amount,
     receiptReference: 'rcp-520-1',
@@ -57,7 +57,7 @@ function settlementOn(
 }
 
 function settled(...obligations: Obligation[]): SettledObligations {
-  return SettledObligations.underCustomerLock(
+  return SettledObligations.underLock(
     obligations.map((each) => settlementOn(each)),
   );
 }

@@ -168,30 +168,45 @@ export class InMemorySalesDocuments implements SalesDocuments {
     return linked.filter((invoice) => invoice.proformaReference === reference);
   }
 
-  /** Each invoice from the start on for its total less its lines naming a held series-20 pro-forma, when that is above 0. */
+  /** Each invoice from the start on for its total less its linked lines, when that is above 0. */
   invoicesWithoutProformaSince(
     start: FinanceStartDate,
   ): Promise<UnlinkedInvoice[]> {
-    const linkable = new Set(
-      this.held
-        .filter((held) => held.series === PROFORMA_SERIES)
-        .map((held) => held.number),
-    );
     return Promise.resolve(
-      this.invoices
-        .map((invoice) => ({
-          reference: `inv-${invoice.number}`,
-          number: invoice.number,
-          date: CalendarDate.fromString(invoice.date),
-          customer: invoice.customer ?? null,
-          amount: invoice.lines
-            .filter((line) => linkable.has(line.proformaNumber))
-            .reduce((rest, line) => rest - line.amount, invoice.totalAmount),
-        }))
-        .filter(
-          (invoice) => start.includes(invoice.date) && invoice.amount > 0n,
-        ),
+      this.unlinkedParts(start).filter(
+        (invoice) => start.includes(invoice.date) && invoice.amount > 0n,
+      ),
     );
+  }
+
+  /** (Area 3b) whatever their date or link. */
+  invoicesByReferences(
+    references: readonly string[],
+    start: FinanceStartDate,
+  ): Promise<UnlinkedInvoice[]> {
+    const asked = new Set(references);
+    return Promise.resolve(
+      this.unlinkedParts(start).filter((invoice) =>
+        asked.has(invoice.reference),
+      ),
+    );
+  }
+
+  /** Every held invoice, its lines naming a held series-20 pro-forma from the start on taken off its total. */
+  private unlinkedParts(start: FinanceStartDate): UnlinkedInvoice[] {
+    const linkable = new Set(
+      this.since(start).map(({ proforma }) => proforma.number),
+    );
+    return this.invoices.map((invoice) => ({
+      reference: `inv-${invoice.number}`,
+      number: invoice.number,
+      date: CalendarDate.fromString(invoice.date),
+      customer: invoice.customer ?? null,
+      amount: invoice.lines
+        .filter((line) => linkable.has(line.proformaNumber))
+        .reduce((rest, line) => rest - line.amount, invoice.totalAmount),
+      totalAmount: invoice.totalAmount,
+    }));
   }
 
   /** (Area 4) the customers' receipts from the start on, grouped as design §5.1 says. */

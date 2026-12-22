@@ -13,9 +13,13 @@ export class StubSalesDocuments implements SalesDocuments {
   private answer: ProformaSummary[] = [];
   private invoices: LinkedInvoice[] = [];
   private unlinked: UnlinkedInvoice[] = [];
+  private held: UnlinkedInvoice[] | null = null;
   private receipts: Receipt[] = [];
   public receiptReads = 0;
   public invoiceReads = 0;
+  public unlinkedReads = 0;
+  /** The references each `invoicesByReferences` asked for, in turn. */
+  public readonly invoicesAsked: string[][] = [];
   private readonly aliases = new Map<string, string>();
   private unreachable = false;
   private lockHeld: () => boolean = () => false;
@@ -40,6 +44,14 @@ export class StubSalesDocuments implements SalesDocuments {
   /** The invoices without a pro-forma, unfiltered by the start date. */
   leavesUnlinked(...invoices: UnlinkedInvoice[]): void {
     this.unlinked = invoices;
+  }
+
+  /**
+   * The invoices it finds by reference, whatever their date or link — those
+   * `leavesUnlinked` was given until told otherwise.
+   */
+  holdsInvoices(...invoices: UnlinkedInvoice[]): void {
+    this.held = invoices;
   }
 
   /** The receipts it holds, unfiltered by the start date. */
@@ -125,7 +137,25 @@ export class StubSalesDocuments implements SalesDocuments {
         SalesDataUnavailable.because('the source is unreachable'),
       );
     }
+    this.unlinkedReads += 1;
     return Promise.resolve([...this.unlinked]);
+  }
+
+  invoicesByReferences(
+    references: readonly string[],
+  ): Promise<UnlinkedInvoice[]> {
+    this.assertNotLocked();
+    if (this.unreachable) {
+      return Promise.reject(
+        SalesDataUnavailable.because('the source is unreachable'),
+      );
+    }
+    this.invoicesAsked.push([...references]);
+    return Promise.resolve(
+      (this.held ?? this.unlinked).filter((invoice) =>
+        references.includes(invoice.reference),
+      ),
+    );
   }
 
   receiptsSince(): Promise<Receipt[]> {

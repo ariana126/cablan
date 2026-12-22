@@ -23,6 +23,7 @@ export const DECISION_KINDS = [
   'proforma-mismatch',
   'proforma-missing',
   'incomplete-terms',
+  'sales-invoice-mismatch',
 ] as const;
 export type DecisionKind = (typeof DECISION_KINDS)[number];
 
@@ -56,6 +57,19 @@ export interface PlanProforma {
   readonly obligations: readonly PlanObligation[];
 }
 
+/** What the plan reads of an invoice with terms of its own (area 3b): the sales data's facts now, and its agreement's. */
+export interface PlanInvoice {
+  readonly reference: string;
+  /** `null`: the sales data no longer holds it from the start date on. */
+  readonly number: string | null;
+  /** Its customer now; `null` when it matches no detail account, or is not held. */
+  readonly customer: PlanCustomer | null;
+  /** Its terms or its customer no longer match the sales data. */
+  readonly mismatched: boolean;
+  /** The active ones alone. */
+  readonly obligations: readonly PlanObligation[];
+}
+
 /** What the plan reads of a receipt, on the account of `customer`. */
 export interface PlanReceipt {
   readonly reference: string;
@@ -81,6 +95,8 @@ export interface PlanEntry {
   readonly title: string;
   readonly chequeState: ChequeState | null;
   readonly proformaReference: string | null;
+  /** The invoice whose own terms an obligation came from; one converted on a pro-forma names the pro-forma alone. */
+  readonly invoiceReference: string | null;
 }
 
 /** An amount left out of the plan until someone decides on it. */
@@ -91,6 +107,8 @@ export interface PlanDecision {
   readonly customer: PlanCustomer | null;
   readonly title: string;
   readonly proformaReference: string | null;
+  /** The invoice whose own terms an obligation came from; one converted on a pro-forma names the pro-forma alone. */
+  readonly invoiceReference: string | null;
 }
 
 /** The columns' totals, in Rial, `unallocated` being part of the first two. */
@@ -110,20 +128,24 @@ export interface SalesPlanItems {
 /**
  * What counts in the sales plan and what is left out of it to be decided on
  * (area 6, design §4.1, §4.4) — each amount in one place at most: a receipt
- * is a column's or a decision's, whole; a pro-forma out of step with the
- * sales data is one decision for all it still owes. What owes nothing, or
+ * is a column's or a decision's, whole; a pro-forma or an invoice out of step
+ * with the sales data is one decision for all it still owes. What owes nothing, or
  * leaves nothing to decide, is in neither. Sorted: the entries by date,
  * column, then title; the decisions by kind, due date, then title.
  */
 export function salesPlan(sources: {
   today: CalendarDate;
   proformas: readonly PlanProforma[];
+  invoices: readonly PlanInvoice[];
   receipts: readonly PlanReceipt[];
 }): SalesPlanItems {
   const placed = [
     ...sources.receipts.map((receipt) => placeReceipt(receipt)),
     ...sources.proformas.flatMap((proforma) =>
       placeProforma(proforma, sources.today),
+    ),
+    ...sources.invoices.flatMap((invoice) =>
+      placeInvoice(invoice, sources.today),
     ),
   ];
   return {
@@ -173,6 +195,7 @@ function placeReceipt(item: PlanReceipt): PlanEntry | PlanDecision | null {
     customer,
     title: receiptTitle(receipt, item.reference),
     proformaReference: null,
+    invoiceReference: null,
   };
   if (receipt === null) {
     return { ...about, kind: 'receipt-mismatch', dueDate: null, amount: used };
@@ -214,7 +237,7 @@ function placeProforma(
   today: CalendarDate,
 ): (PlanEntry | PlanDecision)[] {
   const { reference, number, customer, obligations } = proforma;
-  const owed = obligations.reduce((sum, each) => sum + each.stillOwed, 0n);
+  const owed = owedOf(obligations);
   if (number === null) {
     return [
       {
@@ -224,15 +247,16 @@ function placeProforma(
         customer: null,
         title: `پیش‌فاکتور ${reference}`,
         proformaReference: null,
+        invoiceReference: null,
       },
     ];
   }
-  const whole = {
-    dueDate: null,
+  const about = {
     customer,
-    title: `پیش‌فاکتور ${number}`,
     proformaReference: reference,
+    invoiceReference: null,
   };
+  const whole = { ...about, dueDate: null, title: `پیش‌فاکتور ${number}` };
   if (proforma.mismatched) {
     return [{ ...whole, kind: 'proforma-mismatch', amount: owed }];
   }
@@ -240,23 +264,63 @@ function placeProforma(
     const amount = obligations.length === 0 ? proforma.finalAmount : owed;
     return [{ ...whole, kind: 'incomplete-terms', amount }];
   }
+  return placeObligations(obligations, about, number, today);
+}
+
+/** An invoice out of step with the sales data is one decision for all it still owes, else each obligation (area 3b, design §5.7). */
+function placeInvoice(
+  invoice: PlanInvoice,
+  today: CalendarDate,
+): (PlanEntry | PlanDecision)[] {
+  const { reference, customer, obligations } = invoice;
+  const title = `فاکتور ${invoice.number ?? reference}`;
+  const about = {
+    customer,
+    proformaReference: null,
+    invoiceReference: reference,
+  };
+  if (invoice.mismatched) {
+    const amount = owedOf(obligations);
+    return [
+      {
+        ...about,
+        kind: 'sales-invoice-mismatch',
+        dueDate: null,
+        amount,
+        title,
+      },
+    ];
+  }
+  return placeObligations(obligations, about, title, today);
+}
+
+/** Each in its column on its due date, or overdue; titled «<obligation> · <document>». */
+function placeObligations(
+  obligations: readonly PlanObligation[],
+  about: Pick<PlanEntry, 'customer' | 'proformaReference' | 'invoiceReference'>,
+  document: string,
+  today: CalendarDate,
+): (PlanEntry | PlanDecision)[] {
   return obligations.map(({ kind, dueDate, stillOwed, title }) => {
-    const about = {
+    const owed = {
+      ...about,
       amount: stillOwed,
-      customer,
-      title: `${title} · ${number}`,
-      proformaReference: reference,
+      title: `${title} · ${document}`,
     };
     return dueDate.isBefore(today)
-      ? { ...about, kind: `overdue-${kind}` as const, dueDate }
+      ? { ...owed, kind: `overdue-${kind}` as const, dueDate }
       : {
-          ...about,
+          ...owed,
           column: kind,
           date: dueDate,
           unallocated: 0n,
           chequeState: null,
         };
   });
+}
+
+function owedOf(obligations: readonly PlanObligation[]): bigint {
+  return obligations.reduce((sum, each) => sum + each.stillOwed, 0n);
 }
 
 /** Earliest first, no date last. */

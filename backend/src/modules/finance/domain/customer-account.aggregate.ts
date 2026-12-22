@@ -24,6 +24,8 @@ import { CreditAlreadySpent } from './exceptions/credit-already-spent.exception'
 import { CreditBalanceExceeded } from './exceptions/credit-balance-exceeded.exception';
 import { CreditBalanceNegative } from './exceptions/credit-balance-negative.exception';
 import { CustomerAccountChanged } from './exceptions/customer-account-changed.exception';
+import { InvoiceObligationNotFound } from './exceptions/invoice-obligation-not-found.exception';
+import { InvoiceSettledFromAnotherAccount } from './exceptions/invoice-settled-from-another-account.exception';
 import { ObligationAmountExceeded } from './exceptions/obligation-amount-exceeded.exception';
 import { ObligationNotFirm } from './exceptions/obligation-not-firm.exception';
 import { ObligationNotFound } from './exceptions/obligation-not-found.exception';
@@ -35,6 +37,7 @@ import { ReceiptHasSettlements } from './exceptions/receipt-has-settlements.exce
 import { ReceiptIsSetAside } from './exceptions/receipt-is-set-aside.exception';
 import { ReceiptNotFound } from './exceptions/receipt-not-found.exception';
 import { ReceiptNotSetAside } from './exceptions/receipt-not-set-aside.exception';
+import { SalesInvoiceNotFound } from './exceptions/sales-invoice-not-found.exception';
 import { SettlementAlreadyUndone } from './exceptions/settlement-already-undone.exception';
 import { SettlementAmountZero } from './exceptions/settlement-amount-zero.exception';
 import { SettlementNotFound } from './exceptions/settlement-not-found.exception';
@@ -44,6 +47,7 @@ import {
   obligationSettled,
   ReceiptAmounts,
   receiptAmounts,
+  sameSource,
   SettledObligationRef,
   stillOwed,
 } from './value/account-amounts';
@@ -60,7 +64,11 @@ import { StoredChequeWait } from './value/cheque-wait';
 import { requiredReason } from './value/reason';
 import { bounceOf, Receipt, receiptLabel } from './value/receipt';
 import { SetAside, SetAsideView, StoredSetAside } from './value/set-aside';
-import { SettleableObligation, SettlementRow } from './value/settlement-target';
+import {
+  SettleableObligation,
+  SettlementRow,
+  SettlementTarget,
+} from './value/settlement-target';
 
 /** Who writes on an account, when, and the customer's name the sales data gives now (the audit entry's subject). */
 export interface AccountWriteContext {
@@ -73,7 +81,7 @@ export interface AccountWriteContext {
 /**
  * How an undo or a bring-back names what it concerns in its event, as the
  * sales data has it now: a receipt by reference (labelled by reference when
- * the sales data no longer holds it), an obligation by pro-forma and id.
+ * the sales data no longer holds it), an obligation by document and id.
  */
 export interface AccountDescriber {
   receipt(reference: string): ReceiptSnapshot;
@@ -115,10 +123,10 @@ export interface SettlementConcern {
  * reads now, checked at every write that takes from a receipt) and **the
  * credit balance never goes negative** (a spend, a move back, a lowered
  * opening credit). "No obligation settled beyond its amount" holds here too:
- * every settlement of a pro-forma's obligations comes from one account (a
- * row on a pro-forma settled from another is refused) and an obligation's
+ * every settlement of a document's obligations comes from one account (a
+ * row on a pro-forma or an invoice settled from another is refused) and an obligation's
  * amount never changes. Only active firm obligations of the customer's own
- * pro-formas are settled (R3, R5); methods are never enforced (R11).
+ * pro-formas and invoices are settled (R3, R5); methods are never enforced (R11).
  *
  * Every write first checks the version the user saw, then what it names,
  * then its amounts or reason — the order the HTTP contract pins — and a
@@ -807,42 +815,31 @@ export class CustomerAccount extends AggregateRoot {
   }
 
   /**
-   * A row's checks, in the contract's order (R): its pro-forma in the sales
-   * data now, the obligation in its record, the pro-forma this customer's
-   * now, the obligation active and firm, and no obligation of the pro-forma
-   * settled from another account.
+   * A row's checks, in the contract's order (R): its document in the sales
+   * data now, the obligation in that document's record, the document this
+   * customer's now, the obligation active and firm, and no obligation of the
+   * document settled from another account.
    */
   private assertSettleable(row: SettlementRow): SettleableObligation {
     const { target } = row;
-    if (target.found === 'no-proforma') {
-      throw new SettlementProformaNotFound(target.proformaReference);
-    }
-    if (target.found === 'no-obligation') {
-      throw new ObligationNotFound(
-        target.proformaReference,
-        target.obligationId,
-      );
-    }
+    if (target.found !== 'obligation') throw missing(target);
     const { obligation } = target;
+    const { reference } = obligation.source;
     if (obligation.customerDetailCode !== this.detailCode()) {
-      throw new ObligationOfAnotherCustomer(
-        obligation.proformaReference,
-        obligation.obligationId,
-      );
+      throw new ObligationOfAnotherCustomer(reference, obligation.obligationId);
     }
     if (!obligation.active || obligation.kind !== 'firm') {
-      throw new ObligationNotFirm(
-        obligation.proformaReference,
-        obligation.obligationId,
-      );
+      throw new ObligationNotFirm(reference, obligation.obligationId);
     }
     if (!obligation.settled.readUnderLock) {
       throw new Error(
-        `The settlements of ${obligation.proformaReference} were not read under the customer lock`,
+        `The settlements of ${reference} were not read under the lock`,
       );
     }
     if (obligation.settled.fromAccountOtherThan(this.detailCode())) {
-      throw new ProformaSettledFromAnotherAccount(obligation.proformaReference);
+      throw obligation.source.document === 'invoice'
+        ? new InvoiceSettledFromAnotherAccount(reference)
+        : new ProformaSettledFromAnotherAccount(reference);
     }
     return obligation;
   }
@@ -875,7 +872,7 @@ export class CustomerAccount extends AggregateRoot {
       );
       if (asked.get(keyOf(target))! > owed) {
         throw new ObligationAmountExceeded(
-          target.proformaReference,
+          target.source.reference,
           target.obligationId,
         );
       }
@@ -888,13 +885,13 @@ export class CustomerAccount extends AggregateRoot {
       (settlement) =>
         settlement.active &&
         settlement.obligation !== null &&
-        settlement.obligation.proformaReference === target.proformaReference &&
+        sameSource(settlement.obligation.source, target.source) &&
         settlement.obligation.obligationId === target.obligationId &&
         !target.settled.includes(settlement.id.asString()),
     );
     if (missing !== undefined) {
       throw new Error(
-        `The settlements read for ${target.proformaReference} lack ${missing.id.asString()} of account ${this.detailCode()}`,
+        `The settlements read for ${target.source.reference} lack ${missing.id.asString()} of account ${this.detailCode()}`,
       );
     }
   }
@@ -1043,15 +1040,34 @@ const UNDO_ACTIONS: Readonly<Record<AccountSettlementKind, AccountAction>> = {
   'credit-spend': 'undo-credit-spend',
 };
 
+/** The refusal of a row whose document or obligation was not found. */
+function missing(
+  target: Exclude<SettlementTarget, { found: 'obligation' }>,
+): Error {
+  const { document, reference } = target.source;
+  if (target.found === 'no-document') {
+    return document === 'invoice'
+      ? new SalesInvoiceNotFound(reference)
+      : new SettlementProformaNotFound(reference);
+  }
+  return document === 'invoice'
+    ? new InvoiceObligationNotFound(reference, target.obligationId)
+    : new ObligationNotFound(reference, target.obligationId);
+}
+
 function refOf(obligation: SettleableObligation): SettledObligationRef {
   return {
-    proformaReference: obligation.proformaReference,
+    source: obligation.source,
     obligationId: obligation.obligationId,
   };
 }
 
 function keyOf(obligation: SettleableObligation): string {
-  return `${obligation.proformaReference}\u0000${obligation.obligationId}`;
+  return [
+    obligation.source.document,
+    obligation.source.reference,
+    obligation.obligationId,
+  ].join('\u0000');
 }
 
 function sumOf(amounts: readonly bigint[]): bigint {
@@ -1071,8 +1087,8 @@ function amountSnapshot(
   amount: bigint,
 ): SettledAmountSnapshot {
   return {
-    proformaReference: obligation.proformaReference,
-    proformaNumber: obligation.proformaNumber,
+    source: obligation.source,
+    documentNumber: obligation.documentNumber,
     title: obligation.title,
     amount: amount.toString(),
   };

@@ -172,6 +172,9 @@ describe('AuditLogChangesDialog', () => {
     ['RegisteredTemporarily', 'موقتاً ثبت‌شده توسط مصطفی'],
     ['ChequeReturnedToUnpaid', 'چک به پرداخت‌نشده برگشته توسط مصطفی'],
     ['ChequeAwaitingCollection', 'چک در انتظار وصول گذاشته‌شده توسط مصطفی'],
+    ['InvoiceTermsRegistered', 'شرایط تسویه ثبت‌شده توسط مصطفی'],
+    ['InvoiceTermsChanged', 'شرایط تسویه تغییرکرده توسط مصطفی'],
+    ['InvoiceTermsRemoved', 'شرایط تسویه حذف‌شده توسط مصطفی'],
   ] as const)('names a %s entry by what the actor did', async (action, subtitle) => {
     const { fixture, httpMock, root } = setUp({ ...data, action });
 

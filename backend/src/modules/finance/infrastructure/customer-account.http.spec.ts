@@ -1,10 +1,18 @@
 import { CustomerAccountReader } from '@finance/application/service/customer-account.reader';
+import { InvoiceAgreementReader } from '@finance/application/service/invoice-agreement.reader';
+import { InvoiceConversionReader } from '@finance/application/service/invoice-conversion.reader';
 import { ProformaObligationReader } from '@finance/application/service/proforma-obligation.reader';
 import { ProformaStatusReader } from '@finance/application/service/proforma-status.reader';
 import { FixedClock } from '@finance/application/support/fixed-clock';
 import { InMemoryCustomerAccountRepository } from '@finance/application/support/in-memory-customer-account-repository';
+import { InMemoryInvoiceAgreementRepository } from '@finance/application/support/in-memory-invoice-agreement-repository';
 import { InMemoryProformaStatusRepository } from '@finance/application/support/in-memory-proforma-status-repository';
+import {
+  INVOICE_CUSTOMER,
+  invoiceWithTerms,
+} from '@finance/application/support/invoice-fixtures';
 import { CustomerAccountRepository } from '@finance/domain/service/customer-account.repository';
+import { InvoiceAgreementRepository } from '@finance/domain/service/invoice-agreement.repository';
 import { ObligationSettlements } from '@finance/domain/service/obligation-settlements.port';
 import { ProformaStatusRepository } from '@finance/domain/service/proforma-status.repository';
 import { Clock, Role } from '@framework/domain';
@@ -80,6 +88,8 @@ const DEPOSIT = {
 const PREPAYMENT_REF: unknown = expect.objectContaining({
   proformaReference: REF,
   proformaNumber: '1405090801',
+  invoiceReference: null,
+  invoiceNumber: null,
   title: 'پیش‌پرداخت',
 });
 /** The deposit as a reference to it reads. */
@@ -117,11 +127,13 @@ interface Account {
 
 describe('customer accounts over HTTP (area 4)', () => {
   let sut: SignedInTestApp;
+  let agreements: InMemoryInvoiceAgreementRepository;
 
   beforeEach(async () => {
     const finance: DynamicModule = FinanceModule.register(TEST_STACK);
     const statuses = new InMemoryProformaStatusRepository();
     const accounts = new InMemoryCustomerAccountRepository();
+    agreements = new InMemoryInvoiceAgreementRepository();
     sut = await signedInTestApp(
       [CqrsModule.forRoot(), finance, FinanceTestingModule.register(finance)],
       [
@@ -131,6 +143,9 @@ describe('customer accounts over HTTP (area 4)', () => {
         { token: CustomerAccountRepository, useValue: accounts },
         { token: CustomerAccountReader, useValue: accounts },
         { token: ObligationSettlements, useValue: accounts },
+        { token: InvoiceAgreementRepository, useValue: agreements },
+        { token: InvoiceAgreementReader, useValue: agreements },
+        { token: InvoiceConversionReader, useValue: statuses },
         { token: Clock, useValue: new FixedClock(NOW) },
       ],
     );
@@ -931,6 +946,206 @@ describe('customer accounts over HTTP (area 4)', () => {
         }),
       );
       expect(negative.body).toEqual(problem('validation-error', 400));
+    });
+  });
+
+  it('opens for a customer only an invoice without terms names, and takes its opening credit', async () => {
+    const { detailCode } = INVOICE_CUSTOMER;
+    await seed('/api/testing/finance/invoices', {
+      invoices: [
+        {
+          number: '10800',
+          date: '2026-12-24',
+          totalAmount: 50_000_000,
+          customer: INVOICE_CUSTOMER,
+          lines: [],
+        },
+      ],
+    });
+    const read = async (path: string, query: object) =>
+      request(sut.app.getHttpServer())
+        .get(`/api/finance/${path}`)
+        .query(query)
+        .set('Authorization', await sut.bearerFor(Role.SalesManager));
+
+    const listed = await read('customer-accounts', {});
+    const opened = await read('customer-account', { detailCode });
+    const unknown = await read('customer-account', { detailCode: '09/9/999' });
+    await saved(
+      'customer-account/opening-credit',
+      { detailCode, expectedVersion: 0, amount: 1_000_000, reason: 'مانده' },
+      Role.SystemAdmin,
+    );
+    const credited = await read('customer-account', { detailCode });
+
+    expect(listed.status).toBe(200);
+    expect(JSON.stringify(listed.body)).not.toContain(detailCode);
+    expect(opened.status).toBe(200);
+    expect(opened.body).toMatchObject({
+      name: 'پناهنده',
+      version: 0,
+      receipts: [],
+      obligations: [],
+    });
+    expect(unknown.status).toBe(404);
+    expect(credited.body).toMatchObject({ openingCredit: 1_000_000 });
+  });
+
+  describe('an invoice’s own obligations (area 3b)', () => {
+    const PANAHANDEH = INVOICE_CUSTOMER.detailCode;
+    let instalmentId: string;
+
+    beforeEach(async () => {
+      const agreement = invoiceWithTerms();
+      agreements.holds(agreement);
+      instalmentId = agreement.obligations()[0].id.asString();
+      await seed('/api/testing/finance/invoices', {
+        invoices: [
+          {
+            number: '10800',
+            date: '2026-12-24',
+            totalAmount: 50_000_000,
+            customer: INVOICE_CUSTOMER,
+            lines: [],
+          },
+        ],
+      });
+      await seed('/api/testing/finance/receipts', {
+        receipts: [{ ...DEPOSIT, customer: INVOICE_CUSTOMER }],
+        cheques: [],
+      });
+    });
+
+    const allocation = (row: object) => ({
+      detailCode: PANAHANDEH,
+      expectedVersion: 0,
+      receiptReference: RECEIPT,
+      rows: [{ obligationId: instalmentId, amount: 5_000_000, ...row }],
+    });
+
+    async function page(): Promise<Account> {
+      const response = await request(sut.app.getHttpServer())
+        .get('/api/finance/customer-account')
+        .query({ detailCode: PANAHANDEH })
+        .set('Authorization', await sut.bearerFor(Role.SalesManager));
+      expect(response.status).toBe(200);
+      return response.body as Account;
+    }
+
+    it('are paid by invoiceReference and shown with the invoice’s pair', async () => {
+      await saved(
+        'customer-account/allocations',
+        allocation({ invoiceReference: 'inv-10800' }),
+      );
+
+      const shown = await page();
+      const ref = {
+        proformaReference: null,
+        proformaNumber: null,
+        invoiceReference: 'inv-10800',
+        invoiceNumber: '10800',
+        obligationId: instalmentId,
+        title: 'قسط 1 فاکتور 10800',
+      };
+      expect(shown.firmOutstanding).toBe(45_000_000);
+      expect(shown.obligations[0]).toMatchObject({
+        ...ref,
+        settled: 5_000_000,
+        stillOwed: 15_000_000,
+      });
+      expect(shown.settlements[0]).toMatchObject({ obligation: ref });
+      expect(shown.history[0]).toMatchObject({ obligation: ref });
+    });
+
+    it.each([
+      [
+        'both references',
+        { proformaReference: REF, invoiceReference: 'inv-1' },
+      ],
+      ['neither', {}],
+      ['nulls', { proformaReference: null, invoiceReference: null }],
+      ['an empty invoice reference', { invoiceReference: '' }],
+    ])('refuse a row with %s as a validation error', async (_, row) => {
+      const response = await send(
+        'customer-account/allocations',
+        allocation(row),
+      );
+
+      expect(response.body).toEqual(problem('validation-error', 400));
+    });
+
+    it('take a null beside the reference given', async () => {
+      const response = await send(
+        'customer-account/allocations',
+        allocation({ proformaReference: null, invoiceReference: 'inv-10800' }),
+      );
+
+      expect(response.status).toBe(204);
+    });
+
+    it('refuse an invoice not in Nosa as sales-invoice-not-found', async () => {
+      const response = await send(
+        'customer-account/allocations',
+        allocation({ invoiceReference: 'inv-9' }),
+      );
+
+      expect(response.body).toEqual(
+        problem(
+          'sales-invoice-not-found',
+          404,
+          'این فاکتور در فاکتورهای بدون پیش‌فاکتور یافت نشد.',
+        ),
+      );
+    });
+
+    it('refuse an obligation the invoice lacks with the invoice’s sentence', async () => {
+      const response = await send(
+        'customer-account/allocations',
+        allocation({ invoiceReference: 'inv-10800', obligationId: 'x' }),
+      );
+
+      expect(response.body).toEqual(
+        problem(
+          'obligation-not-found',
+          404,
+          'این تعهد در این فاکتور یافت نشد.',
+        ),
+      );
+    });
+
+    it('refuse an invoice settled from another account', async () => {
+      await saved(
+        'customer-account/allocations',
+        allocation({ invoiceReference: 'inv-10800' }),
+      );
+      await seed('/api/testing/finance/invoices', {
+        invoices: [
+          {
+            number: '10800',
+            date: '2026-12-24',
+            totalAmount: 50_000_000,
+            customer: DEPOSIT.customer,
+            lines: [],
+          },
+        ],
+      });
+      await seed('/api/testing/finance/receipts', {
+        receipts: [DEPOSIT],
+        cheques: [],
+      });
+
+      const response = await send('customer-account/allocations', {
+        ...allocation({ invoiceReference: 'inv-10800' }),
+        detailCode: CODE,
+      });
+
+      expect(response.body).toEqual(
+        problem(
+          'invoice-settled-from-another-account',
+          400,
+          'این فاکتور تسویه‌هایی از حساب مشتری دیگری دارد؛ ابتدا آن‌ها را برگردانید.',
+        ),
+      );
     });
   });
 });

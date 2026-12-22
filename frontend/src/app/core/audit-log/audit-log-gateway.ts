@@ -43,7 +43,9 @@ export type AppRecordType =
   | 'TemporaryProductRegistration'
   /** Finance areas 1 and 2: a pro-forma's commercial status moved, its terms or schedule saved. */
   | 'Proforma'
-  | 'CustomerAccount';
+  | 'CustomerAccount'
+  /** Finance area 3b: the settlement terms of an invoice without a pro-forma. */
+  | 'SalesInvoice';
 
 /** The kinds of event the audit log records: the three mutations every record type has, a daily
  * BOM's review — approved, rejected, or sent back to pending by an edit — and a bulk material
@@ -91,7 +93,10 @@ export type AppAuditAction =
   | 'OpeningCreditSet'
   /** Finance area 5: a bounced cheque's settlements undone, or the cheque left awaiting collection. */
   | 'ChequeReturnedToUnpaid'
-  | 'ChequeAwaitingCollection';
+  | 'ChequeAwaitingCollection'
+  | 'InvoiceTermsRegistered'
+  | 'InvoiceTermsChanged'
+  | 'InvoiceTermsRemoved';
 
 /** One row of the audit log — every field always present, unlike the generated response item. */
 export interface AppAuditLogEntry {

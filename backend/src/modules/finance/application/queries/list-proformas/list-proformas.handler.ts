@@ -57,7 +57,7 @@ export class ListProformasHandler implements IQueryHandler<ListProformasQuery> {
     const invoices = await this.salesDocuments.invoicesLinkedSince(start);
     const rows = await this.statuses.currentStatuses();
     const settled = await this.settlements.activeOn(
-      proformas.map((proforma) => proforma.reference),
+      proformas.map(({ reference }) => ({ document: 'proforma', reference })),
     );
     const allocated = SettledObligations.of(settled).receiptReferences();
     const receipts =
@@ -69,8 +69,8 @@ export class ListProformasHandler implements IQueryHandler<ListProformasQuery> {
     );
     const settledByProforma = new Map<string, ActiveSettlement[]>();
     for (const settlement of settled) {
-      settledByProforma.set(settlement.proformaReference, [
-        ...(settledByProforma.get(settlement.proformaReference) ?? []),
+      settledByProforma.set(settlement.source.reference, [
+        ...(settledByProforma.get(settlement.source.reference) ?? []),
         settlement,
       ]);
     }

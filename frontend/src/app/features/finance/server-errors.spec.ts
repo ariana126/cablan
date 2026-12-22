@@ -4,8 +4,10 @@ import { describe, expect, it } from 'vitest';
 import {
   accountRefusal,
   conversionRefusal,
+  invoiceTermsRefusal,
   isAccountChanged,
   isConversionStale,
+  isInvoiceStale,
   isProformaChanged,
   isProformaStatusChanged,
   proformaMoveRefusal,
@@ -191,6 +193,12 @@ describe('conversionRefusal', () => {
       409,
       'مبلغ این فاکتور برای این پیش‌فاکتور در نوسا تغییر کرده است؛ پیشنهاد را دوباره ببینید.',
     ],
+    // Finance area 3b.
+    [
+      'invoice-has-own-terms',
+      409,
+      'این فاکتور شرایط تسویه جداگانه دارد؛ ابتدا آن را در «فاکتورهای بدون پیش‌فاکتور» اصلاح یا حذف کنید.',
+    ],
     ['proforma-not-approved', 409, 'این پیش‌فاکتور تأییدشده نیست.'],
     [
       'settlement-terms-incomplete',
@@ -289,7 +297,14 @@ describe('accountRefusal', () => {
     ['receipt-not-found', 404, 'این دریافت در حساب این مشتری یافت نشد.'],
     ['receipt-set-aside', 400, 'این دریافت خارج از فرآیند فروش است.'],
     ['proforma-not-found', 404, 'این پیش‌فاکتور دیگر در پیش‌فاکتورهای فروش نوسا نیست.'],
-    ['obligation-not-found', 404, 'این تعهد در این پیش‌فاکتور یافت نشد.'],
+    // The same type for a pro-forma's obligation and (area 3b) an invoice's.
+    ['obligation-not-found', 404, 'این تعهد یافت نشد.'],
+    ['sales-invoice-not-found', 404, 'این فاکتور در فاکتورهای بدون پیش‌فاکتور یافت نشد.'],
+    [
+      'invoice-settled-from-another-account',
+      400,
+      'این فاکتور تسویه‌هایی از حساب مشتری دیگری دارد؛ ابتدا آن‌ها را برگردانید.',
+    ],
     ['obligation-of-another-customer', 400, 'این تعهد متعلق به مشتری دیگری است.'],
     ['obligation-not-firm', 400, 'فقط تعهد قطعی فعال تسویه می شود.'],
     [
@@ -351,5 +366,62 @@ describe('accountRefusal', () => {
   it('tells a stale version apart, so the page reads the account again', () => {
     expect(isAccountChanged(problem('customer-account-changed', 409))).toBe(true);
     expect(isAccountChanged(problem('receipt-amount-exceeded', 400))).toBe(false);
+  });
+});
+
+// Finance area 3b: saving and removing the terms of an invoice without a pro-forma.
+describe('invoiceTermsRefusal', () => {
+  it.each([
+    ['sales-invoice-not-found', 404, 'این فاکتور در فاکتورهای بدون پیش‌فاکتور یافت نشد.'],
+    [
+      'invoice-agreement-changed',
+      409,
+      'شرایط این فاکتور را کاربر دیگری تغییر داده است؛ دوباره ببینید.',
+    ],
+    ['sales-invoice-amount-changed', 409, 'مبلغ این فاکتور در نوسا تغییر کرده است؛ دوباره ببینید.'],
+    ['obligation-settled', 409, 'این تعهد تسویه شده است؛ ابتدا تخصیص‌های آن را برگردانید.'],
+    [
+      'invoice-still-converted',
+      409,
+      'این فاکتور روی یک پیش‌فاکتور تبدیل شده است؛ ابتدا آن تبدیل را برگردانید.',
+    ],
+    ['invoice-terms-missing', 409, 'این فاکتور شرایط تسویه ندارد.'],
+    ['settlement-terms-multiple-remainders', 400, 'فقط یک ردیف شرایط تسویه می تواند الباقی باشد.'],
+    ['invoice-term-due-before-invoice', 400, 'تاریخ سررسید نمی تواند قبل از تاریخ فاکتور باشد.'],
+    [
+      'invoice-terms-total-mismatch',
+      400,
+      'مجموع شرایط تسویه باید با مبلغ بدون پیش‌فاکتور برابر باشد.',
+    ],
+    [
+      'settlement-remainder-zero',
+      400,
+      'الباقی صفر می شود؛ ردیف الباقی را بردارید یا مبالغ دیگر را کم کنید.',
+    ],
+    ['settlement-amount-zero', 400, 'مبلغ باید بیشتر از صفر باشد.'],
+    ['validation-error', 400, 'اطلاعات واردشده کامل یا درست نیست؛ ردیف‌ها را بررسی کنید.'],
+    ['sales-data-unavailable', 503, 'اطلاعات نوسا در دسترس نیست. کمی بعد دوباره تلاش کنید.'],
+    ['something-new', 409, 'تغییرات ثبت نشد. دوباره تلاش کنید.'],
+  ])('words %s in Persian, for the dialog’s alert', (type, status, message) => {
+    expect(invoiceTermsRefusal(problem(type, status))).toEqual({ message, onReason: false });
+  });
+
+  it('puts a missing reason on the «دلیل» field', () => {
+    expect(invoiceTermsRefusal(problem('proforma-move-reason-required', 400))).toEqual({
+      message: 'دلیل را بنویسید.',
+      onReason: true,
+    });
+  });
+
+  it('says access is denied on a 403', () => {
+    expect(invoiceTermsRefusal(new HttpErrorResponse({ status: 403 })).message).toBe(
+      'شما اجازهٔ انجام این عملیات را ندارید.',
+    );
+  });
+
+  it('tells a stale version or amount from every other refusal', () => {
+    expect(isInvoiceStale(problem('invoice-agreement-changed', 409))).toBe(true);
+    expect(isInvoiceStale(problem('sales-invoice-amount-changed', 409))).toBe(true);
+    expect(isInvoiceStale(problem('invoice-still-converted', 409))).toBe(false);
   });
 });

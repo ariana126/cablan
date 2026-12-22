@@ -7,10 +7,14 @@ import { SettlementTermsMultipleRemainders } from '../exceptions/settlement-term
 import { CalendarDate } from './calendar-date.vo';
 import { DeliverySchedule } from './delivery-schedule';
 import { ProformaSummary } from './proforma-summary';
-import { SettlementTerm } from './settlement-term';
+import { instalmentTitle, SettlementTerm, TermAmount } from './settlement-term';
+import {
+  percentSum,
+  sumWithoutRemainder,
+  termAmountsAgainst,
+} from './term-amounts';
 
 const PREPAYMENT_TITLE = 'پیش‌پرداخت';
-const INSTALLMENT_TITLE = 'قسط';
 
 /** A term as it stands against the pro-forma now. */
 export interface ResolvedTerm {
@@ -71,7 +75,7 @@ export class SettlementTerms {
           : PREPAYMENT_TITLE;
       }
       installment += 1;
-      return `${INSTALLMENT_TITLE} ${installment}`;
+      return instalmentTitle(installment);
     });
   }
 
@@ -96,18 +100,15 @@ export class SettlementTerms {
   }
 
   /**
-   * The terms against `finalAmount`: a percentage is ⌊final × p / 100⌋ —
-   * except that, with no remainder term and the percentages reaching 100,
-   * the last percentage term takes the rounding difference so the total is
-   * exact; the remainder is the final amount less every other term. Due
-   * dates follow `approvalDate` and the schedule's dates.
+   * The terms against `finalAmount` (`termAmountsAgainst`), due dates
+   * following `approvalDate` and the schedule's dates.
    */
   resolve(
     finalAmount: bigint,
     approvalDate: CalendarDate | null,
     deliveries: DeliverySchedule,
   ): ResolvedSettlement {
-    const amounts = this.amountsAgainst(finalAmount);
+    const amounts = termAmountsAgainst(finalAmount, this.amounts());
     const titles = this.titles();
     const terms = this.terms.map((term, index) => ({
       term,
@@ -165,58 +166,24 @@ export class SettlementTerms {
     if (missing !== undefined) {
       throw new SettlementDeliveryNotFound(reference, missing);
     }
-    const amounts = this.amountsAgainst(proforma.finalAmount);
-    const others = sum(
-      amounts.filter((_amount, index) => !this.terms[index].isRemainder()),
+    const amounts = this.amounts();
+    const others = sumWithoutRemainder(
+      termAmountsAgainst(proforma.finalAmount, amounts),
+      amounts,
     );
     if (others > proforma.finalAmount) {
       throw new SettlementTermsExceedFinalAmount(reference);
     }
     if (
       this.terms.some((term) => term.isRemainder()) &&
-      (others === proforma.finalAmount || this.percentSum() >= 100)
+      (others === proforma.finalAmount || percentSum(amounts) >= 100)
     ) {
       throw new SettlementRemainderZero(reference);
     }
   }
 
-  /** The percentages' whole numbers added up; 0 without any. */
-  private percentSum(): number {
-    return this.terms.reduce(
-      (total, term) =>
-        total + (term.amount.kind === 'percentage' ? term.amount.percent : 0),
-      0,
-    );
-  }
-
-  private amountsAgainst(finalAmount: bigint): bigint[] {
-    const amounts = this.terms.map((term) => {
-      if (term.amount.kind === 'fixed') return term.amount.rials;
-      if (term.amount.kind === 'percentage') {
-        return (finalAmount * BigInt(term.amount.percent)) / 100n;
-      }
-      return 0n;
-    });
-    const percentages = this.terms
-      .map((term, index) => ({ term, index }))
-      .filter(({ term }) => term.amount.kind === 'percentage');
-    const remainder = this.terms.findIndex((term) => term.isRemainder());
-    if (remainder === -1 && this.percentSum() === 100) {
-      const last = percentages.at(-1)!.index;
-      amounts[last] =
-        finalAmount -
-        sum(
-          percentages
-            .filter(({ index }) => index !== last)
-            .map(({ index }) => amounts[index]),
-        );
-    }
-    if (remainder !== -1) {
-      amounts[remainder] =
-        finalAmount -
-        sum(amounts.filter((_amount, index) => index !== remainder));
-    }
-    return amounts;
+  private amounts(): TermAmount[] {
+    return this.terms.map((term) => term.amount);
   }
 }
 

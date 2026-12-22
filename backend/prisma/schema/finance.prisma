@@ -231,9 +231,13 @@ model CustomerAccountSettlement {
   kind              String
   // Nosa's key for the receipt (opaque); an allocation's and a move's.
   receiptReference  String?             @map("receipt_reference")
-  // The obligation settled; an allocation's and a spend's.
+  // The obligation settled; an allocation's and a spend's: a pro-forma's,
+  // or (area 3b) an invoice's own — at most one of the two pairs, which a
+  // CHECK in the migration enforces.
   proformaReference String?             @map("proforma_reference")
   obligationId      String?             @map("obligation_id")
+  invoiceReference  String?             @map("invoice_reference")
+  invoiceObligationId String?           @map("invoice_obligation_id")
   // In Rial, > 0.
   amount            BigInt
   byUserId          String              @map("by_user_id")
@@ -248,12 +252,15 @@ model CustomerAccountSettlement {
   undoReason        String?             @map("undo_reason")
   undoneVersion     Int?                @map("undone_version")
 
-  account    CustomerAccountRecord @relation(fields: [detailCode], references: [detailCode], onDelete: Restrict)
-  obligation ProformaObligation?   @relation(fields: [obligationId], references: [id], onDelete: Restrict)
+  account           CustomerAccountRecord @relation(fields: [detailCode], references: [detailCode], onDelete: Restrict)
+  obligation        ProformaObligation?   @relation(fields: [obligationId], references: [id], onDelete: Restrict)
+  invoiceObligation InvoiceObligation?    @relation(fields: [invoiceObligationId], references: [id], onDelete: Restrict)
 
   @@unique([detailCode, position])
-  // `ObligationSettlements.activeOn`: the active settlements of pro-formas.
+  // `ObligationSettlements.activeOn`: the active settlements of pro-formas
+  // and invoices.
   @@index([proformaReference])
+  @@index([invoiceReference])
   @@map("customer_account_settlement")
 }
 
@@ -327,8 +334,11 @@ model CustomerAccountEntry {
   // In Rial; an opening credit's is the new one.
   amount            BigInt?
   receiptReference  String?  @map("receipt_reference")
+  // Its obligation's document, as the settlement's: one pair at most.
   proformaReference String?  @map("proforma_reference")
   obligationId      String?  @map("obligation_id")
+  invoiceReference  String?  @map("invoice_reference")
+  invoiceObligationId String? @map("invoice_obligation_id")
   // The settlement it made or undid.
   settlementId      String?  @map("settlement_id")
 
@@ -336,4 +346,96 @@ model CustomerAccountEntry {
 
   @@id([detailCode, position])
   @@map("customer_account_entry")
+}
+
+// What was agreed for the part of a sales invoice no pro-forma stands behind
+// (area 3b, issue #185), keyed by Nosa's key for the invoice: its terms,
+// obligations and history are child tables, one aggregate. Created by its
+// first terms, never deleted — a removal leaves it with no terms. An invoice
+// without a row has none.
+model InvoiceAgreementRecord {
+  // Nosa's key for the invoice, as the sales data reads it (opaque).
+  reference   String                  @id
+  // The number of history entries it holds: a save updates the row only
+  // where it still has the count it was loaded with (no lost update).
+  version     Int
+  terms       InvoiceTermRecord[]
+  obligations InvoiceObligation[]
+  entries     InvoiceAgreementEntry[]
+
+  @@map("invoice_agreement")
+}
+
+// One instalment of an invoice's terms, as entered — never what it comes to,
+// which depends on Nosa's amount now (design D4). A save replaces them all, a
+// removal leaves none.
+model InvoiceTermRecord {
+  reference  String
+  // 0-based, the user's order.
+  position   Int
+  // 'fixed' | 'percentage' | 'remainder'
+  amountKind String    @map("amount_kind")
+  // Rials for a fixed amount, the whole percentage for a percentage, null
+  // for the remainder.
+  amount     BigInt?
+  // In the order 'cash', 'cheque', 'credit', 'goods'; at least one.
+  methods    String[]
+  // 'date' | 'after-invoice'
+  dueBasis   String    @map("due_basis")
+  dueDate    DateTime? @map("due_date") @db.Date
+  dueDays    Int?      @map("due_days")
+
+  agreement InvoiceAgreementRecord @relation(fields: [reference], references: [reference], onDelete: Restrict)
+
+  @@id([reference, position])
+  @@map("invoice_term")
+}
+
+// An obligation derived from an invoice's term, always firm: inserted once
+// and never deleted — its state only ever moves from active to out.
+model InvoiceObligation {
+  // Given by the domain when it is derived.
+  id           String    @id
+  reference    String
+  // 0-based, in the order made.
+  position     Int
+  // The place of the term it came from, in the terms as they were then.
+  termPosition Int       @map("term_position")
+  termTitle    String    @map("term_title")
+  amount       BigInt
+  dueDate      DateTime  @map("due_date") @db.Date
+  methods      String[]
+  // 'active' | 'out'
+  state        String
+  // 'terms-changed'
+  outReason    String?   @map("out_reason")
+  outAt        DateTime? @map("out_at") @db.Timestamptz
+  // The agreement's version the write taking it out produced.
+  outVersion   Int?      @map("out_version")
+
+  agreement   InvoiceAgreementRecord      @relation(fields: [reference], references: [reference], onDelete: Restrict)
+  settlements CustomerAccountSettlement[]
+
+  @@unique([reference, position])
+  @@map("invoice_obligation")
+}
+
+// One entry of an invoice's history; never edited or deleted.
+model InvoiceAgreementEntry {
+  reference  String
+  // 0-based, in the order made: with the key a backstop against two writes
+  // taking one place.
+  position   Int
+  // 'register-terms' | 'change-terms' | 'remove-terms'
+  action     String
+  // The user's id and their name as it stood then.
+  byUserId   String   @map("by_user_id")
+  byName     String   @map("by_name")
+  occurredAt DateTime @map("occurred_at") @db.Timestamptz
+  reason     String?
+
+  agreement InvoiceAgreementRecord @relation(fields: [reference], references: [reference], onDelete: Restrict)
+
+  @@id([reference, position])
+  @@map("invoice_agreement_entry")
 }

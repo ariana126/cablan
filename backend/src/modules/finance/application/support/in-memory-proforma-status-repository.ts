@@ -1,3 +1,4 @@
+import { InvoiceConversionReader } from '@finance/application/service/invoice-conversion.reader';
 import {
   ProformaObligationReader,
   ProformaObligationRow,
@@ -15,13 +16,13 @@ import { DomainEvent } from '@framework/domain';
 
 /**
  * The status records in memory, for unit specs — the write side, the
- * reader and (area 4) the obligation reader in one. A save refuses a lost update as the Prisma one does
+ * reader, (area 4) the obligation reader and (area 3b) the conversion reader in one. A save refuses a lost update as the Prisma one does
  * (`ProformaStatusChanged`): the stored record must have exactly the history
  * the saved one was loaded with.
  */
 export class InMemoryProformaStatusRepository
   extends ProformaStatusRepository
-  implements ProformaObligationReader
+  implements ProformaObligationReader, InvoiceConversionReader
 {
   private readonly records = new Map<string, ProformaStatusState>();
   public readonly dispatched: DomainEvent[] = [];
@@ -80,6 +81,19 @@ export class InMemoryProformaStatusRepository
           }),
         );
       }),
+    );
+  }
+
+  activeAmountOf(invoiceReference: string): Promise<bigint> {
+    return Promise.resolve(
+      [...this.records.values()]
+        .flatMap((state) => state.conversions)
+        .filter(
+          (conversion) =>
+            conversion.undo === null &&
+            conversion.invoiceReference === invoiceReference,
+        )
+        .reduce((total, conversion) => total + conversion.invoiceAmount, 0n),
     );
   }
 

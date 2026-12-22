@@ -53,7 +53,7 @@ export const ACCOUNT_FLAG_FIXES: Readonly<Record<AppCustomerAccountFlag, string>
   'receipt-mismatch':
     'دریافتی که از آن تسویه شده در نوسا تغییر کرده است؛ تسویه‌های آن را بررسی کنید و در صورت نیاز برگردانید.',
   'customer-mismatch':
-    'پیش‌فاکتوری که از این حساب تسویه شده اکنون در نوسا به مشتری دیگری تعلق دارد؛ تسویه‌های آن را برگردانید.',
+    'پیش‌فاکتور یا فاکتوری که از این حساب تسویه شده اکنون در نوسا به مشتری دیگری تعلق دارد؛ تسویه‌های آن را برگردانید.',
   'bounced-cheque':
     'چکی که از آن تسویه شده برگشت خورده است؛ در بخش «دریافت‌ها» آن را به پرداخت‌نشده برگردانید یا در انتظار وصول بگذارید.',
   'bounced-cheque-awaiting':
@@ -224,17 +224,28 @@ export function awaitCollectionTitle(label: string): string {
 
 /** A pro-forma inside a sentence or a name: its number, else (Nosa lost it) its reference. */
 function proformaName(obligation: AppObligationRef): string {
-  return obligation.proformaNumber ?? obligation.proformaReference;
+  return obligation.proformaNumber ?? obligation.proformaReference ?? NOTHING;
 }
 
-/** A table's «پیش‌فاکتور» cell: the number, or «<reference> (در نوسا یافت نشد)». */
+/**
+ * A table's «پیش‌فاکتور» cell: the number, or «<reference> (در نوسا یافت نشد)»; «-» for an invoice's
+ * own obligation (area 3b).
+ */
 export function proformaNumberText(obligation: AppObligationRef): string {
+  if (obligation.proformaReference === null) {
+    return NOTHING;
+  }
   return obligation.proformaNumber ?? `${obligation.proformaReference} (${NOT_IN_NOSA})`;
 }
 
-/** «پیش‌پرداخت پیش‌فاکتور 1405090801». */
+/** «پیش‌پرداخت پیش‌فاکتور 1405090801»; an invoice's title already names it: «قسط 1 فاکتور 10800». */
 function obligationName(obligation: AppObligationRef | null): string {
-  return obligation === null ? '' : `${obligation.title} پیش‌فاکتور ${proformaName(obligation)}`;
+  if (obligation === null) {
+    return '';
+  }
+  return obligation.proformaReference === null
+    ? obligation.title
+    : `${obligation.title} پیش‌فاکتور ${proformaName(obligation)}`;
 }
 
 function receiptName(receipt: AppReceiptRef | null): string {

@@ -1,4 +1,4 @@
-import { ReceiptAmounts } from './account-amounts';
+import { ObligationSource, ReceiptAmounts } from './account-amounts';
 import { ChequeBounce } from './cheque-standing';
 import { ActiveSettlement } from './settled-obligations';
 
@@ -102,18 +102,18 @@ export function accountFlags(facts: AccountFlagFacts): CustomerAccountFlag[] {
 
 /**
  * Design §5.6's `customer-mismatch` for the account of `detailCode`: an
- * active settlement on a pro-forma whose customer now (`customerOf`, `null`
+ * active settlement on a document whose customer now (`customerOf`, `null`
  * for none) is not the account it came from — this account's settlement on
- * a pro-forma now another's, or another account's on one of this customer's.
+ * one now another's, or another account's on one of this customer's.
  * The flag shows on both accounts.
  */
 export function customerMismatch(
   detailCode: string,
   settlements: readonly ActiveSettlement[],
-  customerOf: (proformaReference: string) => string | null,
+  customerOf: (source: ObligationSource) => string | null,
 ): boolean {
   return settlements.some((settlement) => {
-    const now = customerOf(settlement.proformaReference);
+    const now = customerOf(settlement.source);
     return (
       settlement.accountDetailCode !== now &&
       (settlement.accountDetailCode === detailCode || now === detailCode)

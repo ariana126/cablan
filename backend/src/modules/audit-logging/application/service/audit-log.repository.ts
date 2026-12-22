@@ -46,6 +46,9 @@ export enum AuditRecordType {
   // A customer's account in finance (area 4): its allocations, credit and
   // set-asides; `recordId` is the customer's detail code. System Admin only.
   CustomerAccount = 'CustomerAccount',
+  // A sales invoice's own settlement terms (finance, area 3b); `recordId` is
+  // the sales data's reference. System Admin only.
+  SalesInvoice = 'SalesInvoice',
 }
 
 export enum AuditAction {
@@ -116,6 +119,11 @@ export enum AuditAction {
   // The two decisions on a bounced cheque (finance, area 5).
   ChequeReturnedToUnpaid = 'ChequeReturnedToUnpaid',
   ChequeAwaitingCollection = 'ChequeAwaitingCollection',
+  // The settlement terms of an invoice without a pro-forma (finance, area
+  // 3b): saved with none in force, saved again, removed.
+  InvoiceTermsRegistered = 'InvoiceTermsRegistered',
+  InvoiceTermsChanged = 'InvoiceTermsChanged',
+  InvoiceTermsRemoved = 'InvoiceTermsRemoved',
 }
 
 // A single field-level line — the shape every `*Edited`/`*Renamed` domain

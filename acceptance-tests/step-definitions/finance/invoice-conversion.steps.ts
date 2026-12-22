@@ -139,7 +139,7 @@ Given('فاکتورهای فروش زیر در نوسا ثبت شده باشند
 Given('اینکه فاکتورهای فروش زیر در نوسا ثبت شده باشند', invoicesInNosa);
 
 Given(
-  'فاکتور {string} پیش‌فاکتور {string} طبق پیشنهاد به تعهد قطعی تبدیل شده باشد',
+  '(اینکه )فاکتور {string} پیش‌فاکتور {string} طبق پیشنهاد به تعهد قطعی تبدیل شده باشد',
   (invoice: string, proforma: string) =>
     convertAsAPrecondition('یاشار', invoice, proforma),
 );
@@ -152,8 +152,9 @@ Given(
 );
 
 // Checked, not arranged: the background approved it and nothing moved it since.
-Given('پیش‌فاکتور {string} تغییر وضعیت دیگری نداشته باشد', (number: string) =>
-  ensureTheProformaStatusIs(number, 'تأییدشده'),
+Given(
+  '(اینکه )پیش‌فاکتور {string} تغییر وضعیت دیگری نداشته باشد',
+  (number: string) => ensureTheProformaStatusIs(number, 'تأییدشده'),
 );
 
 const closed = (number: string, reason: string) =>

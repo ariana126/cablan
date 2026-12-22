@@ -10,7 +10,7 @@ import {
   figureName,
   figureText,
   figureTitle,
-  invoicesWithoutProformaText,
+  invoicesWithoutTermsTexts,
   periodLabel,
   planCustomerText,
   rangeRefusal,
@@ -25,6 +25,7 @@ const decision = (overrides: Partial<AppSalesPlanDecision>): AppSalesPlanDecisio
   customer: null,
   title: '',
   proformaReference: null,
+  invoiceReference: null,
   ...overrides,
 });
 
@@ -32,7 +33,7 @@ const refusal = (type: string) =>
   new HttpErrorResponse({ status: 400, error: { type, title: '', status: 400 } });
 
 describe('the sales cash plan’s words', () => {
-  it('names the nine kinds of decision, in the contract’s order', () => {
+  it('names the ten kinds of decision, in the contract’s order', () => {
     expect(Object.entries(DECISION_KIND_LABELS)).toEqual([
       ['overdue-firm', 'تعهد قطعی سررسیدگذشته'],
       ['overdue-forecast', 'پیش‌بینی سررسیدگذشته'],
@@ -43,6 +44,7 @@ describe('the sales cash plan’s words', () => {
       ['proforma-mismatch', 'مغایرت پیش‌فاکتور'],
       ['proforma-missing', 'پیش‌فاکتور یافت نشد'],
       ['incomplete-terms', 'شرایط تسویه ناقص'],
+      ['sales-invoice-mismatch', 'مغایرت فاکتور'],
     ]);
   });
 
@@ -80,24 +82,31 @@ describe('the sales cash plan’s words', () => {
     expect(planCustomerText(null)).toBe('نامشخص');
   });
 
-  it('leads a record to its pro-forma, else to its customer’s account, else nowhere', () => {
+  it('leads a record to its pro-forma or its invoice, else to its customer’s account, else nowhere', () => {
     const customer = { detailCode: '02/1/002', name: null };
 
-    expect(recordLink({ proformaReference: '20-1', customer })).toEqual([
+    expect(recordLink({ proformaReference: '20-1', invoiceReference: null, customer })).toEqual([
       '/finance/proformas',
       '20-1',
     ]);
-    expect(recordLink({ proformaReference: null, customer })).toEqual([
+    expect(recordLink({ proformaReference: null, invoiceReference: null, customer })).toEqual([
       '/finance/customer-accounts',
       '02/1/002',
     ]);
-    expect(recordLink({ proformaReference: null, customer: null })).toBeNull();
+    expect(
+      recordLink({ proformaReference: null, invoiceReference: null, customer: null }),
+    ).toBeNull();
+    // Area 3b: an invoice's own, also once Nosa holds neither it nor its customer.
+    expect(
+      recordLink({ proformaReference: null, invoiceReference: 'inv-1', customer: null }),
+    ).toEqual(['/finance/invoices', 'inv-1']);
   });
 
   it('says what the plan does not hold', () => {
-    expect(invoicesWithoutProformaText({ count: 88, amount: 1770379815710 })).toBe(
-      '۸۸ فاکتور به مبلغ ۱٬۷۷۰٬۳۷۹٬۸۱۵٬۷۱۰ ریال پیش‌فاکتور ندارد و در تعهد قطعی نیامده است.',
-    );
+    expect(invoicesWithoutTermsTexts({ count: 88, amount: 1770379815710 })).toEqual({
+      invoices: '۸۸ فاکتور به مبلغ ۱٬۷۷۰٬۳۷۹٬۸۱۵٬۷۱۰ ریال',
+      missing: 'شرایط تسویه ندارد و در تعهد قطعی نیامده است.',
+    });
     expect(dataUntilText('2027-02-24')).toBe('داده‌های تراز تا ۱۴۰۵/۱۲/۰۵ ادامه دارد.');
     expect(waitingTexts({ unallocated: 47500000, credit: 0 })).toEqual([
       'تخصیص‌نیافته: ۴۷٬۵۰۰٬۰۰۰ ریال',

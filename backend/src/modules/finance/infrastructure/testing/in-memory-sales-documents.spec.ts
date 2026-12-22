@@ -227,6 +227,7 @@ describe('InMemorySalesDocuments', () => {
           date: CalendarDate.fromString('2026-12-24'),
           customer: CUSTOMER,
           amount: 50_000_000n,
+          totalAmount: 50_000_000n,
         },
       ]);
     });
@@ -259,6 +260,81 @@ describe('InMemorySalesDocuments', () => {
       const answered = await sut.invoicesWithoutProformaSince(START);
 
       expect(answered.map((each) => each.amount)).toEqual([5_000_000n]);
+    });
+
+    it('gives an unlinked invoice’s total beside its unlinked part', async () => {
+      const sut = holdingInvoice({
+        totalAmount: 30_000_000n,
+        lines: [{ proformaNumber: '1405090801', amount: 20_000_000n }],
+      });
+
+      const [answered] = await sut.invoicesWithoutProformaSince(START);
+
+      expect(answered).toMatchObject({
+        amount: 10_000_000n,
+        totalAmount: 30_000_000n,
+      });
+    });
+
+    it('answers asked invoices whatever their date or link', async () => {
+      const sut = new InMemorySalesDocuments();
+      sut.replaceWith([ELECTRIC_PARS]);
+      sut.replaceInvoicesWith([
+        { number: '10001', date: '2026-10-22', totalAmount: 7n, lines: [] },
+        {
+          number: '10347',
+          date: '2026-12-23',
+          totalAmount: 20_000_000n,
+          customer: CUSTOMER,
+          lines: [{ proformaNumber: '1405090801', amount: 20_000_000n }],
+        },
+        { number: '10800', date: '2026-12-24', totalAmount: 9n, lines: [] },
+      ]);
+
+      const answered = await sut.invoicesByReferences(
+        ['inv-10001', 'inv-10347', 'inv-404'],
+        START,
+      );
+
+      expect(answered).toEqual([
+        {
+          reference: 'inv-10001',
+          number: '10001',
+          date: CalendarDate.fromString('2026-10-22'),
+          customer: null,
+          amount: 7n,
+          totalAmount: 7n,
+        },
+        {
+          reference: 'inv-10347',
+          number: '10347',
+          date: CalendarDate.fromString('2026-12-23'),
+          customer: CUSTOMER,
+          amount: 0n,
+          totalAmount: 20_000_000n,
+        },
+      ]);
+    });
+
+    it('counts a line of a series-20 pro-forma from before the start as unlinked', async () => {
+      const sut = new InMemorySalesDocuments();
+      sut.replaceWith([NOOR_TABAN_BEFORE_START]);
+      sut.replaceInvoicesWith([
+        {
+          number: '10800',
+          date: '2026-12-24',
+          totalAmount: 5_000_000n,
+          lines: [{ proformaNumber: '1405072001', amount: 5_000_000n }],
+        },
+      ]);
+
+      const [unlinked] = await sut.invoicesWithoutProformaSince(START);
+      const [asked] = await sut.invoicesByReferences(['inv-10800'], START);
+
+      expect([unlinked?.amount, asked?.amount]).toEqual([
+        5_000_000n,
+        5_000_000n,
+      ]);
     });
 
     it.each<[string, Partial<HeldInvoice>]>([

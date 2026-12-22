@@ -51,11 +51,22 @@ export interface SalesDocuments {
   ): Promise<LinkedInvoice[]>;
   /**
    * The sales invoices dated on or after `start` with an amount no series-20
-   * pro-forma stands behind (area 6, design §4.5) — a partly linked invoice
-   * for the unlinked part, a fully linked one not at all — in no particular
-   * order. One read, never one per customer.
+   * pro-forma dated on or after `start` stands behind (area 6, design §4.5;
+   * area 3b, I4) — a partly linked invoice for the unlinked part, a fully
+   * linked one not at all — in no particular order. One read, never one per
+   * customer.
    */
   invoicesWithoutProformaSince(
+    start: FinanceStartDate,
+  ): Promise<UnlinkedInvoice[]>;
+  /**
+   * The sales invoices with these references, whatever their date or link
+   * (area 3b) — one wholly linked with an `amount` of 0. `start` decides only
+   * which pro-formas count as linked. One read; an invoice the sales data no
+   * longer holds is simply not answered, and none asked asks nothing.
+   */
+  invoicesByReferences(
+    references: readonly string[],
     start: FinanceStartDate,
   ): Promise<UnlinkedInvoice[]>;
   /**

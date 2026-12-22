@@ -1,8 +1,12 @@
-import { CountedSettlement, obligationSettled } from './account-amounts';
+import {
+  CountedSettlement,
+  obligationSettled,
+  ObligationSource,
+} from './account-amounts';
 import { Obligation } from './obligation';
 
 /**
- * One active settlement of a pro-forma's obligation, from whichever
+ * One active settlement of an obligation — a pro-forma's or an invoice's — from whichever
  * customer account it came (design §5.6, §5.7): an allocation of a receipt
  * or a credit spend. Moves to credit settle no obligation and are never one.
  */
@@ -11,7 +15,7 @@ export interface ActiveSettlement {
   readonly kind: 'allocation' | 'credit-spend';
   /** The account it came from: its customer's detail code. */
   readonly accountDetailCode: string;
-  readonly proformaReference: string;
+  readonly source: ObligationSource;
   readonly obligationId: string;
   /** In Rial. */
   readonly amount: bigint;
@@ -23,36 +27,37 @@ export interface ActiveSettlement {
 }
 
 /**
- * What is settled of a pro-forma's obligations now (design §5.7), as the
- * customer accounts answer it — what the pro-forma's record reads before a
- * write that would take obligations out, what a settlement on a customer's
- * account checks against, and what the pro-forma's page shows.
+ * What is settled of a document's obligations now (design §5.7), as the
+ * customer accounts answer it — what its record reads before a write that
+ * would take obligations out, what a settlement on a customer's account
+ * checks against, and what its page shows.
  *
- * Whether it was read under the customer lock of design §5.8 is part of the
- * value (`readUnderLock`): a write that takes obligations out, or settles
+ * Whether it was read under the lock every payment of those obligations
+ * takes — the customer's (design §5.8), or an invoice's own (area 3b) — is
+ * part of the value (`readUnderLock`): a write that takes obligations out, or settles
  * one, must decide on a read the lock made current, and refuses one made
  * without it. A page's read is made without it.
  */
 export class SettledObligations {
   private constructor(
     private readonly settlements: readonly ActiveSettlement[],
-    /** Read inside the transaction holding the customer lock (design §5.8). */
+    /** Read inside the transaction holding that lock. */
     readonly readUnderLock: boolean,
   ) {}
 
-  /** A read made without the customer lock — a page's. */
+  /** A read made without the lock — a page's. */
   static of(settlements: readonly ActiveSettlement[]): SettledObligations {
     return new SettledObligations([...settlements], false);
   }
 
-  /** A read made holding the customer lock of design §5.8 — what a write decides on. */
-  static underCustomerLock(
+  /** A read made holding the lock — what a write decides on. */
+  static underLock(
     settlements: readonly ActiveSettlement[],
   ): SettledObligations {
     return new SettledObligations([...settlements], true);
   }
 
-  /** Nothing settled, as read under the customer lock — a pro-forma no account has settled. */
+  /** Nothing settled, as read under the lock — a document no account has settled. */
   static none(): SettledObligations {
     return new SettledObligations([], true);
   }
@@ -85,7 +90,7 @@ export class SettledObligations {
     const on = this.on(obligationId);
     if (on.length === 0) return 0n;
     return obligationSettled(
-      { proformaReference: on[0].proformaReference, obligationId },
+      { source: on[0].source, obligationId },
       on.map((settlement) => counted(settlement)),
     );
   }
@@ -97,7 +102,7 @@ export class SettledObligations {
     );
   }
 
-  /** Some settlement came from another account than `detailCode`'s (`null`: a pro-forma with no detail code). */
+  /** Some settlement came from another account than `detailCode`'s (`null`: a document with no detail code). */
   fromAccountOtherThan(detailCode: string | null): boolean {
     return this.settlements.some(
       (settlement) => settlement.accountDetailCode !== detailCode,
@@ -118,7 +123,7 @@ function counted(settlement: ActiveSettlement): CountedSettlement {
     kind: settlement.kind,
     receiptReference: settlement.receiptReference,
     obligation: {
-      proformaReference: settlement.proformaReference,
+      source: settlement.source,
       obligationId: settlement.obligationId,
     },
     amount: settlement.amount,

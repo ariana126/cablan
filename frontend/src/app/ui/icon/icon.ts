@@ -179,6 +179,9 @@ const ICONS = {
     'M16 14.5h.01',
   ],
   invoice: ['M5 3h14v18H5z', 'M10 7h6M10 11h6', 'M8 16h8', 'M8 18.5h8'],
+  // Area 3b: an invoice with terms of its own — a sheet, a coin of what it owes over its end corner
+  // (left, RTL).
+  instalments: ['M4 11V3h15v18h-6', 'M9 7h6M12 11h3', circle(7, 17, 4), 'M7 15v4'],
   // Area 4: a customer's account — a card, its lines on the right (RTL) and the person on the left.
   account: [
     'M3 7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',

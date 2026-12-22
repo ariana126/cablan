@@ -1,11 +1,15 @@
 import { CustomerAccountReader } from '@finance/application/service/customer-account.reader';
+import { InvoiceAgreementReader } from '@finance/application/service/invoice-agreement.reader';
+import { InvoiceConversionReader } from '@finance/application/service/invoice-conversion.reader';
 import { ProformaObligationReader } from '@finance/application/service/proforma-obligation.reader';
 import { ProformaStatusReader } from '@finance/application/service/proforma-status.reader';
 import { FixedClock } from '@finance/application/support/fixed-clock';
 import { InMemoryCustomerAccountRepository } from '@finance/application/support/in-memory-customer-account-repository';
+import { InMemoryInvoiceAgreementRepository } from '@finance/application/support/in-memory-invoice-agreement-repository';
 import { InMemoryProformaStatusRepository } from '@finance/application/support/in-memory-proforma-status-repository';
 import { SalesDataUnavailable } from '@finance/domain/exceptions/sales-data-unavailable.exception';
 import { CustomerAccountRepository } from '@finance/domain/service/customer-account.repository';
+import { InvoiceAgreementRepository } from '@finance/domain/service/invoice-agreement.repository';
 import { ObligationSettlements } from '@finance/domain/service/obligation-settlements.port';
 import { ProformaStatusRepository } from '@finance/domain/service/proforma-status.repository';
 import { CalendarDate } from '@finance/domain/value/calendar-date.vo';
@@ -91,6 +95,7 @@ const NON_FINANCE_ROLES = Object.values(Role).filter(
 function statusesInMemory(): ProviderOverride[] {
   const statuses = new InMemoryProformaStatusRepository();
   const accounts = new InMemoryCustomerAccountRepository();
+  const agreements = new InMemoryInvoiceAgreementRepository();
   return [
     { token: ProformaStatusRepository, useValue: statuses },
     { token: ProformaStatusReader, useValue: statuses },
@@ -98,6 +103,9 @@ function statusesInMemory(): ProviderOverride[] {
     { token: CustomerAccountRepository, useValue: accounts },
     { token: CustomerAccountReader, useValue: accounts },
     { token: ObligationSettlements, useValue: accounts },
+    { token: InvoiceAgreementRepository, useValue: agreements },
+    { token: InvoiceAgreementReader, useValue: agreements },
+    { token: InvoiceConversionReader, useValue: statuses },
     {
       token: Clock,
       useValue: new FixedClock(new Date('2026-12-01T06:30:00.000Z')),

@@ -1,3 +1,5 @@
+import { ObligationSource } from '../value/account-amounts';
+
 /**
  * A receipt as a customer account's event carries it, as it stood at the
  * write: its reference, its label (the contract's "Receipt label") and the
@@ -12,12 +14,12 @@ export interface ReceiptSnapshot {
 
 /**
  * An obligation as a customer account's event carries it, as it stood: its
- * pro-forma's reference and number (`null` when the sales data no longer
- * holds the pro-forma) and its title (the contract's "Obligation title").
+ * document and that document's number (`null` when the sales data no longer
+ * holds it) and its title (the contract's "Obligation title").
  */
 export interface ObligationSnapshot {
-  readonly proformaReference: string;
-  readonly proformaNumber: string | null;
+  readonly source: ObligationSource;
+  readonly documentNumber: string | null;
   readonly title: string;
 }
 

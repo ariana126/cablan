@@ -66,7 +66,7 @@ export class CustomerAccountListItemView {
 
   @ApiProperty({
     description:
-      'In Rial: what the active firm obligations of its pro-formas (its customer now) still owe',
+      'In Rial: what the active firm obligations of its pro-formas and invoices (its customer now) still owe',
     example: 36_776_000,
   })
   firmOutstanding: number;
@@ -289,23 +289,47 @@ export class ReceiptView {
 }
 
 export class ObligationRefView {
-  @ApiProperty({ example: 'in-memory-2' })
-  proformaReference: string;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'null for an invoice’s own obligation (area 3b)',
+    example: 'in-memory-2',
+  })
+  proformaReference: string | null;
 
   @ApiProperty({
     type: String,
     nullable: true,
-    description: 'null when Nosa no longer holds the pro-forma',
+    description:
+      'null when Nosa no longer holds the pro-forma, or for an invoice’s own obligation',
     example: '1405090801',
   })
   proformaNumber: string | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description:
+      'The invoice whose own terms made it; null for a pro-forma’s obligation, a converted invoice’s included',
+    example: null,
+  })
+  invoiceReference: string | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description:
+      'null when Nosa no longer holds the invoice, or for a pro-forma’s obligation',
+    example: null,
+  })
+  invoiceNumber: string | null;
 
   @ApiProperty({ example: '6f1c1f5e-7a8b-4c2d-9e3f-0a1b2c3d4e5f' })
   obligationId: string;
 
   @ApiProperty({
     description:
-      'Its term’s title, with « فاکتور <number>» when it came from an invoice',
+      'Its term’s title, with « فاکتور <number>» when it came from an invoice (its reference once Nosa no longer holds an invoice with terms of its own)',
     example: 'پیش‌پرداخت',
   })
   title: string;
@@ -314,6 +338,8 @@ export class ObligationRefView {
     return {
       proformaReference: obligation.proformaReference,
       proformaNumber: obligation.proformaNumber,
+      invoiceReference: obligation.invoiceReference,
+      invoiceNumber: obligation.invoiceNumber,
       obligationId: obligation.obligationId,
       title: obligation.title,
     };

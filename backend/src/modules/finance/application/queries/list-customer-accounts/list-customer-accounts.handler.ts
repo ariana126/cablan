@@ -1,4 +1,5 @@
 import { CustomerAccountReader } from '@finance/application/service/customer-account.reader';
+import { InvoiceAgreementReader } from '@finance/application/service/invoice-agreement.reader';
 import { ProformaObligationReader } from '@finance/application/service/proforma-obligation.reader';
 import { CustomerAccount } from '@finance/domain/customer-account.aggregate';
 import {
@@ -13,6 +14,7 @@ import { ActiveSettlement } from '@finance/domain/value/settled-obligations';
 import { Inject } from '@nestjs/common';
 import { IQueryHandler, QueryHandler } from '@nestjs/cqrs';
 
+import { AccountDocuments, accountObligations } from '../account-obligations';
 import { customerNameOf, standingOf } from '../account-standing';
 import { CustomerAccountListItem } from '../customer-account.read-model';
 import { ListCustomerAccountsQuery } from './list-customer-accounts.query';
@@ -20,11 +22,11 @@ import { ListCustomerAccountsQuery } from './list-customer-accounts.query';
 /**
  * The customers finance knows (area 4, the contract's
  * `GET /finance/customer-accounts`): every detail code of a pro-forma (any
- * status) or a receipt dated on or after the start date, and every one with
- * an account record — by detail code, each with its totals and flags
+ * status), a receipt or (area 3b) an invoice with terms in force dated on or
+ * after the start date, and every one with an account record — by detail code, each with its totals and flags
  * (`standingOf`). One read of the pro-formas, one of every customer's
- * receipts (never one per customer), one of the accounts and one of the
- * obligations concerned. Reading never writes.
+ * receipts (never one per customer), one of the invoices with terms (none
+ * when none has), one of the accounts and one of the obligations concerned. Reading never writes.
  */
 @QueryHandler(ListCustomerAccountsQuery)
 export class ListCustomerAccountsHandler implements IQueryHandler<ListCustomerAccountsQuery> {
@@ -33,6 +35,7 @@ export class ListCustomerAccountsHandler implements IQueryHandler<ListCustomerAc
     @Inject(FINANCE_START_DATES) private readonly startDates: FinanceStartDates,
     private readonly accounts: CustomerAccountReader,
     private readonly obligations: ProformaObligationReader,
+    private readonly agreements: InvoiceAgreementReader,
   ) {}
 
   async execute(): Promise<CustomerAccountListItem[]> {
@@ -49,15 +52,30 @@ export class ListCustomerAccountsHandler implements IQueryHandler<ListCustomerAc
     const settlements = accounts.flatMap((account) =>
       activeSettlementsOf(account),
     );
-    const obligations = await this.obligations.obligationsOf([
+    const agreements = await this.agreements.withTerms();
+    const allInvoices =
+      agreements.length === 0
+        ? []
+        : await this.salesDocuments.invoicesByReferences(
+            agreements.map((agreement) => agreement.reference),
+            start,
+          );
+    const invoices = allInvoices.filter((invoice) =>
+      start.includes(invoice.date),
+    );
+    const proformaObligations = await this.obligations.obligationsOf([
       ...new Set([
         ...proformas.map((proforma) => proforma.reference),
-        ...settlements.map((settlement) => settlement.proformaReference),
+        ...settlements.flatMap(({ source }) =>
+          source.document === 'proforma' ? [source.reference] : [],
+        ),
       ]),
     ]);
+    const documents = new AccountDocuments(proformas, invoices);
+    const obligations = accountObligations(proformaObligations, agreements);
     const codes = new Set<string>([
-      ...proformas.flatMap((proforma) =>
-        proforma.customer === null ? [] : [proforma.customer.detailCode],
+      ...[...proformas, ...invoices].flatMap(({ customer }) =>
+        customer === null ? [] : [customer.detailCode],
       ),
       ...receipts.map((receipt) => receipt.customer.detailCode),
       ...accounts.map((account) => account.detailCode()),
@@ -67,7 +85,7 @@ export class ListCustomerAccountsHandler implements IQueryHandler<ListCustomerAc
       .map((code) =>
         standingOf(
           {
-            proformas,
+            documents,
             receipts: receipts.filter(
               (receipt) => receipt.customer.detailCode === code,
             ),
@@ -77,7 +95,7 @@ export class ListCustomerAccountsHandler implements IQueryHandler<ListCustomerAc
             obligations,
             settlements,
           },
-          customerNameOf(code, receipts, proformas),
+          customerNameOf(code, receipts, [...proformas, ...invoices]),
         ),
       );
   }
@@ -95,7 +113,7 @@ export function activeSettlementsOf(
             id: settlement.id,
             kind: settlement.kind,
             accountDetailCode: account.detailCode(),
-            proformaReference: settlement.obligation!.proformaReference,
+            source: settlement.obligation!.source,
             obligationId: settlement.obligation!.obligationId,
             amount: settlement.amount,
             receiptReference: settlement.receiptReference,

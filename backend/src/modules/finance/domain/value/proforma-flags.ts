@@ -1,4 +1,8 @@
-import { BOUNCED_CHEQUE_FLAGS, bouncedChequeFlag } from './account-flags';
+import {
+  BOUNCED_CHEQUE_FLAGS,
+  BouncedChequeFlag,
+  bouncedChequeFlag,
+} from './account-flags';
 import { CalendarDate } from './calendar-date.vo';
 import { ChequeBounce } from './cheque-standing';
 import { ProformaStatusName } from './proforma-status-name';
@@ -141,7 +145,7 @@ export function bouncedChequeFlags(
     'amount' | 'receiptReference' | 'awaitedBounces'
   >[],
   bounceOf: (receiptReference: string) => ChequeBounce | null,
-): ProformaFlag[] {
+): BouncedChequeFlag[] {
   const raised = new Set(
     settlements.map(({ amount, receiptReference, awaitedBounces }) =>
       receiptReference === null

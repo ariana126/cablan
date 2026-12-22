@@ -148,7 +148,7 @@ prepayment is firm and stays owed.
     فاکتور» with what it still owes.
   - The notice now counts only invoices without terms, and links to the list:
     «<n> فاکتور به مبلغ <x> ریال شرایط تسویه ندارد و در تعهد قطعی نیامده است.»
-    This replaces the agreed sentence «… پیش‌فاکتور ندارد …», so one scenario of `sales-cash-plan.feature`
+    With one customer chosen, it counts only that customer's. This replaces the agreed sentence «… پیش‌فاکتور ندارد …», so one scenario of `sales-cash-plan.feature`
     changes with it.
 - **Records in use.** An invoice belongs to Nosa, and its terms are protected by I6, so there is no
   `DependentsProbe`, as in areas 1–4.
@@ -267,6 +267,14 @@ Notes on the scenarios, settled while agreeing them:
   or «تاریخ …».
 - The flags «مشتری بدون کد تفصیلی», «چک برگشتی» and «چک برگشتی در انتظار وصول» (§5.6) have no scenario of
   their own; unit tests cover them.
+
+Changed through a question while building (business, 2026-12-22):
+
+- «هشدار پیش‌فاکتوری که هنوز کامل فاکتور نشده», third example: a closed pro-forma is named with what it
+  still owes, 30,000,000, not its original 100,000,000. That is §5.5's rule: closing takes the forecasts out.
+- «پس از ثبت شرایط تسویه، قسط‌های فاکتور در تراز می آیند و فاکتور از پیغام بیرون می رود»: on one customer's
+  plan the notice counts only that customer's invoices, as area 6 §4.6 does with everything else. The
+  scenario now checks that it is absent there, and counts 10801 on the plan of all customers.
 
 ## Handed over to the director
 

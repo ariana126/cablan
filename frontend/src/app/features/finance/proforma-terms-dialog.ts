@@ -37,13 +37,16 @@ import { PersianNumberPipe } from '../../ui/persian-number/persian-number-pipe';
 import { RevealFormErrors } from '../../ui/reveal-form-errors/reveal-form-errors';
 import { RialAmountInput } from '../../ui/rial-amount-input/rial-amount-input';
 import {
+  amountError,
+  amountFieldName,
+  daysError,
   emptyTermRow,
   followsDelivery,
+  methodsError,
   TermKind,
   TermRowModel,
   toTermInput,
   toTermRow,
-  wholeNumber,
 } from './settlement-form';
 import {
   AMOUNT_KIND_LABELS,
@@ -59,8 +62,6 @@ import {
 import { isProformaChanged, REASON_REQUIRED, settlementRefusal } from './server-errors';
 
 const DUE_DATE = 'تاریخ سررسید';
-const FIXED_AMOUNT = 'مبلغ (ریال)';
-const PERCENTAGE = 'درصد';
 
 export interface ProformaSettlementDialogData {
   readonly proforma: AppProformaDetail;
@@ -308,6 +309,7 @@ export class ProformaTermsDialog {
 
   protected readonly title = SETTLEMENT_DIALOG_TITLES.terms;
   protected readonly dueDateLabel = DUE_DATE;
+  protected readonly amountLabel = amountFieldName;
   protected readonly deliveryName = deliveryName;
   protected readonly followsDelivery = followsDelivery;
   /** The chosen methods in their fixed order, «، »-joined — Material's own trigger joins by «, ». */
@@ -345,30 +347,8 @@ export class ProformaTermsDialog {
 
   protected readonly termsForm = form(this.model, (path) => {
     applyEach(path.rows, (row) => {
-      validate(row.amount, ({ value, valueOf }) => {
-        const kind = valueOf(row.amountKind);
-        if (kind === 'remainder') {
-          return undefined;
-        }
-        const label = this.amountLabel(kind);
-        if (value().trim() === '') {
-          return { kind: 'required', message: `${label} را وارد کنید.` };
-        }
-        const amount = wholeNumber(value());
-        if (kind === 'percentage') {
-          return amount === null || amount < 1 || amount > 100
-            ? { kind: 'range', message: 'درصد باید عددی صحیح از ۱ تا ۱۰۰ باشد.' }
-            : undefined;
-        }
-        return amount === null || amount < 1
-          ? { kind: 'min', message: 'مبلغ باید عددی صحیح و بیشتر از صفر باشد.' }
-          : undefined;
-      });
-      validate(row.methods, ({ value }) =>
-        value().length === 0
-          ? { kind: 'required', message: 'روش پرداخت را انتخاب کنید.' }
-          : undefined,
-      );
+      validate(row.amount, ({ value, valueOf }) => amountError(valueOf(row.amountKind), value()));
+      validate(row.methods, ({ value }) => methodsError(value()));
       required(row.dueDate, {
         message: `${DUE_DATE} را انتخاب کنید.`,
         when: ({ valueOf }) => valueOf(row.dueBasis) === 'date',
@@ -382,17 +362,9 @@ export class ProformaTermsDialog {
           ? { kind: 'min', message: 'تاریخ سررسید نمی تواند قبل از تاریخ پیش‌فاکتور باشد.' }
           : undefined;
       });
-      validate(row.dueDays, ({ value, valueOf }) => {
-        if (valueOf(row.dueBasis) === 'date') {
-          return undefined;
-        }
-        if (value().trim() === '') {
-          return { kind: 'required', message: 'تعداد روز را وارد کنید.' };
-        }
-        return wholeNumber(value()) === null
-          ? { kind: 'pattern', message: 'تعداد روز باید عددی صحیح و نامنفی باشد.' }
-          : undefined;
-      });
+      validate(row.dueDays, ({ value, valueOf }) =>
+        valueOf(row.dueBasis) === 'date' ? undefined : daysError(value()),
+      );
       required(row.deliveryNumber, {
         message: 'تحویل را انتخاب کنید.',
         when: ({ valueOf }) => followsDelivery(valueOf(row.dueBasis)),
@@ -411,10 +383,6 @@ export class ProformaTermsDialog {
     if (this.model().rows.length === 0) {
       this.model.set({ rows: [emptyTermRow()], reason: '' });
     }
-  }
-
-  protected amountLabel(kind: AppAmountKind): string {
-    return kind === 'percentage' ? PERCENTAGE : FIXED_AMOUNT;
   }
 
   protected addRow(): void {

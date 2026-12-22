@@ -157,6 +157,14 @@ const WORK_AREAS: readonly NavigationCategory[] = [
       ['finance/proformas/:reference'],
       'finance',
     ),
+    // Area 3b: the sales invoices no pro-forma stands behind, each with terms of its own.
+    page(
+      'finance/invoices',
+      'فاکتورهای بدون پیش‌فاکتور',
+      FINANCE_STAFF,
+      ['finance/invoices/:reference'],
+      'finance',
+    ),
     // Area 4: each customer's receipts, credit and settlements; an account's page (its detail code
     // one encoded segment) follows the list's rule.
     page(

@@ -47,6 +47,7 @@ import {
   ResolvedSettlement,
   ResolvedTerm,
 } from '@finance/domain/value/settlement-terms';
+import { exactRials as exactRialsOf } from '@finance/infrastructure/http/exact-rials';
 import { ApiProperty } from '@nestjs/swagger';
 
 import { ReceiptRefView } from '../../customer-account/dto/receipt-ref.view';
@@ -489,7 +490,7 @@ export class ObligationView {
           ? null
           : exactRials(settlement.stillOwed, proforma, 'amount still owed'),
       settlements: (settlement?.settlements ?? []).map((each) =>
-        ObligationSettlementView.of(each, proforma),
+        ObligationSettlementView.of(each, `pro-forma ${proforma}`),
       ),
     };
   }
@@ -521,12 +522,13 @@ export class ObligationSettlementView {
 
   static of(
     settlement: ObligationSettlementReading,
-    proforma: string,
+    /** The obligation's document, as an amount too large for JSON names it. */
+    owner: string,
   ): ObligationSettlementView {
     return {
       id: settlement.id,
       kind: settlement.kind,
-      amount: exactRials(settlement.amount, proforma, 'settlement'),
+      amount: exactRialsOf(settlement.amount, owner),
       accountDetailCode: settlement.accountDetailCode,
       receipt:
         settlement.receipt === null

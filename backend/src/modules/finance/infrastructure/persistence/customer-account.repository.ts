@@ -6,7 +6,6 @@ import { PrismaService } from '@framework/infrastructure';
 import { Injectable } from '@nestjs/common';
 import { TransactionHost } from '@nestjs-cls/transactional';
 import { TransactionalAdapterPrisma } from '@nestjs-cls/transactional-adapter-prisma';
-import { Prisma } from '@prisma/client';
 
 import {
   broughtBackColumns,
@@ -18,6 +17,7 @@ import {
   settlementUndo,
   toAccountState,
 } from './customer-account.mapper';
+import { isUniqueViolation } from './unique-violation';
 
 /**
  * Customer accounts (area 4) in `customer_account`, their settlements in
@@ -158,11 +158,4 @@ export class PrismaCustomerAccountRepository extends CustomerAccountRepository {
       ),
     });
   }
-}
-
-function isUniqueViolation(error: unknown): boolean {
-  return (
-    error instanceof Prisma.PrismaClientKnownRequestError &&
-    error.code === 'P2002'
-  );
 }

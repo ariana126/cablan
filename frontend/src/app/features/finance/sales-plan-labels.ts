@@ -3,7 +3,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { formatJalaliCalendarDate, fromIsoCalendarDate } from '../../core/date/calendar-date';
 import { JalaliMonth } from '../../core/date/jalali-month';
 import {
-  AppInvoicesWithoutProforma,
+  AppInvoicesWithoutTerms,
   AppSalesPlanColumn,
   AppSalesPlanCustomer,
   AppSalesPlanDecision,
@@ -15,6 +15,7 @@ import {
 import { PROBLEM, toProblemDetails } from '../../core/http/problem-details';
 import { formatPersianNumber } from '../../core/i18n/persian-numerals';
 import { ACCOUNT_FLAG_LABELS } from './account-labels';
+import { FLAG_LABELS } from './proforma-labels';
 
 /**
  * Finance area 6's words (design `2026-12-22-finance-sales-cash-plan-design.md`; the pinned contract
@@ -52,6 +53,7 @@ export const DECISION_KIND_LABELS: Readonly<Record<AppSalesPlanDecisionKind, str
   'proforma-mismatch': 'مغایرت پیش‌فاکتور',
   'proforma-missing': 'پیش‌فاکتور یافت نشد',
   'incomplete-terms': 'شرایط تسویه ناقص',
+  'sales-invoice-mismatch': FLAG_LABELS['invoice-mismatch'],
 };
 
 export const NO_DECISIONS = 'موردی برای تعیین تکلیف نیست.';
@@ -111,13 +113,18 @@ export function planCustomerText(customer: AppSalesPlanCustomer | null): string 
   return customer === null ? 'نامشخص' : (customer.name ?? customer.detailCode);
 }
 
-/** Where a record is followed up: its pro-forma, else its customer's account, else nowhere. */
+/** Where a record is followed up: its pro-forma or its invoice, else its customer's account, else nowhere. */
 export function recordLink({
   proformaReference,
+  invoiceReference,
   customer,
-}: Pick<AppSalesPlanRecord, 'proformaReference' | 'customer'>): readonly string[] | null {
+}: Pick<AppSalesPlanRecord, 'proformaReference' | 'invoiceReference' | 'customer'>):
+  readonly string[] | null {
   if (proformaReference !== null) {
     return ['/finance/proformas', proformaReference];
+  }
+  if (invoiceReference !== null) {
+    return ['/finance/invoices', invoiceReference];
   }
   return customer === null ? null : ['/finance/customer-accounts', customer.detailCode];
 }
@@ -127,8 +134,15 @@ export function waitingTexts({ unallocated, credit }: AppSalesPlanWaiting): stri
   return [`تخصیص‌نیافته: ${rials(unallocated)}`, `اعتبار مصرف‌نشده: ${rials(credit)}`];
 }
 
-export function invoicesWithoutProformaText({ count, amount }: AppInvoicesWithoutProforma): string {
-  return `${formatPersianNumber(count)} فاکتور به مبلغ ${rials(amount)} پیش‌فاکتور ندارد و در تعهد قطعی نیامده است.`;
+/** The notice's sentence in two: the invoices, which link to their list, and what they lack. */
+export function invoicesWithoutTermsTexts({ count, amount }: AppInvoicesWithoutTerms): {
+  readonly invoices: string;
+  readonly missing: string;
+} {
+  return {
+    invoices: `${formatPersianNumber(count)} فاکتور به مبلغ ${rials(amount)}`,
+    missing: 'شرایط تسویه ندارد و در تعهد قطعی نیامده است.',
+  };
 }
 
 export function dataUntilText(dataUntil: string): string {

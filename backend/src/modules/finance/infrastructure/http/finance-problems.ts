@@ -249,6 +249,13 @@ export const FINANCE_PROBLEMS = {
     status: HttpStatus.NOT_FOUND,
     detail: 'این تعهد در این پیش‌فاکتور یافت نشد.',
   },
+  // (Area 3b) the same problem of an invoice's own obligation.
+  invoiceObligationNotFound: {
+    type: 'obligation-not-found',
+    title: 'Obligation Not Found',
+    status: HttpStatus.NOT_FOUND,
+    detail: 'این تعهد در این فاکتور یافت نشد.',
+  },
   obligationOfAnotherCustomer: {
     type: 'obligation-of-another-customer',
     title: 'Obligation Of Another Customer',
@@ -267,6 +274,13 @@ export const FINANCE_PROBLEMS = {
     status: HttpStatus.BAD_REQUEST,
     detail:
       'این پیش‌فاکتور تسویه‌هایی از حساب مشتری دیگری دارد؛ ابتدا آن‌ها را برگردانید.',
+  },
+  invoiceSettledFromAnotherAccount: {
+    type: 'invoice-settled-from-another-account',
+    title: 'Invoice Settled From Another Account',
+    status: HttpStatus.BAD_REQUEST,
+    detail:
+      'این فاکتور تسویه‌هایی از حساب مشتری دیگری دارد؛ ابتدا آن‌ها را برگردانید.',
   },
   settlementAmountZero: {
     type: 'settlement-amount-zero',
@@ -365,6 +379,57 @@ export const FINANCE_PROBLEMS = {
     title: 'Obligation Settled',
     status: HttpStatus.CONFLICT,
     detail: 'این تعهد تسویه شده است؛ ابتدا تخصیص‌های آن را برگردانید.',
+  },
+  // Area 3b — terms of invoices without a pro-forma.
+  salesInvoiceNotFound: {
+    type: 'sales-invoice-not-found',
+    title: 'Sales Invoice Not Found',
+    status: HttpStatus.NOT_FOUND,
+    detail: 'این فاکتور در فاکتورهای بدون پیش‌فاکتور یافت نشد.',
+  },
+  invoiceAgreementChanged: {
+    type: 'invoice-agreement-changed',
+    title: 'Invoice Agreement Changed',
+    status: HttpStatus.CONFLICT,
+    detail: 'شرایط این فاکتور را کاربر دیگری تغییر داده است؛ دوباره ببینید.',
+  },
+  salesInvoiceAmountChanged: {
+    type: 'sales-invoice-amount-changed',
+    title: 'Sales Invoice Amount Changed',
+    status: HttpStatus.CONFLICT,
+    detail: 'مبلغ این فاکتور در نوسا تغییر کرده است؛ دوباره ببینید.',
+  },
+  invoiceStillConverted: {
+    type: 'invoice-still-converted',
+    title: 'Invoice Still Converted',
+    status: HttpStatus.CONFLICT,
+    detail:
+      'این فاکتور روی یک پیش‌فاکتور تبدیل شده است؛ ابتدا آن تبدیل را برگردانید.',
+  },
+  invoiceHasOwnTerms: {
+    type: 'invoice-has-own-terms',
+    title: 'Invoice Has Own Terms',
+    status: HttpStatus.CONFLICT,
+    detail:
+      'این فاکتور شرایط تسویه جداگانه دارد؛ ابتدا آن را در «فاکتورهای بدون پیش‌فاکتور» اصلاح یا حذف کنید.',
+  },
+  invoiceTermsMissing: {
+    type: 'invoice-terms-missing',
+    title: 'Invoice Terms Missing',
+    status: HttpStatus.CONFLICT,
+    detail: 'این فاکتور شرایط تسویه ندارد.',
+  },
+  invoiceTermDueBeforeInvoice: {
+    type: 'invoice-term-due-before-invoice',
+    title: 'Invoice Term Due Before Invoice',
+    status: HttpStatus.BAD_REQUEST,
+    detail: 'تاریخ سررسید نمی تواند قبل از تاریخ فاکتور باشد.',
+  },
+  invoiceTermsTotalMismatch: {
+    type: 'invoice-terms-total-mismatch',
+    title: 'Invoice Terms Total Mismatch',
+    status: HttpStatus.BAD_REQUEST,
+    detail: 'مجموع شرایط تسویه باید با مبلغ بدون پیش‌فاکتور برابر باشد.',
   },
   // Area 6 (the sales plan).
   salesPlanRangeInvalid: {

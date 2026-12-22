@@ -50,6 +50,7 @@ import { OpenFromTheMainMenu } from '../home/main-menu-access';
 import { CustomerAccountPage } from '../ui/customer-account-page';
 import { CustomerAccountsPage } from '../ui/customer-accounts-page';
 import { ProformaSettlements } from '../ui/proforma-page';
+import { invoicePath, referenceOfTheInvoice } from './invoice-references';
 import { asTheGherkinWritesIt } from './proforma-list';
 import { detailPath, referenceOfTheProforma } from './proforma-status';
 import {
@@ -87,7 +88,7 @@ import {
  *
  * References are opaque: a receipt is found by its label in the account's `receipts` (voucher
  * number for a ledger line, cheque number for a split cheque), an obligation by its title in the
- * pro-forma's `obligations`, a settlement in the account's `settlements` — never built.
+ * pro-forma's (or, area 3b, its invoice's) `obligations`, a settlement in the account's `settlements` — never built.
  */
 
 // ---------------------------------------------------------------------------------------------
@@ -116,10 +117,18 @@ interface ReceiptView {
   flags: ReceiptFlag[];
 }
 
-interface AccountObligationView {
-  proformaReference: string;
-  /** `null` once Nosa no longer holds the pro-forma. */
+/**
+ * Whose obligation it is: a pro-forma's, also when a conversion made it, or a sales invoice's own
+ * (area 3b). The other pair is `null`, and so is a number Nosa no longer holds.
+ */
+interface ObligationOwnerView {
+  proformaReference: string | null;
   proformaNumber: string | null;
+  invoiceReference: string | null;
+  invoiceNumber: string | null;
+}
+
+interface AccountObligationView extends ObligationOwnerView {
   obligationId: string;
   title: string;
   amount: number;
@@ -129,9 +138,7 @@ interface AccountObligationView {
   stillOwed: number;
 }
 
-interface ObligationRefView {
-  proformaReference: string;
-  proformaNumber: string | null;
+interface ObligationRefView extends ObligationOwnerView {
   obligationId: string;
   title: string;
 }
@@ -257,18 +264,22 @@ export const obligationNamed = (text: string): ObligationName => {
   );
 };
 
-/** A row the Gherkin allocates or spends: a pro-forma, one of its obligations, an amount. */
+/**
+ * A row the Gherkin allocates or spends: an obligation and an amount. With no pro-forma, the
+ * obligation is the own one of the invoice its name states («قسط 1 فاکتور 10800», area 3b).
+ */
 export interface SettlementRow {
-  proformaNumber: string;
+  proformaNumber?: string;
   obligation: string;
   amount: number;
 }
 
-/** A row of the Gherkin's «پیش‌فاکتور | تعهد | مبلغ» table. */
+/** A row of the Gherkin's «پیش‌فاکتور | تعهد | مبلغ» table; «-» is no pro-forma. */
 export const settlementRowFromGherkin = (
   row: Record<string, string>,
 ): SettlementRow => ({
-  proformaNumber: read(row['پیش‌فاکتور']),
+  proformaNumber:
+    read(row['پیش‌فاکتور']) === '-' ? undefined : read(row['پیش‌فاکتور']),
   obligation: row['تعهد'],
   amount: amountFrom(row['مبلغ']),
 });
@@ -525,18 +536,57 @@ const readTheAccount = (detailCode: string): Promise<CustomerAccountView> =>
     getAsTheAdmin<CustomerAccountView>(admin, accountPath(detailCode)),
   );
 
+/** The document a settlement row names: exactly one of the two references. */
+type SettledDocument =
+  { proformaReference: string } | { invoiceReference: string };
+
 interface ResolvedRow {
-  proformaReference: string;
+  document: SettledDocument;
   obligationId: string;
   amount: number;
 }
 
-/** Each row's pro-forma reference and obligation id, read behind the scenes. */
+/** The active own obligation of an invoice that a name means (area 3b). */
+const resolveTheInvoiceRow = async (
+  row: SettlementRow,
+): Promise<ResolvedRow> => {
+  const { invoiceNumber, termTitle } = obligationNamed(row.obligation);
+  if (invoiceNumber === undefined) {
+    throw new Error(
+      `«${row.obligation}» names no invoice, and the step names no pro-forma for it.`,
+    );
+  }
+  const invoiceReference = await referenceOfTheInvoice(invoiceNumber);
+  const { obligations } = await behindTheScenesAsTheSystemAdmin((admin) =>
+    getAsTheAdmin<{
+      obligations: { id: string; title: string; state: string }[];
+    }>(admin, invoicePath(invoiceReference)),
+  );
+  const found = obligations.find(
+    ({ state, title }) => state === 'active' && sameTitle(title, termTitle),
+  );
+  if (!found) {
+    throw new Error(
+      `Invoice ${invoiceNumber} has no active obligation «${termTitle}».`,
+    );
+  }
+  return {
+    document: { invoiceReference },
+    obligationId: found.id,
+    amount: row.amount,
+  };
+};
+
+/** Each row's document reference and obligation id, read behind the scenes. */
 const resolveTheRows = async (
   rows: readonly SettlementRow[],
 ): Promise<ResolvedRow[]> => {
   const resolved: ResolvedRow[] = [];
   for (const row of rows) {
+    if (row.proformaNumber === undefined) {
+      resolved.push(await resolveTheInvoiceRow(row));
+      continue;
+    }
     const proformaReference = await referenceOfTheProforma(row.proformaNumber);
     const detail = await behindTheScenesAsTheSystemAdmin((admin) =>
       getAsTheAdmin<ProformaRead>(admin, detailPath(proformaReference)),
@@ -552,7 +602,7 @@ const resolveTheRows = async (
       );
     }
     resolved.push({
-      proformaReference,
+      document: { proformaReference },
       obligationId: obligation.id,
       amount: row.amount,
     });
@@ -582,7 +632,11 @@ const aboutTheObligation =
   (row: ResolvedRow) =>
   (settlement: SettlementView): boolean =>
     settlement.obligation?.obligationId === row.obligationId &&
-    settlement.obligation?.proformaReference === row.proformaReference;
+    ('proformaReference' in row.document
+      ? settlement.obligation.proformaReference ===
+        row.document.proformaReference
+      : settlement.obligation.invoiceReference ===
+        row.document.invoiceReference);
 
 // ---------------------------------------------------------------------------------------------
 // The writes
@@ -619,7 +673,7 @@ const SendTheWrite = (
 
 const rowsBody = (rows: readonly ResolvedRow[]) =>
   rows.map((row) => ({
-    proformaReference: row.proformaReference,
+    ...row.document,
     obligationId: row.obligationId,
     amount: row.amount,
   }));
@@ -880,7 +934,7 @@ export const undoTheAllocationAsAPrecondition = async (
 /** «{persona} خرج اعتبار برای … پیش‌فاکتور … را با دلیل … برگردانده باشد». */
 export const undoTheCreditSpendAsAPrecondition = async (
   personaName: string,
-  row: Omit<SettlementRow, 'amount'>,
+  row: { proformaNumber: string; obligation: string },
   reason: string,
 ): Promise<void> => {
   const [resolved] = await resolveTheRows([{ ...row, amount: 0 }]);
@@ -1262,10 +1316,13 @@ const methodLabel: Record<string, string> = {
 const accountObligationAsWritten = (
   obligation: AccountObligationView,
 ): Record<string, string> => ({
-  // ASSUMPTION: written as area 3 writes an invoice Nosa lost; no scenario states it.
+  // «-» for an invoice's own (area 3b). ASSUMPTION: a pro-forma Nosa lost is written as area 3 writes
+  // an invoice it lost; no scenario states it.
   پیش‌فاکتور:
-    obligation.proformaNumber ??
-    `${obligation.proformaReference} (در نوسا یافت نشد)`,
+    obligation.proformaReference === null
+      ? '-'
+      : (obligation.proformaNumber ??
+        `${obligation.proformaReference} (در نوسا یافت نشد)`),
   تعهد: obligation.title,
   مبلغ: rials(obligation.amount),
   سررسید: isoDateToJalaliDate(obligation.dueDate),
@@ -1298,6 +1355,23 @@ export const ensureTheFirmObligationsOfTheAccountAre = (
     ),
   );
 };
+
+/**
+ * «تعهدات قطعی حساب مشتری "…" خالی باشد» — the account is there and nothing is owed on it. A customer
+ * finance knows only through an invoice without terms has an account too, an empty one.
+ */
+export const ensureTheAccountHasNoFirmObligations = (
+  customerName: string,
+): Promise<void> =>
+  readTheAccountFact(
+    theDetailCodeInNosaOf(customerName),
+    Ensure.that(
+      aboutTheAccount("the account's firm obligations", (account) =>
+        account.obligations.map((obligation) => obligation.title),
+      ),
+      equals<string[]>([]),
+    ),
+  );
 
 /** A pro-forma's obligation, read over the API by an observer other than the actor. */
 const readTheObligationFact = async (
@@ -1582,8 +1656,16 @@ export const SubmitTheDialog = (name: string): Activity[] => {
   ];
 };
 
+/** «<title> پیش‌فاکتور <n>», or the title alone for an invoice's own obligation (area 3b). */
+const obligationOnThePage = (row: Omit<SettlementRow, 'amount'>): string => {
+  const { title } = obligationNamed(row.obligation);
+  return row.proformaNumber === undefined
+    ? title
+    : `${title} پیش‌فاکتور ${row.proformaNumber}`;
+};
+
 const amountFieldLabel = (row: SettlementRow): string =>
-  `مبلغ ${obligationNamed(row.obligation).title} پیش‌فاکتور ${row.proformaNumber}`;
+  `مبلغ ${obligationOnThePage(row)}`;
 
 const FillTheRows = (dialogName: string, rows: readonly SettlementRow[]) =>
   rows.flatMap((row) => {
@@ -1626,7 +1708,8 @@ const allocateDialogName = (receipt: ReceiptName) => `تخصیص ${receipt.label
 
 /**
  * «{actor} N ریال از … را به … پیش‌فاکتور … تخصیص می دهد», «{actor} … را به صورت زیر تخصیص می دهد»
- * — the account page, the receipt's «تخصیص <label>», each row's «مبلغ <title> پیش‌فاکتور <n>», «ثبت»;
+ * — the account page, the receipt's «تخصیص <label>», each row's «مبلغ <title> پیش‌فاکتور <n>» («مبلغ
+ * <title>» for an invoice's own obligation), «ثبت»;
  * the dialog must close and the receipt's «تخصیص‌یافته» grow by the total.
  */
 export const allocateOnThePage = async (
@@ -1854,13 +1937,12 @@ export const undoTheAllocationOnThePage = async (
   reason: string,
 ): Promise<void> => {
   const { receipt, account } = await theReceiptNow(receiptText);
-  const title = obligationNamed(row.obligation).title;
   await actAsTheActor(
     actor,
     d`#actor undoes the allocation of ${receipt.label} on the account page`,
     OpenTheCustomerAccount(nameOf(account), account.detailCode),
     ...UndoOnThePage(
-      `تخصیص ${receipt.label} به ${title} پیش‌فاکتور ${row.proformaNumber}`,
+      `تخصیص ${receipt.label} به ${obligationOnThePage(row)}`,
       reason,
     ),
   );
@@ -1869,7 +1951,7 @@ export const undoTheAllocationOnThePage = async (
 /** «{actor} خرج اعتبار برای … پیش‌فاکتور … را با دلیل … برمی گرداند». */
 export const undoTheCreditSpendOnThePage = async (
   actor: Actor,
-  row: Omit<SettlementRow, 'amount'>,
+  row: { proformaNumber: string; obligation: string },
   reason: string,
 ): Promise<void> => {
   const account = await readTheAccount(
@@ -1880,10 +1962,7 @@ export const undoTheCreditSpendOnThePage = async (
     actor,
     d`#actor undoes the credit spend on ${title} on the account page`,
     OpenTheCustomerAccount(nameOf(account), account.detailCode),
-    ...UndoOnThePage(
-      `خرج اعتبار برای ${title} پیش‌فاکتور ${row.proformaNumber}`,
-      reason,
-    ),
+    ...UndoOnThePage(`خرج اعتبار برای ${obligationOnThePage(row)}`, reason),
   );
 };
 

@@ -59,7 +59,7 @@ function termAmountMessage({ object }: ValidationArguments): string {
  * what a JSON number carries exactly) for a fixed amount, a whole 1–100 for
  * a percentage.
  */
-function IsTermAmount(options?: ValidationOptions): PropertyDecorator {
+export function IsTermAmount(options?: ValidationOptions): PropertyDecorator {
   return (target: object, propertyName: string | symbol) => {
     registerDecorator({
       name: 'isTermAmount',

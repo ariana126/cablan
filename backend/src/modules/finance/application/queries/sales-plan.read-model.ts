@@ -32,8 +32,8 @@ export interface SalesPlan {
     readonly unallocated: bigint;
     readonly credit: bigint;
   };
-  /** What the plan can't see (design §4.5), whatever the range. */
-  readonly invoicesWithoutProforma: {
+  /** What the plan can't see (design §4.5; area 3b, §5.7): the invoices with a part no pro-forma stands behind and no terms in force, whatever the range. */
+  readonly invoicesWithoutTerms: {
     readonly count: number;
     readonly amount: bigint;
   };

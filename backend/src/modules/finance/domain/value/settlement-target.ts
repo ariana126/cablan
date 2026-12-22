@@ -1,14 +1,15 @@
+import { ObligationSource } from './account-amounts';
 import { ObligationKind } from './obligation';
 import { SettledObligations } from './settled-obligations';
 
 /**
- * A pro-forma's obligation as a settlement on a customer's account needs to
- * know it (design R3, §5.6), read when the write is made: its pro-forma's
- * number and customer in the sales data now, and its record's facts.
+ * An obligation as a settlement on a customer's account needs to know it
+ * (design R3, §5.6), read when the write is made: its document's number and
+ * customer in the sales data now, and its record's facts.
  */
 export interface SettleableObligation {
-  readonly proformaReference: string;
-  readonly proformaNumber: string;
+  readonly source: ObligationSource;
+  readonly documentNumber: string;
   readonly obligationId: string;
   /** Its title as read (the contract's "Obligation title"). */
   readonly title: string;
@@ -16,11 +17,11 @@ export interface SettleableObligation {
   readonly active: boolean;
   /** In Rial. */
   readonly amount: bigint;
-  /** The pro-forma's customer in the sales data now; `null` when it has no detail code. */
+  /** The document's customer in the sales data now; `null` when it has no detail code. */
   readonly customerDetailCode: string | null;
   /**
-   * Every active settlement on its pro-forma's obligations, from whichever
-   * account, read under the customer lock (design §5.6, §5.8): what decides
+   * Every active settlement on its document's obligations, from whichever
+   * account, read under the lock (design §5.6, §5.8): what decides
    * "settled from another account" and what the obligation still owes.
    */
   readonly settled: SettledObligations;
@@ -28,19 +29,19 @@ export interface SettleableObligation {
 
 /**
  * What one row of a settlement (an allocation's, a credit spend's) names,
- * as the write found it: no such pro-forma in the sales data now (series
- * 20, from the start date on), no such obligation in its record, or the
+ * as the write found it: no such document in the sales data now (a
+ * pro-forma of series 20 or an invoice, from the start date on), no such obligation in its record, or the
  * obligation.
  */
 export type SettlementTarget =
   | {
-      readonly found: 'no-proforma';
-      readonly proformaReference: string;
+      readonly found: 'no-document';
+      readonly source: ObligationSource;
       readonly obligationId: string;
     }
   | {
       readonly found: 'no-obligation';
-      readonly proformaReference: string;
+      readonly source: ObligationSource;
       readonly obligationId: string;
     }
   | { readonly found: 'obligation'; readonly obligation: SettleableObligation };

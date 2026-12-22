@@ -316,6 +316,23 @@ describe('ProformaConversionDialog', () => {
     expect(dialog.close).not.toHaveBeenCalled();
   });
 
+  // Finance area 3b: the invoice is already owed through terms of its own.
+  it('says an invoice has terms of its own, stays open and reads nothing again', async () => {
+    const dialog = await withProposal();
+    await dialog.click('تبدیل');
+
+    dialog.httpMock
+      .expectOne(CONVERSION_URL)
+      .flush(problem('invoice-has-own-terms', 409), { status: 409, statusText: 'Conflict' });
+    await settle(dialog.fixture);
+
+    expect(text(dialog.root.querySelector('[role="alert"]'))).toBe(
+      'این فاکتور شرایط تسویه جداگانه دارد؛ ابتدا آن را در «فاکتورهای بدون پیش‌فاکتور» اصلاح یا حذف کنید.',
+    );
+    expect(dialog.close).not.toHaveBeenCalled();
+    dialog.httpMock.expectNone(PROPOSAL_URL);
+  });
+
   it('reads the proposal again when Nosa changed the invoice’s amount, and has the page read again', async () => {
     const dialog = await withProposal();
     await dialog.click('تبدیل');

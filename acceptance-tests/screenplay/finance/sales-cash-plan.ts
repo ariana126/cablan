@@ -14,15 +14,17 @@ import {
   and,
   Ensure,
   equals,
+  includes,
   isGreaterThan,
   isLessThan,
   isPresent,
   isTrue,
   not,
+  or,
 } from '@serenity-js/assertions';
 import { GetRequest, LastResponse, Send } from '@serenity-js/rest';
 import { Attribute, Click, isVisible, Text, Value } from '@serenity-js/web';
-import { hasVanished } from '../common/is-gone';
+import { hasVanished, isGone } from '../common/is-gone';
 import {
   jalaliDatePlusDays,
   jalaliDateToIsoDate,
@@ -38,6 +40,7 @@ import {
   ProblemDetailBody,
 } from '../common/problem-detail';
 import { ChooseFromSearchableSelect } from '../common/searchable-select';
+import { taskDependingOn } from '../common/task-depending-on';
 import { escapedForARegExp } from '../common/text-patterns';
 import { TextsAtOnce } from '../common/texts-at-once';
 import { OpenFromTheMainMenu } from '../home/main-menu-access';
@@ -65,6 +68,9 @@ const KIND = 'نوع';
 const AMOUNT = 'مبلغ';
 const DESCRIPTION = 'شرح';
 const CHEQUE_STATE = 'وضعیت چک';
+const EVERY_CUSTOMER = 'همه مشتریان';
+/** What the notice of invoices without terms says, whatever its count and amount. */
+const INVOICES_NOTICE = 'شرایط تسویه ندارد و در تعهد قطعی نیامده است';
 const NO_DECISIONS = 'موردی برای تعیین تکلیف نیست.';
 
 const amountIn = (text: string): number => Number(read(text).replace(/,/g, ''));
@@ -233,6 +239,9 @@ const ChooseTheRange = (range: PlanRange): Task =>
     WaitUntil(ThePeriodsShown(), equals(periodsOf(range))),
   );
 
+const TheCustomerChosen = (): QuestionAdapter<string> =>
+  Value.of(SalesCashPlanPage.customerField()).as(read);
+
 const ChooseTheCustomer = (name: string): Task =>
   Task.where(
     d`#actor chooses the customer ${name}`,
@@ -241,16 +250,23 @@ const ChooseTheCustomer = (name: string): Task =>
       name,
       SalesCashPlanPage.customerOption(name),
     ),
-    WaitUntil(
-      Value.of(SalesCashPlanPage.customerField()).as(read),
-      equals(read(name)),
-    ),
+    WaitUntil(TheCustomerChosen(), equals(read(name))),
     WaitUntil(ThePlanHasLoaded(), isTrue()),
   );
 
-/** The customer first: the range chosen after it then shows only that customer's answer. */
+interface ViewedPlanNotes {
+  viewedPlan: { customer: string };
+}
+
+/**
+ * The customer first: the range chosen after it then shows only that customer's answer. Opening the
+ * plan loads the whole app again (the main menu is reached through `/login`), so nothing an earlier
+ * view chose or read is left; the customer field is checked all the same. Until
+ * someone picks «همه مشتریان» it is only the field's placeholder, and the value is empty.
+ */
 const viewingThePlan = (range?: PlanRange, customer?: string): Activity[] => [
   OpenThePlan(),
+  WaitUntil(TheCustomerChosen(), or(equals(''), equals(read(EVERY_CUSTOMER)))),
   ...(customer === undefined ? [] : [ChooseTheCustomer(customer)]),
   ...(range === undefined ? [] : [ChooseTheRange(range)]),
 ];
@@ -265,6 +281,9 @@ export const viewThePlan = (
     actor,
     '#actor views the sales cash plan',
     ...viewingThePlan(range, customer),
+    notes<ViewedPlanNotes>().set('viewedPlan', {
+      customer: customer ?? EVERY_CUSTOMER,
+    }),
   );
 
 interface OpenedFigureNotes {
@@ -354,6 +373,33 @@ export const EnsureThePlanPageSays = (sentence: string): Task =>
   Task.where(
     d`#actor ensures the sales cash plan says «${sentence}»`,
     Ensure.that(ThePageSaysExactly(sentence), isTrue()),
+  );
+
+/**
+ * «پیغام فاکتورهای بی‌شرایط تسویه نشان داده نشود» — said of one customer's plan. That plan must be on
+ * screen first: that customer chosen, nothing loading, its periods shown and no refusal.
+ */
+export const EnsureNoInvoicesNoticeIsShown = (): Task =>
+  taskDependingOn(
+    '#actor ensures the plan has no notice of invoices without terms',
+    notes<ViewedPlanNotes>().get('viewedPlan'),
+    ({ customer }) => [
+      Ensure.that(customer, not(equals(EVERY_CUSTOMER))),
+      Ensure.that(TheCustomerChosen(), equals(read(customer))),
+      Ensure.that(ThePlanHasLoaded(), isTrue()),
+      Ensure.that(ThePeriodsShown(), not(equals<string[]>([]))),
+      Ensure.that(SalesCashPlanPage.alert(), isGone()),
+      Ensure.that(ThePageText(), not(includes(read(INVOICES_NOTICE)))),
+      Ensure.that(SalesCashPlanPage.invoicesNoticeLink(), isGone()),
+    ],
+  );
+
+/** Follows the notice of invoices without terms to their list. */
+export const FollowTheInvoicesNotice = (): Task =>
+  Task.where(
+    '#actor follows the notice of invoices without terms',
+    WaitUntil(SalesCashPlanPage.invoicesNoticeLink(), isPresent()),
+    Click.on(SalesCashPlanPage.invoicesNoticeLink()),
   );
 
 // ---------------------------------------------------------------------------------------------

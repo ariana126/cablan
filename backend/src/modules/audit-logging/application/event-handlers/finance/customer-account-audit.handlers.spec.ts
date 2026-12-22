@@ -43,13 +43,13 @@ const RECEIPT_LINE = {
   newValue: 'دریافت سند 520 (واریز به ملی 6007)',
 };
 const PREPAYMENT = {
-  proformaReference: 'ref-1',
-  proformaNumber: '1405090801',
+  source: { document: 'proforma' as const, reference: 'ref-1' },
+  documentNumber: '1405090801',
   title: 'پیش‌پرداخت',
 };
 const INSTALMENT = {
-  proformaReference: 'ref-1',
-  proformaNumber: '1405090801',
+  source: { document: 'proforma' as const, reference: 'ref-1' },
+  documentNumber: '1405090801',
   title: 'قسط 1 فاکتور 10347',
 };
 const REASON_LINE = {
@@ -124,7 +124,7 @@ describe('customer account audit handlers (finance area 4)', () => {
           NAME,
           'اشتباه ثبت شد',
           { ...RECEIPT, description: null },
-          { ...PREPAYMENT, proformaNumber: null },
+          { ...PREPAYMENT, documentNumber: null },
           '13000000',
         ),
       ),
@@ -140,6 +140,24 @@ describe('customer account audit handlers (finance area 4)', () => {
       ],
       SUBJECT,
     ]);
+  });
+
+  it('names an invoice’s own obligation by its title alone — it carries the invoice’s number', async () => {
+    const changes = (
+      (await projected(
+        ReceiptAllocatedAuditHandler,
+        new ReceiptAllocated(CODE, NAME, RECEIPT, [
+          {
+            source: { document: 'invoice', reference: 'inv-10800' },
+            documentNumber: '10800',
+            title: 'قسط 1 فاکتور 10800',
+            amount: '5000000',
+          },
+        ]),
+      )) as [string, string, string, { newValue: string }[]]
+    )[3];
+
+    expect(changes[1].newValue).toBe('قسط 1 فاکتور 10800: 5,000,000');
   });
 
   it('projects a move to credit and its undo', async () => {

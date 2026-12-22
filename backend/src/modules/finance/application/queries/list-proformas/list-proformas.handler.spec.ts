@@ -5,6 +5,7 @@ import {
   cheque,
   CUSTOMER_CODE,
   prepaymentOf,
+  PROFORMA_SOURCE,
 } from '@finance/application/support/account-fixtures';
 import { linkedInvoice } from '@finance/application/support/conversion-fixtures';
 import {
@@ -327,7 +328,7 @@ describe('ListProformasHandler with bounced cheques (area 5)', () => {
       5_000_000n,
       AT,
       CUSTOMER_CODE,
-      'ref-1',
+      PROFORMA_SOURCE,
       receipt,
     );
     accounts.holds(account);
@@ -362,7 +363,7 @@ describe('ListProformasHandler with bounced cheques (area 5)', () => {
       1_000_000n,
       AT,
       '02/5/620',
-      obligation!.proformaReference,
+      obligation!.source,
       RECEIVED,
     );
     accounts.holds(again);

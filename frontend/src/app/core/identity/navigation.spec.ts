@@ -67,13 +67,19 @@ const EVERY_PATH = [
   'pm-schedule/overview',
   'finance/sales-plan',
   'finance/proformas',
+  'finance/invoices',
   'finance/customer-accounts',
   'audit-log',
   'users',
 ];
 
 /** Finance's pages, which exist for no one while finance is off. */
-const FINANCE_PAGES = ['finance/sales-plan', 'finance/proformas', 'finance/customer-accounts'];
+const FINANCE_PAGES = [
+  'finance/sales-plan',
+  'finance/proformas',
+  'finance/invoices',
+  'finance/customer-accounts',
+];
 
 describe('navigation', () => {
   // Issue #78: whatever categories come and go, «مدیریت سیستم» closes the menu and «اطلاعات پایه»
@@ -190,6 +196,7 @@ describe('navigation', () => {
       'مالی',
       '-تراز فروش',
       '-پیش‌فاکتورها',
+      '-فاکتورهای بدون پیش‌فاکتور',
       '-حساب‌های مشتریان',
       'اطلاعات پایه',
       '-روش تولید (MI)',
@@ -313,6 +320,7 @@ describe('navigation', () => {
         'مالی',
         '-تراز فروش',
         '-پیش‌فاکتورها',
+        '-فاکتورهای بدون پیش‌فاکتور',
         '-حساب‌های مشتریان',
       ]);
     },
@@ -360,8 +368,20 @@ describe('navigation', () => {
     ).toEqual(['صفحهٔ اصلی', 'مالی', 'حساب‌های مشتریان']);
   });
 
+  // Finance area 3b: an invoice's page stands in for the list of invoices without a pro-forma.
+  it('leads an invoice’s page through «مالی» to the invoices without a pro-forma', () => {
+    expect(
+      breadcrumbFor(
+        navigationFor(Role.sales_accountant, FINANCE_ON),
+        'finance/invoices/inv-10800',
+      ).map((crumb) => crumb.label),
+    ).toEqual(['صفحهٔ اصلی', 'مالی', 'فاکتورهای بدون پیش‌فاکتور']);
+  });
+
   it.each([
     'finance/sales-plan',
+    'finance/invoices/:reference',
+    'finance/invoices/inv-10800',
     'finance/proformas/:reference',
     'finance/proformas/20-1405090801',
     'finance/customer-accounts/:detailCode',

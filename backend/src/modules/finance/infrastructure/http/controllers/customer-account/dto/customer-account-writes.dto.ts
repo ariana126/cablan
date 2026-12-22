@@ -16,6 +16,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 
+import { IsGivenAlone } from '../../../is-given-alone.validator';
 import { trimmed, whenReasonGiven } from '../../proforma/dto/settlement-reason';
 
 /** A whole number of Rials a JSON number carries exactly. */
@@ -70,13 +71,39 @@ export class CustomerAccountReasonDto extends CustomerAccountWriteDto {
   }
 }
 
-/** One row of an allocation or a credit spend. */
+/**
+ * One row of an allocation or a credit spend: an obligation of a pro-forma,
+ * or (area 3b) of an invoice with terms of its own — exactly one of the two
+ * references is given (a `null` is none).
+ */
 export class SettlementRowDto {
-  @IsDefined()
+  @ValidateIf(
+    (row: SettlementRowDto) =>
+      isGiven(row.proformaReference) || !isGiven(row.invoiceReference),
+  )
   @IsString()
   @IsNotEmpty()
-  @ApiProperty({ example: 'in-memory-2' })
-  proformaReference: string;
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description:
+      'The obligation’s pro-forma; exactly one of proformaReference and invoiceReference is given',
+    example: 'in-memory-2',
+  })
+  proformaReference?: string | null;
+
+  @ValidateIf((row: SettlementRowDto) => isGiven(row.invoiceReference))
+  @IsString()
+  @IsNotEmpty()
+  @IsGivenAlone('proformaReference')
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description:
+      'The invoice whose own terms made the obligation; exactly one of proformaReference and invoiceReference is given',
+    example: null,
+  })
+  invoiceReference?: string | null;
 
   @IsDefined()
   @IsString()
@@ -92,9 +119,15 @@ export class SettlementRowDto {
   amount: number;
 }
 
+function isGiven<T>(value: T | null | undefined): value is T {
+  return value !== undefined && value !== null;
+}
+
 function rowsOf(rows: readonly SettlementRowDto[]): SettlementRowRequest[] {
   return rows.map((row) => ({
-    proformaReference: row.proformaReference,
+    source: isGiven(row.invoiceReference)
+      ? { document: 'invoice', reference: row.invoiceReference }
+      : { document: 'proforma', reference: row.proformaReference! },
     obligationId: row.obligationId,
     amount: BigInt(row.amount),
   }));

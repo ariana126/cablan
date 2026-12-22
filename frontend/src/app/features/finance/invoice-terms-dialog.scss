@@ -1,0 +1,36 @@
+/* What the terms must add up to beside what they come to, and the shortcut that fills them. */
+.invoice-terms__totals {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cablan-space-3);
+  padding: var(--cablan-space-3) var(--cablan-space-4);
+  border-radius: var(--mat-sys-corner-medium);
+  background-color: var(--mat-sys-surface-container-low);
+}
+
+.invoice-terms__facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cablan-space-3) var(--cablan-space-8);
+  margin: 0;
+}
+
+.invoice-terms__fact {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cablan-space-1);
+  min-inline-size: 0;
+
+  dt {
+    color: var(--mat-sys-on-surface-variant);
+    font: var(--cablan-table-header);
+  }
+
+  dd {
+    margin: 0;
+    font: var(--cablan-data);
+    font-variant-numeric: tabular-nums;
+  }
+}

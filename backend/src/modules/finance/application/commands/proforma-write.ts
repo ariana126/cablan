@@ -1,5 +1,9 @@
 import { ProformaNotFound } from '@finance/application/exceptions';
-import { exclusivelyForCustomers } from '@finance/application/service/customer-lock';
+import {
+  customerLockKeys,
+  exclusively,
+  invoiceLockKey,
+} from '@finance/application/service/customer-lock';
 import { ObligationSettled } from '@finance/domain/exceptions/obligation-settled.exception';
 import {
   ProformaStatus,
@@ -9,6 +13,8 @@ import { FinanceStartDates } from '@finance/domain/service/finance-start-dates.p
 import { ObligationSettlements } from '@finance/domain/service/obligation-settlements.port';
 import { ProformaStatusRepository } from '@finance/domain/service/proforma-status.repository';
 import { SalesDocuments } from '@finance/domain/service/sales-documents.port';
+import { LinkedInvoice } from '@finance/domain/value/linked-invoice';
+import { ProformaSummary } from '@finance/domain/value/proforma-summary';
 import { SettledObligations } from '@finance/domain/value/settled-obligations';
 import { UnitOfWork } from '@framework/application';
 import { Clock, DisplayNameProvider, Identity } from '@framework/domain';
@@ -28,21 +34,29 @@ export interface ProformaWriteSources {
 export interface ProformaWrite {
   readonly record: ProformaStatus;
   readonly context: ProformaWriteContext;
+  /** The invoice `ProformaWriteLock` names, as the sales data links it to the pro-forma now; `null` when it does not, or none is named. */
+  readonly invoice: LinkedInvoice | null;
 }
 
 /**
- * Whether a write takes the lock of the pro-forma's customer (area 4, design
- * §5.8): every write that takes obligations out — a step back, a void, a
- * terms save, a conversion's undo — so a settlement racing it sees its
- * result, or it sees the settlement's.
+ * The lock a write takes. The pro-forma's customer's (area 4, design §5.8):
+ * every write that takes obligations out — a step back, a void, a terms
+ * save, a conversion's undo — so a settlement racing it sees its result, or
+ * it sees the settlement's. An invoice's (area 3b, design §5.4): its
+ * conversion, so it and a save of the invoice's own terms, or a conversion
+ * of it on another pro-forma, never both pass.
  */
-export type ProformaWriteLock = 'customer' | 'none';
+export type ProformaWriteLock =
+  | 'customer'
+  | { readonly invoice: string }
+  | 'none';
 
 /**
  * Runs a write on a pro-forma's record. First the pro-forma in the sales
  * data now (series 20, from the start date on) — else `ProformaNotFound`,
- * before anything else; then, holding its customer's lock when `lock` asks
- * for it (none for a pro-forma with no detail code), its record or an
+ * before anything else, and the invoice when `lock` names one; then, holding
+ * the lock `lock` asks for (none for a pro-forma with no detail code), its
+ * record or an
  * untouched one — **by the key the source answered with** (a source may find
  * one pro-forma under several spellings of its key, and each would
  * otherwise get a record of its own) — what the customer accounts settled of
@@ -66,25 +80,30 @@ export async function writeOnProforma<T>(
   if (proforma === null || !start.includes(proforma.date)) {
     throw new ProformaNotFound(reference);
   }
-  const customers =
-    lock === 'customer' ? [proforma.customer?.detailCode ?? null] : [];
+  const invoice =
+    typeof lock === 'string'
+      ? null
+      : await linkedInvoice(sources, proforma.reference, lock.invoice);
   try {
-    return await exclusivelyForCustomers(
+    return await exclusively(
       sources.unitOfWork,
-      customers,
+      lockKeysOf(lock, proforma),
       async () => {
         const record =
           (await sources.statuses.find(proforma.reference)) ??
           ProformaStatus.untouched(proforma.reference);
-        const active = await sources.settlements.activeOn([proforma.reference]);
+        const active = await sources.settlements.activeOn([
+          { document: 'proforma', reference: proforma.reference },
+        ]);
         // Read under the lock only when one was taken: a write taking
         // obligations out refuses the other (`readUnderLock`).
         const settled =
           lock === 'customer'
-            ? SettledObligations.underCustomerLock(active)
+            ? SettledObligations.underLock(active)
             : SettledObligations.of(active);
         return work({
           record,
+          invoice,
           context: {
             proforma,
             by: {
@@ -107,4 +126,29 @@ export async function writeOnProforma<T>(
       new Map(invoices.map((invoice) => [invoice.reference, invoice.number])),
     );
   }
+}
+
+function lockKeysOf(
+  lock: ProformaWriteLock,
+  proforma: ProformaSummary,
+): string[] {
+  if (lock === 'none') return [];
+  return lock === 'customer'
+    ? customerLockKeys([proforma.customer?.detailCode ?? null])
+    : [invoiceLockKey(lock.invoice)];
+}
+
+/** The invoice among those the sales data links to the pro-forma now. */
+async function linkedInvoice(
+  sources: ProformaWriteSources,
+  proformaReference: string,
+  invoiceReference: string,
+): Promise<LinkedInvoice | null> {
+  const invoices = await sources.salesDocuments.invoicesOfProforma(
+    proformaReference,
+    sources.startDates.current(),
+  );
+  return (
+    invoices.find((invoice) => invoice.reference === invoiceReference) ?? null
+  );
 }

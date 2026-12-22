@@ -197,6 +197,17 @@ export const routes: Routes = [
     title: 'پیش‌فاکتور · کابلان',
     load: () => import('./features/finance/proforma-page').then((m) => m.ProformaPage),
   }),
+  // Finance area 3b: the sales invoices without a pro-forma, and one of them by its reference.
+  guardedRoute({
+    path: 'finance/invoices',
+    title: 'فاکتورهای بدون پیش‌فاکتور · کابلان',
+    load: () => import('./features/finance/invoices-page').then((m) => m.InvoicesPage),
+  }),
+  guardedRoute({
+    path: 'finance/invoices/:reference',
+    title: 'فاکتور بدون پیش‌فاکتور · کابلان',
+    load: () => import('./features/finance/invoice-page').then((m) => m.InvoicePage),
+  }),
   // Finance area 4: the customer accounts, and one account by its detail code — which holds «/», so
   // a link encodes it into the one segment `:detailCode` binds as the page's input.
   guardedRoute({

@@ -1,0 +1,13 @@
+/* Laid out as a pro-forma's page (`proforma-page.scss`); only what differs is here. */
+.customer-link {
+  color: var(--mat-sys-primary);
+}
+
+/* Why the terms have no buttons, where the buttons would be. */
+.terms-locked {
+  margin: 0;
+  padding: var(--cablan-space-2) var(--cablan-space-4);
+  max-inline-size: var(--cablan-measure);
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--mat-sys-body-medium);
+}

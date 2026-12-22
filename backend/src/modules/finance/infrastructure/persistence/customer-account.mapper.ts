@@ -132,16 +132,44 @@ function toEntry(row: EntryRow): AccountEntry {
   };
 }
 
-function obligationOf(row: {
-  readonly proformaReference: string | null;
-  readonly obligationId: string | null;
-}): SettledObligationRef | null {
+/** The obligation a row names: a pro-forma's, or (area 3b) an invoice's own. */
+export function obligationOf(
+  row: ObligationColumns,
+): SettledObligationRef | null {
+  if (row.invoiceReference !== null && row.invoiceObligationId !== null) {
+    return {
+      source: { document: 'invoice', reference: row.invoiceReference },
+      obligationId: row.invoiceObligationId,
+    };
+  }
   return row.proformaReference === null || row.obligationId === null
     ? null
     : {
-        proformaReference: row.proformaReference,
+        source: { document: 'proforma', reference: row.proformaReference },
         obligationId: row.obligationId,
       };
+}
+
+interface ObligationColumns {
+  readonly proformaReference: string | null;
+  readonly obligationId: string | null;
+  readonly invoiceReference: string | null;
+  readonly invoiceObligationId: string | null;
+}
+
+/** One pair at most is set, by the obligation's document. */
+function obligationColumns(
+  obligation: SettledObligationRef | null,
+): ObligationColumns {
+  const invoices = obligation?.source.document === 'invoice';
+  const reference = obligation?.source.reference ?? null;
+  const obligationId = obligation?.obligationId ?? null;
+  return {
+    proformaReference: invoices ? null : reference,
+    obligationId: invoices ? null : obligationId,
+    invoiceReference: invoices ? reference : null,
+    invoiceObligationId: invoices ? obligationId : null,
+  };
 }
 
 export function settlementRow(
@@ -155,8 +183,7 @@ export function settlementRow(
     position,
     kind: settlement.kind,
     receiptReference: settlement.receiptReference,
-    proformaReference: settlement.obligation?.proformaReference ?? null,
-    obligationId: settlement.obligation?.obligationId ?? null,
+    ...obligationColumns(settlement.obligation),
     amount: settlement.amount,
     byUserId: settlement.by.userId,
     byName: settlement.by.name,
@@ -243,8 +270,7 @@ export function entryRow(
     reason: entry.reason,
     amount: entry.amount,
     receiptReference: entry.receiptReference,
-    proformaReference: entry.obligation?.proformaReference ?? null,
-    obligationId: entry.obligation?.obligationId ?? null,
+    ...obligationColumns(entry.obligation),
     settlementId: entry.settlementId,
   };
 }

@@ -24,6 +24,8 @@ const MAIN_MENU_TRAILS: Record<string, readonly string[]> = {
   'حساب‌های مشتریان': ['مالی'],
   // ASSUMPTION until the frontend draws it (area 6's pinned contract): «مالی › تراز فروش».
   'تراز فروش': ['مالی'],
+  // ASSUMPTION until the frontend draws it (area 3b's pinned contract), after «پیش‌فاکتورها».
+  'فاکتورهای بدون پیش‌فاکتور': ['مالی'],
 };
 
 const trailTo = (page: string): readonly string[] => {

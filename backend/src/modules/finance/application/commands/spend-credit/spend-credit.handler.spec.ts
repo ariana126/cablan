@@ -44,7 +44,13 @@ function spend(obligationId: string, amount: bigint): SpendCreditCommand {
   return new SpendCreditCommand(
     CUSTOMER_CODE,
     1,
-    [{ proformaReference: 'ref-1', obligationId, amount }],
+    [
+      {
+        source: { document: 'proforma', reference: 'ref-1' },
+        obligationId,
+        amount,
+      },
+    ],
     KARIMI,
   );
 }
@@ -59,7 +65,7 @@ describe('SpendCreditHandler', () => {
     expect(saved.creditBalance()).toBe(0n);
     expect(
       saved.settledOn({
-        proformaReference: 'ref-1',
+        source: { document: 'proforma', reference: 'ref-1' },
         obligationId: prepaymentId,
       }),
     ).toBe(12_000_000n);

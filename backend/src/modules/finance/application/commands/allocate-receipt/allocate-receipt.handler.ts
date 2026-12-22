@@ -1,8 +1,10 @@
+import { InvoiceAgreementReader } from '@finance/application/service/invoice-agreement.reader';
 import { CustomerAccountRepository } from '@finance/domain/service/customer-account.repository';
 import {
   FINANCE_START_DATES,
   type FinanceStartDates,
 } from '@finance/domain/service/finance-start-dates.port';
+import { InvoiceAgreementRepository } from '@finance/domain/service/invoice-agreement.repository';
 import { ObligationSettlements } from '@finance/domain/service/obligation-settlements.port';
 import { ProformaStatusRepository } from '@finance/domain/service/proforma-status.repository';
 import {
@@ -32,6 +34,8 @@ export class AllocateReceiptHandler implements ICommandHandler<AllocateReceiptCo
     @Inject(FINANCE_START_DATES) private readonly startDates: FinanceStartDates,
     private readonly accounts: CustomerAccountRepository,
     private readonly statuses: ProformaStatusRepository,
+    private readonly agreements: InvoiceAgreementRepository,
+    private readonly agreementRows: InvoiceAgreementReader,
     private readonly settlements: ObligationSettlements,
     private readonly displayNames: DisplayNameProvider,
     private readonly clock: Clock,
@@ -45,6 +49,8 @@ export class AllocateReceiptHandler implements ICommandHandler<AllocateReceiptCo
         startDates: this.startDates,
         accounts: this.accounts,
         statuses: this.statuses,
+        agreements: this.agreements,
+        agreementRows: this.agreementRows,
         settlements: this.settlements,
         displayNames: this.displayNames,
         clock: this.clock,
@@ -52,7 +58,7 @@ export class AllocateReceiptHandler implements ICommandHandler<AllocateReceiptCo
       },
       command.detailCode,
       command.actorId,
-      { proformaReferences: command.rows.map((row) => row.proformaReference) },
+      { sources: command.rows.map((row) => row.source) },
       async ({ account, context, receipt, targets }) => {
         account.allocate(
           command.expectedVersion,

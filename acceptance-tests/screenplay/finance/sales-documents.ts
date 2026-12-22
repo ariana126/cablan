@@ -321,24 +321,45 @@ export const UnlinkTheInvoiceInNosa = (
     };
   });
 
+/** «مبلغ کل فاکتور … در نوسا … شده باشد» — its total changed, its lines kept (area 3b). */
+export const ChangeTheInvoiceTotalInNosa = (
+  number: string,
+  totalAmount: number,
+): Task =>
+  ChangeTheInvoiceInNosa(number, 'changes the total of', (invoice) => ({
+    ...invoice,
+    totalAmount,
+  }));
+
+/** «تاریخ فاکتور … در نوسا … شده باشد» — a Jalali date (area 3b). */
+export const RedateTheInvoiceInNosa = (number: string, date: string): Task =>
+  ChangeTheInvoiceInNosa(number, 're-dates', (invoice) => ({
+    ...invoice,
+    date,
+  }));
+
 /** «فاکتور … در نوسا حذف شده باشد» — the invoice is no longer in Nosa at all. */
 export const DeleteTheInvoiceInNosa = (number: string): Task =>
   ChangeTheInvoiceInNosa(number, 'deletes', () => null);
 
+/** Every customer the scenario named in Nosa: of its receipts, its pro-formas and its invoices. */
+const theCustomersInNosa = (): { detailCode: string; name: string }[] =>
+  [
+    ...receiptsInNosa.map((receipt) => receipt.customer),
+    ...proformasInNosa.map((proforma) => proforma.customer),
+    ...invoicesInNosa.map((invoice) => invoice.customer ?? null),
+  ].filter((customer) => customer !== null);
+
 /**
- * The name Nosa gives a detail code, as far as this scenario has told: the customer of a receipt or a
- * pro-forma it put in Nosa under that code. A detail account has one name in Nosa, so a pro-forma or
+ * The name Nosa gives a detail code, as far as this scenario has told: the customer of a receipt, a
+ * pro-forma or an invoice it put in Nosa under that code. A detail account has one name in Nosa, so a pro-forma or
  * a receipt moved to another code takes that code's name (area 4).
  */
 export const theCustomerNameInNosaOf = (
   detailCode: string,
 ): string | undefined =>
-  [
-    ...receiptsInNosa.map((receipt) => receipt.customer),
-    ...proformasInNosa.flatMap((proforma) =>
-      proforma.customer === null ? [] : [proforma.customer],
-    ),
-  ].find((customer) => customer.detailCode === detailCode)?.name;
+  theCustomersInNosa().find((customer) => customer.detailCode === detailCode)
+    ?.name;
 
 /**
  * The detail code Nosa holds for a customer of this name, as far as this scenario has told — the
@@ -347,12 +368,7 @@ export const theCustomerNameInNosaOf = (
  */
 export const theDetailCodeInNosaOf = (name: string): string => {
   const codes = new Set(
-    [
-      ...receiptsInNosa.map((receipt) => receipt.customer),
-      ...proformasInNosa.flatMap((proforma) =>
-        proforma.customer === null ? [] : [proforma.customer],
-      ),
-    ]
+    theCustomersInNosa()
       .filter((customer) => customer.name.trim() === name.trim())
       .map((customer) => customer.detailCode),
   );

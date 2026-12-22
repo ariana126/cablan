@@ -107,7 +107,7 @@ function settlement(accountDetailCode: string): ActiveSettlement {
     id: 's-1',
     kind: 'allocation',
     accountDetailCode,
-    proformaReference: 'ref-1',
+    source: { document: 'proforma', reference: 'ref-1' },
     obligationId: 'ob-1',
     amount: 1n,
     receiptReference: 'rcp-1',

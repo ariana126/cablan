@@ -154,6 +154,10 @@ const ACTION_KINDS: Readonly<Record<AppAuditAction, 'create' | 'update' | 'delet
   // Finance area 5: both decisions change what a bounced cheque settles or waits for.
   ChequeReturnedToUnpaid: 'update',
   ChequeAwaitingCollection: 'update',
+  // Finance area 3b: an invoice's terms.
+  InvoiceTermsRegistered: 'create',
+  InvoiceTermsChanged: 'update',
+  InvoiceTermsRemoved: 'delete',
 };
 
 /**

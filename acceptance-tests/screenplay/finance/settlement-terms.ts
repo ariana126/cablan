@@ -103,7 +103,7 @@ export interface DeliveryBody {
 }
 
 /** In the contract's order, which is also the order the page shows them in. */
-const METHOD_LABELS: Record<PaymentMethod, string> = {
+export const METHOD_LABELS: Record<PaymentMethod, string> = {
   cash: 'نقد/واریز',
   cheque: 'چک',
   credit: 'اعتبار حساب مشتری',
@@ -111,7 +111,7 @@ const METHOD_LABELS: Record<PaymentMethod, string> = {
 };
 const METHOD_ORDER = Object.keys(METHOD_LABELS) as PaymentMethod[];
 
-const AMOUNT_KIND_OPTIONS: Record<AmountKind, string> = {
+export const AMOUNT_KIND_OPTIONS: Record<AmountKind, string> = {
   fixed: 'مبلغ ثابت',
   percentage: 'درصد',
   remainder: 'الباقی',
@@ -150,7 +150,7 @@ const read = (text: string): string =>
 export const rials = (amount: number): string =>
   String(amount).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 
-const methodsLabel = (methods: readonly string[]): string =>
+export const methodsLabel = (methods: readonly string[]): string =>
   [...methods]
     .sort(
       (a, b) =>
@@ -182,7 +182,7 @@ export const amountFrom = (
 };
 
 /** «نقد/واریز، چک» — split on «، », each a method's label. */
-const methodsFrom = (text: string): PaymentMethod[] =>
+export const methodsFrom = (text: string): PaymentMethod[] =>
   read(text)
     .split('،')
     .map((label) => label.trim())
@@ -1058,7 +1058,7 @@ export const EnsureTheDialogClosed = (
     throw new Error(`The ${name} was refused; it said: ${said}`);
   });
 
-const ReplaceTheValue = (
+export const ReplaceTheValue = (
   field: Answerable<PageElement>,
   value: string | null,
 ): Activity[] => [

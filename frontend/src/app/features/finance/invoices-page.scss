@@ -1,0 +1,80 @@
+table {
+  inline-size: 100%;
+}
+
+/* The row is what its link's hit area is stretched over (below). */
+tr[mat-row] {
+  position: relative;
+  cursor: pointer;
+}
+
+/* A row tints on hover; the attribute selector keeps this clear of Material's own class names. */
+tr[mat-row]:hover {
+  background-color: var(--mat-sys-surface-container-low);
+}
+
+.status-filter {
+  inline-size: 13rem;
+  max-inline-size: 100%;
+}
+
+/* How much still needs terms, under the bar's search and filter. */
+.summary {
+  margin: 0;
+  padding: var(--cablan-space-2) var(--cablan-space-4);
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--mat-sys-body-medium);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The status keeps to one line; the warnings take what width is left. */
+.status-cell {
+  white-space: nowrap;
+}
+
+/* The number is the row's way to its page: a link, still read as the identifier it is. */
+.invoice-link {
+  color: var(--mat-sys-primary);
+}
+
+/* Its hit area is stretched over the row, so a click anywhere opens the invoice. The link stays static, so
+   the row — not the link — is what that area is laid out against. */
+.invoice-link::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+}
+
+/* A card's "opens" arrow: only the card layout shows it (below). */
+.invoice-chevron {
+  display: none;
+}
+
+/* One tag per flag, wrapping inside the cell rather than widening the table. */
+.flag-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cablan-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The cards: an arrow at the end edge, vertically centred, letting taps through to the link's hit
+   area. The card keeps room for it — its inset, its 24px and a gap — so no value runs under it. */
+@container stacked-table (width < 40rem) {
+  /* With the component's attribute this outranks the global `.stacked-table tbody tr`. */
+  tr[mat-row] {
+    padding-inline-end: calc(var(--cablan-space-4) + var(--cablan-space-6) + var(--cablan-space-2));
+  }
+
+  .invoice-chevron {
+    display: block;
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline-end: var(--cablan-space-4);
+    translate: 0 -50%;
+    color: var(--mat-sys-on-surface-variant);
+    pointer-events: none;
+  }
+}

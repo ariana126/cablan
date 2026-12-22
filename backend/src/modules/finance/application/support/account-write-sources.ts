@@ -1,5 +1,7 @@
+import { InvoiceAgreementReader } from '@finance/application/service/invoice-agreement.reader';
 import { CustomerAccountRepository } from '@finance/domain/service/customer-account.repository';
 import { FinanceStartDates } from '@finance/domain/service/finance-start-dates.port';
+import { InvoiceAgreementRepository } from '@finance/domain/service/invoice-agreement.repository';
 import { ObligationSettlements } from '@finance/domain/service/obligation-settlements.port';
 import { ProformaStatusRepository } from '@finance/domain/service/proforma-status.repository';
 import { SalesDocuments } from '@finance/domain/service/sales-documents.port';
@@ -12,6 +14,7 @@ import { CONVERSION_PROFORMA } from './conversion-fixtures';
 import { FixedClock } from './fixed-clock';
 import { FixedFinanceStartDates } from './fixed-finance-start-dates';
 import { InMemoryCustomerAccountRepository } from './in-memory-customer-account-repository';
+import { InMemoryInvoiceAgreementRepository } from './in-memory-invoice-agreement-repository';
 import { InMemoryProformaStatusRepository } from './in-memory-proforma-status-repository';
 import { StubDisplayNameProvider } from './stub-display-name-provider';
 import { StubSalesDocuments } from './stub-sales-documents';
@@ -40,6 +43,7 @@ export function accountWriteSources() {
     ),
     accounts: new InMemoryCustomerAccountRepository(),
     statuses: new InMemoryProformaStatusRepository(),
+    agreements: new InMemoryInvoiceAgreementRepository(),
     displayNames: new StubDisplayNameProvider().name(KARIMI, 'کریمی'),
     clock: new FixedClock(ACCOUNT_NOW),
     unitOfWork,
@@ -55,6 +59,8 @@ export function accountHandler<T>(
     startDates: FinanceStartDates,
     accounts: CustomerAccountRepository,
     statuses: ProformaStatusRepository,
+    agreements: InvoiceAgreementRepository,
+    agreementRows: InvoiceAgreementReader,
     settlements: ObligationSettlements,
     displayNames: DisplayNameProvider,
     clock: Clock,
@@ -67,6 +73,8 @@ export function accountHandler<T>(
     fakes.startDates,
     fakes.accounts,
     fakes.statuses,
+    fakes.agreements,
+    fakes.agreements,
     fakes.accounts,
     fakes.displayNames,
     fakes.clock,

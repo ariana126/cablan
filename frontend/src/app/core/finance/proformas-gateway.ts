@@ -452,7 +452,8 @@ function toAppObligation(view: Partial<ObligationView>): AppObligation {
   };
 }
 
-function toAppObligationSettlement(
+/** Shared with an invoice's obligations (area 3b), settled the same way. */
+export function toAppObligationSettlement(
   view: Partial<ObligationSettlementView>,
 ): AppObligationSettlement {
   return {

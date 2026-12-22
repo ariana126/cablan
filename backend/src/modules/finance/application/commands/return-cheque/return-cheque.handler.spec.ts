@@ -5,6 +5,7 @@ import {
   cheque,
   CUSTOMER_CODE,
   prepaymentOf,
+  PROFORMA_SOURCE,
 } from '@finance/application/support/account-fixtures';
 import {
   ACCOUNT_NOW,
@@ -34,7 +35,7 @@ async function makeSut() {
       5_000_000n,
       ACCOUNT_NOW,
       CUSTOMER_CODE,
-      'ref-1',
+      PROFORMA_SOURCE,
       RECEIVED,
     ),
   );
@@ -74,8 +75,8 @@ describe('ReturnChequeHandler', () => {
     expect(event.receipt.label).toBe('چک 594227');
     expect(event.allocations).toEqual([
       {
-        proformaReference: 'ref-1',
-        proformaNumber: '1405090801',
+        source: { document: 'proforma', reference: 'ref-1' },
+        documentNumber: '1405090801',
         title: 'پیش‌پرداخت',
         amount: '5000000',
       },

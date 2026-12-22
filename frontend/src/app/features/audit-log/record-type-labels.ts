@@ -24,4 +24,5 @@ export const RECORD_TYPE_LABELS: Readonly<Record<AppRecordType, string>> = {
   Proforma: 'پیش‌فاکتور',
   // Finance area 4.
   CustomerAccount: 'حساب مشتری',
+  SalesInvoice: 'فاکتور فروش',
 };

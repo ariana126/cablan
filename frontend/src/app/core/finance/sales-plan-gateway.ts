@@ -40,8 +40,10 @@ export interface AppSalesPlanRecord {
   /** `null` for a pro-forma with no detail code. */
   readonly customer: AppSalesPlanCustomer | null;
   readonly title: string;
-  /** `null` for a receipt, and for a pro-forma Nosa no longer holds. */
+  /** `null` for a receipt, an invoice's own, and a pro-forma Nosa no longer holds. */
   readonly proformaReference: string | null;
+  /** Area 3b: the invoice whose own terms it came from, also once Nosa no longer holds it. */
+  readonly invoiceReference: string | null;
 }
 
 /** A receipt, a cheque or an obligation counted in the plan, on its date. */
@@ -64,7 +66,8 @@ export type AppSalesPlanDecisionKind =
   | 'receipt-mismatch'
   | 'proforma-mismatch'
   | 'proforma-missing'
-  | 'incomplete-terms';
+  | 'incomplete-terms'
+  | 'sales-invoice-mismatch';
 
 export interface AppSalesPlanDecision extends AppSalesPlanRecord {
   readonly kind: AppSalesPlanDecisionKind;
@@ -79,7 +82,11 @@ export interface AppSalesPlanWaiting {
   readonly credit: number;
 }
 
-export interface AppInvoicesWithoutProforma {
+/**
+ * What the plan cannot see: the invoices with a part no pro-forma stands behind and no settlement
+ * terms of their own (area 3b) — only the chosen customer's, with one chosen.
+ */
+export interface AppInvoicesWithoutTerms {
   readonly count: number;
   readonly amount: number;
 }
@@ -100,7 +107,7 @@ export interface AppSalesPlan {
   /** Whatever the range, by kind. */
   readonly decisions: readonly AppSalesPlanDecision[];
   readonly waiting: AppSalesPlanWaiting;
-  readonly invoicesWithoutProforma: AppInvoicesWithoutProforma;
+  readonly invoicesWithoutTerms: AppInvoicesWithoutTerms;
   /** Every customer with anything in the plan, whichever was asked for. */
   readonly customers: readonly AppSalesPlanCustomer[];
 }
@@ -151,9 +158,9 @@ function toAppSalesPlan(view: Partial<SalesPlanView>): AppSalesPlan {
       unallocated: view.waiting?.unallocated ?? 0,
       credit: view.waiting?.credit ?? 0,
     },
-    invoicesWithoutProforma: {
-      count: view.invoicesWithoutProforma?.count ?? 0,
-      amount: view.invoicesWithoutProforma?.amount ?? 0,
+    invoicesWithoutTerms: {
+      count: view.invoicesWithoutTerms?.count ?? 0,
+      amount: view.invoicesWithoutTerms?.amount ?? 0,
     },
     customers: (view.customers ?? []).map(toAppCustomer),
   };
@@ -174,12 +181,15 @@ function toAppCustomer(view: Partial<SalesPlanCustomerView>): AppSalesPlanCustom
 }
 
 function toAppRecord(
-  view: Partial<Pick<SalesPlanEntryView, 'customer' | 'title' | 'proformaReference'>>,
+  view: Partial<
+    Pick<SalesPlanEntryView, 'customer' | 'title' | 'proformaReference' | 'invoiceReference'>
+  >,
 ): AppSalesPlanRecord {
   return {
     customer: view.customer ? toAppCustomer(view.customer) : null,
     title: view.title ?? '',
     proformaReference: view.proformaReference ?? null,
+    invoiceReference: view.invoiceReference ?? null,
   };
 }
 

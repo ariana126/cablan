@@ -194,7 +194,13 @@ describe('customer accounts against Postgres (finance area 4)', () => {
           code,
           expectedVersion,
           receipt.reference,
-          [{ proformaReference: reference, obligationId, amount }],
+          [
+            {
+              source: { document: 'proforma', reference },
+              obligationId,
+              amount,
+            },
+          ],
           actor(),
         ),
       ),

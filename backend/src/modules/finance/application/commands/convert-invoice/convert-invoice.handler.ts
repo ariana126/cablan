@@ -1,10 +1,12 @@
 import { ProformaInvoiceNotFound } from '@finance/application/exceptions';
+import { InvoiceConversionReader } from '@finance/application/service/invoice-conversion.reader';
 import { ProformaChanged } from '@finance/domain/exceptions/proforma-changed.exception';
 import { ProformaStatusChanged } from '@finance/domain/exceptions/proforma-status-changed.exception';
 import {
   FINANCE_START_DATES,
   type FinanceStartDates,
 } from '@finance/domain/service/finance-start-dates.port';
+import { InvoiceAgreementRepository } from '@finance/domain/service/invoice-agreement.repository';
 import { ObligationSettlements } from '@finance/domain/service/obligation-settlements.port';
 import { ProformaStatusRepository } from '@finance/domain/service/proforma-status.repository';
 import {
@@ -22,8 +24,9 @@ import { ConvertInvoiceCommand } from './convert-invoice.command';
 /**
  * Converts one invoice of a pro-forma into firm obligations (area 3, design
  * §5.3–§5.4): the pro-forma in the sales data now, then the invoice among
- * those it links now (else `ProformaInvoiceNotFound`), then the record's
- * checks in the contract's order. The conversion, its obligations, the
+ * those it links now (else `ProformaInvoiceNotFound`), then — holding the
+ * invoice's lock — its own terms, which must leave room for the conversion
+ * (area 3b, `InvoiceHasOwnTerms`), then the record's checks in the contract's order. The conversion, its obligations, the
  * version bump and its audit entry commit together; a lost race reads as
  * `ProformaChanged`.
  */
@@ -34,6 +37,8 @@ export class ConvertInvoiceHandler implements ICommandHandler<ConvertInvoiceComm
     @Inject(FINANCE_START_DATES) private readonly startDates: FinanceStartDates,
     private readonly statuses: ProformaStatusRepository,
     private readonly settlements: ObligationSettlements,
+    private readonly agreements: InvoiceAgreementRepository,
+    private readonly conversions: InvoiceConversionReader,
     private readonly displayNames: DisplayNameProvider,
     private readonly clock: Clock,
     private readonly unitOfWork: UnitOfWork,
@@ -52,21 +57,19 @@ export class ConvertInvoiceHandler implements ICommandHandler<ConvertInvoiceComm
       },
       command.reference,
       command.actorId,
-      'none',
-      async ({ record, context }) => {
-        const invoices = await this.salesDocuments.invoicesOfProforma(
-          context.proforma.reference,
-          this.startDates.current(),
-        );
-        const invoice = invoices.find(
-          (each) => each.reference === command.invoiceReference,
-        );
-        if (invoice === undefined) {
+      { invoice: command.invoiceReference },
+      async ({ record, context, invoice }) => {
+        if (invoice === null) {
           throw new ProformaInvoiceNotFound(
             command.reference,
             command.invoiceReference,
           );
         }
+        const agreement = await this.agreements.find(invoice.reference);
+        agreement?.assertConvertible(
+          invoice,
+          await this.conversions.activeAmountOf(invoice.reference),
+        );
         record.convertInvoice(
           command.expectedVersion,
           invoice,

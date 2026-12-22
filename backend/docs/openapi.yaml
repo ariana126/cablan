@@ -16672,6 +16672,7 @@ paths:
                             - TemporaryProductRegistration
                             - Proforma
                             - CustomerAccount
+                            - SalesInvoice
                           example: StandardBom
                         recordId:
                           type: string
@@ -16714,6 +16715,9 @@ paths:
                             - OpeningCreditSet
                             - ChequeReturnedToUnpaid
                             - ChequeAwaitingCollection
+                            - InvoiceTermsRegistered
+                            - InvoiceTermsChanged
+                            - InvoiceTermsRemoved
                           example: Edited
                   total:
                     type: number
@@ -16821,6 +16825,7 @@ paths:
                         - TemporaryProductRegistration
                         - Proforma
                         - CustomerAccount
+                        - SalesInvoice
                     example:
                       - Bom
                       - StandardBom
@@ -16864,6 +16869,9 @@ paths:
                         - OpeningCreditSet
                         - ChequeReturnedToUnpaid
                         - ChequeAwaitingCollection
+                        - InvoiceTermsRegistered
+                        - InvoiceTermsChanged
+                        - InvoiceTermsRemoved
                     example:
                       - Registered
                       - Edited
@@ -18994,13 +19002,28 @@ paths:
                           است.
         '409':
           description: >-
-            The pro-forma changed since the user read it, the invoice’s amount
-            changed since the proposal, or a conversion’s condition does not
-            hold
+            The invoice’s own terms cover it (area 3b), the pro-forma changed
+            since the user read it, the invoice’s amount changed since the
+            proposal, or a conversion’s condition does not hold
           content:
             application/json:
               schema:
                 oneOf:
+                  - properties:
+                      type:
+                        type: string
+                        example: https://my-api-doc.dev/problems/invoice-has-own-terms
+                      title:
+                        type: string
+                        example: Invoice Has Own Terms
+                      status:
+                        type: number
+                        example: 409
+                      detail:
+                        type: string
+                        example: >-
+                          این فاکتور شرایط تسویه جداگانه دارد؛ ابتدا آن را در
+                          «فاکتورهای بدون پیش‌فاکتور» اصلاح یا حذف کنید.
                   - properties:
                       type:
                         type: string
@@ -19332,6 +19355,594 @@ paths:
         reason; Nosa’s link is not required
       tags:
         - Finance
+  /api/finance/invoices:
+    get:
+      operationId: InvoiceController_list
+      parameters: []
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvoiceListView'
+        '401':
+          description: ''
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: about:blank
+                  title:
+                    type: string
+                    example: Unauthorized
+                  status:
+                    type: number
+                    example: 401
+        '403':
+          description: The signed-in user’s role may not do this
+        '503':
+          description: Nosa, where the sales documents are kept, cannot be read
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: https://my-api-doc.dev/problems/sales-data-unavailable
+                  title:
+                    type: string
+                    example: Sales Data Unavailable
+                  status:
+                    type: number
+                    example: 503
+                  detail:
+                    type: string
+                    example: اطلاعات نوسا در دسترس نیست
+      security:
+        - bearer: []
+      summary: >-
+        The invoices from the start date on with a part no pro-forma stands
+        behind, and those with terms in force — newest first
+      tags:
+        - Finance
+  /api/finance/invoices/{reference}:
+    get:
+      operationId: InvoiceController_detail
+      parameters:
+        - name: reference
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvoiceDetailView'
+        '401':
+          description: ''
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: about:blank
+                  title:
+                    type: string
+                    example: Unauthorized
+                  status:
+                    type: number
+                    example: 401
+        '403':
+          description: The signed-in user’s role may not do this
+        '404':
+          description: >-
+            Not an invoice without a pro-forma: not in Nosa from the start date
+            on, or with no unlinked part (a removal: with no record)
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: https://my-api-doc.dev/problems/sales-invoice-not-found
+                  title:
+                    type: string
+                    example: Sales Invoice Not Found
+                  status:
+                    type: number
+                    example: 404
+                  detail:
+                    type: string
+                    example: این فاکتور در فاکتورهای بدون پیش‌فاکتور یافت نشد.
+        '503':
+          description: Nosa, where the sales documents are kept, cannot be read
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: https://my-api-doc.dev/problems/sales-data-unavailable
+                  title:
+                    type: string
+                    example: Sales Data Unavailable
+                  status:
+                    type: number
+                    example: 503
+                  detail:
+                    type: string
+                    example: اطلاعات نوسا در دسترس نیست
+      security:
+        - bearer: []
+      summary: >-
+        One invoice without a pro-forma: its terms, obligations, history (newest
+        first) and the pro-formas it may belong to
+      tags:
+        - Finance
+  /api/finance/invoices/{reference}/settlement-terms:
+    put:
+      operationId: InvoiceController_saveTerms
+      parameters:
+        - name: reference
+          required: true
+          in: path
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SaveInvoiceTermsDto'
+      responses:
+        '204':
+          description: Saved
+        '400':
+          description: A malformed body (validation-error), or the write is refused
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - properties:
+                      type:
+                        type: string
+                        example: https://my-api-doc.dev/problems/validation-error
+                      title:
+                        type: string
+                        example: Validation Error
+                      status:
+                        type: number
+                        example: 400
+                      detail:
+                        type: string
+                        example: One or more fields failed validation.
+                      errors:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            field:
+                              type: string
+                              example: email
+                            message:
+                              type: string
+                              example: email must be an email
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/proforma-move-reason-required
+                      title:
+                        type: string
+                        example: Proforma Move Reason Required
+                      status:
+                        type: number
+                        example: 400
+                      detail:
+                        type: string
+                        example: دلیل را بنویسید.
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/settlement-terms-multiple-remainders
+                      title:
+                        type: string
+                        example: Settlement Terms Multiple Remainders
+                      status:
+                        type: number
+                        example: 400
+                      detail:
+                        type: string
+                        example: فقط یک ردیف شرایط تسویه می تواند الباقی باشد.
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/invoice-term-due-before-invoice
+                      title:
+                        type: string
+                        example: Invoice Term Due Before Invoice
+                      status:
+                        type: number
+                        example: 400
+                      detail:
+                        type: string
+                        example: تاریخ سررسید نمی تواند قبل از تاریخ فاکتور باشد.
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/invoice-terms-total-mismatch
+                      title:
+                        type: string
+                        example: Invoice Terms Total Mismatch
+                      status:
+                        type: number
+                        example: 400
+                      detail:
+                        type: string
+                        example: >-
+                          مجموع شرایط تسویه باید با مبلغ بدون پیش‌فاکتور برابر
+                          باشد.
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/settlement-remainder-zero
+                      title:
+                        type: string
+                        example: Settlement Remainder Zero
+                      status:
+                        type: number
+                        example: 400
+                      detail:
+                        type: string
+                        example: >-
+                          الباقی صفر می شود؛ ردیف الباقی را بردارید یا مبالغ
+                          دیگر را کم کنید.
+                  - properties:
+                      type:
+                        type: string
+                        example: https://my-api-doc.dev/problems/settlement-amount-zero
+                      title:
+                        type: string
+                        example: Settlement Amount Zero
+                      status:
+                        type: number
+                        example: 400
+                      detail:
+                        type: string
+                        example: مبلغ باید بیشتر از صفر باشد.
+        '401':
+          description: ''
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: about:blank
+                  title:
+                    type: string
+                    example: Unauthorized
+                  status:
+                    type: number
+                    example: 401
+        '403':
+          description: The signed-in user’s role may not do this
+        '404':
+          description: >-
+            Not an invoice without a pro-forma: not in Nosa from the start date
+            on, or with no unlinked part (a removal: with no record)
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: https://my-api-doc.dev/problems/sales-invoice-not-found
+                  title:
+                    type: string
+                    example: Sales Invoice Not Found
+                  status:
+                    type: number
+                    example: 404
+                  detail:
+                    type: string
+                    example: این فاکتور در فاکتورهای بدون پیش‌فاکتور یافت نشد.
+        '409':
+          description: >-
+            The terms or the unlinked amount changed since the user saw them, an
+            obligation is settled (its titles in `obligations`), or the invoice
+            is still converted on a pro-forma
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/invoice-agreement-changed
+                      title:
+                        type: string
+                        example: Invoice Agreement Changed
+                      status:
+                        type: number
+                        example: 409
+                      detail:
+                        type: string
+                        example: >-
+                          شرایط این فاکتور را کاربر دیگری تغییر داده است؛ دوباره
+                          ببینید.
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/sales-invoice-amount-changed
+                      title:
+                        type: string
+                        example: Sales Invoice Amount Changed
+                      status:
+                        type: number
+                        example: 409
+                      detail:
+                        type: string
+                        example: مبلغ این فاکتور در نوسا تغییر کرده است؛ دوباره ببینید.
+                  - properties:
+                      type:
+                        type: string
+                        example: https://my-api-doc.dev/problems/obligation-settled
+                      title:
+                        type: string
+                        example: Obligation Settled
+                      status:
+                        type: number
+                        example: 409
+                      detail:
+                        type: string
+                        example: >-
+                          این تعهد تسویه شده است؛ ابتدا تخصیص‌های آن را
+                          برگردانید.
+                      obligations:
+                        type: array
+                        items:
+                          type: string
+                        example:
+                          - پیش‌پرداخت
+                          - قسط 1 فاکتور 10347
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/invoice-still-converted
+                      title:
+                        type: string
+                        example: Invoice Still Converted
+                      status:
+                        type: number
+                        example: 409
+                      detail:
+                        type: string
+                        example: >-
+                          این فاکتور روی یک پیش‌فاکتور تبدیل شده است؛ ابتدا آن
+                          تبدیل را برگردانید.
+        '503':
+          description: Nosa, where the sales documents are kept, cannot be read
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: https://my-api-doc.dev/problems/sales-data-unavailable
+                  title:
+                    type: string
+                    example: Sales Data Unavailable
+                  status:
+                    type: number
+                    example: 503
+                  detail:
+                    type: string
+                    example: اطلاعات نوسا در دسترس نیست
+      security:
+        - bearer: []
+      summary: >-
+        Save the invoice’s settlement terms, firm obligations at once; a reason
+        while terms are in force
+      tags:
+        - Finance
+  /api/finance/invoices/{reference}/settlement-terms-removal:
+    post:
+      operationId: InvoiceController_removeTerms
+      parameters:
+        - name: reference
+          required: true
+          in: path
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RemoveInvoiceTermsDto'
+      responses:
+        '204':
+          description: Removed
+        '400':
+          description: A malformed body (validation-error), or the write is refused
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - properties:
+                      type:
+                        type: string
+                        example: https://my-api-doc.dev/problems/validation-error
+                      title:
+                        type: string
+                        example: Validation Error
+                      status:
+                        type: number
+                        example: 400
+                      detail:
+                        type: string
+                        example: One or more fields failed validation.
+                      errors:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            field:
+                              type: string
+                              example: email
+                            message:
+                              type: string
+                              example: email must be an email
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/proforma-move-reason-required
+                      title:
+                        type: string
+                        example: Proforma Move Reason Required
+                      status:
+                        type: number
+                        example: 400
+                      detail:
+                        type: string
+                        example: دلیل را بنویسید.
+        '401':
+          description: ''
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: about:blank
+                  title:
+                    type: string
+                    example: Unauthorized
+                  status:
+                    type: number
+                    example: 401
+        '403':
+          description: The signed-in user’s role may not do this
+        '404':
+          description: >-
+            Not an invoice without a pro-forma: not in Nosa from the start date
+            on, or with no unlinked part (a removal: with no record)
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: https://my-api-doc.dev/problems/sales-invoice-not-found
+                  title:
+                    type: string
+                    example: Sales Invoice Not Found
+                  status:
+                    type: number
+                    example: 404
+                  detail:
+                    type: string
+                    example: این فاکتور در فاکتورهای بدون پیش‌فاکتور یافت نشد.
+        '409':
+          description: >-
+            The terms changed since the user saw them, there are none, or an
+            obligation is settled (its titles in `obligations`)
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/invoice-agreement-changed
+                      title:
+                        type: string
+                        example: Invoice Agreement Changed
+                      status:
+                        type: number
+                        example: 409
+                      detail:
+                        type: string
+                        example: >-
+                          شرایط این فاکتور را کاربر دیگری تغییر داده است؛ دوباره
+                          ببینید.
+                  - properties:
+                      type:
+                        type: string
+                        example: https://my-api-doc.dev/problems/invoice-terms-missing
+                      title:
+                        type: string
+                        example: Invoice Terms Missing
+                      status:
+                        type: number
+                        example: 409
+                      detail:
+                        type: string
+                        example: این فاکتور شرایط تسویه ندارد.
+                  - properties:
+                      type:
+                        type: string
+                        example: https://my-api-doc.dev/problems/obligation-settled
+                      title:
+                        type: string
+                        example: Obligation Settled
+                      status:
+                        type: number
+                        example: 409
+                      detail:
+                        type: string
+                        example: >-
+                          این تعهد تسویه شده است؛ ابتدا تخصیص‌های آن را
+                          برگردانید.
+                      obligations:
+                        type: array
+                        items:
+                          type: string
+                        example:
+                          - پیش‌پرداخت
+                          - قسط 1 فاکتور 10347
+        '503':
+          description: Nosa, where the sales documents are kept, cannot be read
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: https://my-api-doc.dev/problems/sales-data-unavailable
+                  title:
+                    type: string
+                    example: Sales Data Unavailable
+                  status:
+                    type: number
+                    example: 503
+                  detail:
+                    type: string
+                    example: اطلاعات نوسا در دسترس نیست
+      security:
+        - bearer: []
+      summary: >-
+        Remove the invoice’s settlement terms, with a reason — also once Nosa
+        has it no more
+      tags:
+        - Finance
   /api/finance/customer-accounts:
     get:
       operationId: CustomerAccountController_list
@@ -19381,8 +19992,9 @@ paths:
       security:
         - bearer: []
       summary: >-
-        Every customer of a pro-forma or a receipt from the start date on, or
-        with an account record — by detail code, with its totals and flags
+        Every customer of a pro-forma, a receipt or an invoice with terms from
+        the start date on, or with an account record — by detail code, with its
+        totals and flags
       tags:
         - Finance
   /api/finance/customer-account:
@@ -19422,8 +20034,8 @@ paths:
           description: The signed-in user’s role may not do this
         '404':
           description: >-
-            No pro-forma or receipt from the start date on names this detail
-            code, and it has no account record
+            No pro-forma, receipt or invoice with terms from the start date on
+            names this detail code, and it has no account record
           content:
             application/json:
               schema:
@@ -19479,9 +20091,7 @@ paths:
         '204':
           description: Allocated
         '400':
-          description: >-
-            A malformed body (validation-error), or the account refuses the
-            write
+          description: A malformed body (validation-error), or the write is refused
           content:
             application/json:
               schema:
@@ -19581,6 +20191,22 @@ paths:
                         example: >-
                           این پیش‌فاکتور تسویه‌هایی از حساب مشتری دیگری دارد؛
                           ابتدا آن‌ها را برگردانید.
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/invoice-settled-from-another-account
+                      title:
+                        type: string
+                        example: Invoice Settled From Another Account
+                      status:
+                        type: number
+                        example: 400
+                      detail:
+                        type: string
+                        example: >-
+                          این فاکتور تسویه‌هایی از حساب مشتری دیگری دارد؛ ابتدا
+                          آن‌ها را برگردانید.
                   - properties:
                       type:
                         type: string
@@ -19688,6 +20314,20 @@ paths:
                   - properties:
                       type:
                         type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/sales-invoice-not-found
+                      title:
+                        type: string
+                        example: Sales Invoice Not Found
+                      status:
+                        type: number
+                        example: 404
+                      detail:
+                        type: string
+                        example: این فاکتور در فاکتورهای بدون پیش‌فاکتور یافت نشد.
+                  - properties:
+                      type:
+                        type: string
                         example: https://my-api-doc.dev/problems/obligation-not-found
                       title:
                         type: string
@@ -19698,6 +20338,19 @@ paths:
                       detail:
                         type: string
                         example: این تعهد در این پیش‌فاکتور یافت نشد.
+                  - properties:
+                      type:
+                        type: string
+                        example: https://my-api-doc.dev/problems/obligation-not-found
+                      title:
+                        type: string
+                        example: Obligation Not Found
+                      status:
+                        type: number
+                        example: 404
+                      detail:
+                        type: string
+                        example: این تعهد در این فاکتور یافت نشد.
         '409':
           description: >-
             The account changed since the version the user saw
@@ -19755,9 +20408,7 @@ paths:
         '204':
           description: Moved to credit
         '400':
-          description: >-
-            A malformed body (validation-error), or the account refuses the
-            write
+          description: A malformed body (validation-error), or the write is refused
           content:
             application/json:
               schema:
@@ -19948,9 +20599,7 @@ paths:
         '204':
           description: Spent
         '400':
-          description: >-
-            A malformed body (validation-error), or the account refuses the
-            write
+          description: A malformed body (validation-error), or the write is refused
           content:
             application/json:
               schema:
@@ -20022,6 +20671,22 @@ paths:
                         example: >-
                           این پیش‌فاکتور تسویه‌هایی از حساب مشتری دیگری دارد؛
                           ابتدا آن‌ها را برگردانید.
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/invoice-settled-from-another-account
+                      title:
+                        type: string
+                        example: Invoice Settled From Another Account
+                      status:
+                        type: number
+                        example: 400
+                      detail:
+                        type: string
+                        example: >-
+                          این فاکتور تسویه‌هایی از حساب مشتری دیگری دارد؛ ابتدا
+                          آن‌ها را برگردانید.
                   - properties:
                       type:
                         type: string
@@ -20116,6 +20781,20 @@ paths:
                   - properties:
                       type:
                         type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/sales-invoice-not-found
+                      title:
+                        type: string
+                        example: Sales Invoice Not Found
+                      status:
+                        type: number
+                        example: 404
+                      detail:
+                        type: string
+                        example: این فاکتور در فاکتورهای بدون پیش‌فاکتور یافت نشد.
+                  - properties:
+                      type:
+                        type: string
                         example: https://my-api-doc.dev/problems/obligation-not-found
                       title:
                         type: string
@@ -20126,6 +20805,19 @@ paths:
                       detail:
                         type: string
                         example: این تعهد در این پیش‌فاکتور یافت نشد.
+                  - properties:
+                      type:
+                        type: string
+                        example: https://my-api-doc.dev/problems/obligation-not-found
+                      title:
+                        type: string
+                        example: Obligation Not Found
+                      status:
+                        type: number
+                        example: 404
+                      detail:
+                        type: string
+                        example: این تعهد در این فاکتور یافت نشد.
         '409':
           description: >-
             The account changed since the version the user saw
@@ -20183,9 +20875,7 @@ paths:
         '204':
           description: Undone
         '400':
-          description: >-
-            A malformed body (validation-error), or the account refuses the
-            write
+          description: A malformed body (validation-error), or the write is refused
           content:
             application/json:
               schema:
@@ -20349,9 +21039,7 @@ paths:
         '204':
           description: Undone
         '400':
-          description: >-
-            A malformed body (validation-error), or the account refuses the
-            write
+          description: A malformed body (validation-error), or the write is refused
           content:
             application/json:
               schema:
@@ -20515,9 +21203,7 @@ paths:
         '204':
           description: Undone
         '400':
-          description: >-
-            A malformed body (validation-error), or the account refuses the
-            write
+          description: A malformed body (validation-error), or the write is refused
           content:
             application/json:
               schema:
@@ -20696,9 +21382,7 @@ paths:
         '204':
           description: Set aside
         '400':
-          description: >-
-            A malformed body (validation-error), or the account refuses the
-            write
+          description: A malformed body (validation-error), or the write is refused
           content:
             application/json:
               schema:
@@ -20878,9 +21562,7 @@ paths:
         '204':
           description: Brought back
         '400':
-          description: >-
-            A malformed body (validation-error), or the account refuses the
-            write
+          description: A malformed body (validation-error), or the write is refused
           content:
             application/json:
               schema:
@@ -20955,8 +21637,8 @@ paths:
           description: The signed-in user’s role may not do this
         '404':
           description: >-
-            No pro-forma or receipt from the start date on names this detail
-            code, and it has no account record
+            No pro-forma, receipt or invoice with terms from the start date on
+            names this detail code, and it has no account record
           content:
             application/json:
               schema:
@@ -21030,9 +21712,7 @@ paths:
         '204':
           description: Returned to unpaid
         '400':
-          description: >-
-            A malformed body (validation-error), or the account refuses the
-            write
+          description: A malformed body (validation-error), or the write is refused
           content:
             application/json:
               schema:
@@ -21223,9 +21903,7 @@ paths:
         '204':
           description: Awaiting collection
         '400':
-          description: >-
-            A malformed body (validation-error), or the account refuses the
-            write
+          description: A malformed body (validation-error), or the write is refused
           content:
             application/json:
               schema:
@@ -21417,9 +22095,7 @@ paths:
         '204':
           description: Set
         '400':
-          description: >-
-            A malformed body (validation-error), or the account refuses the
-            write
+          description: A malformed body (validation-error), or the write is refused
           content:
             application/json:
               schema:
@@ -21495,8 +22171,8 @@ paths:
           description: The signed-in user’s role may not do this
         '404':
           description: >-
-            No pro-forma or receipt from the start date on names this detail
-            code, and it has no account record
+            No pro-forma, receipt or invoice with terms from the start date on
+            names this detail code, and it has no account record
           content:
             application/json:
               schema:
@@ -23832,6 +24508,7 @@ components:
               - TemporaryProductRegistration
               - Proforma
               - CustomerAccount
+              - SalesInvoice
           example:
             - Bom
             - StandardBom
@@ -23875,6 +24552,9 @@ components:
               - OpeningCreditSet
               - ChequeReturnedToUnpaid
               - ChequeAwaitingCollection
+              - InvoiceTermsRegistered
+              - InvoiceTermsChanged
+              - InvoiceTermsRemoved
           example:
             - Edited
         recordId:
@@ -25029,6 +25709,481 @@ components:
             after the other checks
       required:
         - expectedVersion
+    InvoiceCustomerView:
+      type: object
+      properties:
+        detailCode:
+          type: string
+          example: 02/5/700
+        name:
+          type: string
+          nullable: true
+          example: پناهنده
+      required:
+        - detailCode
+        - name
+    InvoiceListItemView:
+      type: object
+      properties:
+        reference:
+          type: string
+          description: Nosa’s key for the invoice — opaque, never parsed
+          example: inv-10800
+        inNosa:
+          type: boolean
+          description: false when Nosa has it no more, or before the start date
+          example: true
+        number:
+          type: string
+          nullable: true
+          description: null when not in Nosa, as the date, customer and amounts
+          example: '10800'
+        date:
+          type: string
+          format: date
+          nullable: true
+          example: '2026-12-24'
+        customer:
+          nullable: true
+          description: null too for a customer without a detail code
+          type: object
+          allOf:
+            - $ref: '#/components/schemas/InvoiceCustomerView'
+        amount:
+          type: number
+          nullable: true
+          description: In Rial, the part no pro-forma stands behind now
+          example: 50000000
+        totalAmount:
+          type: number
+          nullable: true
+          description: In Rial, the whole invoice
+          example: 50000000
+        status:
+          type: string
+          enum:
+            - without-terms
+            - with-terms
+          example: with-terms
+        stillOwed:
+          type: number
+          nullable: true
+          description: In Rial, of its active obligations; null without terms
+          example: 45000000
+        flags:
+          type: array
+          example: []
+          items:
+            type: string
+            enum:
+              - invoice-mismatch
+              - customer-mismatch
+              - no-detail-code
+              - bounced-cheque
+              - bounced-cheque-awaiting
+      required:
+        - reference
+        - inNosa
+        - number
+        - date
+        - customer
+        - amount
+        - totalAmount
+        - status
+        - stillOwed
+        - flags
+    InvoiceListView:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/InvoiceListItemView'
+      required:
+        - items
+    InvoiceTermView:
+      type: object
+      properties:
+        title:
+          type: string
+          example: قسط 1
+        amountKind:
+          type: string
+          enum:
+            - fixed
+            - percentage
+            - remainder
+          example: percentage
+        amount:
+          type: number
+          nullable: true
+          description: >-
+            Rials for a fixed amount, the percentage for a percentage, null for
+            the remainder
+          example: 40
+        methods:
+          type: array
+          example:
+            - cash
+          items:
+            type: string
+            enum:
+              - cash
+              - cheque
+              - credit
+              - goods
+        dueBasis:
+          type: string
+          enum:
+            - date
+            - after-invoice
+          example: after-invoice
+        dueDate:
+          type: string
+          format: date
+          nullable: true
+          description: A fixed date’s, else null
+          example: null
+        dueDays:
+          type: number
+          nullable: true
+          description: Days after the invoice’s date, else null
+          example: 0
+      required:
+        - title
+        - amountKind
+        - amount
+        - methods
+        - dueBasis
+        - dueDate
+        - dueDays
+    InvoiceObligationView:
+      type: object
+      properties:
+        id:
+          type: string
+          example: 5a0b6e0e-6b7c-4f0a-9a3e-0c1d2e3f4a5b
+        title:
+          type: string
+          example: قسط 1
+        amount:
+          type: number
+          description: In Rial
+          example: 20000000
+        dueDate:
+          type: string
+          format: date
+          example: '2026-12-24'
+        methods:
+          type: array
+          example:
+            - cash
+          items:
+            type: string
+            enum:
+              - cash
+              - cheque
+              - credit
+              - goods
+        state:
+          type: string
+          enum:
+            - active
+            - out
+          example: active
+        settled:
+          type: number
+          description: In Rial, from every customer account
+          example: 5000000
+        stillOwed:
+          type: number
+          description: In Rial
+          example: 15000000
+        settlements:
+          description: Its active settlements, oldest first
+          type: array
+          items:
+            $ref: '#/components/schemas/ObligationSettlementView'
+      required:
+        - id
+        - title
+        - amount
+        - dueDate
+        - methods
+        - state
+        - settled
+        - stillOwed
+        - settlements
+    OpenProformaView:
+      type: object
+      properties:
+        proformaReference:
+          type: string
+          example: in-memory-2
+        proformaNumber:
+          type: string
+          example: '1405090201'
+        amount:
+          type: number
+          description: >-
+            In Rial, its active obligations less the invoices converted on it;
+            above 0
+          example: 80000000
+      required:
+        - proformaReference
+        - proformaNumber
+        - amount
+    InvoiceHistoryEntryView:
+      type: object
+      properties:
+        action:
+          type: string
+          enum:
+            - register-terms
+            - change-terms
+            - remove-terms
+          example: register-terms
+        by:
+          type: string
+          description: Their name as it stood then
+          example: کریمی
+        at:
+          type: string
+          format: date-time
+          example: '2026-12-31T06:30:00.000Z'
+        reason:
+          type: string
+          nullable: true
+          example: null
+      required:
+        - action
+        - by
+        - at
+        - reason
+    InvoiceDetailView:
+      type: object
+      properties:
+        reference:
+          type: string
+          description: Nosa’s key for the invoice — opaque, never parsed
+          example: inv-10800
+        inNosa:
+          type: boolean
+          description: false when Nosa has it no more, or before the start date
+          example: true
+        number:
+          type: string
+          nullable: true
+          description: null when not in Nosa, as the date, customer and amounts
+          example: '10800'
+        date:
+          type: string
+          format: date
+          nullable: true
+          example: '2026-12-24'
+        customer:
+          nullable: true
+          description: null too for a customer without a detail code
+          type: object
+          allOf:
+            - $ref: '#/components/schemas/InvoiceCustomerView'
+        amount:
+          type: number
+          nullable: true
+          description: In Rial, the part no pro-forma stands behind now
+          example: 50000000
+        totalAmount:
+          type: number
+          nullable: true
+          description: In Rial, the whole invoice
+          example: 50000000
+        status:
+          type: string
+          enum:
+            - without-terms
+            - with-terms
+          example: with-terms
+        stillOwed:
+          type: number
+          nullable: true
+          description: In Rial, of its active obligations; null without terms
+          example: 45000000
+        flags:
+          type: array
+          example: []
+          items:
+            type: string
+            enum:
+              - invoice-mismatch
+              - customer-mismatch
+              - no-detail-code
+              - bounced-cheque
+              - bounced-cheque-awaiting
+        version:
+          type: number
+          description: Sent back as `expectedVersion`; 0 with no record
+          example: 1
+        terms:
+          nullable: true
+          description: null when none are in force
+          type: array
+          items:
+            $ref: '#/components/schemas/InvoiceTermView'
+        obligations:
+          description: Active first, then those out; each in term order
+          type: array
+          items:
+            $ref: '#/components/schemas/InvoiceObligationView'
+        openProformas:
+          description: >-
+            The customer’s approved or closed pro-formas not fully invoiced, by
+            number
+          type: array
+          items:
+            $ref: '#/components/schemas/OpenProformaView'
+        canSaveTerms:
+          type: boolean
+          description: In Nosa, with a part without a pro-forma, nothing settled
+          example: true
+        canRemoveTerms:
+          type: boolean
+          description: Terms in force, nothing settled
+          example: true
+        history:
+          description: Newest first
+          type: array
+          items:
+            $ref: '#/components/schemas/InvoiceHistoryEntryView'
+      required:
+        - reference
+        - inNosa
+        - number
+        - date
+        - customer
+        - amount
+        - totalAmount
+        - status
+        - stillOwed
+        - flags
+        - version
+        - terms
+        - obligations
+        - openProformas
+        - canSaveTerms
+        - canRemoveTerms
+        - history
+    InvoiceTermDto:
+      type: object
+      properties:
+        amountKind:
+          enum:
+            - fixed
+            - percentage
+            - remainder
+          type: string
+          example: percentage
+        amount:
+          type: number
+          nullable: true
+          description: >-
+            Rials > 0 for a fixed amount, a whole 1–100 for a percentage;
+            ignored for the remainder
+          example: 40
+        methods:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items:
+            type: string
+            enum:
+              - cash
+              - cheque
+              - credit
+              - goods
+          example:
+            - cash
+        dueBasis:
+          enum:
+            - date
+            - after-invoice
+          type: string
+          example: after-invoice
+        dueDate:
+          type: string
+          nullable: true
+          format: date
+          description: A fixed date’s; ignored for days after the invoice
+          example: null
+        dueDays:
+          type: number
+          nullable: true
+          minimum: 0
+          maximum: 36500
+          description: Days after the invoice’s date, ≥ 0; ignored for a fixed date
+          example: 0
+      required:
+        - amountKind
+        - amount
+        - methods
+        - dueBasis
+        - dueDate
+        - dueDays
+    SaveInvoiceTermsDto:
+      type: object
+      properties:
+        expectedVersion:
+          type: number
+          minimum: 0
+          description: >-
+            The invoice’s version the user saw (its detail’s `version`); another
+            current version is 409 invoice-agreement-changed
+          example: 0
+        expectedAmount:
+          type: number
+          minimum: 0
+          maximum: 9007199254740991
+          description: >-
+            In Rial, the amount without a pro-forma the user saw; another one
+            now is 409 sales-invoice-amount-changed
+          example: 50000000
+        reason:
+          type: string
+          nullable: true
+          maxLength: 500
+          description: >-
+            Why; trimmed. Required and not blank while terms are in force (400
+            proforma-move-reason-required)
+          example: null
+        terms:
+          minItems: 1
+          description: At least one instalment, adding up to the expected amount
+          type: array
+          items:
+            $ref: '#/components/schemas/InvoiceTermDto'
+      required:
+        - expectedVersion
+        - expectedAmount
+        - terms
+    RemoveInvoiceTermsDto:
+      type: object
+      properties:
+        expectedVersion:
+          type: number
+          minimum: 0
+          description: >-
+            The invoice’s version the user saw (its detail’s `version`); another
+            current version is 409 invoice-agreement-changed
+          example: 1
+        reason:
+          type: string
+          nullable: true
+          maxLength: 500
+          description: >-
+            Why; trimmed. Required and not blank (400
+            proforma-move-reason-required)
+          example: اشتباه ثبت شد
+      required:
+        - expectedVersion
     CustomerAccountListItemView:
       type: object
       properties:
@@ -25052,8 +26207,8 @@ components:
         firmOutstanding:
           type: number
           description: >-
-            In Rial: what the active firm obligations of its pro-formas (its
-            customer now) still owe
+            In Rial: what the active firm obligations of its pro-formas and
+            invoices (its customer now) still owe
           example: 36776000
         flags:
           type: array
@@ -25263,12 +26418,30 @@ components:
       properties:
         proformaReference:
           type: string
+          nullable: true
+          description: null for an invoice’s own obligation (area 3b)
           example: in-memory-2
         proformaNumber:
           type: string
           nullable: true
-          description: null when Nosa no longer holds the pro-forma
+          description: >-
+            null when Nosa no longer holds the pro-forma, or for an invoice’s
+            own obligation
           example: '1405090801'
+        invoiceReference:
+          type: string
+          nullable: true
+          description: >-
+            The invoice whose own terms made it; null for a pro-forma’s
+            obligation, a converted invoice’s included
+          example: null
+        invoiceNumber:
+          type: string
+          nullable: true
+          description: >-
+            null when Nosa no longer holds the invoice, or for a pro-forma’s
+            obligation
+          example: null
         obligationId:
           type: string
           example: 6f1c1f5e-7a8b-4c2d-9e3f-0a1b2c3d4e5f
@@ -25276,7 +26449,8 @@ components:
           type: string
           description: >-
             Its term’s title, with « فاکتور <number>» when it came from an
-            invoice
+            invoice (its reference once Nosa no longer holds an invoice with
+            terms of its own)
           example: پیش‌پرداخت
         amount:
           type: number
@@ -25308,6 +26482,8 @@ components:
       required:
         - proformaReference
         - proformaNumber
+        - invoiceReference
+        - invoiceNumber
         - obligationId
         - title
         - amount
@@ -25320,12 +26496,30 @@ components:
       properties:
         proformaReference:
           type: string
+          nullable: true
+          description: null for an invoice’s own obligation (area 3b)
           example: in-memory-2
         proformaNumber:
           type: string
           nullable: true
-          description: null when Nosa no longer holds the pro-forma
+          description: >-
+            null when Nosa no longer holds the pro-forma, or for an invoice’s
+            own obligation
           example: '1405090801'
+        invoiceReference:
+          type: string
+          nullable: true
+          description: >-
+            The invoice whose own terms made it; null for a pro-forma’s
+            obligation, a converted invoice’s included
+          example: null
+        invoiceNumber:
+          type: string
+          nullable: true
+          description: >-
+            null when Nosa no longer holds the invoice, or for a pro-forma’s
+            obligation
+          example: null
         obligationId:
           type: string
           example: 6f1c1f5e-7a8b-4c2d-9e3f-0a1b2c3d4e5f
@@ -25333,11 +26527,14 @@ components:
           type: string
           description: >-
             Its term’s title, with « فاکتور <number>» when it came from an
-            invoice
+            invoice (its reference once Nosa no longer holds an invoice with
+            terms of its own)
           example: پیش‌پرداخت
       required:
         - proformaReference
         - proformaNumber
+        - invoiceReference
+        - invoiceNumber
         - obligationId
         - title
     SettlementView:
@@ -25461,8 +26658,8 @@ components:
         firmOutstanding:
           type: number
           description: >-
-            In Rial: what the active firm obligations of its pro-formas (its
-            customer now) still owe
+            In Rial: what the active firm obligations of its pro-formas and
+            invoices (its customer now) still owe
           example: 36776000
         flags:
           type: array
@@ -25524,7 +26721,18 @@ components:
       properties:
         proformaReference:
           type: string
+          nullable: true
+          description: >-
+            The obligation’s pro-forma; exactly one of proformaReference and
+            invoiceReference is given
           example: in-memory-2
+        invoiceReference:
+          type: string
+          nullable: true
+          description: >-
+            The invoice whose own terms made the obligation; exactly one of
+            proformaReference and invoiceReference is given
+          example: null
         obligationId:
           type: string
           example: 6f1c1f5e-7a8b-4c2d-9e3f-0a1b2c3d4e5f
@@ -25535,7 +26743,6 @@ components:
             not a validation error
           example: 13000000
       required:
-        - proformaReference
         - obligationId
         - amount
     AllocateReceiptDto:
@@ -25883,7 +27090,7 @@ components:
           example: 8000000
         customer:
           nullable: true
-          description: null for a pro-forma with no detail code
+          description: null for a pro-forma or an invoice with no detail code
           type: object
           allOf:
             - $ref: '#/components/schemas/SalesPlanCustomerView'
@@ -25892,7 +27099,7 @@ components:
           description: >-
             «چک <number>» for a cheque, Nosa’s description for any other receipt
             (else its label), «<obligation> · <pro-forma number>» for an
-            obligation
+            obligation, «<obligation> · فاکتور <number>» for an invoice’s own
           example: چک 594227
         chequeState:
           type: string
@@ -25909,7 +27116,16 @@ components:
         proformaReference:
           type: string
           nullable: true
-          description: An obligation’s pro-forma; null for a receipt
+          description: >-
+            An obligation’s pro-forma; null for a receipt or an invoice’s own
+            obligation
+          example: null
+        invoiceReference:
+          type: string
+          nullable: true
+          description: >-
+            The invoice whose own terms an obligation came from, to link to;
+            null for anything else
           example: null
       required:
         - column
@@ -25920,6 +27136,7 @@ components:
         - title
         - chequeState
         - proformaReference
+        - invoiceReference
     SalesPlanDecisionView:
       type: object
       properties:
@@ -25935,6 +27152,7 @@ components:
             - proforma-mismatch
             - proforma-missing
             - incomplete-terms
+            - sales-invoice-mismatch
           example: overdue-firm
         dueDate:
           type: string
@@ -25949,8 +27167,8 @@ components:
         customer:
           nullable: true
           description: >-
-            null for a pro-forma with no detail code, or one Nosa no longer
-            holds
+            null for a pro-forma or an invoice with no detail code, or one Nosa
+            no longer holds
           type: object
           allOf:
             - $ref: '#/components/schemas/SalesPlanCustomerView'
@@ -25958,15 +27176,23 @@ components:
           type: string
           description: >-
             A receipt or an obligation as an entry’s title reads, or «پیش‌فاکتور
-            <number>» (its reference when Nosa no longer holds it)
+            <number>» or «فاکتور <number>» (its reference when Nosa no longer
+            holds it)
           example: پیش‌پرداخت · 1405090801
         proformaReference:
           type: string
           nullable: true
           description: >-
-            The pro-forma to decide it on; when null, the customer’s account, or
-            nothing with no customer either
+            The pro-forma to decide it on; when this and `invoiceReference` are
+            null, the customer’s account, or nothing with no customer either
           example: in-memory-1
+        invoiceReference:
+          type: string
+          nullable: true
+          description: >-
+            The invoice with terms of its own to decide it on; null for anything
+            else
+          example: null
       required:
         - kind
         - dueDate
@@ -25974,6 +27200,7 @@ components:
         - customer
         - title
         - proformaReference
+        - invoiceReference
     SalesPlanWaitingView:
       type: object
       properties:
@@ -25988,11 +27215,14 @@ components:
       required:
         - unallocated
         - credit
-    SalesPlanInvoicesWithoutProformaView:
+    SalesPlanInvoicesWithoutTermsView:
       type: object
       properties:
         count:
           type: number
+          description: >-
+            The invoices with a part no pro-forma stands behind and no
+            settlement terms in force
           example: 88
         amount:
           type: number
@@ -26050,10 +27280,10 @@ components:
           description: Received but settling nothing yet, whatever the range
           allOf:
             - $ref: '#/components/schemas/SalesPlanWaitingView'
-        invoicesWithoutProforma:
+        invoicesWithoutTerms:
           description: What the plan cannot see, whatever the range
           allOf:
-            - $ref: '#/components/schemas/SalesPlanInvoicesWithoutProformaView'
+            - $ref: '#/components/schemas/SalesPlanInvoicesWithoutTermsView'
         customers:
           description: >-
             Every customer with anything in the plan, whichever was asked for —
@@ -26071,5 +27301,5 @@ components:
         - entries
         - decisions
         - waiting
-        - invoicesWithoutProforma
+        - invoicesWithoutTerms
         - customers

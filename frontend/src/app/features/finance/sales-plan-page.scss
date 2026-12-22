@@ -51,6 +51,12 @@
   color: var(--mat-sys-on-tertiary-container);
 }
 
+/* Told from the sentence around it by its underline, in the notice's own colour. */
+.plan-notice__link {
+  color: inherit;
+  text-decoration: underline;
+}
+
 /* Money received that settles nothing yet: the design system's container, tone and a hairline. */
 .plan-waiting {
   display: flex;

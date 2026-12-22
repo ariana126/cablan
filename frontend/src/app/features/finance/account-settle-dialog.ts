@@ -69,10 +69,11 @@ export interface AccountSettleDialogData {
  * Finance area 4's two settlements of several obligations at once (design §5.4): «تخصیص <receipt>»
  * and «تسویه از اعتبار». A `<dl>` states what there is to settle from and the live «جمع (ریال)»; the
  * table «تعهدات قابل تخصیص» lists the active firm obligations still owed — by due date, then
- * pro-forma number — each with its payment methods (shown, never enforced) and an amount field named
- * «مبلغ <title> پیش‌فاکتور <n>». A blank field is not sent; a typed one is a whole Rial amount above
- * zero; at least one is needed. Limits are the API's: a refusal is the dialog's alert, and a stale
- * version also has the page read the account again and disables «ثبت». Closes with `true`.
+ * document number — each with its payment methods (shown, never enforced) and an amount field named
+ * «مبلغ <title> پیش‌فاکتور <n>» («مبلغ <title>» for an invoice's own, area 3b, which shows «-» under
+ * «پیش‌فاکتور»). A blank field is not sent; a typed one is a whole Rial amount above zero; at least one
+ * is needed. Limits are the API's: a refusal is the dialog's alert, and a stale version also has the
+ * page read the account again and disables «ثبت». Closes with `true`.
  */
 @Component({
   selector: 'app-account-settle-dialog',
@@ -219,15 +220,12 @@ export class AccountSettleDialog {
 
   protected readonly columns = COLUMNS;
 
-  /** Still owed, by due date then pro-forma number (its reference once Nosa lost it). */
+  /** Still owed, by due date then the number of its pro-forma or invoice; one's terms in order. */
   protected readonly obligations: readonly AppAccountObligation[] = this.data.obligations
     .filter((obligation) => obligation.stillOwed > 0)
     .sort(
       (a, b) =>
-        a.dueDate.localeCompare(b.dueDate) ||
-        (a.proformaNumber ?? a.proformaReference).localeCompare(
-          b.proformaNumber ?? b.proformaReference,
-        ),
+        a.dueDate.localeCompare(b.dueDate) || documentName(a).localeCompare(documentName(b)),
     );
 
   protected readonly overtaken = signal(false);
@@ -265,15 +263,7 @@ export class AccountSettleDialog {
       const rows = this.model().rows.flatMap((row, index): AppSettlementRow[] => {
         const amount = parseRialAmount(row.amount);
         const obligation = this.obligations[index];
-        return amount === null
-          ? []
-          : [
-              {
-                proformaReference: obligation.proformaReference,
-                obligationId: obligation.obligationId,
-                amount,
-              },
-            ];
+        return amount === null ? [] : [settlementRow(obligation, amount)];
       });
       try {
         await firstValueFrom(this.data.send(rows), { defaultValue: undefined });
@@ -304,4 +294,23 @@ export class AccountSettleDialog {
   protected jalali(isoDate: string): string {
     return formatJalaliCalendarDate(isoDate);
   }
+}
+
+/** The number of the document an obligation is of, or its reference once Nosa lost it. */
+function documentName(obligation: AppAccountObligation): string {
+  return (
+    obligation.proformaNumber ??
+    obligation.proformaReference ??
+    obligation.invoiceNumber ??
+    obligation.invoiceReference ??
+    ''
+  );
+}
+
+/** What settles an obligation, naming the one document it is of. */
+function settlementRow(obligation: AppAccountObligation, amount: number): AppSettlementRow {
+  const { obligationId, invoiceReference, proformaReference } = obligation;
+  return invoiceReference === null
+    ? { proformaReference: proformaReference ?? '', obligationId, amount }
+    : { invoiceReference, obligationId, amount };
 }

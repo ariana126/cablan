@@ -10,14 +10,18 @@ import {
 import { FixedClock } from '@finance/application/support/fixed-clock';
 import { FixedFinanceStartDates } from '@finance/application/support/fixed-finance-start-dates';
 import { InMemoryCustomerAccountRepository } from '@finance/application/support/in-memory-customer-account-repository';
+import { InMemoryInvoiceAgreementRepository } from '@finance/application/support/in-memory-invoice-agreement-repository';
 import { InMemoryProformaStatusRepository } from '@finance/application/support/in-memory-proforma-status-repository';
+import { invoiceWithTerms } from '@finance/application/support/invoice-fixtures';
 import { StubDisplayNameProvider } from '@finance/application/support/stub-display-name-provider';
 import { StubSalesDocuments } from '@finance/application/support/stub-sales-documents';
 import { InvoiceConverted } from '@finance/domain/events/invoice-converted.event';
 import { InvoiceAmountChanged } from '@finance/domain/exceptions/invoice-amount-changed.exception';
+import { InvoiceHasOwnTerms } from '@finance/domain/exceptions/invoice-has-own-terms.exception';
 import { ProformaChanged } from '@finance/domain/exceptions/proforma-changed.exception';
 import { CalendarDate } from '@finance/domain/value/calendar-date.vo';
 import { FinanceStartDate } from '@finance/domain/value/finance-start-date.vo';
+import { LinkedInvoice } from '@finance/domain/value/linked-invoice';
 import { SettledObligations } from '@finance/domain/value/settled-obligations';
 import { ImmediateUnitOfWork } from '@framework/application/support/immediate-unit-of-work';
 import { Identity } from '@framework/domain';
@@ -37,17 +41,21 @@ async function makeSut() {
   await statuses.save(approvedWithBrdTerms(NOW));
   statuses.dispatched.length = 0;
   const accounts = new InMemoryCustomerAccountRepository();
+  const agreements = new InMemoryInvoiceAgreementRepository();
   const unitOfWork = new ImmediateUnitOfWork();
+  salesDocuments.refusesReadsWhile(() => unitOfWork.isOpen());
   const sut = new ConvertInvoiceHandler(
     salesDocuments,
     new FixedFinanceStartDates(FinanceStartDate.fromString('2026-10-23')),
     statuses,
     accounts,
+    agreements,
+    statuses,
     new StubDisplayNameProvider().name(FARHADI, 'فرهادی'),
     new FixedClock(NOW),
     unitOfWork,
   );
-  return { sut, accounts, unitOfWork, statuses, salesDocuments };
+  return { sut, accounts, agreements, unitOfWork, statuses, salesDocuments };
 }
 
 /** The BRD's proposal for invoice 10347, as the dialog sends it back. */
@@ -87,12 +95,16 @@ function asProposed(
 /** `asProposed()` with the stored record's forecasts shrunk as proposed. */
 async function asProposedOn(
   statuses: InMemoryProformaStatusRepository,
+  invoice = INVOICE_10347,
 ): Promise<ConvertInvoiceCommand> {
   const proposal = (await statuses.find('ref-1'))!.proposeConversion(
-    INVOICE_10347,
+    invoice,
     CONVERSION_PROFORMA,
   );
-  const command = asProposed();
+  const command = asProposed({
+    invoiceReference: invoice.reference,
+    expectedInvoiceAmount: invoice.amountForProforma,
+  });
   return new ConvertInvoiceCommand(
     command.reference,
     command.invoiceReference,
@@ -100,7 +112,7 @@ async function asProposedOn(
     command.expectedInvoiceAmount,
     null,
     {
-      firm: command.request.firm,
+      firm: proposal.firm,
       shrinks: proposal.shrinks.map((row) => ({
         obligationId: row.obligationId,
         shrink: row.shrink,
@@ -109,6 +121,18 @@ async function asProposedOn(
     },
     FARHADI,
   );
+}
+
+/** `linked` as the sales data read it while `amount` of it was unlinked. */
+function termsOn(linked: LinkedInvoice, amount: bigint) {
+  return invoiceWithTerms({
+    reference: linked.reference,
+    number: linked.number,
+    date: linked.date,
+    customer: CONVERSION_PROFORMA.customer,
+    amount,
+    totalAmount: linked.totalAmount,
+  });
 }
 
 describe('ConvertInvoiceHandler', () => {
@@ -170,5 +194,74 @@ describe('ConvertInvoiceHandler', () => {
     });
 
     await expect(sut.execute(command)).rejects.toBeInstanceOf(ProformaChanged);
+  });
+
+  describe('an invoice with terms of its own (area 3b)', () => {
+    it('is refused when its terms cover the part linked now, before the version', async () => {
+      const { sut, statuses, agreements } = await makeSut();
+      agreements.holds(termsOn(INVOICE_10347, 20_000_000n));
+
+      await expect(
+        sut.execute(asProposed({ expectedVersion: 0 })),
+      ).rejects.toBeInstanceOf(InvoiceHasOwnTerms);
+      expect(statuses.saves).toBe(1);
+    });
+
+    it('is converted when its terms cover only the part no pro-forma stands behind', async () => {
+      const { sut, statuses, agreements, salesDocuments } = await makeSut();
+      const partly = { ...INVOICE_10347, totalAmount: 70_000_000n };
+      salesDocuments.links(partly);
+      agreements.holds(termsOn(partly, 50_000_000n));
+
+      await sut.execute(await asProposedOn(statuses, partly));
+
+      expect(statuses.saves).toBe(2);
+    });
+
+    it('is converted once its terms are removed', async () => {
+      const { sut, statuses, agreements } = await makeSut();
+      const agreement = termsOn(INVOICE_10347, 20_000_000n);
+      agreement.removeTerms(1, 'به پیش‌فاکتور وصل شد', {
+        invoice: null,
+        by: { userId: 'user-0', name: 'یاشار' },
+        at: NOW,
+        settled: SettledObligations.none(),
+      });
+      agreements.holds(agreement);
+
+      await sut.execute(await asProposedOn(statuses));
+
+      expect(statuses.saves).toBe(2);
+    });
+
+    it('linked half to each of two pro-formas, is converted on the first and refused on the second', async () => {
+      const { sut, statuses, agreements, salesDocuments } = await makeSut();
+      const half = {
+        ...linkedInvoice('10900', 50_000_000n),
+        totalAmount: 100_000_000n,
+      };
+      salesDocuments.answers(CONVERSION_PROFORMA, {
+        ...CONVERSION_PROFORMA,
+        reference: 'ref-2',
+      });
+      salesDocuments.links(half, { ...half, proformaReference: 'ref-2' });
+      agreements.holds(termsOn(half, 50_000_000n));
+
+      await sut.execute(await asProposedOn(statuses, half));
+
+      await expect(
+        sut.execute(
+          asProposed({ reference: 'ref-2', invoiceReference: 'inv-10900' }),
+        ),
+      ).rejects.toBeInstanceOf(InvoiceHasOwnTerms);
+    });
+
+    it('is converted holding its lock, everything of the sales data read before it', async () => {
+      const { sut, statuses, unitOfWork } = await makeSut();
+
+      await sut.execute(await asProposedOn(statuses));
+
+      expect(unitOfWork.lockKeysTaken()).toEqual(['finance:invoice:inv-10347']);
+    });
   });
 });

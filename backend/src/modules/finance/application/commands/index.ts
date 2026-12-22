@@ -4,8 +4,10 @@ import { BringBackReceiptHandler } from '@finance/application/commands/bring-bac
 import { ConvertInvoiceHandler } from '@finance/application/commands/convert-invoice/convert-invoice.handler';
 import { MoveProformaHandler } from '@finance/application/commands/move-proforma/move-proforma.handler';
 import { MoveToCreditHandler } from '@finance/application/commands/move-to-credit/move-to-credit.handler';
+import { RemoveInvoiceTermsHandler } from '@finance/application/commands/remove-invoice-terms/remove-invoice-terms.handler';
 import { ReturnChequeHandler } from '@finance/application/commands/return-cheque/return-cheque.handler';
 import { SaveDeliveriesHandler } from '@finance/application/commands/save-deliveries/save-deliveries.handler';
+import { SaveInvoiceTermsHandler } from '@finance/application/commands/save-invoice-terms/save-invoice-terms.handler';
 import { SaveSettlementTermsHandler } from '@finance/application/commands/save-settlement-terms/save-settlement-terms.handler';
 import { SetAsideReceiptHandler } from '@finance/application/commands/set-aside-receipt/set-aside-receipt.handler';
 import { SetOpeningCreditHandler } from '@finance/application/commands/set-opening-credit/set-opening-credit.handler';
@@ -28,4 +30,6 @@ export const CommandHandlers = [
   SetOpeningCreditHandler,
   ReturnChequeHandler,
   AwaitChequeHandler,
+  SaveInvoiceTermsHandler,
+  RemoveInvoiceTermsHandler,
 ];

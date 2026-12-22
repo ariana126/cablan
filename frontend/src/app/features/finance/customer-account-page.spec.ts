@@ -25,6 +25,8 @@ const RECEIPT_REF = {
 const OBLIGATION_REF = {
   proformaReference: '20-1405090801',
   proformaNumber: '1405090801',
+  invoiceReference: null,
+  invoiceNumber: null,
   obligationId: 'o-1',
   title: 'پیش‌پرداخت',
 };
@@ -516,6 +518,37 @@ describe('CustomerAccountPage', () => {
         '۱۳٬۰۰۰٬۰۰۰',
         '۳۶٬۷۷۶٬۰۰۰',
       ],
+    ]);
+  });
+
+  // Finance area 3b: no pro-forma to name, so its title leads to the invoice.
+  it('shows «-» for an invoice’s obligation, its title linking to the invoice', async () => {
+    const { answer, table, root } = await setUp();
+    await answer({
+      ...ACCOUNT,
+      obligations: [
+        {
+          ...ACCOUNT.obligations[0],
+          proformaReference: null,
+          proformaNumber: null,
+          invoiceReference: 'inv-10800',
+          invoiceNumber: null,
+          title: 'قسط 1 فاکتور inv-10800',
+        },
+        ACCOUNT.obligations[0],
+      ],
+    });
+
+    expect(table('تعهدات قطعی').rows.map((row) => row.slice(0, 2))).toEqual([
+      ['-', 'قسط 1 فاکتور inv-10800'],
+      ['1405090801', 'پیش‌پرداخت'],
+    ]);
+    const links = [...root.querySelectorAll('table[aria-label="تعهدات قطعی"] tbody a')].map(
+      (link) => [text(link), link.getAttribute('href')],
+    );
+    expect(links).toEqual([
+      ['قسط 1 فاکتور inv-10800', '/finance/invoices/inv-10800'],
+      ['1405090801', '/finance/proformas/20-1405090801'],
     ]);
   });
 

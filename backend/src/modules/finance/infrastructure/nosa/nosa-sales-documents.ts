@@ -49,6 +49,7 @@ import {
   ReceiptLineRow,
 } from './receipts.sql';
 import {
+  INVOICES_BY_REFERENCES_SQL,
   INVOICES_WITHOUT_PROFORMA_SINCE_SQL,
   UnlinkedInvoiceRow,
 } from './unlinked-invoices.sql';
@@ -144,6 +145,30 @@ export class NosaSalesDocuments
       toUnlinkedInvoice,
     );
     return invoices.filter((invoice) => invoice.amount > 0n);
+  }
+
+  /** (Area 3b) only a key's digits name an invoice, as for `proformaByReference`; none of them asks nothing. */
+  async invoicesByReferences(
+    references: readonly string[],
+    start: FinanceStartDate,
+  ): Promise<UnlinkedInvoice[]> {
+    const keys = [
+      ...new Set(
+        references.filter((reference) => REFERENCE_PATTERN.test(reference)),
+      ),
+    ];
+    if (keys.length === 0) return [];
+    return this.readInvoices(
+      await this.queryWith<UnlinkedInvoiceRow>(
+        INVOICES_BY_REFERENCES_SQL,
+        (request) =>
+          request
+            .input('series', Int, PROFORMA_SERIES)
+            .input('start', VarChar(10), start.asString())
+            .input('invoiceKeys', VarChar(MAX), keys.join(',')),
+      ),
+      toUnlinkedInvoice,
+    );
   }
 
   // Area 4 (issue #175): receipts are the receivables account's credit lines
@@ -437,6 +462,7 @@ function toUnlinkedInvoice(row: UnlinkedInvoiceRow): UnlinkedInvoice {
       date: CalendarDate.fromString(row.date),
       customer: customerOf(row),
       amount: BigInt(row.amount),
+      totalAmount: BigInt(row.totalAmount),
     };
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);

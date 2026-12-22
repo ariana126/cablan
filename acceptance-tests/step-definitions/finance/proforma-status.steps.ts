@@ -2,6 +2,7 @@ import { Before, DataTable, Given, Then, When } from '@cucumber/cucumber';
 import { Actor, actorInTheSpotlight } from '@serenity-js/core';
 import { theFinancePageOpened } from '../../screenplay/common/finance-page-context';
 import { proformaMovesAre } from '../../screenplay/common/proforma-audit-context';
+import { EnsureTheInvoiceHistoryIs } from '../../screenplay/finance/invoices-without-proforma';
 import { EnsureTheAccountHistoryIs } from '../../screenplay/finance/receipts-and-credit';
 import { forgetTheSalesDocuments } from '../../screenplay/finance/sales-documents';
 import {
@@ -253,15 +254,19 @@ Then('هشدارهای آن {string} باشد', (labels: string) =>
   actorInTheSpotlight().attemptsTo(EnsureTheWarningsAre(listFrom(labels, /،/))),
 );
 
-// Said of a pro-forma's page and (area 4) of a customer's account page alike: the history of the
-// page the scenario last opened (`common/finance-page-context.ts`).
+// Said of a pro-forma's page, of a customer's account page (area 4) and of an invoice's page (area
+// 3b) alike: the history of the page the scenario last opened (`common/finance-page-context.ts`).
+const HISTORY_CHECKS = {
+  proforma: EnsureTheHistoryIs,
+  'customer-account': EnsureTheAccountHistoryIs,
+  invoice: EnsureTheInvoiceHistoryIs,
+};
+
 Then(
   'سابقه آن از جدیدترین به قدیمی ترین به صورت زیر باشد',
   (table: DataTable) =>
     actorInTheSpotlight().attemptsTo(
-      theFinancePageOpened() === 'customer-account'
-        ? EnsureTheAccountHistoryIs(table.hashes())
-        : EnsureTheHistoryIs(table.hashes()),
+      HISTORY_CHECKS[theFinancePageOpened()](table.hashes()),
     ),
 );
 

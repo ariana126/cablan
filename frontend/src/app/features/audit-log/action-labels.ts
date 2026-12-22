@@ -41,6 +41,9 @@ export const ACTION_LABELS: Readonly<Record<AppAuditAction, string>> = {
   // Finance area 5: what was decided about a bounced cheque.
   ChequeReturnedToUnpaid: 'برگشت چک به پرداخت‌نشده',
   ChequeAwaitingCollection: 'در انتظار وصول چک',
+  InvoiceTermsRegistered: 'ثبت شرایط تسویه',
+  InvoiceTermsChanged: 'تغییر شرایط تسویه',
+  InvoiceTermsRemoved: 'حذف شرایط تسویه',
 };
 
 /** The entries whose action reads better named for its record — the System Admin's maintenance

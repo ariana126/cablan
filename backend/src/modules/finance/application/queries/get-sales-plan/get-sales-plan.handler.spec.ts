@@ -7,6 +7,7 @@ import {
   CUSTOMER_NAME,
   deposit,
   prepaymentOf,
+  PROFORMA_SOURCE,
 } from '@finance/application/support/account-fixtures';
 import {
   approvedWithBrdTerms,
@@ -16,7 +17,15 @@ import {
 import { FixedClock } from '@finance/application/support/fixed-clock';
 import { FixedFinanceStartDates } from '@finance/application/support/fixed-finance-start-dates';
 import { InMemoryCustomerAccountRepository } from '@finance/application/support/in-memory-customer-account-repository';
+import { InMemoryInvoiceAgreementRepository } from '@finance/application/support/in-memory-invoice-agreement-repository';
 import { InMemoryProformaStatusRepository } from '@finance/application/support/in-memory-proforma-status-repository';
+import {
+  INVOICE_10800,
+  INVOICE_10800_SOURCE,
+  INVOICE_CUSTOMER,
+  invoiceWithTerms,
+  invoiceWithTermsRemoved,
+} from '@finance/application/support/invoice-fixtures';
 import { StubSalesDocuments } from '@finance/application/support/stub-sales-documents';
 import { CustomerAccount } from '@finance/domain/customer-account.aggregate';
 import { SalesDataUnavailable } from '@finance/domain/exceptions/sales-data-unavailable.exception';
@@ -77,15 +86,17 @@ async function makeSut(record: ProformaStatus = converted()) {
   const statuses = new InMemoryProformaStatusRepository();
   await statuses.save(record);
   const accounts = new InMemoryCustomerAccountRepository();
+  const agreements = new InMemoryInvoiceAgreementRepository();
   const sut = new GetSalesPlanHandler(
     salesDocuments,
     new FixedFinanceStartDates(FinanceStartDate.fromString('2026-10-23')),
     statuses,
     statuses,
     accounts,
+    agreements,
     new FixedClock(new Date('2026-12-31T06:30:00.000Z')),
   );
-  return { sut, salesDocuments, accounts, record };
+  return { sut, salesDocuments, accounts, agreements, record };
 }
 
 /** By month from 1405/09/01 to 1405/12/29, for everyone unless said. */
@@ -119,6 +130,11 @@ const figures = (plan: SalesPlan) =>
 
 const ofProforma = (plan: SalesPlan) =>
   plan.entries.filter((each) => each.proformaReference !== null);
+
+const ofInvoices = (plan: SalesPlan) =>
+  [...plan.entries, ...plan.decisions]
+    .filter((each) => each.invoiceReference !== null)
+    .map((each) => [each.title, each.amount]);
 
 describe('GetSalesPlanHandler', () => {
   it('shows the plan of an approved pro-forma, a deposit and two cheques', async () => {
@@ -168,6 +184,7 @@ describe('GetSalesPlanHandler', () => {
         customer: CUSTOMER,
         title: 'پیش‌پرداخت · 1405090801',
         proformaReference: 'ref-1',
+        invoiceReference: null,
       },
     ]);
   });
@@ -195,7 +212,7 @@ describe('GetSalesPlanHandler', () => {
       13_000_000n,
       APPROVED_AT,
       CUSTOMER_CODE,
-      'ref-1',
+      PROFORMA_SOURCE,
       DEPOSIT,
     );
     account.moveToCredit(1, DEPOSIT.reference, DEPOSIT, 7_000_000n, CONTEXT);
@@ -206,15 +223,15 @@ describe('GetSalesPlanHandler', () => {
           target: {
             found: 'obligation',
             obligation: {
-              proformaReference: 'ref-1',
-              proformaNumber: '1405090801',
+              source: { document: 'proforma', reference: 'ref-1' },
+              documentNumber: '1405090801',
               obligationId: prepayment.id.asString(),
               title: prepayment.termTitle,
               kind: 'firm',
               active: true,
               amount: prepayment.amount,
               customerDetailCode: CUSTOMER_CODE,
-              settled: SettledObligations.underCustomerLock(
+              settled: SettledObligations.underLock(
                 activeSettlementsOf(account),
               ),
             },
@@ -250,7 +267,7 @@ describe('GetSalesPlanHandler', () => {
         13_000_000n,
         APPROVED_AT,
         CUSTOMER_CODE,
-        'ref-1',
+        PROFORMA_SOURCE,
         DEPOSIT,
       ),
     );
@@ -293,7 +310,7 @@ describe('GetSalesPlanHandler', () => {
       6_000_000n,
       APPROVED_AT,
       CUSTOMER_CODE,
-      'ref-1',
+      PROFORMA_SOURCE,
       received,
     );
     accounts.holds(account);
@@ -363,7 +380,7 @@ describe('GetSalesPlanHandler', () => {
           13_000_000n,
           APPROVED_AT,
           OTHER.detailCode,
-          'ref-1',
+          PROFORMA_SOURCE,
           paid,
         ),
       );
@@ -400,6 +417,7 @@ describe('GetSalesPlanHandler', () => {
         customer: null,
         title: 'پیش‌فاکتور ref-1',
         proformaReference: null,
+        invoiceReference: null,
       },
     ]);
   });
@@ -440,6 +458,7 @@ describe('GetSalesPlanHandler', () => {
       date: before,
       customer: null,
       amount: 1n,
+      totalAmount: 1n,
     });
 
     const plan = await sut.execute(wholeStory());
@@ -448,7 +467,7 @@ describe('GetSalesPlanHandler', () => {
     expect(plan.decisions.map((each) => each.kind)).toEqual([
       'proforma-missing',
     ]);
-    expect(plan.invoicesWithoutProforma).toEqual({ count: 0, amount: 0n });
+    expect(plan.invoicesWithoutTerms).toEqual({ count: 0, amount: 0n });
   });
 
   describe('one customer', () => {
@@ -469,6 +488,7 @@ describe('GetSalesPlanHandler', () => {
           date: day('2026-12-24'),
           customer: PANAHANDEH,
           amount: 50_000_000n,
+          totalAmount: 50_000_000n,
         },
         {
           reference: 'inv-10801',
@@ -476,6 +496,7 @@ describe('GetSalesPlanHandler', () => {
           date: day('2026-12-25'),
           customer: OTHER,
           amount: 10_000_000n,
+          totalAmount: 10_000_000n,
         },
       );
       const account = CustomerAccount.opened(OPENING_ONLY);
@@ -512,7 +533,7 @@ describe('GetSalesPlanHandler', () => {
       expect(plan.dataUntil?.asString()).toBe('2026-12-15');
       expect(plan.decisions).toEqual([]);
       expect(plan.waiting).toEqual({ unallocated: 5_000_000n, credit: 0n });
-      expect(plan.invoicesWithoutProforma).toEqual({
+      expect(plan.invoicesWithoutTerms).toEqual({
         count: 1,
         amount: 50_000_000n,
       });
@@ -526,7 +547,7 @@ describe('GetSalesPlanHandler', () => {
 
       expect(plan.totals.received).toBe(25_000_000n);
       expect(plan.waiting.credit).toBe(3_000_000n);
-      expect(plan.invoicesWithoutProforma).toEqual({
+      expect(plan.invoicesWithoutTerms).toEqual({
         count: 2,
         amount: 60_000_000n,
       });
@@ -556,6 +577,7 @@ describe('GetSalesPlanHandler', () => {
       date: day('2026-12-24'),
       customer: null,
       amount: 50_000_000n,
+      totalAmount: 50_000_000n,
     });
 
     const plan = await sut.execute(
@@ -573,7 +595,7 @@ describe('GetSalesPlanHandler', () => {
       ['overdue-firm', CUSTOMER_CODE, 30_000_000n],
     ]);
     expect(plan.waiting.unallocated).toBe(35_000_000n);
-    expect(plan.invoicesWithoutProforma.count).toBe(1);
+    expect(plan.invoicesWithoutTerms.count).toBe(1);
     expect(plan.dataUntil?.asString()).toBe('2027-02-24');
   });
 
@@ -599,6 +621,7 @@ describe('GetSalesPlanHandler', () => {
         'invoicesLinkedSince',
         'receiptsSince',
         'invoicesWithoutProformaSince',
+        'invoicesByReferences',
         'proformaByReference',
         'invoicesOfProforma',
         'receiptsOfCustomer',
@@ -609,8 +632,141 @@ describe('GetSalesPlanHandler', () => {
     await sut.execute(wholeStory());
 
     expect(reads.map((read) => read.mock.calls.length)).toEqual([
-      1, 1, 1, 1, 0, 0, 0, 0,
+      1, 1, 1, 1, 0, 0, 0, 0, 0,
     ]);
+  });
+
+  // Invoice 10800 of «پناهنده», 50,000,000 of 2026-12-24: 20,000,000 due that
+  // day and 30,000,000 on 2027-02-22.
+  describe('invoices with terms of their own', () => {
+    const INVOICE_10801 = {
+      ...INVOICE_10800,
+      reference: 'inv-10801',
+      number: '10801',
+      customer: OTHER,
+      amount: 10_000_000n,
+      totalAmount: 10_000_000n,
+    };
+
+    it('count their obligations, and leave the invoices without terms once they have some', async () => {
+      const { sut, salesDocuments, agreements } = await makeSut();
+      salesDocuments.leavesUnlinked(INVOICE_10800, INVOICE_10801);
+      const before = await sut.execute(wholeStory());
+      agreements.holds(invoiceWithTerms());
+
+      const after = await sut.execute(wholeStory());
+
+      expect(before.invoicesWithoutTerms).toEqual({
+        count: 2,
+        amount: 60_000_000n,
+      });
+      expect(after.invoicesWithoutTerms).toEqual({
+        count: 1,
+        amount: 10_000_000n,
+      });
+      expect(after.totals.firm).toBe(before.totals.firm + 30_000_000n);
+      expect(ofInvoices(after)).toEqual([
+        ['قسط 2 · فاکتور 10800', 30_000_000n],
+        ['قسط 1 · فاکتور 10800', 20_000_000n],
+      ]);
+    });
+
+    it('are without terms again once those are removed', async () => {
+      const { sut, salesDocuments, agreements } = await makeSut();
+      salesDocuments.leavesUnlinked(INVOICE_10800);
+      agreements.holds(invoiceWithTermsRemoved());
+
+      const plan = await sut.execute(wholeStory());
+
+      expect(ofInvoices(plan)).toEqual([]);
+      expect(plan.invoicesWithoutTerms.count).toBe(1);
+    });
+
+    it('narrow to the customer asked: only its invoices, none without terms once all have some', async () => {
+      const { sut, salesDocuments, agreements } = await makeSut();
+      salesDocuments.leavesUnlinked(INVOICE_10800, INVOICE_10801);
+      agreements.holds(invoiceWithTerms());
+
+      const own = await sut.execute(wholeStory(INVOICE_CUSTOMER.detailCode));
+      const others = await sut.execute(wholeStory(OTHER.detailCode));
+
+      expect(own.entries.map((each) => each.invoiceReference)).toEqual([
+        'inv-10800',
+      ]);
+      expect(own.decisions.map((each) => each.invoiceReference)).toEqual([
+        'inv-10800',
+      ]);
+      expect(own.invoicesWithoutTerms).toEqual({ count: 0, amount: 0n });
+      expect(ofInvoices(others)).toEqual([]);
+      expect(others.invoicesWithoutTerms).toEqual({
+        count: 1,
+        amount: 10_000_000n,
+      });
+      expect(own.customers).toEqual([CUSTOMER, OTHER, INVOICE_CUSTOMER]);
+    });
+
+    it('count what was paid off them, and leave the plan whole when paid from another account', async () => {
+      const { sut, salesDocuments, agreements, accounts } = await makeSut();
+      const agreement = invoiceWithTerms();
+      agreements.holds(agreement);
+      salesDocuments.leavesUnlinked(INVOICE_10800);
+      const paidBy = (detailCode: string) =>
+        accountSettling(
+          agreement.obligations()[0],
+          5_000_000n,
+          APPROVED_AT,
+          detailCode,
+          INVOICE_10800_SOURCE,
+          DEPOSIT,
+        );
+      accounts.holds(paidBy(INVOICE_CUSTOMER.detailCode));
+      const paid = await sut.execute(wholeStory());
+      accounts.holds(CustomerAccount.opened(INVOICE_CUSTOMER.detailCode));
+      accounts.holds(paidBy(CUSTOMER_CODE));
+
+      const mismatched = await sut.execute(wholeStory());
+
+      expect(ofInvoices(paid)).toEqual([
+        ['قسط 2 · فاکتور 10800', 30_000_000n],
+        ['قسط 1 · فاکتور 10800', 15_000_000n],
+      ]);
+      expect(ofInvoices(mismatched)).toEqual([['فاکتور 10800', 45_000_000n]]);
+    });
+
+    it.each([
+      ['gone from the sales data', [], 'فاکتور inv-10800'],
+      [
+        'from before the start date now',
+        [{ ...INVOICE_10800, date: day('2026-10-22') }],
+        'فاکتور inv-10800',
+      ],
+      [
+        'wholly linked since',
+        [{ ...INVOICE_10800, amount: 0n }],
+        'فاکتور 10800',
+      ],
+    ])('are one decision when %s, read once', async (_, held, title) => {
+      const { sut, salesDocuments, agreements } = await makeSut();
+      agreements.holds(invoiceWithTerms());
+      salesDocuments.leavesUnlinked(INVOICE_10801);
+      salesDocuments.holdsInvoices(...held);
+
+      const plan = await sut.execute(wholeStory());
+
+      expect(ofInvoices(plan)).toEqual([[title, 50_000_000n]]);
+      expect(plan.decisions.at(-1)?.kind).toBe('sales-invoice-mismatch');
+      expect(salesDocuments.invoicesAsked).toEqual([['inv-10800']]);
+    });
+
+    it('are not asked for again when the unlinked read answered them', async () => {
+      const { sut, salesDocuments, agreements } = await makeSut();
+      agreements.holds(invoiceWithTerms());
+      salesDocuments.leavesUnlinked(INVOICE_10800);
+
+      await sut.execute(wholeStory());
+
+      expect(salesDocuments.invoicesAsked).toEqual([]);
+    });
   });
 
   it('is unavailable while the sales data is', async () => {

@@ -1,5 +1,11 @@
 import { CustomerAccountNotFound } from '@finance/application/exceptions';
-import { exclusivelyForCustomers } from '@finance/application/service/customer-lock';
+import {
+  customerLockKeys,
+  exclusively,
+  invoiceLockKey,
+} from '@finance/application/service/customer-lock';
+import { unlinkedInvoiceOf } from '@finance/application/service/customer-of-unlinked-invoice';
+import { InvoiceAgreementReader } from '@finance/application/service/invoice-agreement.reader';
 import {
   AccountDescriber,
   AccountWriteContext,
@@ -8,25 +14,32 @@ import {
 } from '@finance/domain/customer-account.aggregate';
 import { ObligationSnapshot } from '@finance/domain/events/account-snapshots';
 import { CustomerAccountChanged } from '@finance/domain/exceptions/customer-account-changed.exception';
-import { ProformaStatus } from '@finance/domain/proforma-status.aggregate';
 import { CustomerAccountRepository } from '@finance/domain/service/customer-account.repository';
 import { FinanceStartDates } from '@finance/domain/service/finance-start-dates.port';
+import { InvoiceAgreementRepository } from '@finance/domain/service/invoice-agreement.repository';
 import { ObligationSettlements } from '@finance/domain/service/obligation-settlements.port';
 import { ProformaStatusRepository } from '@finance/domain/service/proforma-status.repository';
 import { SalesDocuments } from '@finance/domain/service/sales-documents.port';
-import { SettledObligationRef } from '@finance/domain/value/account-amounts';
+import {
+  ObligationSource,
+  referencesOf,
+  sameSource,
+  SettledObligationRef,
+} from '@finance/domain/value/account-amounts';
 import { FinanceStartDate } from '@finance/domain/value/finance-start-date.vo';
-import { obligationTitle } from '@finance/domain/value/obligation';
+import {
+  invoiceObligationTitle,
+  obligationTitle,
+} from '@finance/domain/value/obligation';
 import { ProformaSummary } from '@finance/domain/value/proforma-summary';
 import { Receipt, receiptLabel } from '@finance/domain/value/receipt';
+import { SettledObligations } from '@finance/domain/value/settled-obligations';
 import {
-  ActiveSettlement,
-  SettledObligations,
-} from '@finance/domain/value/settled-obligations';
-import {
+  SettleableObligation,
   SettlementRow,
   SettlementTarget,
 } from '@finance/domain/value/settlement-target';
+import { UnlinkedInvoice } from '@finance/domain/value/unlinked-invoice';
 import { UnitOfWork } from '@framework/application';
 import { Clock, DisplayNameProvider, Identity } from '@framework/domain';
 
@@ -36,6 +49,9 @@ export interface AccountWriteSources {
   readonly startDates: FinanceStartDates;
   readonly accounts: CustomerAccountRepository;
   readonly statuses: ProformaStatusRepository;
+  readonly agreements: InvoiceAgreementRepository;
+  /** Which invoices have terms: their customers are known by them alone (area 3b). */
+  readonly agreementRows: InvoiceAgreementReader;
   readonly settlements: ObligationSettlements;
   readonly displayNames: DisplayNameProvider;
   readonly clock: Clock;
@@ -44,7 +60,7 @@ export interface AccountWriteSources {
 
 /** One row of an allocation or a credit spend as the user sent it. */
 export interface SettlementRowRequest {
-  readonly proformaReference: string;
+  readonly source: ObligationSource;
   readonly obligationId: string;
   /** In Rial, as typed: 0 or less is the account's refusal, not a validation error. */
   readonly amount: bigint;
@@ -52,23 +68,23 @@ export interface SettlementRowRequest {
 
 /**
  * What a write on an account will name, known before the lock so every read
- * of the sales data is made before it (design §5.8): the pro-formas its rows
+ * of the sales data is made before it (design §5.8): the documents its rows
  * name, and — for an undo or a bring-back — the receipts and obligations its
  * event describes, from the account as it stands (`concerns`, asked of the
  * account read before the lock and again under it).
  */
 export interface AccountWritePlan {
-  readonly proformaReferences: readonly string[];
+  readonly sources: readonly ObligationSource[];
   readonly concerns?: (account: CustomerAccount) => SettlementConcern | null;
 }
 
-/** What a write on an account works with, inside the customers' lock. */
+/** What a write on an account works with, inside the locks. */
 export interface AccountWriteScope {
   readonly account: CustomerAccount;
   readonly context: AccountWriteContext;
   /** The customer's receipt with this reference in the sales data now (from the start date on); `null` when none. */
   readonly receipt: (reference: string) => Receipt | null;
-  /** What each row names: its pro-forma read before the lock, its record and every account's settlements under it (design §5.8). */
+  /** What each row names: its document read before the lock, its record and every account's settlements under it (design §5.8). */
   readonly targets: (
     rows: readonly SettlementRowRequest[],
   ) => Promise<SettlementRow[]>;
@@ -79,9 +95,11 @@ export interface AccountWriteScope {
 /**
  * Runs a write on the account of `detailCode` (area 4, design §5.3, §5.8).
  * First, without any lock, every read of the sales data: the customer's
- * receipts and name, the pro-formas the plan names with their invoices, and
- * what its `concerns` names. Then, holding the lock of the customer and of
- * each of those pro-formas' customers (sorted), only the database: the
+ * receipts and name (with no account record and nothing else naming it, from
+ * an invoice without terms), the pro-formas the plan names with their invoices, the
+ * invoices it names, and what its `concerns` names. Then, holding the lock
+ * of the customer, of each of those documents' customers and (area 3b) of
+ * each invoice the rows pay — all sorted together —, only the database: the
  * account — or, while nobody has acted on it, an opened one when the sales
  * data knows the customer, else `CustomerAccountNotFound` —, the records
  * and settlements the rows name; the actor's name; the clock's now. Then
@@ -109,43 +127,66 @@ export async function writeOnAccount(
   );
   const proformas = await proformasNamed(
     sources,
-    plan.proformaReferences,
+    referencesOf('proforma', plan.sources),
     start,
   );
   const invoiceNumbers = await invoiceNumbersOf(
     sources,
-    [...proformas.values()].flatMap((proforma) =>
-      proforma === null ? [] : [proforma.reference],
-    ),
+    [...proformas.values()].map((proforma) => proforma.reference),
     start,
   );
-  const name = await customerName(
+  const concern =
+    plan.concerns?.(
+      (await sources.accounts.find(detailCode)) ??
+        CustomerAccount.opened(detailCode),
+    ) ?? null;
+  const paidInvoices = referencesOf('invoice', plan.sources);
+  const { name: named, invoices } = await namedByItsDocuments(
     sources,
     detailCode,
     receipts,
     [...proformas.values()],
+    [
+      ...paidInvoices,
+      ...referencesOf(
+        'invoice',
+        (concern?.obligations ?? []).map((ref) => ref.source),
+      ),
+    ],
     start,
   );
+  let name = named;
+  // An account with a record is written nameless: only one without is looked for further.
+  if (
+    name === undefined &&
+    (await sources.accounts.find(detailCode)) === null
+  ) {
+    const unlinked = await unlinkedInvoiceOf(
+      sources.salesDocuments,
+      detailCode,
+      start,
+    );
+    name = unlinked?.customer?.name;
+  }
   const facts = new AccountFactsReader(
     sources,
     start,
     receipts,
+    proformas,
     invoiceNumbers,
+    invoices,
   );
-  const described = await facts.describe(
-    plan.concerns === undefined
-      ? null
-      : plan.concerns(
-          (await sources.accounts.find(detailCode)) ??
-            CustomerAccount.opened(detailCode),
-        ),
-  );
-  const customers = [...proformas.values()].map(
-    (proforma) => proforma?.customer?.detailCode ?? null,
-  );
-  await exclusivelyForCustomers(
+  const described = await facts.describe(concern);
+  const customers = [
+    ...proformas.values(),
+    ...paidInvoices.flatMap((reference) => invoices.get(reference) ?? []),
+  ].map((document) => document.customer?.detailCode ?? null);
+  await exclusively(
     sources.unitOfWork,
-    [detailCode, ...customers],
+    [
+      ...customerLockKeys([detailCode, ...customers]),
+      ...paidInvoices.map((reference) => invoiceLockKey(reference)),
+    ],
     async () => {
       const stored = await sources.accounts.find(detailCode);
       if (stored === null && name === undefined) {
@@ -153,8 +194,8 @@ export async function writeOnAccount(
       }
       const account = stored ?? CustomerAccount.opened(detailCode);
       if (plan.concerns !== undefined) {
-        const concern = plan.concerns(account);
-        if (concern !== null && !described.covers(concern)) {
+        const current = plan.concerns(account);
+        if (current !== null && !described.covers(current)) {
           throw new CustomerAccountChanged(detailCode);
         }
       }
@@ -170,7 +211,7 @@ export async function writeOnAccount(
         },
         receipt: (reference) =>
           receipts.find((receipt) => receipt.reference === reference) ?? null,
-        targets: (rows) => facts.targets(rows, proformas),
+        targets: (rows) => facts.targets(rows),
         describer: described.describer,
       });
       await sources.accounts.save(account);
@@ -178,22 +219,21 @@ export async function writeOnAccount(
   );
 }
 
-/** The pro-formas the rows name, each in the sales data now (series 20, from the start date on) or `null`. */
+/** The pro-formas the rows name that the sales data holds now (series 20, from the start date on), by the reference asked. */
 async function proformasNamed(
   sources: AccountWriteSources,
   references: readonly string[],
   start: FinanceStartDate,
-): Promise<Map<string, ProformaSummary | null>> {
-  const found = new Map<string, ProformaSummary | null>();
-  for (const reference of new Set(references)) {
+): Promise<Map<string, ProformaSummary>> {
+  const found = new Map<string, ProformaSummary>();
+  for (const reference of references) {
     const proforma = await sources.salesDocuments.proformaByReference(
       reference,
       start,
     );
-    found.set(
-      reference,
-      proforma !== null && start.includes(proforma.date) ? proforma : null,
-    );
+    if (proforma !== null && start.includes(proforma.date)) {
+      found.set(reference, proforma);
+    }
   }
   return found;
 }
@@ -201,28 +241,62 @@ async function proformasNamed(
 /**
  * The customer's name as the sales data gives it now — from its receipts,
  * else the pro-formas read, else its pro-formas from the start date on (one
- * more read, only then); `undefined` when the sales data does not know the
- * customer (an account with a record is still written, nameless).
+ * more read, only then), else (area 3b) the invoices with terms; `undefined`
+ * when the sales data does not know the customer (an account with a record
+ * is still written, nameless). With it, the invoices `asked` for that it
+ * holds from the start date on: they and the invoices with terms are one
+ * read, none when there is nothing to ask.
  */
-async function customerName(
+async function namedByItsDocuments(
   sources: AccountWriteSources,
   detailCode: string,
   receipts: readonly Receipt[],
-  proformas: readonly (ProformaSummary | null)[],
+  proformas: readonly ProformaSummary[],
+  asked: readonly string[],
   start: FinanceStartDate,
-): Promise<string | null | undefined> {
-  if (receipts.length > 0) return receipts[0].customer.name;
-  const named = proformas.find(
-    (proforma) => proforma?.customer?.detailCode === detailCode,
-  );
-  if (named?.customer) return named.customer.name;
-  const since = await sources.salesDocuments.proformasSince(start);
-  const own = since.find(
-    (proforma) =>
-      start.includes(proforma.date) &&
-      proforma.customer?.detailCode === detailCode,
-  );
-  return own?.customer ? own.customer.name : undefined;
+): Promise<{
+  name: string | undefined;
+  invoices: Map<string, UnlinkedInvoice>;
+}> {
+  const known =
+    receipts.at(0)?.customer.name ??
+    nameIn(proformas, detailCode) ??
+    nameIn(
+      await sources.salesDocuments.proformasSince(start),
+      detailCode,
+      start,
+    );
+  const rows =
+    known === undefined ? await sources.agreementRows.withTerms() : [];
+  const withTerms = rows.map((row) => row.reference);
+  const references = [...new Set([...asked, ...withTerms])];
+  const answered =
+    references.length === 0
+      ? []
+      : await sources.salesDocuments.invoicesByReferences(references, start);
+  const held = answered.filter((invoice) => start.includes(invoice.date));
+  return {
+    name:
+      known ??
+      nameIn(
+        held.filter((invoice) => withTerms.includes(invoice.reference)),
+        detailCode,
+      ),
+    invoices: new Map(held.map((invoice) => [invoice.reference, invoice])),
+  };
+}
+
+/** What the first of `documents` that is the customer's calls it. */
+function nameIn(
+  documents: readonly (ProformaSummary | UnlinkedInvoice)[],
+  detailCode: string,
+  start?: FinanceStartDate,
+): string | undefined {
+  return documents.find(
+    (document) =>
+      document.customer?.detailCode === detailCode &&
+      (start === undefined || start.includes(document.date)),
+  )?.customer?.name;
 }
 
 /** The invoice numbers Nosa links to each pro-forma now, by invoice reference. */
@@ -251,53 +325,69 @@ interface Described {
   readonly covers: (concern: SettlementConcern) => boolean;
 }
 
-/** What an account's write reads of pro-formas' records and the sales data. */
+/** A document's obligation as its record and the sales data name it: everything of its target but what is settled of it. */
+type FoundObligation = Omit<SettleableObligation, 'settled'>;
+
+/** What an account's write reads of documents' records, with what the sales data answered before the lock. */
 class AccountFactsReader {
   constructor(
     private readonly sources: AccountWriteSources,
     private readonly start: FinanceStartDate,
     private readonly receipts: readonly Receipt[],
-    /** Read before the lock, for the rows' pro-formas. */
+    /** The rows' pro-formas, by the reference asked. */
+    private readonly proformas: ReadonlyMap<string, ProformaSummary>,
     private readonly invoiceNumbers: ReadonlyMap<
       string,
       ReadonlyMap<string, string>
     >,
+    /** The rows' and the concern's invoices. */
+    private readonly invoices: ReadonlyMap<string, UnlinkedInvoice>,
   ) {}
 
   /**
-   * Each row's target (design R3, §5.6), under the lock: its pro-forma (read
+   * Each row's target (design R3, §5.6), under the lock: its document (read
    * before it), its record's obligation and every active settlement of that
-   * pro-forma from any account — one read of the settlements in all.
+   * document from any account — one read of the settlements in all.
    */
   async targets(
     rows: readonly SettlementRowRequest[],
-    proformas: ReadonlyMap<string, ProformaSummary | null>,
   ): Promise<SettlementRow[]> {
-    const found = [...proformas.values()].filter(
-      (proforma): proforma is ProformaSummary => proforma !== null,
-    );
-    const records = new Map<string, ProformaStatus | null>();
-    for (const proforma of found) {
-      records.set(
-        proforma.reference,
-        await this.sources.statuses.find(proforma.reference),
+    const targets: SettlementTarget[] = [];
+    const settled = await this.sources.settlements.activeOn([
+      ...[...this.proformas.values()].map(({ reference }) => ({
+        document: 'proforma' as const,
+        reference,
+      })),
+      ...[...this.invoices.keys()].map((reference) => ({
+        document: 'invoice' as const,
+        reference,
+      })),
+    ]);
+    for (const { source, obligationId } of rows) {
+      const found =
+        source.document === 'invoice'
+          ? await this.invoiceTarget(source.reference, obligationId)
+          : await this.proformaTarget(source.reference, obligationId);
+      targets.push(
+        typeof found === 'string'
+          ? { found, source, obligationId }
+          : {
+              found: 'obligation',
+              obligation: {
+                ...found,
+                settled: SettledObligations.underLock(
+                  settled.filter((settlement) =>
+                    sameSource(settlement.source, found.source),
+                  ),
+                ),
+              },
+            },
       );
     }
-    const settled = await this.sources.settlements.activeOn(
-      found.map((proforma) => proforma.reference),
-    );
-    return rows.map((row) => {
-      const proforma = proformas.get(row.proformaReference) ?? null;
-      return {
-        amount: row.amount,
-        target: this.targetOf(
-          row,
-          proforma,
-          proforma === null ? null : (records.get(proforma.reference) ?? null),
-          settled,
-        ),
-      };
-    });
+    return rows.map(({ amount }, index) => ({
+      amount,
+      target: targets[index],
+    }));
   }
 
   /** Reads, before the lock, what names `concern`'s receipts and obligations. */
@@ -334,71 +424,84 @@ class AccountFactsReader {
         },
         obligation: (ref) =>
           obligations.get(keyOf(ref)) ?? {
-            proformaReference: ref.proformaReference,
-            proformaNumber: null,
+            source: ref.source,
+            documentNumber: null,
             title: ref.obligationId,
           },
       },
     };
   }
 
-  private targetOf(
-    row: SettlementRowRequest,
-    proforma: ProformaSummary | null,
-    record: ProformaStatus | null,
-    settled: readonly ActiveSettlement[],
-  ): SettlementTarget {
-    if (proforma === null) {
-      return {
-        found: 'no-proforma',
-        proformaReference: row.proformaReference,
-        obligationId: row.obligationId,
-      };
-    }
+  private async proformaTarget(
+    asked: string,
+    obligationId: string,
+  ): Promise<FoundObligation | 'no-document' | 'no-obligation'> {
+    const proforma = this.proformas.get(asked);
+    if (proforma === undefined) return 'no-document';
+    const record = await this.sources.statuses.find(proforma.reference);
     const obligation = record
       ?.obligations()
-      .find((each) => each.id.asString() === row.obligationId);
-    if (record === null || obligation === undefined) {
-      return {
-        found: 'no-obligation',
-        proformaReference: proforma.reference,
-        obligationId: row.obligationId,
-      };
-    }
+      .find((each) => each.id.asString() === obligationId);
+    if (!record || obligation === undefined) return 'no-obligation';
     const invoice = record.invoiceOf(obligation);
     const numbers = this.invoiceNumbers.get(proforma.reference);
     return {
-      found: 'obligation',
-      obligation: {
-        proformaReference: proforma.reference,
-        proformaNumber: proforma.number,
-        obligationId: row.obligationId,
-        title: obligationTitle(
-          obligation.termTitle,
-          invoice === null ? null : (numbers?.get(invoice) ?? null),
-        ),
-        kind: obligation.kind,
-        active: obligation.isActive(),
-        amount: obligation.amount,
-        customerDetailCode: proforma.customer?.detailCode ?? null,
-        settled: SettledObligations.underCustomerLock(
-          settled.filter(
-            (settlement) => settlement.proformaReference === proforma.reference,
-          ),
-        ),
-      },
+      source: { document: 'proforma', reference: proforma.reference },
+      documentNumber: proforma.number,
+      obligationId,
+      title: obligationTitle(
+        obligation.termTitle,
+        invoice === null ? null : (numbers?.get(invoice) ?? null),
+      ),
+      kind: obligation.kind,
+      active: obligation.isActive(),
+      amount: obligation.amount,
+      customerDetailCode: proforma.customer?.detailCode ?? null,
     };
   }
 
-  /** An obligation as the sales data and its record name it now; its pro-forma's number `null` when the sales data no longer holds it. */
-  private async obligationSnapshot(
+  /** (Area 3b) an invoice is payable while the sales data holds it, wholly linked since its terms or not. */
+  private async invoiceTarget(
+    reference: string,
+    obligationId: string,
+  ): Promise<FoundObligation | 'no-document' | 'no-obligation'> {
+    const invoice = this.invoices.get(reference);
+    if (invoice === undefined) return 'no-document';
+    const agreement = await this.sources.agreements.find(reference);
+    const obligation = agreement
+      ?.obligations()
+      .find((each) => each.id.asString() === obligationId);
+    if (obligation === undefined) return 'no-obligation';
+    return {
+      source: { document: 'invoice', reference },
+      documentNumber: invoice.number,
+      obligationId,
+      title: invoiceObligationTitle(obligation.termTitle, invoice),
+      kind: obligation.kind,
+      active: obligation.isActive(),
+      amount: obligation.amount,
+      customerDetailCode: invoice.customer?.detailCode ?? null,
+    };
+  }
+
+  /** An obligation as the sales data and its record name it now; its document's number `null` when the sales data no longer holds it. */
+  private obligationSnapshot(
     ref: SettledObligationRef,
   ): Promise<ObligationSnapshot> {
+    return ref.source.document === 'invoice'
+      ? this.invoiceSnapshot(ref)
+      : this.proformaSnapshot(ref);
+  }
+
+  private async proformaSnapshot(
+    ref: SettledObligationRef,
+  ): Promise<ObligationSnapshot> {
+    const { reference } = ref.source;
     const proforma = await this.sources.salesDocuments.proformaByReference(
-      ref.proformaReference,
+      reference,
       this.start,
     );
-    const record = await this.sources.statuses.find(ref.proformaReference);
+    const record = await this.sources.statuses.find(reference);
     const obligation = record
       ?.obligations()
       .find((each) => each.id.asString() === ref.obligationId);
@@ -406,15 +509,15 @@ class AccountFactsReader {
     let invoiceNumber: string | null = null;
     if (invoice !== null) {
       const invoices = await this.sources.salesDocuments.invoicesOfProforma(
-        ref.proformaReference,
+        reference,
         this.start,
       );
       invoiceNumber =
         invoices.find((each) => each.reference === invoice)?.number ?? null;
     }
     return {
-      proformaReference: ref.proformaReference,
-      proformaNumber:
+      source: ref.source,
+      documentNumber:
         proforma !== null && this.start.includes(proforma.date)
           ? proforma.number
           : null,
@@ -424,8 +527,29 @@ class AccountFactsReader {
           : obligationTitle(obligation.termTitle, invoiceNumber),
     };
   }
+
+  private async invoiceSnapshot(
+    ref: SettledObligationRef,
+  ): Promise<ObligationSnapshot> {
+    const { reference } = ref.source;
+    const number = this.invoices.get(reference)?.number ?? null;
+    const agreement = await this.sources.agreements.find(reference);
+    const obligation = agreement
+      ?.obligations()
+      .find((each) => each.id.asString() === ref.obligationId);
+    return {
+      source: ref.source,
+      documentNumber: number,
+      title:
+        obligation === undefined
+          ? ref.obligationId
+          : invoiceObligationTitle(obligation.termTitle, { reference, number }),
+    };
+  }
 }
 
 function keyOf(ref: SettledObligationRef): string {
-  return `${ref.proformaReference}\u0000${ref.obligationId}`;
+  return [ref.source.document, ref.source.reference, ref.obligationId].join(
+    '\u0000',
+  );
 }

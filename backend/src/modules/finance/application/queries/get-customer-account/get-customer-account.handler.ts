@@ -1,9 +1,11 @@
 import { CustomerAccountNotFound } from '@finance/application/exceptions';
 import { CustomerAccountReader } from '@finance/application/service/customer-account.reader';
+import { unlinkedInvoiceOf } from '@finance/application/service/customer-of-unlinked-invoice';
 import {
-  ProformaObligationReader,
-  ProformaObligationRow,
-} from '@finance/application/service/proforma-obligation.reader';
+  InvoiceAgreementReader,
+  InvoiceAgreementRow,
+} from '@finance/application/service/invoice-agreement.reader';
+import { ProformaObligationReader } from '@finance/application/service/proforma-obligation.reader';
 import { CustomerAccount } from '@finance/domain/customer-account.aggregate';
 import {
   FINANCE_START_DATES,
@@ -15,21 +17,32 @@ import {
   type SalesDocuments,
 } from '@finance/domain/service/sales-documents.port';
 import {
+  ObligationSource,
+  referencesOf,
+  sameSource,
   SettledObligationRef,
   stillOwed,
 } from '@finance/domain/value/account-amounts';
 import { receiptFlags } from '@finance/domain/value/account-flags';
-import { obligationTitle } from '@finance/domain/value/obligation';
-import { ProformaSummary } from '@finance/domain/value/proforma-summary';
+import { FinanceStartDate } from '@finance/domain/value/finance-start-date.vo';
+import {
+  invoiceObligationTitle,
+  obligationTitle,
+} from '@finance/domain/value/obligation';
 import { bounceOf, Receipt } from '@finance/domain/value/receipt';
 import { SettledObligations } from '@finance/domain/value/settled-obligations';
+import { UnlinkedInvoice } from '@finance/domain/value/unlinked-invoice';
 import { Inject } from '@nestjs/common';
 import { IQueryHandler, QueryHandler } from '@nestjs/cqrs';
 
 import {
+  AccountDocuments,
+  AccountObligationRow,
+  accountObligations,
+} from '../account-obligations';
+import {
   bouncedChequeFlagOf,
   customerNameOf,
-  customerNow,
   standingOf,
 } from '../account-standing';
 import {
@@ -44,10 +57,12 @@ import { GetCustomerAccountQuery } from './get-customer-account.query';
 /**
  * One customer's account page (area 4, the contract's
  * `GET /finance/customer-account`): known when a pro-forma (any status) or
- * a receipt of it is dated on or after the start date, or it has an account
- * record — else `CustomerAccountNotFound`. Reads the pro-formas, the
- * customer's receipts, the account, every account's active settlements on
- * the pro-formas concerned, their obligations, then — only when needed —
+ * a receipt of it, or (area 3b) an invoice of it with terms in force, is
+ * dated on or after the start date, or it has an account record; failing all of those, when an invoice with no
+ * terms names it (`unlinkedInvoiceOf`, read only then) — else `CustomerAccountNotFound`. Reads the pro-formas, the
+ * customer's receipts, the account, the invoices with terms and those the
+ * account names (one read, none when there are none), every account's active
+ * settlements on the documents concerned, their obligations, then — only when needed —
  * the receipts it uses that the sales data no longer holds as the
  * customer's (by reference) and the invoices naming its obligations.
  * Reading never writes.
@@ -60,6 +75,7 @@ export class GetCustomerAccountHandler implements IQueryHandler<GetCustomerAccou
     private readonly accounts: CustomerAccountReader,
     private readonly settlements: ObligationSettlements,
     private readonly obligations: ProformaObligationReader,
+    private readonly agreements: InvoiceAgreementReader,
   ) {}
 
   async execute(
@@ -80,41 +96,77 @@ export class GetCustomerAccountHandler implements IQueryHandler<GetCustomerAccou
     const own = proformas.filter(
       (proforma) => proforma.customer?.detailCode === code,
     );
-    if (stored === null && receipts.length === 0 && own.length === 0) {
-      throw new CustomerAccountNotFound(code);
-    }
     const account = stored ?? CustomerAccount.opened(code);
     const settledByAccount = account
       .activeSettlements()
       .flatMap((settlement) =>
         settlement.obligation === null ? [] : [settlement.obligation],
       );
-    const references = [
+    const named = [
+      ...settledByAccount,
+      ...account
+        .entries()
+        .flatMap((entry) =>
+          entry.obligation === null ? [] : [entry.obligation],
+        ),
+    ].map((ref) => ref.source);
+    const { agreements, invoices } = await this.invoicesConcerned(named, start);
+    const ownInvoices = agreements.filter(
+      ({ reference, terms }) =>
+        terms !== null &&
+        invoices.some(
+          (invoice) =>
+            invoice.reference === reference &&
+            invoice.customer?.detailCode === code,
+        ),
+    );
+    const known =
+      stored !== null ||
+      receipts.length > 0 ||
+      own.length > 0 ||
+      ownInvoices.length > 0;
+    const unlinked = known
+      ? undefined
+      : await unlinkedInvoiceOf(this.salesDocuments, code, start);
+    if (!known && unlinked === undefined) {
+      throw new CustomerAccountNotFound(code);
+    }
+    const proformaReferences = [
       ...new Set([
         ...own.map((proforma) => proforma.reference),
-        ...settledByAccount.map((ref) => ref.proformaReference),
-        ...account
-          .entries()
-          .flatMap((entry) =>
-            entry.obligation === null
-              ? []
-              : [entry.obligation.proformaReference],
-          ),
+        ...referencesOf('proforma', named),
       ]),
     ];
-    const settlements = await this.settlements.activeOn(references);
+    const settlements = await this.settlements.activeOn([
+      ...proformaReferences.map((reference) => ({
+        document: 'proforma' as const,
+        reference,
+      })),
+      ...agreements.map(({ reference }) => ({
+        document: 'invoice' as const,
+        reference,
+      })),
+    ]);
     const settledAll = SettledObligations.of(settlements);
-    const rows = await this.obligations.obligationsOf(references);
+    const rows = accountObligations(
+      await this.obligations.obligationsOf(proformaReferences),
+      agreements,
+    );
     const elsewhere = await this.receiptsElsewhere(account, receipts);
-    const known = [...receipts, ...elsewhere];
+    const receiptsRead = [...receipts, ...elsewhere];
+    const documents = new AccountDocuments(proformas, invoices);
     const names = new ObligationNames(
-      proformas,
+      documents,
       rows,
-      await this.invoiceNumbers(rows, start),
+      await this.convertedInvoiceNumbers(rows, start),
     );
     const standing = standingOf(
-      { proformas, receipts, account, obligations: rows, settlements },
-      customerNameOf(code, receipts, proformas),
+      { documents, receipts, account, obligations: rows, settlements },
+      customerNameOf(code, receipts, [
+        ...proformas,
+        ...invoices,
+        ...(unlinked === undefined ? [] : [unlinked]),
+      ]),
     );
     return {
       ...standing,
@@ -126,10 +178,10 @@ export class GetCustomerAccountHandler implements IQueryHandler<GetCustomerAccou
           (row) =>
             (row.active &&
               row.kind === 'firm' &&
-              customerNow(proformas, row.proformaReference) === code) ||
+              documents.customerOf(row.source) === code) ||
             settledByAccount.some(
               (ref) =>
-                ref.proformaReference === row.proformaReference &&
+                sameSource(ref.source, row.source) &&
                 ref.obligationId === row.obligationId,
             ),
         )
@@ -157,7 +209,7 @@ export class GetCustomerAccountHandler implements IQueryHandler<GetCustomerAccou
           receipt:
             settlement.receiptReference === null
               ? null
-              : receiptReference(settlement.receiptReference, known),
+              : receiptReference(settlement.receiptReference, receiptsRead),
           obligation:
             settlement.obligation === null
               ? null
@@ -180,7 +232,7 @@ export class GetCustomerAccountHandler implements IQueryHandler<GetCustomerAccou
           receipt:
             entry.receiptReference === null
               ? null
-              : receiptReference(entry.receiptReference, known),
+              : receiptReference(entry.receiptReference, receiptsRead),
           obligation:
             entry.obligation === null ? null : names.ofRef(entry.obligation),
         })),
@@ -215,12 +267,40 @@ export class GetCustomerAccountHandler implements IQueryHandler<GetCustomerAccou
     return this.salesDocuments.receiptsByReferences(missing);
   }
 
-  /** The numbers of the invoices the obligations came from — one read, only when one did. */
-  private async invoiceNumbers(
-    rows: readonly ProformaObligationRow[],
-    start: Parameters<SalesDocuments['invoicesLinkedSince']>[0],
+  /** (Area 3b) the agreements with terms in force and those the account names, with their invoices in the sales data now, from the start date on. */
+  private async invoicesConcerned(
+    named: readonly ObligationSource[],
+    start: FinanceStartDate,
+  ): Promise<{
+    agreements: InvoiceAgreementRow[];
+    invoices: UnlinkedInvoice[];
+  }> {
+    const withTerms = await this.agreements.withTerms();
+    const others = referencesOf('invoice', named).filter(
+      (reference) => !withTerms.some((row) => row.reference === reference),
+    );
+    const agreements = [...withTerms, ...(await this.agreements.of(others))];
+    const references = [
+      ...withTerms.map((agreement) => agreement.reference),
+      ...others,
+    ];
+    if (references.length === 0) return { agreements, invoices: [] };
+    const answered = await this.salesDocuments.invoicesByReferences(
+      references,
+      start,
+    );
+    return {
+      agreements,
+      invoices: answered.filter((invoice) => start.includes(invoice.date)),
+    };
+  }
+
+  /** The numbers of the invoices whose conversion made an obligation — one read, only when one did. */
+  private async convertedInvoiceNumbers(
+    rows: readonly AccountObligationRow[],
+    start: FinanceStartDate,
   ): Promise<ReadonlyMap<string, string>> {
-    if (rows.every((row) => row.invoiceReference === null)) return new Map();
+    if (rows.every((row) => row.convertedInvoice === null)) return new Map();
     const invoices = await this.salesDocuments.invoicesLinkedSince(start);
     return new Map(
       invoices.map((invoice) => [invoice.reference, invoice.number]),
@@ -228,49 +308,60 @@ export class GetCustomerAccountHandler implements IQueryHandler<GetCustomerAccou
   }
 }
 
-/** Names obligations as references read them: the pro-forma's number now and the title with its invoice's number. */
+/** Names obligations as references read them: their document's number now and the title with its invoice's. */
 class ObligationNames {
   constructor(
-    private readonly proformas: readonly ProformaSummary[],
-    private readonly rows: readonly ProformaObligationRow[],
+    private readonly documents: AccountDocuments,
+    private readonly rows: readonly AccountObligationRow[],
+    /** Those converted on a pro-forma. */
     private readonly invoiceNumbers: ReadonlyMap<string, string>,
   ) {}
 
-  of(row: ProformaObligationRow): ObligationReference {
-    return {
-      proformaReference: row.proformaReference,
-      proformaNumber: this.numberOf(row.proformaReference),
-      obligationId: row.obligationId,
-      title: obligationTitle(
-        row.termTitle,
-        row.invoiceReference === null
-          ? null
-          : (this.invoiceNumbers.get(row.invoiceReference) ?? null),
-      ),
-    };
+  of(row: AccountObligationRow): ObligationReference {
+    return this.named(row, this.titleOf(row));
   }
 
   ofRef(ref: SettledObligationRef): ObligationReference {
     const row = this.rows.find(
       (each) =>
-        each.proformaReference === ref.proformaReference &&
+        sameSource(each.source, ref.source) &&
         each.obligationId === ref.obligationId,
     );
-    return row === undefined
-      ? {
-          proformaReference: ref.proformaReference,
-          proformaNumber: this.numberOf(ref.proformaReference),
-          obligationId: ref.obligationId,
-          title: ref.obligationId,
-        }
-      : this.of(row);
+    return row === undefined ? this.named(ref, ref.obligationId) : this.of(row);
   }
 
-  private numberOf(proformaReference: string): string | null {
-    return (
-      this.proformas.find(
-        (proforma) => proforma.reference === proformaReference,
-      )?.number ?? null
+  private named(
+    { source, obligationId }: SettledObligationRef,
+    title: string,
+  ): ObligationReference {
+    const number = this.documents.numberOf(source);
+    const invoice = source.document === 'invoice';
+    return {
+      proformaReference: invoice ? null : source.reference,
+      proformaNumber: invoice ? null : number,
+      invoiceReference: invoice ? source.reference : null,
+      invoiceNumber: invoice ? number : null,
+      obligationId,
+      title,
+    };
+  }
+
+  private titleOf({
+    source,
+    termTitle,
+    convertedInvoice,
+  }: AccountObligationRow): string {
+    if (source.document === 'invoice') {
+      return invoiceObligationTitle(termTitle, {
+        reference: source.reference,
+        number: this.documents.numberOf(source),
+      });
+    }
+    return obligationTitle(
+      termTitle,
+      convertedInvoice === null
+        ? null
+        : (this.invoiceNumbers.get(convertedInvoice) ?? null),
     );
   }
 }
@@ -409,18 +500,20 @@ function byReceiptOrder(left: ReceiptReading, right: ReceiptReading): number {
   );
 }
 
-/** By due date, then pro-forma number, then the record's reading order. */
-function byObligationOrder(rows: readonly ProformaObligationRow[]) {
+/** By due date, then document number (none last), then the record's reading order. */
+function byObligationOrder(rows: readonly AccountObligationRow[]) {
   const position = (obligation: AccountObligationReading) =>
     rows.find((row) => row.obligationId === obligation.obligationId)
       ?.position ?? 0;
   return (left: AccountObligationReading, right: AccountObligationReading) => {
     if (left.dueDate.isBefore(right.dueDate)) return -1;
     if (left.dueDate.isAfter(right.dueDate)) return 1;
-    if (left.proformaNumber !== right.proformaNumber) {
-      if (left.proformaNumber === null) return 1;
-      if (right.proformaNumber === null) return -1;
-      return numeric(left.proformaNumber, right.proformaNumber);
+    const leftNumber = left.proformaNumber ?? left.invoiceNumber;
+    const rightNumber = right.proformaNumber ?? right.invoiceNumber;
+    if (leftNumber !== rightNumber) {
+      if (leftNumber === null) return 1;
+      if (rightNumber === null) return -1;
+      return numeric(leftNumber, rightNumber);
     }
     return position(left) - position(right);
   };

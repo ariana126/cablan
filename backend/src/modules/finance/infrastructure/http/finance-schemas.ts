@@ -139,6 +139,7 @@ export function conversionConflictResponse(withBody: boolean) {
   const problems = [
     ...(withBody
       ? [
+          FINANCE_PROBLEMS.invoiceHasOwnTerms,
           FINANCE_PROBLEMS.proformaChanged,
           FINANCE_PROBLEMS.invoiceAmountChanged,
         ]
@@ -151,7 +152,7 @@ export function conversionConflictResponse(withBody: boolean) {
   ];
   return {
     description: withBody
-      ? 'The pro-forma changed since the user read it, the invoice’s amount changed since the proposal, or a conversion’s condition does not hold'
+      ? 'The invoice’s own terms cover it (area 3b), the pro-forma changed since the user read it, the invoice’s amount changed since the proposal, or a conversion’s condition does not hold'
       : 'A conversion’s condition does not hold',
     schema: { oneOf: problems.map((problem) => schemaOf(problem)) },
   };
@@ -173,7 +174,7 @@ export const undoConflictResponse = {
 /** (Area 4) every customer account route's 404 for a customer finance does not know. */
 export const CustomerAccountNotFoundResponse = {
   description:
-    'No pro-forma or receipt from the start date on names this detail code, and it has no account record',
+    'No pro-forma, receipt or invoice with terms from the start date on names this detail code, and it has no account record',
   schema: schemaOf(FINANCE_PROBLEMS.customerAccountNotFound),
 };
 
@@ -200,11 +201,10 @@ export function accountNotFoundResponse(
   };
 }
 
-/** (Area 4) a write's 400 refusals, in the contract's order (a malformed body is the usual `validation-error`). */
+/** (Areas 3b, 4) a write's 400 refusals, in the contract's order (a malformed body is the usual `validation-error`). */
 export function accountRefusalResponse(...problems: readonly FinanceProblem[]) {
   return {
-    description:
-      'A malformed body (validation-error), or the account refuses the write',
+    description: 'A malformed body (validation-error), or the write is refused',
     schema: {
       oneOf: [
         ValidationErrorSchema,
@@ -213,6 +213,40 @@ export function accountRefusalResponse(...problems: readonly FinanceProblem[]) {
     },
   };
 }
+
+/** (Area 3b) an invoice's 404: the list does not show it and nothing was ever saved of it (the page), or its write has nothing to be on. */
+export const SalesInvoiceNotFoundResponse = {
+  description:
+    'Not an invoice without a pro-forma: not in Nosa from the start date on, or with no unlinked part (a removal: with no record)',
+  schema: schemaOf(FINANCE_PROBLEMS.salesInvoiceNotFound),
+};
+
+/** (Area 3b) a save's 409s, in the contract's order. */
+export const SaveInvoiceTermsConflictResponse = {
+  description:
+    'The terms or the unlinked amount changed since the user saw them, an obligation is settled (its titles in `obligations`), or the invoice is still converted on a pro-forma',
+  schema: {
+    oneOf: [
+      schemaOf(FINANCE_PROBLEMS.invoiceAgreementChanged),
+      schemaOf(FINANCE_PROBLEMS.salesInvoiceAmountChanged),
+      OBLIGATION_SETTLED_SCHEMA,
+      schemaOf(FINANCE_PROBLEMS.invoiceStillConverted),
+    ],
+  },
+};
+
+/** (Area 3b) a removal's 409s, in the contract's order. */
+export const RemoveInvoiceTermsConflictResponse = {
+  description:
+    'The terms changed since the user saw them, there are none, or an obligation is settled (its titles in `obligations`)',
+  schema: {
+    oneOf: [
+      schemaOf(FINANCE_PROBLEMS.invoiceAgreementChanged),
+      schemaOf(FINANCE_PROBLEMS.invoiceTermsMissing),
+      OBLIGATION_SETTLED_SCHEMA,
+    ],
+  },
+};
 
 /** (Area 6) the sales plan's 400s: a malformed query, or a range it does not take. */
 export const SalesPlanRefusalResponse = {

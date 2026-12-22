@@ -25,7 +25,7 @@ export class ObligationSettled extends DomainException {
     invoiceNumbers: ReadonlyMap<string, string> = new Map(),
   ) {
     super(
-      `Pro-forma ${reference} has settled obligations: ${obligations.map((each) => each.termTitle).join(', ')}`,
+      `${reference} has settled obligations: ${obligations.map((each) => each.termTitle).join(', ')}`,
     );
     this.titles = obligations.map((each) =>
       obligationTitle(

@@ -91,8 +91,20 @@ const RECEIPT_REF = {
 const OBLIGATION_REF = {
   proformaReference: '20-1405090801',
   proformaNumber: '1405090801',
+  invoiceReference: null,
+  invoiceNumber: null,
   obligationId: 'o-1',
   title: 'پیش‌پرداخت',
+};
+
+/** Finance area 3b: an obligation of an invoice's own terms. */
+const INVOICE_OBLIGATION_REF = {
+  proformaReference: null,
+  proformaNumber: null,
+  invoiceReference: 'inv-10800',
+  invoiceNumber: '10800',
+  obligationId: 'o-9',
+  title: 'قسط 1 فاکتور 10800',
 };
 
 function account(receipts: AppReceipt[], settlements: AppSettlement[] = []): AppCustomerAccount {
@@ -253,6 +265,42 @@ describe('the customer account vocabulary', () => {
     expect(proformaNumberText(OBLIGATION_REF)).toBe('1405090801');
     expect(proformaNumberText({ ...OBLIGATION_REF, proformaNumber: null })).toBe(
       '20-1405090801 (در نوسا یافت نشد)',
+    );
+  });
+
+  // Finance area 3b: no pro-forma stands behind it, and its title already names the invoice.
+  it('leaves the pro-forma out of an invoice’s obligation, everywhere it is named', () => {
+    const settlement = {
+      kind: 'allocation',
+      receipt: RECEIPT_REF,
+      obligation: INVOICE_OBLIGATION_REF,
+    } as const;
+
+    expect(proformaNumberText(INVOICE_OBLIGATION_REF)).toBe('-');
+    expect(amountFieldLabel(INVOICE_OBLIGATION_REF)).toBe('مبلغ قسط 1 فاکتور 10800');
+    expect(settlementText(settlement)).toBe('تخصیص دریافت سند 520 به قسط 1 فاکتور 10800');
+    expect(undoSettlementTitle(settlement)).toBe(
+      'برگشت تخصیص دریافت سند 520 به قسط 1 فاکتور 10800',
+    );
+    expect(settlementText({ ...settlement, kind: 'credit-spend', receipt: null })).toBe(
+      'خرج اعتبار برای قسط 1 فاکتور 10800',
+    );
+    expect(
+      historyEntryText({
+        action: 'allocate',
+        by: 'فرهادی',
+        at: '',
+        reason: null,
+        amount: 5000000,
+        receipt: RECEIPT_REF,
+        obligation: INVOICE_OBLIGATION_REF,
+      }),
+    ).toBe('تخصیص دریافت سند 520 به قسط 1 فاکتور 10800: ۵٬۰۰۰٬۰۰۰');
+  });
+
+  it('says a customer mismatch may be an invoice’s as well as a pro-forma’s', () => {
+    expect(ACCOUNT_FLAG_FIXES['customer-mismatch']).toBe(
+      'پیش‌فاکتور یا فاکتوری که از این حساب تسویه شده اکنون در نوسا به مشتری دیگری تعلق دارد؛ تسویه‌های آن را برگردانید.',
     );
   });
 

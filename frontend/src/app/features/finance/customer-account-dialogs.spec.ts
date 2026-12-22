@@ -22,6 +22,8 @@ const refusal = (type: string, status: number) =>
 const PREPAYMENT: AppAccountObligation = {
   proformaReference: '20-1405090801',
   proformaNumber: '1405090801',
+  invoiceReference: null,
+  invoiceNumber: null,
   obligationId: 'o-1',
   title: 'پیش‌پرداخت',
   amount: 49776000,
@@ -50,6 +52,19 @@ const SETTLED: AppAccountObligation = {
   title: 'پیش‌پرداخت دوم',
   settled: 49776000,
   stillOwed: 0,
+};
+
+/** Finance area 3b: an invoice's own instalment, due the same day as the pro-forma's prepayment. */
+const OF_INVOICE: AppAccountObligation = {
+  ...PREPAYMENT,
+  proformaReference: null,
+  proformaNumber: null,
+  invoiceReference: 'inv-10800',
+  invoiceNumber: '10800',
+  obligationId: 'o-9',
+  title: 'قسط 1 فاکتور 10800',
+  amount: 20000000,
+  stillOwed: 20000000,
 };
 
 async function settle(fixture: { whenStable(): Promise<unknown> }): Promise<void> {
@@ -112,13 +127,16 @@ function render<T, D>(component: Type<T>, data: D) {
 }
 
 describe('AccountSettleDialog', () => {
-  const allocate = (send = vi.fn((): Observable<void> => of(undefined))) => {
+  const allocate = (
+    send = vi.fn((): Observable<void> => of(undefined)),
+    obligations: AppAccountObligation[] = [INSTALMENT, SETTLED, PREPAYMENT],
+  ) => {
     const changed = vi.fn();
     const data: AccountSettleDialogData = {
       title: 'تخصیص دریافت سند 520',
       subtitle: 'حساب مشتری الکتریک پارس (02/1/002)',
       fact: { label: 'مانده دریافت (ریال)', amount: 20000000 },
-      obligations: [INSTALMENT, SETTLED, PREPAYMENT],
+      obligations,
       send,
       changed,
     };
@@ -176,6 +194,29 @@ describe('AccountSettleDialog', () => {
       { proformaReference: '20-1405090801', obligationId: 'o-1', amount: 13000000 },
     ]);
     expect(close).toHaveBeenCalledWith(true);
+  });
+
+  // Finance area 3b.
+  it('settles an invoice’s obligation by the invoice, beside a pro-forma’s by the pro-forma', async () => {
+    const { root, field, type, submit, send } = allocate(undefined, [PREPAYMENT, OF_INVOICE]);
+
+    expect(
+      [...root.querySelectorAll('tbody tr')].map((row) =>
+        [...row.querySelectorAll('td')].slice(0, 2).map(text),
+      ),
+    ).toEqual([
+      ['-', 'قسط 1 فاکتور 10800'],
+      ['1405090801', 'پیش‌پرداخت'],
+    ]);
+
+    await type(field('مبلغ قسط 1 فاکتور 10800'), '5000000');
+    await type(field('مبلغ پیش‌پرداخت پیش‌فاکتور 1405090801'), '1000000');
+    await submit();
+
+    expect(send).toHaveBeenCalledWith([
+      { invoiceReference: 'inv-10800', obligationId: 'o-9', amount: 5000000 },
+      { proformaReference: '20-1405090801', obligationId: 'o-1', amount: 1000000 },
+    ]);
   });
 
   it('groups an allocation row as it is typed', async () => {

@@ -154,11 +154,16 @@ function reasonLine(event: CustomerAccountEvent): AuditChange[] {
   return event.reason === null ? [] : [added('reason', event.reason)];
 }
 
-/** «<title> پیش‌فاکتور <number>» — the title alone when the sales data no longer holds the pro-forma. */
+/**
+ * «<title> پیش‌فاکتور <number>» — the title alone when the sales data no
+ * longer holds the pro-forma, and for an invoice's own obligation (area 3b),
+ * whose title names its invoice already: «قسط 1 فاکتور 10800».
+ */
 function obligationText(obligation: ObligationSnapshot): string {
-  return obligation.proformaNumber === null
+  return obligation.source.document === 'invoice' ||
+    obligation.documentNumber === null
     ? obligation.title
-    : `${obligation.title} پیش‌فاکتور ${obligation.proformaNumber}`;
+    : `${obligation.title} پیش‌فاکتور ${obligation.documentNumber}`;
 }
 
 function amountsLine(rows: readonly SettledAmountSnapshot[]): string {

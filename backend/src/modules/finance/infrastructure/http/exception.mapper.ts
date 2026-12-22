@@ -20,10 +20,18 @@ import { CreditBalanceNegative } from '@finance/domain/exceptions/credit-balance
 import { CustomerAccountChanged } from '@finance/domain/exceptions/customer-account-changed.exception';
 import { DeliveryDateBeforeProforma } from '@finance/domain/exceptions/delivery-date-before-proforma.exception';
 import { DeliveryInUse } from '@finance/domain/exceptions/delivery-in-use.exception';
+import { InvoiceAgreementChanged } from '@finance/domain/exceptions/invoice-agreement-changed.exception';
 import { InvoiceAlreadyConverted } from '@finance/domain/exceptions/invoice-already-converted.exception';
 import { InvoiceAmountChanged } from '@finance/domain/exceptions/invoice-amount-changed.exception';
 import { InvoiceAmountZero } from '@finance/domain/exceptions/invoice-amount-zero.exception';
 import { InvoiceConversionNotFound } from '@finance/domain/exceptions/invoice-conversion-not-found.exception';
+import { InvoiceHasOwnTerms } from '@finance/domain/exceptions/invoice-has-own-terms.exception';
+import { InvoiceObligationNotFound } from '@finance/domain/exceptions/invoice-obligation-not-found.exception';
+import { InvoiceSettledFromAnotherAccount } from '@finance/domain/exceptions/invoice-settled-from-another-account.exception';
+import { InvoiceStillConverted } from '@finance/domain/exceptions/invoice-still-converted.exception';
+import { InvoiceTermDueBeforeInvoice } from '@finance/domain/exceptions/invoice-term-due-before-invoice.exception';
+import { InvoiceTermsMissing } from '@finance/domain/exceptions/invoice-terms-missing.exception';
+import { InvoiceTermsTotalMismatch } from '@finance/domain/exceptions/invoice-terms-total-mismatch.exception';
 import { ObligationAmountExceeded } from '@finance/domain/exceptions/obligation-amount-exceeded.exception';
 import { ObligationNotFirm } from '@finance/domain/exceptions/obligation-not-firm.exception';
 import { ObligationNotFound } from '@finance/domain/exceptions/obligation-not-found.exception';
@@ -45,6 +53,8 @@ import { ReceiptIsSetAside } from '@finance/domain/exceptions/receipt-is-set-asi
 import { ReceiptNotFound } from '@finance/domain/exceptions/receipt-not-found.exception';
 import { ReceiptNotSetAside } from '@finance/domain/exceptions/receipt-not-set-aside.exception';
 import { SalesDataUnavailable } from '@finance/domain/exceptions/sales-data-unavailable.exception';
+import { SalesInvoiceAmountChanged } from '@finance/domain/exceptions/sales-invoice-amount-changed.exception';
+import { SalesInvoiceNotFound } from '@finance/domain/exceptions/sales-invoice-not-found.exception';
 import { SalesPlanRangeInvalid } from '@finance/domain/exceptions/sales-plan-range-invalid.exception';
 import { SalesPlanRangeTooLong } from '@finance/domain/exceptions/sales-plan-range-too-long.exception';
 import { SettlementAlreadyUndone } from '@finance/domain/exceptions/settlement-already-undone.exception';
@@ -131,6 +141,11 @@ const PROBLEM_OF: ReadonlyArray<[ExceptionClass, FinanceProblem]> = [
   [ReceiptNotFound, FINANCE_PROBLEMS.receiptNotFound],
   [ReceiptIsSetAside, FINANCE_PROBLEMS.receiptSetAside],
   [ObligationNotFound, FINANCE_PROBLEMS.obligationNotFound],
+  [InvoiceObligationNotFound, FINANCE_PROBLEMS.invoiceObligationNotFound],
+  [
+    InvoiceSettledFromAnotherAccount,
+    FINANCE_PROBLEMS.invoiceSettledFromAnotherAccount,
+  ],
   [ObligationOfAnotherCustomer, FINANCE_PROBLEMS.obligationOfAnotherCustomer],
   [ObligationNotFirm, FINANCE_PROBLEMS.obligationNotFirm],
   [
@@ -153,6 +168,15 @@ const PROBLEM_OF: ReadonlyArray<[ExceptionClass, FinanceProblem]> = [
   [ChequeAlreadyAwaiting, FINANCE_PROBLEMS.chequeAlreadyAwaiting],
   [CreditBalanceNegative, FINANCE_PROBLEMS.creditBalanceNegative],
   [ObligationSettled, FINANCE_PROBLEMS.obligationSettled],
+  // Area 3b.
+  [SalesInvoiceNotFound, FINANCE_PROBLEMS.salesInvoiceNotFound],
+  [InvoiceAgreementChanged, FINANCE_PROBLEMS.invoiceAgreementChanged],
+  [SalesInvoiceAmountChanged, FINANCE_PROBLEMS.salesInvoiceAmountChanged],
+  [InvoiceStillConverted, FINANCE_PROBLEMS.invoiceStillConverted],
+  [InvoiceHasOwnTerms, FINANCE_PROBLEMS.invoiceHasOwnTerms],
+  [InvoiceTermsMissing, FINANCE_PROBLEMS.invoiceTermsMissing],
+  [InvoiceTermDueBeforeInvoice, FINANCE_PROBLEMS.invoiceTermDueBeforeInvoice],
+  [InvoiceTermsTotalMismatch, FINANCE_PROBLEMS.invoiceTermsTotalMismatch],
   // Area 6.
   [SalesPlanRangeInvalid, FINANCE_PROBLEMS.salesPlanRangeInvalid],
   [SalesPlanRangeTooLong, FINANCE_PROBLEMS.salesPlanRangeTooLong],

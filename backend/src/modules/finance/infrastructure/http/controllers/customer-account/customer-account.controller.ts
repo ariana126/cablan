@@ -77,11 +77,17 @@ import {
 const P = FINANCE_PROBLEMS;
 
 /** A row's refusals (R), in the contract's order: 404s, then 400s. */
-const ROW_NOT_FOUND = [P.proformaNotFound, P.obligationNotFound] as const;
+const ROW_NOT_FOUND = [
+  P.proformaNotFound,
+  P.salesInvoiceNotFound,
+  P.obligationNotFound,
+  P.invoiceObligationNotFound,
+] as const;
 const ROW_REFUSED = [
   P.obligationOfAnotherCustomer,
   P.obligationNotFirm,
   P.proformaSettledFromAnotherAccount,
+  P.invoiceSettledFromAnotherAccount,
 ] as const;
 const SETTLEMENT_NOT_FOUND = [P.settlementNotFound] as const;
 const REASON_AND_UNDONE = [
@@ -92,7 +98,7 @@ const REASON_AND_UNDONE = [
 /**
  * «حساب‌های مشتریان» (finance area 4): each customer's account — its
  * receipts read live from Nosa, their allocation to the firm obligations of
- * its pro-formas, its credit, the receipts set aside and
+ * its pro-formas and invoices, its credit, the receipts set aside and
  * (area 5) the decisions on its bounced cheques. A customer is its
  * detail code, sent in the query or the body (it holds a «/»). Every write
  * carries the account's `expectedVersion` and answers 204; the client then
@@ -119,7 +125,7 @@ export class CustomerAccountController {
   @Get('customer-accounts')
   @ApiOperation({
     summary:
-      'Every customer of a pro-forma or a receipt from the start date on, or with an account record — by detail code, with its totals and flags',
+      'Every customer of a pro-forma, a receipt or an invoice with terms from the start date on, or with an account record — by detail code, with its totals and flags',
   })
   @ApiOkResponse({ type: CustomerAccountListView })
   async list(): Promise<CustomerAccountListView> {

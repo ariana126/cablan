@@ -20,12 +20,14 @@ const LINE_SEPARATOR = '؛ ';
 const PART_SEPARATOR = '، ';
 
 /**
- * A terms save's lines: `settlementTerms` (before → after, one term after
+ * A terms save's lines, a pro-forma's or (area 3b) an invoice's: `settlementTerms` (before → after, one term after
  * another, `''` for none), then `reason` when one was given.
  */
-export function termsChanges(
-  event: ProformaSettlementSaved<readonly SettlementTermSnapshot[] | null>,
-): AuditChange[] {
+export function termsChanges(event: {
+  readonly before: readonly SettlementTermSnapshot[] | null;
+  readonly after: readonly SettlementTermSnapshot[] | null;
+  readonly reason: string | null;
+}): AuditChange[] {
   return withReason(event, {
     field: 'settlementTerms',
     previousValue: termsLine(event.before ?? []),
@@ -48,7 +50,7 @@ export function deliveriesChanges(
 }
 
 function withReason(
-  event: ProformaSettlementSaved<unknown>,
+  event: { readonly reason: string | null },
   change: AuditChange,
 ): AuditChange[] {
   return event.reason === null
@@ -87,7 +89,10 @@ function dueOf(term: SettlementTermSnapshot): string {
       return `${term.dueDays} روز پس از تحویل ${term.deliveryNumber}`;
     }
     case 'after-invoice': {
-      return `${term.dueDays} روز پس از فاکتور تحویل ${term.deliveryNumber}`;
+      // An invoice's own terms follow the invoice itself: no delivery.
+      return term.deliveryNumber === null
+        ? `${term.dueDays} روز پس از فاکتور`
+        : `${term.dueDays} روز پس از فاکتور تحویل ${term.deliveryNumber}`;
     }
   }
 }
