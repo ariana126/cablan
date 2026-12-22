@@ -129,6 +129,21 @@ describe('CustomerAccountsPage', () => {
     expect(links[1].getAttribute('href')).toBe('/finance/customer-accounts/02%2F1%2F002');
   });
 
+  it('lets the customer link stand for its whole row, with a card arrow beside it', async () => {
+    const { root } = await loaded();
+
+    for (const row of table(root).element!.querySelectorAll('tbody tr')) {
+      expect(row.getAttribute('tabindex')).toBeNull();
+      expect(row.querySelectorAll('a')).toHaveLength(1);
+      const cell = row.querySelector('td.mat-column-customer')!;
+      expect(cell.querySelector('a.account-link')).not.toBeNull();
+      const arrows = cell.querySelectorAll('mat-icon.account-chevron');
+      expect(arrows).toHaveLength(1);
+      expect(arrows[0].getAttribute('aria-hidden')).toBe('true');
+      expect(arrows[0].closest('a')).toBeNull();
+    }
+  });
+
   it('says «حسابی یافت نشد.» in a paragraph when there is none', async () => {
     const { root } = await loaded({ items: [] });
 

@@ -275,6 +275,22 @@ describe('ProformasPage', () => {
     expect(link?.getAttribute('href')).toBe('/finance/proformas/k-1');
   });
 
+  it('lets the number link stand for its whole row, with a card arrow beside it', async () => {
+    const root = await answered({ items: PROFORMAS });
+
+    for (const row of table(root)!.querySelectorAll('tbody tr')) {
+      expect(row.getAttribute('tabindex')).toBeNull();
+      expect(row.querySelectorAll('a')).toHaveLength(1);
+      const cell = row.querySelector('td.mat-column-number')!;
+      expect(cell.querySelector('a.proforma-link')).not.toBeNull();
+      const arrows = cell.querySelectorAll('mat-icon.proforma-chevron');
+      expect(arrows).toHaveLength(1);
+      expect(arrows[0].getAttribute('aria-hidden')).toBe('true');
+      expect(arrows[0].closest('a')).toBeNull();
+    }
+    expect(rows(root).map((cells) => cells[0])).toEqual(['1405091401', '1405090801']);
+  });
+
   it('shows every flag of a pro-forma as its own tag, in the API’s order', async () => {
     const root = await answered({
       items: [{ ...PROFORMAS[0], flags: ['expired', 'no-detail-code'] }],

@@ -4054,6 +4054,123 @@ test('orders list is unchanged on a desktop', async ({ page }) => {
 });
 
 /**
+ * Issue #181: a click anywhere on a row of the finance lists opens its record, through the row's one
+ * link stretched over it — and only over it. Light only: contrast is graded by the route audits.
+ */
+const FINANCE_LISTS = [
+  { route: '/finance/proformas', chevron: '.proforma-chevron', opens: '/finance/proformas/1' },
+  {
+    route: '/finance/customer-accounts',
+    chevron: '.account-chevron',
+    opens: '/finance/customer-accounts/02%2F1%2F001',
+  },
+] as const;
+
+async function openFinanceList(page: Page, route: string): Promise<Locator> {
+  await seedAuthenticatedPage(page);
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.goto(route);
+  const row = page.locator('tbody tr').first();
+  await expect(row).toBeVisible();
+  await waitForRenderToSettle(page);
+  await row.scrollIntoViewIfNeeded();
+  return row;
+}
+
+/** Clicks the row at the end opposite its link: in RTL that is its left. */
+async function clickFarEdge(page: Page, row: Locator): Promise<void> {
+  const box = await boxOf(row);
+  await page.mouse.click(box.left + 10, box.top + box.height / 2);
+}
+
+/** Where a click at each element's centre would lead: the link it hits, or `null` for none. */
+async function linksHitAt(elements: Locator): Promise<(string | null)[]> {
+  return elements.evaluateAll((found) =>
+    found.map((element) => {
+      element.scrollIntoView({ block: 'center' });
+      const box = element.getBoundingClientRect();
+      const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+      return hit?.closest('a')?.getAttribute('href') ?? null;
+    }),
+  );
+}
+
+for (const { route, chevron, opens } of FINANCE_LISTS) {
+  test(`finance list ${route}: a row opens from its far edge on a desktop, with no arrow`, async ({
+    page,
+  }) => {
+    const row = await openFinanceList(page, route);
+    await expect(page.locator(chevron)).not.toHaveCount(0);
+    await expect(page.locator(chevron).first(), 'no arrow on a table row').toBeHidden();
+
+    await clickFarEdge(page, row);
+
+    await expect(page).toHaveURL((url) => url.pathname === opens);
+  });
+}
+
+test('finance list /finance/proformas: a click on a status or warning pill opens its row', async ({
+  page,
+}) => {
+  await openFinanceList(page, '/finance/proformas');
+  for (const [index, opens] of ['/finance/proformas/1', '/finance/proformas/2'].entries()) {
+    const pills = page
+      .locator('tbody tr')
+      .nth(index)
+      .locator('app-proforma-status-badge, app-proforma-flag-tag');
+    const hits = await linksHitAt(pills);
+    expect(hits.length).toBeGreaterThan(1);
+    expect(new Set(hits)).toEqual(new Set([opens]));
+  }
+});
+
+test('finance list /finance/customer-accounts: the rows leave the search, header and paginator alone', async ({
+  page,
+}) => {
+  await seedAuthenticatedPage(page);
+  // After the seeded stub, so this one answers: enough accounts to be paged.
+  await page.route('**/api/finance/customer-accounts', (route) =>
+    route.fulfill({
+      json: {
+        items: Array.from({ length: 30 }, (_, index) => ({
+          detailCode: `02/9/${String(index + 1).padStart(3, '0')}`,
+          name: `مشتری ${index + 1}`,
+          unallocated: 0,
+          creditBalance: 0,
+          firmOutstanding: 0,
+          flags: [],
+        })),
+      },
+    }),
+  );
+
+  for (const viewport of [{ width: 1280, height: 720 }, phone]) {
+    await page.setViewportSize(viewport);
+    await page.goto('/finance/customer-accounts');
+    const search = page.getByRole('searchbox', { name: 'جستجوی نام یا کد تفصیلی', exact: true });
+    await expect(search).toBeVisible();
+    await waitForRenderToSettle(page);
+
+    const others = page.locator(
+      'input[type="search"], app-rows-paginator button:not(:disabled), app-data-sheet h2',
+    );
+    expect(await linksHitAt(others)).toEqual(Array(await others.count()).fill(null));
+    if (viewport !== phone) {
+      const headers = page.locator('thead th');
+      expect(await linksHitAt(headers)).toEqual(Array(await headers.count()).fill(null));
+    }
+
+    // Narrowed, the one row left still opens from its far edge.
+    await search.fill('۰۲/۹/۰۲۵');
+    await expect(page.locator('tbody tr')).toHaveCount(1);
+    await clickFarEdge(page, page.locator('tbody tr'));
+    await expect(page).toHaveURL(
+      (url) => url.pathname === '/finance/customer-accounts/02%2F9%2F025',
+    );
+  }
+});
+
+/**
  * The same audit on a phone held upright (issue #41), plus the check the issue was about: nothing on
  * the page scrolls sideways.
  *
@@ -4673,6 +4790,49 @@ test.describe('on a phone, portrait', () => {
       ORDERS_DESCRIPTION,
     );
   });
+
+  /** Issue #181: the finance lists' cards open like the orders', their arrow included. */
+  for (const { route, chevron, opens } of FINANCE_LISTS) {
+    test(`finance list ${route}: a card is tappable across its width at ${phone.width}px`, async ({
+      page,
+    }) => {
+      const row = await openFinanceList(page, route);
+
+      await clickFarEdge(page, row);
+
+      await expect(page).toHaveURL((url) => url.pathname === opens);
+    });
+
+    test(`finance list ${route}: a card's arrow sits at its end edge and lets the tap through at ${phone.width}px`, async ({
+      page,
+    }) => {
+      const row = await openFinanceList(page, route);
+      const icon = row.locator(chevron);
+      await expect(icon).toBeVisible();
+
+      const card = await boxOf(row);
+      const arrow = await boxOf(icon);
+      expect(arrow.left, 'the arrow is inside the card').toBeGreaterThanOrEqual(card.left);
+      expect(arrow.top, 'the arrow is inside the card').toBeGreaterThanOrEqual(card.top);
+      expect(arrow.bottom, 'the arrow is inside the card').toBeLessThanOrEqual(card.bottom);
+      // RTL: the end edge is the card's left.
+      expect(arrow.left - card.left, 'the arrow sits at the end edge').toBeLessThan(48);
+      expect(
+        Math.abs(arrow.top + arrow.height / 2 - (card.top + card.height / 2)),
+        'the arrow is centred on the card',
+      ).toBeLessThanOrEqual(4);
+      for (const cell of await row.locator('td').all()) {
+        expect((await boxOf(cell)).left, 'no value runs under the arrow').toBeGreaterThanOrEqual(
+          arrow.right,
+        );
+      }
+
+      expect(await linksHitAt(icon), 'the arrow takes the tap itself').toEqual([opens]);
+      const shown = await boxOf(icon);
+      await page.mouse.click(shown.left + shown.width / 2, shown.top + shown.height / 2);
+      await expect(page).toHaveURL((url) => url.pathname === opens);
+    });
+  }
 
   /**
    * Thirty orders make the list longer than a screen and paged (twenty to a page), so scrolled to

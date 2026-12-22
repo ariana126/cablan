@@ -30,8 +30,9 @@
  * Only the presentation changes. The DOM, its order and the explicit `role`s Material writes on the
  * table, rows and cells all stay, so a screen reader still walks a table and the acceptance suite
  * still finds every row, cell and button by role and accessible name. Nothing here positions a row
- * either: a page that stretches a control's hit area over its row (`/orders`, `/products`) anchors
- * it with `position: relative` on that row in its own stylesheet, and the card is that row.
+ * either: a page that stretches a control's hit area over its row (`/orders`, `/products`,
+ * `/finance/proformas`, `/finance/customer-accounts`) anchors it with `position: relative` on that row
+ * in its own stylesheet, and the card is that row.
  */
 
 .stacked-table {

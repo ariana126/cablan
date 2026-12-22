@@ -1,6 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
+import { MatIcon } from '@angular/material/icon';
 import {
   MatCell,
   MatCellDef,
@@ -24,6 +25,7 @@ import { matchesSearch } from '../../core/i18n/search-normalizer';
 import { DataSheet } from '../../ui/data-sheet/data-sheet';
 import { EmptyState } from '../../ui/empty-state/empty-state';
 import { ErrorBanner } from '../../ui/error-banner/error-banner';
+import { Icon } from '../../ui/icon/icon';
 import { PageHeader } from '../../ui/page-header/page-header';
 import { PagedRows } from '../../ui/paged-rows/paged-rows';
 import { RowsPaginator } from '../../ui/paged-rows/rows-paginator';
@@ -59,6 +61,10 @@ const DISPLAYED_COLUMNS = [
  * account, the sheet's bar holds a searchbox «جستجوی نام یا کد تفصیلی» that narrows the rows and the
  * count as it is typed in; no match is «حسابی با این نام یا کد تفصیلی یافت نشد.» in a `<p>` and a
  * button «پاک کردن جستجو».
+ *
+ * A click anywhere on a row opens its account: the customer link's hit area is stretched over the row
+ * (as on `/orders`), never a click handler on the `tr`, so the link stays the row's one control. On a
+ * phone each card shows a decorative `next` arrow at its end edge.
  */
 @Component({
   selector: 'app-customer-accounts-page',
@@ -66,6 +72,7 @@ const DISPLAYED_COLUMNS = [
     DataSheet,
     EmptyState,
     ErrorBanner,
+    Icon,
     MatCell,
     MatCellDef,
     MatColumnDef,
@@ -73,6 +80,7 @@ const DISPLAYED_COLUMNS = [
     MatHeaderCellDef,
     MatHeaderRow,
     MatHeaderRowDef,
+    MatIcon,
     MatRow,
     MatRowDef,
     MatTable,
@@ -146,6 +154,9 @@ const DISPLAYED_COLUMNS = [
                   [routerLink]="['/finance/customer-accounts', account.detailCode]"
                   >{{ account.name ?? account.detailCode }}</a
                 >
+                <!-- A card's "opens" arrow, shown in the card layout only; decoration, taps go
+                     through it to the link's stretched hit area. -->
+                <mat-icon appIcon="next" class="account-chevron" />
               </td>
             </ng-container>
 

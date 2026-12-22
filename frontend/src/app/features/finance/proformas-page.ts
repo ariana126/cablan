@@ -2,6 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { MatFormField, MatLabel } from '@angular/material/form-field';
+import { MatIcon } from '@angular/material/icon';
 import { MatOption, MatSelect } from '@angular/material/select';
 import {
   MatCell,
@@ -23,6 +24,7 @@ import { PROBLEM, toProblemDetails } from '../../core/http/problem-details';
 import { DataSheet } from '../../ui/data-sheet/data-sheet';
 import { EmptyState } from '../../ui/empty-state/empty-state';
 import { ErrorBanner } from '../../ui/error-banner/error-banner';
+import { Icon } from '../../ui/icon/icon';
 import { PageHeader } from '../../ui/page-header/page-header';
 import { PersianNumberPipe } from '../../ui/persian-number/persian-number-pipe';
 import { PagedRows } from '../../ui/paged-rows/paged-rows';
@@ -58,6 +60,10 @@ const DISPLAYED_COLUMNS = [
  * instead of the table a `role="alert"`:
  * «اطلاعات نوسا در دسترس نیست.» for a 503 `sales-data-unavailable`, the ordinary «فهرست پیش‌فاکتورها
  * بارگذاری نشد.» for any other failure.
+ *
+ * A click anywhere on a row opens its pro-forma: the number link's hit area is stretched over the row
+ * (as on `/orders`), never a click handler on the `tr`, so the link stays the row's one control. On a
+ * phone each card shows a decorative `next` arrow at its end edge.
  */
 @Component({
   selector: 'app-proformas-page',
@@ -65,6 +71,7 @@ const DISPLAYED_COLUMNS = [
     DataSheet,
     EmptyState,
     ErrorBanner,
+    Icon,
     MatCell,
     MatFormField,
     MatLabel,
@@ -76,6 +83,7 @@ const DISPLAYED_COLUMNS = [
     MatHeaderCellDef,
     MatHeaderRow,
     MatHeaderRowDef,
+    MatIcon,
     MatRow,
     MatRowDef,
     MatTable,
@@ -148,6 +156,9 @@ const DISPLAYED_COLUMNS = [
                   [routerLink]="['/finance/proformas', proforma.reference]"
                   ><bdi>{{ proforma.number }}</bdi></a
                 >
+                <!-- A card's "opens" arrow, shown in the card layout only; decoration, taps go
+                     through it to the link's stretched hit area. -->
+                <mat-icon appIcon="next" class="proforma-chevron" />
               </td>
             </ng-container>
 
