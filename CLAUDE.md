@@ -364,6 +364,17 @@ creates its `.env` from the committed `.env.example` (see [Env files](#env-files
 files in the checkout. The artifact-uploading jobs (accessibility, the acceptance shards and the
 living-documentation render) are the only ones with extra steps.
 
+**The accessibility job is temporarily disabled** (since 2026-12-22, `if: false` in `ci.yml`): CI skips
+it, so a green run currently proves the other nine checks and says nothing about accessibility.
+`make lint-accessibility` still works and is still part of `make run-guardrails`.
+To bring it back:
+1. In `ci.yml`, set the `accessibility` job's condition back to `if: ${{ !inputs.acceptance-only }}` and
+   delete the "Temporarily disabled" comment above it.
+2. Check that every route added while it was off is registered in `frontend/a11y/accessibility.spec.ts`.
+3. Dispatch `ci.yml` on a branch with that change, and fix the violations that built up meanwhile (the
+   `accessibility-report` artifact shows each one).
+4. Delete this note, and land it all on `main` once that run is green.
+
 **The acceptance check is sharded** (design `docs/superpowers/specs/2026-12-21-sharded-acceptance-ci-design.md`):
 it runs as four parallel matrix jobs, **Run acceptance tests (shard n/4)**, each on its own runner and
 stacks with `ACCEPTANCE_SHARD=n/4` — Cucumber's `--shard`, which deals the selected scenarios out
