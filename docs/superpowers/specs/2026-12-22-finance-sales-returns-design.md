@@ -304,3 +304,28 @@ Sina is asked to confirm:
 
 Names of records, tables, endpoints, events and components; the reference format; the order of refusal
 checks (pinned in the plan's contract); the dialog's markup within the design system.
+
+## Scenarios
+
+The agreed scenarios are in [the sales returns feature](../../../acceptance-tests/specs/finance/sales-returns.feature),
+tagged `@planned @task-finance-sales-returns` until they pass. The tasks that build them are at the end of
+[the plan](../plans/2026-12-22-finance-sales-returns.md). The technical person decided, while this task was
+adopted, that a conversion undo or a terms change refused because a return is decided shows
+«تعهد تسویه شده است»: `obligation-settled` is checked before `invoice-return-decided`, so the scenarios
+expect that message. The new unspent-credit sentence of the تراز is pinned by a scenario of this feature,
+because `sales-cash-plan.feature` belongs to another task; plan Task 1 Step 3 still updates the old sentence
+there.
+
+| File | Level | Name | Kind | Rule | Replaces |
+|---|---|---|---|---|---|
+| acceptance-tests/specs/finance/sales-returns.feature | feature | "تعیین تکلیف مرجوعی فروش" | new | - | - |
+
+## Decided by the technical person
+
+- The task is adopted as one task; plan Task 2 (a return is not a receipt) stays inside it.
+- Refusal order stays as written: `obligation-settled` before `invoice-return-decided`, so a refused
+  conversion undo or terms change shows «تعهد تسویه شده است».
+
+## Handed over to the director
+
+- Must be finished first: #183, #184, #185

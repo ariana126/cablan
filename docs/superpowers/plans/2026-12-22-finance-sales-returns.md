@@ -366,3 +366,22 @@ GROUP BY <every other column>
   - run the receipts query over the same dates and check that 7811 is missing;
   - open one customer's account on staging and check that its receipts are unchanged;
   - decide and undo the first real return dated after the start, when there is one.
+
+## Building the agreed scenarios
+
+These steps belong to Task 10 and finish it; they follow from the spec's Scenarios table.
+
+### Task 12: Make `sales-returns.feature` pass (qa-engineer, with Task 10)
+
+**Files:**
+- Modify: `acceptance-tests/specs/finance/sales-returns.feature` (untag)
+- Delete: `acceptance-tests/step-definitions/finance/finance-sales-returns.planned.steps.ts`
+- Create or modify: `acceptance-tests/step-definitions/finance/sales-returns.steps.ts`, `acceptance-tests/screenplay/finance/sales-returns.ts`
+
+- [ ] **Step 1:** Replace every pending definition in `finance-sales-returns.planned.steps.ts` with a real one in `sales-returns.steps.ts`, parameterised where the same wording repeats (the persona, the return, the invoice, amounts and messages), then delete the planned file. Define no step twice: the steps the feature shares with other finance features stay where they are, and steps still pending in another task's planned file (`finance-invoices-without-proforma`, `finance-sales-cash-plan`) are replaced there by that task, not here.
+- [ ] **Step 2:** The refusals of a conversion undo and of a terms change while a return is decided expect «تعهد تسویه شده است» (`obligation-settled`), as the technical person decided; keep that order of checks.
+- [ ] **Step 3:** Run `make acceptance-tests/typecheck` and `make acceptance-tests/lint`. Expected: green.
+- [ ] **Step 4:** Dispatch a scoped run with `-f paths="specs/finance" -f acceptance-only=true` until every scenario of the feature passes.
+- [ ] **Step 5:** Remove `@planned @task-finance-sales-returns` from the feature. Nothing is replaced or listed for removal. Commit: `test(finance): sales returns`.
+
+- Must be finished first: #183, #184, #185
