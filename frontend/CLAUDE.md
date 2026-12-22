@@ -881,7 +881,9 @@ dialog titles, the «وضعیت» filter's choices) is `features/finance/proform
   and «هشدار» (one `app-proforma-flag-tag` per flag in a `<ul>`, empty for none). Both are
   icon-and-word pills like `app-approval-status-badge` — **not `mat-chip`s**, nothing about them is
   interactive — their text exactly the label. The number is a link named by the number alone, to
-  `/finance/proformas/:reference`. A `mat-select` «وضعیت» in the sheet's filter slot filters in the
+  `/finance/proformas/:reference`, its hit area stretched over the row (the `/orders` pattern, never
+  a click handler on the `tr`), so a click anywhere opens it; a phone's card shows a decorative `next`
+  arrow at its end edge. A `mat-select` «وضعیت» in the sheet's filter slot filters in the
   browser: «باز» (awaiting + approved, the default), «همه», then each status; counts, the empty state
   and `PagedRows` (restarting on the filter) follow the filtered rows.
 - **`/finance/proformas/:reference`** (`ProformaPage`, `guardedRoute`, title «پیش‌فاکتور · کابلان»;
@@ -951,7 +953,8 @@ dialog titles, the «وضعیت» filter's choices) is `features/finance/proform
     قطعی باقی‌مانده», «هشدار» (labels joined «، », «-» for none); «حسابی یافت نشد.» when empty. Once
     it holds an account, one search box «جستجوی نام یا کد تفصیلی» narrows it in the browser by name or
     detail code only (`matchesSearch`; never by an amount or a warning); no match is «حسابی با این نام یا
-    کد تفصیلی یافت نشد.» with «پاک کردن جستجو».
+    کد تفصیلی یافت نشد.» with «پاک کردن جستجو». The customer link's hit area covers its row and the
+    phone's card has the `next` arrow, as on the pro-formas list.
   - **The detail code holds «/»** («02/1/002»). A `routerLink` array encodes it into one segment
     (`02%2F1%2F002`) and the router hands the page the decoded value. The API reads it as a query
     parameter (`GET /customer-account?detailCode=`), so the a11y stub matches it with a pathname
