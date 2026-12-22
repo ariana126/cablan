@@ -752,7 +752,9 @@ lists them, each with its own Gherkin as its PRD.
   settlement never goes out, 409 `obligation-settled`). Since area 5 (issue #183) a cheque is a receipt
   only in the voucher where it entered the hand, its state is read from its moves in Nosa every time, and a
   bounced one that paid something stays settled and flagged until a person returns it to unpaid or marks
-  it awaiting collection (or it is cashed); only that decision is stored. Details in
+  it awaiting collection (or it is cashed); only that decision is stored. The sales cash plan
+  («تراز فروش», issue #184) stores nothing: one query reads each source once and a pure function puts every
+  amount in one place, a dated column or the list needing a decision. Details in
   `backend/src/modules/finance/CLAUDE.md`.
 - Roles: the CEO is the System Admin; `sales_accountant` and `sales_manager` reach finance only, and
   no other role reaches finance.

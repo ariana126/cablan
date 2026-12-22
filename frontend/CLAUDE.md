@@ -82,7 +82,8 @@ action still reachable** — issue #41. A new page gets this by using the existi
   over the same DOM — the `<table>`, Material's explicit `role`s, every accessible name and the DOM
   order stay, which is what the acceptance suite's role-and-name locators and screen-reader table
   navigation depend on. A `.visually-hidden` header column (row actions) becomes the card's footer,
-  under a divider; a sortable `th[aria-sort]` stays visible. The title is positional and never
+  under a divider; a sortable `th[aria-sort]` stays visible. A `matFooterRowDef` row (totals) folds into
+  one more card, its cells labelled the same way. The title is positional and never
   reordered with CSS `order` (that would part visual from reading and focus order), so **a table
   whose first column isn't its identifier reads oddly as a card — put the identifier first.** **A
   table whose first column is an identifier number or code, a date or a time adds the class
@@ -530,6 +531,7 @@ src/
                    maintenance/ has six: equipment, maintenance-activities, pm-plans, pm-schedule,
                    pm-dashboard, pm-plan-import (issue #127)
       finance/     ProformasGateway (finance areas 0–3, ADR 0012), CustomerAccountsGateway (area 4),
+                   SalesPlanGateway (area 6),
                    receipt-ref.ts (the receipt reference both gateways map)
       qc/          production QC (issue #119): four gateways (qc-activities, qc-equipment,
                    qc-inspections, qc-executions), the QR payload, the QR sheet PDF, the
@@ -636,7 +638,8 @@ _filtered_ rows and the signal of what they were filtered by: a new search start
 while rows read again after an edit keep the page. Counts and empty states stay on the whole list.
 `/orders`, `/materials`, `/components`, `/manufacturing-instructions`, `/equipment`,
 `/maintenance-activities`, `/qc-activities`, `/users`, `/finance/proformas`, `/finance/customer-accounts`
-and a customer account's receipts and history use it, and, starting
+a customer account's receipts and history, and `/finance/sales-plan`'s two tables and its figure dialog
+use it, and, starting
 at 10, `/pm-dashboard`'s two short tables and the two histories (`PmHistorySection`,
 `QcExecutionHistory`). A list whose read can fail while its last rows stay on screen hides
 `app-rows-paginator` itself during the error (`@if (!resource.error())`), or the paginator would
@@ -844,7 +847,7 @@ mid-session. A page spec seeds the role the way `guardedRoute` does: `SessionSto
 
 Finance area 0 (ADR 0012, design
 `docs/superpowers/specs/2026-12-08-finance-sales-receivables-big-picture-design.md`): one category
-«مالی» (`id: 'finance'`, in `WORK_AREAS` after «فنی») holding one page, `finance/proformas`
+«مالی» (`id: 'finance'`, in `WORK_AREAS` after «فنی») first holding one page, `finance/proformas`
 «پیش‌فاکتورها», for `FINANCE_STAFF` — the System Admin and the two sales roles. Home shortcut
 «مالی › پیش‌فاکتورها» for all three; the System Admin's comes after its existing rows.
 
@@ -1020,6 +1023,21 @@ dialog titles, the «وضعیت» filter's choices) is `features/finance/proform
   - Flags `bounced-cheque` «چک برگشتی» (error tone) and `bounced-cheque-awaiting` «چک برگشتی در انتظار
     وصول» (attention), last on receipts, accounts and pro-formas. The pro-forma's follow-up points to
     «حساب مشتری», where the decision is made.
+- **Area 6, the sales cash plan** (issue #184, design
+  `docs/superpowers/specs/2026-12-22-finance-sales-cash-plan-design.md`, contract in its plan):
+  `finance/sales-plan` «تراز فروش», first under «مالی» (`FINANCE_STAFF`, icon `cash-plan`, no home
+  shortcut). Read-only; wording is `sales-plan-labels.ts`, and a missing value reads «—» here, not «-».
+  - **One read** (`SalesPlanGateway.plan`) answers the rows, the records behind them, the decisions and
+    the notices, so a figure's dialog filters the answer on screen and never asks again.
+  - **Figures never belong to an older choice.** `query` is a computed; a new one cancels the read before
+    it, and the previous plan stays meanwhile with its figures disabled. A refused range (either side)
+    shows no plan. The toggle clears the range in the same step, so it asks once.
+  - A figure's button is the amount alone, with no icon (an exception to #77); its `aria-label` is
+    `figureName`. «تخصیص‌نیافته» and the «جمع» `tfoot` are plain text; «جمع» is the range's, from the API,
+    whatever the page.
+  - 503 `sales-data-unavailable` replaces everything under the header, the filters included. Any other
+    failure sits in the sheet, the filters still usable.
+  - The dialog closes itself on `NavigationStart`: Material closes a dialog on Back, not on a router link.
 - **Audit log**: record type `Proforma` «پیش‌فاکتور»; actions `Voided` «ابطال» (delete-toned),
   `Closed` «مختومه کردن», `Reopened` «بازگشایی»; each move named for the pro-forma («تأیید پیش‌فاکتور»,
   «برگشت پیش‌فاکتور به در انتظار تأیید», …, `RECORD_ACTION_LABELS`); fields `proforma`, `status`,
@@ -1750,6 +1768,8 @@ form, MI-code options — through `AppProduct.fullName` or the `productName` sna
 - **`SearchableSelectOption.chosenLabel`**: what the box shows once the option is picked, when
   shorter than the list's `label`. The MI form lists «<fullName> — <fullCode>» (filtered by
   either) and shows the full name alone once chosen.
+- **`app-searchable-select` in a filter bar** takes `floatLabel="always"`, so its empty box shows the
+  placeholder («همه مشتریان») at rest, and `subscriptSizing="dynamic"`, which reserves no error line.
 - **`app-searchable-select` anchors its list below its error.** Focus opens the autocomplete list,
   and Material anchors it under the box — over the field's `mat-error`. So while an error shows
   (`showsError`: touched and invalid) `matAutocompleteConnectedTo` is the whole `mat-form-field`
@@ -2234,7 +2254,7 @@ panel open, not found, a dropped value in the form, and the form's temporary way
 stubbed on), the product classification's dialogs, change
 confirmation and refusals, and its temporary registration switch off and refused
 (`classificationStates`, desktop and phone), `/finance/customer-accounts` searched with no match
-(desktop and phone), the `/boms` preview, the `/boms` edit-details dialog, `/orders`' details panel (desktop and
+(desktop and phone), a `/finance/sales-plan` figure's dialog (desktop and phone), the `/boms` preview, the `/boms` edit-details dialog, `/orders`' details panel (desktop and
 phone) and its «افزودن روش تولید (MI)» autocomplete, and
 `/pm-schedule/overview`'s table view, occurrence details dialog and busy-day list, and the QC
 pages' define dialog refusing a blank title, a record's details dialog, the scan dialog,

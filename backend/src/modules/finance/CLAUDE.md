@@ -20,7 +20,10 @@ record too. Area 4 (issue #175, design
 second aggregate, the customer account. Area 5 (issue #183, design
 `docs/superpowers/specs/2026-12-22-finance-cheques-design.md`, plan
 `docs/superpowers/plans/2026-12-22-finance-cheques.md` with its pinned contract) reads **what became of
-each received cheque** and adds the two decisions on a bounced one to that account. Follows
+each received cheque** and adds the two decisions on a bounced one to that account. Area 6 (issue
+#184, design `docs/superpowers/specs/2026-12-22-finance-sales-cash-plan-design.md`, plan
+`docs/superpowers/plans/2026-12-22-finance-sales-cash-plan.md` with its pinned contract) is the
+**sales cash plan**, «تراز فروش»: a read-only report over all of it. Follows
 the vertical-slice layout in `backend/CLAUDE.md`'s "Architecture" section.
 
 ## Where it stands among the modules
@@ -63,6 +66,7 @@ Admin's alone.
 | `POST /finance/customer-account/allocation-undo` · `credit-spend-undo` · `credit-move-undo` | `{ detailCode, expectedVersion, allocationId` / `creditSpendId` / `creditMoveId`, `reason? }` → 204 |
 | `POST /finance/customer-account/set-asides` · `bring-backs` | `{ detailCode, expectedVersion, receiptReference, reason? }` → 204 |
 | `POST /finance/customer-account/cheque-returns` · `cheque-waits` | the same body → 204 (area 5) |
+| `GET /finance/sales-plan?by=&from=&to=&detailCode=` | the plan by Jalali `month` (default) or `day`, for everyone or one customer (area 6); 400 `sales-plan-range-invalid` / `sales-plan-range-too-long` |
 | `POST /finance/customer-account/opening-credit` | `{ detailCode, expectedVersion, amount ≥ 0, reason? }` → 204 — **System Admin only** |
 
 `ProformaView` is `{ reference, number, date, validUntil, customer: { detailCode, name }, finalAmount,
@@ -390,6 +394,35 @@ The shapes, the check order and the Persian details are the plan's pinned contra
   and `amount` when there are any, `reason`) and `ChequeAwaitingCollection`.
 - **Records in use**: no probe and no System Admin exception.
 
+## Sales plan (area 6)
+
+Nothing is written: no table, event, audit entry or dependency rule. The rules are the design's §4;
+beyond it:
+
+- **`salesPlan`** (`domain/value/sales-plan.ts`) is the one place deciding what counts: pure, from
+  `PlanProforma`s and `PlanReceipt`s to dated `entries` and `decisions`, each amount in one of them at
+  most. The order of precedence is the order of the `if`s in `placeReceipt` and `placeProforma`.
+  `planAmounts` adds entries up, for a row, the totals and `waiting.unallocated` alike, so a figure
+  always equals its records.
+- **Titles**: a cheque's is `receiptLabel`; any other receipt's is Nosa's description, `receiptLabel`
+  when it has none.
+- **`planPeriods`** (`plan-periods.ts`) splits the range into Jalali months or days. It stops at 120
+  months / 366 days while building, so neither a wrong year in Nosa nor an asked range makes a long
+  list: a range the data set is cut, an asked one refused. The query DTO takes the years 1900–2999 only.
+- **`GetSalesPlanHandler`** reads each source once: four sales-data reads in parallel, then finance's
+  records. It asks the obligations of every status record too, for the pro-formas Nosa dropped
+  (`proforma-missing`), and makes a `PlanReceipt` with `receipt: null` for each receipt an account uses
+  that is not held as that customer's. The customer filter applies before the range is chosen;
+  `customers` is never filtered.
+- **`waiting.unallocated`** counts only receipts in the plan, so a line under `cheque-mismatch` is not in
+  it, though the customer list's «تخصیص‌نیافته» counts it.
+- **`invoicesWithoutProformaSince`** answers each invoice for its lines with no series-20 pro-forma
+  (`nosa/unlinked-invoices.sql.ts`). The SQL was run on Nosa on 2026-12-22, the adapter's mapping of it
+  **not yet checked by hand on staging**.
+- **Tests**: `sales-plan.spec.ts`, `plan-periods.spec.ts`, the handler's, `sales-plan.http.spec.ts`. In an
+  HTTP spec the fixed clock must not run ahead of the real date: the token is signed in real time, so
+  it reads as expired (401).
+
 ## The toggle and the settings
 
 `AppModule` reads `FeatureFlags.fromEnvironment(process.env)` (framework) at load time — from
@@ -430,7 +463,8 @@ spec documents finance's routes whatever a machine's `.env` says.
   `proformaByReference(reference, start)` — the one such pro-forma, or `null` (area 1);
   `invoicesLinkedSince(start)` and `invoicesOfProforma(reference, start)` — the sales invoices
   dated on or after the start linked to series-20 pro-formas, one `LinkedInvoice` per invoice and
-  pro-forma (area 3). The series never leaves the adapter. (Area 4) `receiptsSince(start)`,
+  pro-forma (area 3); `invoicesWithoutProformaSince(start)` — what no such pro-forma stands behind
+  (area 6). The series never leaves the adapter. (Area 4) `receiptsSince(start)`,
   `receiptsOfCustomer(detailCode, start)` and `receiptsByReferences(references)` — the receipts
   grouped as §5.1 says, the last any date (it finds the receipts a record holds). May throw `SalesDataUnavailable` (`domain/exceptions/`).
 - `FinanceStartDates` (`domain/service/finance-start-dates.port.ts`, token `FINANCE_START_DATES`):
@@ -537,9 +571,10 @@ with finance on, handed the same `FinanceModule` it imports so both share one in
   `customer: null` (a customer matching no detail account) is accepted beyond the pinned contract.
 - `PUT /testing/finance/start-date` — `{ date }` replaces the start date (204); a date that does
   not exist is a 400.
-- `POST /testing/finance/invoices` — `{ invoices: [{ number, date, totalAmount, lines:
+- `POST /testing/finance/invoices` — `{ invoices: [{ number, date, totalAmount, customer?, lines:
   [{ proformaNumber, amount }] }] }` replaces every held invoice (204), area 3. `lines` may be `[]`
-  (an invoice linked to no pro-forma) and `totalAmount` is never checked against the lines. A line
+  (an invoice linked to no pro-forma), `customer` (`{ detailCode, name }`, area 6) may be absent or
+  `null`, and `totalAmount` is never checked against the lines. A line
   names a held series-20 pro-forma by number; its lines are summed per pro-forma, and the invoice's
   reference is `inv-<number>`, so a reseed keeps references.
 - `POST /testing/finance/receipts` — `{ receipts: [{ voucherNumber, date, customer, description,
