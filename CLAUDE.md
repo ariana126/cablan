@@ -169,7 +169,7 @@ make run-unit-tests         # backend Jest + frontend Vitest unit tests, plus th
 make run-integration-tests  # backend Jest integration tests against the backend test stack's Postgres
 make run-acceptance-tests   # start the test environment, then run the acceptance suite
                             #   ACCEPTANCE_PATHS="specs/finance specs/x.feature:12" runs only those
-                            #   ACCEPTANCE_SHARD=2/4 runs only that shard of them (CI runs 4)
+                            #   ACCEPTANCE_SHARD=2/6 runs only that shard of them (CI runs 6)
 make acceptance-scope       # print the acceptance areas the current changes must run (BASE=origin/main)
                             #   CHECK="finance home" exits non-zero unless the selection covers them
 make render-living-documentation  # render the living documentation from the last acceptance run
@@ -376,15 +376,16 @@ To bring it back:
 4. Delete this note, and land it all on `main` once that run is green.
 
 **The acceptance check is sharded** (design `docs/superpowers/specs/2026-12-21-sharded-acceptance-ci-design.md`):
-it runs as four parallel matrix jobs, **Run acceptance tests (shard n/4)**, each on its own runner and
-stacks with `ACCEPTANCE_SHARD=n/4` — Cucumber's `--shard`, which deals the selected scenarios out
+it runs as six parallel matrix jobs, **Run acceptance tests (shard n/6)**, each on its own runner and
+stacks with `ACCEPTANCE_SHARD=n/6` — Cucumber's `--shard`, which deals the selected scenarios out
 round-robin, so the shards balance themselves and a scoped run's `ACCEPTANCE_PATHS` is split the same
 way. They can't share a stack, because the suite truncates the database between scenarios.
 `fail-fast` is off, so one failing shard never hides another's failures. Two jobs follow every shard,
 pass or fail: **Run acceptance tests** is the verdict, green only when every shard succeeded (a
 cancelled or skipped shard fails it), and **Render living documentation** merges the shards' raw
 results (`acceptance-results-<n>`, kept a day) and renders them once. The verdict never depends on the
-render. Before sharding, the suite ran one scenario after another for ~69 of a 48–75 min run; sharded, a full run takes ~22–25 min, with accessibility now the slowest job.
+render. Before sharding, the suite ran one scenario after another for ~69 of a 48–75 min run; with six shards, a full run
+takes ~18 min while accessibility is off; that job alone takes 24–27 min, so it sets the run's length again once it is back.
 
 **CI does not run on every change.** Both the `pull_request` and `push` triggers carry the same
 `paths-ignore`:
