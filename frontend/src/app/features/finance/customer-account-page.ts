@@ -339,55 +339,57 @@ type Failure = 'not-found' | 'sales-data-unavailable' | 'forbidden' | 'other';
                   <th mat-header-cell *matHeaderCellDef>
                     <span class="visually-hidden">اقدامات</span>
                   </th>
-                  <td mat-cell *matCellDef="let receipt" class="cell-actions">
-                    @if (receipt.canAllocate) {
-                      <button
-                        matButton="outlined"
-                        type="button"
-                        class="button--small"
-                        [attr.aria-label]="allocateLabel(receipt)"
-                        (click)="allocate(current, receipt)"
-                      >
-                        <mat-icon appIcon="check" />
-                        تخصیص
-                      </button>
-                    }
-                    @if (receipt.canMoveToCredit) {
-                      <button
-                        matButton
-                        type="button"
-                        class="button--small"
-                        [attr.aria-label]="moveToCreditLabel(receipt)"
-                        (click)="moveToCredit(current, receipt)"
-                      >
-                        <mat-icon appIcon="wallet" />
-                        انتقال به اعتبار
-                      </button>
-                    }
-                    @if (receipt.canSetAside) {
-                      <button
-                        matButton
-                        type="button"
-                        class="button--small"
-                        [attr.aria-label]="setAsideLabel(receipt)"
-                        (click)="setAside(current, receipt)"
-                      >
-                        <mat-icon appIcon="block" />
-                        خارج کردن
-                      </button>
-                    }
-                    @if (receipt.canBringBack) {
-                      <button
-                        matButton
-                        type="button"
-                        class="button--small"
-                        [attr.aria-label]="bringBackLabel(receipt)"
-                        (click)="bringBack(current, receipt)"
-                      >
-                        <mat-icon appIcon="retry" />
-                        بازگرداندن
-                      </button>
-                    }
+                  <td mat-cell *matCellDef="let receipt">
+                    <div class="cell-actions">
+                      @if (receipt.canAllocate) {
+                        <button
+                          matButton="outlined"
+                          type="button"
+                          class="button--small"
+                          [attr.aria-label]="allocateLabel(receipt)"
+                          (click)="allocate(current, receipt)"
+                        >
+                          <mat-icon appIcon="check" />
+                          تخصیص
+                        </button>
+                      }
+                      @if (receipt.canMoveToCredit) {
+                        <button
+                          matButton
+                          type="button"
+                          class="button--small"
+                          [attr.aria-label]="moveToCreditLabel(receipt)"
+                          (click)="moveToCredit(current, receipt)"
+                        >
+                          <mat-icon appIcon="wallet" />
+                          انتقال به اعتبار
+                        </button>
+                      }
+                      @if (receipt.canSetAside) {
+                        <button
+                          matButton
+                          type="button"
+                          class="button--small"
+                          [attr.aria-label]="setAsideLabel(receipt)"
+                          (click)="setAside(current, receipt)"
+                        >
+                          <mat-icon appIcon="block" />
+                          خارج کردن
+                        </button>
+                      }
+                      @if (receipt.canBringBack) {
+                        <button
+                          matButton
+                          type="button"
+                          class="button--small"
+                          [attr.aria-label]="bringBackLabel(receipt)"
+                          (click)="bringBack(current, receipt)"
+                        >
+                          <mat-icon appIcon="retry" />
+                          بازگرداندن
+                        </button>
+                      }
+                    </div>
                   </td>
                 </ng-container>
                 <tr mat-header-row *matHeaderRowDef="receiptColumns"></tr>
@@ -488,17 +490,19 @@ type Failure = 'not-found' | 'sales-data-unavailable' | 'forbidden' | 'other';
                   <th mat-header-cell *matHeaderCellDef>
                     <span class="visually-hidden">اقدامات</span>
                   </th>
-                  <td mat-cell *matCellDef="let settlement" class="cell-actions">
-                    <button
-                      matButton
-                      type="button"
-                      class="button--small"
-                      [attr.aria-label]="undoLabel(settlement)"
-                      (click)="undo(current, settlement)"
-                    >
-                      <mat-icon appIcon="undo" />
-                      برگشت
-                    </button>
+                  <td mat-cell *matCellDef="let settlement">
+                    <div class="cell-actions">
+                      <button
+                        matButton
+                        type="button"
+                        class="button--small"
+                        [attr.aria-label]="undoLabel(settlement)"
+                        (click)="undo(current, settlement)"
+                      >
+                        <mat-icon appIcon="undo" />
+                        برگشت
+                      </button>
+                    </div>
                   </td>
                 </ng-container>
                 <tr mat-header-row *matHeaderRowDef="settlementColumns"></tr>

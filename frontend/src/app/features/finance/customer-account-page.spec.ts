@@ -367,6 +367,24 @@ describe('CustomerAccountPage', () => {
     expect(button('برگشت تخصیص دریافت سند 520 به پیش‌پرداخت پیش‌فاکتور 1405090801')).toBeDefined();
   });
 
+  it('puts each row’s actions in a wrapper inside a real table cell, so the row’s line runs unbroken', async () => {
+    const { answer, table } = await setUp();
+    await answer();
+
+    for (const name of ['دریافت‌ها', 'تسویه‌های فعال']) {
+      const cells = [...(table(name).element?.querySelectorAll('tbody td:last-child') ?? [])];
+      expect(cells.length).toBeGreaterThan(0);
+      for (const cell of cells) {
+        expect(cell.classList.contains('cell-actions')).toBe(false);
+        const wrapper = cell.querySelector(':scope > .cell-actions');
+        expect(wrapper).not.toBeNull();
+        expect(cell.querySelectorAll('button').length).toBe(
+          wrapper?.querySelectorAll('button').length,
+        );
+      }
+    }
+  });
+
   it('lists the history, newest first, «-» for no reason', async () => {
     const { answer, table } = await setUp();
     await answer();

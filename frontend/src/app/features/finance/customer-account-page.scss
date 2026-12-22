@@ -97,6 +97,14 @@ table {
   inline-size: 100%;
 }
 
+/* On a phone the row's actions are the card's footer: they flow from the start and wrap, since a
+   receipt's three buttons side by side in the helper's flex row would be squeezed. */
+@container stacked-table (width < 40rem) {
+  .cell-actions {
+    display: block;
+  }
+}
+
 .cell-text {
   overflow-wrap: anywhere;
 }

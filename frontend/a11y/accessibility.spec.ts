@@ -3288,6 +3288,60 @@ for (const colourScheme of colourSchemes) {
 }
 
 /**
+ * Issue #180: a customer account's row actions sit in a wrapper inside a real table cell. On the
+ * `<td>` itself `.cell-actions`' flex stopped it being a cell, so when «شرح» or «هشدار» wrapped, the
+ * line under that row broke beside «هشدار». Every cell of a row ends where the row ends, and the
+ * buttons are centred in it.
+ */
+test("a customer account's row lines run unbroken under a wrapped receipt", async ({ page }) => {
+  await seedAuthenticatedPage(page);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto(ACCOUNT_ROUTE);
+  await expect(page.getByRole('table', { name: 'دریافت‌ها' })).toBeVisible();
+  await waitForRenderToSettle(page);
+
+  for (const name of ['دریافت‌ها', 'تسویه‌های فعال']) {
+    const rows = await page.getByRole('table', { name }).evaluate((table) =>
+      [...table.querySelectorAll('tbody tr')].map((row) => {
+        const box = row.getBoundingClientRect();
+        const actions = row.querySelector('td:last-child .cell-actions')?.getBoundingClientRect();
+        return {
+          text: row.textContent ?? '',
+          bottom: box.bottom,
+          height: box.height,
+          centre: box.top + box.height / 2,
+          cellBottoms: [...row.querySelectorAll('td')].map(
+            (cell) => cell.getBoundingClientRect().bottom,
+          ),
+          actionsCentre: actions ? actions.top + actions.height / 2 : null,
+        };
+      }),
+    );
+    expect(rows.length, `«${name}» has rows`).toBeGreaterThan(0);
+
+    if (name === 'دریافت‌ها') {
+      const wrapped = rows.find((row) => row.text.includes('rcp-410-1'));
+      expect(wrapped?.height, 'the receipt Nosa lost wraps').toBeGreaterThan(rows[0].height);
+    }
+
+    for (const [index, row] of rows.entries()) {
+      const where = `«${name}» row ${index + 1}`;
+      for (const bottom of row.cellBottoms) {
+        expect(
+          Math.abs(bottom - row.bottom),
+          `${where}: a cell ends above its row`,
+        ).toBeLessThanOrEqual(1);
+      }
+      expect(row.actionsCentre, `${where}: its actions' wrapper`).not.toBeNull();
+      expect(
+        Math.abs((row.actionsCentre ?? 0) - row.centre),
+        `${where}: its actions are off centre`,
+      ).toBeLessThanOrEqual(2);
+    }
+  }
+});
+
+/**
  * Issue #101: an empty field must be reachable at its own centre. In the empty registration form
  * an unfloated label sits inside its input, and a half-width «شماره سفارش» had its label's
  * asterisk at the input's centre — so the point a pointer (and an automated browser's occlusion

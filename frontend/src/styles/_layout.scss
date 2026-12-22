@@ -75,7 +75,12 @@ mat-icon.icon--small {
   unicode-bidi: isolate;
 }
 
-/** A row's trailing cell: its actions, shrunk to fit and pushed to the end. */
+/**
+ * A row's trailing cell: its actions, shrunk to fit and pushed to the end. Put it on a wrapper inside
+ * the cell wherever a row can grow taller than its buttons: on the `<td>` itself `display: flex` stops
+ * it being a table cell, so its border no longer spans the row and the row's line breaks there (the
+ * customer account page's tables).
+ */
 .cell-actions {
   display: flex;
   align-items: center;
