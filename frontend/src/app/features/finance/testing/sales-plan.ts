@@ -1,0 +1,150 @@
+/**
+ * `GET /api/finance/sales-plan` as it answers the area's worked example (finance area 6): two months,
+ * 1405/10 and 1405/11, with a transfer and a cheque of «الکتریک پارس», a transfer of «پناهنده», a firm
+ * and a forecast obligation, and one item of each way a decision can link.
+ */
+const PARS = { detailCode: '02/1/002', name: 'الکتریک پارس' };
+const PANAHANDEH = { detailCode: '02/5/700', name: 'پناهنده' };
+
+export const SALES_PLAN = {
+  by: 'month',
+  from: '2026-12-22',
+  to: '2027-02-19',
+  dataUntil: '2027-02-24',
+  rows: [
+    {
+      from: '2026-12-22',
+      to: '2027-01-20',
+      received: 25000000,
+      cheques: 0,
+      firm: 0,
+      forecast: 0,
+      unallocated: 12000000,
+    },
+    {
+      from: '2027-01-21',
+      to: '2027-02-19',
+      received: 0,
+      cheques: 8000000,
+      firm: 7000000,
+      forecast: 28000000,
+      unallocated: 8000000,
+    },
+  ],
+  totals: {
+    received: 25000000,
+    cheques: 8000000,
+    firm: 7000000,
+    forecast: 28000000,
+    unallocated: 20000000,
+  },
+  entries: [
+    {
+      column: 'received',
+      date: '2026-12-24',
+      amount: 20000000,
+      unallocated: 12000000,
+      customer: PARS,
+      title: 'واریز به ملی 6007',
+      chequeState: null,
+      proformaReference: null,
+    },
+    {
+      column: 'received',
+      date: '2027-01-20',
+      amount: 5000000,
+      unallocated: 0,
+      customer: PANAHANDEH,
+      title: 'واریز به ملت',
+      chequeState: null,
+      proformaReference: null,
+    },
+    {
+      column: 'cheques',
+      date: '2027-01-22',
+      amount: 8000000,
+      unallocated: 8000000,
+      customer: PARS,
+      title: 'چک 594227',
+      chequeState: 'passed-on',
+      proformaReference: null,
+    },
+    {
+      column: 'firm',
+      date: '2027-01-22',
+      amount: 7000000,
+      unallocated: 0,
+      customer: PARS,
+      title: 'قسط 1 فاکتور 10347 · 1405090801',
+      chequeState: null,
+      proformaReference: '20-1405090801',
+    },
+    {
+      column: 'forecast',
+      date: '2027-01-25',
+      amount: 28000000,
+      unallocated: 0,
+      customer: null,
+      title: 'قسط 1 · 1405090801',
+      chequeState: null,
+      proformaReference: '20-1405090801',
+    },
+  ],
+  decisions: [
+    {
+      kind: 'overdue-firm',
+      dueDate: '2026-12-06',
+      amount: 30000000,
+      customer: PARS,
+      title: 'پیش‌پرداخت · 1405090801',
+      proformaReference: '20-1405090801',
+    },
+    {
+      kind: 'overdue-firm',
+      dueDate: '2026-12-07',
+      amount: 1000000,
+      customer: { detailCode: '02/1/009', name: null },
+      title: 'قسط 1 · 1405090802',
+      proformaReference: '20-1405090802',
+    },
+    {
+      kind: 'bounced-cheque',
+      dueDate: '2026-12-26',
+      amount: 6000000,
+      customer: PARS,
+      title: 'چک 594300',
+      proformaReference: null,
+    },
+    {
+      kind: 'proforma-missing',
+      dueDate: null,
+      amount: 4000000,
+      customer: null,
+      title: 'پیش‌فاکتور 20-1405080001',
+      proformaReference: null,
+    },
+  ],
+  waiting: { unallocated: 20000000, credit: 7000000 },
+  invoicesWithoutProforma: { count: 88, amount: 1770379815710 },
+  customers: [PARS, PANAHANDEH, { detailCode: '02/9/001', name: null }],
+};
+
+/** The same page with nothing on it but its rows. */
+export const EMPTY_SALES_PLAN = {
+  ...SALES_PLAN,
+  dataUntil: null,
+  rows: SALES_PLAN.rows.map(({ from, to }) => ({
+    from,
+    to,
+    received: 0,
+    cheques: 0,
+    firm: 0,
+    forecast: 0,
+    unallocated: 0,
+  })),
+  totals: { received: 0, cheques: 0, firm: 0, forecast: 0, unallocated: 0 },
+  entries: [],
+  decisions: [],
+  waiting: { unallocated: 0, credit: 0 },
+  invoicesWithoutProforma: { count: 0, amount: 0 },
+};

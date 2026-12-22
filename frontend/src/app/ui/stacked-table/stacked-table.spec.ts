@@ -4,6 +4,10 @@ import {
   MatCell,
   MatCellDef,
   MatColumnDef,
+  MatFooterCell,
+  MatFooterCellDef,
+  MatFooterRow,
+  MatFooterRowDef,
   MatHeaderCell,
   MatHeaderCellDef,
   MatHeaderRow,
@@ -26,6 +30,10 @@ interface Row {
     StackedTable,
     MatTable,
     MatColumnDef,
+    MatFooterCell,
+    MatFooterCellDef,
+    MatFooterRow,
+    MatFooterRowDef,
     MatHeaderCell,
     MatHeaderCellDef,
     MatCell,
@@ -41,12 +49,14 @@ interface Row {
         <ng-container matColumnDef="name">
           <th mat-header-cell *matHeaderCellDef>{{ nameHeader() }}</th>
           <td mat-cell *matCellDef="let row">{{ row.name }}</td>
+          <td mat-footer-cell *matFooterCellDef>جمع</td>
         </ng-container>
         <ng-container matColumnDef="weight">
           <th mat-header-cell *matHeaderCellDef>
             <span class="cell-end">وزن (کیلوگرم)</span>
           </th>
           <td mat-cell *matCellDef="let row">{{ row.weight }}</td>
+          <td mat-footer-cell *matFooterCellDef>۱٫۲</td>
         </ng-container>
         <ng-container matColumnDef="actions">
           <th mat-header-cell *matHeaderCellDef>
@@ -55,9 +65,11 @@ interface Row {
           <td mat-cell *matCellDef="let row">
             <button type="button">ویرایش {{ row.name }}</button>
           </td>
+          <td mat-footer-cell *matFooterCellDef></td>
         </ng-container>
         <tr mat-header-row *matHeaderRowDef="columns"></tr>
         <tr mat-row *matRowDef="let row; columns: columns"></tr>
+        <tr mat-footer-row *matFooterRowDef="columns"></tr>
       </table>
     </div>
   `,
@@ -103,6 +115,15 @@ describe('StackedTable', () => {
 
     const actionsCell = root.querySelector('tbody tr td:last-child');
     expect(actionsCell?.hasAttribute('data-label')).toBe(false);
+  });
+
+  it('labels a footer’s totals like the cells above them', async () => {
+    const { root } = await render();
+    await flushObservers();
+
+    expect(
+      Array.from(root.querySelectorAll('tfoot td')).map((cell) => cell.getAttribute('data-label')),
+    ).toEqual(['نام', 'وزن (کیلوگرم)', null]);
   });
 
   it('labels the rows that arrive after the table first rendered', async () => {

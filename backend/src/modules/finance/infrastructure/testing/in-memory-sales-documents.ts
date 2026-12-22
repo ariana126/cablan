@@ -12,6 +12,7 @@ import {
   ProformaSummary,
 } from '@finance/domain/value/proforma-summary';
 import { Receipt, ReceiptCustomer } from '@finance/domain/value/receipt';
+import { UnlinkedInvoice } from '@finance/domain/value/unlinked-invoice';
 
 import { groupReceipts, ReceiptCheque, ReceiptLine } from '../receipt-grouping';
 
@@ -38,6 +39,8 @@ export interface HeldInvoice {
   readonly number: string;
   readonly date: string;
   readonly totalAmount: bigint;
+  /** (Area 6) absent or `null` when it matches no detail account. */
+  readonly customer?: ProformaCustomer | null;
   readonly lines: readonly {
     readonly proformaNumber: string;
     readonly amount: bigint;
@@ -163,6 +166,32 @@ export class InMemorySalesDocuments implements SalesDocuments {
   ): Promise<LinkedInvoice[]> {
     const linked = await this.invoicesLinkedSince(start);
     return linked.filter((invoice) => invoice.proformaReference === reference);
+  }
+
+  /** Each invoice from the start on for its total less its lines naming a held series-20 pro-forma, when that is above 0. */
+  invoicesWithoutProformaSince(
+    start: FinanceStartDate,
+  ): Promise<UnlinkedInvoice[]> {
+    const linkable = new Set(
+      this.held
+        .filter((held) => held.series === PROFORMA_SERIES)
+        .map((held) => held.number),
+    );
+    return Promise.resolve(
+      this.invoices
+        .map((invoice) => ({
+          reference: `inv-${invoice.number}`,
+          number: invoice.number,
+          date: CalendarDate.fromString(invoice.date),
+          customer: invoice.customer ?? null,
+          amount: invoice.lines
+            .filter((line) => linkable.has(line.proformaNumber))
+            .reduce((rest, line) => rest - line.amount, invoice.totalAmount),
+        }))
+        .filter(
+          (invoice) => start.includes(invoice.date) && invoice.amount > 0n,
+        ),
+    );
   }
 
   /** (Area 4) the customers' receipts from the start on, grouped as design §5.1 says. */

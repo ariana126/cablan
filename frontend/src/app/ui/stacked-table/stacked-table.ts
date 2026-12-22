@@ -50,7 +50,7 @@ export class StackedTable {
   }
 }
 
-/** Labels every body cell of every table under `root` with its column header's visible text. */
+/** Labels every body and footer cell of every table under `root` with its column header's visible text. */
 function labelCells(root: HTMLElement): void {
   for (const table of Array.from(root.querySelectorAll('table'))) {
     const header = table.tHead?.rows[0];
@@ -58,8 +58,9 @@ function labelCells(root: HTMLElement): void {
       continue;
     }
     const labels = Array.from(header.cells).map(visibleText);
-    for (const body of Array.from(table.tBodies)) {
-      for (const row of Array.from(body.rows)) {
+    const sections = [...Array.from(table.tBodies), ...(table.tFoot ? [table.tFoot] : [])];
+    for (const section of sections) {
+      for (const row of Array.from(section.rows)) {
         Array.from(row.cells).forEach((cell, index) => setLabel(cell, labels[index] ?? ''));
       }
     }

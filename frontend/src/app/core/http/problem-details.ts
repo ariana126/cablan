@@ -240,6 +240,10 @@ export const PROBLEM = {
   /** `GET /api/finance/proformas` (503) — Nosa, where the sales documents are kept, cannot be read
    * (finance area 0, ADR 0012). */
   salesDataUnavailable: 'https://my-api-doc.dev/problems/sales-data-unavailable',
+  /** `GET /api/finance/sales-plan` (400, finance area 6) — the range ends before it starts. */
+  salesPlanRangeInvalid: 'https://my-api-doc.dev/problems/sales-plan-range-invalid',
+  /** The same read: more than 120 months, or 366 days. */
+  salesPlanRangeTooLong: 'https://my-api-doc.dev/problems/sales-plan-range-too-long',
   /** `GET`/`POST /api/finance/proformas/{reference}…` (404) — not in the sales data now (finance
    * area 1: series 20, on or after the finance start date). */
   proformaNotFound: 'https://my-api-doc.dev/problems/proforma-not-found',

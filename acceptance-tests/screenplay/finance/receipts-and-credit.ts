@@ -2159,17 +2159,20 @@ export const EnsureTheAccountListIs = (
 };
 
 /**
- * The list's rows on the columns named, the cells read in one browser call: a filter taking effect
- * between two reads can't leave the reader waiting for a row that has gone. No table is no rows.
+ * A table's rows on the columns named (matched by header), read in two browser calls — one for every
+ * header, one for every cell: a filter taking effect between two reads can't leave the reader
+ * waiting for a row that has gone. No table is no rows.
  */
-export const TheAccountsShownAtOnce = (columns: readonly string[]) =>
-  Question.about('the customer accounts shown', async (actor) => {
-    const headers = (
-      await actor.answer(TextsAtOnce(CustomerAccountsPage.everyColumnHeader()))
-    ).map(read);
-    const cells = (
-      await actor.answer(TextsAtOnce(CustomerAccountsPage.everyCell()))
-    ).map(read);
+export const RowsAtOnce = (
+  everyHeader: Answerable<PageElement>,
+  everyCell: Answerable<PageElement>,
+  columns: readonly string[],
+): QuestionAdapter<Record<string, string>[]> =>
+  Question.about('the rows shown', async (actor) => {
+    const headers = (await actor.answer(TextsAtOnce(everyHeader)))
+      .map(read)
+      .map(withoutTheCurrency);
+    const cells = (await actor.answer(TextsAtOnce(everyCell))).map(read);
     const rows: Record<string, string>[] = [];
     for (
       let start = 0;
@@ -2190,6 +2193,14 @@ export const TheAccountsShownAtOnce = (columns: readonly string[]) =>
     }
     return rows;
   });
+
+/** The account list's rows on the columns named, read at once. */
+export const TheAccountsShownAtOnce = (columns: readonly string[]) =>
+  RowsAtOnce(
+    CustomerAccountsPage.everyColumnHeader(),
+    CustomerAccountsPage.everyCell(),
+    columns,
+  );
 
 /**
  * «فقط حساب‌های مشتریان زیر دیده شوند» — the list narrows (or, once the search is cleared, returns)

@@ -45,6 +45,8 @@ import { ReceiptIsSetAside } from '@finance/domain/exceptions/receipt-is-set-asi
 import { ReceiptNotFound } from '@finance/domain/exceptions/receipt-not-found.exception';
 import { ReceiptNotSetAside } from '@finance/domain/exceptions/receipt-not-set-aside.exception';
 import { SalesDataUnavailable } from '@finance/domain/exceptions/sales-data-unavailable.exception';
+import { SalesPlanRangeInvalid } from '@finance/domain/exceptions/sales-plan-range-invalid.exception';
+import { SalesPlanRangeTooLong } from '@finance/domain/exceptions/sales-plan-range-too-long.exception';
 import { SettlementAlreadyUndone } from '@finance/domain/exceptions/settlement-already-undone.exception';
 import { SettlementAmountZero } from '@finance/domain/exceptions/settlement-amount-zero.exception';
 import { SettlementDeliveryNotFound } from '@finance/domain/exceptions/settlement-delivery-not-found.exception';
@@ -151,6 +153,9 @@ const PROBLEM_OF: ReadonlyArray<[ExceptionClass, FinanceProblem]> = [
   [ChequeAlreadyAwaiting, FINANCE_PROBLEMS.chequeAlreadyAwaiting],
   [CreditBalanceNegative, FINANCE_PROBLEMS.creditBalanceNegative],
   [ObligationSettled, FINANCE_PROBLEMS.obligationSettled],
+  // Area 6.
+  [SalesPlanRangeInvalid, FINANCE_PROBLEMS.salesPlanRangeInvalid],
+  [SalesPlanRangeTooLong, FINANCE_PROBLEMS.salesPlanRangeTooLong],
   // A row naming a pro-forma not in the sales data now: area 1's problem.
   [SettlementProformaNotFound, FINANCE_PROBLEMS.proformaNotFound],
 ];

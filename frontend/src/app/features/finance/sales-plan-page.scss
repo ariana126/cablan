@@ -1,0 +1,152 @@
+.page {
+  max-inline-size: var(--cablan-page-width);
+  min-inline-size: 0;
+}
+
+/* Top-aligned, so an error under «تا تاریخ» grows downwards and lifts nothing beside it. */
+.plan-filters {
+  align-items: flex-start;
+}
+
+.plan-filters__customer {
+  flex: 2 1 14rem;
+  min-inline-size: 0;
+}
+
+/* The range and its clear button wrap as one, so a tablet never leaves a lone date on the next line. */
+.plan-range {
+  display: flex;
+  flex: 3 1 28rem;
+  flex-wrap: wrap;
+  gap: var(--cablan-space-4);
+  align-items: flex-start;
+  min-inline-size: 0;
+}
+
+.plan-range > app-jalali-datetime-field {
+  flex: 1 1 10rem;
+  min-inline-size: 0;
+}
+
+/* What the plan leaves out: a quiet line with an info glyph, or the attention tone for the one that
+   makes a column far too low. */
+.plan-notice {
+  display: flex;
+  gap: var(--cablan-space-2);
+  align-items: flex-start;
+  margin: 0;
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--mat-sys-body-medium);
+}
+
+.plan-notice > mat-icon,
+.plan-beyond > mat-icon {
+  flex: none;
+}
+
+.plan-notice--attention {
+  padding: var(--cablan-space-3);
+  border-radius: var(--mat-sys-corner-medium);
+  background-color: var(--mat-sys-tertiary-container);
+  color: var(--mat-sys-on-tertiary-container);
+}
+
+/* Money received that settles nothing yet: the design system's container, tone and a hairline. */
+.plan-waiting {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cablan-space-2);
+  padding: var(--cablan-space-4);
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: var(--mat-sys-corner-medium);
+  background-color: var(--mat-sys-surface-container-lowest);
+}
+
+.plan-waiting__why {
+  max-inline-size: var(--cablan-measure);
+  margin: 0;
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--mat-sys-body-medium);
+}
+
+.plan-totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cablan-space-2) var(--cablan-space-6);
+  margin: 0;
+  padding: 0;
+  font: var(--cablan-data);
+  font-weight: var(--cablan-weight-semibold);
+  font-variant-numeric: tabular-nums;
+  list-style: none;
+}
+
+/* Each kind's count and total, over the decisions' table. */
+.plan-totals--kinds {
+  padding: var(--cablan-space-3) var(--cablan-space-4);
+  border-block-end: 1px solid var(--mat-sys-outline-variant);
+}
+
+table {
+  inline-size: 100%;
+}
+
+td {
+  overflow-wrap: anywhere;
+}
+
+/* An amount never breaks: a table too wide for its sheet scrolls inside it. */
+.cell-end,
+.plan-period {
+  white-space: nowrap;
+}
+
+/* A button does not inherit its cell's tabular digits by itself. */
+.figure-button {
+  font-variant-numeric: inherit;
+}
+
+td[mat-footer-cell] {
+  font-weight: var(--cablan-weight-semibold);
+}
+
+/* As a table, a plain figure is inset like the compact buttons beside it, so a column's digits line
+   up, and a rule sets the totals apart. */
+@container stacked-table (width >= 40rem) {
+  .figure {
+    padding-inline: var(--cablan-space-2);
+  }
+
+  td[mat-footer-cell] {
+    border-block-start: 1px solid var(--mat-sys-outline);
+  }
+}
+
+/* As cards, a button gives its inset up instead, so its amount starts under its label. */
+@container stacked-table (width < 40rem) {
+  .figure-button {
+    margin-inline-start: calc(-1 * var(--cablan-space-2));
+  }
+}
+
+.record-link {
+  color: var(--mat-sys-primary);
+}
+
+.plan-beyond {
+  display: flex;
+  gap: var(--cablan-space-2);
+  align-items: flex-start;
+  margin: 0;
+  padding: var(--cablan-space-3) var(--cablan-space-4);
+  border-block-start: 1px solid var(--mat-sys-outline-variant);
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--mat-sys-body-medium);
+}
+
+.plan-empty {
+  margin: 0;
+  padding: var(--cablan-space-6) var(--cablan-space-4);
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--cablan-data);
+}

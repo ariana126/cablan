@@ -61,6 +61,9 @@ export interface InvoiceInNosa {
   /** Jalali, as the Gherkin writes it. */
   date: string;
   totalAmount: number;
+  /** Absent = not stated (area 3's tables); `null` = matching no detail account (area 6). */
+  customer?: { detailCode: string; name: string } | null;
+  /** Empty for an invoice with no pro-forma. */
   lines: { proformaNumber: string; amount: number }[];
 }
 
@@ -127,7 +130,7 @@ export const PutTheFinanceStartDate = (jalaliDate: string): Task =>
   );
 
 /**
- * «پیش‌فاکتورهای زیر در نوسا ثبت شده باشند» — exactly these pro-formas are in Nosa. The suite never
+ * Exactly these pro-formas are in Nosa. The suite never
  * reaches Nosa: under `NODE_ENV=test` the backend reads sales documents from an in-memory source,
  * which `POST testing/finance/proformas` replaces wholesale (and the between-scenario truncate
  * clears). Dates cross HTTP as ISO Gregorian, an empty «اعتبار تا» as `null`, and a customer
@@ -168,6 +171,14 @@ export const RecordProformasInNosa = (
   );
 
 /**
+ * «پیش‌فاکتورهای زیر در نوسا ثبت شده باشند» — these join what the scenario put in Nosa, after them:
+ * a pro-forma's reference is its place in the list, so the earlier ones keep theirs.
+ */
+export const AddProformasInNosa = (
+  proformas: readonly ProformaInNosa[],
+): Task => RecordProformasInNosa([...proformasInNosa, ...proformas]);
+
+/**
  * «مبلغ نهایی پیش‌فاکتور … در نوسا … شده باشد», «روش پرداخت / توضیحات پیش‌فاکتور … در نوسا … باشد»
  * (area 2) — one series-20 pro-forma changed in place in Nosa. The in-memory source keys a
  * pro-forma by its seeding position (`in-memory-<n>`), so the **same list in the same order** is
@@ -201,7 +212,7 @@ export const ChangeTheProformaInNosa = (
 };
 
 /**
- * «فاکتورهای فروش زیر در نوسا ثبت شده باشند» (area 3) — exactly these invoices are in Nosa:
+ * Exactly these invoices are in Nosa (area 3):
  * `POST testing/finance/invoices` replaces every in-memory invoice (the finance test reset clears
  * them). An invoice's `reference` is derived from its number, so a re-seed keeps it.
  */
@@ -216,6 +227,10 @@ export const RecordInvoicesInNosa = (
           number: invoice.number,
           date: jalaliDateToIsoDate(invoice.date),
           totalAmount: invoice.totalAmount,
+          // Sent only when stated: area 3's seeding stays as it was.
+          ...(invoice.customer !== undefined
+            ? { customer: invoice.customer }
+            : {}),
           lines: invoice.lines.map((line) => ({ ...line })),
         })),
       }),
@@ -228,6 +243,10 @@ export const RecordInvoicesInNosa = (
       }));
     }),
   );
+
+/** «فاکتورهای فروش زیر در نوسا ثبت شده باشند» — these join what the scenario put in Nosa. */
+export const AddInvoicesInNosa = (invoices: readonly InvoiceInNosa[]): Task =>
+  RecordInvoicesInNosa([...invoicesInNosa, ...invoices]);
 
 /**
  * One invoice changed in Nosa (area 3's mismatch and stale-proposal rules): the invoices the

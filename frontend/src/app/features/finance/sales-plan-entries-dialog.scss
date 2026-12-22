@@ -1,0 +1,23 @@
+/* Six columns need more room than a 34rem detail dialog: opened with `panelClass: 'dialog--wide'`. */
+:host {
+  display: block;
+  inline-size: 56rem;
+  max-inline-size: 100%;
+}
+
+table {
+  inline-size: 100%;
+}
+
+/* A receipt's description is free text from Nosa. */
+td {
+  overflow-wrap: anywhere;
+}
+
+.cell-end {
+  white-space: nowrap;
+}
+
+.record-link {
+  color: var(--mat-sys-primary);
+}

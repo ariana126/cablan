@@ -42,7 +42,8 @@
 @container stacked-table (width < 40rem) {
   .stacked-table table,
   .stacked-table thead,
-  .stacked-table tbody {
+  .stacked-table tbody,
+  .stacked-table tfoot:not(:empty) {
     display: block;
     inline-size: 100%;
   }
@@ -82,8 +83,13 @@
     padding: var(--cablan-space-3);
   }
 
+  /* A footer's totals are one more card, after the last row's gap. */
+  .stacked-table tfoot:not(:empty) {
+    padding: 0 var(--cablan-space-3) var(--cablan-space-3);
+  }
+
   /* One framed card per row, on the sheet's own surface: its cells one under another. */
-  .stacked-table tbody tr {
+  .stacked-table :is(tbody, tfoot) tr {
     display: flex;
     flex-direction: column;
     gap: var(--cablan-space-2);
@@ -96,7 +102,7 @@
 
   /* The label line, then the value under it across the card's full width. The one track may shrink
      and a long unbroken name or code may break, so it wraps inside the card instead of widening it. */
-  .stacked-table tbody td {
+  .stacked-table :is(tbody, tfoot) td {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: var(--cablan-space-1);
@@ -110,7 +116,7 @@
   /* The label is decoration for the eye only: `/ ''` gives it empty alternative text, so a screen
      reader announces the column header it already knows, not the same words twice. The first
      declaration is the fallback for a browser without that syntax. */
-  .stacked-table tbody td[data-label]::before {
+  .stacked-table :is(tbody, tfoot) td[data-label]::before {
     content: attr(data-label);
     content: attr(data-label) / '';
     color: var(--mat-sys-on-surface-variant);
@@ -121,13 +127,13 @@
      column header still names it in the accessibility tree. A control in it (the orders list's
      order-number button, a checklist's checkbox) keeps its own width at the start, rather than
      stretching across the card. */
-  .stacked-table tbody td:first-child[data-label] {
+  .stacked-table :is(tbody, tfoot) td:first-child[data-label] {
     justify-items: start;
     padding-block-end: var(--cablan-space-2);
     font-weight: var(--cablan-weight-semibold);
   }
 
-  .stacked-table tbody td:first-child[data-label]::before {
+  .stacked-table :is(tbody, tfoot) td:first-child[data-label]::before {
     content: none;
   }
 
@@ -154,20 +160,20 @@
   }
 
   /* An identifier's own medium weight gives way to the title's. */
-  .stacked-table tbody td:first-child[data-label] .cell-id {
+  .stacked-table :is(tbody, tfoot) td:first-child[data-label] .cell-id {
     font-weight: inherit;
   }
 
   /* A column with no visible header — the row's actions — is the card's footer, full width under a
      divider, its buttons still pushed to the end by `.cell-actions`. */
-  .stacked-table tbody td:not([data-label]) {
+  .stacked-table :is(tbody, tfoot) td:not([data-label]) {
     display: block;
     padding-block-start: var(--cablan-space-2);
     border-block-start: 1px solid var(--mat-sys-outline-variant);
   }
 
   /* Quantities and dates sit at the start, under their label, rather than at the far edge. */
-  .stacked-table tbody td .cell-end {
+  .stacked-table :is(tbody, tfoot) td .cell-end {
     margin-inline-start: 0;
   }
 }

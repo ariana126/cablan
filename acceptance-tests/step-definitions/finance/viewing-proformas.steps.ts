@@ -4,9 +4,9 @@ import { performAsTheSystemAdmin } from '../../screenplay/common/observer';
 import { proformaMovesAre } from '../../screenplay/common/proforma-audit-context';
 import { withLatinDigits } from '../../screenplay/common/persian-digits';
 import {
+  AddProformasInNosa,
   LetTheFinanceStartDateBe,
   ProformaInNosa,
-  RecordProformasInNosa,
 } from '../../screenplay/finance/sales-documents';
 import {
   EnsureTheNumberOfProformasShownIs,
@@ -28,11 +28,11 @@ Given(/^اینکه تاریخ شروع مالی ([۰-۹0-9/]+) باشد$/, (date
   performAsTheSystemAdmin(LetTheFinanceStartDateBe(withLatinDigits(date))),
 );
 
-Given('پیش‌فاکتورهای زیر در نوسا ثبت شده باشند', (table: DataTable) => {
+const proformasInNosa = (table: DataTable) => {
   // Area 1's moves in this background's scenarios are not watched in the audit log.
   proformaMovesAre('unwatched');
   return performAsTheSystemAdmin(
-    RecordProformasInNosa(
+    AddProformasInNosa(
       table.hashes().map((row): ProformaInNosa => ({
         series: Number(withLatinDigits(row['سری'])),
         number: row['شماره'],
@@ -48,7 +48,10 @@ Given('پیش‌فاکتورهای زیر در نوسا ثبت شده باشند
       })),
     ),
   );
-});
+};
+Given('پیش‌فاکتورهای زیر در نوسا ثبت شده باشند', proformasInNosa);
+// A scenario's own, added to its background's (sales-cash-plan.feature).
+Given('اینکه پیش‌فاکتورهای زیر در نوسا ثبت شده باشند', proformasInNosa);
 
 // قانون: فقط پیش‌فاکتورهای سری ۲۰ از تاریخ شروع به بعد دیده می‌شوند، جدیدترین اول
 

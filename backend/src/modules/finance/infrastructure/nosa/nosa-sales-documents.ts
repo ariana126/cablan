@@ -4,8 +4,12 @@ import { CalendarDate } from '@finance/domain/value/calendar-date.vo';
 import { ChequeStanding } from '@finance/domain/value/cheque-standing';
 import { FinanceStartDate } from '@finance/domain/value/finance-start-date.vo';
 import { LinkedInvoice } from '@finance/domain/value/linked-invoice';
-import { ProformaSummary } from '@finance/domain/value/proforma-summary';
+import {
+  ProformaCustomer,
+  ProformaSummary,
+} from '@finance/domain/value/proforma-summary';
 import { Receipt } from '@finance/domain/value/receipt';
+import { UnlinkedInvoice } from '@finance/domain/value/unlinked-invoice';
 import { Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import {
   config as SqlConfig,
@@ -44,6 +48,10 @@ import {
   ReceiptChequeRow,
   ReceiptLineRow,
 } from './receipts.sql';
+import {
+  INVOICES_WITHOUT_PROFORMA_SINCE_SQL,
+  UnlinkedInvoiceRow,
+} from './unlinked-invoices.sql';
 
 const PROFORMA_SERIES = 20;
 const REFERENCE_MAX_LENGTH = 40;
@@ -104,6 +112,7 @@ export class NosaSalesDocuments
   async invoicesLinkedSince(start: FinanceStartDate): Promise<LinkedInvoice[]> {
     return this.readInvoices(
       await this.query<LinkedInvoiceRow>(INVOICES_LINKED_SINCE_SQL, start),
+      toInvoice,
     );
   }
 
@@ -119,7 +128,22 @@ export class NosaSalesDocuments
         start,
         reference,
       ),
+      toInvoice,
     );
+  }
+
+  /** (Area 6) an invoice whose unlinked lines come to 0 or less leaves nothing out. */
+  async invoicesWithoutProformaSince(
+    start: FinanceStartDate,
+  ): Promise<UnlinkedInvoice[]> {
+    const invoices = this.readInvoices(
+      await this.query<UnlinkedInvoiceRow>(
+        INVOICES_WITHOUT_PROFORMA_SINCE_SQL,
+        start,
+      ),
+      toUnlinkedInvoice,
+    );
+    return invoices.filter((invoice) => invoice.amount > 0n);
   }
 
   // Area 4 (issue #175): receipts are the receivables account's credit lines
@@ -225,9 +249,12 @@ export class NosaSalesDocuments
     }
   }
 
-  private readInvoices(rows: LinkedInvoiceRow[]): LinkedInvoice[] {
+  private readInvoices<Row, Invoice>(
+    rows: readonly Row[],
+    read: (row: Row) => Invoice,
+  ): Invoice[] {
     try {
-      return rows.map((row) => toInvoice(row));
+      return rows.map((row) => read(row));
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
       this.logger.error(
@@ -353,19 +380,27 @@ function readProforma(row: ProformaRow): ProformaSummary {
     date: CalendarDate.fromString(row.date),
     validUntil:
       row.validUntil === null ? null : CalendarDate.fromString(row.validUntil),
-    customer:
-      row.customerKnown === 1
-        ? {
-            detailCode: (row.detailCode ?? '').trim(),
-            name: (row.customerName ?? '').trim(),
-          }
-        : null,
+    customer: customerOf(row),
     finalAmount: BigInt(row.finalAmount),
     paymentTerms: {
       method: textOrNull(row.paymentMethod),
       description: textOrNull(row.description),
     },
   };
+}
+
+/** A document's customer, or `null` when it matches no detail account. */
+function customerOf(row: {
+  customerKnown: number;
+  detailCode: string | null;
+  customerName: string | null;
+}): ProformaCustomer | null {
+  return row.customerKnown === 1
+    ? {
+        detailCode: (row.detailCode ?? '').trim(),
+        name: (row.customerName ?? '').trim(),
+      }
+    : null;
 }
 
 /** Trimmed; blank, `NULL` or not read (the list's row) is `null`. */
@@ -385,6 +420,23 @@ function toInvoice(row: LinkedInvoiceRow): LinkedInvoice {
       proformaReference: row.proformaReference,
       amountForProforma: BigInt(row.amountForProforma),
       totalAmount: BigInt(row.totalAmount),
+    };
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    throw new Error(`invoice ${row.reference}: ${reason}`);
+  }
+}
+
+function toUnlinkedInvoice(row: UnlinkedInvoiceRow): UnlinkedInvoice {
+  try {
+    const number = textOrNull(row.number);
+    if (number === null) throw new Error('no number (sart_Series)');
+    return {
+      reference: row.reference,
+      number,
+      date: CalendarDate.fromString(row.date),
+      customer: customerOf(row),
+      amount: BigInt(row.amount),
     };
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);

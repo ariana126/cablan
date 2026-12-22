@@ -65,6 +65,7 @@ const EVERY_PATH = [
   'pm-plans',
   'pm-schedule/daily',
   'pm-schedule/overview',
+  'finance/sales-plan',
   'finance/proformas',
   'finance/customer-accounts',
   'audit-log',
@@ -72,7 +73,7 @@ const EVERY_PATH = [
 ];
 
 /** Finance's pages, which exist for no one while finance is off. */
-const FINANCE_PAGES = ['finance/proformas', 'finance/customer-accounts'];
+const FINANCE_PAGES = ['finance/sales-plan', 'finance/proformas', 'finance/customer-accounts'];
 
 describe('navigation', () => {
   // Issue #78: whatever categories come and go, «مدیریت سیستم» closes the menu and «اطلاعات پایه»
@@ -187,6 +188,7 @@ describe('navigation', () => {
       '-گزارشات',
       '--داشبورد مدیریتی فنی',
       'مالی',
+      '-تراز فروش',
       '-پیش‌فاکتورها',
       '-حساب‌های مشتریان',
       'اطلاعات پایه',
@@ -305,10 +307,11 @@ describe('navigation', () => {
 
   // Finance area 0 (ADR 0012): the two sales roles reach nothing outside «مالی».
   it.each([Role.sales_accountant, Role.sales_manager])(
-    'offers a %s only «مالی» and its pro-formas while finance is on',
+    'offers a %s only «مالی», the sales cash plan first, while finance is on',
     (role) => {
       expect(outline(navigationFor(role, FINANCE_ON))).toEqual([
         'مالی',
+        '-تراز فروش',
         '-پیش‌فاکتورها',
         '-حساب‌های مشتریان',
       ]);
@@ -358,11 +361,12 @@ describe('navigation', () => {
   });
 
   it.each([
+    'finance/sales-plan',
     'finance/proformas/:reference',
     'finance/proformas/20-1405090801',
     'finance/customer-accounts/:detailCode',
     'finance/customer-accounts/02%2F1%2F002',
-  ])('lets exactly the finance staff reach a pro-forma’s page while finance is on (%s)', (path) => {
+  ])('lets exactly the finance staff reach a finance page while finance is on (%s)', (path) => {
     expect(Object.values(Role).filter((role) => canReach(path, role, FINANCE_ON))).toEqual([
       Role.system_admin,
       Role.sales_accountant,

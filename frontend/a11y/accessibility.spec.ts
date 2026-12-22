@@ -69,6 +69,8 @@ const authenticatedRoutes: string[] = [
   '/qc-equipment/e2',
   '/qc-inspection',
   '/qc-executions',
+  // Finance area 6: the sales cash plan, its figures, notices and decisions all present.
+  '/finance/sales-plan',
   // Finance area 0 (ADR 0012), with finance switched on by the `/api/features` stub: a pro-forma
   // with no validity date and one whose customer matches no detail account are among its rows.
   // Area 1 added the «وضعیت» filter and the status and flag pills to it, and a pro-forma's page:
@@ -692,6 +694,93 @@ const SAMPLE_CONVERSION_PROPOSAL = {
   version: 4,
 };
 
+/** Finance area 6: the sales cash plan, `GET /api/finance/sales-plan`, with every state on it. */
+const SALES_PLAN_CUSTOMER = { detailCode: '02/1/002', name: 'الکتریک نمونه' };
+const SAMPLE_SALES_PLAN = {
+  by: 'month',
+  from: '2026-12-22',
+  to: '2027-02-19',
+  dataUntil: '2027-02-24',
+  rows: [
+    {
+      from: '2026-12-22',
+      to: '2027-01-20',
+      received: 1770379815710,
+      cheques: 0,
+      firm: 0,
+      forecast: 0,
+      unallocated: 12000000,
+    },
+    {
+      from: '2027-01-21',
+      to: '2027-02-19',
+      received: 0,
+      cheques: 8000000,
+      firm: 7000000,
+      forecast: 28000000,
+      unallocated: 8000000,
+    },
+  ],
+  totals: {
+    received: 1770379815710,
+    cheques: 8000000,
+    firm: 7000000,
+    forecast: 28000000,
+    unallocated: 20000000,
+  },
+  entries: [
+    {
+      column: 'cheques',
+      date: '2027-01-22',
+      amount: 5000000,
+      unallocated: 5000000,
+      customer: SALES_PLAN_CUSTOMER,
+      title: 'چک 594227',
+      chequeState: 'passed-on',
+      proformaReference: null,
+    },
+    {
+      column: 'cheques',
+      date: '2027-01-25',
+      amount: 3000000,
+      unallocated: 3000000,
+      customer: { detailCode: '02/5/700', name: null },
+      title: 'چک 594300',
+      chequeState: 'in-hand',
+      proformaReference: null,
+    },
+  ],
+  decisions: [
+    {
+      kind: 'overdue-firm',
+      dueDate: '2026-12-06',
+      amount: 30000000,
+      customer: SALES_PLAN_CUSTOMER,
+      title: 'پیش‌پرداخت · 1405090801',
+      proformaReference: '1',
+    },
+    {
+      kind: 'bounced-cheque',
+      dueDate: '2026-12-26',
+      amount: 6000000,
+      customer: SALES_PLAN_CUSTOMER,
+      title: 'چک 594301',
+      proformaReference: null,
+    },
+    {
+      kind: 'proforma-missing',
+      dueDate: null,
+      amount: 4000000,
+      customer: null,
+      title: 'پیش‌فاکتور 20-1405080001',
+      proformaReference: null,
+    },
+  ],
+  waiting: { unallocated: 20000000, credit: 7000000 },
+  invoicesWithoutProforma: { count: 88, amount: 1770379815710 },
+  customers: [SALES_PLAN_CUSTOMER, { detailCode: '02/5/700', name: null }],
+};
+
 async function seedAuthenticatedPage(page: Page): Promise<void> {
   await page.addInitScript(
     ({ tokenKey, receivedAtKey, token }) => {
@@ -795,6 +884,12 @@ async function seedAuthenticatedPage(page: Page): Promise<void> {
   });
   await page.route('**/api/finance/proformas/2/invoices/inv-10347/conversion-proposal', (route) =>
     route.fulfill({ json: SAMPLE_CONVERSION_PROPOSAL }),
+  );
+  // Finance area 6: the sales cash plan in every state — zero cells, a cheque, a pro-forma with no
+  // customer, decisions that link and one that does not, and all three notices.
+  await page.route(
+    (url) => url.pathname === '/api/finance/sales-plan',
+    (route) => route.fulfill({ json: SAMPLE_SALES_PLAN }),
   );
   // Finance area 4: the customer accounts, and one account by `?detailCode=` — matched on the
   // pathname, since a glob would have to spell out the query.
@@ -3171,6 +3266,14 @@ for (const colourScheme of colourSchemes) {
 /** Finance area 4: the account whose page and dialogs are audited. */
 const ACCOUNT_ROUTE = '/finance/customer-accounts/02%2F1%2F002';
 
+/** Finance area 6: a figure of the sales cash plan opened on the records it is made of. */
+async function openSalesPlanFigure(page: Page): Promise<void> {
+  await page.getByRole('button', { name: /^چک‌های دریافتی بهمن ۱۴۰۵/ }).click();
+  await expect(
+    page.getByRole('dialog', { name: 'چک‌های دریافتی · بهمن ۱۴۰۵', exact: true }),
+  ).toBeVisible();
+}
+
 /** Finance area 4: the account list searched for a customer it does not hold. */
 async function searchForNoAccount(page: Page): Promise<void> {
   await page.getByRole('searchbox', { name: 'جستجوی نام یا کد تفصیلی', exact: true }).fill('تهران');
@@ -3307,6 +3410,13 @@ for (const colourScheme of colourSchemes) {
       await dialog.getByRole('button', { name: 'ثبت', exact: true }).click();
       await expect(dialog.getByText('دلیل را بنویسید.')).toBeVisible();
     });
+  });
+
+  test(`a sales cash plan figure's records have no WCAG A or AA accessibility violations (${colourScheme})`, async ({
+    page,
+  }) => {
+    await seedAuthenticatedPage(page);
+    await auditRoute(page, '/finance/sales-plan', colourScheme, openSalesPlanFigure);
   });
 
   test(`/finance/customer-accounts searched with no match has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
@@ -4643,6 +4753,14 @@ test.describe('on a phone, portrait', () => {
   }
 
   for (const colourScheme of colourSchemes) {
+    test(`a sales cash plan figure's records have no violations and no sideways scroll at ${phone.width}px (${colourScheme})`, async ({
+      page,
+    }) => {
+      await seedAuthenticatedPage(page);
+      await auditRoute(page, '/finance/sales-plan', colourScheme, openSalesPlanFigure);
+      await expectNoSidewaysScroll(page);
+    });
+
     test(`/finance/customer-accounts searched with no match has no violations and no sideways scroll at ${phone.width}px (${colourScheme})`, async ({
       page,
     }) => {

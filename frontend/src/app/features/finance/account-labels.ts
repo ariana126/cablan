@@ -117,6 +117,11 @@ export function receiptKindText(receipt: Pick<AppReceipt, 'kind'>): string {
   return receipt.kind === null ? NOTHING : RECEIPT_KIND_LABELS[receipt.kind];
 }
 
+/** What became of a cheque, in a word or two — the sales cash plan's «وضعیت چک». */
+export function chequeStateLabel(state: AppChequeState): string {
+  return CHEQUE_STATE_LABELS[state];
+}
+
 /**
  * «وضعیت چک»: what became of a split cheque, followed by the day it bounced while it is bounced or
  * handed back — «برگشتی ۱۴۰۵/۱۰/۰۲»; «-» for anything else a receipt can be.
@@ -125,7 +130,7 @@ export function chequeStateText({ cheque }: Pick<AppReceipt, 'cheque'>): string 
   if (cheque === null) {
     return NOTHING;
   }
-  const label = CHEQUE_STATE_LABELS[cheque.state];
+  const label = chequeStateLabel(cheque.state);
   const dated = cheque.state === 'bounced' || cheque.state === 'handed-back';
   return dated && cheque.bouncedOn !== null
     ? `${label} ${formatJalaliCalendarDate(cheque.bouncedOn)}`

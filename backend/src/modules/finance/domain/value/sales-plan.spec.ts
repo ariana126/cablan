@@ -1,0 +1,566 @@
+import { CalendarDate } from './calendar-date.vo';
+import { ChequeStanding } from './cheque-standing';
+import { Receipt } from './receipt';
+import {
+  planAmounts,
+  PlanDecision,
+  PlanEntry,
+  PlanObligation,
+  PlanProforma,
+  PlanReceipt,
+  salesPlan,
+} from './sales-plan';
+
+const day = (iso: string) => CalendarDate.fromString(iso);
+const TODAY = day('2026-12-31');
+const YESTERDAY = day('2026-12-30');
+const CUSTOMER = { detailCode: '02/1/002', name: 'الکتریک پارس' };
+const NOTHING = { entries: [], decisions: [] };
+
+function obligation(overrides: Partial<PlanObligation> = {}): PlanObligation {
+  return {
+    title: 'قسط 1',
+    kind: 'firm',
+    dueDate: day('2027-01-21'),
+    stillOwed: 14_000_000n,
+    ...overrides,
+  };
+}
+
+function proforma(
+  obligations: PlanObligation[],
+  overrides: Partial<PlanProforma> = {},
+): PlanProforma {
+  return {
+    reference: 'ref-1',
+    number: '1405090801',
+    customer: CUSTOMER,
+    finalAmount: 100_000_000n,
+    mismatched: false,
+    termsIncomplete: false,
+    obligations,
+    ...overrides,
+  };
+}
+
+/** A deposit in voucher 520 on 2026-12-15, nothing used of it. */
+function deposit(
+  amount: bigint,
+  overrides: Partial<PlanReceipt> = {},
+  facts: Partial<Receipt> = {},
+): PlanReceipt {
+  return {
+    reference: 'rcp-520-1',
+    receipt: {
+      reference: 'rcp-520-1',
+      kind: 'cash',
+      customer: CUSTOMER,
+      date: day('2026-12-15'),
+      voucherNumber: '520',
+      lineInVoucher: null,
+      description: 'واریز به ملی 6007',
+      cheque: null,
+      amount,
+      chequeMismatch: false,
+      ...facts,
+    },
+    customer: CUSTOMER,
+    used: 0n,
+    unallocated: amount,
+    setAside: false,
+    bouncedFlag: null,
+    ...overrides,
+  };
+}
+
+/** Cheque 594227 of 8,000,000 due 2027-01-22. */
+function cheque(
+  standing: ChequeStanding,
+  overrides: Partial<PlanReceipt> = {},
+): PlanReceipt {
+  return deposit(8_000_000n, overrides, {
+    kind: 'cheque',
+    description: null,
+    cheque: {
+      number: '594227',
+      bank: null,
+      dueDate: day('2027-01-22'),
+      standing,
+    },
+  });
+}
+
+const BOUNCED: ChequeStanding = {
+  state: 'bounced',
+  bounce: { reference: 'mv-3', on: day('2026-12-23') },
+};
+
+function planOf(sources: {
+  proformas?: PlanProforma[];
+  receipts?: PlanReceipt[];
+}) {
+  return salesPlan({ today: TODAY, proformas: [], receipts: [], ...sources });
+}
+
+/** An entry of the pro-forma's first instalment. */
+function entry(overrides: Partial<PlanEntry>): PlanEntry {
+  return {
+    column: 'firm',
+    date: day('2027-01-21'),
+    amount: 14_000_000n,
+    unallocated: 0n,
+    customer: CUSTOMER,
+    title: 'قسط 1 · 1405090801',
+    chequeState: null,
+    proformaReference: 'ref-1',
+    ...overrides,
+  };
+}
+
+/** A decision about the pro-forma itself. */
+function decision(overrides: Partial<PlanDecision>): PlanDecision {
+  return {
+    kind: 'proforma-mismatch',
+    dueDate: null,
+    amount: 100_000_000n,
+    customer: CUSTOMER,
+    title: 'پیش‌فاکتور 1405090801',
+    proformaReference: 'ref-1',
+    ...overrides,
+  };
+}
+
+describe('salesPlan', () => {
+  describe('receipts', () => {
+    it('counts a deposit whole on its date', () => {
+      const receipts = [
+        deposit(20_000_000n, { used: 13_000_000n, unallocated: 7_000_000n }),
+      ];
+
+      expect(planOf({ receipts })).toEqual({
+        entries: [
+          entry({
+            column: 'received',
+            date: day('2026-12-15'),
+            amount: 20_000_000n,
+            unallocated: 7_000_000n,
+            title: 'واریز به ملی 6007',
+            proformaReference: null,
+          }),
+        ],
+        decisions: [],
+      });
+    });
+
+    it.each<[string, string | null, string]>([
+      ['its description, trimmed', ' واریز به ملت ', 'واریز به ملت'],
+      ['its voucher without a description', null, 'دریافت سند 520'],
+      ['its voucher when the description is blank', '  ', 'دریافت سند 520'],
+    ])(
+      'names a receipt other than a cheque by %s',
+      (_case, description, title) => {
+        const receipts = [
+          deposit(1n, {}, { description }),
+          deposit(1n, {}, { description, chequeMismatch: true }),
+        ];
+
+        const { entries, decisions } = planOf({ receipts });
+
+        expect([...entries, ...decisions].map((each) => each.title)).toEqual([
+          title,
+          title,
+        ]);
+      },
+    );
+
+    it('names a cheque by its number, whatever its description', () => {
+      const received = cheque({ state: 'in-hand', bounce: null });
+      const receipt = { ...received.receipt!, description: 'دریافت چک' };
+
+      const { entries } = planOf({ receipts: [{ ...received, receipt }] });
+
+      expect(entries[0].title).toBe('چک 594227');
+    });
+
+    it('counts a cheque on its due date, never its receipt date', () => {
+      const receipts = [cheque({ state: 'passed-on', bounce: null })];
+
+      expect(planOf({ receipts })).toEqual({
+        entries: [
+          entry({
+            column: 'cheques',
+            date: day('2027-01-22'),
+            amount: 8_000_000n,
+            unallocated: 8_000_000n,
+            title: 'چک 594227',
+            chequeState: 'passed-on',
+            proformaReference: null,
+          }),
+        ],
+        decisions: [],
+      });
+    });
+
+    it.each<[string, PlanReceipt]>([
+      ['a deposit', deposit(4_300_000n, { setAside: true, unallocated: 0n })],
+      [
+        'a line that doesn’t match its cheques',
+        deposit(
+          4_300_000n,
+          { setAside: true, unallocated: 0n },
+          { kind: 'cheque', chequeMismatch: true },
+        ),
+      ],
+      ['a bounced cheque', cheque(BOUNCED, { setAside: true })],
+    ])('counts a set-aside receipt nowhere: %s', (_case, receipt) => {
+      expect(planOf({ receipts: [receipt] })).toEqual(NOTHING);
+    });
+
+    it.each(['bounced-cheque', 'bounced-cheque-awaiting'] as const)(
+      'lists a bounced cheque that paid something (%s)',
+      (bouncedFlag) => {
+        const receipts = [
+          cheque(BOUNCED, { used: 5_000_000n, unallocated: 0n, bouncedFlag }),
+        ];
+
+        expect(planOf({ receipts })).toEqual({
+          entries: [],
+          decisions: [
+            decision({
+              kind: bouncedFlag,
+              dueDate: day('2027-01-22'),
+              amount: 8_000_000n,
+              title: 'چک 594227',
+              proformaReference: null,
+            }),
+          ],
+        });
+      },
+    );
+
+    it('drops a bounced cheque that paid nothing', () => {
+      const receipts = [cheque(BOUNCED, { unallocated: 0n })];
+
+      expect(planOf({ receipts })).toEqual(NOTHING);
+    });
+
+    it('lists a line that doesn’t match its cheques', () => {
+      const receipts = [
+        deposit(15_000_000n, {}, { kind: 'cheque', chequeMismatch: true }),
+      ];
+
+      expect(planOf({ receipts })).toEqual({
+        entries: [],
+        decisions: [
+          decision({
+            kind: 'cheque-mismatch',
+            amount: 15_000_000n,
+            title: 'واریز به ملی 6007',
+            proformaReference: null,
+          }),
+        ],
+      });
+    });
+
+    it.each<[string, PlanReceipt]>([
+      [
+        'a deposit',
+        deposit(10_000_000n, { used: 12_000_000n, unallocated: 0n }),
+      ],
+      [
+        'a line that doesn’t match its cheques either',
+        deposit(
+          10_000_000n,
+          { used: 12_000_000n, unallocated: 0n },
+          { chequeMismatch: true },
+        ),
+      ],
+    ])(
+      'lists a receipt used beyond its amount, whole: %s',
+      (_case, receipt) => {
+        expect(planOf({ receipts: [receipt] })).toEqual({
+          entries: [],
+          decisions: [
+            decision({
+              kind: 'receipt-mismatch',
+              amount: 10_000_000n,
+              title: 'واریز به ملی 6007',
+              proformaReference: null,
+            }),
+          ],
+        });
+      },
+    );
+
+    it('lists a bounced cheque used beyond its amount as a receipt mismatch alone', () => {
+      const receipts = [
+        cheque(BOUNCED, {
+          used: 9_000_000n,
+          unallocated: 0n,
+          bouncedFlag: 'bounced-cheque',
+        }),
+      ];
+
+      expect(planOf({ receipts })).toEqual({
+        entries: [],
+        decisions: [
+          decision({
+            kind: 'receipt-mismatch',
+            amount: 8_000_000n,
+            title: 'چک 594227',
+            proformaReference: null,
+          }),
+        ],
+      });
+    });
+
+    it('lists a used receipt no longer held', () => {
+      const receipts = [
+        deposit(0n, { receipt: null, used: 12_000_000n, unallocated: 0n }),
+      ];
+
+      expect(planOf({ receipts })).toEqual({
+        entries: [],
+        decisions: [
+          decision({
+            kind: 'receipt-mismatch',
+            amount: 12_000_000n,
+            title: 'دریافت rcp-520-1',
+            proformaReference: null,
+          }),
+        ],
+      });
+    });
+
+    it('drops a receipt no longer held that paid nothing', () => {
+      const receipts = [deposit(0n, { receipt: null })];
+
+      expect(planOf({ receipts })).toEqual(NOTHING);
+    });
+  });
+
+  describe('pro-formas', () => {
+    it('counts what obligations still owe', () => {
+      const proformas = [
+        proforma([
+          obligation(),
+          obligation({
+            title: 'قسط 2',
+            kind: 'forecast',
+            dueDate: day('2027-02-20'),
+            stillOwed: 21_000_000n,
+          }),
+        ]),
+      ];
+
+      expect(planOf({ proformas })).toEqual({
+        entries: [
+          entry({ column: 'firm', amount: 14_000_000n }),
+          entry({
+            column: 'forecast',
+            date: day('2027-02-20'),
+            amount: 21_000_000n,
+            title: 'قسط 2 · 1405090801',
+          }),
+        ],
+        decisions: [],
+      });
+    });
+
+    it('keeps an obligation due today and lists yesterday’s', () => {
+      const proformas = [
+        proforma([
+          obligation({ dueDate: TODAY }),
+          obligation({ dueDate: YESTERDAY }),
+          obligation({ kind: 'forecast', dueDate: YESTERDAY }),
+        ]),
+      ];
+      const overdue = {
+        dueDate: YESTERDAY,
+        amount: 14_000_000n,
+        title: 'قسط 1 · 1405090801',
+      };
+
+      expect(planOf({ proformas })).toEqual({
+        entries: [entry({ date: TODAY })],
+        decisions: [
+          decision({ kind: 'overdue-firm', ...overdue }),
+          decision({ kind: 'overdue-forecast', ...overdue }),
+        ],
+      });
+    });
+
+    it.each<[string, Partial<PlanObligation>, Partial<PlanProforma>]>([
+      ['ahead', {}, {}],
+      ['overdue', { dueDate: YESTERDAY }, {}],
+      ['mismatched', {}, { mismatched: true }],
+      ['no longer held', {}, { number: null }],
+      ['of incomplete terms', {}, { termsIncomplete: true }],
+    ])('leaves out what is fully settled: %s', (_case, due, facts) => {
+      const proformas = [
+        proforma([obligation({ stillOwed: 0n, ...due })], facts),
+      ];
+
+      expect(planOf({ proformas })).toEqual(NOTHING);
+    });
+
+    it('takes a mismatched pro-forma out whole, once', () => {
+      const proformas = [
+        proforma(
+          [
+            obligation({ dueDate: YESTERDAY, stillOwed: 30_000_000n }),
+            obligation({ kind: 'forecast', stillOwed: 70_000_000n }),
+          ],
+          {
+            mismatched: true,
+            termsIncomplete: true,
+            finalAmount: 110_000_000n,
+          },
+        ),
+      ];
+
+      expect(planOf({ proformas })).toEqual({
+        entries: [],
+        decisions: [
+          decision({ kind: 'proforma-mismatch', amount: 100_000_000n }),
+        ],
+      });
+    });
+
+    it('lists a pro-forma no longer held, before anything else about it', () => {
+      const proformas = [
+        proforma([obligation({ dueDate: YESTERDAY, stillOwed: 30_000_000n })], {
+          number: null,
+          customer: null,
+          finalAmount: 0n,
+          mismatched: true,
+          termsIncomplete: true,
+        }),
+      ];
+
+      expect(planOf({ proformas })).toEqual({
+        entries: [],
+        decisions: [
+          decision({
+            kind: 'proforma-missing',
+            amount: 30_000_000n,
+            customer: null,
+            title: 'پیش‌فاکتور ref-1',
+            proformaReference: null,
+          }),
+        ],
+      });
+    });
+
+    it('lists incomplete terms at the final amount when nothing is owed yet', () => {
+      const proformas = [
+        proforma([], { termsIncomplete: true, finalAmount: 50_000_000n }),
+      ];
+
+      expect(planOf({ proformas })).toEqual({
+        entries: [],
+        decisions: [
+          decision({ kind: 'incomplete-terms', amount: 50_000_000n }),
+        ],
+      });
+    });
+
+    it('lists incomplete terms at what is owed otherwise', () => {
+      const proformas = [
+        proforma([obligation({ stillOwed: 30_000_000n })], {
+          termsIncomplete: true,
+          finalAmount: 50_000_000n,
+        }),
+      ];
+
+      expect(planOf({ proformas })).toEqual({
+        entries: [],
+        decisions: [
+          decision({ kind: 'incomplete-terms', amount: 30_000_000n }),
+        ],
+      });
+    });
+  });
+
+  it('orders entries by date, column, then title', () => {
+    const on = day('2027-01-22');
+    const { entries } = planOf({
+      proformas: [
+        proforma([
+          obligation({ title: 'قسط 10', dueDate: on }),
+          obligation({ title: 'قسط 2', dueDate: on }),
+          obligation({ kind: 'forecast', dueDate: on }),
+          obligation(),
+        ]),
+      ],
+      receipts: [
+        cheque({ state: 'in-hand', bounce: null }),
+        deposit(1n, {}, { date: on }),
+      ],
+    });
+
+    expect(entries.map((each) => [each.column, each.title])).toEqual([
+      ['firm', 'قسط 1 · 1405090801'],
+      ['received', 'واریز به ملی 6007'],
+      ['cheques', 'چک 594227'],
+      ['firm', 'قسط 2 · 1405090801'],
+      ['firm', 'قسط 10 · 1405090801'],
+      ['forecast', 'قسط 1 · 1405090801'],
+    ]);
+  });
+
+  it('orders decisions by kind, due date, then title', () => {
+    const { decisions } = planOf({
+      proformas: [
+        proforma([obligation()], { mismatched: true, number: '2' }),
+        proforma([obligation()], { mismatched: true, number: '1' }),
+        proforma([
+          obligation({ title: 'ب', dueDate: YESTERDAY }),
+          obligation({ title: 'الف', dueDate: YESTERDAY }),
+          obligation({ title: 'ج', dueDate: day('2026-12-01') }),
+        ]),
+      ],
+      receipts: [deposit(1n, {}, { chequeMismatch: true })],
+    });
+
+    expect(decisions.map((each) => each.title)).toEqual([
+      'ج · 1405090801',
+      'الف · 1405090801',
+      'ب · 1405090801',
+      'واریز به ملی 6007',
+      'پیش‌فاکتور 1',
+      'پیش‌فاکتور 2',
+    ]);
+  });
+});
+
+describe('planAmounts', () => {
+  it('adds each column apart, unallocated from receipts and cheques', () => {
+    const entries = [
+      entry({ column: 'received', amount: 20n, unallocated: 7n }),
+      entry({ column: 'received', amount: 5n, unallocated: 0n }),
+      entry({ column: 'cheques', amount: 8n, unallocated: 8n }),
+      entry({ column: 'firm', amount: 14n }),
+      entry({ column: 'forecast', amount: 21n }),
+      entry({ column: 'forecast', amount: 1n }),
+    ];
+
+    expect(planAmounts(entries)).toEqual({
+      received: 25n,
+      cheques: 8n,
+      firm: 14n,
+      forecast: 22n,
+      unallocated: 15n,
+    });
+  });
+
+  it('is nothing for no entry', () => {
+    expect(planAmounts([])).toEqual({
+      received: 0n,
+      cheques: 0n,
+      firm: 0n,
+      forecast: 0n,
+      unallocated: 0n,
+    });
+  });
+});

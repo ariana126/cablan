@@ -7,7 +7,7 @@ import { JalaliDateTimeFieldElements } from '../ui/jalali-datetime-field';
 import { fromRenderedNumber, toPersianDigits } from './persian-digits';
 
 /** The Jalali months, as the calendar spells them in its cells' accessible names. */
-const JALALI_MONTH_NAMES = [
+export const JALALI_MONTH_NAMES = [
   'فروردین',
   'اردیبهشت',
   'خرداد',

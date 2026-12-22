@@ -93,7 +93,7 @@ SalesPlanDecisionView = {
 **`DecisionKind`**, in this order, with its label:
 `overdue-firm` «تعهد قطعی سررسیدگذشته» | `overdue-forecast` «پیش‌بینی سررسیدگذشته» | `bounced-cheque` «چک برگشتی» | `bounced-cheque-awaiting` «چک برگشتی در انتظار وصول» | `cheque-mismatch` «مغایرت چک» | `receipt-mismatch` «مغایرت دریافت» | `proforma-mismatch` «مغایرت پیش‌فاکتور» | `proforma-missing` «پیش‌فاکتور یافت نشد» | `incomplete-terms` «شرایط تسویه ناقص».
 
-**Titles:** an obligation's is `<obligationTitle> · <pro-forma number>`; a receipt's is `receiptLabel`; a pro-forma item's is `پیش‌فاکتور <number>`, or `پیش‌فاکتور <reference>` when it is missing.
+**Titles:** an obligation's is `<obligationTitle> · <pro-forma number>`; a cheque's is `receiptLabel`, any other receipt's is its description in Nosa, or `receiptLabel` when it has none (amended while building: the agreed scenario shows the description); a pro-forma item's is `پیش‌فاکتور <number>`, or `پیش‌فاکتور <reference>` when it is missing.
 
 **`dueDate` of a decision:** the obligation's, for the two overdue kinds; the cheque's, for the two bounced kinds; null otherwise.
 

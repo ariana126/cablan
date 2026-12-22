@@ -178,6 +178,12 @@ export const routes: Routes = [
     title: 'برنامه PM · کابلان',
     load: () => import('./features/pm-schedule/pm-overview-page').then((m) => m.PmOverviewPage),
   }),
+  // Finance area 6: the sales cash plan, by Jalali month or day.
+  guardedRoute({
+    path: 'finance/sales-plan',
+    title: 'تراز فروش · کابلان',
+    load: () => import('./features/finance/sales-plan-page').then((m) => m.SalesPlanPage),
+  }),
   // Finance area 0 (ADR 0012): while finance is off, a bookmark here lands home (`guardedRoute`).
   guardedRoute({
     path: 'finance/proformas',

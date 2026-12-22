@@ -36,10 +36,10 @@ import {
   thatProforma,
 } from '../../screenplay/finance/proforma-status';
 import {
+  AddInvoicesInNosa,
   ChangeTheInvoiceAmountInNosa,
   DeleteTheInvoiceInNosa,
   InvoiceInNosa,
-  RecordInvoicesInNosa,
   UnlinkTheInvoiceInNosa,
 } from '../../screenplay/finance/sales-documents';
 import {
@@ -71,27 +71,49 @@ const firmChangesFrom = (table: DataTable) =>
 const shrinkChangesFrom = (table: DataTable) =>
   table.hashes().map(shrinkChangeFromGherkin);
 
+const invoiceCustomerFrom = (
+  row: Record<string, string>,
+): Pick<InvoiceInNosa, 'customer'> => {
+  const detailCode = row['کد تفصیلی']?.trim();
+  if (detailCode === undefined) {
+    return {};
+  }
+  return {
+    customer:
+      detailCode === '-' ? null : { detailCode, name: row['مشتری'].trim() },
+  };
+};
+
 /**
  * «فاکتورهای فروش زیر در نوسا ثبت شده باشند» — one Gherkin row per (invoice, pro-forma) line,
- * grouped by number into one invoice with several lines, in the table's order.
+ * grouped by number into one invoice with several lines, in the table's order. «-» for the
+ * pro-forma is an invoice with no pro-forma line; the customer is sent only where the table has its
+ * columns (sales-cash-plan.feature), «-» being none.
  */
 const invoicesFrom = (table: DataTable): InvoiceInNosa[] => {
   const invoices: InvoiceInNosa[] = [];
   for (const row of table.hashes()) {
     const number = row['شماره'].trim();
-    const line = {
-      proformaNumber: row['پیش‌فاکتور'].trim(),
-      amount: Number(withLatinDigits(row['مبلغ برای پیش‌فاکتور'])),
-    };
+    const proformaNumber = row['پیش‌فاکتور'].trim();
+    const lines =
+      proformaNumber === '-'
+        ? []
+        : [
+            {
+              proformaNumber,
+              amount: Number(withLatinDigits(row['مبلغ برای پیش‌فاکتور'])),
+            },
+          ];
     const invoice = invoices.find((candidate) => candidate.number === number);
     if (invoice) {
-      invoice.lines.push(line);
+      invoice.lines.push(...lines);
     } else {
       invoices.push({
         number,
         date: withLatinDigits(row['تاریخ'].trim()),
         totalAmount: Number(withLatinDigits(row['مبلغ کل'])),
-        lines: [line],
+        ...invoiceCustomerFrom(row),
+        lines,
       });
     }
   }
@@ -112,7 +134,7 @@ Given(
 );
 
 const invoicesInNosa = (table: DataTable) =>
-  performAsTheSystemAdmin(RecordInvoicesInNosa(invoicesFrom(table)));
+  performAsTheSystemAdmin(AddInvoicesInNosa(invoicesFrom(table)));
 Given('فاکتورهای فروش زیر در نوسا ثبت شده باشند', invoicesInNosa);
 Given('اینکه فاکتورهای فروش زیر در نوسا ثبت شده باشند', invoicesInNosa);
 

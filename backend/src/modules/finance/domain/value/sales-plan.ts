@@ -1,0 +1,273 @@
+import { BOUNCED_CHEQUE_FLAGS, BouncedChequeFlag } from './account-flags';
+import { CalendarDate } from './calendar-date.vo';
+import { ChequeState } from './cheque-standing';
+import { ObligationKind } from './obligation';
+import { bounceOf, Receipt, receiptLabel } from './receipt';
+
+/** The plan's columns (area 6, design §4.1), in this order. */
+export const PLAN_COLUMNS = [
+  'received',
+  'cheques',
+  'firm',
+  'forecast',
+] as const;
+export type PlanColumn = (typeof PLAN_COLUMNS)[number];
+
+/** What is left out of the plan for someone to decide on (design §4.4), in the contract's order. */
+export const DECISION_KINDS = [
+  'overdue-firm',
+  'overdue-forecast',
+  ...BOUNCED_CHEQUE_FLAGS,
+  'cheque-mismatch',
+  'receipt-mismatch',
+  'proforma-mismatch',
+  'proforma-missing',
+  'incomplete-terms',
+] as const;
+export type DecisionKind = (typeof DECISION_KINDS)[number];
+
+export interface PlanCustomer {
+  readonly detailCode: string;
+  /** `null` when the sales data names the customer nowhere now. */
+  readonly name: string | null;
+}
+
+/** An active obligation. */
+export interface PlanObligation {
+  readonly title: string;
+  readonly kind: ObligationKind;
+  readonly dueDate: CalendarDate;
+  /** In Rial, every account's settlements counted. */
+  readonly stillOwed: bigint;
+}
+
+/** What the plan reads of a pro-forma: the sales data's facts now, and its record's. */
+export interface PlanProforma {
+  readonly reference: string;
+  /** `null`: the sales data no longer holds it from the start date on. */
+  readonly number: string | null;
+  /** Its customer now; `null` when it matches no detail account. */
+  readonly customer: PlanCustomer | null;
+  readonly finalAmount: bigint;
+  /** Its obligations, an invoice of it or its customer no longer match the sales data. */
+  readonly mismatched: boolean;
+  readonly termsIncomplete: boolean;
+  /** The active ones alone. */
+  readonly obligations: readonly PlanObligation[];
+}
+
+/** What the plan reads of a receipt, on the account of `customer`. */
+export interface PlanReceipt {
+  readonly reference: string;
+  /** `null`: the sales data does not hold it as this customer's from the start date on. */
+  readonly receipt: Receipt | null;
+  readonly customer: PlanCustomer;
+  /** In Rial: allocated and moved to credit. */
+  readonly used: bigint;
+  readonly unallocated: bigint;
+  readonly setAside: boolean;
+  /** Set when it is a bounced cheque something is used of. */
+  readonly bouncedFlag: BouncedChequeFlag | null;
+}
+
+/** An amount in the plan: one record, in one column, on one day. */
+export interface PlanEntry {
+  readonly column: PlanColumn;
+  readonly date: CalendarDate;
+  readonly amount: bigint;
+  /** The part of a receipt neither allocated nor moved to credit; 0 for an obligation. */
+  readonly unallocated: bigint;
+  readonly customer: PlanCustomer | null;
+  readonly title: string;
+  readonly chequeState: ChequeState | null;
+  readonly proformaReference: string | null;
+}
+
+/** An amount left out of the plan until someone decides on it. */
+export interface PlanDecision {
+  readonly kind: DecisionKind;
+  readonly dueDate: CalendarDate | null;
+  readonly amount: bigint;
+  readonly customer: PlanCustomer | null;
+  readonly title: string;
+  readonly proformaReference: string | null;
+}
+
+/** The columns' totals, in Rial, `unallocated` being part of the first two. */
+export interface PlanAmounts {
+  readonly received: bigint;
+  readonly cheques: bigint;
+  readonly firm: bigint;
+  readonly forecast: bigint;
+  readonly unallocated: bigint;
+}
+
+export interface SalesPlanItems {
+  readonly entries: PlanEntry[];
+  readonly decisions: PlanDecision[];
+}
+
+/**
+ * What counts in the sales plan and what is left out of it to be decided on
+ * (area 6, design §4.1, §4.4) — each amount in one place at most: a receipt
+ * is a column's or a decision's, whole; a pro-forma out of step with the
+ * sales data is one decision for all it still owes. What owes nothing, or
+ * leaves nothing to decide, is in neither. Sorted: the entries by date,
+ * column, then title; the decisions by kind, due date, then title.
+ */
+export function salesPlan(sources: {
+  today: CalendarDate;
+  proformas: readonly PlanProforma[];
+  receipts: readonly PlanReceipt[];
+}): SalesPlanItems {
+  const placed = [
+    ...sources.receipts.map((receipt) => placeReceipt(receipt)),
+    ...sources.proformas.flatMap((proforma) =>
+      placeProforma(proforma, sources.today),
+    ),
+  ];
+  return {
+    entries: placed
+      .flatMap((item) => (item !== null && 'column' in item ? [item] : []))
+      .filter((entry) => entry.amount > 0n)
+      .toSorted(
+        (left, right) =>
+          byDate(left.date, right.date) ||
+          PLAN_COLUMNS.indexOf(left.column) -
+            PLAN_COLUMNS.indexOf(right.column) ||
+          byTitle(left, right),
+      ),
+    decisions: placed
+      .flatMap((item) => (item !== null && 'kind' in item ? [item] : []))
+      .filter((decision) => decision.amount > 0n)
+      .toSorted(
+        (left, right) =>
+          DECISION_KINDS.indexOf(left.kind) -
+            DECISION_KINDS.indexOf(right.kind) ||
+          byDate(left.dueDate, right.dueDate) ||
+          byTitle(left, right),
+      ),
+  };
+}
+
+/** Each column added up apart; `unallocated` over the receipts and cheques. */
+export function planAmounts(entries: readonly PlanEntry[]): PlanAmounts {
+  const total = (column: PlanColumn) =>
+    entries
+      .filter((entry) => entry.column === column)
+      .reduce((sum, entry) => sum + entry.amount, 0n);
+  return {
+    received: total('received'),
+    cheques: total('cheques'),
+    firm: total('firm'),
+    forecast: total('forecast'),
+    unallocated: entries.reduce((sum, entry) => sum + entry.unallocated, 0n),
+  };
+}
+
+/** Design §4.4's order for a receipt: set aside, no longer what was used, unlike its cheques, bounced, then a column. */
+function placeReceipt(item: PlanReceipt): PlanEntry | PlanDecision | null {
+  const { receipt, used, customer } = item;
+  if (item.setAside) return null;
+  const about = {
+    customer,
+    title: receiptTitle(receipt, item.reference),
+    proformaReference: null,
+  };
+  if (receipt === null) {
+    return { ...about, kind: 'receipt-mismatch', dueDate: null, amount: used };
+  }
+  const amount = receipt.amount;
+  if (used > amount) {
+    return { ...about, kind: 'receipt-mismatch', dueDate: null, amount };
+  }
+  if (receipt.chequeMismatch) {
+    return { ...about, kind: 'cheque-mismatch', dueDate: null, amount };
+  }
+  const { cheque } = receipt;
+  if (cheque !== null && bounceOf(receipt) !== null) {
+    // Nothing used of it: nothing to decide (area 5, design §5.3).
+    return item.bouncedFlag === null
+      ? null
+      : { ...about, kind: item.bouncedFlag, dueDate: cheque.dueDate, amount };
+  }
+  return {
+    ...about,
+    column: cheque === null ? 'received' : 'cheques',
+    date: cheque === null ? receipt.date : cheque.dueDate,
+    amount,
+    unallocated: item.unallocated,
+    chequeState: cheque?.standing.state ?? null,
+  };
+}
+
+/** A cheque by its number; any other receipt by what the sales data says of it, else by its voucher (`receiptLabel`). */
+function receiptTitle(receipt: Receipt | null, reference: string): string {
+  const description =
+    receipt?.cheque === null ? receipt.description?.trim() : undefined;
+  return description || receiptLabel(receipt, reference);
+}
+
+/** Design §4.4's order for a pro-forma: not held, mismatched, incomplete terms — each for all of it — then each obligation. */
+function placeProforma(
+  proforma: PlanProforma,
+  today: CalendarDate,
+): (PlanEntry | PlanDecision)[] {
+  const { reference, number, customer, obligations } = proforma;
+  const owed = obligations.reduce((sum, each) => sum + each.stillOwed, 0n);
+  if (number === null) {
+    return [
+      {
+        kind: 'proforma-missing',
+        dueDate: null,
+        amount: owed,
+        customer: null,
+        title: `پیش‌فاکتور ${reference}`,
+        proformaReference: null,
+      },
+    ];
+  }
+  const whole = {
+    dueDate: null,
+    customer,
+    title: `پیش‌فاکتور ${number}`,
+    proformaReference: reference,
+  };
+  if (proforma.mismatched) {
+    return [{ ...whole, kind: 'proforma-mismatch', amount: owed }];
+  }
+  if (proforma.termsIncomplete) {
+    const amount = obligations.length === 0 ? proforma.finalAmount : owed;
+    return [{ ...whole, kind: 'incomplete-terms', amount }];
+  }
+  return obligations.map(({ kind, dueDate, stillOwed, title }) => {
+    const about = {
+      amount: stillOwed,
+      customer,
+      title: `${title} · ${number}`,
+      proformaReference: reference,
+    };
+    return dueDate.isBefore(today)
+      ? { ...about, kind: `overdue-${kind}` as const, dueDate }
+      : {
+          ...about,
+          column: kind,
+          date: dueDate,
+          unallocated: 0n,
+          chequeState: null,
+        };
+  });
+}
+
+/** Earliest first, no date last. */
+function byDate(left: CalendarDate | null, right: CalendarDate | null): number {
+  if (left === null || right === null) {
+    return Number(left === null) - Number(right === null);
+  }
+  if (left.isBefore(right)) return -1;
+  return left.isAfter(right) ? 1 : 0;
+}
+
+function byTitle(left: { title: string }, right: { title: string }): number {
+  return left.title.localeCompare(right.title, 'fa', { numeric: true });
+}

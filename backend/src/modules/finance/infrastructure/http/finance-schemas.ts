@@ -213,3 +213,16 @@ export function accountRefusalResponse(...problems: readonly FinanceProblem[]) {
     },
   };
 }
+
+/** (Area 6) the sales plan's 400s: a malformed query, or a range it does not take. */
+export const SalesPlanRefusalResponse = {
+  description:
+    'A malformed query (validation-error), or a range that ends before it starts or is longer than 120 months or 366 days',
+  schema: {
+    oneOf: [
+      ValidationErrorSchema,
+      schemaOf(FINANCE_PROBLEMS.salesPlanRangeInvalid),
+      schemaOf(FINANCE_PROBLEMS.salesPlanRangeTooLong),
+    ],
+  },
+};

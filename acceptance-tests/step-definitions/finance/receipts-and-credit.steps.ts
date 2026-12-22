@@ -502,9 +502,9 @@ Then('فقط حساب‌های مشتریان زیر دیده شوند', (table:
   ),
 );
 
-// Literal, not «پیغام {string} …»: finance-sales-cash-plan.planned.steps.ts defines its own «پیغام
-// "…" نشان داده شود» texts, which a {string} here would make ambiguous. Whoever builds the sales
-// cash plan can merge them into one {string} definition that dispatches on the page.
+// Literal, not «پیغام {string} …»: the sales cash plan (sales-cash-plan.steps.ts) and the planned
+// follow-up features define their own «پیغام "…" نشان داده شود» texts, which a {string} here would
+// make ambiguous.
 const NO_ACCOUNT_MATCHES = 'حسابی با این نام یا کد تفصیلی یافت نشد.';
 
 Then(`پیغام "${NO_ACCOUNT_MATCHES}" نشان داده شود`, () =>

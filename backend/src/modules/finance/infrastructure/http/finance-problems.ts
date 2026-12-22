@@ -366,6 +366,19 @@ export const FINANCE_PROBLEMS = {
     status: HttpStatus.CONFLICT,
     detail: 'این تعهد تسویه شده است؛ ابتدا تخصیص‌های آن را برگردانید.',
   },
+  // Area 6 (the sales plan).
+  salesPlanRangeInvalid: {
+    type: 'sales-plan-range-invalid',
+    title: 'Sales Plan Range Invalid',
+    status: HttpStatus.BAD_REQUEST,
+    detail: 'پایان بازه نباید پیش از آغاز آن باشد.',
+  },
+  salesPlanRangeTooLong: {
+    type: 'sales-plan-range-too-long',
+    title: 'Sales Plan Range Too Long',
+    status: HttpStatus.BAD_REQUEST,
+    detail: 'بازه گزارش حداکثر 120 ماه یا 366 روز است.',
+  },
 } as const satisfies Record<string, FinanceProblem>;
 
 /** `settlement-delivery-not-found`'s detail for delivery `deliveryNumber`. */

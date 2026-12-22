@@ -19,7 +19,13 @@ import {
   MatAutocompleteTrigger,
 } from '@angular/material/autocomplete';
 import { MatOption } from '@angular/material/core';
-import { MatError, MatFormField, MatLabel } from '@angular/material/form-field';
+import {
+  FloatLabelType,
+  MatError,
+  MatFormField,
+  MatLabel,
+  SubscriptSizing,
+} from '@angular/material/form-field';
 import { MatIcon } from '@angular/material/icon';
 import { MatInput } from '@angular/material/input';
 
@@ -76,7 +82,12 @@ export interface SearchableSelectOption {
   template: `
     <!-- While an error shows, the list opens below the whole field, error line included: focus
          opens it, and a refused submit focuses this box to show that very error. -->
-    <mat-form-field appearance="outline" matAutocompleteOrigin>
+    <mat-form-field
+      appearance="outline"
+      matAutocompleteOrigin
+      [floatLabel]="floatLabel()"
+      [subscriptSizing]="subscriptSizing()"
+    >
       <mat-label>{{ label() }}</mat-label>
       <input
         #textInput
@@ -133,6 +144,15 @@ export class SearchableSelect {
   readonly label = input.required<string>();
   readonly options = input.required<readonly SearchableSelectOption[]>();
   readonly placeholder = input('جستجو و انتخاب');
+
+  /**
+   * Material's `floatLabel`. `'always'` for a filter whose empty box means something: its placeholder
+   * («همه مشتریان») then shows at rest, where the label would otherwise lie.
+   */
+  readonly floatLabel = input<FloatLabelType>('auto');
+
+  /** Material's `subscriptSizing`: `'dynamic'` in a filter row, which reserves no line for an error. */
+  readonly subscriptSizing = input<SubscriptSizing>('fixed');
 
   /** The newly chosen value, `''` when the selection was cleared. */
   readonly selected = output<string>();

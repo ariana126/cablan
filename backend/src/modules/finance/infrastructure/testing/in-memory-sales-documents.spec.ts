@@ -3,6 +3,7 @@ import { FinanceStartDate } from '@finance/domain/value/finance-start-date.vo';
 
 import {
   HeldChequeMove,
+  HeldInvoice,
   HeldProforma,
   InMemorySalesDocuments,
 } from './in-memory-sales-documents';
@@ -208,7 +209,87 @@ describe('InMemorySalesDocuments', () => {
       expect(await sut.invoicesLinkedSince(START)).toEqual([]);
     });
   });
+
+  describe('invoices without a pro-forma (area 6)', () => {
+    const CUSTOMER = { detailCode: '02/5/700', name: 'پناهنده' };
+
+    it('answers an invoice with no line whole', async () => {
+      const sut = holdingInvoice({
+        totalAmount: 50_000_000n,
+        customer: CUSTOMER,
+        lines: [],
+      });
+
+      expect(await sut.invoicesWithoutProformaSince(START)).toEqual([
+        {
+          reference: 'inv-10800',
+          number: '10800',
+          date: CalendarDate.fromString('2026-12-24'),
+          customer: CUSTOMER,
+          amount: 50_000_000n,
+        },
+      ]);
+    });
+
+    it('answers an invoice seeded without a customer as nobody’s', async () => {
+      const sut = holdingInvoice({ totalAmount: 1n, lines: [] });
+
+      const [answered] = await sut.invoicesWithoutProformaSince(START);
+
+      expect(answered.customer).toBeNull();
+    });
+
+    it('answers the rest of a partly linked invoice', async () => {
+      const sut = holdingInvoice({
+        totalAmount: 30_000_000n,
+        lines: [{ proformaNumber: '1405090801', amount: 20_000_000n }],
+      });
+
+      const answered = await sut.invoicesWithoutProformaSince(START);
+
+      expect(answered.map((each) => each.amount)).toEqual([10_000_000n]);
+    });
+
+    it('counts a line of another series as unlinked', async () => {
+      const sut = holdingInvoice({
+        totalAmount: 5_000_000n,
+        lines: [{ proformaNumber: '1405090501', amount: 5_000_000n }],
+      });
+
+      const answered = await sut.invoicesWithoutProformaSince(START);
+
+      expect(answered.map((each) => each.amount)).toEqual([5_000_000n]);
+    });
+
+    it.each<[string, Partial<HeldInvoice>]>([
+      [
+        'a fully linked invoice',
+        { lines: [{ proformaNumber: '1405090801', amount: 30_000_000n }] },
+      ],
+      ['one before the start', { date: '2026-10-22' }],
+    ])('leaves out %s', async (_case, invoice) => {
+      const sut = holdingInvoice(invoice);
+
+      expect(await sut.invoicesWithoutProformaSince(START)).toEqual([]);
+    });
+  });
 });
+
+/** A series-20 and a series-10 pro-forma, and one invoice: 10800 of 30,000,000 on 1405/10/03, linked to nothing unless said. */
+function holdingInvoice(invoice: Partial<HeldInvoice>): InMemorySalesDocuments {
+  const sut = new InMemorySalesDocuments();
+  sut.replaceWith([ELECTRIC_PARS, NOOR_TABAN_SERIES_10]);
+  sut.replaceInvoicesWith([
+    {
+      number: '10800',
+      date: '2026-12-24',
+      totalAmount: 30_000_000n,
+      lines: [],
+      ...invoice,
+    },
+  ]);
+  return sut;
+}
 
 /** Three pro-formas and four invoices: one linking two of them, one before the start, one naming a series-10 pro-forma, one with no lines. */
 function seeded(): InMemorySalesDocuments {

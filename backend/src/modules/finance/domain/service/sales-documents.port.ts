@@ -2,6 +2,7 @@ import { FinanceStartDate } from '@finance/domain/value/finance-start-date.vo';
 import { LinkedInvoice } from '@finance/domain/value/linked-invoice';
 import { ProformaSummary } from '@finance/domain/value/proforma-summary';
 import { Receipt } from '@finance/domain/value/receipt';
+import { UnlinkedInvoice } from '@finance/domain/value/unlinked-invoice';
 
 /** Injection token of the `SalesDocuments` port. */
 export const SALES_DOCUMENTS = Symbol('SalesDocuments');
@@ -48,6 +49,15 @@ export interface SalesDocuments {
     reference: string,
     start: FinanceStartDate,
   ): Promise<LinkedInvoice[]>;
+  /**
+   * The sales invoices dated on or after `start` with an amount no series-20
+   * pro-forma stands behind (area 6, design §4.5) — a partly linked invoice
+   * for the unlinked part, a fully linked one not at all — in no particular
+   * order. One read, never one per customer.
+   */
+  invoicesWithoutProformaSince(
+    start: FinanceStartDate,
+  ): Promise<UnlinkedInvoice[]>;
   /**
    * Every customer's receipts dated on or after `start` (area 4, design
    * §5.1), cheque lines split into their cheques where they add up alike,

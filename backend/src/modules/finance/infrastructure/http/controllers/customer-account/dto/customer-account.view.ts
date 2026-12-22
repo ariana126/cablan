@@ -30,6 +30,7 @@ import {
   PAYMENT_METHODS,
   PaymentMethod,
 } from '@finance/domain/value/settlement-term';
+import { exactRials } from '@finance/infrastructure/http/exact-rials';
 import { ApiProperty } from '@nestjs/swagger';
 
 import { ReceiptRefView } from './receipt-ref.view';
@@ -79,7 +80,7 @@ export class CustomerAccountListItemView {
   flags: CustomerAccountFlag[];
 
   static of(item: CustomerAccountListItem): CustomerAccountListItemView {
-    const of = item.detailCode;
+    const of = `customer account ${item.detailCode}`;
     return {
       detailCode: item.detailCode,
       name: item.name,
@@ -482,7 +483,7 @@ export class CustomerAccountView extends CustomerAccountListItemView {
   history: AccountEntryView[];
 
   static ofDetail(detail: CustomerAccountDetail): CustomerAccountView {
-    const of = detail.detailCode;
+    const of = `customer account ${detail.detailCode}`;
     return {
       ...CustomerAccountListItemView.of(detail),
       version: detail.version,
@@ -497,21 +498,4 @@ export class CustomerAccountView extends CustomerAccountListItemView {
       history: detail.history.map((entry) => AccountEntryView.of(entry, of)),
     };
   }
-}
-
-/**
- * An amount of the account of `account` as a JSON number — exactly, or not
- * at all (a 500, logged by the controller): a bigint beyond
- * `Number.MAX_SAFE_INTEGER` would be rounded silently.
- */
-function exactRials(amount: bigint, account: string): number {
-  if (
-    amount > BigInt(Number.MAX_SAFE_INTEGER) ||
-    amount < BigInt(Number.MIN_SAFE_INTEGER)
-  ) {
-    throw new Error(
-      `An amount ${amount} of customer account ${account} is beyond what a JSON number carries exactly`,
-    );
-  }
-  return Number(amount);
 }

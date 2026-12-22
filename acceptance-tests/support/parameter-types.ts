@@ -71,6 +71,14 @@ defineParameterType({
   useForSnippets: false,
 });
 
+/** A column of the sales cash plan (sales-cash-plan.feature, area 6), as its header reads. */
+defineParameterType({
+  name: 'planColumn',
+  regexp: /وصول‌شده|چک‌های دریافتی|تعهد قطعی|تعهد پیش‌بینی|تخصیص‌نیافته/,
+  transformer: (text: string) => text,
+  useForSnippets: false,
+});
+
 defineParameterType({
   name: 'pronoun',
   regexp: /he|she|they/,

@@ -3,6 +3,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { form, required } from '@angular/forms/signals';
 import { MatAutocompleteTrigger } from '@angular/material/autocomplete';
 import { MatAutocompleteHarness } from '@angular/material/autocomplete/testing';
+import { FloatLabelType } from '@angular/material/form-field';
 import { By } from '@angular/platform-browser';
 import { HarnessLoader } from '@angular/cdk/testing';
 import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
@@ -24,12 +25,14 @@ const OPTIONS: readonly SearchableSelectOption[] = [
       label="محصول"
       [field]="testForm.productId"
       [options]="options()"
+      [floatLabel]="floatLabel()"
       (selected)="picked.push($event)"
     />
   `,
 })
 class HostComponent {
   readonly options = signal(OPTIONS);
+  readonly floatLabel = signal<FloatLabelType>('auto');
   readonly model = signal({ productId: '' });
   readonly testForm = form(this.model, (path) => {
     required(path.productId, { message: 'محصول را انتخاب کنید.' });
@@ -67,6 +70,16 @@ describe('SearchableSelect', () => {
 
     expect(label.textContent?.trim()).toBe('محصول');
     expect(fixture.nativeElement.querySelector(`#${label.getAttribute('for')}`)).toBe(textBox());
+  });
+
+  it('keeps its label floated on request, so an empty box shows its placeholder', async () => {
+    const label = fixture.nativeElement.querySelector('label') as HTMLLabelElement;
+    expect(label.classList).not.toContain('mdc-floating-label--float-above');
+
+    fixture.componentInstance.floatLabel.set('always');
+    await fixture.whenStable();
+
+    expect(label.classList).toContain('mdc-floating-label--float-above');
   });
 
   it('offers every option before anything is typed', async () => {

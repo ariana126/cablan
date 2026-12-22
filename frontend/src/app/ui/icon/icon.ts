@@ -186,6 +186,8 @@ const ICONS = {
     'M5.5 16c.5-1.5 1.7-2.5 3-2.5s2.5 1 3 2.5',
     'M14 10h4M14 13.5h3',
   ],
+  // Area 6: the sales cash plan — money coming in against money owed.
+  'cash-plan': ['M7 4v16', 'M3 16l4 4 4-4', 'M17 20V4', 'M13 8l4-4 4 4'],
   camera: [
     'M4 8a2 2 0 0 1 2-2h2l2-2h4l2 2h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z',
     circle(12, 13, 3.5),

@@ -1,0 +1,220 @@
+<div class="page stack">
+  <app-page-header
+    heading="تراز فروش"
+    description="پول دریافت‌شده، چک‌های در راه و تعهدات مشتریان در هر ماه یا روز، به ریال"
+  />
+
+  @if (salesDataUnavailable()) {
+    <app-error-banner
+      message="اطلاعات نوسا در دسترس نیست."
+      detail="دریافت‌ها و مبالغ مستقیم از نوسا خوانده می‌شوند؛ کمی بعد دوباره تلاش کنید."
+      retryLabel="تلاش دوباره"
+      (retry)="planResource.reload()"
+    />
+  } @else {
+    <div class="filter-bar plan-filters" role="group" aria-label="فیلترهای تراز فروش">
+      <mat-button-toggle-group
+        aria-label="دوره گزارش"
+        hideSingleSelectionIndicator
+        [value]="by()"
+        (change)="chooseBy($event.value)"
+      >
+        <mat-button-toggle value="month"><mat-icon appIcon="calendar" />ماهانه</mat-button-toggle>
+        <mat-button-toggle value="day"
+          ><mat-icon appIcon="calendar-days" />روزانه</mat-button-toggle
+        >
+      </mat-button-toggle-group>
+
+      <app-searchable-select
+        class="plan-filters__customer"
+        label="مشتری"
+        [field]="customerForm.detailCode"
+        [options]="customerOptions()"
+        [placeholder]="everyCustomer"
+        floatLabel="always"
+        subscriptSizing="dynamic"
+      />
+
+      <div class="plan-range">
+        <app-jalali-datetime-field
+          [field]="rangeForm.from"
+          dateLabel="از تاریخ"
+          boundName="از تاریخ"
+          [withTime]="false"
+          subscriptSizing="dynamic"
+        />
+        <app-jalali-datetime-field
+          [field]="rangeForm.to"
+          dateLabel="تا تاریخ"
+          boundName="تا تاریخ"
+          [withTime]="false"
+          subscriptSizing="dynamic"
+        />
+        <button matButton type="button" (click)="clearRange()">
+          <mat-icon appIcon="clear" />پاک کردن بازه
+        </button>
+      </div>
+    </div>
+
+    @if (invoicesNotice(); as notice) {
+      <p class="plan-notice plan-notice--attention"><mat-icon appIcon="alert" />{{ notice }}</p>
+    }
+
+    @if (waiting(); as totals) {
+      <div class="plan-waiting">
+        <ul class="plan-totals">
+          @for (total of totals; track $index) {
+            <li>{{ total }}</li>
+          }
+        </ul>
+        <p class="plan-waiting__why">{{ waitingExplanation }}</p>
+      </div>
+    }
+
+    <app-data-sheet
+      heading="دوره‌های تراز"
+      [loading]="planResource.isLoading()"
+      loadingLabel="در حال بارگذاری تراز فروش"
+    >
+      @if (failureMessage(); as failure) {
+        <app-error-banner
+          [message]="failure.text"
+          [retryLabel]="failure.retry"
+          (retry)="planResource.reload()"
+        />
+      } @else if (rangeRefused()) {
+        <p class="plan-empty">برای دیدن تراز، بازهٔ درستی انتخاب کنید.</p>
+      } @else if (plan(); as shown) {
+        <table
+          mat-table
+          class="table--labelled-title"
+          [dataSource]="pagedRows.pageRows()"
+          aria-label="تراز فروش"
+        >
+          <ng-container matColumnDef="period">
+            <th mat-header-cell *matHeaderCellDef>دوره</th>
+            <td mat-cell *matCellDef="let row">
+              <span class="plan-period">{{ periodOf(row) }}</span>
+            </td>
+            <td mat-footer-cell *matFooterCellDef>جمع</td>
+          </ng-container>
+
+          @for (column of figureColumns; track column) {
+            <ng-container [matColumnDef]="column">
+              <th mat-header-cell *matHeaderCellDef>
+                <span class="cell-end figure">{{ columnLabels[column] }}</span>
+              </th>
+              <td mat-cell *matCellDef="let row">
+                @if (row[column] > 0) {
+                  <!-- The amount alone, so no icon: the name says which figure it opens. -->
+                  <span class="cell-end">
+                    <button
+                      matButton
+                      type="button"
+                      class="button--small button--compact figure-button"
+                      [disabled]="planResource.isLoading()"
+                      [attr.aria-label]="nameOf(column, row)"
+                      (click)="openFigure(column, row)"
+                    >
+                      {{ figureText(row[column]) }}
+                    </button>
+                  </span>
+                } @else {
+                  <span class="cell-end figure">{{ figureText(row[column]) }}</span>
+                }
+              </td>
+              <td mat-footer-cell *matFooterCellDef>
+                <span class="cell-end figure">{{ figureText(shown.totals[column]) }}</span>
+              </td>
+            </ng-container>
+          }
+
+          <ng-container matColumnDef="unallocated">
+            <th mat-header-cell *matHeaderCellDef>
+              <span class="cell-end figure">تخصیص‌نیافته</span>
+            </th>
+            <td mat-cell *matCellDef="let row">
+              <span class="cell-end figure">{{ figureText(row.unallocated) }}</span>
+            </td>
+            <td mat-footer-cell *matFooterCellDef>
+              <span class="cell-end figure">{{ figureText(shown.totals.unallocated) }}</span>
+            </td>
+          </ng-container>
+
+          <tr mat-header-row *matHeaderRowDef="planColumns"></tr>
+          <tr mat-row *matRowDef="let row; columns: planColumns"></tr>
+          <tr mat-footer-row *matFooterRowDef="planColumns"></tr>
+        </table>
+      }
+
+      @if (plan()) {
+        <div sheetFooter>
+          <app-rows-paginator [rows]="pagedRows" />
+          @if (beyondRange(); as beyond) {
+            <p class="plan-beyond"><mat-icon appIcon="info" />{{ beyond }}</p>
+          }
+        </div>
+      }
+    </app-data-sheet>
+
+    @if (plan()) {
+      <app-data-sheet heading="نیازمند تعیین تکلیف">
+        @if (pagedDecisions.length() === 0) {
+          <p class="plan-empty">{{ noDecisions }}</p>
+        } @else {
+          <ul class="plan-totals plan-totals--kinds">
+            @for (total of kindTotals(); track $index) {
+              <li>{{ total }}</li>
+            }
+          </ul>
+          <table
+            mat-table
+            [dataSource]="pagedDecisions.pageRows()"
+            aria-label="نیازمند تعیین تکلیف"
+          >
+            <ng-container matColumnDef="kind">
+              <th mat-header-cell *matHeaderCellDef>نوع</th>
+              <td mat-cell *matCellDef="let decision">{{ kindText(decision) }}</td>
+            </ng-container>
+
+            <ng-container matColumnDef="customer">
+              <th mat-header-cell *matHeaderCellDef>مشتری</th>
+              <td mat-cell *matCellDef="let decision">{{ customerText(decision) }}</td>
+            </ng-container>
+
+            <ng-container matColumnDef="title">
+              <th mat-header-cell *matHeaderCellDef>شرح</th>
+              <td mat-cell *matCellDef="let decision">
+                @if (linkOf(decision); as link) {
+                  <a class="record-link" [routerLink]="link">{{ decision.title }}</a>
+                } @else {
+                  {{ decision.title }}
+                }
+              </td>
+            </ng-container>
+
+            <ng-container matColumnDef="dueDate">
+              <th mat-header-cell *matHeaderCellDef><span class="cell-end">سررسید</span></th>
+              <td mat-cell *matCellDef="let decision">
+                <span class="cell-end">{{ dueDateText(decision) }}</span>
+              </td>
+            </ng-container>
+
+            <ng-container matColumnDef="amount">
+              <th mat-header-cell *matHeaderCellDef><span class="cell-end">مبلغ</span></th>
+              <td mat-cell *matCellDef="let decision">
+                <span class="cell-end">{{ figureText(decision.amount) }}</span>
+              </td>
+            </ng-container>
+
+            <tr mat-header-row *matHeaderRowDef="decisionColumns"></tr>
+            <tr mat-row *matRowDef="let decision; columns: decisionColumns"></tr>
+          </table>
+        }
+        <app-rows-paginator sheetFooter [rows]="pagedDecisions" />
+      </app-data-sheet>
+
+      <p class="plan-notice"><mat-icon appIcon="info" />{{ goodsSettlementNote }}</p>
+    }
+  }
+</div>

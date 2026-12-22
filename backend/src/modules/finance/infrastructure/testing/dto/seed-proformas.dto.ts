@@ -91,6 +91,12 @@ export class SeedInvoiceDto {
   @IsInt()
   totalAmount: number;
 
+  /** Absent or `null` for a customer matching no detail account (area 6). */
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => SeedProformaCustomerDto)
+  customer?: SeedProformaCustomerDto | null;
+
   /** `[]` for an invoice linked to no pro-forma. */
   @IsArray()
   @ValidateNested({ each: true })

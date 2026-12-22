@@ -68,6 +68,12 @@ export class FinanceTestingController {
         number: invoice.number,
         date: invoice.date,
         totalAmount: BigInt(invoice.totalAmount),
+        customer: invoice.customer
+          ? {
+              detailCode: invoice.customer.detailCode,
+              name: invoice.customer.name,
+            }
+          : null,
         lines: invoice.lines.map((line) => ({
           proformaNumber: line.proformaNumber,
           amount: BigInt(line.amount),

@@ -2,6 +2,11 @@
   display: block;
 }
 
+// The field fills whatever its host is given: a dialog's width, or its share of a filter bar.
+mat-form-field {
+  inline-size: 100%;
+}
+
 // The chosen option reads heavier, with a primary check at its end.
 .searchable-select__option--chosen {
   font-weight: var(--cablan-weight-semibold);

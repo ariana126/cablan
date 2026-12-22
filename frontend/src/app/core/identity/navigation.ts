@@ -147,6 +147,8 @@ const WORK_AREAS: readonly NavigationCategory[] = [
   ]),
   // Finance area 0 (ADR 0012): switched on and off at startup (`FINANCE_ENABLED`) as a whole.
   category('finance', 'مالی', [
+    // Area 6: the overview the lists below it are followed up from, so it comes first.
+    page('finance/sales-plan', 'تراز فروش', FINANCE_STAFF, [], 'finance'),
     // Area 1: a pro-forma's page, opened from its number on the list, follows the list's rule.
     page(
       'finance/proformas',

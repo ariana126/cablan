@@ -3,6 +3,7 @@ import { SalesDocuments } from '@finance/domain/service/sales-documents.port';
 import { LinkedInvoice } from '@finance/domain/value/linked-invoice';
 import { ProformaSummary } from '@finance/domain/value/proforma-summary';
 import { Receipt } from '@finance/domain/value/receipt';
+import { UnlinkedInvoice } from '@finance/domain/value/unlinked-invoice';
 
 /**
  * `SalesDocuments` for unit specs: answers whatever it was given, unfiltered —
@@ -11,6 +12,7 @@ import { Receipt } from '@finance/domain/value/receipt';
 export class StubSalesDocuments implements SalesDocuments {
   private answer: ProformaSummary[] = [];
   private invoices: LinkedInvoice[] = [];
+  private unlinked: UnlinkedInvoice[] = [];
   private receipts: Receipt[] = [];
   public receiptReads = 0;
   public invoiceReads = 0;
@@ -33,6 +35,11 @@ export class StubSalesDocuments implements SalesDocuments {
   /** The invoices it links, unfiltered by the start date. */
   links(...invoices: LinkedInvoice[]): void {
     this.invoices = invoices;
+  }
+
+  /** The invoices without a pro-forma, unfiltered by the start date. */
+  leavesUnlinked(...invoices: UnlinkedInvoice[]): void {
+    this.unlinked = invoices;
   }
 
   /** The receipts it holds, unfiltered by the start date. */
@@ -109,6 +116,16 @@ export class StubSalesDocuments implements SalesDocuments {
         (invoice) => invoice.proformaReference === reference,
       ),
     );
+  }
+
+  invoicesWithoutProformaSince(): Promise<UnlinkedInvoice[]> {
+    this.assertNotLocked();
+    if (this.unreachable) {
+      return Promise.reject(
+        SalesDataUnavailable.because('the source is unreachable'),
+      );
+    }
+    return Promise.resolve([...this.unlinked]);
   }
 
   receiptsSince(): Promise<Receipt[]> {
