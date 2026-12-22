@@ -243,3 +243,31 @@ checkpoint for the user and Sina. Sina is asked to confirm:
 - The shortcut fills the form and doesn't save by itself (§5.2).
 - Terms may be entered for a customer without a detail code (§5.6).
 - The list opens on invoices without terms (§5.8).
+
+## Scenarios
+
+The agreed scenarios are in
+[invoices-without-proforma.feature](../../../acceptance-tests/specs/finance/invoices-without-proforma.feature),
+tagged `@planned @task-finance-invoices-without-proforma` until they pass. The
+[plan](../plans/2026-12-22-finance-invoices-without-proforma.md) builds them in its Tasks 10, S1 and S2.
+
+| File | Level | Name | Kind | Rule | Replaces |
+|---|---|---|---|---|---|
+| acceptance-tests/specs/finance/invoices-without-proforma.feature | feature | "شرایط تسویه فاکتورهای بدون پیش‌فاکتور" | new | - | - |
+
+Notes on the scenarios, settled while agreeing them:
+
+- The new sentence of the تراز (§5.7) is a scenario of the new feature, not a change to
+  `sales-cash-plan.feature`: that file belongs to the task `finance-sales-cash-plan`, which was already
+  picked. Its old scenario, «… پیش‌فاکتور ندارد …», is changed when this task is built (plan Task 1,
+  Step 2, and Task S2).
+- An overdue instalment of an invoice is described in the list of items needing a decision as
+  «قسط 1 · فاکتور 10800», like a pro-forma's «پیش‌پرداخت · 1405090801».
+- Terms are given in the scenarios as `| مبلغ | روش پرداخت | سررسید |`, with due dates «N روز پس از فاکتور»
+  or «تاریخ …».
+- The flags «مشتری بدون کد تفصیلی», «چک برگشتی» and «چک برگشتی در انتظار وصول» (§5.6) have no scenario of
+  their own; unit tests cover them.
+
+## Handed over to the director
+
+- Must be finished first: #184

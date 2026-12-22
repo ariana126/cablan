@@ -411,3 +411,29 @@ export interface PlanInvoice { readonly reference: string; readonly number: stri
   - check that 10347, which is linked, is not listed;
   - enter terms for one real invoice, pay it from a real receipt, find it in the تراز, then undo both;
   - open invoice 5132 and, if pro-forma 1405090201 is approved and not fully invoiced, check the warning.
+
+## Building the agreed scenarios
+
+The agreed scenarios are listed in the spec's "Scenarios" table: one new feature file,
+`acceptance-tests/specs/finance/invoices-without-proforma.feature`, already written and tagged
+`@planned @task-finance-invoices-without-proforma` on its feature line. It replaces and removes nothing.
+Task 1, Step 1 is done by this file; Task 10 automates it. These tasks finish the work:
+
+### Task S1: Replace the pending step definitions (qa-engineer, with Task 10)
+
+**Files:**
+- Delete: `acceptance-tests/step-definitions/finance/finance-invoices-without-proforma.planned.steps.ts`
+- Create or modify: the real definitions named in Task 10
+
+- [ ] **Step 1:** For every step in `finance-invoices-without-proforma.planned.steps.ts`, write a real definition in Task 10's files, with `{actor}`, `{actorName}`, `{string}` and `{int}` parameters in place of the literal personas and values, so that one definition covers the step's every use. Reuse the existing finance definitions (`invoice-conversion.steps.ts`, `receipts-and-credit.steps.ts`, `settlement-terms.steps.ts`, `proforma-status.steps.ts`, `finance-sales-cash-plan.planned.steps.ts` or its built successor) and never define a step twice.
+- [ ] **Step 2:** Add the refusals «جمع شرایط تسویه با مبلغ بدون پیش‌فاکتور برابر نیست» (`invoice-terms-total-mismatch`), «سررسید قبل از تاریخ فاکتور» (`invoice-term-due-before-invoice`) and «مبلغ قسط صفر» (`settlement-amount-zero`) to a refusal map of their own. «الباقی صفر», «بیش از یک الباقی», «تعهد تسویه شده است», «لزوم ذکر دلیل» and «عدم دسترسی» are already defined and stay where they are.
+- [ ] **Step 3:** The `پیغام "…" نشان داده شود` texts of this feature, and those of the sales plan, are literal pending steps today. When building them, merge them with the sales plan's into one `{string}` definition that dispatches on the page, as `receipts-and-credit.steps.ts` (near `NO_ACCOUNT_MATCHES`) asks, so that none is ambiguous.
+- [ ] **Step 4:** Delete the planned step file. Run `make acceptance-tests/typecheck` and `make acceptance-tests/lint`. Expected: green, no undefined or ambiguous steps.
+
+### Task S2: Untag the feature (qa-engineer, Task 10 Step 4)
+
+- [ ] **Step 1:** Once every scenario of `invoices-without-proforma.feature` passes in the scoped run of Task 10, Step 3, remove `@planned @task-finance-invoices-without-proforma` from its feature line. Nothing else in the file changes.
+- [ ] **Step 2:** In `acceptance-tests/specs/finance/sales-cash-plan.feature`, change the notice scenario's sentence to spec §5.7's (Task 1, Step 2). That file belongs to `finance-sales-cash-plan`, so it was not changed when the scenarios were agreed: its scenario «فاکتورهایی که پیش‌فاکتور ندارند با تعداد و مبلغ اعلام می شوند» still reads «… پیش‌فاکتور ندارد …», and it contradicts the new feature's «فاکتورهایی که شرایط تسویه ندارند با تعداد و مبلغ در تراز اعلام می شوند» until it is changed. Change only the sentence; the count and amount stay. Update its step definition with it.
+- [ ] **Step 3:** Commit with Task 10's commit.
+
+Must be finished first: #184
