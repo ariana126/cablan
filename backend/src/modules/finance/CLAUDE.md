@@ -27,7 +27,10 @@ each received cheque** and adds the two decisions on a bounced one to that accou
 `docs/superpowers/specs/2026-12-22-finance-invoices-without-proforma-design.md`, plan
 `docs/superpowers/plans/2026-12-22-finance-invoices-without-proforma.md` with its pinned contract) gives
 **an invoice no pro-forma stands behind** settlement terms of its own: a third aggregate, paid on the
-customer's account like a pro-forma. Follows
+customer's account like a pro-forma. Area 7 (issue #186, design
+`docs/superpowers/specs/2026-12-22-finance-sales-returns-design.md`, plan
+`docs/superpowers/plans/2026-12-22-finance-sales-returns.md` with its pinned contract) reads the **sales
+returns** and adds the decision on each to that account. Follows
 the vertical-slice layout in `backend/CLAUDE.md`'s "Architecture" section.
 
 ## Where it stands among the modules
@@ -63,7 +66,7 @@ Admin's alone.
 | `POST /finance/proformas/:reference/invoices/:invoiceReference/conversion` | `{ expectedVersion, expectedInvoiceAmount, reason?, firm: [...], shrinks: [...] }` → 204 (area 3) |
 | `POST /finance/proformas/:reference/invoices/:invoiceReference/conversion-undo` | `{ expectedVersion, reason? }` → 204 (area 3) |
 | `GET /finance/invoices` | `{ items }` — the invoices with a part no pro-forma stands behind, and those with terms in force; newest first, those not in Nosa last (area 3b) |
-| `GET /finance/invoices/:reference` | the invoice's page, or 404 `sales-invoice-not-found` unless the list shows it or it has a history |
+| `GET /finance/invoices/:reference` | the invoice's page, or 404 `sales-invoice-not-found` unless the list shows it, it has a history, it has a return, or a return decision in force names it (area 7) |
 | `PUT /finance/invoices/:reference/settlement-terms` | `{ expectedVersion, expectedAmount, reason?, terms: [...] }` → 204 |
 | `POST /finance/invoices/:reference/settlement-terms-removal` | `{ expectedVersion, reason? }` → 204 |
 | `GET /finance/customer-accounts` | `{ items }` — every customer of a pro-forma, receipt or invoice with terms from the start on, or with an account record, with its totals and flags (area 4) |
@@ -74,6 +77,8 @@ Admin's alone.
 | `POST /finance/customer-account/allocation-undo` · `credit-spend-undo` · `credit-move-undo` | `{ detailCode, expectedVersion, allocationId` / `creditSpendId` / `creditMoveId`, `reason? }` → 204 |
 | `POST /finance/customer-account/set-asides` · `bring-backs` | `{ detailCode, expectedVersion, receiptReference, reason? }` → 204 |
 | `POST /finance/customer-account/cheque-returns` · `cheque-waits` | the same body → 204 (area 5) |
+| `POST /finance/customer-account/return-decisions` | `{ detailCode, expectedVersion, partReference, expectedAmount, rows: [{ obligationId, amount }], forecast?: { amount, date, expectedProformaVersion } }` → 204 (area 7) |
+| `POST /finance/customer-account/return-decision-undo` | `{ detailCode, expectedVersion, decisionId, expectedProformaVersion?, reason? }` → 204 (area 7) |
 | `GET /finance/sales-plan?by=&from=&to=&detailCode=` | the plan by Jalali `month` (default) or `day`, for everyone or one customer (area 6); 400 `sales-plan-range-invalid` / `sales-plan-range-too-long` |
 | `POST /finance/customer-account/opening-credit` | `{ detailCode, expectedVersion, amount ≥ 0, reason? }` → 204 — **System Admin only** |
 
@@ -476,6 +481,49 @@ beyond it:
   HTTP spec the fixed clock must not run ahead of the real date: the token is signed in real time, so
   it reads as expired (401).
 
+## Sales returns (area 7)
+
+- **A return part** (`domain/value/return-part.ts`) is what one return takes from one invoice's lines of one
+  pro-forma (or of none): the unit that is shown and decided. It stays the sales data's: only the decision
+  is stored, with the part's reference and the amount decided on.
+- **`proposeReturn`** (`value/return-split.ts`, §5.3): unpaid obligations first, the latest due giving way
+  first, the rest credit. Its rows name every owing obligation, 0 where nothing is taken; the write refuses
+  a 0 row. The split's total is not the person's choice (`return-reduction-mismatch`), only its rows.
+- **The decision lives in `CustomerAccount`** (`decideReturn`, `undoReturn`): settlements of kinds `return`
+  (one per obligation) and `return-credit`, tied by `returnDecisionId`, and one history entry. Both are
+  undone only with the decision, never deleted. One decision is in force per part, across accounts (partial
+  unique index).
+- **Goods back into forecast** are an obligation of the pro-forma with the decision's id and no term
+  (`putBackIntoForecast`, `takeBackFromForecast`), so such a decision writes **two aggregates** in one unit
+  of work: the account first, then the pro-forma, each with its version (`AccountFollowUp` in
+  `account-write.ts`). The room of a pro-forma grows by `returnedTotal`. A conversion may shrink that
+  forecast; the decision can't be undone while one has (`returned-forecast-converted`), and undoing the
+  conversions gives it back in any order.
+- **Locks**: a decision and its undo take the customer's lock and the invoice's. A conversion undo and an
+  invoice's terms save and removal read the decisions under the lock and refuse with
+  `invoice-return-decided`, right after `obligation-settled` — each only for its own part of the invoice:
+  the undo for decisions on that pro-forma, the terms for those behind none (`invoicesDecided`).
+- **Reading** is one class, `SalesReturns` (`application/queries/sales-returns.ts`), for the account, the
+  pro-forma, the invoice, their lists and the plan. `returnsSince` / `returnsOfCustomer` list the parts,
+  `returnsByReferences` finds those a record holds. Nothing owed and credit given is no mismatch;
+  `return-mismatch` rises when the invoice owes again, for each of its returns that gave credit. A part of an
+  invoice from before the start (or not found) is flagged on the account only. One that moved to another
+  customer reads `customer-mismatch` there while the old account's decision stands.
+- **The invoice page** also answers for an invoice wholly linked to pro-formas once it has a return: no terms,
+  no obligations, `canSaveTerms` false. A decision in force keeps it open after Nosa loses the invoice. The list does not show it.
+- **`CustomerAccountReader`** reads on one snapshot (`readOnSnapshot`), as does the repository outside a
+  transaction: the aggregate checks its settlements against its decisions when loaded, so reads torn by a
+  concurrent decision would be a 500.
+- **The sales plan** takes what an undecided or mismatched return holds out of the dated columns:
+  one decision per invoice (`undecided-return`, `return-mismatch`), with both references `null`.
+- **Persistence**: migration `20261222233615_finance_sales_returns`. **Audit**: `ReturnDecided` (lines
+  `salesReturn`, then `obligations`, `credit`, `forecast` when there are any) and `ReturnDecisionUndone`
+  (`salesReturn`, `reason`), on `CustomerAccount`.
+- **Nosa**: `nosa/sales-returns.sql.ts`. The adapter is **not yet checked by hand on staging**.
+- **Records in use**: no probe and no System Admin exception.
+- **Tests**: `sales-returns.spec.ts`, `sales-returns.http.spec.ts`;
+  `test/integration/finance-sales-returns.int-spec.ts`.
+
 ## The toggle and the settings
 
 `AppModule` reads `FeatureFlags.fromEnvironment(process.env)` (framework) at load time — from
@@ -637,6 +685,9 @@ with finance on, handed the same `FinanceModule` it imports so both share one in
   (the customer's k-th line in the voucher) and `chq-<voucher>-<number>`. A cheque may carry `moves:
   [{ to: collection | bank | bounced | passed-on | handed-back, date }]` (area 5), in order; none is
   in hand. Its nth bounce is `<cheque reference>-b<n>`.
+- `POST /testing/finance/returns` — `{ returns: [{ number, date, customer, lines: [{ invoiceNumber,
+  proformaNumber, amount }] }] }` replaces every held return (204), area 7. `customer`, `invoiceNumber` and
+  `proformaNumber` may be `null`; a part's reference is `ret-<number>-<invoice>-<pro-forma>`.
 - `FinanceTestDataReset` is a `PostTruncateHook`: `POST /testing/truncate` empties the set (the
   invoices and receipts too) and
   puts the start date back to `FINANCE_START_DATE`. The status records are ordinary tables, so

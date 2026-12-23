@@ -759,7 +759,12 @@ lists them, each with its own Gherkin as its PRD.
   its unlinked part and become firm obligations at once, paid on the customer's account like a pro-forma's
   (a settlement names its obligation's document). The same sale is never owed twice: terms and conversions of
   one invoice refuse each other (409 `invoice-has-own-terms`, `invoice-still-converted`), and terms saves,
-  conversions and payments of it take a per-invoice lock. Details in
+  conversions and payments of it take a per-invoice lock. Since area 7 (issue #186) a sales return is never a
+  receipt: each part of one (one invoice, for one pro-forma or for none) is decided whole on the customer's
+  account, settling that invoice's unpaid obligations first and giving the rest as credit; on an approved
+  pro-forma the user may also put the goods back into forecast, written to both records in one transaction.
+  Undecided and mismatched returns are flagged and hold their invoice's unpaid amount out of the تراز; a decided
+  one blocks that part's conversion undo or terms change (409 `invoice-return-decided`). Details in
   `backend/src/modules/finance/CLAUDE.md`.
 - Roles: the CEO is the System Admin; `sales_accountant` and `sales_manager` reach finance only, and
   no other role reaches finance.

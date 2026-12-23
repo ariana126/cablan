@@ -181,13 +181,15 @@ design. The Nosa adapter's part is verified by hand on staging after the area la
 | 4b | **Goods settlement and unknown deposits** | Split from row 4 (user, 2026-12-21): goods settlement (copper, recorded in Nosa as a purchase from the customer cleared with «تعدیل حساب» lines) valued and kept distinct from cash; owner-unknown deposits shown apart, original deposit date kept once the customer is set. Waits for the sales accountant's account of how each is recorded in Nosa. | 4 |
 | 5 | **Cheques** | *Narrowed by area 5's design (`2026-12-22-finance-cheques-design.md`):* every received cheque shows its state now, read from its moves in Nosa; a cheque is a receipt only in the voucher where it entered the hand; a bounced cheque that paid something is flagged (customer list, account, pro-forma) and stays settled until a person decides, with a reason: back to unpaid (all its allocations and credit moves in one step) or awaiting collection (for that one bounce); the flag clears by itself once it is cashed. A replacement payment is an ordinary receipt, not matched. What the تراز does with a bounced cheque: that design's §5.6. | 4 |
 | 6 | **Sales cash plan (تراز فروش)** | *Narrowed by area 6's design (`2026-12-22-finance-sales-cash-plan-design.md`):* one read-only page per Jalali month or day, each period on its own (no running balance), all customers or one: received by receipt date, cheques by due date, firm and forecast by due date, with the unallocated part of the first two shown as a detail; computed live, nothing stored. Overdue firm obligations and forecasts, bounced cheques that paid something, mismatches, pro-formas Nosa dropped and approved pro-formas with incomplete terms are left out and listed for a decision, each amount in one place. It says what it can't see: invoices without a pro-forma (3b), goods settlements and owner-unknown deposits (4b). | 3, 4, 5 |
-| 7 | **Corrections and changes of agreement** | Void (unpaid obligations out, prior receipts to customer credit) vs close (forecasts dropped, firm obligations stay); replacement pro-forma linked to the old one with a reason, each old obligation and receipt decided by the user, nothing carried over automatically; add-on pro-forma for extra items (own delivery date, original terms proposed); price correction documents (the user picks the obligation affected); sales returns (deducted from the chosen obligation of the same invoice; if already settled: to credit or to other obligations; on an open pro-forma: back to forecast only if the user says so); stepping back with invoices present. | 3, 4 |
+| 7 | **Sales returns** | *Narrowed by area 7's design (`2026-12-22-finance-sales-returns-design.md`):* a return is never a receipt; each part of one (one invoice, for one pro-forma or none) is decided whole: the invoice's unpaid obligations first, the rest to customer credit, and on an approved pro-forma back to forecast only if the user says so; undone whole, with a reason; undecided and mismatched returns are flagged and leave the تراز's firm amounts. Price corrections need nothing new: the office edits the invoice, which raises area 3's mismatch. | 3, 3b, 4, 5, 6 |
+| 7b | **Changes of agreement** | Split from row 7 (`2026-12-22-finance-agreement-changes-design.md`): voiding a paid pro-forma (its money to customer credit), closing one (the unused prepayment settled), replacement and add-on pro-formas. Nosa's own link field is empty on every pro-forma, so Cablan holds the link. | 7 |
 | 8 | **Follow-up work and customer statement** | One place for everything needing a decision: pro-formas near or past expiry, approved with incomplete terms, overdue obligations and forecasts, unallocated receipts, bounced cheques awaiting a decision, computed mismatches; a customer's statement of obligations; the cheque list by due date, filterable by customer, period and status. | 1–7 (can start after 2 and grow) |
 | 9 | **Go-live** | Start date with the business; entering remaining pre-start obligations and opening credit once (by the development team); validating them; how post-start corrections to pre-start sales are handled; parallel run against the Excel; publishing = turning the toggle on in production. | all |
 
 Outside the code, alongside area 0–1: the **Nosa operating protocol** (BRD §3.3) — series 20 for
 every in-scope pro-forma, a validity date always set, never editing an issued document in place
-(new pro-forma or a correction document instead), detail code per customer, every invoice of a pro-forma issued through the goods-request slip (area 3) — written by the team
+(new pro-forma or a correction document instead) — but prices are corrected that way
+today, so management should allow it for prices or stop it; Cablan flags the edit either way (area 7's design §9), detail code per customer, every invoice of a pro-forma issued through the goods-request slip (area 3) — written by the team
 from what the Nosa mapping shows and handed to management to announce.
 
 ## 7. Calls made while writing this (open to correction)
@@ -281,6 +283,11 @@ from what the Nosa mapping shows and handed to management to announce.
   works (dev and staging, 2026-12-09). `NOSA_TLS_INSECURE` is only an emergency fallback for a changed
   certificate (then `NOSA_TLS_CA` must be cleared).
 
+- **Area 7, sales returns: built** (#186). Still to do by hand on staging (its plan, Task 11 Step 3): run the
+  returns query from 2026-09-01 and compare return 7811's two amounts (17,553,270,000 for 10259,
+  4,422,500,000 for 10263) with Nosa's own screen; check 7811 is missing from the receipts; decide and undo
+  the first real return dated after the start.
+
 ### Environments
 
 | Environment | Finance | Sales data | Notes |
@@ -309,6 +316,5 @@ publishing: the go-live start date (area 9).
 Area 4b (goods settlement and deposits with no known customer) waits on the sales accountant's account
 of how each is recorded in Nosa (design 4 §10).
 
-Designed and planned, to be built in this order: area 7, sales returns (#186), area 7b, changes of agreement
-(#187), and area 8, follow-up work, the customer statement and the cheque list. All of them apply to
+Designed and planned, to be built in this order: area 7b, changes of agreement (#187), and area 8, follow-up work, the customer statement and the cheque list. All of them apply to
 area 3b's obligations too.

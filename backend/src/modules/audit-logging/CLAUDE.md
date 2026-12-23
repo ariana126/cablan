@@ -118,6 +118,8 @@ mutating event across the five source modules maps to exactly one `(recordType, 
 | `ProformaSteppedBack` / `ProformaVoided` / `ProformaClosed` / `ProformaReopened` | Proforma | ReturnedToPending / Voided / Closed / Reopened | `status` as above, then `reason` `''` → the reason. Same subject (finance area 1) |
 | `InvoiceTermsRegistered` / `InvoiceTermsChanged` | SalesInvoice | the same | `settlementTerms` before → after, then `reason` when given. Subject: `salesInvoice` = «فاکتور <number>», the reference when the sales data no longer holds it (finance area 3b) |
 | `InvoiceTermsRemoved` | SalesInvoice | InvoiceTermsRemoved | `reason`. Same subject |
+| `ReturnDecided` | CustomerAccount | ReturnDecided | `salesReturn` («مرجوعی 7811 فاکتور 10347», references when the numbers are unknown), then `obligations`, `credit` and `forecast` (amount and Jalali date) when there are any. Subject: `customerAccount` = `<name> (<detailCode>)` (finance area 7) |
+| `ReturnDecisionUndone` | CustomerAccount | ReturnDecisionUndone | `salesReturn`, `reason`. Same subject |
 
 Only the `Bom` review rows, `PmPlanItemIntervalChanged`, `MaintenanceActivitySpecialtyAssigned`, a
 `MaintenanceActivityEdited` that kept the name and `QcActivityAssigned`/`QcActivityUnassigned` set a

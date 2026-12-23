@@ -532,7 +532,7 @@ src/
                    pm-dashboard, pm-plan-import (issue #127)
       finance/     ProformasGateway (finance areas 0–3, ADR 0012), InvoicesGateway (area 3b),
                    CustomerAccountsGateway (area 4), SalesPlanGateway (area 6),
-                   receipt-ref.ts (the receipt reference both gateways map)
+                   receipt-ref.ts and return-part.ts (what several of them map)
       qc/          production QC (issue #119): four gateways (qc-activities, qc-equipment,
                    qc-inspections, qc-executions), the QR payload, the QR sheet PDF, the
                    submission id (issue #132), the camera
@@ -638,7 +638,7 @@ _filtered_ rows and the signal of what they were filtered by: a new search start
 while rows read again after an edit keep the page. Counts and empty states stay on the whole list.
 `/orders`, `/materials`, `/components`, `/manufacturing-instructions`, `/equipment`,
 `/maintenance-activities`, `/qc-activities`, `/users`, `/finance/proformas`, `/finance/invoices`, `/finance/customer-accounts`,
-a customer account's receipts and history, and `/finance/sales-plan`'s two tables and its figure dialog
+a customer account's receipts, returns and history, and `/finance/sales-plan`'s two tables and its figure dialog
 use it, and, starting
 at 10, `/pm-dashboard`'s two short tables and the two histories (`PmHistorySection`,
 `QcExecutionHistory`). A list whose read can fail while its last rows stay on screen hides
@@ -927,7 +927,8 @@ dialog titles, the «وضعیت» filter's choices) is `features/finance/proform
   reads «<reference> (در نوسا یافت نشد)», «-» for its date and amounts. Row buttons show «تبدیل» /
   «برگشت تبدیل», named by `aria-label` «تبدیل فاکتور <number> به تعهد قطعی» / «برگشت تبدیل فاکتور
   <number>» (number, else reference; `invoice-labels.ts`), offered only on `canConvert` / `canUndo`.
-  «تعهدات» gains «فاکتور» after «روش پرداخت»; out-reasons `converted` «تبدیل به قطعی، فاکتور <number>»
+  «تعهدات» gains «عنوان» after «نوع» (`obligationTitle`: «قسط 1 فاکتور 10347», the API's rule) and
+  «فاکتور» after «روش پرداخت»; out-reasons `converted` «تبدیل به قطعی، فاکتور <number>»
   and `conversion-undone` «برگشت تبدیل». History `convert-invoice` / `undo-conversion` add the invoice
   (`historyEntryLabel`). Flags `invoice-to-convert` «فاکتور تبدیل‌نشده» (attention) and
   `invoice-mismatch` «مغایرت فاکتور» (error), with fixes in «فاکتورها».
@@ -987,12 +988,12 @@ dialog titles, the «وضعیت» filter's choices) is `features/finance/proform
     (<code>)». A facts panel holds the page's **only `<dl>`** — «اعتبار حساب (ریال)», «اعتبار اولیه
     (ریال)», «دریافت تخصیص‌نیافته (ریال)», «تعهد قطعی باقی‌مانده (ریال)». The suite reads every `dl dt` /
     `dl dd` on the page in pairs, so the warnings are a `<ul>` and nothing else on the page may hold a
-    `<dl>`. Then come «هشدارها» (only when flagged, `app-account-flag-tag` and the follow-up) and four
+    `<dl>`. Then come «هشدارها» (only when flagged, `app-account-flag-tag` and the follow-up) and five
     data sheets, each holding a table of the same name, or a sentence and no table while empty:
     «دریافت‌ها» (15 columns with area 5's, «-» for anything missing; a receipt Nosa no longer holds reads «<reference>
     (در نوسا یافت نشد)» in «شرح»; one set aside reads «خارج از فرآیند فروش» in «وضعیت»), «تعهدات قطعی»,
-    «تسویه‌های فعال», «سابقه» (Tehran clock). The sheets show no count, which would put four `role="status"`
-    regions on one page. Its two actions columns hold their buttons in a `.cell-actions` `<div>` inside
+    «تسویه‌های فعال», «سابقه» (Tehran clock), and area 7's «مرجوعی‌ها» after the receipts. The sheets show no count, which would put
+    a `role="status"` region per sheet on one page. Its actions columns hold their buttons in a `.cell-actions` `<div>` inside
     the `<td>`, so a wrapped «شرح» or «هشدار» doesn't break the row's line; on a phone that `<div>` is a
     block, so the buttons wrap.
   - **Receipt labels.** Settlements and history carry the server's label (`ReceiptRefView.label`). A
@@ -1026,7 +1027,7 @@ dialog titles, the «وضعیت» filter's choices) is `features/finance/proform
 
   - **The pro-forma page**: «تعهدات» gains «تسویه‌شده» and «باقی‌مانده» after «فاکتور» («-» for a
     forecast, whose values are `null`). Under the table comes one `<table>` per firm obligation with
-    settlements, named «تسویه‌های <termTitle>»: «از» shows the receipt label and « (description)», or
+    settlements, named «تسویه‌های <title>»: «از» shows the receipt label and « (description)», or
     «اعتبار حساب مشتری»; then «مبلغ». A «حساب مشتری» link sits in the facts panel, outside its `<dl>`.
     The flag `customer-mismatch` reads «مغایرت مشتری» (error tone). Areas 1–3's refusal maps word
     `obligation-settled`, naming the titles in its `obligations` extension.
@@ -1059,6 +1060,27 @@ dialog titles, the «وضعیت» filter's choices) is `features/finance/proform
   - 503 `sales-data-unavailable` replaces everything under the header, the filters included. Any other
     failure sits in the sheet, the filters still usable.
   - The dialog closes itself on `NavigationStart`: Material closes a dialog on Back, not on a router link.
+- **Area 7, sales returns** (issue #186, design
+  `docs/superpowers/specs/2026-12-22-finance-sales-returns-design.md`, contract in its plan). A return is
+  decided on the customer's account and only shown elsewhere; wording is `return-labels.ts`, the model
+  `core/finance/return-part.ts` (`AppReturnPart`: the part of a return of one invoice and one pro-forma).
+  - **«مرجوعی‌ها» on the account**: a return that can be decided has the button «تعیین تکلیف مرجوعی <n>
+    فاکتور <m>», a decided one «برگشت تصمیم مرجوعی …», a blocked one the reason in the button's place.
+    Its two settlements (`return`, `return-credit`) have no undo of their own (`isUndoableSettlement`).
+  - **`ReturnDecisionDialog`** opens with the server's proposal in the API's order. The reductions must
+    add up to `proposal.reduction` (checked on «ثبت», so nothing is refused between two amounts), the
+    credit is fixed, and a row of 0 is not sent: the API refuses one. The forecast's two fields show only
+    once ticked, and the tick only when `mayForecast`. The undo is an `AccountReasonDialog`. Both treat
+    `isReturnStale` as overtaken: every refusal the dialog can't put right, so the page reads again. A 503
+    or no answer can be sent again.
+  - **`app-invoice-returns`** says «مرجوعی: <n> (<amount> ریال) · <status>» under the pro-forma's
+    «فاکتورها» and in the invoice's «مرجوعی‌ها», linking to the account.
+  - **An invoice wholly of pro-formas** has a page only when it has a return, and isn't in the list. A
+    sentence stands in for its terms and obligations; one Nosa lost is told by its returns, each of a
+    pro-forma. `termsLockedText` says whether a payment, a decided
+    return or both hold an invoice's terms.
+  - Flags `undecided-return` (attention) and `return-mismatch` (error) come last on accounts, pro-formas,
+    invoices and the sales plan's decisions; `return-before-start` (neutral) is the account's alone.
 - **Audit log**: record type `Proforma` «پیش‌فاکتور»; actions `Voided` «ابطال» (delete-toned),
   `Closed` «مختومه کردن», `Reopened` «بازگشایی»; each move named for the pro-forma («تأیید پیش‌فاکتور»,
   «برگشت پیش‌فاکتور به در انتظار تأیید», …, `RECORD_ACTION_LABELS`); fields `proforma`, `status`,
@@ -1076,7 +1098,9 @@ dialog titles, the «وضعیت» filter's choices) is `features/finance/proform
   `ChequeReturnedToUnpaid` «برگشت چک به پرداخت‌نشده» and `ChequeAwaitingCollection` «در انتظار وصول چک»
   (update-toned), with the same fields and `reason`. Area 3b adds record type `SalesInvoice` «فاکتور فروش»
   with `InvoiceTermsRegistered`, `InvoiceTermsChanged` and `InvoiceTermsRemoved` (create-, update- and
-  delete-toned), and fields `settlementTerms` and `reason`.
+  delete-toned), and fields `settlementTerms` and `reason`. Area 7 adds `ReturnDecided` «تعیین تکلیف
+  مرجوعی» (create-toned) and `ReturnDecisionUndone` «برگشت تصمیم مرجوعی» (update-toned), with fields
+  `salesReturn`, `obligations`, `credit` and `forecast`.
 
 ## Maintenance (CMMS)
 
