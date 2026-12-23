@@ -1101,6 +1101,22 @@ dialog titles, the «وضعیت» filter's choices) is `features/finance/proform
   - What a close released is a line under «تعهدات» on both pages, and on the account an active settlement
     `release` with no undo of its own (a reopening undoes it). `free-proforma` comes in the account's
     history once for the credit in all (no obligation) and once per release (with it).
+- **Area 8, follow-up** (issue #188, design
+  `docs/superpowers/specs/2026-12-22-finance-follow-up-design.md`, contract in its plan). All read-only.
+  - **`/finance/follow-ups` and `/finance/cheques` read once and filter in the browser.** Filters live in
+    the query (`keepInAddress`, `address-filters.ts`), read only after the answer is in: an unknown value
+    counts as absent. On cheques a missing `from` is the API's `today`, an empty one no start.
+  - **A query-only navigation is not a new page:** `app.ts` compares paths, and moves focus to `<main>`
+    and announces the title only when the path changes. Otherwise each filter change would steal focus.
+  - Follow-ups: the kinds' labels, order and closing lines are `follow-up-labels.ts`. A panel header is
+    named exactly by its group title, so the hidden `role="status"` says counts only, never a kind.
+  - Cheques: a set-aside cheque is counted only in its own total. The empty state offers a second
+    «پاک کردن بازه» when the chosen state has cheques outside the range.
+  - Clearing from an empty state removes the button pressed, so focus goes to a `mat-select` filter
+    first (the customer box would open its list).
+  - **`CustomerStatement`** («صورت‌حساب تعهدات») replaces «تعهدات قطعی» on the account and reads
+    `account.statement`; the settling dialogs still take `account.obligations`, the firm ones alone.
+  - A zero is «۰» in the statement's and cheques' rows, «—» in totals and on follow-ups (`rialsOrNone`).
 - **Audit log**: record type `Proforma` «پیش‌فاکتور»; actions `Voided` «ابطال» (delete-toned),
   `Closed` «مختومه کردن», `Reopened` «بازگشایی»; each move named for the pro-forma («تأیید پیش‌فاکتور»,
   «برگشت پیش‌فاکتور به در انتظار تأیید», …, `RECORD_ACTION_LABELS`); fields `proforma`, `status`,

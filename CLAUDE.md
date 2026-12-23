@@ -780,7 +780,11 @@ lists them, each with its own Gherkin as its PRD.
   no invoice used: unpaid parts are no longer owed and the paid part becomes credit; reopening undoes the releases and
   leaves the credit. The user confirms both amounts (409 `proforma-ending-changed` when they moved), and an unconverted
   invoice blocks either. A replacement or add-on link lives on the new pro-forma's record, since Nosa's own link field
-  is always empty; a replacement also ends the old pro-forma, in one transaction. Details in
+  is always empty; a replacement also ends the old pro-forma, in one transaction. Area 8 (issue #188) is read-only and
+  stores nothing: the follow-ups page («پیگیری‌ها») takes the تراز's decisions as they are, from the same reading, and adds
+  the kinds the تراز doesn't need, so the two can't disagree; the account's statement («صورت‌حساب تعهدات») is for the team,
+  never for the customer; the cheque list («چک‌های دریافتی») reads receipts only. An item leaves the follow-ups only when
+  its cause is gone, so **a new finance flag that needs a person needs a follow-up kind too**. Details in
   `backend/src/modules/finance/CLAUDE.md`.
 - Roles: the CEO is the System Admin; `sales_accountant` and `sales_manager` reach finance only, and
   no other role reaches finance.

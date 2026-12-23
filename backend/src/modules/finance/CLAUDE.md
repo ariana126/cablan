@@ -33,7 +33,10 @@ customer's account like a pro-forma. Area 7 (issue #186, design
 returns** and adds the decision on each to that account. Area 7b (issue #187, design
 `docs/superpowers/specs/2026-12-22-finance-agreement-changes-design.md`, plan
 `docs/superpowers/plans/2026-12-22-finance-agreement-changes.md` with its pinned contract) lets a **paid**
-pro-forma be voided or closed, and links a new one to the old one it replaces or adds to. Follows
+pro-forma be voided or closed, and links a new one to the old one it replaces or adds to. Area 8 (issue #188,
+design `docs/superpowers/specs/2026-12-22-finance-follow-up-design.md`, plan
+`docs/superpowers/plans/2026-12-22-finance-follow-up.md` with its pinned contract) only reads: the
+**follow-ups**, a customer's **statement** and the **cheque list**. Follows
 the vertical-slice layout in `backend/CLAUDE.md`'s "Architecture" section.
 
 ## Where it stands among the modules
@@ -86,6 +89,8 @@ Admin's alone.
 | `POST /finance/customer-account/return-decisions` | `{ detailCode, expectedVersion, partReference, expectedAmount, rows: [{ obligationId, amount }], forecast?: { amount, date, expectedProformaVersion } }` → 204 (area 7) |
 | `POST /finance/customer-account/return-decision-undo` | `{ detailCode, expectedVersion, decisionId, expectedProformaVersion?, reason? }` → 204 (area 7) |
 | `GET /finance/sales-plan?by=&from=&to=&detailCode=` | the plan by Jalali `month` (default) or `day`, for everyone or one customer (area 6); 400 `sales-plan-range-invalid` / `sales-plan-range-too-long` |
+| `GET /finance/follow-ups` | `{ items: FollowUpView[] }` — everything that needs a person, sorted by kind, date, then amount; no parameters (area 8) |
+| `GET /finance/cheques` | the received cheques by due date, with `today`, `receivedFrom` and `mismatchedLines`; no parameters (area 8) |
 | `POST /finance/customer-account/opening-credit` | `{ detailCode, expectedVersion, amount ≥ 0, reason? }` → 204 — **System Admin only** |
 
 `ProformaView` is `{ reference, number, date, validUntil, customer: { detailCode, name }, finalAmount,
@@ -330,8 +335,8 @@ plan's pinned contract; beyond it:
   `invoice-settled-from-another-account`, `obligation-not-found` with the invoice's sentence).
 - **A customer known only by an invoice with terms** has an account. Its name comes from receipts, then
   pro-formas, then those invoices, so `account-write.ts` reads the invoices last, once. One
-  only an unlinked invoice without terms names is found by `unlinkedInvoiceOf`, read only in place of a
-  404 (page and writes); the accounts list does not show it.
+  only an unlinked invoice without terms names is found by `unlinkedInvoiceOf` in a write, read only in
+  place of a 404, and by the statement's own read on the page (area 8); the accounts list does not show it.
 - **Flags** (`value/invoice-flags.ts`), computed when read; `openProformas` (§5.5) names approved
   pro-formas only, never a closed one, and warns, never refuses.
 - **Persistence**: migrations `20261222175506_finance_invoice_agreement` (`invoice_agreement`,
@@ -472,7 +477,8 @@ beyond it:
 - **`planPeriods`** (`plan-periods.ts`) splits the range into Jalali months or days. It stops at 120
   months / 366 days while building, so neither a wrong year in Nosa nor an asked range makes a long
   list: a range the data set is cut, an asked one refused. The query DTO takes the years 1900–2999 only.
-- **`GetSalesPlanHandler`** reads each source once: four sales-data reads in parallel, then finance's
+- **`readSalesStanding`** (`application/queries/sales-standing.ts`, shared with the follow-ups since area 8)
+  reads each source once: four sales-data reads in parallel, then finance's
   records, then `invoicesByReferences` once, only when an invoice with terms is not among the unlinked
   ones. It asks the obligations of every status record too, for the pro-formas Nosa dropped
   (`proforma-missing`), and makes a `PlanReceipt` with `receipt: null` for each receipt an account uses
@@ -568,6 +574,30 @@ beyond it:
 - **Tests**: `proforma-ending.spec.ts`, `customer-account.endings.spec.ts`, `proforma-status.endings.spec.ts`,
   `proforma-status.links.spec.ts`, the handlers', `agreement-changes.http.spec.ts`;
   `test/integration/finance-agreement-changes.int-spec.ts`.
+
+## Follow-ups, statement and cheque list (area 8)
+
+Read-only: no table, event, audit entry or dependency rule. The rules are the design's §5; beyond it:
+
+- **`followUps`** (`domain/value/follow-ups.ts`) calls `salesPlan` and takes its decisions as they are, so the
+  two pages can't disagree, then adds what the plan doesn't need. It drops the plan's return decisions for
+  `standing.returns`: there a return counts by its own amount, once, even on a paid invoice.
+- **`salesPlan().settledIssues`** holds the issues that owe nothing (a mismatch, incomplete terms, a missing
+  pro-forma with active obligations). An issue is there or in `decisions`, never both. The plan's own page
+  ignores them.
+- **A new flag that needs a person needs a follow-up kind too**: `FOLLOW_UP_KINDS`, whose order is the page's.
+- **A decided return the sales data moved to another customer** is one `return-mismatch`, on the account that
+  decided it; undoing it there makes it the new customer's `undecided-return`.
+- **The statement** (`value/customer-statement.ts`, rows in `queries/account-statement.ts`) is part of the
+  account page: every active obligation, firm and forecast. `counted: false` marks one this account paid that is
+  another customer's now, or whose document is gone; no total holds it. `obligations` stays firm only, for
+  settling.
+- **`invoicesWithoutProformaOf`** reads one customer's unlinked invoices, on every account page. Its SQL shares
+  a CTE with `invoicesWithoutProformaSince`, whose customer joins moved into it. **Not yet checked by hand on
+  staging**, nor are the two older queries since that move.
+- **`ListChequesHandler`** reads the receipts and the accounts, nothing else. `mismatchedLines` counts every
+  line unlike its voucher's cheques, except set-aside ones. A line used beyond its amount now is among them,
+  though the follow-ups show it as `receipt-mismatch`.
 
 ## The toggle and the settings
 

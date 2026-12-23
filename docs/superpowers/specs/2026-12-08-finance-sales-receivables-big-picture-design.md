@@ -183,7 +183,7 @@ design. The Nosa adapter's part is verified by hand on staging after the area la
 | 6 | **Sales cash plan (تراز فروش)** | *Narrowed by area 6's design (`2026-12-22-finance-sales-cash-plan-design.md`):* one read-only page per Jalali month or day, each period on its own (no running balance), all customers or one: received by receipt date, cheques by due date, firm and forecast by due date, with the unallocated part of the first two shown as a detail; computed live, nothing stored. Overdue firm obligations and forecasts, bounced cheques that paid something, mismatches, pro-formas Nosa dropped and approved pro-formas with incomplete terms are left out and listed for a decision, each amount in one place. It says what it can't see: invoices without a pro-forma (3b), goods settlements and owner-unknown deposits (4b). | 3, 4, 5 |
 | 7 | **Sales returns** | *Narrowed by area 7's design (`2026-12-22-finance-sales-returns-design.md`):* a return is never a receipt; each part of one (one invoice, for one pro-forma or none) is decided whole: the invoice's unpaid obligations first, the rest to customer credit, and on an approved pro-forma back to forecast only if the user says so; undone whole, with a reason; undecided and mismatched returns are flagged and leave the تراز's firm amounts. Price corrections need nothing new: the office edits the invoice, which raises area 3's mismatch. | 3, 3b, 4, 5, 6 |
 | 7b | **Changes of agreement** | Split from row 7 (`2026-12-22-finance-agreement-changes-design.md`): voiding a paid pro-forma (its money to customer credit), closing one (the unused prepayment settled), replacement and add-on pro-formas. Nosa's own link field is empty on every pro-forma, so Cablan holds the link. | 7 |
-| 8 | **Follow-up work and customer statement** | One place for everything needing a decision: pro-formas near or past expiry, approved with incomplete terms, overdue obligations and forecasts, unallocated receipts, bounced cheques awaiting a decision, computed mismatches; a customer's statement of obligations; the cheque list by due date, filterable by customer, period and status. | 1–7 (can start after 2 and grow) |
+| 8 | **Follow-up work and customer statement** | *Narrowed by area 8's design (`2026-12-22-finance-follow-up-design.md`):* three read-only views, nothing stored. «پیگیری‌ها» lists every open item that needs a person, grouped by kind, and an item leaves only when its cause is gone; a statement of the customer's firm and forecast obligations by due date, with totals, on the customer's account, for the team only; «چک‌های دریافتی» lists every received cheque by due date, filtered by customer, period and state. | 1–7b, 3b |
 | 9 | **Go-live** | Start date with the business; entering remaining pre-start obligations and opening credit once (by the development team); validating them; how post-start corrections to pre-start sales are handled; parallel run against the Excel; publishing = turning the toggle on in production. | all |
 
 Outside the code, alongside area 0–1: the **Nosa operating protocol** (BRD §3.3) — series 20 for
@@ -220,7 +220,7 @@ from what the Nosa mapping shows and handed to management to announce.
 
 ## 9. Where things stand (kept up to date as areas land)
 
-**Last updated 2026-12-22.**
+**Last updated 2026-12-23.**
 
 ### Done
 
@@ -291,6 +291,12 @@ from what the Nosa mapping shows and handed to management to announce.
   with the user (its plan, Task 10 Step 3): link two real pro-formas of one customer as an add-on, check both pages,
   and remove the link; try a void or a replacement only on a pro-forma the sales team says is really cancelled or
   replaced.
+- **Area 8, follow-up work, customer statement and cheque list: built** (#188), design
+  `docs/superpowers/specs/2026-12-22-finance-follow-up-design.md`, Gherkin `follow-up.feature`,
+  `customer-statement.feature` and `cheque-list.feature` under `acceptance-tests/specs/finance/`. Still to do by hand
+  on staging, with the user (its plan, Task 10 Step 3): run the new customer query for one customer and compare it with
+  that customer's rows in the invoice list; compare the follow-ups' common kinds with the تراز's «نیازمند تعیین تکلیف»,
+  and one coming month of the cheque list with its «چک‌های دریافتی»; go through the first day's list with Sina.
 
 ### Environments
 
@@ -320,5 +326,5 @@ publishing: the go-live start date (area 9).
 Area 4b (goods settlement and deposits with no known customer) waits on the sales accountant's account
 of how each is recorded in Nosa (design 4 §10).
 
-Designed and planned, to be built next: area 8, follow-up work, the customer statement and the cheque list. It applies to
-area 3b's obligations too.
+Area 9 (go-live) is next, and is not designed yet. The start date it settles decides how long the first day's
+follow-up list is.
