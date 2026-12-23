@@ -1,6 +1,7 @@
 # Living documentation published after each staging deploy
 
-Status: approved 2026-12-22.
+Status: approved 2026-12-22. Its workflow part was replaced by
+`2026-12-23-living-documentation-workflow-design.md`; the server side stands.
 
 ## Why
 
