@@ -30,7 +30,10 @@ each received cheque** and adds the two decisions on a bounced one to that accou
 customer's account like a pro-forma. Area 7 (issue #186, design
 `docs/superpowers/specs/2026-12-22-finance-sales-returns-design.md`, plan
 `docs/superpowers/plans/2026-12-22-finance-sales-returns.md` with its pinned contract) reads the **sales
-returns** and adds the decision on each to that account. Follows
+returns** and adds the decision on each to that account. Area 7b (issue #187, design
+`docs/superpowers/specs/2026-12-22-finance-agreement-changes-design.md`, plan
+`docs/superpowers/plans/2026-12-22-finance-agreement-changes.md` with its pinned contract) lets a **paid**
+pro-forma be voided or closed, and links a new one to the old one it replaces or adds to. Follows
 the vertical-slice layout in `backend/CLAUDE.md`'s "Architecture" section.
 
 ## Where it stands among the modules
@@ -57,9 +60,12 @@ Admin's alone.
 | `GET /finance/proformas/:reference` | `ProformaDetailView`, or 404 `proforma-not-found` when the reference is not in the sales data now |
 | `POST /finance/proformas/:reference/approval` | `{ expectedStatus, approvalDate? }` (absent = today in Tehran) → 204 |
 | `POST /finance/proformas/:reference/step-back` | `{ expectedStatus, reason }` → 204 |
-| `POST /finance/proformas/:reference/voiding` | the same → 204 |
-| `POST /finance/proformas/:reference/closure` | the same → 204 |
-| `POST /finance/proformas/:reference/reopening` | the same → 204 |
+| `POST /finance/proformas/:reference/voiding` | the same, with `expectedToCredit?`, `expectedReleased?` (absent = 0; area 7b) → 204 |
+| `POST /finance/proformas/:reference/closure` | the same as voiding → 204 |
+| `POST /finance/proformas/:reference/reopening` | `{ expectedStatus, reason }` → 204 |
+| `GET /finance/proformas/:reference/link-candidates` | `{ items }` — the same customer's other pro-formas, newest first, with what a replacement would do and why either kind is refused (area 7b) |
+| `POST /finance/proformas/:reference/link` | `{ kind, targetReference, expectedVersion, expectedTargetStatus, expectedToCredit?, expectedReleased?, reason? }` → 204 (area 7b) |
+| `POST /finance/proformas/:reference/link-removal` | `{ expectedVersion, reason? }` → 204; the reference is the link's `holder` (area 7b) |
 | `PUT /finance/proformas/:reference/settlement-terms` | `{ expectedVersion, reason?, terms: [...] }` → 204 (area 2) |
 | `PUT /finance/proformas/:reference/deliveries` | `{ expectedVersion, reason?, deliveries: [...] }` → 204 (area 2) |
 | `GET /finance/proformas/:reference/invoices/:invoiceReference/conversion-proposal` | the proposal (area 3), with the record's `version` |
@@ -261,8 +267,7 @@ plan's pinned contract; beyond it:
   a conversion carries its `conversionId`; a `ProformaMove` carries `invoiceReference` (the two new
   moves only). The prepayment share used, U, is the active conversions' `prepaymentShare` sum.
 - **What changes in areas 1–2** (§5.6): step back and void are refused while a conversion is active
-  (`proforma-has-converted-invoices`, after `proforma-move-not-allowed`) and left out of
-  `allowedMoves`; a terms save is refused (`settlement-terms-locked-by-conversion`, after
+  (`proforma-has-converted-invoices`) and left out of `allowedMoves` (area 7b narrows them further); a terms save is refused (`settlement-terms-locked-by-conversion`, after
   `settlement-not-editable`); deliveries stay editable, and a re-dating never moves a conversion's
   firm obligations. Derivation counts the active conversions: room is F + surplus − active total,
   a term is covered by its own (non-conversion) active obligation, and a missing forecast is the
@@ -327,7 +332,8 @@ plan's pinned contract; beyond it:
   pro-formas, then those invoices, so `account-write.ts` reads the invoices last, once. One
   only an unlinked invoice without terms names is found by `unlinkedInvoiceOf`, read only in place of a
   404 (page and writes); the accounts list does not show it.
-- **Flags** (`value/invoice-flags.ts`), computed when read; `openProformas` (§5.5) warns, never refuses.
+- **Flags** (`value/invoice-flags.ts`), computed when read; `openProformas` (§5.5) names approved
+  pro-formas only, never a closed one, and warns, never refuses.
 - **Persistence**: migrations `20261222175506_finance_invoice_agreement` (`invoice_agreement`,
   `invoice_term`, `invoice_obligation`, `invoice_agreement_entry`; the conditional write as area 1's)
   and `20261222203851_finance_invoice_settlements`: `invoice_reference` and `invoice_obligation_id`
@@ -375,10 +381,10 @@ The shapes, the check order and the Persian details are the plan's pinned contra
   `CustomerAccountChanged`. `SettledObligations.readUnderLock` makes an unlocked read visible: the
   aggregates refuse to decide on one (a 500, a bug).
 - **What changes in areas 1–3** (§5.7): an obligation with an active settlement never goes out.
-  Step back, void, a terms save while approved and a conversion undo — the writes that take every
-  (or a conversion's) obligation out — take the customer lock (`ProformaWriteLock`) and are refused
-  with 409 `obligation-settled`, whose extension `obligations` names their titles. Close and a
-  delivery re-dating stay allowed (only forecasts go, never settled); `redateObligations` refuses a
+  Step back, a terms save while approved and a conversion undo take the customer lock
+  (`ProformaWriteLock`) and are refused with 409 `obligation-settled`, whose extension `obligations`
+  names their titles; a void frees the payments first (area 7b). A
+  delivery re-dating stays allowed (only forecasts go, never settled); `redateObligations` refuses a
   firm one. The pro-forma detail's `ObligationView` gains `settled`/`stillOwed` (numbers for firm,
   `null` for forecasts) and `settlements` (`obligationSettlements` in the read model).
 - **Persistence**: migration `20261221191402_finance_receipts_credit` — tables `customer_account`
@@ -523,6 +529,45 @@ beyond it:
 - **Records in use**: no probe and no System Admin exception.
 - **Tests**: `sales-returns.spec.ts`, `sales-returns.http.spec.ts`;
   `test/integration/finance-sales-returns.int-spec.ts`.
+
+## Changes of agreement (area 7b)
+
+- **An ending** (`value/proforma-ending.ts`) is what a void or a close would do now. `ProformaStatus.endingBy`
+  is the one place it is worked out, for the page (`endings`), the candidates and the write. A void frees every
+  payment; a close releases the part of the prepayment no converted invoice used, unpaid parts first, and
+  frees what was paid of it. The obligation keeps its amount and stays active; `stillOwed` is amount −
+  settled − released. A return's reduction is never freed.
+- **`ENDING_BLOCKERS`** are in the order checked. `allowedMoves` follows the paid and invoiced state: paid →
+  void, close; a converted invoice → close; an unconverted one → step back only.
+- **The money moves on the account** (`CustomerAccount.freeProforma`): each payment is undone and given as
+  credit, the part an invoice used allocated again, and each release is a settlement of kind `release`.
+  `SettledObligations.settledOn` counts releases; `releasedOn` is that part alone.
+- **`writeEnding` / `writeReopening`** (`commands/proforma-ending-write.ts`) are the shared writes. Nosa is read
+  before the lock; under it the facts are read again, and a receipt not read before, or amounts other than the user
+  saw, is `proforma-ending-changed`. The account is saved first, then the old pro-forma, then the new one, in one unit
+  of work.
+- **A reopen** undoes the releases on **the account that holds them**, locked with the current customer's, since
+  Nosa may have changed the code (or lost it) after the close. A release it can't undo throws. Credit given
+  stays credit. A replaced pro-forma can't be reopened until its link is removed.
+- **A link** (`value/proforma-link.ts`) lives in the **new** pro-forma's record (`holder`), whose version guards
+  it; removed, never deleted. One in force per new one, one replacement per old one (partial unique
+  indexes; the second is a `ProformaAlreadyReplaced`). A removal reads Nosa only for names, so it works when
+  either is gone; the page of a pro-forma Nosa lost stays 404.
+- **Terms for an add-on** (`value/terms-proposal.ts`) are offered while it has none: fixed amounts scaled and
+  rounded down, the last term taking the rest. No offer when the original's don't fit its own amount now.
+- **One snapshot**: the page and the candidates read finance's records, settlements and links in one
+  `UnitOfWork.readOnSnapshot`, invoices from Nosa before it and receipts after. An ending reads the record against
+  the settlements, so a close or reopen committing between the two would be a 500 (`settlementsToFree` throws).
+- **Reads**: the page reads `proformasSince` only when a link or its history names another pro-forma. History's
+  `linkedProforma` and the account history's `proforma` carry a `null` number when Nosa lost it.
+- **The sales plan** needed no change: what a close released is owed by no one, and freed money is
+  `waiting.credit`, its receipt staying where it was.
+- **Persistence**: migration `20261223094424_finance_proforma_links`. **Audit**: `ProformaLinked`, `ProformaLinkRemoved` on
+  `Proforma`; `ProformaMoneyFreed`, `ReleaseUndone` on `CustomerAccount`.
+- **Records in use**: no probe and no System Admin exception.
+- **Tests**: `proforma-ending.spec.ts`, `customer-account.endings.spec.ts`, `proforma-status.endings.spec.ts`,
+  `proforma-status.links.spec.ts`, the handlers', `agreement-changes.http.spec.ts`;
+  `test/integration/finance-agreement-changes.int-spec.ts`.
 
 ## The toggle and the settings
 

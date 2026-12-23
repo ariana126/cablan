@@ -287,6 +287,10 @@ from what the Nosa mapping shows and handed to management to announce.
   returns query from 2026-09-01 and compare return 7811's two amounts (17,553,270,000 for 10259,
   4,422,500,000 for 10263) with Nosa's own screen; check 7811 is missing from the receipts; decide and undo
   the first real return dated after the start.
+- **Area 7b, changes of agreement: built** (#187). It reads nothing new from Nosa. Still to do by hand on staging,
+  with the user (its plan, Task 10 Step 3): link two real pro-formas of one customer as an add-on, check both pages,
+  and remove the link; try a void or a replacement only on a pro-forma the sales team says is really cancelled or
+  replaced.
 
 ### Environments
 
@@ -316,5 +320,5 @@ publishing: the go-live start date (area 9).
 Area 4b (goods settlement and deposits with no known customer) waits on the sales accountant's account
 of how each is recorded in Nosa (design 4 §10).
 
-Designed and planned, to be built in this order: area 7b, changes of agreement (#187), and area 8, follow-up work, the customer statement and the cheque list. All of them apply to
+Designed and planned, to be built next: area 8, follow-up work, the customer statement and the cheque list. It applies to
 area 3b's obligations too.

@@ -1081,6 +1081,26 @@ dialog titles, the «وضعیت» filter's choices) is `features/finance/proform
     return or both hold an invoice's terms.
   - Flags `undecided-return` (attention) and `return-mismatch` (error) come last on accounts, pro-formas,
     invoices and the sales plan's decisions; `return-before-start` (neutral) is the account's alone.
+- **Area 7b, changes of agreement** (issue #187, design
+  `docs/superpowers/specs/2026-12-22-finance-agreement-changes-design.md`, contract in its plan). Wording
+  is `link-labels.ts`, which imports none of its neighbours, so all of them may use it.
+  - **Ending a pro-forma moves money.** `ProformaEndingSummary` (table «اثر بر پیش‌پرداخت», nothing when
+    neither amount moves) sits in the void, close and replacement dialogs, and each **sends back the two
+    amounts it showed**, always as numbers: the API refuses a `null`. A blocked void or close has its
+    sentence under the move buttons (`blockedEndings`).
+  - **Region «پیوندها»** (`ProformaLinks`), before «برنامه تحویل», only with a link or `canLink`. An item says
+    the relation, status and reason; who and when are the history's. A removal goes to the link's
+    `holder` with `holderVersion`, whichever page asks, and brings nothing back.
+  - **`ProformaLinkDialog`** reads its choices as it opens; a refused one is a disabled option with its
+    reason. On a refusal `linkStaleness` says what is old: the chosen one (the choice is cleared and the
+    choices read again) or the page's own pro-forma (nothing more is sent). `ProformaReasonDialog` treats
+    `isProformaMoveStale` as the latter. None keeps old figures on screen,
+    and none opens on them: while the page reads again its move and link buttons are disabled
+    (`disabledInteractive`, so focus stays), and the link dialog offers no choice while its list loads.
+  - An add-on's terms dialog opens on `termsProposal`, under a note, while it has no terms of its own.
+  - What a close released is a line under «تعهدات» on both pages, and on the account an active settlement
+    `release` with no undo of its own (a reopening undoes it). `free-proforma` comes in the account's
+    history once for the credit in all (no obligation) and once per release (with it).
 - **Audit log**: record type `Proforma` «پیش‌فاکتور»; actions `Voided` «ابطال» (delete-toned),
   `Closed` «مختومه کردن», `Reopened` «بازگشایی»; each move named for the pro-forma («تأیید پیش‌فاکتور»,
   «برگشت پیش‌فاکتور به در انتظار تأیید», …, `RECORD_ACTION_LABELS`); fields `proforma`, `status`,
@@ -1100,7 +1120,10 @@ dialog titles, the «وضعیت» filter's choices) is `features/finance/proform
   with `InvoiceTermsRegistered`, `InvoiceTermsChanged` and `InvoiceTermsRemoved` (create-, update- and
   delete-toned), and fields `settlementTerms` and `reason`. Area 7 adds `ReturnDecided` «تعیین تکلیف
   مرجوعی» (create-toned) and `ReturnDecisionUndone` «برگشت تصمیم مرجوعی» (update-toned), with fields
-  `salesReturn`, `obligations`, `credit` and `forecast`.
+  `salesReturn`, `obligations`, `credit` and `forecast`. Area 7b adds
+  `LinkedAsReplacement`, `LinkedAsAddOn` (create-toned) and `LinkRemoved` (delete-toned) on `Proforma`,
+  `ProformaMoneyFreed` and `ReleaseUndone` (update-toned) on `CustomerAccount`, and fields
+  `linkedProforma` and `released`.
 
 ## Maintenance (CMMS)
 

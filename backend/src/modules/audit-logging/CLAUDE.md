@@ -115,11 +115,15 @@ mutating event across the five source modules maps to exactly one `(recordType, 
 | `QcExecutionRecorded` | QcExecution | Registered | `equipment`, `activity`, `performedAt` (ISO instant), `performedBy`, `trackingNumber`, `notes` (only when given) |
 | `QcExecutionDeleted` | QcExecution | Deleted | `equipment`, `activity`, `performedAt`, `performedBy`, `trackingNumber` → `''` — one entry per record, those of deleted retired equipment included |
 | `ProformaApproved` | Proforma | Approved | `status` (the Persian labels «در انتظار تأیید» / «تأییدشده» / «باطل» / «مختومه», before → after), then `approvalDate` `''` → the Jalali `yyyy/MM/dd` in Latin digits (`proforma-audit-lines.ts`). `recordId` is the sales data's reference. Subject: `proforma` = `<number> — <customer name>`, or the number alone with no customer |
-| `ProformaSteppedBack` / `ProformaVoided` / `ProformaClosed` / `ProformaReopened` | Proforma | ReturnedToPending / Voided / Closed / Reopened | `status` as above, then `reason` `''` → the reason. Same subject (finance area 1) |
+| `ProformaSteppedBack` / `ProformaVoided` / `ProformaClosed` / `ProformaReopened` | Proforma | ReturnedToPending / Voided / Closed / Reopened | `status` as above, then `linkedProforma` when a replacement voided or closed it (area 7b), then `reason` `''` → the reason. Same subject (finance area 1) |
 | `InvoiceTermsRegistered` / `InvoiceTermsChanged` | SalesInvoice | the same | `settlementTerms` before → after, then `reason` when given. Subject: `salesInvoice` = «فاکتور <number>», the reference when the sales data no longer holds it (finance area 3b) |
 | `InvoiceTermsRemoved` | SalesInvoice | InvoiceTermsRemoved | `reason`. Same subject |
 | `ReturnDecided` | CustomerAccount | ReturnDecided | `salesReturn` («مرجوعی 7811 فاکتور 10347», references when the numbers are unknown), then `obligations`, `credit` and `forecast` (amount and Jalali date) when there are any. Subject: `customerAccount` = `<name> (<detailCode>)` (finance area 7) |
 | `ReturnDecisionUndone` | CustomerAccount | ReturnDecisionUndone | `salesReturn`, `reason`. Same subject |
+| `ProformaLinked` | Proforma | LinkedAsReplacement / LinkedAsAddOn | `linkedProforma` (the old one's number), then `reason` when given. On the new pro-forma, the same `proforma` subject (finance area 7b) |
+| `ProformaLinkRemoved` | Proforma | LinkRemoved | `linkedProforma`, `reason`. Either number is the reference once the sales data no longer holds it |
+| `ProformaMoneyFreed` | CustomerAccount | ProformaMoneyFreed | `proforma`, then `credit` and `released` when there are any, then `reason`. Subject: `customerAccount` |
+| `ReleaseUndone` | CustomerAccount | ReleaseUndone | `proforma`, `released`, `reason`. Same subject |
 
 Only the `Bom` review rows, `PmPlanItemIntervalChanged`, `MaintenanceActivitySpecialtyAssigned`, a
 `MaintenanceActivityEdited` that kept the name and `QcActivityAssigned`/`QcActivityUnassigned` set a
