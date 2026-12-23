@@ -631,6 +631,31 @@ controls carry the same amount of negative `scroll-margin-block-start`: without 
 (the account menu handing focus back, say) scrolled the page up by hundreds of pixels, the bar being
 inside that padding.
 
+**On a computer a list's bar stays under the app bar, with the page's actions in the same band**
+(issue #182, design
+`../docs/superpowers/specs/2026-12-22-desktop-sticky-page-actions-and-filters-design.md`), for every
+`app-data-sheet` in `main` from 60rem up (`WIDE`, `ui/app-shell/wide.ts`). A page does nothing to get
+it; a dialog's sheets never do it. `ListBarStickiness` (`ui/list-bar-stickiness/`) measures the sheets
+once a frame while the page scrolls or resizes and says which one's bar is stuck, at most one;
+`DataSheet` (`data-sheet--bar-stuck`) and `PageHeader` (`page-header--actions-raised`) then turn their
+own elements `position: fixed`. **Fixed, not sticky:** the shell and Material's tabs clip without
+scrolling. Each control stays one element in its own DOM place.
+
+- **Where the actions go** is `bandLayout`, a pure function: beside the bar's controls when all fits on
+  one line, else at the free end of a wrapped bar's first line (`/boms` at 1280px), else on a line above
+  the bar (`/boms` at 960px). They never cover a control or hang over the rows.
+- **`z-index` inside `mat-sidenav-content`:** 1 for what a page lifts (Material's pinned columns, the
+  bottom bars), 2 for the stuck bar, 3 for the raised actions, since the header comes before the sheet
+  in the DOM. Page content above 1 would show through the band.
+- The band's height is `--cablan-stuck-band-height` on `<html>`, which `_a11y.scss` adds to the top
+  scroll padding.
+- The header's actions slot is always registered and counts by its measured size, because most pages
+  add their buttons only once the role or the data is known.
+- `[sheetChips]` and a page's `.filter-bar` are not in the band. Sheets side by side (a product family's
+  two orders) share one band, the last one's.
+- **Give nothing around a sheet a `transform`, `filter` or `contain`**: the bar would be placed against
+  it instead of the screen.
+
 **A list read whole is paged in the browser** with `PagedRows` and `app-rows-paginator`
 (`ui/paged-rows/`): 20 rows at first unless told otherwise (its third argument,
 `initialPageSize`), 10/20/50 offered, no paginator for 10 rows or fewer. Give it the
@@ -2315,6 +2340,11 @@ to the end of the list the bar, the account button, the menu and «بازگشت 
 clickable without scrolling the page, a menu taller than a 480px window scrolls on its own, Tab
 backwards leaves the control below the bar, focus on the bar's controls moves nothing, and the menu
 still closes (issue #173, both schemes audited there).
+
+**So is the band under it** (issue #182): on ten list pages at 960, 1100, 1280 and 1600px,
+`bandDefects` checks that the bar lies right under the app bar and spans its sheet, that the page's
+actions sit inside it over none of its controls, and that every control is hit at its own centre;
+`/boms` also for the dialog, Tab backwards, the menu closing, resizing and nothing moving.
 
 **When you add a page, add its route to `publicRoutes` or `authenticatedRoutes`** — a page in
 neither is unchecked. Every route but `/login` is guarded, so the authenticated block seeds a
