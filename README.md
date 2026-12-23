@@ -33,8 +33,9 @@ framework. **Acceptance tests** (`make run-acceptance-tests`) are black-box BDD 
 business language, driving the API over HTTP exactly as a client would; they know nothing about the
 implementation, so they keep validating behaviour through a rewrite of it.
 
-That suite doubles as documentation. Every run renders **living documentation** — a browsable site
-generated from the scenarios that actually ran — attached to each CI run as a downloadable artifact, and published behind the login after each staging deploy.
+That suite doubles as documentation. Its results render into **living documentation** — a browsable site
+generated from the scenarios that actually ran — published behind the login after each staging deploy, and
+available for any recent CI run on request.
 It cannot drift from the code, because it *is* the test results.
 
 ### Structural Validation

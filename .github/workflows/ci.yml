@@ -163,8 +163,8 @@ jobs:
         env:
           ACCEPTANCE_PATHS: ${{ inputs.acceptance-paths }}
           ACCEPTANCE_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
-      # The raw Serenity output (JSON per scenario, plus failure screenshots), rendered once
-      # across all shards by the living-documentation job.
+      # The raw Serenity output (JSON per scenario, plus failure screenshots). living-documentation.yml
+      # renders it, after a staging deploy or on request, for as long as it is kept.
       - name: Upload acceptance results
         if: always()
         uses: actions/upload-artifact@v7
@@ -172,38 +172,7 @@ jobs:
           name: acceptance-results-${{ matrix.shard }}
           path: acceptance-tests/target/site/serenity
           if-no-files-found: ignore
-          retention-days: 1
-
-  # Renders the living documentation from every shard's results, pass or fail, so a failure can
-  # be read as living documentation rather than scraped out of the job log. It never decides the
-  # run's outcome: the acceptance-tests job does.
-  living-documentation:
-    name: Render living documentation
-    needs: acceptance-shard
-    if: ${{ always() && !inputs.skip-acceptance }}
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - name: Download acceptance results
-        continue-on-error: true
-        uses: actions/download-artifact@v8
-        with:
-          pattern: acceptance-results-*
-          merge-multiple: true
-          path: acceptance-tests/target/site/serenity
-      # continue-on-error: no results (every shard failed before its suite started) means nothing
-      # to render; don't bury the real failure under this one.
-      - name: Render living documentation
-        continue-on-error: true
-        run: |
-          make acceptance-tests/up
-          make render-living-documentation
-      - name: Upload living documentation
-        uses: actions/upload-artifact@v7
-        with:
-          name: living-documentation
-          path: acceptance-tests/target/site/serenity
-          if-no-files-found: warn
+          retention-days: 7
 
   # The one pass/fail line for the suite: green only when every shard passed. A cancelled or
   # skipped shard fails it too, so a run can't go green on a part of the suite.

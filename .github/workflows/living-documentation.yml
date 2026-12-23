@@ -1,0 +1,143 @@
+name: Living documentation
+
+# Renders the living documentation from the raw results a CI run's acceptance shards uploaded; the
+# suite is never run again. Kept out of ci.yml and deploy-staging.yml so that neither waits for it nor
+# fails because of it. Give exactly one input:
+#  - sha: a commit deployed to staging. Renders it and publishes it to the team server, where nginx
+#    serves it behind Authelia. deploy-staging.yml dispatches this after every deploy.
+#  - run-id: any CI or CI (scoped) run, passed or failed. Renders it as this run's
+#    `living-documentation` artifact and never publishes it.
+# Design: docs/superpowers/specs/2026-12-23-living-documentation-workflow-design.md
+run-name: "Living documentation of ${{ inputs.sha && format('staging {0}', inputs.sha) || format('CI run {0}', inputs.run-id) }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: Full SHA of a commit deployed to staging; renders and publishes it
+        type: string
+        default: ''
+      run-id:
+        description: ID of a CI or CI (scoped) run; renders it without publishing
+        type: string
+        default: ''
+
+# Publishing runs go one at a time, so an older commit can't overwrite a newer one, and none is cut
+# off midway. A render-only run has a group of its own.
+concurrency:
+  group: living-documentation-${{ inputs.sha && 'publish' || github.run_id }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: read # reads another run and its artifacts
+  statuses: read # `deploy/staging` says a commit was deployed
+
+jobs:
+  resolve:
+    name: Find the CI run
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.find.outputs.run }}
+      sha: ${{ steps.find.outputs.sha }}
+    steps:
+      - id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ inputs.sha }}
+          RUN: ${{ inputs.run-id }}
+        run: |
+          fail() { echo "::error::$1"; exit 1; }
+          api="repos/$GITHUB_REPOSITORY"
+          if [ -n "$SHA" ] && [ -n "$RUN" ] || [ -z "$SHA$RUN" ]; then
+            fail "give exactly one of sha and run-id"
+          fi
+          if [ -n "$SHA" ]; then
+            [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || fail "sha must be a full commit SHA"
+            deployed=$(gh api "$api/commits/$SHA/status" --jq '[.statuses[] | select(.context == "deploy/staging" and .state == "success")] | length')
+            [ "$deployed" != 0 ] || fail "$SHA was never deployed to staging"
+            RUN=$(gh api "$api/actions/workflows/ci.yml/runs?head_sha=$SHA&branch=staging&status=success" --jq '.workflow_runs[0].id // empty')
+            [ -n "$RUN" ] || fail "no successful CI run on staging for $SHA"
+          else
+            [[ "$RUN" =~ ^[0-9]+$ ]] || fail "run-id must be a number"
+            read -r path SHA < <(gh api "$api/actions/runs/$RUN" --jq '"\(.path) \(.head_sha)"') || fail "no run $RUN"
+            case "$path" in
+              .github/workflows/ci.yml | .github/workflows/ci-scoped.yml) ;;
+              *) fail "run $RUN is not a CI run ($path)" ;;
+            esac
+          fi
+          echo "run=$RUN" >> "$GITHUB_OUTPUT"
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+
+  # Runs the rendered commit's own code, so it holds no secret.
+  render:
+    name: Render
+    needs: resolve
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.resolve.outputs.sha }}
+      - name: Download the shards' raw results
+        uses: actions/download-artifact@v8
+        with:
+          run-id: ${{ needs.resolve.outputs.run }}
+          github-token: ${{ github.token }}
+          pattern: acceptance-results-*
+          merge-multiple: true
+          path: acceptance-tests/target/site/serenity
+      - name: Check there is something to render
+        env:
+          RUN: ${{ needs.resolve.outputs.run }}
+        run: |
+          if [ -z "$(find acceptance-tests/target/site/serenity -name '*.json' -print -quit 2>/dev/null)" ]; then
+            echo "::error::CI run $RUN has no acceptance results: they expired (kept 7 days) or its suite never ran"
+            exit 1
+          fi
+      - run: make acceptance-tests/up
+      - run: make render-living-documentation
+      - name: Upload living documentation
+        uses: actions/upload-artifact@v7
+        with:
+          name: living-documentation
+          path: acceptance-tests/target/site/serenity
+          if-no-files-found: error
+
+  publish:
+    name: Publish
+    needs: render
+    if: ${{ inputs.sha != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Download the rendered site
+        uses: actions/download-artifact@v8
+        with:
+          name: living-documentation
+          path: site
+      - name: Check it has a front page
+        run: |
+          if [ ! -s site/index.html ]; then
+            echo "::error::the rendered site has no index.html"
+            exit 1
+          fi
+
+      # The key is forced to `rrsync -wo` into one directory there: no shell, no reads, no writes
+      # outside it. -z matters: the site is ~570 MB, ~22 MB compressed. --checksum compares by
+      # content, so an update is never skipped for having the same size and time. --delay-updates and
+      # --delete-delay change the live files only at the end, so an interrupted transfer leaves the
+      # previous documentation whole.
+      - name: Send it to the team server
+        env:
+          SSH_KEY: ${{ secrets.STAGING_DOCS_SSH_KEY }}
+          KNOWN_HOSTS: ${{ vars.STAGING_KNOWN_HOSTS }}
+          TARGET: cablan-docs@${{ vars.STAGING_HOST }}
+        run: |
+          install -m 700 -d ~/.ssh
+          (umask 077 && printf '%s\n' "$SSH_KEY" > ~/.ssh/docs)
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          rsync -rtz --checksum --delete-delay --delay-updates --chmod=D755,F644 \
+            -e 'ssh -i ~/.ssh/docs -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=20 -o ServerAliveInterval=15' \
+            site/ "$TARGET:/"

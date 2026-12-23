@@ -305,10 +305,11 @@ One dispatch, no stop in either mode. `Agent(qa-engineer, run_in_background: fal
   - A follow-up run on the same work uses a new wip branch (`wip/<slug>-2`), not a force-push
     of rewritten history to the old one.
 - Report the **actual** output; never claim a pass you didn't run.
-- **Diagnose an acceptance failure from the living documentation, not the log.** The CI log
-  shows the assertion; the run's `living-documentation` artifact
-  (`gh run download "$RUN" -n living-documentation -D <dir outside the repo>`) holds each
-  scenario's HTTP exchanges and a screenshot of a failing UI step. Quote the failing scenario's
+- **Diagnose an acceptance failure from the raw results, not the log.** The CI log
+  shows the assertion; the run's `acceptance-results-<n>` artifacts
+  (`gh run download "$RUN" -p 'acceptance-results-*' -D <dir outside the repo>`) hold one JSON file
+  per scenario, with its HTTP exchanges, and a screenshot of a failing UI step. To browse them as
+  living documentation, render them: `gh workflow run living-documentation.yml -f run-id="$RUN"`. Quote the failing scenario's
   title, its outline row, and the last request and response (or the screenshot's finding) in
   the routed message. Never route from the log's `feature:line` alone: one run routed a scenario
   three times because a line number was mapped to the wrong outline row.

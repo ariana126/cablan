@@ -361,8 +361,8 @@ shards (below):
 — no npm, no Node setup, no secrets, because every target already builds its own container and
 creates its `.env` from the committed `.env.example` (see [Env files](#env-files)).
 `lint-api-contract` is the one exception that needs no container at all: it is a `cmp` between two
-files in the checkout. The artifact-uploading jobs (accessibility, the acceptance shards and the
-living-documentation render) are the only ones with extra steps.
+files in the checkout. The artifact-uploading jobs (accessibility and the acceptance
+shards) are the only ones with extra steps.
 
 **The accessibility job is temporarily disabled** (since 2026-12-22, `if: false` in `ci.yml`): CI skips
 it, so a green run currently proves the other nine checks and says nothing about accessibility.
@@ -380,12 +380,11 @@ it runs as six parallel matrix jobs, **Run acceptance tests (shard n/6)**, each 
 stacks with `ACCEPTANCE_SHARD=n/6` — Cucumber's `--shard`, which deals the selected scenarios out
 round-robin, so the shards balance themselves and a scoped run's `ACCEPTANCE_PATHS` is split the same
 way. They can't share a stack, because the suite truncates the database between scenarios.
-`fail-fast` is off, so one failing shard never hides another's failures. Two jobs follow every shard,
+`fail-fast` is off, so one failing shard never hides another's failures. One job follows every shard,
 pass or fail: **Run acceptance tests** is the verdict, green only when every shard succeeded (a
-cancelled or skipped shard fails it), and **Render living documentation** merges the shards' raw
-results (`acceptance-results-<n>`, kept a day) and renders them once. The verdict never depends on the
-render. Before sharding, the suite ran one scenario after another for ~69 of a 48–75 min run; with six shards, a full run
-takes ~18 min while accessibility is off; that job alone takes 24–27 min, so it sets the run's length again once it is back.
+cancelled or skipped shard fails it). Each shard uploads its raw results (`acceptance-results-<n>`, kept
+7 days); CI never renders them. Before sharding, the suite ran one scenario after another for ~69 of a 48–75 min run; with six shards, a full run
+takes ~16 min while accessibility is off; that job alone takes 24–27 min, so it sets the run's length again once it is back.
 
 **CI does not run on every change.** Both the `pull_request` and `push` triggers carry the same
 `paths-ignore`:
@@ -464,19 +463,30 @@ should: CI only ever runs the read-only checks.
 The accessibility job uploads `frontend/a11y/report` as the `accessibility-report` artifact, pass or
 fail: axe's own report shows the offending element, where the job log only names it.
 
-The Render living documentation job gathers every shard's results into
-`acceptance-tests/target/site/serenity`, renders them (`make render-living-documentation`) and uploads
-that directory as the `living-documentation` artifact — on every run, pass or fail. A failing UI step attaches a
-screenshot to that artifact, for the same reason the accessibility job uploads axe's report: the
-job log can name the element, only the picture shows the page.
+**The living documentation has its own workflow**, `living-documentation.yml` (design
+`docs/superpowers/specs/2026-12-23-living-documentation-workflow-design.md`), so neither CI nor a deploy
+waits for it or fails because of it. It is dispatch-only, renders the shards' raw results without running
+the suite, and takes exactly one input:
+
+```bash
+gh workflow run living-documentation.yml -f run-id=<run-id>  # render any CI or CI (scoped) run, passed or failed
+gh workflow run living-documentation.yml -f sha=<full sha>   # render and publish a commit deployed to staging
+```
+
+`deploy-staging.yml` dispatches the second after every deploy. Both upload the site as the
+`living-documentation` artifact of **the rendering run**, not of the CI run. Past 7 days the raw results
+are gone, and only a new CI run can bring them back.
+
+**To diagnose a failed run, read the raw results**: `gh run download <run-id> -p 'acceptance-results-*'`.
+They hold one JSON file per scenario, with its steps and HTTP exchanges, and a screenshot of each failing
+UI step: the job log can name the element, only the picture shows the page.
 
 The shards' image carries Chromium, so it is the slowest to cold-build after the accessibility one.
 Nothing else about the workflow changed when the suite started driving the UI — `run-acceptance-tests`
 already brought the frontend test stack up, which is exactly what that step was reserved for.
 
-Read any run's copy with `gh run download <run-id> -n living-documentation`. The copy of the commit on
-staging is also published, behind the login, at `https://<server>:18090`: `deploy-staging.yml` sends it
-there after each deploy (see [Staging](#staging-deploy-stagingyml-and-the-staging-stack)).
+The documentation of the commit on staging is published, behind the login, at `https://<server>:18090`
+(see [Staging](#staging-deploy-stagingyml-and-the-staging-stack)).
 
 ## Branches and environments
 
@@ -517,7 +527,7 @@ Two consequences worth knowing:
   (`gh workflow run ci.yml --ref staging`); a green
   dispatched CI run stages the commit like a pushed one. Later promotions, being real diffs, run
   on their own.
-- **`deploy-staging.yml` is read from `main`.** A `workflow_run` trigger always uses the workflow
+- **`deploy-staging.yml` is read from `main`**, and so is the `living-documentation.yml` it dispatches. A `workflow_run` trigger always uses the workflow
   file on the default branch, so a change to it takes effect once it is on `main`, not when it
   reaches `staging`.
 
@@ -559,12 +569,13 @@ nothing. Its concurrency group `deploy-staging` does not cancel-in-progress, and
   never fails a deploy, and with no token it only warns. A failed deploy leaves its cards in Staging
   Freeze; a re-run that succeeds moves them.
 
-- `publish-living-documentation` then sends the site that commit's CI run rendered (its
-  `living-documentation` artifact; the suite is not run again) to the team server with `rsync`, design
-  `docs/superpowers/specs/2026-12-22-living-documentation-after-staging-deploy-design.md`. It is
-  `continue-on-error`: a failed publish never fails the deploy, and the previous documentation stays up.
-  Its own SSH user, `cablan-docs`, isn't in the `docker` group, and its key is forced to `rrsync -wo`
-  into `/var/www/cablan-living-documentation`, so it can write there and do nothing else.
+- `request-living-documentation` then dispatches `living-documentation.yml` with the deployed SHA. That
+  separate run renders the commit's CI results and sends the site to the team server with `rsync`, some
+  minutes after the deploy. A failure there is that run's own: the deploy stays green and the previous
+  documentation stays up; dispatch it again with the same `sha`. Its SSH user, `cablan-docs`, isn't in the
+  `docker` group, and its key is forced to `rrsync -wo` into `/var/www/cablan-living-documentation`, so
+  it can write there and do nothing else (design
+  `docs/superpowers/specs/2026-12-22-living-documentation-after-staging-deploy-design.md`).
 
 **No workflow uses a self-hosted runner**, and none should: the repo's workflows must not be able to
 run arbitrary code on the team server. The SSH key is `restrict`ed and forced to run
@@ -581,7 +592,7 @@ sudo install -m 755 -o root -g root deploy/staging/remote-deploy.sh /usr/local/b
 
 The job needs four repository-level values: `STAGING_SSH_KEY` (Secret), `STAGING_HOST`,
 `STAGING_USER` and `STAGING_KNOWN_HOSTS` (Variables; the last is the server's pinned SSH host key).
-`publish-living-documentation` shares the host and its key, and has a Secret of its own,
+`living-documentation.yml` shares the host and its key, and has a Secret of its own,
 `STAGING_DOCS_SSH_KEY`.
 Design: `docs/superpowers/specs/2026-12-15-staging-over-ssh-design.md`.
 
