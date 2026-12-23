@@ -87,7 +87,8 @@ interface TermsModel {
  * ردیف N». Below the rows «افزودن ردیف»; the textarea «دلیل» only while approved; «انصراف» / «ثبت».
  * Row numbers and delivery numbers keep Latin digits, as the server's own titles do («قسط 1»).
  *
- * Opens with the saved terms, or one empty row. A row says what it lacks under each field on
+ * Opens with the saved terms, else (area 7b) an add-on's proposal from its original's, under the note
+ * «پیشنهاد بر اساس شرایط پیش‌فاکتور <n>», else one empty row; a proposal is saved only by «ثبت». A row says what it lacks under each field on
  * submit (nothing sent); the server's own refusals — the sum above the final amount, two
  * «الباقی», a prepayment after a delivery, … — are the dialog's alert, the dialog staying open; a
  * missing reason is the field's error. It sends the `version` the page read: when someone else wrote
@@ -131,6 +132,12 @@ interface TermsModel {
       <mat-dialog-content class="stack stack--tight">
         @if (termsForm().errors().length) {
           <app-error-banner [message]="termsForm().errors()[0].message ?? ''" />
+        }
+
+        @if (proposal) {
+          <p class="settlement-dialog__proposal">
+            پیشنهاد بر اساس شرایط پیش‌فاکتور {{ proposal.fromNumber }}
+          </p>
         }
 
         <div class="settlement-dialog__context">
@@ -340,8 +347,12 @@ export class ProformaTermsDialog {
 
   private readonly addButton = viewChild('addButton', { read: ElementRef<HTMLButtonElement> });
 
+  /** Area 7b: offered only while there are no terms of its own. */
+  protected readonly proposal =
+    this.data.proforma.settlementTerms === null ? this.data.proforma.termsProposal : null;
+
   private readonly model = signal<TermsModel>({
-    rows: (this.data.proforma.settlementTerms?.terms ?? []).map(toTermRow),
+    rows: (this.data.proforma.settlementTerms?.terms ?? this.proposal?.terms ?? []).map(toTermRow),
     reason: '',
   });
 

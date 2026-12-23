@@ -12,7 +12,8 @@ export type AccountActor = ProformaActor;
  * customer's credit (`credit-move`), or credit to an obligation
  * (`credit-spend`) — or, no money at all, what a sales return takes off an
  * obligation (`return`) and gives the customer as credit (`return-credit`),
- * both of one return decision (area 7).
+ * both of one return decision (area 7); or what closing a pro-forma releases
+ * of its prepayment (`release`, area 7b): no longer owed, though nothing paid it.
  */
 export const ACCOUNT_SETTLEMENT_KINDS = [
   'allocation',
@@ -20,10 +21,11 @@ export const ACCOUNT_SETTLEMENT_KINDS = [
   'credit-spend',
   'return',
   'return-credit',
+  'release',
 ] as const;
 export type AccountSettlementKind = (typeof ACCOUNT_SETTLEMENT_KINDS)[number];
 
-/** The kinds undone one by one. A return decision's (area 7) are undone with it, whole. */
+/** The kinds undone one by one. A return decision's (area 7) are undone with it, whole, and a release (area 7b) when its pro-forma is reopened. */
 export const UNDOABLE_SETTLEMENT_KINDS = [
   'allocation',
   'credit-move',
@@ -45,7 +47,7 @@ export interface AccountSettlementFields {
   readonly kind: AccountSettlementKind;
   /** An allocation's and a move to credit's; `null` for any other. */
   readonly receiptReference: string | null;
-  /** An allocation's, a credit spend's and a return's; `null` for what goes to credit. */
+  /** An allocation's, a credit spend's, a return's and a release's; `null` for what goes to credit. */
   readonly obligation: SettledObligationRef | null;
   /** In Rial, above 0. */
   readonly amount: bigint;
@@ -197,4 +199,5 @@ const SHAPES: Readonly<
   'credit-spend': { receipt: false, obligation: true, decision: false },
   return: { receipt: false, obligation: true, decision: true },
   'return-credit': { receipt: false, obligation: false, decision: true },
+  release: { receipt: false, obligation: true, decision: false },
 };

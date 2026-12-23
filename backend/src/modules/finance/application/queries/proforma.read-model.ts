@@ -13,6 +13,11 @@ import { ProformaSummary } from '@finance/domain/value/proforma-summary';
 import { ResolvedSettlement } from '@finance/domain/value/settlement-terms';
 
 import {
+  ProformaEndingReading,
+  ProformaLinkReading,
+  TermsProposalReading,
+} from './proforma-link.read-model';
+import {
   ReturnPartReading,
   SalesReturnReference,
 } from './return-part.read-model';
@@ -65,6 +70,19 @@ export interface ProformaDetail extends ProformaListItem {
   >;
   /** (Area 7) the return of each decision the history names, by the decision's id. */
   readonly historyReturns: ReadonlyMap<string, SalesReturnReference>;
+  /** (Area 7b) what each would do now; `null` when its status doesn't allow the move. */
+  readonly endings: {
+    readonly void: ProformaEndingReading | null;
+    readonly close: ProformaEndingReading | null;
+  };
+  /** (Area 7b) its own link in force. */
+  readonly link: ProformaLinkReading | null;
+  /** The links in force pointing at it: the replacement, then the add-ons by number. */
+  readonly linkedFrom: readonly ProformaLinkReading[];
+  readonly canLink: boolean;
+  readonly termsProposal: TermsProposalReading | null;
+  /** The number of each other pro-forma its links or history name, by reference, when the sales data holds it. */
+  readonly proformaNumbers: ReadonlyMap<string, string>;
 }
 
 /**
@@ -96,6 +114,9 @@ export interface ObligationSettlementReading {
 /** What is settled of a firm obligation (area 4, design §5.2), in Rial, and by what, oldest first. */
 export interface ObligationSettlementDetail {
   readonly settled: bigint;
+  /** (Area 7b) what closing its pro-forma released: no longer owed, though nothing paid it. */
+  readonly released: bigint;
+  /** The amount less both. */
   readonly stillOwed: bigint;
   readonly settlements: readonly ObligationSettlementReading[];
 }

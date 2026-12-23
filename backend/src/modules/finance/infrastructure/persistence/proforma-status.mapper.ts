@@ -11,6 +11,11 @@ import {
   OBLIGATION_OUT_REASONS,
   OBLIGATION_STATES,
 } from '@finance/domain/value/obligation';
+import {
+  LINK_KINDS,
+  ProformaLinkRemoval,
+  ProformaLinkView,
+} from '@finance/domain/value/proforma-link';
 import { ProformaMove } from '@finance/domain/value/proforma-move';
 import {
   PROFORMA_HISTORY_MOVES,
@@ -38,6 +43,7 @@ export const PROFORMA_RECORD_INCLUDE = {
     orderBy: { position: 'asc' },
     include: { shrinks: { orderBy: { position: 'asc' } } },
   },
+  links: { orderBy: { position: 'asc' } },
 } satisfies Prisma.ProformaStatusRecordInclude;
 
 export type ProformaStatusRecordRow = Prisma.ProformaStatusRecordGetPayload<{
@@ -48,6 +54,7 @@ export type ProformaSettlementTermRow =
   Prisma.ProformaSettlementTermGetPayload<object>;
 export type ProformaDeliveryRow = Prisma.ProformaDeliveryGetPayload<object>;
 export type ProformaObligationRow = Prisma.ProformaObligationGetPayload<object>;
+export type ProformaLinkRow = Prisma.ProformaLinkRecordGetPayload<object>;
 export type ProformaInvoiceConversionRow =
   Prisma.ProformaInvoiceConversionGetPayload<{ include: { shrinks: true } }>;
 
@@ -110,6 +117,28 @@ export function toState(row: ProformaStatusRecordRow): ProformaStatusState {
     ),
     obligations: row.obligations.map((each) => toObligation(each)),
     conversions: row.conversions.map((each) => toConversion(each)),
+    links: row.links.map((each) => toLink(each)),
+  };
+}
+
+export function toLink(row: ProformaLinkRow): ProformaLinkView {
+  return {
+    id: row.id,
+    kind: oneOf(LINK_KINDS, row.kind, 'a pro-forma link kind'),
+    targetReference: row.targetReference,
+    reason: row.reason,
+    by: { userId: row.byUserId, name: row.byName },
+    at: row.linkedAt,
+    // A CHECK sets the removal's columns together.
+    removal:
+      row.removedAt === null
+        ? null
+        : {
+            by: { userId: row.removedByUserId!, name: row.removedByName! },
+            at: row.removedAt,
+            reason: row.removalReason!,
+            version: row.removedVersion!,
+          },
   };
 }
 
@@ -351,6 +380,37 @@ export function conversionUndo(conversion: InvoiceConversion) {
   };
 }
 
+/** A link as its row stores it, at `position` in the order made. */
+export function linkRow(
+  reference: string,
+  link: ProformaLinkView,
+  position: number,
+) {
+  return {
+    id: link.id,
+    reference,
+    position,
+    kind: link.kind,
+    targetReference: link.targetReference,
+    reason: link.reason,
+    byUserId: link.by.userId,
+    byName: link.by.name,
+    linkedAt: link.at,
+    ...linkRemoval(link.removal),
+  };
+}
+
+/** What a removal changes of a link's row — the only change a row ever sees. */
+export function linkRemoval(removal: ProformaLinkRemoval | null) {
+  return {
+    removedByUserId: removal?.by.userId ?? null,
+    removedByName: removal?.by.name ?? null,
+    removedAt: removal?.at ?? null,
+    removalReason: removal?.reason ?? null,
+    removedVersion: removal?.version ?? null,
+  };
+}
+
 export function shrinkRows(conversion: InvoiceConversion) {
   return conversion.shrinks.map((shrink, position) => ({
     conversionId: conversion.id.asString(),
@@ -385,5 +445,8 @@ function toMove(row: ProformaStatusMoveRow): ProformaMove {
     ...(row.returnDecisionId === null
       ? {}
       : { returnDecisionId: row.returnDecisionId }),
+    ...(row.linkedReference === null
+      ? {}
+      : { linkedReference: row.linkedReference }),
   };
 }

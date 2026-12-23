@@ -5,6 +5,7 @@ import { GetProformaHandler } from '@finance/application/queries/get-proforma/ge
 import { GetSalesPlanHandler } from '@finance/application/queries/get-sales-plan/get-sales-plan.handler';
 import { ListCustomerAccountsHandler } from '@finance/application/queries/list-customer-accounts/list-customer-accounts.handler';
 import { ListInvoicesHandler } from '@finance/application/queries/list-invoices/list-invoices.handler';
+import { ListLinkCandidatesHandler } from '@finance/application/queries/list-link-candidates/list-link-candidates.handler';
 import { ListProformasHandler } from '@finance/application/queries/list-proformas/list-proformas.handler';
 
 export const QueryHandlers = [
@@ -16,4 +17,5 @@ export const QueryHandlers = [
   GetSalesPlanHandler,
   ListInvoicesHandler,
   GetInvoiceHandler,
+  ListLinkCandidatesHandler,
 ];

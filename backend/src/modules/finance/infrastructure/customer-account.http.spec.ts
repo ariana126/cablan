@@ -1,6 +1,7 @@
 import { CustomerAccountReader } from '@finance/application/service/customer-account.reader';
 import { InvoiceAgreementReader } from '@finance/application/service/invoice-agreement.reader';
 import { InvoiceConversionReader } from '@finance/application/service/invoice-conversion.reader';
+import { ProformaLinkReader } from '@finance/application/service/proforma-link.reader';
 import { ProformaObligationReader } from '@finance/application/service/proforma-obligation.reader';
 import { ProformaStatusReader } from '@finance/application/service/proforma-status.reader';
 import { ReturnDecisionReader } from '@finance/application/service/return-decision.reader';
@@ -144,6 +145,7 @@ describe('customer accounts over HTTP (area 4)', () => {
         { token: CustomerAccountRepository, useValue: accounts },
         { token: CustomerAccountReader, useValue: accounts },
         { token: ReturnDecisionReader, useValue: accounts },
+        { token: ProformaLinkReader, useValue: statuses },
         { token: ObligationSettlements, useValue: accounts },
         { token: InvoiceAgreementRepository, useValue: agreements },
         { token: InvoiceAgreementReader, useValue: agreements },
@@ -356,6 +358,7 @@ describe('customer accounts over HTTP (area 4)', () => {
     expect(firm).toEqual(
       expect.objectContaining({
         settled: 13_000_000,
+        released: 0,
         stillOwed: 17_000_000,
         settlements: [
           expect.objectContaining({
@@ -370,6 +373,7 @@ describe('customer accounts over HTTP (area 4)', () => {
     expect(forecast).toEqual(
       expect.objectContaining({
         settled: null,
+        released: null,
         stillOwed: null,
         settlements: [],
       }),
@@ -1053,6 +1057,7 @@ describe('customer accounts over HTTP (area 4)', () => {
       expect(shown.obligations[0]).toMatchObject({
         ...ref,
         settled: 5_000_000,
+        released: 0,
         stillOwed: 15_000_000,
       });
       expect(shown.settlements[0]).toMatchObject({ obligation: ref });

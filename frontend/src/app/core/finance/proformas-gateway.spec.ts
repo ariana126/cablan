@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { UNDECIDED_RETURN } from '../../features/finance/testing/return-part';
 import {
   AppConversionProposal,
+  AppLinkCandidate,
   AppProforma,
   AppProformaDetail,
   ProformasGateway,
@@ -117,6 +118,7 @@ describe('ProformasGateway', () => {
       approvalDate: '2026-12-01',
       invoice: null,
       salesReturn: null,
+      linkedProforma: null,
     };
 
     it('reads it by reference, with the moves allowed now and its history newest first', () => {
@@ -131,6 +133,12 @@ describe('ProformasGateway', () => {
         ...PROFORMA,
         allowedMoves: ['step-back', 'void', 'close'],
         history: [MOVE],
+        // Area 7b's, likewise.
+        endings: { void: null, close: null },
+        link: null,
+        linkedFrom: [],
+        canLink: false,
+        termsProposal: null,
         // Area 2's fields, absent from this answer, read as nothing recorded.
         version: 0,
         nosaPaymentMethod: null,
@@ -160,6 +168,7 @@ describe('ProformasGateway', () => {
           approvalDate: null,
           invoice: null,
           salesReturn: null,
+          linkedProforma: null,
         },
       ]);
     });
@@ -309,8 +318,6 @@ describe('ProformasGateway', () => {
 
     it.each([
       ['step-back', 'step-back'],
-      ['void', 'voiding'],
-      ['close', 'closure'],
       ['reopen', 'reopening'],
     ] as const)('makes the %s move on its own route, with the reason', (move, route) => {
       gateway.moveWithReason('r1', move, 'approved', 'مشتری منصرف شد').subscribe();
@@ -326,6 +333,165 @@ describe('ProformasGateway', () => {
       request.flush(null, { status: 204, statusText: 'No Content' });
     });
   });
+
+  describe('changes of agreement (finance area 7b)', () => {
+    it.each([
+      ['void', 'voiding'],
+      ['close', 'closure'],
+    ] as const)('sends what the %s was shown to do with it', (move, route) => {
+      const seen = { toCredit: 14000000, released: 24000000 };
+      gateway.moveWithReason('r1', move, 'approved', 'مشتری منصرف شد', seen).subscribe();
+
+      const request = httpMock.expectOne({
+        method: 'POST',
+        url: `/api/finance/proformas/r1/${route}`,
+      });
+      expect(request.request.body).toEqual({
+        expectedStatus: 'approved',
+        reason: 'مشتری منصرف شد',
+        expectedToCredit: 14000000,
+        expectedReleased: 24000000,
+      });
+      request.flush(null, { status: 204, statusText: 'No Content' });
+    });
+
+    it('sends 0, never null, when nothing was shown', () => {
+      gateway.moveWithReason('r1', 'void', 'awaiting', 'مشتری منصرف شد', null).subscribe();
+
+      const request = httpMock.expectOne('/api/finance/proformas/r1/voiding');
+      expect(request.request.body).toMatchObject({ expectedToCredit: 0, expectedReleased: 0 });
+      request.flush(null, { status: 204, statusText: 'No Content' });
+    });
+
+    it('reads what an ending does, its links, whether it can be linked and the proposed terms', () => {
+      let detail: AppProformaDetail | undefined;
+      gateway.get('r1').subscribe((value) => (detail = value));
+
+      const endings = {
+        void: { blockedBy: 'converted-invoices', released: 0, toCredit: 0, rows: [] },
+        close: {
+          blockedBy: null,
+          released: 24000000,
+          toCredit: 14000000,
+          rows: [
+            { obligationId: 'o1', title: 'پیش‌پرداخت', released: 24000000, toCredit: 14000000 },
+          ],
+        },
+      };
+      const link = {
+        kind: 'add-on',
+        reference: 'r0',
+        number: '1405090801',
+        status: 'approved',
+        holder: 'r1',
+        holderVersion: 3,
+        reason: null,
+        by: 'فرهادی',
+        at: '2026-12-31T05:30:00.000Z',
+      };
+      const replacedBy = { ...link, kind: 'replacement', reference: 'r9', number: null };
+      const termsProposal = {
+        fromNumber: '1405090801',
+        terms: [
+          {
+            prepayment: true,
+            amountKind: 'fixed',
+            amount: 24000000,
+            methods: ['cash'],
+            dueBasis: 'date',
+            dueDate: null,
+            dueDays: null,
+            deliveryNumber: null,
+          },
+        ],
+      };
+      const linkedProforma = { reference: 'r9', number: null };
+      httpMock.expectOne('/api/finance/proformas/r1').flush({
+        ...PROFORMA,
+        endings,
+        link,
+        linkedFrom: [replacedBy],
+        canLink: true,
+        termsProposal,
+        history: [{ move: 'void', linkedProforma }],
+        obligations: [{ id: 'o1', kind: 'firm', released: 24000000 }, { id: 'o2' }],
+      });
+
+      expect(detail).toMatchObject({
+        endings,
+        link,
+        linkedFrom: [replacedBy],
+        canLink: true,
+        termsProposal,
+      });
+      expect(detail?.history[0].linkedProforma).toEqual(linkedProforma);
+      expect(detail?.obligations.map(({ released }) => released)).toEqual([24000000, null]);
+    });
+
+    it('lists the pro-formas it can be linked to, in the API’s order', () => {
+      let candidates: readonly AppLinkCandidate[] | undefined;
+      gateway.linkCandidates('r1').subscribe((value) => (candidates = value));
+
+      const items = [
+        {
+          reference: 'r2',
+          number: '1405091801',
+          date: '2026-12-09',
+          finalAmount: 60000000,
+          status: 'awaiting',
+          replacement: {
+            endsAs: 'void',
+            ending: { blockedBy: null, released: 0, toCredit: 0, rows: [] },
+            refusal: null,
+          },
+          addOn: { refusal: 'circular' },
+        },
+        {
+          reference: 'r3',
+          number: '1405090801',
+          date: '2026-11-29',
+          finalAmount: 100000000,
+          status: 'void',
+          replacement: { endsAs: null, ending: null, refusal: 'already-replaced' },
+          addOn: { refusal: 'void' },
+        },
+      ];
+      httpMock
+        .expectOne({ method: 'GET', url: '/api/finance/proformas/r1/link-candidates' })
+        .flush({ items });
+
+      expect(candidates).toEqual(items);
+    });
+
+    it('links it to another as given', () => {
+      const link = {
+        kind: 'replacement',
+        targetReference: 'r0',
+        expectedVersion: 2,
+        expectedTargetStatus: 'approved',
+        expectedToCredit: 14000000,
+        expectedReleased: 24000000,
+        reason: 'تغییر سایز کابل',
+      } as const;
+      gateway.link('r1', link).subscribe();
+
+      const request = httpMock.expectOne({ method: 'POST', url: '/api/finance/proformas/r1/link' });
+      expect(request.request.body).toEqual(link);
+      request.flush(null, { status: 204, statusText: 'No Content' });
+    });
+
+    it('removes a link from the pro-forma that holds it, with its version', () => {
+      gateway.removeLink('r9', 4, 'اشتباه انتخاب شد').subscribe();
+
+      const request = httpMock.expectOne({
+        method: 'POST',
+        url: '/api/finance/proformas/r9/link-removal',
+      });
+      expect(request.request.body).toEqual({ expectedVersion: 4, reason: 'اشتباه انتخاب شد' });
+      request.flush(null, { status: 204, statusText: 'No Content' });
+    });
+  });
+
   describe('invoices and their conversion (finance area 3)', () => {
     const INVOICE = {
       reference: 'inv-10347',

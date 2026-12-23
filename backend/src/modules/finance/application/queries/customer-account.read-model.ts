@@ -112,6 +112,9 @@ export interface AccountObligationReading extends ObligationReference {
   readonly dueDate: CalendarDate;
   readonly methods: readonly PaymentMethod[];
   readonly settled: bigint;
+  /** (Area 7b) what closing its pro-forma released: no longer owed, though nothing paid it. */
+  readonly released: bigint;
+  /** The amount less both. */
   readonly stillOwed: bigint;
 }
 
@@ -141,4 +144,9 @@ export interface AccountEntryReading {
   readonly obligation: ObligationReference | null;
   /** (Area 7) the return whose decision made it; `null` for any other. */
   readonly salesReturn: SalesReturnReference | null;
+  /** (Area 7b) the pro-forma a `free-proforma` or `undo-release` entry is about, its number `null` when the sales data no longer holds it; `null` for any other. */
+  readonly proforma: {
+    readonly reference: string;
+    readonly number: string | null;
+  } | null;
 }

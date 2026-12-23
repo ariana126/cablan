@@ -12,6 +12,9 @@ import {
   STATUS_LABELS,
 } from './proforma-labels';
 
+/** A history entry about nothing but the pro-forma itself. */
+const NOTHING_NAMED = { invoice: null, salesReturn: null, linkedProforma: null };
+
 describe('the pro-forma vocabulary', () => {
   it('names each status in the reader’s words', () => {
     expect(STATUS_LABELS).toEqual({
@@ -75,6 +78,9 @@ describe('the pro-forma vocabulary', () => {
       'change-deliveries': 'تغییر برنامه تحویل',
       'convert-invoice': 'تبدیل فاکتور',
       'undo-conversion': 'برگشت تبدیل فاکتور',
+      'link-replacement': 'ثبت جایگزینی',
+      'link-add-on': 'ثبت الحاقیه',
+      'remove-link': 'حذف پیوند',
     });
   });
 
@@ -85,14 +91,30 @@ describe('the pro-forma vocabulary', () => {
   ] as const)(
     'names a %s entry with its invoice’s number, else its reference',
     (move, invoice, shown) => {
-      expect(historyEntryLabel({ move, invoice, salesReturn: null })).toBe(shown);
+      expect(historyEntryLabel({ move, invoice, salesReturn: null, linkedProforma: null })).toBe(
+        shown,
+      );
     },
   );
 
   it('names every other entry by its kind alone', () => {
-    expect(historyEntryLabel({ move: 'change-terms', invoice: null, salesReturn: null })).toBe(
-      'تغییر شرایط تسویه',
-    );
+    expect(historyEntryLabel({ ...NOTHING_NAMED, move: 'change-terms' })).toBe('تغییر شرایط تسویه');
+  });
+
+  // Finance area 7b: on both pro-formas, each naming the other.
+  it.each([
+    ['link-replacement', '1405090801', 'ثبت جایگزینی پیش‌فاکتور 1405090801'],
+    ['link-add-on', '1405090801', 'ثبت الحاقیه پیش‌فاکتور 1405090801'],
+    ['remove-link', null, 'حذف پیوند پیش‌فاکتور r0'],
+    ['void', '1405100501', 'ابطال با جایگزینی پیش‌فاکتور 1405100501'],
+    ['close', null, 'مختومه کردن با جایگزینی پیش‌فاکتور r0'],
+  ] as const)('names a %s entry by the other pro-forma', (move, number, shown) => {
+    const linkedProforma = { reference: 'r0', number };
+    expect(historyEntryLabel({ ...NOTHING_NAMED, move, linkedProforma })).toBe(shown);
+  });
+
+  it('names a void nothing replaced by its move alone', () => {
+    expect(historyEntryLabel({ ...NOTHING_NAMED, move: 'void' })).toBe('ابطال');
   });
 
   // Finance area 7: only a decision that put goods back into forecast, and its undo.
@@ -102,7 +124,7 @@ describe('the pro-forma vocabulary', () => {
   ] as const)('names a %s entry by the return and its invoice', (move, shown) => {
     const invoice = { reference: 'inv-10412', number: '10412' };
     const salesReturn = { reference: 'ret-7811-1', number: '7811', invoice };
-    expect(historyEntryLabel({ move, invoice: null, salesReturn })).toBe(shown);
+    expect(historyEntryLabel({ ...NOTHING_NAMED, move, salesReturn })).toBe(shown);
   });
 
   it('sends what is to be done about a return to the customer’s account', () => {

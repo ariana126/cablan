@@ -197,6 +197,13 @@ const ThePageSays = (
     new RegExp(`(?<![0-9,])${pattern}`).test(await actor.answer(ThePageText())),
   );
 
+/** The page states this amount after this label. */
+const ThePageStates = (label: string, amount: string) =>
+  ThePageSays(
+    `«${label}» ${amount}`,
+    `${escapedForARegExp(read(label))} ?:? ?${escapedForARegExp(read(amount))} ریال`,
+  );
+
 const ThePageSaysExactly = (text: string): QuestionAdapter<boolean> =>
   ThePageSays(text, escapedForARegExp(read(text)));
 
@@ -354,19 +361,20 @@ export const EnsureTheWaitingMoneyIs = (
   unallocated: string,
   credit: string,
   explanation: string,
-): Task => {
-  const total = (label: string, amount: string) =>
-    ThePageSays(
-      `«${label}» ${amount}`,
-      `${escapedForARegExp(read(label))} ?:? ?${escapedForARegExp(read(amount))} ریال`,
-    );
-  return Task.where(
+): Task =>
+  Task.where(
     d`#actor ensures ${unallocated} is unallocated and ${credit} is unspent credit`,
-    Ensure.that(total('تخصیص‌نیافته', unallocated), isTrue()),
-    Ensure.that(total('اعتبار مصرف‌نشده', credit), isTrue()),
+    Ensure.that(ThePageStates('تخصیص‌نیافته', unallocated), isTrue()),
+    EnsureTheUnspentCreditIs(credit),
     Ensure.that(ThePageSaysExactly(explanation), isTrue()),
   );
-};
+
+/** «اعتبار مصرف‌نشده تراز "…" ریال باشد». */
+export const EnsureTheUnspentCreditIs = (amount: string): Task =>
+  Task.where(
+    d`#actor ensures ${amount} is unspent credit`,
+    Ensure.that(ThePageStates('اعتبار مصرف‌نشده', amount), isTrue()),
+  );
 
 /** «پیغام "…" نشان داده شود», «جمع موارد "…" باشد» — a sentence of the page. */
 export const EnsureThePlanPageSays = (sentence: string): Task =>

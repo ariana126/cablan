@@ -161,6 +161,12 @@ const ACTION_KINDS: Readonly<Record<AppAuditAction, 'create' | 'update' | 'delet
   // Finance area 7: a return's decision settles and gives credit; its undo takes that back.
   ReturnDecided: 'create',
   ReturnDecisionUndone: 'update',
+  // Finance area 7b: a link recorded or removed; the account's two follow from an ending or a reopening.
+  LinkedAsReplacement: 'create',
+  LinkedAsAddOn: 'create',
+  LinkRemoved: 'delete',
+  ProformaMoneyFreed: 'update',
+  ReleaseUndone: 'update',
 };
 
 /**

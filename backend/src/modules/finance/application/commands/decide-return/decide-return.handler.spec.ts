@@ -42,6 +42,7 @@ import { ReturnInvoiceNotConverted } from '@finance/domain/exceptions/return-inv
 import { ReturnInvoiceWithoutTerms } from '@finance/domain/exceptions/return-invoice-without-terms.exception';
 import { ReturnNotFound } from '@finance/domain/exceptions/return-not-found.exception';
 import { CalendarDate } from '@finance/domain/value/calendar-date.vo';
+import { NOTHING_FREED } from '@finance/domain/value/proforma-ending';
 import { ReturnDecisionRequest } from '@finance/domain/value/return-decision';
 import { SettledObligations } from '@finance/domain/value/settled-obligations';
 
@@ -196,13 +197,18 @@ describe('DecideReturnHandler', () => {
   it('decides a return on a closed pro-forma, but puts nothing back into its forecast', async () => {
     const { sut, record, statuses, accounts } = await makeSut();
     const closed = (await statuses.find('ref-1'))!;
-    closed.close('approved', 'پایان', {
-      proforma: CONVERSION_PROFORMA,
-      by: { userId: 'user-0', name: 'یاشار' },
-      at: ACCOUNT_NOW,
-      settled: SettledObligations.none(),
-      invoicesWithDecidedReturns: null,
-    });
+    closed.close(
+      'approved',
+      'پایان',
+      {
+        proforma: CONVERSION_PROFORMA,
+        by: { userId: 'user-0', name: 'یاشار' },
+        at: ACCOUNT_NOW,
+        settled: SettledObligations.none(),
+        invoicesWithDecidedReturns: null,
+      },
+      NOTHING_FREED,
+    );
     await statuses.save(closed);
 
     await expect(

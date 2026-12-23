@@ -25,6 +25,7 @@ import { ProformaStatus } from '@finance/domain/proforma-status.aggregate';
 import { ProformaStatusRepository } from '@finance/domain/service/proforma-status.repository';
 import { SALES_DOCUMENTS } from '@finance/domain/service/sales-documents.port';
 import { CalendarDate } from '@finance/domain/value/calendar-date.vo';
+import { NOTHING_FREED } from '@finance/domain/value/proforma-ending';
 import {
   ProformaMoveName,
   ProformaStatusName,
@@ -362,7 +363,12 @@ describe('pro-forma status against Postgres', () => {
     const byKarimi = ProformaStatus.untouched(proforma.reference);
     byKarimi.approve('awaiting', null, moveContext(proforma, karimi));
     const byFarhadi = ProformaStatus.untouched(proforma.reference);
-    byFarhadi.voidProforma('awaiting', 'دلیل', moveContext(proforma, farhadi));
+    byFarhadi.voidProforma(
+      'awaiting',
+      'دلیل',
+      moveContext(proforma, farhadi),
+      NOTHING_FREED,
+    );
 
     await runAs(karimi.id, () => statuses.save(byKarimi));
     await expect(
@@ -392,6 +398,7 @@ describe('pro-forma status against Postgres', () => {
       'approved',
       'دلیل',
       moveContext(proforma, farhadi),
+      NOTHING_FREED,
     );
 
     await runAs(karimi.id, () => statuses.save(readByKarimi));

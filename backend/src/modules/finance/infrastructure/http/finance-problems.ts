@@ -527,6 +527,88 @@ export const FINANCE_PROBLEMS = {
     detail:
       'برای این فاکتور مرجوعی تعیین تکلیف شده است؛ ابتدا آن تصمیم را برگردانید.',
   },
+  // Area 7b: a paid pro-forma's void and close, and links between pro-formas.
+  proformaHasUnconvertedInvoices: {
+    type: 'proforma-has-unconverted-invoices',
+    title: 'Proforma Has Unconverted Invoices',
+    status: HttpStatus.CONFLICT,
+    detail: 'ابتدا فاکتورهای این پیش‌فاکتور را تبدیل کنید.',
+  },
+  proformaChequeBounced: {
+    type: 'proforma-cheque-bounced',
+    title: 'Proforma Cheque Bounced',
+    status: HttpStatus.CONFLICT,
+    detail:
+      'چک برگشتی این پیش‌فاکتور هنوز وصول نشده است؛ ابتدا آن را به پرداخت‌نشده برگردانید.',
+  },
+  proformaWithoutDetailCode: {
+    type: 'proforma-without-detail-code',
+    title: 'Proforma Without Detail Code',
+    status: HttpStatus.CONFLICT,
+    detail:
+      'این پیش‌فاکتور مشتری مشخصی ندارد؛ ابتدا کد تفصیلی آن را در نوسا اصلاح کنید.',
+  },
+  proformaEndingChanged: {
+    type: 'proforma-ending-changed',
+    title: 'Proforma Ending Changed',
+    status: HttpStatus.CONFLICT,
+    detail:
+      'دریافتی‌ها یا تعهدات این پیش‌فاکتور تغییر کرده است؛ دوباره ببینید.',
+  },
+  proformaReplaced: {
+    type: 'proforma-replaced',
+    title: 'Proforma Replaced',
+    status: HttpStatus.CONFLICT,
+    detail: 'این پیش‌فاکتور جایگزین شده است؛ ابتدا پیوند جایگزینی را حذف کنید.',
+  },
+  proformaNotLinkable: {
+    type: 'proforma-not-linkable',
+    title: 'Proforma Not Linkable',
+    status: HttpStatus.CONFLICT,
+    detail: 'برای پیش‌فاکتور باطل، مختومه یا بدون مشتری پیوند ثبت نمی شود.',
+  },
+  proformaAlreadyLinked: {
+    type: 'proforma-already-linked',
+    title: 'Proforma Already Linked',
+    status: HttpStatus.CONFLICT,
+    detail: 'این پیش‌فاکتور پیوند دیگری دارد؛ ابتدا آن را حذف کنید.',
+  },
+  linkedProformaNotFound: {
+    type: 'linked-proforma-not-found',
+    title: 'Linked Proforma Not Found',
+    status: HttpStatus.NOT_FOUND,
+    detail: 'پیش‌فاکتور قبلی یافت نشد.',
+  },
+  linkedProformaOfAnotherCustomer: {
+    type: 'linked-proforma-of-another-customer',
+    title: 'Linked Proforma Of Another Customer',
+    status: HttpStatus.CONFLICT,
+    detail: 'پیش‌فاکتور قبلی برای مشتری دیگری است.',
+  },
+  proformaLinkCircular: {
+    type: 'proforma-link-circular',
+    title: 'Proforma Link Circular',
+    status: HttpStatus.CONFLICT,
+    detail: 'این دو پیش‌فاکتور از قبل به هم پیوند دارند.',
+  },
+  proformaAlreadyReplaced: {
+    type: 'proforma-already-replaced',
+    title: 'Proforma Already Replaced',
+    status: HttpStatus.CONFLICT,
+    detail: 'پیش‌فاکتور قبلی از پیش جایگزین شده است.',
+  },
+  proformaVoid: {
+    type: 'proforma-void',
+    title: 'Proforma Void',
+    status: HttpStatus.CONFLICT,
+    detail: 'برای پیش‌فاکتور باطل الحاقیه ثبت نمی شود.',
+  },
+  proformaLinkNotFound: {
+    type: 'proforma-link-not-found',
+    title: 'Proforma Link Not Found',
+    status: HttpStatus.NOT_FOUND,
+    detail: 'این پیوند یافت نشد.',
+  },
 } as const satisfies Record<string, FinanceProblem>;
 
 /** `settlement-delivery-not-found`'s detail for delivery `deliveryNumber`. */

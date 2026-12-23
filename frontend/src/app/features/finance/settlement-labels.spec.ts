@@ -42,6 +42,7 @@ const OBLIGATION: AppObligation = {
   invoice: null,
   outInvoice: null,
   settled: 0,
+  released: 0,
   stillOwed: 49776000,
   settlements: [],
 };

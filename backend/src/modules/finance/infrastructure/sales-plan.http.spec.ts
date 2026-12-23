@@ -1,6 +1,7 @@
 import { CustomerAccountReader } from '@finance/application/service/customer-account.reader';
 import { InvoiceAgreementReader } from '@finance/application/service/invoice-agreement.reader';
 import { InvoiceConversionReader } from '@finance/application/service/invoice-conversion.reader';
+import { ProformaLinkReader } from '@finance/application/service/proforma-link.reader';
 import { ProformaObligationReader } from '@finance/application/service/proforma-obligation.reader';
 import { ProformaStatusReader } from '@finance/application/service/proforma-status.reader';
 import { ReturnDecisionReader } from '@finance/application/service/return-decision.reader';
@@ -52,6 +53,17 @@ function problem(type: string, status: number, detail?: string): unknown {
   });
 }
 
+const term = (prepayment: boolean, amount: number | null, dueDays: number) => ({
+  prepayment,
+  amountKind: amount === null ? 'remainder' : 'fixed',
+  amount,
+  methods: ['cash'],
+  dueBasis: 'after-approval',
+  dueDate: null,
+  dueDays,
+  deliveryNumber: null,
+});
+
 describe('the sales plan over HTTP (area 6)', () => {
   let sut: SignedInTestApp;
 
@@ -69,6 +81,7 @@ describe('the sales plan over HTTP (area 6)', () => {
         { token: CustomerAccountRepository, useValue: accounts },
         { token: CustomerAccountReader, useValue: accounts },
         { token: ReturnDecisionReader, useValue: accounts },
+        { token: ProformaLinkReader, useValue: statuses },
         { token: ObligationSettlements, useValue: accounts },
         { token: InvoiceAgreementRepository, useValue: agreements },
         { token: InvoiceAgreementReader, useValue: agreements },
@@ -290,6 +303,257 @@ describe('the sales plan over HTTP (area 6)', () => {
       title: 'فاکتور inv-10800',
       proformaReference: null,
       invoiceReference: 'inv-10800',
+    });
+  });
+
+  async function saved(path: string, body: object, method = 'post') {
+    const agent = request(sut.app.getHttpServer());
+    const url = `/api/finance/${path}`;
+    const response = await (method === 'put' ? agent.put(url) : agent.post(url))
+      .set('Authorization', await sut.bearerFor(Role.SalesAccountant))
+      .send(body);
+    expect([response.status, response.body]).toEqual([204, {}]);
+  }
+
+  async function read<T>(path: string, query: object = {}): Promise<T> {
+    const response = await request(sut.app.getHttpServer())
+      .get(`/api/finance/${path}`)
+      .query(query)
+      .set('Authorization', await sut.bearerFor(Role.SalesManager));
+    expect(response.status).toBe(200);
+    return response.body as T;
+  }
+
+  describe('once a paid pro-forma is voided or closed (area 7b)', () => {
+    const REF = 'in-memory-1';
+    interface Plan {
+      totals: { received: number; firm: number; forecast: number };
+      entries: { column: string; proformaReference: string | null }[];
+      decisions: { kind: string }[];
+      waiting: { credit: number };
+    }
+
+    const wholePlan = () =>
+      read<Plan>('sales-plan', { from: '2026-11-22', to: '2027-03-20' });
+
+    /** 50,000,000 approved, all of it a prepayment due on 1405/09/14 (overdue today) unless `terms` says otherwise. */
+    async function approved(terms: object[]) {
+      await seed('proformas', {
+        proformas: [
+          {
+            series: 20,
+            number: '1405091401',
+            date: '2026-11-29',
+            validUntil: null,
+            customer: CUSTOMER,
+            finalAmount: 50_000_000,
+          },
+        ],
+      });
+      await saved(
+        `proformas/${REF}/settlement-terms`,
+        { expectedVersion: 0, terms },
+        'put',
+      );
+      await saved(`proformas/${REF}/approval`, {
+        expectedStatus: 'awaiting',
+        approvalDate: '2026-12-02',
+      });
+    }
+
+    async function prepaymentId() {
+      const { obligations } = await read<{
+        obligations: { id: string; termTitle: string }[];
+      }>(`proformas/${REF}`);
+      return obligations.find(({ termTitle }) => termTitle === 'پیش‌پرداخت')!
+        .id;
+    }
+
+    async function payPrepayment(amount: number) {
+      await seed('receipts', {
+        receipts: [
+          {
+            voucherNumber: '520',
+            date: '2026-12-05',
+            customer: CUSTOMER,
+            description: 'واریز به ملی 6007',
+            amount,
+          },
+        ],
+        cheques: [],
+      });
+      await saved('customer-account/allocations', {
+        detailCode: CUSTOMER.detailCode,
+        expectedVersion: 0,
+        receiptReference: 'rcp-520-1',
+        rows: [
+          {
+            proformaReference: REF,
+            obligationId: await prepaymentId(),
+            amount,
+          },
+        ],
+      });
+    }
+
+    it('keeps the received money where it was and shows it as unspent credit', async () => {
+      await approved([term(true, 30_000_000, 3), term(false, null, 60)]);
+      await payPrepayment(20_000_000);
+      const before = await wholePlan();
+
+      await saved(`proformas/${REF}/voiding`, {
+        expectedStatus: 'approved',
+        reason: 'انصراف مشتری',
+        expectedToCredit: 20_000_000,
+      });
+
+      const after = await wholePlan();
+      expect(before.totals.received).toBe(20_000_000);
+      expect(before.waiting.credit).toBe(0);
+      expect(after.totals.received).toBe(20_000_000);
+      expect(after.waiting.credit).toBe(20_000_000);
+      expect(after.totals).toMatchObject({ firm: 0, forecast: 0 });
+    });
+
+    it('puts what a close released in no column, and overdue nowhere', async () => {
+      await approved([term(true, 30_000_000, 3), term(false, null, 60)]);
+      await payPrepayment(20_000_000);
+      const before = await wholePlan();
+
+      await saved(`proformas/${REF}/closure`, {
+        expectedStatus: 'approved',
+        reason: 'تحویل کامل',
+        expectedToCredit: 20_000_000,
+        expectedReleased: 30_000_000,
+      });
+
+      const after = await wholePlan();
+      // The unpaid 10,000,000 was overdue since 1405/09/14.
+      expect(before.decisions.map(({ kind }) => kind)).toEqual([
+        'overdue-firm',
+      ]);
+      expect(after.decisions).toEqual([]);
+      expect(after.totals).toMatchObject({
+        received: 20_000_000,
+        firm: 0,
+        forecast: 0,
+      });
+      expect(
+        after.entries.filter((entry) => entry.proformaReference === REF),
+      ).toEqual([]);
+      expect(after.waiting.credit).toBe(20_000_000);
+    });
+
+    it('gives a return’s credit back once the prepayment it paid is voided (area 7)', async () => {
+      await approved([term(true, 30_000_000, 3), term(false, null, 60)]);
+      await seed('invoices', {
+        invoices: [
+          {
+            number: '10800',
+            date: '2026-12-04',
+            totalAmount: 5_000_000,
+            customer: CUSTOMER,
+            lines: [],
+          },
+        ],
+      });
+      await saved(
+        'invoices/inv-10800/settlement-terms',
+        {
+          expectedVersion: 0,
+          expectedAmount: 5_000_000,
+          terms: [
+            {
+              amountKind: 'remainder',
+              amount: null,
+              methods: ['cash'],
+              dueBasis: 'after-invoice',
+              dueDate: null,
+              dueDays: 0,
+            },
+          ],
+        },
+        'put',
+      );
+      await seed('receipts', {
+        receipts: [
+          {
+            voucherNumber: '520',
+            date: '2026-12-05',
+            customer: CUSTOMER,
+            description: 'واریز به ملی 6007',
+            amount: 5_000_000,
+          },
+        ],
+        cheques: [],
+      });
+      const invoice = await read<{ obligations: { id: string }[] }>(
+        'invoices/inv-10800',
+      );
+      await saved('customer-account/allocations', {
+        detailCode: CUSTOMER.detailCode,
+        expectedVersion: 0,
+        receiptReference: 'rcp-520-1',
+        rows: [
+          {
+            invoiceReference: 'inv-10800',
+            obligationId: invoice.obligations[0].id,
+            amount: 5_000_000,
+          },
+        ],
+      });
+      await seed('returns', {
+        returns: [
+          {
+            number: '7811',
+            date: '2026-12-06',
+            customer: CUSTOMER,
+            lines: [
+              {
+                invoiceNumber: '10800',
+                proformaNumber: null,
+                amount: 5_000_000,
+              },
+            ],
+          },
+        ],
+      });
+      const { returns } = await read<{ returns: { reference: string }[] }>(
+        'customer-account',
+        { detailCode: CUSTOMER.detailCode },
+      );
+      await saved('customer-account/return-decisions', {
+        detailCode: CUSTOMER.detailCode,
+        expectedVersion: 1,
+        partReference: returns[0].reference,
+        expectedAmount: 5_000_000,
+        rows: [],
+      });
+      await saved('customer-account/credit-spends', {
+        detailCode: CUSTOMER.detailCode,
+        expectedVersion: 2,
+        rows: [
+          {
+            proformaReference: REF,
+            obligationId: await prepaymentId(),
+            amount: 5_000_000,
+          },
+        ],
+      });
+      const spent = await wholePlan();
+
+      await saved(`proformas/${REF}/voiding`, {
+        expectedStatus: 'approved',
+        reason: 'انصراف مشتری',
+        expectedToCredit: 5_000_000,
+      });
+
+      const after = await wholePlan();
+      expect([spent.waiting.credit, after.waiting.credit]).toEqual([
+        0, 5_000_000,
+      ]);
+      expect(after.totals.received).toBe(spent.totals.received);
+      expect(after.decisions).toEqual([]);
     });
   });
 

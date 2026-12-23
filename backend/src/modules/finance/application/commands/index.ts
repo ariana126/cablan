@@ -3,9 +3,11 @@ import { AwaitChequeHandler } from '@finance/application/commands/await-cheque/a
 import { BringBackReceiptHandler } from '@finance/application/commands/bring-back-receipt/bring-back-receipt.handler';
 import { ConvertInvoiceHandler } from '@finance/application/commands/convert-invoice/convert-invoice.handler';
 import { DecideReturnHandler } from '@finance/application/commands/decide-return/decide-return.handler';
+import { LinkProformaHandler } from '@finance/application/commands/link-proforma/link-proforma.handler';
 import { MoveProformaHandler } from '@finance/application/commands/move-proforma/move-proforma.handler';
 import { MoveToCreditHandler } from '@finance/application/commands/move-to-credit/move-to-credit.handler';
 import { RemoveInvoiceTermsHandler } from '@finance/application/commands/remove-invoice-terms/remove-invoice-terms.handler';
+import { RemoveProformaLinkHandler } from '@finance/application/commands/remove-proforma-link/remove-proforma-link.handler';
 import { ReturnChequeHandler } from '@finance/application/commands/return-cheque/return-cheque.handler';
 import { SaveDeliveriesHandler } from '@finance/application/commands/save-deliveries/save-deliveries.handler';
 import { SaveInvoiceTermsHandler } from '@finance/application/commands/save-invoice-terms/save-invoice-terms.handler';
@@ -36,4 +38,6 @@ export const CommandHandlers = [
   RemoveInvoiceTermsHandler,
   DecideReturnHandler,
   UndoReturnHandler,
+  LinkProformaHandler,
+  RemoveProformaLinkHandler,
 ];

@@ -6,6 +6,7 @@ import {
   attemptToReturnToUnpaid,
   awaitCollectionAsAPrecondition,
   awaitCollectionOnThePage,
+  ensureNothingIsDecidedOfTheCheque,
   EnsureTheChequeIsShownUnflagged,
   EnsureTheChequeStateShownIs,
   EnsureTheReceiptHasNoBouncedChequeFlag,
@@ -51,6 +52,11 @@ Given(
   '{actorName} {receipt} را با دلیل {string} به پرداخت‌نشده برگردانده باشد',
   (personaName: string, receipt: string, reason: string) =>
     returnToUnpaidAsAPrecondition(personaName, receipt, reason),
+);
+
+// Checked, not arranged.
+Given('درباره {receipt} تصمیمی گرفته نشده باشد', (receipt: string) =>
+  ensureNothingIsDecidedOfTheCheque(receipt),
 );
 
 // The two decisions — through the account page.

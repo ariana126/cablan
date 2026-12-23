@@ -17,6 +17,8 @@ export class StubSalesDocuments implements SalesDocuments {
   private held: UnlinkedInvoice[] | null = null;
   private receipts: Receipt[] = [];
   private returns: ReturnPart[] = [];
+  /** How often every pro-forma was read (`proformasSince`). */
+  public proformaReads = 0;
   public receiptReads = 0;
   /** How often returns were read, by any of the three reads (area 7). */
   public returnReads = 0;
@@ -27,6 +29,10 @@ export class StubSalesDocuments implements SalesDocuments {
   private readonly aliases = new Map<string, string>();
   private unreachable = false;
   private lockHeld: () => boolean = () => false;
+  private readonly meanwhile = new Map<
+    'invoices' | 'receipts',
+    () => Promise<void>
+  >();
 
   answers(...proformas: ProformaSummary[]): void {
     this.answer = proformas;
@@ -80,6 +86,20 @@ export class StubSalesDocuments implements SalesDocuments {
     this.lockHeld = held;
   }
 
+  /** While the next read of linked `invoices`, or of `receipts`, is under way, `commit` runs: another write commits. */
+  commitsDuringRead(
+    of: 'invoices' | 'receipts',
+    commit: () => Promise<void>,
+  ): void {
+    this.meanwhile.set(of, commit);
+  }
+
+  private async whileReading(of: 'invoices' | 'receipts'): Promise<void> {
+    const commit = this.meanwhile.get(of);
+    this.meanwhile.delete(of);
+    await commit?.();
+  }
+
   private assertNotLocked(): void {
     if (this.lockHeld()) {
       throw new Error('The sales data was read while a lock was held');
@@ -93,6 +113,7 @@ export class StubSalesDocuments implements SalesDocuments {
         SalesDataUnavailable.because('the source is unreachable'),
       );
     }
+    this.proformaReads += 1;
     return Promise.resolve([...this.answer]);
   }
 
@@ -121,7 +142,8 @@ export class StubSalesDocuments implements SalesDocuments {
       );
     }
     this.invoiceReads += 1;
-    return Promise.resolve([...this.invoices]);
+    const answered = [...this.invoices];
+    return this.whileReading('invoices').then(() => answered);
   }
 
   invoicesOfProforma(reference: string): Promise<LinkedInvoice[]> {
@@ -132,11 +154,10 @@ export class StubSalesDocuments implements SalesDocuments {
       );
     }
     this.invoiceReads += 1;
-    return Promise.resolve(
-      this.invoices.filter(
-        (invoice) => invoice.proformaReference === reference,
-      ),
+    const answered = this.invoices.filter(
+      (invoice) => invoice.proformaReference === reference,
     );
+    return this.whileReading('invoices').then(() => answered);
   }
 
   invoicesWithoutProformaSince(): Promise<UnlinkedInvoice[]> {
@@ -220,6 +241,7 @@ export class StubSalesDocuments implements SalesDocuments {
       );
     }
     this.receiptReads += 1;
-    return Promise.resolve([...answer()]);
+    const answered = [...answer()];
+    return this.whileReading('receipts').then(() => answered);
   }
 }

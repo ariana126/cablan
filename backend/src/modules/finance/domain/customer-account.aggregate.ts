@@ -13,9 +13,11 @@ import { CreditSpendUndone } from './events/credit-spend-undone.event';
 import { CreditSpent } from './events/credit-spent.event';
 import { MovedToCredit } from './events/moved-to-credit.event';
 import { OpeningCreditSet } from './events/opening-credit-set.event';
+import { ProformaMoneyFreed } from './events/proforma-money-freed.event';
 import { ReceiptAllocated } from './events/receipt-allocated.event';
 import { ReceiptBroughtBack } from './events/receipt-brought-back.event';
 import { ReceiptSetAside } from './events/receipt-set-aside.event';
+import { ReleaseUndone } from './events/release-undone.event';
 import { ReturnDecided } from './events/return-decided.event';
 import { ReturnDecisionUndone } from './events/return-decision-undone.event';
 import { ReturnSnapshot } from './events/return-snapshot';
@@ -80,6 +82,7 @@ import {
 } from './value/account-settlement';
 import { ChequeBounce } from './value/cheque-standing';
 import { StoredChequeWait } from './value/cheque-wait';
+import { FreedSettlement, ProformaEnding } from './value/proforma-ending';
 import { bouncedChequeFlags } from './value/proforma-flags';
 import { requiredReason } from './value/reason';
 import { bounceOf, Receipt, receiptLabel } from './value/receipt';
@@ -175,6 +178,10 @@ export interface SettlementConcern {
  * invoice's unpaid obligations and gives the customer credit for the rest,
  * through settlements of their own kinds that only that decision's undo
  * takes back, all together.
+ *
+ * Voiding or closing a pro-forma (area 7b) gives back what had paid it as
+ * credit, and closing releases what no invoice used of its prepayments: a
+ * settlement that pays nothing, undone only by reopening the pro-forma.
  */
 export class CustomerAccount extends AggregateRoot {
   private opening: bigint;
@@ -992,6 +999,167 @@ export class CustomerAccount extends AggregateRoot {
     return decision.view(this.detailCode());
   }
 
+  /**
+   * Applies a pro-forma's void or close to the account (area 7b, design
+   * §5.1–§5.2), as one write: each payment `ending` frees is undone and made
+   * again at what stays of it, a receipt's freed part moves to credit from
+   * that same receipt — a credit spend's is back by its undo alone — and
+   * what is released settles its prepayment. No version is expected: the
+   * caller holds the customer's lock, under which `ending` was worked out.
+   * An `ending` that is blocked, does nothing, or frees what this account
+   * does not hold is the caller's mistake (a plain `Error`).
+   */
+  freeProforma(
+    proformaReference: string,
+    ending: ProformaEnding,
+    reason: string,
+    context: AccountWriteContext,
+    proformaNumber: string | null,
+  ): void {
+    if (ending.blockedBy !== null || ending.rows.length === 0) {
+      throw new Error(`Pro-forma ${proformaReference} has nothing to free`);
+    }
+    const freed = ending.freed.map((each) => ({
+      settlement: this.paymentOf(proformaReference, each),
+      amount: each.freed,
+    }));
+    const given = requiredReason(reason, this.detailCode());
+    const version = this.nextVersion();
+    this.entriesSoFar.push({
+      action: 'free-proforma',
+      by: context.by,
+      at: context.at,
+      version,
+      reason: given,
+      amount: ending.toCredit,
+      receiptReference: null,
+      obligation: null,
+      settlementId: null,
+      proformaReference,
+    });
+    for (const { settlement, amount } of freed) {
+      this.freePayment(settlement, amount, version, given, context);
+    }
+    const source: ObligationSource = {
+      document: 'proforma',
+      reference: proformaReference,
+    };
+    for (const { obligationId, released } of ending.rows) {
+      if (released === 0n) continue;
+      this.settle(
+        'release',
+        null,
+        { source, obligationId },
+        released,
+        'free-proforma',
+        version,
+        context,
+      );
+    }
+    this.recordThat(
+      new ProformaMoneyFreed(
+        this.detailCode(),
+        context.customerName,
+        given,
+        { reference: proformaReference, number: proformaNumber },
+        amountOrNull(ending.toCredit),
+        amountOrNull(ending.released),
+      ),
+    );
+  }
+
+  /**
+   * Undoes what closing the pro-forma released (area 7b, design §5.3), when
+   * it is reopened: the whole prepayment is owed again, and the credit stays
+   * where it is. `false`, and nothing written, when it has none. No version
+   * is expected, as for `freeProforma`.
+   */
+  undoReleases(
+    proformaReference: string,
+    reason: string,
+    context: AccountWriteContext,
+    proformaNumber: string | null,
+  ): boolean {
+    const releases = this.settlementsSoFar.filter(
+      ({ active, kind, obligation }) =>
+        active &&
+        kind === 'release' &&
+        obligation?.source.reference === proformaReference,
+    );
+    if (releases.length === 0) return false;
+    const given = requiredReason(reason, this.detailCode());
+    const version = this.nextVersion();
+    for (const release of releases) {
+      this.undo(release, version, given, context);
+    }
+    this.recordThat(
+      new ReleaseUndone(
+        this.detailCode(),
+        context.customerName,
+        given,
+        { reference: proformaReference, number: proformaNumber },
+        sumOf(releases.map((each) => each.amount)).toString(),
+      ),
+    );
+    return true;
+  }
+
+  /** The active payment an ending frees, as this account holds it. */
+  private paymentOf(
+    proformaReference: string,
+    { settlement: { id }, freed }: FreedSettlement,
+  ): AccountSettlement {
+    const own = this.settlementsSoFar.find((each) => each.id.asString() === id);
+    if (
+      own === undefined ||
+      !own.active ||
+      (own.kind !== 'allocation' && own.kind !== 'credit-spend') ||
+      own.obligation?.source.document !== 'proforma' ||
+      own.obligation.source.reference !== proformaReference ||
+      freed <= 0n ||
+      freed > own.amount
+    ) {
+      throw new Error(
+        `Settlement ${id} is not an active payment of ${proformaReference} on account ${this.detailCode()} to free ${freed} Rials of`,
+      );
+    }
+    return own;
+  }
+
+  /** Undoes `settlement`, made again at what stays of it; a receipt's freed part goes to credit. */
+  private freePayment(
+    settlement: AccountSettlement,
+    freed: bigint,
+    version: number,
+    reason: string,
+    context: AccountWriteContext,
+  ): void {
+    const { kind, receiptReference, obligation, amount } = settlement;
+    this.undo(settlement, version, reason, context);
+    if (freed < amount) {
+      this.settle(
+        kind,
+        receiptReference,
+        obligation,
+        amount - freed,
+        kind === 'allocation' ? 'allocate' : 'spend-credit',
+        version,
+        context,
+      );
+    }
+    if (receiptReference !== null) {
+      this.settle(
+        'credit-move',
+        receiptReference,
+        null,
+        freed,
+        'move-to-credit',
+        version,
+        context,
+      );
+    }
+  }
+
   private assertVersion(expectedVersion: number): void {
     if (expectedVersion !== this.currentVersion) {
       throw new CustomerAccountChanged(this.detailCode());
@@ -1471,7 +1639,13 @@ const UNDO_ACTIONS: Readonly<Record<AccountSettlementKind, AccountAction>> = {
   // A return's are undone with their decision, under its one entry.
   return: 'undo-return',
   'return-credit': 'undo-return',
+  release: 'undo-release',
 };
+
+/** As an event carries it: decimal Rial text, `null` for nothing. */
+function amountOrNull(amount: bigint): string | null {
+  return amount === 0n ? null : amount.toString();
+}
 
 /** What goes back to forecast, checked last (the contract's check 11); `null` when nothing does. */
 function assertForecast(

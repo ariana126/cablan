@@ -16,14 +16,16 @@ import { CreditSpent } from '@finance/domain/events/credit-spent.event';
 import { CustomerAccountEvent } from '@finance/domain/events/customer-account-event';
 import { MovedToCredit } from '@finance/domain/events/moved-to-credit.event';
 import { OpeningCreditSet } from '@finance/domain/events/opening-credit-set.event';
+import { ProformaMoneyFreed } from '@finance/domain/events/proforma-money-freed.event';
 import { ReceiptAllocated } from '@finance/domain/events/receipt-allocated.event';
 import { ReceiptBroughtBack } from '@finance/domain/events/receipt-brought-back.event';
 import { ReceiptSetAside } from '@finance/domain/events/receipt-set-aside.event';
+import { ReleaseUndone } from '@finance/domain/events/release-undone.event';
 import { ReturnDecided } from '@finance/domain/events/return-decided.event';
 import { ReturnDecisionUndone } from '@finance/domain/events/return-decision-undone.event';
 import { ReturnSnapshot } from '@finance/domain/events/return-snapshot';
 
-import { jalaliDayOf } from './proforma-audit-lines';
+import { jalaliDayOf, proformaText } from './proforma-audit-lines';
 
 const LINE_SEPARATOR = '؛ ';
 const PART_SEPARATOR = '، ';
@@ -35,7 +37,8 @@ const PART_SEPARATOR = '، ';
  * spend's rows too), `obligation`, `amount`, `openingCredit` (old → new) and
  * `reason` (only when given). A return's (area 7): `salesReturn` («مرجوعی 7811
  * فاکتور 10347»), then what it did — `obligations` (as `allocations`),
- * `credit`, `forecast` («20,000,000، 1405/12/19»). Amounts grouped with «,», digits Latin.
+ * `credit`, `forecast` («20,000,000، 1405/12/19»). A pro-forma ended or reopened (area 7b):
+ * `proforma` (its number), `credit`, `released`. Amounts grouped with «,», digits Latin.
  */
 
 /** «<name> (<detailCode>)», or the code alone when the sales data gave no name. */
@@ -168,6 +171,27 @@ export function returnDecisionUndoneChanges(
   event: ReturnDecisionUndone,
 ): AuditChange[] {
   return [returnLine(event.salesReturn), ...reasonLine(event)];
+}
+
+/** (Area 7b) what voiding or closing the pro-forma gave as credit and released, each only when it did. */
+export function proformaMoneyFreedChanges(
+  event: ProformaMoneyFreed,
+): AuditChange[] {
+  const { proforma, credit, released } = event;
+  return [
+    added('proforma', proformaText(proforma)),
+    ...(credit === null ? [] : [added('credit', rials(credit))]),
+    ...(released === null ? [] : [added('released', rials(released))]),
+    ...reasonLine(event),
+  ];
+}
+
+export function releaseUndoneChanges(event: ReleaseUndone): AuditChange[] {
+  return [
+    added('proforma', proformaText(event.proforma)),
+    added('released', rials(event.released)),
+    ...reasonLine(event),
+  ];
 }
 
 /** The return and its invoice, each by its reference when the sales data no longer gives its number. */

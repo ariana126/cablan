@@ -20,6 +20,7 @@ import {
   EnsureThePlanRowsAre,
   EnsureThePlanWasWithheld,
   EnsureTheRangeWasRefusedWith,
+  EnsureTheUnspentCreditIs,
   EnsureTheWaitingMoneyIs,
   openTheFigure,
   RANGE_REFUSAL_MESSAGES,
@@ -116,6 +117,10 @@ Then(
     actorInTheSpotlight().attemptsTo(
       EnsureTheWaitingMoneyIs(unallocated, credit, explanation),
     ),
+);
+
+Then('اعتبار مصرف‌نشده تراز {string} ریال باشد', (amount: string) =>
+  actorInTheSpotlight().attemptsTo(EnsureTheUnspentCreditIs(amount)),
 );
 
 // The details of the figure opened.

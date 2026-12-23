@@ -72,14 +72,7 @@ export async function writeOnProforma<T>(
   lock: ProformaWriteLock,
   work: (write: ProformaWrite) => Promise<T>,
 ): Promise<T> {
-  const start = sources.startDates.current();
-  const proforma = await sources.salesDocuments.proformaByReference(
-    reference,
-    start,
-  );
-  if (proforma === null || !start.includes(proforma.date)) {
-    throw new ProformaNotFound(reference);
-  }
+  const proforma = await findProforma(sources, reference);
   const invoice =
     typeof lock === 'string'
       ? null
@@ -89,45 +82,79 @@ export async function writeOnProforma<T>(
       sources.unitOfWork,
       lockKeysOf(lock, proforma),
       async () => {
-        const record =
-          (await sources.statuses.find(proforma.reference)) ??
-          ProformaStatus.untouched(proforma.reference);
-        const active = await sources.settlements.activeOn([
-          { document: 'proforma', reference: proforma.reference },
-        ]);
-        // Read under the lock only when one was taken: a write taking
-        // obligations out refuses the other (`readUnderLock`).
-        const settled =
-          lock === 'customer'
-            ? SettledObligations.underLock(active)
-            : SettledObligations.of(active);
-        return work({
-          record,
-          invoice,
-          context: {
-            proforma,
-            by: {
-              userId: actorId.asString(),
-              name: await sources.displayNames.getName(actorId),
-            },
-            at: sources.clock.now(),
-            settled,
-            // An undo of a conversion reads them itself (area 7).
-            invoicesWithDecidedReturns: null,
-          },
-        });
+        const { record, context } = await recordForWrite(
+          sources,
+          proforma,
+          actorId,
+          lock === 'customer' ? 'locked' : 'unlocked',
+        );
+        return work({ record, invoice, context });
       },
     );
   } catch (error) {
     if (!(error instanceof ObligationSettled)) throw error;
     const invoices = await sources.salesDocuments.invoicesOfProforma(
       proforma.reference,
-      start,
+      sources.startDates.current(),
     );
     throw error.namedWith(
       new Map(invoices.map((invoice) => [invoice.reference, invoice.number])),
     );
   }
+}
+
+/** The pro-forma in the sales data now (series 20, from the start date on), else `ProformaNotFound`. */
+export async function findProforma(
+  sources: Pick<ProformaWriteSources, 'salesDocuments' | 'startDates'>,
+  reference: string,
+): Promise<ProformaSummary> {
+  const start = sources.startDates.current();
+  const proforma = await sources.salesDocuments.proformaByReference(
+    reference,
+    start,
+  );
+  if (proforma === null || !start.includes(proforma.date)) {
+    throw new ProformaNotFound(reference);
+  }
+  return proforma;
+}
+
+/**
+ * The record of `proforma`, or an untouched one, and what a write on it
+ * happens against — read inside the write's transaction. What is settled
+ * counts as read under the lock only when its customer's is held
+ * (`locked`): a write taking obligations out refuses the other
+ * (`readUnderLock`).
+ */
+export async function recordForWrite(
+  sources: ProformaWriteSources,
+  proforma: ProformaSummary,
+  actorId: Identity,
+  customer: 'locked' | 'unlocked',
+): Promise<Pick<ProformaWrite, 'record' | 'context'>> {
+  const record =
+    (await sources.statuses.find(proforma.reference)) ??
+    ProformaStatus.untouched(proforma.reference);
+  const active = await sources.settlements.activeOn([
+    { document: 'proforma', reference: proforma.reference },
+  ]);
+  return {
+    record,
+    context: {
+      proforma,
+      by: {
+        userId: actorId.asString(),
+        name: await sources.displayNames.getName(actorId),
+      },
+      at: sources.clock.now(),
+      settled:
+        customer === 'locked'
+          ? SettledObligations.underLock(active)
+          : SettledObligations.of(active),
+      // An undo of a conversion reads them itself (area 7).
+      invoicesWithDecidedReturns: null,
+    },
+  };
 }
 
 function lockKeysOf(

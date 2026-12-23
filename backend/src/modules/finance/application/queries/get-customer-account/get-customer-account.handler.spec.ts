@@ -10,6 +10,7 @@ import {
   PROFORMA_SOURCE,
   standingAt,
 } from '@finance/application/support/account-fixtures';
+import { accountPaying } from '@finance/application/support/agreement-change-fixtures';
 import {
   approvedWithBrdTerms,
   CONVERSION_PROFORMA,
@@ -33,6 +34,7 @@ import { Receipt } from '@finance/domain/value/receipt';
 import { SettledObligations } from '@finance/domain/value/settled-obligations';
 
 import { ReceiptReading } from '../customer-account.read-model';
+import { activeSettlementsOf } from '../list-customer-accounts/list-customer-accounts.handler';
 import { GetCustomerAccountHandler } from './get-customer-account.handler';
 import { GetCustomerAccountQuery } from './get-customer-account.query';
 
@@ -166,6 +168,7 @@ describe('GetCustomerAccountHandler', () => {
           dueDate: prepayment.dueDate,
           methods: prepayment.methods,
           settled: 0n,
+          released: 0n,
           stillOwed: prepayment.amount,
         },
       ],
@@ -249,6 +252,7 @@ describe('GetCustomerAccountHandler', () => {
       expect(page.obligations[0]).toMatchObject({
         obligationId: prepayment.id.asString(),
         settled: 13_000_000n,
+        released: 0n,
         stillOwed: prepayment.amount - 13_000_000n,
       });
       const receipt520 = {
@@ -304,6 +308,7 @@ describe('GetCustomerAccountHandler', () => {
         },
         obligation: null,
         salesReturn: null,
+        proforma: null,
       });
     });
   });
@@ -604,6 +609,7 @@ describe('GetCustomerAccountHandler', () => {
           dueDate: CalendarDate.fromString('2026-12-24'),
           methods: ['cash'],
           settled: 0n,
+          released: 0n,
           stillOwed: 20_000_000n,
         },
         expect.objectContaining({
@@ -653,6 +659,7 @@ describe('GetCustomerAccountHandler', () => {
       expect(page.firmOutstanding).toBe(45_000_000n);
       expect(page.obligations[0]).toMatchObject({
         settled: 5_000_000n,
+        released: 0n,
         stillOwed: 15_000_000n,
       });
       const named = {
@@ -731,6 +738,75 @@ describe('GetCustomerAccountHandler', () => {
         invoiceNumber: '10800',
         title: 'قسط 1 فاکتور 10800',
       });
+    });
+  });
+});
+
+describe('GetCustomerAccountHandler after a paid pro-forma is closed (area 7b)', () => {
+  it('shows the release apart from what was paid, nothing still owed, and names the pro-forma in the history', async () => {
+    const { sut, accounts, salesDocuments, record, prepayment } =
+      await makeSut();
+    salesDocuments.receives(deposit('520', 20_000_000n));
+    const account = accountPaying(record, APPROVED_AT);
+    const ending = record.endingBy('close', {
+      linked: [],
+      settled: SettledObligations.of(activeSettlementsOf(account)),
+      detailCode: CUSTOMER_CODE,
+      bouncedReceipts: new Set(),
+    });
+    account.freeProforma(
+      'ref-1',
+      ending,
+      'تحویل کامل',
+      { by: YASHAR, at: LATER, customerName: null },
+      '1405090801',
+    );
+    accounts.holds(account);
+
+    const closed = await sut.execute(read());
+    account.undoReleases(
+      'ref-1',
+      'ادامه سفارش',
+      { by: YASHAR, at: LATER, customerName: null },
+      '1405090801',
+    );
+    accounts.holds(account);
+    const reopened = await sut.execute(read());
+
+    expect(closed.obligations).toEqual([
+      expect.objectContaining({
+        obligationId: prepayment.id.asString(),
+        settled: 0n,
+        released: 30_000_000n,
+        stillOwed: 0n,
+      }),
+    ]);
+    expect(closed.firmOutstanding).toBe(0n);
+    expect(closed.creditBalance).toBe(20_000_000n);
+    const named = { reference: 'ref-1', number: '1405090801' };
+    expect(
+      closed.history
+        .slice(0, 4)
+        .map(({ action, amount, obligation, proforma }) => [
+          action,
+          amount,
+          obligation?.title ?? null,
+          proforma,
+        ]),
+    ).toEqual([
+      ['free-proforma', 30_000_000n, 'پیش‌پرداخت', named],
+      ['move-to-credit', 20_000_000n, null, null],
+      ['undo-allocation', 20_000_000n, 'پیش‌پرداخت', null],
+      ['free-proforma', 20_000_000n, null, named],
+    ]);
+    expect(reopened.obligations[0]).toMatchObject({
+      released: 0n,
+      stillOwed: 30_000_000n,
+    });
+    expect(reopened.history[0]).toMatchObject({
+      action: 'undo-release',
+      amount: 30_000_000n,
+      proforma: named,
     });
   });
 });

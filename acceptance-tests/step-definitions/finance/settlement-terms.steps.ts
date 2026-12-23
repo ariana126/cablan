@@ -27,6 +27,7 @@ import {
   ensureTheNumberOfOutObligationsIs,
   ensureTheObligationsAre,
   ensureThePrepaymentAmountIs,
+  ensureTheProformaHasNoActiveObligations,
   ensureTheProformaHasNoObligations,
   ensureTheProformaHasNoTerms,
   saveTheDeliveriesAsAPrecondition,
@@ -71,7 +72,7 @@ Given('اینکه پیش‌فاکتور {string} شرایط تسویه نداش�
 );
 
 Given(
-  'اینکه شرایط تسویه پیش‌فاکتور {string} فقط پیش‌پرداخت {string} {string} باشد',
+  '(اینکه )شرایط تسویه پیش‌فاکتور {string} فقط پیش‌پرداخت {string} {string} باشد',
   (number: string, amount: string, due: string) =>
     saveTheTermsAsAPrecondition('یاشار', number, aPrepaymentOnly(amount, due)),
 );
@@ -285,6 +286,14 @@ Then(
 
 Then('پیش‌فاکتور {string} همچنان شرایط تسویه نداشته باشد', (number: string) =>
   ensureTheProformaHasNoTerms(number),
+);
+
+Then('شرایط تسویه پیش‌فاکتور {string} (هنوز )ثبت نشده باشد', (number: string) =>
+  ensureTheProformaHasNoTerms(number),
+);
+
+Then('پیش‌فاکتور {string} تعهد فعالی نداشته باشد', (number: string) =>
+  ensureTheProformaHasNoActiveObligations(number),
 );
 
 Then('پیش‌فاکتور {string} همچنان برنامه تحویل نداشته باشد', (number: string) =>

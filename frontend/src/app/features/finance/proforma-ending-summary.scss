@@ -1,0 +1,24 @@
+:host {
+  display: block;
+}
+
+:host:empty {
+  display: none;
+}
+
+table {
+  inline-size: 100%;
+}
+
+/* Three columns of amounts in a phone's dialog: Material's own cell padding would push them out. */
+th,
+td {
+  padding-inline: var(--cablan-space-2);
+}
+
+.ending-total {
+  margin: 0;
+  padding-block-start: var(--cablan-space-3);
+  font: var(--mat-sys-title-small);
+  font-variant-numeric: tabular-nums;
+}

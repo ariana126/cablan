@@ -26,8 +26,9 @@ export type ProformaMoveName = (typeof PROFORMA_MOVE_NAMES)[number];
  * What a pro-forma's history records: its status moves, and (area 2) each
  * save of its settlement terms or delivery schedule — «ثبت …» when it had
  * none before, «تغییر …» after — (area 3) each invoice converted or its
- * conversion undone, and (area 7) each return decision that put goods back
- * into forecast, or its undo. Stored and carried as these exact strings.
+ * conversion undone, (area 7) each return decision that put goods back
+ * into forecast, or its undo, and (area 7b) each link to an older pro-forma,
+ * or its removal. Stored and carried as these exact strings.
  */
 export const PROFORMA_HISTORY_MOVES = [
   ...PROFORMA_MOVE_NAMES,
@@ -39,6 +40,9 @@ export const PROFORMA_HISTORY_MOVES = [
   'undo-conversion',
   'decide-return',
   'undo-return',
+  'link-replacement',
+  'link-add-on',
+  'remove-link',
 ] as const;
 
 export type ProformaHistoryMove = (typeof PROFORMA_HISTORY_MOVES)[number];

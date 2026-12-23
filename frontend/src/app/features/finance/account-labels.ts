@@ -14,7 +14,9 @@ import { AppReceiptRef } from '../../core/finance/receipt-ref';
 import { formatJalaliCalendarDate } from '../../core/date/calendar-date';
 import { formatPersianNumber, toLatinDigits } from '../../core/i18n/persian-numerals';
 import { invoiceName } from './invoice-labels';
+import { proformaName as linkedProformaName } from './link-labels';
 import { decideReturnTitle, RETURN_FLAG_LABELS, undoReturnTitle } from './return-labels';
+import { PREPAYMENT } from './settlement-labels';
 
 /**
  * Finance area 4's words (design `2026-12-21-finance-receipts-credit-design.md` §5.4; the pinned
@@ -249,7 +251,7 @@ export function proformaNumberText(obligation: AppObligationRef): string {
 }
 
 /** «پیش‌پرداخت پیش‌فاکتور 1405090801»; an invoice's title already names it: «قسط 1 فاکتور 10800». */
-function obligationName(obligation: AppObligationRef | null): string {
+export function obligationName(obligation: AppObligationRef | null): string {
   if (obligation === null) {
     return '';
   }
@@ -269,7 +271,8 @@ export function amountFieldLabel(obligation: AppObligationRef): string {
 
 /**
  * «تخصیص <receipt> به <title> پیش‌فاکتور <n>», «انتقال <receipt> به اعتبار», «خرج اعتبار برای …»; a
- * return's (area 7) «کسر مرجوعی <n> از <title> …» and «اعتبار مرجوعی <n>».
+ * return's (area 7) «کسر مرجوعی <n> از <title> …» and «اعتبار مرجوعی <n>»; a close's (area 7b)
+ * «آزادسازی <title> پیش‌فاکتور <n>».
  */
 export function settlementText(
   settlement: Pick<AppSettlement, 'kind' | 'receipt' | 'obligation' | 'salesReturn'>,
@@ -285,6 +288,8 @@ export function settlementText(
       return `کسر ${returnName(settlement)} از ${obligationName(settlement.obligation)}`;
     case 'return-credit':
       return `اعتبار ${returnName(settlement)}`;
+    case 'release':
+      return `آزادسازی ${obligationName(settlement.obligation)}`;
   }
 }
 
@@ -331,7 +336,17 @@ export function historyEntryText(entry: AppAccountEntry): string {
       return decideReturnTitle(entry.salesReturn);
     case 'undo-return':
       return undoReturnTitle(entry.salesReturn);
+    // An ending's first entry has no obligation, its amount what went to credit in all; each other
+    // names the prepayment something was released of.
+    case 'free-proforma':
+      return `آزادسازی ${entry.obligation?.title ?? 'دریافتی‌های'} پیش‌فاکتور ${endedProforma(entry)}${amount}`;
+    case 'undo-release':
+      return `برگشت آزادسازی ${entry.obligation?.title ?? PREPAYMENT} پیش‌فاکتور ${endedProforma(entry)}${amount}`;
   }
+}
+
+function endedProforma({ proforma }: AppAccountEntry): string {
+  return proforma === null ? NOTHING : linkedProformaName(proforma);
 }
 
 /**

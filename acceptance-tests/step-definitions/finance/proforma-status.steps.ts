@@ -14,6 +14,7 @@ import {
   attemptToMoveTheProforma,
   detailsOfAnAttempt,
   EnsureTheHistoryIs,
+  EnsureTheHistoryOfTheProformaHas,
   EnsureTheMovesOfferedAre,
   EnsureTheWarningsAre,
   ensureTheProformaHasNotMoved,
@@ -24,6 +25,7 @@ import {
   proformaMoveNamed,
   ProformaMove,
   seeTheProformaAsAPrecondition,
+  startTheMoveOnItsPage,
   thatProforma,
   viewTheProforma,
 } from '../../screenplay/finance/proforma-status';
@@ -54,7 +56,7 @@ const listFrom = (text: string, separator: RegExp): string[] =>
 // Preconditions — over the API, as یاشار where the Gherkin names nobody (a finance role).
 
 const hasNotMoved = (number: string) => ensureTheProformaHasNotMoved(number);
-Given('پیش‌فاکتور {string} تغییر وضعیتی نداشته باشد', hasNotMoved);
+Given('(اینکه )پیش‌فاکتور {string} تغییر وضعیتی نداشته باشد', hasNotMoved);
 
 const approved = (number: string, approvalDate: string) =>
   moveTheProformaAsAPrecondition('یاشار', number, 'approve', { approvalDate });
@@ -107,6 +109,19 @@ Given(
   (first: string, second: string, number: string, statusLabel: string) =>
     seeTheProformaAsAPrecondition([first, second], number, statusLabel),
 );
+Given(
+  '(اینکه ){actorName} و {actorName} هر دو پیش‌فاکتور {string} را دیده باشند',
+  (first: string, second: string, number: string) =>
+    seeTheProformaAsAPrecondition([first, second], number),
+);
+
+// Without «(اینکه )»: finance-follow-up's planned steps still define that form literally. Its twin
+// «… باطل کرده باشد» is viewing-audit-log's (audit-logging/viewing-audit-log.steps.ts).
+Given(
+  '{actorName} پیش‌فاکتور {string} را با دلیل {string} مختومه کرده باشد',
+  (personaName: string, number: string, reason: string) =>
+    moveTheProformaAsAPrecondition(personaName, number, 'close', { reason }),
+);
 
 // Plain moves — through the pro-forma's page.
 
@@ -142,6 +157,18 @@ When(
   withAReason('reopen'),
 );
 
+When(
+  '{actor} ابطال پیش‌فاکتور {string} را آغاز می کند',
+  (actor: Actor, number: string) =>
+    startTheMoveOnItsPage(actor, number, 'void'),
+);
+
+// Said as an outcome: the way back is open again.
+Then(
+  '{actor} بتواند پیش‌فاکتور {string} را با دلیل {string} بازگشایی کند',
+  withAReason('reopen'),
+);
+
 // «تلاش …» — over the API; the step requires a refusal, «پیغام خطای …» says which.
 
 When(
@@ -166,6 +193,18 @@ When(
   '{actor} تلاش می کند پیش‌فاکتور {string} را با دلیل {string} باطل کند',
   (actor: Actor, number: string, reason: string) =>
     attemptToMoveTheProforma(actor, number, 'void', { reason }),
+);
+
+const attemptWithAReason =
+  (move: ProformaMove) => (actor: Actor, number: string, reason: string) =>
+    attemptToMoveTheProforma(actor, number, move, { reason });
+When(
+  '{actor} تلاش می کند پیش‌فاکتور {string} را با دلیل {string} مختومه کند',
+  attemptWithAReason('close'),
+);
+When(
+  '{actor} تلاش می کند پیش‌فاکتور {string} را با دلیل {string} بازگشایی کند',
+  attemptWithAReason('reopen'),
 );
 
 // تأیید / باطل / مختومه / بازگشایی — the move not allowed, the pro-forma out of sight, the roles
@@ -267,6 +306,14 @@ Then(
   (table: DataTable) =>
     actorInTheSpotlight().attemptsTo(
       HISTORY_CHECKS[theFinancePageOpened()](table.hashes()),
+    ),
+);
+
+Then(
+  'سابقه پیش‌فاکتور {string} شامل {string} با دلیل {string} باشد',
+  (number: string, change: string, reason: string) =>
+    actorInTheSpotlight().attemptsTo(
+      EnsureTheHistoryOfTheProformaHas(number, change, reason),
     ),
 );
 

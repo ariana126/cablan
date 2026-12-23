@@ -99,7 +99,13 @@ export type AppAuditAction =
   | 'InvoiceTermsRemoved'
   /** Finance area 7: a sales return decided, and the decision undone. */
   | 'ReturnDecided'
-  | 'ReturnDecisionUndone';
+  | 'ReturnDecisionUndone'
+  /** Finance area 7b: a pro-forma's links, and what ending or reopening one did on the customer's account. */
+  | 'LinkedAsReplacement'
+  | 'LinkedAsAddOn'
+  | 'LinkRemoved'
+  | 'ProformaMoneyFreed'
+  | 'ReleaseUndone';
 
 /** One row of the audit log — every field always present, unlike the generated response item. */
 export interface AppAuditLogEntry {

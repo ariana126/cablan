@@ -20,6 +20,14 @@ export const AWAITING_PROFORMA: AppProformaDetail = {
   deliveries: [],
   obligations: [],
   invoices: [],
+  endings: {
+    void: { blockedBy: null, released: 0, toCredit: 0, rows: [] },
+    close: null,
+  },
+  link: null,
+  linkedFrom: [],
+  canLink: false,
+  termsProposal: null,
 };
 
 /** A 30 % prepayment three days after approval. */

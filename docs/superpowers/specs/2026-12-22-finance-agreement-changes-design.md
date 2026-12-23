@@ -202,7 +202,7 @@ saved until the user saves.
 | **4** | Void is no longer refused because of payments; step back, a terms change and a conversion's undo still are. An obligation's still-owed is its amount less what is settled and what is released. |
 | **5** | None. Freed cheque money is an ordinary move to credit of that cheque. |
 | **6** | No new column or kind. A released part is owed nowhere. Freed money adds to «اعتبار مصرف‌نشده» and to no column. |
-| **3b** | None. |
+| **3b** | Its warning about a pro-forma not fully invoiced names approved ones only, no longer closed ones (business, 2026-12-23). |
 | **7** | None. |
 
 **Records in use.** A link between pro-formas is not a reference that blocks an edit or a delete: a
@@ -333,8 +333,7 @@ Steps that no other file defines are pending in
 
   This design builds on the obligation sources, the cheque bounce and decision rules, and the return
   settlement kinds of those areas (the plan's Global Constraints).
-- Open with the technical person: `acceptance-tests/specs/finance/invoices-without-proforma.feature` belongs to
-  task finance-invoices-without-proforma. Row 3 of its outline «هشدار پیش‌فاکتوری که هنوز کامل فاکتور نشده»
-  closes 1405090801 while invoice 10801 is still unconverted. §5.1 refuses that close. The row should first
-  convert 10801 and then close, with the warning amount 80,000,000. It is fixed either in that task or here,
-  in plan Task 1 Step 2.
+- Settled through a question while building (business, 2026-12-23): row 3 of the outline «هشدار پیش‌فاکتوری که
+  هنوز کامل فاکتور نشده» in `invoices-without-proforma.feature` closed 1405090801 while invoice 10801 was still
+  unconverted, which §5.1 refuses. The warning now names approved pro-formas only: the row is gone, the rule's
+  name says «تأییدشده», and «پیش‌فاکتور مختومه هشدار نمی گیرد» is new.

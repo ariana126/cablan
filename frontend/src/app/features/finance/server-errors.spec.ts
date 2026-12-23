@@ -10,7 +10,10 @@ import {
   isInvoiceStale,
   isProformaChanged,
   isProformaStatusChanged,
+  isProformaMoveStale,
   isReturnStale,
+  linkRefusal,
+  linkStaleness,
   proformaMoveRefusal,
   settlementRefusal,
 } from './server-errors';
@@ -510,5 +513,90 @@ describe('invoiceTermsRefusal', () => {
     expect(isInvoiceStale(problem('invoice-agreement-changed', 409))).toBe(true);
     expect(isInvoiceStale(problem('sales-invoice-amount-changed', 409))).toBe(true);
     expect(isInvoiceStale(problem('invoice-still-converted', 409))).toBe(false);
+  });
+});
+
+// Finance area 7b: ending a pro-forma, and its links.
+describe('agreement changes', () => {
+  const WORDS = {
+    'proforma-has-unconverted-invoices': 'ابتدا فاکتورهای این پیش‌فاکتور را تبدیل کنید.',
+    'proforma-cheque-bounced':
+      'چک برگشتی این پیش‌فاکتور هنوز وصول نشده است؛ ابتدا آن را به پرداخت‌نشده برگردانید.',
+    'proforma-without-detail-code':
+      'این پیش‌فاکتور مشتری مشخصی ندارد؛ ابتدا کد تفصیلی آن را در نوسا اصلاح کنید.',
+    'proforma-settled-from-another-account':
+      'این پیش‌فاکتور تسویه‌هایی از حساب مشتری دیگری دارد؛ ابتدا آن‌ها را برگردانید.',
+    'proforma-has-converted-invoices':
+      'این پیش‌فاکتور فاکتور تبدیل‌شده دارد؛ ابتدا تبدیل‌ها را برگردانید.',
+    'proforma-ending-changed': 'دریافتی‌ها یا تعهدات این پیش‌فاکتور تغییر کرده است؛ دوباره ببینید.',
+  };
+
+  it.each(Object.entries(WORDS))('words %s alike for a move and a replacement', (type, message) => {
+    expect(proformaMoveRefusal(problem(type, 409))).toEqual({ message, onReason: false });
+    expect(linkRefusal(problem(type, 409))).toEqual({ message, onReason: false });
+  });
+
+  it('says a replaced pro-forma is freed by removing the link', () => {
+    expect(proformaMoveRefusal(problem('proforma-replaced', 409)).message).toBe(
+      'این پیش‌فاکتور جایگزین شده است؛ ابتدا پیوند جایگزینی را حذف کنید.',
+    );
+  });
+
+  it.each([
+    ['proforma-status-changed', true],
+    ['proforma-move-not-allowed', true],
+    ['proforma-not-found', true],
+    ['proforma-replaced', true],
+    ['obligation-settled', true],
+    ...Object.keys(WORDS).map((type) => [type, true] as const),
+    ['proforma-move-reason-required', false],
+    ['sales-data-unavailable', false],
+  ] as const)('tells whether a move was overtaken (%s: %s)', (type, stale) => {
+    expect(isProformaMoveStale(problem(type, 409))).toBe(stale);
+  });
+
+  it.each([
+    [
+      'proforma-not-linkable',
+      'برای پیش‌فاکتور باطل، مختومه یا بدون مشتری پیوند ثبت نمی شود.',
+      'proforma',
+    ],
+    [
+      'proforma-already-linked',
+      'این پیش‌فاکتور پیوند دیگری دارد؛ ابتدا آن را حذف کنید.',
+      'proforma',
+    ],
+    ['proforma-link-not-found', 'این پیوند یافت نشد.', 'proforma'],
+    ['linked-proforma-not-found', 'پیش‌فاکتور قبلی یافت نشد.', 'target'],
+    ['linked-proforma-of-another-customer', 'پیش‌فاکتور قبلی برای مشتری دیگری است.', 'target'],
+    ['proforma-link-circular', 'این دو پیش‌فاکتور از قبل به هم پیوند دارند.', 'target'],
+    ['proforma-already-replaced', 'پیش‌فاکتور قبلی از پیش جایگزین شده است.', 'target'],
+    ['proforma-void', 'برای پیش‌فاکتور باطل الحاقیه ثبت نمی شود.', 'target'],
+    [
+      'proforma-status-changed',
+      'وضعیت پیش‌فاکتور انتخاب‌شده در این فاصله تغییر کرده است؛ دوباره ببینید.',
+      'target',
+    ],
+    [
+      'proforma-ending-changed',
+      'دریافتی‌ها یا تعهدات این پیش‌فاکتور تغییر کرده است؛ دوباره ببینید.',
+      'target',
+    ],
+  ] as const)('words a link’s %s and says which side is stale', (type, message, stale) => {
+    expect(linkRefusal(problem(type, 409))).toEqual({ message, onReason: false });
+    expect(linkStaleness(problem(type, 409))).toBe(stale);
+  });
+
+  it('keeps what can be sent again, or put right, apart from what is stale', () => {
+    expect(linkStaleness(problem('sales-data-unavailable', 503))).toBeUndefined();
+    expect(linkStaleness(problem('proforma-move-reason-required', 400))).toBeUndefined();
+    expect(linkStaleness(new HttpErrorResponse({ status: 0 }))).toBeUndefined();
+    expect(linkRefusal(problem('proforma-move-reason-required', 400)).onReason).toBe(true);
+    expect(linkRefusal(new HttpErrorResponse({ status: 403 })).message).toBe(
+      'شما اجازهٔ انجام این عملیات را ندارید.',
+    );
+    expect(linkRefusal(problem('something-new', 409)).message).toBe(
+      'تغییرات ثبت نشد. دوباره تلاش کنید.',
+    );
   });
 });

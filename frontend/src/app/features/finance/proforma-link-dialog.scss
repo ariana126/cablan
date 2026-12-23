@@ -1,0 +1,33 @@
+/* 32rem is the design system's form-dialog width. */
+:host {
+  display: block;
+  inline-size: 32rem;
+  max-inline-size: 100%;
+}
+
+/* Under the option's own line, which is why it can't be chosen. */
+.link-dialog__refusal {
+  display: block;
+  font: var(--mat-sys-body-small);
+}
+
+.link-dialog__effect {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cablan-space-3);
+}
+
+.link-dialog__note {
+  margin: 0;
+}
+
+.link-dialog__warning {
+  display: flex;
+  gap: var(--cablan-space-2);
+  margin: 0;
+  color: var(--mat-sys-on-surface-variant);
+
+  mat-icon {
+    flex: none;
+  }
+}

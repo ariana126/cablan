@@ -148,3 +148,22 @@ table {
   margin: 0;
   font: var(--cablan-card-title);
 }
+
+/* Why «ابطال» or «مختومه کردن» has no button: under the moves, said rather than shouted. */
+.blocked-moves,
+.releases {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cablan-space-1);
+  margin: 0;
+  padding: 0;
+  color: var(--mat-sys-on-surface-variant);
+  list-style: none;
+}
+
+/* What a close released sits under the obligations' table, inset like its cells. */
+.releases {
+  padding: var(--cablan-space-3) var(--cablan-space-4);
+  border-block-start: 1px solid var(--mat-sys-outline-variant);
+  font-variant-numeric: tabular-nums;
+}

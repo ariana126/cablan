@@ -1,6 +1,7 @@
 import { DomainEvent } from '@framework/domain';
 
 import { ProformaStatusName } from '../value/proforma-status-name';
+import { ProformaSnapshot } from './proforma-snapshot';
 
 /**
  * What every move of a pro-forma's status records (design §6): the statuses
@@ -9,6 +10,8 @@ import { ProformaStatusName } from '../value/proforma-status-name';
  * number and customer name as they stood at the move (`customerName` `null`
  * when the customer matches no detail account) — the subject of its audit
  * entry. `reference` is the sales data's key for the pro-forma.
+ * `linkedProforma` is the new pro-forma whose replacement voided or closed
+ * this one (area 7b), `null` for any other move.
  */
 export abstract class ProformaStatusMoved implements DomainEvent {
   constructor(
@@ -19,6 +22,7 @@ export abstract class ProformaStatusMoved implements DomainEvent {
     public readonly toStatus: ProformaStatusName,
     public readonly reason: string | null,
     public readonly approvalDate: string | null,
+    public readonly linkedProforma: ProformaSnapshot | null = null,
   ) {}
 }
 

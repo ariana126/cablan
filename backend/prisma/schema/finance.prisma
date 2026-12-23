@@ -26,6 +26,7 @@ model ProformaStatusRecord {
   deliveries          ProformaDelivery[]
   obligations         ProformaObligation[]
   conversions         ProformaInvoiceConversion[]
+  links               ProformaLinkRecord[]
 
   @@map("proforma_status")
 }
@@ -41,6 +42,7 @@ model ProformaStatusMove {
   // 'approve' | 'step-back' | 'void' | 'close' | 'reopen' | 'register-terms'
   // | 'change-terms' | 'register-deliveries' | 'change-deliveries'
   // | 'convert-invoice' | 'undo-conversion' | 'decide-return' | 'undo-return'
+  // | 'link-replacement' | 'link-add-on' | 'remove-link'
   move         String
   fromStatus   String               @map("from_status")
   toStatus     String               @map("to_status")
@@ -58,6 +60,9 @@ model ProformaStatusMove {
   // The return decision that put goods back into forecast, or was undone
   // (area 7): by it the record knows which are in force.
   returnDecisionId String?   @map("return_decision_id")
+  // The other pro-forma (area 7b): the old one of a link made or removed, or
+  // the new one whose replacement voided or closed this one. Nosa's key.
+  linkedReference String?    @map("linked_reference")
 
   returnDecision CustomerAccountReturnDecision? @relation(fields: [returnDecisionId], references: [id], onDelete: Restrict)
   record ProformaStatusRecord @relation(fields: [reference], references: [reference], onDelete: Restrict)
@@ -184,6 +189,40 @@ model ProformaInvoiceConversion {
   @@map("proforma_invoice_conversion")
 }
 
+// That a pro-forma replaces, or adds to, an older one (area 7b): a child of
+// the new one's record. Never deleted; a removal only marks it. Two partial
+// unique indexes, which Prisma can't express, are in the migration: one link
+// in force per new pro-forma, and one replacement in force per old one.
+model ProformaLinkRecord {
+  // Given by the domain when it is made.
+  id              String    @id
+  reference       String
+  // 0-based, in the order made.
+  position        Int
+  // 'replacement' | 'add-on'
+  kind            String
+  // The old pro-forma: Nosa's key, no foreign key, since one never written
+  // to has no record.
+  targetReference String    @map("target_reference")
+  // A replacement always has one.
+  reason          String?
+  byUserId        String    @map("by_user_id")
+  byName          String    @map("by_name")
+  linkedAt        DateTime  @map("linked_at") @db.Timestamptz
+  // Set together, once, by its removal.
+  removedByUserId String?   @map("removed_by_user_id")
+  removedByName   String?   @map("removed_by_name")
+  removedAt       DateTime? @map("removed_at") @db.Timestamptz
+  removalReason   String?   @map("removal_reason")
+  // The record's version the removal produced.
+  removedVersion  Int?      @map("removed_version")
+
+  record ProformaStatusRecord @relation(fields: [reference], references: [reference], onDelete: Restrict)
+
+  @@unique([reference, position])
+  @@map("proforma_link")
+}
+
 // A forecast a conversion took out: by how much it shrank, the row that came
 // back with the remainder (null when shrunk to 0), and its delivery's date then.
 model ProformaConversionShrink {
@@ -237,6 +276,7 @@ model CustomerAccountSettlement {
   // 0-based, in the order made.
   position          Int
   // 'allocation' | 'credit-move' | 'credit-spend' | 'return' | 'return-credit'
+  // | 'release'
   kind              String
   // Nosa's key for the receipt (opaque); an allocation's and a move's.
   receiptReference  String?             @map("receipt_reference")
@@ -387,7 +427,7 @@ model CustomerAccountEntry {
   // 'allocate' | 'undo-allocation' | 'move-to-credit' | 'undo-credit-move' |
   // 'spend-credit' | 'undo-credit-spend' | 'set-aside' | 'bring-back' |
   // 'set-opening-credit' | 'return-cheque' | 'await-cheque' |
-  // 'decide-return' | 'undo-return'
+  // 'decide-return' | 'undo-return' | 'free-proforma' | 'undo-release'
   action            String
   byUserId          String   @map("by_user_id")
   byName            String   @map("by_name")
@@ -398,7 +438,8 @@ model CustomerAccountEntry {
   // In Rial; an opening credit's is the new one.
   amount            BigInt?
   receiptReference  String?  @map("receipt_reference")
-  // Its obligation's document, as the settlement's: one pair at most.
+  // Its obligation's document, as the settlement's: one pair at most. A
+  // pro-forma with no obligation is the one a void or close freed (area 7b).
   proformaReference String?  @map("proforma_reference")
   obligationId      String?  @map("obligation_id")
   invoiceReference  String?  @map("invoice_reference")

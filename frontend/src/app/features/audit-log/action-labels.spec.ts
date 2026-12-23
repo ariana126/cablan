@@ -57,6 +57,12 @@ describe('ACTION_LABELS', () => {
     // Finance area 7: a sales return decided, and the decision undone.
     ['ReturnDecided', 'تعیین تکلیف مرجوعی'],
     ['ReturnDecisionUndone', 'برگشت تصمیم مرجوعی'],
+    // Finance area 7b: a pro-forma's links, and what an ending did on the customer's account.
+    ['LinkedAsReplacement', 'ثبت جایگزینی پیش‌فاکتور'],
+    ['LinkedAsAddOn', 'ثبت الحاقیه پیش‌فاکتور'],
+    ['LinkRemoved', 'حذف پیوند پیش‌فاکتور'],
+    ['ProformaMoneyFreed', 'آزادسازی دریافتی‌های پیش‌فاکتور'],
+    ['ReleaseUndone', 'برگشت آزادسازی پیش‌پرداخت'],
   ] as const)("names the '%s' action in Persian", (action, label) => {
     expect(ACTION_LABELS[action]).toBe(label);
   });

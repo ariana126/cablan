@@ -33,6 +33,7 @@ import {
 import { exactRials } from '@finance/infrastructure/http/exact-rials';
 import { ApiProperty } from '@nestjs/swagger';
 
+import { ProformaRefView } from '../../proforma/dto/proforma-link.view';
 import { ReceiptRefView } from './receipt-ref.view';
 import { ReturnPartView, SalesReturnRefView } from './return.view';
 
@@ -366,7 +367,14 @@ export class AccountObligationView extends ObligationRefView {
   settled: number;
 
   @ApiProperty({
-    description: 'In Rial: amount − settled',
+    description:
+      '(Area 7b) in Rial: what its pro-forma’s close released, no longer owed',
+    example: 0,
+  })
+  released: number;
+
+  @ApiProperty({
+    description: 'In Rial: amount − settled − released',
     example: 36_776_000,
   })
   stillOwed: number;
@@ -381,6 +389,7 @@ export class AccountObligationView extends ObligationRefView {
       dueDate: obligation.dueDate.asString(),
       methods: [...obligation.methods],
       settled: exactRials(obligation.settled, account),
+      released: exactRials(obligation.released, account),
       stillOwed: exactRials(obligation.stillOwed, account),
     };
   }
@@ -412,7 +421,8 @@ export class SettlementView {
   @ApiProperty({
     type: ObligationRefView,
     nullable: true,
-    description: 'An allocation’s, a credit spend’s and a return’s obligation',
+    description:
+      'An allocation’s, a credit spend’s, a return’s and a release’s obligation',
   })
   obligation: ObligationRefView | null;
 
@@ -460,7 +470,8 @@ export class AccountEntryView {
   @ApiProperty({
     type: Number,
     nullable: true,
-    description: 'In Rial; an opening credit’s is the new one',
+    description:
+      'In Rial; an opening credit’s is the new one, a free-proforma’s what went to credit or was released',
     example: 13_000_000,
   })
   amount: number | null;
@@ -479,6 +490,14 @@ export class AccountEntryView {
   })
   salesReturn: SalesReturnRefView | null;
 
+  @ApiProperty({
+    type: ProformaRefView,
+    nullable: true,
+    description:
+      '(Area 7b) the pro-forma ended or reopened by a free-proforma or undo-release entry; null for any other',
+  })
+  proforma: ProformaRefView | null;
+
   static of(entry: AccountEntryReading, account: string): AccountEntryView {
     return {
       action: entry.action,
@@ -492,6 +511,13 @@ export class AccountEntryView {
           ? null
           : ObligationRefView.of(entry.obligation),
       salesReturn: SalesReturnRefView.orNull(entry.salesReturn),
+      proforma:
+        entry.proforma === null
+          ? null
+          : {
+              reference: entry.proforma.reference,
+              number: entry.proforma.number,
+            },
     };
   }
 }

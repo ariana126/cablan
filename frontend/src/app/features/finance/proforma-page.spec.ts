@@ -398,6 +398,8 @@ describe('ProformaPage', () => {
       expect(request.request.body).toEqual({
         expectedStatus: 'approved',
         reason: 'مشتری منصرف شد',
+        expectedToCredit: 0,
+        expectedReleased: 0,
       });
       request.flush(null, { status: 204, statusText: 'No Content' });
       await rereadAnswered(httpMock, fixture, {
@@ -1090,6 +1092,159 @@ describe('ProformaPage', () => {
       });
 
       expect(openDialog()).toBeNull();
+    });
+  });
+
+  describe('changes of agreement (finance area 7b)', () => {
+    const ending = { blockedBy: null, released: 0, toCredit: 0, rows: [] };
+    const REPLACED_BY = {
+      kind: 'replacement',
+      reference: '20-1405100501',
+      number: '1405100501',
+      status: 'awaiting',
+      holder: '20-1405100501',
+      holderVersion: 3,
+      reason: 'تغییر سایز کابل',
+      by: 'فرهادی',
+      at: '2026-12-31T05:30:00.000Z',
+    };
+
+    it('says why a void and a close are blocked where their buttons would be', async () => {
+      const blocked = { ...ending, blockedBy: 'unconverted-invoice' };
+      const { root } = await loaded({
+        ...PROFORMA,
+        allowedMoves: ['step-back'],
+        endings: { void: blocked, close: blocked },
+      });
+
+      expect(moveButtons(root)).toEqual(['برگشت به در انتظار تأیید']);
+      expect([...root.querySelectorAll('.facts-panel li')].map(text)).toEqual([
+        'ابطال و مختومه کردن: ابتدا فاکتورهای این پیش‌فاکتور را تبدیل کنید.',
+      ]);
+    });
+
+    it('has no «پیوندها» region with no link and none to make, else puts it before the schedule', async () => {
+      const without = await loaded();
+      expect(region(without.root, 'پیوندها')).toBeNull();
+      without.fixture.destroy();
+      TestBed.resetTestingModule();
+
+      const { root } = await loaded({ ...PROFORMA, canLink: true });
+      const headings = [...root.querySelectorAll('h2')].map(text);
+      expect(headings.indexOf('پیوندها')).toBe(headings.indexOf('برنامه تحویل') - 1);
+      expect(headings.indexOf('پیوندها')).toBe(headings.indexOf('هشدارها') + 1);
+    });
+
+    it('opens the link dialog, and reads the page again once the link is recorded', async () => {
+      const { fixture, httpMock, root } = await loaded({ ...PROFORMA, version: 2, canLink: true });
+
+      buttonNamed(region(root, 'پیوندها')!, 'ثبت الحاقیه')?.click();
+      const candidates = await vi.waitFor(() => {
+        TestBed.inject(ApplicationRef).tick();
+        return httpMock.expectOne(`${DETAIL_URL}/link-candidates`);
+      });
+      candidates.flush({ items: [] });
+      await settle(fixture);
+
+      expect(text(openDialog()?.querySelector('h2'))).toBe('ثبت الحاقیه');
+      buttonNamed(openDialog()!, 'انصراف')?.click();
+      await vi.waitFor(() => {
+        TestBed.inject(ApplicationRef).tick();
+        expect(openDialog()).toBeNull();
+      });
+    });
+
+    it('opens no move or link dialog on old amounts while it reads again, and keeps the focus', async () => {
+      const body = {
+        ...PROFORMA,
+        status: 'approved',
+        allowedMoves: ['void'],
+        canLink: true,
+        linkedFrom: [REPLACED_BY],
+      };
+      const { fixture, httpMock, root } = await loaded(body);
+      const buttons = () =>
+        ['ابطال', 'ثبت جایگزینی', 'ثبت الحاقیه', 'حذف پیوند 1405100501'].map((name) =>
+          buttonNamed(root, name)!,
+        );
+      const disabled = () => buttons().map((button) => button.getAttribute('aria-disabled'));
+      const before = disabled();
+      expect(before).not.toContain('true');
+
+      buttonNamed(root, 'ابطال')?.click();
+      await fixture.whenStable();
+      const reason = openDialog()!.querySelector('textarea')!;
+      reason.value = 'مشتری منصرف شد';
+      reason.dispatchEvent(new Event('input'));
+      buttonNamed(openDialog()!, 'ثبت')?.click();
+      await fixture.whenStable();
+      httpMock
+        .expectOne(`${DETAIL_URL}/voiding`)
+        .flush(
+          { type: 'https://my-api-doc.dev/problems/proforma-ending-changed', status: 409 },
+          { status: 409, statusText: 'Conflict' },
+        );
+      const reread = await vi.waitFor(() => {
+        TestBed.inject(ApplicationRef).tick();
+        return httpMock.expectOne({ method: 'GET', url: DETAIL_URL });
+      });
+      buttonNamed(openDialog()!, 'انصراف')?.click();
+      await vi.waitFor(() => {
+        TestBed.inject(ApplicationRef).tick();
+        expect(openDialog()).toBeNull();
+      });
+
+      expect(disabled()).toEqual(['true', 'true', 'true', 'true']);
+      for (const button of buttons()) {
+        button.focus();
+        expect(document.activeElement).toBe(button);
+        button.click();
+        TestBed.inject(ApplicationRef).tick();
+        expect(openDialog()).toBeNull();
+      }
+
+      reread.flush(body);
+      await settle(fixture);
+      expect(disabled()).toEqual(before);
+    });
+
+    it('removes a link from the old one’s page through the new one’s record', async () => {
+      const { fixture, httpMock, root } = await loaded({
+        ...PROFORMA,
+        status: 'void',
+        allowedMoves: [],
+        linkedFrom: [REPLACED_BY],
+      });
+
+      buttonNamed(region(root, 'پیوندها')!, 'حذف پیوند 1405100501')?.click();
+      await fixture.whenStable();
+      const reason = openDialog()!.querySelector('textarea')!;
+      reason.value = 'جایگزینی اشتباه بود';
+      reason.dispatchEvent(new Event('input'));
+      buttonNamed(openDialog()!, 'ثبت')?.click();
+      await fixture.whenStable();
+
+      const request = httpMock.expectOne('/api/finance/proformas/20-1405100501/link-removal');
+      expect(request.request.body).toEqual({ expectedVersion: 3, reason: 'جایگزینی اشتباه بود' });
+      request.flush(null, { status: 204, statusText: 'No Content' });
+      await rereadAnswered(httpMock, fixture, { ...PROFORMA, linkedFrom: [] });
+
+      expect(region(root, 'پیوندها')).toBeNull();
+    });
+
+    it('says in «تعهدات» what a close released of a prepayment, and nothing of the others', async () => {
+      const [, firm] = SETTLED.obligations;
+      const { root } = await loaded({
+        ...SETTLED,
+        obligations: [
+          { ...firm, id: 'o1', settled: 6000000, released: 24000000, stillOwed: 0 },
+          { ...firm, id: 'o2', termTitle: 'قسط 1', settled: 0, released: 0, stillOwed: 5 },
+        ],
+      });
+
+      expect([...region(root, 'تعهدات')!.querySelectorAll('li')].map(text)).toEqual([
+        'پیش‌پرداخت — آزادشده با مختومه شدن: ۲۴٬۰۰۰٬۰۰۰',
+      ]);
     });
   });
 });

@@ -49,7 +49,7 @@ export interface InvoiceObligation {
   readonly settlement: ObligationSettlementDetail;
 }
 
-/** An approved or closed pro-forma not fully invoiced yet: `amount` is what is left of it, in Rial, above 0. */
+/** An approved pro-forma not fully invoiced yet: `amount` is what is left of it, in Rial, above 0. */
 export interface OpenProforma {
   readonly proformaReference: string;
   readonly proformaNumber: string;

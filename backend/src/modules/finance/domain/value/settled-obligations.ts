@@ -8,19 +8,20 @@ import { Obligation } from './obligation';
 /**
  * One active settlement of an obligation — a pro-forma's or an invoice's — from whichever
  * customer account it came (design §5.6, §5.7): an allocation of a receipt,
- * a credit spend, or what a sales return took off it (area 7). What goes to
- * credit settles no obligation and is never one.
+ * a credit spend, what a sales return took off it (area 7), or what closing
+ * its pro-forma released of it (area 7b). What goes to credit settles no
+ * obligation and is never one.
  */
 export interface ActiveSettlement {
   readonly id: string;
-  readonly kind: 'allocation' | 'credit-spend' | 'return';
+  readonly kind: 'allocation' | 'credit-spend' | 'return' | 'release';
   /** The account it came from: its customer's detail code. */
   readonly accountDetailCode: string;
   readonly source: ObligationSource;
   readonly obligationId: string;
   /** In Rial. */
   readonly amount: bigint;
-  /** An allocation's receipt; `null` for a credit spend or a return. */
+  /** An allocation's receipt; `null` for any other kind. */
   readonly receiptReference: string | null;
   /** (Area 5) the bounces of that receipt its account awaits the collection of (`ChequeBounce.reference`); `[]` without a receipt. */
   readonly awaitedBounces: readonly string[];
@@ -95,6 +96,21 @@ export class SettledObligations {
     return obligationSettled(
       { source: on[0].source, obligationId },
       on.map((settlement) => counted(settlement)),
+    );
+  }
+
+  /** Of what is settled of `obligationId`, what closing its pro-forma released (area 7b): no longer owed, though nothing paid it. */
+  releasedOn(obligationId: string): bigint {
+    return this.on(obligationId)
+      .filter((settlement) => settlement.kind === 'release')
+      .reduce((total, settlement) => total + settlement.amount, 0n);
+  }
+
+  /** The same read less the settlements with these ids — what stands once a write has undone them. */
+  without(settlementIds: ReadonlySet<string>): SettledObligations {
+    return new SettledObligations(
+      this.settlements.filter(({ id }) => !settlementIds.has(id)),
+      this.readUnderLock,
     );
   }
 

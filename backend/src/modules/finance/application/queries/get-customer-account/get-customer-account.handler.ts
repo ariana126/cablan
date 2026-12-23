@@ -25,6 +25,7 @@ import {
   SettledObligationRef,
   stillOwed,
 } from '@finance/domain/value/account-amounts';
+import { AccountEntry } from '@finance/domain/value/account-entry';
 import { receiptFlags } from '@finance/domain/value/account-flags';
 import { FinanceStartDate } from '@finance/domain/value/finance-start-date.vo';
 import {
@@ -49,6 +50,7 @@ import {
   standingOf,
 } from '../account-standing';
 import {
+  AccountEntryReading,
   AccountObligationReading,
   CustomerAccountDetail,
   ObligationReference,
@@ -237,12 +239,14 @@ export class GetCustomerAccountHandler implements IQueryHandler<GetCustomerAccou
         )
         .map((row) => {
           const settled = settledAll.settledOn(row.obligationId);
+          const released = settledAll.releasedOn(row.obligationId);
           return {
             ...names.of(row),
             amount: row.amount,
             dueDate: row.dueDate,
             methods: row.methods,
-            settled,
+            settled: settled - released,
+            released,
             stillOwed: stillOwed(row.amount, settled),
           };
         })
@@ -301,6 +305,7 @@ export class GetCustomerAccountHandler implements IQueryHandler<GetCustomerAccou
           obligation:
             entry.obligation === null ? null : names.ofRef(entry.obligation),
           salesReturn: salesReturnOf(entry.returnDecisionId),
+          proforma: proformaOf(entry, documents),
         })),
     };
   }
@@ -385,6 +390,21 @@ export class GetCustomerAccountHandler implements IQueryHandler<GetCustomerAccou
       invoices.map((invoice) => [invoice.reference, invoice.number]),
     );
   }
+}
+
+/** (Area 7b) the pro-forma whose payments the entry frees, or whose release it makes or undoes. */
+function proformaOf(
+  { action, proformaReference, obligation }: AccountEntry,
+  documents: AccountDocuments,
+): AccountEntryReading['proforma'] {
+  if (action !== 'free-proforma' && action !== 'undo-release') return null;
+  const reference = proformaReference ?? obligation?.source.reference;
+  return reference === undefined
+    ? null
+    : {
+        reference,
+        number: documents.numberOf({ document: 'proforma', reference }),
+      };
 }
 
 /** Names obligations as references read them: their document's number now and the title with its invoice's. */

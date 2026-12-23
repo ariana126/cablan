@@ -48,6 +48,9 @@ const FIELD_LABELS: Readonly<Record<string, string>> = {
   obligations: 'کسر از تعهد',
   credit: 'به اعتبار',
   forecast: 'برگشت به پیش‌بینی',
+  // Finance area 7b: a link's other pro-forma, and what a close released.
+  linkedProforma: 'پیش‌فاکتور پیوندشده',
+  released: 'آزادشده',
   // Shared / User
   name: 'نام',
   username: 'نام کاربری',

@@ -22,10 +22,12 @@ import { ProformaStatus } from '@finance/domain/proforma-status.aggregate';
 import { CalendarDate } from '@finance/domain/value/calendar-date.vo';
 import { DeliverySchedule } from '@finance/domain/value/delivery-schedule';
 import { FinanceStartDate } from '@finance/domain/value/finance-start-date.vo';
+import { NOTHING_FREED } from '@finance/domain/value/proforma-ending';
 import { ProformaSummary } from '@finance/domain/value/proforma-summary';
 import { SettledObligations } from '@finance/domain/value/settled-obligations';
 import { SettlementTerm } from '@finance/domain/value/settlement-term';
 import { SettlementTerms } from '@finance/domain/value/settlement-terms';
+import { ImmediateUnitOfWork } from '@framework/application/support/immediate-unit-of-work';
 
 import { GetProformaHandler } from './get-proforma.handler';
 import { GetProformaQuery } from './get-proforma.query';
@@ -57,6 +59,9 @@ function makeSut() {
     accounts,
     new FixedClock(NOW),
     accounts,
+    statuses,
+    statuses,
+    new ImmediateUnitOfWork(),
   );
   return { sut, salesDocuments, statuses, accounts };
 }
@@ -81,6 +86,15 @@ describe('GetProformaHandler', () => {
       obligationInvoices: new Map(),
       invoiceNumbers: new Map(),
       obligationSettlements: new Map(),
+      endings: {
+        void: { blockedBy: null, released: 0n, toCredit: 0n, rows: [] },
+        close: null,
+      },
+      link: null,
+      linkedFrom: [],
+      canLink: true,
+      termsProposal: null,
+      proformaNumbers: new Map(),
     });
   });
 
@@ -95,13 +109,18 @@ describe('GetProformaHandler', () => {
       settled: SettledObligations.none(),
       invoicesWithDecidedReturns: new Set<string>(),
     });
-    record.close('approved', 'تسویه شد', {
-      proforma: PROFORMA,
-      by,
-      at: NOW,
-      settled: SettledObligations.none(),
-      invoicesWithDecidedReturns: new Set<string>(),
-    });
+    record.close(
+      'approved',
+      'تسویه شد',
+      {
+        proforma: PROFORMA,
+        by,
+        at: NOW,
+        settled: SettledObligations.none(),
+        invoicesWithDecidedReturns: new Set<string>(),
+      },
+      NOTHING_FREED,
+    );
     await statuses.save(record);
 
     const detail = await sut.execute(new GetProformaQuery('ref-1'));
@@ -140,13 +159,18 @@ describe('GetProformaHandler', () => {
     const { sut, salesDocuments, statuses } = makeSut();
     salesDocuments.resolvesAlias('ref-1 ', 'ref-1');
     const record = ProformaStatus.untouched('ref-1');
-    record.voidProforma('awaiting', 'دلیل', {
-      proforma: PROFORMA,
-      by: { userId: 'user-1', name: 'کریمی' },
-      at: NOW,
-      settled: SettledObligations.none(),
-      invoicesWithDecidedReturns: new Set<string>(),
-    });
+    record.voidProforma(
+      'awaiting',
+      'دلیل',
+      {
+        proforma: PROFORMA,
+        by: { userId: 'user-1', name: 'کریمی' },
+        at: NOW,
+        settled: SettledObligations.none(),
+        invoicesWithDecidedReturns: new Set<string>(),
+      },
+      NOTHING_FREED,
+    );
     await statuses.save(record);
 
     const detail = await sut.execute(new GetProformaQuery('ref-1 '));
@@ -341,6 +365,9 @@ describe('GetProformaHandler', () => {
         new InMemoryCustomerAccountRepository(),
         new FixedClock(NOW),
         new InMemoryCustomerAccountRepository(),
+        statuses,
+        statuses,
+        new ImmediateUnitOfWork(),
       );
       return { sut, salesDocuments };
     }
@@ -457,6 +484,9 @@ async function settledSut(
     accounts,
     new FixedClock(NOW),
     accounts,
+    statuses,
+    statuses,
+    new ImmediateUnitOfWork(),
   );
   return { sut, salesDocuments, prepayment, record };
 }
@@ -524,12 +554,12 @@ describe('GetProformaHandler with settlements (area 4)', () => {
     });
   });
 
-  it('offers only the close while an obligation is settled', async () => {
+  it('offers the void and the close, never the step back, while an obligation is settled', async () => {
     const { sut } = await settledSut();
 
     const detail = await sut.execute(new GetProformaQuery('ref-1'));
 
-    expect(detail.allowedMoves).toEqual(['close']);
+    expect(detail.allowedMoves).toEqual(['void', 'close']);
   });
 
   it('flags a customer mismatch when the settlements come from another account than its customer’s now', async () => {

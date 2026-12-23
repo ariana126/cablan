@@ -24,6 +24,7 @@ import { SalesInvoiceNotFound } from '@finance/domain/exceptions/sales-invoice-n
 import { ProformaStatus } from '@finance/domain/proforma-status.aggregate';
 import { CalendarDate } from '@finance/domain/value/calendar-date.vo';
 import { DeliverySchedule } from '@finance/domain/value/delivery-schedule';
+import { NOTHING_FREED } from '@finance/domain/value/proforma-ending';
 import { ProformaSummary } from '@finance/domain/value/proforma-summary';
 import { SettledObligations } from '@finance/domain/value/settled-obligations';
 import { SettlementTerm } from '@finance/domain/value/settlement-term';
@@ -223,7 +224,7 @@ describe('GetInvoiceHandler', () => {
     expect([page.canSaveTerms, page.canRemoveTerms]).toEqual([false, false]);
   });
 
-  it('names the customer’s approved and closed pro-formas not fully invoiced, with what is left of each, by number', async () => {
+  it('names the customer’s approved pro-formas not fully invoiced, with what is left of each, by number — never a closed one', async () => {
     const { sut, salesDocuments, statuses } = makeSut();
     const partly = proforma('1405090201');
     const prepaid = proforma('1405090300');
@@ -246,7 +247,7 @@ describe('GetInvoiceHandler', () => {
       early,
     );
     const closing = recordOf(closed);
-    closing.close('approved', 'مختومه شد', writingOn(closed));
+    closing.close('approved', 'مختومه شد', writingOn(closed), NOTHING_FREED);
     for (const record of [
       converted(recordOf(partly), partly, '10347', 20_000_000n),
       recordOf(prepaid, PREPAID),
@@ -262,11 +263,6 @@ describe('GetInvoiceHandler', () => {
     const page = await sut.execute(QUERY);
 
     expect(page.openProformas).toEqual([
-      {
-        proformaReference: 'ref-1405090110',
-        proformaNumber: '1405090110',
-        amount: 30_000_000n,
-      },
       {
         proformaReference: 'ref-1405090201',
         proformaNumber: '1405090201',

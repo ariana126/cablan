@@ -132,6 +132,80 @@ async function render<T>(component: Type<T>, proforma: AppProformaDetail) {
 describe('ProformaTermsDialog', () => {
   afterEach(() => TestBed.inject(HttpTestingController).verify());
 
+  describe('an add-on’s proposed terms (finance area 7b)', () => {
+    const NOTE = 'پیشنهاد بر اساس شرایط پیش‌فاکتور 1405090801';
+    const PROPOSED: AppProformaDetail = {
+      ...AWAITING_PROFORMA,
+      version: 1,
+      termsProposal: {
+        fromNumber: '1405090801',
+        terms: [
+          {
+            prepayment: true,
+            amountKind: 'fixed',
+            amount: 24000000,
+            methods: ['cash'],
+            dueBasis: 'after-approval',
+            dueDate: null,
+            dueDays: 3,
+            deliveryNumber: null,
+          },
+          {
+            prepayment: false,
+            amountKind: 'fixed',
+            amount: 28000000,
+            methods: ['cheque'],
+            dueBasis: 'date',
+            dueDate: null,
+            dueDays: null,
+            deliveryNumber: null,
+          },
+          {
+            prepayment: false,
+            amountKind: 'remainder',
+            amount: null,
+            methods: ['cheque'],
+            dueBasis: 'after-invoice',
+            dueDate: null,
+            dueDays: 60,
+            deliveryNumber: null,
+          },
+        ],
+      },
+    };
+
+    it('opens on them with the note saying whose they are, and saves nothing by itself', async () => {
+      const dialog = await render(ProformaTermsDialog, PROPOSED);
+
+      expect(dialog.groupNames()).toEqual(['ردیف 1', 'ردیف 2', 'ردیف 3']);
+      expect(text(dialog.root)).toContain(NOTE);
+      expect(dialog.field('مبلغ (ریال)', dialog.group('ردیف 1'))?.value).toBe('۲۴٬۰۰۰٬۰۰۰');
+      expect(dialog.field('تعداد روز', dialog.group('ردیف 3'))?.value).toBe('۶۰');
+    });
+
+    it('asks for the date and the delivery it leaves empty before sending', async () => {
+      const dialog = await render(ProformaTermsDialog, PROPOSED);
+
+      await dialog.submit();
+
+      const errors = (row: string) =>
+        [...(dialog.group(row)?.querySelectorAll('mat-error') ?? [])].map(text);
+      expect(errors('ردیف 1')).toEqual([]);
+      expect(errors('ردیف 2')).toEqual(['تاریخ سررسید را انتخاب کنید.']);
+      expect(errors('ردیف 3')).toEqual(['تحویل را انتخاب کنید.']);
+    });
+
+    it('gives way to terms once saved', async () => {
+      const dialog = await render(ProformaTermsDialog, {
+        ...APPROVED,
+        termsProposal: PROPOSED.termsProposal,
+      });
+
+      expect(text(dialog.root)).not.toContain('پیشنهاد بر اساس');
+      expect(dialog.groupNames()).toEqual(['ردیف 1', 'ردیف 2']);
+    });
+  });
+
   it('is titled «ویرایش شرایط تسویه» and opens with one empty row while there are no terms', async () => {
     const dialog = await render(ProformaTermsDialog, AWAITING_PROFORMA);
 

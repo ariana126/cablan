@@ -1,6 +1,7 @@
 import { CustomerAccountReader } from '@finance/application/service/customer-account.reader';
 import { InvoiceAgreementReader } from '@finance/application/service/invoice-agreement.reader';
 import { InvoiceConversionReader } from '@finance/application/service/invoice-conversion.reader';
+import { ProformaLinkReader } from '@finance/application/service/proforma-link.reader';
 import { ProformaObligationReader } from '@finance/application/service/proforma-obligation.reader';
 import { ProformaStatusReader } from '@finance/application/service/proforma-status.reader';
 import { ReturnDecisionReader } from '@finance/application/service/return-decision.reader';
@@ -120,6 +121,7 @@ describe('invoices without a pro-forma over HTTP (area 3b)', () => {
         { token: CustomerAccountRepository, useValue: accounts },
         { token: CustomerAccountReader, useValue: accounts },
         { token: ReturnDecisionReader, useValue: accounts },
+        { token: ProformaLinkReader, useValue: statuses },
         { token: ObligationSettlements, useValue: accounts },
         { token: InvoiceAgreementRepository, useValue: agreements },
         { token: InvoiceAgreementReader, useValue: agreements },

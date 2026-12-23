@@ -161,6 +161,7 @@ function toStoredChequeWait(row: ChequeWaitRow): StoredChequeWait {
 }
 
 function toEntry(row: EntryRow): AccountEntry {
+  const obligation = obligationOf(row);
   return {
     action: oneOf(ACCOUNT_ACTIONS, row.action, 'an account action'),
     by: { userId: row.byUserId, name: row.byName },
@@ -169,11 +170,15 @@ function toEntry(row: EntryRow): AccountEntry {
     reason: row.reason,
     amount: row.amount,
     receiptReference: row.receiptReference,
-    obligation: obligationOf(row),
+    obligation,
     settlementId: row.settlementId,
     ...(row.returnDecisionId === null
       ? {}
       : { returnDecisionId: row.returnDecisionId }),
+    // A pro-forma with no obligation: the one a void or close freed.
+    ...(obligation === null && row.proformaReference !== null
+      ? { proformaReference: row.proformaReference }
+      : {}),
   };
 }
 
@@ -328,6 +333,7 @@ export function entryRow(
   entry: AccountEntry,
   position: number,
 ): Prisma.CustomerAccountEntryCreateManyInput {
+  const document = obligationColumns(entry.obligation);
   return {
     detailCode,
     position,
@@ -339,7 +345,9 @@ export function entryRow(
     reason: entry.reason,
     amount: entry.amount,
     receiptReference: entry.receiptReference,
-    ...obligationColumns(entry.obligation),
+    ...document,
+    proformaReference:
+      document.proformaReference ?? entry.proformaReference ?? null,
     settlementId: entry.settlementId,
     returnDecisionId: entry.returnDecisionId ?? null,
   };

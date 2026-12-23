@@ -19,7 +19,6 @@ import {
   proformaFlags,
   settlementFlags,
 } from '@finance/domain/value/proforma-flags';
-import { ProformaSummary } from '@finance/domain/value/proforma-summary';
 import { bounceOf } from '@finance/domain/value/receipt';
 import {
   ActiveSettlement,
@@ -30,6 +29,7 @@ import { Inject } from '@nestjs/common';
 import { IQueryHandler, QueryHandler } from '@nestjs/cqrs';
 
 import { accountObligations } from '../account-obligations';
+import { newestProformaFirst } from '../newest-proforma-first';
 import { ProformaListItem } from '../proforma.read-model';
 import { SalesReturns } from '../sales-returns';
 import { ListProformasQuery } from './list-proformas.query';
@@ -94,7 +94,7 @@ export class ListProformasHandler implements IQueryHandler<ListProformasQuery> {
     const today = CalendarDate.inTehranOf(this.clock.now());
     return proformas
       .filter((proforma) => start.includes(proforma.date))
-      .toSorted(newestFirst)
+      .toSorted(newestProformaFirst)
       .map((proforma) => {
         const record = records.get(proforma.reference);
         const status = record?.status ?? 'awaiting';
@@ -147,10 +147,4 @@ export class ListProformasHandler implements IQueryHandler<ListProformasQuery> {
       settlements,
     });
   }
-}
-
-function newestFirst(left: ProformaSummary, right: ProformaSummary): number {
-  if (left.date.isAfter(right.date)) return -1;
-  if (left.date.isBefore(right.date)) return 1;
-  return right.number.localeCompare(left.number, 'en', { numeric: true });
 }

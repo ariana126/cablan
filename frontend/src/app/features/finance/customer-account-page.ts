@@ -73,6 +73,7 @@ import {
   historyEntryText,
   moveToCreditTitle,
   NOTHING,
+  obligationName,
   proformaNumberText,
   receiptDescriptionText,
   receiptFlagsText,
@@ -86,6 +87,7 @@ import {
   SPEND_CREDIT,
   undoSettlementTitle,
 } from './account-labels';
+import { releasedText } from './link-labels';
 import { AccountReasonDialog, AccountReasonDialogData } from './account-reason-dialog';
 import { AccountSettleDialog, AccountSettleDialogData } from './account-settle-dialog';
 import { ReturnDecisionDialog, ReturnDecisionDialogData } from './return-decision-dialog';
@@ -674,6 +676,13 @@ type Failure = 'not-found' | 'sales-data-unavailable' | 'forbidden' | 'other';
                 <tr mat-header-row *matHeaderRowDef="obligationColumns"></tr>
                 <tr mat-row *matRowDef="let obligation; columns: obligationColumns"></tr>
               </table>
+              @if (releases().length) {
+                <ul class="releases">
+                  @for (obligation of releases(); track obligation.obligationId) {
+                    <li>{{ releasedLine(obligation) }}</li>
+                  }
+                </ul>
+              }
             }
           </app-data-sheet>
 
@@ -794,6 +803,11 @@ export class CustomerAccountPage {
   protected readonly returns = computed<readonly AppReturnPart[]>(
     () => this.account()?.returns ?? [],
   );
+  /** Area 7b: what closing a pro-forma released, which is why they owe less than what is unsettled. */
+  protected readonly releases = computed<readonly AppAccountObligation[]>(() =>
+    this.obligations().filter(({ released }) => released > 0),
+  );
+
   protected readonly obligations = computed<readonly AppAccountObligation[]>(
     () => this.account()?.obligations ?? [],
   );
@@ -1124,6 +1138,10 @@ export class CustomerAccountPage {
 
   protected receiptFlags(receipt: AppReceipt): string {
     return receiptFlagsText(receipt);
+  }
+
+  protected releasedLine(obligation: AppAccountObligation): string {
+    return `${obligationName(obligation)} — ${releasedText(obligation.released)}`;
   }
 
   protected proformaNumber(obligation: AppAccountObligation): string {

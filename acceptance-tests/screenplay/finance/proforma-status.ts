@@ -162,6 +162,19 @@ interface ProformaMoveView {
   move: ProformaMove;
 }
 
+/**
+ * What voiding or closing the pro-forma would do now (area 7b, issue #187); both amounts are 0 while
+ * `blockedBy` says why it can't be done.
+ */
+export interface EndingView {
+  blockedBy: string | null;
+  released: number;
+  toCredit: number;
+}
+
+/** `null` for a move the pro-forma's status doesn't allow. */
+type Endings = Record<'void' | 'close', EndingView | null>;
+
 export interface ProformaDetail {
   reference: string;
   number: string;
@@ -169,7 +182,16 @@ export interface ProformaDetail {
   approvalDate: string | null;
   allowedMoves: ProformaMove[];
   history: ProformaMoveView[];
+  endings: Endings;
 }
+
+/** What a person sees of a pro-forma before moving it, and the move then sends back. */
+type SeenProforma = Pick<ProformaDetail, 'status' | 'endings'>;
+
+const whatIsSeenOf = ({ status, endings }: ProformaDetail): SeenProforma => ({
+  status,
+  endings,
+});
 
 export const detailPath = (reference: string): string =>
   `finance/proformas/${encodeURIComponent(reference)}`;
@@ -247,26 +269,40 @@ const referenceOfAProformaOutOfSight = (number: string): Promise<string> => {
   });
 };
 
-/** The pro-forma's status now, read behind the scenes; `undefined` when it can't be read (404). */
-const currentStatusOf = (
+/** What the pro-forma shows now, read behind the scenes; `undefined` when it can't be read (404). */
+const whatIsSeenNowOf = (
   reference: string,
-): Promise<ProformaStatus | undefined> =>
+): Promise<SeenProforma | undefined> =>
   behindTheScenesAsTheSystemAdmin(async (admin) => {
     await admin.attemptsTo(Send.a(GetRequest.to(detailPath(reference))));
     if ((await admin.answer(LastResponse.status())) !== 200) {
       return undefined;
     }
-    return (await admin.answer(LastResponse.body<ProformaDetail>())).status;
+    return whatIsSeenOf(
+      await admin.answer(LastResponse.body<ProformaDetail>()),
+    );
   });
 
 // ---------------------------------------------------------------------------------------------
 // The API door
 
+/** The amounts an ending was seen to have, as the writes that end a pro-forma send them. */
+export const expectedAmountsOf = (
+  ending: EndingView | null,
+): { expectedToCredit: number; expectedReleased: number } => ({
+  expectedToCredit: ending?.toCredit ?? 0,
+  expectedReleased: ending?.released ?? 0,
+});
+
 const moveBody = (
-  expectedStatus: ProformaStatus,
+  move: ProformaMove,
+  seen: SeenProforma,
   details: MoveDetails,
-): Record<string, string> => ({
-  expectedStatus,
+): Record<string, string | number> => ({
+  expectedStatus: seen.status,
+  ...(move === 'void' || move === 'close'
+    ? expectedAmountsOf(seen.endings[move])
+    : {}),
   ...(details.reason !== undefined ? { reason: details.reason } : {}),
   ...(details.approvalDate !== undefined
     ? { approvalDate: jalaliDateToIsoDate(details.approvalDate) }
@@ -276,18 +312,18 @@ const moveBody = (
 const SendTheMove = (
   reference: string,
   move: ProformaMove,
-  expectedStatus: ProformaStatus,
+  seen: SeenProforma,
   details: MoveDetails,
 ): Activity =>
   Send.a(
     PostRequest.to(`${detailPath(reference)}/${MOVES[move].route}`).with(
-      moveBody(expectedStatus, details),
+      moveBody(move, seen, details),
     ),
   );
 
 /** What the actor noted they saw of a pro-forma (the concurrency rule's «… دیده باشند»). */
 interface SeenProformaNotes {
-  seenProforma: { reference: string; status: ProformaStatus };
+  seenProforma: { reference: string } & SeenProforma;
 }
 
 /**
@@ -331,7 +367,7 @@ const letTheDayComeIfItHasNot = async (jalaliDate: string): Promise<void> => {
 /**
  * «پیش‌فاکتور … با تاریخ تأیید … تأیید شده باشد», «{persona} آن را با دلیل … به در انتظار تأیید
  * برگردانده باشد», … — the move made true over the API by the persona (یاشار where the Gherkin names
- * nobody), sending the status they read just before, and checked to have been taken (204). Where
+ * nobody), sending the status (and, to void or close, the amounts) they read just before, and checked to have been taken (204). Where
  * the scenario watches the audit log, it waits until the move's entry is there.
  */
 export const moveTheProformaAsAPrecondition = async (
@@ -361,9 +397,9 @@ export const moveTheProformaAsAPrecondition = async (
       Ensure.that(LastResponse.status(), equals(200)),
       taskDependingOn(
         `#actor makes the "${move}" move on pro-forma ${number}`,
-        LastResponse.body<ProformaDetail>().status,
-        (status) => [
-          SendTheMove(reference, move, status, details),
+        LastResponse.body<ProformaDetail>(),
+        (detail) => [
+          SendTheMove(reference, move, whatIsSeenOf(detail), details),
           Ensure.that(LastResponse.status(), equals(204)),
         ],
       ),
@@ -412,47 +448,62 @@ export const ensureTheProformaHasNotMoved = async (
 };
 
 /**
- * «{persona} و {persona} هر دو پیش‌فاکتور … را تأییدشده دیده باشند» — each reads the pro-forma as
- * themselves, finds it in that status and notes what they saw; a later «تلاش …» of theirs sends it.
+ * «{persona} و {persona} هر دو پیش‌فاکتور … را (تأییدشده) دیده باشند» — each reads the pro-forma as
+ * themselves, finds it in that status where one is stated, and notes what they saw (its status and
+ * what ending it would do); a later «تلاش …» of theirs sends it.
  */
 export const seeTheProformaAsAPrecondition = async (
   personaNames: readonly string[],
   number: string,
-  statusLabel: string,
+  statusLabel?: string,
 ): Promise<void> => {
   thatProformaNumber = number;
   const reference = await referenceOfTheProforma(number);
-  const status = proformaStatusFor(statusLabel);
   for (const personaName of personaNames) {
     await keepingTheSpotlight(() =>
       actorCalled(personaName).attemptsTo(
         LogInAsPersona(personaName),
         Send.a(GetRequest.to(detailPath(reference))),
         Ensure.that(LastResponse.status(), equals(200)),
-        Ensure.that(LastResponse.body<ProformaDetail>().status, equals(status)),
-        notes<SeenProformaNotes>().set('seenProforma', { reference, status }),
+        ...(statusLabel === undefined
+          ? []
+          : [
+              Ensure.that(
+                LastResponse.body<ProformaDetail>().status,
+                equals(proformaStatusFor(statusLabel)),
+              ),
+            ]),
+        notes<SeenProformaNotes>().set(
+          'seenProforma',
+          Question.about('the pro-forma seen', async (actor) => ({
+            reference,
+            ...whatIsSeenOf(
+              await actor.answer(LastResponse.body<ProformaDetail>()),
+            ),
+          })),
+        ),
       ),
     );
   }
 };
 
-const theStatusTheActorSaw = async (
+const whatTheActorSaw = async (
   actor: Actor,
   reference: string,
-): Promise<ProformaStatus | undefined> => {
+): Promise<SeenProforma | undefined> => {
   if (!(await actor.answer(notes<SeenProformaNotes>().has('seenProforma')))) {
     return undefined;
   }
   const seen = await actor.answer(
     notes<SeenProformaNotes>().get('seenProforma'),
   );
-  return seen.reference === reference ? seen.status : undefined;
+  return seen.reference === reference ? seen : undefined;
 };
 
 /**
  * «{actor} تلاش می کند پیش‌فاکتور … را … کند» — the move sent over the API as the actor, logged in
- * afresh. It carries the status the actor noted they saw, when they noted one (the concurrency
- * rule), and otherwise the status the pro-forma has now — so the contract's check order
+ * afresh. It carries what the actor noted they saw, when they noted it (the concurrency rules),
+ * and otherwise what the pro-forma shows now — so the contract's check order
  * (not found → status changed → move not allowed → reason → approval date) refuses it for the
  * reason the scenario names. The answer must be a refusal; which one is judged by the following
  * «پیغام خطای …», reading the actor's last response, which the facts in between leave alone.
@@ -465,13 +516,14 @@ export const attemptToMoveTheProforma = async (
 ): Promise<void> => {
   const reference = await referenceOfTheProforma(number);
   await noteTheObligationsBeforeTheAttempt(reference);
-  const expectedStatus =
-    (await theStatusTheActorSaw(actor, reference)) ??
-    (await currentStatusOf(reference)) ??
-    'awaiting';
+  const seen = (await whatTheActorSaw(actor, reference)) ??
+    (await whatIsSeenNowOf(reference)) ?? {
+      status: 'awaiting',
+      endings: { void: null, close: null },
+    };
   await actor.attemptsTo(
     LogInAsPersona(actor.name),
-    SendTheMove(reference, move, expectedStatus, details),
+    SendTheMove(reference, move, seen, details),
     Ensure.that(LastResponse.status(), isGreaterThan(399)),
   );
   actorCalled(actor.name);
@@ -565,7 +617,7 @@ export const OpenTheProforma = (number: string): Task =>
  * (refused). Five seconds of silence throw: no following step may judge a move whose answer never
  * came.
  */
-const WaitForTheMoveDialogToBeAnswered = (): Interaction =>
+export const WaitForTheMoveDialogToBeAnswered = (): Interaction =>
   Interaction.where(
     '#actor waits for the move dialog to be answered',
     async (actor) => {
@@ -594,7 +646,7 @@ const WaitForTheMoveDialogToBeAnswered = (): Interaction =>
   );
 
 /** The move was taken: its dialog closed — or the failure says what the dialog said instead. */
-const EnsureTheMoveDialogClosed = (): Interaction =>
+export const EnsureTheMoveDialogClosed = (): Interaction =>
   Interaction.where('#actor ensures the move was taken', async (actor) => {
     if ((await actor.answer(ProformaPage.dialogs().count())) === 0) {
       return;
@@ -641,13 +693,9 @@ const EnsureThePageShowsTheMove = (
   }
 };
 
-const MakeTheMoveOnThePage = (
-  number: string,
-  move: ProformaMove,
-  details: MoveDetails,
-): Task =>
+const OpenTheMoveDialog = (number: string, move: ProformaMove): Task =>
   Task.where(
-    d`#actor makes the "${move}" move on pro-forma ${number}'s page`,
+    d`#actor opens the "${move}" dialog of pro-forma ${number}`,
     OpenTheProforma(number),
     WaitUntil(ProformaPage.moveButton(MOVES[move].button), isVisible()),
     Click.on(ProformaPage.moveButton(MOVES[move].button)),
@@ -657,6 +705,16 @@ const MakeTheMoveOnThePage = (
         : ProformaPage.openDialog(),
       isVisible(),
     ),
+  );
+
+const MakeTheMoveOnThePage = (
+  number: string,
+  move: ProformaMove,
+  details: MoveDetails,
+): Task =>
+  Task.where(
+    d`#actor makes the "${move}" move on pro-forma ${number}'s page`,
+    OpenTheMoveDialog(number, move),
     ...(details.approvalDate !== undefined
       ? [
           PickJalaliDateTime.dateOf(details.approvalDate).in(
@@ -688,6 +746,19 @@ export const moveTheProformaOnItsPage = async (
   await actor.attemptsTo(
     LogInAsPersonaUnlessLoggedIn(actor.name),
     MakeTheMoveOnThePage(number, move, details),
+  );
+  actorCalled(actor.name);
+};
+
+/** «{actor} ابطال پیش‌فاکتور … را آغاز می کند» — the move's dialog, left open for the `Then`s. */
+export const startTheMoveOnItsPage = async (
+  actor: Actor,
+  number: string,
+  move: ProformaMove,
+): Promise<void> => {
+  await actor.attemptsTo(
+    LogInAsPersonaUnlessLoggedIn(actor.name),
+    OpenTheMoveDialog(number, move),
   );
   actorCalled(actor.name);
 };
@@ -821,6 +892,34 @@ export const EnsureTheHistoryIs = (
     ),
   );
 };
+
+/**
+ * «سابقه پیش‌فاکتور … شامل "…" با دلیل "…" باشد» — one such entry on that pro-forma's page, with
+ * that reason. The page already open is read as it stands; another pro-forma's is opened first.
+ */
+export const EnsureTheHistoryOfTheProformaHas = (
+  number: string,
+  change: string,
+  reason: string,
+): Task =>
+  Task.where(
+    d`#actor ensures the history of pro-forma ${number} has «${change}»`,
+    taskDependingOn(
+      `#actor turns to pro-forma ${number}'s page`,
+      Question.about('whether that page is open', async (actor) =>
+        (await actor.answer(ProformaPage.heading(number))).isPresent(),
+      ),
+      (open) => (open ? [] : [OpenTheProforma(number)]),
+    ),
+    Ensure.that(
+      Question.about(d`the reason given for «${change}»`, async (actor) =>
+        (await actor.answer(TheHistoryRows(['تغییر', 'دلیل'])))
+          .filter((row) => row['تغییر'] === asTheGherkinWritesIt(change))
+          .map((row) => row['دلیل']),
+      ),
+      equals([asTheGherkinWritesIt(reason)]),
+    ),
+  );
 
 /**
  * «سابقه آن از جدیدترین به قدیمی ترین با ردیف‌های زیر شروع شود» (area 3) — the page's «سابقه»

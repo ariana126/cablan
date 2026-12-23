@@ -3,6 +3,9 @@ import {
   AuditSubject,
 } from '@audit-logging/application/service/audit-log.repository';
 import { ProformaApproved } from '@finance/domain/events/proforma-approved.event';
+import { ProformaLinkRemoved } from '@finance/domain/events/proforma-link-removed.event';
+import { ProformaLinked } from '@finance/domain/events/proforma-linked.event';
+import { ProformaSnapshot } from '@finance/domain/events/proforma-snapshot';
 import {
   ProformaStatusMoved,
   ProformaStatusName,
@@ -22,7 +25,8 @@ export const PROFORMA_STATUS_LABELS: Readonly<
 /**
  * A move's lines: `status` (before → after, in the reader's words), then an
  * approval's (`ProformaApproved`'s) `approvalDate` (`''` → the Jalali `yyyy/MM/dd`, Latin digits)
- * or every other move's `reason` (`''` → the reason).
+ * or every other move's `reason` (`''` → the reason), before it the
+ * `linkedProforma` whose replacement made it, if one did (area 7b).
  */
 export function proformaMoveChanges(event: ProformaStatusMoved): AuditChange[] {
   const status: AuditChange = {
@@ -45,21 +49,52 @@ export function proformaMoveChanges(event: ProformaStatusMoved): AuditChange[] {
   }
   return [
     status,
+    ...(event.linkedProforma === null
+      ? []
+      : [linkedProformaLine(event.linkedProforma)]),
     { field: 'reason', previousValue: '', newValue: event.reason ?? '' },
   ];
 }
 
-/** `<number> — <customer name>`, or the number alone for an unknown customer. */
+/** A link made or removed (area 7b), on the new pro-forma: the old one, then the reason when one was given. */
+export function proformaLinkChanges({
+  linkedProforma,
+  reason,
+}: ProformaLinked | ProformaLinkRemoved): AuditChange[] {
+  return [
+    linkedProformaLine(linkedProforma),
+    ...(reason === null
+      ? []
+      : [{ field: 'reason', previousValue: '', newValue: reason }]),
+  ];
+}
+
+function linkedProformaLine(proforma: ProformaSnapshot): AuditChange {
+  return {
+    field: 'linkedProforma',
+    previousValue: '',
+    newValue: proformaText(proforma),
+  };
+}
+
+/** A pro-forma's number, or its reference when the sales data no longer holds it. */
+export function proformaText({ reference, number }: ProformaSnapshot): string {
+  return number ?? reference;
+}
+
+/** `<number> — <customer name>`, or the number alone for an unknown customer; the reference for a number the sales data no longer has. */
 export function proformaSubject(event: {
-  readonly number: string;
+  readonly reference: string;
+  readonly number: string | null;
   readonly customerName: string | null;
 }): AuditSubject {
+  const number = proformaText(event);
   return {
     field: 'proforma',
     value:
       event.customerName === null
-        ? event.number
-        : `${event.number} — ${event.customerName}`,
+        ? number
+        : `${number} — ${event.customerName}`,
   };
 }
 

@@ -441,6 +441,83 @@ export const ProformaSettlements = {
   cells: () => PageElements.located(By.css('td')).describedAs('table cells'),
 };
 
+// ---------------------------------------------------------------------------------------------
+// Area 7b — links between pro-formas and what ending one does to its prepayment (markup contract
+// pinned in `docs/superpowers/plans/2026-12-22-finance-agreement-changes.md`, "UI names").
+//
+// ASSUMPTION — the frontend is built in parallel to this file: the pinned contract, not yet confirmed
+// against source or a suite run.
+
+const LINKS = 'پیوندها';
+const ENDING_EFFECT = 'اثر بر پیش‌پرداخت';
+
+export type LinkDialog = 'ثبت جایگزینی' | 'ثبت الحاقیه';
+
+const linkDialog = (name: LinkDialog) =>
+  PageElement.located(By.role('dialog', { name, exact: true })).describedAs(
+    `«${name}» dialog`,
+  );
+
+const endingTable = () =>
+  PageElement.located(By.role('table', { name: ENDING_EFFECT, exact: true }))
+    .of(openDialog())
+    .describedAs(`«${ENDING_EFFECT}» table`);
+
+/** Area 7b's parts of the pro-forma page and its dialogs. */
+export const ProformaLinks = {
+  /** «ثبت جایگزینی» / «ثبت الحاقیه», while the pro-forma can be linked. */
+  recordButton: (name: LinkDialog) => buttonIn(sectionNamed(LINKS), name),
+
+  /**
+   * ASSUMPTION: one `listitem` per link inside the region «پیوندها» — what it is, the other
+   * pro-forma's status, the reason if any, and its removal button.
+   */
+  items: () =>
+    PageElements.located(By.role('listitem'))
+      .of(sectionNamed(LINKS))
+      .describedAs('links'),
+
+  /**
+   * «حذف پیوند <number>». Matched by its start: a pro-forma Nosa no longer holds is named by its
+   * reference. The scenarios that remove a link have one on the page.
+   */
+  removeButton: () =>
+    PageElement.located(By.role('button', { name: /^\s*حذف پیوند/ }))
+      .of(sectionNamed(LINKS))
+      .describedAs('«حذف پیوند» button'),
+
+  dialog: linkDialog,
+
+  /** `mat-select` «پیش‌فاکتور قبلی» (replacement) / «پیش‌فاکتور اصلی» (add-on). */
+  otherProformaSelect: (name: LinkDialog) =>
+    selectIn(
+      linkDialog(name),
+      name === 'ثبت جایگزینی' ? 'پیش‌فاکتور قبلی' : 'پیش‌فاکتور اصلی',
+    ),
+
+  /** ASSUMPTION: an option starts with the pro-forma's number; its amount and status follow. */
+  otherProformaOption: (number: string) =>
+    PageElement.located(
+      By.role('option', { name: new RegExp(`^\\s*${number}(\\D|$)`) }),
+    ).describedAs(`option of pro-forma ${number}`),
+
+  /** The table «اثر بر پیش‌پرداخت» of the open void, close or replacement dialog. */
+  endingHeaders: () =>
+    PageElements.located(By.css('thead th'))
+      .of(endingTable())
+      .describedAs('ending effect headers'),
+  endingRows: () =>
+    PageElements.located(By.css('tbody tr'))
+      .of(endingTable())
+      .describedAs('ending effect rows'),
+  endingCells: () =>
+    PageElements.located(By.css('td')).describedAs('ending effect cells'),
+
+  /** Everything the page says — for its sentences, which have no name of their own. */
+  content: () =>
+    PageElement.located(By.role('main')).describedAs('page content'),
+};
+
 export const ProformaPage = {
   /** ASSUMPTION: the `<h1>` reads «پیش‌فاکتور <number>». */
   heading: (number: string) =>

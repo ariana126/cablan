@@ -12,11 +12,16 @@ import { TransactionalAdapterPrisma } from '@nestjs-cls/transactional-adapter-pr
 import { obligationOf } from './customer-account.mapper';
 import { oneOf } from './proforma-status.mapper';
 
-/** The kinds that settle an obligation; the others only move credit. */
-const SETTLING_KINDS = ['allocation', 'credit-spend', 'return'] as const;
+/** The kinds that settle an obligation, a release paying nothing (area 7b); the others only move credit. */
+const SETTLING_KINDS = [
+  'allocation',
+  'credit-spend',
+  'return',
+  'release',
+] as const;
 
 /**
- * (Area 4, design §5.6–§5.8) the active allocations, credit spends and (area 7) returns on
+ * (Area 4, design §5.6–§5.8) the active allocations, credit spends, (area 7) returns and (area 7b) releases on
  * pro-formas' and (area 3b) invoices' obligations, from every customer account — what a document's
  * write decides on, read inside its transaction (`txHost.tx`), so under the
  * customer's or invoice's lock it took it sees every settlement committed before the lock

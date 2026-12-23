@@ -70,6 +70,12 @@ const NO_SETTLEMENT = {
   invoiceNumbers: new Map(),
   historyReturns: new Map(),
   obligationSettlements: new Map(),
+  endings: { void: null, close: null },
+  link: null,
+  linkedFrom: [],
+  canLink: true,
+  termsProposal: null,
+  proformaNumbers: new Map(),
 };
 
 describe('ProformaDetailView', () => {
@@ -116,6 +122,7 @@ describe('ProformaDetailView', () => {
         approvalDate: null,
         invoice: null,
         salesReturn: null,
+        linkedProforma: null,
       },
       {
         move: 'approve',
@@ -127,6 +134,7 @@ describe('ProformaDetailView', () => {
         approvalDate: '2026-12-18',
         invoice: null,
         salesReturn: null,
+        linkedProforma: null,
       },
     ]);
   });
@@ -173,6 +181,7 @@ describe('ProformaDetailView', () => {
 
     const view = ProformaDetailView.of({
       ...proforma(165_920_000n),
+      ...NO_SETTLEMENT,
       status: 'approved',
       approvalDate: CalendarDate.fromString('2026-12-10'),
       allowedMoves: ['step-back', 'void', 'close'],
@@ -223,6 +232,7 @@ describe('ProformaDetailView', () => {
           'obligation-1',
           {
             settled: 13_000_000n,
+            released: 0n,
             stillOwed: 36_776_000n,
             settlements: [
               {
@@ -295,6 +305,7 @@ describe('ProformaDetailView', () => {
         invoice: null,
         outInvoice: null,
         settled: 13_000_000,
+        released: 0,
         stillOwed: 36_776_000,
         settlements: [
           {

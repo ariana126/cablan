@@ -14,6 +14,7 @@ import { MatInput } from '@angular/material/input';
 import { firstValueFrom } from 'rxjs';
 
 import {
+  AppEnding,
   AppProformaDetail,
   AppProformaReasonMove,
   ProformasGateway,
@@ -23,8 +24,9 @@ import { DialogHead } from '../../ui/dialog-head/dialog-head';
 import { ErrorBanner } from '../../ui/error-banner/error-banner';
 import { Icon } from '../../ui/icon/icon';
 import { RevealFormErrors } from '../../ui/reveal-form-errors/reveal-form-errors';
+import { ProformaEndingSummary } from './proforma-ending-summary';
 import { MOVE_TITLES } from './proforma-labels';
-import { isProformaStatusChanged, proformaMoveRefusal, REASON_REQUIRED } from './server-errors';
+import { isProformaMoveStale, proformaMoveRefusal, REASON_REQUIRED } from './server-errors';
 
 /** The API's cap on a reason (pinned contract: trimmed, 1–500 characters). */
 const REASON_MAX_LENGTH = 500;
@@ -32,7 +34,7 @@ const REASON_MAX_LENGTH = 500;
 export interface ProformaReasonDialogData {
   readonly proforma: AppProformaDetail;
   readonly move: AppProformaReasonMove;
-  /** Someone else moved the pro-forma since the page read it: the page reads it again. */
+  /** The pro-forma is no longer as the page showed it: the page reads it again. */
   readonly statusChanged: () => void;
 }
 
@@ -43,10 +45,13 @@ export interface ProformaReasonDialogData {
  * nothing, here as on the API), «انصراف» / «ثبت». It sends the status the page showed as
  * `expectedStatus`, so a move someone else made meanwhile is refused rather than overwritten.
  *
+ * A void or a close first says what it does to the prepayment (`ProformaEndingSummary`, finance area
+ * 7b) and sends those two amounts back, so money that moved meanwhile is never freed unseen.
+ *
  * A refusal is the dialog's alert and the dialog stays open, the reason kept; a missing reason is
- * the field's error. When someone else moved the pro-forma (409 `proforma-status-changed`) it says
- * so, tells the page to read it again and disables «ثبت»: the move it was about to make may not
- * even be offered any more. Closes with `true` once the move is taken.
+ * the field's error. When the pro-forma is no longer as the page showed it (`isProformaMoveStale`) it
+ * says so, drops the old figures, tells the page to read it again and disables «ثبت»: the move it was
+ * about to make may not even be offered any more. Closes with `true` once the move is taken.
  */
 @Component({
   selector: 'app-proforma-reason-dialog',
@@ -65,6 +70,7 @@ export interface ProformaReasonDialogData {
     MatIcon,
     MatInput,
     MatLabel,
+    ProformaEndingSummary,
     RevealFormErrors,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -76,19 +82,26 @@ export interface ProformaReasonDialogData {
       novalidate
       (submit)="onSubmit(); $event.preventDefault()"
     >
-      <mat-dialog-content class="stack">
-        @if (moveForm().errors().length) {
-          <app-error-banner [message]="moveForm().errors()[0].message ?? ''" />
-        }
-
-        <mat-form-field appearance="outline">
-          <mat-label>دلیل</mat-label>
-          <textarea matInput rows="4" [formField]="moveForm.reason"></textarea>
-          <mat-hint>حداکثر ۵۰۰ نویسه</mat-hint>
-          @if (moveForm.reason().touched() && moveForm.reason().errors().length) {
-            <mat-error>{{ moveForm.reason().errors()[0].message }}</mat-error>
+      <mat-dialog-content>
+        <!-- Inside, not on it: Material sets the content's own display. -->
+        <div class="stack">
+          @if (moveForm().errors().length) {
+            <app-error-banner [message]="moveForm().errors()[0].message ?? ''" />
           }
-        </mat-form-field>
+
+          @if (!overtaken()) {
+            <app-proforma-ending-summary [ending]="ending" />
+          }
+
+          <mat-form-field appearance="outline">
+            <mat-label>دلیل</mat-label>
+            <textarea matInput rows="4" [formField]="moveForm.reason"></textarea>
+            <mat-hint>حداکثر ۵۰۰ نویسه</mat-hint>
+            @if (moveForm.reason().touched() && moveForm.reason().errors().length) {
+              <mat-error>{{ moveForm.reason().errors()[0].message }}</mat-error>
+            }
+          </mat-form-field>
+        </div>
       </mat-dialog-content>
 
       <mat-dialog-actions class="dialog-footer">
@@ -118,7 +131,10 @@ export class ProformaReasonDialog {
   /** The status the page showed when the dialog opened — what the move expects to find. */
   private readonly expectedStatus = this.data.proforma.status;
 
-  /** Someone else moved the pro-forma meanwhile: nothing more is sent from this dialog. */
+  /** What the page showed a void or a close to do; no other move ends the pro-forma. */
+  protected readonly ending = endingOf(this.data);
+
+  /** The pro-forma changed meanwhile: nothing more is sent from this dialog. */
   protected readonly overtaken = signal(false);
 
   private readonly model = signal({ reason: '' });
@@ -143,11 +159,12 @@ export class ProformaReasonDialog {
             this.data.move,
             this.expectedStatus,
             this.model().reason.trim(),
+            this.ending,
           ),
           { defaultValue: undefined },
         );
       } catch (error) {
-        if (isProformaStatusChanged(error)) {
+        if (isProformaMoveStale(error)) {
           this.overtaken.set(true);
           this.data.statusChanged();
         }
@@ -160,4 +177,8 @@ export class ProformaReasonDialog {
       return undefined;
     });
   }
+}
+
+function endingOf({ proforma, move }: ProformaReasonDialogData): AppEnding | null {
+  return move === 'void' || move === 'close' ? proforma.endings[move] : null;
 }

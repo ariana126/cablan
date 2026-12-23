@@ -131,6 +131,8 @@ function account(receipts: AppReceipt[], settlements: AppSettlement[] = []): App
   };
 }
 
+const PROFORMA_REF = { reference: '20-1405090801', number: '1405090801' };
+
 describe('the customer account vocabulary', () => {
   it('heads the page by the customer’s name and code, the code alone standing in for no name', () => {
     expect(accountHeading({ name: 'الکتریک پارس', detailCode: '02/1/002' })).toBe(
@@ -316,6 +318,7 @@ describe('the customer account vocabulary', () => {
         receipt: RECEIPT_REF,
         obligation: INVOICE_OBLIGATION_REF,
         salesReturn: null,
+        proforma: null,
       }),
     ).toBe('تخصیص دریافت سند 520 به قسط 1 فاکتور 10800: ۵٬۰۰۰٬۰۰۰');
   });
@@ -368,6 +371,18 @@ describe('the customer account vocabulary', () => {
     ).toBe('اعتبار مرجوعی ret-7811-1');
   });
 
+  // Finance area 7b: a pro-forma's close.
+  it('names a release by the prepayment it released', () => {
+    expect(
+      settlementText({
+        kind: 'release',
+        receipt: null,
+        obligation: OBLIGATION_REF,
+        salesReturn: null,
+      }),
+    ).toBe('آزادسازی پیش‌پرداخت پیش‌فاکتور 1405090801');
+  });
+
   describe('history', () => {
     const entry = (
       action: AppAccountEntry['action'],
@@ -381,6 +396,7 @@ describe('the customer account vocabulary', () => {
       receipt: RECEIPT_REF,
       obligation: OBLIGATION_REF,
       salesReturn: null,
+      proforma: null,
       ...fields,
     });
 
@@ -437,6 +453,32 @@ describe('the customer account vocabulary', () => {
         'undo-return',
         { amount: 20000000, obligation: null, receipt: null, salesReturn: SALES_RETURN },
         'برگشت تصمیم مرجوعی 7811 فاکتور 10412',
+      ],
+      // Finance area 7b: what an ending gave as credit in all, then what it released of each term.
+      [
+        'free-proforma',
+        { amount: 14000000, obligation: null, receipt: null, proforma: PROFORMA_REF },
+        'آزادسازی دریافتی‌های پیش‌فاکتور 1405090801: ۱۴٬۰۰۰٬۰۰۰',
+      ],
+      [
+        'free-proforma',
+        { amount: 24000000, receipt: null, proforma: PROFORMA_REF },
+        'آزادسازی پیش‌پرداخت پیش‌فاکتور 1405090801: ۲۴٬۰۰۰٬۰۰۰',
+      ],
+      [
+        'undo-release',
+        { amount: 24000000, receipt: null, proforma: PROFORMA_REF },
+        'برگشت آزادسازی پیش‌پرداخت پیش‌فاکتور 1405090801: ۲۴٬۰۰۰٬۰۰۰',
+      ],
+      [
+        'free-proforma',
+        {
+          amount: 14000000,
+          obligation: null,
+          receipt: null,
+          proforma: { ...PROFORMA_REF, number: null },
+        },
+        'آزادسازی دریافتی‌های پیش‌فاکتور 20-1405090801: ۱۴٬۰۰۰٬۰۰۰',
       ],
     ] as const)('words a %s entry', (action, fields, text) => {
       expect(historyEntryText(entry(action, fields))).toBe(text);

@@ -149,7 +149,8 @@ function amountText({
   return amountKind === 'fixed' ? formatPersianNumber(amount) : toPersianDigits(String(amount));
 }
 
-export function toTermRow(term: AppSettlementTerm): TermRowModel {
+/** A saved term's row, or (area 7b) a proposed one's: what it leaves out is left to the user. */
+export function toTermRow(term: AppSettlementTermInput): TermRowModel {
   return {
     kind: term.prepayment ? 'prepayment' : 'instalment',
     amountKind: term.amountKind,

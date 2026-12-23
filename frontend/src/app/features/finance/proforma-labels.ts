@@ -5,6 +5,7 @@ import {
   AppProformaMoveKind,
   AppProformaStatus,
 } from '../../core/finance/proformas-gateway';
+import { proformaName } from './link-labels';
 import { decideReturnTitle, RETURN_FLAG_LABELS, undoReturnTitle } from './return-labels';
 
 /**
@@ -81,7 +82,8 @@ export const MOVE_LABELS: Readonly<Record<AppProformaMoveKind, string>> = {
  * The history's «تغییر» column: each move by its button's name, (area 2) each save of the terms or
  * the schedule — «ثبت» when there were none before, else «تغییر» — (area 3) an invoice's conversion
  * or its undo, which `historyEntryLabel` follows with the invoice, and (area 7) a return's decision or
- * its undo, which it names with the return.
+ * its undo, which it names with the return, and (area 7b) a link made or removed, with the other
+ * pro-forma.
  */
 export const HISTORY_LABELS: Readonly<
   Record<Exclude<AppProformaHistoryKind, 'decide-return' | 'undo-return'>, string>
@@ -93,15 +95,19 @@ export const HISTORY_LABELS: Readonly<
   'change-deliveries': 'تغییر برنامه تحویل',
   'convert-invoice': 'تبدیل فاکتور',
   'undo-conversion': 'برگشت تبدیل فاکتور',
+  'link-replacement': 'ثبت جایگزینی',
+  'link-add-on': 'ثبت الحاقیه',
+  'remove-link': 'حذف پیوند',
 };
 
 /**
  * One history entry's «تغییر»: its kind, then — for a conversion or its undo — the invoice, by
  * number or (Nosa no longer holding it) by reference: «تبدیل فاکتور 10347»; a return's as on the
- * customer's account, «تعیین تکلیف مرجوعی 7811 فاکتور 10347».
+ * customer's account, «تعیین تکلیف مرجوعی 7811 فاکتور 10347»; a link's by the other pro-forma, «ثبت
+ * جایگزینی پیش‌فاکتور 1405090801», as is the void or close it made, «ابطال با جایگزینی …».
  */
 export function historyEntryLabel(
-  entry: Pick<AppProformaMove, 'move' | 'invoice' | 'salesReturn'>,
+  entry: Pick<AppProformaMove, 'move' | 'invoice' | 'salesReturn' | 'linkedProforma'>,
 ): string {
   if (entry.move === 'decide-return') {
     return decideReturnTitle(entry.salesReturn);
@@ -110,6 +116,10 @@ export function historyEntryLabel(
     return undoReturnTitle(entry.salesReturn);
   }
   const label = HISTORY_LABELS[entry.move];
+  if (entry.linkedProforma !== null) {
+    const byReplacement = entry.move === 'void' || entry.move === 'close';
+    return `${label}${byReplacement ? ' با جایگزینی' : ''} پیش‌فاکتور ${proformaName(entry.linkedProforma)}`;
+  }
   return entry.invoice === null
     ? label
     : `${label} ${entry.invoice.number ?? entry.invoice.reference}`;

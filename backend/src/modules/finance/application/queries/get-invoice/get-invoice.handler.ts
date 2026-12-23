@@ -198,8 +198,9 @@ export class GetInvoiceHandler implements IQueryHandler<GetInvoiceQuery> {
 }
 
 /**
- * The customer's approved or closed pro-formas not fully invoiced: what is
- * active of each less what its invoices already converted, above 0.
+ * The customer's approved pro-formas not fully invoiced: what is active of
+ * each less what its invoices already converted, above 0. Never a closed
+ * one: nothing more is invoiced on it (the business's decision, area 7b).
  */
 function openProformasOf(
   invoice: UnlinkedInvoice | null,
@@ -213,9 +214,7 @@ function openProformasOf(
     .filter((proforma) => proforma.customer?.detailCode === detailCode)
     .flatMap(({ reference, number }): OpenProforma[] => {
       const record = records.get(reference);
-      if (record?.status !== 'approved' && record?.status !== 'closed') {
-        return [];
-      }
+      if (record?.status !== 'approved') return [];
       const invoiced = record.activeConversions
         .map((conversion) => conversion.invoiceAmount)
         .reduce((total, amount) => total + amount, 0n);

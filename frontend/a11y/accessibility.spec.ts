@@ -352,6 +352,59 @@ const SAMPLE_RETURN_REF = {
 };
 
 /** Finance area 1: the pro-formas whose page is audited, by reference. */
+/** Finance area 7b: an ending that releases a prepayment and gives part of it back as credit. */
+const SAMPLE_ENDING = {
+  blockedBy: null,
+  released: 24000000,
+  toCredit: 14000000,
+  rows: [{ obligationId: 'o-1', title: 'پیش‌پرداخت', released: 24000000, toCredit: 14000000 }],
+};
+
+/** A void gives every payment back and releases nothing. */
+const SAMPLE_VOIDING = {
+  blockedBy: null,
+  released: 0,
+  toCredit: 23000000,
+  rows: [{ obligationId: 'o-1', title: 'پیش‌پرداخت', released: 0, toCredit: 23000000 }],
+};
+
+/** The pro-formas number 1 can be linked to: one it can, one replaced already, one blocked. */
+const SAMPLE_LINK_CANDIDATES = {
+  items: [
+    {
+      reference: '2',
+      number: '1405090801',
+      date: '2026-11-29',
+      finalAmount: 165920000,
+      status: 'approved',
+      replacement: { endsAs: 'closed', ending: SAMPLE_ENDING, refusal: null },
+      addOn: { refusal: null },
+    },
+    {
+      reference: '3',
+      number: '1405082101',
+      date: '2026-11-12',
+      finalAmount: 60000000,
+      status: 'void',
+      replacement: { endsAs: null, ending: null, refusal: 'already-replaced' },
+      addOn: { refusal: 'void' },
+    },
+    {
+      reference: '4',
+      number: '1405081901',
+      date: '2026-11-10',
+      finalAmount: 80000000,
+      status: 'approved',
+      replacement: {
+        endsAs: 'void',
+        ending: { blockedBy: 'bounced-cheque', released: 0, toCredit: 0, rows: [] },
+        refusal: null,
+      },
+      addOn: { refusal: null },
+    },
+  ],
+};
+
 const SAMPLE_PROFORMAS: Readonly<Record<string, object>> = {
   // Awaiting approval, every flag up, a history of an approval and its step back.
   '1': {
@@ -371,6 +424,8 @@ const SAMPLE_PROFORMAS: Readonly<Record<string, object>> = {
     settlementTerms: null,
     deliveries: [],
     obligations: [],
+    // Finance area 7b: nothing linked yet, and both links on offer.
+    canLink: true,
     history: [
       {
         move: 'step-back',
@@ -413,6 +468,32 @@ const SAMPLE_PROFORMAS: Readonly<Record<string, object>> = {
     ],
     allowedMoves: ['step-back', 'void', 'close'],
     history: [],
+    // Finance area 7b: money that a void or a close moves, and a link on each side, one lost by Nosa.
+    endings: { void: SAMPLE_VOIDING, close: SAMPLE_ENDING },
+    link: {
+      kind: 'add-on',
+      reference: '1',
+      number: '1405091401',
+      status: 'awaiting',
+      holder: '2',
+      holderVersion: 4,
+      reason: null,
+      by: 'کاربر نمونه',
+      at: '2026-12-07T08:00:00.000Z',
+    },
+    linkedFrom: [
+      {
+        kind: 'replacement',
+        reference: 'proforma-lost',
+        number: null,
+        status: 'approved',
+        holder: 'proforma-lost',
+        holderVersion: 1,
+        reason: 'تغییر سایز کابل به درخواست مشتری',
+        by: 'کاربر نمونه',
+        at: '2026-12-08T08:00:00.000Z',
+      },
+    ],
     version: 4,
     nosaPaymentMethod: '۳۰ درصد پیش پرداخت، الباقی چک',
     nosaDescription: 'تحویل در دو مرحله',
@@ -1282,6 +1363,9 @@ async function seedAuthenticatedPage(page: Page): Promise<void> {
         })
       : route.fulfill({ json: proforma });
   });
+  await page.route('**/api/finance/proformas/1/link-candidates', (route) =>
+    route.fulfill({ json: SAMPLE_LINK_CANDIDATES }),
+  );
   await page.route('**/api/finance/proformas/2/invoices/inv-10347/conversion-proposal', (route) =>
     route.fulfill({ json: SAMPLE_CONVERSION_PROPOSAL }),
   );
@@ -3746,7 +3830,76 @@ async function openProformaMove(page: Page, move: string, title: string): Promis
   return dialog;
 }
 
+/** Finance area 7b: a replacement with the old pro-forma chosen, its effect on screen, and a reason. */
+async function fillReplacement(page: Page): Promise<Locator> {
+  const dialog = await openProformaMove(page, 'ثبت جایگزینی', 'ثبت جایگزینی');
+  await dialog.getByRole('combobox', { name: 'پیش‌فاکتور قبلی' }).click();
+  await page.getByRole('option', { name: /^\s*1405090801/ }).click();
+  await expect(dialog.getByRole('table', { name: 'اثر بر پیش‌پرداخت' })).toBeVisible();
+  await dialog.getByRole('textbox', { name: 'دلیل' }).fill('تغییر سایز کابل');
+  return dialog;
+}
+
+/** Finance area 7b: the void of a paid pro-forma, saying what goes to the customer's credit. */
+async function openPaidVoid(page: Page): Promise<void> {
+  const dialog = await openProformaMove(page, 'ابطال', 'ابطال پیش‌فاکتور');
+  await expect(dialog.getByRole('table', { name: 'اثر بر پیش‌پرداخت' })).toBeVisible();
+}
+
 for (const colourScheme of colourSchemes) {
+  test(`/finance/proformas/1's replacement dialog, filled, has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
+    page,
+  }) => {
+    await seedAuthenticatedPage(page);
+    await auditRoute(page, '/finance/proformas/1', colourScheme, async (opened) => {
+      await fillReplacement(opened);
+    });
+  });
+
+  test(`/finance/proformas/1's replacement dialog with its choices open has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
+    page,
+  }) => {
+    await seedAuthenticatedPage(page);
+    await auditRoute(page, '/finance/proformas/1', colourScheme, async (opened) => {
+      const dialog = await openProformaMove(opened, 'ثبت جایگزینی', 'ثبت جایگزینی');
+      await dialog.getByRole('combobox', { name: 'پیش‌فاکتور قبلی' }).click();
+      await expect(opened.getByRole('option', { name: /^\s*1405082101/ })).toBeDisabled();
+    });
+  });
+
+  test(`/finance/proformas/1's replacement refused, in its dialog, has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
+    page,
+  }) => {
+    await seedAuthenticatedPage(page);
+    await refuse(page, '**/api/finance/proformas/1/link', {
+      type: `${PROBLEMS}/proforma-ending-changed`,
+    });
+    await auditRoute(page, '/finance/proformas/1', colourScheme, async (opened) => {
+      const dialog = await fillReplacement(opened);
+      await dialog.getByRole('button', { name: 'ثبت', exact: true }).click();
+      await expect(dialog.getByRole('alert')).toBeVisible();
+    });
+  });
+
+  test(`/finance/proformas/2's void dialog with its effect has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
+    page,
+  }) => {
+    await seedAuthenticatedPage(page);
+    await auditRoute(page, '/finance/proformas/2', colourScheme, openPaidVoid);
+  });
+
+  test(`/finance/proformas/2's link removal sent without a reason has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
+    page,
+  }) => {
+    await seedAuthenticatedPage(page);
+    await auditRoute(page, '/finance/proformas/2', colourScheme, async (opened) => {
+      const name = 'حذف پیوند proforma-lost';
+      const dialog = await openProformaMove(opened, name, name);
+      await dialog.getByRole('button', { name: 'ثبت', exact: true }).click();
+      await expect(dialog.getByText('دلیل را بنویسید.')).toBeVisible();
+    });
+  });
+
   test(`/finance/proformas with every status shown has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
     page,
   }) => {
@@ -5301,6 +5454,24 @@ test.describe('on a phone, portrait', () => {
     }) => {
       await seedAuthenticatedPage(page);
       await auditRoute(page, '/finance/invoices/inv-2', colourScheme, sendIncompleteInvoiceTerms);
+      await expectNoSidewaysScroll(page);
+    });
+
+    test(`a replacement's dialog, filled, has no violations and no sideways scroll at ${phone.width}px (${colourScheme})`, async ({
+      page,
+    }) => {
+      await seedAuthenticatedPage(page);
+      await auditRoute(page, '/finance/proformas/1', colourScheme, async (opened) => {
+        await fillReplacement(opened);
+      });
+      await expectNoSidewaysScroll(page);
+    });
+
+    test(`a paid pro-forma's void dialog has no violations and no sideways scroll at ${phone.width}px (${colourScheme})`, async ({
+      page,
+    }) => {
+      await seedAuthenticatedPage(page);
+      await auditRoute(page, '/finance/proformas/2', colourScheme, openPaidVoid);
       await expectNoSidewaysScroll(page);
     });
 

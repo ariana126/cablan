@@ -177,6 +177,11 @@ describe('AuditLogChangesDialog', () => {
     ['InvoiceTermsRemoved', 'شرایط تسویه حذف‌شده توسط مصطفی'],
     ['ReturnDecided', 'مرجوعی تعیین تکلیف‌شده توسط مصطفی'],
     ['ReturnDecisionUndone', 'تصمیم مرجوعی برگشته توسط مصطفی'],
+    ['LinkedAsReplacement', 'جایگزینی ثبت‌شده توسط مصطفی'],
+    ['LinkedAsAddOn', 'الحاقیه ثبت‌شده توسط مصطفی'],
+    ['LinkRemoved', 'پیوند حذف‌شده توسط مصطفی'],
+    ['ProformaMoneyFreed', 'دریافتی‌ها آزادشده توسط مصطفی'],
+    ['ReleaseUndone', 'آزادسازی برگشته توسط مصطفی'],
   ] as const)('names a %s entry by what the actor did', async (action, subtitle) => {
     const { fixture, httpMock, root } = setUp({ ...data, action });
 

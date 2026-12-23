@@ -5,15 +5,20 @@ import { FinanceService } from '../../api/finance/finance.service';
 import {
   ConversionProposalView,
   DeliveryView,
+  EndingView,
+  LinkCandidateView,
+  LinkView,
   ObligationSettlementView,
   InvoiceRefView,
   ObligationView,
   ProformaInvoiceView,
   ProformaDetailView,
   ProformaMoveView,
+  ProformaRefView,
   ProformaView,
   SettlementTermView,
   SettlementTermsView,
+  TermsProposalView,
 } from '../../api/model';
 import { AppReceiptRef, toAppReceiptRef } from './receipt-ref';
 import {
@@ -55,7 +60,8 @@ export type AppProformaMoveKind = 'approve' | 'step-back' | 'void' | 'close' | '
 /**
  * What a history entry records: a status move, a save of its terms or deliveries (area 2), or an
  * invoice's conversion or its undo (area 3), or a return's decision that put goods back into its
- * forecast or that decision's undo (area 7), the status unchanged.
+ * forecast or that decision's undo (area 7), or a link to an old pro-forma made or removed (area
+ * 7b), the status unchanged.
  */
 export type AppProformaHistoryKind =
   | AppProformaMoveKind
@@ -66,7 +72,10 @@ export type AppProformaHistoryKind =
   | 'convert-invoice'
   | 'undo-conversion'
   | 'decide-return'
-  | 'undo-return';
+  | 'undo-return'
+  | 'link-replacement'
+  | 'link-add-on'
+  | 'remove-link';
 
 /**
  * An invoice as finance names it (area 3): by Nosa's opaque key, with its number read live —
@@ -76,6 +85,87 @@ export interface AppInvoiceRef {
   readonly reference: string;
   /** An identifier: kept in Latin digits. */
   readonly number: string | null;
+}
+
+/** Another pro-forma as finance names it (area 7b): `number` is `null` once Nosa no longer holds it. */
+export interface AppProformaRef {
+  readonly reference: string;
+  /** An identifier: kept in Latin digits. */
+  readonly number: string | null;
+}
+
+/** What a new pro-forma is to an old one (area 7b): it takes its place, or adds goods to it. */
+export type AppLinkKind = 'replacement' | 'add-on';
+
+/** What must be done before a pro-forma can be voided or closed (area 7b), in the API's order. */
+export type AppEndingBlocker =
+  | 'converted-invoices'
+  | 'unconverted-invoice'
+  | 'other-account'
+  | 'bounced-cheque'
+  | 'no-detail-code';
+
+/** What an ending does to one prepayment, in Rial. */
+export interface AppEndingRow {
+  readonly obligationId: string;
+  readonly title: string;
+  /** No longer owed; 0 for a void. */
+  readonly released: number;
+  readonly toCredit: number;
+}
+
+/** What voiding or closing a pro-forma would do now (area 7b); 0 and no rows while blocked. */
+export interface AppEnding {
+  readonly blockedBy: AppEndingBlocker | null;
+  readonly released: number;
+  readonly toCredit: number;
+  readonly rows: readonly AppEndingRow[];
+}
+
+/** The amounts of an ending the user was shown: a write that ends a pro-forma sends them back. */
+export type AppEndingSeen = Pick<AppEnding, 'toCredit' | 'released'>;
+
+/** A link in force (area 7b), seen from either side: `reference` and `status` are the other one's. */
+export interface AppProformaLink extends AppProformaRef {
+  readonly kind: AppLinkKind;
+  readonly status: AppProformaStatus;
+  /** The new pro-forma's reference: its record holds the link, so a removal is sent to it. */
+  readonly holder: string;
+  /** The holder's version, a removal's `expectedVersion`. */
+  readonly holderVersion: number;
+  /** `null` for an add-on given none. */
+  readonly reason: string | null;
+  readonly by: string;
+  /** ISO instant. */
+  readonly at: string;
+}
+
+/** One pro-forma of the same customer a new one may be linked to, and why it may not. */
+export interface AppLinkCandidate {
+  readonly reference: string;
+  readonly number: string;
+  /** ISO calendar date. */
+  readonly date: string;
+  readonly finalAmount: number;
+  readonly status: AppProformaStatus;
+  readonly replacement: {
+    /** How a replacement ends it; `null` when it is void or closed already. */
+    readonly endsAs: 'void' | 'closed' | null;
+    readonly ending: AppEnding | null;
+    readonly refusal: 'already-replaced' | 'circular' | null;
+  };
+  readonly addOn: { readonly refusal: 'void' | 'circular' | null };
+}
+
+/** A link as it is sent: what was seen of both sides, and a replacement's amounts. */
+export interface AppLinkInput {
+  readonly kind: AppLinkKind;
+  readonly targetReference: string;
+  readonly expectedVersion: number;
+  readonly expectedTargetStatus: AppProformaStatus;
+  readonly expectedToCredit?: number;
+  readonly expectedReleased?: number;
+  readonly reason?: string;
 }
 
 /** An agreed way of paying, in the order the page lists them. */
@@ -132,6 +222,8 @@ export interface AppProformaMove {
   readonly invoice: AppInvoiceRef | null;
   /** A return decision's or its undo's (area 7). */
   readonly salesReturn: AppSalesReturnRef | null;
+  /** The other pro-forma of a link made or removed, or whose replacement made this void or close (area 7b). */
+  readonly linkedProforma: AppProformaRef | null;
 }
 
 /** One term as the user entered it, with what the server computed for it against today's amount. */
@@ -215,7 +307,9 @@ export interface AppObligation {
   readonly outInvoice: AppInvoiceRef | null;
   /** Area 4, in Rial: active allocations and credit spends from every account; `null` for a forecast. */
   readonly settled: number | null;
-  /** Area 4, in Rial: amount − settled; `null` for a forecast. */
+  /** Area 7b, in Rial: what a close released of it, no longer owed; `null` for a forecast. */
+  readonly released: number | null;
+  /** Area 4, in Rial: amount − settled − released; `null` for a forecast. */
   readonly stillOwed: number | null;
   /** Area 4: its active settlements, oldest first; `[]` for a forecast. */
   readonly settlements: readonly AppObligationSettlement[];
@@ -321,6 +415,15 @@ export interface AppProformaDetail extends AppProforma {
   readonly obligations: readonly AppObligation[];
   /** Area 3: by date, then number, the unlinked last. */
   readonly invoices: readonly AppProformaInvoice[];
+  /** Area 7b: what each ending would do now; `null` when its status doesn't allow it. */
+  readonly endings: { readonly void: AppEnding | null; readonly close: AppEnding | null };
+  /** Area 7b: its own link in force, to an old pro-forma. */
+  readonly link: AppProformaLink | null;
+  /** Area 7b: the links that point at it — its replacement, then its add-ons by number. */
+  readonly linkedFrom: readonly AppProformaLink[];
+  readonly canLink: boolean;
+  /** Area 7b: an add-on's without terms of its own, from its original's. */
+  readonly termsProposal: AppTermsProposal | null;
 }
 
 /** One term as a save sends it; fields its basis or kind doesn't use are `null`. */
@@ -333,6 +436,13 @@ export interface AppSettlementTermInput {
   readonly dueDate: string | null;
   readonly dueDays: number | null;
   readonly deliveryNumber: number | null;
+}
+
+/** An original's terms offered to its add-on: a term to be saved, what the user must fill `null`. */
+export interface AppTermsProposal {
+  /** The original's number. */
+  readonly fromNumber: string;
+  readonly terms: readonly AppSettlementTermInput[];
 }
 
 function toAppProforma(view: Partial<ProformaView>): AppProforma {
@@ -363,6 +473,82 @@ function toAppMove(view: Partial<ProformaMoveView>): AppProformaMove {
     approvalDate: view.approvalDate ?? null,
     invoice: toAppInvoiceRef(view.invoice),
     salesReturn: toAppSalesReturnRef(view.salesReturn),
+    linkedProforma: toAppProformaRef(view.linkedProforma),
+  };
+}
+
+/** Shared with the customer accounts' history (area 7b), which names a pro-forma the same way. */
+export function toAppProformaRef(
+  view: Partial<ProformaRefView> | null | undefined,
+): AppProformaRef | null {
+  return view ? { reference: view.reference ?? '', number: view.number ?? null } : null;
+}
+
+function toAppEnding(view: Partial<EndingView> | null | undefined): AppEnding | null {
+  if (!view) {
+    return null;
+  }
+  return {
+    blockedBy: view.blockedBy ?? null,
+    released: view.released ?? 0,
+    toCredit: view.toCredit ?? 0,
+    rows: (view.rows ?? []).map((row) => ({
+      obligationId: row.obligationId ?? '',
+      title: row.title ?? '',
+      released: row.released ?? 0,
+      toCredit: row.toCredit ?? 0,
+    })),
+  };
+}
+
+function toAppLink(view: Partial<LinkView>): AppProformaLink {
+  return {
+    kind: view.kind ?? 'replacement',
+    reference: view.reference ?? '',
+    number: view.number ?? null,
+    status: view.status ?? 'awaiting',
+    holder: view.holder ?? '',
+    holderVersion: view.holderVersion ?? 0,
+    reason: view.reason ?? null,
+    by: view.by ?? '',
+    at: view.at ?? '',
+  };
+}
+
+function toAppCandidate(view: Partial<LinkCandidateView>): AppLinkCandidate {
+  return {
+    reference: view.reference ?? '',
+    number: view.number ?? '',
+    date: view.date ?? '',
+    finalAmount: view.finalAmount ?? 0,
+    status: view.status ?? 'awaiting',
+    replacement: {
+      endsAs: view.replacement?.endsAs ?? null,
+      ending: toAppEnding(view.replacement?.ending),
+      refusal: view.replacement?.refusal ?? null,
+    },
+    addOn: { refusal: view.addOn?.refusal ?? null },
+  };
+}
+
+function toAppTermsProposal(
+  view: Partial<TermsProposalView> | null | undefined,
+): AppTermsProposal | null {
+  if (!view) {
+    return null;
+  }
+  return {
+    fromNumber: view.fromNumber ?? '',
+    terms: (view.terms ?? []).map((term) => ({
+      prepayment: term.prepayment ?? false,
+      amountKind: term.amountKind ?? 'fixed',
+      amount: term.amount ?? null,
+      methods: term.methods ?? [],
+      dueBasis: term.dueBasis ?? 'date',
+      dueDate: term.dueDate ?? null,
+      dueDays: term.dueDays ?? null,
+      deliveryNumber: term.deliveryNumber ?? null,
+    })),
   };
 }
 
@@ -466,6 +652,7 @@ function toAppObligation(view: Partial<ObligationView>): AppObligation {
     invoice: toAppInvoiceRef(view.invoice),
     outInvoice: toAppInvoiceRef(view.outInvoice),
     settled: view.settled ?? null,
+    released: view.released ?? null,
     stillOwed: view.stillOwed ?? null,
     settlements: (view.settlements ?? []).map((settlement) =>
       toAppObligationSettlement(settlement),
@@ -499,6 +686,11 @@ function toAppDetail(view: Partial<ProformaDetailView>): AppProformaDetail {
     deliveries: (view.deliveries ?? []).map((delivery) => toAppDelivery(delivery)),
     obligations: (view.obligations ?? []).map((obligation) => toAppObligation(obligation)),
     invoices: (view.invoices ?? []).map((invoice) => toAppInvoice(invoice)),
+    endings: { void: toAppEnding(view.endings?.void), close: toAppEnding(view.endings?.close) },
+    link: view.link ? toAppLink(view.link) : null,
+    linkedFrom: (view.linkedFrom ?? []).map((link) => toAppLink(link)),
+    canLink: view.canLink ?? false,
+    termsProposal: toAppTermsProposal(view.termsProposal),
   };
 }
 
@@ -509,7 +701,9 @@ function toAppDetail(view: Partial<ProformaDetailView>): AppProformaDetail {
  * A save of the terms or the deliveries (area 2) sends the `version` the page read, so a write
  * someone else made meanwhile is refused (409 `proforma-changed`) rather than overwritten.
  * Converting an invoice (area 3) also sends the invoice's amount the proposal was made from, so an
- * amount Nosa changed meanwhile is refused (409 `invoice-amount-changed`).
+ * amount Nosa changed meanwhile is refused (409 `invoice-amount-changed`). A void, a close and a
+ * replacement (area 7b) send back the amounts the user was shown, refused once they changed (409
+ * `proforma-ending-changed`).
  */
 @Injectable({ providedIn: 'root' })
 export class ProformasGateway {
@@ -536,23 +730,48 @@ export class ProformasGateway {
     return this.api.proformaControllerApprove(reference, { expectedStatus, approvalDate });
   }
 
+  /** `seen` is what a void or a close was shown to do; no other move sends it. */
   moveWithReason(
     reference: string,
     move: AppProformaReasonMove,
     expectedStatus: AppProformaStatus,
     reason: string,
+    seen: AppEndingSeen | null = null,
   ): Observable<void> {
     const body = { expectedStatus, reason };
+    // Always numbers: the API refuses a `null`, and takes an absent amount as 0.
+    const ending = {
+      ...body,
+      expectedToCredit: seen?.toCredit ?? 0,
+      expectedReleased: seen?.released ?? 0,
+    };
     switch (move) {
       case 'step-back':
         return this.api.proformaControllerStepBack(reference, body);
       case 'void':
-        return this.api.proformaControllerVoiding(reference, body);
+        return this.api.proformaControllerVoiding(reference, ending);
       case 'close':
-        return this.api.proformaControllerClosure(reference, body);
+        return this.api.proformaControllerClosure(reference, ending);
       case 'reopen':
         return this.api.proformaControllerReopening(reference, body);
     }
+  }
+
+  /** The same customer's other pro-formas, newest first, with what linking to each would do. */
+  linkCandidates(reference: string): Observable<AppLinkCandidate[]> {
+    return this.api
+      .proformaControllerLinkCandidates(reference)
+      .pipe(map((view) => (view?.items ?? []).map((item) => toAppCandidate(item))));
+  }
+
+  /** `reference` is the new pro-forma's; a replacement also ends the old one, in the same write. */
+  link(reference: string, link: AppLinkInput): Observable<void> {
+    return this.api.proformaControllerLink(reference, { ...link });
+  }
+
+  /** `holder` as the link names it, whichever side's page asks; Nosa may no longer hold it. */
+  removeLink(holder: string, expectedVersion: number, reason: string): Observable<void> {
+    return this.api.proformaControllerRemoveLink(holder, { expectedVersion, reason });
   }
 
   /** At least one term; `reason` required (not blank) once approved, ignored while awaiting. */

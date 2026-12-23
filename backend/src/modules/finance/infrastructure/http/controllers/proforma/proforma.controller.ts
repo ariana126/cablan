@@ -1,23 +1,31 @@
 import { ConvertInvoiceCommand } from '@finance/application/commands/convert-invoice/convert-invoice.command';
+import { LinkProformaCommand } from '@finance/application/commands/link-proforma/link-proforma.command';
 import { MoveProformaCommand } from '@finance/application/commands/move-proforma/move-proforma.command';
+import { RemoveProformaLinkCommand } from '@finance/application/commands/remove-proforma-link/remove-proforma-link.command';
 import { SaveDeliveriesCommand } from '@finance/application/commands/save-deliveries/save-deliveries.command';
 import { SaveSettlementTermsCommand } from '@finance/application/commands/save-settlement-terms/save-settlement-terms.command';
 import { UndoConversionCommand } from '@finance/application/commands/undo-conversion/undo-conversion.command';
 import { GetConversionProposalQuery } from '@finance/application/queries/get-conversion-proposal/get-conversion-proposal.query';
 import { GetProformaQuery } from '@finance/application/queries/get-proforma/get-proforma.query';
+import { ListLinkCandidatesQuery } from '@finance/application/queries/list-link-candidates/list-link-candidates.query';
 import { ListProformasQuery } from '@finance/application/queries/list-proformas/list-proformas.query';
 import {
   ConversionProposalReading,
   ProformaDetail,
   ProformaListItem,
 } from '@finance/application/queries/proforma.read-model';
+import { LinkCandidate } from '@finance/application/queries/proforma-link.read-model';
 import { CalendarDate } from '@finance/domain/value/calendar-date.vo';
 import { ProformaMoveName } from '@finance/domain/value/proforma-status-name';
 import { FINANCE_PROBLEMS } from '@finance/infrastructure/http/finance-problems';
 import {
   conversionConflictResponse,
   ConversionNotFoundResponse,
+  LinkConflictResponse,
+  LinkNotFoundResponse,
   moveConflictResponse,
+  ProformaChangedResponse,
+  ProformaLinkNotFoundResponse,
   ProformaNotFoundResponse,
   SalesDataUnavailableResponse,
   settlementConflictResponse,
@@ -67,6 +75,12 @@ import {
   ConvertInvoiceDto,
   UndoConversionDto,
 } from './dto/convert-invoice.dto';
+import { EndProformaDto } from './dto/end-proforma.dto';
+import { expectedEndingOf } from './dto/expected-ending.dto';
+import {
+  LinkProformaDto,
+  RemoveProformaLinkDto,
+} from './dto/link-proforma.dto';
 import { MoveProformaWithReasonDto } from './dto/move-proforma-with-reason.dto';
 import {
   ConversionProposalView,
@@ -74,6 +88,10 @@ import {
   ProformaListView,
   ProformaView,
 } from './dto/proforma.view';
+import {
+  LinkCandidatesView,
+  LinkCandidateView,
+} from './dto/proforma-link.view';
 import { SaveDeliveriesDto } from './dto/save-deliveries.dto';
 import { SaveSettlementTermsDto } from './dto/save-settlement-terms.dto';
 
@@ -103,7 +121,8 @@ function badRequestResponse(
  * «پیش‌فاکتورها»: the sales pro-formas, read live from Nosa (ADR 0012), and
  * their commercial status (area 1), settlement terms and delivery schedule
  * (area 2), and (area 3) the conversion of its invoices into firm
- * obligations. Every write answers 204; the client then reads the pro-forma
+ * obligations, and (area 7b) its links to the pro-formas it replaces or adds
+ * to. Every write answers 204; the client then reads the pro-forma
  * again.
  */
 @ApiTags('Finance')
@@ -170,7 +189,7 @@ export class ProformaController {
     ),
   )
   @ApiNotFoundResponse(ProformaNotFoundResponse)
-  @ApiConflictResponse(moveConflictResponse(true))
+  @ApiConflictResponse(moveConflictResponse('approve'))
   async approve(
     @Param('reference') reference: string,
     @Body() body: ApproveProformaDto,
@@ -200,7 +219,7 @@ export class ProformaController {
     badRequestResponse(FINANCE_PROBLEMS.proformaMoveReasonRequired),
   )
   @ApiNotFoundResponse(ProformaNotFoundResponse)
-  @ApiConflictResponse(moveConflictResponse(false))
+  @ApiConflictResponse(moveConflictResponse('step-back'))
   async stepBack(
     @Param('reference') reference: string,
     @Body() body: MoveProformaWithReasonDto,
@@ -216,16 +235,25 @@ export class ProformaController {
   })
   @ApiNoContentResponse({ description: 'Voided' })
   @ApiBadRequestResponse(
-    badRequestResponse(FINANCE_PROBLEMS.proformaMoveReasonRequired),
+    badRequestResponse(
+      FINANCE_PROBLEMS.proformaSettledFromAnotherAccount,
+      FINANCE_PROBLEMS.proformaMoveReasonRequired,
+    ),
   )
   @ApiNotFoundResponse(ProformaNotFoundResponse)
-  @ApiConflictResponse(moveConflictResponse(false))
+  @ApiConflictResponse(moveConflictResponse('void'))
   async voiding(
     @Param('reference') reference: string,
-    @Body() body: MoveProformaWithReasonDto,
+    @Body() body: EndProformaDto,
     @CurrentUser() actingUser: AuthenticatedUser,
   ): Promise<void> {
-    await this.moveWithReason(reference, 'void', body, actingUser);
+    await this.moveWithReason(
+      reference,
+      'void',
+      body,
+      actingUser,
+      expectedEndingOf(body),
+    );
   }
 
   @Post(':reference/closure')
@@ -233,16 +261,25 @@ export class ProformaController {
   @ApiOperation({ summary: 'Close an approved pro-forma, with a reason' })
   @ApiNoContentResponse({ description: 'Closed' })
   @ApiBadRequestResponse(
-    badRequestResponse(FINANCE_PROBLEMS.proformaMoveReasonRequired),
+    badRequestResponse(
+      FINANCE_PROBLEMS.proformaSettledFromAnotherAccount,
+      FINANCE_PROBLEMS.proformaMoveReasonRequired,
+    ),
   )
   @ApiNotFoundResponse(ProformaNotFoundResponse)
-  @ApiConflictResponse(moveConflictResponse(false))
+  @ApiConflictResponse(moveConflictResponse('close'))
   async closure(
     @Param('reference') reference: string,
-    @Body() body: MoveProformaWithReasonDto,
+    @Body() body: EndProformaDto,
     @CurrentUser() actingUser: AuthenticatedUser,
   ): Promise<void> {
-    await this.moveWithReason(reference, 'close', body, actingUser);
+    await this.moveWithReason(
+      reference,
+      'close',
+      body,
+      actingUser,
+      expectedEndingOf(body),
+    );
   }
 
   @Post(':reference/reopening')
@@ -256,7 +293,7 @@ export class ProformaController {
     badRequestResponse(FINANCE_PROBLEMS.proformaMoveReasonRequired),
   )
   @ApiNotFoundResponse(ProformaNotFoundResponse)
-  @ApiConflictResponse(moveConflictResponse(false))
+  @ApiConflictResponse(moveConflictResponse('reopen'))
   async reopening(
     @Param('reference') reference: string,
     @Body() body: MoveProformaWithReasonDto,
@@ -420,11 +457,94 @@ export class ProformaController {
     );
   }
 
+  @Get(':reference/link-candidates')
+  @ApiOperation({
+    summary:
+      'The pro-formas of the same customer this new one may replace or add to (area 7b), newest first, with what either would do or why it is refused; changes nothing',
+  })
+  @ApiOkResponse({ type: LinkCandidatesView })
+  @ApiNotFoundResponse(ProformaNotFoundResponse)
+  async linkCandidates(
+    @Param('reference') reference: string,
+  ): Promise<LinkCandidatesView> {
+    const candidates = await this.queryBus.execute<
+      ListLinkCandidatesQuery,
+      LinkCandidate[]
+    >(new ListLinkCandidatesQuery(reference));
+    return {
+      items: this.logged(() =>
+        candidates.map((candidate) => LinkCandidateView.of(candidate)),
+      ),
+    };
+  }
+
+  @Post(':reference/link')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    summary:
+      'Link this new pro-forma to the old one it replaces — voided, or closed when an invoice of it is converted, its money freed — or adds to',
+  })
+  @ApiNoContentResponse({ description: 'Linked' })
+  @ApiBadRequestResponse(
+    badRequestResponse(
+      FINANCE_PROBLEMS.proformaMoveReasonRequired,
+      FINANCE_PROBLEMS.proformaSettledFromAnotherAccount,
+    ),
+  )
+  @ApiNotFoundResponse(LinkNotFoundResponse)
+  @ApiConflictResponse(LinkConflictResponse)
+  async link(
+    @Param('reference') reference: string,
+    @Body() body: LinkProformaDto,
+    @CurrentUser() actingUser: AuthenticatedUser,
+  ): Promise<void> {
+    await this.commandBus.execute(
+      new LinkProformaCommand(
+        reference,
+        body.kind,
+        body.targetReference,
+        body.expectedVersion,
+        body.expectedTargetStatus,
+        body.reason ?? null,
+        actingUser.id,
+        expectedEndingOf(body),
+      ),
+    );
+  }
+
+  @Post(':reference/link-removal')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    summary:
+      'Remove this new pro-forma’s link, with a reason; the old one stays as it is and may then be reopened. Works when Nosa no longer holds either',
+  })
+  @ApiNoContentResponse({ description: 'Removed' })
+  @ApiBadRequestResponse(
+    badRequestResponse(FINANCE_PROBLEMS.proformaMoveReasonRequired),
+  )
+  @ApiNotFoundResponse(ProformaLinkNotFoundResponse)
+  @ApiConflictResponse(ProformaChangedResponse)
+  async removeLink(
+    @Param('reference') reference: string,
+    @Body() body: RemoveProformaLinkDto,
+    @CurrentUser() actingUser: AuthenticatedUser,
+  ): Promise<void> {
+    await this.commandBus.execute(
+      new RemoveProformaLinkCommand(
+        reference,
+        body.expectedVersion,
+        body.reason ?? null,
+        actingUser.id,
+      ),
+    );
+  }
+
   private async moveWithReason(
     reference: string,
     move: Exclude<ProformaMoveName, 'approve'>,
     body: MoveProformaWithReasonDto,
     actingUser: AuthenticatedUser,
+    expectedEnding?: MoveProformaCommand['expectedEnding'],
   ): Promise<void> {
     await this.commandBus.execute(
       new MoveProformaCommand(
@@ -434,6 +554,7 @@ export class ProformaController {
         body.reason ?? null,
         null,
         actingUser.id,
+        expectedEnding,
       ),
     );
   }

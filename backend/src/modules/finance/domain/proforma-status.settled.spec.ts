@@ -19,12 +19,16 @@ import { CalendarDate } from './value/calendar-date.vo';
 import { DeliverySchedule } from './value/delivery-schedule';
 import { LinkedInvoice } from './value/linked-invoice';
 import { Obligation } from './value/obligation';
+import { NOTHING_FREED } from './value/proforma-ending';
 import {
   ActiveSettlement,
   SettledObligations,
 } from './value/settled-obligations';
 import { SettlementTerm } from './value/settlement-term';
 import { SettlementTerms } from './value/settlement-terms';
+
+/** A void and a close that nothing blocks, freeing nothing. */
+const UNBLOCKED = { void: NOTHING_FREED, close: NOTHING_FREED };
 
 // Area 4's §5.7 on area 3's example pro-forma 1405090801: an obligation
 // with an active settlement never goes out.
@@ -115,25 +119,15 @@ function converted() {
   return { record, firm };
 }
 
+const move = (
+  record: ProformaStatus,
+  ctx: ProformaWriteContext,
+  expected: 'approved' | 'closed' = 'approved',
+) => record.stepBack(expected, 'دلیل', ctx);
+
 describe('ProformaStatus with settled obligations (area 4, design §5.7)', () => {
-  describe.each([
-    [
-      'step back',
-      (
-        record: ProformaStatus,
-        ctx: ProformaWriteContext,
-        expected: 'approved' | 'closed' = 'approved',
-      ) => record.stepBack(expected, 'دلیل', ctx),
-    ],
-    [
-      'void',
-      (
-        record: ProformaStatus,
-        ctx: ProformaWriteContext,
-        expected: 'approved' | 'closed' = 'approved',
-      ) => record.voidProforma(expected, 'دلیل', ctx),
-    ],
-  ])('%s', (_, move) => {
+  // A void frees what paid it instead (area 7b, `proforma-status.endings.spec.ts`).
+  describe('a step back', () => {
     it('is refused while an obligation has an active settlement, naming it', () => {
       const record = approvedWithBrdTerms(at);
 
@@ -170,7 +164,7 @@ describe('ProformaStatus with settled obligations (area 4, design §5.7)', () =>
     it('is refused as not allowed first, from a status it never leaves', () => {
       const record = approvedWithBrdTerms(at);
       const prepayment = prepaymentOf(record);
-      record.close('approved', 'دلیل', context());
+      record.close('approved', 'دلیل', context(), NOTHING_FREED);
 
       expect(() =>
         move(record, context(settled(prepayment)), 'closed'),
@@ -194,7 +188,12 @@ describe('ProformaStatus with settled obligations (area 4, design §5.7)', () =>
     const record = approvedWithBrdTerms(at);
     const prepayment = prepaymentOf(record);
 
-    record.close('approved', 'دلیل', context(settled(prepayment)));
+    record.close(
+      'approved',
+      'دلیل',
+      context(settled(prepayment)),
+      NOTHING_FREED,
+    );
 
     expect(record.status()).toBe('closed');
     expect(prepayment.isActive()).toBe(true);
@@ -234,7 +233,7 @@ describe('ProformaStatus with settled obligations (area 4, design §5.7)', () =>
     it('is refused as settled after settlement-not-editable and before the conversion lock', () => {
       const closed = approvedWithBrdTerms(at);
       const prepayment = prepaymentOf(closed);
-      closed.close('approved', 'دلیل', context());
+      closed.close('approved', 'دلیل', context(), NOTHING_FREED);
       expect(() =>
         closed.saveTerms(4, OTHER_TERMS, 'دلیل', context(settled(prepayment))),
       ).toThrow(SettlementNotEditable);
@@ -308,7 +307,7 @@ describe('ProformaStatus with settled obligations (area 4, design §5.7)', () =>
       expect(() =>
         record.undoConversion('inv-10347', 4, null, '10347', context()),
       ).toThrow(ReasonRequired);
-      record.close('approved', 'دلیل', context());
+      record.close('approved', 'دلیل', context(), NOTHING_FREED);
       expect(() =>
         record.undoConversion(
           'inv-10347',
@@ -322,17 +321,15 @@ describe('ProformaStatus with settled obligations (area 4, design §5.7)', () =>
   });
 
   describe('allowedMoves', () => {
-    it('leaves out step back and void while an obligation has an active settlement', () => {
+    it('leaves out step back while an obligation has an active settlement, not a void that frees it (area 7b)', () => {
       const record = approvedWithBrdTerms(at);
 
-      expect(record.allowedMoves(settled(prepaymentOf(record)))).toEqual([
-        'close',
-      ]);
-      expect(record.allowedMoves(SettledObligations.none())).toEqual([
-        'step-back',
-        'void',
-        'close',
-      ]);
+      expect(
+        record.allowedMoves(settled(prepaymentOf(record)), UNBLOCKED, false),
+      ).toEqual(['void', 'close']);
+      expect(
+        record.allowedMoves(SettledObligations.none(), UNBLOCKED, false),
+      ).toEqual(['step-back', 'void', 'close']);
     });
   });
 });

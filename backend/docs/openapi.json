@@ -23486,7 +23486,12 @@
                               "ReturnDecisionUndone",
                               "InvoiceTermsRegistered",
                               "InvoiceTermsChanged",
-                              "InvoiceTermsRemoved"
+                              "InvoiceTermsRemoved",
+                              "LinkedAsReplacement",
+                              "LinkedAsAddOn",
+                              "LinkRemoved",
+                              "ProformaMoneyFreed",
+                              "ReleaseUndone"
                             ],
                             "example": "Edited"
                           }
@@ -23693,7 +23698,12 @@
                           "ReturnDecisionUndone",
                           "InvoiceTermsRegistered",
                           "InvoiceTermsChanged",
-                          "InvoiceTermsRemoved"
+                          "InvoiceTermsRemoved",
+                          "LinkedAsReplacement",
+                          "LinkedAsAddOn",
+                          "LinkRemoved",
+                          "ProformaMoneyFreed",
+                          "ReleaseUndone"
                         ]
                       },
                       "example": [
@@ -24518,7 +24528,7 @@
             }
           },
           "409": {
-            "description": "The status moved since the user saw it, the move is not allowed from it, or (step back, void) an obligation is settled (area 4, its titles in `obligations`) or an invoice is converted",
+            "description": "The status moved since the user saw it, the move is not allowed from it, or an invoice is converted, or an obligation is settled (area 4, its titles in `obligations`)",
             "content": {
               "application/json": {
                 "schema": {
@@ -24675,7 +24685,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/MoveProformaWithReasonDto"
+                "$ref": "#/components/schemas/EndProformaDto"
               }
             }
           }
@@ -24723,6 +24733,26 @@
                               }
                             }
                           }
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/proforma-settled-from-another-account"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Proforma Settled From Another Account"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "این پیش‌فاکتور تسویه‌هایی از حساب مشتری دیگری دارد؛ ابتدا آن‌ها را برگردانید."
                         }
                       }
                     },
@@ -24805,7 +24835,7 @@
             }
           },
           "409": {
-            "description": "The status moved since the user saw it, the move is not allowed from it, or (step back, void) an obligation is settled (area 4, its titles in `obligations`) or an invoice is converted",
+            "description": "The status moved since the user saw it, the move is not allowed from it, or an invoice is linked to it, something of its money must be decided first, or what it would do is not what the user saw (area 7b)",
             "content": {
               "application/json": {
                 "schema": {
@@ -24874,11 +24904,11 @@
                       "properties": {
                         "type": {
                           "type": "string",
-                          "example": "https://my-api-doc.dev/problems/obligation-settled"
+                          "example": "https://my-api-doc.dev/problems/proforma-has-unconverted-invoices"
                         },
                         "title": {
                           "type": "string",
-                          "example": "Obligation Settled"
+                          "example": "Proforma Has Unconverted Invoices"
                         },
                         "status": {
                           "type": "number",
@@ -24886,17 +24916,67 @@
                         },
                         "detail": {
                           "type": "string",
-                          "example": "این تعهد تسویه شده است؛ ابتدا تخصیص‌های آن را برگردانید."
+                          "example": "ابتدا فاکتورهای این پیش‌فاکتور را تبدیل کنید."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/proforma-cheque-bounced"
                         },
-                        "obligations": {
-                          "type": "array",
-                          "items": {
-                            "type": "string"
-                          },
-                          "example": [
-                            "پیش‌پرداخت",
-                            "قسط 1 فاکتور 10347"
-                          ]
+                        "title": {
+                          "type": "string",
+                          "example": "Proforma Cheque Bounced"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 409
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "چک برگشتی این پیش‌فاکتور هنوز وصول نشده است؛ ابتدا آن را به پرداخت‌نشده برگردانید."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/proforma-without-detail-code"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Proforma Without Detail Code"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 409
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "این پیش‌فاکتور مشتری مشخصی ندارد؛ ابتدا کد تفصیلی آن را در نوسا اصلاح کنید."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/proforma-ending-changed"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Proforma Ending Changed"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 409
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "دریافتی‌ها یا تعهدات این پیش‌فاکتور تغییر کرده است؛ دوباره ببینید."
                         }
                       }
                     }
@@ -24962,7 +25042,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/MoveProformaWithReasonDto"
+                "$ref": "#/components/schemas/EndProformaDto"
               }
             }
           }
@@ -25010,6 +25090,26 @@
                               }
                             }
                           }
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/proforma-settled-from-another-account"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Proforma Settled From Another Account"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "این پیش‌فاکتور تسویه‌هایی از حساب مشتری دیگری دارد؛ ابتدا آن‌ها را برگردانید."
                         }
                       }
                     },
@@ -25092,7 +25192,7 @@
             }
           },
           "409": {
-            "description": "The status moved since the user saw it, the move is not allowed from it, or (step back, void) an obligation is settled (area 4, its titles in `obligations`) or an invoice is converted",
+            "description": "The status moved since the user saw it, the move is not allowed from it, or an invoice is not converted, something of its money must be decided first, or what it would do is not what the user saw (area 7b)",
             "content": {
               "application/json": {
                 "schema": {
@@ -25141,11 +25241,11 @@
                       "properties": {
                         "type": {
                           "type": "string",
-                          "example": "https://my-api-doc.dev/problems/proforma-has-converted-invoices"
+                          "example": "https://my-api-doc.dev/problems/proforma-has-unconverted-invoices"
                         },
                         "title": {
                           "type": "string",
-                          "example": "Proforma Has Converted Invoices"
+                          "example": "Proforma Has Unconverted Invoices"
                         },
                         "status": {
                           "type": "number",
@@ -25153,7 +25253,7 @@
                         },
                         "detail": {
                           "type": "string",
-                          "example": "این پیش‌فاکتور فاکتور تبدیل‌شده دارد؛ ابتدا تبدیل‌ها را برگردانید."
+                          "example": "ابتدا فاکتورهای این پیش‌فاکتور را تبدیل کنید."
                         }
                       }
                     },
@@ -25161,11 +25261,11 @@
                       "properties": {
                         "type": {
                           "type": "string",
-                          "example": "https://my-api-doc.dev/problems/obligation-settled"
+                          "example": "https://my-api-doc.dev/problems/proforma-cheque-bounced"
                         },
                         "title": {
                           "type": "string",
-                          "example": "Obligation Settled"
+                          "example": "Proforma Cheque Bounced"
                         },
                         "status": {
                           "type": "number",
@@ -25173,17 +25273,47 @@
                         },
                         "detail": {
                           "type": "string",
-                          "example": "این تعهد تسویه شده است؛ ابتدا تخصیص‌های آن را برگردانید."
+                          "example": "چک برگشتی این پیش‌فاکتور هنوز وصول نشده است؛ ابتدا آن را به پرداخت‌نشده برگردانید."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/proforma-without-detail-code"
                         },
-                        "obligations": {
-                          "type": "array",
-                          "items": {
-                            "type": "string"
-                          },
-                          "example": [
-                            "پیش‌پرداخت",
-                            "قسط 1 فاکتور 10347"
-                          ]
+                        "title": {
+                          "type": "string",
+                          "example": "Proforma Without Detail Code"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 409
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "این پیش‌فاکتور مشتری مشخصی ندارد؛ ابتدا کد تفصیلی آن را در نوسا اصلاح کنید."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/proforma-ending-changed"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Proforma Ending Changed"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 409
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "دریافتی‌ها یا تعهدات این پیش‌فاکتور تغییر کرده است؛ دوباره ببینید."
                         }
                       }
                     }
@@ -25379,7 +25509,7 @@
             }
           },
           "409": {
-            "description": "The status moved since the user saw it, the move is not allowed from it, or (step back, void) an obligation is settled (area 4, its titles in `obligations`) or an invoice is converted",
+            "description": "The status moved since the user saw it, the move is not allowed from it, or it is replaced (area 7b)",
             "content": {
               "application/json": {
                 "schema": {
@@ -25428,11 +25558,11 @@
                       "properties": {
                         "type": {
                           "type": "string",
-                          "example": "https://my-api-doc.dev/problems/proforma-has-converted-invoices"
+                          "example": "https://my-api-doc.dev/problems/proforma-replaced"
                         },
                         "title": {
                           "type": "string",
-                          "example": "Proforma Has Converted Invoices"
+                          "example": "Proforma Replaced"
                         },
                         "status": {
                           "type": "number",
@@ -25440,37 +25570,7 @@
                         },
                         "detail": {
                           "type": "string",
-                          "example": "این پیش‌فاکتور فاکتور تبدیل‌شده دارد؛ ابتدا تبدیل‌ها را برگردانید."
-                        }
-                      }
-                    },
-                    {
-                      "properties": {
-                        "type": {
-                          "type": "string",
-                          "example": "https://my-api-doc.dev/problems/obligation-settled"
-                        },
-                        "title": {
-                          "type": "string",
-                          "example": "Obligation Settled"
-                        },
-                        "status": {
-                          "type": "number",
-                          "example": 409
-                        },
-                        "detail": {
-                          "type": "string",
-                          "example": "این تعهد تسویه شده است؛ ابتدا تخصیص‌های آن را برگردانید."
-                        },
-                        "obligations": {
-                          "type": "array",
-                          "items": {
-                            "type": "string"
-                          },
-                          "example": [
-                            "پیش‌پرداخت",
-                            "قسط 1 فاکتور 10347"
-                          ]
+                          "example": "این پیش‌فاکتور جایگزین شده است؛ ابتدا پیوند جایگزینی را حذف کنید."
                         }
                       }
                     }
@@ -27274,6 +27374,816 @@
           }
         ],
         "summary": "Undo an invoice’s active conversion on an approved pro-forma, with a reason; Nosa’s link is not required",
+        "tags": [
+          "Finance"
+        ]
+      }
+    },
+    "/api/finance/proformas/{reference}/link-candidates": {
+      "get": {
+        "operationId": "ProformaController_linkCandidates",
+        "parameters": [
+          {
+            "name": "reference",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkCandidatesView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "about:blank"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Unauthorized"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 401
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in user’s role may not do this"
+          },
+          "404": {
+            "description": "No series-20 pro-forma dated on or after the start date has this reference in the sales data now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "https://my-api-doc.dev/problems/proforma-not-found"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Proforma Not Found"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 404
+                    },
+                    "detail": {
+                      "type": "string",
+                      "example": "این پیش‌فاکتور در اطلاعات فروش یافت نشد."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Nosa, where the sales documents are kept, cannot be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "https://my-api-doc.dev/problems/sales-data-unavailable"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Sales Data Unavailable"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 503
+                    },
+                    "detail": {
+                      "type": "string",
+                      "example": "اطلاعات نوسا در دسترس نیست"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The pro-formas of the same customer this new one may replace or add to (area 7b), newest first, with what either would do or why it is refused; changes nothing",
+        "tags": [
+          "Finance"
+        ]
+      }
+    },
+    "/api/finance/proformas/{reference}/link": {
+      "post": {
+        "operationId": "ProformaController_link",
+        "parameters": [
+          {
+            "name": "reference",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkProformaDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Linked"
+          },
+          "400": {
+            "description": "A malformed body (validation-error), or a refused reason, approval date, term or delivery",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/validation-error"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Validation Error"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "One or more fields failed validation."
+                        },
+                        "errors": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "field": {
+                                "type": "string",
+                                "example": "email"
+                              },
+                              "message": {
+                                "type": "string",
+                                "example": "email must be an email"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/proforma-move-reason-required"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Proforma Move Reason Required"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "دلیل را بنویسید."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/proforma-settled-from-another-account"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Proforma Settled From Another Account"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "این پیش‌فاکتور تسویه‌هایی از حساب مشتری دیگری دارد؛ ابتدا آن‌ها را برگردانید."
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "about:blank"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Unauthorized"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 401
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in user’s role may not do this"
+          },
+          "404": {
+            "description": "This pro-forma, or the old one, is not in the sales data now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/proforma-not-found"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Proforma Not Found"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 404
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "این پیش‌فاکتور در اطلاعات فروش یافت نشد."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/linked-proforma-not-found"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Linked Proforma Not Found"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 404
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "پیش‌فاکتور قبلی یافت نشد."
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Either pro-forma changed since the user saw it, the two cannot be linked, or (a replacement) the old one cannot be ended or would be otherwise than the user saw",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/proforma-changed"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Proforma Changed"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 409
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "این پیش‌فاکتور در این فاصله توسط کاربر دیگری تغییر کرده است. صفحه را دوباره بارگذاری کنید."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/proforma-not-linkable"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Proforma Not Linkable"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 409
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "برای پیش‌فاکتور باطل، مختومه یا بدون مشتری پیوند ثبت نمی شود."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/proforma-already-linked"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Proforma Already Linked"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 409
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "این پیش‌فاکتور پیوند دیگری دارد؛ ابتدا آن را حذف کنید."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/linked-proforma-of-another-customer"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Linked Proforma Of Another Customer"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 409
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "پیش‌فاکتور قبلی برای مشتری دیگری است."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/proforma-status-changed"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Proforma Status Changed"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 409
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "وضعیت این پیش‌فاکتور در این فاصله توسط کاربر دیگری تغییر کرده است. صفحه را دوباره بارگذاری کنید."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/proforma-link-circular"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Proforma Link Circular"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 409
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "این دو پیش‌فاکتور از قبل به هم پیوند دارند."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/proforma-already-replaced"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Proforma Already Replaced"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 409
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "پیش‌فاکتور قبلی از پیش جایگزین شده است."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/proforma-void"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Proforma Void"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 409
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "برای پیش‌فاکتور باطل الحاقیه ثبت نمی شود."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/proforma-has-unconverted-invoices"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Proforma Has Unconverted Invoices"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 409
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "ابتدا فاکتورهای این پیش‌فاکتور را تبدیل کنید."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/proforma-cheque-bounced"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Proforma Cheque Bounced"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 409
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "چک برگشتی این پیش‌فاکتور هنوز وصول نشده است؛ ابتدا آن را به پرداخت‌نشده برگردانید."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/proforma-without-detail-code"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Proforma Without Detail Code"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 409
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "این پیش‌فاکتور مشتری مشخصی ندارد؛ ابتدا کد تفصیلی آن را در نوسا اصلاح کنید."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/proforma-ending-changed"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Proforma Ending Changed"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 409
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "دریافتی‌ها یا تعهدات این پیش‌فاکتور تغییر کرده است؛ دوباره ببینید."
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Nosa, where the sales documents are kept, cannot be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "https://my-api-doc.dev/problems/sales-data-unavailable"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Sales Data Unavailable"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 503
+                    },
+                    "detail": {
+                      "type": "string",
+                      "example": "اطلاعات نوسا در دسترس نیست"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Link this new pro-forma to the old one it replaces — voided, or closed when an invoice of it is converted, its money freed — or adds to",
+        "tags": [
+          "Finance"
+        ]
+      }
+    },
+    "/api/finance/proformas/{reference}/link-removal": {
+      "post": {
+        "operationId": "ProformaController_removeLink",
+        "parameters": [
+          {
+            "name": "reference",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoveProformaLinkDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Removed"
+          },
+          "400": {
+            "description": "A malformed body (validation-error), or a refused reason, approval date, term or delivery",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/validation-error"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Validation Error"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "One or more fields failed validation."
+                        },
+                        "errors": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "field": {
+                                "type": "string",
+                                "example": "email"
+                              },
+                              "message": {
+                                "type": "string",
+                                "example": "email must be an email"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/proforma-move-reason-required"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Proforma Move Reason Required"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "دلیل را بنویسید."
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "about:blank"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Unauthorized"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 401
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in user’s role may not do this"
+          },
+          "404": {
+            "description": "This pro-forma has no link in force",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "https://my-api-doc.dev/problems/proforma-link-not-found"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Proforma Link Not Found"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 404
+                    },
+                    "detail": {
+                      "type": "string",
+                      "example": "این پیوند یافت نشد."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The pro-forma changed since the version the user saw",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "https://my-api-doc.dev/problems/proforma-changed"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Proforma Changed"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 409
+                    },
+                    "detail": {
+                      "type": "string",
+                      "example": "این پیش‌فاکتور در این فاصله توسط کاربر دیگری تغییر کرده است. صفحه را دوباره بارگذاری کنید."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Nosa, where the sales documents are kept, cannot be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "https://my-api-doc.dev/problems/sales-data-unavailable"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Sales Data Unavailable"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 503
+                    },
+                    "detail": {
+                      "type": "string",
+                      "example": "اطلاعات نوسا در دسترس نیست"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Remove this new pro-forma’s link, with a reason; the old one stays as it is and may then be reopened. Works when Nosa no longer holds either",
         "tags": [
           "Finance"
         ]
@@ -35346,7 +36256,12 @@
                 "ReturnDecisionUndone",
                 "InvoiceTermsRegistered",
                 "InvoiceTermsChanged",
-                "InvoiceTermsRemoved"
+                "InvoiceTermsRemoved",
+                "LinkedAsReplacement",
+                "LinkedAsAddOn",
+                "LinkRemoved",
+                "ProformaMoneyFreed",
+                "ReleaseUndone"
               ]
             },
             "example": [
@@ -35577,6 +36492,26 @@
           "invoice"
         ]
       },
+      "ProformaRefView": {
+        "type": "object",
+        "properties": {
+          "reference": {
+            "type": "string",
+            "description": "Nosa’s key for the pro-forma — opaque, never parsed",
+            "example": "in-memory-1"
+          },
+          "number": {
+            "type": "string",
+            "nullable": true,
+            "description": "null when Nosa no longer holds it",
+            "example": "1405090801"
+          }
+        },
+        "required": [
+          "reference",
+          "number"
+        ]
+      },
       "ProformaMoveView": {
         "type": "object",
         "properties": {
@@ -35595,9 +36530,12 @@
               "convert-invoice",
               "undo-conversion",
               "decide-return",
-              "undo-return"
+              "undo-return",
+              "link-replacement",
+              "link-add-on",
+              "remove-link"
             ],
-            "description": "A status move, (area 2) a save of its terms or deliveries, or (area 3) an invoice’s conversion or its undo, or (area 7) goods put back into forecast by a return’s decision or taken out by its undo, the status unchanged",
+            "description": "A status move, (area 2) a save of its terms or deliveries, or (area 3) an invoice’s conversion or its undo, or (area 7) goods put back into forecast by a return’s decision or taken out by its undo, or (area 7b) a link to an old pro-forma made or removed, the status unchanged",
             "example": "approve"
           },
           "fromStatus": {
@@ -35663,6 +36601,16 @@
                 "$ref": "#/components/schemas/SalesReturnRefView"
               }
             ]
+          },
+          "linkedProforma": {
+            "nullable": true,
+            "description": "(Area 7b) the old pro-forma of a link-replacement, link-add-on or remove-link entry, or the new one whose replacement made this void or close; null for any other",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ProformaRefView"
+              }
+            ]
           }
         },
         "required": [
@@ -35674,7 +36622,8 @@
           "reason",
           "approvalDate",
           "invoice",
-          "salesReturn"
+          "salesReturn",
+          "linkedProforma"
         ]
       },
       "SettlementTermView": {
@@ -36020,10 +36969,16 @@
             "description": "(Area 4) in Rial: its active allocations and credit spends from every customer account; null for a forecast",
             "example": 13000000
           },
+          "released": {
+            "type": "number",
+            "nullable": true,
+            "description": "(Area 7b) in Rial: what a close released of it, no longer owed; null for a forecast",
+            "example": 0
+          },
           "stillOwed": {
             "type": "number",
             "nullable": true,
-            "description": "(Area 4) in Rial: amount − settled; null for a forecast",
+            "description": "(Area 4) in Rial: amount − settled − released; null for a forecast",
             "example": 36776000
           },
           "settlements": {
@@ -36047,6 +37002,7 @@
           "invoice",
           "outInvoice",
           "settled",
+          "released",
           "stillOwed",
           "settlements"
         ]
@@ -36405,6 +37361,273 @@
           "returns"
         ]
       },
+      "EndingRowView": {
+        "type": "object",
+        "properties": {
+          "obligationId": {
+            "type": "string",
+            "example": "6f1c1f5e-7a8b-4c2d-9e3f-0a1b2c3d4e5f"
+          },
+          "title": {
+            "type": "string",
+            "example": "پیش‌پرداخت"
+          },
+          "released": {
+            "type": "number",
+            "description": "In Rial, no longer owed; 0 for a void",
+            "example": 24000000
+          },
+          "toCredit": {
+            "type": "number",
+            "description": "In Rial, of its payments, back to the customer’s credit",
+            "example": 14000000
+          }
+        },
+        "required": [
+          "obligationId",
+          "title",
+          "released",
+          "toCredit"
+        ]
+      },
+      "EndingView": {
+        "type": "object",
+        "properties": {
+          "blockedBy": {
+            "type": "string",
+            "enum": [
+              "converted-invoices",
+              "unconverted-invoice",
+              "other-account",
+              "bounced-cheque",
+              "no-detail-code"
+            ],
+            "nullable": true,
+            "description": "What must be done first; then nothing below is computed. null when it can go ahead",
+            "example": null
+          },
+          "released": {
+            "type": "number",
+            "description": "In Rial, no longer owed: sent back as expectedReleased; 0 while blocked",
+            "example": 24000000
+          },
+          "toCredit": {
+            "type": "number",
+            "description": "In Rial, what the customer’s credit goes up by: sent back as expectedToCredit; 0 while blocked",
+            "example": 14000000
+          },
+          "rows": {
+            "description": "By prepayment; [] when none is touched",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EndingRowView"
+            }
+          }
+        },
+        "required": [
+          "blockedBy",
+          "released",
+          "toCredit",
+          "rows"
+        ]
+      },
+      "ProformaEndingsView": {
+        "type": "object",
+        "properties": {
+          "void": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EndingView"
+              }
+            ]
+          },
+          "close": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EndingView"
+              }
+            ]
+          }
+        },
+        "required": [
+          "void",
+          "close"
+        ]
+      },
+      "LinkView": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "replacement",
+              "add-on"
+            ],
+            "example": "replacement"
+          },
+          "reference": {
+            "type": "string",
+            "description": "The other pro-forma",
+            "example": "in-memory-1"
+          },
+          "number": {
+            "type": "string",
+            "nullable": true,
+            "description": "null when Nosa no longer holds the other pro-forma",
+            "example": "1405090801"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "awaiting",
+              "approved",
+              "void",
+              "closed"
+            ],
+            "description": "The other pro-forma’s",
+            "example": "void"
+          },
+          "holder": {
+            "type": "string",
+            "description": "The new pro-forma’s reference: its record holds the link, so link-removal goes to it",
+            "example": "in-memory-2"
+          },
+          "holderVersion": {
+            "type": "number",
+            "description": "The holder’s version, a link-removal’s expectedVersion",
+            "example": 1
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true,
+            "description": "null for an add-on given none",
+            "example": "تغییر سایز کابل"
+          },
+          "by": {
+            "type": "string",
+            "description": "The name as it stood",
+            "example": "کریمی"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-12-22T06:30:00.000Z"
+          }
+        },
+        "required": [
+          "kind",
+          "reference",
+          "number",
+          "status",
+          "holder",
+          "holderVersion",
+          "reason",
+          "by",
+          "at"
+        ]
+      },
+      "ProposedTermView": {
+        "type": "object",
+        "properties": {
+          "prepayment": {
+            "type": "boolean",
+            "example": true
+          },
+          "amountKind": {
+            "type": "string",
+            "enum": [
+              "fixed",
+              "percentage",
+              "remainder"
+            ],
+            "example": "fixed"
+          },
+          "amount": {
+            "type": "number",
+            "nullable": true,
+            "description": "Rials for a fixed amount, the whole percentage for a percentage, null for the remainder",
+            "example": 6000000
+          },
+          "methods": {
+            "type": "array",
+            "example": [
+              "cash"
+            ],
+            "items": {
+              "type": "string",
+              "enum": [
+                "cash",
+                "cheque",
+                "credit",
+                "goods"
+              ]
+            }
+          },
+          "dueBasis": {
+            "type": "string",
+            "enum": [
+              "date",
+              "after-approval",
+              "after-delivery",
+              "after-invoice"
+            ],
+            "example": "after-approval"
+          },
+          "dueDate": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "description": "Always null: a fixed date is left to the user",
+            "example": null
+          },
+          "dueDays": {
+            "type": "number",
+            "nullable": true,
+            "description": "null for a fixed date",
+            "example": 3
+          },
+          "deliveryNumber": {
+            "type": "number",
+            "nullable": true,
+            "description": "null when the term follows no delivery, or one this pro-forma’s schedule does not have",
+            "example": null
+          }
+        },
+        "required": [
+          "prepayment",
+          "amountKind",
+          "amount",
+          "methods",
+          "dueBasis",
+          "dueDate",
+          "dueDays",
+          "deliveryNumber"
+        ]
+      },
+      "TermsProposalView": {
+        "type": "object",
+        "properties": {
+          "fromNumber": {
+            "type": "string",
+            "description": "The original pro-forma’s number",
+            "example": "1405090801"
+          },
+          "terms": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProposedTermView"
+            }
+          }
+        },
+        "required": [
+          "fromNumber",
+          "terms"
+        ]
+      },
       "ProformaDetailView": {
         "type": "object",
         "properties": {
@@ -36555,6 +37778,46 @@
             "items": {
               "$ref": "#/components/schemas/ProformaInvoiceView"
             }
+          },
+          "endings": {
+            "description": "(Area 7b) what voiding or closing it now would do",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ProformaEndingsView"
+              }
+            ]
+          },
+          "link": {
+            "nullable": true,
+            "description": "(Area 7b) the old pro-forma this one replaces or adds to; null when none",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LinkView"
+              }
+            ]
+          },
+          "linkedFrom": {
+            "description": "(Area 7b) the new pro-formas linked to this one: its replacement, then its add-ons by number",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LinkView"
+            }
+          },
+          "canLink": {
+            "type": "boolean",
+            "description": "(Area 7b) it may be linked to an old one: awaiting or approved, with a customer and no link yet",
+            "example": true
+          },
+          "termsProposal": {
+            "nullable": true,
+            "description": "(Area 7b) an add-on’s without terms of its own, from its original’s; null when there is nothing to offer",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TermsProposalView"
+              }
+            ]
           }
         },
         "required": [
@@ -36575,7 +37838,12 @@
           "settlementTerms",
           "deliveries",
           "obligations",
-          "invoices"
+          "invoices",
+          "endings",
+          "link",
+          "linkedFrom",
+          "canLink",
+          "termsProposal"
         ]
       },
       "ApproveProformaDto": {
@@ -36622,6 +37890,48 @@
             "maxLength": 500,
             "description": "Why; trimmed, required and not blank (400 proforma-move-reason-required), at most 500 characters",
             "example": "مشتری انصراف داد"
+          }
+        },
+        "required": [
+          "expectedStatus",
+          "reason"
+        ]
+      },
+      "EndProformaDto": {
+        "type": "object",
+        "properties": {
+          "expectedStatus": {
+            "enum": [
+              "awaiting",
+              "approved",
+              "void",
+              "closed"
+            ],
+            "type": "string",
+            "description": "The status the user saw; a different current status is 409 proforma-status-changed",
+            "example": "approved"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "Why; trimmed, required and not blank (400 proforma-move-reason-required), at most 500 characters",
+            "example": "مشتری انصراف داد"
+          },
+          "expectedToCredit": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "default": 0,
+            "description": "In Rial: the ending’s `toCredit` the user saw; another one now is 409 proforma-ending-changed",
+            "example": 0
+          },
+          "expectedReleased": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "default": 0,
+            "description": "In Rial: the ending’s `released` the user saw; another one now is 409 proforma-ending-changed",
+            "example": 0
           }
         },
         "required": [
@@ -37101,6 +38411,214 @@
           "expectedVersion"
         ]
       },
+      "ReplacementOptionView": {
+        "type": "object",
+        "properties": {
+          "endsAs": {
+            "type": "string",
+            "enum": [
+              "void",
+              "closed"
+            ],
+            "nullable": true,
+            "description": "The status a replacement would give it: closed when an invoice of it is converted; null when it is void or closed already",
+            "example": "void"
+          },
+          "ending": {
+            "nullable": true,
+            "description": "What that would do; null with endsAs",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EndingView"
+              }
+            ]
+          },
+          "refusal": {
+            "type": "string",
+            "enum": [
+              "already-replaced",
+              "circular"
+            ],
+            "nullable": true,
+            "description": "Why it cannot be replaced by this one",
+            "example": null
+          }
+        },
+        "required": [
+          "endsAs",
+          "ending",
+          "refusal"
+        ]
+      },
+      "AddOnOptionView": {
+        "type": "object",
+        "properties": {
+          "refusal": {
+            "type": "string",
+            "enum": [
+              "void",
+              "circular"
+            ],
+            "nullable": true,
+            "description": "Why this one cannot be an add-on of it",
+            "example": null
+          }
+        },
+        "required": [
+          "refusal"
+        ]
+      },
+      "LinkCandidateView": {
+        "type": "object",
+        "properties": {
+          "reference": {
+            "type": "string",
+            "example": "in-memory-1"
+          },
+          "number": {
+            "type": "string",
+            "example": "1405090801"
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-11-29"
+          },
+          "finalAmount": {
+            "type": "number",
+            "description": "In Rial",
+            "example": 100000000
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "awaiting",
+              "approved",
+              "void",
+              "closed"
+            ],
+            "description": "Sent back as expectedTargetStatus",
+            "example": "approved"
+          },
+          "replacement": {
+            "$ref": "#/components/schemas/ReplacementOptionView"
+          },
+          "addOn": {
+            "$ref": "#/components/schemas/AddOnOptionView"
+          }
+        },
+        "required": [
+          "reference",
+          "number",
+          "date",
+          "finalAmount",
+          "status",
+          "replacement",
+          "addOn"
+        ]
+      },
+      "LinkCandidatesView": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "description": "The same customer’s other pro-formas, newest first",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LinkCandidateView"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "LinkProformaDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "replacement",
+              "add-on"
+            ],
+            "type": "string",
+            "description": "A replacement voids the old one, or closes it when an invoice of it is converted; an add-on leaves it as it is",
+            "example": "replacement"
+          },
+          "targetReference": {
+            "type": "string",
+            "description": "The old pro-forma’s reference",
+            "example": "in-memory-1"
+          },
+          "expectedVersion": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The pro-forma’s version the user saw (its detail’s `version`); another current version is 409 proforma-changed",
+            "example": 0
+          },
+          "expectedTargetStatus": {
+            "enum": [
+              "awaiting",
+              "approved",
+              "void",
+              "closed"
+            ],
+            "type": "string",
+            "description": "The old pro-forma’s status the user saw; a different current one is 409 proforma-status-changed",
+            "example": "approved"
+          },
+          "expectedToCredit": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "default": 0,
+            "description": "In Rial: the ending’s `toCredit` the user saw; another one now is 409 proforma-ending-changed",
+            "example": 0
+          },
+          "expectedReleased": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "default": 0,
+            "description": "In Rial: the ending’s `released` the user saw; another one now is 409 proforma-ending-changed",
+            "example": 0
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500,
+            "description": "Why; trimmed. Required and not blank for a replacement (400 proforma-move-reason-required), optional for an add-on",
+            "example": "تغییر سایز کابل"
+          }
+        },
+        "required": [
+          "kind",
+          "targetReference",
+          "expectedVersion",
+          "expectedTargetStatus"
+        ]
+      },
+      "RemoveProformaLinkDto": {
+        "type": "object",
+        "properties": {
+          "expectedVersion": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The link’s `holderVersion`. The pro-forma’s version the user saw (its detail’s `version`); another current version is 409 proforma-changed",
+            "example": 1
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500,
+            "description": "Why; trimmed, required and not blank (400 proforma-move-reason-required)",
+            "example": "اشتباه در ثبت"
+          }
+        },
+        "required": [
+          "expectedVersion"
+        ]
+      },
       "InvoiceCustomerView": {
         "type": "object",
         "properties": {
@@ -37523,7 +39041,7 @@
             }
           },
           "openProformas": {
-            "description": "The customer’s approved or closed pro-formas not fully invoiced, by number",
+            "description": "The customer’s approved pro-formas not fully invoiced, by number",
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/OpenProformaView"
@@ -38057,9 +39575,14 @@
             "description": "In Rial: active allocations and credit spends from every account",
             "example": 13000000
           },
+          "released": {
+            "type": "number",
+            "description": "(Area 7b) in Rial: what its pro-forma’s close released, no longer owed",
+            "example": 0
+          },
           "stillOwed": {
             "type": "number",
-            "description": "In Rial: amount − settled",
+            "description": "In Rial: amount − settled − released",
             "example": 36776000
           }
         },
@@ -38074,6 +39597,7 @@
           "dueDate",
           "methods",
           "settled",
+          "released",
           "stillOwed"
         ]
       },
@@ -38137,7 +39661,8 @@
               "credit-move",
               "credit-spend",
               "return",
-              "return-credit"
+              "return-credit",
+              "release"
             ],
             "example": "allocation"
           },
@@ -38168,7 +39693,7 @@
           },
           "obligation": {
             "nullable": true,
-            "description": "An allocation’s, a credit spend’s and a return’s obligation",
+            "description": "An allocation’s, a credit spend’s, a return’s and a release’s obligation",
             "type": "object",
             "allOf": [
               {
@@ -38216,7 +39741,9 @@
               "return-cheque",
               "await-cheque",
               "decide-return",
-              "undo-return"
+              "undo-return",
+              "free-proforma",
+              "undo-release"
             ],
             "example": "allocate"
           },
@@ -38238,7 +39765,7 @@
           "amount": {
             "type": "number",
             "nullable": true,
-            "description": "In Rial; an opening credit’s is the new one",
+            "description": "In Rial; an opening credit’s is the new one, a free-proforma’s what went to credit or was released",
             "example": 13000000
           },
           "receipt": {
@@ -38268,6 +39795,16 @@
                 "$ref": "#/components/schemas/SalesReturnRefView"
               }
             ]
+          },
+          "proforma": {
+            "nullable": true,
+            "description": "(Area 7b) the pro-forma ended or reopened by a free-proforma or undo-release entry; null for any other",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ProformaRefView"
+              }
+            ]
           }
         },
         "required": [
@@ -38278,7 +39815,8 @@
           "amount",
           "receipt",
           "obligation",
-          "salesReturn"
+          "salesReturn",
+          "proforma"
         ]
       },
       "CustomerAccountView": {

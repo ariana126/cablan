@@ -39,6 +39,9 @@ describe('fieldLabel', () => {
     ['obligations', 'کسر از تعهد'],
     ['credit', 'به اعتبار'],
     ['forecast', 'برگشت به پیش‌بینی'],
+    // Finance area 7b: the other pro-forma of a link, and what a close released.
+    ['linkedProforma', 'پیش‌فاکتور پیوندشده'],
+    ['released', 'آزادشده'],
   ])("names a pro-forma move's '%s' line", (field, label) => {
     expect(fieldLabel(field)).toBe(label);
   });

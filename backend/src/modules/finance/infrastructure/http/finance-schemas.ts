@@ -1,3 +1,4 @@
+import { ProformaMoveName } from '@finance/domain/value/proforma-status-name';
 import {
   domainErrorSchema,
   ValidationErrorSchema,
@@ -40,30 +41,108 @@ export const ProformaNotFoundResponse = {
   schema: schemaOf(FINANCE_PROBLEMS.proformaNotFound),
 };
 
-/**
- * A move's 409s: the status moved meanwhile, a move it does not allow, or
- * (approve) expired, or (step back, void) an invoice converted (area 3).
- */
-export function moveConflictResponse(withExpired: boolean) {
-  const problems = [
-    FINANCE_PROBLEMS.proformaStatusChanged,
-    FINANCE_PROBLEMS.proformaMoveNotAllowed,
-    ...(withExpired
-      ? [FINANCE_PROBLEMS.proformaExpired]
-      : [FINANCE_PROBLEMS.proformaHasConvertedInvoices]),
-  ];
+/** What blocks a void or a close, in the order they are checked (area 7b), and the amounts the user saw having changed. */
+const ENDING_BLOCKED_SCHEMAS = [
+  schemaOf(FINANCE_PROBLEMS.proformaHasUnconvertedInvoices),
+  schemaOf(FINANCE_PROBLEMS.proformaChequeBounced),
+  schemaOf(FINANCE_PROBLEMS.proformaWithoutDetailCode),
+];
+const ENDING_CHANGED_SCHEMA = schemaOf(FINANCE_PROBLEMS.proformaEndingChanged);
+
+/** What each move is refused with beyond its status, in the order checked. */
+const MOVE_CONFLICTS = {
+  approve: {
+    description: 'the approval date is after the validity date',
+    schemas: [schemaOf(FINANCE_PROBLEMS.proformaExpired)],
+  },
+  'step-back': {
+    description:
+      'an invoice is converted, or an obligation is settled (area 4, its titles in `obligations`)',
+    schemas: [
+      schemaOf(FINANCE_PROBLEMS.proformaHasConvertedInvoices),
+      OBLIGATION_SETTLED_SCHEMA,
+    ],
+  },
+  void: {
+    description:
+      'an invoice is linked to it, something of its money must be decided first, or what it would do is not what the user saw (area 7b)',
+    schemas: [
+      schemaOf(FINANCE_PROBLEMS.proformaHasConvertedInvoices),
+      ...ENDING_BLOCKED_SCHEMAS,
+      ENDING_CHANGED_SCHEMA,
+    ],
+  },
+  close: {
+    description:
+      'an invoice is not converted, something of its money must be decided first, or what it would do is not what the user saw (area 7b)',
+    schemas: [...ENDING_BLOCKED_SCHEMAS, ENDING_CHANGED_SCHEMA],
+  },
+  reopen: {
+    description: 'it is replaced (area 7b)',
+    schemas: [schemaOf(FINANCE_PROBLEMS.proformaReplaced)],
+  },
+} as const satisfies Record<
+  ProformaMoveName,
+  { description: string; schemas: readonly object[] }
+>;
+
+/** A move's 409s: the status moved meanwhile, a move it does not allow, or what this move is refused with. */
+export function moveConflictResponse(move: ProformaMoveName) {
+  const { description, schemas } = MOVE_CONFLICTS[move];
   return {
-    description: withExpired
-      ? 'The status moved since the user saw it, the move is not allowed from it, or the approval date is after the validity date'
-      : 'The status moved since the user saw it, the move is not allowed from it, or (step back, void) an obligation is settled (area 4, its titles in `obligations`) or an invoice is converted',
+    description: `The status moved since the user saw it, the move is not allowed from it, or ${description}`,
     schema: {
       oneOf: [
-        ...problems.map((problem) => schemaOf(problem)),
-        ...(withExpired ? [] : [OBLIGATION_SETTLED_SCHEMA]),
+        schemaOf(FINANCE_PROBLEMS.proformaStatusChanged),
+        schemaOf(FINANCE_PROBLEMS.proformaMoveNotAllowed),
+        ...schemas,
       ],
     },
   };
 }
+
+/** (Area 7b) a link's 404s. */
+export const LinkNotFoundResponse = {
+  description: 'This pro-forma, or the old one, is not in the sales data now',
+  schema: {
+    oneOf: [
+      schemaOf(FINANCE_PROBLEMS.proformaNotFound),
+      schemaOf(FINANCE_PROBLEMS.linkedProformaNotFound),
+    ],
+  },
+};
+
+/** (Area 7b) a link's 409s, in the contract's order. */
+export const LinkConflictResponse = {
+  description:
+    'Either pro-forma changed since the user saw it, the two cannot be linked, or (a replacement) the old one cannot be ended or would be otherwise than the user saw',
+  schema: {
+    oneOf: [
+      schemaOf(FINANCE_PROBLEMS.proformaChanged),
+      schemaOf(FINANCE_PROBLEMS.proformaNotLinkable),
+      schemaOf(FINANCE_PROBLEMS.proformaAlreadyLinked),
+      schemaOf(FINANCE_PROBLEMS.linkedProformaOfAnotherCustomer),
+      schemaOf(FINANCE_PROBLEMS.proformaStatusChanged),
+      schemaOf(FINANCE_PROBLEMS.proformaLinkCircular),
+      schemaOf(FINANCE_PROBLEMS.proformaAlreadyReplaced),
+      schemaOf(FINANCE_PROBLEMS.proformaVoid),
+      ...ENDING_BLOCKED_SCHEMAS,
+      ENDING_CHANGED_SCHEMA,
+    ],
+  },
+};
+
+/** (Area 7b) a link removal's 404: neither pro-forma need be in the sales data. */
+export const ProformaLinkNotFoundResponse = {
+  description: 'This pro-forma has no link in force',
+  schema: schemaOf(FINANCE_PROBLEMS.proformaLinkNotFound),
+};
+
+/** A write's 409 when the record moved on from the version the user saw. */
+export const ProformaChangedResponse = {
+  description: 'The pro-forma changed since the version the user saw',
+  schema: schemaOf(FINANCE_PROBLEMS.proformaChanged),
+};
 
 /**
  * A terms or deliveries save's 409s: the record moved on from the version

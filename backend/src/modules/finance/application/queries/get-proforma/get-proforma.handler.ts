@@ -1,4 +1,13 @@
 import { ProformaNotFound } from '@finance/application/exceptions';
+import { endingFactsOf } from '@finance/application/service/ending-facts';
+import {
+  ProformaLinkReader,
+  ProformaLinkRow,
+} from '@finance/application/service/proforma-link.reader';
+import {
+  ProformaStatusReader,
+  ProformaStatusRow,
+} from '@finance/application/service/proforma-status.reader';
 import { ReturnDecisionReader } from '@finance/application/service/return-decision.reader';
 import { ProformaStatus } from '@finance/domain/proforma-status.aggregate';
 import {
@@ -12,21 +21,28 @@ import {
   type SalesDocuments,
 } from '@finance/domain/service/sales-documents.port';
 import { CalendarDate } from '@finance/domain/value/calendar-date.vo';
+import { FinanceStartDate } from '@finance/domain/value/finance-start-date.vo';
 import { LinkedInvoice } from '@finance/domain/value/linked-invoice';
 import {
   bouncedChequeFlags,
   ProformaFlag,
   proformaFlags,
 } from '@finance/domain/value/proforma-flags';
+import { isReplaced } from '@finance/domain/value/proforma-link';
 import { ProformaSummary } from '@finance/domain/value/proforma-summary';
 import { bounceOf, Receipt } from '@finance/domain/value/receipt';
 import { ReturnDecisionView } from '@finance/domain/value/return-decision';
-import { SettledObligations } from '@finance/domain/value/settled-obligations';
+import {
+  ActiveSettlement,
+  SettledObligations,
+} from '@finance/domain/value/settled-obligations';
+import { UnitOfWork } from '@framework/application';
 import { Clock } from '@framework/domain';
 import { Inject } from '@nestjs/common';
 import { IQueryHandler, QueryHandler } from '@nestjs/cqrs';
 
 import { AccountDocuments } from '../account-obligations';
+import { endingReading } from '../ending-reading';
 import {
   ObligationInvoices,
   ProformaDetail,
@@ -36,6 +52,25 @@ import { ReturnPartReading } from '../return-part.read-model';
 import { returnReadings, SalesReturns } from '../sales-returns';
 import { settlementDetails } from '../settlement-details';
 import { GetProformaQuery } from './get-proforma.query';
+import {
+  linksFrom,
+  OtherProformas,
+  ownLinkOf,
+  termsProposalFor,
+} from './proforma-links';
+
+/** What finance's own tables hold of a pro-forma, all as of one moment. */
+interface FinanceRecords {
+  readonly record: ProformaStatus;
+  readonly settlements: readonly ActiveSettlement[];
+  readonly decisions: readonly ReturnDecisionView[];
+  /** (Area 7) the decisions on its returns, and any its history names. */
+  readonly named: readonly ReturnDecisionView[];
+  /** (Area 7b) the links in force pointing at it. */
+  readonly pointing: readonly ProformaLinkRow[];
+  /** (Area 7b) every record, when a link or the history names another pro-forma; `null` when none does. */
+  readonly records: readonly ProformaStatusRow[] | null;
+}
 
 /**
  * One pro-forma's page: its facts from the sales data now (Nosa's payment
@@ -46,7 +81,9 @@ import { GetProformaQuery } from './get-proforma.query';
  * what the customer accounts settled of each firm obligation, with the
  * receipts the allocations name (one read of each, the receipts' only when
  * there is an allocation) the `customer-mismatch` flag and the bounced cheques' (area 5), and
- * (area 7) what was returned of each invoice, with its decision or proposal. Reading never
+ * (area 7) what was returned of each invoice, with its decision or proposal, and
+ * (area 7b) what voiding or closing it would do, from those same reads, and
+ * its links — the other pro-formas read only when it has, or had, one. Reading never
  * creates or changes an obligation. A reference not in the sales data now (series 20, from the
  * start date on) is `ProformaNotFound` — even when a record of it is kept.
  */
@@ -59,6 +96,9 @@ export class GetProformaHandler implements IQueryHandler<GetProformaQuery> {
     private readonly settlements: ObligationSettlements,
     private readonly clock: Clock,
     private readonly returnDecisions: ReturnDecisionReader,
+    private readonly links: ProformaLinkReader,
+    private readonly records: ProformaStatusReader,
+    private readonly unitOfWork: UnitOfWork,
   ) {}
 
   async execute(query: GetProformaQuery): Promise<ProformaDetail> {
@@ -70,22 +110,19 @@ export class GetProformaHandler implements IQueryHandler<GetProformaQuery> {
     if (proforma === null || !start.includes(proforma.date)) {
       throw new ProformaNotFound(query.reference);
     }
-    // By the source's own key, as `MoveProformaHandler` saves it.
-    const record =
-      (await this.statuses.find(proforma.reference)) ??
-      ProformaStatus.untouched(proforma.reference);
     const linked = await this.salesDocuments.invoicesOfProforma(
       proforma.reference,
       start,
     );
-    const settlements = await this.settlements.activeOn([
-      { document: 'proforma', reference: proforma.reference },
-    ]);
+    // By the source's own key, as `MoveProformaHandler` saves it.
+    const { record, settlements, decisions, named, pointing, records } =
+      await this.unitOfWork.readOnSnapshot(() =>
+        this.financeRecordsOf(proforma.reference),
+      );
     const settled = SettledObligations.of(settlements);
     const receipts = await this.receiptsSettling(settled);
     const today = CalendarDate.inTehranOf(this.clock.now());
     const obligations = record.obligationsInReadingOrder();
-    const decisions = await this.returnDecisions.inForce();
     const returns = new SalesReturns({
       start,
       parts: await this.salesDocuments.returnsSince(start),
@@ -124,13 +161,18 @@ export class GetProformaHandler implements IQueryHandler<GetProformaQuery> {
         ),
       invoiceNumberOf,
     });
-    const named = await this.decisionsNamed(record, decisions);
     const historyReturns = new Map(
       named.map((decision) => [
         decision.id,
         returns.referenceOf(decision, invoiceNumberOf),
       ]),
     );
+    const facts = endingFactsOf(proforma, linked, settled, receipts);
+    const endings = {
+      void: record.endingBy('void', facts),
+      close: record.endingBy('close', facts),
+    };
+    const others = await this.othersNamed(records, start);
     return {
       proforma,
       status: record.status(),
@@ -147,7 +189,11 @@ export class GetProformaHandler implements IQueryHandler<GetProformaQuery> {
         ),
         ...returns.documentFlagsOf(cases),
       ],
-      allowedMoves: record.allowedMoves(settled),
+      allowedMoves: record.allowedMoves(
+        settled,
+        endings,
+        isReplaced(pointing, proforma.reference),
+      ),
       history: record.moves().toReversed(),
       version: record.version(),
       settlement: record.resolvedSettlement(proforma.finalAmount),
@@ -171,6 +217,66 @@ export class GetProformaHandler implements IQueryHandler<GetProformaQuery> {
         (decisionId) => historyReturns.get(decisionId)?.number ?? null,
       ),
       historyReturns,
+      endings: {
+        void: record.mayStart('void')
+          ? endingReading(record, endings.void)
+          : null,
+        close: record.mayStart('close')
+          ? endingReading(record, endings.close)
+          : null,
+      },
+      link: ownLinkOf(record, others),
+      linkedFrom: linksFrom(pointing, others),
+      canLink: record.mayLink(proforma),
+      termsProposal: termsProposalFor(record, proforma, others),
+      proformaNumbers: new Map(
+        others.proformas.map(({ reference, number }) => [reference, number]),
+      ),
+    };
+  }
+
+  /**
+   * Everything the page takes from finance's own tables, to be read on one
+   * snapshot: a close or a reopen writes the record and the account's
+   * settlements together, and half of it makes no sense. The sales data is
+   * read before and after, never inside.
+   */
+  private async financeRecordsOf(reference: string): Promise<FinanceRecords> {
+    const record =
+      (await this.statuses.find(reference)) ??
+      ProformaStatus.untouched(reference);
+    const settlements = await this.settlements.activeOn([
+      { document: 'proforma', reference },
+    ]);
+    const decisions = await this.returnDecisions.inForce();
+    const named = await this.decisionsNamed(record, decisions);
+    const inForce = await this.links.inForce();
+    const pointing = inForce.filter(
+      ({ link }) => link.targetReference === reference,
+    );
+    const namesAnother =
+      pointing.length > 0 ||
+      record.moves().some((move) => move.linkedReference !== undefined);
+    return {
+      record,
+      settlements,
+      decisions,
+      named,
+      pointing,
+      records: namesAnother ? await this.records.currentStatuses() : null,
+    };
+  }
+
+  /** (Area 7b) what names the pro-formas its links and its history name — the sales data's read only when there is one. */
+  private async othersNamed(
+    records: FinanceRecords['records'],
+    start: FinanceStartDate,
+  ): Promise<OtherProformas> {
+    if (records === null) return { proformas: [], records: [] };
+    const answered = await this.salesDocuments.proformasSince(start);
+    return {
+      proformas: answered.filter(({ date }) => start.includes(date)),
+      records,
     };
   }
 

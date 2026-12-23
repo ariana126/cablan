@@ -128,6 +128,14 @@ export enum AuditAction {
   InvoiceTermsRegistered = 'InvoiceTermsRegistered',
   InvoiceTermsChanged = 'InvoiceTermsChanged',
   InvoiceTermsRemoved = 'InvoiceTermsRemoved',
+  // Changes of agreement (finance, area 7b): a new pro-forma linked to an
+  // old one, and that removed; and, on the customer's account, what a void
+  // or a close gave as credit or released, and a release undone by a reopen.
+  LinkedAsReplacement = 'LinkedAsReplacement',
+  LinkedAsAddOn = 'LinkedAsAddOn',
+  LinkRemoved = 'LinkRemoved',
+  ProformaMoneyFreed = 'ProformaMoneyFreed',
+  ReleaseUndone = 'ReleaseUndone',
 }
 
 // A single field-level line — the shape every `*Edited`/`*Renamed` domain

@@ -18,6 +18,11 @@
   }
 }
 
+.settlement-dialog__proposal {
+  margin: 0;
+  font: var(--mat-sys-title-small);
+}
+
 .settlement-dialog__number {
   font-variant-numeric: tabular-nums;
 }

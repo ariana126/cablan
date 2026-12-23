@@ -1,9 +1,14 @@
 import { InvoiceConversionReader } from '@finance/application/service/invoice-conversion.reader';
 import {
+  ProformaLinkReader,
+  ProformaLinkRow,
+} from '@finance/application/service/proforma-link.reader';
+import {
   ProformaObligationReader,
   ProformaObligationRow,
 } from '@finance/application/service/proforma-obligation.reader';
 import { ProformaStatusRow } from '@finance/application/service/proforma-status.reader';
+import { ProformaAlreadyReplaced } from '@finance/domain/exceptions/proforma-already-replaced.exception';
 import { ProformaStatusChanged } from '@finance/domain/exceptions/proforma-status-changed.exception';
 import {
   ProformaStatus,
@@ -16,13 +21,18 @@ import { DomainEvent } from '@framework/domain';
 
 /**
  * The status records in memory, for unit specs — the write side, the
- * reader, (area 4) the obligation reader and (area 3b) the conversion reader in one. A save refuses a lost update as the Prisma one does
+ * reader, (area 4) the obligation reader, (area 3b) the conversion reader and
+ * (area 7b) the link reader in one. A save refuses a lost update as the Prisma one does
  * (`ProformaStatusChanged`): the stored record must have exactly the history
- * the saved one was loaded with.
+ * the saved one was loaded with; nor does it take a second replacement of one
+ * pro-forma (`ProformaAlreadyReplaced`).
  */
 export class InMemoryProformaStatusRepository
   extends ProformaStatusRepository
-  implements ProformaObligationReader, InvoiceConversionReader
+  implements
+    ProformaObligationReader,
+    InvoiceConversionReader,
+    ProformaLinkReader
 {
   private readonly records = new Map<string, ProformaStatusState>();
   public readonly dispatched: DomainEvent[] = [];
@@ -51,6 +61,24 @@ export class InMemoryProformaStatusRepository
     const stored = this.records.get(status.reference())?.moves.length ?? 0;
     if (stored !== status.loadedMoveCount()) {
       return Promise.reject(new ProformaStatusChanged(status.reference()));
+    }
+    const taken = this.linksInForce().find(
+      ({ holder, link }) =>
+        holder !== status.reference() &&
+        link.kind === 'replacement' &&
+        status
+          .linksSinceLoad()
+          .some(
+            (made) =>
+              made.kind === 'replacement' &&
+              made.removal === null &&
+              made.targetReference === link.targetReference,
+          ),
+    );
+    if (taken !== undefined) {
+      return Promise.reject(
+        new ProformaAlreadyReplaced(taken.link.targetReference),
+      );
     }
     this.keep(status);
     this.saves += 1;
@@ -97,6 +125,22 @@ export class InMemoryProformaStatusRepository
     );
   }
 
+  inForce(): Promise<ProformaLinkRow[]> {
+    return Promise.resolve(this.linksInForce());
+  }
+
+  private linksInForce(): ProformaLinkRow[] {
+    return [...this.records.values()].flatMap((state) =>
+      (state.links ?? [])
+        .filter(({ removal }) => removal === null)
+        .map((link) => ({
+          holder: state.reference,
+          holderVersion: state.moves.length,
+          link,
+        })),
+    );
+  }
+
   private keep(status: ProformaStatus): void {
     this.records.set(
       status.reference(),
@@ -110,6 +154,7 @@ export class InMemoryProformaStatusRepository
         deliveries: status.deliveries(),
         obligations: status.obligations(),
         conversions: status.conversions(),
+        links: status.links(),
       }),
     );
   }

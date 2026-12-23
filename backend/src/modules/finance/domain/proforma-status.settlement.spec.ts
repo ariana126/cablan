@@ -14,6 +14,7 @@ import {
 import { CalendarDate } from './value/calendar-date.vo';
 import { Delivery, DeliverySchedule } from './value/delivery-schedule';
 import { Obligation } from './value/obligation';
+import { NOTHING_FREED } from './value/proforma-ending';
 import { ProformaSummary } from './value/proforma-summary';
 import { SettledObligations } from './value/settled-obligations';
 import { SettlementTerm, TermAmount, TermDue } from './value/settlement-term';
@@ -239,8 +240,9 @@ describe('ProformaStatus — settlement terms, deliveries and obligations', () =
       'refuses terms of a %s pro-forma, after the version',
       (status) => {
         const sut = approved();
-        if (status === 'void') sut.voidProforma('approved', 'دلیل', context());
-        else sut.close('approved', 'دلیل', context());
+        if (status === 'void')
+          sut.voidProforma('approved', 'دلیل', context(), NOTHING_FREED);
+        else sut.close('approved', 'دلیل', context(), NOTHING_FREED);
 
         expect(() =>
           sut.saveTerms(4, prepaymentOf(40), 'توافق تازه', context()),
@@ -466,7 +468,7 @@ describe('ProformaStatus — settlement terms, deliveries and obligations', () =
       const sut = approved();
 
       if (move === 'step back') sut.stepBack('approved', 'دلیل', context());
-      else sut.voidProforma('approved', 'دلیل', context());
+      else sut.voidProforma('approved', 'دلیل', context(), NOTHING_FREED);
 
       expect(summary(sut.obligations())).toEqual([
         out('firm', 49_776_000n, '2026-12-06', reason),
@@ -477,7 +479,7 @@ describe('ProformaStatus — settlement terms, deliveries and obligations', () =
     it('keep the firm obligation active on a close, the forecasts going out', () => {
       const sut = approved();
 
-      sut.close('approved', 'سفارش کامل تحویل شد', context());
+      sut.close('approved', 'سفارش کامل تحویل شد', context(), NOTHING_FREED);
 
       expect(summary(sut.obligations())).toEqual([
         FIRM_49,
@@ -506,10 +508,11 @@ describe('ProformaStatus — settlement terms, deliveries and obligations', () =
       'come back on reopening a %s pro-forma, from the kept approval date, minus what stayed active',
       (status, outCount) => {
         const sut = approved();
-        if (status === 'void') sut.voidProforma('approved', 'دلیل', context());
-        else sut.close('approved', 'دلیل', context());
+        if (status === 'void')
+          sut.voidProforma('approved', 'دلیل', context(), NOTHING_FREED);
+        else sut.close('approved', 'دلیل', context(), NOTHING_FREED);
 
-        sut.reopen(status, 'اشتباه ثبت شده بود', context());
+        sut.reopen(status, 'اشتباه ثبت شده بود', context(), false);
 
         const obligations = sut.obligations();
         expect(
@@ -526,9 +529,9 @@ describe('ProformaStatus — settlement terms, deliveries and obligations', () =
 
     it('stay out on reopening a pro-forma voided while awaiting', () => {
       const sut = withTerms();
-      sut.voidProforma('awaiting', 'دلیل', context());
+      sut.voidProforma('awaiting', 'دلیل', context(), NOTHING_FREED);
 
-      sut.reopen('void', 'دلیل', context());
+      sut.reopen('void', 'دلیل', context(), false);
 
       expect(sut.obligations()).toEqual([]);
     });
@@ -626,7 +629,7 @@ describe('ProformaStatus — settlement terms, deliveries and obligations', () =
       const sut = approved();
       const ids = sut.obligations().map((each) => each.id.asString());
 
-      sut.close('approved', 'دلیل', context());
+      sut.close('approved', 'دلیل', context(), NOTHING_FREED);
 
       expect(sut.obligations().map((each) => each.id.asString())).toEqual(ids);
       expect(new Set(ids).size).toBe(2);
@@ -746,9 +749,9 @@ describe('ProformaStatus — settlement terms, deliveries and obligations', () =
       sut.saveDeliveries(0, deliveryOne(), null, at(1000n));
       sut.saveTerms(1, prepaymentOf(50), null, at(1000n));
       sut.approve('awaiting', date(APPROVED_ON), at(1000n));
-      sut.close('approved', 'دلیل', at(800n));
+      sut.close('approved', 'دلیل', at(800n), NOTHING_FREED);
 
-      sut.reopen('closed', 'دلیل', at(800n));
+      sut.reopen('closed', 'دلیل', at(800n), false);
 
       expect(
         summary(sut.obligations().filter((each) => each.state === 'active')),
@@ -762,9 +765,9 @@ describe('ProformaStatus — settlement terms, deliveries and obligations', () =
 
     it('caps the forecast at 110,224,000 reopening the Gherkin’s pro-forma at 160,000,000', () => {
       const sut = approved();
-      sut.close('approved', 'دلیل', at(160_000_000n));
+      sut.close('approved', 'دلیل', at(160_000_000n), NOTHING_FREED);
 
-      sut.reopen('closed', 'دلیل', at(160_000_000n));
+      sut.reopen('closed', 'دلیل', at(160_000_000n), false);
 
       expect(
         summary(sut.obligations().filter((each) => each.state === 'active')),
@@ -787,9 +790,9 @@ describe('ProformaStatus — settlement terms, deliveries and obligations', () =
       sut.saveDeliveries(0, deliveryOne(), null, at(1000n));
       sut.saveTerms(1, prepaymentOf(50), null, at(1000n));
       sut.approve('awaiting', date(APPROVED_ON), at(1000n));
-      sut.close('approved', 'دلیل', at(400n));
+      sut.close('approved', 'دلیل', at(400n), NOTHING_FREED);
 
-      sut.reopen('closed', 'دلیل', at(400n));
+      sut.reopen('closed', 'دلیل', at(400n), false);
 
       expect(
         summary(sut.obligations().filter((each) => each.state === 'active')),

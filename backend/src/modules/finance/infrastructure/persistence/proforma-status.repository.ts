@@ -1,3 +1,4 @@
+import { ProformaAlreadyReplaced } from '@finance/domain/exceptions/proforma-already-replaced.exception';
 import { ProformaStatusChanged } from '@finance/domain/exceptions/proforma-status-changed.exception';
 import { ProformaStatus } from '@finance/domain/proforma-status.aggregate';
 import { ProformaStatusRepository } from '@finance/domain/service/proforma-status.repository';
@@ -11,6 +12,8 @@ import {
   conversionRow,
   conversionUndo,
   deliveryRow,
+  linkRemoval,
+  linkRow,
   obligationRow,
   obligationState,
   PROFORMA_RECORD_INCLUDE,
@@ -28,7 +31,9 @@ import { isUniqueViolation } from './unique-violation';
  * replaced whole on each save) and `proforma_obligation` (each inserted once,
  * then only taken out), and (area 3) its conversions in
  * `proforma_invoice_conversion` with their shrinks in
- * `proforma_conversion_shrink` (each inserted once, then only undone). Not a `PrismaEntityRepository`: a save is a
+ * `proforma_conversion_shrink` (each inserted once, then only undone), and
+ * (area 7b) its links in `proforma_link` (inserted once, then only removed).
+ * Not a `PrismaEntityRepository`: a save is a
  * conditional write, not an upsert. The row's `version` is its number of
  * history entries (every write appends one); a save inserts the row (a first move) or updates it only where the
  * version is still the one loaded, then appends the new moves — so of two
@@ -78,8 +83,10 @@ export class PrismaProformaStatusRepository extends ProformaStatusRepository {
             approvalDate: toDateColumn(move.approvalDate),
             invoiceReference: move.invoiceReference,
             returnDecisionId: move.returnDecisionId ?? null,
+            linkedReference: move.linkedReference ?? null,
           })),
         });
+        await this.writeLinks(status);
         await this.writeConversions(status);
         await this.writeSettlement(status);
       } catch (error) {
@@ -163,6 +170,43 @@ export class PrismaProformaStatusRepository extends ProformaStatusRepository {
         throw new Error(
           `Conversion ${conversion.id.asString()} of ${reference} was already undone in the store`,
         );
+      }
+    }
+  }
+
+  /**
+   * (Area 7b) those removed since the load, only while still in force in the
+   * store — first, so a link removed and made again in one save never looks
+   * linked twice — then the new ones after those stored. The row's version
+   * guard has already refused another write of this record, so a unique
+   * violation of a replacement here is the partial index's: the old pro-forma is
+   * already replaced by another.
+   */
+  private async writeLinks(status: ProformaStatus): Promise<void> {
+    const reference = status.reference();
+    for (const link of status.linksRemovedSinceLoad()) {
+      const { count } = await this.txHost.tx.proformaLinkRecord.updateMany({
+        where: { id: link.id, reference, removedAt: null },
+        data: linkRemoval(link.removal),
+      });
+      if (count === 0) {
+        throw new Error(
+          `Link ${link.id} of ${reference} was already removed in the store`,
+        );
+      }
+    }
+    const made = status.linksSinceLoad();
+    const stored = status.links().length - made.length;
+    for (const [index, link] of made.entries()) {
+      try {
+        await this.txHost.tx.proformaLinkRecord.create({
+          data: linkRow(reference, link, stored + index),
+        });
+      } catch (error) {
+        if (link.kind === 'replacement' && isUniqueViolation(error)) {
+          throw new ProformaAlreadyReplaced(link.targetReference);
+        }
+        throw error;
       }
     }
   }

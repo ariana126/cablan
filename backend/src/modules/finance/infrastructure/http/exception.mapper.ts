@@ -33,19 +33,32 @@ import { InvoiceStillConverted } from '@finance/domain/exceptions/invoice-still-
 import { InvoiceTermDueBeforeInvoice } from '@finance/domain/exceptions/invoice-term-due-before-invoice.exception';
 import { InvoiceTermsMissing } from '@finance/domain/exceptions/invoice-terms-missing.exception';
 import { InvoiceTermsTotalMismatch } from '@finance/domain/exceptions/invoice-terms-total-mismatch.exception';
+import { LinkedProformaNotFound } from '@finance/domain/exceptions/linked-proforma-not-found.exception';
+import { LinkedProformaOfAnotherCustomer } from '@finance/domain/exceptions/linked-proforma-of-another-customer.exception';
 import { ObligationAmountExceeded } from '@finance/domain/exceptions/obligation-amount-exceeded.exception';
 import { ObligationNotFirm } from '@finance/domain/exceptions/obligation-not-firm.exception';
 import { ObligationNotFound } from '@finance/domain/exceptions/obligation-not-found.exception';
 import { ObligationOfAnotherCustomer } from '@finance/domain/exceptions/obligation-of-another-customer.exception';
 import { ObligationSettled } from '@finance/domain/exceptions/obligation-settled.exception';
 import { ObligationsMismatch } from '@finance/domain/exceptions/obligations-mismatch.exception';
+import { ProformaAlreadyLinked } from '@finance/domain/exceptions/proforma-already-linked.exception';
+import { ProformaAlreadyReplaced } from '@finance/domain/exceptions/proforma-already-replaced.exception';
 import { ProformaChanged } from '@finance/domain/exceptions/proforma-changed.exception';
+import { ProformaChequeBounced } from '@finance/domain/exceptions/proforma-cheque-bounced.exception';
+import { ProformaEndingChanged } from '@finance/domain/exceptions/proforma-ending-changed.exception';
 import { ProformaExpired } from '@finance/domain/exceptions/proforma-expired.exception';
 import { ProformaHasConvertedInvoices } from '@finance/domain/exceptions/proforma-has-converted-invoices.exception';
+import { ProformaHasUnconvertedInvoices } from '@finance/domain/exceptions/proforma-has-unconverted-invoices.exception';
+import { ProformaLinkCircular } from '@finance/domain/exceptions/proforma-link-circular.exception';
+import { ProformaLinkNotFound } from '@finance/domain/exceptions/proforma-link-not-found.exception';
 import { ProformaMoveNotAllowed } from '@finance/domain/exceptions/proforma-move-not-allowed.exception';
 import { ProformaNotApproved } from '@finance/domain/exceptions/proforma-not-approved.exception';
+import { ProformaNotLinkable } from '@finance/domain/exceptions/proforma-not-linkable.exception';
+import { ProformaReplaced } from '@finance/domain/exceptions/proforma-replaced.exception';
 import { ProformaSettledFromAnotherAccount } from '@finance/domain/exceptions/proforma-settled-from-another-account.exception';
 import { ProformaStatusChanged } from '@finance/domain/exceptions/proforma-status-changed.exception';
+import { ProformaVoid } from '@finance/domain/exceptions/proforma-void.exception';
+import { ProformaWithoutDetailCode } from '@finance/domain/exceptions/proforma-without-detail-code.exception';
 import { ReasonRequired } from '@finance/domain/exceptions/reason-required.exception';
 import { ReceiptAlreadySetAside } from '@finance/domain/exceptions/receipt-already-set-aside.exception';
 import { ReceiptAmountExceeded } from '@finance/domain/exceptions/receipt-amount-exceeded.exception';
@@ -210,6 +223,25 @@ const PROBLEM_OF: ReadonlyArray<[ExceptionClass, FinanceProblem]> = [
   [InvoiceReturnDecided, FINANCE_PROBLEMS.invoiceReturnDecided],
   // A row naming a pro-forma not in the sales data now: area 1's problem.
   [SettlementProformaNotFound, FINANCE_PROBLEMS.proformaNotFound],
+  [
+    ProformaHasUnconvertedInvoices,
+    FINANCE_PROBLEMS.proformaHasUnconvertedInvoices,
+  ],
+  [ProformaChequeBounced, FINANCE_PROBLEMS.proformaChequeBounced],
+  [ProformaWithoutDetailCode, FINANCE_PROBLEMS.proformaWithoutDetailCode],
+  [ProformaEndingChanged, FINANCE_PROBLEMS.proformaEndingChanged],
+  [ProformaReplaced, FINANCE_PROBLEMS.proformaReplaced],
+  [ProformaNotLinkable, FINANCE_PROBLEMS.proformaNotLinkable],
+  [ProformaAlreadyLinked, FINANCE_PROBLEMS.proformaAlreadyLinked],
+  [LinkedProformaNotFound, FINANCE_PROBLEMS.linkedProformaNotFound],
+  [
+    LinkedProformaOfAnotherCustomer,
+    FINANCE_PROBLEMS.linkedProformaOfAnotherCustomer,
+  ],
+  [ProformaLinkCircular, FINANCE_PROBLEMS.proformaLinkCircular],
+  [ProformaAlreadyReplaced, FINANCE_PROBLEMS.proformaAlreadyReplaced],
+  [ProformaVoid, FINANCE_PROBLEMS.proformaVoid],
+  [ProformaLinkNotFound, FINANCE_PROBLEMS.proformaLinkNotFound],
 ];
 
 /**

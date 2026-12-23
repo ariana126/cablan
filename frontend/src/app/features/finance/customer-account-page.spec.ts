@@ -508,6 +508,20 @@ describe('CustomerAccountPage', () => {
     });
   });
 
+  it('says under them what the close of a pro-forma released (finance area 7b)', async () => {
+    const { answer, root } = await setUp();
+    await answer({
+      ...ACCOUNT,
+      obligations: [
+        { ...ACCOUNT.obligations[0], settled: 6000000, released: 24000000, stillOwed: 19776000 },
+      ],
+    });
+
+    expect(
+      [...root.querySelectorAll('.releases li')].map((item) => item.textContent?.trim()),
+    ).toEqual(['پیش‌پرداخت پیش‌فاکتور 1405090801 — آزادشده با مختومه شدن: ۲۴٬۰۰۰٬۰۰۰']);
+  });
+
   it('lists the firm obligations, their settled share and what is still owed', async () => {
     const { answer, table } = await setUp();
     await answer();
@@ -833,6 +847,21 @@ describe('CustomerAccountPage', () => {
       expect(text(inDialog('[role="alert"]'))).toContain('این پیش‌فاکتور در این فاصله');
       TestBed.inject(MatDialog).closeAll();
       await fixture.whenStable();
+    });
+
+    it('lists what a close released, with no undo of its own (finance area 7b)', async () => {
+      const { answer, table, root } = await setUp();
+      await answer({
+        ...ACCOUNT,
+        settlements: [
+          { ...ACCOUNT.settlements[0], kind: 'release', amount: 24000000, receipt: null },
+        ],
+      });
+
+      expect(table('تسویه‌های فعال').rows).toEqual([
+        ['آزادسازی پیش‌پرداخت پیش‌فاکتور 1405090801', '۲۴٬۰۰۰٬۰۰۰', ''],
+      ]);
+      expect(root.querySelector('table[aria-label="تسویه‌های فعال"] button')).toBeNull();
     });
 
     it('lists what a decision settled and gave as credit, with no undo of their own', async () => {

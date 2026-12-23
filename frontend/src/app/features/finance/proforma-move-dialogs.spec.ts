@@ -9,27 +9,10 @@ import { AppProformaDetail } from '../../core/finance/proformas-gateway';
 import { provideJalaliDateAdapter } from '../../core/material/jalali-date-adapter';
 import { ProformaApprovalDialog } from './proforma-approval-dialog';
 import { ProformaReasonDialog } from './proforma-reason-dialog';
+import { AWAITING_PROFORMA } from './testing/proforma-detail';
+import { AN_ENDING } from './testing/proforma-link';
 
-const PROFORMA: AppProformaDetail = {
-  reference: 'r1',
-  number: '1405090801',
-  date: '2026-11-29',
-  validUntil: '2026-12-11',
-  customer: { detailCode: '02/1/002', name: 'الکتریک پارس' },
-  finalAmount: 165920000,
-  status: 'awaiting',
-  approvalDate: null,
-  flags: [],
-  allowedMoves: ['approve', 'void'],
-  history: [],
-  version: 0,
-  nosaPaymentMethod: null,
-  nosaDescription: null,
-  settlementTerms: null,
-  deliveries: [],
-  obligations: [],
-  invoices: [],
-};
+const PROFORMA = AWAITING_PROFORMA;
 
 /** A flushed answer resolves the submission a macrotask later; then the view settles. */
 async function settle(fixture: { whenStable(): Promise<unknown> }): Promise<void> {
@@ -74,8 +57,8 @@ function render<T>(component: Type<T>, data: object) {
 describe('ProformaReasonDialog', () => {
   afterEach(() => TestBed.inject(HttpTestingController).verify());
 
-  async function opened(move = 'void') {
-    const dialog = render(ProformaReasonDialog, { proforma: PROFORMA, move });
+  async function opened(move = 'void', proforma: AppProformaDetail = PROFORMA) {
+    const dialog = render(ProformaReasonDialog, { proforma, move });
     await dialog.fixture.whenStable();
     return dialog;
   }
@@ -117,13 +100,13 @@ describe('ProformaReasonDialog', () => {
     dialog.httpMock
       .expectOne('/api/finance/proformas/r1/voiding')
       .flush(
-        { type: 'https://my-api-doc.dev/problems/proforma-move-not-allowed', status: 409 },
-        { status: 409, statusText: 'Conflict' },
+        { type: 'https://my-api-doc.dev/problems/sales-data-unavailable', status: 503 },
+        { status: 503, statusText: 'Service Unavailable' },
       );
     await settle(dialog.fixture);
 
     expect(text(dialog.root.querySelector('[role="alert"]'))).toContain(
-      'این تغییر وضعیت در وضعیت فعلی پیش‌فاکتور مجاز نیست.',
+      'اطلاعات نوسا در دسترس نیست. کمی بعد دوباره تلاش کنید.',
     );
     expect(dialog.close).not.toHaveBeenCalled();
     expect(dialog.statusChanged).not.toHaveBeenCalled();
@@ -160,6 +143,68 @@ describe('ProformaReasonDialog', () => {
     await settle(dialog.fixture);
 
     expect(dialog.close).toHaveBeenCalledWith(true);
+  });
+
+  describe('what ending it does to its prepayment (finance area 7b)', () => {
+    const CLOSING: AppProformaDetail = {
+      ...PROFORMA,
+      status: 'approved',
+      endings: { void: { ...AN_ENDING, released: 0, toCredit: 20000000 }, close: AN_ENDING },
+    };
+
+    it.each([
+      ['void', 'voiding', 20000000, 0],
+      ['close', 'closure', 14000000, 24000000],
+    ] as const)(
+      'sends back what the %s dialog showed',
+      async (move, route, expectedToCredit, expectedReleased) => {
+        const dialog = await opened(move, CLOSING);
+        expect(dialog.root.querySelector('table[aria-label="اثر بر پیش‌پرداخت"]')).not.toBeNull();
+        await typeReason(dialog, 'مشتری منصرف شد');
+        await dialog.submit();
+
+        const request = dialog.httpMock.expectOne(`/api/finance/proformas/r1/${route}`);
+        expect(request.request.body).toEqual({
+          expectedStatus: 'approved',
+          reason: 'مشتری منصرف شد',
+          expectedToCredit,
+          expectedReleased,
+        });
+        request.flush(null, { status: 204, statusText: 'No Content' });
+        await settle(dialog.fixture);
+      },
+    );
+
+    it('says nothing of money when none moves, and for a move that ends nothing', async () => {
+      expect((await opened('void')).root.querySelector('table')).toBeNull();
+      TestBed.resetTestingModule();
+      expect((await opened('step-back', CLOSING)).root.querySelector('table')).toBeNull();
+    });
+
+    it.each(['proforma-ending-changed', 'proforma-cheque-bounced'])(
+      'on %s has the page read again, drops the old figures and sends nothing more',
+      async (type) => {
+        const dialog = await opened('close', CLOSING);
+        await typeReason(dialog, 'مشتری منصرف شد');
+        await dialog.submit();
+        dialog.httpMock
+          .expectOne('/api/finance/proformas/r1/closure')
+          .flush(
+            { type: `https://my-api-doc.dev/problems/${type}`, status: 409 },
+            { status: 409, statusText: 'Conflict' },
+          );
+        await settle(dialog.fixture);
+
+        expect(dialog.statusChanged).toHaveBeenCalledOnce();
+        expect(text(dialog.root.querySelector('[role="alert"]'))).not.toBe('');
+        expect(dialog.root.querySelector('table')).toBeNull();
+        expect(text(dialog.root)).not.toContain('به اعتبار مشتری');
+        const submit = [...dialog.root.querySelectorAll<HTMLButtonElement>('button')].find(
+          (button) => text(button) === 'ثبت',
+        );
+        expect(submit?.disabled).toBe(true);
+      },
+    );
   });
 });
 

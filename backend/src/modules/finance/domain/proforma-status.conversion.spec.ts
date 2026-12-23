@@ -23,6 +23,7 @@ import { ConversionRequest } from './value/conversion-proposal';
 import { DeliverySchedule } from './value/delivery-schedule';
 import { LinkedInvoice } from './value/linked-invoice';
 import { Obligation } from './value/obligation';
+import { NOTHING_FREED } from './value/proforma-ending';
 import { ProformaSummary } from './value/proforma-summary';
 import { SettledObligations } from './value/settled-obligations';
 import { SettlementTerm, TermAmount, TermDue } from './value/settlement-term';
@@ -375,7 +376,7 @@ describe('converting an invoice', () => {
 
     it('when it is closed', () => {
       const sut = approved();
-      sut.close('approved', 'سفارش تحویل شد', context());
+      sut.close('approved', 'سفارش تحویل شد', context(), NOTHING_FREED);
 
       expect(attempt(sut)).toThrow(ProformaNotApproved);
     });
@@ -632,7 +633,7 @@ describe('undoing a conversion', () => {
 
   it('is refused on a closed pro-forma, before the reason', () => {
     const sut = converted();
-    sut.close('approved', 'سفارش تحویل شد', context());
+    sut.close('approved', 'سفارش تحویل شد', context(), NOTHING_FREED);
 
     expect(() =>
       sut.undoConversion('inv-10347', 5, '', null, context()),
@@ -642,9 +643,25 @@ describe('undoing a conversion', () => {
 
 describe('a pro-forma with a converted invoice', () => {
   it('offers only close', () => {
-    expect(converted().allowedMoves(SettledObligations.none())).toEqual([
-      'close',
-    ]);
+    const sut = converted();
+    const settled = SettledObligations.none();
+    const facts = {
+      linked: [],
+      settled,
+      detailCode: '02/1/002',
+      bouncedReceipts: new Set<string>(),
+    };
+
+    expect(
+      sut.allowedMoves(
+        settled,
+        {
+          void: sut.endingBy('void', facts),
+          close: sut.endingBy('close', facts),
+        },
+        false,
+      ),
+    ).toEqual(['close']);
   });
 
   it.each(['void', 'step back'] as const)(
@@ -653,21 +670,21 @@ describe('a pro-forma with a converted invoice', () => {
       const sut = converted();
       const act = () =>
         move === 'void'
-          ? sut.voidProforma('approved', 'لغو', context())
+          ? sut.voidProforma('approved', 'لغو', context(), NOTHING_FREED)
           : sut.stepBack('approved', 'اشتباه', context());
 
       expect(act).toThrow(ProformaHasConvertedInvoices);
-      expect(() => sut.voidProforma('awaiting', 'لغو', context())).toThrow(
-        /status/i,
-      );
+      expect(() =>
+        sut.voidProforma('awaiting', 'لغو', context(), NOTHING_FREED),
+      ).toThrow(/status/i);
       expect(sut.status()).toBe('approved');
     },
   );
 
   it('still refuses a move its status does not allow as such', () => {
-    expect(() => converted().reopen('approved', 'دلیل', context())).toThrow(
-      ProformaMoveNotAllowed,
-    );
+    expect(() =>
+      converted().reopen('approved', 'دلیل', context(), false),
+    ).toThrow(ProformaMoveNotAllowed);
   });
 
   it('refuses a change of its terms, after the editable check', () => {
@@ -676,7 +693,7 @@ describe('a pro-forma with a converted invoice', () => {
     expect(() => sut.saveTerms(4, BRD_TERMS, 'توافق تازه', context())).toThrow(
       SettlementTermsLockedByConversion,
     );
-    sut.close('approved', 'دلیل', context());
+    sut.close('approved', 'دلیل', context(), NOTHING_FREED);
     expect(() => sut.saveTerms(5, BRD_TERMS, 'دلیل', context())).toThrow(
       SettlementNotEditable,
     );
@@ -684,10 +701,10 @@ describe('a pro-forma with a converted invoice', () => {
 
   it('keeps the shrunk forecasts when closed and reopened', () => {
     const sut = converted();
-    sut.close('approved', 'سفارش تحویل شد', context());
+    sut.close('approved', 'سفارش تحویل شد', context(), NOTHING_FREED);
     expect(rows(sut)).toHaveLength(3);
 
-    sut.reopen('closed', 'بقیه سفارش هم ارسال می شود', context());
+    sut.reopen('closed', 'بقیه سفارش هم ارسال می شود', context(), false);
 
     expect(rows(sut)).toEqual([
       PREPAYMENT,
@@ -701,9 +718,9 @@ describe('a pro-forma with a converted invoice', () => {
   it('derives no forecast a conversion consumed when reopened', () => {
     const sut = approved();
     convert(sut, invoice('10301', 100_000_000n, '2026-12-22'));
-    sut.close('approved', 'دلیل', context());
+    sut.close('approved', 'دلیل', context(), NOTHING_FREED);
 
-    sut.reopen('closed', 'دلیل', context());
+    sut.reopen('closed', 'دلیل', context(), false);
 
     expect(rows(sut).map(([kind]) => kind)).toEqual(['firm', 'firm', 'firm']);
   });
@@ -869,9 +886,9 @@ describe('reopening a closed pro-forma without a conversion (area 2 unchanged)',
     const sut = ProformaStatus.untouched('ref-1');
     sut.saveTerms(0, terms, null, at(165_920_000n));
     sut.approve('awaiting', date(APPROVED_ON), at(165_920_000n));
-    sut.close('approved', 'سفارش تحویل شد', at(165_920_000n));
+    sut.close('approved', 'سفارش تحویل شد', at(165_920_000n), NOTHING_FREED);
 
-    sut.reopen('closed', 'بقیه سفارش', at(170_000_000n));
+    sut.reopen('closed', 'بقیه سفارش', at(170_000_000n), false);
 
     expect(
       sut

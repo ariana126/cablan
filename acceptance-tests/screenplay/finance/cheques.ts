@@ -9,6 +9,7 @@ import {
 } from '@serenity-js/core';
 import { Ensure, equals } from '@serenity-js/assertions';
 import { Enter } from '@serenity-js/web';
+import { performAsAnObserverOtherThanTheActor } from '../common/observer';
 import { WaitUntil } from '../common/polling';
 import { CustomerAccountPage } from '../ui/customer-account-page';
 import {
@@ -342,6 +343,24 @@ export const ensureTheAccountHistoryHas = (
 
 // ---------------------------------------------------------------------------------------------
 // Facts — over the API
+
+/**
+ * «درباره چک "…" تصمیمی گرفته نشده باشد» — checked, not arranged: it bounced, still settles what it
+ * paid, and nobody has marked it as awaiting collection.
+ */
+export const ensureNothingIsDecidedOfTheCheque = async (
+  receiptText: string,
+): Promise<void> => {
+  const { receipt, view } = await theReceiptNow(receiptText);
+  await performAsAnObserverOtherThanTheActor(
+    Ensure.that(
+      Question.about(`the bounced-cheque flags of ${receipt.label}`, () =>
+        view.flags.filter((flag) => flag.startsWith('bounced-cheque')),
+      ),
+      equals<string[]>(['bounced-cheque']),
+    ),
+  );
+};
 
 /** «پیش‌فاکتور "…" هشدار چک برگشتی نداشته باشد» — neither of the two flags on it. */
 export const ensureTheProformaHasNoBouncedChequeFlag = (

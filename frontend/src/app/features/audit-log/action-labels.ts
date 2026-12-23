@@ -46,6 +46,12 @@ export const ACTION_LABELS: Readonly<Record<AppAuditAction, string>> = {
   InvoiceTermsRemoved: 'حذف شرایط تسویه',
   ReturnDecided: 'تعیین تکلیف مرجوعی',
   ReturnDecisionUndone: 'برگشت تصمیم مرجوعی',
+  // Finance area 7b: changes of agreement.
+  LinkedAsReplacement: 'ثبت جایگزینی پیش‌فاکتور',
+  LinkedAsAddOn: 'ثبت الحاقیه پیش‌فاکتور',
+  LinkRemoved: 'حذف پیوند پیش‌فاکتور',
+  ProformaMoneyFreed: 'آزادسازی دریافتی‌های پیش‌فاکتور',
+  ReleaseUndone: 'برگشت آزادسازی پیش‌پرداخت',
 };
 
 /** The entries whose action reads better named for its record — the System Admin's maintenance

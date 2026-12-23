@@ -11,7 +11,7 @@ import {
   ReceiptView,
   SettlementView,
 } from '../../api/model';
-import { AppPaymentMethod } from './proformas-gateway';
+import { AppPaymentMethod, AppProformaRef, toAppProformaRef } from './proformas-gateway';
 import { AppReceiptRef, toAppReceiptRef } from './receipt-ref';
 import {
   AppReturnDecision,
@@ -133,6 +133,8 @@ export interface AppAccountObligation extends AppObligationRef {
   readonly dueDate: string;
   readonly methods: readonly AppPaymentMethod[];
   readonly settled: number;
+  /** Area 7b: what its pro-forma's close released, no longer owed. */
+  readonly released: number;
   readonly stillOwed: number;
 }
 
@@ -140,10 +142,11 @@ export interface AppAccountObligation extends AppObligationRef {
 export type AppUndoableSettlementKind = 'allocation' | 'credit-move' | 'credit-spend';
 
 /**
- * What settles an obligation or gives credit. A return's decision (area 7) makes the last two — what
- * it took off an obligation, what it gave as credit — and they are undone only with the decision.
+ * What settles an obligation or gives credit. A return's decision (area 7) makes the next two — what
+ * it took off an obligation, what it gave as credit — and they are undone only with the decision; a
+ * pro-forma's close (area 7b) the last, what it released, undone only by its reopening.
  */
-export type AppSettlementKind = AppUndoableSettlementKind | 'return' | 'return-credit';
+export type AppSettlementKind = AppUndoableSettlementKind | 'return' | 'return-credit' | 'release';
 
 /** An active settlement: a receipt allocated or moved to credit, credit spent, or a return's share. */
 export interface AppSettlement {
@@ -155,19 +158,23 @@ export interface AppSettlement {
   readonly by: string;
   /** An allocation's and a move to credit's. */
   readonly receipt: AppReceiptRef | null;
-  /** An allocation's, a credit spend's and a return's. */
+  /** An allocation's, a credit spend's, a return's and a release's. */
   readonly obligation: AppObligationRef | null;
   /** A return's and a return credit's. */
   readonly salesReturn: AppSalesReturnRef | null;
 }
 
-/** A settlement undone on its own: any but a return's, whose decision is undone as a whole. */
+/** A settlement undone on its own: not a return's nor a release, undone with what made them. */
 export type AppUndoableSettlement = AppSettlement & { readonly kind: AppUndoableSettlementKind };
 
 export function isUndoableSettlement(
   settlement: AppSettlement,
 ): settlement is AppUndoableSettlement {
-  return settlement.kind !== 'return' && settlement.kind !== 'return-credit';
+  return (
+    settlement.kind === 'allocation' ||
+    settlement.kind === 'credit-move' ||
+    settlement.kind === 'credit-spend'
+  );
 }
 
 export type AppAccountAction =
@@ -183,7 +190,9 @@ export type AppAccountAction =
   | 'return-cheque'
   | 'await-cheque'
   | 'decide-return'
-  | 'undo-return';
+  | 'undo-return'
+  | 'free-proforma'
+  | 'undo-release';
 
 /** One row of the account's history (a write of several rows is several entries). */
 export interface AppAccountEntry {
@@ -199,6 +208,8 @@ export interface AppAccountEntry {
   readonly obligation: AppObligationRef | null;
   /** A return's decision and its undo name it (area 7). */
   readonly salesReturn: AppSalesReturnRef | null;
+  /** The pro-forma ended or reopened, of a `free-proforma` or an `undo-release` (area 7b). */
+  readonly proforma: AppProformaRef | null;
 }
 
 /** One customer's account page: the list's figures and everything behind them. */
@@ -326,6 +337,7 @@ function toAppAccountObligation(view: Partial<AccountObligationView>): AppAccoun
     dueDate: view.dueDate ?? '',
     methods: view.methods ?? [],
     settled: view.settled ?? 0,
+    released: view.released ?? 0,
     stillOwed: view.stillOwed ?? 0,
   };
 }
@@ -353,6 +365,7 @@ function toAppEntry(view: Partial<AccountEntryView>): AppAccountEntry {
     receipt: toAppReceiptRef(view.receipt),
     obligation: toAppObligationRef(view.obligation),
     salesReturn: toAppSalesReturnRef(view.salesReturn),
+    proforma: toAppProformaRef(view.proforma),
   };
 }
 

@@ -38,10 +38,11 @@ export interface CountedSettlement {
     | 'credit-move'
     | 'credit-spend'
     | 'return'
-    | 'return-credit';
+    | 'return-credit'
+    | 'release';
   /** The receipt it takes money from: an allocation's and a move to credit's. */
   readonly receiptReference: string | null;
-  /** The obligation it settles: an allocation's, a credit spend's and a return's (area 7). */
+  /** The obligation it settles: an allocation's, a credit spend's, a return's (area 7) and a release's (area 7b). */
   readonly obligation: SettledObligationRef | null;
   /** In Rial, above 0. */
   readonly amount: bigint;
@@ -84,7 +85,7 @@ export function receiptAmounts(
   return { allocated, toCredit, unallocated: left > 0n ? left : 0n };
 }
 
-/** What is settled of an obligation (design §5.2): its active allocations and credit spends, and what returns took off it (area 7). */
+/** What is settled of an obligation (design §5.2): its active allocations and credit spends, what returns took off it (area 7), and what closing its pro-forma released (area 7b). */
 export function obligationSettled(
   obligation: SettledObligationRef,
   settlements: readonly CountedSettlement[],

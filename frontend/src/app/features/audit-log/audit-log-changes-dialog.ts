@@ -83,6 +83,11 @@ const ACTED_LABELS: Readonly<Record<AppAuditAction, string>> = {
   InvoiceTermsRemoved: 'شرایط تسویه حذف‌شده',
   ReturnDecided: 'مرجوعی تعیین تکلیف‌شده',
   ReturnDecisionUndone: 'تصمیم مرجوعی برگشته',
+  LinkedAsReplacement: 'جایگزینی ثبت‌شده',
+  LinkedAsAddOn: 'الحاقیه ثبت‌شده',
+  LinkRemoved: 'پیوند حذف‌شده',
+  ProformaMoneyFreed: 'دریافتی‌ها آزادشده',
+  ReleaseUndone: 'آزادسازی برگشته',
 };
 
 export interface AuditLogChangesDialogData {

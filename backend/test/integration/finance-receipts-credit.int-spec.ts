@@ -20,7 +20,7 @@ import { StubSalesDocuments } from '@finance/application/support/stub-sales-docu
 import { CustomerAccount } from '@finance/domain/customer-account.aggregate';
 import { CustomerAccountChanged } from '@finance/domain/exceptions/customer-account-changed.exception';
 import { ObligationNotFirm } from '@finance/domain/exceptions/obligation-not-firm.exception';
-import { ObligationSettled } from '@finance/domain/exceptions/obligation-settled.exception';
+import { ProformaEndingChanged } from '@finance/domain/exceptions/proforma-ending-changed.exception';
 import { CustomerAccountRepository } from '@finance/domain/service/customer-account.repository';
 import { SALES_DOCUMENTS } from '@finance/domain/service/sales-documents.port';
 import { CalendarDate } from '@finance/domain/value/calendar-date.vo';
@@ -51,8 +51,8 @@ import { Request, Response } from 'express';
 // its row, settlement and history entry with one `CustomerAccount` audit
 // entry in the version-guarded write's transaction (ADR 0007); its rollback;
 // two writes at one version leaving one; and the customer lock of design
-// §5.8 — an allocation and a void of the same customer's pro-forma never
-// both committing; and (area 5) the two decisions on a bounced cheque. The BRD's pro-forma of 100,000,000 approved 2026-12-03:
+// §5.8 — an allocation and a void of the same customer's pro-forma that
+// did not see it never both committing; and (area 5) the two decisions on a bounced cheque. The BRD's pro-forma of 100,000,000 approved 2026-12-03:
 // a firm prepayment of 30,000,000 (due 2026-12-06), forecasts after the
 // invoice of delivery 1. The sales data is a stub (no test reaches Nosa);
 // every case uses a fresh customer code and pro-forma reference and deletes
@@ -550,34 +550,58 @@ describe('customer accounts against Postgres (finance area 4)', () => {
     ).toEqual({ detailCode, openingCredit: 3_000_000n, version: 2 });
   });
 
-  it('never lets an allocation and a void of the customer’s pro-forma both commit: one always sees the other (the customer lock)', async () => {
+  it('never lets an allocation and a void that did not see it both commit: one always sees the other (the customer lock)', async () => {
     for (let round = 0; round < 3; round += 1) {
       const { code, proforma, receipt } = aCustomer();
-      const prepayment = await approvedWithBrdTerms(proforma.reference);
+      const { reference } = proforma;
+      const prepayment = await approvedWithBrdTerms(reference);
 
       const [allocation, voiding] = await Promise.allSettled([
-        allocate(code, receipt, proforma.reference, prepayment, 13_000_000n),
-        voidProforma(proforma.reference),
+        allocate(code, receipt, reference, prepayment, 13_000_000n),
+        voidProforma(reference),
       ]);
 
-      const status = await prisma.proformaStatusRecord.findUniqueOrThrow({
-        where: { reference: proforma.reference },
-      });
-      const settlements = await prisma.customerAccountSettlement.count({
-        where: { detailCode: code, undoneAt: null },
-      });
+      const { status, version } =
+        await prisma.proformaStatusRecord.findUniqueOrThrow({
+          where: { reference },
+        });
+      const { state, outReason } =
+        await prisma.proformaObligation.findUniqueOrThrow({
+          where: { id: prepayment },
+        });
+      const account = await loadAccount(code);
+      const onAccount = await auditEntriesFor(code);
+      const onProforma = await auditEntriesFor(reference);
+      const audited = {
+        account: onAccount.map(({ action }) => action),
+        proforma: onProforma.map(({ action }) => action),
+      };
       if (allocation.status === 'fulfilled') {
-        // The allocation committed first: the void saw it settled.
+        // The allocation committed first: a paid pro-forma may be voided
+        // (area 7b), but not by a user shown it would free nothing.
         expect(voiding.status).toBe('rejected');
         expect((voiding as PromiseRejectedResult).reason).toBeInstanceOf(
-          ObligationSettled,
+          ProformaEndingChanged,
         );
-        expect([status.status, settlements]).toEqual(['approved', 1]);
+        expect([status, version]).toEqual(['approved', 3]);
+        expect([state, outReason]).toEqual(['active', null]);
+        expect([account?.version(), account?.creditBalance()]).toEqual([1, 0n]);
+        expect(
+          account
+            ?.settlements()
+            .map(({ kind, amount, active }) => [kind, amount, active]),
+        ).toEqual([['allocation', 13_000_000n, true]]);
+        expect(audited.account).toEqual(['ReceiptAllocated']);
+        expect(audited.proforma).not.toContain('Voided');
       } else {
         // The void committed first: the allocation saw the obligation out.
         expect(voiding.status).toBe('fulfilled');
         expect(allocation.reason).toBeInstanceOf(ObligationNotFirm);
-        expect([status.status, settlements]).toEqual(['void', 0]);
+        expect([status, version]).toEqual(['void', 4]);
+        expect([state, outReason]).toEqual(['out', 'voided']);
+        expect(account).toBeNull();
+        expect(audited.account).toEqual([]);
+        expect(audited.proforma.at(-1)).toBe('Voided');
       }
     }
   });

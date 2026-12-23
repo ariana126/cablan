@@ -15,8 +15,12 @@ import {
 } from './proforma-status.aggregate';
 import { CalendarDate } from './value/calendar-date.vo';
 import { DeliverySchedule } from './value/delivery-schedule';
+import { NOTHING_FREED } from './value/proforma-ending';
 import { ProformaSummary } from './value/proforma-summary';
 import { SettledObligations } from './value/settled-obligations';
+
+/** A void and a close that nothing blocks, freeing nothing. */
+const UNBLOCKED = { void: NOTHING_FREED, close: NOTHING_FREED };
 
 // 2026-12-20 10:00 in Tehran.
 const NOW = new Date('2026-12-20T06:30:00.000Z');
@@ -93,10 +97,9 @@ describe('ProformaStatus', () => {
       expect(sut.status()).toBe('awaiting');
       expect(sut.approvalDate()).toBeNull();
       expect(sut.moves()).toEqual([]);
-      expect(sut.allowedMoves(SettledObligations.none())).toEqual([
-        'approve',
-        'void',
-      ]);
+      expect(
+        sut.allowedMoves(SettledObligations.none(), UNBLOCKED, false),
+      ).toEqual(['approve', 'void']);
     });
   });
 
@@ -120,11 +123,9 @@ describe('ProformaStatus', () => {
           invoiceReference: null,
         },
       ]);
-      expect(sut.allowedMoves(SettledObligations.none())).toEqual([
-        'step-back',
-        'void',
-        'close',
-      ]);
+      expect(
+        sut.allowedMoves(SettledObligations.none(), UNBLOCKED, false),
+      ).toEqual(['step-back', 'void', 'close']);
     });
 
     it('approves on today, in Tehran, when no date is given', () => {
@@ -264,9 +265,9 @@ describe('ProformaStatus', () => {
     it('refuses a move when the status moved meanwhile, before any other check', () => {
       const sut = approved();
 
-      expect(() => sut.voidProforma('awaiting', '', context())).toThrow(
-        ProformaStatusChanged,
-      );
+      expect(() =>
+        sut.voidProforma('awaiting', '', context(), NOTHING_FREED),
+      ).toThrow(ProformaStatusChanged);
       expect(() =>
         sut.approve('awaiting', date('2030-01-01'), context()),
       ).toThrow(ProformaStatusChanged);
@@ -338,10 +339,12 @@ describe('ProformaStatus', () => {
     it('voids an awaiting pro-forma, leaving reopen as the one move', () => {
       const sut = ProformaStatus.untouched('ref-1');
 
-      sut.voidProforma('awaiting', 'مشتری منصرف شد', context());
+      sut.voidProforma('awaiting', 'مشتری منصرف شد', context(), NOTHING_FREED);
 
       expect(sut.status()).toBe('void');
-      expect(sut.allowedMoves(SettledObligations.none())).toEqual(['reopen']);
+      expect(
+        sut.allowedMoves(SettledObligations.none(), UNBLOCKED, false),
+      ).toEqual(['reopen']);
       expect(sut.releaseEvents()).toStrictEqual([
         new ProformaVoided(
           'ref-1',
@@ -358,7 +361,7 @@ describe('ProformaStatus', () => {
     it('voids an approved pro-forma', () => {
       const sut = approved();
 
-      sut.voidProforma('approved', 'دلیل', context());
+      sut.voidProforma('approved', 'دلیل', context(), NOTHING_FREED);
 
       expect(sut.status()).toBe('void');
     });
@@ -370,6 +373,7 @@ describe('ProformaStatus', () => {
         'awaiting',
         'دلیل',
         context({ proforma: proforma({ validUntil: date('2026-12-01') }) }),
+        NOTHING_FREED,
       );
 
       expect(sut.status()).toBe('void');
@@ -378,9 +382,9 @@ describe('ProformaStatus', () => {
     it('requires a reason', () => {
       const sut = ProformaStatus.untouched('ref-1');
 
-      expect(() => sut.voidProforma('awaiting', ' ', context())).toThrow(
-        ReasonRequired,
-      );
+      expect(() =>
+        sut.voidProforma('awaiting', ' ', context(), NOTHING_FREED),
+      ).toThrow(ReasonRequired);
     });
   });
 
@@ -388,10 +392,12 @@ describe('ProformaStatus', () => {
     it('closes an approved pro-forma', () => {
       const sut = approved();
 
-      sut.close('approved', 'تسویه شد', context());
+      sut.close('approved', 'تسویه شد', context(), NOTHING_FREED);
 
       expect(sut.status()).toBe('closed');
-      expect(sut.allowedMoves(SettledObligations.none())).toEqual(['reopen']);
+      expect(
+        sut.allowedMoves(SettledObligations.none(), UNBLOCKED, false),
+      ).toEqual(['reopen']);
       expect(sut.releaseEvents()).toStrictEqual([
         new ProformaClosed(
           'ref-1',
@@ -408,18 +414,18 @@ describe('ProformaStatus', () => {
     it('is not allowed on an awaiting pro-forma', () => {
       const sut = ProformaStatus.untouched('ref-1');
 
-      expect(() => sut.close('awaiting', 'دلیل', context())).toThrow(
-        ProformaMoveNotAllowed,
-      );
+      expect(() =>
+        sut.close('awaiting', 'دلیل', context(), NOTHING_FREED),
+      ).toThrow(ProformaMoveNotAllowed);
     });
   });
 
   describe('reopen', () => {
     it('returns a void voided from awaiting to awaiting', () => {
       const sut = ProformaStatus.untouched('ref-1');
-      sut.voidProforma('awaiting', 'دلیل', context());
+      sut.voidProforma('awaiting', 'دلیل', context(), NOTHING_FREED);
 
-      sut.reopen('void', 'اشتباه بود', context());
+      sut.reopen('void', 'اشتباه بود', context(), false);
 
       expect(sut.status()).toBe('awaiting');
       expect(sut.approvalDate()).toBeNull();
@@ -427,9 +433,9 @@ describe('ProformaStatus', () => {
 
     it('returns a void voided from approved to approved, with its earlier approval date', () => {
       const sut = approved('2026-12-18');
-      sut.voidProforma('approved', 'دلیل', context());
+      sut.voidProforma('approved', 'دلیل', context(), NOTHING_FREED);
 
-      sut.reopen('void', 'اشتباه بود', context());
+      sut.reopen('void', 'اشتباه بود', context(), false);
 
       expect(sut.status()).toBe('approved');
       expect(sut.approvalDate()?.asString()).toBe('2026-12-18');
@@ -449,12 +455,13 @@ describe('ProformaStatus', () => {
 
     it('returns a closed pro-forma to approved with its earlier approval date, even expired', () => {
       const sut = approved('2026-12-18');
-      sut.close('approved', 'دلیل', context());
+      sut.close('approved', 'دلیل', context(), NOTHING_FREED);
 
       sut.reopen(
         'closed',
         'اشتباه بود',
         context({ proforma: proforma({ validUntil: date('2026-12-19') }) }),
+        false,
       );
 
       expect(sut.status()).toBe('approved');
@@ -463,18 +470,23 @@ describe('ProformaStatus', () => {
 
     it('is not allowed on an open pro-forma', () => {
       expect(() =>
-        ProformaStatus.untouched('ref-1').reopen('awaiting', 'دلیل', context()),
+        ProformaStatus.untouched('ref-1').reopen(
+          'awaiting',
+          'دلیل',
+          context(),
+          false,
+        ),
       ).toThrow(ProformaMoveNotAllowed);
-      expect(() => approved().reopen('approved', 'دلیل', context())).toThrow(
-        ProformaMoveNotAllowed,
-      );
+      expect(() =>
+        approved().reopen('approved', 'دلیل', context(), false),
+      ).toThrow(ProformaMoveNotAllowed);
     });
 
     it('requires a reason', () => {
       const sut = approved();
-      sut.close('approved', 'دلیل', context());
+      sut.close('approved', 'دلیل', context(), NOTHING_FREED);
 
-      expect(() => sut.reopen('closed', null, context())).toThrow(
+      expect(() => sut.reopen('closed', null, context(), false)).toThrow(
         ReasonRequired,
       );
     });
@@ -513,7 +525,7 @@ describe('ProformaStatus', () => {
         ...NO_SETTLEMENT,
       });
 
-      sut.close('approved', 'دلیل', context());
+      sut.close('approved', 'دلیل', context(), NOTHING_FREED);
 
       expect(sut.loadedMoveCount()).toBe(1);
       expect(sut.movesSinceLoad()).toEqual([

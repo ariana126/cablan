@@ -3,6 +3,7 @@ import { QueryHandlers } from '@finance/application/queries';
 import { CustomerAccountReader } from '@finance/application/service/customer-account.reader';
 import { InvoiceAgreementReader } from '@finance/application/service/invoice-agreement.reader';
 import { InvoiceConversionReader } from '@finance/application/service/invoice-conversion.reader';
+import { ProformaLinkReader } from '@finance/application/service/proforma-link.reader';
 import { ProformaObligationReader } from '@finance/application/service/proforma-obligation.reader';
 import { ProformaStatusReader } from '@finance/application/service/proforma-status.reader';
 import { ReturnDecisionReader } from '@finance/application/service/return-decision.reader';
@@ -24,6 +25,7 @@ import { PrismaInvoiceAgreementReader } from './persistence/invoice-agreement.re
 import { PrismaInvoiceAgreementRepository } from './persistence/invoice-agreement.repository';
 import { PrismaInvoiceConversionReader } from './persistence/invoice-conversion.reader';
 import { PrismaObligationSettlements } from './persistence/obligation-settlements';
+import { PrismaProformaLinkReader } from './persistence/proforma-link.reader';
 import { PrismaProformaObligationReader } from './persistence/proforma-obligation.reader';
 import { PrismaProformaStatusReader } from './persistence/proforma-status.reader';
 import { PrismaProformaStatusRepository } from './persistence/proforma-status.repository';
@@ -86,6 +88,10 @@ export class FinanceModule {
         {
           provide: ReturnDecisionReader,
           useClass: PrismaReturnDecisionReader,
+        },
+        {
+          provide: ProformaLinkReader,
+          useClass: PrismaProformaLinkReader,
         },
         ...startDateProviders(settings),
         ...salesDocumentProviders(settings),

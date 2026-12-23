@@ -22,6 +22,7 @@ import { SettlementTermsExceedFinalAmount } from '@finance/domain/exceptions/set
 import { ProformaStatus } from '@finance/domain/proforma-status.aggregate';
 import { CalendarDate } from '@finance/domain/value/calendar-date.vo';
 import { FinanceStartDate } from '@finance/domain/value/finance-start-date.vo';
+import { NOTHING_FREED } from '@finance/domain/value/proforma-ending';
 import { ProformaSummary } from '@finance/domain/value/proforma-summary';
 import { SettledObligations } from '@finance/domain/value/settled-obligations';
 import { SettlementTerm } from '@finance/domain/value/settlement-term';
@@ -140,13 +141,18 @@ describe('SaveSettlementTermsHandler', () => {
     const { sut, statuses } = makeSut();
     statuses.commitsBeforeNextSave(() => {
       const other = ProformaStatus.untouched('ref-1');
-      other.voidProforma('awaiting', 'دلیل', {
-        proforma: proforma(),
-        by: { userId: 'u', name: 'کریمی' },
-        at: NOW,
-        settled: SettledObligations.none(),
-        invoicesWithDecidedReturns: new Set<string>(),
-      });
+      other.voidProforma(
+        'awaiting',
+        'دلیل',
+        {
+          proforma: proforma(),
+          by: { userId: 'u', name: 'کریمی' },
+          at: NOW,
+          settled: SettledObligations.none(),
+          invoicesWithDecidedReturns: new Set<string>(),
+        },
+        NOTHING_FREED,
+      );
       return other;
     });
 

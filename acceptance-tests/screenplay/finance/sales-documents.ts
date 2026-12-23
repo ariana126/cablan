@@ -228,6 +228,24 @@ export const ChangeTheProformaInNosa = (
 };
 
 /**
+ * «پیش‌فاکتور … در نوسا حذف شده باشد» (area 7b) — only the last one seeded: dropping another would
+ * hand its key (`in-memory-<n>`) to the pro-forma after it.
+ */
+export const DeleteTheProformaInNosa = (number: string): Task => {
+  const last = proformasInNosa[proformasInNosa.length - 1];
+  if (last?.series !== 20 || last.number !== number) {
+    throw new Error(
+      `Pro-forma ${number} is not the last one this scenario put in Nosa, so it can't be deleted ` +
+        "without changing another one's reference.",
+    );
+  }
+  return Task.where(
+    d`#actor deletes pro-forma ${number} in Nosa`,
+    RecordProformasInNosa(proformasInNosa.slice(0, -1)),
+  );
+};
+
+/**
  * Exactly these invoices are in Nosa (area 3):
  * `POST testing/finance/invoices` replaces every in-memory invoice (the finance test reset clears
  * them). An invoice's `reference` is derived from its number, so a re-seed keeps it.

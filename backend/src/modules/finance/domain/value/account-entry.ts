@@ -16,6 +16,8 @@ export const ACCOUNT_ACTIONS = [
   'await-cheque',
   'decide-return',
   'undo-return',
+  'free-proforma',
+  'undo-release',
 ] as const;
 export type AccountAction = (typeof ACCOUNT_ACTIONS)[number];
 
@@ -25,7 +27,10 @@ export type AccountAction = (typeof ACCOUNT_ACTIONS)[number];
  * `version`), so the account's version is the last entry's. A cheque
  * returned to unpaid (area 5) is its own entry and then one per settlement
  * undone, all of one version and reason. A return decision and its undo
- * (area 7) are one entry each, `amount` the return's. `reason` is
+ * (area 7) are one entry each, `amount` the return's. A pro-forma voided or
+ * closed (area 7b) is one `free-proforma` entry naming it, `amount` the
+ * total to credit (0 when none), then one per settlement undone or made, a
+ * release's being `free-proforma` too, with its obligation. `reason` is
  * `null` where the action needs none; `amount` is the settlement's, or the
  * opening credit set (`null` for a set-aside, a bring-back or a decision on a bounced cheque).
  */
@@ -43,4 +48,6 @@ export interface AccountEntry {
   readonly settlementId: string | null;
   /** The return decision it made or undid (area 7); absent for any other action. */
   readonly returnDecisionId?: string;
+  /** The pro-forma whose payments a `free-proforma` freed (area 7b); absent for any other entry — a settlement's names its document in `obligation`. */
+  readonly proformaReference?: string;
 }

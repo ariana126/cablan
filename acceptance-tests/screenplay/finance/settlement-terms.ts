@@ -117,7 +117,7 @@ export const AMOUNT_KIND_OPTIONS: Record<AmountKind, string> = {
   remainder: 'الباقی',
 };
 
-const DUE_BASIS_OPTIONS: Record<DueBasis, string> = {
+export const DUE_BASIS_OPTIONS: Record<DueBasis, string> = {
   date: 'تاریخ ثابت',
   'after-approval': 'پس از تأیید',
   'after-delivery': 'پس از تحویل',
@@ -837,6 +837,11 @@ export const ensureTheProformaHasNoObligations = (
     ),
   );
 
+/** «پیش‌فاکتور … تعهد فعالی نداشته باشد» — those taken out may remain. */
+export const ensureTheProformaHasNoActiveObligations = (
+  number: string,
+): Promise<void> => ensureTheObligationsAre(number, [], { activeOnly: true });
+
 /** «پیش‌فاکتور … N تعهد خارج از محاسبه داشته باشد». */
 export const ensureTheNumberOfOutObligationsIs = (
   number: string,
@@ -1153,7 +1158,7 @@ const WaitForThePageToShowTheTerms = (terms: readonly TermBody[]): Activity =>
  * section sits below the fold: `isVisible()` hit-tests the viewport, so they are waited for as
  * present and `Click` scrolls them into view.
  */
-const OpenTheTermsDialog = (number: string): Activity[] => [
+export const OpenTheTermsDialog = (number: string): Activity[] => [
   OpenTheProforma(number),
   WaitUntil(ProformaSettlement.editTermsButton(), isPresent()),
   Click.on(ProformaSettlement.editTermsButton()),

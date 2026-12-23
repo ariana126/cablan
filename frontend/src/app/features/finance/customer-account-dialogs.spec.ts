@@ -30,6 +30,7 @@ const PREPAYMENT: AppAccountObligation = {
   dueDate: '2026-12-13',
   methods: ['cash', 'cheque'],
   settled: 0,
+  released: 0,
   stillOwed: 49776000,
 };
 
@@ -43,6 +44,7 @@ const INSTALMENT: AppAccountObligation = {
   dueDate: '2027-01-10',
   methods: ['credit'],
   settled: 5000000,
+  released: 0,
   stillOwed: 15000000,
 };
 
@@ -51,6 +53,7 @@ const SETTLED: AppAccountObligation = {
   obligationId: 'o-3',
   title: 'پیش‌پرداخت دوم',
   settled: 49776000,
+  released: 0,
   stillOwed: 0,
 };
 

@@ -94,6 +94,10 @@ import { TemporaryProductRegistrationEnabledAuditHandler } from '@audit-logging/
 import { InvoiceTermsChangedAuditHandler } from './finance/invoice-terms-changed.handler';
 import { InvoiceTermsRegisteredAuditHandler } from './finance/invoice-terms-registered.handler';
 import { InvoiceTermsRemovedAuditHandler } from './finance/invoice-terms-removed.handler';
+import { ProformaLinkRemovedAuditHandler } from './finance/proforma-link-removed.handler';
+import { ProformaLinkedAuditHandler } from './finance/proforma-linked.handler';
+import { ProformaMoneyFreedAuditHandler } from './finance/proforma-money-freed.handler';
+import { ReleaseUndoneAuditHandler } from './finance/release-undone.handler';
 
 export const EventHandlers = [
   // identity
@@ -207,4 +211,9 @@ export const EventHandlers = [
   InvoiceTermsRegisteredAuditHandler,
   InvoiceTermsChangedAuditHandler,
   InvoiceTermsRemovedAuditHandler,
+  // finance, area 7b: changes of agreement.
+  ProformaLinkedAuditHandler,
+  ProformaLinkRemovedAuditHandler,
+  ProformaMoneyFreedAuditHandler,
+  ReleaseUndoneAuditHandler,
 ];

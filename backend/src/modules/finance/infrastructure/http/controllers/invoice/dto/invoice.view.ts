@@ -252,7 +252,7 @@ export class InvoiceObligationView {
   }
 }
 
-/** A pro-forma of the customer not fully invoiced yet: the invoice may really belong to it. */
+/** An approved pro-forma of the customer not fully invoiced yet: the invoice may really belong to it. */
 export class OpenProformaView {
   @ApiProperty({ example: 'in-memory-2' })
   proformaReference: string;
@@ -331,7 +331,7 @@ export class InvoiceDetailView extends InvoiceListItemView {
     type: OpenProformaView,
     isArray: true,
     description:
-      'The customer’s approved or closed pro-formas not fully invoiced, by number',
+      'The customer’s approved pro-formas not fully invoiced, by number',
   })
   openProformas: OpenProformaView[];
 

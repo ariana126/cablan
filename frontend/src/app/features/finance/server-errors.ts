@@ -2,6 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 
 import { PROBLEM, ProblemDetails, toProblemDetails } from '../../core/http/problem-details';
 import { formatPersianNumber } from '../../core/i18n/persian-numerals';
+import { CANDIDATE_REFUSALS, ENDING_BLOCK_REASONS } from './link-labels';
 import {
   RETURN_BLOCK_REASONS,
   RETURN_FORECAST_AMOUNT_RANGE,
@@ -30,15 +31,22 @@ const MESSAGES: Readonly<Record<string, string>> = {
   [PROBLEM.proformaNotFound]: 'این پیش‌فاکتور دیگر در پیش‌فاکتورهای فروش نوسا نیست.',
   [PROBLEM.salesDataUnavailable]: 'اطلاعات نوسا در دسترس نیست. کمی بعد دوباره تلاش کنید.',
   // Finance area 3: a step back or a void while an invoice is converted.
-  [PROBLEM.proformaHasConvertedInvoices]:
-    'این پیش‌فاکتور فاکتور تبدیل‌شده دارد؛ ابتدا تبدیل‌ها را برگردانید.',
+  [PROBLEM.proformaHasConvertedInvoices]: ENDING_BLOCK_REASONS['converted-invoices'],
+  // Finance area 7b: what else stands in a void's or a close's way, and a replaced one's reopening.
+  [PROBLEM.proformaHasUnconvertedInvoices]: ENDING_BLOCK_REASONS['unconverted-invoice'],
+  [PROBLEM.proformaSettledFromAnotherAccount]: ENDING_BLOCK_REASONS['other-account'],
+  [PROBLEM.proformaChequeBounced]: ENDING_BLOCK_REASONS['bounced-cheque'],
+  [PROBLEM.proformaWithoutDetailCode]: ENDING_BLOCK_REASONS['no-detail-code'],
+  [PROBLEM.proformaEndingChanged]:
+    'دریافتی‌ها یا تعهدات این پیش‌فاکتور تغییر کرده است؛ دوباره ببینید.',
+  [PROBLEM.proformaReplaced]: 'این پیش‌فاکتور جایگزین شده است؛ ابتدا پیوند جایگزینی را حذف کنید.',
 };
 
 const OBLIGATION_SETTLED = 'این تعهد تسویه شده است؛ ابتدا تخصیص‌های آن را برگردانید.';
 
 /**
  * Finance area 4's refusal of an area 1–3 write that would take out a settled obligation — a step
- * back, a void, a terms save, a conversion undo — naming the obligations when the API lists them.
+ * back, a terms save, a conversion undo — naming the obligations when the API lists them.
  */
 function obligationSettledMessage(problem: ProblemDetails): string {
   const titles = (problem.obligations ?? []).map((title) => `«${title}»`).join('، ');
@@ -74,6 +82,35 @@ export function proformaMoveRefusal(error: unknown): ProformaMoveRefusal {
 /** Someone else moved the pro-forma since the page read it: the page must read it again. */
 export function isProformaStatusChanged(error: unknown): boolean {
   return toProblemDetails(error)?.type === PROBLEM.proformaStatusChanged;
+}
+
+/** What stands in an ending's way or changed what it would do (area 7b), for a move and a replacement. */
+const ENDING_STALE = [
+  PROBLEM.proformaHasConvertedInvoices,
+  PROBLEM.proformaHasUnconvertedInvoices,
+  PROBLEM.proformaSettledFromAnotherAccount,
+  PROBLEM.proformaChequeBounced,
+  PROBLEM.proformaWithoutDetailCode,
+  PROBLEM.proformaEndingChanged,
+];
+
+/**
+ * The refusals of a move with a reason that nothing in its dialog can put right: the page offered it,
+ * so the pro-forma, its invoices or its money is no longer as the page showed it.
+ */
+const MOVE_STALE: ReadonlySet<string> = new Set([
+  PROBLEM.proformaStatusChanged,
+  PROBLEM.proformaMoveNotAllowed,
+  PROBLEM.proformaNotFound,
+  PROBLEM.proformaReplaced,
+  PROBLEM.obligationSettled,
+  ...ENDING_STALE,
+]);
+
+/** The page must read the pro-forma again, and the open dialog send nothing more. */
+export function isProformaMoveStale(error: unknown): boolean {
+  const type = toProblemDetails(error)?.type;
+  return type !== undefined && MOVE_STALE.has(type);
 }
 
 const SETTLEMENT_GENERIC = 'تغییرات ثبت نشد. دوباره تلاش کنید.';
@@ -239,8 +276,7 @@ const ACCOUNT_MESSAGES: Readonly<Record<string, string>> = {
   [PROBLEM.obligationNotFound]: OBLIGATION_NOT_FOUND,
   [PROBLEM.obligationOfAnotherCustomer]: 'این تعهد متعلق به مشتری دیگری است.',
   [PROBLEM.obligationNotFirm]: 'فقط تعهد قطعی فعال تسویه می شود.',
-  [PROBLEM.proformaSettledFromAnotherAccount]:
-    'این پیش‌فاکتور تسویه‌هایی از حساب مشتری دیگری دارد؛ ابتدا آن‌ها را برگردانید.',
+  [PROBLEM.proformaSettledFromAnotherAccount]: ENDING_BLOCK_REASONS['other-account'],
   // Finance area 3b: an invoice's obligation is settled here like a pro-forma's.
   [PROBLEM.salesInvoiceNotFound]: SALES_INVOICE_NOT_FOUND,
   [PROBLEM.invoiceSettledFromAnotherAccount]:
@@ -406,4 +442,75 @@ export function isObligationSettled(error: unknown): boolean {
 export function isInvoiceStale(error: unknown): boolean {
   const type = toProblemDetails(error)?.type;
   return type === PROBLEM.invoiceAgreementChanged || type === PROBLEM.salesInvoiceAmountChanged;
+}
+
+/**
+ * Finance area 7b's refusals of a link between pro-formas and of its removal, by problem `type`,
+ * worded as the pinned contract words them for the API; «این پیش‌فاکتور» in an ending's is the one
+ * chosen. A missing reason is the «دلیل» field's error; everything else the open dialog's alert.
+ */
+const LINK_MESSAGES: Readonly<Record<string, string>> = {
+  ...Object.fromEntries(ENDING_STALE.map((type) => [type, MESSAGES[type]])),
+  [PROBLEM.proformaNotFound]: MESSAGES[PROBLEM.proformaNotFound],
+  [PROBLEM.proformaChanged]: SETTLEMENT_MESSAGES[PROBLEM.proformaChanged],
+  [PROBLEM.proformaNotLinkable]: 'برای پیش‌فاکتور باطل، مختومه یا بدون مشتری پیوند ثبت نمی شود.',
+  [PROBLEM.proformaAlreadyLinked]: 'این پیش‌فاکتور پیوند دیگری دارد؛ ابتدا آن را حذف کنید.',
+  [PROBLEM.linkedProformaNotFound]: 'پیش‌فاکتور قبلی یافت نشد.',
+  [PROBLEM.linkedProformaOfAnotherCustomer]: 'پیش‌فاکتور قبلی برای مشتری دیگری است.',
+  [PROBLEM.proformaStatusChanged]:
+    'وضعیت پیش‌فاکتور انتخاب‌شده در این فاصله تغییر کرده است؛ دوباره ببینید.',
+  [PROBLEM.proformaLinkCircular]: CANDIDATE_REFUSALS.circular,
+  [PROBLEM.proformaAlreadyReplaced]: CANDIDATE_REFUSALS['already-replaced'],
+  [PROBLEM.proformaVoid]: CANDIDATE_REFUSALS.void,
+  [PROBLEM.proformaLinkNotFound]: 'این پیوند یافت نشد.',
+  [PROBLEM.validationError]: 'اطلاعات واردشده کامل یا درست نیست.',
+  [PROBLEM.salesDataUnavailable]: MESSAGES[PROBLEM.salesDataUnavailable],
+};
+
+export function linkRefusal(error: unknown): ProformaMoveRefusal {
+  const alert = (message: string): ProformaMoveRefusal => ({ message, onReason: false });
+  if (error instanceof HttpErrorResponse && error.status === 403) {
+    return alert(ACCESS_DENIED);
+  }
+  const problem = toProblemDetails(error);
+  if (problem === undefined) {
+    return alert(
+      error instanceof HttpErrorResponse && error.status === 0 ? UNREACHABLE : SETTLEMENT_GENERIC,
+    );
+  }
+  if (problem.type === PROBLEM.proformaMoveReasonRequired) {
+    return { message: REASON_REQUIRED, onReason: true };
+  }
+  return alert(LINK_MESSAGES[problem.type] ?? SETTLEMENT_GENERIC);
+}
+
+const LINK_HOLDER_STALE: ReadonlySet<string> = new Set([
+  PROBLEM.proformaNotFound,
+  PROBLEM.proformaChanged,
+  PROBLEM.proformaNotLinkable,
+  PROBLEM.proformaAlreadyLinked,
+  PROBLEM.proformaLinkNotFound,
+]);
+
+const LINK_TARGET_STALE: ReadonlySet<string> = new Set([
+  PROBLEM.linkedProformaNotFound,
+  PROBLEM.linkedProformaOfAnotherCustomer,
+  PROBLEM.proformaStatusChanged,
+  PROBLEM.proformaLinkCircular,
+  PROBLEM.proformaAlreadyReplaced,
+  PROBLEM.proformaVoid,
+  ...ENDING_STALE,
+]);
+
+/**
+ * Which side of a refused link is no longer as it was shown: the `proforma` itself, so the dialog can
+ * send nothing more, or the chosen `target`, so it reads its choices again. `undefined` for a refusal
+ * that can be put right or sent again.
+ */
+export function linkStaleness(error: unknown): 'proforma' | 'target' | undefined {
+  const type = toProblemDetails(error)?.type ?? '';
+  if (LINK_HOLDER_STALE.has(type)) {
+    return 'proforma';
+  }
+  return LINK_TARGET_STALE.has(type) ? 'target' : undefined;
 }

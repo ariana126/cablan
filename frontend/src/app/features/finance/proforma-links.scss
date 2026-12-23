@@ -1,0 +1,44 @@
+.links {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.link {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cablan-space-2);
+  padding: var(--cablan-space-3) var(--cablan-space-4);
+
+  & + & {
+    border-block-start: 1px solid var(--mat-sys-outline-variant);
+  }
+}
+
+.link__facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cablan-space-2) var(--cablan-space-3);
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+/* In the user's own words, so its line breaks are kept. */
+.link__reason {
+  color: var(--mat-sys-on-surface-variant);
+  white-space: pre-line;
+}
+
+.link a {
+  color: var(--mat-sys-primary);
+}
+
+.links-empty {
+  margin: 0;
+  padding: var(--cablan-space-4);
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--mat-sys-body-medium);
+}

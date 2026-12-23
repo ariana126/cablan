@@ -34,9 +34,11 @@ import { CustomerAccount } from '@finance/domain/customer-account.aggregate';
 import { SalesInvoiceNotFound } from '@finance/domain/exceptions/sales-invoice-not-found.exception';
 import { ProformaStatus } from '@finance/domain/proforma-status.aggregate';
 import { CalendarDate } from '@finance/domain/value/calendar-date.vo';
+import { NOTHING_FREED } from '@finance/domain/value/proforma-ending';
 import { ReturnDecisionRequest } from '@finance/domain/value/return-decision';
 import { ReturnPart } from '@finance/domain/value/return-part';
 import { SettledObligations } from '@finance/domain/value/settled-obligations';
+import { ImmediateUnitOfWork } from '@framework/application/support/immediate-unit-of-work';
 
 import { GetCustomerAccountHandler } from './get-customer-account/get-customer-account.handler';
 import { GetCustomerAccountQuery } from './get-customer-account/get-customer-account.query';
@@ -99,6 +101,9 @@ async function makeSut(
     accounts,
     clock,
     accounts,
+    statuses,
+    statuses,
+    new ImmediateUnitOfWork(),
   );
   const invoicePage = new GetInvoiceHandler(
     salesDocuments,
@@ -303,7 +308,7 @@ describe('an undecided sales return', () => {
 
   it('on a closed pro-forma can be decided, but not put back into forecast', async () => {
     const record = convertedProforma(AT);
-    record.close('approved', 'پایان', proformaContext());
+    record.close('approved', 'پایان', proformaContext(), NOTHING_FREED);
     const { account } = await makeSut([RETURN_7811], record);
 
     const {

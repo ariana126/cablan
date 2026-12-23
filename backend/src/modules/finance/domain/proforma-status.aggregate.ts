@@ -9,7 +9,10 @@ import { ProformaApproved } from './events/proforma-approved.event';
 import { ProformaClosed } from './events/proforma-closed.event';
 import { ProformaDeliveriesChanged } from './events/proforma-deliveries-changed.event';
 import { ProformaDeliveriesRegistered } from './events/proforma-deliveries-registered.event';
+import { ProformaLinkRemoved } from './events/proforma-link-removed.event';
+import { ProformaLinked } from './events/proforma-linked.event';
 import { ProformaReopened } from './events/proforma-reopened.event';
+import { ProformaSnapshot } from './events/proforma-snapshot';
 import { ProformaStatusMoved } from './events/proforma-status-moved.event';
 import { ProformaSteppedBack } from './events/proforma-stepped-back.event';
 import { ProformaTermsChanged } from './events/proforma-terms-changed.event';
@@ -28,12 +31,20 @@ import { InvoiceConversionNotFound } from './exceptions/invoice-conversion-not-f
 import { InvoiceReturnDecided } from './exceptions/invoice-return-decided.exception';
 import { ObligationSettled } from './exceptions/obligation-settled.exception';
 import { ObligationsMismatch } from './exceptions/obligations-mismatch.exception';
+import { ProformaAlreadyLinked } from './exceptions/proforma-already-linked.exception';
 import { ProformaChanged } from './exceptions/proforma-changed.exception';
+import { ProformaChequeBounced } from './exceptions/proforma-cheque-bounced.exception';
 import { ProformaExpired } from './exceptions/proforma-expired.exception';
 import { ProformaHasConvertedInvoices } from './exceptions/proforma-has-converted-invoices.exception';
+import { ProformaHasUnconvertedInvoices } from './exceptions/proforma-has-unconverted-invoices.exception';
+import { ProformaLinkNotFound } from './exceptions/proforma-link-not-found.exception';
 import { ProformaMoveNotAllowed } from './exceptions/proforma-move-not-allowed.exception';
 import { ProformaNotApproved } from './exceptions/proforma-not-approved.exception';
+import { ProformaNotLinkable } from './exceptions/proforma-not-linkable.exception';
+import { ProformaReplaced } from './exceptions/proforma-replaced.exception';
+import { ProformaSettledFromAnotherAccount } from './exceptions/proforma-settled-from-another-account.exception';
 import { ProformaStatusChanged } from './exceptions/proforma-status-changed.exception';
+import { ProformaWithoutDetailCode } from './exceptions/proforma-without-detail-code.exception';
 import { ReturnedForecastConverted } from './exceptions/returned-forecast-converted.exception';
 import { SettlementNotEditable } from './exceptions/settlement-not-editable.exception';
 import { SettlementTermsIncomplete } from './exceptions/settlement-terms-incomplete.exception';
@@ -59,10 +70,24 @@ import {
   returnedForecastTitle,
 } from './value/obligation';
 import {
+  blockedEnding,
+  EndingBlocker,
+  EndingFacts,
+  endingOf,
+  NOTHING_FREED,
+  ProformaEnding,
+  releaseUnused,
+} from './value/proforma-ending';
+import {
   invoiceFlags,
   ProformaFlag,
   settlementFlags,
 } from './value/proforma-flags';
+import {
+  LinkKind,
+  ProformaLink,
+  ProformaLinkView,
+} from './value/proforma-link';
 import { ProformaActor, ProformaMove } from './value/proforma-move';
 import {
   PROFORMA_MOVE_NAMES,
@@ -114,6 +139,12 @@ export interface ReturnedToForecast {
   readonly dueDate: CalendarDate;
 }
 
+/** What voiding and closing a pro-forma now would do; `null` for a move that is not to be offered. */
+export interface ProformaEndings {
+  readonly void: ProformaEnding | null;
+  readonly close: ProformaEnding | null;
+}
+
 /** Where each move may start, and where it ends (`reopen`'s end is the status before). */
 const MOVES_FROM: Readonly<Record<ProformaMoveName, ProformaStatusName[]>> = {
   approve: ['awaiting'],
@@ -142,6 +173,8 @@ export interface ProformaStatusState {
   readonly obligations: readonly Obligation[];
   /** In the order they were made, active and undone alike (area 3). */
   readonly conversions: readonly InvoiceConversion[];
+  /** (Area 7b) in the order they were made, in force and removed alike; absent for none. */
+  readonly links?: readonly ProformaLinkView[];
 }
 
 /**
@@ -181,6 +214,12 @@ export interface ProformaStatusState {
  * a return decision on the customer's account, on top of the final amount.
  * It stands beside a term but is never that term's own, wherever obligations
  * are matched by term.
+ *
+ * Area 7b lets a paid pro-forma be voided or closed: `endingBy` works out
+ * what that frees and releases, and why it may not happen now, and the
+ * customer's account applies it (`CustomerAccount.freeProforma`) in the same
+ * transaction. The record also holds the pro-forma's links to the old one it
+ * replaces or adds to, one in force at a time.
  */
 export class ProformaStatus extends AggregateRoot {
   private readonly movesSoFar: ProformaMove[];
@@ -189,6 +228,8 @@ export class ProformaStatus extends AggregateRoot {
   private readonly loadedObligations: number;
   private readonly conversionsSoFar: InvoiceConversion[];
   private readonly loadedConversions: number;
+  private readonly linksSoFar: ProformaLink[];
+  private readonly loadedLinks: number;
 
   private constructor(
     private currentStatus: ProformaStatusName,
@@ -200,6 +241,7 @@ export class ProformaStatus extends AggregateRoot {
     private schedule: DeliverySchedule,
     obligations: readonly Obligation[],
     conversions: readonly InvoiceConversion[],
+    links: readonly ProformaLinkView[],
   ) {
     super(Identity.fromString(reference));
     this.movesSoFar = [...moves];
@@ -208,6 +250,10 @@ export class ProformaStatus extends AggregateRoot {
     this.loadedObligations = obligations.length;
     this.conversionsSoFar = [...conversions];
     this.loadedConversions = conversions.length;
+    this.linksSoFar = links.map((stored) =>
+      ProformaLink.fromPersistence(stored),
+    );
+    this.loadedLinks = links.length;
   }
 
   static untouched(reference: string): ProformaStatus {
@@ -221,6 +267,7 @@ export class ProformaStatus extends AggregateRoot {
       DeliverySchedule.none(),
       [],
       [],
+      [],
     );
   }
 
@@ -229,7 +276,8 @@ export class ProformaStatus extends AggregateRoot {
    * breaks what the moves guarantee: a void or closed one remembers the
    * status before it — `approved` for a closed one — and an approved one, or
    * a void or closed one that was approved, has its approval date; and its
-   * obligations hold what every write leaves (`assertObligationsConsistent`).
+   * obligations hold what every write leaves (`assertObligationsConsistent`),
+   * and one link at most is in force.
    * Reopening must never have to guess.
    */
   static fromPersistence(state: ProformaStatusState): ProformaStatus {
@@ -244,8 +292,14 @@ export class ProformaStatus extends AggregateRoot {
       state.deliveries,
       state.obligations,
       state.conversions,
+      state.links ?? [],
     );
     record.assertObligationsConsistent();
+    if (record.linksSoFar.filter((link) => link.inForce()).length > 1) {
+      throw new Error(
+        `Pro-forma status record ${state.reference} has two links in force`,
+      );
+    }
     return record;
   }
 
@@ -315,6 +369,30 @@ export class ProformaStatus extends AggregateRoot {
         (conversion) =>
           conversion.undo !== null &&
           conversion.undo.version > this.loadedMoves,
+      );
+  }
+
+  /** (Area 7b) the link in force, `null` when there is none — a frozen copy. */
+  link(): ProformaLinkView | null {
+    return this.linkInForce()?.view() ?? null;
+  }
+
+  /** In the order they were made, in force and removed alike — frozen copies. */
+  links(): readonly ProformaLinkView[] {
+    return this.linksSoFar.map((link) => link.view());
+  }
+
+  /** The links made since the record was loaded — what a save inserts. */
+  linksSinceLoad(): readonly ProformaLinkView[] {
+    return this.links().slice(this.loadedLinks);
+  }
+
+  /** The loaded links a write since then removed — what a save updates. */
+  linksRemovedSinceLoad(): readonly ProformaLinkView[] {
+    return this.links()
+      .slice(0, this.loadedLinks)
+      .filter(
+        ({ removal }) => removal !== null && removal.version > this.loadedMoves,
       );
   }
 
@@ -415,19 +493,73 @@ export class ProformaStatus extends AggregateRoot {
 
   /**
    * The moves the current status allows, in the contract's order — never a
-   * step back or a void while a conversion is active (area 3) or an
-   * obligation has an active settlement (area 4, `settled`).
+   * step back while a conversion is active (area 3) or an obligation has an
+   * active settlement (area 4, `settled`), and (area 7b) never a void or a
+   * close whose ending is blocked, nor a reopen while another pro-forma
+   * `replaced` this one.
    */
-  allowedMoves(settled: SettledObligations): ProformaMoveName[] {
+  allowedMoves(
+    settled: SettledObligations,
+    endings: ProformaEndings,
+    replaced: boolean,
+  ): ProformaMoveName[] {
+    const free: Readonly<Record<ProformaMoveName, () => boolean>> = {
+      approve: () => true,
+      'step-back': () =>
+        !this.heldByConversions() &&
+        settled.settledAmong(this.activeObligations()).length === 0,
+      void: () => endings.void?.blockedBy === null,
+      close: () => endings.close?.blockedBy === null,
+      reopen: () => !replaced,
+    };
     return PROFORMA_MOVE_NAMES.filter(
-      (move) =>
-        MOVES_FROM[move].includes(this.currentStatus) &&
-        !this.heldByConversions(move) &&
-        !(
-          takesEveryObligationOut(move) &&
-          this.settledActive(settled).length > 0
-        ),
+      (move) => this.mayStart(move) && free[move](),
     );
+  }
+
+  /** Whether the current status allows `move`, whatever else stands in its way. */
+  mayStart(move: ProformaMoveName): boolean {
+    return MOVES_FROM[move].includes(this.currentStatus);
+  }
+
+  /**
+   * What voiding or closing the pro-forma now would do (area 7b, design
+   * §5.1–§5.2), or the first thing in its way, in the contract's order. A
+   * void frees everything that paid its obligations. A close releases what
+   * no converted invoice used of the prepayments, and frees what had paid
+   * that. Nothing, and never blocked, unless approved: one still awaiting
+   * has no obligation, and the move itself refuses any other status.
+   */
+  endingBy(move: 'void' | 'close', facts: EndingFacts): ProformaEnding {
+    if (this.currentStatus !== 'approved') return NOTHING_FREED;
+    if (move === 'void' && this.heldByConversions()) {
+      return blockedEnding('converted-invoices');
+    }
+    const unconverted = facts.linked.some(
+      ({ reference, amountForProforma }) =>
+        amountForProforma > 0n && !this.isConverted(reference),
+    );
+    if (unconverted) return blockedEnding('unconverted-invoice');
+    const { settled, detailCode } = facts;
+    if (settled.fromAccountOtherThan(detailCode)) {
+      return blockedEnding('other-account');
+    }
+    const ending = endingOf(
+      move === 'void'
+        ? this.everyPayment(settled)
+        : releaseUnused(this.prepaymentsStanding(settled), this.shareUsed()),
+      settled,
+    );
+    const bounced = ending.freed.some(
+      ({ settlement: { receiptReference } }) =>
+        receiptReference !== null &&
+        facts.bouncedReceipts.has(receiptReference),
+    );
+    if (bounced) return blockedEnding('bounced-cheque');
+    if (ending.released > 0n && detailCode === null) {
+      return blockedEnding('no-detail-code');
+    }
+    return ending;
   }
 
   /**
@@ -466,7 +598,9 @@ export class ProformaStatus extends AggregateRoot {
     reason: string | null,
     context: ProformaWriteContext,
   ): void {
-    this.assertMayMove(expected, 'step-back', context.settled);
+    this.assertMayMove(expected, 'step-back');
+    this.assertNoneSettled(this.activeObligations(), context.settled);
+    this.assertNotHeldByConversions();
     const given = requiredReason(reason, this.reference());
     this.takeOut(() => true, 'stepped-back', context);
     this.currentApprovalDate = null;
@@ -483,51 +617,94 @@ export class ProformaStatus extends AggregateRoot {
 
   /**
    * Voids, with a reason, remembering the status before (an approved one
-   * keeps its approval date, for a reopen).
+   * keeps its approval date, for a reopen). `ending` is `endingBy('void')`
+   * read under the customer's lock: refused when blocked, and every payment
+   * still on an obligation must be one it frees. `replacedBy` is the new
+   * pro-forma whose replacement voids this one (area 7b).
    */
   voidProforma(
     expected: ProformaStatusName,
     reason: string | null,
     context: ProformaWriteContext,
+    ending: ProformaEnding,
+    replacedBy: ProformaSnapshot | null = null,
   ): void {
-    this.assertMayMove(expected, 'void', context.settled);
+    this.assertMayMove(expected, 'void');
     const given = requiredReason(reason, this.reference());
+    this.assertNotBlocked(ending);
+    this.assertNotHeldByConversions();
+    this.assertNoneSettled(
+      this.activeObligations(),
+      context.settled.without(
+        new Set(
+          ending.freed
+            .filter(({ settlement, freed }) => freed === settlement.amount)
+            .map(({ settlement }) => settlement.id),
+        ),
+      ),
+    );
     this.takeOut(() => true, 'voided', context);
     this.statusBefore = this.currentStatus;
-    this.moveTo('void', 'void', given, null, context, ProformaVoided);
+    this.moveTo(
+      'void',
+      'void',
+      given,
+      null,
+      context,
+      ProformaVoided,
+      replacedBy,
+    );
     this.assertObligationsConsistent();
   }
 
-  /** Closes an approved pro-forma, with a reason. */
+  /**
+   * Closes an approved pro-forma, with a reason; `ending` is
+   * `endingBy('close')` and `replacedBy` as for a void (area 7b).
+   */
   close(
     expected: ProformaStatusName,
     reason: string | null,
     context: ProformaWriteContext,
+    ending: ProformaEnding,
+    replacedBy: ProformaSnapshot | null = null,
   ): void {
     this.assertMayMove(expected, 'close');
     const given = requiredReason(reason, this.reference());
-    // A closed pro-forma's firm obligations stay owed (BRD §4.1).
+    this.assertNotBlocked(ending);
+    // A closed pro-forma's firm obligations stay counted (BRD §4.1): what
+    // the close releases of a prepayment is settled on the customer's account.
     this.takeOut(
       (obligation) => obligation.kind === 'forecast',
       'closed',
       context,
     );
     this.statusBefore = this.currentStatus;
-    this.moveTo('closed', 'close', given, null, context, ProformaClosed);
+    this.moveTo(
+      'closed',
+      'close',
+      given,
+      null,
+      context,
+      ProformaClosed,
+      replacedBy,
+    );
     this.assertObligationsConsistent();
   }
 
   /**
    * Back to the status before the void or close, with a reason — approved
    * with its earlier approval date. Not held to the validity date: only a
-   * fresh approval is.
+   * fresh approval is. Refused, before the reason, while another pro-forma
+   * `replaced` this one (area 7b).
    */
   reopen(
     expected: ProformaStatusName,
     reason: string | null,
     context: ProformaWriteContext,
+    replaced: boolean,
   ): void {
     this.assertMayMove(expected, 'reopen');
+    if (replaced) throw new ProformaReplaced(this.reference());
     const given = requiredReason(reason, this.reference());
     // Never null here: void and close set it, and `fromPersistence` refuses
     // a void or closed record without it.
@@ -641,6 +818,136 @@ export class ProformaStatus extends AggregateRoot {
       ),
     );
     this.assertObligationsConsistent();
+  }
+
+  /** (Area 7b) how a replacement ends this pro-forma: closed once an invoice is converted on it, else void; `null` when it already is either. */
+  endingWhenReplaced(): 'void' | 'close' | null {
+    if (this.currentStatus === 'awaiting') return 'void';
+    if (this.currentStatus !== 'approved') return null;
+    return this.heldByConversions() ? 'close' : 'void';
+  }
+
+  /** Whether the pro-forma may be linked to an old one now (area 7b, the contract's `canLink`). */
+  mayLink(proforma: Pick<ProformaSummary, 'customer'>): boolean {
+    return this.linkRefusal(proforma) === null;
+  }
+
+  /**
+   * A link's checks before those of the old pro-forma (area 7b), in the
+   * contract's order: the version the user saw; awaiting or approved, with a
+   * detail code; no link in force.
+   */
+  assertMayLink(
+    expectedVersion: number,
+    proforma: Pick<ProformaSummary, 'customer'>,
+  ): void {
+    if (expectedVersion !== this.version()) {
+      throw new ProformaChanged(this.reference());
+    }
+    const refusal = this.linkRefusal(proforma);
+    if (refusal !== null) throw refusal;
+  }
+
+  /**
+   * Records that this pro-forma replaces, or adds to, the old one
+   * `targetReference` (area 7b, design §5.4): `assertMayLink`, then the
+   * reason — a replacement's required, an add-on's optional. The status
+   * stays, and ending the old one is its own record's. What needs other
+   * records — the same customer, no circle, not replaced already — is the
+   * caller's to check, in between.
+   */
+  linkTo(
+    expectedVersion: number,
+    kind: LinkKind,
+    targetReference: string,
+    targetNumber: string,
+    reason: string | null,
+    context: Pick<ProformaWriteContext, 'proforma' | 'by' | 'at'>,
+  ): void {
+    const { proforma, by, at } = context;
+    this.assertMayLink(expectedVersion, proforma);
+    const given =
+      kind === 'replacement'
+        ? requiredReason(reason, this.reference())
+        : optionalReason(reason);
+    this.linksSoFar.push(
+      ProformaLink.made({ kind, targetReference, reason: given, by, at }),
+    );
+    this.record(
+      kind === 'replacement' ? 'link-replacement' : 'link-add-on',
+      given,
+      context,
+      { linkedReference: targetReference },
+    );
+    this.recordThat(
+      new ProformaLinked(
+        this.reference(),
+        proforma.number,
+        proforma.customer?.name ?? null,
+        kind,
+        { reference: targetReference, number: targetNumber },
+        given,
+      ),
+    );
+  }
+
+  /**
+   * Removes the link in force (area 7b, design §5.4), in any status: there
+   * is one, then the version the user saw, then the reason. Changes neither
+   * pro-forma's status. `subject` names both as the sales data has them now,
+   * `null` where it no longer does.
+   */
+  removeLink(
+    expectedVersion: number,
+    reason: string | null,
+    context: Pick<ProformaWriteContext, 'by' | 'at'>,
+    subject: {
+      readonly number: string | null;
+      readonly customerName: string | null;
+      readonly targetNumber: string | null;
+    },
+  ): void {
+    const link = this.linkInForce();
+    if (link === undefined) {
+      throw new ProformaLinkNotFound(this.reference());
+    }
+    if (expectedVersion !== this.version()) {
+      throw new ProformaChanged(this.reference());
+    }
+    const given = requiredReason(reason, this.reference());
+    const { by, at } = context;
+    link.markRemoved({ by, at, reason: given, version: this.version() + 1 });
+    const { kind, targetReference } = link.view();
+    this.record('remove-link', given, context, {
+      linkedReference: targetReference,
+    });
+    this.recordThat(
+      new ProformaLinkRemoved(
+        this.reference(),
+        subject.number,
+        subject.customerName,
+        kind,
+        { reference: targetReference, number: subject.targetNumber },
+        given,
+      ),
+    );
+  }
+
+  private linkInForce(): ProformaLink | undefined {
+    return this.linksSoFar.find((link) => link.inForce());
+  }
+
+  private linkRefusal({
+    customer,
+  }: Pick<ProformaSummary, 'customer'>): Error | null {
+    const open =
+      this.currentStatus === 'awaiting' || this.currentStatus === 'approved';
+    if (!open || customer === null) {
+      return new ProformaNotLinkable(this.reference());
+    }
+    return this.linkInForce() === undefined
+      ? null
+      : new ProformaAlreadyLinked(this.reference());
   }
 
   /**
@@ -1074,10 +1381,7 @@ export class ProformaStatus extends AggregateRoot {
       settlement: this.resolvedSettlement(proforma.finalAmount)!,
       approvalDate: this.currentApprovalDate!,
       invoice: { date: invoice.date, amount: invoice.amountForProforma },
-      shareUsed: this.activeConversions().reduce(
-        (total, conversion) => total + conversion.prepaymentShare,
-        0n,
-      ),
+      shareUsed: this.shareUsed(),
       activeForecasts: this.activeForecastsOldestReturnFirst().map(
         (obligation) => ({
           id: obligation.id.asString(),
@@ -1089,6 +1393,53 @@ export class ProformaStatus extends AggregateRoot {
         }),
       ),
     });
+  }
+
+  /** What the active conversions used of the prepayments, in Rial. */
+  private shareUsed(): bigint {
+    return this.activeConversions().reduce(
+      (total, conversion) => total + conversion.prepaymentShare,
+      0n,
+    );
+  }
+
+  /** The prepayments still counted, in term order, with what is settled of each. */
+  private prepaymentsStanding(settled: SettledObligations) {
+    return this.activeObligations()
+      .filter(
+        (obligation) =>
+          obligation.kind === 'firm' && !obligation.isFromConversion(),
+      )
+      .toSorted((left, right) => left.termPosition - right.termPosition)
+      .map((obligation) => {
+        const obligationId = obligation.id.asString();
+        return {
+          obligationId,
+          amount: obligation.amount,
+          settled: settled.settledOn(obligationId),
+        };
+      });
+  }
+
+  /** What a void frees: all that is settled of each active obligation, in reading order. */
+  private everyPayment(settled: SettledObligations) {
+    const active = this.obligationsInReadingOrder().filter((obligation) =>
+      obligation.isActive(),
+    );
+    return settled.settledAmong(active).map((obligation) => {
+      const obligationId = obligation.id.asString();
+      return {
+        obligationId,
+        released: 0n,
+        freed: settled.settledOn(obligationId),
+      };
+    });
+  }
+
+  private assertNotBlocked({ blockedBy }: ProformaEnding): void {
+    if (blockedBy !== null) {
+      throw new ENDING_REFUSALS[blockedBy](this.reference());
+    }
   }
 
   /** The active forecasts; those returns put back by decision, oldest first — one replaced since keeps its place. */
@@ -1478,13 +1829,16 @@ export class ProformaStatus extends AggregateRoot {
     };
   }
 
-  /** A terms or deliveries save, a conversion, a returned forecast, or an undo of either, in the history: the status kept. */
+  /** A terms or deliveries save, a conversion, a returned forecast, a link, or an undo of any, in the history: the status kept. */
   private record(
     move: ProformaHistoryMove,
     reason: string | null,
     context: Pick<ProformaWriteContext, 'by' | 'at'>,
     about: Partial<
-      Pick<ProformaMove, 'invoiceReference' | 'returnDecisionId'>
+      Pick<
+        ProformaMove,
+        'invoiceReference' | 'returnDecisionId' | 'linkedReference'
+      >
     > = {},
   ): void {
     this.movesSoFar.push({
@@ -1500,15 +1854,10 @@ export class ProformaStatus extends AggregateRoot {
     });
   }
 
-  /**
-   * The status the user saw, the move from it, then — a step back or a void,
-   * `settled` given — no settled obligation it would take out (area 4,
-   * §5.7), then no active conversion (area 3).
-   */
+  /** The status the user saw, then the move from it. */
   private assertMayMove(
     expected: ProformaStatusName,
     move: ProformaMoveName,
-    settled: SettledObligations | null = null,
   ): void {
     if (expected !== this.currentStatus) {
       throw new ProformaStatusChanged(this.reference());
@@ -1516,21 +1865,16 @@ export class ProformaStatus extends AggregateRoot {
     if (!MOVES_FROM[move].includes(this.currentStatus)) {
       throw new ProformaMoveNotAllowed(this.reference());
     }
-    if (settled !== null && takesEveryObligationOut(move)) {
-      this.assertNoneSettled(this.activeObligations(), settled);
-    }
-    if (this.heldByConversions(move)) {
+  }
+
+  private assertNotHeldByConversions(): void {
+    if (this.heldByConversions()) {
       throw new ProformaHasConvertedInvoices(this.reference());
     }
   }
 
   private activeObligations(): Obligation[] {
     return this.obligationsSoFar.filter((obligation) => obligation.isActive());
-  }
-
-  /** The active obligations with an active settlement now (area 4). */
-  private settledActive(settled: SettledObligations): Obligation[] {
-    return settled.settledAmong(this.activeObligations());
   }
 
   /**
@@ -1562,12 +1906,9 @@ export class ProformaStatus extends AggregateRoot {
     );
   }
 
-  /** A void or step back while a conversion is active (design C6). */
-  private heldByConversions(move: ProformaMoveName): boolean {
-    return (
-      (move === 'void' || move === 'step-back') &&
-      this.activeConversions().length > 0
-    );
+  /** An active conversion holds a void and a step back (design C6). */
+  private heldByConversions(): boolean {
+    return this.activeConversions().length > 0;
   }
 
   private moveTo(
@@ -1577,6 +1918,7 @@ export class ProformaStatus extends AggregateRoot {
     approvalDate: CalendarDate | null,
     context: ProformaWriteContext,
     Event: MovedEvent,
+    linkedProforma: ProformaSnapshot | null = null,
   ): void {
     const fromStatus = this.currentStatus;
     this.currentStatus = toStatus;
@@ -1589,6 +1931,9 @@ export class ProformaStatus extends AggregateRoot {
       reason,
       approvalDate,
       invoiceReference: null,
+      ...(linkedProforma === null
+        ? {}
+        : { linkedReference: linkedProforma.reference }),
     });
     this.recordThat(
       new Event(
@@ -1599,18 +1944,22 @@ export class ProformaStatus extends AggregateRoot {
         toStatus,
         reason,
         approvalDate?.asString() ?? null,
+        linkedProforma,
       ),
     );
   }
 }
 
-/**
- * A step back or a void takes every active obligation out (design §5.3) —
- * so it decides on settlements read under the customer lock (area 4, §5.8).
- */
-export function takesEveryObligationOut(move: ProformaMoveName): boolean {
-  return move === 'step-back' || move === 'void';
-}
+/** What refuses a void or a close, by what blocks it. */
+const ENDING_REFUSALS: Readonly<
+  Record<EndingBlocker, new (reference: string) => Error>
+> = {
+  'converted-invoices': ProformaHasConvertedInvoices,
+  'unconverted-invoice': ProformaHasUnconvertedInvoices,
+  'other-account': ProformaSettledFromAnotherAccount,
+  'bounced-cheque': ProformaChequeBounced,
+  'no-detail-code': ProformaWithoutDetailCode,
+};
 
 /** The smaller of two amounts (`Math.min` takes no `bigint`). */
 function smallerOf(left: bigint, right: bigint): bigint {

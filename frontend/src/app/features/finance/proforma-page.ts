@@ -12,7 +12,7 @@ import {
 } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { MatAnchor, MatButton } from '@angular/material/button';
-import { MatDialog } from '@angular/material/dialog';
+import { MatDialog, MatDialogRef } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
 import { MatProgressBar } from '@angular/material/progress-bar';
 import {
@@ -33,11 +33,13 @@ import { formatJalaliCalendarDate } from '../../core/date/calendar-date';
 import { formatTehranJalaliDateTime } from '../../core/date/jalali-datetime';
 import {
   AppDelivery,
+  AppLinkKind,
   AppObligation,
   AppObligationSettlement,
   AppProformaDetail,
   AppProformaFlag,
   AppProformaInvoice,
+  AppProformaLink,
   AppProformaMove,
   AppProformaMoveKind,
   AppSettlementTerm,
@@ -63,12 +65,16 @@ import {
   undoTitle,
 } from './invoice-labels';
 import { InvoiceReturn, InvoiceReturns } from './invoice-returns';
+import { blockedEndings, releasedText } from './link-labels';
 import { ProformaConversionDialog, ProformaInvoiceDialogData } from './proforma-conversion-dialog';
 import { FLAG_FIXES, historyEntryLabel, MOVE_LABELS } from './proforma-labels';
+import { ProformaLinkDialog, ProformaLinkDialogData } from './proforma-link-dialog';
+import { ProformaLinks } from './proforma-links';
 import { ProformaReasonDialog, ProformaReasonDialogData } from './proforma-reason-dialog';
 import { ProformaStatusBadge } from './proforma-status-badge';
 import { ProformaUndoConversionDialog } from './proforma-undo-conversion-dialog';
 import { ProformaSettlementDialogData, ProformaTermsDialog } from './proforma-terms-dialog';
+import { ProformaUnlinkDialog, ProformaUnlinkDialogData } from './proforma-unlink-dialog';
 import {
   methodsText,
   obligationKindText,
@@ -156,6 +162,11 @@ type Failure = 'not-found' | 'sales-data-unavailable' | 'forbidden' | 'other';
  * receipt's label and description, or «اعتبار حساب مشتری») and «مبلغ»; and a link to the customer's
  * account beside the facts — outside their `<dl>`, which the suite reads pairwise.
  *
+ * Area 7b (design §5.6): a void or a close that something blocks has, under the move buttons, the
+ * sentence saying what must be done first; «پیوندها» (`ProformaLinks`) comes before the schedule while
+ * there is a link or one can be made, its dialogs `ProformaLinkDialog` and `ProformaUnlinkDialog`; and
+ * «تعهدات» lists under its table what a close released, «<title> — آزادشده با مختومه شدن: <n>».
+ *
  * A move opens its dialog (`ProformaApprovalDialog`, `ProformaReasonDialog`) with the pro-forma as
  * the page shows it, so the move carries the status seen. A move taken, or overtaken by someone
  * else's, re-reads the pro-forma; the page stays on screen meanwhile. Focus then goes to the `<h1>`,
@@ -186,6 +197,7 @@ type Failure = 'not-found' | 'sales-data-unavailable' | 'forbidden' | 'other';
     NotFoundPage,
     PersianNumberPipe,
     ProformaFlagTag,
+    ProformaLinks,
     ProformaStatusBadge,
     RouterLink,
   ],
@@ -295,6 +307,8 @@ type Failure = 'not-found' | 'sales-data-unavailable' | 'forbidden' | 'other';
                   <button
                     [matButton]="move === 'approve' ? 'filled' : 'outlined'"
                     type="button"
+                    [disabled]="proformaResource.isLoading()"
+                    disabledInteractive
                     (click)="open(move, current)"
                   >
                     <mat-icon [appIcon]="moveIcon(move)" />
@@ -302,6 +316,16 @@ type Failure = 'not-found' | 'sales-data-unavailable' | 'forbidden' | 'other';
                   </button>
                 }
               </div>
+            }
+
+            @if (blocked().length) {
+              <ul class="blocked-moves">
+                @for (ending of blocked(); track ending.moves) {
+                  <li>
+                    <strong>{{ ending.moves }}:</strong> {{ ending.reason }}
+                  </li>
+                }
+              </ul>
             }
           </section>
 
@@ -318,6 +342,15 @@ type Failure = 'not-found' | 'sales-data-unavailable' | 'forbidden' | 'other';
                 }
               </ul>
             </section>
+          }
+
+          @if (current.canLink || current.link || current.linkedFrom.length) {
+            <app-proforma-links
+              [proforma]="current"
+              [reading]="proformaResource.isLoading()"
+              (record)="link($event, current)"
+              (remove)="unlink($event, current)"
+            />
           }
 
           <app-data-sheet heading="برنامه تحویل">
@@ -499,6 +532,14 @@ type Failure = 'not-found' | 'sales-data-unavailable' | 'forbidden' | 'other';
                   [class.obligation--out]="obligation.state === 'out'"
                 ></tr>
               </table>
+
+              @if (releases().length) {
+                <ul class="releases">
+                  @for (obligation of releases(); track obligation.id) {
+                    <li>{{ releasedLine(obligation) }}</li>
+                  }
+                </ul>
+              }
 
               @for (obligation of settledObligations(); track obligation.id) {
                 <div class="obligation-settlements">
@@ -720,6 +761,17 @@ export class ProformaPage {
     this.obligations().filter((obligation) => obligation.settlements.length > 0),
   );
 
+  /** Area 7b: what a close released, which is why they owe less than what is unsettled. */
+  protected readonly releases = computed<readonly AppObligation[]>(() =>
+    this.obligations().filter(({ released }) => released !== null && released > 0),
+  );
+
+  /** Area 7b: why a void or a close has no button. */
+  protected readonly blocked = computed(() => {
+    const proforma = this.proforma();
+    return proforma ? blockedEndings(proforma.endings) : [];
+  });
+
   /** Area 7: what was returned of each invoice, listed under the table. */
   protected readonly returns = computed<readonly InvoiceReturn[]>(() =>
     this.invoices().flatMap((invoice) =>
@@ -775,6 +827,10 @@ export class ProformaPage {
   }
 
   protected open(move: AppProformaMoveKind, proforma: AppProformaDetail): void {
+    // Read again, its amounts are old; the button stays focusable, so it still takes clicks.
+    if (this.proformaResource.isLoading()) {
+      return;
+    }
     const statusChanged = () => this.proformaResource.reload();
     const ref =
       move === 'approve'
@@ -786,12 +842,7 @@ export class ProformaPage {
             ProformaReasonDialog,
             { data: { proforma, move, statusChanged } },
           );
-    ref.afterClosed().subscribe((moved) => {
-      if (moved === true) {
-        this.focusHeadingOnceRead.set(true);
-        this.proformaResource.reload();
-      }
-    });
+    this.readAgainOnceDone(ref);
   }
 
   protected editTerms(proforma: AppProformaDetail): void {
@@ -850,15 +901,48 @@ export class ProformaPage {
       invoice,
       changed: () => this.proformaResource.reload(),
     };
-    this.dialog
-      .open<unknown, ProformaInvoiceDialogData, boolean>(component, { data, panelClass })
-      .afterClosed()
-      .subscribe((done) => {
-        if (done === true) {
-          this.focusHeadingOnceRead.set(true);
-          this.proformaResource.reload();
-        }
-      });
+    this.readAgainOnceDone(
+      this.dialog.open<unknown, ProformaInvoiceDialogData, boolean>(component, {
+        data,
+        panelClass,
+      }),
+    );
+  }
+
+  /**
+   * Area 7b: a link recorded or removed. Done, the page reads the pro-forma again and focus goes to
+   * the `<h1>`, as after a move: the button is gone with it.
+   */
+  protected link(kind: AppLinkKind, proforma: AppProformaDetail): void {
+    const changed = () => this.proformaResource.reload();
+    this.readAgainOnceDone(
+      this.dialog.open<ProformaLinkDialog, ProformaLinkDialogData, boolean>(ProformaLinkDialog, {
+        data: { proforma, kind, changed },
+      }),
+    );
+  }
+
+  protected unlink(link: AppProformaLink, proforma: AppProformaDetail): void {
+    const changed = () => this.proformaResource.reload();
+    this.readAgainOnceDone(
+      this.dialog.open<ProformaUnlinkDialog, ProformaUnlinkDialogData, boolean>(
+        ProformaUnlinkDialog,
+        { data: { proforma, link, changed } },
+      ),
+    );
+  }
+
+  private readAgainOnceDone(ref: MatDialogRef<unknown, boolean>): void {
+    ref.afterClosed().subscribe((done) => {
+      if (done === true) {
+        this.focusHeadingOnceRead.set(true);
+        this.proformaResource.reload();
+      }
+    });
+  }
+
+  protected releasedLine(obligation: AppObligation): string {
+    return `${obligationTitle(obligation)} — ${releasedText(obligation.released ?? 0)}`;
   }
 
   protected obligationName(obligation: AppObligation): string {

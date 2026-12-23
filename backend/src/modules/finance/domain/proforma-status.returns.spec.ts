@@ -12,6 +12,7 @@ import { CalendarDate } from './value/calendar-date.vo';
 import { ConversionRequest } from './value/conversion-proposal';
 import { DeliverySchedule } from './value/delivery-schedule';
 import { LinkedInvoice } from './value/linked-invoice';
+import { NOTHING_FREED } from './value/proforma-ending';
 import { ProformaSummary } from './value/proforma-summary';
 import { SettledObligations } from './value/settled-obligations';
 import { SettlementTerm, TermAmount, TermDue } from './value/settlement-term';
@@ -289,7 +290,7 @@ describe('putting returned goods back into forecast', () => {
 
   it('is refused unless approved, then at another version, changing nothing', () => {
     const closed = putBack();
-    closed.close('approved', 'دلیل', context());
+    closed.close('approved', 'دلیل', context(), NOTHING_FREED);
     const sut = putBack();
 
     expect(() =>
@@ -568,10 +569,10 @@ describe('closing and reopening', () => {
   it('takes it out and brings it back at its amount and date', () => {
     const sut = putBack();
 
-    sut.close('approved', 'دلیل', context());
+    sut.close('approved', 'دلیل', context(), NOTHING_FREED);
     expect(forecasts(sut)).toEqual([]);
 
-    sut.reopen('closed', 'دلیل', context());
+    sut.reopen('closed', 'دلیل', context(), false);
     expect(forecasts(sut)).toEqual([INSTALMENT_1, INSTALMENT_2, RETURNED]);
     expect(sut.settlementFlags(100_000_000n)).toEqual([]);
   });
@@ -579,9 +580,9 @@ describe('closing and reopening', () => {
   it('brings back what a conversion had left of it', () => {
     const sut = putBack();
     convert(sut, invoice('10500', 90_000_000n));
-    sut.close('approved', 'دلیل', context());
+    sut.close('approved', 'دلیل', context(), NOTHING_FREED);
 
-    sut.reopen('closed', 'دلیل', context());
+    sut.reopen('closed', 'دلیل', context(), false);
 
     expect(forecasts(sut)).toEqual([
       ['پیش‌بینی مرجوعی 7811', 10_000_000n, RETURNED_ON],
@@ -591,19 +592,19 @@ describe('closing and reopening', () => {
 
   it('brings it back though the terms no longer fit the final amount', () => {
     const sut = putBack();
-    sut.close('approved', 'دلیل', context());
+    sut.close('approved', 'دلیل', context(), NOTHING_FREED);
 
-    sut.reopen('closed', 'دلیل', at(50_000_000n));
+    sut.reopen('closed', 'دلیل', at(50_000_000n), false);
 
     expect(forecasts(sut)).toEqual([RETURNED]);
   });
 
   it('does not bring it back once its decision was undone meanwhile', () => {
     const sut = putBack();
-    sut.close('approved', 'دلیل', context());
+    sut.close('approved', 'دلیل', context(), NOTHING_FREED);
 
     sut.takeBackFromForecast(6, 'd-1', 'اشتباه', context());
-    sut.reopen('closed', 'دلیل', context());
+    sut.reopen('closed', 'دلیل', context(), false);
 
     expect(forecasts(sut)).toEqual([INSTALMENT_1, INSTALMENT_2]);
     expect(sut.returnedTotal()).toBe(0n);

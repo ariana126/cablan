@@ -22,6 +22,7 @@ import { ProformaChanged } from '@finance/domain/exceptions/proforma-changed.exc
 import { CalendarDate } from '@finance/domain/value/calendar-date.vo';
 import { FinanceStartDate } from '@finance/domain/value/finance-start-date.vo';
 import { LinkedInvoice } from '@finance/domain/value/linked-invoice';
+import { NOTHING_FREED } from '@finance/domain/value/proforma-ending';
 import { SettledObligations } from '@finance/domain/value/settled-obligations';
 import { ImmediateUnitOfWork } from '@framework/application/support/immediate-unit-of-work';
 import { Identity } from '@framework/domain';
@@ -184,13 +185,18 @@ describe('ConvertInvoiceHandler', () => {
     const command = await asProposedOn(statuses);
     statuses.commitsBeforeNextSave(() => {
       const other = approvedWithBrdTerms(NOW);
-      other.close('approved', 'دلیل', {
-        proforma: CONVERSION_PROFORMA,
-        by: { userId: 'user-0', name: 'یاشار' },
-        at: NOW,
-        settled: SettledObligations.none(),
-        invoicesWithDecidedReturns: new Set<string>(),
-      });
+      other.close(
+        'approved',
+        'دلیل',
+        {
+          proforma: CONVERSION_PROFORMA,
+          by: { userId: 'user-0', name: 'یاشار' },
+          at: NOW,
+          settled: SettledObligations.none(),
+          invoicesWithDecidedReturns: new Set<string>(),
+        },
+        NOTHING_FREED,
+      );
       return other;
     });
 

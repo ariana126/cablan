@@ -120,6 +120,9 @@ pro-forma that isn't fully invoiced yet. It names each one with the part not inv
 less the invoices converted on it. Forecasts alone would miss a prepaid or a closed pro-forma, whose
 prepayment is firm and stays owed.
 
+*Changed by area 7b (business, 2026-12-23):* only an approved pro-forma is named. Closing now releases the
+prepayment no invoice used, so nothing uninvoiced of a closed one is still owed.
+
 > «این مشتری پیش‌فاکتوری دارد که هنوز کامل فاکتور نشده است: 1405090201 (12,117,600,000 ریال). اگر این
 > فاکتور بابت آن است، ابتدا ارتباط آن‌ها را در نوسا درست کنید تا فروش دو بار حساب نشود.»
 

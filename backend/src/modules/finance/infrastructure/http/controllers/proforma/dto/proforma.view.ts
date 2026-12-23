@@ -55,6 +55,12 @@ import {
   ReturnPartView,
   SalesReturnRefView,
 } from '../../customer-account/dto/return.view';
+import {
+  EndingView,
+  LinkView,
+  ProformaRefView,
+  TermsProposalView,
+} from './proforma-link.view';
 
 export class ProformaCustomerView {
   @ApiProperty({ type: String, nullable: true, example: '02/1/001' })
@@ -170,7 +176,7 @@ export class ProformaMoveView {
   @ApiProperty({
     enum: [...PROFORMA_HISTORY_MOVES],
     description:
-      'A status move, (area 2) a save of its terms or deliveries, or (area 3) an invoice’s conversion or its undo, or (area 7) goods put back into forecast by a return’s decision or taken out by its undo, the status unchanged',
+      'A status move, (area 2) a save of its terms or deliveries, or (area 3) an invoice’s conversion or its undo, or (area 7) goods put back into forecast by a return’s decision or taken out by its undo, or (area 7b) a link to an old pro-forma made or removed, the status unchanged',
     example: 'approve',
   })
   move: ProformaHistoryMove;
@@ -227,10 +233,19 @@ export class ProformaMoveView {
   })
   salesReturn: SalesReturnRefView | null;
 
+  @ApiProperty({
+    type: ProformaRefView,
+    nullable: true,
+    description:
+      '(Area 7b) the old pro-forma of a link-replacement, link-add-on or remove-link entry, or the new one whose replacement made this void or close; null for any other',
+  })
+  linkedProforma: ProformaRefView | null;
+
   static of(
     move: ProformaMove,
     invoiceNumbers: ReadonlyMap<string, string> = new Map(),
     historyReturns: ProformaDetail['historyReturns'] = new Map(),
+    proformaNumbers: ProformaDetail['proformaNumbers'] = new Map(),
   ): ProformaMoveView {
     return {
       move: move.move,
@@ -244,6 +259,13 @@ export class ProformaMoveView {
       salesReturn: SalesReturnRefView.orNull(
         historyReturns.get(move.returnDecisionId ?? '') ?? null,
       ),
+      linkedProforma:
+        move.linkedReference === undefined
+          ? null
+          : {
+              reference: move.linkedReference,
+              number: proformaNumbers.get(move.linkedReference) ?? null,
+            },
     };
   }
 }
@@ -462,7 +484,17 @@ export class ObligationView {
   @ApiProperty({
     type: Number,
     nullable: true,
-    description: '(Area 4) in Rial: amount − settled; null for a forecast',
+    description:
+      '(Area 7b) in Rial: what a close released of it, no longer owed; null for a forecast',
+    example: 0,
+  })
+  released: number | null;
+
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description:
+      '(Area 4) in Rial: amount − settled − released; null for a forecast',
     example: 36_776_000,
   })
   stillOwed: number | null;
@@ -501,6 +533,10 @@ export class ObligationView {
         settlement === undefined
           ? null
           : exactRials(settlement.settled, proforma, 'settled amount'),
+      released:
+        settlement === undefined
+          ? null
+          : exactRials(settlement.released, proforma, 'released amount'),
       stillOwed:
         settlement === undefined
           ? null
@@ -657,6 +693,15 @@ export class ProformaInvoiceView {
   }
 }
 
+/** (Area 7b) each `null` when the pro-forma's status does not allow the move. */
+export class ProformaEndingsView {
+  @ApiProperty({ type: EndingView, nullable: true })
+  void: EndingView | null;
+
+  @ApiProperty({ type: EndingView, nullable: true })
+  close: EndingView | null;
+}
+
 export class ProformaDetailView extends ProformaView {
   @ApiProperty({
     enum: [...PROFORMA_MOVE_NAMES],
@@ -726,13 +771,55 @@ export class ProformaDetailView extends ProformaView {
   })
   invoices: ProformaInvoiceView[];
 
+  @ApiProperty({
+    type: ProformaEndingsView,
+    description: '(Area 7b) what voiding or closing it now would do',
+  })
+  endings: ProformaEndingsView;
+
+  @ApiProperty({
+    type: LinkView,
+    nullable: true,
+    description:
+      '(Area 7b) the old pro-forma this one replaces or adds to; null when none',
+  })
+  link: LinkView | null;
+
+  @ApiProperty({
+    type: LinkView,
+    isArray: true,
+    description:
+      '(Area 7b) the new pro-formas linked to this one: its replacement, then its add-ons by number',
+  })
+  linkedFrom: LinkView[];
+
+  @ApiProperty({
+    description:
+      '(Area 7b) it may be linked to an old one: awaiting or approved, with a customer and no link yet',
+    example: true,
+  })
+  canLink: boolean;
+
+  @ApiProperty({
+    type: TermsProposalView,
+    nullable: true,
+    description:
+      '(Area 7b) an add-on’s without terms of its own, from its original’s; null when there is nothing to offer',
+  })
+  termsProposal: TermsProposalView | null;
+
   static of(detail: ProformaDetail): ProformaDetailView {
     const { number, paymentTerms } = detail.proforma;
     return {
       ...ProformaView.of(detail),
       allowedMoves: [...detail.allowedMoves],
       history: detail.history.map((move) =>
-        ProformaMoveView.of(move, detail.invoiceNumbers, detail.historyReturns),
+        ProformaMoveView.of(
+          move,
+          detail.invoiceNumbers,
+          detail.historyReturns,
+          detail.proformaNumbers,
+        ),
       ),
       version: detail.version,
       nosaPaymentMethod: paymentTerms.method,
@@ -755,6 +842,17 @@ export class ProformaDetailView extends ProformaView {
       ),
       invoices: detail.invoices.map((invoice) =>
         ProformaInvoiceView.of(invoice, number),
+      ),
+      endings: {
+        void: EndingView.orNull(detail.endings.void, `pro-forma ${number}`),
+        close: EndingView.orNull(detail.endings.close, `pro-forma ${number}`),
+      },
+      link: detail.link === null ? null : LinkView.of(detail.link),
+      linkedFrom: detail.linkedFrom.map((link) => LinkView.of(link)),
+      canLink: detail.canLink,
+      termsProposal: TermsProposalView.orNull(
+        detail.termsProposal,
+        `pro-forma ${number}`,
       ),
     };
   }

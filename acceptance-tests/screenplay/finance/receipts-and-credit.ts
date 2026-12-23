@@ -200,6 +200,8 @@ export interface CustomerAccountView {
 /** Area 4's part of a pro-forma's obligation (`GET finance/proformas/:reference`). */
 interface SettledObligationView extends ObligationView {
   settled: number | null;
+  /** The unused part a closed pro-forma no longer asks for (area 7b); neither settled nor owed. */
+  released: number | null;
   stillOwed: number | null;
 }
 
@@ -1475,6 +1477,25 @@ export const ensureTheSettledIs = (
         ? rialsOrNull(obligation.settled)
         : [rialsOrNull(obligation.settled), rialsOrNull(obligation.stillOwed)],
     stillOwed === undefined ? read(settled) : [read(settled), read(stillOwed)],
+  );
+
+/** «آزادشده … پیش‌فاکتور … "…"، تسویه‌شده آن "…" و باقی‌مانده آن "…" باشد» (area 7b). */
+export const ensureTheReleasedIs = (
+  proformaNumber: string,
+  obligationText: string,
+  released: string,
+  settled: string,
+  stillOwed: string,
+): Promise<void> =>
+  readTheObligationFact(
+    proformaNumber,
+    obligationText,
+    'what is released, settled and owed',
+    (obligation) =>
+      [obligation.released, obligation.settled, obligation.stillOwed].map(
+        rialsOrNull,
+      ),
+    [released, settled, stillOwed].map(read),
   );
 
 /** The flags a pro-forma carries now, sorted, judged by an observer other than the actor. */

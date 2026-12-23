@@ -299,9 +299,29 @@ export const PROBLEM = {
   conversionForecastBelowZero: 'https://my-api-doc.dev/problems/conversion-forecast-below-zero',
   /** `expected` names what the shrinks must add up to. */
   conversionShrinkTotalMismatch: 'https://my-api-doc.dev/problems/conversion-shrink-total-mismatch',
+  /** Finance area 7b — what stands in a void's, a close's or a replacement's way (409), beside the
+   * converted invoices and the settlements from another account. */
+  proformaHasUnconvertedInvoices:
+    'https://my-api-doc.dev/problems/proforma-has-unconverted-invoices',
+  proformaChequeBounced: 'https://my-api-doc.dev/problems/proforma-cheque-bounced',
+  proformaWithoutDetailCode: 'https://my-api-doc.dev/problems/proforma-without-detail-code',
+  /** What the ending would do is no longer what the user was shown. */
+  proformaEndingChanged: 'https://my-api-doc.dev/problems/proforma-ending-changed',
+  /** A reopening while a replacement's link is there. */
+  proformaReplaced: 'https://my-api-doc.dev/problems/proforma-replaced',
+  /** A link's own, about the new pro-forma and then about the old one; the removal's 404 last. */
+  proformaNotLinkable: 'https://my-api-doc.dev/problems/proforma-not-linkable',
+  proformaAlreadyLinked: 'https://my-api-doc.dev/problems/proforma-already-linked',
+  linkedProformaNotFound: 'https://my-api-doc.dev/problems/linked-proforma-not-found',
+  linkedProformaOfAnotherCustomer:
+    'https://my-api-doc.dev/problems/linked-proforma-of-another-customer',
+  proformaLinkCircular: 'https://my-api-doc.dev/problems/proforma-link-circular',
+  proformaAlreadyReplaced: 'https://my-api-doc.dev/problems/proforma-already-replaced',
+  proformaVoid: 'https://my-api-doc.dev/problems/proforma-void',
+  proformaLinkNotFound: 'https://my-api-doc.dev/problems/proforma-link-not-found',
   /** An undo of an invoice with no active conversion. */
   invoiceConversionNotFound: 'https://my-api-doc.dev/problems/invoice-conversion-not-found',
-  /** Finance area 4 — a step back, a void, a terms save or a conversion undo that would take out an
+  /** Finance area 4 — a step back, a terms save or a conversion undo that would take out an
    * obligation with an active settlement (409); `obligations` names them. */
   obligationSettled: 'https://my-api-doc.dev/problems/obligation-settled',
   /** The customer accounts' writes, in the order the API checks them: the account (404), its
