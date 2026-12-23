@@ -12,12 +12,17 @@ const ICONS: Readonly<Record<AppCustomerAccountFlag, IconName>> = {
   'customer-mismatch': 'users',
   'bounced-cheque': 'alert',
   'bounced-cheque-awaiting': 'clock',
+  'undecided-return': 'undo',
+  'return-mismatch': 'alert',
+  'return-before-start': 'calendar',
 };
 
 /**
  * One follow-up flag of a customer account (finance area 4) as an icon-and-word tag, in the
- * pro-forma tags' tones: a receipt to allocate and a bounced cheque awaiting collection (area 5) are
- * attention, the three mismatches and a bounced cheque nobody decided on are errors. The icon is `aria-hidden`, so its text is exactly the flag's label.
+ * pro-forma tags' tones: a receipt to allocate, a bounced cheque awaiting collection (area 5) and a
+ * return to decide (area 7) are attention, the mismatches and a bounced cheque nobody decided on are
+ * errors, a return of an invoice from before the start is neutral: nothing can be done about it yet.
+ * The icon is `aria-hidden`, so its text is exactly the flag's label.
  */
 @Component({
   selector: 'app-account-flag-tag',

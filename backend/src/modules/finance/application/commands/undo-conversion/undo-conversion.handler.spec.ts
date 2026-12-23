@@ -10,10 +10,17 @@ import { FixedClock } from '@finance/application/support/fixed-clock';
 import { FixedFinanceStartDates } from '@finance/application/support/fixed-finance-start-dates';
 import { InMemoryCustomerAccountRepository } from '@finance/application/support/in-memory-customer-account-repository';
 import { InMemoryProformaStatusRepository } from '@finance/application/support/in-memory-proforma-status-repository';
+import { invoiceWithTerms } from '@finance/application/support/invoice-fixtures';
+import {
+  accountWithCreditOnlyReturn,
+  RETURN_7790,
+  RETURN_7811,
+} from '@finance/application/support/return-fixtures';
 import { StubDisplayNameProvider } from '@finance/application/support/stub-display-name-provider';
 import { StubSalesDocuments } from '@finance/application/support/stub-sales-documents';
 import { ConversionUndone } from '@finance/domain/events/conversion-undone.event';
 import { InvoiceConversionNotFound } from '@finance/domain/exceptions/invoice-conversion-not-found.exception';
+import { InvoiceReturnDecided } from '@finance/domain/exceptions/invoice-return-decided.exception';
 import { ObligationSettled } from '@finance/domain/exceptions/obligation-settled.exception';
 import { ProformaChanged } from '@finance/domain/exceptions/proforma-changed.exception';
 import { FinanceStartDate } from '@finance/domain/value/finance-start-date.vo';
@@ -53,6 +60,7 @@ async function makeSut() {
       by: { userId: 'u', name: 'یاشار' },
       at: NOW,
       settled: SettledObligations.none(),
+      invoicesWithDecidedReturns: new Set<string>(),
     },
   );
   await statuses.save(record);
@@ -63,6 +71,7 @@ async function makeSut() {
     salesDocuments,
     new FixedFinanceStartDates(FinanceStartDate.fromString('2026-10-23')),
     statuses,
+    accounts,
     accounts,
     new StubDisplayNameProvider().name(FARHADI, 'فرهادی'),
     new FixedClock(NOW),
@@ -112,6 +121,36 @@ describe('UndoConversionHandler', () => {
     expect(statuses.dispatched).toEqual([
       expect.objectContaining({ invoiceNumber: null }),
     ]);
+  });
+
+  it('refuses while a return of the invoice is decided, reading that under the lock', async () => {
+    const { sut, accounts, statuses, unitOfWork } = await makeSut();
+    let readUnderLock = false;
+    jest.spyOn(accounts, 'invoicesDecided').mockImplementation((_on, asked) => {
+      readUnderLock = unitOfWork.isOpen();
+      return Promise.resolve(new Set(asked));
+    });
+
+    await expect(sut.execute(undo())).rejects.toBeInstanceOf(
+      InvoiceReturnDecided,
+    );
+    expect(readUnderLock).toBe(true);
+    expect(statuses.dispatched).toEqual([]);
+  });
+
+  it('undoes the conversion while a return of the invoice’s own part, behind no pro-forma, is decided', async () => {
+    const { sut, accounts, statuses } = await makeSut();
+    accounts.holds(
+      accountWithCreditOnlyReturn(invoiceWithTerms(), NOW, {
+        ...RETURN_7790,
+        invoice: RETURN_7811.invoice,
+      }),
+    );
+
+    await sut.execute(undo());
+
+    const saved = await statuses.find('ref-1');
+    expect(saved?.activeConversions()).toEqual([]);
   });
 
   it('refuses a pro-forma not in the sales data', async () => {

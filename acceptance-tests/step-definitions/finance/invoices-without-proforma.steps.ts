@@ -1,5 +1,5 @@
 import { Before, DataTable, Given, Then, When } from '@cucumber/cucumber';
-import { Actor, actorCalled, actorInTheSpotlight } from '@serenity-js/core';
+import { Actor, actorInTheSpotlight } from '@serenity-js/core';
 import { performAsTheSystemAdmin } from '../../screenplay/common/observer';
 import { withLatinDigits } from '../../screenplay/common/persian-digits';
 import { EnsureProblemDetail } from '../../screenplay/common/problem-detail';
@@ -156,12 +156,9 @@ When(
   (actor: Actor, choice: string) => viewTheInvoiceList(actor, choice),
 );
 
-// Not {string}: sales-returns.feature says this of 10347, a wholly linked invoice this list does not
-// hold, and still has a pending step of its own for it. Merge the two when that task is built.
 When(
-  /^(\S+) فاکتور "(?!10347")([^"]*)" را مشاهده می کند$/,
-  (personaName: string, invoice: string) =>
-    viewTheInvoice(actorCalled(personaName), invoice),
+  '{actor} فاکتور {string} را مشاهده می کند',
+  (actor: Actor, invoice: string) => viewTheInvoice(actor, invoice),
 );
 
 When(

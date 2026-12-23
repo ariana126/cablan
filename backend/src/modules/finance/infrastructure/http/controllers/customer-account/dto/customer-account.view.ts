@@ -34,6 +34,7 @@ import { exactRials } from '@finance/infrastructure/http/exact-rials';
 import { ApiProperty } from '@nestjs/swagger';
 
 import { ReceiptRefView } from './receipt-ref.view';
+import { ReturnPartView, SalesReturnRefView } from './return.view';
 
 /** A customer in the list of customer accounts (area 4). */
 export class CustomerAccountListItemView {
@@ -59,7 +60,8 @@ export class CustomerAccountListItemView {
   unallocated: number;
 
   @ApiProperty({
-    description: 'In Rial: opening credit + active moves in − active spends',
+    description:
+      'In Rial: opening credit + active moves in and returns’ credit − active spends',
     example: 12_000_000,
   })
   creditBalance: number;
@@ -410,9 +412,17 @@ export class SettlementView {
   @ApiProperty({
     type: ObligationRefView,
     nullable: true,
-    description: 'An allocation’s and a credit spend’s obligation',
+    description: 'An allocation’s, a credit spend’s and a return’s obligation',
   })
   obligation: ObligationRefView | null;
+
+  @ApiProperty({
+    type: SalesReturnRefView,
+    nullable: true,
+    description:
+      'The return behind a return’s and a return credit’s; null for any other',
+  })
+  salesReturn: SalesReturnRefView | null;
 
   static of(settlement: SettlementReading, account: string): SettlementView {
     return {
@@ -429,6 +439,7 @@ export class SettlementView {
         settlement.obligation === null
           ? null
           : ObligationRefView.of(settlement.obligation),
+      salesReturn: SalesReturnRefView.orNull(settlement.salesReturn),
     };
   }
 }
@@ -460,6 +471,14 @@ export class AccountEntryView {
   @ApiProperty({ type: ObligationRefView, nullable: true })
   obligation: ObligationRefView | null;
 
+  @ApiProperty({
+    type: SalesReturnRefView,
+    nullable: true,
+    description:
+      'The return a decide-return or undo-return entry is about; null for any other',
+  })
+  salesReturn: SalesReturnRefView | null;
+
   static of(entry: AccountEntryReading, account: string): AccountEntryView {
     return {
       action: entry.action,
@@ -472,6 +491,7 @@ export class AccountEntryView {
         entry.obligation === null
           ? null
           : ObligationRefView.of(entry.obligation),
+      salesReturn: SalesReturnRefView.orNull(entry.salesReturn),
     };
   }
 }
@@ -502,6 +522,14 @@ export class CustomerAccountView extends CustomerAccountListItemView {
   settlements: SettlementView[];
 
   @ApiProperty({
+    type: ReturnPartView,
+    isArray: true,
+    description:
+      'The customer’s sales returns, and those this account decided whatever became of them — newest first, those not in Nosa last',
+  })
+  returns: ReturnPartView[];
+
+  @ApiProperty({
     type: AccountEntryView,
     isArray: true,
     description: 'Newest first, one entry per row of a write',
@@ -521,6 +549,7 @@ export class CustomerAccountView extends CustomerAccountListItemView {
       settlements: detail.settlements.map((settlement) =>
         SettlementView.of(settlement, of),
       ),
+      returns: detail.returns.map((part) => ReturnPartView.of(part)),
       history: detail.history.map((entry) => AccountEntryView.of(entry, of)),
     };
   }

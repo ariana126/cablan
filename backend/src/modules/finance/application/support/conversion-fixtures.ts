@@ -67,6 +67,7 @@ export function approvedWithBrdTerms(at: Date): ProformaStatus {
     by: { userId: 'user-0', name: 'یاشار' },
     at,
     settled: SettledObligations.none(),
+    invoicesWithDecidedReturns: new Set<string>(),
   };
   const record = ProformaStatus.untouched('ref-1');
   record.saveDeliveries(

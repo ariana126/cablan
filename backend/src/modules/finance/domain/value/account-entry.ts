@@ -14,6 +14,8 @@ export const ACCOUNT_ACTIONS = [
   'set-opening-credit',
   'return-cheque',
   'await-cheque',
+  'decide-return',
+  'undo-return',
 ] as const;
 export type AccountAction = (typeof ACCOUNT_ACTIONS)[number];
 
@@ -22,7 +24,8 @@ export type AccountAction = (typeof ACCOUNT_ACTIONS)[number];
  * one per row of a write (an allocation of two rows is two entries, one
  * `version`), so the account's version is the last entry's. A cheque
  * returned to unpaid (area 5) is its own entry and then one per settlement
- * undone, all of one version and reason. `reason` is
+ * undone, all of one version and reason. A return decision and its undo
+ * (area 7) are one entry each, `amount` the return's. `reason` is
  * `null` where the action needs none; `amount` is the settlement's, or the
  * opening credit set (`null` for a set-aside, a bring-back or a decision on a bounced cheque).
  */
@@ -36,6 +39,8 @@ export interface AccountEntry {
   readonly amount: bigint | null;
   readonly receiptReference: string | null;
   readonly obligation: SettledObligationRef | null;
-  /** The settlement it made or undid; `null` for a set-aside, bring-back, opening credit or decision on a bounced cheque. */
+  /** The settlement it made or undid; `null` for a set-aside, bring-back, opening credit or decision on a bounced cheque or a return. */
   readonly settlementId: string | null;
+  /** The return decision it made or undid (area 7); absent for any other action. */
+  readonly returnDecisionId?: string;
 }

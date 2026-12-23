@@ -161,12 +161,13 @@ export function conversionConflictResponse(withBody: boolean) {
 /** An undo's 409s (area 3). */
 export const undoConflictResponse = {
   description:
-    'The pro-forma changed since the user read it, it is not approved, or one of the conversion’s firm obligations is settled (area 4, its titles in `obligations`)',
+    'The pro-forma changed since the user read it, it is not approved, one of the conversion’s firm obligations is settled (area 4, its titles in `obligations`), or a return of the invoice’s part on this pro-forma is decided (area 7)',
   schema: {
     oneOf: [
       schemaOf(FINANCE_PROBLEMS.proformaChanged),
       schemaOf(FINANCE_PROBLEMS.proformaNotApproved),
       OBLIGATION_SETTLED_SCHEMA,
+      schemaOf(FINANCE_PROBLEMS.invoiceReturnDecided),
     ],
   },
 };
@@ -174,7 +175,7 @@ export const undoConflictResponse = {
 /** (Area 4) every customer account route's 404 for a customer finance does not know. */
 export const CustomerAccountNotFoundResponse = {
   description:
-    'No pro-forma, receipt or invoice with terms from the start date on names this detail code, and it has no account record',
+    'No pro-forma, receipt, sales return or invoice with terms from the start date on names this detail code, and it has no account record',
   schema: schemaOf(FINANCE_PROBLEMS.customerAccountNotFound),
 };
 
@@ -195,6 +196,20 @@ export function accountNotFoundResponse(
     schema: {
       oneOf: [
         schemaOf(FINANCE_PROBLEMS.customerAccountNotFound),
+        ...problems.map((problem) => schemaOf(problem)),
+      ],
+    },
+  };
+}
+
+/** (Area 7) the 409s of a return's decision or its undo beyond the account's own, in the contract's order. */
+export function returnConflictResponse(...problems: readonly FinanceProblem[]) {
+  return {
+    description:
+      'The account, the return or its pro-forma changed since the user saw it, or something else must be decided or undone first',
+    schema: {
+      oneOf: [
+        schemaOf(FINANCE_PROBLEMS.customerAccountChanged),
         ...problems.map((problem) => schemaOf(problem)),
       ],
     },
@@ -224,12 +239,13 @@ export const SalesInvoiceNotFoundResponse = {
 /** (Area 3b) a save's 409s, in the contract's order. */
 export const SaveInvoiceTermsConflictResponse = {
   description:
-    'The terms or the unlinked amount changed since the user saw them, an obligation is settled (its titles in `obligations`), or the invoice is still converted on a pro-forma',
+    'The terms or the unlinked amount changed since the user saw them, an obligation is settled (its titles in `obligations`), a return of the invoice’s own part is decided, or the invoice is still converted on a pro-forma',
   schema: {
     oneOf: [
       schemaOf(FINANCE_PROBLEMS.invoiceAgreementChanged),
       schemaOf(FINANCE_PROBLEMS.salesInvoiceAmountChanged),
       OBLIGATION_SETTLED_SCHEMA,
+      schemaOf(FINANCE_PROBLEMS.invoiceReturnDecided),
       schemaOf(FINANCE_PROBLEMS.invoiceStillConverted),
     ],
   },
@@ -238,12 +254,13 @@ export const SaveInvoiceTermsConflictResponse = {
 /** (Area 3b) a removal's 409s, in the contract's order. */
 export const RemoveInvoiceTermsConflictResponse = {
   description:
-    'The terms changed since the user saw them, there are none, or an obligation is settled (its titles in `obligations`)',
+    'The terms changed since the user saw them, there are none, an obligation is settled (its titles in `obligations`), or a return of the invoice’s own part is decided',
   schema: {
     oneOf: [
       schemaOf(FINANCE_PROBLEMS.invoiceAgreementChanged),
       schemaOf(FINANCE_PROBLEMS.invoiceTermsMissing),
       OBLIGATION_SETTLED_SCHEMA,
+      schemaOf(FINANCE_PROBLEMS.invoiceReturnDecided),
     ],
   },
 };

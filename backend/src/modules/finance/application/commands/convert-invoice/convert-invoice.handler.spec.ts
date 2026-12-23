@@ -189,6 +189,7 @@ describe('ConvertInvoiceHandler', () => {
         by: { userId: 'user-0', name: 'یاشار' },
         at: NOW,
         settled: SettledObligations.none(),
+        invoicesWithDecidedReturns: new Set<string>(),
       });
       return other;
     });
@@ -226,6 +227,7 @@ describe('ConvertInvoiceHandler', () => {
         by: { userId: 'user-0', name: 'یاشار' },
         at: NOW,
         settled: SettledObligations.none(),
+        returnDecided: false,
       });
       agreements.holds(agreement);
 

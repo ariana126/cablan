@@ -151,7 +151,40 @@ interface SettlementView {
   obligation: ObligationRefView | null;
 }
 
-interface CustomerAccountView {
+/** A document a return is about; its number is `null` once Nosa no longer holds it. */
+interface ReturnedDocumentView {
+  reference: string;
+  number: string | null;
+}
+
+/** One part of a sales return: what it gives back of one invoice (area 7, sales-returns.ts). */
+export interface ReturnPartView {
+  reference: string;
+  inNosa: boolean;
+  number: string | null;
+  amount: number | null;
+  invoice: ReturnedDocumentView | null;
+  proforma: ReturnedDocumentView | null;
+  status: 'undecided' | 'decided' | 'before-start';
+  /** `null` when it can't be decided now. */
+  proposal: {
+    reduction: number;
+    credit: number;
+    mayForecast: boolean;
+    proformaVersion: number | null;
+    rows: { obligationId: string; title: string; amount: number }[];
+  } | null;
+  /** The decision in force. */
+  decision: {
+    id: string;
+    reduction: number;
+    credit: number;
+    forecast: { amount: number; date: string } | null;
+    proformaVersion: number | null;
+  } | null;
+}
+
+export interface CustomerAccountView {
   detailCode: string;
   name: string | null;
   version: number;
@@ -161,6 +194,7 @@ interface CustomerAccountView {
   receipts: ReceiptView[];
   obligations: AccountObligationView[];
   settlements: SettlementView[];
+  returns: ReturnPartView[];
 }
 
 /** Area 4's part of a pro-forma's obligation (`GET finance/proformas/:reference`). */
@@ -484,7 +518,7 @@ const findTheReceipt = (
   return found;
 };
 
-const sameTitle = (a: string, b: string): boolean => read(a) === read(b);
+export const sameTitle = (a: string, b: string): boolean => read(a) === read(b);
 
 const matchesTheName = (
   obligation: ObligationView,
@@ -531,7 +565,9 @@ const getAsTheAdmin = async <T>(admin: Actor, path: string): Promise<T> => {
   return admin.answer(LastResponse.body<T>());
 };
 
-const readTheAccount = (detailCode: string): Promise<CustomerAccountView> =>
+export const readTheAccount = (
+  detailCode: string,
+): Promise<CustomerAccountView> =>
   behindTheScenesAsTheSystemAdmin((admin) =>
     getAsTheAdmin<CustomerAccountView>(admin, accountPath(detailCode)),
   );
@@ -653,9 +689,14 @@ type AccountWrite =
   | 'opening-credit'
   // Area 5 (cheques.ts).
   | 'cheque-returns'
-  | 'cheque-waits';
+  | 'cheque-waits'
+  // Area 7 (sales-returns.ts).
+  | 'return-decisions'
+  | 'return-decision-undo';
 
-type WriteContent = (account: CustomerAccountView) => Record<string, unknown>;
+export type WriteContent = (
+  account: CustomerAccountView,
+) => Record<string, unknown>;
 
 const SendTheWrite = (
   write: AccountWrite,
@@ -1149,7 +1190,7 @@ export const EnsureTheAccountListWasWithheld = (): Task =>
 const TheAccountRead = (): QuestionAdapter<CustomerAccountView> =>
   LastResponse.body<CustomerAccountView>();
 
-const aboutTheAccount = <T>(
+export const aboutTheAccount = <T>(
   description: string,
   answer: (account: CustomerAccountView) => T,
 ): QuestionAdapter<T> =>
@@ -1157,7 +1198,7 @@ const aboutTheAccount = <T>(
     answer(await actor.answer(TheAccountRead())),
   );
 
-const readTheAccountFact = (
+export const readTheAccountFact = (
   detailCode: string,
   ...checks: Activity[]
 ): Promise<void> =>
@@ -1487,7 +1528,7 @@ const withoutTheCurrency = (header: string): string =>
   header.replace(/\s*\(ریال\)$/, '');
 
 /** A table's rows, each keyed by the columns named (matched by header). */
-const TheRowsOf = (
+export const TheRowsOf = (
   description: string,
   headers: PageElements,
   rows: PageElements,
@@ -2119,6 +2160,14 @@ export const EnsureTheAccountFactsShownAre = (
     ),
   );
 
+/** «دریافت‌های آن خالی باشد» — the page's «دریافت‌ها» section is there, with no row in it. */
+export const EnsureNoReceiptIsShown = (): Task =>
+  Task.where(
+    '#actor ensures the page shows no receipt',
+    Ensure.that(CustomerAccountPage.section(RECEIPTS), isPresent()),
+    Ensure.that(CustomerAccountPage.rows(RECEIPTS).count(), equals(0)),
+  );
+
 /** The «دریافت‌ها» rows the page shows that `matches`, on the columns named. */
 export const TheReceiptRowsWhere = (
   description: string,
@@ -2336,6 +2385,20 @@ export const EnsureTheAccountHistoryIs = (
   );
 };
 
+const TheActiveObligationsShown = (
+  columns: readonly string[],
+): QuestionAdapter<Record<string, string>[]> =>
+  Question.about("the pro-forma page's active obligations", async (actor) =>
+    onTheColumns(
+      (
+        await actor.answer(TheTableRows('تعهدات', [...columns, 'وضعیت']))
+      ).filter(
+        (row) => row['وضعیت'] === 'فعال' || row['وضعیت'] === '(ستون نیست)',
+      ),
+      columns,
+    ),
+  );
+
 /**
  * «تعهدات فعال آن به صورت زیر باشد» — the pro-forma page's «تعهدات» table, its active rows (the
  * «وضعیت» «فعال») exactly and in order, on the columns named — area 4 adds «تسویه‌شده» and
@@ -2348,17 +2411,29 @@ export const EnsureTheActiveObligationsShownAre = (
   return Task.where(
     d`#actor ensures the page shows ${expected.length} active obligations`,
     Ensure.that(
-      Question.about("the pro-forma page's active obligations", async (actor) =>
-        onTheColumns(
-          (
-            await actor.answer(TheTableRows('تعهدات', [...columns, 'وضعیت']))
-          ).filter(
-            (row) => row['وضعیت'] === 'فعال' || row['وضعیت'] === '(ستون نیست)',
+      TheActiveObligationsShown(columns),
+      equals(onTheColumns(expected, columns)),
+    ),
+  );
+};
+
+/** «تعهدات فعال آن شامل ردیف زیر باشد» — each of these rows once, among others. */
+export const EnsureTheActiveObligationsShownInclude = (
+  expected: readonly Record<string, string>[],
+): Task => {
+  const columns = Object.keys(expected[0] ?? {});
+  const wanted = onTheColumns(expected, columns);
+  return Task.where(
+    d`#actor ensures ${expected.length} obligations are among the active ones`,
+    Ensure.that(
+      Question.about('the active obligations looked for', async (actor) =>
+        (await actor.answer(TheActiveObligationsShown(columns))).filter((row) =>
+          wanted.some((one) =>
+            columns.every((column) => one[column] === row[column]),
           ),
-          columns,
         ),
       ),
-      equals(onTheColumns(expected, columns)),
+      equals(wanted),
     ),
   );
 };

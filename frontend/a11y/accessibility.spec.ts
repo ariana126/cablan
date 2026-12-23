@@ -87,9 +87,11 @@ const authenticatedRoutes: string[] = [
   '/finance/invoices/inv-1',
   '/finance/invoices/inv-2',
   '/finance/invoices/inv-3',
+  // Area 7: one wholly of pro-formas, with a page only for what was returned of it.
+  '/finance/invoices/inv-5',
   // Area 4: the customer accounts, and one account with every section filled — a line, a split
-  // cheque, a receipt Nosa no longer holds set aside, an obligation, an allocation, a history — its
-  // flags up and credit to spend. Pro-forma 2's prepayment shows what settles it.
+  // cheque, a receipt Nosa no longer holds set aside, a return in each state (area 7), an obligation,
+  // an allocation, a history — its flags up and credit to spend. Pro-forma 2's prepayment shows what settles it.
   '/finance/customer-accounts',
   '/finance/customer-accounts/02%2F1%2F002',
 ];
@@ -254,6 +256,101 @@ const SAMPLE_EDIT_HISTORY = [
   },
 ];
 
+/** Finance area 7: a sales return in each state its table shows, of pro-forma 2's invoice 10347. */
+const SAMPLE_RETURN = {
+  reference: 'ret-7811-1',
+  inNosa: true,
+  number: '7811',
+  date: '2027-01-10',
+  amount: 20000000,
+  invoice: { reference: 'inv-5', number: '10347' },
+  proforma: { reference: '2', number: '1405090801' },
+  detailCode: '02/1/002',
+  status: 'undecided',
+  flags: ['undecided-return'],
+  blockedBy: null,
+  proposal: {
+    reduction: 14000000,
+    credit: 6000000,
+    mayForecast: true,
+    proformaVersion: 4,
+    rows: [
+      {
+        obligationId: 'o-12',
+        title: 'قسط 2 فاکتور 10347',
+        dueDate: '2027-02-21',
+        stillOwed: 7000000,
+        amount: 7000000,
+      },
+      {
+        obligationId: 'o-11',
+        title: 'قسط 1 فاکتور 10347',
+        dueDate: '2027-01-22',
+        stillOwed: 7000000,
+        amount: 7000000,
+      },
+    ],
+  },
+  decision: null,
+};
+const SAMPLE_LOST_RETURN = {
+  ...SAMPLE_RETURN,
+  reference: 'ret-7700-1',
+  inNosa: false,
+  number: null,
+  date: null,
+  amount: null,
+  status: 'decided',
+  flags: ['return-mismatch'],
+  proposal: null,
+  decision: {
+    id: 'd-2',
+    reduction: 1000000,
+    credit: 2000000,
+    forecast: { amount: 3000000, date: '2027-01-30' },
+    by: 'کاربر نمونه',
+    at: '2027-01-02T05:30:00.000Z',
+    proformaVersion: 4,
+  },
+};
+const SAMPLE_RETURNS = [
+  SAMPLE_RETURN,
+  {
+    ...SAMPLE_RETURN,
+    reference: 'ret-7812-1',
+    number: '7812',
+    blockedBy: 'customer-mismatch',
+    proposal: null,
+  },
+  {
+    ...SAMPLE_RETURN,
+    reference: 'ret-7600-1',
+    number: '7600',
+    invoice: null,
+    proforma: null,
+    status: 'before-start',
+    flags: ['return-before-start'],
+    proposal: null,
+  },
+  {
+    ...SAMPLE_LOST_RETURN,
+    reference: 'ret-7790-1',
+    inNosa: true,
+    number: '7790',
+    date: '2027-01-02',
+    amount: 3000000,
+    invoice: { reference: 'inv-1', number: '10801' },
+    proforma: null,
+    flags: [],
+  },
+  SAMPLE_LOST_RETURN,
+];
+const SAMPLE_RETURN_REF = {
+  reference: 'ret-7790-1',
+  number: '7790',
+  invoice: { reference: 'inv-1', number: '10801' },
+};
+
 /** Finance area 1: the pro-formas whose page is audited, by reference. */
 const SAMPLE_PROFORMAS: Readonly<Record<string, object>> = {
   // Awaiting approval, every flag up, a history of an approval and its step back.
@@ -415,6 +512,19 @@ const SAMPLE_PROFORMAS: Readonly<Record<string, object>> = {
         invoice: { reference: 'inv-10301', number: null },
         outInvoice: null,
       },
+      {
+        id: 'o-returned',
+        termTitle: 'پیش‌بینی مرجوعی 7790',
+        kind: 'forecast',
+        amount: 7000000,
+        dueDate: '2027-01-22',
+        methods: ['cheque'],
+        state: 'active',
+        outReason: null,
+        outAt: null,
+        invoice: null,
+        outInvoice: null,
+      },
     ],
     // Finance area 3: one invoice to convert, one converted that Nosa no longer links.
     invoices: [
@@ -428,6 +538,7 @@ const SAMPLE_PROFORMAS: Readonly<Record<string, object>> = {
         status: 'not-converted',
         canConvert: true,
         canUndo: false,
+        returns: [SAMPLE_RETURN],
       },
       {
         reference: 'inv-10301',
@@ -439,6 +550,7 @@ const SAMPLE_PROFORMAS: Readonly<Record<string, object>> = {
         status: 'converted',
         canConvert: false,
         canUndo: true,
+        returns: [SAMPLE_LOST_RETURN],
       },
     ],
   },
@@ -641,6 +753,21 @@ SAMPLE_INVOICES['inv-4'] = {
   flags: ['customer-mismatch'],
 };
 
+/** Area 7: wholly of pro-formas, so not in the list; its page says what was returned of it. */
+SAMPLE_INVOICES['inv-5'] = {
+  ...SAMPLE_INVOICES['inv-2'],
+  reference: 'inv-5',
+  number: '10347',
+  date: '2026-12-23',
+  customer: { detailCode: '02/1/002', name: 'الکتریک نمونه' },
+  amount: 0,
+  totalAmount: 24000000,
+  flags: ['undecided-return', 'return-mismatch'],
+  openProformas: [],
+  canSaveTerms: false,
+  returns: [SAMPLE_RETURN, SAMPLE_LOST_RETURN],
+};
+
 /** How many links to paying accounts each shows: every payer beside the lock, or that and the warning. */
 const PAID_ELSEWHERE = [
   { invoice: 'inv-3', links: 2 },
@@ -677,7 +804,11 @@ const SAMPLE_CUSTOMER_ACCOUNT = {
     'customer-mismatch',
     'bounced-cheque',
     'bounced-cheque-awaiting',
+    'undecided-return',
+    'return-mismatch',
+    'return-before-start',
   ],
+  returns: SAMPLE_RETURNS,
   receipts: [
     {
       reference: 'chq-530-594227',
@@ -847,8 +978,28 @@ const SAMPLE_CUSTOMER_ACCOUNT = {
       receipt: null,
       obligation: SAMPLE_OBLIGATION_REF,
     },
+    {
+      id: 'r-1',
+      kind: 'return-credit',
+      amount: 2000000,
+      at: '2027-01-02T05:30:00.000Z',
+      by: 'کاربر نمونه',
+      receipt: null,
+      obligation: null,
+      salesReturn: SAMPLE_RETURN_REF,
+    },
   ],
   history: [
+    {
+      action: 'decide-return',
+      by: 'کاربر نمونه',
+      at: '2027-01-02T05:30:00.000Z',
+      reason: null,
+      amount: 3000000,
+      receipt: null,
+      obligation: null,
+      salesReturn: SAMPLE_RETURN_REF,
+    },
     {
       action: 'await-cheque',
       by: 'کاربر نمونه',
@@ -1015,6 +1166,15 @@ const SAMPLE_SALES_PLAN = {
       proformaReference: null,
       invoiceReference: 'inv-3',
     },
+    {
+      kind: 'undecided-return',
+      dueDate: null,
+      amount: 14000000,
+      customer: SALES_PLAN_CUSTOMER,
+      title: 'فاکتور 10347 · 1405090801',
+      proformaReference: null,
+      invoiceReference: null,
+    },
   ],
   waiting: { unallocated: 20000000, credit: 7000000 },
   invoicesWithoutTerms: { count: 88, amount: 1770379815710 },
@@ -1133,7 +1293,13 @@ async function seedAuthenticatedPage(page: Page): Promise<void> {
   );
   // Finance area 3b: the invoices without a pro-forma, and one by reference.
   await page.route('**/api/finance/invoices', (route) =>
-    route.fulfill({ json: { items: Object.values(SAMPLE_INVOICES) } }),
+    route.fulfill({
+      json: {
+        items: Object.values(SAMPLE_INVOICES).filter(
+          (invoice) => invoice !== SAMPLE_INVOICES['inv-5'],
+        ),
+      },
+    }),
   );
   await page.route('**/api/finance/invoices/*', (route) => {
     const reference = new URL(route.request().url()).pathname.split('/').pop();
@@ -3548,6 +3714,19 @@ async function expectPayingAccountLinks(page: Page, count: number): Promise<void
   await expect(page.getByRole('link', { name: /^حساب مشتری 02/ })).toHaveCount(count);
 }
 
+/** Area 7: the reductions short of what is due, and the forecast ticked with no day: both errors shown. */
+async function sendIncompleteReturnDecision(page: Page): Promise<void> {
+  const name = 'تعیین تکلیف مرجوعی 7811 فاکتور 10347';
+  const dialog = await openProformaMove(page, name, name);
+  await dialog
+    .getByRole('textbox', { name: 'کسر از قسط 1 فاکتور 10347', exact: true })
+    .fill('6000000');
+  await dialog.getByRole('checkbox').check();
+  await dialog.getByRole('button', { name: 'ثبت', exact: true }).click();
+  await expect(dialog.getByRole('alert')).toBeVisible();
+  await expect(dialog.getByText('تاریخ پیش‌بینی را انتخاب کنید.')).toBeVisible();
+}
+
 /** An invoice's terms dialog with its warning and both kinds of due date, sent with rows lacking. */
 async function sendIncompleteInvoiceTerms(page: Page): Promise<void> {
   const dialog = await openProformaMove(page, 'ثبت شرایط تسویه', 'ثبت شرایط تسویه');
@@ -3816,6 +3995,26 @@ for (const colourScheme of colourSchemes) {
     });
   });
 
+  // Finance area 7: a sales return's decision, with the goods going back to forecast, and its undo.
+  test(`a sales return's decision refused has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
+    page,
+  }) => {
+    await seedAuthenticatedPage(page);
+    await auditRoute(page, ACCOUNT_ROUTE, colourScheme, sendIncompleteReturnDecision);
+  });
+
+  test(`a sales return's decision undone without a reason has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
+    page,
+  }) => {
+    await seedAuthenticatedPage(page);
+    await auditRoute(page, ACCOUNT_ROUTE, colourScheme, async (opened) => {
+      const name = 'برگشت تصمیم مرجوعی 7790 فاکتور 10801';
+      const dialog = await openProformaMove(opened, name, name);
+      await dialog.getByRole('button', { name: 'ثبت', exact: true }).click();
+      await expect(dialog.getByText('دلیل را بنویسید.')).toBeVisible();
+    });
+  });
+
   test(`a customer account's opening credit refused has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
     page,
   }) => {
@@ -3852,7 +4051,7 @@ test("a customer account's row lines run unbroken under a wrapped receipt", asyn
   await expect(page.getByRole('table', { name: 'دریافت‌ها' })).toBeVisible();
   await waitForRenderToSettle(page);
 
-  for (const name of ['دریافت‌ها', 'تسویه‌های فعال']) {
+  for (const name of ['دریافت‌ها', 'مرجوعی‌ها', 'تسویه‌های فعال']) {
     const rows = await page.getByRole('table', { name }).evaluate((table) =>
       [...table.querySelectorAll('tbody tr')].map((row) => {
         const box = row.getBoundingClientRect();
@@ -5102,6 +5301,14 @@ test.describe('on a phone, portrait', () => {
     }) => {
       await seedAuthenticatedPage(page);
       await auditRoute(page, '/finance/invoices/inv-2', colourScheme, sendIncompleteInvoiceTerms);
+      await expectNoSidewaysScroll(page);
+    });
+
+    test(`a sales return's decision sent incomplete has no violations and no sideways scroll at ${phone.width}px (${colourScheme})`, async ({
+      page,
+    }) => {
+      await seedAuthenticatedPage(page);
+      await auditRoute(page, ACCOUNT_ROUTE, colourScheme, sendIncompleteReturnDecision);
       await expectNoSidewaysScroll(page);
     });
 

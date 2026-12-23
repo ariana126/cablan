@@ -4,6 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { INVOICE_WITH_TERMS } from '../../features/finance/testing/invoice-detail';
+import { UNDECIDED_RETURN } from '../../features/finance/testing/return-part';
 import { AppInvoiceDetail, AppSalesInvoice, InvoicesGateway } from './invoices-gateway';
 
 const URL = '/api/finance/invoices';
@@ -60,6 +61,7 @@ describe('InvoicesGateway', () => {
     const body = {
       ...INVOICE_WITH_TERMS,
       openProformas: [{ proformaReference: 'k-1', proformaNumber: '1405090201', amount: 80000000 }],
+      returns: [UNDECIDED_RETURN],
     };
     let invoice: AppInvoiceDetail | undefined;
     gateway.get('inv-10800').subscribe((value) => (invoice = value));

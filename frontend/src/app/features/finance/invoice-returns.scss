@@ -1,0 +1,14 @@
+.invoice-returns {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cablan-space-2);
+  margin: 0;
+  padding: var(--cablan-space-4);
+  list-style: none;
+  font: var(--mat-sys-body-medium);
+  overflow-wrap: anywhere;
+}
+
+.invoice-returns__link {
+  color: var(--mat-sys-primary);
+}

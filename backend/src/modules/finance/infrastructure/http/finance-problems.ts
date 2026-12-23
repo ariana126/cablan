@@ -444,6 +444,89 @@ export const FINANCE_PROBLEMS = {
     status: HttpStatus.BAD_REQUEST,
     detail: 'بازه گزارش حداکثر 120 ماه یا 366 روز است.',
   },
+  // Area 7 — sales returns.
+  returnNotFound: {
+    type: 'return-not-found',
+    title: 'Return Not Found',
+    status: HttpStatus.NOT_FOUND,
+    detail: 'این مرجوعی یافت نشد.',
+  },
+  returnAmountChanged: {
+    type: 'return-amount-changed',
+    title: 'Return Amount Changed',
+    status: HttpStatus.CONFLICT,
+    detail: 'مبلغ این مرجوعی در نوسا تغییر کرده است؛ دوباره ببینید.',
+  },
+  returnAlreadyDecided: {
+    type: 'return-already-decided',
+    title: 'Return Already Decided',
+    status: HttpStatus.CONFLICT,
+    detail: 'این مرجوعی تعیین تکلیف شده است.',
+  },
+  returnBeforeStart: {
+    type: 'return-before-start',
+    title: 'Return Before Start',
+    status: HttpStatus.BAD_REQUEST,
+    detail:
+      'فاکتور این مرجوعی پیش از تاریخ شروع است و هنوز قابل تعیین تکلیف نیست.',
+  },
+  returnInvoiceNotConverted: {
+    type: 'return-invoice-not-converted',
+    title: 'Return Invoice Not Converted',
+    status: HttpStatus.BAD_REQUEST,
+    detail: 'ابتدا فاکتور را تبدیل کنید.',
+  },
+  returnInvoiceWithoutTerms: {
+    type: 'return-invoice-without-terms',
+    title: 'Return Invoice Without Terms',
+    status: HttpStatus.BAD_REQUEST,
+    detail: 'ابتدا شرایط تسویه فاکتور را ثبت کنید.',
+  },
+  returnChequeUndecided: {
+    type: 'return-cheque-undecided',
+    title: 'Return Cheque Undecided',
+    status: HttpStatus.CONFLICT,
+    detail: 'ابتدا درباره چک برگشتی این فاکتور تصمیم بگیرید.',
+  },
+  returnReductionMismatch: {
+    type: 'return-reduction-mismatch',
+    title: 'Return Reduction Mismatch',
+    status: HttpStatus.BAD_REQUEST,
+    // What the invoice still owes, or the return, in place of 14,000,000 (`returnReductionMismatchDetail`).
+    detail: 'جمع کسر از تعهدات باید 14,000,000 ریال باشد.',
+  },
+  returnForecastAmountInvalid: {
+    type: 'return-forecast-amount-invalid',
+    title: 'Return Forecast Amount Invalid',
+    status: HttpStatus.BAD_REQUEST,
+    detail: 'مبلغ پیش‌بینی باید بین 1 و مبلغ مرجوعی باشد.',
+  },
+  returnForecastBeforeReturn: {
+    type: 'return-forecast-before-return',
+    title: 'Return Forecast Before Return',
+    status: HttpStatus.BAD_REQUEST,
+    detail: 'تاریخ پیش‌بینی نمی تواند قبل از تاریخ مرجوعی باشد.',
+  },
+  returnDecisionNotFound: {
+    type: 'return-decision-not-found',
+    title: 'Return Decision Not Found',
+    status: HttpStatus.NOT_FOUND,
+    detail: 'این تصمیم یافت نشد.',
+  },
+  returnedForecastConverted: {
+    type: 'returned-forecast-converted',
+    title: 'Returned Forecast Converted',
+    status: HttpStatus.CONFLICT,
+    detail:
+      'پیش‌بینی این مرجوعی در تبدیل فاکتور مصرف شده است؛ ابتدا آن تبدیل را برگردانید.',
+  },
+  invoiceReturnDecided: {
+    type: 'invoice-return-decided',
+    title: 'Invoice Return Decided',
+    status: HttpStatus.CONFLICT,
+    detail:
+      'برای این فاکتور مرجوعی تعیین تکلیف شده است؛ ابتدا آن تصمیم را برگردانید.',
+  },
 } as const satisfies Record<string, FinanceProblem>;
 
 /** `settlement-delivery-not-found`'s detail for delivery `deliveryNumber`. */
@@ -460,4 +543,9 @@ export function deliveryInUseDetail(
 ): string {
   const titles = termTitles.map((title) => `«${title}»`).join('، ');
   return `تحویل ${deliveryNumber} در ${titles} استفاده شده است و حذف نمی شود.`;
+}
+
+/** `return-reduction-mismatch`'s detail: the total the reductions must reach, in Rial. */
+export function returnReductionMismatchDetail(required: bigint): string {
+  return `جمع کسر از تعهدات باید ${required.toLocaleString('en-US')} ریال باشد.`;
 }

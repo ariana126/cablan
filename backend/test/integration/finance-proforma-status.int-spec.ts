@@ -162,6 +162,7 @@ describe('pro-forma status against Postgres', () => {
       by: { userId: actor.id, name: actor.name },
       at: NOW,
       settled: SettledObligations.none(),
+      invoicesWithDecidedReturns: new Set<string>(),
     };
   }
 

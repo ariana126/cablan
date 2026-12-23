@@ -2,6 +2,7 @@ import { FinanceStartDate } from '@finance/domain/value/finance-start-date.vo';
 import { LinkedInvoice } from '@finance/domain/value/linked-invoice';
 import { ProformaSummary } from '@finance/domain/value/proforma-summary';
 import { Receipt } from '@finance/domain/value/receipt';
+import { ReturnPart } from '@finance/domain/value/return-part';
 import { UnlinkedInvoice } from '@finance/domain/value/unlinked-invoice';
 
 /** Injection token of the `SalesDocuments` port. */
@@ -87,4 +88,27 @@ export interface SalesDocuments {
    * §5.6). One read; a reference it no longer holds is simply not answered.
    */
   receiptsByReferences(references: readonly string[]): Promise<Receipt[]>;
+  /**
+   * Every sales return dated on or after `start` (area 7, design §5.1), one
+   * part per invoice and pro-forma it takes from, its lines of the two
+   * summed, in no particular order. Its pro-forma is one of series 20 dated
+   * on or after `start`, or none; its invoice is named whatever its date.
+   * One read, never one per customer.
+   */
+  returnsSince(start: FinanceStartDate): Promise<ReturnPart[]>;
+  /** The returns of the customer with this detail code dated on or after `start`, as `returnsSince` answers them. */
+  returnsOfCustomer(
+    detailCode: string,
+    start: FinanceStartDate,
+  ): Promise<ReturnPart[]>;
+  /**
+   * The return parts with these references, whatever their date or customer
+   * — a decided return the sales data moved or re-dated. `start` decides
+   * only which pro-formas count. One read; a part it no longer holds is
+   * simply not answered, and none asked asks nothing.
+   */
+  returnsByReferences(
+    references: readonly string[],
+    start: FinanceStartDate,
+  ): Promise<ReturnPart[]>;
 }

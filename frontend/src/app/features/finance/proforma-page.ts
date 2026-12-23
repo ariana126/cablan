@@ -58,9 +58,11 @@ import { ProformaDeliveriesDialog } from './proforma-deliveries-dialog';
 import {
   conversionTitle,
   INVOICE_STATUS_LABELS,
+  invoiceName,
   invoiceNumberText,
   undoTitle,
 } from './invoice-labels';
+import { InvoiceReturn, InvoiceReturns } from './invoice-returns';
 import { ProformaConversionDialog, ProformaInvoiceDialogData } from './proforma-conversion-dialog';
 import { FLAG_FIXES, historyEntryLabel, MOVE_LABELS } from './proforma-labels';
 import { ProformaReasonDialog, ProformaReasonDialogData } from './proforma-reason-dialog';
@@ -71,6 +73,7 @@ import {
   methodsText,
   obligationKindText,
   obligationStateText,
+  obligationTitle,
   SETTLEMENT_DIALOG_TITLES,
   termAmountText,
   termDueText,
@@ -87,6 +90,7 @@ const TERM_COLUMNS = ['title', 'amount', 'methods', 'due', 'dueOn'];
 const DELIVERY_COLUMNS = ['number', 'date', 'note'];
 const OBLIGATION_COLUMNS = [
   'kind',
+  'title',
   'amount',
   'dueDate',
   'methods',
@@ -164,6 +168,7 @@ type Failure = 'not-found' | 'sales-data-unavailable' | 'forbidden' | 'other';
     EmptyState,
     ErrorBanner,
     Icon,
+    InvoiceReturns,
     MatAnchor,
     MatButton,
     MatCell,
@@ -441,6 +446,10 @@ type Failure = 'not-found' | 'sales-data-unavailable' | 'forbidden' | 'other';
                   <th mat-header-cell *matHeaderCellDef>نوع</th>
                   <td mat-cell *matCellDef="let obligation">{{ obligationKind(obligation) }}</td>
                 </ng-container>
+                <ng-container matColumnDef="title">
+                  <th mat-header-cell *matHeaderCellDef>عنوان</th>
+                  <td mat-cell *matCellDef="let obligation">{{ obligationName(obligation) }}</td>
+                </ng-container>
                 <ng-container matColumnDef="amount">
                   <th mat-header-cell *matHeaderCellDef><span class="cell-end">مبلغ</span></th>
                   <td mat-cell *matCellDef="let obligation">
@@ -603,6 +612,9 @@ type Failure = 'not-found' | 'sales-data-unavailable' | 'forbidden' | 'other';
                 <tr mat-row *matRowDef="let invoice; columns: invoiceColumns"></tr>
               </table>
             }
+            @if (returns().length) {
+              <app-invoice-returns [returns]="returns()" />
+            }
           </app-data-sheet>
 
           <app-data-sheet heading="سابقه تغییرات">
@@ -708,6 +720,12 @@ export class ProformaPage {
     this.obligations().filter((obligation) => obligation.settlements.length > 0),
   );
 
+  /** Area 7: what was returned of each invoice, listed under the table. */
+  protected readonly returns = computed<readonly InvoiceReturn[]>(() =>
+    this.invoices().flatMap((invoice) =>
+      invoice.returns.map((part) => ({ part, invoice: `فاکتور ${invoiceName(invoice)}` })),
+    ),
+  );
   protected readonly invoices = computed<readonly AppProformaInvoice[]>(
     () => this.proforma()?.invoices ?? [],
   );
@@ -843,9 +861,13 @@ export class ProformaPage {
       });
   }
 
+  protected obligationName(obligation: AppObligation): string {
+    return obligationTitle(obligation);
+  }
+
   /** «تسویه‌های <title>» — its table's name and heading. */
   protected settlementsTitle(obligation: AppObligation): string {
-    return `تسویه‌های ${obligation.termTitle}`;
+    return `تسویه‌های ${obligationTitle(obligation)}`;
   }
 
   protected source(settlement: AppObligationSettlement): string {

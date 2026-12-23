@@ -8,7 +8,7 @@ import {
 } from '../../core/finance/proformas-gateway';
 import { formatJalaliCalendarDate } from '../../core/date/calendar-date';
 import { formatPersianNumber } from '../../core/i18n/persian-numerals';
-import { invoiceNumberText } from './invoice-labels';
+import { invoiceName, invoiceNumberText } from './invoice-labels';
 
 /**
  * Finance area 2's words (design `2026-12-21-finance-settlement-terms-design.md` §5; the pinned
@@ -62,6 +62,8 @@ const OUT_REASON_LABELS: Readonly<Record<Exclude<OutReason, 'converted'>, string
   closed: 'مختومه',
   // Finance area 3: a conversion's firm obligation, and the forecast row an undo replaced.
   'conversion-undone': 'برگشت تبدیل',
+  // Finance area 7: the forecast a return's decision had put back.
+  'return-undone': 'برگشت تصمیم مرجوعی',
 };
 
 /** Why an obligation is out; a conversion's shrink names its invoice (area 3). */
@@ -126,6 +128,11 @@ export function termsSumText(terms: AppSettlementTerms): string {
 
 export function obligationKindText(obligation: AppObligation): string {
   return obligation.kind === 'firm' ? 'قطعی' : 'پیش‌بینی';
+}
+
+/** «قسط 1 فاکتور 10347»: the term's title, then the invoice it came from — the API's own rule. */
+export function obligationTitle({ termTitle, invoice }: AppObligation): string {
+  return invoice === null ? termTitle : `${termTitle} فاکتور ${invoiceName(invoice)}`;
 }
 
 /** «فعال», or «خارج از محاسبه — <what took it out>». */

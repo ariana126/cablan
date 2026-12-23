@@ -1,11 +1,13 @@
 import { AllocateReceiptCommand } from '@finance/application/commands/allocate-receipt/allocate-receipt.command';
 import { AwaitChequeCommand } from '@finance/application/commands/await-cheque/await-cheque.command';
 import { BringBackReceiptCommand } from '@finance/application/commands/bring-back-receipt/bring-back-receipt.command';
+import { DecideReturnCommand } from '@finance/application/commands/decide-return/decide-return.command';
 import { MoveToCreditCommand } from '@finance/application/commands/move-to-credit/move-to-credit.command';
 import { ReturnChequeCommand } from '@finance/application/commands/return-cheque/return-cheque.command';
 import { SetAsideReceiptCommand } from '@finance/application/commands/set-aside-receipt/set-aside-receipt.command';
 import { SetOpeningCreditCommand } from '@finance/application/commands/set-opening-credit/set-opening-credit.command';
 import { SpendCreditCommand } from '@finance/application/commands/spend-credit/spend-credit.command';
+import { UndoReturnCommand } from '@finance/application/commands/undo-return/undo-return.command';
 import { UndoSettlementCommand } from '@finance/application/commands/undo-settlement/undo-settlement.command';
 import {
   CustomerAccountDetail,
@@ -13,13 +15,14 @@ import {
 } from '@finance/application/queries/customer-account.read-model';
 import { GetCustomerAccountQuery } from '@finance/application/queries/get-customer-account/get-customer-account.query';
 import { ListCustomerAccountsQuery } from '@finance/application/queries/list-customer-accounts/list-customer-accounts.query';
-import { AccountSettlementKind } from '@finance/domain/value/account-settlement';
+import { UndoableSettlementKind } from '@finance/domain/value/account-settlement';
 import { FINANCE_PROBLEMS } from '@finance/infrastructure/http/finance-problems';
 import {
   accountNotFoundResponse,
   accountRefusalResponse,
   CustomerAccountChangedResponse,
   CustomerAccountNotFoundResponse,
+  returnConflictResponse,
   SalesDataUnavailableResponse,
 } from '@finance/infrastructure/http/finance-schemas';
 import { FINANCE_ROLES, Role } from '@framework/domain';
@@ -65,6 +68,7 @@ import {
 import { CustomerAccountQueryDto } from './dto/customer-account-query.dto';
 import {
   AllocateReceiptDto,
+  DecideReturnDto,
   MoveToCreditDto,
   ReceiptReasonDto,
   SetOpeningCreditDto,
@@ -72,6 +76,7 @@ import {
   UndoAllocationDto,
   UndoCreditMoveDto,
   UndoCreditSpendDto,
+  UndoReturnDecisionDto,
 } from './dto/customer-account-writes.dto';
 
 const P = FINANCE_PROBLEMS;
@@ -99,7 +104,8 @@ const REASON_AND_UNDONE = [
  * «حساب‌های مشتریان» (finance area 4): each customer's account — its
  * receipts read live from Nosa, their allocation to the firm obligations of
  * its pro-formas and invoices, its credit, the receipts set aside and
- * (area 5) the decisions on its bounced cheques. A customer is its
+ * (area 5) the decisions on its bounced cheques, and (area 7) on its sales
+ * returns. A customer is its
  * detail code, sent in the query or the body (it holds a «/»). Every write
  * carries the account's `expectedVersion` and answers 204; the client then
  * reads the account again.
@@ -125,7 +131,7 @@ export class CustomerAccountController {
   @Get('customer-accounts')
   @ApiOperation({
     summary:
-      'Every customer of a pro-forma, a receipt or an invoice with terms from the start date on, or with an account record — by detail code, with its totals and flags',
+      'Every customer of a pro-forma, a receipt, a sales return or an invoice with terms from the start date on, or with an account record — by detail code, with its totals and flags',
   })
   @ApiOkResponse({ type: CustomerAccountListView })
   async list(): Promise<CustomerAccountListView> {
@@ -143,7 +149,7 @@ export class CustomerAccountController {
   @Get('customer-account')
   @ApiOperation({
     summary:
-      'One customer’s account: its totals, receipts, firm obligations, active settlements and history',
+      'One customer’s account: its totals, receipts, firm obligations, active settlements, sales returns and history',
   })
   @ApiOkResponse({ type: CustomerAccountView })
   @ApiNotFoundResponse(CustomerAccountNotFoundResponse)
@@ -421,6 +427,85 @@ export class CustomerAccountController {
     );
   }
 
+  @Post('customer-account/return-decisions')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    summary:
+      'Decide what a sales return does: off its invoice’s unpaid obligations first, the rest to the customer’s credit and, when asked, back into the pro-forma’s forecast',
+  })
+  @ApiNoContentResponse({ description: 'Decided' })
+  @ApiBadRequestResponse(
+    accountRefusalResponse(
+      P.returnBeforeStart,
+      P.returnInvoiceNotConverted,
+      P.returnInvoiceWithoutTerms,
+      P.obligationOfAnotherCustomer,
+      P.proformaSettledFromAnotherAccount,
+      P.invoiceSettledFromAnotherAccount,
+      P.settlementAmountZero,
+      P.obligationAmountExceeded,
+      P.returnReductionMismatch,
+      P.returnForecastAmountInvalid,
+      P.returnForecastBeforeReturn,
+    ),
+  )
+  @ApiNotFoundResponse(
+    accountNotFoundResponse(
+      P.returnNotFound,
+      P.obligationNotFound,
+      P.invoiceObligationNotFound,
+    ),
+  )
+  @ApiConflictResponse(
+    returnConflictResponse(
+      P.returnAmountChanged,
+      P.returnAlreadyDecided,
+      P.returnChequeUndecided,
+      P.proformaNotApproved,
+      P.proformaChanged,
+    ),
+  )
+  async decideReturn(
+    @Body() body: DecideReturnDto,
+    @CurrentUser() actingUser: AuthenticatedUser,
+  ): Promise<void> {
+    await this.commandBus.execute(
+      new DecideReturnCommand(
+        body.detailCode,
+        body.expectedVersion,
+        body.request(),
+        actingUser.id,
+      ),
+    );
+  }
+
+  @Post('customer-account/return-decision-undo')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: 'Undo a return’s decision whole, with a reason' })
+  @ApiNoContentResponse({ description: 'Undone' })
+  @ApiBadRequestResponse(
+    accountRefusalResponse(...REASON_AND_UNDONE, P.creditAlreadySpent),
+  )
+  @ApiNotFoundResponse(accountNotFoundResponse(P.returnDecisionNotFound))
+  @ApiConflictResponse(
+    returnConflictResponse(P.proformaChanged, P.returnedForecastConverted),
+  )
+  async undoReturnDecision(
+    @Body() body: UndoReturnDecisionDto,
+    @CurrentUser() actingUser: AuthenticatedUser,
+  ): Promise<void> {
+    await this.commandBus.execute(
+      new UndoReturnCommand(
+        body.detailCode,
+        body.expectedVersion,
+        body.decisionId,
+        body.expectedProformaVersion ?? null,
+        body.givenReason(),
+        actingUser.id,
+      ),
+    );
+  }
+
   @Post('customer-account/opening-credit')
   @HttpCode(HttpStatus.NO_CONTENT)
   @Roles(Role.SystemAdmin)
@@ -454,7 +539,7 @@ export class CustomerAccountController {
 
   private async undo(
     body: UndoAllocationDto | UndoCreditSpendDto | UndoCreditMoveDto,
-    kind: AccountSettlementKind,
+    kind: UndoableSettlementKind,
     settlementId: string,
     actingUser: AuthenticatedUser,
   ): Promise<void> {

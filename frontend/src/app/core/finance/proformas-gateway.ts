@@ -16,6 +16,13 @@ import {
   SettlementTermsView,
 } from '../../api/model';
 import { AppReceiptRef, toAppReceiptRef } from './receipt-ref';
+import {
+  AppDocumentReturnFlag,
+  AppReturnPart,
+  AppSalesReturnRef,
+  toAppReturnPart,
+  toAppSalesReturnRef,
+} from './return-part';
 
 /** A pro-forma's commercial status (finance area 1): awaiting while nobody has acted on it. */
 export type AppProformaStatus = 'awaiting' | 'approved' | 'void' | 'closed';
@@ -25,7 +32,8 @@ export type AppProformaStatus = 'awaiting' | 'approved' | 'void' | 'closed';
  * the two settlement ones (finance area 2) only while approved, and never both of those; the two
  * invoice ones (finance area 3) in any status, and (area 4) settlements from an account other than
  * its customer's now in any status; (area 5) an allocation from a bounced cheque, undecided or
- * awaiting collection, in any status.
+ * awaiting collection, in any status; (area 7) a return of one of its invoices, undecided or decided
+ * and no longer matching Nosa, in any status.
  */
 export type AppProformaFlag =
   | 'expires-soon'
@@ -38,14 +46,16 @@ export type AppProformaFlag =
   | 'invoice-mismatch'
   | 'customer-mismatch'
   | 'bounced-cheque'
-  | 'bounced-cheque-awaiting';
+  | 'bounced-cheque-awaiting'
+  | AppDocumentReturnFlag;
 
 /** A status move, in the API's order. */
 export type AppProformaMoveKind = 'approve' | 'step-back' | 'void' | 'close' | 'reopen';
 
 /**
  * What a history entry records: a status move, a save of its terms or deliveries (area 2), or an
- * invoice's conversion or its undo (area 3), the status unchanged.
+ * invoice's conversion or its undo (area 3), or a return's decision that put goods back into its
+ * forecast or that decision's undo (area 7), the status unchanged.
  */
 export type AppProformaHistoryKind =
   | AppProformaMoveKind
@@ -54,7 +64,9 @@ export type AppProformaHistoryKind =
   | 'register-deliveries'
   | 'change-deliveries'
   | 'convert-invoice'
-  | 'undo-conversion';
+  | 'undo-conversion'
+  | 'decide-return'
+  | 'undo-return';
 
 /**
  * An invoice as finance names it (area 3): by Nosa's opaque key, with its number read live —
@@ -118,6 +130,8 @@ export interface AppProformaMove {
   readonly approvalDate: string | null;
   /** A conversion's or an undo's (area 3): the invoice. */
   readonly invoice: AppInvoiceRef | null;
+  /** A return decision's or its undo's (area 7). */
+  readonly salesReturn: AppSalesReturnRef | null;
 }
 
 /** One term as the user entered it, with what the server computed for it against today's amount. */
@@ -158,16 +172,18 @@ export interface AppDelivery {
 }
 
 /**
- * What settles a firm obligation (finance area 4): a receipt allocated to it, or the customer's
- * credit spent on it — from the account named by its detail code.
+ * What settles a firm obligation (finance area 4): a receipt allocated to it, the customer's credit
+ * spent on it, or (area 7) a return of its invoice — from the account named by its detail code.
  */
 export interface AppObligationSettlement {
   readonly id: string;
-  readonly kind: 'allocation' | 'credit-spend';
+  readonly kind: 'allocation' | 'credit-spend' | 'return';
   readonly amount: number;
   readonly accountDetailCode: string;
-  /** An allocation's receipt; `null` for a credit spend. */
+  /** An allocation's receipt; `null` for the others. */
   readonly receipt: AppReceiptRef | null;
+  /** A return's, in Latin digits; `null` for the others, or once Nosa no longer holds it. */
+  readonly returnNumber: string | null;
 }
 
 /** Money the company counts on: firm from a prepayment term, forecast from the others. */
@@ -190,6 +206,7 @@ export interface AppObligation {
     | 'closed'
     | 'converted'
     | 'conversion-undone'
+    | 'return-undone'
     | null;
   readonly outAt: string | null;
   /** The invoice a firm obligation came from (area 3). */
@@ -221,6 +238,8 @@ export interface AppProformaInvoice extends AppInvoiceRef {
   readonly canConvert: boolean;
   /** Converted, and the pro-forma approved. */
   readonly canUndo: boolean;
+  /** Area 7: what was returned of it on this pro-forma. */
+  readonly returns: readonly AppReturnPart[];
 }
 
 /** A firm obligation the conversion proposes, one per instalment (or one for the whole). */
@@ -343,6 +362,7 @@ function toAppMove(view: Partial<ProformaMoveView>): AppProformaMove {
     reason: view.reason ?? null,
     approvalDate: view.approvalDate ?? null,
     invoice: toAppInvoiceRef(view.invoice),
+    salesReturn: toAppSalesReturnRef(view.salesReturn),
   };
 }
 
@@ -361,6 +381,7 @@ function toAppInvoice(view: Partial<ProformaInvoiceView>): AppProformaInvoice {
     status: view.status ?? 'not-converted',
     canConvert: view.canConvert ?? false,
     canUndo: view.canUndo ?? false,
+    returns: (view.returns ?? []).map((part) => toAppReturnPart(part)),
   };
 }
 
@@ -462,6 +483,7 @@ export function toAppObligationSettlement(
     amount: view.amount ?? 0,
     accountDetailCode: view.accountDetailCode ?? '',
     receipt: toAppReceiptRef(view.receipt),
+    returnNumber: view.returnNumber ?? null,
   };
 }
 

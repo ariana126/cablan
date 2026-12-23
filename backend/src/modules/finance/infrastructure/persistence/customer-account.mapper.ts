@@ -7,9 +7,14 @@ import {
 import {
   ACCOUNT_SETTLEMENT_KINDS,
   AccountSettlementView,
+  SettlementUndo,
   StoredAccountSettlement,
 } from '@finance/domain/value/account-settlement';
 import { StoredChequeWait } from '@finance/domain/value/cheque-wait';
+import {
+  ReturnDecisionView,
+  StoredReturnDecision,
+} from '@finance/domain/value/return-decision';
 import {
   SetAsideAct,
   SetAsideView,
@@ -17,13 +22,14 @@ import {
 } from '@finance/domain/value/set-aside';
 import { Prisma } from '@prisma/client';
 
-import { oneOf } from './proforma-status.mapper';
+import { fromDateColumn, oneOf, toDateColumn } from './proforma-status.mapper';
 
 /** What a customer account is read with: its children in the order they were made. */
 export const CUSTOMER_ACCOUNT_INCLUDE = {
   settlements: { orderBy: { position: 'asc' } },
   setAsides: { orderBy: { position: 'asc' } },
   chequeWaits: { orderBy: { position: 'asc' } },
+  returnDecisions: { orderBy: { position: 'asc' } },
   entries: { orderBy: { position: 'asc' } },
 } satisfies Prisma.CustomerAccountRecordInclude;
 
@@ -32,6 +38,7 @@ export const CUSTOMER_ACCOUNT_TOTALS_INCLUDE = {
   settlements: { orderBy: { position: 'asc' } },
   setAsides: { orderBy: { position: 'asc' } },
   chequeWaits: { orderBy: { position: 'asc' } },
+  returnDecisions: { orderBy: { position: 'asc' } },
 } satisfies Prisma.CustomerAccountRecordInclude;
 
 type AccountRow = Prisma.CustomerAccountRecordGetPayload<{
@@ -40,6 +47,7 @@ type AccountRow = Prisma.CustomerAccountRecordGetPayload<{
 type SettlementRow = Prisma.CustomerAccountSettlementGetPayload<object>;
 type SetAsideRow = Prisma.CustomerAccountSetAsideGetPayload<object>;
 type ChequeWaitRow = Prisma.CustomerAccountChequeWaitGetPayload<object>;
+type ReturnDecisionRow = Prisma.CustomerAccountReturnDecisionGetPayload<object>;
 type EntryRow = Prisma.CustomerAccountEntryGetPayload<object>;
 
 /** A stored account; its history `[]` when it was read without it. */
@@ -53,6 +61,9 @@ export function toAccountState(row: AccountRow): CustomerAccountState {
     ),
     setAsides: row.setAsides.map((setAside) => toStoredSetAside(setAside)),
     chequeWaits: row.chequeWaits.map((wait) => toStoredChequeWait(wait)),
+    returnDecisions: row.returnDecisions.map((decision) =>
+      toStoredReturnDecision(decision),
+    ),
     entries: (row.entries ?? []).map((entry) => toEntry(entry)),
   };
 }
@@ -67,15 +78,46 @@ function toStoredSettlement(row: SettlementRow): StoredAccountSettlement {
     by: { userId: row.byUserId, name: row.byName },
     at: row.madeAt,
     version: row.version,
-    undo:
-      row.undoneAt === null
+    returnDecisionId: row.returnDecisionId,
+    undo: toUndo(row),
+  };
+}
+
+/** The undo of a settlement or a return decision; its columns are set together. */
+function toUndo(row: SettlementRow | ReturnDecisionRow): SettlementUndo | null {
+  return row.undoneAt === null
+    ? null
+    : {
+        by: { userId: row.undoneByUserId!, name: row.undoneByName! },
+        at: row.undoneAt,
+        reason: row.undoReason!,
+        version: row.undoneVersion!,
+      };
+}
+
+export function toStoredReturnDecision(
+  row: ReturnDecisionRow,
+): StoredReturnDecision {
+  return {
+    id: row.id,
+    partReference: row.partReference,
+    invoiceReference: row.invoiceReference,
+    proformaReference: row.proformaReference,
+    amount: row.amount,
+    reduction: row.reduction,
+    credit: row.credit,
+    forecast:
+      row.forecastAmount === null
         ? null
         : {
-            by: { userId: row.undoneByUserId!, name: row.undoneByName! },
-            at: row.undoneAt,
-            reason: row.undoReason!,
-            version: row.undoneVersion!,
+            amount: row.forecastAmount,
+            // Never null here: a CHECK sets the two together.
+            date: fromDateColumn(row.forecastDate)!,
           },
+    by: { userId: row.byUserId, name: row.byName },
+    at: row.decidedAt,
+    version: row.version,
+    undo: toUndo(row),
   };
 }
 
@@ -129,6 +171,9 @@ function toEntry(row: EntryRow): AccountEntry {
     receiptReference: row.receiptReference,
     obligation: obligationOf(row),
     settlementId: row.settlementId,
+    ...(row.returnDecisionId === null
+      ? {}
+      : { returnDecisionId: row.returnDecisionId }),
   };
 }
 
@@ -189,13 +234,37 @@ export function settlementRow(
     byName: settlement.by.name,
     madeAt: settlement.at,
     version: settlement.version,
-    ...settlementUndo(settlement),
+    returnDecisionId: settlement.returnDecisionId,
+    ...undoColumns(settlement.undo),
   };
 }
 
-/** A settlement's undo columns, set together (all `null` while active). */
-export function settlementUndo(settlement: AccountSettlementView) {
-  const { undo } = settlement;
+export function returnDecisionRow(
+  decision: ReturnDecisionView,
+  position: number,
+): Prisma.CustomerAccountReturnDecisionCreateManyInput {
+  return {
+    id: decision.id,
+    detailCode: decision.detailCode,
+    position,
+    partReference: decision.partReference,
+    invoiceReference: decision.invoiceReference,
+    proformaReference: decision.proformaReference,
+    amount: decision.amount,
+    reduction: decision.reduction,
+    credit: decision.credit,
+    forecastAmount: decision.forecast?.amount ?? null,
+    forecastDate: toDateColumn(decision.forecast?.date ?? null),
+    byUserId: decision.by.userId,
+    byName: decision.by.name,
+    decidedAt: decision.at,
+    version: decision.version,
+    ...undoColumns(decision.undo),
+  };
+}
+
+/** The undo columns of a settlement or a return decision, set together (all `null` while it stands). */
+export function undoColumns(undo: SettlementUndo | null) {
   return {
     undoneByUserId: undo?.by.userId ?? null,
     undoneByName: undo?.by.name ?? null,
@@ -272,5 +341,6 @@ export function entryRow(
     receiptReference: entry.receiptReference,
     ...obligationColumns(entry.obligation),
     settlementId: entry.settlementId,
+    returnDecisionId: entry.returnDecisionId ?? null,
   };
 }

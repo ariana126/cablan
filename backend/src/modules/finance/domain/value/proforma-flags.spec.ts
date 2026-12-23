@@ -114,6 +114,7 @@ function standing(
   terms: SettlementTerms | null,
   activeObligationsTotal: bigint,
   activeConversionSurplus = 0n,
+  returnedTotal = 0n,
 ) {
   return {
     status,
@@ -123,6 +124,7 @@ function standing(
     deliveries: DeliverySchedule.none(),
     activeObligationsTotal,
     activeConversionSurplus,
+    returnedTotal,
   };
 }
 
@@ -137,6 +139,23 @@ describe('settlementFlags', () => {
     (status, terms, activeObligationsTotal, flags) => {
       expect(
         settlementFlags(standing(status, terms, activeObligationsTotal), 1000n),
+      ).toEqual(flags);
+    },
+  );
+
+  it.each([
+    [1200n, 200n, []],
+    [1100n, 100n, []],
+    [1200n, 0n, ['obligations-mismatch']],
+    [1000n, 200n, ['obligations-mismatch']],
+  ] as const)(
+    'nets the active obligations %s of what returns put back into forecast %s',
+    (total, returnedTotal, flags) => {
+      expect(
+        settlementFlags(
+          standing('approved', HALF_AND_REST, total, 0n, returnedTotal),
+          1000n,
+        ),
       ).toEqual(flags);
     },
   );

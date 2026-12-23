@@ -28,4 +28,6 @@ export interface ProformaMove {
   readonly approvalDate: CalendarDate | null;
   /** The invoice a conversion or its undo was about (area 3); `null` otherwise. */
   readonly invoiceReference: string | null;
+  /** The return decision that put goods back into forecast, or was undone (area 7); absent for any other. */
+  readonly returnDecisionId?: string;
 }

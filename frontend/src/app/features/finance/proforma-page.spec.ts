@@ -10,6 +10,7 @@ import { tehranToday } from '../../core/date/tehran-today';
 import { provideJalaliDateAdapter } from '../../core/material/jalali-date-adapter';
 import { ProformaPage } from './proforma-page';
 import { PROPOSAL } from './testing/conversion-proposal';
+import { LOST_RETURN, UNDECIDED_RETURN } from './testing/return-part';
 
 const DETAIL_URL = '/api/finance/proformas/20-1405090801';
 
@@ -562,6 +563,7 @@ describe('ProformaPage', () => {
       expect(tableIn(region(root, 'تعهدات'))).toEqual({
         headers: [
           'نوع',
+          'عنوان',
           'مبلغ',
           'سررسید',
           'روش پرداخت',
@@ -571,9 +573,10 @@ describe('ProformaPage', () => {
           'وضعیت',
         ],
         rows: [
-          ['قطعی', '۴۹٬۷۷۶٬۰۰۰', '۱۴۰۵/۰۹/۱۵', 'نقد/واریز', '-', '-', '-', 'فعال'],
+          ['قطعی', 'پیش‌پرداخت', '۴۹٬۷۷۶٬۰۰۰', '۱۴۰۵/۰۹/۱۵', 'نقد/واریز', '-', '-', '-', 'فعال'],
           [
             'پیش‌بینی',
+            'پیش‌پرداخت',
             '۴۰٬۰۰۰٬۰۰۰',
             '۱۴۰۵/۰۹/۱۰',
             'نقد/واریز',
@@ -773,7 +776,7 @@ describe('ProformaPage', () => {
       const { root } = await loaded(SETTLED_FIRMLY);
 
       const rows = tableIn(region(root, 'تعهدات')).rows;
-      expect(rows.map((row) => row.slice(5, 7))).toEqual([
+      expect(rows.map((row) => row.slice(6, 8))).toEqual([
         ['۲۳٬۰۰۰٬۰۰۰', '۲۶٬۷۷۶٬۰۰۰'],
         ['-', '-'],
       ]);
@@ -793,6 +796,33 @@ describe('ProformaPage', () => {
         ['اعتبار حساب مشتری', '۱۰٬۰۰۰٬۰۰۰'],
       ]);
       expect(root.querySelector('table[aria-label="تسویه‌های قسط 1"]')).toBeNull();
+    });
+
+    it('names each invoice’s instalment apart, in the table and over its settlements', async () => {
+      const [firm] = SETTLED_FIRMLY.obligations;
+      const instalmentOf = (number: string) => ({
+        ...firm,
+        id: `o-${number}`,
+        termTitle: 'قسط 1',
+        invoice: { reference: `inv-${number}`, number },
+      });
+      const { root } = await loaded({
+        ...SETTLED_FIRMLY,
+        obligations: [instalmentOf('10347'), instalmentOf('10412')],
+      });
+
+      const obligations = region(root, 'تعهدات');
+      expect(tableIn(obligations).rows.map((row) => row[1])).toEqual([
+        'قسط 1 فاکتور 10347',
+        'قسط 1 فاکتور 10412',
+      ]);
+      const names = ['تسویه‌های قسط 1 فاکتور 10347', 'تسویه‌های قسط 1 فاکتور 10412'];
+      expect([...(obligations?.querySelectorAll('h3') ?? [])].map(text)).toEqual(names);
+      expect(
+        [...(obligations?.querySelectorAll('.obligation-settlements table') ?? [])].map((table) =>
+          table.getAttribute('aria-label'),
+        ),
+      ).toEqual(names);
     });
 
     it('links to the customer’s account, and names a customer mismatch in «هشدارها»', async () => {
@@ -883,6 +913,34 @@ describe('ProformaPage', () => {
       expect(buttonLabelled(invoices, 'برگشت تبدیل فاکتور inv-10301')).toBeDefined();
     });
 
+    // Finance area 7.
+    it('says under the invoices what was returned of each, leading to the customer’s account', async () => {
+      const { root } = await loaded({
+        ...WITH_INVOICES,
+        invoices: [
+          CONVERTIBLE,
+          { ...CONVERTED, returns: [UNDECIDED_RETURN] },
+          { ...UNLINKED, returns: [{ ...LOST_RETURN, detailCode: null }] },
+        ],
+      });
+      const invoices = region(root, 'فاکتورها');
+
+      expect([...(invoices?.querySelectorAll('li') ?? [])].map(text)).toEqual([
+        'فاکتور 10412 · مرجوعی: 7811 (۲۰٬۰۰۰٬۰۰۰ ریال) · تعیین‌تکلیف‌نشده',
+        'فاکتور inv-10301 · مرجوعی: ret-7700-1 (در نوسا یافت نشد) · تعیین‌شده',
+      ]);
+      const links = [...(invoices?.querySelectorAll('a') ?? [])];
+      expect(links.map((link) => [text(link), link.getAttribute('href')])).toEqual([
+        ['مرجوعی: 7811 (۲۰٬۰۰۰٬۰۰۰ ریال)', '/finance/customer-accounts/02%2F1%2F002'],
+      ]);
+    });
+
+    it('lists no returns when nothing was returned', async () => {
+      const { root } = await loaded(WITH_INVOICES);
+
+      expect(region(root, 'فاکتورها')?.querySelector('ul')).toBeNull();
+    });
+
     it('says no invoice was issued from it, with no table, when there is none', async () => {
       const { root } = await loaded(SETTLED);
       const invoices = region(root, 'فاکتورها');
@@ -925,8 +983,9 @@ describe('ProformaPage', () => {
       });
 
       const rows = tableIn(region(root, 'تعهدات')).rows;
-      expect(rows.map((row) => row[4])).toEqual(['inv-10301 (در نوسا یافت نشد)', '-']);
-      expect(rows[1][7]).toBe('خارج از محاسبه — تبدیل به قطعی، فاکتور 10347');
+      expect(rows.map((row) => row[1])).toEqual(['قسط 1 فاکتور inv-10301', 'قسط 1']);
+      expect(rows.map((row) => row[5])).toEqual(['inv-10301 (در نوسا یافت نشد)', '-']);
+      expect(rows[1][8]).toBe('خارج از محاسبه — تبدیل به قطعی، فاکتور 10347');
     });
 
     it('names a conversion and its undo in the history with the invoice', async () => {

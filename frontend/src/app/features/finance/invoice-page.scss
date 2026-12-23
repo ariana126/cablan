@@ -11,3 +11,11 @@
   color: var(--mat-sys-on-surface-variant);
   font: var(--mat-sys-body-medium);
 }
+
+/* Stands where the terms and the obligations would be, for an invoice wholly of pro-formas. */
+.of-proformas {
+  margin: 0;
+  max-inline-size: var(--cablan-measure);
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--mat-sys-body-medium);
+}

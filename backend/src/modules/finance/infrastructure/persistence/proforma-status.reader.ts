@@ -15,8 +15,9 @@ import {
 
 /**
  * The read side: every record's current status, terms, deliveries, active
- * obligations' total and (area 3) active conversions, in one query, on
- * `PrismaService`.
+ * obligations' total and (area 3) active conversions, in one query, and
+ * (area 7) what return decisions in force put back into forecast on each, in
+ * another, on `PrismaService`.
  */
 @Injectable()
 export class PrismaProformaStatusReader extends ProformaStatusReader {
@@ -29,6 +30,7 @@ export class PrismaProformaStatusReader extends ProformaStatusReader {
       select: {
         reference: true,
         status: true,
+        version: true,
         approvalDate: true,
         terms: { orderBy: { position: 'asc' } },
         deliveries: { orderBy: { number: 'asc' } },
@@ -43,9 +45,11 @@ export class PrismaProformaStatusReader extends ProformaStatusReader {
         },
       },
     });
+    const returned = await this.returnedTotals();
     return rows.map((row) => ({
       reference: row.reference,
       status: statusName(row.status),
+      version: row.version,
       approvalDate: fromDateColumn(row.approvalDate),
       terms: termsOf(row.terms),
       deliveries: DeliverySchedule.of(
@@ -59,10 +63,27 @@ export class PrismaProformaStatusReader extends ProformaStatusReader {
         (total, conversion) => total + conversion.surplus,
         0n,
       ),
+      returnedTotal: returned.get(row.reference) ?? 0n,
       activeConversions: row.conversions.map((conversion) => ({
         invoiceReference: conversion.invoiceReference,
         invoiceAmount: conversion.invoiceAmount,
       })),
     }));
+  }
+
+  /** By pro-forma: `ProformaStatus.returnedTotal`, off the decisions its transaction saved with it. */
+  private async returnedTotals(): Promise<ReadonlyMap<string, bigint>> {
+    const totals = await this.prisma.customerAccountReturnDecision.groupBy({
+      by: ['proformaReference'],
+      where: { undoneAt: null, forecastAmount: { not: null } },
+      _sum: { forecastAmount: true },
+    });
+    return new Map(
+      totals.flatMap(({ proformaReference, _sum: sum }) =>
+        proformaReference === null
+          ? []
+          : [[proformaReference, sum.forecastAmount ?? 0n] as const],
+      ),
+    );
   }
 }

@@ -13,6 +13,8 @@ import { AppObligationSettlement } from '../../core/finance/proformas-gateway';
 import { AppReceiptRef } from '../../core/finance/receipt-ref';
 import { formatJalaliCalendarDate } from '../../core/date/calendar-date';
 import { formatPersianNumber, toLatinDigits } from '../../core/i18n/persian-numerals';
+import { invoiceName } from './invoice-labels';
+import { decideReturnTitle, RETURN_FLAG_LABELS, undoReturnTitle } from './return-labels';
 
 /**
  * Finance area 4's words (design `2026-12-21-finance-receipts-credit-design.md` §5.4; the pinned
@@ -42,6 +44,8 @@ export const ACCOUNT_FLAG_LABELS: Readonly<Record<AppCustomerAccountFlag, string
   // Finance area 5.
   'bounced-cheque': 'چک برگشتی',
   'bounced-cheque-awaiting': 'چک برگشتی در انتظار وصول',
+  // Finance area 7.
+  ...RETURN_FLAG_LABELS,
 };
 
 /** How each account flag is followed up — on this page, or in Nosa. */
@@ -58,6 +62,12 @@ export const ACCOUNT_FLAG_FIXES: Readonly<Record<AppCustomerAccountFlag, string>
     'چکی که از آن تسویه شده برگشت خورده است؛ در بخش «دریافت‌ها» آن را به پرداخت‌نشده برگردانید یا در انتظار وصول بگذارید.',
   'bounced-cheque-awaiting':
     'چک برگشتی در انتظار وصول است؛ اگر وصول نمی‌شود آن را به پرداخت‌نشده برگردانید.',
+  'undecided-return':
+    'در بخش «مرجوعی‌ها» تعیین کنید چه مقدار از مرجوعی از تعهدات فاکتور کم شود و چه مقدار به اعتبار برود.',
+  'return-mismatch':
+    'مرجوعی تعیین‌شده در نوسا تغییر کرده یا فاکتور آن دوباره بدهکار شده است؛ تصمیم آن را در بخش «مرجوعی‌ها» برگردانید و در صورت نیاز دوباره تعیین تکلیف کنید.',
+  'return-before-start':
+    'فاکتور این مرجوعی پیش از تاریخ شروع است یا در نوسا یافت نشد؛ هنوز قابل تعیین تکلیف نیست.',
 };
 
 const RECEIPT_FLAG_LABELS: Readonly<Record<AppReceiptFlag, string>> = {
@@ -257,9 +267,12 @@ export function amountFieldLabel(obligation: AppObligationRef): string {
   return `مبلغ ${obligationName(obligation)}`;
 }
 
-/** «تخصیص <receipt> به <title> پیش‌فاکتور <n>», «انتقال <receipt> به اعتبار», «خرج اعتبار برای …». */
+/**
+ * «تخصیص <receipt> به <title> پیش‌فاکتور <n>», «انتقال <receipt> به اعتبار», «خرج اعتبار برای …»; a
+ * return's (area 7) «کسر مرجوعی <n> از <title> …» and «اعتبار مرجوعی <n>».
+ */
 export function settlementText(
-  settlement: Pick<AppSettlement, 'kind' | 'receipt' | 'obligation'>,
+  settlement: Pick<AppSettlement, 'kind' | 'receipt' | 'obligation' | 'salesReturn'>,
 ): string {
   switch (settlement.kind) {
     case 'allocation':
@@ -268,17 +281,25 @@ export function settlementText(
       return `انتقال ${receiptName(settlement.receipt)} به اعتبار`;
     case 'credit-spend':
       return `خرج اعتبار برای ${obligationName(settlement.obligation)}`;
+    case 'return':
+      return `کسر ${returnName(settlement)} از ${obligationName(settlement.obligation)}`;
+    case 'return-credit':
+      return `اعتبار ${returnName(settlement)}`;
   }
+}
+
+function returnName({ salesReturn }: Pick<AppSettlement, 'salesReturn'>): string {
+  return salesReturn === null ? 'مرجوعی' : `مرجوعی ${invoiceName(salesReturn)}`;
 }
 
 /** «برگشت <settlement>» — the undo button's name and its dialog's title. */
 export function undoSettlementTitle(
-  settlement: Pick<AppSettlement, 'kind' | 'receipt' | 'obligation'>,
+  settlement: Pick<AppSettlement, 'kind' | 'receipt' | 'obligation' | 'salesReturn'>,
 ): string {
   return `برگشت ${settlementText(settlement)}`;
 }
 
-/** One history entry's «تغییر», the amount grouped after a colon. */
+/** One history entry's «تغییر», the amount grouped after a colon; a return's entry names it alone. */
 export function historyEntryText(entry: AppAccountEntry): string {
   const amount = entry.amount === null ? '' : `: ${formatPersianNumber(entry.amount)}`;
   const receipt = receiptName(entry.receipt);
@@ -306,11 +327,21 @@ export function historyEntryText(entry: AppAccountEntry): string {
       return `برگشت چک به پرداخت‌نشده: ${receipt}`;
     case 'await-cheque':
       return `در انتظار وصول: ${receipt}`;
+    case 'decide-return':
+      return decideReturnTitle(entry.salesReturn);
+    case 'undo-return':
+      return undoReturnTitle(entry.salesReturn);
   }
 }
 
-/** The pro-forma page's «از»: «<receipt label> (<description>)», the label alone, or the credit. */
+/**
+ * The pro-forma page's «از»: «<receipt label> (<description>)», the label alone, the credit, or
+ * (area 7) «مرجوعی <n>».
+ */
 export function obligationSourceText(settlement: AppObligationSettlement): string {
+  if (settlement.kind === 'return') {
+    return `مرجوعی ${settlement.returnNumber ?? `(${NOT_IN_NOSA})`}`;
+  }
   if (settlement.kind === 'credit-spend' || settlement.receipt === null) {
     return FROM_CREDIT;
   }

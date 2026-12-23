@@ -26,13 +26,14 @@ import {
   sameSource,
   SettledObligationRef,
 } from '@finance/domain/value/account-amounts';
+import { ChequeBounce } from '@finance/domain/value/cheque-standing';
 import { FinanceStartDate } from '@finance/domain/value/finance-start-date.vo';
 import {
   invoiceObligationTitle,
   obligationTitle,
 } from '@finance/domain/value/obligation';
 import { ProformaSummary } from '@finance/domain/value/proforma-summary';
-import { Receipt, receiptLabel } from '@finance/domain/value/receipt';
+import { bounceOf, Receipt, receiptLabel } from '@finance/domain/value/receipt';
 import { SettledObligations } from '@finance/domain/value/settled-obligations';
 import {
   SettleableObligation,
@@ -76,6 +77,20 @@ export interface SettlementRowRequest {
 export interface AccountWritePlan {
   readonly sources: readonly ObligationSource[];
   readonly concerns?: (account: CustomerAccount) => SettlementConcern | null;
+  /** (Area 7) the returned invoice, whose lock the write takes too, whichever document it owes through. */
+  readonly returnedInvoice?: string | null;
+  /** (Area 7) the customer's name, when what the caller read of the sales data gives it. */
+  readonly knownAs?: string;
+}
+
+/** What a write does once the account is stored, in the same transaction (area 7: the pro-forma's entry names a decision the account must hold first). */
+export type AccountFollowUp = () => Promise<void>;
+
+/** A document the plan names, as the sales data had it before the lock. */
+export interface PlannedDocument {
+  readonly number: string;
+  /** `null` when its customer matches no detail account. */
+  readonly customerDetailCode: string | null;
 }
 
 /** What a write on an account works with, inside the locks. */
@@ -90,13 +105,17 @@ export interface AccountWriteScope {
   ) => Promise<SettlementRow[]>;
   /** Names what the plan's `concerns` gives, as the sales data had it before the lock. */
   readonly describer: AccountDescriber;
+  /** One of the plan's documents; `null` when the sales data does not hold it. */
+  readonly documentOf: (source: ObligationSource) => PlannedDocument | null;
+  /** The bounce in force of a receipt of the customer, or one the plan's `concerns` names. */
+  readonly bounceOf: (receiptReference: string) => ChequeBounce | null;
 }
 
 /**
  * Runs a write on the account of `detailCode` (area 4, design §5.3, §5.8).
  * First, without any lock, every read of the sales data: the customer's
  * receipts and name (with no account record and nothing else naming it, from
- * an invoice without terms), the pro-formas the plan names with their invoices, the
+ * a return, then an invoice without terms), the pro-formas the plan names with their invoices, the
  * invoices it names, and what its `concerns` names. Then, holding the lock
  * of the customer, of each of those documents' customers and (area 3b) of
  * each invoice the rows pay — all sorted together —, only the database: the
@@ -104,7 +123,7 @@ export interface AccountWriteScope {
  * data knows the customer, else `CustomerAccountNotFound` —, the records
  * and settlements the rows name; the actor's name; the clock's now. Then
  * `work`, then the save, which refuses a lost race as
- * `CustomerAccountChanged`. Should the account under the lock concern
+ * `CustomerAccountChanged`, then the follow-up `work` answered, if any. Should the account under the lock concern
  * something the reads before it did not describe, it moved meanwhile:
  * `CustomerAccountChanged` too.
  */
@@ -113,7 +132,9 @@ export async function writeOnAccount(
   detailCode: string,
   actorId: Identity,
   plan: AccountWritePlan,
-  work: (scope: AccountWriteScope) => void | Promise<void>,
+  work: (
+    scope: AccountWriteScope,
+  ) => void | Promise<void> | Promise<AccountFollowUp | undefined>,
 ): Promise<void> {
   const start = sources.startDates.current();
   const answered = await sources.salesDocuments.receiptsOfCustomer(
@@ -154,6 +175,7 @@ export async function writeOnAccount(
       ),
     ],
     start,
+    plan.knownAs,
   );
   let name = named;
   // An account with a record is written nameless: only one without is looked for further.
@@ -161,12 +183,7 @@ export async function writeOnAccount(
     name === undefined &&
     (await sources.accounts.find(detailCode)) === null
   ) {
-    const unlinked = await unlinkedInvoiceOf(
-      sources.salesDocuments,
-      detailCode,
-      start,
-    );
-    name = unlinked?.customer?.name;
+    name = await nameElsewhere(sources.salesDocuments, detailCode, start);
   }
   const facts = new AccountFactsReader(
     sources,
@@ -181,11 +198,15 @@ export async function writeOnAccount(
     ...proformas.values(),
     ...paidInvoices.flatMap((reference) => invoices.get(reference) ?? []),
   ].map((document) => document.customer?.detailCode ?? null);
+  const lockedInvoices = [
+    ...paidInvoices,
+    ...(plan.returnedInvoice ? [plan.returnedInvoice] : []),
+  ];
   await exclusively(
     sources.unitOfWork,
     [
       ...customerLockKeys([detailCode, ...customers]),
-      ...paidInvoices.map((reference) => invoiceLockKey(reference)),
+      ...lockedInvoices.map((reference) => invoiceLockKey(reference)),
     ],
     async () => {
       const stored = await sources.accounts.find(detailCode);
@@ -199,7 +220,7 @@ export async function writeOnAccount(
           throw new CustomerAccountChanged(detailCode);
         }
       }
-      await work({
+      const followUp = await work({
         account,
         context: {
           by: {
@@ -213,10 +234,40 @@ export async function writeOnAccount(
           receipts.find((receipt) => receipt.reference === reference) ?? null,
         targets: (rows) => facts.targets(rows),
         describer: described.describer,
+        documentOf: ({ document, reference }) => {
+          const held =
+            document === 'invoice'
+              ? invoices.get(reference)
+              : proformas.get(reference);
+          return held === undefined
+            ? null
+            : {
+                number: held.number,
+                customerDetailCode: held.customer?.detailCode ?? null,
+              };
+        },
+        bounceOf: described.bounceOf,
       });
       await sources.accounts.save(account);
+      await followUp?.();
     },
   );
+}
+
+/** What the last resorts call a customer nothing else names (one more read each, only then): its sales returns (area 7), else an invoice with no terms. */
+async function nameElsewhere(
+  salesDocuments: SalesDocuments,
+  detailCode: string,
+  start: FinanceStartDate,
+): Promise<string | undefined> {
+  const returns = await salesDocuments.returnsOfCustomer(detailCode, start);
+  const own = returns.find(
+    (part) =>
+      part.customer?.detailCode === detailCode && start.includes(part.date),
+  );
+  if (own?.customer) return own.customer.name;
+  const unlinked = await unlinkedInvoiceOf(salesDocuments, detailCode, start);
+  return unlinked?.customer?.name;
 }
 
 /** The pro-formas the rows name that the sales data holds now (series 20, from the start date on), by the reference asked. */
@@ -239,7 +290,8 @@ async function proformasNamed(
 }
 
 /**
- * The customer's name as the sales data gives it now — from its receipts,
+ * The customer's name as the sales data gives it now — `knownAs` when the
+ * caller read it already, else from its receipts,
  * else the pro-formas read, else its pro-formas from the start date on (one
  * more read, only then), else (area 3b) the invoices with terms; `undefined`
  * when the sales data does not know the customer (an account with a record
@@ -254,11 +306,13 @@ async function namedByItsDocuments(
   proformas: readonly ProformaSummary[],
   asked: readonly string[],
   start: FinanceStartDate,
+  knownAs?: string,
 ): Promise<{
   name: string | undefined;
   invoices: Map<string, UnlinkedInvoice>;
 }> {
   const known =
+    knownAs ??
     receipts.at(0)?.customer.name ??
     nameIn(proformas, detailCode) ??
     nameIn(
@@ -323,6 +377,7 @@ async function invoiceNumbersOf(
 interface Described {
   readonly describer: AccountDescriber;
   readonly covers: (concern: SettlementConcern) => boolean;
+  readonly bounceOf: (receiptReference: string) => ChequeBounce | null;
 }
 
 /** A document's obligation as its record and the sales data name it: everything of its target but what is settled of it. */
@@ -408,14 +463,16 @@ class AccountFactsReader {
       obligations.set(keyOf(ref), await this.obligationSnapshot(ref));
     }
     const receipts = new Set(asked.receipts);
+    const receiptOf = (reference: string) =>
+      known.find((each) => each.reference === reference) ?? null;
     return {
+      bounceOf: (reference) => bounceOf(receiptOf(reference)),
       covers: (other) =>
         other.receipts.every((reference) => receipts.has(reference)) &&
         other.obligations.every((ref) => obligations.has(keyOf(ref))),
       describer: {
         receipt: (reference) => {
-          const receipt =
-            known.find((each) => each.reference === reference) ?? null;
+          const receipt = receiptOf(reference);
           return {
             reference,
             label: receiptLabel(receipt, reference),

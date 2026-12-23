@@ -55,6 +55,8 @@ async function makeSut() {
     accounts,
     statuses,
     agreements,
+    statuses,
+    accounts,
   );
   return {
     sut,
@@ -132,6 +134,7 @@ describe('GetCustomerAccountHandler', () => {
       name: null,
       version: 0,
       receipts: [],
+      returns: [],
     });
   });
 
@@ -150,6 +153,7 @@ describe('GetCustomerAccountHandler', () => {
       firmOutstanding: prepayment.amount,
       flags: [],
       receipts: [],
+      returns: [],
       obligations: [
         {
           proformaReference: 'ref-1',
@@ -269,6 +273,7 @@ describe('GetCustomerAccountHandler', () => {
           by: 'یاشار',
           receipt: receipt520,
           obligation: null,
+          salesReturn: null,
         },
         {
           kind: 'allocation',
@@ -277,6 +282,7 @@ describe('GetCustomerAccountHandler', () => {
           by: 'یاشار',
           receipt: receipt520,
           obligation: prepaymentRef,
+          salesReturn: null,
         },
       ]);
       expect(page.history.map((entry) => entry.action)).toEqual([
@@ -297,6 +303,7 @@ describe('GetCustomerAccountHandler', () => {
           inNosa: true,
         },
         obligation: null,
+        salesReturn: null,
       });
     });
   });
@@ -712,6 +719,7 @@ describe('GetCustomerAccountHandler', () => {
         by: YASHAR,
         at: LATER,
         settled: SettledObligations.none(),
+        returnDecided: false,
       });
       await agreements.save(agreement);
 

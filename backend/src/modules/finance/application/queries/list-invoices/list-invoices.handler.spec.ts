@@ -40,6 +40,8 @@ function makeSut() {
     fakes.startDates,
     fakes.agreements,
     fakes.accounts,
+    fakes.statuses,
+    fakes.accounts,
   );
   return { sut, ...fakes };
 }

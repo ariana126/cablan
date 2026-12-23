@@ -349,6 +349,7 @@ describe('settlement terms against Postgres', () => {
         outAt: null,
         outVersion: null,
         conversionId: null,
+        returnDecisionId: null,
       },
       {
         id: ANY_ID,
@@ -365,6 +366,7 @@ describe('settlement terms against Postgres', () => {
         outAt: null,
         outVersion: null,
         conversionId: null,
+        returnDecisionId: null,
       },
     ]);
     const entries = await auditEntriesFor(reference);

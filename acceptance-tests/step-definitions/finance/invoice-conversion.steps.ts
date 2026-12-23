@@ -205,7 +205,7 @@ Given(
 );
 
 Given(
-  '{actorName} تبدیل فاکتور {string} پیش‌فاکتور {string} را با دلیل {string} برگردانده باشد',
+  '(اینکه ){actorName} تبدیل فاکتور {string} پیش‌فاکتور {string} را با دلیل {string} برگردانده باشد',
   (personaName: string, invoice: string, proforma: string, reason: string) =>
     undoAsAPrecondition(personaName, invoice, proforma, reason),
 );

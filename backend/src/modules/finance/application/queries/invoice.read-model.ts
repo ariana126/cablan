@@ -5,6 +5,7 @@ import { Obligation } from '@finance/domain/value/obligation';
 import { UnlinkedInvoice } from '@finance/domain/value/unlinked-invoice';
 
 import { ObligationSettlementDetail } from './proforma.read-model';
+import { ReturnPartReading } from './return-part.read-model';
 
 /** Whether terms of the invoice's own are in force. */
 export const INVOICE_STATUSES = ['without-terms', 'with-terms'] as const;
@@ -32,10 +33,12 @@ export interface InvoiceDetail extends InvoiceListItem {
   readonly obligations: readonly InvoiceObligation[];
   /** The customer's pro-formas this invoice may belong to (design §5.5), by number. */
   readonly openProformas: readonly OpenProforma[];
-  /** In the sales data, with an unlinked part, and nothing settled. */
+  /** In the sales data, with an unlinked part, nothing settled and no return decided. */
   readonly canSaveTerms: boolean;
-  /** Terms in force, and nothing settled. */
+  /** Terms in force, nothing settled and no return decided. */
   readonly canRemoveTerms: boolean;
+  /** (Area 7) its sales returns, of its own part and of its pro-formas' alike. */
+  readonly returns: readonly ReturnPartReading[];
   /** Newest first. */
   readonly history: readonly InvoiceEntry[];
 }

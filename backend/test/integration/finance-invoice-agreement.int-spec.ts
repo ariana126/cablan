@@ -440,6 +440,7 @@ describe('invoices’ own terms against Postgres (finance area 3b)', () => {
       by: { userId: karimi.id, name: karimi.name },
       at: NOW,
       settled: SettledObligations.none(),
+      returnDecided: false,
     };
     const entered = () => {
       const agreement = InvoiceAgreement.untouched(reference);

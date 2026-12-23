@@ -1,4 +1,4 @@
-import { AccountSettlementKind } from '@finance/domain/value/account-settlement';
+import { UndoableSettlementKind } from '@finance/domain/value/account-settlement';
 import { Identity } from '@framework/domain';
 
 /**
@@ -10,7 +10,7 @@ export class UndoSettlementCommand {
   constructor(
     public readonly detailCode: string,
     public readonly expectedVersion: number,
-    public readonly kind: AccountSettlementKind,
+    public readonly kind: UndoableSettlementKind,
     public readonly settlementId: string,
     public readonly reason: string | null,
     public readonly actorId: Identity,

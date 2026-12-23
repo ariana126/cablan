@@ -43,6 +43,8 @@ function makeSut() {
     fakes.agreements,
     fakes.accounts,
     fakes.statuses,
+    fakes.statuses,
+    fakes.accounts,
   );
   return { sut, ...fakes };
 }
@@ -76,6 +78,7 @@ function writingOn(of: ProformaSummary) {
     by: { userId: 'user-0', name: 'یاشار' },
     at: ACCOUNT_NOW,
     settled: SettledObligations.none(),
+    invoicesWithDecidedReturns: new Set<string>(),
   };
 }
 
@@ -138,6 +141,7 @@ describe('GetInvoiceHandler', () => {
       openProformas: [],
       canSaveTerms: true,
       canRemoveTerms: false,
+      returns: [],
       history: [],
     });
   });
@@ -155,6 +159,7 @@ describe('GetInvoiceHandler', () => {
         by: { userId: 'user-0', name: 'یاشار' },
         at: ACCOUNT_NOW,
         settled: SettledObligations.none(),
+        returnDecided: false,
       },
     );
     agreements.holds(agreement);

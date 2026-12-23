@@ -73,6 +73,7 @@ function converted(): ProformaStatus {
     by: CONTEXT.by,
     at: APPROVED_AT,
     settled: SettledObligations.none(),
+    invoicesWithDecidedReturns: new Set<string>(),
   });
   record.releaseEvents();
   return record;
@@ -435,6 +436,7 @@ describe('GetSalesPlanHandler', () => {
       by: CONTEXT.by,
       at: APPROVED_AT,
       settled: SettledObligations.none(),
+      invoicesWithDecidedReturns: new Set<string>(),
     });
     record.releaseEvents();
     const { sut, salesDocuments } = await makeSut(record);

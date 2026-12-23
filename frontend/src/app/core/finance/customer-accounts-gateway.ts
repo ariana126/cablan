@@ -13,6 +13,14 @@ import {
 } from '../../api/model';
 import { AppPaymentMethod } from './proformas-gateway';
 import { AppReceiptRef, toAppReceiptRef } from './receipt-ref';
+import {
+  AppReturnDecision,
+  AppReturnFlag,
+  AppReturnPart,
+  AppSalesReturnRef,
+  toAppReturnPart,
+  toAppSalesReturnRef,
+} from './return-part';
 
 /**
  * A bounced cheque something is still settled from (finance area 5): nothing decided about this
@@ -26,7 +34,8 @@ export type AppCustomerAccountFlag =
   | 'cheque-mismatch'
   | 'receipt-mismatch'
   | 'customer-mismatch'
-  | AppBouncedChequeFlag;
+  | AppBouncedChequeFlag
+  | AppReturnFlag;
 
 /** What needs follow-up on one receipt, in the API's fixed order. */
 export type AppReceiptFlag = 'cheque-mismatch' | 'receipt-mismatch' | AppBouncedChequeFlag;
@@ -127,9 +136,16 @@ export interface AppAccountObligation extends AppObligationRef {
   readonly stillOwed: number;
 }
 
-export type AppSettlementKind = 'allocation' | 'credit-move' | 'credit-spend';
+/** The settlements undone one by one. */
+export type AppUndoableSettlementKind = 'allocation' | 'credit-move' | 'credit-spend';
 
-/** An active settlement: a receipt allocated, a receipt moved to credit, or credit spent. */
+/**
+ * What settles an obligation or gives credit. A return's decision (area 7) makes the last two — what
+ * it took off an obligation, what it gave as credit — and they are undone only with the decision.
+ */
+export type AppSettlementKind = AppUndoableSettlementKind | 'return' | 'return-credit';
+
+/** An active settlement: a receipt allocated or moved to credit, credit spent, or a return's share. */
 export interface AppSettlement {
   readonly id: string;
   readonly kind: AppSettlementKind;
@@ -139,8 +155,19 @@ export interface AppSettlement {
   readonly by: string;
   /** An allocation's and a move to credit's. */
   readonly receipt: AppReceiptRef | null;
-  /** An allocation's and a credit spend's. */
+  /** An allocation's, a credit spend's and a return's. */
   readonly obligation: AppObligationRef | null;
+  /** A return's and a return credit's. */
+  readonly salesReturn: AppSalesReturnRef | null;
+}
+
+/** A settlement undone on its own: any but a return's, whose decision is undone as a whole. */
+export type AppUndoableSettlement = AppSettlement & { readonly kind: AppUndoableSettlementKind };
+
+export function isUndoableSettlement(
+  settlement: AppSettlement,
+): settlement is AppUndoableSettlement {
+  return settlement.kind !== 'return' && settlement.kind !== 'return-credit';
 }
 
 export type AppAccountAction =
@@ -154,7 +181,9 @@ export type AppAccountAction =
   | 'bring-back'
   | 'set-opening-credit'
   | 'return-cheque'
-  | 'await-cheque';
+  | 'await-cheque'
+  | 'decide-return'
+  | 'undo-return';
 
 /** One row of the account's history (a write of several rows is several entries). */
 export interface AppAccountEntry {
@@ -168,6 +197,8 @@ export interface AppAccountEntry {
   readonly amount: number | null;
   readonly receipt: AppReceiptRef | null;
   readonly obligation: AppObligationRef | null;
+  /** A return's decision and its undo name it (area 7). */
+  readonly salesReturn: AppSalesReturnRef | null;
 }
 
 /** One customer's account page: the list's figures and everything behind them. */
@@ -181,6 +212,8 @@ export interface AppCustomerAccount extends AppCustomerAccountSummary {
   readonly obligations: readonly AppAccountObligation[];
   /** Newest first. */
   readonly settlements: readonly AppSettlement[];
+  /** Area 7: newest first, those Nosa no longer holds last. */
+  readonly returns: readonly AppReturnPart[];
   /** Newest first. */
   readonly history: readonly AppAccountEntry[];
 }
@@ -202,6 +235,20 @@ export type AppSettlementRow = {
   | { readonly proformaReference: string; readonly invoiceReference?: never }
   | { readonly invoiceReference: string; readonly proformaReference?: never }
 );
+
+/** A return's decision as it is sent (area 7); a row of 0 is left out, `forecast` when none is asked. */
+export interface AppReturnDecisionInput {
+  readonly partReference: string;
+  /** The return's amount as the page showed it. */
+  readonly expectedAmount: number;
+  readonly rows: readonly { readonly obligationId: string; readonly amount: number }[];
+  readonly forecast?: {
+    readonly amount: number;
+    /** ISO calendar date. */
+    readonly date: string;
+    readonly expectedProformaVersion: number;
+  };
+}
 
 function toAppSummary(view: Partial<CustomerAccountListItemView>): AppCustomerAccountSummary {
   return {
@@ -292,6 +339,7 @@ function toAppSettlement(view: Partial<SettlementView>): AppSettlement {
     by: view.by ?? '',
     receipt: toAppReceiptRef(view.receipt),
     obligation: toAppObligationRef(view.obligation),
+    salesReturn: toAppSalesReturnRef(view.salesReturn),
   };
 }
 
@@ -304,6 +352,7 @@ function toAppEntry(view: Partial<AccountEntryView>): AppAccountEntry {
     amount: view.amount ?? null,
     receipt: toAppReceiptRef(view.receipt),
     obligation: toAppObligationRef(view.obligation),
+    salesReturn: toAppSalesReturnRef(view.salesReturn),
   };
 }
 
@@ -315,6 +364,7 @@ function toAppAccount(view: Partial<CustomerAccountView>): AppCustomerAccount {
     receipts: (view.receipts ?? []).map((receipt) => toAppReceipt(receipt)),
     obligations: (view.obligations ?? []).map((obligation) => toAppAccountObligation(obligation)),
     settlements: (view.settlements ?? []).map((settlement) => toAppSettlement(settlement)),
+    returns: (view.returns ?? []).map((part) => toAppReturnPart(part)),
     history: (view.history ?? []).map((entry) => toAppEntry(entry)),
   };
 }
@@ -375,7 +425,7 @@ export class CustomerAccountsGateway {
   /** An active settlement undone, by the route its kind has. */
   undo(
     account: AppAccountSeen,
-    settlement: Pick<AppSettlement, 'kind' | 'id'>,
+    settlement: Pick<AppUndoableSettlement, 'kind' | 'id'>,
     reason: string,
   ): Observable<void> {
     switch (settlement.kind) {
@@ -420,6 +470,34 @@ export class CustomerAccountsGateway {
   /** A bounced cheque left as it is, awaiting collection: nothing is undone (area 5). */
   awaitCheque(account: AppAccountSeen, receiptReference: string, reason: string): Observable<void> {
     return this.api.customerAccountControllerAwaitCheque({ ...account, receiptReference, reason });
+  }
+
+  /** A return's reductions, credit and forecast, made in one write (area 7). */
+  decideReturn(account: AppAccountSeen, decision: AppReturnDecisionInput): Observable<void> {
+    const { forecast, rows, ...rest } = decision;
+    return this.api.customerAccountControllerDecideReturn({
+      ...account,
+      ...rest,
+      rows: rows.map((row) => ({ ...row })),
+      ...(forecast === undefined ? {} : { forecast: { ...forecast } }),
+    });
+  }
+
+  /** All of a decision undone at once; one that made a forecast carries the pro-forma's version. */
+  undoReturnDecision(
+    account: AppAccountSeen,
+    decision: Pick<AppReturnDecision, 'id' | 'forecast' | 'proformaVersion'>,
+    reason: string,
+  ): Observable<void> {
+    const { id, forecast, proformaVersion } = decision;
+    return this.api.customerAccountControllerUndoReturnDecision({
+      ...account,
+      decisionId: id,
+      ...(forecast === null || proformaVersion === null
+        ? {}
+        : { expectedProformaVersion: proformaVersion }),
+      reason,
+    });
   }
 
   /** The System Admin's: a whole Rial amount ≥ 0. */

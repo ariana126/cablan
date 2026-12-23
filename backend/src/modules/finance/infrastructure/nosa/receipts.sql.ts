@@ -12,7 +12,12 @@ import { inRials } from './rial-amount.sql';
  *   (`_Accs.acc_Code`), its customer the line's detail account
  *   (`tr_Det1Key` → `_Dets`; a line without one is no customer's receipt and
  *   is not read), its voucher `_Arts` (`art_Num`, dated `art_Date`), its
- *   description `tr_Desc` trimmed (blank as NULL), its amount `tr_Cre`;
+ *   description `tr_Desc` trimmed (blank as NULL), its amount `tr_Cre`.
+ *   A line in a sales return's own voucher (`_SalesArts.sart_DocKind = 1`)
+ *   is left out (area 7, design §5.1): a return credits the customer on the
+ *   same account, but no money came in. No sales document of kind 0 has such
+ *   a line. Run on Nosa on 2026-12-22 over the lines since 2026-09-01, the
+ *   condition drops exactly one of 785: return 7811;
  * - a received cheque: `dbo._CFCDocs` with `cfcd_Type = 0`, its customer
  *   `cfcd_DetKey`, on the line of the voucher where it **enters the hand** —
  *   a debit (`tr_Deb > 0`, `tr_CFCDocKey`, `tr_CFCDocRel = 2`) on
@@ -52,7 +57,10 @@ JOIN dbo._Accs AS acc ON acc.acc_Key = t.tr_AccKey
 JOIN dbo._Arts AS a   ON a.art_Key = t.tr_ArtKey
 JOIN dbo._Dets AS d   ON d.det_Key = t.tr_Det1Key
 WHERE acc.acc_Code = ${RECEIVABLES_ACCOUNT}
-  AND t.tr_Cre > 0`;
+  AND t.tr_Cre > 0
+  AND NOT EXISTS (
+    SELECT 1 FROM dbo._SalesArts AS returned
+    WHERE returned.sart_ArtKey = a.art_Key AND returned.sart_DocKind = 1)`;
 
 const LINES_ORDER = `
 ORDER BY a.art_Date, a.art_Num, t.tr_Key`;

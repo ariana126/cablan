@@ -5,6 +5,7 @@ import {
   AppProformaMoveKind,
   AppProformaStatus,
 } from '../../core/finance/proformas-gateway';
+import { decideReturnTitle, RETURN_FLAG_LABELS, undoReturnTitle } from './return-labels';
 
 /**
  * Finance area 1's words (design `2026-12-20-finance-proforma-status-design.md` §5.2, §5.3; the
@@ -36,12 +37,15 @@ export const FLAG_LABELS: Readonly<Record<AppProformaFlag, string>> = {
   // Finance area 5 (design §5.3), in any status.
   'bounced-cheque': 'چک برگشتی',
   'bounced-cheque-awaiting': 'چک برگشتی در انتظار وصول',
+  // Finance area 7 (design §5.5), in any status.
+  'undecided-return': RETURN_FLAG_LABELS['undecided-return'],
+  'return-mismatch': RETURN_FLAG_LABELS['return-mismatch'],
 };
 
 /**
  * How each flag is fixed. Area 1's four are fixed in Nosa (Cablan only reads it); area 2's two in
  * Cablan, on this very page, through «ویرایش شرایط تسویه»; area 3's two in its «فاکتورها» section;
- * area 4's and area 5's on the customer account that holds the settlements.
+ * area 4's, area 5's and area 7's on the customer account that holds the settlements and the returns.
  */
 export const FLAG_FIXES: Readonly<Record<AppProformaFlag, string>> = {
   'expires-soon': 'برای تمدید اعتبار، پیش‌فاکتور جدید با تاریخ اعتبار تازه در نوسا صادر شود',
@@ -59,6 +63,9 @@ export const FLAG_FIXES: Readonly<Record<AppProformaFlag, string>> = {
     'چکی که از آن تسویه شده برگشت خورده است؛ در «حساب مشتری» آن را به پرداخت‌نشده برگردانید یا در انتظار وصول بگذارید.',
   'bounced-cheque-awaiting':
     'چک برگشتی در انتظار وصول است؛ اگر وصول نمی‌شود در «حساب مشتری» آن را به پرداخت‌نشده برگردانید.',
+  'undecided-return': 'مرجوعی را در «حساب مشتری» تعیین تکلیف کنید.',
+  'return-mismatch':
+    'تصمیم مرجوعی را در «حساب مشتری» برگردانید و در صورت نیاز دوباره تعیین تکلیف کنید.',
 };
 
 /** Each move's button on the page, and its name in the history's «تغییر» column. */
@@ -72,10 +79,13 @@ export const MOVE_LABELS: Readonly<Record<AppProformaMoveKind, string>> = {
 
 /**
  * The history's «تغییر» column: each move by its button's name, (area 2) each save of the terms or
- * the schedule — «ثبت» when there were none before, else «تغییر» — and (area 3) an invoice's
- * conversion or its undo, which `historyEntryLabel` follows with the invoice.
+ * the schedule — «ثبت» when there were none before, else «تغییر» — (area 3) an invoice's conversion
+ * or its undo, which `historyEntryLabel` follows with the invoice, and (area 7) a return's decision or
+ * its undo, which it names with the return.
  */
-export const HISTORY_LABELS: Readonly<Record<AppProformaHistoryKind, string>> = {
+export const HISTORY_LABELS: Readonly<
+  Record<Exclude<AppProformaHistoryKind, 'decide-return' | 'undo-return'>, string>
+> = {
   ...MOVE_LABELS,
   'register-terms': 'ثبت شرایط تسویه',
   'change-terms': 'تغییر شرایط تسویه',
@@ -87,9 +97,18 @@ export const HISTORY_LABELS: Readonly<Record<AppProformaHistoryKind, string>> = 
 
 /**
  * One history entry's «تغییر»: its kind, then — for a conversion or its undo — the invoice, by
- * number or (Nosa no longer holding it) by reference: «تبدیل فاکتور 10347».
+ * number or (Nosa no longer holding it) by reference: «تبدیل فاکتور 10347»; a return's as on the
+ * customer's account, «تعیین تکلیف مرجوعی 7811 فاکتور 10347».
  */
-export function historyEntryLabel(entry: Pick<AppProformaMove, 'move' | 'invoice'>): string {
+export function historyEntryLabel(
+  entry: Pick<AppProformaMove, 'move' | 'invoice' | 'salesReturn'>,
+): string {
+  if (entry.move === 'decide-return') {
+    return decideReturnTitle(entry.salesReturn);
+  }
+  if (entry.move === 'undo-return') {
+    return undoReturnTitle(entry.salesReturn);
+  }
   const label = HISTORY_LABELS[entry.move];
   return entry.invoice === null
     ? label

@@ -9,6 +9,10 @@ import { ReceiptCheque, ReceiptKind } from '@finance/domain/value/receipt';
 import { PaymentMethod } from '@finance/domain/value/settlement-term';
 
 import { ReceiptReference } from './proforma.read-model';
+import {
+  ReturnPartReading,
+  SalesReturnReference,
+} from './return-part.read-model';
 
 export type { ReceiptReference } from './proforma.read-model';
 
@@ -46,6 +50,12 @@ export interface CustomerAccountDetail extends CustomerAccountListItem {
   readonly obligations: readonly AccountObligationReading[];
   /** The active settlements, newest first. */
   readonly settlements: readonly SettlementReading[];
+  /**
+   * (Area 7) the customer's sales returns now, and those this account decided
+   * whatever became of them — by date (newest first), the ones the sales
+   * data no longer holds last.
+   */
+  readonly returns: readonly ReturnPartReading[];
   /** Newest first, one per row of a write. */
   readonly history: readonly AccountEntryReading[];
 }
@@ -115,6 +125,8 @@ export interface SettlementReading {
   readonly by: string;
   readonly receipt: ReceiptReference | null;
   readonly obligation: ObligationReference | null;
+  /** (Area 7) the return whose decision made it; `null` for any other. */
+  readonly salesReturn: SalesReturnReference | null;
 }
 
 /** One entry of the account's history. */
@@ -127,4 +139,6 @@ export interface AccountEntryReading {
   readonly amount: bigint | null;
   readonly receipt: ReceiptReference | null;
   readonly obligation: ObligationReference | null;
+  /** (Area 7) the return whose decision made it; `null` for any other. */
+  readonly salesReturn: SalesReturnReference | null;
 }

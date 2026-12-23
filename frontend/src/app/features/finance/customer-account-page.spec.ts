@@ -8,11 +8,19 @@ import { of } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { Role } from '../../api/model';
+import { provideJalaliDateAdapter } from '../../core/material/jalali-date-adapter';
 import { signInAs } from '../../core/identity/testing/sign-in-as';
 import { AccountAmountDialog } from './account-amount-dialog';
 import { AccountReasonDialog } from './account-reason-dialog';
 import { AccountSettleDialog } from './account-settle-dialog';
 import { CustomerAccountPage } from './customer-account-page';
+import {
+  BEFORE_START_RETURN,
+  BLOCKED_RETURN,
+  DECIDED_RETURN,
+  LOST_RETURN,
+  UNDECIDED_RETURN,
+} from './testing/return-part';
 
 const ACCOUNT_URL = '/api/finance/customer-account';
 
@@ -179,6 +187,7 @@ const EMPTY_ACCOUNT = {
   receipts: [],
   obligations: [],
   settlements: [],
+  returns: [],
   history: [],
 };
 
@@ -188,7 +197,12 @@ function text(element: Element | null | undefined): string {
 
 async function setUp(role: Role = Role.sales_accountant) {
   TestBed.configureTestingModule({
-    providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
+    providers: [
+      provideHttpClient(),
+      provideHttpClientTesting(),
+      provideRouter([]),
+      provideJalaliDateAdapter(),
+    ],
   });
   const httpMock = TestBed.inject(HttpTestingController);
   await signInAs(role, httpMock);
@@ -602,10 +616,11 @@ describe('CustomerAccountPage', () => {
     const { answer, table, region, root } = await setUp();
     await answer(EMPTY_ACCOUNT);
 
-    for (const name of ['دریافت‌ها', 'تعهدات قطعی', 'تسویه‌های فعال', 'سابقه']) {
+    for (const name of ['دریافت‌ها', 'مرجوعی‌ها', 'تعهدات قطعی', 'تسویه‌های فعال', 'سابقه']) {
       expect(table(name).element).toBeNull();
     }
     expect(text(region('دریافت‌ها'))).toContain('دریافتی از تاریخ شروع ثبت نشده است.');
+    expect(text(region('مرجوعی‌ها'))).toContain('مرجوعی‌ای از تاریخ شروع ثبت نشده است.');
     expect(text(region('تعهدات قطعی'))).toContain('تعهد قطعی‌ای ندارد.');
     expect(text(region('تسویه‌های فعال'))).toContain('تسویه فعالی ندارد.');
     expect(text(root.querySelector('h1'))).toBe('حساب مشتری 02/5/700 (02/5/700)');
@@ -622,6 +637,234 @@ describe('CustomerAccountPage', () => {
     await admin.answer(EMPTY_ACCOUNT);
     expect(admin.button('تسویه از اعتبار')).toBeUndefined();
     expect(admin.button('ثبت اعتبار اولیه')).toBeDefined();
+  });
+
+  // Finance area 7.
+  describe('its sales returns', () => {
+    const SALES_RETURN = {
+      reference: 'ret-7811-1',
+      number: '7811',
+      invoice: { reference: 'inv-10412', number: '10412' },
+    };
+    const WITH_RETURNS = {
+      ...ACCOUNT,
+      flags: ['undecided-return', 'return-mismatch', 'return-before-start'],
+      returns: [UNDECIDED_RETURN, BLOCKED_RETURN, BEFORE_START_RETURN, DECIDED_RETURN, LOST_RETURN],
+    };
+    const DECIDE = 'تعیین تکلیف مرجوعی 7811 فاکتور 10412';
+    const UNDO = 'برگشت تصمیم مرجوعی ret-7700-1 فاکتور 10412';
+
+    const inDialog = <E extends Element>(selector: string) =>
+      document.querySelector<E>(`mat-dialog-container ${selector}`);
+    const submit = () => inDialog<HTMLButtonElement>('button[type="submit"]')!;
+
+    async function rereadWith(httpMock: HttpTestingController, body: object) {
+      await vi.waitFor(() => {
+        TestBed.inject(ApplicationRef).tick();
+        httpMock.expectOne((request) => request.url === ACCOUNT_URL).flush(body);
+      });
+    }
+
+    it('lists them with what each took off obligations and gave as credit once decided', async () => {
+      const { answer, table } = await setUp();
+      await answer(WITH_RETURNS);
+
+      expect(table('مرجوعی‌ها').headers).toEqual([
+        'شماره',
+        'تاریخ',
+        'فاکتور',
+        'پیش‌فاکتور',
+        'مبلغ',
+        'کسر از تعهد',
+        'به اعتبار',
+        'وضعیت',
+        'هشدار',
+        'اقدامات',
+      ]);
+      expect(table('مرجوعی‌ها').rows).toEqual([
+        [
+          '7811',
+          '۱۴۰۵/۱۰/۲۰',
+          '10412',
+          '1405090801',
+          '۲۰٬۰۰۰٬۰۰۰',
+          '-',
+          '-',
+          'تعیین‌تکلیف‌نشده',
+          'مرجوعی تعیین‌تکلیف‌نشده',
+          'تعیین تکلیف',
+        ],
+        [
+          '7812',
+          '۱۴۰۵/۱۰/۲۰',
+          '10412',
+          '1405090801',
+          '۲۰٬۰۰۰٬۰۰۰',
+          '-',
+          '-',
+          'تعیین‌تکلیف‌نشده',
+          'مرجوعی تعیین‌تکلیف‌نشده',
+          'ابتدا فاکتور را تبدیل کنید.',
+        ],
+        [
+          '7600',
+          '۱۴۰۵/۱۰/۲۰',
+          '-',
+          '-',
+          '۲۰٬۰۰۰٬۰۰۰',
+          '-',
+          '-',
+          'مرجوعی فاکتور پیش از شروع',
+          'مرجوعی فاکتور پیش از شروع',
+          '',
+        ],
+        [
+          '7790',
+          '۱۴۰۵/۱۰/۱۲',
+          '10800',
+          '-',
+          '۵٬۰۰۰٬۰۰۰',
+          '۵٬۰۰۰٬۰۰۰',
+          '۰',
+          'تعیین‌شده',
+          '-',
+          'برگشت تصمیم',
+        ],
+        [
+          'ret-7700-1 (در نوسا یافت نشد)',
+          '-',
+          '10412',
+          '1405090801',
+          '-',
+          '۱٬۰۰۰٬۰۰۰',
+          '۲٬۰۰۰٬۰۰۰',
+          'تعیین‌شده',
+          'مغایرت مرجوعی — در نوسا یافت نشد',
+          'برگشت تصمیم',
+        ],
+      ]);
+    });
+
+    it('leads from a return to its invoice and its pro-forma, but not to one from before the start', async () => {
+      const { answer, table } = await setUp();
+      await answer({
+        ...WITH_RETURNS,
+        returns: [
+          UNDECIDED_RETURN,
+          { ...BEFORE_START_RETURN, invoice: { reference: 'inv-9000', number: '9000' } },
+        ],
+      });
+
+      const links = [...table('مرجوعی‌ها').element!.querySelectorAll('tbody a')];
+      expect(links.map((link) => [text(link), link.getAttribute('href')])).toEqual([
+        ['10412', '/finance/invoices/inv-10412'],
+        ['1405090801', '/finance/proformas/20-1405090801'],
+      ]);
+    });
+
+    it('offers the decision or its undo by name, and neither while blocked', async () => {
+      const { answer, button } = await setUp();
+      await answer(WITH_RETURNS);
+
+      expect(button(DECIDE)).toBeDefined();
+      expect(button('تعیین تکلیف مرجوعی 7812 فاکتور 10412')).toBeUndefined();
+      expect(button('تعیین تکلیف مرجوعی 7600 فاکتور -')).toBeUndefined();
+      expect(button('برگشت تصمیم مرجوعی 7790 فاکتور 10800')).toBeDefined();
+      expect(button(UNDO)).toBeDefined();
+    });
+
+    it('decides a return as proposed, then reads the account again and focuses its heading', async () => {
+      const { answer, button, fixture, httpMock, root } = await setUp();
+      await answer(WITH_RETURNS);
+
+      button(DECIDE)!.click();
+      await fixture.whenStable();
+      expect(text(inDialog('h2'))).toBe(DECIDE);
+      submit().click();
+      await fixture.whenStable();
+      const post = httpMock.expectOne('/api/finance/customer-account/return-decisions');
+      expect(post.request.body).toEqual({
+        detailCode: '02/1/002',
+        expectedVersion: 4,
+        partReference: 'ret-7811-1',
+        expectedAmount: 20000000,
+        rows: [
+          { obligationId: 'o-2', amount: 7000000 },
+          { obligationId: 'o-1', amount: 7000000 },
+        ],
+      });
+      post.flush(null, { status: 204, statusText: 'No Content' });
+      await rereadWith(httpMock, ACCOUNT);
+      await new Promise((resolve) => setTimeout(resolve));
+      await fixture.whenStable();
+
+      expect(inDialog('h2')).toBeNull();
+      expect(root.querySelector('h1:focus')).not.toBeNull();
+    });
+
+    it('undoes a decision with a reason, and reads again when its pro-forma was changed', async () => {
+      const { answer, button, fixture, httpMock } = await setUp();
+      await answer(WITH_RETURNS);
+
+      button(UNDO)!.click();
+      await fixture.whenStable();
+      expect(text(inDialog('h2'))).toBe(UNDO);
+      const reason = inDialog<HTMLTextAreaElement>('textarea')!;
+      reason.value = 'اشتباه بود';
+      reason.dispatchEvent(new Event('input'));
+      submit().click();
+      await fixture.whenStable();
+      const post = httpMock.expectOne('/api/finance/customer-account/return-decision-undo');
+      expect(post.request.body).toEqual({
+        detailCode: '02/1/002',
+        expectedVersion: 4,
+        decisionId: 'd-2',
+        expectedProformaVersion: 9,
+        reason: 'اشتباه بود',
+      });
+      post.flush(
+        { type: 'https://my-api-doc.dev/problems/proforma-changed', status: 409 },
+        { status: 409, statusText: 'Conflict' },
+      );
+      await rereadWith(httpMock, WITH_RETURNS);
+      await fixture.whenStable();
+
+      expect(submit().disabled).toBe(true);
+      expect(text(inDialog('[role="alert"]'))).toContain('این پیش‌فاکتور در این فاصله');
+      TestBed.inject(MatDialog).closeAll();
+      await fixture.whenStable();
+    });
+
+    it('lists what a decision settled and gave as credit, with no undo of their own', async () => {
+      const { answer, table, root } = await setUp();
+      await answer({
+        ...ACCOUNT,
+        settlements: [
+          {
+            ...ACCOUNT.settlements[0],
+            id: 'r-1',
+            kind: 'return',
+            receipt: null,
+            salesReturn: SALES_RETURN,
+          },
+          {
+            ...ACCOUNT.settlements[0],
+            id: 'r-2',
+            kind: 'return-credit',
+            amount: 6000000,
+            receipt: null,
+            obligation: null,
+            salesReturn: SALES_RETURN,
+          },
+        ],
+      });
+
+      expect(table('تسویه‌های فعال').rows).toEqual([
+        ['کسر مرجوعی 7811 از پیش‌پرداخت پیش‌فاکتور 1405090801', '۱۳٬۰۰۰٬۰۰۰', ''],
+        ['اعتبار مرجوعی 7811', '۶٬۰۰۰٬۰۰۰', ''],
+      ]);
+      expect(root.querySelector('table[aria-label="تسویه‌های فعال"] button')).toBeNull();
+    });
   });
 
   describe('its writes', () => {

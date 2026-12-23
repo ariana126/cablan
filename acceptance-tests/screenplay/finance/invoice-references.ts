@@ -14,6 +14,22 @@ export const forgetTheInvoiceReferences = (): void => {
 export const invoicePath = (reference: string): string =>
   `finance/invoices/${encodeURIComponent(reference)}`;
 
+interface InvoicesListed {
+  items: { reference: string; number: string | null }[];
+}
+
+/**
+ * Whether `GET finance/invoices` lists the invoice, or did when the scenario found it. One issued
+ * wholly from pro-formas is not listed.
+ */
+export const isListedWithoutAProforma = async (
+  number: string,
+): Promise<boolean> =>
+  noted.has(number) ||
+  (await readAsTheSystemAdmin<InvoicesListed>('finance/invoices')).items.some(
+    (invoice) => invoice.number === number,
+  );
+
 /** The invoice's reference, read behind the scenes unless the scenario found it before. */
 export const referenceOfTheInvoice = async (
   number: string,
@@ -22,9 +38,8 @@ export const referenceOfTheInvoice = async (
   if (known !== undefined) {
     return known;
   }
-  const { items } = await readAsTheSystemAdmin<{
-    items: { reference: string; number: string | null }[];
-  }>('finance/invoices');
+  const { items } =
+    await readAsTheSystemAdmin<InvoicesListed>('finance/invoices');
   const found = items.find((invoice) => invoice.number === number);
   if (!found) {
     throw new Error(

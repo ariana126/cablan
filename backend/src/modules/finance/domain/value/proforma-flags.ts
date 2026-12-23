@@ -7,12 +7,14 @@ import { CalendarDate } from './calendar-date.vo';
 import { ChequeBounce } from './cheque-standing';
 import { ProformaStatusName } from './proforma-status-name';
 import { ProformaSummary } from './proforma-summary';
+import { DOCUMENT_RETURN_FLAGS } from './return-flags';
 import { ActiveSettlement } from './settled-obligations';
 import { resolveSettlement, SettlementStanding } from './settlement-terms';
 
 /**
  * What needs follow-up on a pro-forma (area 1's design §5.2, then area 2's
- * §5.4, then area 3's §5.5, then area 4's §5.6, then area 5's §5.3), in this order.
+ * §5.4, then area 3's §5.5, then area 4's §5.6, then area 5's §5.3, then
+ * area 7's §5.5), in this order.
  */
 export const PROFORMA_FLAGS = [
   'expires-soon',
@@ -25,6 +27,7 @@ export const PROFORMA_FLAGS = [
   'invoice-mismatch',
   'customer-mismatch',
   ...BOUNCED_CHEQUE_FLAGS,
+  ...DOCUMENT_RETURN_FLAGS,
 ] as const;
 
 export type ProformaFlag = (typeof PROFORMA_FLAGS)[number];
@@ -63,6 +66,8 @@ export interface SettlementFlagStanding extends SettlementStanding {
   readonly activeObligationsTotal: bigint;
   /** The active conversions' surplus (area 3), 0 when none. */
   readonly activeConversionSurplus: bigint;
+  /** What return decisions in force put back into forecast (area 7), 0 when none. */
+  readonly returnedTotal: bigint;
 }
 
 /**
@@ -72,7 +77,7 @@ export interface SettlementFlagStanding extends SettlementStanding {
  * then `incomplete-terms` with no terms or terms that are not complete;
  * `obligations-mismatch` with complete terms whose active obligations (0
  * when none), less the active conversions' surplus (area 3: firm with no
- * forecast to shrink), add up to something else than the final amount now —
+ * forecast to shrink) and what returns put back into forecast (area 7), add up to something else than the final amount now —
  * Nosa's amount edited in place.
  */
 export function settlementFlags(
@@ -82,10 +87,11 @@ export function settlementFlags(
   if (standing.status !== 'approved') return [];
   const settlement = resolveSettlement(standing, finalAmount);
   if (settlement === null || !settlement.complete) return ['incomplete-terms'];
-  return standing.activeObligationsTotal - standing.activeConversionSurplus ===
-    settlement.finalAmount
-    ? []
-    : ['obligations-mismatch'];
+  const counted =
+    standing.activeObligationsTotal -
+    standing.activeConversionSurplus -
+    standing.returnedTotal;
+  return counted === settlement.finalAmount ? [] : ['obligations-mismatch'];
 }
 
 /** What the invoice flags read of an active conversion. */

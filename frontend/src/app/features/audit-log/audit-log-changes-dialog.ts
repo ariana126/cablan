@@ -81,6 +81,8 @@ const ACTED_LABELS: Readonly<Record<AppAuditAction, string>> = {
   InvoiceTermsRegistered: 'شرایط تسویه ثبت‌شده',
   InvoiceTermsChanged: 'شرایط تسویه تغییرکرده',
   InvoiceTermsRemoved: 'شرایط تسویه حذف‌شده',
+  ReturnDecided: 'مرجوعی تعیین تکلیف‌شده',
+  ReturnDecisionUndone: 'تصمیم مرجوعی برگشته',
 };
 
 export interface AuditLogChangesDialogData {

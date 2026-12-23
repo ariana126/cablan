@@ -17,8 +17,13 @@ import {
   TWO_INSTALMENTS,
   WHOLE_ON_INVOICE_DAY,
 } from '@finance/application/support/invoice-fixtures';
+import {
+  accountWithCreditOnlyReturn,
+  accountWithReturnOnProformaPartOf10800,
+} from '@finance/application/support/return-fixtures';
 import { InvoiceTermsRegistered } from '@finance/domain/events/invoice-terms-registered.event';
 import { InvoiceAgreementChanged } from '@finance/domain/exceptions/invoice-agreement-changed.exception';
+import { InvoiceReturnDecided } from '@finance/domain/exceptions/invoice-return-decided.exception';
 import { InvoiceStillConverted } from '@finance/domain/exceptions/invoice-still-converted.exception';
 import { ObligationSettled } from '@finance/domain/exceptions/obligation-settled.exception';
 import { ReasonRequired } from '@finance/domain/exceptions/reason-required.exception';
@@ -41,6 +46,7 @@ function makeSut(...invoices: UnlinkedInvoice[]) {
     fakes.agreements,
     fakes.accounts,
     fakes.statuses,
+    fakes.accounts,
     fakes.displayNames,
     fakes.clock,
     fakes.unitOfWork,
@@ -189,6 +195,27 @@ describe('SaveInvoiceTermsHandler', () => {
     });
   });
 
+  it('refuses while a return of it is decided, though nothing is settled any more', async () => {
+    const { sut, agreements, accounts } = makeSut(INVOICE_10800);
+    const agreement = invoiceWithTerms();
+    agreements.holds(agreement);
+    accounts.holds(accountWithCreditOnlyReturn(agreement, ACCOUNT_NOW));
+
+    await expect(
+      sut.execute(saving({ version: 1, reason: 'توافق جدید' })),
+    ).rejects.toBeInstanceOf(InvoiceReturnDecided);
+  });
+
+  it('saves terms for the rest of an invoice whose return on a pro-forma is decided', async () => {
+    const { sut, agreements, accounts } = makeSut(INVOICE_10800);
+    accounts.holds(accountWithReturnOnProformaPartOf10800(ACCOUNT_NOW));
+
+    await sut.execute(saving());
+
+    const stored = await agreements.find('inv-10800');
+    expect(stored?.version()).toBe(1);
+  });
+
   it('asks a reason while terms are in force', async () => {
     const { sut, agreements } = makeSut(INVOICE_10800);
     agreements.holds(invoiceWithTerms());
@@ -208,6 +235,7 @@ describe('SaveInvoiceTermsHandler', () => {
       by: { userId: 'user-0', name: 'یاشار' },
       at: ACCOUNT_NOW,
       settled: SettledObligations.none(),
+      invoicesWithDecidedReturns: new Set<string>(),
     });
     await statuses.save(record);
 

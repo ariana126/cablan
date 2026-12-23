@@ -33,10 +33,15 @@ export interface SettledObligationRef {
 
 /** What the amounts of design §5.2 read of a settlement of a customer's account. */
 export interface CountedSettlement {
-  readonly kind: 'allocation' | 'credit-move' | 'credit-spend';
+  readonly kind:
+    | 'allocation'
+    | 'credit-move'
+    | 'credit-spend'
+    | 'return'
+    | 'return-credit';
   /** The receipt it takes money from: an allocation's and a move to credit's. */
   readonly receiptReference: string | null;
-  /** The obligation it settles: an allocation's and a credit spend's. */
+  /** The obligation it settles: an allocation's, a credit spend's and a return's (area 7). */
   readonly obligation: SettledObligationRef | null;
   /** In Rial, above 0. */
   readonly amount: bigint;
@@ -79,7 +84,7 @@ export function receiptAmounts(
   return { allocated, toCredit, unallocated: left > 0n ? left : 0n };
 }
 
-/** What is settled of an obligation (design §5.2): its active allocations and credit spends. */
+/** What is settled of an obligation (design §5.2): its active allocations and credit spends, and what returns took off it (area 7). */
 export function obligationSettled(
   obligation: SettledObligationRef,
   settlements: readonly CountedSettlement[],
@@ -89,6 +94,7 @@ export function obligationSettled(
       (settlement) =>
         settlement.active &&
         settlement.kind !== 'credit-move' &&
+        settlement.kind !== 'return-credit' &&
         settlement.obligation !== null &&
         sameSource(settlement.obligation.source, obligation.source) &&
         settlement.obligation.obligationId === obligation.obligationId,
@@ -101,7 +107,7 @@ export function stillOwed(amount: bigint, settled: bigint): bigint {
   return amount - settled;
 }
 
-/** A customer's credit balance (design §5.2): the opening credit, plus the active moves in, less the active spends. */
+/** A customer's credit balance (design §5.2): the opening credit, plus the active moves in and the active credit from returns (area 7), less the active spends. */
 export function creditBalance(
   openingCredit: bigint,
   settlements: readonly CountedSettlement[],
@@ -109,7 +115,8 @@ export function creditBalance(
   const active = settlements.filter((settlement) => settlement.active);
   return (
     openingCredit +
-    sum(active.filter((each) => each.kind === 'credit-move')) -
+    sum(active.filter((each) => each.kind === 'credit-move')) +
+    sum(active.filter((each) => each.kind === 'return-credit')) -
     sum(active.filter((each) => each.kind === 'credit-spend'))
   );
 }

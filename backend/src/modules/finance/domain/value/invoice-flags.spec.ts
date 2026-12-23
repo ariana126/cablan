@@ -65,6 +65,7 @@ function paidFrom(accountDetailCode: string): SettledObligations {
     amount: 5_000_000n,
     receiptReference: 'rcp-520-1',
     awaitedBounces: [],
+    returnDecisionId: null,
     at: new Date('2026-12-31T06:30:00.000Z'),
   };
   return SettledObligations.of([settlement]);
@@ -72,9 +73,9 @@ function paidFrom(accountDetailCode: string): SettledObligations {
 
 describe('invoiceTermsFlags', () => {
   it('raises none while the terms still give the active obligations', () => {
-    expect(invoiceTermsFlags(invoice(), TERMS, derived(), NONE, [])).toEqual(
-      [],
-    );
+    expect(
+      invoiceTermsFlags(invoice(), TERMS, derived(), NONE, [], []),
+    ).toEqual([]);
   });
 
   it.each<[string, UnlinkedInvoice | null]>([
@@ -86,7 +87,7 @@ describe('invoiceTermsFlags', () => {
     ['the sales data no longer holds it', null],
     ['it is wholly linked', invoice({ amount: 0n })],
   ])('raises the invoice’s mismatch when %s', (_case, now) => {
-    expect(invoiceTermsFlags(now, TERMS, derived(), NONE, [])).toEqual([
+    expect(invoiceTermsFlags(now, TERMS, derived(), NONE, [], [])).toEqual([
       'invoice-mismatch',
     ]);
   });
@@ -115,6 +116,7 @@ describe('invoiceTermsFlags', () => {
         [obligation],
         NONE,
         [],
+        [],
       ),
     ).toEqual(['invoice-mismatch']);
   });
@@ -124,18 +126,32 @@ describe('invoiceTermsFlags', () => {
     ['a wholly linked one', invoice({ amount: 0n })],
     ['one gone', null],
   ])('raises no mismatch without terms: %s', (_case, now) => {
-    expect(invoiceTermsFlags(now, null, [], NONE, [])).toEqual([]);
+    expect(invoiceTermsFlags(now, null, [], NONE, [], [])).toEqual([]);
   });
 
   it('raises the customer’s mismatch when another account paid', () => {
     expect(
-      invoiceTermsFlags(invoice(), TERMS, derived(), paidFrom('02/1/002'), []),
+      invoiceTermsFlags(
+        invoice(),
+        TERMS,
+        derived(),
+        paidFrom('02/1/002'),
+        [],
+        [],
+      ),
     ).toEqual(['customer-mismatch']);
   });
 
   it('raises no customer’s mismatch when its own customer paid', () => {
     expect(
-      invoiceTermsFlags(invoice(), TERMS, derived(), paidFrom('02/5/700'), []),
+      invoiceTermsFlags(
+        invoice(),
+        TERMS,
+        derived(),
+        paidFrom('02/5/700'),
+        [],
+        [],
+      ),
     ).toEqual([]);
   });
 
@@ -143,8 +159,8 @@ describe('invoiceTermsFlags', () => {
     const nobodys = invoice({ customer: null });
 
     expect([
-      invoiceTermsFlags(nobodys, TERMS, derived(), NONE, []),
-      invoiceTermsFlags(nobodys, null, [], NONE, []),
+      invoiceTermsFlags(nobodys, TERMS, derived(), NONE, [], []),
+      invoiceTermsFlags(nobodys, null, [], NONE, [], []),
     ]).toEqual([['no-detail-code'], ['no-detail-code']]);
   });
 
@@ -156,6 +172,7 @@ describe('invoiceTermsFlags', () => {
         derived(),
         paidFrom('02/5/700'),
         ['bounced-cheque-awaiting', 'bounced-cheque'],
+        ['return-mismatch', 'undecided-return'],
       ),
     ).toEqual([
       'invoice-mismatch',
@@ -163,6 +180,8 @@ describe('invoiceTermsFlags', () => {
       'no-detail-code',
       'bounced-cheque',
       'bounced-cheque-awaiting',
+      'undecided-return',
+      'return-mismatch',
     ]);
   });
 });

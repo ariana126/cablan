@@ -6,6 +6,8 @@ import {
   InvoiceAgreementRow,
 } from '@finance/application/service/invoice-agreement.reader';
 import { ProformaObligationReader } from '@finance/application/service/proforma-obligation.reader';
+import { ProformaStatusReader } from '@finance/application/service/proforma-status.reader';
+import { ReturnDecisionReader } from '@finance/application/service/return-decision.reader';
 import { CustomerAccount } from '@finance/domain/customer-account.aggregate';
 import {
   FINANCE_START_DATES,
@@ -30,6 +32,7 @@ import {
   obligationTitle,
 } from '@finance/domain/value/obligation';
 import { bounceOf, Receipt } from '@finance/domain/value/receipt';
+import { ReturnDecisionView } from '@finance/domain/value/return-decision';
 import { SettledObligations } from '@finance/domain/value/settled-obligations';
 import { UnlinkedInvoice } from '@finance/domain/value/unlinked-invoice';
 import { Inject } from '@nestjs/common';
@@ -52,6 +55,12 @@ import {
   ReceiptReading,
 } from '../customer-account.read-model';
 import { receiptReference } from '../receipt-references';
+import {
+  proformasOfCases,
+  returnReadings,
+  SalesReturns,
+  withTermsInForce,
+} from '../sales-returns';
 import { GetCustomerAccountQuery } from './get-customer-account.query';
 
 /**
@@ -59,7 +68,7 @@ import { GetCustomerAccountQuery } from './get-customer-account.query';
  * `GET /finance/customer-account`): known when a pro-forma (any status) or
  * a receipt of it, or (area 3b) an invoice of it with terms in force, is
  * dated on or after the start date, or it has an account record; failing all of those, when an invoice with no
- * terms names it (`unlinkedInvoiceOf`, read only then) — else `CustomerAccountNotFound`. Reads the pro-formas, the
+ * terms names it — or (area 7) a sales return does — (`unlinkedInvoiceOf`, read only then) — else `CustomerAccountNotFound`. Reads the pro-formas, the
  * customer's receipts, the account, the invoices with terms and those the
  * account names (one read, none when there are none), every account's active
  * settlements on the documents concerned, their obligations, then — only when needed —
@@ -76,6 +85,8 @@ export class GetCustomerAccountHandler implements IQueryHandler<GetCustomerAccou
     private readonly settlements: ObligationSettlements,
     private readonly obligations: ProformaObligationReader,
     private readonly agreements: InvoiceAgreementReader,
+    private readonly statuses: ProformaStatusReader,
+    private readonly returnDecisions: ReturnDecisionReader,
   ) {}
 
   async execute(
@@ -102,6 +113,16 @@ export class GetCustomerAccountHandler implements IQueryHandler<GetCustomerAccou
       .flatMap((settlement) =>
         settlement.obligation === null ? [] : [settlement.obligation],
       );
+    const parts = await this.salesDocuments.returnsSince(start);
+    const decisions = await this.decisionsInForce(account);
+    // Which cases are the account's depends on nothing they owe.
+    const cases = new SalesReturns({
+      start,
+      parts,
+      decisions,
+      obligations: [],
+      settlements: [],
+    }).ofAccount(code);
     const named = [
       ...settledByAccount,
       ...account
@@ -110,6 +131,9 @@ export class GetCustomerAccountHandler implements IQueryHandler<GetCustomerAccou
           entry.obligation === null ? [] : [entry.obligation],
         ),
     ].map((ref) => ref.source);
+    const returned = parts.filter(
+      (part) => start.includes(part.date) && part.customer?.detailCode === code,
+    );
     const { agreements, invoices } = await this.invoicesConcerned(named, start);
     const ownInvoices = agreements.filter(
       ({ reference, terms }) =>
@@ -124,7 +148,8 @@ export class GetCustomerAccountHandler implements IQueryHandler<GetCustomerAccou
       stored !== null ||
       receipts.length > 0 ||
       own.length > 0 ||
-      ownInvoices.length > 0;
+      ownInvoices.length > 0 ||
+      returned.length > 0;
     const unlinked = known
       ? undefined
       : await unlinkedInvoiceOf(this.salesDocuments, code, start);
@@ -135,6 +160,7 @@ export class GetCustomerAccountHandler implements IQueryHandler<GetCustomerAccou
       ...new Set([
         ...own.map((proforma) => proforma.reference),
         ...referencesOf('proforma', named),
+        ...proformasOfCases(cases),
       ]),
     ];
     const settlements = await this.settlements.activeOn([
@@ -155,16 +181,40 @@ export class GetCustomerAccountHandler implements IQueryHandler<GetCustomerAccou
     const elsewhere = await this.receiptsElsewhere(account, receipts);
     const receiptsRead = [...receipts, ...elsewhere];
     const documents = new AccountDocuments(proformas, invoices);
-    const names = new ObligationNames(
-      documents,
-      rows,
-      await this.convertedInvoiceNumbers(rows, start),
-    );
+    const convertedNumbers = await this.convertedInvoiceNumbers(rows, start);
+    const names = new ObligationNames(documents, rows, convertedNumbers);
+    const invoiceNumberOf = (reference: string) =>
+      documents.numberOf({ document: 'invoice', reference }) ??
+      convertedNumbers.get(reference) ??
+      null;
+    const returns = new SalesReturns({
+      start,
+      parts,
+      decisions,
+      obligations: rows,
+      settlements,
+    });
+    const salesReturnOf = (decisionId: string | null | undefined) => {
+      const decision = account
+        .returnDecisions()
+        .find((each) => each.id === decisionId);
+      return decision === undefined
+        ? null
+        : returns.referenceOf(decision, invoiceNumberOf);
+    };
     const standing = standingOf(
-      { documents, receipts, account, obligations: rows, settlements },
+      {
+        documents,
+        receipts,
+        account,
+        obligations: rows,
+        settlements,
+        returns: cases.flatMap((each) => returns.flagsOf(each)),
+      },
       customerNameOf(code, receipts, [
         ...proformas,
         ...invoices,
+        ...returned,
         ...(unlinked === undefined ? [] : [unlinked]),
       ]),
     );
@@ -214,7 +264,22 @@ export class GetCustomerAccountHandler implements IQueryHandler<GetCustomerAccou
             settlement.obligation === null
               ? null
               : names.ofRef(settlement.obligation),
+          salesReturn: salesReturnOf(settlement.returnDecisionId),
         })),
+      returns: returnReadings(returns, cases, {
+        documents,
+        records:
+          proformasOfCases(cases).length === 0
+            ? []
+            : await this.statuses.currentStatuses(),
+        withTerms: withTermsInForce(agreements),
+        bounceOf: (reference) =>
+          bounceOf(
+            receiptsRead.find((receipt) => receipt.reference === reference) ??
+              null,
+          ),
+        invoiceNumberOf,
+      }),
       history: account
         .entries()
         .map((entry, index) => ({ entry, index }))
@@ -235,8 +300,22 @@ export class GetCustomerAccountHandler implements IQueryHandler<GetCustomerAccou
               : receiptReference(entry.receiptReference, receiptsRead),
           obligation:
             entry.obligation === null ? null : names.ofRef(entry.obligation),
+          salesReturn: salesReturnOf(entry.returnDecisionId),
         })),
     };
+  }
+
+  /** (Area 7) the decisions in force: the account's as it was read, then the other accounts'. */
+  private async decisionsInForce(
+    account: CustomerAccount,
+  ): Promise<ReturnDecisionView[]> {
+    const others = await this.returnDecisions.inForce();
+    return [
+      ...account.returnDecisions().filter((decision) => decision.inForce),
+      ...others.filter(
+        (decision) => decision.detailCode !== account.detailCode(),
+      ),
+    ];
   }
 
   /** The receipts the account names that the sales data no longer holds as the customer's, read by reference (whatever their customer or date). */

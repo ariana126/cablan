@@ -1,3 +1,4 @@
+import { ReturnDecisionReader } from '@finance/application/service/return-decision.reader';
 import { ProformaChanged } from '@finance/domain/exceptions/proforma-changed.exception';
 import { ProformaStatusChanged } from '@finance/domain/exceptions/proforma-status-changed.exception';
 import {
@@ -22,7 +23,9 @@ import { UndoConversionCommand } from './undo-conversion.command';
  * Undoes one invoice's conversion on a pro-forma (area 3, design §5.4). The
  * sales data's link to the invoice is **not** required — an invoice Nosa
  * no longer links is exactly what an undo repairs; its number, when Nosa
- * still links it, names it in the audit entry. A lost race reads as
+ * still links it, names it in the audit entry. Whether a return of the
+ * invoice's part on this pro-forma is decided (area 7) is read under the customer's lock, which every
+ * such decision takes. A lost race reads as
  * `ProformaChanged`.
  */
 @CommandHandler(UndoConversionCommand)
@@ -32,6 +35,7 @@ export class UndoConversionHandler implements ICommandHandler<UndoConversionComm
     @Inject(FINANCE_START_DATES) private readonly startDates: FinanceStartDates,
     private readonly statuses: ProformaStatusRepository,
     private readonly settlements: ObligationSettlements,
+    private readonly returnDecisions: ReturnDecisionReader,
     private readonly displayNames: DisplayNameProvider,
     private readonly clock: Clock,
     private readonly unitOfWork: UnitOfWork,
@@ -64,7 +68,14 @@ export class UndoConversionHandler implements ICommandHandler<UndoConversionComm
           command.expectedVersion,
           command.reason,
           number,
-          context,
+          {
+            ...context,
+            invoicesWithDecidedReturns:
+              await this.returnDecisions.invoicesDecided(
+                context.proforma.reference,
+                [command.invoiceReference],
+              ),
+          },
         );
         try {
           await this.statuses.save(record);

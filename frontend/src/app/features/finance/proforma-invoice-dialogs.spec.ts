@@ -34,6 +34,7 @@ const INVOICE: AppProformaInvoice = {
   status: 'not-converted',
   canConvert: true,
   canUndo: false,
+  returns: [],
 };
 
 const problem = (type: string, status: number) => ({

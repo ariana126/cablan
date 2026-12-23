@@ -25,6 +25,7 @@ import { InvoiceAlreadyConverted } from './exceptions/invoice-already-converted.
 import { InvoiceAmountChanged } from './exceptions/invoice-amount-changed.exception';
 import { InvoiceAmountZero } from './exceptions/invoice-amount-zero.exception';
 import { InvoiceConversionNotFound } from './exceptions/invoice-conversion-not-found.exception';
+import { InvoiceReturnDecided } from './exceptions/invoice-return-decided.exception';
 import { ObligationSettled } from './exceptions/obligation-settled.exception';
 import { ObligationsMismatch } from './exceptions/obligations-mismatch.exception';
 import { ProformaChanged } from './exceptions/proforma-changed.exception';
@@ -33,6 +34,7 @@ import { ProformaHasConvertedInvoices } from './exceptions/proforma-has-converte
 import { ProformaMoveNotAllowed } from './exceptions/proforma-move-not-allowed.exception';
 import { ProformaNotApproved } from './exceptions/proforma-not-approved.exception';
 import { ProformaStatusChanged } from './exceptions/proforma-status-changed.exception';
+import { ReturnedForecastConverted } from './exceptions/returned-forecast-converted.exception';
 import { SettlementNotEditable } from './exceptions/settlement-not-editable.exception';
 import { SettlementTermsIncomplete } from './exceptions/settlement-terms-incomplete.exception';
 import { SettlementTermsLockedByConversion } from './exceptions/settlement-terms-locked-by-conversion.exception';
@@ -54,6 +56,7 @@ import {
   ObligationKind,
   ObligationOutReason,
   obligationsInReadingOrder,
+  returnedForecastTitle,
 } from './value/obligation';
 import {
   invoiceFlags,
@@ -91,6 +94,24 @@ export interface ProformaWriteContext {
   /** The framework clock's now; "today" is its date in Tehran. */
   readonly at: Date;
   readonly settled: SettledObligations;
+  /**
+   * The references of the pro-forma's invoices with a return decision in
+   * force on this pro-forma's part of them (area 7, design §5.6), read in the write's transaction: their
+   * conversions can't be undone. `null` when not read — by every other
+   * write; an undo of a conversion refuses to go on without it.
+   */
+  readonly invoicesWithDecidedReturns: ReadonlySet<string> | null;
+}
+
+/** Returned goods going back into forecast (area 7, design §5.3). */
+export interface ReturnedToForecast {
+  /** The return decision on the customer's account. */
+  readonly decisionId: string;
+  /** The return's number, for the forecast's title. */
+  readonly returnNumber: string;
+  /** In Rial, above 0. */
+  readonly amount: bigint;
+  readonly dueDate: CalendarDate;
 }
 
 /** Where each move may start, and where it ends (`reopen`'s end is the status before). */
@@ -155,6 +176,11 @@ export interface ProformaStatusState {
  * pro-forma can't be voided or stepped back and its terms can't change
  * (§5.6); what a conversion consumed of a term's forecast is never derived
  * again.
+ *
+ * Area 7 puts returned goods back into forecast: a forecast that belongs to
+ * a return decision on the customer's account, on top of the final amount.
+ * It stands beside a term but is never that term's own, wherever obligations
+ * are matched by term.
  */
 export class ProformaStatus extends AggregateRoot {
   private readonly movesSoFar: ProformaMove[];
@@ -511,6 +537,7 @@ export class ProformaStatus extends AggregateRoot {
     this.statusBefore = null;
     this.moveTo(back, 'reopen', given, null, context, ProformaReopened);
     if (closedBy !== null) {
+      this.restoreReturnedClosedBy(closedBy);
       this.restoreForecastsClosedBy(closedBy, context.proforma);
     }
     this.deriveMissingObligations(context.proforma);
@@ -701,7 +728,9 @@ export class ProformaStatus extends AggregateRoot {
         forecastId: row.obligationId,
         shrink: row.shrink,
         returnedId: remainder?.id.asString() ?? null,
-        deliveryDate: this.followedDeliveryDate(forecast.termPosition),
+        deliveryDate: forecast.isReturned()
+          ? null
+          : this.followedDeliveryDate(forecast.termPosition),
       });
       changed.push({
         title: row.termTitle,
@@ -722,7 +751,9 @@ export class ProformaStatus extends AggregateRoot {
         at: context.at,
       }),
     );
-    this.record('convert-invoice', given, context, invoice.reference);
+    this.record('convert-invoice', given, context, {
+      invoiceReference: invoice.reference,
+    });
     this.recordThat(
       new InvoiceConverted(
         this.reference(),
@@ -751,12 +782,14 @@ export class ProformaStatus extends AggregateRoot {
 
   /**
    * Undoes the active conversion of `invoiceReference` (design §5.4): no
-   * such conversion, the version, approved, then the reason. Its firm
+   * such conversion, the version, approved, none of its obligations settled,
+   * no return of the invoice decided (area 7), then the reason. Its firm
    * obligations go out, `conversion-undone`; each forecast it shrank gets
    * the shrink back — the term's forecast active now goes out and returns
    * larger by it, dated as it is; with none active (shrunk to 0), a new one
    * of the shrink, dated like the one it took out (from its delivery now,
-   * for a term following one). The conversion is kept, marked undone.
+   * for a term following one). A forecast a return put back (area 7) gets
+   * its own shrink back the same way, never its term's. The conversion is kept, marked undone.
    * `invoiceNumber` is the sales data's number now, for the event.
    */
   undoConversion(
@@ -783,6 +816,14 @@ export class ProformaStatus extends AggregateRoot {
       ),
       context.settled,
     );
+    if (context.invoicesWithDecidedReturns === null) {
+      throw new Error(
+        `The return decisions of invoice ${invoiceReference} were not read`,
+      );
+    }
+    if (context.invoicesWithDecidedReturns.has(invoiceReference)) {
+      throw new InvoiceReturnDecided(invoiceReference);
+    }
     const given = requiredReason(reason, this.reference());
     const outVersion = this.version() + 1;
     this.takeOut(
@@ -797,14 +838,17 @@ export class ProformaStatus extends AggregateRoot {
         (obligation) =>
           obligation.isActive() &&
           obligation.kind === 'forecast' &&
-          obligation.termPosition === taken.termPosition,
+          standsWith(obligation, taken),
       );
       if (current === undefined) {
         // Only a forecast this conversion shrank to 0, with nothing of its
         // term since, comes back as the shrink; one that went out for
         // another reason (a delivery made undated, say) brings back
         // nothing here — the derivation below gives the term again whole.
-        if (this.shrunkToZeroBy(shrink, taken)) {
+        // It never derives a returned forecast (area 7), which only
+        // conversions shrink while any stands: whichever took it to 0,
+        // each gives back its own shrink.
+        if (taken.isReturned() || this.shrunkToZeroBy(shrink, taken)) {
           this.obligationsSoFar.push(
             taken.replacedBy(shrink.shrink, this.undoneDueDate(taken, shrink)),
           );
@@ -825,7 +869,7 @@ export class ProformaStatus extends AggregateRoot {
     // The conversion no longer active, every term its shrinks no longer
     // hold is derived as area 2 does.
     this.deriveMissingObligations(context.proforma);
-    this.record('undo-conversion', given, context, invoiceReference);
+    this.record('undo-conversion', given, context, { invoiceReference });
     this.recordThat(
       new ConversionUndone(
         this.reference(),
@@ -837,6 +881,145 @@ export class ProformaStatus extends AggregateRoot {
       ),
     );
     this.assertObligationsConsistent();
+  }
+
+  /**
+   * Puts returned goods back into forecast (area 7, design §5.3), as part of
+   * the return decision on the customer's account, which checks the rest and
+   * records the audit entry — so no event is recorded here. While approved,
+   * then at the version the user saw. The forecast stands beside the last
+   * installment term (the last term when there is none), but is never that
+   * term's own: it follows no delivery and covers no term.
+   */
+  putBackIntoForecast(
+    expectedVersion: number,
+    returned: ReturnedToForecast,
+    context: Pick<ProformaWriteContext, 'by' | 'at'>,
+  ): void {
+    if (this.currentStatus !== 'approved') {
+      throw new ProformaNotApproved(this.reference());
+    }
+    if (expectedVersion !== this.version()) {
+      throw new ProformaChanged(this.reference());
+    }
+    const { decisionId, amount, dueDate } = returned;
+    const terms = this.terms?.list() ?? [];
+    const lastInstallment = terms.findLastIndex((term) => !term.prepayment);
+    const termPosition =
+      lastInstallment === -1 ? terms.length - 1 : lastInstallment;
+    if (
+      termPosition === -1 ||
+      amount <= 0n ||
+      this.movesOf(decisionId).length > 0
+    ) {
+      throw new Error(
+        `Return decision ${decisionId} cannot put ${amount} Rials back into forecast on ${this.reference()}`,
+      );
+    }
+    this.obligationsSoFar.push(
+      Obligation.derived({
+        termPosition,
+        termTitle: returnedForecastTitle(returned.returnNumber),
+        kind: 'forecast',
+        amount,
+        dueDate,
+        methods: terms[termPosition].methods,
+        returnDecisionId: decisionId,
+      }),
+    );
+    this.record('decide-return', null, context, {
+      returnDecisionId: decisionId,
+    });
+    this.assertObligationsConsistent();
+  }
+
+  /**
+   * Takes back what a return decision put into forecast (area 7, design
+   * §5.4), as part of its undo on the customer's account: the version the
+   * user saw, then its forecast not converted. The forecast goes out,
+   * `return-undone` — closed, it is out already, and a reopening will not
+   * bring it back.
+   */
+  takeBackFromForecast(
+    expectedVersion: number,
+    decisionId: string,
+    reason: string,
+    context: Pick<ProformaWriteContext, 'by' | 'at'>,
+  ): void {
+    if (expectedVersion !== this.version()) {
+      throw new ProformaChanged(this.reference());
+    }
+    if (!this.returnDecisionsInForce().includes(decisionId)) {
+      throw new Error(
+        `Return decision ${decisionId} has nothing in forecast on ${this.reference()}`,
+      );
+    }
+    if (this.returnedForecastConverted(decisionId)) {
+      throw new ReturnedForecastConverted(decisionId);
+    }
+    this.takeOut(
+      (obligation) => obligation.returnDecisionId === decisionId,
+      'return-undone',
+      context,
+    );
+    this.record(
+      'undo-return',
+      requiredReason(reason, this.reference()),
+      context,
+      {
+        returnDecisionId: decisionId,
+      },
+    );
+    this.assertObligationsConsistent();
+  }
+
+  /** Whether an active conversion took something of what this return decision put back (area 7, design §5.4). */
+  returnedForecastConverted(decisionId: string): boolean {
+    return this.activeConversions().some((conversion) =>
+      conversion.shrinks.some(
+        ({ forecastId, shrink }) =>
+          shrink > 0n &&
+          this.obligationNamed(forecastId).returnDecisionId === decisionId,
+      ),
+    );
+  }
+
+  /**
+   * What return decisions in force put back into forecast (area 7), in Rial,
+   * 0 when none: owed beyond the final amount, since the goods will be
+   * invoiced twice. What each put back at first, however much of it
+   * conversions have taken since.
+   */
+  returnedTotal(): bigint {
+    let total = 0n;
+    for (const decisionId of this.returnDecisionsInForce()) {
+      const putBack = this.obligationsSoFar.find(
+        (obligation) => obligation.returnDecisionId === decisionId,
+      );
+      total += putBack?.amount ?? 0n;
+    }
+    return total;
+  }
+
+  /**
+   * The return decisions that put goods back and were not undone since,
+   * oldest first — by the history, since a forecast out of the totals (the
+   * pro-forma closed, or all of it converted) does not say so.
+   */
+  private returnDecisionsInForce(): string[] {
+    return this.movesSoFar.flatMap(({ move, returnDecisionId }) =>
+      move === 'decide-return' &&
+      returnDecisionId !== undefined &&
+      !this.movesOf(returnDecisionId).includes('undo-return')
+        ? [returnDecisionId]
+        : [],
+    );
+  }
+
+  private movesOf(returnDecisionId: string): ProformaHistoryMove[] {
+    return this.movesSoFar
+      .filter((entry) => entry.returnDecisionId === returnDecisionId)
+      .map((entry) => entry.move);
   }
 
   /** The contract's checks 4–8 of a conversion and its proposal. */
@@ -895,19 +1078,27 @@ export class ProformaStatus extends AggregateRoot {
         (total, conversion) => total + conversion.prepaymentShare,
         0n,
       ),
-      activeForecasts: this.obligationsSoFar
-        .filter(
-          (obligation) =>
-            obligation.isActive() && obligation.kind === 'forecast',
-        )
-        .map((obligation) => ({
+      activeForecasts: this.activeForecastsOldestReturnFirst().map(
+        (obligation) => ({
           id: obligation.id.asString(),
           termPosition: obligation.termPosition,
           termTitle: obligation.termTitle,
           amount: obligation.amount,
           dueDate: obligation.dueDate,
-        })),
+          returnDecisionId: obligation.returnDecisionId,
+        }),
+      ),
     });
+  }
+
+  /** The active forecasts; those returns put back by decision, oldest first — one replaced since keeps its place. */
+  private activeForecastsOldestReturnFirst(): Obligation[] {
+    const decisions = this.returnDecisionsInForce();
+    const place = ({ returnDecisionId }: Obligation) =>
+      returnDecisionId === null ? -1 : decisions.indexOf(returnDecisionId);
+    return this.activeObligations()
+      .filter((obligation) => obligation.kind === 'forecast')
+      .toSorted((left, right) => place(left) - place(right));
   }
 
   private obligationNamed(id: string): Obligation {
@@ -933,7 +1124,7 @@ export class ProformaStatus extends AggregateRoot {
       (obligation, position) =>
         position > index &&
         obligation.kind === 'forecast' &&
-        obligation.termPosition === taken.termPosition,
+        standsWith(obligation, taken),
     );
   }
 
@@ -941,14 +1132,19 @@ export class ProformaStatus extends AggregateRoot {
    * The date a forecast shrunk to 0 comes back on when its conversion is
    * undone (design §5.4): the taken-out row's — a date the user moved
    * included — re-dated from its term only when the delivery the term
-   * follows has another date than it had at the conversion.
+   * follows has another date than it had at the conversion. A forecast a
+   * return put back follows none.
    */
   private undoneDueDate(
     taken: Obligation,
     shrink: ConversionShrink,
   ): CalendarDate {
     const term = this.terms?.list().at(taken.termPosition);
-    if (term === undefined || term.deliveryNumber() === null) {
+    if (
+      taken.isReturned() ||
+      term === undefined ||
+      term.deliveryNumber() === null
+    ) {
       return taken.dueDate;
     }
     const now = this.followedDeliveryDate(taken.termPosition);
@@ -970,14 +1166,13 @@ export class ProformaStatus extends AggregateRoot {
     return this.schedule.deliveryNumbered(number)?.date ?? null;
   }
 
-  /** What active conversions shrank of `termPosition`'s forecasts. */
+  /** What active conversions shrank of `termPosition`'s own forecasts, not of one a return put back. */
   private activeShrinkOn(termPosition: number): bigint {
     let total = 0n;
     for (const conversion of this.activeConversions()) {
       for (const shrink of conversion.shrinks) {
-        if (
-          this.obligationNamed(shrink.forecastId).termPosition === termPosition
-        ) {
+        const forecast = this.obligationNamed(shrink.forecastId);
+        if (!forecast.isReturned() && forecast.termPosition === termPosition) {
           total += shrink.shrink;
         }
       }
@@ -985,24 +1180,27 @@ export class ProformaStatus extends AggregateRoot {
     return total;
   }
 
-  /** A term's own active obligation exists (an invoice's firm ones aside). */
+  /** A term's own active obligation exists (an invoice's firm ones, and what a return put back, aside). */
   private termIsCovered(termPosition: number): boolean {
     return this.obligationsSoFar.some(
       (obligation) =>
         obligation.isActive() &&
         !obligation.isFromConversion() &&
+        !obligation.isReturned() &&
         obligation.termPosition === termPosition,
     );
   }
 
   /**
    * What the active obligations leave of the final amount now — their
-   * total less the active conversions' surplus, which no forecast held.
+   * total less the active conversions' surplus, which no forecast held, and
+   * what returns put back into forecast, which comes on top (area 7).
    */
   private roomLeft(proforma: ProformaSummary): bigint {
     return (
       proforma.finalAmount +
-      this.activeConversionSurplus() -
+      this.activeConversionSurplus() +
+      this.returnedTotal() -
       this.activeObligationsTotal()
     );
   }
@@ -1013,6 +1211,28 @@ export class ProformaStatus extends AggregateRoot {
       (entry) => entry.move === 'close',
     );
     return index + 1;
+  }
+
+  /**
+   * Reopening a closed pro-forma (area 7, design §5.6): what its close took
+   * out of returned forecasts comes back as it was, while the decision is
+   * still in force — whatever the terms and the final amount are now, since
+   * it comes from neither. First, so the terms' own see the room it leaves.
+   */
+  private restoreReturnedClosedBy(closingVersion: number): void {
+    const inForce = this.returnDecisionsInForce();
+    const closed = this.obligationsSoFar.filter(
+      ({ outReason, outVersion, returnDecisionId }) =>
+        outReason === 'closed' &&
+        outVersion === closingVersion &&
+        returnDecisionId !== null &&
+        inForce.includes(returnDecisionId),
+    );
+    for (const forecast of closed) {
+      this.obligationsSoFar.push(
+        forecast.replacedBy(forecast.amount, forecast.dueDate),
+      );
+    }
   }
 
   /**
@@ -1036,6 +1256,7 @@ export class ProformaStatus extends AggregateRoot {
         (obligation) =>
           obligation.outReason === 'closed' &&
           obligation.outVersion === closingVersion &&
+          !obligation.isReturned() &&
           this.activeShrinkOn(obligation.termPosition) > 0n,
       )
       .toSorted((left, right) => left.termPosition - right.termPosition);
@@ -1101,7 +1322,7 @@ export class ProformaStatus extends AggregateRoot {
   private takeOut(
     which: (obligation: Obligation) => boolean,
     outReason: ObligationOutReason,
-    context: ProformaWriteContext,
+    context: Pick<ProformaWriteContext, 'at'>,
   ): void {
     const outVersion = this.version() + 1;
     for (const obligation of this.obligationsSoFar) {
@@ -1124,8 +1345,11 @@ export class ProformaStatus extends AggregateRoot {
     const terms = this.terms;
     if (terms === null) return;
     const moved = (obligation: Obligation): boolean => {
-      // An invoice's firm obligations never move (§5.6).
-      if (obligation.isFromConversion()) return false;
+      // An invoice's firm obligations never move (§5.6), nor does what a
+      // return put back (area 7).
+      if (obligation.isFromConversion() || obligation.isReturned()) {
+        return false;
+      }
       const number =
         terms.list().at(obligation.termPosition)?.deliveryNumber() ?? null;
       if (number === null) return false;
@@ -1194,7 +1418,8 @@ export class ProformaStatus extends AggregateRoot {
   /**
    * What every write leaves of the obligations, checked at the end of each
    * and on loading a record (a plain `Error`, so a 500): at most one active
-   * obligation of a term's own per term (an invoice's firm ones aside); none active without terms; none active unless
+   * obligation of a term's own per term (an invoice's firm ones aside), and
+   * one forecast per return decision (area 7); none active without terms; none active unless
    * approved — or closed, with only firm ones still owed (BRD §4.1).
    */
   private assertObligationsConsistent(): void {
@@ -1203,8 +1428,18 @@ export class ProformaStatus extends AggregateRoot {
     );
     if (active.length === 0) return;
     const record = `Pro-forma status record ${this.reference()}`;
+    const returned = active.filter((obligation) => obligation.isReturned());
+    if (
+      new Set(returned.map((each) => each.returnDecisionId)).size <
+      returned.length
+    ) {
+      throw new Error(
+        `${record} has two active forecasts for one return decision`,
+      );
+    }
     const ownActive = active.filter(
-      (obligation) => !obligation.isFromConversion(),
+      (obligation) =>
+        !obligation.isFromConversion() && !obligation.isReturned(),
     );
     const terms = new Set(
       ownActive.map((obligation) => obligation.termPosition),
@@ -1239,15 +1474,18 @@ export class ProformaStatus extends AggregateRoot {
       deliveries: this.schedule,
       activeObligationsTotal: this.activeObligationsTotal(),
       activeConversionSurplus: this.activeConversionSurplus(),
+      returnedTotal: this.returnedTotal(),
     };
   }
 
-  /** A terms or deliveries save, or a conversion or its undo, in the history: the status kept. */
+  /** A terms or deliveries save, a conversion, a returned forecast, or an undo of either, in the history: the status kept. */
   private record(
     move: ProformaHistoryMove,
     reason: string | null,
-    context: ProformaWriteContext,
-    invoiceReference: string | null = null,
+    context: Pick<ProformaWriteContext, 'by' | 'at'>,
+    about: Partial<
+      Pick<ProformaMove, 'invoiceReference' | 'returnDecisionId'>
+    > = {},
   ): void {
     this.movesSoFar.push({
       move,
@@ -1257,7 +1495,8 @@ export class ProformaStatus extends AggregateRoot {
       at: context.at,
       reason,
       approvalDate: null,
-      invoiceReference,
+      invoiceReference: null,
+      ...about,
     });
   }
 
@@ -1377,6 +1616,14 @@ export function takesEveryObligationOut(move: ProformaMoveName): boolean {
 function smallerOf(left: bigint, right: bigint): bigint {
   if (left < right) return left;
   return right;
+}
+
+/** Both are the same term's own forecast, or both what one return decision put back (area 7). */
+function standsWith(left: Obligation, right: Obligation): boolean {
+  return (
+    left.termPosition === right.termPosition &&
+    left.returnDecisionId === right.returnDecisionId
+  );
 }
 
 function kindOf(term: SettlementTerm): ObligationKind {

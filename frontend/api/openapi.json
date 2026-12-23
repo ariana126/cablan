@@ -23482,6 +23482,8 @@
                               "OpeningCreditSet",
                               "ChequeReturnedToUnpaid",
                               "ChequeAwaitingCollection",
+                              "ReturnDecided",
+                              "ReturnDecisionUndone",
                               "InvoiceTermsRegistered",
                               "InvoiceTermsChanged",
                               "InvoiceTermsRemoved"
@@ -23687,6 +23689,8 @@
                           "OpeningCreditSet",
                           "ChequeReturnedToUnpaid",
                           "ChequeAwaitingCollection",
+                          "ReturnDecided",
+                          "ReturnDecisionUndone",
                           "InvoiceTermsRegistered",
                           "InvoiceTermsChanged",
                           "InvoiceTermsRemoved"
@@ -27136,7 +27140,7 @@
             }
           },
           "409": {
-            "description": "The pro-forma changed since the user read it, it is not approved, or one of the conversion’s firm obligations is settled (area 4, its titles in `obligations`)",
+            "description": "The pro-forma changed since the user read it, it is not approved, one of the conversion’s firm obligations is settled (area 4, its titles in `obligations`), or a return of the invoice’s part on this pro-forma is decided (area 7)",
             "content": {
               "application/json": {
                 "schema": {
@@ -27208,6 +27212,26 @@
                             "پیش‌پرداخت",
                             "قسط 1 فاکتور 10347"
                           ]
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/invoice-return-decided"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Invoice Return Decided"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 409
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "برای این فاکتور مرجوعی تعیین تکلیف شده است؛ ابتدا آن تصمیم را برگردانید."
                         }
                       }
                     }
@@ -27699,7 +27723,7 @@
             }
           },
           "409": {
-            "description": "The terms or the unlinked amount changed since the user saw them, an obligation is settled (its titles in `obligations`), or the invoice is still converted on a pro-forma",
+            "description": "The terms or the unlinked amount changed since the user saw them, an obligation is settled (its titles in `obligations`), a return of the invoice’s own part is decided, or the invoice is still converted on a pro-forma",
             "content": {
               "application/json": {
                 "schema": {
@@ -27771,6 +27795,26 @@
                             "پیش‌پرداخت",
                             "قسط 1 فاکتور 10347"
                           ]
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/invoice-return-decided"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Invoice Return Decided"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 409
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "برای این فاکتور مرجوعی تعیین تکلیف شده است؛ ابتدا آن تصمیم را برگردانید."
                         }
                       }
                     },
@@ -27986,7 +28030,7 @@
             }
           },
           "409": {
-            "description": "The terms changed since the user saw them, there are none, or an obligation is settled (its titles in `obligations`)",
+            "description": "The terms changed since the user saw them, there are none, an obligation is settled (its titles in `obligations`), or a return of the invoice’s own part is decided",
             "content": {
               "application/json": {
                 "schema": {
@@ -28058,6 +28102,26 @@
                             "پیش‌پرداخت",
                             "قسط 1 فاکتور 10347"
                           ]
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/invoice-return-decided"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Invoice Return Decided"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 409
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "برای این فاکتور مرجوعی تعیین تکلیف شده است؛ ابتدا آن تصمیم را برگردانید."
                         }
                       }
                     }
@@ -28179,7 +28243,7 @@
             "bearer": []
           }
         ],
-        "summary": "Every customer of a pro-forma, a receipt or an invoice with terms from the start date on, or with an account record — by detail code, with its totals and flags",
+        "summary": "Every customer of a pro-forma, a receipt, a sales return or an invoice with terms from the start date on, or with an account record — by detail code, with its totals and flags",
         "tags": [
           "Finance"
         ]
@@ -28238,7 +28302,7 @@
             "description": "The signed-in user’s role may not do this"
           },
           "404": {
-            "description": "No pro-forma, receipt or invoice with terms from the start date on names this detail code, and it has no account record",
+            "description": "No pro-forma, receipt, sales return or invoice with terms from the start date on names this detail code, and it has no account record",
             "content": {
               "application/json": {
                 "schema": {
@@ -28297,7 +28361,7 @@
             "bearer": []
           }
         ],
-        "summary": "One customer’s account: its totals, receipts, firm obligations, active settlements and history",
+        "summary": "One customer’s account: its totals, receipts, firm obligations, active settlements, sales returns and history",
         "tags": [
           "Finance"
         ]
@@ -30631,7 +30695,7 @@
             "description": "The signed-in user’s role may not do this"
           },
           "404": {
-            "description": "No pro-forma, receipt or invoice with terms from the start date on names this detail code, and it has no account record",
+            "description": "No pro-forma, receipt, sales return or invoice with terms from the start date on names this detail code, and it has no account record",
             "content": {
               "application/json": {
                 "schema": {
@@ -31299,6 +31363,890 @@
         ]
       }
     },
+    "/api/finance/customer-account/return-decisions": {
+      "post": {
+        "operationId": "CustomerAccountController_decideReturn",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecideReturnDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Decided"
+          },
+          "400": {
+            "description": "A malformed body (validation-error), or the write is refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/validation-error"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Validation Error"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "One or more fields failed validation."
+                        },
+                        "errors": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "field": {
+                                "type": "string",
+                                "example": "email"
+                              },
+                              "message": {
+                                "type": "string",
+                                "example": "email must be an email"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/return-before-start"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Return Before Start"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "فاکتور این مرجوعی پیش از تاریخ شروع است و هنوز قابل تعیین تکلیف نیست."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/return-invoice-not-converted"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Return Invoice Not Converted"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "ابتدا فاکتور را تبدیل کنید."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/return-invoice-without-terms"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Return Invoice Without Terms"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "ابتدا شرایط تسویه فاکتور را ثبت کنید."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/obligation-of-another-customer"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Obligation Of Another Customer"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "این تعهد متعلق به مشتری دیگری است."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/proforma-settled-from-another-account"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Proforma Settled From Another Account"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "این پیش‌فاکتور تسویه‌هایی از حساب مشتری دیگری دارد؛ ابتدا آن‌ها را برگردانید."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/invoice-settled-from-another-account"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Invoice Settled From Another Account"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "این فاکتور تسویه‌هایی از حساب مشتری دیگری دارد؛ ابتدا آن‌ها را برگردانید."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/settlement-amount-zero"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Settlement Amount Zero"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "مبلغ باید بیشتر از صفر باشد."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/obligation-amount-exceeded"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Obligation Amount Exceeded"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "مبلغ بیش از باقی‌مانده این تعهد است."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/return-reduction-mismatch"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Return Reduction Mismatch"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "جمع کسر از تعهدات باید 14,000,000 ریال باشد."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/return-forecast-amount-invalid"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Return Forecast Amount Invalid"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "مبلغ پیش‌بینی باید بین 1 و مبلغ مرجوعی باشد."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/return-forecast-before-return"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Return Forecast Before Return"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "تاریخ پیش‌بینی نمی تواند قبل از تاریخ مرجوعی باشد."
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "about:blank"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Unauthorized"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 401
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in user’s role may not do this"
+          },
+          "404": {
+            "description": "The customer, or what the request names of its account, is not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/customer-account-not-found"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Customer Account Not Found"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 404
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "حساب این مشتری یافت نشد."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/return-not-found"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Return Not Found"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 404
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "این مرجوعی یافت نشد."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/obligation-not-found"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Obligation Not Found"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 404
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "این تعهد در این پیش‌فاکتور یافت نشد."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/obligation-not-found"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Obligation Not Found"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 404
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "این تعهد در این فاکتور یافت نشد."
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The account, the return or its pro-forma changed since the user saw it, or something else must be decided or undone first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/customer-account-changed"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Customer Account Changed"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 409
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "این حساب را کاربر دیگری تغییر داده است؛ دوباره ببینید."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/return-amount-changed"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Return Amount Changed"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 409
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "مبلغ این مرجوعی در نوسا تغییر کرده است؛ دوباره ببینید."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/return-already-decided"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Return Already Decided"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 409
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "این مرجوعی تعیین تکلیف شده است."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/return-cheque-undecided"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Return Cheque Undecided"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 409
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "ابتدا درباره چک برگشتی این فاکتور تصمیم بگیرید."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/proforma-not-approved"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Proforma Not Approved"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 409
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "این پیش‌فاکتور تأییدشده نیست."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/proforma-changed"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Proforma Changed"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 409
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "این پیش‌فاکتور در این فاصله توسط کاربر دیگری تغییر کرده است. صفحه را دوباره بارگذاری کنید."
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Nosa, where the sales documents are kept, cannot be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "https://my-api-doc.dev/problems/sales-data-unavailable"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Sales Data Unavailable"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 503
+                    },
+                    "detail": {
+                      "type": "string",
+                      "example": "اطلاعات نوسا در دسترس نیست"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Decide what a sales return does: off its invoice’s unpaid obligations first, the rest to the customer’s credit and, when asked, back into the pro-forma’s forecast",
+        "tags": [
+          "Finance"
+        ]
+      }
+    },
+    "/api/finance/customer-account/return-decision-undo": {
+      "post": {
+        "operationId": "CustomerAccountController_undoReturnDecision",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UndoReturnDecisionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Undone"
+          },
+          "400": {
+            "description": "A malformed body (validation-error), or the write is refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/validation-error"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Validation Error"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "One or more fields failed validation."
+                        },
+                        "errors": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "field": {
+                                "type": "string",
+                                "example": "email"
+                              },
+                              "message": {
+                                "type": "string",
+                                "example": "email must be an email"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/settlement-already-undone"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Settlement Already Undone"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "این تسویه قبلاً برگشته است."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/proforma-move-reason-required"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Proforma Move Reason Required"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "دلیل را بنویسید."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/credit-already-spent"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Credit Already Spent"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 400
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "این اعتبار خرج شده است؛ ابتدا مصرف آن را برگردانید."
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "about:blank"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Unauthorized"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 401
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in user’s role may not do this"
+          },
+          "404": {
+            "description": "The customer, or what the request names of its account, is not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/customer-account-not-found"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Customer Account Not Found"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 404
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "حساب این مشتری یافت نشد."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/return-decision-not-found"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Return Decision Not Found"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 404
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "این تصمیم یافت نشد."
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The account, the return or its pro-forma changed since the user saw it, or something else must be decided or undone first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/customer-account-changed"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Customer Account Changed"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 409
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "این حساب را کاربر دیگری تغییر داده است؛ دوباره ببینید."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/proforma-changed"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Proforma Changed"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 409
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "این پیش‌فاکتور در این فاصله توسط کاربر دیگری تغییر کرده است. صفحه را دوباره بارگذاری کنید."
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "example": "https://my-api-doc.dev/problems/returned-forecast-converted"
+                        },
+                        "title": {
+                          "type": "string",
+                          "example": "Returned Forecast Converted"
+                        },
+                        "status": {
+                          "type": "number",
+                          "example": 409
+                        },
+                        "detail": {
+                          "type": "string",
+                          "example": "پیش‌بینی این مرجوعی در تبدیل فاکتور مصرف شده است؛ ابتدا آن تبدیل را برگردانید."
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Nosa, where the sales documents are kept, cannot be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "https://my-api-doc.dev/problems/sales-data-unavailable"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Sales Data Unavailable"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 503
+                    },
+                    "detail": {
+                      "type": "string",
+                      "example": "اطلاعات نوسا در دسترس نیست"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Undo a return’s decision whole, with a reason",
+        "tags": [
+          "Finance"
+        ]
+      }
+    },
     "/api/finance/customer-account/opening-credit": {
       "post": {
         "operationId": "CustomerAccountController_setOpeningCredit",
@@ -31431,7 +32379,7 @@
             "description": "The signed-in user’s role may not do this"
           },
           "404": {
-            "description": "No pro-forma, receipt or invoice with terms from the start date on names this detail code, and it has no account record",
+            "description": "No pro-forma, receipt, sales return or invoice with terms from the start date on names this detail code, and it has no account record",
             "content": {
               "application/json": {
                 "schema": {
@@ -34394,6 +35342,8 @@
                 "OpeningCreditSet",
                 "ChequeReturnedToUnpaid",
                 "ChequeAwaitingCollection",
+                "ReturnDecided",
+                "ReturnDecisionUndone",
                 "InvoiceTermsRegistered",
                 "InvoiceTermsChanged",
                 "InvoiceTermsRemoved"
@@ -34530,7 +35480,9 @@
                 "invoice-mismatch",
                 "customer-mismatch",
                 "bounced-cheque",
-                "bounced-cheque-awaiting"
+                "bounced-cheque-awaiting",
+                "undecided-return",
+                "return-mismatch"
               ]
             }
           }
@@ -34581,6 +35533,50 @@
           "number"
         ]
       },
+      "ReturnDocumentView": {
+        "type": "object",
+        "properties": {
+          "reference": {
+            "type": "string",
+            "description": "Nosa’s key for the document — opaque, never parsed",
+            "example": "inv-10347"
+          },
+          "number": {
+            "type": "string",
+            "nullable": true,
+            "description": "null when Nosa no longer gives it",
+            "example": "10347"
+          }
+        },
+        "required": [
+          "reference",
+          "number"
+        ]
+      },
+      "SalesReturnRefView": {
+        "type": "object",
+        "properties": {
+          "reference": {
+            "type": "string",
+            "description": "Nosa’s key for the return part — opaque, never parsed",
+            "example": "ret-7811-10347-1405090801"
+          },
+          "number": {
+            "type": "string",
+            "nullable": true,
+            "description": "null when Nosa no longer holds the return",
+            "example": "7811"
+          },
+          "invoice": {
+            "$ref": "#/components/schemas/ReturnDocumentView"
+          }
+        },
+        "required": [
+          "reference",
+          "number",
+          "invoice"
+        ]
+      },
       "ProformaMoveView": {
         "type": "object",
         "properties": {
@@ -34597,9 +35593,11 @@
               "register-deliveries",
               "change-deliveries",
               "convert-invoice",
-              "undo-conversion"
+              "undo-conversion",
+              "decide-return",
+              "undo-return"
             ],
-            "description": "A status move, (area 2) a save of its terms or deliveries, or (area 3) an invoice’s conversion or its undo, the status unchanged",
+            "description": "A status move, (area 2) a save of its terms or deliveries, or (area 3) an invoice’s conversion or its undo, or (area 7) goods put back into forecast by a return’s decision or taken out by its undo, the status unchanged",
             "example": "approve"
           },
           "fromStatus": {
@@ -34655,6 +35653,16 @@
                 "$ref": "#/components/schemas/InvoiceRefView"
               }
             ]
+          },
+          "salesReturn": {
+            "nullable": true,
+            "description": "The return of a decide-return or undo-return entry; null for any other",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SalesReturnRefView"
+              }
+            ]
           }
         },
         "required": [
@@ -34665,7 +35673,8 @@
           "at",
           "reason",
           "approvalDate",
-          "invoice"
+          "invoice",
+          "salesReturn"
         ]
       },
       "SettlementTermView": {
@@ -34866,7 +35875,8 @@
             "type": "string",
             "enum": [
               "allocation",
-              "credit-spend"
+              "credit-spend",
+              "return"
             ],
             "example": "allocation"
           },
@@ -34882,13 +35892,19 @@
           },
           "receipt": {
             "nullable": true,
-            "description": "An allocation’s receipt; null for a credit spend",
+            "description": "An allocation’s receipt; null for a credit spend or a return",
             "type": "object",
             "allOf": [
               {
                 "$ref": "#/components/schemas/ReceiptRefView"
               }
             ]
+          },
+          "returnNumber": {
+            "type": "string",
+            "nullable": true,
+            "description": "A return’s number; null for any other, or when Nosa no longer holds the return",
+            "example": null
           }
         },
         "required": [
@@ -34896,7 +35912,8 @@
           "kind",
           "amount",
           "accountDetailCode",
-          "receipt"
+          "receipt",
+          "returnNumber"
         ]
       },
       "ObligationView": {
@@ -34962,7 +35979,8 @@
               "voided",
               "closed",
               "converted",
-              "conversion-undone"
+              "conversion-undone",
+              "return-undone"
             ],
             "nullable": true,
             "description": "What took it out of the totals; null while active",
@@ -35033,6 +36051,284 @@
           "settlements"
         ]
       },
+      "ReturnProposalRowView": {
+        "type": "object",
+        "properties": {
+          "obligationId": {
+            "type": "string",
+            "example": "6f1c1f5e-7a8b-4c2d-9e3f-0a1b2c3d4e5f"
+          },
+          "title": {
+            "type": "string",
+            "example": "قسط 2 فاکتور 10347"
+          },
+          "dueDate": {
+            "type": "string",
+            "format": "date",
+            "example": "2027-02-21"
+          },
+          "stillOwed": {
+            "type": "number",
+            "description": "In Rial, above 0",
+            "example": 7000000
+          },
+          "amount": {
+            "type": "number",
+            "description": "In Rial, what is proposed off it; 0 for none — a row of 0 is left out of the write",
+            "example": 7000000
+          }
+        },
+        "required": [
+          "obligationId",
+          "title",
+          "dueDate",
+          "stillOwed",
+          "amount"
+        ]
+      },
+      "ReturnProposalView": {
+        "type": "object",
+        "properties": {
+          "reduction": {
+            "type": "number",
+            "description": "In Rial: what the rows must add up to, also once changed",
+            "example": 14000000
+          },
+          "credit": {
+            "type": "number",
+            "description": "In Rial: the rest, to the customer’s credit",
+            "example": 6000000
+          },
+          "mayForecast": {
+            "type": "boolean",
+            "description": "Its pro-forma is approved: goods may go back into its forecast",
+            "example": true
+          },
+          "proformaVersion": {
+            "type": "number",
+            "nullable": true,
+            "description": "Sent back as forecast.expectedProformaVersion; null for an invoice without a pro-forma",
+            "example": 4
+          },
+          "rows": {
+            "description": "Every obligation of the invoice still owing, the latest due date first",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReturnProposalRowView"
+            }
+          }
+        },
+        "required": [
+          "reduction",
+          "credit",
+          "mayForecast",
+          "proformaVersion",
+          "rows"
+        ]
+      },
+      "ReturnForecastView": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": "number",
+            "description": "In Rial",
+            "example": 20000000
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "example": "2027-03-10"
+          }
+        },
+        "required": [
+          "amount",
+          "date"
+        ]
+      },
+      "ReturnDecisionView": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "9d0e3a52-1f4b-4c6e-8a7d-2b5c9e1f0a3d"
+          },
+          "reduction": {
+            "type": "number",
+            "description": "In Rial: what it took off the invoice’s obligations",
+            "example": 14000000
+          },
+          "credit": {
+            "type": "number",
+            "description": "In Rial: what it gave as credit",
+            "example": 6000000
+          },
+          "forecast": {
+            "nullable": true,
+            "description": "What went back into the pro-forma’s forecast; null for none",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReturnForecastView"
+              }
+            ]
+          },
+          "by": {
+            "type": "string",
+            "description": "The name as it stood",
+            "example": "کریمی"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-12-31T06:30:00.000Z"
+          },
+          "proformaVersion": {
+            "type": "number",
+            "nullable": true,
+            "description": "Its pro-forma’s version now, sent back as the undo’s expectedProformaVersion; null for an invoice without a pro-forma",
+            "example": 5
+          }
+        },
+        "required": [
+          "id",
+          "reduction",
+          "credit",
+          "forecast",
+          "by",
+          "at",
+          "proformaVersion"
+        ]
+      },
+      "ReturnPartView": {
+        "type": "object",
+        "properties": {
+          "reference": {
+            "type": "string",
+            "description": "Nosa’s key for the return part — opaque, never parsed",
+            "example": "ret-7811-10347-1405090801"
+          },
+          "inNosa": {
+            "type": "boolean",
+            "description": "false when Nosa has it no more, or before the start date; it is then a decided one",
+            "example": true
+          },
+          "number": {
+            "type": "string",
+            "nullable": true,
+            "description": "null when not in Nosa, as the date and amount",
+            "example": "7811"
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "example": "2026-12-30"
+          },
+          "amount": {
+            "type": "number",
+            "nullable": true,
+            "description": "In Rial",
+            "example": 20000000
+          },
+          "invoice": {
+            "nullable": true,
+            "description": "null when the invoice returned cannot be found",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReturnDocumentView"
+              }
+            ]
+          },
+          "proforma": {
+            "nullable": true,
+            "description": "null for goods no pro-forma stands behind",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReturnDocumentView"
+              }
+            ]
+          },
+          "detailCode": {
+            "type": "string",
+            "nullable": true,
+            "description": "The customer account that decided it, else its customer’s; null for a customer without a detail code",
+            "example": "02/1/002"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "undecided",
+              "decided",
+              "before-start"
+            ],
+            "example": "undecided"
+          },
+          "flags": {
+            "type": "array",
+            "description": "In this fixed order",
+            "example": [
+              "undecided-return"
+            ],
+            "items": {
+              "type": "string",
+              "enum": [
+                "undecided-return",
+                "return-mismatch",
+                "return-before-start"
+              ]
+            }
+          },
+          "blockedBy": {
+            "type": "string",
+            "enum": [
+              "invoice-not-converted",
+              "invoice-without-terms",
+              "bounced-cheque",
+              "no-detail-code",
+              "customer-mismatch"
+            ],
+            "nullable": true,
+            "description": "Why an undecided one can’t be decided now; null when it can",
+            "example": null
+          },
+          "proposal": {
+            "nullable": true,
+            "description": "null when blocked or not undecided",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReturnProposalView"
+              }
+            ]
+          },
+          "decision": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReturnDecisionView"
+              }
+            ]
+          }
+        },
+        "required": [
+          "reference",
+          "inNosa",
+          "number",
+          "date",
+          "amount",
+          "invoice",
+          "proforma",
+          "detailCode",
+          "status",
+          "flags",
+          "blockedBy",
+          "proposal",
+          "decision"
+        ]
+      },
       "ProformaInvoiceView": {
         "type": "object",
         "properties": {
@@ -35087,6 +36383,13 @@
             "type": "boolean",
             "description": "Converted, and the pro-forma approved",
             "example": true
+          },
+          "returns": {
+            "description": "What was returned of it on this pro-forma",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReturnPartView"
+            }
           }
         },
         "required": [
@@ -35098,7 +36401,8 @@
           "linked",
           "status",
           "canConvert",
-          "canUndo"
+          "canUndo",
+          "returns"
         ]
       },
       "ProformaDetailView": {
@@ -35173,7 +36477,9 @@
                 "invoice-mismatch",
                 "customer-mismatch",
                 "bounced-cheque",
-                "bounced-cheque-awaiting"
+                "bounced-cheque-awaiting",
+                "undecided-return",
+                "return-mismatch"
               ]
             }
           },
@@ -35884,7 +37190,9 @@
                 "customer-mismatch",
                 "no-detail-code",
                 "bounced-cheque",
-                "bounced-cheque-awaiting"
+                "bounced-cheque-awaiting",
+                "undecided-return",
+                "return-mismatch"
               ]
             }
           }
@@ -36188,7 +37496,9 @@
                 "customer-mismatch",
                 "no-detail-code",
                 "bounced-cheque",
-                "bounced-cheque-awaiting"
+                "bounced-cheque-awaiting",
+                "undecided-return",
+                "return-mismatch"
               ]
             }
           },
@@ -36221,13 +37531,20 @@
           },
           "canSaveTerms": {
             "type": "boolean",
-            "description": "In Nosa, with a part without a pro-forma, nothing settled",
+            "description": "In Nosa, with a part without a pro-forma, nothing settled and no return of its own part decided",
             "example": true
           },
           "canRemoveTerms": {
             "type": "boolean",
-            "description": "Terms in force, nothing settled",
+            "description": "Terms in force, nothing settled and no return of its own part decided",
             "example": true
+          },
+          "returns": {
+            "description": "Its sales returns, of its own part and of its pro-formas’ alike — newest first, those not in Nosa last",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReturnPartView"
+            }
           },
           "history": {
             "description": "Newest first",
@@ -36254,6 +37571,7 @@
           "openProformas",
           "canSaveTerms",
           "canRemoveTerms",
+          "returns",
           "history"
         ]
       },
@@ -36405,7 +37723,7 @@
           },
           "creditBalance": {
             "type": "number",
-            "description": "In Rial: opening credit + active moves in − active spends",
+            "description": "In Rial: opening credit + active moves in and returns’ credit − active spends",
             "example": 12000000
           },
           "firmOutstanding": {
@@ -36427,7 +37745,10 @@
                 "receipt-mismatch",
                 "customer-mismatch",
                 "bounced-cheque",
-                "bounced-cheque-awaiting"
+                "bounced-cheque-awaiting",
+                "undecided-return",
+                "return-mismatch",
+                "return-before-start"
               ]
             }
           }
@@ -36814,7 +38135,9 @@
             "enum": [
               "allocation",
               "credit-move",
-              "credit-spend"
+              "credit-spend",
+              "return",
+              "return-credit"
             ],
             "example": "allocation"
           },
@@ -36845,11 +38168,21 @@
           },
           "obligation": {
             "nullable": true,
-            "description": "An allocation’s and a credit spend’s obligation",
+            "description": "An allocation’s, a credit spend’s and a return’s obligation",
             "type": "object",
             "allOf": [
               {
                 "$ref": "#/components/schemas/ObligationRefView"
+              }
+            ]
+          },
+          "salesReturn": {
+            "nullable": true,
+            "description": "The return behind a return’s and a return credit’s; null for any other",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SalesReturnRefView"
               }
             ]
           }
@@ -36861,7 +38194,8 @@
           "at",
           "by",
           "receipt",
-          "obligation"
+          "obligation",
+          "salesReturn"
         ]
       },
       "AccountEntryView": {
@@ -36880,7 +38214,9 @@
               "bring-back",
               "set-opening-credit",
               "return-cheque",
-              "await-cheque"
+              "await-cheque",
+              "decide-return",
+              "undo-return"
             ],
             "example": "allocate"
           },
@@ -36922,6 +38258,16 @@
                 "$ref": "#/components/schemas/ObligationRefView"
               }
             ]
+          },
+          "salesReturn": {
+            "nullable": true,
+            "description": "The return a decide-return or undo-return entry is about; null for any other",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SalesReturnRefView"
+              }
+            ]
           }
         },
         "required": [
@@ -36931,7 +38277,8 @@
           "reason",
           "amount",
           "receipt",
-          "obligation"
+          "obligation",
+          "salesReturn"
         ]
       },
       "CustomerAccountView": {
@@ -36955,7 +38302,7 @@
           },
           "creditBalance": {
             "type": "number",
-            "description": "In Rial: opening credit + active moves in − active spends",
+            "description": "In Rial: opening credit + active moves in and returns’ credit − active spends",
             "example": 12000000
           },
           "firmOutstanding": {
@@ -36977,7 +38324,10 @@
                 "receipt-mismatch",
                 "customer-mismatch",
                 "bounced-cheque",
-                "bounced-cheque-awaiting"
+                "bounced-cheque-awaiting",
+                "undecided-return",
+                "return-mismatch",
+                "return-before-start"
               ]
             }
           },
@@ -37010,6 +38360,13 @@
               "$ref": "#/components/schemas/SettlementView"
             }
           },
+          "returns": {
+            "description": "The customer’s sales returns, and those this account decided whatever became of them — newest first, those not in Nosa last",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReturnPartView"
+            }
+          },
           "history": {
             "description": "Newest first, one entry per row of a write",
             "type": "array",
@@ -37030,6 +38387,7 @@
           "receipts",
           "obligations",
           "settlements",
+          "returns",
           "history"
         ]
       },
@@ -37283,6 +38641,141 @@
           "receiptReference"
         ]
       },
+      "ReturnReductionDto": {
+        "type": "object",
+        "properties": {
+          "obligationId": {
+            "type": "string",
+            "example": "6f1c1f5e-7a8b-4c2d-9e3f-0a1b2c3d4e5f"
+          },
+          "amount": {
+            "type": "number",
+            "description": "In Rial, a whole number; 0 or less is 400 settlement-amount-zero, not a validation error",
+            "example": 7000000
+          }
+        },
+        "required": [
+          "obligationId",
+          "amount"
+        ]
+      },
+      "ReturnForecastDto": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": "number",
+            "description": "In Rial, from 1 to the return’s amount (400 return-forecast-amount-invalid)",
+            "example": 20000000
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "description": "Not before the return’s date (400 return-forecast-before-return)",
+            "example": "2027-03-10"
+          },
+          "expectedProformaVersion": {
+            "type": "number",
+            "minimum": 0,
+            "description": "The pro-forma’s version the user saw (the proposal’s `proformaVersion`); another is 409 proforma-changed",
+            "example": 4
+          }
+        },
+        "required": [
+          "amount",
+          "date",
+          "expectedProformaVersion"
+        ]
+      },
+      "DecideReturnDto": {
+        "type": "object",
+        "properties": {
+          "detailCode": {
+            "type": "string",
+            "description": "The customer’s detail code",
+            "example": "02/1/002"
+          },
+          "expectedVersion": {
+            "type": "number",
+            "minimum": 0,
+            "description": "The account’s version the user saw (its page’s `version`); another current version is 409 customer-account-changed",
+            "example": 1
+          },
+          "partReference": {
+            "type": "string",
+            "example": "ret-7811-10347-1405090801"
+          },
+          "expectedAmount": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "In Rial, the return’s amount the user saw; another in Nosa now is 409 return-amount-changed",
+            "example": 20000000
+          },
+          "rows": {
+            "description": "[] when the invoice owes nothing: all of it is credit",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReturnReductionDto"
+            }
+          },
+          "forecast": {
+            "nullable": true,
+            "description": "Given when goods go back into the pro-forma’s forecast",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReturnForecastDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "detailCode",
+          "expectedVersion",
+          "partReference",
+          "expectedAmount",
+          "rows"
+        ]
+      },
+      "UndoReturnDecisionDto": {
+        "type": "object",
+        "properties": {
+          "detailCode": {
+            "type": "string",
+            "description": "The customer’s detail code",
+            "example": "02/1/002"
+          },
+          "expectedVersion": {
+            "type": "number",
+            "minimum": 0,
+            "description": "The account’s version the user saw (its page’s `version`); another current version is 409 customer-account-changed",
+            "example": 1
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500,
+            "description": "Why; trimmed. Required and not blank (400 proforma-move-reason-required, after the version)",
+            "example": "اشتباه ثبت شد"
+          },
+          "decisionId": {
+            "type": "string",
+            "example": "9d0e3a52-1f4b-4c6e-8a7d-2b5c9e1f0a3d"
+          },
+          "expectedProformaVersion": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "description": "The pro-forma’s version the user saw (the decision’s `proformaVersion`); needed when the decision put goods back into forecast (409 proforma-changed)",
+            "example": 5
+          }
+        },
+        "required": [
+          "detailCode",
+          "expectedVersion",
+          "decisionId"
+        ]
+      },
       "SetOpeningCreditDto": {
         "type": "object",
         "properties": {
@@ -37520,7 +39013,9 @@
               "proforma-mismatch",
               "proforma-missing",
               "incomplete-terms",
-              "sales-invoice-mismatch"
+              "sales-invoice-mismatch",
+              "undecided-return",
+              "return-mismatch"
             ],
             "example": "overdue-firm"
           },

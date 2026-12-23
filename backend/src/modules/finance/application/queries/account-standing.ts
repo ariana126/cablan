@@ -7,13 +7,13 @@ import {
   customerMismatch,
   receiptFlags,
 } from '@finance/domain/value/account-flags';
-import { ProformaSummary } from '@finance/domain/value/proforma-summary';
+import { ProformaCustomer } from '@finance/domain/value/proforma-summary';
 import { bounceOf, Receipt } from '@finance/domain/value/receipt';
+import { ReturnFlag } from '@finance/domain/value/return-flags';
 import {
   ActiveSettlement,
   SettledObligations,
 } from '@finance/domain/value/settled-obligations';
-import { UnlinkedInvoice } from '@finance/domain/value/unlinked-invoice';
 
 import { AccountDocuments, AccountObligationRow } from './account-obligations';
 import { CustomerAccountListItem } from './customer-account.read-model';
@@ -33,6 +33,8 @@ export interface StandingSources {
   readonly obligations: readonly AccountObligationRow[];
   /** Every account's active settlements on those obligations. */
   readonly settlements: readonly ActiveSettlement[];
+  /** (Area 7) what its sales returns raise. */
+  readonly returns: readonly ReturnFlag[];
 }
 
 /** The flag of a receipt the sales data holds as the account's customer's, should it be a bounced cheque (area 5, design §5.3). */
@@ -56,7 +58,8 @@ export function bouncedChequeFlagOf(
  * A customer's totals and flags as the list and the page show them: its
  * receipts' unallocated amounts, its credit balance, what its documents'
  * active firm obligations still owe (every account's settlements counted),
- * the four flags of design §5.6 and area 5's of its bounced cheques.
+ * the four flags of design §5.6, area 5's of its bounced cheques and area
+ * 7's of its sales returns.
  * What a bounced cheque has left is not unallocated money.
  */
 export function standingOf(
@@ -131,15 +134,16 @@ export function standingOf(
         const flag = bouncedChequeFlagOf(account, receipt);
         return flag === null ? [] : [flag];
       }),
+      returns: sources.returns,
     }),
   };
 }
 
-/** The customer's name as the sales data gives it now: from its receipts, else its pro-formas, else (area 3b) its invoices with terms; `null` when none names it. */
+/** The customer's name as the sales data gives it now: from its receipts, else its pro-formas, else (area 3b) its invoices with terms, else (area 7) its returns; `null` when none names it. */
 export function customerNameOf(
   detailCode: string,
   receipts: readonly Receipt[],
-  documents: readonly (ProformaSummary | UnlinkedInvoice)[],
+  documents: readonly { readonly customer: ProformaCustomer | null }[],
 ): string | null {
   return (
     receipts.find((receipt) => receipt.customer.detailCode === detailCode)

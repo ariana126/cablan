@@ -3,6 +3,7 @@ import {
   invoiceLockKey,
 } from '@finance/application/service/customer-lock';
 import { InvoiceConversionReader } from '@finance/application/service/invoice-conversion.reader';
+import { ReturnDecisionReader } from '@finance/application/service/return-decision.reader';
 import {
   InvoiceAgreement,
   InvoiceWriteContext,
@@ -22,6 +23,7 @@ export interface InvoiceWriteSources {
   readonly agreements: InvoiceAgreementRepository;
   readonly settlements: ObligationSettlements;
   readonly conversions: InvoiceConversionReader;
+  readonly returnDecisions: ReturnDecisionReader;
   readonly displayNames: DisplayNameProvider;
   readonly clock: Clock;
   readonly unitOfWork: UnitOfWork;
@@ -41,7 +43,8 @@ export interface InvoiceWrite {
  * from the start date on — whether that refuses the write is the
  * agreement's. Then, holding the invoice's lock, which every payment and
  * conversion of it takes too: its agreement or an untouched one, what the
- * accounts settled of it, what is converted of it, the actor's name as it
+ * accounts settled of it, whether a return of its own part is decided
+ * (area 7: a decision takes this lock too), what is converted of it, the actor's name as it
  * stands and the clock's now; `work`; and the save, which refuses a lost
  * race as `InvoiceAgreementChanged`.
  */
@@ -70,6 +73,9 @@ export async function writeOnInvoice(
       const settlements = await sources.settlements.activeOn([
         { document: 'invoice', reference },
       ]);
+      const decided = await sources.returnDecisions.invoicesDecided(null, [
+        reference,
+      ]);
       work({
         agreement,
         convertedElsewhere: await sources.conversions.activeAmountOf(reference),
@@ -81,6 +87,7 @@ export async function writeOnInvoice(
           },
           at: sources.clock.now(),
           settled: SettledObligations.underLock(settlements),
+          returnDecided: decided.has(reference),
         },
       });
       await sources.agreements.save(agreement);

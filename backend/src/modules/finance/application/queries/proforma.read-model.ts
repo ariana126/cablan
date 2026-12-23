@@ -12,6 +12,11 @@ import {
 import { ProformaSummary } from '@finance/domain/value/proforma-summary';
 import { ResolvedSettlement } from '@finance/domain/value/settlement-terms';
 
+import {
+  ReturnPartReading,
+  SalesReturnReference,
+} from './return-part.read-model';
+
 /** A pro-forma as the list shows it: the sales data's facts and its status. */
 export interface ProformaListItem {
   readonly proforma: ProformaSummary;
@@ -58,6 +63,8 @@ export interface ProformaDetail extends ProformaListItem {
     string,
     ObligationSettlementDetail
   >;
+  /** (Area 7) the return of each decision the history names, by the decision's id. */
+  readonly historyReturns: ReadonlyMap<string, SalesReturnReference>;
 }
 
 /**
@@ -75,13 +82,15 @@ export interface ReceiptReference {
 /** One active settlement of a firm obligation, as its pro-forma's page shows it (area 4). */
 export interface ObligationSettlementReading {
   readonly id: string;
-  readonly kind: 'allocation' | 'credit-spend';
+  readonly kind: 'allocation' | 'credit-spend' | 'return';
   /** In Rial. */
   readonly amount: bigint;
   /** The customer account it came from. */
   readonly accountDetailCode: string;
-  /** An allocation's receipt; `null` for a credit spend. */
+  /** An allocation's receipt; `null` for a credit spend or a return (area 7). */
   readonly receipt: ReceiptReference | null;
+  /** (Area 7) a return's number; `null` for any other, or when the sales data no longer holds the return. */
+  readonly returnNumber: string | null;
 }
 
 /** What is settled of a firm obligation (area 4, design §5.2), in Rial, and by what, oldest first. */
@@ -108,6 +117,8 @@ export interface ProformaInvoice {
   readonly canConvert: boolean;
   /** Converted, and the pro-forma approved. */
   readonly canUndo: boolean;
+  /** (Area 7) what was returned of it on this pro-forma. */
+  readonly returns: readonly ReturnPartReading[];
 }
 
 /** The invoices an obligation concerns, by reference. */

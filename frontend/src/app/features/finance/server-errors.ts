@@ -1,6 +1,12 @@
 import { HttpErrorResponse } from '@angular/common/http';
 
 import { PROBLEM, ProblemDetails, toProblemDetails } from '../../core/http/problem-details';
+import { formatPersianNumber } from '../../core/i18n/persian-numerals';
+import {
+  RETURN_BLOCK_REASONS,
+  RETURN_FORECAST_AMOUNT_RANGE,
+  returnReductionTotal,
+} from './return-labels';
 
 const ACCESS_DENIED = 'شما اجازهٔ انجام این عملیات را ندارید.';
 const UNREACHABLE = 'خطایی در برقراری ارتباط با سرور رخ داد. دوباره تلاش کنید.';
@@ -148,6 +154,9 @@ export function isProformaChanged(error: unknown): boolean {
   return toProblemDetails(error)?.type === PROBLEM.proformaChanged;
 }
 
+const INVOICE_RETURN_DECIDED =
+  'برای این فاکتور مرجوعی تعیین تکلیف شده است؛ ابتدا آن تصمیم را برگردانید.';
+
 /**
  * Finance area 3's refusals of an invoice's conversion proposal, its conversion and its undo, by
  * problem `type`, worded as the pinned contract words them for the API. A missing reason is the
@@ -176,6 +185,8 @@ const CONVERSION_MESSAGES: Readonly<Record<string, string>> = {
   // Finance area 3b: the same sale is never owed twice.
   [PROBLEM.invoiceHasOwnTerms]:
     'این فاکتور شرایط تسویه جداگانه دارد؛ ابتدا آن را در «فاکتورهای بدون پیش‌فاکتور» اصلاح یا حذف کنید.',
+  // Finance area 7: an undo while a return of the invoice is decided.
+  [PROBLEM.invoiceReturnDecided]: INVOICE_RETURN_DECIDED,
   [PROBLEM.invoiceConversionNotFound]: 'این فاکتور برای این پیش‌فاکتور تبدیل نشده است.',
   [PROBLEM.proformaNotFound]: MESSAGES[PROBLEM.proformaNotFound],
   [PROBLEM.salesDataUnavailable]: MESSAGES[PROBLEM.salesDataUnavailable],
@@ -210,13 +221,13 @@ export function isConversionStale(error: unknown): boolean {
   return type === PROBLEM.proformaChanged || type === PROBLEM.invoiceAmountChanged;
 }
 
+const OBLIGATION_NOT_FOUND = 'این تعهد یافت نشد.';
 const SALES_INVOICE_NOT_FOUND = 'این فاکتور در فاکتورهای بدون پیش‌فاکتور یافت نشد.';
 
 /**
  * Finance area 4's refusals of a customer account's writes — allocating, moving to credit, spending
- * credit, the undos, setting aside and bringing back, the opening credit, and (area 5) the two
- * decisions on a bounced cheque — by problem `type`, worded
- * as the pinned contract words them for the API. A missing reason is the «دلیل» field's error;
+ * credit, the undos, setting aside and bringing back, the opening credit, (area 5) the two decisions
+ * on a bounced cheque and (area 7) a return's decision and its undo — by problem `type`, worded as the pinned contract words them for the API. A missing reason is the «دلیل» field's error;
  * everything else the open dialog's alert.
  */
 const ACCOUNT_MESSAGES: Readonly<Record<string, string>> = {
@@ -225,7 +236,7 @@ const ACCOUNT_MESSAGES: Readonly<Record<string, string>> = {
   [PROBLEM.receiptNotFound]: 'این دریافت در حساب این مشتری یافت نشد.',
   [PROBLEM.receiptSetAside]: 'این دریافت خارج از فرآیند فروش است.',
   [PROBLEM.proformaNotFound]: MESSAGES[PROBLEM.proformaNotFound],
-  [PROBLEM.obligationNotFound]: 'این تعهد یافت نشد.',
+  [PROBLEM.obligationNotFound]: OBLIGATION_NOT_FOUND,
   [PROBLEM.obligationOfAnotherCustomer]: 'این تعهد متعلق به مشتری دیگری است.',
   [PROBLEM.obligationNotFirm]: 'فقط تعهد قطعی فعال تسویه می شود.',
   [PROBLEM.proformaSettledFromAnotherAccount]:
@@ -250,6 +261,23 @@ const ACCOUNT_MESSAGES: Readonly<Record<string, string>> = {
   [PROBLEM.bouncedChequeUnused]: 'از این چک تخصیص یا انتقال به اعتباری فعال نیست.',
   [PROBLEM.chequeAlreadyAwaiting]: 'این چک پیش‌تر در انتظار وصول ثبت شده است.',
   [PROBLEM.creditBalanceNegative]: 'با این مبلغ اعتبار حساب مشتری منفی می شود.',
+  // Finance area 7: a return's decision and its undo.
+  [PROBLEM.returnNotFound]: 'این مرجوعی یافت نشد.',
+  [PROBLEM.returnAmountChanged]: 'مبلغ این مرجوعی در نوسا تغییر کرده است؛ دوباره ببینید.',
+  [PROBLEM.returnAlreadyDecided]: 'این مرجوعی تعیین تکلیف شده است.',
+  [PROBLEM.returnBeforeStart]:
+    'فاکتور این مرجوعی پیش از تاریخ شروع است و هنوز قابل تعیین تکلیف نیست.',
+  [PROBLEM.returnInvoiceNotConverted]: RETURN_BLOCK_REASONS['invoice-not-converted'],
+  [PROBLEM.returnInvoiceWithoutTerms]: RETURN_BLOCK_REASONS['invoice-without-terms'],
+  [PROBLEM.returnChequeUndecided]: RETURN_BLOCK_REASONS['bounced-cheque'],
+  [PROBLEM.invoiceObligationNotFound]: OBLIGATION_NOT_FOUND,
+  [PROBLEM.returnForecastAmountInvalid]: RETURN_FORECAST_AMOUNT_RANGE,
+  [PROBLEM.returnForecastBeforeReturn]: 'تاریخ پیش‌بینی نمی تواند قبل از تاریخ مرجوعی باشد.',
+  [PROBLEM.returnDecisionNotFound]: 'این تصمیم یافت نشد.',
+  [PROBLEM.returnedForecastConverted]:
+    'پیش‌بینی این مرجوعی در تبدیل فاکتور مصرف شده است؛ ابتدا آن تبدیل را برگردانید.',
+  [PROBLEM.proformaNotApproved]: CONVERSION_MESSAGES[PROBLEM.proformaNotApproved],
+  [PROBLEM.proformaChanged]: SETTLEMENT_MESSAGES[PROBLEM.proformaChanged],
   [PROBLEM.validationError]: 'اطلاعات واردشده کامل یا درست نیست؛ مبلغ‌ها را بررسی کنید.',
   [PROBLEM.salesDataUnavailable]: MESSAGES[PROBLEM.salesDataUnavailable],
 };
@@ -268,12 +296,61 @@ export function accountRefusal(error: unknown): ProformaMoveRefusal {
   if (problem.type === PROBLEM.proformaMoveReasonRequired) {
     return { message: REASON_REQUIRED, onReason: true };
   }
+  if (problem.type === PROBLEM.returnReductionMismatch) {
+    return alert(reductionMismatchMessage(problem));
+  }
   return alert(ACCOUNT_MESSAGES[problem.type] ?? SETTLEMENT_GENERIC);
+}
+
+/**
+ * The total the server requires now, which only its `detail` carries: the figure alone is read from
+ * it, never the wording, and a detail without one still gets a true sentence.
+ */
+function reductionMismatchMessage({ detail }: ProblemDetails): string {
+  const required = /\d[\d,]*/.exec(detail ?? '')?.[0].replaceAll(',', '');
+  return required === undefined
+    ? 'مبلغی که باید از تعهدات کسر شود تغییر کرده است؛ دوباره ببینید.'
+    : returnReductionTotal(formatPersianNumber(Number(required)));
 }
 
 /** Someone else wrote the account since the page read it: the page must read it again. */
 export function isAccountChanged(error: unknown): boolean {
   return toProblemDetails(error)?.type === PROBLEM.customerAccountChanged;
+}
+
+/**
+ * The refusals of a return's decision or its undo (area 7) that no change in the dialog can put
+ * right: the account, the return, its invoice, its obligations or its pro-forma is no longer as the
+ * page showed it. The dialog checks amounts and totals itself, so the API's own word on them means
+ * the proposal is old.
+ */
+const RETURN_STALE: ReadonlySet<string> = new Set([
+  PROBLEM.customerAccountChanged,
+  PROBLEM.proformaChanged,
+  PROBLEM.proformaNotApproved,
+  PROBLEM.returnNotFound,
+  PROBLEM.returnAmountChanged,
+  PROBLEM.returnAlreadyDecided,
+  PROBLEM.returnBeforeStart,
+  PROBLEM.returnInvoiceNotConverted,
+  PROBLEM.returnInvoiceWithoutTerms,
+  PROBLEM.returnChequeUndecided,
+  PROBLEM.returnReductionMismatch,
+  PROBLEM.obligationNotFound,
+  PROBLEM.invoiceObligationNotFound,
+  PROBLEM.obligationAmountExceeded,
+  PROBLEM.obligationOfAnotherCustomer,
+  PROBLEM.proformaSettledFromAnotherAccount,
+  PROBLEM.invoiceSettledFromAnotherAccount,
+  PROBLEM.returnDecisionNotFound,
+  PROBLEM.settlementAlreadyUndone,
+  PROBLEM.returnedForecastConverted,
+]);
+
+/** The page must read the account again, and the open dialog send nothing more. */
+export function isReturnStale(error: unknown): boolean {
+  const type = toProblemDetails(error)?.type;
+  return type !== undefined && RETURN_STALE.has(type);
 }
 
 /**
@@ -288,6 +365,7 @@ const INVOICE_TERMS_MESSAGES: Readonly<Record<string, string>> = {
   [PROBLEM.salesInvoiceAmountChanged]: 'مبلغ این فاکتور در نوسا تغییر کرده است؛ دوباره ببینید.',
   [PROBLEM.invoiceStillConverted]:
     'این فاکتور روی یک پیش‌فاکتور تبدیل شده است؛ ابتدا آن تبدیل را برگردانید.',
+  [PROBLEM.invoiceReturnDecided]: INVOICE_RETURN_DECIDED,
   [PROBLEM.invoiceTermsMissing]: 'این فاکتور شرایط تسویه ندارد.',
   [PROBLEM.invoiceTermDueBeforeInvoice]: 'تاریخ سررسید نمی تواند قبل از تاریخ فاکتور باشد.',
   [PROBLEM.invoiceTermsTotalMismatch]: 'مجموع شرایط تسویه باید با مبلغ بدون پیش‌فاکتور برابر باشد.',

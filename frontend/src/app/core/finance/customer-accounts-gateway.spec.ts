@@ -4,6 +4,11 @@ import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import {
+  DECIDED_RETURN,
+  LOST_RETURN,
+  UNDECIDED_RETURN,
+} from '../../features/finance/testing/return-part';
+import {
   AppCustomerAccount,
   AppCustomerAccountSummary,
   CustomerAccountsGateway,
@@ -108,8 +113,10 @@ const ACCOUNT = {
       by: 'فرهادی',
       receipt: RECEIPT_REF,
       obligation: OBLIGATION_REF,
+      salesReturn: null,
     },
   ],
+  returns: [],
   history: [
     {
       action: 'allocate',
@@ -119,6 +126,7 @@ const ACCOUNT = {
       amount: 13000000,
       receipt: RECEIPT_REF,
       obligation: OBLIGATION_REF,
+      salesReturn: null,
     },
   ],
 };
@@ -196,6 +204,81 @@ describe('CustomerAccountsGateway', () => {
       .flush({ ...ACCOUNT, receipts: [gone] });
 
     expect(account?.receipts).toEqual([gone]);
+  });
+
+  // Finance area 7.
+  it('reads the returns, and names the return behind a settlement and a history entry', () => {
+    const salesReturn = {
+      reference: 'ret-7811-1',
+      number: '7811',
+      invoice: { reference: 'inv-10412', number: '10412' },
+    };
+    const body = {
+      ...ACCOUNT,
+      flags: ['undecided-return', 'return-mismatch', 'return-before-start'],
+      returns: [UNDECIDED_RETURN, DECIDED_RETURN, LOST_RETURN],
+      settlements: [
+        { ...ACCOUNT.settlements[0], id: 'r-1', kind: 'return', receipt: null, salesReturn },
+        {
+          ...ACCOUNT.settlements[0],
+          id: 'r-2',
+          kind: 'return-credit',
+          receipt: null,
+          obligation: null,
+          salesReturn,
+        },
+      ],
+      history: [
+        {
+          ...ACCOUNT.history[0],
+          action: 'decide-return',
+          receipt: null,
+          obligation: null,
+          salesReturn,
+        },
+      ],
+    };
+    let account: AppCustomerAccount | undefined;
+    gateway.get('02/1/002').subscribe((value) => (account = value));
+    httpMock.expectOne((req) => req.url === '/api/finance/customer-account').flush(body);
+
+    expect(account).toEqual(body);
+  });
+
+  it('decides a return with the amount seen, each reduction, and what goes back to forecast', () => {
+    const decision = {
+      partReference: 'ret-7811-1',
+      expectedAmount: 20000000,
+      rows: [{ obligationId: 'o-2', amount: 7000000 }],
+    };
+    const forecast = { amount: 20000000, date: '2027-02-01', expectedProformaVersion: 9 };
+    gateway.decideReturn(ACCOUNT_SEEN, { ...decision, forecast }).subscribe();
+    gateway.decideReturn(ACCOUNT_SEEN, decision).subscribe();
+
+    const requests = httpMock.match({
+      method: 'POST',
+      url: '/api/finance/customer-account/return-decisions',
+    });
+    expect(requests.map(({ request }) => request.body)).toEqual([
+      { ...ACCOUNT_SEEN, ...decision, forecast },
+      { ...ACCOUNT_SEEN, ...decision },
+    ]);
+    requests.forEach((request) => request.flush(null, { status: 204, statusText: 'No Content' }));
+  });
+
+  it('undoes a decision, with the pro-forma’s version only when it had made a forecast', () => {
+    gateway.undoReturnDecision(ACCOUNT_SEEN, LOST_RETURN.decision!, 'اشتباه بود').subscribe();
+    gateway.undoReturnDecision(ACCOUNT_SEEN, DECIDED_RETURN.decision!, 'اشتباه بود').subscribe();
+
+    const requests = httpMock.match({
+      method: 'POST',
+      url: '/api/finance/customer-account/return-decision-undo',
+    });
+    expect(requests.map(({ request }) => request.body)).toEqual([
+      { ...ACCOUNT_SEEN, decisionId: 'd-2', expectedProformaVersion: 9, reason: 'اشتباه بود' },
+      { ...ACCOUNT_SEEN, decisionId: 'd-1', reason: 'اشتباه بود' },
+    ]);
+    requests.forEach((request) => request.flush(null, { status: 204, statusText: 'No Content' }));
   });
 
   it('allocates a receipt with the version seen and every row', () => {

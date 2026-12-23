@@ -3,6 +3,7 @@ import { SalesDocuments } from '@finance/domain/service/sales-documents.port';
 import { LinkedInvoice } from '@finance/domain/value/linked-invoice';
 import { ProformaSummary } from '@finance/domain/value/proforma-summary';
 import { Receipt } from '@finance/domain/value/receipt';
+import { ReturnPart } from '@finance/domain/value/return-part';
 import { UnlinkedInvoice } from '@finance/domain/value/unlinked-invoice';
 
 /**
@@ -15,7 +16,10 @@ export class StubSalesDocuments implements SalesDocuments {
   private unlinked: UnlinkedInvoice[] = [];
   private held: UnlinkedInvoice[] | null = null;
   private receipts: Receipt[] = [];
+  private returns: ReturnPart[] = [];
   public receiptReads = 0;
+  /** How often returns were read, by any of the three reads (area 7). */
+  public returnReads = 0;
   public invoiceReads = 0;
   public unlinkedReads = 0;
   /** The references each `invoicesByReferences` asked for, in turn. */
@@ -57,6 +61,11 @@ export class StubSalesDocuments implements SalesDocuments {
   /** The receipts it holds, unfiltered by the start date. */
   receives(...receipts: Receipt[]): void {
     this.receipts = receipts;
+  }
+
+  /** The return parts it holds (area 7), unfiltered by the start date. */
+  holdsReturns(...returns: ReturnPart[]): void {
+    this.returns = returns;
   }
 
   becomesUnreachable(): void {
@@ -174,6 +183,33 @@ export class StubSalesDocuments implements SalesDocuments {
     return this.answerReceipts(() =>
       this.receipts.filter((receipt) => references.includes(receipt.reference)),
     );
+  }
+
+  returnsSince(): Promise<ReturnPart[]> {
+    return this.answerReturns(() => this.returns);
+  }
+
+  returnsOfCustomer(detailCode: string): Promise<ReturnPart[]> {
+    return this.answerReturns(() =>
+      this.returns.filter((part) => part.customer?.detailCode === detailCode),
+    );
+  }
+
+  returnsByReferences(references: readonly string[]): Promise<ReturnPart[]> {
+    return this.answerReturns(() =>
+      this.returns.filter((part) => references.includes(part.reference)),
+    );
+  }
+
+  private answerReturns(answer: () => ReturnPart[]): Promise<ReturnPart[]> {
+    this.assertNotLocked();
+    if (this.unreachable) {
+      return Promise.reject(
+        SalesDataUnavailable.because('the source is unreachable'),
+      );
+    }
+    this.returnReads += 1;
+    return Promise.resolve([...answer()]);
   }
 
   private answerReceipts(answer: () => Receipt[]): Promise<Receipt[]> {

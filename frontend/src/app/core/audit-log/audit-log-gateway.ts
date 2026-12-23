@@ -96,7 +96,10 @@ export type AppAuditAction =
   | 'ChequeAwaitingCollection'
   | 'InvoiceTermsRegistered'
   | 'InvoiceTermsChanged'
-  | 'InvoiceTermsRemoved';
+  | 'InvoiceTermsRemoved'
+  /** Finance area 7: a sales return decided, and the decision undone. */
+  | 'ReturnDecided'
+  | 'ReturnDecisionUndone';
 
 /** One row of the audit log — every field always present, unlike the generated response item. */
 export interface AppAuditLogEntry {

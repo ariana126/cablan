@@ -58,6 +58,32 @@ function creditSpend(
   };
 }
 
+/** What a return decision settles of an obligation (area 7): no receipt. */
+function returned(amount: bigint): CountedSettlement {
+  return {
+    kind: 'return',
+    receiptReference: null,
+    obligation: OBLIGATION,
+    amount,
+    active: true,
+  };
+}
+
+/** The credit a return decision gave (area 7): neither a receipt nor an obligation. */
+function returnCredit(
+  amount: bigint,
+  overrides: Partial<CountedSettlement> = {},
+): CountedSettlement {
+  return {
+    kind: 'return-credit',
+    receiptReference: null,
+    obligation: null,
+    amount,
+    active: true,
+    ...overrides,
+  };
+}
+
 describe('receiptAmounts', () => {
   it('sums the active allocations and moves to credit of the receipt, leaving the rest unallocated', () => {
     const settlements = [
@@ -138,6 +164,16 @@ describe('obligationSettled', () => {
 
     expect(obligationSettled(OBLIGATION, settlements)).toBe(31_093_750n);
   });
+
+  it('counts what a return took off it, never the credit a return gave', () => {
+    expect(
+      obligationSettled(OBLIGATION, [
+        allocation(1_000_000n),
+        returned(7_000_000n),
+        returnCredit(6_000_000n),
+      ]),
+    ).toBe(8_000_000n);
+  });
 });
 
 describe('stillOwed', () => {
@@ -157,5 +193,16 @@ describe('creditBalance', () => {
     ];
 
     expect(creditBalance(2_000_000n, settlements)).toBe(7_000_000n);
+  });
+
+  it('adds the active credit from returns, never what a return took off an obligation', () => {
+    expect(
+      creditBalance(0n, [
+        returnCredit(6_000_000n),
+        returnCredit(5_000_000n, { active: false }),
+        returned(7_000_000n),
+        creditSpend(1_000_000n),
+      ]),
+    ).toBe(5_000_000n);
   });
 });

@@ -7,22 +7,25 @@ import { Obligation } from './obligation';
 
 /**
  * One active settlement of an obligation — a pro-forma's or an invoice's — from whichever
- * customer account it came (design §5.6, §5.7): an allocation of a receipt
- * or a credit spend. Moves to credit settle no obligation and are never one.
+ * customer account it came (design §5.6, §5.7): an allocation of a receipt,
+ * a credit spend, or what a sales return took off it (area 7). What goes to
+ * credit settles no obligation and is never one.
  */
 export interface ActiveSettlement {
   readonly id: string;
-  readonly kind: 'allocation' | 'credit-spend';
+  readonly kind: 'allocation' | 'credit-spend' | 'return';
   /** The account it came from: its customer's detail code. */
   readonly accountDetailCode: string;
   readonly source: ObligationSource;
   readonly obligationId: string;
   /** In Rial. */
   readonly amount: bigint;
-  /** An allocation's receipt; `null` for a credit spend. */
+  /** An allocation's receipt; `null` for a credit spend or a return. */
   readonly receiptReference: string | null;
-  /** (Area 5) the bounces of that receipt its account awaits the collection of (`ChequeBounce.reference`); `[]` for a credit spend. */
+  /** (Area 5) the bounces of that receipt its account awaits the collection of (`ChequeBounce.reference`); `[]` without a receipt. */
   readonly awaitedBounces: readonly string[];
+  /** The return decision a `return` belongs to (area 7); `null` for any other. */
+  readonly returnDecisionId: string | null;
   readonly at: Date;
 }
 

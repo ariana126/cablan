@@ -1,15 +1,17 @@
 import { BOUNCED_CHEQUE_FLAGS, BouncedChequeFlag } from './account-flags';
 import { InvoiceTerms } from './invoice-terms';
 import { Obligation } from './obligation';
+import { DOCUMENT_RETURN_FLAGS, DocumentReturnFlag } from './return-flags';
 import { SettledObligations } from './settled-obligations';
 import { UnlinkedInvoice } from './unlinked-invoice';
 
-/** What needs follow-up on an invoice without a pro-forma (area 3b, design §5.6), in this order. */
+/** What needs follow-up on an invoice without a pro-forma (area 3b, design §5.6, then area 7's §5.5), in this order. */
 export const INVOICE_FLAGS = [
   'invoice-mismatch',
   'customer-mismatch',
   'no-detail-code',
   ...BOUNCED_CHEQUE_FLAGS,
+  ...DOCUMENT_RETURN_FLAGS,
 ] as const;
 export type InvoiceFlag = (typeof INVOICE_FLAGS)[number];
 
@@ -17,7 +19,8 @@ export type InvoiceFlag = (typeof INVOICE_FLAGS)[number];
  * An invoice's flags, computed when read. `invoice` is what the sales data
  * holds now, `null` when it holds none from the start date on; `active` its
  * active obligations; `settled` what the accounts settled of them; `bounced`
- * the flags of the bounced cheques they were settled by.
+ * the flags of the bounced cheques they were settled by; `returns` those of
+ * its sales returns (area 7).
  *
  * - `invoice-mismatch`, only with terms in force: they no longer give the
  *   active obligations, in amount or due date, or no longer add up to the
@@ -33,6 +36,7 @@ export function invoiceTermsFlags(
   active: readonly Obligation[],
   settled: SettledObligations,
   bounced: readonly BouncedChequeFlag[],
+  returns: readonly DocumentReturnFlag[],
 ): InvoiceFlag[] {
   const holds: Record<InvoiceFlag, boolean> = {
     'invoice-mismatch': terms !== null && !stillGives(terms, invoice, active),
@@ -42,6 +46,8 @@ export function invoiceTermsFlags(
     'no-detail-code': invoice !== null && invoice.customer === null,
     'bounced-cheque': bounced.includes('bounced-cheque'),
     'bounced-cheque-awaiting': bounced.includes('bounced-cheque-awaiting'),
+    'undecided-return': returns.includes('undecided-return'),
+    'return-mismatch': returns.includes('return-mismatch'),
   };
   return INVOICE_FLAGS.filter((flag) => holds[flag]);
 }

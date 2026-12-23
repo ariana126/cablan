@@ -40,7 +40,7 @@ model ProformaStatusMove {
   position     Int
   // 'approve' | 'step-back' | 'void' | 'close' | 'reopen' | 'register-terms'
   // | 'change-terms' | 'register-deliveries' | 'change-deliveries'
-  // | 'convert-invoice' | 'undo-conversion'
+  // | 'convert-invoice' | 'undo-conversion' | 'decide-return' | 'undo-return'
   move         String
   fromStatus   String               @map("from_status")
   toStatus     String               @map("to_status")
@@ -55,7 +55,11 @@ model ProformaStatusMove {
   approvalDate DateTime?            @map("approval_date") @db.Date
   // The invoice a conversion or its undo was about (area 3): Nosa's key.
   invoiceReference String?          @map("invoice_reference")
+  // The return decision that put goods back into forecast, or was undone
+  // (area 7): by it the record knows which are in force.
+  returnDecisionId String?   @map("return_decision_id")
 
+  returnDecision CustomerAccountReturnDecision? @relation(fields: [returnDecisionId], references: [id], onDelete: Restrict)
   record ProformaStatusRecord @relation(fields: [reference], references: [reference], onDelete: Restrict)
 
   @@unique([reference, position])
@@ -124,16 +128,19 @@ model ProformaObligation {
   // 'active' | 'out'
   state        String
   // 'terms-changed' | 'delivery-date-changed' | 'stepped-back' | 'voided' |
-  // 'closed' | 'converted' | 'conversion-undone'
+  // 'closed' | 'converted' | 'conversion-undone' | 'return-undone'
   outReason    String?              @map("out_reason")
   outAt        DateTime?            @map("out_at") @db.Timestamptz
   // The record's version the write taking it out produced.
   outVersion   Int?                 @map("out_version")
   // The conversion a firm obligation came from (area 3); null for a term's own.
   conversionId String?              @map("conversion_id")
+  // The return decision that put a forecast back (area 7); null otherwise.
+  returnDecisionId String?   @map("return_decision_id")
 
   record      ProformaStatusRecord        @relation(fields: [reference], references: [reference], onDelete: Restrict)
   conversion  ProformaInvoiceConversion?  @relation(fields: [conversionId], references: [id], onDelete: Restrict)
+  returnDecision CustomerAccountReturnDecision? @relation(fields: [returnDecisionId], references: [id], onDelete: Restrict)
   // (Area 4) what customer accounts settled of it.
   settlements CustomerAccountSettlement[]
 
@@ -213,13 +220,15 @@ model CustomerAccountRecord {
   settlements   CustomerAccountSettlement[]
   setAsides     CustomerAccountSetAside[]
   chequeWaits   CustomerAccountChequeWait[]
+  returnDecisions CustomerAccountReturnDecision[]
   entries       CustomerAccountEntry[]
 
   @@map("customer_account")
 }
 
 // An allocation of a receipt to an obligation, a move of a receipt's surplus
-// to credit, or a spend of credit on an obligation: inserted once, never
+// to credit, a spend of credit on an obligation, or what a return decision
+// (area 7) took off an obligation or gave as credit: inserted once, never
 // deleted — an undo only marks it undone (R7).
 model CustomerAccountSettlement {
   // Given by the domain when it is made.
@@ -227,11 +236,11 @@ model CustomerAccountSettlement {
   detailCode        String              @map("detail_code")
   // 0-based, in the order made.
   position          Int
-  // 'allocation' | 'credit-move' | 'credit-spend'
+  // 'allocation' | 'credit-move' | 'credit-spend' | 'return' | 'return-credit'
   kind              String
   // Nosa's key for the receipt (opaque); an allocation's and a move's.
   receiptReference  String?             @map("receipt_reference")
-  // The obligation settled; an allocation's and a spend's: a pro-forma's,
+  // The obligation settled; an allocation's, a spend's and a return's: a pro-forma's,
   // or (area 3b) an invoice's own — at most one of the two pairs, which a
   // CHECK in the migration enforces.
   proformaReference String?             @map("proforma_reference")
@@ -251,7 +260,11 @@ model CustomerAccountSettlement {
   undoneAt          DateTime?           @map("undone_at") @db.Timestamptz
   undoReason        String?             @map("undo_reason")
   undoneVersion     Int?                @map("undone_version")
+  // The decision a 'return' or 'return-credit' belongs to; null for any
+  // other kind, which a CHECK in the migration enforces.
+  returnDecisionId    String?   @map("return_decision_id")
 
+  returnDecision    CustomerAccountReturnDecision? @relation(fields: [returnDecisionId], references: [id], onDelete: Restrict)
   account           CustomerAccountRecord @relation(fields: [detailCode], references: [detailCode], onDelete: Restrict)
   obligation        ProformaObligation?   @relation(fields: [obligationId], references: [id], onDelete: Restrict)
   invoiceObligation InvoiceObligation?    @relation(fields: [invoiceObligationId], references: [id], onDelete: Restrict)
@@ -315,6 +328,56 @@ model CustomerAccountChequeWait {
   @@map("customer_account_cheque_wait")
 }
 
+// What somebody decided a sales return does to one invoice (area 7): inserted
+// once, never deleted — an undo only marks it undone, and the return may then
+// be decided again. It holds Nosa's keys and the amounts Cablan applied, never
+// the return's number, date or description (D4). A return has one decision in
+// force at most, whatever the account: a partial unique index in the migration.
+model CustomerAccountReturnDecision {
+  // Given by the domain when it is made.
+  id                String    @id
+  detailCode        String    @map("detail_code")
+  // 0-based, in the order made.
+  position          Int
+  // The return, for one invoice and one pro-forma or none (opaque).
+  partReference     String    @map("part_reference")
+  // Nosa's key for the invoice (opaque).
+  invoiceReference  String    @map("invoice_reference")
+  // Nosa's key for the pro-forma; null for an invoice with its own terms.
+  proformaReference String?   @map("proforma_reference")
+  // In Rial, as decided: amount = reduction + credit (a CHECK).
+  amount            BigInt
+  reduction         BigInt
+  credit            BigInt
+  // What went back to forecast on the pro-forma; both null for nothing.
+  forecastAmount    BigInt?   @map("forecast_amount")
+  forecastDate      DateTime? @map("forecast_date") @db.Date
+  byUserId          String    @map("by_user_id")
+  byName            String    @map("by_name")
+  decidedAt         DateTime  @map("decided_at") @db.Timestamptz
+  // The account's version the write making it produced.
+  version           Int
+  // Set together, once, by its undo (a CHECK).
+  undoneByUserId    String?   @map("undone_by_user_id")
+  undoneByName      String?   @map("undone_by_name")
+  undoneAt          DateTime? @map("undone_at") @db.Timestamptz
+  undoReason        String?   @map("undo_reason")
+  undoneVersion     Int?      @map("undone_version")
+
+  account     CustomerAccountRecord       @relation(fields: [detailCode], references: [detailCode], onDelete: Restrict)
+  settlements CustomerAccountSettlement[]
+  entries     CustomerAccountEntry[]
+  forecasts   ProformaObligation[]
+  moves       ProformaStatusMove[]
+
+  @@unique([detailCode, position])
+  // `ReturnDecisionReader.invoicesDecided`.
+  @@index([invoiceReference])
+  // `ProformaStatusReader`: what is put back into forecast, by pro-forma.
+  @@index([proformaReference])
+  @@map("customer_account_return_decision")
+}
+
 // One entry of an account's history — one per row of a write; never edited
 // or deleted.
 model CustomerAccountEntry {
@@ -323,7 +386,8 @@ model CustomerAccountEntry {
   position          Int
   // 'allocate' | 'undo-allocation' | 'move-to-credit' | 'undo-credit-move' |
   // 'spend-credit' | 'undo-credit-spend' | 'set-aside' | 'bring-back' |
-  // 'set-opening-credit' | 'return-cheque' | 'await-cheque'
+  // 'set-opening-credit' | 'return-cheque' | 'await-cheque' |
+  // 'decide-return' | 'undo-return'
   action            String
   byUserId          String   @map("by_user_id")
   byName            String   @map("by_name")
@@ -341,7 +405,10 @@ model CustomerAccountEntry {
   invoiceObligationId String? @map("invoice_obligation_id")
   // The settlement it made or undid.
   settlementId      String?  @map("settlement_id")
+  // The return decision it made or undid (area 7).
+  returnDecisionId    String?  @map("return_decision_id")
 
+  returnDecision CustomerAccountReturnDecision? @relation(fields: [returnDecisionId], references: [id], onDelete: Restrict)
   account CustomerAccountRecord @relation(fields: [detailCode], references: [detailCode], onDelete: Restrict)
 
   @@id([detailCode, position])

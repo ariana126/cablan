@@ -16,6 +16,9 @@ import { OpeningCreditSet } from './events/opening-credit-set.event';
 import { ReceiptAllocated } from './events/receipt-allocated.event';
 import { ReceiptBroughtBack } from './events/receipt-brought-back.event';
 import { ReceiptSetAside } from './events/receipt-set-aside.event';
+import { ReturnDecided } from './events/return-decided.event';
+import { ReturnDecisionUndone } from './events/return-decision-undone.event';
+import { ReturnSnapshot } from './events/return-snapshot';
 import { BouncedChequeUnused } from './exceptions/bounced-cheque-unused.exception';
 import { ChequeAlreadyAwaiting } from './exceptions/cheque-already-awaiting.exception';
 import { ChequeIsBounced } from './exceptions/cheque-is-bounced.exception';
@@ -30,6 +33,8 @@ import { ObligationAmountExceeded } from './exceptions/obligation-amount-exceede
 import { ObligationNotFirm } from './exceptions/obligation-not-firm.exception';
 import { ObligationNotFound } from './exceptions/obligation-not-found.exception';
 import { ObligationOfAnotherCustomer } from './exceptions/obligation-of-another-customer.exception';
+import { ProformaChanged } from './exceptions/proforma-changed.exception';
+import { ProformaNotApproved } from './exceptions/proforma-not-approved.exception';
 import { ProformaSettledFromAnotherAccount } from './exceptions/proforma-settled-from-another-account.exception';
 import { ReceiptAlreadySetAside } from './exceptions/receipt-already-set-aside.exception';
 import { ReceiptAmountExceeded } from './exceptions/receipt-amount-exceeded.exception';
@@ -37,6 +42,18 @@ import { ReceiptHasSettlements } from './exceptions/receipt-has-settlements.exce
 import { ReceiptIsSetAside } from './exceptions/receipt-is-set-aside.exception';
 import { ReceiptNotFound } from './exceptions/receipt-not-found.exception';
 import { ReceiptNotSetAside } from './exceptions/receipt-not-set-aside.exception';
+import { ReturnAlreadyDecided } from './exceptions/return-already-decided.exception';
+import { ReturnAmountChanged } from './exceptions/return-amount-changed.exception';
+import { ReturnBeforeStart } from './exceptions/return-before-start.exception';
+import { ReturnChequeUndecided } from './exceptions/return-cheque-undecided.exception';
+import { ReturnDecisionNotFound } from './exceptions/return-decision-not-found.exception';
+import { ReturnForecastAmountInvalid } from './exceptions/return-forecast-amount-invalid.exception';
+import { ReturnForecastBeforeReturn } from './exceptions/return-forecast-before-return.exception';
+import { ReturnInvoiceNotConverted } from './exceptions/return-invoice-not-converted.exception';
+import { ReturnInvoiceWithoutTerms } from './exceptions/return-invoice-without-terms.exception';
+import { ReturnNotFound } from './exceptions/return-not-found.exception';
+import { ReturnReductionMismatch } from './exceptions/return-reduction-mismatch.exception';
+import { ReturnedForecastConverted } from './exceptions/returned-forecast-converted.exception';
 import { SalesInvoiceNotFound } from './exceptions/sales-invoice-not-found.exception';
 import { SettlementAlreadyUndone } from './exceptions/settlement-already-undone.exception';
 import { SettlementAmountZero } from './exceptions/settlement-amount-zero.exception';
@@ -45,6 +62,7 @@ import { SettlementProformaNotFound } from './exceptions/settlement-proforma-not
 import {
   creditBalance,
   obligationSettled,
+  ObligationSource,
   ReceiptAmounts,
   receiptAmounts,
   sameSource,
@@ -58,11 +76,25 @@ import {
   AccountSettlementKind,
   AccountSettlementView,
   StoredAccountSettlement,
+  UndoableSettlementKind,
 } from './value/account-settlement';
 import { ChequeBounce } from './value/cheque-standing';
 import { StoredChequeWait } from './value/cheque-wait';
+import { bouncedChequeFlags } from './value/proforma-flags';
 import { requiredReason } from './value/reason';
 import { bounceOf, Receipt, receiptLabel } from './value/receipt';
+import {
+  ReturnDecision,
+  ReturnDecisionFacts,
+  ReturnDecisionRequest,
+  ReturnDecisionUndoFacts,
+  ReturnDecisionView,
+  ReturnDocument,
+  ReturnForecast,
+  ReturnReduction,
+  StoredReturnDecision,
+} from './value/return-decision';
+import { ReturnPart } from './value/return-part';
 import { SetAside, SetAsideView, StoredSetAside } from './value/set-aside';
 import {
   SettleableObligation,
@@ -100,6 +132,8 @@ export interface CustomerAccountState {
   readonly setAsides: readonly StoredSetAside[];
   /** (Area 5) in the order they were made. */
   readonly chequeWaits: readonly StoredChequeWait[];
+  /** (Area 7) in the order they were made, in force and undone alike; absent for none — settlements naming one left out are refused. */
+  readonly returnDecisions?: readonly StoredReturnDecision[];
   /** Oldest first. */
   readonly entries: readonly AccountEntry[];
 }
@@ -136,6 +170,11 @@ export interface SettlementConcern {
  * While a cheque's bounce is in force (area 5) nothing more is taken from
  * it, and what was already taken stands until the user decides: return it
  * to unpaid, or keep it awaiting collection.
+ *
+ * A sales return (area 7) is no receipt: a decision on one settles its
+ * invoice's unpaid obligations and gives the customer credit for the rest,
+ * through settlements of their own kinds that only that decision's undo
+ * takes back, all together.
  */
 export class CustomerAccount extends AggregateRoot {
   private opening: bigint;
@@ -145,6 +184,8 @@ export class CustomerAccount extends AggregateRoot {
   private readonly loadedSetAsides: number;
   private readonly waitsSoFar: StoredChequeWait[];
   private readonly loadedWaits: number;
+  private readonly decisionsSoFar: ReturnDecision[];
+  private readonly loadedDecisions: number;
   private readonly entriesSoFar: AccountEntry[];
   private readonly loadedEntries: number;
   private readonly versionAtLoad: number;
@@ -163,6 +204,11 @@ export class CustomerAccount extends AggregateRoot {
     this.loadedSetAsides = state.setAsides.length;
     this.waitsSoFar = [...state.chequeWaits];
     this.loadedWaits = state.chequeWaits.length;
+    const decisions = state.returnDecisions ?? [];
+    this.decisionsSoFar = decisions.map((stored) =>
+      ReturnDecision.fromPersistence(stored),
+    );
+    this.loadedDecisions = decisions.length;
     this.entriesSoFar = [...state.entries];
     this.loadedEntries = state.entries.length;
     this.versionAtLoad = state.version;
@@ -185,8 +231,9 @@ export class CustomerAccount extends AggregateRoot {
   /**
    * A stored account, refused loudly (a plain `Error`, so a 500) when it
    * breaks what every write leaves: an opening credit or a credit balance
-   * below 0, a receipt set aside twice at once, or history entries of a
-   * version other than writes it has had. `entries` may be left out (`[]`)
+   * below 0, a receipt set aside twice at once, a return decision whose
+   * settlements are not what it applied, or history entries of a version
+   * other than writes it has had. `entries` may be left out (`[]`)
    * by a read that needs no history — the customer list's totals.
    */
   static fromPersistence(state: CustomerAccountState): CustomerAccount {
@@ -210,6 +257,7 @@ export class CustomerAccount extends AggregateRoot {
     if (new Set(inForce).size < inForce.length) {
       throw new Error(`${record} has a receipt set aside twice at once`);
     }
+    account.assertReturnDecisionsConsistent();
     return account;
   }
 
@@ -232,7 +280,7 @@ export class CustomerAccount extends AggregateRoot {
     return this.opening;
   }
 
-  /** Design §5.2: the opening credit, plus the active moves in, less the active spends. */
+  /** Design §5.2: the opening credit, plus the active moves in and credit from returns, less the active spends. */
   creditBalance(): bigint {
     return creditBalance(this.opening, this.settlementsSoFar);
   }
@@ -276,6 +324,11 @@ export class CustomerAccount extends AggregateRoot {
     return [...this.entriesSoFar];
   }
 
+  /** (Area 7) in the order they were made, in force and undone alike — frozen copies. */
+  returnDecisions(): readonly ReturnDecisionView[] {
+    return this.decisionsSoFar.map((each) => each.view(this.detailCode()));
+  }
+
   /** The set-aside of `receiptReference` in force (a frozen copy), `null` when it is not set aside. */
   setAsideOf(receiptReference: string): SetAsideView | null {
     return this.setAsideInForce(receiptReference)?.view() ?? null;
@@ -291,7 +344,7 @@ export class CustomerAccount extends AggregateRoot {
    * account has no such settlement (the undo then refuses it).
    */
   concernedBy(
-    kind: AccountSettlementKind,
+    kind: UndoableSettlementKind,
     settlementId: string,
   ): SettlementConcern | null {
     const settlement = this.settlementOf(kind, settlementId);
@@ -333,7 +386,7 @@ export class CustomerAccount extends AggregateRoot {
     );
   }
 
-  /** What this account settled of an obligation: its active allocations and credit spends. */
+  /** What this account settled of an obligation: its active allocations and credit spends, and what returns took off it. */
   settledOn(obligation: SettledObligationRef): bigint {
     return obligationSettled(obligation, this.settlementsSoFar);
   }
@@ -379,6 +432,18 @@ export class CustomerAccount extends AggregateRoot {
   /** The cheque waits made since the account was loaded — what a save inserts. */
   chequeWaitsSinceLoad(): readonly StoredChequeWait[] {
     return this.waitsSoFar.slice(this.loadedWaits);
+  }
+
+  /** The return decisions made since the account was loaded — what a save inserts. */
+  returnDecisionsSinceLoad(): readonly ReturnDecisionView[] {
+    return this.returnDecisions().slice(this.loadedDecisions);
+  }
+
+  /** The loaded return decisions a write since then undid — what a save updates. */
+  returnDecisionsUndoneSinceLoad(): readonly ReturnDecisionView[] {
+    return this.returnDecisions()
+      .slice(0, this.loadedDecisions)
+      .filter(({ undo }) => undo !== null && undo.version > this.versionAtLoad);
   }
 
   /** The history entries written since the account was loaded, oldest first — what a save appends. */
@@ -523,10 +588,11 @@ export class CustomerAccount extends AggregateRoot {
    * (design R7): the version, the settlement, not undone already, the
    * reason, then — moving credit back to its receipt — the credit balance
    * now holding its amount (`credit-already-spent`). Kept, marked undone.
+   * A return decision's settlements are never undone here (`undoReturn`).
    */
   undoSettlement(
     expectedVersion: number,
-    kind: AccountSettlementKind,
+    kind: UndoableSettlementKind,
     settlementId: string,
     reason: string | null,
     context: AccountWriteContext,
@@ -755,6 +821,177 @@ export class CustomerAccount extends AggregateRoot {
     );
   }
 
+  /**
+   * Decides what a sales return does (area 7, design §5.3), as one write:
+   * what each row takes off an obligation of its invoice settles it, and
+   * the rest of the return goes to the customer's credit — together always
+   * the return exactly. Checked in the contract's order: the version; the
+   * part, this customer's from the start date on; its amount as the user
+   * saw it; not decided already; its invoice from the start date on; that
+   * invoice converted, or with terms; the document this customer's and
+   * settled from no other account; no bounced cheque on the invoice
+   * undecided; each row on an obligation of the invoice, above 0 and within
+   * what it still owes; the rows adding up to all the return can take off;
+   * then what goes back to forecast. The forecast itself is the
+   * pro-forma's to make (`ProformaStatus.putBackIntoForecast`), in the same
+   * transaction.
+   */
+  decideReturn(
+    expectedVersion: number,
+    request: ReturnDecisionRequest,
+    found: ReturnDecisionFacts,
+    context: AccountWriteContext,
+  ): ReturnDecisionView {
+    this.assertVersion(expectedVersion);
+    const part = this.assertOwnReturn(request.partReference, found);
+    if (part.amount !== request.expectedAmount) {
+      throw new ReturnAmountChanged(part.reference);
+    }
+    if (this.decisionInForceOn(part.reference) !== null) {
+      throw new ReturnAlreadyDecided(part.reference);
+    }
+    const { invoice } = part;
+    if (invoice === null || !found.start.includes(invoice.date)) {
+      throw new ReturnBeforeStart(part.reference);
+    }
+    const document = this.assertReturnable(part, invoice.reference, found);
+    const targets = this.assertReductions(document, request.rows);
+    const reduction = this.requiredReduction(part, document);
+    if (sumOf(request.rows.map((row) => row.amount)) !== reduction) {
+      throw new ReturnReductionMismatch(part.reference, reduction);
+    }
+    const forecast = assertForecast(part, invoice.reference, request, found);
+
+    const version = this.nextVersion();
+    const { by, at, customerName } = context;
+    const credit = part.amount - reduction;
+    const decision = ReturnDecision.made({
+      partReference: part.reference,
+      invoiceReference: invoice.reference,
+      proformaReference: part.proforma?.reference ?? null,
+      amount: part.amount,
+      reduction,
+      credit,
+      forecast,
+      by,
+      at,
+      version,
+    });
+    this.decisionsSoFar.push(decision);
+    const made = { by, at, version, returnDecisionId: decision.id.asString() };
+    for (const [index, row] of request.rows.entries()) {
+      this.settlementsSoFar.push(
+        AccountSettlement.made({
+          ...made,
+          kind: 'return',
+          receiptReference: null,
+          obligation: {
+            source: document.source,
+            obligationId: targets[index].obligationId,
+          },
+          amount: row.amount,
+        }),
+      );
+    }
+    if (credit > 0n) {
+      this.settlementsSoFar.push(
+        AccountSettlement.made({
+          ...made,
+          kind: 'return-credit',
+          receiptReference: null,
+          obligation: null,
+          amount: credit,
+        }),
+      );
+    }
+    this.noteReturn('decide-return', decision, version, null, context);
+    this.recordThat(
+      new ReturnDecided(
+        this.detailCode(),
+        customerName,
+        returnSnapshot(decision, part),
+        request.rows.map((row, index) => ({
+          source: document.source,
+          documentNumber: document.documentNumber,
+          title: targets[index].title,
+          amount: row.amount.toString(),
+        })),
+        credit > 0n ? credit.toString() : null,
+        forecast === null
+          ? null
+          : {
+              amount: forecast.amount.toString(),
+              date: forecast.date.asString(),
+            },
+      ),
+    );
+    return decision.view(this.detailCode());
+  }
+
+  /**
+   * Undoes a return decision whole, with a reason (area 7, design §5.4):
+   * the version, the decision, not undone already, its pro-forma at the
+   * version the user saw (only when it made a forecast), the reason, the
+   * credit balance still holding the credit it brought, then its forecast
+   * not converted. The sales data need not hold the return any more. Kept,
+   * marked undone; the return may be decided again.
+   */
+  undoReturn(
+    expectedVersion: number,
+    decisionId: string,
+    reason: string | null,
+    found: ReturnDecisionUndoFacts,
+    context: AccountWriteContext,
+  ): ReturnDecisionView {
+    this.assertVersion(expectedVersion);
+    const decision = this.decisionsSoFar.find(
+      (each) => each.id.asString() === decisionId,
+    );
+    if (decision === undefined) {
+      throw new ReturnDecisionNotFound(this.detailCode(), decisionId);
+    }
+    if (!decision.inForce) {
+      throw new SettlementAlreadyUndone(this.detailCode(), decisionId);
+    }
+    const { proformaReference, forecast, credit } = decision.fields;
+    if (forecast !== null) {
+      if (found.proforma === null) {
+        throw new Error(
+          `Return decision ${decisionId} is undone without its pro-forma ${proformaReference}`,
+        );
+      }
+      if (found.proforma.expectedVersion !== found.proforma.version) {
+        throw new ProformaChanged(proformaReference!);
+      }
+    }
+    const given = requiredReason(reason, this.detailCode());
+    if (credit > this.creditBalance()) {
+      throw new CreditAlreadySpent(this.detailCode(), decisionId);
+    }
+    if (forecast !== null && found.forecastConverted) {
+      throw new ReturnedForecastConverted(decisionId);
+    }
+
+    const version = this.nextVersion();
+    const undo = { by: context.by, at: context.at, reason: given, version };
+    for (const settlement of this.settlementsSoFar) {
+      if (settlement.active && settlement.returnDecisionId === decisionId) {
+        settlement.markUndone(undo);
+      }
+    }
+    decision.markUndone(undo);
+    this.noteReturn('undo-return', decision, version, given, context);
+    this.recordThat(
+      new ReturnDecisionUndone(
+        this.detailCode(),
+        context.customerName,
+        given,
+        returnSnapshot(decision, found.part),
+      ),
+    );
+    return decision.view(this.detailCode());
+  }
+
   private assertVersion(expectedVersion: number): void {
     if (expectedVersion !== this.currentVersion) {
       throw new CustomerAccountChanged(this.detailCode());
@@ -831,17 +1068,186 @@ export class CustomerAccount extends AggregateRoot {
     if (!obligation.active || obligation.kind !== 'firm') {
       throw new ObligationNotFirm(reference, obligation.obligationId);
     }
-    if (!obligation.settled.readUnderLock) {
+    this.assertSettledHereAlone(obligation);
+    return obligation;
+  }
+
+  /** No obligation of the document settled from another account, by a read made under the lock. */
+  private assertSettledHereAlone({
+    source,
+    settled,
+  }: Pick<SettleableObligation, 'source' | 'settled'>): void {
+    if (!settled.readUnderLock) {
       throw new Error(
-        `The settlements of ${reference} were not read under the lock`,
+        `The settlements of ${source.reference} were not read under the lock`,
       );
     }
-    if (obligation.settled.fromAccountOtherThan(this.detailCode())) {
-      throw obligation.source.document === 'invoice'
-        ? new InvoiceSettledFromAnotherAccount(reference)
-        : new ProformaSettledFromAnotherAccount(reference);
+    if (settled.fromAccountOtherThan(this.detailCode())) {
+      throw source.document === 'invoice'
+        ? new InvoiceSettledFromAnotherAccount(source.reference)
+        : new ProformaSettledFromAnotherAccount(source.reference);
     }
-    return obligation;
+  }
+
+  /** The return part, when the sales data holds it now as this customer's, from the start date on. */
+  private assertOwnReturn(
+    partReference: string,
+    { part, start }: ReturnDecisionFacts,
+  ): ReturnPart {
+    if (
+      part === null ||
+      part.reference !== partReference ||
+      !start.includes(part.date) ||
+      part.customer?.detailCode !== this.detailCode()
+    ) {
+      throw new ReturnNotFound(partReference);
+    }
+    return part;
+  }
+
+  private decisionInForceOn(partReference: string): ReturnDecision | null {
+    return (
+      this.decisionsSoFar.find(
+        (each) => each.inForce && each.fields.partReference === partReference,
+      ) ?? null
+    );
+  }
+
+  /** The document the returned invoice owes through, ready to take the return: the contract's checks 6 to 8. */
+  private assertReturnable(
+    { proforma }: ReturnPart,
+    invoiceReference: string,
+    { document }: ReturnDecisionFacts,
+  ): ReturnDocument {
+    if (document === null) {
+      throw proforma === null
+        ? new ReturnInvoiceWithoutTerms(invoiceReference)
+        : new ReturnInvoiceNotConverted(invoiceReference);
+    }
+    const expected: ObligationSource =
+      proforma === null
+        ? { document: 'invoice', reference: invoiceReference }
+        : { document: 'proforma', reference: proforma.reference };
+    if (!sameSource(document.source, expected)) {
+      throw new Error(
+        `The return of invoice ${invoiceReference} was given ${document.source.reference} to reduce, not ${expected.reference}`,
+      );
+    }
+    if (document.customerDetailCode !== this.detailCode()) {
+      throw new ObligationOfAnotherCustomer(document.source.reference, null);
+    }
+    this.assertSettledHereAlone(document);
+    const ids = new Set(document.obligations.map((each) => each.obligationId));
+    const onInvoice = document.settled
+      .list()
+      .filter(({ obligationId }) => ids.has(obligationId));
+    if (
+      bouncedChequeFlags(onInvoice, document.bounceOf).includes(
+        'bounced-cheque',
+      )
+    ) {
+      throw new ReturnChequeUndecided(invoiceReference);
+    }
+    return document;
+  }
+
+  /** Each row's obligation, among the invoice's own; the amounts above 0 and within what each still owes. */
+  private assertReductions(
+    document: ReturnDocument,
+    rows: readonly ReturnReduction[],
+  ): ReturnDocument['obligations'][number][] {
+    const targets = rows.map(({ obligationId }) => {
+      const target = document.obligations.find(
+        (each) => each.obligationId === obligationId,
+      );
+      if (target === undefined) {
+        throw missing({
+          found: 'no-obligation',
+          source: document.source,
+          obligationId,
+        });
+      }
+      return target;
+    });
+    this.assertAmountsAboveZero(rows.map((row) => row.amount));
+    for (const target of targets) {
+      const asked = sumOf(
+        rows
+          .filter((row) => row.obligationId === target.obligationId)
+          .map((row) => row.amount),
+      );
+      if (asked > this.owedOn(target, document)) {
+        throw new ObligationAmountExceeded(
+          document.source.reference,
+          target.obligationId,
+        );
+      }
+    }
+    return targets;
+  }
+
+  /** All the return can take off its invoice's obligations (design §5.3): min(R, W). */
+  private requiredReduction(
+    { amount }: ReturnPart,
+    document: ReturnDocument,
+  ): bigint {
+    const owed = sumOf(
+      document.obligations.map((each) => this.owedOn(each, document)),
+    );
+    return smallerOf(owed, amount);
+  }
+
+  private owedOn(
+    { obligationId, amount }: ReturnDocument['obligations'][number],
+    { source, settled }: ReturnDocument,
+  ): bigint {
+    this.assertSettledHoldsOwn({ source, obligationId, settled });
+    return stillOwed(amount, settled.settledOn(obligationId));
+  }
+
+  /**
+   * What a stored account holds of its return decisions: a return decided
+   * once at a time, and each decision in force applying exactly what it
+   * says, by settlements that name it.
+   */
+  private assertReturnDecisionsConsistent(): void {
+    const record = `Customer account ${this.detailCode()}`;
+    const inForce = this.decisionsSoFar.filter((each) => each.inForce);
+    const parts = new Set(inForce.map((each) => each.fields.partReference));
+    if (parts.size < inForce.length) {
+      throw new Error(`${record} has a return decided twice at once`);
+    }
+    const applied = (kind: AccountSettlementKind, decisionId: string) =>
+      sumOf(
+        this.settlementsSoFar
+          .filter(
+            (each) =>
+              each.active &&
+              each.kind === kind &&
+              each.returnDecisionId === decisionId,
+          )
+          .map((each) => each.amount),
+      );
+    for (const { id, fields } of inForce) {
+      if (
+        applied('return', id.asString()) !== fields.reduction ||
+        applied('return-credit', id.asString()) !== fields.credit
+      ) {
+        throw new Error(
+          `${record} has settlements other than its return decision ${id.asString()} applied`,
+        );
+      }
+    }
+    const ids = new Set(inForce.map((each) => each.id.asString()));
+    const stray = this.settlementsSoFar.find(
+      ({ active, returnDecisionId }) =>
+        active && returnDecisionId !== null && !ids.has(returnDecisionId),
+    );
+    if (stray !== undefined) {
+      throw new Error(
+        `${record} has a settlement of return decision ${stray.returnDecisionId}, not in force`,
+      );
+    }
   }
 
   private assertAmountsAboveZero(amounts: readonly bigint[]): void {
@@ -880,7 +1286,9 @@ export class CustomerAccount extends AggregateRoot {
   }
 
   /** The settlements read for `target` hold this account's own on it — else they were read from another state of it. */
-  private assertSettledHoldsOwn(target: SettleableObligation): void {
+  private assertSettledHoldsOwn(
+    target: Pick<SettleableObligation, 'source' | 'obligationId' | 'settled'>,
+  ): void {
     const missing = this.settlementsSoFar.find(
       (settlement) =>
         settlement.active &&
@@ -897,7 +1305,7 @@ export class CustomerAccount extends AggregateRoot {
   }
 
   private settlementOf(
-    kind: AccountSettlementKind,
+    kind: UndoableSettlementKind,
     settlementId: string,
   ): AccountSettlement | null {
     return (
@@ -997,6 +1405,28 @@ export class CustomerAccount extends AggregateRoot {
     });
   }
 
+  /** The one history entry of a return decision or its undo. */
+  private noteReturn(
+    action: 'decide-return' | 'undo-return',
+    decision: ReturnDecision,
+    version: number,
+    reason: string | null,
+    context: AccountWriteContext,
+  ): void {
+    this.entriesSoFar.push({
+      action,
+      by: context.by,
+      at: context.at,
+      version,
+      reason,
+      amount: decision.fields.amount,
+      receiptReference: null,
+      obligation: null,
+      settlementId: null,
+      returnDecisionId: decision.id.asString(),
+    });
+  }
+
   private undoneEvent(
     settlement: AccountSettlement,
     reason: string,
@@ -1038,7 +1468,46 @@ const UNDO_ACTIONS: Readonly<Record<AccountSettlementKind, AccountAction>> = {
   allocation: 'undo-allocation',
   'credit-move': 'undo-credit-move',
   'credit-spend': 'undo-credit-spend',
+  // A return's are undone with their decision, under its one entry.
+  return: 'undo-return',
+  'return-credit': 'undo-return',
 };
+
+/** What goes back to forecast, checked last (the contract's check 11); `null` when nothing does. */
+function assertForecast(
+  part: ReturnPart,
+  invoiceReference: string,
+  request: ReturnDecisionRequest,
+  found: ReturnDecisionFacts,
+): ReturnForecast | null {
+  if (request.forecast === null) return null;
+  const { amount, date, expectedProformaVersion } = request.forecast;
+  if (part.proforma === null || found.proforma?.approved !== true) {
+    throw new ProformaNotApproved(part.proforma?.reference ?? invoiceReference);
+  }
+  if (found.proforma.version !== expectedProformaVersion) {
+    throw new ProformaChanged(part.proforma.reference);
+  }
+  if (amount < 1n || amount > part.amount) {
+    throw new ReturnForecastAmountInvalid(part.reference);
+  }
+  if (date.isBefore(part.date)) {
+    throw new ReturnForecastBeforeReturn(part.reference);
+  }
+  return { amount, date };
+}
+
+function returnSnapshot(
+  { fields }: ReturnDecision,
+  part: ReturnPart | null,
+): ReturnSnapshot {
+  return {
+    reference: fields.partReference,
+    number: part?.number ?? null,
+    invoiceReference: fields.invoiceReference,
+    invoiceNumber: part?.invoice?.number ?? null,
+  };
+}
 
 /** The refusal of a row whose document or obligation was not found. */
 function missing(
@@ -1092,4 +1561,10 @@ function amountSnapshot(
     title: obligation.title,
     amount: amount.toString(),
   };
+}
+
+/** The smaller of two amounts (`Math.min` takes no `bigint`). */
+function smallerOf(left: bigint, right: bigint): bigint {
+  if (left < right) return left;
+  return right;
 }

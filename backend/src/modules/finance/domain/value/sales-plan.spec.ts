@@ -24,6 +24,7 @@ function obligation(overrides: Partial<PlanObligation> = {}): PlanObligation {
     kind: 'firm',
     dueDate: day('2027-01-21'),
     stillOwed: 14_000_000n,
+    heldByReturn: null,
     ...overrides,
   };
 }
@@ -504,6 +505,72 @@ describe('salesPlan', () => {
           decision({ kind: 'incomplete-terms', amount: 30_000_000n }),
         ],
       });
+    });
+  });
+
+  describe('obligations a sales return holds', () => {
+    const UNDECIDED = {
+      kind: 'undecided-return' as const,
+      invoiceReference: 'inv-10347',
+      invoiceNumber: '10347',
+    };
+    const MISMATCHED = { ...UNDECIDED, kind: 'return-mismatch' as const };
+
+    it('are one decision per invoice for what they still owe, overdue or not; the rest stays where it was', () => {
+      const proformas = [
+        proforma([
+          obligation({ dueDate: YESTERDAY, heldByReturn: UNDECIDED }),
+          obligation({ stillOwed: 6_000_000n, heldByReturn: UNDECIDED }),
+          obligation({
+            stillOwed: 3_000_000n,
+            heldByReturn: {
+              kind: 'return-mismatch',
+              invoiceReference: 'inv-10412',
+              invoiceNumber: null,
+            },
+          }),
+          obligation({ title: 'پیش‌پرداخت' }),
+        ]),
+      ];
+
+      const nowhere = { proformaReference: null, invoiceReference: null };
+      expect(planOf({ proformas })).toEqual({
+        entries: [entry({ title: 'پیش‌پرداخت · 1405090801' })],
+        decisions: [
+          decision({
+            ...nowhere,
+            kind: 'undecided-return',
+            amount: 20_000_000n,
+            title: 'فاکتور 10347 · 1405090801',
+          }),
+          decision({
+            ...nowhere,
+            kind: 'return-mismatch',
+            amount: 3_000_000n,
+            title: 'فاکتور inv-10412 · 1405090801',
+          }),
+        ],
+      });
+    });
+
+    it('are no decision once they owe nothing', () => {
+      const proformas = [
+        proforma([obligation({ stillOwed: 0n, heldByReturn: UNDECIDED })]),
+      ];
+
+      expect(planOf({ proformas })).toEqual(NOTHING);
+    });
+
+    it('are listed once, with their pro-forma, when it is mismatched whole', () => {
+      const proformas = [
+        proforma([obligation({ heldByReturn: MISMATCHED })], {
+          mismatched: true,
+        }),
+      ];
+
+      expect(planOf({ proformas }).decisions.map(({ kind }) => kind)).toEqual([
+        'proforma-mismatch',
+      ]);
     });
   });
 

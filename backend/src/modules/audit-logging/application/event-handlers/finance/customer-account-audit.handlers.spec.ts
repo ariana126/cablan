@@ -15,6 +15,8 @@ import { OpeningCreditSet } from '@finance/domain/events/opening-credit-set.even
 import { ReceiptAllocated } from '@finance/domain/events/receipt-allocated.event';
 import { ReceiptBroughtBack } from '@finance/domain/events/receipt-brought-back.event';
 import { ReceiptSetAside } from '@finance/domain/events/receipt-set-aside.event';
+import { ReturnDecided } from '@finance/domain/events/return-decided.event';
+import { ReturnDecisionUndone } from '@finance/domain/events/return-decision-undone.event';
 import { Role } from '@framework/domain';
 
 import { AllocationUndoneAuditHandler } from './allocation-undone.handler';
@@ -28,6 +30,8 @@ import { OpeningCreditSetAuditHandler } from './opening-credit-set.handler';
 import { ReceiptAllocatedAuditHandler } from './receipt-allocated.handler';
 import { ReceiptBroughtBackAuditHandler } from './receipt-brought-back.handler';
 import { ReceiptSetAsideAuditHandler } from './receipt-set-aside.handler';
+import { ReturnDecidedAuditHandler } from './return-decided.handler';
+import { ReturnDecisionUndoneAuditHandler } from './return-decision-undone.handler';
 
 const CODE = '02/1/002';
 const NAME = 'الکتریک پارس';
@@ -337,6 +341,98 @@ describe('customer account audit handlers (finance area 4)', () => {
         CODE,
         AuditAction.ChequeAwaitingCollection,
         [CHEQUE_LINE, REASON_LINE],
+        SUBJECT,
+      ]);
+    });
+  });
+
+  describe('sales returns (finance area 7)', () => {
+    const RETURN_7811 = {
+      reference: 'ret-7811',
+      number: '7811',
+      invoiceReference: 'inv-10347',
+      invoiceNumber: '10347',
+    };
+    const RETURN_LINE = {
+      field: 'salesReturn',
+      previousValue: '',
+      newValue: 'مرجوعی 7811 فاکتور 10347',
+    };
+
+    it('projects a decision with what it took off, gave as credit and put back into forecast', async () => {
+      expect(
+        await projected(
+          ReturnDecidedAuditHandler,
+          new ReturnDecided(
+            CODE,
+            NAME,
+            RETURN_7811,
+            [{ ...INSTALMENT, amount: '14000000' }],
+            '6000000',
+            { amount: '20000000', date: '2027-03-10' },
+          ),
+        ),
+      ).toEqual([
+        AuditRecordType.CustomerAccount,
+        CODE,
+        AuditAction.ReturnDecided,
+        [
+          RETURN_LINE,
+          {
+            field: 'obligations',
+            previousValue: '',
+            newValue: 'قسط 1 فاکتور 10347 پیش‌فاکتور 1405090801: 14,000,000',
+          },
+          { field: 'credit', previousValue: '', newValue: '6,000,000' },
+          {
+            field: 'forecast',
+            previousValue: '',
+            newValue: '20,000,000، 1405/12/19',
+          },
+        ],
+        SUBJECT,
+      ]);
+    });
+
+    it('leaves out what a decision did not do', async () => {
+      const [, creditAlone] = await actionAndLines(
+        ReturnDecidedAuditHandler,
+        new ReturnDecided(CODE, NAME, RETURN_7811, [], '20000000', null),
+      );
+      const [, reductionAlone] = await actionAndLines(
+        ReturnDecidedAuditHandler,
+        new ReturnDecided(
+          CODE,
+          NAME,
+          RETURN_7811,
+          [{ ...INSTALMENT, amount: '5000000' }],
+          null,
+          null,
+        ),
+      );
+
+      expect(fieldsOf(creditAlone)).toEqual(['salesReturn', 'credit']);
+      expect(fieldsOf(reductionAlone)).toEqual(['salesReturn', 'obligations']);
+    });
+
+    it('projects an undo with the return, by its references once it is gone, and the reason', async () => {
+      expect(
+        await projected(
+          ReturnDecisionUndoneAuditHandler,
+          new ReturnDecisionUndone(CODE, NAME, 'اشتباه ثبت شد', {
+            ...RETURN_7811,
+            number: null,
+            invoiceNumber: null,
+          }),
+        ),
+      ).toEqual([
+        AuditRecordType.CustomerAccount,
+        CODE,
+        AuditAction.ReturnDecisionUndone,
+        [
+          { ...RETURN_LINE, newValue: 'مرجوعی ret-7811 فاکتور inv-10347' },
+          REASON_LINE,
+        ],
         SUBJECT,
       ]);
     });

@@ -40,8 +40,16 @@ import {
   AppCustomerAccountFlag,
   AppReceipt,
   AppSettlement,
+  AppUndoableSettlement,
+  AppUndoableSettlementKind,
   CustomerAccountsGateway,
+  isUndoableSettlement,
 } from '../../core/finance/customer-accounts-gateway';
+import {
+  AppReturnDecision,
+  AppReturnDocument,
+  AppReturnPart,
+} from '../../core/finance/return-part';
 import { PROBLEM, toProblemDetails } from '../../core/http/problem-details';
 import { formatPersianNumber } from '../../core/i18n/persian-numerals';
 import { CurrentUserStore } from '../../core/identity/current-user-store';
@@ -80,6 +88,15 @@ import {
 } from './account-labels';
 import { AccountReasonDialog, AccountReasonDialogData } from './account-reason-dialog';
 import { AccountSettleDialog, AccountSettleDialogData } from './account-settle-dialog';
+import { ReturnDecisionDialog, ReturnDecisionDialogData } from './return-decision-dialog';
+import {
+  decideReturnTitle,
+  RETURN_BLOCK_REASONS,
+  RETURN_STATUS_LABELS,
+  returnFlagsText,
+  returnNumberText,
+  undoReturnTitle,
+} from './return-labels';
 import { methodsText } from './settlement-labels';
 
 const RECEIPT_COLUMNS = [
@@ -99,6 +116,18 @@ const RECEIPT_COLUMNS = [
   'flags',
   'actions',
 ];
+const RETURN_COLUMNS = [
+  'number',
+  'date',
+  'invoice',
+  'proforma',
+  'amount',
+  'reduction',
+  'credit',
+  'status',
+  'flags',
+  'actions',
+];
 const OBLIGATION_COLUMNS = [
   'proforma',
   'title',
@@ -111,7 +140,7 @@ const OBLIGATION_COLUMNS = [
 const SETTLEMENT_COLUMNS = ['text', 'amount', 'actions'];
 const HISTORY_COLUMNS = ['by', 'at', 'change', 'reason'];
 
-const UNDO_INTROS: Readonly<Record<AppSettlement['kind'], string>> = {
+const UNDO_INTROS: Readonly<Record<AppUndoableSettlementKind, string>> = {
   allocation: 'مبلغ این تخصیص به مانده دریافت و باقی‌مانده تعهد برمی‌گردد.',
   'credit-move': 'مبلغ این انتقال از اعتبار حساب کم و به مانده دریافت برگردانده می‌شود.',
   'credit-spend': 'مبلغ این خرج به اعتبار حساب و باقی‌مانده تعهد برمی‌گردد.',
@@ -124,15 +153,16 @@ type Failure = 'not-found' | 'sales-data-unavailable' | 'forbidden' | 'other';
  * its receipts as Nosa holds them now, its firm obligations, what Cablan settled between them, its
  * credit and the history of every write. A split cheque says what became of it, and one that bounced
  * while something is settled from it asks for a decision (area 5): back to unpaid, or awaiting
- * collection.
+ * collection. Its sales returns (area 7) are decided here too: what comes off the invoice's
+ * obligations, what becomes credit, and whether the goods go back into forecast.
  *
  * **The markup is a contract** with the acceptance suite (the plan's pinned contract): the `<h1>`
  * «حساب مشتری <name> (<detail code>)»; the page's **only** `<dl>`, its four balances «اعتبار حساب
  * (ریال)», «اعتبار اولیه (ریال)», «دریافت تخصیص‌نیافته (ریال)», «تعهد قطعی باقی‌مانده (ریال)» — the
  * suite reads every `dl dt` / `dl dd` of the page in pairs, so nothing else here may hold one; the
- * region «هشدارها» only when flagged; then four regions each named by its `h2` and holding the table
- * of the same name, or a sentence instead while empty: «دریافت‌ها», «تعهدات قطعی», «تسویه‌های فعال»,
- * «سابقه». Every action is a button named exactly by what it does (`account-labels.ts`), offered
+ * region «هشدارها» only when flagged; then five regions each named by its `h2` and holding the table
+ * of the same name, or a sentence instead while empty: «دریافت‌ها», «مرجوعی‌ها», «تعهدات قطعی»,
+ * «تسویه‌های فعال», «سابقه». Every action is a button named exactly by what it does (`account-labels.ts`), offered
  * only when the API allows it, and opens a dialog of the same name; «تسویه از اعتبار» only while
  * there is credit, «ثبت اعتبار اولیه» for the System Admin alone. Every write names the account and
  * the `version` the page read; done, the page reads the account again and focuses its `<h1>`.
@@ -439,6 +469,137 @@ type Failure = 'not-found' | 'sales-data-unavailable' | 'forbidden' | 'other';
             <app-rows-paginator sheetFooter [rows]="pagedReceipts" />
           </app-data-sheet>
 
+          <app-data-sheet heading="مرجوعی‌ها">
+            @if (current.returns.length === 0) {
+              <p class="section-empty">مرجوعی‌ای از تاریخ شروع ثبت نشده است.</p>
+            } @else {
+              <table
+                mat-table
+                class="table--labelled-title"
+                [dataSource]="pagedReturns.pageRows()"
+                aria-label="مرجوعی‌ها"
+              >
+                <ng-container matColumnDef="number">
+                  <th mat-header-cell *matHeaderCellDef>شماره</th>
+                  <td mat-cell *matCellDef="let part">
+                    <bdi
+                      class="cell-id"
+                      [class.return__number--lost]="!part.inNosa"
+                      [attr.dir]="part.inNosa ? null : 'rtl'"
+                      >{{ documentNumber(part) }}</bdi
+                    >
+                  </td>
+                </ng-container>
+                <ng-container matColumnDef="date">
+                  <th mat-header-cell *matHeaderCellDef><span class="cell-end">تاریخ</span></th>
+                  <td mat-cell *matCellDef="let part">
+                    <span class="cell-end">{{ calendarDay(part.date) }}</span>
+                  </td>
+                </ng-container>
+                <ng-container matColumnDef="invoice">
+                  <th mat-header-cell *matHeaderCellDef>فاکتور</th>
+                  <td mat-cell *matCellDef="let part">
+                    <!-- One from before the start date has no page of its own. -->
+                    @if (part.invoice && part.status !== 'before-start') {
+                      <a
+                        class="cell-id account-link"
+                        [routerLink]="['/finance/invoices', part.invoice.reference]"
+                        ><bdi>{{ documentNumber(part.invoice) }}</bdi></a
+                      >
+                    } @else {
+                      <bdi class="cell-id">{{ documentNumber(part.invoice) }}</bdi>
+                    }
+                  </td>
+                </ng-container>
+                <ng-container matColumnDef="proforma">
+                  <th mat-header-cell *matHeaderCellDef>پیش‌فاکتور</th>
+                  <td mat-cell *matCellDef="let part">
+                    @if (part.proforma?.number) {
+                      <a
+                        class="cell-id account-link"
+                        [routerLink]="['/finance/proformas', part.proforma.reference]"
+                        ><bdi>{{ part.proforma.number }}</bdi></a
+                      >
+                    } @else {
+                      <bdi class="cell-id">{{ documentNumber(part.proforma) }}</bdi>
+                    }
+                  </td>
+                </ng-container>
+                <ng-container matColumnDef="amount">
+                  <th mat-header-cell *matHeaderCellDef><span class="cell-end">مبلغ</span></th>
+                  <td mat-cell *matCellDef="let part">
+                    <span class="cell-end">{{ amount(part.amount) }}</span>
+                  </td>
+                </ng-container>
+                <ng-container matColumnDef="reduction">
+                  <th mat-header-cell *matHeaderCellDef>
+                    <span class="cell-end">کسر از تعهد</span>
+                  </th>
+                  <td mat-cell *matCellDef="let part">
+                    <span class="cell-end">{{ amount(part.decision?.reduction ?? null) }}</span>
+                  </td>
+                </ng-container>
+                <ng-container matColumnDef="credit">
+                  <th mat-header-cell *matHeaderCellDef>
+                    <span class="cell-end">به اعتبار</span>
+                  </th>
+                  <td mat-cell *matCellDef="let part">
+                    <span class="cell-end">{{ amount(part.decision?.credit ?? null) }}</span>
+                  </td>
+                </ng-container>
+                <ng-container matColumnDef="status">
+                  <th mat-header-cell *matHeaderCellDef>وضعیت</th>
+                  <td mat-cell *matCellDef="let part">{{ returnStatus(part) }}</td>
+                </ng-container>
+                <ng-container matColumnDef="flags">
+                  <th mat-header-cell *matHeaderCellDef>هشدار</th>
+                  <td mat-cell *matCellDef="let part" class="receipt__flags">
+                    {{ returnFlags(part) }}
+                  </td>
+                </ng-container>
+                <ng-container matColumnDef="actions" stickyEnd>
+                  <th mat-header-cell *matHeaderCellDef>
+                    <span class="visually-hidden">اقدامات</span>
+                  </th>
+                  <td mat-cell *matCellDef="let part">
+                    <div class="cell-actions">
+                      @if (part.proposal) {
+                        <button
+                          matButton="outlined"
+                          type="button"
+                          class="button--small"
+                          [attr.aria-label]="decideReturnLabel(part)"
+                          (click)="decideReturn(current, part)"
+                        >
+                          <mat-icon appIcon="check" />
+                          تعیین تکلیف
+                        </button>
+                      }
+                      @if (part.decision; as decision) {
+                        <button
+                          matButton
+                          type="button"
+                          class="button--small"
+                          [attr.aria-label]="undoReturnLabel(part)"
+                          (click)="undoReturn(current, part, decision)"
+                        >
+                          <mat-icon appIcon="undo" />
+                          برگشت تصمیم
+                        </button>
+                      }
+                      @if (blockReason(part); as reason) {
+                        <span class="return__block">{{ reason }}</span>
+                      }
+                    </div>
+                  </td>
+                </ng-container>
+                <tr mat-header-row *matHeaderRowDef="returnColumns"></tr>
+                <tr mat-row *matRowDef="let part; columns: returnColumns"></tr>
+              </table>
+            }
+            <app-rows-paginator sheetFooter [rows]="pagedReturns" />
+          </app-data-sheet>
+
           <app-data-sheet heading="تعهدات قطعی">
             @if (current.obligations.length === 0) {
               <p class="section-empty">تعهد قطعی‌ای ندارد.</p>
@@ -539,16 +700,19 @@ type Failure = 'not-found' | 'sales-data-unavailable' | 'forbidden' | 'other';
                   </th>
                   <td mat-cell *matCellDef="let settlement">
                     <div class="cell-actions">
-                      <button
-                        matButton
-                        type="button"
-                        class="button--small"
-                        [attr.aria-label]="undoLabel(settlement)"
-                        (click)="undo(current, settlement)"
-                      >
-                        <mat-icon appIcon="undo" />
-                        برگشت
-                      </button>
+                      <!-- A return's are undone with its decision, in «مرجوعی‌ها» (area 7). -->
+                      @if (undoable(settlement); as undone) {
+                        <button
+                          matButton
+                          type="button"
+                          class="button--small"
+                          [attr.aria-label]="undoLabel(undone)"
+                          (click)="undo(current, undone)"
+                        >
+                          <mat-icon appIcon="undo" />
+                          برگشت
+                        </button>
+                      }
                     </div>
                   </td>
                 </ng-container>
@@ -606,6 +770,7 @@ export class CustomerAccountPage {
   readonly detailCode = input.required<string>();
 
   protected readonly receiptColumns = RECEIPT_COLUMNS;
+  protected readonly returnColumns = RETURN_COLUMNS;
   protected readonly obligationColumns = OBLIGATION_COLUMNS;
   protected readonly settlementColumns = SETTLEMENT_COLUMNS;
   protected readonly historyColumns = HISTORY_COLUMNS;
@@ -626,6 +791,9 @@ export class CustomerAccountPage {
   protected readonly receipts = computed<readonly AppReceipt[]>(
     () => this.account()?.receipts ?? [],
   );
+  protected readonly returns = computed<readonly AppReturnPart[]>(
+    () => this.account()?.returns ?? [],
+  );
   protected readonly obligations = computed<readonly AppAccountObligation[]>(
     () => this.account()?.obligations ?? [],
   );
@@ -638,6 +806,7 @@ export class CustomerAccountPage {
 
   /** Another account starts each list from its first page; a re-read keeps the page. */
   protected readonly pagedReceipts = new PagedRows(this.receipts, this.detailCode);
+  protected readonly pagedReturns = new PagedRows(this.returns, this.detailCode);
   protected readonly pagedHistory = new PagedRows(this.history, this.detailCode);
 
   /** Every receipt's label, as the buttons, dialogs and settlements name it. */
@@ -767,12 +936,42 @@ export class CustomerAccountPage {
     });
   }
 
-  protected undo(account: AppCustomerAccount, settlement: AppSettlement): void {
+  protected undo(account: AppCustomerAccount, settlement: AppUndoableSettlement): void {
     const seen = this.seen(account);
     this.openReason(account, {
       title: undoSettlementTitle(settlement),
       intro: UNDO_INTROS[settlement.kind],
       send: (reason) => this.gateway.undo(seen, settlement, reason),
+    });
+  }
+
+  /** A return's decision (area 7), opened with what the server proposes. */
+  protected decideReturn(account: AppCustomerAccount, part: AppReturnPart): void {
+    const seen = this.seen(account);
+    this.openWrite<ReturnDecisionDialog, ReturnDecisionDialogData>(
+      ReturnDecisionDialog,
+      {
+        ...this.context(account),
+        title: decideReturnTitle(part),
+        part,
+        send: (decision) => this.gateway.decideReturn(seen, decision),
+      },
+      { panelClass: 'dialog--wide' },
+    );
+  }
+
+  protected undoReturn(
+    account: AppCustomerAccount,
+    part: AppReturnPart,
+    decision: AppReturnDecision,
+  ): void {
+    const seen = this.seen(account);
+    this.openReason(account, {
+      title: undoReturnTitle(part),
+      intro: decision.forecast
+        ? 'همه این تصمیم یکجا برمی‌گردد: کسر از تعهدات دوباره بدهی می‌شود، اعتبار آن پس گرفته می‌شود و پیش‌بینی آن از محاسبه خارج می‌شود.'
+        : 'همه این تصمیم یکجا برمی‌گردد: کسر از تعهدات دوباره بدهی می‌شود و اعتبار آن پس گرفته می‌شود.',
+      send: (reason) => this.gateway.undoReturnDecision(seen, decision, reason),
     });
   }
 
@@ -862,6 +1061,37 @@ export class CustomerAccountPage {
 
   protected awaitCollectionLabel(receipt: AppReceipt): string {
     return awaitCollectionTitle(this.labelOf(receipt));
+  }
+
+  protected decideReturnLabel(part: AppReturnPart): string {
+    return decideReturnTitle(part);
+  }
+
+  protected undoReturnLabel(part: AppReturnPart): string {
+    return undoReturnTitle(part);
+  }
+
+  protected returnStatus(part: AppReturnPart): string {
+    return RETURN_STATUS_LABELS[part.status];
+  }
+
+  protected returnFlags(part: AppReturnPart): string {
+    return returnFlagsText(part);
+  }
+
+  /** Why an undecided return can't be decided now; `null` when it can, or isn't undecided. */
+  protected blockReason(part: AppReturnPart): string | null {
+    return part.blockedBy === null ? null : RETURN_BLOCK_REASONS[part.blockedBy];
+  }
+
+  /** A return, its invoice or its pro-forma, as a cell names it. */
+  protected documentNumber(document: AppReturnDocument | null): string {
+    return returnNumberText(document);
+  }
+
+  /** `null` for a return's settlement, which has no undo of its own. */
+  protected undoable(settlement: AppSettlement): AppUndoableSettlement | null {
+    return isUndoableSettlement(settlement) ? settlement : null;
   }
 
   protected undoLabel(settlement: AppSettlement): string {

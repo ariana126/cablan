@@ -43,6 +43,7 @@ function context(
     by: { userId: 'user-1', name: 'کریمی' },
     at: NOW,
     settled: SettledObligations.none(),
+    invoicesWithDecidedReturns: new Set<string>(),
     ...overrides,
   };
 }

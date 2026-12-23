@@ -10,9 +10,13 @@ import { TransactionHost } from '@nestjs-cls/transactional';
 import { TransactionalAdapterPrisma } from '@nestjs-cls/transactional-adapter-prisma';
 
 import { obligationOf } from './customer-account.mapper';
+import { oneOf } from './proforma-status.mapper';
+
+/** The kinds that settle an obligation; the others only move credit. */
+const SETTLING_KINDS = ['allocation', 'credit-spend', 'return'] as const;
 
 /**
- * (Area 4, design §5.6–§5.8) the active allocations and credit spends on
+ * (Area 4, design §5.6–§5.8) the active allocations, credit spends and (area 7) returns on
  * pro-formas' and (area 3b) invoices' obligations, from every customer account — what a document's
  * write decides on, read inside its transaction (`txHost.tx`), so under the
  * customer's or invoice's lock it took it sees every settlement committed before the lock
@@ -38,7 +42,7 @@ export class PrismaObligationSettlements extends ObligationSettlements {
           { proformaReference: { in: referencesOf('proforma', sources) } },
           { invoiceReference: { in: referencesOf('invoice', sources) } },
         ],
-        kind: { in: ['allocation', 'credit-spend'] },
+        kind: { in: [...SETTLING_KINDS] },
         undoneAt: null,
       },
       orderBy: [{ madeAt: 'asc' }, { detailCode: 'asc' }, { position: 'asc' }],
@@ -47,7 +51,7 @@ export class PrismaObligationSettlements extends ObligationSettlements {
     return rows.map(
       (row): ActiveSettlement => ({
         id: row.id,
-        kind: row.kind === 'allocation' ? 'allocation' : 'credit-spend',
+        kind: oneOf(SETTLING_KINDS, row.kind, 'a kind settling an obligation'),
         accountDetailCode: row.detailCode,
         ...obligationOf(row)!,
         amount: row.amount,
@@ -62,6 +66,7 @@ export class PrismaObligationSettlements extends ObligationSettlements {
                     wait.receiptReference === row.receiptReference,
                 )
                 .map((wait) => wait.bounceReference),
+        returnDecisionId: row.returnDecisionId,
         at: row.madeAt,
       }),
     );

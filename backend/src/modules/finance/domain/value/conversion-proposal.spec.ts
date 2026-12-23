@@ -75,6 +75,7 @@ function forecast(
     termTitle: `قسط ${termPosition}`,
     amount,
     dueDate: date(dueDate),
+    returnDecisionId: null,
   };
 }
 
@@ -160,6 +161,30 @@ describe('proposeConversion', () => {
     ]);
     expect(proposal.shrinkTotal).toBe(14_000_000n);
     expect(proposal.surplus).toBe(0n);
+  });
+
+  it('shrinks returned forecasts after the instalments’, in the order given, whatever term they stand beside', () => {
+    const returnedForecast = (id: string): ForecastStanding => ({
+      ...forecast(1, 4_000_000n, '2027-03-10'),
+      id,
+      termTitle: id,
+      returnDecisionId: id,
+    });
+    const forecasts = [
+      returnedForecast('d-1'),
+      returnedForecast('d-2'),
+      forecast(2, 6_000_000n, '2027-02-24'),
+      forecast(1, 3_000_000n, '2027-01-25'),
+    ];
+
+    const proposal = propose({ forecasts });
+
+    expect(proposal.shrinks.map((row) => [row.termTitle, row.shrink])).toEqual([
+      ['قسط 1', 3_000_000n],
+      ['قسط 2', 6_000_000n],
+      ['d-1', 4_000_000n],
+      ['d-2', 1_000_000n],
+    ]);
   });
 
   it('counts the prepayment share an earlier conversion used', () => {

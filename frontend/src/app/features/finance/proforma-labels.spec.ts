@@ -35,6 +35,8 @@ describe('the pro-forma vocabulary', () => {
       'customer-mismatch': 'مغایرت مشتری',
       'bounced-cheque': 'چک برگشتی',
       'bounced-cheque-awaiting': 'چک برگشتی در انتظار وصول',
+      'undecided-return': 'مرجوعی تعیین‌تکلیف‌نشده',
+      'return-mismatch': 'مغایرت مرجوعی',
     });
   });
 
@@ -83,12 +85,29 @@ describe('the pro-forma vocabulary', () => {
   ] as const)(
     'names a %s entry with its invoice’s number, else its reference',
     (move, invoice, shown) => {
-      expect(historyEntryLabel({ move, invoice })).toBe(shown);
+      expect(historyEntryLabel({ move, invoice, salesReturn: null })).toBe(shown);
     },
   );
 
   it('names every other entry by its kind alone', () => {
-    expect(historyEntryLabel({ move: 'change-terms', invoice: null })).toBe('تغییر شرایط تسویه');
+    expect(historyEntryLabel({ move: 'change-terms', invoice: null, salesReturn: null })).toBe(
+      'تغییر شرایط تسویه',
+    );
+  });
+
+  // Finance area 7: only a decision that put goods back into forecast, and its undo.
+  it.each([
+    ['decide-return', 'تعیین تکلیف مرجوعی 7811 فاکتور 10412'],
+    ['undo-return', 'برگشت تصمیم مرجوعی 7811 فاکتور 10412'],
+  ] as const)('names a %s entry by the return and its invoice', (move, shown) => {
+    const invoice = { reference: 'inv-10412', number: '10412' };
+    const salesReturn = { reference: 'ret-7811-1', number: '7811', invoice };
+    expect(historyEntryLabel({ move, invoice: null, salesReturn })).toBe(shown);
+  });
+
+  it('sends what is to be done about a return to the customer’s account', () => {
+    expect(FLAG_FIXES['undecided-return']).toContain('«حساب مشتری»');
+    expect(FLAG_FIXES['return-mismatch']).toContain('«حساب مشتری»');
   });
 
   it('says how each flag is fixed in Nosa', () => {

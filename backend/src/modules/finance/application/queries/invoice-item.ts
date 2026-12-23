@@ -4,6 +4,7 @@ import { InvoiceTerms } from '@finance/domain/value/invoice-terms';
 import { Obligation } from '@finance/domain/value/obligation';
 import { bouncedChequeFlags } from '@finance/domain/value/proforma-flags';
 import { bounceOf, Receipt } from '@finance/domain/value/receipt';
+import { DocumentReturnFlag } from '@finance/domain/value/return-flags';
 import { SettledObligations } from '@finance/domain/value/settled-obligations';
 import { UnlinkedInvoice } from '@finance/domain/value/unlinked-invoice';
 
@@ -18,7 +19,8 @@ export interface InvoiceAgreementFacts {
 /**
  * One invoice as the list and its page read it (area 3b): `invoice` as the
  * sales data holds it now (from the start date on, else `null`), its
- * agreement, what is settled of it, and the receipts that settled it.
+ * agreement, what is settled of it, the receipts that settled it,
+ * and the flags of its sales returns (area 7).
  */
 export function invoiceItem(
   reference: string,
@@ -26,6 +28,7 @@ export function invoiceItem(
   { terms, obligations }: InvoiceAgreementFacts,
   settled: SettledObligations,
   receipts: readonly Receipt[],
+  returns: readonly DocumentReturnFlag[],
 ): InvoiceListItem {
   const active = obligations.filter((obligation) => obligation.isActive());
   const bounced = bouncedChequeFlags(settled.list(), (receiptReference) =>
@@ -49,6 +52,6 @@ export function invoiceItem(
               ),
             )
             .reduce((total, amount) => total + amount, 0n),
-    flags: invoiceTermsFlags(invoice, terms, active, settled, bounced),
+    flags: invoiceTermsFlags(invoice, terms, active, settled, bounced, returns),
   };
 }

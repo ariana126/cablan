@@ -44,6 +44,8 @@ export const ACTION_LABELS: Readonly<Record<AppAuditAction, string>> = {
   InvoiceTermsRegistered: 'ثبت شرایط تسویه',
   InvoiceTermsChanged: 'تغییر شرایط تسویه',
   InvoiceTermsRemoved: 'حذف شرایط تسویه',
+  ReturnDecided: 'تعیین تکلیف مرجوعی',
+  ReturnDecisionUndone: 'برگشت تصمیم مرجوعی',
 };
 
 /** The entries whose action reads better named for its record — the System Admin's maintenance

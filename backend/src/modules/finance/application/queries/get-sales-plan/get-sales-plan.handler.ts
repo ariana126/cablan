@@ -25,6 +25,7 @@ import {
   stillOwed,
 } from '@finance/domain/value/account-amounts';
 import { CalendarDate } from '@finance/domain/value/calendar-date.vo';
+import { FinanceStartDate } from '@finance/domain/value/finance-start-date.vo';
 import { invoiceTermsFlags } from '@finance/domain/value/invoice-flags';
 import { LinkedInvoice } from '@finance/domain/value/linked-invoice';
 import { obligationTitle } from '@finance/domain/value/obligation';
@@ -35,7 +36,10 @@ import {
 } from '@finance/domain/value/proforma-flags';
 import { ProformaSummary } from '@finance/domain/value/proforma-summary';
 import { bounceOf, Receipt } from '@finance/domain/value/receipt';
+import { documentReturnFlags } from '@finance/domain/value/return-flags';
+import { ReturnPart } from '@finance/domain/value/return-part';
 import {
+  HeldByReturn,
   planAmounts,
   PlanCustomer,
   PlanEntry,
@@ -50,9 +54,11 @@ import { Clock } from '@framework/domain';
 import { Inject } from '@nestjs/common';
 import { IQueryHandler, QueryHandler } from '@nestjs/cqrs';
 
+import { accountObligations } from '../account-obligations';
 import { bouncedChequeFlagOf } from '../account-standing';
 import { activeSettlementsOf } from '../list-customer-accounts/list-customer-accounts.handler';
 import { SalesPlan } from '../sales-plan.read-model';
+import { invoiceOfCase, SalesReturns } from '../sales-returns';
 import { GetSalesPlanQuery } from './get-sales-plan.query';
 
 /** Every source of the plan, each read once, the sales data's from the start date on. */
@@ -67,10 +73,12 @@ interface PlanSources {
   readonly records: readonly ProformaStatusRow[];
   readonly accounts: readonly CustomerAccount[];
   readonly obligations: readonly ProformaObligationRow[];
+  /** (Area 7) every sales return. */
+  readonly returns: readonly ReturnPart[];
 }
 
 /**
- * «تراز فروش» (area 6): each source read once — four reads of the sales
+ * «تراز فروش» (area 6): each source read once — five reads of the sales
  * data, in parallel, then finance's own records — and `salesPlan` deciding
  * what counts and what is left out. A record whose pro-forma the sales data
  * no longer holds from the start date on is asked for too, and so is what an
@@ -96,10 +104,11 @@ export class GetSalesPlanHandler implements IQueryHandler<GetSalesPlanQuery> {
     const today = CalendarDate.inTehranOf(this.clock.now());
     const sources = await this.read();
     const customerOf = customersByCode(sources);
+    const heldBy = obligationsHeldByReturns(sources, this.startDates.current());
     const all = salesPlan({
       today,
-      proformas: planProformas(sources, customerOf),
-      invoices: planInvoices(sources, customerOf),
+      proformas: planProformas(sources, customerOf, heldBy),
+      invoices: planInvoices(sources, customerOf, heldBy),
       receipts: planReceipts(sources, customerOf),
     });
 
@@ -162,12 +171,14 @@ export class GetSalesPlanHandler implements IQueryHandler<GetSalesPlanQuery> {
 
   private async read(): Promise<PlanSources> {
     const start = this.startDates.current();
-    const [proformas, invoices, receipts, answered] = await Promise.all([
-      this.salesDocuments.proformasSince(start),
-      this.salesDocuments.invoicesLinkedSince(start),
-      this.salesDocuments.receiptsSince(start),
-      this.salesDocuments.invoicesWithoutProformaSince(start),
-    ]);
+    const [proformas, invoices, receipts, answered, returns] =
+      await Promise.all([
+        this.salesDocuments.proformasSince(start),
+        this.salesDocuments.invoicesLinkedSince(start),
+        this.salesDocuments.receiptsSince(start),
+        this.salesDocuments.invoicesWithoutProformaSince(start),
+        this.salesDocuments.returnsSince(start),
+      ]);
     const unlinked = answered.filter(
       (invoice) => start.includes(invoice.date) && invoice.amount > 0n,
     );
@@ -195,6 +206,7 @@ export class GetSalesPlanHandler implements IQueryHandler<GetSalesPlanQuery> {
       records,
       accounts,
       obligations: await this.obligations.obligationsOf([...references]),
+      returns,
     };
   }
 }
@@ -217,10 +229,50 @@ function customersByCode(sources: PlanSources): CustomerOf {
   return (detailCode) => ({ detailCode, name: names.get(detailCode) ?? null });
 }
 
+/** The return an active obligation waits on (area 7), by its id. */
+type HeldBy = (obligationId: string) => HeldByReturn | null;
+
+/** The obligations of each invoice with an undecided return, or one decided unlike the sales data now; undecided wins on an invoice with both. */
+function obligationsHeldByReturns(
+  sources: PlanSources,
+  start: FinanceStartDate,
+): HeldBy {
+  const returns = new SalesReturns({
+    start,
+    parts: sources.returns,
+    decisions: sources.accounts.flatMap((account) =>
+      account.returnDecisions().filter((decision) => decision.inForce),
+    ),
+    obligations: accountObligations(sources.obligations, sources.agreements),
+    settlements: sources.accounts.flatMap((account) =>
+      activeSettlementsOf(account),
+    ),
+  });
+  const numbers = new Map(
+    [...sources.invoices, ...sources.unlinked, ...sources.elsewhere].map(
+      ({ reference, number }) => [reference, number],
+    ),
+  );
+  const held = new Map<string, HeldByReturn>();
+  for (const returned of returns.cases) {
+    const invoiceReference = invoiceOfCase(returned);
+    const kind = documentReturnFlags(returns.flagsOf(returned)).at(0);
+    if (kind === undefined || invoiceReference === null) continue;
+    const invoiceNumber =
+      returned.part?.invoice?.number ?? numbers.get(invoiceReference) ?? null;
+    for (const { id } of returns.owingOf(returned)) {
+      if (kind === 'return-mismatch' && held.has(id)) continue;
+      held.set(id, { kind, invoiceReference, invoiceNumber });
+    }
+  }
+  return (obligationId) => held.get(obligationId) ?? null;
+}
+
 /** Every pro-forma held, then each record whose pro-forma is not. */
 function planProformas(
   sources: PlanSources,
   customerOf: CustomerOf,
+  heldBy: HeldBy,
 ): PlanProforma[] {
   const records = new Map(sources.records.map((row) => [row.reference, row]));
   const linked = groupedBy(
@@ -249,6 +301,7 @@ function planProformas(
         row.amount,
         settledOf(reference).settledOn(row.obligationId),
       ),
+      heldByReturn: heldBy(row.obligationId),
     }));
 
   const held = sources.proformas.map((proforma): PlanProforma => {
@@ -295,6 +348,7 @@ function planProformas(
 function planInvoices(
   sources: PlanSources,
   customerOf: CustomerOf,
+  heldBy: HeldBy,
 ): PlanInvoice[] {
   const invoices = new Map(
     [...sources.unlinked, ...sources.elsewhere].map((invoice) => [
@@ -308,8 +362,9 @@ function planInvoices(
     const detailCode = invoice?.customer?.detailCode;
     const settled = settledOf(reference);
     const active = obligations.filter((obligation) => obligation.isActive());
-    // Bounced cheques are the receipts' own decisions, so none is looked up here.
-    const flags = invoiceTermsFlags(invoice, terms, active, settled, []);
+    // Bounced cheques are the receipts' own decisions, and a return holds the
+    // obligations themselves, so neither is looked up here.
+    const flags = invoiceTermsFlags(invoice, terms, active, settled, [], []);
     return {
       reference,
       number: invoice?.number ?? null,
@@ -325,6 +380,7 @@ function planInvoices(
           obligation.amount,
           settled.settledOn(obligation.id.asString()),
         ),
+        heldByReturn: heldBy(obligation.id.asString()),
       })),
     };
   });

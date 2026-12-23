@@ -1,4 +1,6 @@
 import { InvoiceAgreementReader } from '@finance/application/service/invoice-agreement.reader';
+import { ProformaObligationReader } from '@finance/application/service/proforma-obligation.reader';
+import { ReturnDecisionReader } from '@finance/application/service/return-decision.reader';
 import {
   FINANCE_START_DATES,
   type FinanceStartDates,
@@ -12,8 +14,10 @@ import { SettledObligations } from '@finance/domain/value/settled-obligations';
 import { Inject } from '@nestjs/common';
 import { IQueryHandler, QueryHandler } from '@nestjs/cqrs';
 
+import { accountObligations } from '../account-obligations';
 import { InvoiceListItem } from '../invoice.read-model';
 import { invoiceItem } from '../invoice-item';
+import { SalesReturns } from '../sales-returns';
 import { ListInvoicesQuery } from './list-invoices.query';
 
 /**
@@ -22,7 +26,8 @@ import { ListInvoicesQuery } from './list-invoices.query';
  * terms in force whatever became of it — newest first, by date, then by
  * number, those the sales data no longer holds last. One read of the
  * unlinked invoices, one of those with terms not among them, one of the
- * agreements, one of what is settled of them, and one of the receipts that
+ * agreements, one of every sales return and one of the decisions in force
+ * (area 7), one of what is settled of them, and one of the receipts that
  * settled them — each only when there is something to ask.
  */
 @QueryHandler(ListInvoicesQuery)
@@ -32,6 +37,8 @@ export class ListInvoicesHandler implements IQueryHandler<ListInvoicesQuery> {
     @Inject(FINANCE_START_DATES) private readonly startDates: FinanceStartDates,
     private readonly agreements: InvoiceAgreementReader,
     private readonly settlements: ObligationSettlements,
+    private readonly obligations: ProformaObligationReader,
+    private readonly returnDecisions: ReturnDecisionReader,
   ) {}
 
   async execute(): Promise<InvoiceListItem[]> {
@@ -58,18 +65,52 @@ export class ListInvoicesHandler implements IQueryHandler<ListInvoicesQuery> {
         ...others.filter((invoice) => start.includes(invoice.date)),
       ].map((invoice) => [invoice.reference, invoice]),
     );
-    const settled = await this.settlements.activeOn(
-      agreements.map(({ reference }) => ({ document: 'invoice', reference })),
+    const records = new Map(
+      agreements.map((agreement) => [agreement.reference, agreement]),
+    );
+    const shown = new Set([...invoices.keys(), ...records.keys()]);
+    const parts = await this.salesDocuments.returnsSince(start);
+    const inForce = await this.returnDecisions.inForce();
+    const decisions = inForce.filter(({ invoiceReference }) =>
+      shown.has(invoiceReference),
+    );
+    // Only an invoice a return gave credit on can owe again.
+    const proformas = [
+      ...new Set(
+        decisions.flatMap(({ credit, proformaReference }) =>
+          credit > 0n && proformaReference !== null ? [proformaReference] : [],
+        ),
+      ),
+    ];
+    const settlements = await this.settlements.activeOn([
+      ...agreements.map(({ reference }) => ({
+        document: 'invoice' as const,
+        reference,
+      })),
+      ...proformas.map((reference) => ({
+        document: 'proforma' as const,
+        reference,
+      })),
+    ]);
+    const settled = settlements.filter(
+      ({ source }) => source.document === 'invoice',
     );
     const allocated = SettledObligations.of(settled).receiptReferences();
     const receipts =
       allocated.length === 0
         ? []
         : await this.salesDocuments.receiptsByReferences(allocated);
-    const records = new Map(
-      agreements.map((agreement) => [agreement.reference, agreement]),
-    );
-    return [...new Set([...invoices.keys(), ...records.keys()])]
+    const returns = new SalesReturns({
+      start,
+      parts,
+      decisions,
+      obligations: accountObligations(
+        await this.obligations.obligationsOf(proformas),
+        agreements,
+      ),
+      settlements,
+    });
+    return [...shown]
       .map((reference) =>
         invoiceItem(
           reference,
@@ -79,6 +120,7 @@ export class ListInvoicesHandler implements IQueryHandler<ListInvoicesQuery> {
             settled.filter(({ source }) => source.reference === reference),
           ),
           receipts,
+          returns.documentFlagsOf(returns.ofInvoice(reference)),
         ),
       )
       .toSorted(newestFirst);

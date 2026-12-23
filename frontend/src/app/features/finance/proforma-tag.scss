@@ -22,7 +22,8 @@
 
 .proforma-tag--awaiting,
 .proforma-tag--no-validity-date,
-.proforma-tag--no-detail-code {
+.proforma-tag--no-detail-code,
+.proforma-tag--return-before-start {
   background-color: var(--mat-sys-surface-container-high);
   color: var(--mat-sys-on-surface-variant);
 }
@@ -46,7 +47,8 @@
 .proforma-tag--incomplete-terms,
 .proforma-tag--invoice-to-convert,
 .proforma-tag--unallocated-receipt,
-.proforma-tag--bounced-cheque-awaiting {
+.proforma-tag--bounced-cheque-awaiting,
+.proforma-tag--undecided-return {
   background-color: var(--mat-sys-tertiary-container);
   color: var(--mat-sys-on-tertiary-container);
 }
@@ -57,7 +59,8 @@
 .proforma-tag--customer-mismatch,
 .proforma-tag--cheque-mismatch,
 .proforma-tag--receipt-mismatch,
-.proforma-tag--bounced-cheque {
+.proforma-tag--bounced-cheque,
+.proforma-tag--return-mismatch {
   background-color: var(--mat-sys-error-container);
   color: var(--mat-sys-on-error-container);
 }

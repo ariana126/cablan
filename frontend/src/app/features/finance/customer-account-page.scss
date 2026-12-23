@@ -115,6 +115,19 @@ table {
   min-inline-size: 10rem;
 }
 
+/* A return Nosa lost is named by its reference and a note: room for them, not one word per line. */
+.return__number--lost {
+  display: block;
+  min-inline-size: 9rem;
+}
+
+/* Why a return has no button yet: words where the button would be, wrapping like the flags. */
+.return__block {
+  display: block;
+  min-inline-size: 12rem;
+  color: var(--mat-sys-on-surface-variant);
+}
+
 .cell-text {
   overflow-wrap: anywhere;
 }

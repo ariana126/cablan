@@ -161,6 +161,7 @@ function settledFrom(detailCode: string, amount: bigint): SettledObligations {
       amount,
       receiptReference: 'rcp-9-1',
       awaitedBounces: [],
+      returnDecisionId: null,
       at: NOW,
     },
   ]);
@@ -181,6 +182,7 @@ function settledBy(account: CustomerAccount): SettledObligations {
         amount: settlement.amount,
         receiptReference: settlement.receiptReference,
         awaitedBounces: [],
+        returnDecisionId: null,
         at: settlement.at,
       })),
   );

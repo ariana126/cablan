@@ -1,7 +1,8 @@
 import { CustomerAccount } from '@finance/domain/customer-account.aggregate';
 import { CustomerAccountChanged } from '@finance/domain/exceptions/customer-account-changed.exception';
+import { ReturnAlreadyDecided } from '@finance/domain/exceptions/return-already-decided.exception';
 import { CustomerAccountRepository } from '@finance/domain/service/customer-account.repository';
-import { DomainEventDispatcher } from '@framework/application';
+import { DomainEventDispatcher, UnitOfWork } from '@framework/application';
 import { PrismaService } from '@framework/infrastructure';
 import { Injectable } from '@nestjs/common';
 import { TransactionHost } from '@nestjs-cls/transactional';
@@ -12,10 +13,11 @@ import {
   chequeWaitRow,
   CUSTOMER_ACCOUNT_INCLUDE,
   entryRow,
+  returnDecisionRow,
   setAsideRow,
   settlementRow,
-  settlementUndo,
   toAccountState,
+  undoColumns,
 } from './customer-account.mapper';
 import { isUniqueViolation } from './unique-violation';
 
@@ -24,7 +26,9 @@ import { isUniqueViolation } from './unique-violation';
  * `customer_account_settlement`, their set-asides in
  * `customer_account_set_aside` (each inserted once, then only undone or
  * brought back), their waits for bounced cheques (area 5) in
- * `customer_account_cheque_wait` and their history in
+ * `customer_account_cheque_wait`, their return decisions (area 7, inserted
+ * once, then only undone) in `customer_account_return_decision` and their
+ * history in
  * `customer_account_entry` (both appended).
  * Not a `PrismaEntityRepository`: a save is area 1's conditional write. The
  * row's `version` is its number of writes; a save inserts the row (a first
@@ -43,15 +47,26 @@ export class PrismaCustomerAccountRepository extends CustomerAccountRepository {
       TransactionalAdapterPrisma<PrismaService>
     >,
     private readonly dispatcher: DomainEventDispatcher,
+    private readonly unitOfWork: UnitOfWork,
   ) {
     super();
   }
 
+  /**
+   * Under the customer's lock no other write of the account commits between
+   * its queries; a write's first look, before the lock, reads one snapshot
+   * instead (the account refuses settlements its return decisions do not
+   * explain).
+   */
   async find(detailCode: string): Promise<CustomerAccount | null> {
-    const row = await this.txHost.tx.customerAccountRecord.findUnique({
-      where: { detailCode },
-      include: CUSTOMER_ACCOUNT_INCLUDE,
-    });
+    const read = () =>
+      this.txHost.tx.customerAccountRecord.findUnique({
+        where: { detailCode },
+        include: CUSTOMER_ACCOUNT_INCLUDE,
+      });
+    const row = this.txHost.isTransactionActive()
+      ? await read()
+      : await this.unitOfWork.readOnSnapshot(read);
     return row ? CustomerAccount.fromPersistence(toAccountState(row)) : null;
   }
 
@@ -60,6 +75,7 @@ export class PrismaCustomerAccountRepository extends CustomerAccountRepository {
     await this.txHost.withTransaction(async () => {
       try {
         await this.writeRecord(account);
+        await this.writeReturnDecisions(account);
         await this.writeSettlements(account);
         await this.writeSetAsides(account);
         await this.writeChequeWaits(account);
@@ -99,6 +115,44 @@ export class PrismaCustomerAccountRepository extends CustomerAccountRepository {
     if (count === 0) throw new CustomerAccountChanged(detailCode);
   }
 
+  /**
+   * (Area 7) the new ones after those stored, before the settlements and
+   * entries that name them; those undone since, only while still in force in
+   * the store — first, so a return undone and decided again in one save
+   * never looks decided twice. The row's version guard has already refused
+   * another write of this account, so a unique violation here is the same
+   * return decided on another one: `ReturnAlreadyDecided`.
+   */
+  private async writeReturnDecisions(account: CustomerAccount): Promise<void> {
+    const detailCode = account.detailCode();
+    for (const decision of account.returnDecisionsUndoneSinceLoad()) {
+      const { count } =
+        await this.txHost.tx.customerAccountReturnDecision.updateMany({
+          where: { id: decision.id, detailCode, undoneAt: null },
+          data: undoColumns(decision.undo),
+        });
+      if (count === 0) {
+        throw new Error(
+          `Return decision ${decision.id} of account ${detailCode} was already undone in the store`,
+        );
+      }
+    }
+    const made = account.returnDecisionsSinceLoad();
+    const stored = account.returnDecisions().length - made.length;
+    for (const [index, decision] of made.entries()) {
+      try {
+        await this.txHost.tx.customerAccountReturnDecision.create({
+          data: returnDecisionRow(decision, stored + index),
+        });
+      } catch (error) {
+        if (isUniqueViolation(error)) {
+          throw new ReturnAlreadyDecided(decision.partReference);
+        }
+        throw error;
+      }
+    }
+  }
+
   /** The new ones after those stored; those undone since, only while still active in the store. */
   private async writeSettlements(account: CustomerAccount): Promise<void> {
     const detailCode = account.detailCode();
@@ -113,7 +167,7 @@ export class PrismaCustomerAccountRepository extends CustomerAccountRepository {
       const { count } =
         await this.txHost.tx.customerAccountSettlement.updateMany({
           where: { id: settlement.id, detailCode, undoneAt: null },
-          data: settlementUndo(settlement),
+          data: undoColumns(settlement.undo),
         });
       if (count === 0) {
         throw new Error(

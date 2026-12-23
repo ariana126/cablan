@@ -33,6 +33,7 @@ import {
 import { exactRials } from '@finance/infrastructure/http/exact-rials';
 import { ApiProperty } from '@nestjs/swagger';
 
+import { ReturnPartView } from '../../customer-account/dto/return.view';
 import { ObligationSettlementView } from '../../proforma/dto/proforma.view';
 
 export class InvoiceCustomerView {
@@ -335,16 +336,26 @@ export class InvoiceDetailView extends InvoiceListItemView {
   openProformas: OpenProformaView[];
 
   @ApiProperty({
-    description: 'In Nosa, with a part without a pro-forma, nothing settled',
+    description:
+      'In Nosa, with a part without a pro-forma, nothing settled and no return of its own part decided',
     example: true,
   })
   canSaveTerms: boolean;
 
   @ApiProperty({
-    description: 'Terms in force, nothing settled',
+    description:
+      'Terms in force, nothing settled and no return of its own part decided',
     example: true,
   })
   canRemoveTerms: boolean;
+
+  @ApiProperty({
+    type: ReturnPartView,
+    isArray: true,
+    description:
+      'Its sales returns, of its own part and of its pro-formas’ alike — newest first, those not in Nosa last',
+  })
+  returns: ReturnPartView[];
 
   @ApiProperty({
     type: InvoiceHistoryEntryView,
@@ -366,6 +377,7 @@ export class InvoiceDetailView extends InvoiceListItemView {
       ),
       canSaveTerms: detail.canSaveTerms,
       canRemoveTerms: detail.canRemoveTerms,
+      returns: detail.returns.map((part) => ReturnPartView.of(part)),
       history: detail.history.map((entry) => InvoiceHistoryEntryView.of(entry)),
     };
   }

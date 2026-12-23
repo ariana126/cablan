@@ -17,15 +17,16 @@ import { IQueryHandler, QueryHandler } from '@nestjs/cqrs';
 import { AccountDocuments, accountObligations } from '../account-obligations';
 import { customerNameOf, standingOf } from '../account-standing';
 import { CustomerAccountListItem } from '../customer-account.read-model';
+import { SalesReturns } from '../sales-returns';
 import { ListCustomerAccountsQuery } from './list-customer-accounts.query';
 
 /**
  * The customers finance knows (area 4, the contract's
  * `GET /finance/customer-accounts`): every detail code of a pro-forma (any
  * status), a receipt or (area 3b) an invoice with terms in force dated on or
- * after the start date, and every one with an account record — by detail code, each with its totals and flags
+ * after the start date, or (area 7) a sales return, and every one with an account record — by detail code, each with its totals and flags
  * (`standingOf`). One read of the pro-formas, one of every customer's
- * receipts (never one per customer), one of the invoices with terms (none
+ * receipts (never one per customer), one of every sales return, one of the invoices with terms (none
  * when none has), one of the accounts and one of the obligations concerned. Reading never writes.
  */
 @QueryHandler(ListCustomerAccountsQuery)
@@ -48,7 +49,11 @@ export class ListCustomerAccountsHandler implements IQueryHandler<ListCustomerAc
     const receipts = allReceipts.filter((receipt) =>
       start.includes(receipt.date),
     );
+    const parts = await this.salesDocuments.returnsSince(start);
     const accounts = await this.accounts.all();
+    const decisions = accounts.flatMap((account) =>
+      account.returnDecisions().filter((decision) => decision.inForce),
+    );
     const settlements = accounts.flatMap((account) =>
       activeSettlementsOf(account),
     );
@@ -69,12 +74,23 @@ export class ListCustomerAccountsHandler implements IQueryHandler<ListCustomerAc
         ...settlements.flatMap(({ source }) =>
           source.document === 'proforma' ? [source.reference] : [],
         ),
+        ...decisions.flatMap(({ proformaReference }) =>
+          proformaReference === null ? [] : [proformaReference],
+        ),
       ]),
     ]);
     const documents = new AccountDocuments(proformas, invoices);
     const obligations = accountObligations(proformaObligations, agreements);
+    const returns = new SalesReturns({
+      start,
+      parts,
+      decisions,
+      obligations,
+      settlements,
+    });
+    const returned = parts.filter((part) => start.includes(part.date));
     const codes = new Set<string>([
-      ...[...proformas, ...invoices].flatMap(({ customer }) =>
+      ...[...proformas, ...invoices, ...returned].flatMap(({ customer }) =>
         customer === null ? [] : [customer.detailCode],
       ),
       ...receipts.map((receipt) => receipt.customer.detailCode),
@@ -94,19 +110,26 @@ export class ListCustomerAccountsHandler implements IQueryHandler<ListCustomerAc
               CustomerAccount.opened(code),
             obligations,
             settlements,
+            returns: returns
+              .ofAccount(code)
+              .flatMap((each) => returns.flagsOf(each)),
           },
-          customerNameOf(code, receipts, [...proformas, ...invoices]),
+          customerNameOf(code, receipts, [
+            ...proformas,
+            ...invoices,
+            ...returned,
+          ]),
         ),
       );
   }
 }
 
-/** An account's active allocations and credit spends, as the obligation settlements answer them. */
+/** An account's active allocations, credit spends and returns (area 7), as the obligation settlements answer them. */
 export function activeSettlementsOf(
   account: CustomerAccount,
 ): ActiveSettlement[] {
   return account.activeSettlements().flatMap((settlement) =>
-    settlement.kind === 'credit-move'
+    settlement.kind === 'credit-move' || settlement.kind === 'return-credit'
       ? []
       : [
           {
@@ -121,6 +144,7 @@ export function activeSettlementsOf(
               settlement.receiptReference === null
                 ? []
                 : account.awaitedBounces(settlement.receiptReference),
+            returnDecisionId: settlement.returnDecisionId,
             at: settlement.at,
           },
         ],

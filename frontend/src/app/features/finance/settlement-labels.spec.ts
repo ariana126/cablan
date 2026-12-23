@@ -8,6 +8,7 @@ import {
   methodsText,
   obligationKindText,
   obligationStateText,
+  obligationTitle,
   termAmountText,
   termDueText,
   termsStateText,
@@ -111,6 +112,7 @@ describe('the settlement vocabulary', () => {
     ['stepped-back', 'خارج از محاسبه — برگشت به در انتظار تأیید'],
     ['voided', 'خارج از محاسبه — باطل'],
     ['closed', 'خارج از محاسبه — مختومه'],
+    ['return-undone', 'خارج از محاسبه — برگشت تصمیم مرجوعی'],
   ] as const)('says an obligation taken out by %s is out, and why', (outReason, shown) => {
     expect(
       obligationStateText({ ...OBLIGATION, state: 'out', outReason, outAt: '2026-12-14T06:30Z' }),
@@ -142,5 +144,25 @@ describe('the settlement vocabulary', () => {
 
   it('says an active obligation is active', () => {
     expect(obligationStateText(OBLIGATION)).toBe('فعال');
+  });
+});
+
+describe('obligationTitle', () => {
+  it('is the term’s own, for one no invoice made', () => {
+    expect(obligationTitle(OBLIGATION)).toBe('پیش‌پرداخت');
+    expect(
+      obligationTitle({ ...OBLIGATION, kind: 'forecast', termTitle: 'پیش‌بینی مرجوعی 7811' }),
+    ).toBe('پیش‌بینی مرجوعی 7811');
+  });
+
+  it('adds the invoice a firm one came from, by its reference once Nosa lost it', () => {
+    const instalment: AppObligation = { ...OBLIGATION, termTitle: 'قسط 1' };
+
+    expect(
+      obligationTitle({ ...instalment, invoice: { reference: 'inv-10347', number: '10347' } }),
+    ).toBe('قسط 1 فاکتور 10347');
+    expect(
+      obligationTitle({ ...instalment, invoice: { reference: 'inv-10301', number: null } }),
+    ).toBe('قسط 1 فاکتور inv-10301');
   });
 });

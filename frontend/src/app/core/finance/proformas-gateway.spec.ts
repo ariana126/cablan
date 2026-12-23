@@ -3,6 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { UNDECIDED_RETURN } from '../../features/finance/testing/return-part';
 import {
   AppConversionProposal,
   AppProforma,
@@ -115,6 +116,7 @@ describe('ProformasGateway', () => {
       reason: null,
       approvalDate: '2026-12-01',
       invoice: null,
+      salesReturn: null,
     };
 
     it('reads it by reference, with the moves allowed now and its history newest first', () => {
@@ -157,6 +159,7 @@ describe('ProformasGateway', () => {
           reason: null,
           approvalDate: null,
           invoice: null,
+          salesReturn: null,
         },
       ]);
     });
@@ -334,6 +337,7 @@ describe('ProformasGateway', () => {
       status: 'not-converted',
       canConvert: true,
       canUndo: false,
+      returns: [UNDECIDED_RETURN],
     };
 
     it('reads the invoices Nosa links to the pro-forma, and where each obligation came from', () => {
@@ -351,6 +355,7 @@ describe('ProformasGateway', () => {
         status: 'converted',
         canConvert: false,
         canUndo: true,
+        returns: [],
       };
       httpMock.expectOne('/api/finance/proformas/r1').flush({
         ...PROFORMA,
@@ -393,6 +398,34 @@ describe('ProformasGateway', () => {
         outInvoice: null,
       });
       expect(detail?.history[0].invoice).toEqual({ reference: 'inv-10301', number: '10301' });
+      expect(detail?.history[0].salesReturn).toBeNull();
+    });
+
+    // Finance area 7.
+    it('names the return behind a history entry, and the number of one that settled an obligation', () => {
+      const salesReturn = {
+        reference: 'ret-7811-1',
+        number: null,
+        invoice: { reference: 'inv-10412', number: '10412' },
+      };
+      const settlement = {
+        id: 's3',
+        kind: 'return',
+        amount: 7000000,
+        accountDetailCode: '02/1/002',
+        receipt: null,
+        returnNumber: '7811',
+      };
+      let detail: AppProformaDetail | undefined;
+      gateway.get('r1').subscribe((value) => (detail = value));
+      httpMock.expectOne('/api/finance/proformas/r1').flush({
+        ...PROFORMA,
+        obligations: [{ id: 'o1', kind: 'firm', settlements: [settlement] }],
+        history: [{ move: 'decide-return', salesReturn }],
+      });
+
+      expect(detail?.obligations[0].settlements).toEqual([settlement]);
+      expect(detail?.history[0]).toMatchObject({ move: 'decide-return', salesReturn });
     });
 
     it('reads what settles each firm obligation, and nothing of the kind for a forecast (area 4)', () => {

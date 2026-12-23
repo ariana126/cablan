@@ -338,6 +338,25 @@ export const PROBLEM = {
   settlementNotFound: 'https://my-api-doc.dev/problems/settlement-not-found',
   settlementAlreadyUndone: 'https://my-api-doc.dev/problems/settlement-already-undone',
   creditAlreadySpent: 'https://my-api-doc.dev/problems/credit-already-spent',
+  /** Finance area 7 — a sales return's decision: which return (404), what the page showed of it
+   * (409), why it can't be decided, and its amounts. */
+  returnNotFound: 'https://my-api-doc.dev/problems/return-not-found',
+  returnAmountChanged: 'https://my-api-doc.dev/problems/return-amount-changed',
+  returnAlreadyDecided: 'https://my-api-doc.dev/problems/return-already-decided',
+  returnBeforeStart: 'https://my-api-doc.dev/problems/return-before-start',
+  returnInvoiceNotConverted: 'https://my-api-doc.dev/problems/return-invoice-not-converted',
+  returnInvoiceWithoutTerms: 'https://my-api-doc.dev/problems/return-invoice-without-terms',
+  returnChequeUndecided: 'https://my-api-doc.dev/problems/return-cheque-undecided',
+  /** An obligation the decision names that the returned invoice's own terms don't have. */
+  invoiceObligationNotFound: 'https://my-api-doc.dev/problems/invoice-obligation-not-found',
+  returnReductionMismatch: 'https://my-api-doc.dev/problems/return-reduction-mismatch',
+  returnForecastAmountInvalid: 'https://my-api-doc.dev/problems/return-forecast-amount-invalid',
+  returnForecastBeforeReturn: 'https://my-api-doc.dev/problems/return-forecast-before-return',
+  /** Its undo. */
+  returnDecisionNotFound: 'https://my-api-doc.dev/problems/return-decision-not-found',
+  returnedForecastConverted: 'https://my-api-doc.dev/problems/returned-forecast-converted',
+  /** A conversion's undo, or a write of an invoice's terms, while a return of it is decided. */
+  invoiceReturnDecided: 'https://my-api-doc.dev/problems/invoice-return-decided',
   /** Setting a receipt aside and bringing it back. */
   receiptHasSettlements: 'https://my-api-doc.dev/problems/receipt-has-settlements',
   receiptAlreadySetAside: 'https://my-api-doc.dev/problems/receipt-already-set-aside',

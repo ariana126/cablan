@@ -107,6 +107,12 @@ const INVOICE_OBLIGATION_REF = {
   title: 'قسط 1 فاکتور 10800',
 };
 
+const SALES_RETURN = {
+  reference: 'ret-7811-1',
+  number: '7811',
+  invoice: { reference: 'inv-10412', number: '10412' },
+};
+
 function account(receipts: AppReceipt[], settlements: AppSettlement[] = []): AppCustomerAccount {
   return {
     detailCode: '02/1/002',
@@ -120,6 +126,7 @@ function account(receipts: AppReceipt[], settlements: AppSettlement[] = []): App
     receipts,
     obligations: [],
     settlements,
+    returns: [],
     history: [],
   };
 }
@@ -149,6 +156,9 @@ describe('the customer account vocabulary', () => {
       'customer-mismatch',
       'bounced-cheque',
       'bounced-cheque-awaiting',
+      'undecided-return',
+      'return-mismatch',
+      'return-before-start',
     ]);
     expect(ACCOUNT_FLAG_FIXES['bounced-cheque']).toBe(
       'چکی که از آن تسویه شده برگشت خورده است؛ در بخش «دریافت‌ها» آن را به پرداخت‌نشده برگردانید یا در انتظار وصول بگذارید.',
@@ -169,6 +179,15 @@ describe('the customer account vocabulary', () => {
     expect(receiptFlagsText({ ...CHEQUE, flags: ['bounced-cheque-awaiting'] })).toBe(
       'چک برگشتی در انتظار وصول',
     );
+  });
+
+  // Finance area 7.
+  it('names the three flags of its returns, and leads the first two to «مرجوعی‌ها»', () => {
+    expect(accountFlagsText(['undecided-return', 'return-mismatch', 'return-before-start'])).toBe(
+      'مرجوعی تعیین‌تکلیف‌نشده، مغایرت مرجوعی، مرجوعی فاکتور پیش از شروع',
+    );
+    expect(ACCOUNT_FLAG_FIXES['undecided-return']).toContain('«مرجوعی‌ها»');
+    expect(ACCOUNT_FLAG_FIXES['return-mismatch']).toContain('«مرجوعی‌ها»');
   });
 
   it.each([
@@ -240,6 +259,7 @@ describe('the customer account vocabulary', () => {
         by: '',
         receipt: { ...RECEIPT_REF, label: 'دریافت سند 520 (2)' },
         obligation: OBLIGATION_REF,
+        salesReturn: null,
       };
 
       expect(receiptLabels(account([RECEIPT], [settlement])).get('rcp-520-1')).toBe(
@@ -274,6 +294,7 @@ describe('the customer account vocabulary', () => {
       kind: 'allocation',
       receipt: RECEIPT_REF,
       obligation: INVOICE_OBLIGATION_REF,
+      salesReturn: null,
     } as const;
 
     expect(proformaNumberText(INVOICE_OBLIGATION_REF)).toBe('-');
@@ -294,6 +315,7 @@ describe('the customer account vocabulary', () => {
         amount: 5000000,
         receipt: RECEIPT_REF,
         obligation: INVOICE_OBLIGATION_REF,
+        salesReturn: null,
       }),
     ).toBe('تخصیص دریافت سند 520 به قسط 1 فاکتور 10800: ۵٬۰۰۰٬۰۰۰');
   });
@@ -305,7 +327,7 @@ describe('the customer account vocabulary', () => {
   });
 
   describe('settlements', () => {
-    const base = { id: 's', amount: 1, at: '', by: '' };
+    const base = { id: 's', amount: 1, at: '', by: '', salesReturn: null };
 
     it.each([
       [
@@ -326,6 +348,26 @@ describe('the customer account vocabulary', () => {
     });
   });
 
+  // Finance area 7: a return's decision settles an obligation, or gives credit.
+  it('names a return’s two settlements by the return', () => {
+    expect(
+      settlementText({
+        kind: 'return',
+        receipt: null,
+        obligation: OBLIGATION_REF,
+        salesReturn: SALES_RETURN,
+      }),
+    ).toBe('کسر مرجوعی 7811 از پیش‌پرداخت پیش‌فاکتور 1405090801');
+    expect(
+      settlementText({
+        kind: 'return-credit',
+        receipt: null,
+        obligation: null,
+        salesReturn: { ...SALES_RETURN, number: null },
+      }),
+    ).toBe('اعتبار مرجوعی ret-7811-1');
+  });
+
   describe('history', () => {
     const entry = (
       action: AppAccountEntry['action'],
@@ -338,6 +380,7 @@ describe('the customer account vocabulary', () => {
       amount: 13000000,
       receipt: RECEIPT_REF,
       obligation: OBLIGATION_REF,
+      salesReturn: null,
       ...fields,
     });
 
@@ -385,6 +428,16 @@ describe('the customer account vocabulary', () => {
         { amount: null, obligation: null, receipt: { ...RECEIPT_REF, label: 'چک 594227' } },
         'در انتظار وصول: چک 594227',
       ],
+      [
+        'decide-return',
+        { amount: 20000000, obligation: null, receipt: null, salesReturn: SALES_RETURN },
+        'تعیین تکلیف مرجوعی 7811 فاکتور 10412',
+      ],
+      [
+        'undo-return',
+        { amount: 20000000, obligation: null, receipt: null, salesReturn: SALES_RETURN },
+        'برگشت تصمیم مرجوعی 7811 فاکتور 10412',
+      ],
     ] as const)('words a %s entry', (action, fields, text) => {
       expect(historyEntryText(entry(action, fields))).toBe(text);
     });
@@ -397,6 +450,7 @@ describe('the customer account vocabulary', () => {
       amount: 13000000,
       accountDetailCode: '02/1/002',
       receipt: RECEIPT_REF,
+      returnNumber: null,
     };
 
     expect(obligationSourceText(allocation)).toBe('دریافت سند 520 (واریز به ملی 6007)');
@@ -409,6 +463,9 @@ describe('the customer account vocabulary', () => {
     expect(obligationSourceText({ ...allocation, kind: 'credit-spend', receipt: null })).toBe(
       'اعتبار حساب مشتری',
     );
+    const ofReturn = { ...allocation, kind: 'return', receipt: null } as const;
+    expect(obligationSourceText({ ...ofReturn, returnNumber: '7811' })).toBe('مرجوعی 7811');
+    expect(obligationSourceText(ofReturn)).toBe('مرجوعی (در نوسا یافت نشد)');
   });
 
   describe('parseRialAmount', () => {

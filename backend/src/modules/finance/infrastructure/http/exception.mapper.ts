@@ -27,6 +27,7 @@ import { InvoiceAmountZero } from '@finance/domain/exceptions/invoice-amount-zer
 import { InvoiceConversionNotFound } from '@finance/domain/exceptions/invoice-conversion-not-found.exception';
 import { InvoiceHasOwnTerms } from '@finance/domain/exceptions/invoice-has-own-terms.exception';
 import { InvoiceObligationNotFound } from '@finance/domain/exceptions/invoice-obligation-not-found.exception';
+import { InvoiceReturnDecided } from '@finance/domain/exceptions/invoice-return-decided.exception';
 import { InvoiceSettledFromAnotherAccount } from '@finance/domain/exceptions/invoice-settled-from-another-account.exception';
 import { InvoiceStillConverted } from '@finance/domain/exceptions/invoice-still-converted.exception';
 import { InvoiceTermDueBeforeInvoice } from '@finance/domain/exceptions/invoice-term-due-before-invoice.exception';
@@ -52,6 +53,18 @@ import { ReceiptHasSettlements } from '@finance/domain/exceptions/receipt-has-se
 import { ReceiptIsSetAside } from '@finance/domain/exceptions/receipt-is-set-aside.exception';
 import { ReceiptNotFound } from '@finance/domain/exceptions/receipt-not-found.exception';
 import { ReceiptNotSetAside } from '@finance/domain/exceptions/receipt-not-set-aside.exception';
+import { ReturnAlreadyDecided } from '@finance/domain/exceptions/return-already-decided.exception';
+import { ReturnAmountChanged } from '@finance/domain/exceptions/return-amount-changed.exception';
+import { ReturnBeforeStart } from '@finance/domain/exceptions/return-before-start.exception';
+import { ReturnChequeUndecided } from '@finance/domain/exceptions/return-cheque-undecided.exception';
+import { ReturnDecisionNotFound } from '@finance/domain/exceptions/return-decision-not-found.exception';
+import { ReturnForecastAmountInvalid } from '@finance/domain/exceptions/return-forecast-amount-invalid.exception';
+import { ReturnForecastBeforeReturn } from '@finance/domain/exceptions/return-forecast-before-return.exception';
+import { ReturnInvoiceNotConverted } from '@finance/domain/exceptions/return-invoice-not-converted.exception';
+import { ReturnInvoiceWithoutTerms } from '@finance/domain/exceptions/return-invoice-without-terms.exception';
+import { ReturnNotFound } from '@finance/domain/exceptions/return-not-found.exception';
+import { ReturnReductionMismatch } from '@finance/domain/exceptions/return-reduction-mismatch.exception';
+import { ReturnedForecastConverted } from '@finance/domain/exceptions/returned-forecast-converted.exception';
 import { SalesDataUnavailable } from '@finance/domain/exceptions/sales-data-unavailable.exception';
 import { SalesInvoiceAmountChanged } from '@finance/domain/exceptions/sales-invoice-amount-changed.exception';
 import { SalesInvoiceNotFound } from '@finance/domain/exceptions/sales-invoice-not-found.exception';
@@ -77,6 +90,7 @@ import {
   deliveryInUseDetail,
   FINANCE_PROBLEMS,
   FinanceProblem,
+  returnReductionMismatchDetail,
   settlementDeliveryNotFoundDetail,
 } from './finance-problems';
 
@@ -180,13 +194,28 @@ const PROBLEM_OF: ReadonlyArray<[ExceptionClass, FinanceProblem]> = [
   // Area 6.
   [SalesPlanRangeInvalid, FINANCE_PROBLEMS.salesPlanRangeInvalid],
   [SalesPlanRangeTooLong, FINANCE_PROBLEMS.salesPlanRangeTooLong],
+  // Area 7.
+  [ReturnNotFound, FINANCE_PROBLEMS.returnNotFound],
+  [ReturnAmountChanged, FINANCE_PROBLEMS.returnAmountChanged],
+  [ReturnAlreadyDecided, FINANCE_PROBLEMS.returnAlreadyDecided],
+  [ReturnBeforeStart, FINANCE_PROBLEMS.returnBeforeStart],
+  [ReturnInvoiceNotConverted, FINANCE_PROBLEMS.returnInvoiceNotConverted],
+  [ReturnInvoiceWithoutTerms, FINANCE_PROBLEMS.returnInvoiceWithoutTerms],
+  [ReturnChequeUndecided, FINANCE_PROBLEMS.returnChequeUndecided],
+  [ReturnReductionMismatch, FINANCE_PROBLEMS.returnReductionMismatch],
+  [ReturnForecastAmountInvalid, FINANCE_PROBLEMS.returnForecastAmountInvalid],
+  [ReturnForecastBeforeReturn, FINANCE_PROBLEMS.returnForecastBeforeReturn],
+  [ReturnDecisionNotFound, FINANCE_PROBLEMS.returnDecisionNotFound],
+  [ReturnedForecastConverted, FINANCE_PROBLEMS.returnedForecastConverted],
+  [InvoiceReturnDecided, FINANCE_PROBLEMS.invoiceReturnDecided],
   // A row naming a pro-forma not in the sales data now: area 1's problem.
   [SettlementProformaNotFound, FINANCE_PROBLEMS.proformaNotFound],
 ];
 
 /**
  * Finance's problems, each `detail` the Persian sentence the user reads —
- * built from the exception where it names a delivery (and, for
+ * built from the exception where it names a delivery or a return's required
+ * total (and, for
  * `delivery-in-use`, the terms naming it, also sent as `terms`); area 4's
  * `obligation-settled` sends the settled obligations' titles as
  * `obligations`.
@@ -235,6 +264,14 @@ export class FinanceExceptionMapper implements ExceptionMapper {
         problem.title,
         problem.status,
         settlementDeliveryNotFoundDetail(exception.deliveryNumber),
+      );
+    }
+    if (exception instanceof ReturnReductionMismatch) {
+      return new ProblemDetail(
+        problem.type,
+        problem.title,
+        problem.status,
+        returnReductionMismatchDetail(exception.required),
       );
     }
     if (exception instanceof ObligationSettled) {

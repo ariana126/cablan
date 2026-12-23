@@ -36,6 +36,7 @@ function context(settled = SettledObligations.none()): ProformaWriteContext {
     by: { userId: 'user-1', name: 'فرهادی' },
     at: NOW,
     settled,
+    invoicesWithDecidedReturns: new Set<string>(),
   };
 }
 
@@ -52,6 +53,7 @@ function settlementOn(
     amount,
     receiptReference: 'rcp-520-1',
     awaitedBounces: [],
+    returnDecisionId: null,
     at: NOW,
   };
 }

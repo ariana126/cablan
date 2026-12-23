@@ -11,6 +11,7 @@ import {
   SalesPlanView,
 } from '../../api/model';
 import { AppBouncedChequeFlag, AppChequeState } from './customer-accounts-gateway';
+import { AppDocumentReturnFlag } from './return-part';
 
 /** A row per Jalali month, or per day. */
 export type AppSalesPlanPeriod = 'month' | 'day';
@@ -67,7 +68,8 @@ export type AppSalesPlanDecisionKind =
   | 'proforma-mismatch'
   | 'proforma-missing'
   | 'incomplete-terms'
-  | 'sales-invoice-mismatch';
+  | 'sales-invoice-mismatch'
+  | AppDocumentReturnFlag;
 
 export interface AppSalesPlanDecision extends AppSalesPlanRecord {
   readonly kind: AppSalesPlanDecisionKind;

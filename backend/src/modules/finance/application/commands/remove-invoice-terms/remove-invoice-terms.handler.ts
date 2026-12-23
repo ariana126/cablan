@@ -1,4 +1,5 @@
 import { InvoiceConversionReader } from '@finance/application/service/invoice-conversion.reader';
+import { ReturnDecisionReader } from '@finance/application/service/return-decision.reader';
 import {
   FINANCE_START_DATES,
   type FinanceStartDates,
@@ -30,6 +31,7 @@ export class RemoveInvoiceTermsHandler implements ICommandHandler<RemoveInvoiceT
     private readonly agreements: InvoiceAgreementRepository,
     private readonly settlements: ObligationSettlements,
     private readonly conversions: InvoiceConversionReader,
+    private readonly returnDecisions: ReturnDecisionReader,
     private readonly displayNames: DisplayNameProvider,
     private readonly clock: Clock,
     private readonly unitOfWork: UnitOfWork,
@@ -43,6 +45,7 @@ export class RemoveInvoiceTermsHandler implements ICommandHandler<RemoveInvoiceT
         agreements: this.agreements,
         settlements: this.settlements,
         conversions: this.conversions,
+        returnDecisions: this.returnDecisions,
         displayNames: this.displayNames,
         clock: this.clock,
         unitOfWork: this.unitOfWork,

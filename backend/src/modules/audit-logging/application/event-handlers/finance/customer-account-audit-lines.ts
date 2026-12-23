@@ -19,15 +19,23 @@ import { OpeningCreditSet } from '@finance/domain/events/opening-credit-set.even
 import { ReceiptAllocated } from '@finance/domain/events/receipt-allocated.event';
 import { ReceiptBroughtBack } from '@finance/domain/events/receipt-brought-back.event';
 import { ReceiptSetAside } from '@finance/domain/events/receipt-set-aside.event';
+import { ReturnDecided } from '@finance/domain/events/return-decided.event';
+import { ReturnDecisionUndone } from '@finance/domain/events/return-decision-undone.event';
+import { ReturnSnapshot } from '@finance/domain/events/return-snapshot';
+
+import { jalaliDayOf } from './proforma-audit-lines';
 
 const LINE_SEPARATOR = '؛ ';
+const PART_SEPARATOR = '، ';
 
 /*
  * A customer account's lines (finance area 4, design §5.5), values as they
  * stood at the write: `receipt` («دریافت سند 520 (واریز به ملی 6007)»),
  * `allocations` («پیش‌پرداخت پیش‌فاکتور 1405090801: 13,000,000؛ …», a credit
  * spend's rows too), `obligation`, `amount`, `openingCredit` (old → new) and
- * `reason` (only when given). Amounts grouped with «,», digits Latin.
+ * `reason` (only when given). A return's (area 7): `salesReturn` («مرجوعی 7811
+ * فاکتور 10347»), then what it did — `obligations` (as `allocations`),
+ * `credit`, `forecast` («20,000,000، 1405/12/19»). Amounts grouped with «,», digits Latin.
  */
 
 /** «<name> (<detailCode>)», or the code alone when the sales data gave no name. */
@@ -134,6 +142,41 @@ export function chequeAwaitingCollectionChanges(
   event: ChequeAwaitingCollection,
 ): AuditChange[] {
   return [receiptLine(event.receipt), ...reasonLine(event)];
+}
+
+/** What the return took off which obligations, the credit it gave and what went back to forecast, each only when it did. */
+export function returnDecidedChanges(event: ReturnDecided): AuditChange[] {
+  const { reductions, credit, forecast } = event;
+  return [
+    returnLine(event.salesReturn),
+    ...(reductions.length === 0
+      ? []
+      : [added('obligations', amountsLine(reductions))]),
+    ...(credit === null ? [] : [added('credit', rials(credit))]),
+    ...(forecast === null
+      ? []
+      : [
+          added(
+            'forecast',
+            `${rials(forecast.amount)}${PART_SEPARATOR}${jalaliDayOf(forecast.date)}`,
+          ),
+        ]),
+  ];
+}
+
+export function returnDecisionUndoneChanges(
+  event: ReturnDecisionUndone,
+): AuditChange[] {
+  return [returnLine(event.salesReturn), ...reasonLine(event)];
+}
+
+/** The return and its invoice, each by its reference when the sales data no longer gives its number. */
+function returnLine(salesReturn: ReturnSnapshot): AuditChange {
+  const { number, reference, invoiceNumber, invoiceReference } = salesReturn;
+  return added(
+    'salesReturn',
+    `مرجوعی ${number ?? reference} فاکتور ${invoiceNumber ?? invoiceReference}`,
+  );
 }
 
 function added(field: string, newValue: string): AuditChange {

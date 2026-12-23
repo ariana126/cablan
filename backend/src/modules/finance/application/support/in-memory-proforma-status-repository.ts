@@ -121,11 +121,13 @@ export class InMemoryProformaStatusRepository
         return {
           reference: state.reference,
           status: state.status,
+          version: record.version(),
           approvalDate: state.approvalDate,
           terms: state.terms,
           deliveries: state.deliveries,
           activeObligationsTotal: record.activeObligationsTotal(),
           activeConversionSurplus: record.activeConversionSurplus(),
+          returnedTotal: record.returnedTotal(),
           activeConversions: record.activeConversions().map((conversion) => ({
             invoiceReference: conversion.invoiceReference,
             invoiceAmount: conversion.invoiceAmount,
@@ -158,6 +160,7 @@ function copied(state: ProformaStatusState): ProformaStatusState {
         outAt: obligation.outAt,
         outVersion: obligation.outVersion,
         conversionId: obligation.conversionId,
+        returnDecisionId: obligation.returnDecisionId,
       }),
     ),
     conversions: state.conversions.map((conversion) =>

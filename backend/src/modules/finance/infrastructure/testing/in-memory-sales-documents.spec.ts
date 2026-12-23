@@ -5,6 +5,7 @@ import {
   HeldChequeMove,
   HeldInvoice,
   HeldProforma,
+  HeldReturn,
   InMemorySalesDocuments,
 } from './in-memory-sales-documents';
 
@@ -604,5 +605,232 @@ describe('InMemorySalesDocuments cheque moves (area 5)', () => {
     ]);
 
     expect(standing?.bounce?.reference).toBe('chq-530-594227-b2');
+  });
+});
+
+/** An invoice of 20,000,000 linked to no pro-forma. */
+function heldInvoice(number: string, date = '2026-12-29'): HeldInvoice {
+  return { number, date, totalAmount: 20_000_000n, lines: [] };
+}
+
+/** The source holding `returns`, beside invoices 10412, 10413 and one from before the start. */
+function holding(...returns: HeldReturn[]): InMemorySalesDocuments {
+  const sut = new InMemorySalesDocuments();
+  sut.replaceWith([
+    ELECTRIC_PARS,
+    NOOR_TABAN_SERIES_10,
+    NOOR_TABAN_BEFORE_START,
+  ]);
+  sut.replaceInvoicesWith([
+    heldInvoice('10412'),
+    heldInvoice('10413'),
+    heldInvoice('9001', '2026-10-01'),
+  ]);
+  sut.replaceReturnsWith(returns);
+  return sut;
+}
+
+describe('InMemorySalesDocuments returns (area 7)', () => {
+  const ASGHAR = { detailCode: '02/5/647', name: 'اصغر' };
+
+  function salesReturn(
+    lines: HeldReturn['lines'],
+    overrides: Partial<HeldReturn> = {},
+  ): HeldReturn {
+    return {
+      number: '7811',
+      date: '2027-01-10',
+      customer: ASGHAR,
+      lines,
+      ...overrides,
+    };
+  }
+
+  it('answers a return with its invoice, pro-forma and customer', async () => {
+    const sut = holding(
+      salesReturn([
+        {
+          invoiceNumber: '10412',
+          proformaNumber: '1405090801',
+          amount: 20_000_000n,
+        },
+      ]),
+    );
+
+    const answered = await sut.returnsSince(START);
+
+    expect(answered).toEqual([
+      {
+        reference: 'ret-7811-10412-1405090801',
+        number: '7811',
+        date: CalendarDate.fromString('2027-01-10'),
+        customer: ASGHAR,
+        invoice: {
+          reference: 'inv-10412',
+          number: '10412',
+          date: CalendarDate.fromString('2026-12-29'),
+        },
+        proforma: { reference: 'in-memory-1', number: '1405090801' },
+        amount: 20_000_000n,
+      },
+    ]);
+  });
+
+  it('answers one return over two invoices as two parts', async () => {
+    const sut = holding(
+      salesReturn([
+        { invoiceNumber: '10412', proformaNumber: null, amount: 3_000_000n },
+        { invoiceNumber: '10413', proformaNumber: null, amount: 4_000_000n },
+      ]),
+    );
+
+    const answered = await sut.returnsSince(START);
+
+    expect(answered.map((part) => [part.reference, part.amount])).toEqual([
+      ['ret-7811-10412-0', 3_000_000n],
+      ['ret-7811-10413-0', 4_000_000n],
+    ]);
+  });
+
+  it('sums two lines of one invoice', async () => {
+    const line = { invoiceNumber: '10412', proformaNumber: '1405090801' };
+    const sut = holding(
+      salesReturn([
+        { ...line, amount: 3_000_000n },
+        { ...line, amount: 4_500_000n },
+      ]),
+    );
+
+    const answered = await sut.returnsSince(START);
+
+    expect(answered.map((part) => part.amount)).toEqual([7_500_000n]);
+  });
+
+  it('answers linked and unlinked lines of one invoice as two parts', async () => {
+    const sut = holding(
+      salesReturn([
+        {
+          invoiceNumber: '10412',
+          proformaNumber: '1405090801',
+          amount: 3_000_000n,
+        },
+        { invoiceNumber: '10412', proformaNumber: null, amount: 4_000_000n },
+      ]),
+    );
+
+    const answered = await sut.returnsSince(START);
+
+    expect(
+      answered.map((part) => [
+        part.reference,
+        part.proforma?.number ?? null,
+        part.amount,
+      ]),
+    ).toEqual([
+      ['ret-7811-10412-1405090801', '1405090801', 3_000_000n],
+      ['ret-7811-10412-0', null, 4_000_000n],
+    ]);
+  });
+
+  it.each([
+    ['of another series', '1405090501'],
+    ['from before the start', '1405072001'],
+    ['the sales data does not hold', '9999'],
+  ])(
+    'counts a pro-forma %s as none, with the unlinked lines',
+    async (_, proformaNumber) => {
+      const sut = holding(
+        salesReturn([
+          { invoiceNumber: '10412', proformaNumber, amount: 3_000_000n },
+          { invoiceNumber: '10412', proformaNumber: null, amount: 1_000_000n },
+        ]),
+      );
+
+      const answered = await sut.returnsSince(START);
+
+      expect(
+        answered.map((part) => [part.reference, part.proforma, part.amount]),
+      ).toEqual([['ret-7811-10412-0', null, 4_000_000n]]);
+    },
+  );
+
+  it.each([
+    ['naming none', null],
+    ['naming one the sales data does not hold', '8888'],
+  ])(
+    'answers a line %s as a part with no invoice',
+    async (_, invoiceNumber) => {
+      const sut = holding(
+        salesReturn([
+          { invoiceNumber, proformaNumber: null, amount: 3_000_000n },
+        ]),
+      );
+
+      const answered = await sut.returnsSince(START);
+
+      expect(answered.map((part) => [part.reference, part.invoice])).toEqual([
+        ['ret-7811-0-0', null],
+      ]);
+    },
+  );
+
+  it('names an invoice from before the start', async () => {
+    const sut = holding(
+      salesReturn([
+        { invoiceNumber: '9001', proformaNumber: null, amount: 3_000_000n },
+      ]),
+    );
+
+    const [part] = await sut.returnsSince(START);
+
+    expect(part.invoice?.date).toEqual(CalendarDate.fromString('2026-10-01'));
+  });
+
+  it('leaves a return from before the start out, except by reference', async () => {
+    const sut = holding(
+      salesReturn(
+        [{ invoiceNumber: '9001', proformaNumber: null, amount: 3_000_000n }],
+        { date: '2026-10-22' },
+      ),
+    );
+
+    const asked = await sut.returnsByReferences(
+      ['ret-7811-9001-0', 'ret-1-1-0'],
+      START,
+    );
+
+    expect(await sut.returnsSince(START)).toEqual([]);
+    expect(await sut.returnsOfCustomer('02/5/647', START)).toEqual([]);
+    expect(asked.map((part) => part.reference)).toEqual(['ret-7811-9001-0']);
+  });
+
+  it('answers one customer’s returns only', async () => {
+    const lines = [
+      { invoiceNumber: '10412', proformaNumber: null, amount: 3_000_000n },
+    ];
+    const sut = holding(
+      salesReturn(lines),
+      salesReturn(lines, {
+        number: '7812',
+        customer: { detailCode: '02/1/002', name: 'الکتریک پارس' },
+      }),
+      salesReturn(lines, { number: '7813', customer: null }),
+    );
+
+    const answered = await sut.returnsOfCustomer('02/5/647', START);
+
+    expect(answered.map((part) => part.number)).toEqual(['7811']);
+  });
+
+  it('holds none once cleared', async () => {
+    const sut = holding(
+      salesReturn([
+        { invoiceNumber: '10412', proformaNumber: null, amount: 3_000_000n },
+      ]),
+    );
+
+    sut.clear();
+
+    expect(await sut.returnsSince(START)).toEqual([]);
   });
 });

@@ -158,6 +158,9 @@ const ACTION_KINDS: Readonly<Record<AppAuditAction, 'create' | 'update' | 'delet
   InvoiceTermsRegistered: 'create',
   InvoiceTermsChanged: 'update',
   InvoiceTermsRemoved: 'delete',
+  // Finance area 7: a return's decision settles and gives credit; its undo takes that back.
+  ReturnDecided: 'create',
+  ReturnDecisionUndone: 'update',
 };
 
 /**

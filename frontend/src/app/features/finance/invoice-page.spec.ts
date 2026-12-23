@@ -9,6 +9,7 @@ import { AppInvoiceDetail } from '../../core/finance/invoices-gateway';
 import { provideJalaliDateAdapter } from '../../core/material/jalali-date-adapter';
 import { InvoicePage } from './invoice-page';
 import { INVOICE_WITH_TERMS, INVOICE_WITHOUT_TERMS } from './testing/invoice-detail';
+import { DECIDED_RETURN, LOST_RETURN, UNDECIDED_RETURN } from './testing/return-part';
 
 const URL = '/api/finance/invoices/inv-10800';
 
@@ -36,6 +37,7 @@ function paidFrom(...accounts: string[]): AppInvoiceDetail {
           amount: 1000000,
           accountDetailCode,
           receipt: null,
+          returnNumber: null,
         })),
     })),
   };
@@ -257,6 +259,99 @@ describe('InvoicePage', () => {
         ['کریمی', '۱۴۰۵/۱۰/۱۰ ۱۰:۰۰', 'تغییر شرایط تسویه', 'مشتری چک داد'],
         ['فرهادی', '۱۴۰۵/۱۰/۱۰ ۰۹:۰۰', 'ثبت شرایط تسویه', '-'],
       ],
+    });
+  });
+
+  // Finance area 7.
+  describe('returns', () => {
+    /** Wholly of pro-formas: it has a page only for its returns. */
+    const OF_PROFORMAS: AppInvoiceDetail = {
+      ...INVOICE_WITHOUT_TERMS,
+      amount: 0,
+      canSaveTerms: false,
+      flags: ['undecided-return'],
+      returns: [UNDECIDED_RETURN],
+    };
+
+    it('says what was returned of it and its status, leading to the customer’s account', async () => {
+      const { region, accountLinks } = await loaded({
+        ...INVOICE_WITH_TERMS,
+        returns: [UNDECIDED_RETURN, { ...DECIDED_RETURN, detailCode: null }, LOST_RETURN],
+      });
+
+      const returns = region('مرجوعی‌ها');
+      expect([...(returns?.querySelectorAll('li') ?? [])].map(text)).toEqual([
+        'مرجوعی: 7811 (۲۰٬۰۰۰٬۰۰۰ ریال) · تعیین‌تکلیف‌نشده',
+        'مرجوعی: 7790 (۵٬۰۰۰٬۰۰۰ ریال) · تعیین‌شده',
+        'مرجوعی: ret-7700-1 (در نوسا یافت نشد) · تعیین‌شده',
+      ]);
+      expect(accountLinks(returns)).toEqual([
+        ['مرجوعی: 7811 (۲۰٬۰۰۰٬۰۰۰ ریال)', '/finance/customer-accounts/02%2F1%2F002'],
+        ['مرجوعی: ret-7700-1 (در نوسا یافت نشد)', '/finance/customer-accounts/02%2F1%2F002'],
+      ]);
+    });
+
+    it('has no returns section without one', async () => {
+      const { region } = await loaded(INVOICE_WITH_TERMS);
+
+      expect(region('مرجوعی‌ها')).toBeUndefined();
+    });
+
+    it('asks no terms of an invoice wholly of pro-formas, and shows no empty section for them', async () => {
+      const { root, region, button } = await loaded(OF_PROFORMAS);
+
+      expect(text(root)).toContain(
+        'همه این فاکتور از پیش‌فاکتور صادر شده است؛ شرایط تسویه و تعهدات آن در صفحه پیش‌فاکتور است.',
+      );
+      expect(region('شرایط تسویه')).toBeUndefined();
+      expect(region('تعهدات')).toBeUndefined();
+      expect(button('ثبت شرایط تسویه')).toBeUndefined();
+      expect(text(region('هشدارها'))).toContain('مرجوعی تعیین‌تکلیف‌نشده');
+    });
+
+    describe('that Nosa no longer has', () => {
+      const LOST: AppInvoiceDetail = { ...OF_PROFORMAS, inNosa: false, amount: null };
+      const SENTENCE =
+        'این فاکتور در نوسا یافت نشد. مرجوعی‌های آن از پیش‌فاکتور است؛ شرایط تسویه و تعهدات را در صفحه پیش‌فاکتور ببینید.';
+
+      it('asks no terms where every return is of a pro-forma, claiming no more than it knows', async () => {
+        const { root, region } = await loaded(LOST);
+
+        expect(text(root)).toContain(SENTENCE);
+        expect(text(root)).not.toContain('همه این فاکتور');
+        expect(region('شرایط تسویه')).toBeUndefined();
+        expect(region('تعهدات')).toBeUndefined();
+      });
+
+      it.each([
+        ['a return of no pro-forma', [UNDECIDED_RETURN, { ...DECIDED_RETURN, proforma: null }]],
+        ['no return', []],
+      ])('keeps its sections with %s', async (_, returns) => {
+        const { root, region } = await loaded({ ...LOST, returns });
+
+        expect(text(root)).not.toContain(SENTENCE);
+        expect(region('شرایط تسویه')).toBeDefined();
+      });
+    });
+
+    it('keeps the terms of an invoice Nosa has since tied wholly to pro-formas', async () => {
+      const { region } = await loaded({ ...INVOICE_WITH_TERMS, amount: 0, canSaveTerms: false });
+
+      expect(region('شرایط تسویه')).toBeDefined();
+      expect(region('تعهدات')).toBeDefined();
+    });
+
+    it('says a decided return holds the terms in place', async () => {
+      const { root } = await loaded({
+        ...INVOICE_WITH_TERMS,
+        canSaveTerms: false,
+        canRemoveTerms: false,
+        returns: [DECIDED_RETURN],
+      });
+
+      expect(text(root.querySelector('.terms-locked'))).toContain(
+        'برای این فاکتور مرجوعی تعیین تکلیف شده است',
+      );
     });
   });
 

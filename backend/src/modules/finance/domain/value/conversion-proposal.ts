@@ -19,6 +19,8 @@ export interface ForecastStanding {
   /** In Rial. */
   readonly amount: bigint;
   readonly dueDate: CalendarDate;
+  /** The return decision that put it back (area 7); `null` for a term's own. */
+  readonly returnDecisionId: string | null;
 }
 
 /** What a proposal is calculated from (design §5.2). */
@@ -30,6 +32,7 @@ export interface ProposalInput {
   readonly invoice: { readonly date: CalendarDate; readonly amount: bigint };
   /** The prepayment share the pro-forma's active conversions used (U). */
   readonly shareUsed: bigint;
+  /** Those returns put back (area 7) in the order to use them: oldest decision first. */
   readonly activeForecasts: readonly ForecastStanding[];
 }
 
@@ -65,7 +68,7 @@ export interface ConversionProposal {
   readonly convertible: bigint;
   /** In term order; a row rounding to 0 is left out. */
   readonly firm: readonly ProposedFirm[];
-  /** Every active forecast in term order, a shrink of 0 included. */
+  /** Every active forecast in term order, those returns put back last, a shrink of 0 included. */
   readonly shrinks: readonly ProposedShrink[];
   /** min(f, Σ active forecasts) — fixed. */
   readonly shrinkTotal: bigint;
@@ -104,6 +107,8 @@ export interface AssessedRequest {
  * or invoice-based term. Each installment's active forecast shrinks by its
  * row down to 0, what it can't absorb passing to the other active forecasts
  * in term order, up to `min(f, Σ active forecasts)`; the rest is surplus.
+ * A forecast a return put back (area 7) is no term's own: it takes only what
+ * the installments' forecasts can't, after them all.
  */
 export function proposeConversion(input: ProposalInput): ConversionProposal {
   const { settlement, invoice } = input;
@@ -124,9 +129,14 @@ export function proposeConversion(input: ProposalInput): ConversionProposal {
   );
   const convertible = invoice.amount - prepaymentShare;
   const firm = firmRows(input, convertible, prepayments, installments);
-  const forecasts = input.activeForecasts.toSorted(
-    (left, right) => left.termPosition - right.termPosition,
-  );
+  const forecasts = [
+    ...input.activeForecasts
+      .filter((forecast) => forecast.returnDecisionId === null)
+      .toSorted((left, right) => left.termPosition - right.termPosition),
+    ...input.activeForecasts.filter(
+      (forecast) => forecast.returnDecisionId !== null,
+    ),
+  ];
   const shrinkTotal = smallerOf(
     largerOf(convertible, 0n),
     sum(forecasts.map((forecast) => forecast.amount)),
@@ -205,8 +215,10 @@ function shrinksFor(
 ): ProposedShrink[] {
   const shrinks = forecasts.map((forecast) => {
     const own =
-      firm.find((row) => row.termPosition === forecast.termPosition)?.amount ??
-      0n;
+      forecast.returnDecisionId === null
+        ? (firm.find((row) => row.termPosition === forecast.termPosition)
+            ?.amount ?? 0n)
+        : 0n;
     return smallerOf(own, forecast.amount);
   });
   let left = shrinkTotal - sum(shrinks);
@@ -222,7 +234,7 @@ function shrinksFor(
 }
 
 function shrinkOf(
-  forecast: ForecastStanding,
+  forecast: Omit<ForecastStanding, 'returnDecisionId'>,
   shrink: bigint,
   remainderDueDate: CalendarDate,
 ): ProposedShrink {

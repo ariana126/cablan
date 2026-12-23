@@ -2,6 +2,7 @@ import { InvoiceTermsChanged } from './events/invoice-terms-changed.event';
 import { InvoiceTermsRegistered } from './events/invoice-terms-registered.event';
 import { InvoiceTermsRemoved } from './events/invoice-terms-removed.event';
 import { InvoiceAgreementChanged } from './exceptions/invoice-agreement-changed.exception';
+import { InvoiceReturnDecided } from './exceptions/invoice-return-decided.exception';
 import { InvoiceStillConverted } from './exceptions/invoice-still-converted.exception';
 import { InvoiceTermsMissing } from './exceptions/invoice-terms-missing.exception';
 import { InvoiceTermsTotalMismatch } from './exceptions/invoice-terms-total-mismatch.exception';
@@ -46,6 +47,7 @@ function context(
     by: BY,
     at: NOW,
     settled: SettledObligations.none(),
+    returnDecided: false,
     ...overrides,
   };
 }
@@ -104,6 +106,7 @@ function payingFirstOf(agreement: InvoiceAgreement): SettledObligations {
       amount: 5_000_000n,
       receiptReference: 'rcp-520-1',
       awaitedBounces: [],
+      returnDecisionId: null,
       at: NOW,
     },
   ]);
@@ -294,6 +297,32 @@ describe('InvoiceAgreement', () => {
       );
     });
 
+    it('refuses while a return of the invoice is decided, ahead of a conversion', () => {
+      expect(() =>
+        withTerms().saveTerms(
+          { version: 1, amount: AMOUNT },
+          WHOLE,
+          null,
+          AMOUNT,
+          context({ returnDecided: true }),
+        ),
+      ).toThrow(InvoiceReturnDecided);
+    });
+
+    it('refuses for a settled obligation ahead of a decided return', () => {
+      const sut = withTerms();
+
+      expect(() =>
+        sut.saveTerms(
+          { version: 1, amount: AMOUNT },
+          WHOLE,
+          null,
+          0n,
+          context({ settled: payingFirstOf(sut), returnDecided: true }),
+        ),
+      ).toThrow(ObligationSettled);
+    });
+
     it('refuses an invoice still converted on a pro-forma, ahead of a missing reason', () => {
       expect(() =>
         withTerms().saveTerms(
@@ -427,6 +456,12 @@ describe('InvoiceAgreement', () => {
       expect(() =>
         sut.removeTerms(1, null, context({ settled: payingFirstOf(sut) })),
       ).toThrow(ObligationSettled);
+    });
+
+    it('refuses while a return of the invoice is decided, ahead of a missing reason', () => {
+      expect(() =>
+        withTerms().removeTerms(1, null, context({ returnDecided: true })),
+      ).toThrow(InvoiceReturnDecided);
     });
 
     it('needs a reason', () => {

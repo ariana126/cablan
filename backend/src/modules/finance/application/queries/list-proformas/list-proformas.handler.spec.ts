@@ -44,6 +44,8 @@ function makeSut(start = '2026-10-23') {
     statuses,
     accounts,
     clock,
+    statuses,
+    accounts,
   );
   return { sut, salesDocuments, startDates, statuses, accounts, clock };
 }
@@ -167,6 +169,7 @@ describe('ListProformasHandler', () => {
       by: { userId: 'user-1', name: 'کریمی' },
       at: new Date('2026-12-20T06:30:00.000Z'),
       settled: SettledObligations.none(),
+      invoicesWithDecidedReturns: new Set<string>(),
     });
     await statuses.save(record);
 
@@ -227,6 +230,7 @@ describe('ListProformasHandler', () => {
         by: BY,
         at: AT,
         settled: SettledObligations.none(),
+        invoicesWithDecidedReturns: new Set<string>(),
       };
       if (terms !== null) {
         record.saveTerms(0, SettlementTerms.of(terms), null, context);

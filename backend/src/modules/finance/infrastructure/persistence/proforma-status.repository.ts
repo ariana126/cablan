@@ -34,7 +34,9 @@ import { isUniqueViolation } from './unique-violation';
  * version is still the one loaded, then appends the new moves — so of two
  * moves racing on one pro-forma, the later commit finds the insert taken
  * (unique violation) or the update matching nothing, and is refused as
- * `ProformaStatusChanged`. The write and its events' handlers (the audit
+ * `ProformaStatusChanged`. A move and a forecast of a return decision (area
+ * 7) name it by a foreign key: a write touching both records saves the
+ * customer's account first. The write and its events' handlers (the audit
  * entry) share one transaction (ADR 0007). Everything on `txHost.tx`.
  */
 @Injectable()
@@ -75,6 +77,7 @@ export class PrismaProformaStatusRepository extends ProformaStatusRepository {
             reason: move.reason,
             approvalDate: toDateColumn(move.approvalDate),
             invoiceReference: move.invoiceReference,
+            returnDecisionId: move.returnDecisionId ?? null,
           })),
         });
         await this.writeConversions(status);

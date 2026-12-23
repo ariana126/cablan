@@ -1,5 +1,6 @@
 import { ObligationSource, ReceiptAmounts } from './account-amounts';
 import { ChequeBounce } from './cheque-standing';
+import { RETURN_FLAGS, ReturnFlag } from './return-flags';
 import { ActiveSettlement } from './settled-obligations';
 
 /** What a bounced cheque something is used of needs (area 5, design §5.3): a decision, or its collection. */
@@ -17,13 +18,14 @@ export const RECEIPT_FLAGS = [
 ] as const;
 export type ReceiptFlag = (typeof RECEIPT_FLAGS)[number];
 
-/** What needs follow-up on a customer's account (area 4, design §5.6, then area 5's §5.3), in this order. */
+/** What needs follow-up on a customer's account (area 4, design §5.6, then area 5's §5.3, then area 7's §5.5), in this order. */
 export const CUSTOMER_ACCOUNT_FLAGS = [
   'unallocated-receipt',
   'cheque-mismatch',
   'receipt-mismatch',
   'customer-mismatch',
   ...BOUNCED_CHEQUE_FLAGS,
+  ...RETURN_FLAGS,
 ] as const;
 export type CustomerAccountFlag = (typeof CUSTOMER_ACCOUNT_FLAGS)[number];
 
@@ -83,6 +85,8 @@ export interface AccountFlagFacts {
   readonly customerMismatch: boolean;
   /** The flags of its receipts' bounced cheques. */
   readonly bouncedCheques: readonly BouncedChequeFlag[];
+  /** The flags of its sales returns (area 7). */
+  readonly returns: readonly ReturnFlag[];
 }
 
 /** An account's flags (design §5.6) in the contract's order. */
@@ -96,6 +100,9 @@ export function accountFlags(facts: AccountFlagFacts): CustomerAccountFlag[] {
     'bounced-cheque-awaiting': facts.bouncedCheques.includes(
       'bounced-cheque-awaiting',
     ),
+    'undecided-return': facts.returns.includes('undecided-return'),
+    'return-mismatch': facts.returns.includes('return-mismatch'),
+    'return-before-start': facts.returns.includes('return-before-start'),
   };
   return CUSTOMER_ACCOUNT_FLAGS.filter((flag) => holds[flag]);
 }

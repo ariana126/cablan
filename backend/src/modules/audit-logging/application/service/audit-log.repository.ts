@@ -119,6 +119,10 @@ export enum AuditAction {
   // The two decisions on a bounced cheque (finance, area 5).
   ChequeReturnedToUnpaid = 'ChequeReturnedToUnpaid',
   ChequeAwaitingCollection = 'ChequeAwaitingCollection',
+  // A sales return decided on the customer's account, and that undone
+  // (finance, area 7).
+  ReturnDecided = 'ReturnDecided',
+  ReturnDecisionUndone = 'ReturnDecisionUndone',
   // The settlement terms of an invoice without a pro-forma (finance, area
   // 3b): saved with none in force, saved again, removed.
   InvoiceTermsRegistered = 'InvoiceTermsRegistered',

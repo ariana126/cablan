@@ -43,6 +43,11 @@ const FIELD_LABELS: Readonly<Record<string, string>> = {
   obligation: 'تعهد',
   amount: 'مبلغ',
   openingCredit: 'اعتبار اولیه',
+  // Finance area 7: what a sales return's decision did, each value written by the API.
+  salesReturn: 'مرجوعی',
+  obligations: 'کسر از تعهد',
+  credit: 'به اعتبار',
+  forecast: 'برگشت به پیش‌بینی',
   // Shared / User
   name: 'نام',
   username: 'نام کاربری',

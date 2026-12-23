@@ -31,6 +31,7 @@ import {
   Click,
   Enter,
   isVisible,
+  Navigate,
   PageElement,
   Text,
   Value,
@@ -68,9 +69,12 @@ import { ProformaSettlement } from '../ui/proforma-page';
 import {
   forgetTheInvoiceReferences,
   invoicePath,
+  isListedWithoutAProforma,
   referenceOfTheInvoice,
 } from './invoice-references';
+import { detailPath, referenceOfTheProforma } from './proforma-status';
 import { actAsTheActor, read, RowsAtOnce } from './receipts-and-credit';
+import { theProformasOfTheInvoiceInNosa } from './sales-documents';
 import {
   AMOUNT_KIND_OPTIONS,
   amountFrom,
@@ -637,6 +641,16 @@ const TheInvoicePageHasLoaded = () =>
       (await isShown(actor, InvoicePage.factTerms())),
   );
 
+const WaitForTheInvoicePageOf = (numberOrReference: string): Task =>
+  Task.where(
+    d`#actor waits for the page of invoice ${numberOrReference}`,
+    WaitUntil(InvoicePage.heading(numberOrReference), isVisible()),
+    WaitUntil(TheInvoicePageHasLoaded(), isTrue()),
+    Interaction.where('#actor notes the invoice page is open', () =>
+      theFinancePageOpenedIs('invoice'),
+    ),
+  );
+
 /** The invoice's page, reached from the list on «همه» by its row's link. */
 const OpenTheInvoice = ({ reference, number }: InvoiceDetailView): Task =>
   Task.where(
@@ -644,12 +658,41 @@ const OpenTheInvoice = ({ reference, number }: InvoiceDetailView): Task =>
     OpenTheInvoiceList(ALL),
     WaitUntil(InvoicesPage.invoiceLink(reference), isPresent()),
     Click.on(InvoicesPage.invoiceLink(reference)),
-    WaitUntil(InvoicePage.heading(number ?? reference), isVisible()),
-    WaitUntil(TheInvoicePageHasLoaded(), isTrue()),
-    Interaction.where('#actor notes the invoice page is open', () =>
-      theFinancePageOpenedIs('invoice'),
-    ),
+    WaitForTheInvoicePageOf(number ?? reference),
   );
+
+/**
+ * The page of an invoice issued wholly from pro-formas (area 7). The list leaves it out, so its
+ * address is opened, once the list has logged the actor in.
+ *
+ * ASSUMPTION: the page serves such an invoice, and its reference is the one its pro-forma gives.
+ */
+const OpenTheLinkedInvoice = (number: string, reference: string): Task =>
+  Task.where(
+    d`#actor opens invoice ${number}`,
+    OpenTheInvoiceList(ALL),
+    Navigate.to(`/finance/invoices/${encodeURIComponent(reference)}`),
+    WaitForTheInvoicePageOf(number),
+  );
+
+const theReferenceOfTheLinkedInvoice = async (
+  number: string,
+): Promise<string> => {
+  const [proforma] = theProformasOfTheInvoiceInNosa(number);
+  if (proforma === undefined) {
+    throw new Error(
+      `Invoice ${number} is neither listed nor issued from a pro-forma.`,
+    );
+  }
+  const { invoices } = await readAsTheSystemAdmin<{
+    invoices: { reference: string; number: string | null }[];
+  }>(detailPath(await referenceOfTheProforma(proforma)));
+  const found = invoices.find((invoice) => invoice.number === number);
+  if (!found) {
+    throw new Error(`Pro-forma ${proforma} has no invoice ${number}.`);
+  }
+  return found.reference;
+};
 
 export const viewTheInvoice = async (
   actor: Actor,
@@ -658,7 +701,12 @@ export const viewTheInvoice = async (
   actAsTheActor(
     actor,
     d`#actor views invoice ${number}`,
-    OpenTheInvoice(await readTheInvoice(number)),
+    (await isListedWithoutAProforma(number))
+      ? OpenTheInvoice(await readTheInvoice(number))
+      : OpenTheLinkedInvoice(
+          number,
+          await theReferenceOfTheLinkedInvoice(number),
+        ),
   );
 
 const OpenTheDialog = (name: string): Activity[] => [

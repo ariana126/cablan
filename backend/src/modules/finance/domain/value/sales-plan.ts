@@ -3,6 +3,7 @@ import { CalendarDate } from './calendar-date.vo';
 import { ChequeState } from './cheque-standing';
 import { ObligationKind } from './obligation';
 import { bounceOf, Receipt, receiptLabel } from './receipt';
+import { DOCUMENT_RETURN_FLAGS, DocumentReturnFlag } from './return-flags';
 
 /** The plan's columns (area 6, design §4.1), in this order. */
 export const PLAN_COLUMNS = [
@@ -24,6 +25,7 @@ export const DECISION_KINDS = [
   'proforma-missing',
   'incomplete-terms',
   'sales-invoice-mismatch',
+  ...DOCUMENT_RETURN_FLAGS,
 ] as const;
 export type DecisionKind = (typeof DECISION_KINDS)[number];
 
@@ -40,6 +42,17 @@ export interface PlanObligation {
   readonly dueDate: CalendarDate;
   /** In Rial, every account's settlements counted. */
   readonly stillOwed: bigint;
+  /** (Area 7) the return its invoice waits on: undecided, or decided unlike the sales data now; `null` for none. */
+  readonly heldByReturn: HeldByReturn | null;
+}
+
+/** Why a returned invoice's obligations count nowhere until someone decides. */
+export interface HeldByReturn {
+  /** An undecided return before a mismatched one, on an invoice with both. */
+  readonly kind: DocumentReturnFlag;
+  readonly invoiceReference: string;
+  /** `null` when the sales data no longer gives it. */
+  readonly invoiceNumber: string | null;
 }
 
 /** What the plan reads of a pro-forma: the sales data's facts now, and its record's. */
@@ -129,7 +142,8 @@ export interface SalesPlanItems {
  * What counts in the sales plan and what is left out of it to be decided on
  * (area 6, design §4.1, §4.4) — each amount in one place at most: a receipt
  * is a column's or a decision's, whole; a pro-forma or an invoice out of step
- * with the sales data is one decision for all it still owes. What owes nothing, or
+ * with the sales data is one decision for all it still owes; an invoice whose
+ * return is undecided or mismatched (area 7) is one for what it still owes. What owes nothing, or
  * leaves nothing to decide, is in neither. Sorted: the entries by date,
  * column, then title; the decisions by kind, due date, then title.
  */
@@ -294,14 +308,19 @@ function placeInvoice(
   return placeObligations(obligations, about, title, today);
 }
 
-/** Each in its column on its due date, or overdue; titled «<obligation> · <document>». */
+/**
+ * Those a return holds, one decision per invoice (area 7, design §5.6),
+ * overdue or not; each other in its column on its due date, or overdue,
+ * titled «<obligation> · <document>».
+ */
 function placeObligations(
   obligations: readonly PlanObligation[],
   about: Pick<PlanEntry, 'customer' | 'proformaReference' | 'invoiceReference'>,
   document: string,
   today: CalendarDate,
 ): (PlanEntry | PlanDecision)[] {
-  return obligations.map(({ kind, dueDate, stillOwed, title }) => {
+  const free = obligations.filter((each) => each.heldByReturn === null);
+  const placed = free.map(({ kind, dueDate, stillOwed, title }) => {
     const owed = {
       ...about,
       amount: stillOwed,
@@ -316,6 +335,44 @@ function placeObligations(
           unallocated: 0n,
           chequeState: null,
         };
+  });
+  return [...heldByReturns(obligations, about, document), ...placed];
+}
+
+/** One decision per invoice a return holds, for all its obligations still owe; it links to the customer's account, so it names no document. */
+function heldByReturns(
+  obligations: readonly PlanObligation[],
+  {
+    customer,
+    proformaReference,
+  }: Pick<PlanEntry, 'customer' | 'proformaReference'>,
+  document: string,
+): PlanDecision[] {
+  const byInvoice = new Map<
+    string,
+    { held: HeldByReturn; obligations: PlanObligation[] }
+  >();
+  for (const obligation of obligations) {
+    const held = obligation.heldByReturn;
+    if (held === null) continue;
+    const group = byInvoice.get(held.invoiceReference);
+    if (group === undefined) {
+      byInvoice.set(held.invoiceReference, { held, obligations: [obligation] });
+    } else {
+      group.obligations.push(obligation);
+    }
+  }
+  return [...byInvoice.values()].map(({ held, obligations: owing }) => {
+    const invoice = `فاکتور ${held.invoiceNumber ?? held.invoiceReference}`;
+    return {
+      kind: held.kind,
+      dueDate: null,
+      amount: owedOf(owing),
+      customer,
+      title: proformaReference === null ? invoice : `${invoice} · ${document}`,
+      proformaReference: null,
+      invoiceReference: null,
+    };
   });
 }
 

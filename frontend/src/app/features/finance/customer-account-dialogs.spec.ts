@@ -443,15 +443,23 @@ describe('AccountReasonDialog', () => {
     expect(alert()).toBe('این اعتبار خرج شده است؛ ابتدا مصرف آن را برگردانید.');
   });
 
-  it('has the page read the account again on a stale version, and sends no more', async () => {
-    const { field, type, submit, changed, button } = reasonDialog(
-      vi.fn(() => refusal('customer-account-changed', 409)),
-    );
+  it.each([
+    'customer-account-changed',
+    'return-decision-not-found',
+    'settlement-already-undone',
+    'returned-forecast-converted',
+  ])(
+    'has the page read the account again once overtaken, and sends no more (%s)',
+    async (problem) => {
+      const { field, type, submit, changed, button } = reasonDialog(
+        vi.fn(() => refusal(problem, 409)),
+      );
 
-    await type(field('دلیل'), 'x');
-    await submit();
+      await type(field('دلیل'), 'x');
+      await submit();
 
-    expect(changed).toHaveBeenCalled();
-    expect(button('ثبت')!.disabled).toBe(true);
-  });
+      expect(changed).toHaveBeenCalled();
+      expect(button('ثبت')!.disabled).toBe(true);
+    },
+  );
 });

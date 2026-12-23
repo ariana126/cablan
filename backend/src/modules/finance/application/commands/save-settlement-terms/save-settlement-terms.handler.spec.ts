@@ -145,6 +145,7 @@ describe('SaveSettlementTermsHandler', () => {
         by: { userId: 'u', name: 'کریمی' },
         at: NOW,
         settled: SettledObligations.none(),
+        invoicesWithDecidedReturns: new Set<string>(),
       });
       return other;
     });

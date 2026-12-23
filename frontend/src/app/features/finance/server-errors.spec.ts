@@ -10,6 +10,7 @@ import {
   isInvoiceStale,
   isProformaChanged,
   isProformaStatusChanged,
+  isReturnStale,
   proformaMoveRefusal,
   settlementRefusal,
 } from './server-errors';
@@ -332,6 +333,38 @@ describe('accountRefusal', () => {
     ['cheque-bounced', 400, 'این چک برگشت خورده است و تا وصول نشود قابل استفاده نیست.'],
     ['credit-balance-negative', 400, 'با این مبلغ اعتبار حساب مشتری منفی می شود.'],
     ['sales-data-unavailable', 503, 'اطلاعات نوسا در دسترس نیست. کمی بعد دوباره تلاش کنید.'],
+    // Finance area 7: a return's decision and its undo.
+    ['return-not-found', 404, 'این مرجوعی یافت نشد.'],
+    ['return-amount-changed', 409, 'مبلغ این مرجوعی در نوسا تغییر کرده است؛ دوباره ببینید.'],
+    ['return-already-decided', 409, 'این مرجوعی تعیین تکلیف شده است.'],
+    [
+      'return-before-start',
+      400,
+      'فاکتور این مرجوعی پیش از تاریخ شروع است و هنوز قابل تعیین تکلیف نیست.',
+    ],
+    ['return-invoice-not-converted', 400, 'ابتدا فاکتور را تبدیل کنید.'],
+    ['return-invoice-without-terms', 400, 'ابتدا شرایط تسویه فاکتور را ثبت کنید.'],
+    ['return-cheque-undecided', 409, 'ابتدا درباره چک برگشتی این فاکتور تصمیم بگیرید.'],
+    [
+      'return-reduction-mismatch',
+      400,
+      'مبلغی که باید از تعهدات کسر شود تغییر کرده است؛ دوباره ببینید.',
+    ],
+    ['return-forecast-amount-invalid', 400, 'مبلغ پیش‌بینی باید بین 1 و مبلغ مرجوعی باشد.'],
+    ['return-forecast-before-return', 400, 'تاریخ پیش‌بینی نمی تواند قبل از تاریخ مرجوعی باشد.'],
+    ['return-decision-not-found', 404, 'این تصمیم یافت نشد.'],
+    [
+      'returned-forecast-converted',
+      409,
+      'پیش‌بینی این مرجوعی در تبدیل فاکتور مصرف شده است؛ ابتدا آن تبدیل را برگردانید.',
+    ],
+    ['invoice-obligation-not-found', 404, 'این تعهد یافت نشد.'],
+    ['proforma-not-approved', 409, 'این پیش‌فاکتور تأییدشده نیست.'],
+    [
+      'proforma-changed',
+      409,
+      'این پیش‌فاکتور در این فاصله توسط کاربر دیگری تغییر کرده است. صفحه را دوباره بارگذاری کنید.',
+    ],
   ])('words %s in Persian, for the dialog’s alert', (type, status, message) => {
     expect(accountRefusal(problem(type, status))).toEqual({ message, onReason: false });
   });
@@ -366,6 +399,60 @@ describe('accountRefusal', () => {
   it('tells a stale version apart, so the page reads the account again', () => {
     expect(isAccountChanged(problem('customer-account-changed', 409))).toBe(true);
     expect(isAccountChanged(problem('receipt-amount-exceeded', 400))).toBe(false);
+  });
+
+  it.each([
+    ['customer-account-changed', true],
+    ['proforma-changed', true],
+    ['return-amount-changed', true],
+    ['return-already-decided', true],
+    ['return-not-found', true],
+    ['return-before-start', true],
+    ['return-invoice-not-converted', true],
+    ['return-invoice-without-terms', true],
+    ['return-cheque-undecided', true],
+    ['obligation-not-found', true],
+    ['invoice-obligation-not-found', true],
+    ['obligation-amount-exceeded', true],
+    ['obligation-of-another-customer', true],
+    ['proforma-settled-from-another-account', true],
+    ['invoice-settled-from-another-account', true],
+    ['return-reduction-mismatch', true],
+    ['proforma-not-approved', true],
+    // The undo's own.
+    ['return-decision-not-found', true],
+    ['settlement-already-undone', true],
+    ['returned-forecast-converted', true],
+    // Worth sending again, or put right in the dialog.
+    ['sales-data-unavailable', false],
+    ['credit-already-spent', false],
+    ['return-forecast-amount-invalid', false],
+    ['return-forecast-before-return', false],
+  ])('tells whether a return’s write was overtaken (%s: %s)', (type, stale) => {
+    expect(isReturnStale(problem(type, 409))).toBe(stale);
+  });
+
+  it('never takes an unreachable server for an overtaken return', () => {
+    expect(isReturnStale(new HttpErrorResponse({ status: 0 }))).toBe(false);
+    expect(isReturnStale(new HttpErrorResponse({ status: 500 }))).toBe(false);
+  });
+
+  it('says the total the server now requires of a return’s reductions', () => {
+    const mismatch = new HttpErrorResponse({
+      status: 400,
+      error: {
+        type: 'https://my-api-doc.dev/problems/return-reduction-mismatch',
+        detail: 'جمع کسر از تعهدات باید 9,500,000 ریال باشد.',
+      },
+    });
+
+    expect(accountRefusal(mismatch).message).toBe('جمع کسر از تعهدات باید ۹٬۵۰۰٬۰۰۰ ریال باشد.');
+  });
+
+  it('refuses a conversion’s undo and an invoice’s terms while its return is decided', () => {
+    const message = 'برای این فاکتور مرجوعی تعیین تکلیف شده است؛ ابتدا آن تصمیم را برگردانید.';
+    expect(conversionRefusal(problem('invoice-return-decided', 409)).message).toBe(message);
+    expect(invoiceTermsRefusal(problem('invoice-return-decided', 409)).message).toBe(message);
   });
 });
 

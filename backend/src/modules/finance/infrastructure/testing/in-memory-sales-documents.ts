@@ -12,6 +12,7 @@ import {
   ProformaSummary,
 } from '@finance/domain/value/proforma-summary';
 import { Receipt, ReceiptCustomer } from '@finance/domain/value/receipt';
+import { ReturnPart } from '@finance/domain/value/return-part';
 import { UnlinkedInvoice } from '@finance/domain/value/unlinked-invoice';
 
 import { groupReceipts, ReceiptCheque, ReceiptLine } from '../receipt-grouping';
@@ -83,6 +84,22 @@ export interface HeldCheque {
   readonly moves?: readonly HeldChequeMove[];
 }
 
+/**
+ * (Area 7) a sales return as the sales source holds it: its lines, each
+ * naming the invoice it takes back from and the pro-forma behind that — by
+ * number, `null` where the source finds none.
+ */
+export interface HeldReturn {
+  readonly number: string;
+  readonly date: string;
+  readonly customer: ProformaCustomer | null;
+  readonly lines: readonly {
+    readonly invoiceNumber: string | null;
+    readonly proformaNumber: string | null;
+    readonly amount: bigint;
+  }[];
+}
+
 const PROFORMA_SERIES = 20;
 
 /**
@@ -91,13 +108,15 @@ const PROFORMA_SERIES = 20;
  * (`POST /testing/finance/proformas`, `…/invoices`), and on a dev stack that
  * chooses it. It answers as the port promises — series 20, from the start
  * on. An invoice's reference is `inv-<number>`, so a re-seed keeps it; so
- * do a receipt line's and a cheque's (`…/receipts`, area 4).
+ * do a receipt line's and a cheque's (`…/receipts`, area 4), and a return's
+ * part (`…/returns`, area 7).
  */
 export class InMemorySalesDocuments implements SalesDocuments {
   private held: readonly HeldProforma[] = [];
   private invoices: readonly HeldInvoice[] = [];
   private receiptLines: readonly HeldReceiptLine[] = [];
   private cheques: readonly HeldCheque[] = [];
+  private returns: readonly HeldReturn[] = [];
 
   replaceWith(proformas: readonly HeldProforma[]): void {
     this.held = [...proformas];
@@ -116,11 +135,17 @@ export class InMemorySalesDocuments implements SalesDocuments {
     this.cheques = [...cheques];
   }
 
+  /** (Area 7) replaces every held sales return. */
+  replaceReturnsWith(returns: readonly HeldReturn[]): void {
+    this.returns = [...returns];
+  }
+
   clear(): void {
     this.held = [];
     this.invoices = [];
     this.receiptLines = [];
     this.cheques = [];
+    this.returns = [];
   }
 
   /**
@@ -281,6 +306,73 @@ export class InMemorySalesDocuments implements SalesDocuments {
       ];
     });
     return groupReceipts(lines, cheques);
+  }
+
+  /** (Area 7) the parts of every return from the start on. */
+  returnsSince(start: FinanceStartDate): Promise<ReturnPart[]> {
+    return Promise.resolve(
+      this.returnParts(start).filter((part) => start.includes(part.date)),
+    );
+  }
+
+  async returnsOfCustomer(
+    detailCode: string,
+    start: FinanceStartDate,
+  ): Promise<ReturnPart[]> {
+    const parts = await this.returnsSince(start);
+    return parts.filter((part) => part.customer?.detailCode === detailCode);
+  }
+
+  /** Whatever their date and customer. */
+  returnsByReferences(
+    references: readonly string[],
+    start: FinanceStartDate,
+  ): Promise<ReturnPart[]> {
+    const asked = new Set(references);
+    return Promise.resolve(
+      this.returnParts(start).filter((part) => asked.has(part.reference)),
+    );
+  }
+
+  /**
+   * Every held return, its lines of one invoice and pro-forma summed: a part
+   * is `ret-<number>-<invoice's number or 0>-<pro-forma's number or 0>`, so a
+   * reseed keeps its reference.
+   */
+  private returnParts(start: FinanceStartDate): ReturnPart[] {
+    const proformas = this.since(start).map(({ proforma }) => proforma);
+    const parts = new Map<string, ReturnPart>();
+    for (const held of this.returns) {
+      for (const line of held.lines) {
+        const invoice = this.invoices.find(
+          ({ number }) => number === line.invoiceNumber,
+        );
+        const proforma = proformas.find(
+          ({ number }) => number === line.proformaNumber,
+        );
+        const reference = `ret-${held.number}-${invoice?.number ?? 0}-${proforma?.number ?? 0}`;
+        parts.set(reference, {
+          reference,
+          number: held.number,
+          date: CalendarDate.fromString(held.date),
+          customer: held.customer,
+          invoice:
+            invoice === undefined
+              ? null
+              : {
+                  reference: `inv-${invoice.number}`,
+                  number: invoice.number,
+                  date: CalendarDate.fromString(invoice.date),
+                },
+          proforma:
+            proforma === undefined
+              ? null
+              : { reference: proforma.reference, number: proforma.number },
+          amount: (parts.get(reference)?.amount ?? 0n) + line.amount,
+        });
+      }
+    }
+    return [...parts.values()];
   }
 
   /** Without the payment method and description, as the port promises. */

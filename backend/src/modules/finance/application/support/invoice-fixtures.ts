@@ -80,5 +80,6 @@ function writingOn(invoice: UnlinkedInvoice) {
     by: { userId: 'user-0', name: 'یاشار' },
     at: TERMS_ENTERED_AT,
     settled: SettledObligations.none(),
+    returnDecided: false,
   };
 }

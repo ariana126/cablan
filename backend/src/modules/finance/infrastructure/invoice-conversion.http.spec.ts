@@ -3,6 +3,7 @@ import { InvoiceAgreementReader } from '@finance/application/service/invoice-agr
 import { InvoiceConversionReader } from '@finance/application/service/invoice-conversion.reader';
 import { ProformaObligationReader } from '@finance/application/service/proforma-obligation.reader';
 import { ProformaStatusReader } from '@finance/application/service/proforma-status.reader';
+import { ReturnDecisionReader } from '@finance/application/service/return-decision.reader';
 import { FixedClock } from '@finance/application/support/fixed-clock';
 import { InMemoryCustomerAccountRepository } from '@finance/application/support/in-memory-customer-account-repository';
 import { InMemoryInvoiceAgreementRepository } from '@finance/application/support/in-memory-invoice-agreement-repository';
@@ -138,6 +139,7 @@ describe('invoice conversion over HTTP', () => {
         { token: ProformaObligationReader, useValue: statuses },
         { token: CustomerAccountRepository, useValue: accounts },
         { token: CustomerAccountReader, useValue: accounts },
+        { token: ReturnDecisionReader, useValue: accounts },
         { token: ObligationSettlements, useValue: accounts },
         { token: InvoiceAgreementRepository, useValue: agreements },
         { token: InvoiceAgreementReader, useValue: agreements },
@@ -250,6 +252,7 @@ describe('invoice conversion over HTTP', () => {
         status: 'not-converted',
         canConvert: true,
         canUndo: false,
+        returns: [],
       },
     ]);
     expect(shown.flags).toContain('invoice-to-convert');
@@ -332,6 +335,7 @@ describe('invoice conversion over HTTP', () => {
       status: 'converted',
       canConvert: false,
       canUndo: true,
+      returns: [],
     });
     expect(
       shown.obligations.map(
@@ -611,6 +615,7 @@ describe('invoice conversion over HTTP', () => {
         status: 'converted',
         canConvert: false,
         canUndo: true,
+        returns: [],
       },
     ]);
     await saved(`invoices/${INVOICE}/conversion-undo`, {

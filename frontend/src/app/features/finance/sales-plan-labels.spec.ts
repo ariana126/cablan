@@ -33,7 +33,7 @@ const refusal = (type: string) =>
   new HttpErrorResponse({ status: 400, error: { type, title: '', status: 400 } });
 
 describe('the sales cash plan’s words', () => {
-  it('names the ten kinds of decision, in the contract’s order', () => {
+  it('names the twelve kinds of decision, in the contract’s order', () => {
     expect(Object.entries(DECISION_KIND_LABELS)).toEqual([
       ['overdue-firm', 'تعهد قطعی سررسیدگذشته'],
       ['overdue-forecast', 'پیش‌بینی سررسیدگذشته'],
@@ -45,6 +45,8 @@ describe('the sales cash plan’s words', () => {
       ['proforma-missing', 'پیش‌فاکتور یافت نشد'],
       ['incomplete-terms', 'شرایط تسویه ناقص'],
       ['sales-invoice-mismatch', 'مغایرت فاکتور'],
+      ['undecided-return', 'مرجوعی تعیین‌تکلیف‌نشده'],
+      ['return-mismatch', 'مغایرت مرجوعی'],
     ]);
   });
 

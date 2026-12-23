@@ -54,13 +54,15 @@ export const DECISION_KIND_LABELS: Readonly<Record<AppSalesPlanDecisionKind, str
   'proforma-missing': 'پیش‌فاکتور یافت نشد',
   'incomplete-terms': 'شرایط تسویه ناقص',
   'sales-invoice-mismatch': FLAG_LABELS['invoice-mismatch'],
+  'undecided-return': FLAG_LABELS['undecided-return'],
+  'return-mismatch': FLAG_LABELS['return-mismatch'],
 };
 
 export const NO_DECISIONS = 'موردی برای تعیین تکلیف نیست.';
 
 /** Why a receipt and the obligation it will pay are both in the plan until it is allocated. */
 export const WAITING_EXPLANATION =
-  'این مبلغ پیش‌تر دریافت شده ولی هنوز تعهدی را تسویه نکرده است. تا وقتی تخصیص نیابد، تعهد مربوط به آن هم در تراز می‌ماند.';
+  'این مبلغ پیش‌تر دریافت شده یا بابت مرجوعی به اعتبار مشتری آمده، ولی هنوز تعهدی را تسویه نکرده است. تا وقتی تخصیص نیابد، تعهد مربوط به آن هم در تراز می‌ماند.';
 
 /** What the plan cannot tell apart yet. */
 export const GOODS_SETTLEMENT_NOTE =

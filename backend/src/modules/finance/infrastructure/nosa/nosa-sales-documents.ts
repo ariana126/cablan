@@ -9,6 +9,7 @@ import {
   ProformaSummary,
 } from '@finance/domain/value/proforma-summary';
 import { Receipt } from '@finance/domain/value/receipt';
+import { ReturnPart } from '@finance/domain/value/return-part';
 import { UnlinkedInvoice } from '@finance/domain/value/unlinked-invoice';
 import { Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import {
@@ -49,6 +50,12 @@ import {
   ReceiptLineRow,
 } from './receipts.sql';
 import {
+  ReturnPartRow,
+  RETURNS_BY_REFERENCES_SQL,
+  RETURNS_OF_CUSTOMER_SQL,
+  RETURNS_SINCE_SQL,
+} from './sales-returns.sql';
+import {
   INVOICES_BY_REFERENCES_SQL,
   INVOICES_WITHOUT_PROFORMA_SINCE_SQL,
   UnlinkedInvoiceRow,
@@ -62,6 +69,9 @@ const DETAIL_CODE_MAX_LENGTH = 100;
 // (Area 4) a receipt's reference: a ledger line's, or a received cheque's.
 const LINE_PREFIX = 'ln-';
 const CHEQUE_PREFIX = 'chq-';
+// (Area 7) a return part's reference: the keys of the return, its invoice
+// and its pro-forma, 0 for none.
+const RETURN_PART_PATTERN = /^rp-(\d{1,40})-\d{1,40}-\d{1,40}$/;
 
 /**
  * The sales documents read live from Nosa (SQL Server 2017, ADR 0012) — the
@@ -274,6 +284,74 @@ export class NosaSalesDocuments
     }
   }
 
+  /** (Area 7) every return's parts from the start on: one query, never one per customer. */
+  async returnsSince(start: FinanceStartDate): Promise<ReturnPart[]> {
+    return this.readReturns(
+      await this.query<ReturnPartRow>(RETURNS_SINCE_SQL, start),
+    );
+  }
+
+  async returnsOfCustomer(
+    detailCode: string,
+    start: FinanceStartDate,
+  ): Promise<ReturnPart[]> {
+    const parts = this.readReturns(
+      await this.queryWith<ReturnPartRow>(RETURNS_OF_CUSTOMER_SQL, (request) =>
+        request
+          .input('series', Int, PROFORMA_SERIES)
+          .input('start', VarChar(10), start.asString())
+          .input('detailCode', NVarChar(DETAIL_CODE_MAX_LENGTH), detailCode),
+      ),
+    );
+    // SQL Server ignores trailing spaces in `=`: keep the exact code only.
+    return parts.filter((part) => part.customer?.detailCode === detailCode);
+  }
+
+  /**
+   * Whatever their date and customer. A reference this adapter never gave
+   * finds nothing, without a query when none is one; of a return asked for,
+   * only the parts asked for are answered.
+   */
+  async returnsByReferences(
+    references: readonly string[],
+    start: FinanceStartDate,
+  ): Promise<ReturnPart[]> {
+    const keys = new Set(
+      references.flatMap((reference) => {
+        const match = RETURN_PART_PATTERN.exec(reference);
+        return match === null ? [] : [match[1]];
+      }),
+    );
+    if (keys.size === 0) return [];
+    const parts = this.readReturns(
+      await this.queryWith<ReturnPartRow>(
+        RETURNS_BY_REFERENCES_SQL,
+        (request) =>
+          request
+            .input('series', Int, PROFORMA_SERIES)
+            .input('start', VarChar(10), start.asString())
+            .input('returnKeys', VarChar(MAX), [...keys].join(',')),
+      ),
+    );
+    const asked = new Set(references);
+    return parts.filter((part) => asked.has(part.reference));
+  }
+
+  /** A part whose lines come to 0 or less takes nothing back: left out. */
+  private readReturns(rows: readonly ReturnPartRow[]): ReturnPart[] {
+    try {
+      return rows
+        .map((row) => toReturnPart(row))
+        .filter((part) => part.amount > 0n);
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      this.logger.error(
+        `Nosa answered a sales return finance cannot read: ${reason}`,
+      );
+      throw SalesDataUnavailable.because(reason);
+    }
+  }
+
   private readInvoices<Row, Invoice>(
     rows: readonly Row[],
     read: (row: Row) => Invoice,
@@ -468,6 +546,44 @@ function toUnlinkedInvoice(row: UnlinkedInvoiceRow): UnlinkedInvoice {
     const reason = error instanceof Error ? error.message : String(error);
     throw new Error(`invoice ${row.reference}: ${reason}`);
   }
+}
+
+function toReturnPart(row: ReturnPartRow): ReturnPart {
+  const reference = `rp-${row.returnKey}-${row.invoiceKey ?? 0}-${row.proformaKey ?? 0}`;
+  try {
+    const number = textOrNull(row.number);
+    if (number === null) throw new Error('no number (sart_Series)');
+    return {
+      reference,
+      number,
+      date: CalendarDate.fromString(row.date),
+      customer: customerOf(row),
+      invoice: returnedInvoiceOf(row),
+      proforma:
+        row.proformaKey === null
+          ? null
+          : {
+              reference: row.proformaKey,
+              number: (row.proformaNumber ?? '').trim(),
+            },
+      amount: BigInt(row.amount),
+    };
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    throw new Error(`return part ${reference}: ${reason}`);
+  }
+}
+
+function returnedInvoiceOf(row: ReturnPartRow): ReturnPart['invoice'] {
+  if (row.invoiceKey === null) return null;
+  const number = textOrNull(row.invoiceNumber);
+  if (number === null) throw new Error('its invoice has no number');
+  if (row.invoiceDate === null) throw new Error('its invoice has no date');
+  return {
+    reference: row.invoiceKey,
+    number,
+    date: CalendarDate.fromString(row.invoiceDate),
+  };
 }
 
 /** The keys of `references` carrying `prefix`, each 1–40 digits; any other is no reference of this adapter's. */

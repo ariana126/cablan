@@ -1,5 +1,7 @@
 import { SettlementRowRequest } from '@finance/application/commands/account-write';
 import { PROFORMA_MOVE_REASON_MAX_LENGTH } from '@finance/domain/proforma-status.aggregate';
+import { CalendarDate } from '@finance/domain/value/calendar-date.vo';
+import { ReturnDecisionRequest } from '@finance/domain/value/return-decision';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
@@ -8,6 +10,7 @@ import {
   IsDefined,
   IsInt,
   IsNotEmpty,
+  IsOptional,
   IsString,
   Max,
   MaxLength,
@@ -16,6 +19,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 
+import { IsCalendarDate } from '../../../is-calendar-date.validator';
 import { IsGivenAlone } from '../../../is-given-alone.validator';
 import { trimmed, whenReasonGiven } from '../../proforma/dto/settlement-reason';
 
@@ -223,4 +227,132 @@ export class SetOpeningCreditDto extends CustomerAccountReasonDto {
     example: 25_000_000,
   })
   amount: number;
+}
+
+/** What the return takes off one obligation of its invoice. */
+export class ReturnReductionDto {
+  @IsDefined()
+  @IsString()
+  @IsNotEmpty()
+  @ApiProperty({ example: '6f1c1f5e-7a8b-4c2d-9e3f-0a1b2c3d4e5f' })
+  obligationId: string;
+
+  @IsDefined()
+  @IsInt()
+  @Min(-MAX_RIALS)
+  @Max(MAX_RIALS)
+  @ApiProperty({ description: AMOUNT_DESCRIPTION, example: 7_000_000 })
+  amount: number;
+}
+
+export class ReturnForecastDto {
+  @IsDefined()
+  @IsInt()
+  @Min(-MAX_RIALS)
+  @Max(MAX_RIALS)
+  @ApiProperty({
+    description:
+      'In Rial, from 1 to the return’s amount (400 return-forecast-amount-invalid)',
+    example: 20_000_000,
+  })
+  amount: number;
+
+  @IsDefined()
+  @IsString()
+  @IsCalendarDate()
+  @ApiProperty({
+    format: 'date',
+    description:
+      'Not before the return’s date (400 return-forecast-before-return)',
+    example: '2027-03-10',
+  })
+  date: string;
+
+  @IsDefined()
+  @IsInt()
+  @Min(0)
+  @ApiProperty({
+    description:
+      'The pro-forma’s version the user saw (the proposal’s `proformaVersion`); another is 409 proforma-changed',
+    example: 4,
+  })
+  expectedProformaVersion: number;
+}
+
+/** (Area 7) what a sales return does. */
+export class DecideReturnDto extends CustomerAccountWriteDto {
+  @IsDefined()
+  @IsString()
+  @IsNotEmpty()
+  @ApiProperty({ example: 'ret-7811-10347-1405090801' })
+  partReference: string;
+
+  @IsDefined()
+  @IsInt()
+  @Min(0)
+  @Max(MAX_RIALS)
+  @ApiProperty({
+    description:
+      'In Rial, the return’s amount the user saw; another in Nosa now is 409 return-amount-changed',
+    example: 20_000_000,
+  })
+  expectedAmount: number;
+
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => ReturnReductionDto)
+  @ApiProperty({
+    type: ReturnReductionDto,
+    isArray: true,
+    description: '[] when the invoice owes nothing: all of it is credit',
+  })
+  rows: ReturnReductionDto[];
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => ReturnForecastDto)
+  @ApiPropertyOptional({
+    type: ReturnForecastDto,
+    nullable: true,
+    description: 'Given when goods go back into the pro-forma’s forecast',
+  })
+  forecast?: ReturnForecastDto | null;
+
+  request(): ReturnDecisionRequest {
+    return {
+      partReference: this.partReference,
+      expectedAmount: BigInt(this.expectedAmount),
+      rows: this.rows.map(({ obligationId, amount }) => ({
+        obligationId,
+        amount: BigInt(amount),
+      })),
+      forecast: isGiven(this.forecast)
+        ? {
+            amount: BigInt(this.forecast.amount),
+            date: CalendarDate.fromString(this.forecast.date),
+            expectedProformaVersion: this.forecast.expectedProformaVersion,
+          }
+        : null,
+    };
+  }
+}
+
+export class UndoReturnDecisionDto extends CustomerAccountReasonDto {
+  @IsDefined()
+  @IsString()
+  @IsNotEmpty()
+  @ApiProperty({ example: '9d0e3a52-1f4b-4c6e-8a7d-2b5c9e1f0a3d' })
+  decisionId: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @ApiPropertyOptional({
+    type: Number,
+    nullable: true,
+    description:
+      'The pro-forma’s version the user saw (the decision’s `proformaVersion`); needed when the decision put goods back into forecast (409 proforma-changed)',
+    example: 5,
+  })
+  expectedProformaVersion?: number | null;
 }

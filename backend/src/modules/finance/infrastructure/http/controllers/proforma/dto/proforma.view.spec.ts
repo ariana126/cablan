@@ -68,6 +68,7 @@ const NO_SETTLEMENT = {
   invoices: [],
   obligationInvoices: new Map(),
   invoiceNumbers: new Map(),
+  historyReturns: new Map(),
   obligationSettlements: new Map(),
 };
 
@@ -114,6 +115,7 @@ describe('ProformaDetailView', () => {
         reason: 'دلیل',
         approvalDate: null,
         invoice: null,
+        salesReturn: null,
       },
       {
         move: 'approve',
@@ -124,6 +126,7 @@ describe('ProformaDetailView', () => {
         reason: null,
         approvalDate: '2026-12-18',
         invoice: null,
+        salesReturn: null,
       },
     ]);
   });
@@ -214,6 +217,7 @@ describe('ProformaDetailView', () => {
       invoices: [],
       obligationInvoices: new Map(),
       invoiceNumbers: new Map(),
+      historyReturns: new Map(),
       obligationSettlements: new Map([
         [
           'obligation-1',
@@ -232,6 +236,7 @@ describe('ProformaDetailView', () => {
                   description: 'واریز به ملی 6007',
                   inNosa: true,
                 },
+                returnNumber: null,
               },
             ],
           },
@@ -303,6 +308,7 @@ describe('ProformaDetailView', () => {
               description: 'واریز به ملی 6007',
               inNosa: true,
             },
+            returnNumber: null,
           },
         ],
       },
@@ -352,6 +358,7 @@ describe('ProformaDetailView', () => {
         ['forecast-1', { invoice: null, outInvoice: 'inv-2' }],
       ]),
       invoiceNumbers: new Map([['inv-1', '1405100101']]),
+      historyReturns: new Map(),
       obligationSettlements: new Map(),
       invoices: [
         {
@@ -364,6 +371,7 @@ describe('ProformaDetailView', () => {
           status: 'converted',
           canConvert: false,
           canUndo: true,
+          returns: [],
         },
         {
           reference: 'inv-2',
@@ -375,6 +383,7 @@ describe('ProformaDetailView', () => {
           status: 'converted',
           canConvert: false,
           canUndo: true,
+          returns: [],
         },
       ],
     });
@@ -412,6 +421,7 @@ describe('ProformaDetailView', () => {
         status: 'converted',
         canConvert: false,
         canUndo: true,
+        returns: [],
       },
       {
         reference: 'inv-2',
@@ -423,6 +433,7 @@ describe('ProformaDetailView', () => {
         status: 'converted',
         canConvert: false,
         canUndo: true,
+        returns: [],
       },
     ]);
   });

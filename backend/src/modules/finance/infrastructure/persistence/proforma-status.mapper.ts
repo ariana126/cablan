@@ -255,6 +255,7 @@ function toObligation(row: ProformaObligationRow): Obligation {
     outAt: row.outAt,
     outVersion: row.outVersion,
     conversionId: row.conversionId,
+    returnDecisionId: row.returnDecisionId,
   });
 }
 
@@ -311,6 +312,7 @@ export function obligationRow(
     dueDate: toDateColumn(obligation.dueDate) as Date,
     methods: [...obligation.methods],
     conversionId: obligation.conversionId,
+    returnDecisionId: obligation.returnDecisionId,
     ...obligationState(obligation),
   };
 }
@@ -380,5 +382,8 @@ function toMove(row: ProformaStatusMoveRow): ProformaMove {
     reason: row.reason,
     approvalDate: fromDateColumn(row.approvalDate),
     invoiceReference: row.invoiceReference,
+    ...(row.returnDecisionId === null
+      ? {}
+      : { returnDecisionId: row.returnDecisionId }),
   };
 }

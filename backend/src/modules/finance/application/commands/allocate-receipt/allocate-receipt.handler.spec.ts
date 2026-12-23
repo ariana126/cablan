@@ -277,6 +277,7 @@ describe('AllocateReceiptHandler', () => {
         by: { userId: 'u', name: 'یاشار' },
         at: ACCOUNT_NOW,
         settled: SettledObligations.none(),
+        invoicesWithDecidedReturns: new Set<string>(),
       },
     );
     await statuses.save(loaded);

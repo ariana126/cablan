@@ -34,6 +34,11 @@ describe('fieldLabel', () => {
     ['obligation', 'تعهد'],
     ['amount', 'مبلغ'],
     ['openingCredit', 'اعتبار اولیه'],
+    // Finance area 7: what a sales return's decision did.
+    ['salesReturn', 'مرجوعی'],
+    ['obligations', 'کسر از تعهد'],
+    ['credit', 'به اعتبار'],
+    ['forecast', 'برگشت به پیش‌بینی'],
   ])("names a pro-forma move's '%s' line", (field, label) => {
     expect(fieldLabel(field)).toBe(label);
   });

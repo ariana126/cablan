@@ -51,6 +51,10 @@ import { exactRials as exactRialsOf } from '@finance/infrastructure/http/exact-r
 import { ApiProperty } from '@nestjs/swagger';
 
 import { ReceiptRefView } from '../../customer-account/dto/receipt-ref.view';
+import {
+  ReturnPartView,
+  SalesReturnRefView,
+} from '../../customer-account/dto/return.view';
 
 export class ProformaCustomerView {
   @ApiProperty({ type: String, nullable: true, example: '02/1/001' })
@@ -166,7 +170,7 @@ export class ProformaMoveView {
   @ApiProperty({
     enum: [...PROFORMA_HISTORY_MOVES],
     description:
-      'A status move, (area 2) a save of its terms or deliveries, or (area 3) an invoice’s conversion or its undo, the status unchanged',
+      'A status move, (area 2) a save of its terms or deliveries, or (area 3) an invoice’s conversion or its undo, or (area 7) goods put back into forecast by a return’s decision or taken out by its undo, the status unchanged',
     example: 'approve',
   })
   move: ProformaHistoryMove;
@@ -215,9 +219,18 @@ export class ProformaMoveView {
   })
   invoice: InvoiceRefView | null;
 
+  @ApiProperty({
+    type: SalesReturnRefView,
+    nullable: true,
+    description:
+      'The return of a decide-return or undo-return entry; null for any other',
+  })
+  salesReturn: SalesReturnRefView | null;
+
   static of(
     move: ProformaMove,
     invoiceNumbers: ReadonlyMap<string, string> = new Map(),
+    historyReturns: ProformaDetail['historyReturns'] = new Map(),
   ): ProformaMoveView {
     return {
       move: move.move,
@@ -228,6 +241,9 @@ export class ProformaMoveView {
       reason: move.reason,
       approvalDate: move.approvalDate?.asString() ?? null,
       invoice: InvoiceRefView.of(move.invoiceReference, invoiceNumbers),
+      salesReturn: SalesReturnRefView.orNull(
+        historyReturns.get(move.returnDecisionId ?? '') ?? null,
+      ),
     };
   }
 }
@@ -501,8 +517,11 @@ export class ObligationSettlementView {
   @ApiProperty({ example: '9d0e3a52-1f4b-4c6e-8a7d-2b5c9e1f0a3d' })
   id: string;
 
-  @ApiProperty({ enum: ['allocation', 'credit-spend'], example: 'allocation' })
-  kind: 'allocation' | 'credit-spend';
+  @ApiProperty({
+    enum: ['allocation', 'credit-spend', 'return'],
+    example: 'allocation',
+  })
+  kind: 'allocation' | 'credit-spend' | 'return';
 
   @ApiProperty({ description: 'In Rial', example: 13_000_000 })
   amount: number;
@@ -516,9 +535,18 @@ export class ObligationSettlementView {
   @ApiProperty({
     type: ReceiptRefView,
     nullable: true,
-    description: 'An allocation’s receipt; null for a credit spend',
+    description: 'An allocation’s receipt; null for a credit spend or a return',
   })
   receipt: ReceiptRefView | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description:
+      'A return’s number; null for any other, or when Nosa no longer holds the return',
+    example: null,
+  })
+  returnNumber: string | null;
 
   static of(
     settlement: ObligationSettlementReading,
@@ -534,6 +562,7 @@ export class ObligationSettlementView {
         settlement.receipt === null
           ? null
           : ReceiptRefView.of(settlement.receipt),
+      returnNumber: settlement.returnNumber,
     };
   }
 }
@@ -599,6 +628,13 @@ export class ProformaInvoiceView {
   })
   canUndo: boolean;
 
+  @ApiProperty({
+    type: ReturnPartView,
+    isArray: true,
+    description: 'What was returned of it on this pro-forma',
+  })
+  returns: ReturnPartView[];
+
   static of(invoice: ProformaInvoice, proforma: string): ProformaInvoiceView {
     return {
       reference: invoice.reference,
@@ -616,6 +652,7 @@ export class ProformaInvoiceView {
       status: invoice.status,
       canConvert: invoice.canConvert,
       canUndo: invoice.canUndo,
+      returns: invoice.returns.map((part) => ReturnPartView.of(part)),
     };
   }
 }
@@ -695,7 +732,7 @@ export class ProformaDetailView extends ProformaView {
       ...ProformaView.of(detail),
       allowedMoves: [...detail.allowedMoves],
       history: detail.history.map((move) =>
-        ProformaMoveView.of(move, detail.invoiceNumbers),
+        ProformaMoveView.of(move, detail.invoiceNumbers, detail.historyReturns),
       ),
       version: detail.version,
       nosaPaymentMethod: paymentTerms.method,

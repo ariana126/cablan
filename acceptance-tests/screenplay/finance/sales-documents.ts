@@ -67,6 +67,20 @@ export interface InvoiceInNosa {
   lines: { proformaNumber: string; amount: number }[];
 }
 
+/** One sales return as Nosa holds it (area 7): a line per invoice, and pro-forma, it gives back. */
+export interface ReturnInNosa {
+  number: string;
+  /** Jalali, as the Gherkin writes it. */
+  date: string;
+  customer: { detailCode: string; name: string };
+  lines: {
+    /** `null` for a line whose invoice isn't found. */
+    invoiceNumber: string | null;
+    proformaNumber: string | null;
+    amount: number;
+  }[];
+}
+
 /**
  * What the suite last made true of the world outside Cablan, this scenario: the start date and the
  * pro-formas in Nosa. Only for reaching a pro-forma finance can't see
@@ -78,6 +92,7 @@ let proformasInNosa: readonly ProformaInNosa[] = [];
 let invoicesInNosa: readonly InvoiceInNosa[] = [];
 let receiptsInNosa: readonly ReceiptLineInNosa[] = [];
 let chequesInNosa: readonly ChequeInNosa[] = [];
+let returnsInNosa: readonly ReturnInNosa[] = [];
 
 export const forgetTheSalesDocuments = (): void => {
   financeStartDate = undefined;
@@ -85,6 +100,7 @@ export const forgetTheSalesDocuments = (): void => {
   invoicesInNosa = [];
   receiptsInNosa = [];
   chequesInNosa = [];
+  returnsInNosa = [];
 };
 
 /** The Jalali start date the scenario set, if it set one. */
@@ -342,12 +358,21 @@ export const RedateTheInvoiceInNosa = (number: string, date: string): Task =>
 export const DeleteTheInvoiceInNosa = (number: string): Task =>
   ChangeTheInvoiceInNosa(number, 'deletes', () => null);
 
-/** Every customer the scenario named in Nosa: of its receipts, its pro-formas and its invoices. */
+/** The pro-formas a sales invoice the scenario put in Nosa was issued from. */
+export const theProformasOfTheInvoiceInNosa = (
+  number: string,
+): readonly string[] =>
+  invoicesInNosa
+    .filter((invoice) => invoice.number === number)
+    .flatMap((invoice) => invoice.lines.map((line) => line.proformaNumber));
+
+/** Every customer the scenario named in Nosa: of its receipts, pro-formas, invoices and returns. */
 const theCustomersInNosa = (): { detailCode: string; name: string }[] =>
   [
     ...receiptsInNosa.map((receipt) => receipt.customer),
     ...proformasInNosa.map((proforma) => proforma.customer),
     ...invoicesInNosa.map((invoice) => invoice.customer ?? null),
+    ...returnsInNosa.map((each) => each.customer),
   ].filter((customer) => customer !== null);
 
 /**
@@ -512,6 +537,63 @@ export const ChangeTheChequeMovesInNosa = (
           ? { ...cheque, moves: change(cheque.moves ?? []) }
           : cheque,
       ),
+    ),
+  );
+};
+
+/**
+ * Every return Nosa holds, sent as one set: `POST testing/finance/returns` replaces what the
+ * in-memory source holds (the finance test reset clears it). A part's reference comes from its
+ * numbers, so it survives a resend.
+ */
+const RecordReturnsInNosa = (returns: readonly ReturnInNosa[]): Task =>
+  Task.where(
+    `#actor records ${returns.length} sales returns in Nosa`,
+    Send.a(
+      PostRequest.to('testing/finance/returns').with({
+        returns: returns.map((each) => ({
+          number: each.number,
+          date: jalaliDateToIsoDate(each.date),
+          customer: { ...each.customer },
+          lines: each.lines.map((line) => ({ ...line })),
+        })),
+      }),
+    ),
+    EnsureTheTestStackAgreed(),
+    Interaction.where('#actor notes the returns in Nosa', () => {
+      returnsInNosa = [...returns];
+    }),
+  );
+
+/** «مرجوعی‌های زیر در نوسا ثبت شده باشند» — these join what the scenario put in Nosa. */
+export const AddReturnsInNosa = (returns: readonly ReturnInNosa[]): Task =>
+  RecordReturnsInNosa([...returnsInNosa, ...returns]);
+
+/** The return of this number the scenario put in Nosa, while it is there. */
+export const theReturnInNosaNumbered = (
+  number: string,
+): ReturnInNosa | undefined =>
+  returnsInNosa.find((each) => each.number === number);
+
+/** One return changed in Nosa, or gone from it when `change` answers `null`. */
+export const ChangeTheReturnInNosa = (
+  number: string,
+  description: string,
+  change: (before: ReturnInNosa) => ReturnInNosa | null,
+): Task => {
+  if (!theReturnInNosaNumbered(number)) {
+    throw new Error(`The scenario put no return ${number} in Nosa.`);
+  }
+  return Task.where(
+    d`#actor ${description} return ${number} in Nosa`,
+    RecordReturnsInNosa(
+      returnsInNosa.flatMap((each) => {
+        if (each.number !== number) {
+          return [each];
+        }
+        const changed = change(each);
+        return changed === null ? [] : [changed];
+      }),
     ),
   );
 };

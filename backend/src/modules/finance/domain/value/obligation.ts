@@ -20,10 +20,11 @@ export const OBLIGATION_OUT_REASONS = [
   'closed',
   'converted',
   'conversion-undone',
+  'return-undone',
 ] as const;
 export type ObligationOutReason = (typeof OBLIGATION_OUT_REASONS)[number];
 
-/** What a term gives an obligation when it is derived — kept as it was then. */
+/** What a term gives an obligation when it is derived — kept as it was then. A forecast a return put back (area 7) stands beside a term, taking its place and methods. */
 export interface DerivedObligation {
   /** The place of the term it came from, in the terms as they were then. */
   readonly termPosition: number;
@@ -36,6 +37,8 @@ export interface DerivedObligation {
   readonly methods: readonly PaymentMethod[];
   /** The conversion a firm obligation came from (area 3); `null` or absent otherwise. */
   readonly conversionId?: string | null;
+  /** The return decision that put a forecast back (area 7); `null` or absent for a term's own. */
+  readonly returnDecisionId?: string | null;
 }
 
 /** An obligation as the store holds it. */
@@ -75,6 +78,7 @@ export class Obligation extends Entity implements DerivedObligation {
   readonly dueDate: CalendarDate;
   readonly methods: readonly PaymentMethod[];
   readonly conversionId: string | null;
+  readonly returnDecisionId: string | null;
   private currentState: ObligationState;
   private takenOutFor: ObligationOutReason | null;
   private takenOutAt: Date | null;
@@ -93,6 +97,7 @@ export class Obligation extends Entity implements DerivedObligation {
     this.dueDate = fields.dueDate;
     this.methods = [...fields.methods];
     this.conversionId = fields.conversionId ?? null;
+    this.returnDecisionId = fields.returnDecisionId ?? null;
     this.currentState = out.state;
     this.takenOutFor = out.outReason;
     this.takenOutAt = out.outAt;
@@ -167,6 +172,11 @@ export class Obligation extends Entity implements DerivedObligation {
     return this.conversionId !== null;
   }
 
+  /** A forecast a sales return put back (area 7), not its term's own. */
+  isReturned(): boolean {
+    return this.returnDecisionId !== null;
+  }
+
   private derivedFields(): DerivedObligation {
     return {
       termPosition: this.termPosition,
@@ -176,6 +186,7 @@ export class Obligation extends Entity implements DerivedObligation {
       dueDate: this.dueDate,
       methods: this.methods,
       conversionId: this.conversionId,
+      returnDecisionId: this.returnDecisionId,
     };
   }
 }
@@ -185,7 +196,7 @@ export class Obligation extends Entity implements DerivedObligation {
  * area 2's): the active ones first — firm before forecast: the terms' own
  * firm ones in term order, then those from invoices by conversion order
  * (`conversionOrder`, the conversions' ids as made) then term order; the
- * forecasts in term order — then those taken out, the most recently taken
+ * forecasts in term order, then those returns put back (area 7) — then those taken out, the most recently taken
  * out first, then in the same order. Ties keep the order they were made in.
  */
 export function obligationsInReadingOrder(
@@ -193,7 +204,7 @@ export function obligationsInReadingOrder(
   conversionOrder: readonly string[] = [],
 ): Obligation[] {
   const rank = (each: Obligation): number => {
-    if (each.kind === 'forecast') return 2;
+    if (each.kind === 'forecast') return each.isReturned() ? 3 : 2;
     return each.isFromConversion() ? 1 : 0;
   };
   const conversionAt = (each: Obligation): number =>
@@ -213,6 +224,11 @@ export function obligationsInReadingOrder(
         (right.outVersion ?? 0) - (left.outVersion ?? 0) || byKind(left, right),
     ),
   ];
+}
+
+/** What a forecast a sales return put back is called (area 7), kept like a term's title. */
+export function returnedForecastTitle(returnNumber: string): string {
+  return `پیش‌بینی مرجوعی ${returnNumber}`;
 }
 
 /**

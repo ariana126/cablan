@@ -12,7 +12,7 @@ import {
 import { formatJalaliCalendarDate } from '../../core/date/calendar-date';
 import { formatPersianNumber } from '../../core/i18n/persian-numerals';
 import { matchesSearch } from '../../core/i18n/search-normalizer';
-import { FLAG_LABELS } from './proforma-labels';
+import { FLAG_FIXES as PROFORMA_FLAG_FIXES, FLAG_LABELS } from './proforma-labels';
 import { AMOUNT_KIND_LABELS, UNKNOWN_DATE } from './settlement-labels';
 
 /**
@@ -49,6 +49,8 @@ export const SALES_INVOICE_FLAG_LABELS: Readonly<Record<AppSalesInvoiceFlag, str
   'no-detail-code': FLAG_LABELS['no-detail-code'],
   'bounced-cheque': FLAG_LABELS['bounced-cheque'],
   'bounced-cheque-awaiting': FLAG_LABELS['bounced-cheque-awaiting'],
+  'undecided-return': FLAG_LABELS['undecided-return'],
+  'return-mismatch': FLAG_LABELS['return-mismatch'],
 };
 
 const FLAG_FIXES: Readonly<Record<Exclude<AppSalesInvoiceFlag, 'invoice-mismatch'>, string>> = {
@@ -59,6 +61,8 @@ const FLAG_FIXES: Readonly<Record<Exclude<AppSalesInvoiceFlag, 'invoice-mismatch
     'چکی که از آن تسویه شده برگشت خورده است؛ در «حساب مشتری» آن را به پرداخت‌نشده برگردانید یا در انتظار وصول بگذارید.',
   'bounced-cheque-awaiting':
     'چک برگشتی در انتظار وصول است؛ اگر وصول نمی‌شود در «حساب مشتری» آن را به پرداخت‌نشده برگردانید.',
+  'undecided-return': PROFORMA_FLAG_FIXES['undecided-return'],
+  'return-mismatch': PROFORMA_FLAG_FIXES['return-mismatch'],
 };
 
 /**
@@ -110,9 +114,28 @@ export const INVOICE_DUE_BASIS_LABELS: Readonly<Record<AppInvoiceDueBasis, strin
   'after-invoice': 'پس از فاکتور',
 };
 
-/** Why terms in force can be neither edited nor removed. */
-export const TERMS_LOCKED =
+const LOCKED_BY_PAYMENT =
   'بخشی از تعهدات این فاکتور تسویه شده است؛ برای تغییر یا حذف شرایط، ابتدا تخصیص‌های آن را در حساب مشتری برگردانید.';
+const LOCKED_BY_RETURN =
+  'برای این فاکتور مرجوعی تعیین تکلیف شده است؛ برای تغییر یا حذف شرایط، ابتدا آن تصمیم را در حساب مشتری برگردانید.';
+
+/**
+ * Why terms in force can be neither edited nor removed: something paid them, a return of the
+ * invoice's own part is decided (area 7), or both.
+ */
+export function termsLockedText({
+  obligations,
+  returns,
+}: Pick<AppInvoiceDetail, 'obligations' | 'returns'>): string {
+  const returned = returns.some((part) => part.status === 'decided' && part.proforma === null);
+  const paid = obligations.some(({ settlements }) =>
+    settlements.some(({ kind }) => kind !== 'return'),
+  );
+  if (!returned) {
+    return LOCKED_BY_PAYMENT;
+  }
+  return paid ? `${LOCKED_BY_PAYMENT} ${LOCKED_BY_RETURN}` : LOCKED_BY_RETURN;
+}
 
 /** «فاکتور 10800», by its reference once Nosa no longer holds it. */
 export function salesInvoiceTitle(invoice: Pick<AppSalesInvoice, 'number' | 'reference'>): string {

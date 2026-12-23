@@ -8,8 +8,10 @@ import {
   matchesInvoice,
   openProformasWarning,
   salesInvoiceTitle,
+  termsLockedText,
 } from './sales-invoice-labels';
 import { INVOICE_WITH_TERMS, INVOICE_WITHOUT_TERMS } from './testing/invoice-detail';
+import { DECIDED_RETURN, LOST_RETURN, UNDECIDED_RETURN } from './testing/return-part';
 
 describe('the words of an invoice without a pro-forma', () => {
   it('names an invoice by its number, or by its reference once Nosa no longer holds it', () => {
@@ -64,6 +66,50 @@ describe('the words of an invoice without a pro-forma', () => {
     ).toBe(
       'این مشتری پیش‌فاکتوری دارد که هنوز کامل فاکتور نشده است: 1405090201 (۱۲٬۱۱۷٬۶۰۰٬۰۰۰ ریال)، 1405090801 (۸۰٬۰۰۰٬۰۰۰ ریال). اگر این فاکتور بابت آن است، ابتدا ارتباط آن‌ها را در نوسا درست کنید تا فروش دو بار حساب نشود.',
     );
+  });
+
+  // Finance area 7: terms are held by a payment, by a return's decision, or by both.
+  it('says what holds the terms in place: payments, a decided return, or both', () => {
+    const paid =
+      'بخشی از تعهدات این فاکتور تسویه شده است؛ برای تغییر یا حذف شرایط، ابتدا تخصیص‌های آن را در حساب مشتری برگردانید.';
+    const returned =
+      'برای این فاکتور مرجوعی تعیین تکلیف شده است؛ برای تغییر یا حذف شرایط، ابتدا آن تصمیم را در حساب مشتری برگردانید.';
+    const settledBy = (...kinds: ('allocation' | 'return')[]) => [
+      {
+        ...INVOICE_WITH_TERMS.obligations[0],
+        settlements: kinds.map((kind, index) => ({
+          id: `s-${index}`,
+          kind,
+          amount: 1000000,
+          accountDetailCode: '02/5/700',
+          receipt: null,
+          returnNumber: null,
+        })),
+      },
+    ];
+
+    expect(termsLockedText({ obligations: settledBy('allocation'), returns: [] })).toBe(paid);
+    expect(
+      termsLockedText({ obligations: settledBy('allocation'), returns: [UNDECIDED_RETURN] }),
+    ).toBe(paid);
+    expect(termsLockedText({ obligations: settledBy('return'), returns: [DECIDED_RETURN] })).toBe(
+      returned,
+    );
+    expect(
+      termsLockedText({
+        obligations: settledBy('return', 'allocation'),
+        returns: [DECIDED_RETURN],
+      }),
+    ).toBe(`${paid} ${returned}`);
+    // One of a pro-forma's part holds no terms of the invoice's own.
+    expect(termsLockedText({ obligations: settledBy('allocation'), returns: [LOST_RETURN] })).toBe(
+      paid,
+    );
+  });
+
+  it('sends what is to be done about a return to the customer’s account', () => {
+    expect(invoiceFlagFix('undecided-return', INVOICE_WITH_TERMS)).toContain('«حساب مشتری»');
+    expect(invoiceFlagFix('return-mismatch', INVOICE_WITH_TERMS)).toContain('«حساب مشتری»');
   });
 
   it('says a mismatch is fixed by saving the terms again, or only by removing them', () => {

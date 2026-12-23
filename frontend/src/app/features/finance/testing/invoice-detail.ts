@@ -18,6 +18,7 @@ export const INVOICE_WITHOUT_TERMS: AppInvoiceDetail = {
   openProformas: [],
   canSaveTerms: true,
   canRemoveTerms: false,
+  returns: [],
   history: [],
 };
 

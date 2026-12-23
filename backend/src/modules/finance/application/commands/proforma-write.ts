@@ -112,6 +112,8 @@ export async function writeOnProforma<T>(
             },
             at: sources.clock.now(),
             settled,
+            // An undo of a conversion reads them itself (area 7).
+            invoicesWithDecidedReturns: null,
           },
         });
       },

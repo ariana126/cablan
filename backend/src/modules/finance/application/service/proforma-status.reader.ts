@@ -13,6 +13,8 @@ import { SettlementTerms } from '@finance/domain/value/settlement-terms';
 export interface ProformaStatusRow {
   readonly reference: string;
   readonly status: ProformaStatusName;
+  /** Bumped by every write on the record. */
+  readonly version: number;
   readonly approvalDate: CalendarDate | null;
   readonly terms: SettlementTerms | null;
   readonly deliveries: DeliverySchedule;
@@ -20,6 +22,8 @@ export interface ProformaStatusRow {
   readonly activeObligationsTotal: bigint;
   /** In Rial: the active conversions' surplus (area 3); 0 when none. */
   readonly activeConversionSurplus: bigint;
+  /** In Rial: what return decisions in force put back into forecast (area 7); 0 when none. */
+  readonly returnedTotal: bigint;
   /** The active conversions' invoices and amounts, for the invoice flags (area 3). */
   readonly activeConversions: readonly ConvertedInvoiceStanding[];
 }

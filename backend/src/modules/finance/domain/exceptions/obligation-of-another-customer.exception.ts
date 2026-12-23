@@ -4,10 +4,13 @@ import { DomainException } from '@framework/domain';
 export class ObligationOfAnotherCustomer extends DomainException {
   constructor(
     public readonly documentReference: string,
-    public readonly obligationId: string,
+    /** `null` when the document itself was refused (area 7's return, whose invoice may have no obligation). */
+    public readonly obligationId: string | null,
   ) {
     super(
-      `Obligation ${obligationId} of ${documentReference} is another customer's`,
+      obligationId === null
+        ? `${documentReference} is another customer's`
+        : `Obligation ${obligationId} of ${documentReference} is another customer's`,
     );
   }
 }

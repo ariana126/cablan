@@ -5,6 +5,7 @@ import { InvoiceAgreementReader } from '@finance/application/service/invoice-agr
 import { InvoiceConversionReader } from '@finance/application/service/invoice-conversion.reader';
 import { ProformaObligationReader } from '@finance/application/service/proforma-obligation.reader';
 import { ProformaStatusReader } from '@finance/application/service/proforma-status.reader';
+import { ReturnDecisionReader } from '@finance/application/service/return-decision.reader';
 import { CustomerAccountRepository } from '@finance/domain/service/customer-account.repository';
 import { FINANCE_START_DATES } from '@finance/domain/service/finance-start-dates.port';
 import { InvoiceAgreementRepository } from '@finance/domain/service/invoice-agreement.repository';
@@ -26,6 +27,7 @@ import { PrismaObligationSettlements } from './persistence/obligation-settlement
 import { PrismaProformaObligationReader } from './persistence/proforma-obligation.reader';
 import { PrismaProformaStatusReader } from './persistence/proforma-status.reader';
 import { PrismaProformaStatusRepository } from './persistence/proforma-status.repository';
+import { PrismaReturnDecisionReader } from './persistence/return-decision.reader';
 import { InMemorySalesDocuments } from './testing/in-memory-sales-documents';
 import { SettableFinanceStartDates } from './testing/settable-finance-start-dates';
 
@@ -80,6 +82,10 @@ export class FinanceModule {
         {
           provide: InvoiceConversionReader,
           useClass: PrismaInvoiceConversionReader,
+        },
+        {
+          provide: ReturnDecisionReader,
+          useClass: PrismaReturnDecisionReader,
         },
         ...startDateProviders(settings),
         ...salesDocumentProviders(settings),

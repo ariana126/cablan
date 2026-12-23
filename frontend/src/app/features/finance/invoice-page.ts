@@ -49,6 +49,7 @@ import { PersianNumberPipe } from '../../ui/persian-number/persian-number-pipe';
 import { NotFoundPage } from '../not-found/not-found-page';
 import { NOTHING } from './account-labels';
 import { InvoiceFlagTag } from './invoice-flag-tag';
+import { InvoiceReturn, InvoiceReturns } from './invoice-returns';
 import { InvoiceRemoveTermsDialog } from './invoice-remove-terms-dialog';
 import { InvoiceTermsDialog, InvoiceTermsDialogData } from './invoice-terms-dialog';
 import { readFailure } from './read-failure';
@@ -62,7 +63,7 @@ import {
   openProformasWarning,
   otherPayingAccounts,
   salesInvoiceTitle,
-  TERMS_LOCKED,
+  termsLockedText,
 } from './sales-invoice-labels';
 import { methodsText } from './settlement-labels';
 
@@ -78,6 +79,11 @@ const OBLIGATION_COLUMNS = [
 ];
 const HISTORY_COLUMNS = ['by', 'at', 'action', 'reason'];
 
+const OF_PROFORMAS =
+  'همه این فاکتور از پیش‌فاکتور صادر شده است؛ شرایط تسویه و تعهدات آن در صفحه پیش‌فاکتور است.';
+const LOST_OF_PROFORMAS =
+  'این فاکتور در نوسا یافت نشد. مرجوعی‌های آن از پیش‌فاکتور است؛ شرایط تسویه و تعهدات را در صفحه پیش‌فاکتور ببینید.';
+
 /**
  * `/finance/invoices/:reference` — one sales invoice without a pro-forma (finance area 3b): what Nosa
  * holds of it, its warnings, the settlement terms agreed for it, the firm obligations they made and
@@ -89,6 +95,10 @@ const HISTORY_COLUMNS = ['by', 'at', 'action', 'reason'];
  * page's only `<dl>`, there once the invoice is read; the buttons «ثبت شرایط تسویه» / «ویرایش شرایط
  * تسویه» and «حذف شرایط تسویه», each only while the API allows it; the region «هشدارها», absent
  * without one; and the tables «شرایط تسویه»، «تعهدات»، «سابقه».
+ *
+ * A return of it (area 7) is said in the section «مرجوعی‌ها», absent without one, and leads to the
+ * customer's account, where it is decided. An invoice wholly of pro-formas has a page only for its
+ * returns: a sentence stands in for the terms and the obligations it doesn't take.
  *
  * A save or a removal closes its dialog, the invoice is read again and focus goes to the `<h1>`: the
  * button that opened the dialog may be gone. One refused as stale, or
@@ -102,6 +112,7 @@ const HISTORY_COLUMNS = ['by', 'at', 'action', 'reason'];
     ErrorBanner,
     Icon,
     InvoiceFlagTag,
+    InvoiceReturns,
     MatAnchor,
     MatButton,
     MatCell,
@@ -223,158 +234,170 @@ const HISTORY_COLUMNS = ['by', 'at', 'action', 'reason'];
             </section>
           }
 
-          <app-data-sheet heading="شرایط تسویه">
-            @if (current.canSaveTerms) {
-              <button
-                sheetActions
-                [matButton]="current.terms ? 'outlined' : 'filled'"
-                type="button"
-                (click)="editTerms(current)"
-              >
-                <mat-icon [appIcon]="current.terms ? 'edit' : 'add'" />
-                {{ current.terms ? titles.edit : titles.register }}
-              </button>
-            }
-            @if (current.canRemoveTerms) {
-              <button
-                sheetActions
-                matButton="outlined"
-                type="button"
-                (click)="removeTerms(current)"
-              >
-                <mat-icon appIcon="delete" />
-                {{ titles.remove }}
-              </button>
-            }
-            @if (locked()) {
-              <p sheetChips class="terms-locked">
-                {{ lockedText }}
-                <ng-container [ngTemplateOutlet]="payingAccounts" />
-              </p>
-            }
-            @if (terms().length === 0) {
-              <p class="section-empty">شرایط تسویه ثبت نشده است.</p>
-            } @else {
-              <table
-                mat-table
-                class="table--labelled-title"
-                [dataSource]="terms()"
-                aria-label="شرایط تسویه"
-              >
-                <ng-container matColumnDef="title">
-                  <th mat-header-cell *matHeaderCellDef>عنوان</th>
-                  <td mat-cell *matCellDef="let term">{{ term.title }}</td>
-                </ng-container>
-                <ng-container matColumnDef="amount">
-                  <th mat-header-cell *matHeaderCellDef><span class="cell-end">مبلغ</span></th>
-                  <td mat-cell *matCellDef="let term">
-                    <span class="cell-end">{{ termAmount(term) }}</span>
-                  </td>
-                </ng-container>
-                <ng-container matColumnDef="methods">
-                  <th mat-header-cell *matHeaderCellDef>روش پرداخت</th>
-                  <td mat-cell *matCellDef="let term">{{ methods(term.methods) }}</td>
-                </ng-container>
-                <ng-container matColumnDef="due">
-                  <th mat-header-cell *matHeaderCellDef>سررسید</th>
-                  <td mat-cell *matCellDef="let term">{{ termDue(term) }}</td>
-                </ng-container>
-                <tr mat-header-row *matHeaderRowDef="termColumns"></tr>
-                <tr mat-row *matRowDef="let term; columns: termColumns"></tr>
-              </table>
-            }
-          </app-data-sheet>
+          @if (returns().length) {
+            <app-data-sheet heading="مرجوعی‌ها">
+              <app-invoice-returns [returns]="returns()" />
+            </app-data-sheet>
+          }
 
-          <app-data-sheet heading="تعهدات">
-            @if (obligations().length === 0) {
-              <p class="section-empty">تعهدی ثبت نشده است.</p>
-            } @else {
-              <table
-                mat-table
-                class="table--labelled-title"
-                [dataSource]="obligations()"
-                aria-label="تعهدات"
-              >
-                <ng-container matColumnDef="title">
-                  <th mat-header-cell *matHeaderCellDef>تعهد</th>
-                  <td mat-cell *matCellDef="let obligation">{{ obligation.title }}</td>
-                </ng-container>
-                <ng-container matColumnDef="amount">
-                  <th mat-header-cell *matHeaderCellDef><span class="cell-end">مبلغ</span></th>
-                  <td mat-cell *matCellDef="let obligation">
-                    <span class="cell-end">{{ obligation.amount | persianNumber }}</span>
-                  </td>
-                </ng-container>
-                <ng-container matColumnDef="dueDate">
-                  <th mat-header-cell *matHeaderCellDef><span class="cell-end">سررسید</span></th>
-                  <td mat-cell *matCellDef="let obligation">
-                    <span class="cell-end">{{ jalali(obligation.dueDate) }}</span>
-                  </td>
-                </ng-container>
-                <ng-container matColumnDef="methods">
-                  <th mat-header-cell *matHeaderCellDef>روش پرداخت</th>
-                  <td mat-cell *matCellDef="let obligation">{{ methods(obligation.methods) }}</td>
-                </ng-container>
-                <ng-container matColumnDef="settled">
-                  <th mat-header-cell *matHeaderCellDef>
-                    <span class="cell-end">تسویه‌شده</span>
-                  </th>
-                  <td mat-cell *matCellDef="let obligation">
-                    <span class="cell-end">{{ obligation.settled | persianNumber }}</span>
-                  </td>
-                </ng-container>
-                <ng-container matColumnDef="stillOwed">
-                  <th mat-header-cell *matHeaderCellDef>
-                    <span class="cell-end">باقی‌مانده</span>
-                  </th>
-                  <td mat-cell *matCellDef="let obligation">
-                    <span class="cell-end">{{ obligation.stillOwed | persianNumber }}</span>
-                  </td>
-                </ng-container>
-                <ng-container matColumnDef="state">
-                  <th mat-header-cell *matHeaderCellDef>وضعیت</th>
-                  <td mat-cell *matCellDef="let obligation">{{ obligationState(obligation) }}</td>
-                </ng-container>
-                <tr mat-header-row *matHeaderRowDef="obligationColumns"></tr>
-                <tr
-                  mat-row
-                  *matRowDef="let obligation; columns: obligationColumns"
-                  [class.obligation--out]="obligation.state === 'out'"
-                ></tr>
-              </table>
-            }
-          </app-data-sheet>
+          @if (ofProformas()) {
+            <p class="of-proformas">{{ ofProformas() }}</p>
+          } @else {
+            <app-data-sheet heading="شرایط تسویه">
+              @if (current.canSaveTerms) {
+                <button
+                  sheetActions
+                  [matButton]="current.terms ? 'outlined' : 'filled'"
+                  type="button"
+                  (click)="editTerms(current)"
+                >
+                  <mat-icon [appIcon]="current.terms ? 'edit' : 'add'" />
+                  {{ current.terms ? titles.edit : titles.register }}
+                </button>
+              }
+              @if (current.canRemoveTerms) {
+                <button
+                  sheetActions
+                  matButton="outlined"
+                  type="button"
+                  (click)="removeTerms(current)"
+                >
+                  <mat-icon appIcon="delete" />
+                  {{ titles.remove }}
+                </button>
+              }
+              @if (locked()) {
+                <p sheetChips class="terms-locked">
+                  {{ lockedText(current) }}
+                  <ng-container [ngTemplateOutlet]="payingAccounts" />
+                </p>
+              }
+              @if (terms().length === 0) {
+                <p class="section-empty">شرایط تسویه ثبت نشده است.</p>
+              } @else {
+                <table
+                  mat-table
+                  class="table--labelled-title"
+                  [dataSource]="terms()"
+                  aria-label="شرایط تسویه"
+                >
+                  <ng-container matColumnDef="title">
+                    <th mat-header-cell *matHeaderCellDef>عنوان</th>
+                    <td mat-cell *matCellDef="let term">{{ term.title }}</td>
+                  </ng-container>
+                  <ng-container matColumnDef="amount">
+                    <th mat-header-cell *matHeaderCellDef><span class="cell-end">مبلغ</span></th>
+                    <td mat-cell *matCellDef="let term">
+                      <span class="cell-end">{{ termAmount(term) }}</span>
+                    </td>
+                  </ng-container>
+                  <ng-container matColumnDef="methods">
+                    <th mat-header-cell *matHeaderCellDef>روش پرداخت</th>
+                    <td mat-cell *matCellDef="let term">{{ methods(term.methods) }}</td>
+                  </ng-container>
+                  <ng-container matColumnDef="due">
+                    <th mat-header-cell *matHeaderCellDef>سررسید</th>
+                    <td mat-cell *matCellDef="let term">{{ termDue(term) }}</td>
+                  </ng-container>
+                  <tr mat-header-row *matHeaderRowDef="termColumns"></tr>
+                  <tr mat-row *matRowDef="let term; columns: termColumns"></tr>
+                </table>
+              }
+            </app-data-sheet>
 
-          <app-data-sheet heading="سابقه تغییرات">
-            @if (history().length === 0) {
-              <app-empty-state message="هنوز تغییری ثبت نشده است." />
-            } @else {
-              <table mat-table [dataSource]="history()" aria-label="سابقه">
-                <ng-container matColumnDef="by">
-                  <th mat-header-cell *matHeaderCellDef>کاربر</th>
-                  <td mat-cell *matCellDef="let entry">{{ entry.by }}</td>
-                </ng-container>
-                <ng-container matColumnDef="at">
-                  <th mat-header-cell *matHeaderCellDef>تاریخ و زمان</th>
-                  <td mat-cell *matCellDef="let entry">
-                    <span class="cell-end">{{ instant(entry.at) }}</span>
-                  </td>
-                </ng-container>
-                <ng-container matColumnDef="action">
-                  <th mat-header-cell *matHeaderCellDef>تغییر</th>
-                  <td mat-cell *matCellDef="let entry">{{ historyLabel(entry) }}</td>
-                </ng-container>
-                <ng-container matColumnDef="reason">
-                  <th mat-header-cell *matHeaderCellDef>دلیل</th>
-                  <td mat-cell *matCellDef="let entry" class="history__reason">
-                    {{ entry.reason || nothing }}
-                  </td>
-                </ng-container>
-                <tr mat-header-row *matHeaderRowDef="historyColumns"></tr>
-                <tr mat-row *matRowDef="let entry; columns: historyColumns"></tr>
-              </table>
-            }
-          </app-data-sheet>
+            <app-data-sheet heading="تعهدات">
+              @if (obligations().length === 0) {
+                <p class="section-empty">تعهدی ثبت نشده است.</p>
+              } @else {
+                <table
+                  mat-table
+                  class="table--labelled-title"
+                  [dataSource]="obligations()"
+                  aria-label="تعهدات"
+                >
+                  <ng-container matColumnDef="title">
+                    <th mat-header-cell *matHeaderCellDef>تعهد</th>
+                    <td mat-cell *matCellDef="let obligation">{{ obligation.title }}</td>
+                  </ng-container>
+                  <ng-container matColumnDef="amount">
+                    <th mat-header-cell *matHeaderCellDef><span class="cell-end">مبلغ</span></th>
+                    <td mat-cell *matCellDef="let obligation">
+                      <span class="cell-end">{{ obligation.amount | persianNumber }}</span>
+                    </td>
+                  </ng-container>
+                  <ng-container matColumnDef="dueDate">
+                    <th mat-header-cell *matHeaderCellDef><span class="cell-end">سررسید</span></th>
+                    <td mat-cell *matCellDef="let obligation">
+                      <span class="cell-end">{{ jalali(obligation.dueDate) }}</span>
+                    </td>
+                  </ng-container>
+                  <ng-container matColumnDef="methods">
+                    <th mat-header-cell *matHeaderCellDef>روش پرداخت</th>
+                    <td mat-cell *matCellDef="let obligation">{{ methods(obligation.methods) }}</td>
+                  </ng-container>
+                  <ng-container matColumnDef="settled">
+                    <th mat-header-cell *matHeaderCellDef>
+                      <span class="cell-end">تسویه‌شده</span>
+                    </th>
+                    <td mat-cell *matCellDef="let obligation">
+                      <span class="cell-end">{{ obligation.settled | persianNumber }}</span>
+                    </td>
+                  </ng-container>
+                  <ng-container matColumnDef="stillOwed">
+                    <th mat-header-cell *matHeaderCellDef>
+                      <span class="cell-end">باقی‌مانده</span>
+                    </th>
+                    <td mat-cell *matCellDef="let obligation">
+                      <span class="cell-end">{{ obligation.stillOwed | persianNumber }}</span>
+                    </td>
+                  </ng-container>
+                  <ng-container matColumnDef="state">
+                    <th mat-header-cell *matHeaderCellDef>وضعیت</th>
+                    <td mat-cell *matCellDef="let obligation">{{ obligationState(obligation) }}</td>
+                  </ng-container>
+                  <tr mat-header-row *matHeaderRowDef="obligationColumns"></tr>
+                  <tr
+                    mat-row
+                    *matRowDef="let obligation; columns: obligationColumns"
+                    [class.obligation--out]="obligation.state === 'out'"
+                  ></tr>
+                </table>
+              }
+            </app-data-sheet>
+          }
+
+          @if (!ofProformas() || history().length) {
+            <app-data-sheet heading="سابقه تغییرات">
+              @if (history().length === 0) {
+                <app-empty-state message="هنوز تغییری ثبت نشده است." />
+              } @else {
+                <table mat-table [dataSource]="history()" aria-label="سابقه">
+                  <ng-container matColumnDef="by">
+                    <th mat-header-cell *matHeaderCellDef>کاربر</th>
+                    <td mat-cell *matCellDef="let entry">{{ entry.by }}</td>
+                  </ng-container>
+                  <ng-container matColumnDef="at">
+                    <th mat-header-cell *matHeaderCellDef>تاریخ و زمان</th>
+                    <td mat-cell *matCellDef="let entry">
+                      <span class="cell-end">{{ instant(entry.at) }}</span>
+                    </td>
+                  </ng-container>
+                  <ng-container matColumnDef="action">
+                    <th mat-header-cell *matHeaderCellDef>تغییر</th>
+                    <td mat-cell *matCellDef="let entry">{{ historyLabel(entry) }}</td>
+                  </ng-container>
+                  <ng-container matColumnDef="reason">
+                    <th mat-header-cell *matHeaderCellDef>دلیل</th>
+                    <td mat-cell *matCellDef="let entry" class="history__reason">
+                      {{ entry.reason || nothing }}
+                    </td>
+                  </ng-container>
+                  <tr mat-header-row *matHeaderRowDef="historyColumns"></tr>
+                  <tr mat-row *matRowDef="let entry; columns: historyColumns"></tr>
+                </table>
+              }
+            </app-data-sheet>
+          }
         }
       </div>
     }
@@ -405,7 +428,6 @@ export class InvoicePage {
   protected readonly obligationColumns = OBLIGATION_COLUMNS;
   protected readonly historyColumns = HISTORY_COLUMNS;
   protected readonly titles = INVOICE_DIALOG_TITLES;
-  protected readonly lockedText = TERMS_LOCKED;
   protected readonly nothing = NOTHING;
 
   /** Re-read after a write (`reloading` keeps the page on screen); reset for another reference. */
@@ -427,7 +449,29 @@ export class InvoicePage {
     () => this.invoice()?.history ?? [],
   );
 
-  /** Terms in force that something paid holds in place. */
+  protected readonly returns = computed<readonly InvoiceReturn[]>(() =>
+    (this.invoice()?.returns ?? []).map((part) => ({ part, invoice: null })),
+  );
+
+  /**
+   * What stands in for the terms of an invoice that takes none, read here only for its returns (area
+   * 7); `null` for every other. One Nosa lost has no amount to tell it by, so its returns do: each of
+   * a pro-forma, and the sentence says no more than that.
+   */
+  protected readonly ofProformas = computed<string | null>(() => {
+    const invoice = this.invoice();
+    if (!invoice || invoice.terms !== null || invoice.obligations.length > 0) {
+      return null;
+    }
+    if (invoice.inNosa) {
+      return invoice.amount === 0 ? OF_PROFORMAS : null;
+    }
+    return invoice.returns.length > 0 && invoice.returns.every((part) => part.proforma !== null)
+      ? LOST_OF_PROFORMAS
+      : null;
+  });
+
+  /** Terms in force that a payment, or a return's decision, holds in place. */
   protected readonly locked = computed(() => {
     const invoice = this.invoice();
     return !!invoice?.terms && !invoice.canRemoveTerms;
@@ -486,6 +530,10 @@ export class InvoicePage {
           this.invoiceResource.reload();
         }
       });
+  }
+
+  protected lockedText(invoice: AppInvoiceDetail): string {
+    return termsLockedText(invoice);
   }
 
   protected flagFix(flag: AppSalesInvoiceFlag, invoice: AppInvoiceDetail): string {

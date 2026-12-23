@@ -81,6 +81,7 @@ describe('accountFlags', () => {
         chequeMismatch: true,
         unallocatedReceipt: true,
         bouncedCheques: ['bounced-cheque-awaiting', 'bounced-cheque'],
+        returns: ['return-before-start', 'return-mismatch', 'undecided-return'],
       }),
     ).toEqual([
       'unallocated-receipt',
@@ -89,6 +90,9 @@ describe('accountFlags', () => {
       'customer-mismatch',
       'bounced-cheque',
       'bounced-cheque-awaiting',
+      'undecided-return',
+      'return-mismatch',
+      'return-before-start',
     ]);
     expect(
       accountFlags({
@@ -97,6 +101,7 @@ describe('accountFlags', () => {
         chequeMismatch: false,
         unallocatedReceipt: false,
         bouncedCheques: [],
+        returns: [],
       }),
     ).toEqual([]);
   });
@@ -112,6 +117,7 @@ function settlement(accountDetailCode: string): ActiveSettlement {
     amount: 1n,
     receiptReference: 'rcp-1',
     awaitedBounces: [],
+    returnDecisionId: null,
     at: new Date('2026-12-15T06:30:00.000Z'),
   };
 }

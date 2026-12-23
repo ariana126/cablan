@@ -56,6 +56,7 @@ function makeSut() {
     statuses,
     accounts,
     new FixedClock(NOW),
+    accounts,
   );
   return { sut, salesDocuments, statuses, accounts };
 }
@@ -71,6 +72,7 @@ describe('GetProformaHandler', () => {
       flags: ['no-validity-date'],
       allowedMoves: ['approve', 'void'],
       history: [],
+      historyReturns: new Map(),
       version: 0,
       settlement: null,
       deliveries: [],
@@ -91,12 +93,14 @@ describe('GetProformaHandler', () => {
       by,
       at: new Date('2026-12-19T06:30:00.000Z'),
       settled: SettledObligations.none(),
+      invoicesWithDecidedReturns: new Set<string>(),
     });
     record.close('approved', 'تسویه شد', {
       proforma: PROFORMA,
       by,
       at: NOW,
       settled: SettledObligations.none(),
+      invoicesWithDecidedReturns: new Set<string>(),
     });
     await statuses.save(record);
 
@@ -141,6 +145,7 @@ describe('GetProformaHandler', () => {
       by: { userId: 'user-1', name: 'کریمی' },
       at: NOW,
       settled: SettledObligations.none(),
+      invoicesWithDecidedReturns: new Set<string>(),
     });
     await statuses.save(record);
 
@@ -164,6 +169,7 @@ describe('GetProformaHandler', () => {
         by: BY,
         at: NOW,
         settled: SettledObligations.none(),
+        invoicesWithDecidedReturns: new Set<string>(),
       };
       record.saveDeliveries(
         0,
@@ -287,6 +293,7 @@ describe('GetProformaHandler', () => {
         by: BY,
         at: NOW,
         settled: SettledObligations.none(),
+        invoicesWithDecidedReturns: new Set<string>(),
       });
       await statuses.save(record);
 
@@ -323,6 +330,7 @@ describe('GetProformaHandler', () => {
           by: { userId: 'u', name: 'یاشار' },
           at: NOW,
           settled: SettledObligations.none(),
+          invoicesWithDecidedReturns: new Set<string>(),
         },
       );
       await statuses.save(record);
@@ -332,6 +340,7 @@ describe('GetProformaHandler', () => {
         statuses,
         new InMemoryCustomerAccountRepository(),
         new FixedClock(NOW),
+        new InMemoryCustomerAccountRepository(),
       );
       return { sut, salesDocuments };
     }
@@ -389,6 +398,7 @@ describe('GetProformaHandler', () => {
         status: 'converted',
         canConvert: false,
         canUndo: true,
+        returns: [],
       });
       expect(detail.flags).toEqual(['invoice-to-convert', 'invoice-mismatch']);
     });
@@ -446,6 +456,7 @@ async function settledSut(
     statuses,
     accounts,
     new FixedClock(NOW),
+    accounts,
   );
   return { sut, salesDocuments, prepayment, record };
 }
@@ -476,6 +487,7 @@ describe('GetProformaHandler with settlements (area 4)', () => {
           description: 'واریز به ملی 6007',
           inNosa: true,
         },
+        returnNumber: null,
       },
     ]);
   });

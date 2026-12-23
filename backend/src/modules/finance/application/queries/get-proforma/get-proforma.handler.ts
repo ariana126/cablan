@@ -1,4 +1,5 @@
 import { ProformaNotFound } from '@finance/application/exceptions';
+import { ReturnDecisionReader } from '@finance/application/service/return-decision.reader';
 import { ProformaStatus } from '@finance/domain/proforma-status.aggregate';
 import {
   FINANCE_START_DATES,
@@ -19,16 +20,20 @@ import {
 } from '@finance/domain/value/proforma-flags';
 import { ProformaSummary } from '@finance/domain/value/proforma-summary';
 import { bounceOf, Receipt } from '@finance/domain/value/receipt';
+import { ReturnDecisionView } from '@finance/domain/value/return-decision';
 import { SettledObligations } from '@finance/domain/value/settled-obligations';
 import { Clock } from '@framework/domain';
 import { Inject } from '@nestjs/common';
 import { IQueryHandler, QueryHandler } from '@nestjs/cqrs';
 
+import { AccountDocuments } from '../account-obligations';
 import {
   ObligationInvoices,
   ProformaDetail,
   ProformaInvoice,
 } from '../proforma.read-model';
+import { ReturnPartReading } from '../return-part.read-model';
+import { returnReadings, SalesReturns } from '../sales-returns';
 import { settlementDetails } from '../settlement-details';
 import { GetProformaQuery } from './get-proforma.query';
 
@@ -40,7 +45,8 @@ import { GetProformaQuery } from './get-proforma.query';
  * the invoices the sales data links to it now (one more read), and (area 4)
  * what the customer accounts settled of each firm obligation, with the
  * receipts the allocations name (one read of each, the receipts' only when
- * there is an allocation) the `customer-mismatch` flag and the bounced cheques' (area 5). Reading never
+ * there is an allocation) the `customer-mismatch` flag and the bounced cheques' (area 5), and
+ * (area 7) what was returned of each invoice, with its decision or proposal. Reading never
  * creates or changes an obligation. A reference not in the sales data now (series 20, from the
  * start date on) is `ProformaNotFound` — even when a record of it is kept.
  */
@@ -52,6 +58,7 @@ export class GetProformaHandler implements IQueryHandler<GetProformaQuery> {
     private readonly statuses: ProformaStatusRepository,
     private readonly settlements: ObligationSettlements,
     private readonly clock: Clock,
+    private readonly returnDecisions: ReturnDecisionReader,
   ) {}
 
   async execute(query: GetProformaQuery): Promise<ProformaDetail> {
@@ -71,14 +78,59 @@ export class GetProformaHandler implements IQueryHandler<GetProformaQuery> {
       proforma.reference,
       start,
     );
-    const settled = SettledObligations.of(
-      await this.settlements.activeOn([
-        { document: 'proforma', reference: proforma.reference },
-      ]),
-    );
+    const settlements = await this.settlements.activeOn([
+      { document: 'proforma', reference: proforma.reference },
+    ]);
+    const settled = SettledObligations.of(settlements);
     const receipts = await this.receiptsSettling(settled);
     const today = CalendarDate.inTehranOf(this.clock.now());
     const obligations = record.obligationsInReadingOrder();
+    const decisions = await this.returnDecisions.inForce();
+    const returns = new SalesReturns({
+      start,
+      parts: await this.salesDocuments.returnsSince(start),
+      decisions,
+      obligations: obligations.map((obligation) => ({
+        source: { document: 'proforma', reference: proforma.reference },
+        obligationId: obligation.id.asString(),
+        termTitle: obligation.termTitle,
+        active: obligation.isActive(),
+        amount: obligation.amount,
+        dueDate: obligation.dueDate,
+        convertedInvoice: record.invoiceOf(obligation),
+      })),
+      settlements,
+    });
+    const cases = returns.ofProforma(proforma.reference);
+    const invoiceNumbers = new Map(
+      linked.map((invoice) => [invoice.reference, invoice.number]),
+    );
+    const invoiceNumberOf = (reference: string) =>
+      invoiceNumbers.get(reference) ?? null;
+    const readings = returnReadings(returns, cases, {
+      documents: new AccountDocuments([proforma], []),
+      records: [
+        {
+          reference: record.reference(),
+          status: record.status(),
+          version: record.version(),
+          activeConversions: record.activeConversions(),
+        },
+      ],
+      withTerms: new Set(),
+      bounceOf: (reference) =>
+        bounceOf(
+          receipts.find((receipt) => receipt.reference === reference) ?? null,
+        ),
+      invoiceNumberOf,
+    });
+    const named = await this.decisionsNamed(record, decisions);
+    const historyReturns = new Map(
+      named.map((decision) => [
+        decision.id,
+        returns.referenceOf(decision, invoiceNumberOf),
+      ]),
+    );
     return {
       proforma,
       status: record.status(),
@@ -93,6 +145,7 @@ export class GetProformaHandler implements IQueryHandler<GetProformaQuery> {
             receipts.find((receipt) => receipt.reference === reference) ?? null,
           ),
         ),
+        ...returns.documentFlagsOf(cases),
       ],
       allowedMoves: record.allowedMoves(settled),
       history: record.moves().toReversed(),
@@ -100,7 +153,7 @@ export class GetProformaHandler implements IQueryHandler<GetProformaQuery> {
       settlement: record.resolvedSettlement(proforma.finalAmount),
       deliveries: record.deliveries().list(),
       obligations,
-      invoices: invoicesOf(record, proforma, linked),
+      invoices: invoicesOf(record, proforma, linked, readings),
       obligationInvoices: new Map(
         obligations.flatMap((obligation): [string, ObligationInvoices][] => {
           const invoice = record.invoiceOf(obligation);
@@ -110,15 +163,36 @@ export class GetProformaHandler implements IQueryHandler<GetProformaQuery> {
             : [[obligation.id.asString(), { invoice, outInvoice }]];
         }),
       ),
-      invoiceNumbers: new Map(
-        linked.map((invoice) => [invoice.reference, invoice.number]),
-      ),
+      invoiceNumbers,
       obligationSettlements: settlementDetails(
         obligations.filter((obligation) => obligation.kind === 'firm'),
         settled,
         receipts,
+        (decisionId) => historyReturns.get(decisionId)?.number ?? null,
       ),
+      historyReturns,
     };
+  }
+
+  /** (Area 7) the decisions on its returns, and any its history names that was undone since — one more read, only then. */
+  private async decisionsNamed(
+    record: ProformaStatus,
+    inForce: readonly ReturnDecisionView[],
+  ): Promise<ReturnDecisionView[]> {
+    const own = inForce.filter(
+      (decision) => decision.proformaReference === record.reference(),
+    );
+    const undone = record
+      .moves()
+      .flatMap(({ returnDecisionId }) =>
+        typeof returnDecisionId !== 'string' ||
+        own.some((decision) => decision.id === returnDecisionId)
+          ? []
+          : [returnDecisionId],
+      );
+    return undone.length === 0
+      ? own
+      : [...own, ...(await this.returnDecisions.byIds([...new Set(undone)]))];
   }
 
   /** The receipts the allocations name, as the sales data holds them now — no read when there is none. */
@@ -146,7 +220,10 @@ function invoicesOf(
   record: ProformaStatus,
   proforma: ProformaSummary,
   linked: readonly LinkedInvoice[],
+  returns: readonly ReturnPartReading[],
 ): ProformaInvoice[] {
+  const returnsOf = (reference: string) =>
+    returns.filter((each) => each.invoice?.reference === reference);
   const approved = record.status() === 'approved';
   const shown = linked
     .toSorted(
@@ -167,6 +244,7 @@ function invoicesOf(
         status: converted ? 'converted' : 'not-converted',
         canConvert: record.mayConvert(invoice, proforma),
         canUndo: converted && approved,
+        returns: returnsOf(invoice.reference),
       };
     });
   const unlinked = record
@@ -188,6 +266,7 @@ function invoicesOf(
         status: 'converted',
         canConvert: false,
         canUndo: approved,
+        returns: returnsOf(conversion.invoiceReference),
       }),
     );
   return [...shown, ...unlinked];

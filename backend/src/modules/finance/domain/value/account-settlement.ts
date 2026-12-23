@@ -10,14 +10,26 @@ export type AccountActor = ProformaActor;
  * What moves money on a customer's account (design §5.3): a receipt's
  * amount to an obligation (`allocation`), a receipt's surplus to the
  * customer's credit (`credit-move`), or credit to an obligation
- * (`credit-spend`).
+ * (`credit-spend`) — or, no money at all, what a sales return takes off an
+ * obligation (`return`) and gives the customer as credit (`return-credit`),
+ * both of one return decision (area 7).
  */
 export const ACCOUNT_SETTLEMENT_KINDS = [
   'allocation',
   'credit-move',
   'credit-spend',
+  'return',
+  'return-credit',
 ] as const;
 export type AccountSettlementKind = (typeof ACCOUNT_SETTLEMENT_KINDS)[number];
+
+/** The kinds undone one by one. A return decision's (area 7) are undone with it, whole. */
+export const UNDOABLE_SETTLEMENT_KINDS = [
+  'allocation',
+  'credit-move',
+  'credit-spend',
+] as const satisfies readonly AccountSettlementKind[];
+export type UndoableSettlementKind = (typeof UNDOABLE_SETTLEMENT_KINDS)[number];
 
 /** Who undid a settlement, when, why, and by which write of the account. */
 export interface SettlementUndo {
@@ -31,9 +43,9 @@ export interface SettlementUndo {
 /** What a settlement records when it is made. */
 export interface AccountSettlementFields {
   readonly kind: AccountSettlementKind;
-  /** An allocation's and a move to credit's; `null` for a credit spend. */
+  /** An allocation's and a move to credit's; `null` for any other. */
   readonly receiptReference: string | null;
-  /** An allocation's and a credit spend's; `null` for a move to credit. */
+  /** An allocation's, a credit spend's and a return's; `null` for what goes to credit. */
   readonly obligation: SettledObligationRef | null;
   /** In Rial, above 0. */
   readonly amount: bigint;
@@ -41,6 +53,8 @@ export interface AccountSettlementFields {
   readonly at: Date;
   /** The account's version the write making it produced. */
   readonly version: number;
+  /** The return decision a `return` or `return-credit` belongs to; `null` or absent for any other. */
+  readonly returnDecisionId?: string | null;
 }
 
 export interface StoredAccountSettlement extends AccountSettlementFields {
@@ -62,6 +76,7 @@ export interface StoredAccountSettlement extends AccountSettlementFields {
 export interface AccountSettlementView extends StoredAccountSettlement {
   /** Not undone. */
   readonly active: boolean;
+  readonly returnDecisionId: string | null;
 }
 
 export class AccountSettlement extends Entity implements CountedSettlement {
@@ -72,6 +87,7 @@ export class AccountSettlement extends Entity implements CountedSettlement {
   readonly by: AccountActor;
   readonly at: Date;
   readonly version: number;
+  readonly returnDecisionId: string | null;
   private undone: SettlementUndo | null;
 
   private constructor(
@@ -89,6 +105,7 @@ export class AccountSettlement extends Entity implements CountedSettlement {
     this.by = fields.by;
     this.at = fields.at;
     this.version = fields.version;
+    this.returnDecisionId = fields.returnDecisionId ?? null;
     this.undone = undo;
   }
 
@@ -117,6 +134,7 @@ export class AccountSettlement extends Entity implements CountedSettlement {
       by: this.by,
       at: this.at,
       version: this.version,
+      returnDecisionId: this.returnDecisionId,
       undo: this.undone,
       active: this.active,
     });
@@ -145,16 +163,38 @@ function assertShape(id: string, fields: AccountSettlementFields): void {
       `Settlement ${id} moves ${fields.amount} Rials, not above 0`,
     );
   }
-  const takesReceipt = fields.kind !== 'credit-spend';
-  const settlesObligation = fields.kind !== 'credit-move';
-  if (takesReceipt !== (fields.receiptReference !== null)) {
+  const holds = SHAPES[fields.kind];
+  if (holds.receipt !== (fields.receiptReference !== null)) {
     throw new Error(
-      `A ${fields.kind} ${takesReceipt ? 'takes' : 'takes no'} receipt (settlement ${id})`,
+      `A ${fields.kind} ${holds.receipt ? 'takes' : 'takes no'} receipt (settlement ${id})`,
     );
   }
-  if (settlesObligation !== (fields.obligation !== null)) {
+  if (holds.obligation !== (fields.obligation !== null)) {
     throw new Error(
-      `A ${fields.kind} ${settlesObligation ? 'settles' : 'settles no'} obligation (settlement ${id})`,
+      `A ${fields.kind} ${holds.obligation ? 'settles' : 'settles no'} obligation (settlement ${id})`,
+    );
+  }
+  if (holds.decision !== ((fields.returnDecisionId ?? null) !== null)) {
+    throw new Error(
+      `A ${fields.kind} ${holds.decision ? 'belongs to a' : 'belongs to no'} return decision (settlement ${id})`,
     );
   }
 }
+
+/** What each kind names. */
+const SHAPES: Readonly<
+  Record<
+    AccountSettlementKind,
+    {
+      readonly receipt: boolean;
+      readonly obligation: boolean;
+      readonly decision: boolean;
+    }
+  >
+> = {
+  allocation: { receipt: true, obligation: true, decision: false },
+  'credit-move': { receipt: true, obligation: false, decision: false },
+  'credit-spend': { receipt: false, obligation: true, decision: false },
+  return: { receipt: false, obligation: true, decision: true },
+  'return-credit': { receipt: false, obligation: false, decision: true },
+};

@@ -12,6 +12,7 @@ import { SkipThrottle } from '@nestjs/throttler';
 
 import { SeedInvoicesDto, SeedProformasDto } from './dto/seed-proformas.dto';
 import { SeedReceiptsDto } from './dto/seed-receipts.dto';
+import { SeedReturnsDto } from './dto/seed-returns.dto';
 import { SetStartDateDto } from './dto/set-start-date.dto';
 import { InMemorySalesDocuments } from './in-memory-sales-documents';
 import { SettableFinanceStartDates } from './settable-finance-start-dates';
@@ -109,6 +110,33 @@ export class FinanceTestingController {
         detailCode: cheque.detailCode,
         amount: BigInt(cheque.amount),
         moves: (cheque.moves ?? []).map(({ to, date }) => ({ to, date })),
+      })),
+    );
+  }
+
+  @Post('returns')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    summary: 'Replace the sales returns the in-memory sales data holds',
+  })
+  @ApiNoContentResponse()
+  seedReturns(@Body() body: SeedReturnsDto): void {
+    this.salesDocuments.replaceReturnsWith(
+      body.returns.map((each) => ({
+        number: each.number,
+        date: each.date,
+        customer:
+          each.customer === null
+            ? null
+            : {
+                detailCode: each.customer.detailCode,
+                name: each.customer.name,
+              },
+        lines: each.lines.map((line) => ({
+          invoiceNumber: line.invoiceNumber,
+          proformaNumber: line.proformaNumber,
+          amount: BigInt(line.amount),
+        })),
       })),
     );
   }

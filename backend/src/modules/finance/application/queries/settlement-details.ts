@@ -11,6 +11,7 @@ export function settlementDetails(
   obligations: readonly Obligation[],
   settled: SettledObligations,
   receipts: readonly Receipt[],
+  returnNumberOf: (returnDecisionId: string) => string | null,
 ): Map<string, ObligationSettlementDetail> {
   return new Map(
     obligations.map((obligation) => {
@@ -30,6 +31,10 @@ export function settlementDetails(
               settlement.receiptReference === null
                 ? null
                 : receiptReference(settlement.receiptReference, receipts),
+            returnNumber:
+              settlement.returnDecisionId === null
+                ? null
+                : returnNumberOf(settlement.returnDecisionId),
           })),
         },
       ];

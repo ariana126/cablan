@@ -6,6 +6,7 @@ import { InvoiceTermsRemoved } from './events/invoice-terms-removed.event';
 import { SettlementTermSnapshot } from './events/settlement-snapshots';
 import { InvoiceAgreementChanged } from './exceptions/invoice-agreement-changed.exception';
 import { InvoiceHasOwnTerms } from './exceptions/invoice-has-own-terms.exception';
+import { InvoiceReturnDecided } from './exceptions/invoice-return-decided.exception';
 import { InvoiceStillConverted } from './exceptions/invoice-still-converted.exception';
 import { InvoiceTermsMissing } from './exceptions/invoice-terms-missing.exception';
 import { ObligationSettled } from './exceptions/obligation-settled.exception';
@@ -44,6 +45,8 @@ export interface InvoiceWriteContext {
   readonly at: Date;
   /** What the accounts settled of its obligations, read under the invoice's lock. */
   readonly settled: SettledObligations;
+  /** A return of the invoice's own part, behind no pro-forma, is decided (area 7, design §5.6), read under the same lock: its terms stand until that is undone. */
+  readonly returnDecided: boolean;
 }
 
 /** An agreement as the store holds it. */
@@ -186,6 +189,7 @@ export class InvoiceAgreement extends AggregateRoot {
       throw new SalesInvoiceAmountChanged(this.reference());
     }
     this.assertNoneSettled(context.settled);
+    this.assertNoReturnDecided(context);
     if (convertedElsewhere + invoice.amount > invoice.totalAmount) {
       throw new InvoiceStillConverted(this.reference());
     }
@@ -255,6 +259,7 @@ export class InvoiceAgreement extends AggregateRoot {
       throw new InvoiceTermsMissing(this.reference());
     }
     this.assertNoneSettled(context.settled);
+    this.assertNoReturnDecided(context);
     const given = requiredReason(reason, this.reference());
     this.takeObligationsOut(context.at);
     this.currentTerms = null;
@@ -295,6 +300,10 @@ export class InvoiceAgreement extends AggregateRoot {
         invoiceReference: null,
       })),
     );
+  }
+
+  private assertNoReturnDecided({ returnDecided }: InvoiceWriteContext): void {
+    if (returnDecided) throw new InvoiceReturnDecided(this.reference());
   }
 
   private takeObligationsOut(at: Date): void {

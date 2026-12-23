@@ -11,8 +11,13 @@ import {
   invoiceWithTerms,
   invoiceWithTermsRemoved,
 } from '@finance/application/support/invoice-fixtures';
+import {
+  accountWithCreditOnlyReturn,
+  accountWithReturnOnProformaPartOf10800,
+} from '@finance/application/support/return-fixtures';
 import { InvoiceTermsRemoved } from '@finance/domain/events/invoice-terms-removed.event';
 import { InvoiceAgreementChanged } from '@finance/domain/exceptions/invoice-agreement-changed.exception';
+import { InvoiceReturnDecided } from '@finance/domain/exceptions/invoice-return-decided.exception';
 import { InvoiceTermsMissing } from '@finance/domain/exceptions/invoice-terms-missing.exception';
 import { ObligationSettled } from '@finance/domain/exceptions/obligation-settled.exception';
 import { ReasonRequired } from '@finance/domain/exceptions/reason-required.exception';
@@ -30,6 +35,7 @@ function makeSut() {
     fakes.agreements,
     fakes.accounts,
     fakes.statuses,
+    fakes.accounts,
     fakes.displayNames,
     fakes.clock,
     fakes.unitOfWork,
@@ -108,6 +114,28 @@ describe('RemoveInvoiceTermsHandler', () => {
     await expect(sut.execute(removing(1, null))).rejects.toBeInstanceOf(
       ObligationSettled,
     );
+  });
+
+  it('refuses while a return of it is decided, though nothing is settled any more', async () => {
+    const { sut, agreements, accounts } = makeSut();
+    const agreement = invoiceWithTerms();
+    agreements.holds(agreement);
+    accounts.holds(accountWithCreditOnlyReturn(agreement, ACCOUNT_NOW));
+
+    await expect(sut.execute(removing(1, null))).rejects.toBeInstanceOf(
+      InvoiceReturnDecided,
+    );
+  });
+
+  it('removes the terms of the rest of an invoice whose return on a pro-forma is decided', async () => {
+    const { sut, agreements, accounts } = makeSut();
+    agreements.holds(invoiceWithTerms());
+    accounts.holds(accountWithReturnOnProformaPartOf10800(ACCOUNT_NOW));
+
+    await sut.execute(removing());
+
+    const stored = await agreements.find('inv-10800');
+    expect(stored?.terms()).toBeNull();
   });
 
   it('asks a reason', async () => {

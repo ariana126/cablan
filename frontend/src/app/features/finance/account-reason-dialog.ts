@@ -18,7 +18,7 @@ import { DialogHead } from '../../ui/dialog-head/dialog-head';
 import { ErrorBanner } from '../../ui/error-banner/error-banner';
 import { Icon } from '../../ui/icon/icon';
 import { RevealFormErrors } from '../../ui/reveal-form-errors/reveal-form-errors';
-import { accountRefusal, isAccountChanged, REASON_REQUIRED } from './server-errors';
+import { accountRefusal, isReturnStale, REASON_REQUIRED } from './server-errors';
 
 /** What a reason-only write of a customer account needs: its title, and how it is sent. */
 export interface AccountReasonDialogData {
@@ -30,16 +30,17 @@ export interface AccountReasonDialogData {
   readonly intro: string;
   /** The write, the reason trimmed; it carries the account's detail code and the version seen. */
   readonly send: (reason: string) => Observable<void>;
-  /** Someone else wrote the account meanwhile: the page reads it again. */
+  /** The write was overtaken (`isReturnStale`): the page reads the account again. */
   readonly changed: () => void;
 }
 
 /**
  * Finance area 4's writes that take a reason alone — the three undos («برگشت <settlement>»),
- * setting a receipt aside and bringing it back. Titled by `app-dialog-head`, one required textarea
- * «دلیل» (≤ 500, spaces are blank), «انصراف» / «ثبت». A refusal is the dialog's alert (a missing
- * reason the field's error); a stale version (409 `customer-account-changed`) also has the page read
- * the account again and disables «ثبت». Closes with `true` once written.
+ * setting a receipt aside and bringing it back — area 5's two decisions on a bounced cheque, and the
+ * undo of a return's decision (area 7). Titled by `app-dialog-head`, one required textarea «دلیل»
+ * (≤ 500, spaces are blank), «انصراف» / «ثبت». A refusal is the dialog's alert (a missing reason the
+ * field's error); a write already overtaken (`isReturnStale`: a stale version, something
+ * undone already) also has the page read the account again and disables «ثبت». Closes with `true` once written.
  */
 @Component({
   selector: 'app-account-reason-dialog',
@@ -125,7 +126,7 @@ export class AccountReasonDialog {
           defaultValue: undefined,
         });
       } catch (error) {
-        if (isAccountChanged(error)) {
+        if (isReturnStale(error)) {
           this.overtaken.set(true);
           this.data.changed();
         }

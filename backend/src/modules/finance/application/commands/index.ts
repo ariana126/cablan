@@ -2,6 +2,7 @@ import { AllocateReceiptHandler } from '@finance/application/commands/allocate-r
 import { AwaitChequeHandler } from '@finance/application/commands/await-cheque/await-cheque.handler';
 import { BringBackReceiptHandler } from '@finance/application/commands/bring-back-receipt/bring-back-receipt.handler';
 import { ConvertInvoiceHandler } from '@finance/application/commands/convert-invoice/convert-invoice.handler';
+import { DecideReturnHandler } from '@finance/application/commands/decide-return/decide-return.handler';
 import { MoveProformaHandler } from '@finance/application/commands/move-proforma/move-proforma.handler';
 import { MoveToCreditHandler } from '@finance/application/commands/move-to-credit/move-to-credit.handler';
 import { RemoveInvoiceTermsHandler } from '@finance/application/commands/remove-invoice-terms/remove-invoice-terms.handler';
@@ -13,6 +14,7 @@ import { SetAsideReceiptHandler } from '@finance/application/commands/set-aside-
 import { SetOpeningCreditHandler } from '@finance/application/commands/set-opening-credit/set-opening-credit.handler';
 import { SpendCreditHandler } from '@finance/application/commands/spend-credit/spend-credit.handler';
 import { UndoConversionHandler } from '@finance/application/commands/undo-conversion/undo-conversion.handler';
+import { UndoReturnHandler } from '@finance/application/commands/undo-return/undo-return.handler';
 import { UndoSettlementHandler } from '@finance/application/commands/undo-settlement/undo-settlement.handler';
 
 export const CommandHandlers = [
@@ -32,4 +34,6 @@ export const CommandHandlers = [
   AwaitChequeHandler,
   SaveInvoiceTermsHandler,
   RemoveInvoiceTermsHandler,
+  DecideReturnHandler,
+  UndoReturnHandler,
 ];

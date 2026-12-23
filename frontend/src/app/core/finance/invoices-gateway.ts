@@ -16,6 +16,7 @@ import {
   AppPaymentMethod,
   toAppObligationSettlement,
 } from './proformas-gateway';
+import { AppDocumentReturnFlag, AppReturnPart, toAppReturnPart } from './return-part';
 
 /** Whether an invoice's settlement terms are in force. */
 export type AppSalesInvoiceStatus = 'without-terms' | 'with-terms';
@@ -26,7 +27,8 @@ export type AppSalesInvoiceFlag =
   | 'customer-mismatch'
   | 'no-detail-code'
   | 'bounced-cheque'
-  | 'bounced-cheque-awaiting';
+  | 'bounced-cheque-awaiting'
+  | AppDocumentReturnFlag;
 
 /** When an invoice's term falls due: a fixed date, or N days after the invoice's own. */
 export type AppInvoiceDueBasis = 'date' | 'after-invoice';
@@ -116,6 +118,11 @@ export interface AppInvoiceDetail extends AppSalesInvoice {
   readonly openProformas: readonly AppOpenProforma[];
   readonly canSaveTerms: boolean;
   readonly canRemoveTerms: boolean;
+  /**
+   * Area 7: every return of it, of its own part and of its pro-formas' alike. One wholly of
+   * pro-formas is read here only for these: its `amount` is then 0, and it takes no terms.
+   */
+  readonly returns: readonly AppReturnPart[];
   /** Newest first. */
   readonly history: readonly AppInvoiceHistoryEntry[];
 }
@@ -198,6 +205,7 @@ function toAppInvoiceDetail(view: Partial<InvoiceDetailView>): AppInvoiceDetail 
     openProformas: (view.openProformas ?? []).map((proforma) => toAppOpenProforma(proforma)),
     canSaveTerms: view.canSaveTerms ?? false,
     canRemoveTerms: view.canRemoveTerms ?? false,
+    returns: (view.returns ?? []).map((part) => toAppReturnPart(part)),
     history: (view.history ?? []).map((entry) => toAppHistoryEntry(entry)),
   };
 }

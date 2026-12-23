@@ -231,7 +231,7 @@ Given(
 );
 
 // Checked, not arranged: the truncated database holds no allocation.
-Given('اینکه {receipt} تخصیصی نداشته باشد', (receipt: string) =>
+Given('(اینکه ){receipt} تخصیصی نداشته باشد', (receipt: string) =>
   ensureTheReceiptHasNoAllocation(receipt),
 );
 

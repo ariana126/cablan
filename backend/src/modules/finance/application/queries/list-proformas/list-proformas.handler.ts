@@ -1,4 +1,6 @@
+import { ProformaObligationReader } from '@finance/application/service/proforma-obligation.reader';
 import { ProformaStatusReader } from '@finance/application/service/proforma-status.reader';
+import { ReturnDecisionReader } from '@finance/application/service/return-decision.reader';
 import {
   FINANCE_START_DATES,
   type FinanceStartDates,
@@ -9,6 +11,7 @@ import {
   type SalesDocuments,
 } from '@finance/domain/service/sales-documents.port';
 import { CalendarDate } from '@finance/domain/value/calendar-date.vo';
+import { FinanceStartDate } from '@finance/domain/value/finance-start-date.vo';
 import { LinkedInvoice } from '@finance/domain/value/linked-invoice';
 import {
   bouncedChequeFlags,
@@ -26,7 +29,9 @@ import { Clock } from '@framework/domain';
 import { Inject } from '@nestjs/common';
 import { IQueryHandler, QueryHandler } from '@nestjs/cqrs';
 
+import { accountObligations } from '../account-obligations';
 import { ProformaListItem } from '../proforma.read-model';
+import { SalesReturns } from '../sales-returns';
 import { ListProformasQuery } from './list-proformas.query';
 
 /**
@@ -37,7 +42,8 @@ import { ListProformasQuery } from './list-proformas.query';
  * per pro-forma), one of the status records and (area 4) one of the active
  * settlements on their obligations, for `customer-mismatch`, matched by
  * reference, and (area 5) one of the receipts allocated to them, when there
- * is any, for the bounced cheques' flags; a pro-forma without a record is awaiting. Flags are as of today in Tehran
+ * is any, for the bounced cheques' flags, and
+ * (area 7) one of every sales return, one of the decisions in force; a pro-forma without a record is awaiting. Flags are as of today in Tehran
  * and, for the settlement's, the final amount the sales data reads now.
  * `SalesDataUnavailable` propagates.
  */
@@ -49,6 +55,8 @@ export class ListProformasHandler implements IQueryHandler<ListProformasQuery> {
     private readonly statuses: ProformaStatusReader,
     private readonly settlements: ObligationSettlements,
     private readonly clock: Clock,
+    private readonly obligations: ProformaObligationReader,
+    private readonly returnDecisions: ReturnDecisionReader,
   ) {}
 
   async execute(): Promise<ProformaListItem[]> {
@@ -81,6 +89,7 @@ export class ListProformasHandler implements IQueryHandler<ListProformasQuery> {
         invoice,
       ]);
     }
+    const returns = await this.salesReturns(start, settled);
     const records = new Map(rows.map((row) => [row.reference, row]));
     const today = CalendarDate.inTehranOf(this.clock.now());
     return proformas
@@ -111,9 +120,32 @@ export class ListProformasHandler implements IQueryHandler<ListProformasQuery> {
               settlements,
               (reference) => bounces.get(reference) ?? null,
             ),
+            ...returns.documentFlagsOf(returns.ofProforma(proforma.reference)),
           ],
         };
       });
+  }
+
+  /** (Area 7) every return and decision, with the obligations of the pro-formas some credit was given on: only those can owe again. */
+  private async salesReturns(
+    start: FinanceStartDate,
+    settlements: readonly ActiveSettlement[],
+  ): Promise<SalesReturns> {
+    const parts = await this.salesDocuments.returnsSince(start);
+    const decisions = await this.returnDecisions.inForce();
+    const credited = decisions.flatMap(({ credit, proformaReference }) =>
+      credit > 0n && proformaReference !== null ? [proformaReference] : [],
+    );
+    const obligations = await this.obligations.obligationsOf([
+      ...new Set(credited),
+    ]);
+    return new SalesReturns({
+      start,
+      parts,
+      decisions,
+      obligations: accountObligations(obligations, []),
+      settlements,
+    });
   }
 }
 

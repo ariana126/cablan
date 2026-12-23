@@ -11,6 +11,8 @@ const ICONS: Readonly<Record<AppSalesInvoiceFlag, IconName>> = {
   'no-detail-code': 'users',
   'bounced-cheque': 'alert',
   'bounced-cheque-awaiting': 'clock',
+  'undecided-return': 'undo',
+  'return-mismatch': 'alert',
 };
 
 /**
