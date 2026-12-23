@@ -1,0 +1,37 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cablan-space-3);
+  min-inline-size: 0;
+}
+
+.follow-up__closing {
+  max-inline-size: var(--cablan-measure);
+  margin: 0;
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--mat-sys-body-medium);
+}
+
+.follow-up__table {
+  overflow-x: auto;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: var(--mat-sys-corner-medium);
+}
+
+table {
+  inline-size: 100%;
+}
+
+td {
+  overflow-wrap: anywhere;
+}
+
+/* Neither a date nor an amount ever breaks. */
+.follow-up__date,
+.cell-end {
+  white-space: nowrap;
+}
+
+.record-link {
+  color: var(--mat-sys-primary);
+}

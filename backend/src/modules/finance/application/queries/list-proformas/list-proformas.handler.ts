@@ -13,12 +13,7 @@ import {
 import { CalendarDate } from '@finance/domain/value/calendar-date.vo';
 import { FinanceStartDate } from '@finance/domain/value/finance-start-date.vo';
 import { LinkedInvoice } from '@finance/domain/value/linked-invoice';
-import {
-  bouncedChequeFlags,
-  invoiceFlags,
-  proformaFlags,
-  settlementFlags,
-} from '@finance/domain/value/proforma-flags';
+import { allProformaFlags } from '@finance/domain/value/proforma-flags';
 import { bounceOf } from '@finance/domain/value/receipt';
 import {
   ActiveSettlement,
@@ -96,32 +91,23 @@ export class ListProformasHandler implements IQueryHandler<ListProformasQuery> {
       .filter((proforma) => start.includes(proforma.date))
       .toSorted(newestProformaFirst)
       .map((proforma) => {
-        const record = records.get(proforma.reference);
-        const status = record?.status ?? 'awaiting';
-        const approvalDate = record?.approvalDate ?? null;
-        const settlements = settledByProforma.get(proforma.reference) ?? [];
+        const { reference } = proforma;
+        const record = records.get(reference) ?? null;
         return {
           proforma,
-          status,
-          approvalDate,
-          flags: [
-            ...proformaFlags(proforma, status, today),
-            ...(record ? settlementFlags(record, proforma.finalAmount) : []),
-            ...invoiceFlags(
-              linked.get(proforma.reference) ?? [],
-              record?.activeConversions ?? [],
-            ),
-            ...(SettledObligations.of(settlements).fromAccountOtherThan(
-              proforma.customer?.detailCode ?? null,
-            )
-              ? (['customer-mismatch'] as const)
-              : []),
-            ...bouncedChequeFlags(
-              settlements,
-              (reference) => bounces.get(reference) ?? null,
-            ),
-            ...returns.documentFlagsOf(returns.ofProforma(proforma.reference)),
-          ],
+          status: record?.status ?? 'awaiting',
+          approvalDate: record?.approvalDate ?? null,
+          flags: allProformaFlags(
+            {
+              proforma,
+              record,
+              linked: linked.get(reference) ?? [],
+              settlements: settledByProforma.get(reference) ?? [],
+              bounceOf: (receipt) => bounces.get(receipt) ?? null,
+              returns: returns.documentFlagsOf(returns.ofProforma(reference)),
+            },
+            today,
+          ),
         };
       });
   }

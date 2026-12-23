@@ -123,6 +123,7 @@ interface Account {
   flags: string[];
   receipts: Record<string, unknown>[];
   obligations: Record<string, unknown>[];
+  statement: Record<string, unknown>;
   settlements: { id: string; kind: string }[];
   history: Record<string, unknown>[];
 }
@@ -378,6 +379,87 @@ describe('customer accounts over HTTP (area 4)', () => {
         settlements: [],
       }),
     );
+  });
+
+  it('states every obligation, firm and forecast, with its state and the totals (area 8)', async () => {
+    await saved('customer-account/allocations', {
+      detailCode: CODE,
+      expectedVersion: 0,
+      receiptReference: RECEIPT,
+      rows: [
+        {
+          proformaReference: REF,
+          obligationId: await prepaymentId(),
+          amount: 13_000_000,
+        },
+      ],
+    });
+    await seed('/api/testing/finance/invoices', {
+      invoices: [
+        {
+          number: '10800',
+          date: '2026-12-04',
+          totalAmount: 10_000_000,
+          customer: { detailCode: CODE, name: 'الکتریک پارس' },
+          lines: [],
+        },
+      ],
+    });
+
+    const { statement, obligations: firm } = await account();
+
+    const row = {
+      proformaReference: REF,
+      proformaNumber: '1405090801',
+      invoiceReference: null,
+      invoiceNumber: null,
+      obligationId: expect.any(String) as unknown,
+      released: 0,
+      counted: true,
+    };
+    expect(statement).toEqual({
+      rows: [
+        {
+          ...row,
+          title: 'پیش‌پرداخت',
+          kind: 'firm',
+          amount: 30_000_000,
+          dueDate: '2026-12-06',
+          methods: ['cash'],
+          settled: 13_000_000,
+          stillOwed: 17_000_000,
+          state: 'overdue',
+        },
+        {
+          ...row,
+          title: 'قسط 1',
+          kind: 'forecast',
+          amount: 70_000_000,
+          dueDate: '2027-02-01',
+          methods: ['cheque'],
+          settled: 0,
+          stillOwed: 70_000_000,
+          state: 'open',
+        },
+      ],
+      firm: {
+        amount: 30_000_000,
+        settled: 13_000_000,
+        released: 0,
+        stillOwed: 17_000_000,
+        overdue: 17_000_000,
+      },
+      forecast: {
+        amount: 70_000_000,
+        settled: 0,
+        released: 0,
+        stillOwed: 70_000_000,
+        overdue: 0,
+      },
+      invoicesWithoutTerms: { count: 1, amount: 10_000_000 },
+    });
+    expect(firm).toHaveLength(1);
+    expect(firm[0]).not.toHaveProperty('state');
   });
 
   it('refuses a stale version as customer-account-changed', async () => {

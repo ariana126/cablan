@@ -30,6 +30,11 @@ const tableNamed = (name: string) =>
     .of(sectionNamed(name))
     .describedAs(`«${name}» table`);
 
+const totalsTable = () =>
+  PageElement.located(
+    By.role('table', { name: 'جمع تعهدات', exact: true }),
+  ).describedAs('«جمع تعهدات» table');
+
 const dialogNamed = (name: string) =>
   PageElement.located(By.role('dialog', { name, exact: true })).describedAs(
     `«${name}» dialog`,
@@ -78,8 +83,8 @@ export const CustomerAccountPage = {
     ).describedAs('account warnings'),
 
   /**
-   * ASSUMPTION: the `<section>`s «دریافت‌ها», «تعهدات قطعی», «تسویه‌های فعال», «سابقه», each holding
-   * the table of the same name — absent while there is nothing in it (an empty message instead).
+   * ASSUMPTION: the `<section>`s «دریافت‌ها», «صورت‌حساب تعهدات» (area 8; it took the place of
+   * «تعهدات قطعی»), «تسویه‌های فعال», «سابقه», each holding the table of the same name — absent while there is nothing in it (an empty message instead).
    */
   section: sectionNamed,
   table: tableNamed,
@@ -95,6 +100,35 @@ export const CustomerAccountPage = {
     PageElements.located(By.css('tbody tr'))
       .of(tableNamed(name))
       .describedAs(`«${name}» rows`),
+
+  /** Every header and cell of a section's table, to be read at once. Structural, ungated. */
+  everyHeader: (name: string) =>
+    PageElement.located(By.css('thead th'))
+      .of(tableNamed(name))
+      .describedAs(`all «${name}» column headers`),
+
+  everyCell: (name: string) =>
+    PageElement.located(By.css('tbody td, tbody th'))
+      .of(tableNamed(name))
+      .describedAs(`all «${name}» cells`),
+
+  /**
+   * ASSUMPTION (area 8, `docs/superpowers/plans/2026-12-22-finance-follow-up.md`): the table «جمع
+   * تعهدات», wherever it stands on the page, its rows «قطعی» and «پیش‌بینی» under a column «نوع».
+   */
+  everyTotalsHeader: () =>
+    PageElement.located(By.css('thead th'))
+      .of(totalsTable())
+      .describedAs('all «جمع تعهدات» column headers'),
+
+  everyTotalsCell: () =>
+    PageElement.located(By.css('tbody td, tbody th'))
+      .of(totalsTable())
+      .describedAs('all «جمع تعهدات» cells'),
+
+  /** Everything the page says — for its sentences, which have no name. */
+  content: () =>
+    PageElement.located(By.role('main')).describedAs('account page content'),
 
   /** a row's cells — scope with `.of(row)`. Structural, ungated. */
   cells: () => PageElements.located(By.css('td')).describedAs('table cells'),

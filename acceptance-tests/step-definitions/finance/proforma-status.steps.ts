@@ -115,10 +115,9 @@ Given(
     seeTheProformaAsAPrecondition([first, second], number),
 );
 
-// Without «(اینکه )»: finance-follow-up's planned steps still define that form literally. Its twin
-// «… باطل کرده باشد» is viewing-audit-log's (audit-logging/viewing-audit-log.steps.ts).
+// Its twin «… باطل کرده باشد» is viewing-audit-log's (audit-logging/viewing-audit-log.steps.ts).
 Given(
-  '{actorName} پیش‌فاکتور {string} را با دلیل {string} مختومه کرده باشد',
+  '(اینکه ){actorName} پیش‌فاکتور {string} را با دلیل {string} مختومه کرده باشد',
   (personaName: string, number: string, reason: string) =>
     moveTheProformaAsAPrecondition(personaName, number, 'close', { reason }),
 );

@@ -71,6 +71,9 @@ const authenticatedRoutes: string[] = [
   '/qc-executions',
   // Finance area 6: the sales cash plan, its figures, notices and decisions all present.
   '/finance/sales-plan',
+  // Finance area 8: what to follow up, its first group open; and the cheques due from today on.
+  '/finance/follow-ups',
+  '/finance/cheques',
   // Finance area 0 (ADR 0012), with finance switched on by the `/api/features` stub: a pro-forma
   // with no validity date and one whose customer matches no detail account are among its rows.
   // Area 1 added the «وضعیت» filter and the status and flag pills to it, and a pro-forma's page:
@@ -1040,6 +1043,71 @@ const SAMPLE_CUSTOMER_ACCOUNT = {
       stillOwed: 20000000,
     },
   ],
+  // Finance area 8: every kind and state of a statement's rows, with something released.
+  statement: {
+    rows: [
+      {
+        proformaReference: '20-1405090801',
+        proformaNumber: '1405090801',
+        invoiceReference: null,
+        invoiceNumber: null,
+        obligationId: 's-1',
+        title: 'پیش‌پرداخت',
+        amount: 49776000,
+        dueDate: '2026-12-13',
+        methods: ['cash', 'cheque'],
+        settled: 3000000,
+        released: 0,
+        stillOwed: 46776000,
+        kind: 'firm',
+        state: 'overdue',
+        counted: true,
+      },
+      {
+        proformaReference: null,
+        proformaNumber: null,
+        invoiceReference: 'inv-1',
+        invoiceNumber: '10800',
+        obligationId: 's-2',
+        title: 'قسط 1 فاکتور 10800',
+        amount: 20000000,
+        dueDate: '2026-12-20',
+        methods: ['cash'],
+        settled: 6000000,
+        released: 14000000,
+        stillOwed: 0,
+        kind: 'firm',
+        state: 'settled',
+        counted: true,
+      },
+      {
+        proformaReference: '20-1405080001',
+        proformaNumber: null,
+        invoiceReference: null,
+        invoiceNumber: null,
+        obligationId: 's-3',
+        title: 'قسط 1',
+        amount: 28000000,
+        dueDate: '2027-01-25',
+        methods: ['cheque'],
+        settled: 0,
+        released: 0,
+        stillOwed: 28000000,
+        kind: 'forecast',
+        state: 'open',
+        counted: false,
+      },
+    ],
+    firm: {
+      amount: 69776000,
+      settled: 9000000,
+      released: 14000000,
+      stillOwed: 46776000,
+      overdue: 46776000,
+    },
+    forecast: { amount: 0, settled: 0, released: 0, stillOwed: 0, overdue: 0 },
+    invoicesWithoutTerms: { count: 2, amount: 15000000 },
+  },
   settlements: [
     {
       id: 'a-1',
@@ -1150,6 +1218,65 @@ const SAMPLE_CONVERSION_PROPOSAL = {
   shrinkTotal: 14000000,
   surplus: 0,
   version: 4,
+};
+
+/** Finance area 8: `GET /api/finance/follow-ups`, a group with an amount and one without. */
+const SAMPLE_FOLLOW_UPS = {
+  items: [
+    {
+      kind: 'overdue-firm',
+      date: '2026-12-06',
+      amount: 30000000,
+      customer: { detailCode: '02/1/002', name: 'الکتریک نمونه' },
+      title: 'پیش‌پرداخت · 1405090801',
+      proformaReference: '20-1405090801',
+      invoiceReference: null,
+    },
+    {
+      kind: 'proforma-missing',
+      date: null,
+      amount: 0,
+      customer: null,
+      title: 'پیش‌فاکتور 20-1405080001',
+      proformaReference: null,
+      invoiceReference: null,
+    },
+  ],
+};
+
+/** Finance area 8: `GET /api/finance/cheques`, one bounced and awaiting, one set aside, one overdue. */
+const SAMPLE_CHEQUE = {
+  reference: 'chq-1',
+  number: '594227',
+  customer: { detailCode: '02/1/002', name: 'الکتریک نمونه' },
+  receivedOn: '2026-12-17',
+  dueDate: '2027-01-22',
+  amount: 8000000,
+  unallocated: 0,
+  state: 'bounced',
+  bouncedOn: '2026-12-27',
+  setAside: false,
+  flag: 'bounced-cheque-awaiting',
+};
+const SAMPLE_CHEQUES = {
+  receivedFrom: '2026-10-23',
+  today: '2026-12-31',
+  mismatchedLines: { count: 1, amount: 10000000 },
+  items: [
+    { ...SAMPLE_CHEQUE, reference: 'chq-0', number: '594300', dueDate: '2026-12-26' },
+    SAMPLE_CHEQUE,
+    {
+      ...SAMPLE_CHEQUE,
+      reference: 'chq-2',
+      number: '594228',
+      customer: { detailCode: '02/5/700', name: null },
+      dueDate: '2027-02-21',
+      state: 'in-hand',
+      bouncedOn: null,
+      setAside: true,
+      flag: null,
+    },
+  ],
 };
 
 /** Finance area 6: the sales cash plan, `GET /api/finance/sales-plan`, with every state on it. */
@@ -1432,6 +1559,10 @@ async function seedAuthenticatedPage(page: Page): Promise<void> {
     (url) => url.pathname === '/api/finance/customer-account',
     (route) => route.fulfill({ json: SAMPLE_CUSTOMER_ACCOUNT }),
   );
+  await page.route('**/api/finance/follow-ups', (route) =>
+    route.fulfill({ json: SAMPLE_FOLLOW_UPS }),
+  );
+  await page.route('**/api/finance/cheques', (route) => route.fulfill({ json: SAMPLE_CHEQUES }));
   await page.route('**/api/materials', (route) =>
     route.fulfill({ json: [{ id: '1', name: 'مادهٔ اولیهٔ نمونه', code: 'RM-001' }] }),
   );
@@ -3772,6 +3903,17 @@ async function openSalesPlanFigure(page: Page): Promise<void> {
   ).toBeVisible();
 }
 
+/** Finance area 8: every group of follow-ups open at once. */
+async function openEveryFollowUp(page: Page): Promise<void> {
+  await page.getByRole('button', { name: /^پیش‌فاکتور یافت نشد: / }).click();
+  await expect(page.getByRole('table', { name: 'پیش‌فاکتور یافت نشد', exact: true })).toBeVisible();
+}
+
+/** Finance area 8: a state whose only cheque is outside the range, so the list is empty and says so. */
+async function showNoCheque(page: Page): Promise<void> {
+  await expect(page.getByText('۱ چک با این وضعیت بیرون بازه است.')).toBeVisible();
+}
+
 /** Finance area 4: the account list searched for a customer it does not hold. */
 async function searchForNoAccount(page: Page): Promise<void> {
   await page.getByRole('searchbox', { name: 'جستجوی نام یا کد تفصیلی', exact: true }).fill('تهران');
@@ -4020,6 +4162,26 @@ for (const colourScheme of colourSchemes) {
   }) => {
     await seedAuthenticatedPage(page);
     await auditRoute(page, '/finance/sales-plan', colourScheme, openSalesPlanFigure);
+  });
+
+  // Finance area 8: every group open, and an empty list that says what is outside its range.
+  test(`/finance/follow-ups with every group open has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
+    page,
+  }) => {
+    await seedAuthenticatedPage(page);
+    await auditRoute(page, '/finance/follow-ups', colourScheme, openEveryFollowUp);
+  });
+
+  test(`/finance/cheques with nothing in its range has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
+    page,
+  }) => {
+    await seedAuthenticatedPage(page);
+    await auditRoute(
+      page,
+      '/finance/cheques?to=2027-01-01&state=in-hand',
+      colourScheme,
+      showNoCheque,
+    );
   });
 
   // Finance area 3b: the whole list, and the dialogs of an invoice's own terms.

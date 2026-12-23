@@ -23685,6 +23685,108 @@ paths:
         firm and forecast amounts, and what is left out of them
       tags:
         - Finance
+  /api/finance/follow-ups:
+    get:
+      operationId: FollowUpController_list
+      parameters: []
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FollowUpListView'
+        '401':
+          description: ''
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: about:blank
+                  title:
+                    type: string
+                    example: Unauthorized
+                  status:
+                    type: number
+                    example: 401
+        '403':
+          description: The signed-in user’s role may not do this
+        '503':
+          description: Nosa, where the sales documents are kept, cannot be read
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: https://my-api-doc.dev/problems/sales-data-unavailable
+                  title:
+                    type: string
+                    example: Sales Data Unavailable
+                  status:
+                    type: number
+                    example: 503
+                  detail:
+                    type: string
+                    example: اطلاعات نوسا در دسترس نیست
+      security:
+        - bearer: []
+      summary: Everything in finance that needs someone now, by kind, date, then amount
+      tags:
+        - Finance
+  /api/finance/cheques:
+    get:
+      operationId: ChequeController_list
+      parameters: []
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChequeListView'
+        '401':
+          description: ''
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: about:blank
+                  title:
+                    type: string
+                    example: Unauthorized
+                  status:
+                    type: number
+                    example: 401
+        '403':
+          description: The signed-in user’s role may not do this
+        '503':
+          description: Nosa, where the sales documents are kept, cannot be read
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: https://my-api-doc.dev/problems/sales-data-unavailable
+                  title:
+                    type: string
+                    example: Sales Data Unavailable
+                  status:
+                    type: number
+                    example: 503
+                  detail:
+                    type: string
+                    example: اطلاعات نوسا در دسترس نیست
+      security:
+        - bearer: []
+      summary: The cheques received from the start date on, by due date
+      tags:
+        - Finance
 info:
   title: API
   description: ''
@@ -28626,6 +28728,181 @@ components:
         - settled
         - released
         - stillOwed
+    StatementRowView:
+      type: object
+      properties:
+        proformaReference:
+          type: string
+          nullable: true
+          description: null for an invoice’s own obligation (area 3b)
+          example: in-memory-2
+        proformaNumber:
+          type: string
+          nullable: true
+          description: >-
+            null when Nosa no longer holds the pro-forma, or for an invoice’s
+            own obligation
+          example: '1405090801'
+        invoiceReference:
+          type: string
+          nullable: true
+          description: >-
+            The invoice whose own terms made it; null for a pro-forma’s
+            obligation, a converted invoice’s included
+          example: null
+        invoiceNumber:
+          type: string
+          nullable: true
+          description: >-
+            null when Nosa no longer holds the invoice, or for a pro-forma’s
+            obligation
+          example: null
+        obligationId:
+          type: string
+          example: 6f1c1f5e-7a8b-4c2d-9e3f-0a1b2c3d4e5f
+        title:
+          type: string
+          description: >-
+            Its term’s title, with « فاکتور <number>» when it came from an
+            invoice (its reference once Nosa no longer holds an invoice with
+            terms of its own)
+          example: پیش‌پرداخت
+        amount:
+          type: number
+          description: In Rial
+          example: 49776000
+        dueDate:
+          type: string
+          format: date
+          example: '2026-12-13'
+        methods:
+          type: array
+          example:
+            - cash
+          items:
+            type: string
+            enum:
+              - cash
+              - cheque
+              - credit
+              - goods
+        settled:
+          type: number
+          description: 'In Rial: active allocations and credit spends from every account'
+          example: 13000000
+        released:
+          type: number
+          description: >-
+            (Area 7b) in Rial: what its pro-forma’s close released, no longer
+            owed
+          example: 0
+        stillOwed:
+          type: number
+          description: 'In Rial: amount − settled − released'
+          example: 36776000
+        kind:
+          type: string
+          enum:
+            - firm
+            - forecast
+          example: firm
+        state:
+          type: string
+          enum:
+            - open
+            - overdue
+            - settled
+          description: >-
+            settled once nothing is owed; else overdue when due before today in
+            Tehran
+          example: overdue
+        counted:
+          type: boolean
+          description: >-
+            Whether the totals count it: false when its document is not this
+            customer’s now, or not in Nosa
+          example: true
+      required:
+        - proformaReference
+        - proformaNumber
+        - invoiceReference
+        - invoiceNumber
+        - obligationId
+        - title
+        - amount
+        - dueDate
+        - methods
+        - settled
+        - released
+        - stillOwed
+        - kind
+        - state
+        - counted
+    StatementTotalsView:
+      type: object
+      properties:
+        amount:
+          type: number
+          description: settled + released + stillOwed
+          example: 44000000
+        settled:
+          type: number
+          example: 13000000
+        released:
+          type: number
+          example: 0
+        stillOwed:
+          type: number
+          example: 31000000
+        overdue:
+          type: number
+          description: The part of stillOwed due before today in Tehran
+          example: 17000000
+      required:
+        - amount
+        - settled
+        - released
+        - stillOwed
+        - overdue
+    StatementInvoicesWithoutTermsView:
+      type: object
+      properties:
+        count:
+          type: number
+          description: >-
+            The customer’s invoices with a part no pro-forma stands behind and
+            no settlement terms in force
+          example: 2
+        amount:
+          type: number
+          description: 'In Rial: those parts, in no total of the statement'
+          example: 15000000
+      required:
+        - count
+        - amount
+    CustomerStatementView:
+      type: object
+      properties:
+        rows:
+          description: >-
+            Every active obligation, paid ones too, by due date, document
+            number, then term order
+          type: array
+          items:
+            $ref: '#/components/schemas/StatementRowView'
+        firm:
+          description: Its stillOwed is firmOutstanding
+          allOf:
+            - $ref: '#/components/schemas/StatementTotalsView'
+        forecast:
+          $ref: '#/components/schemas/StatementTotalsView'
+        invoicesWithoutTerms:
+          $ref: '#/components/schemas/StatementInvoicesWithoutTermsView'
+      required:
+        - rows
+        - firm
+        - forecast
+        - invoicesWithoutTerms
     ObligationRefView:
       type: object
       properties:
@@ -28871,6 +29148,12 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/AccountObligationView'
+        statement:
+          description: >-
+            (Area 8) every obligation, firm and forecast, with its state and
+            totals; credit and unallocated receipts are not taken off
+          allOf:
+            - $ref: '#/components/schemas/CustomerStatementView'
         settlements:
           description: The active settlements, newest first
           type: array
@@ -28899,6 +29182,7 @@ components:
         - openingCredit
         - receipts
         - obligations
+        - statement
         - settlements
         - returns
         - history
@@ -29611,3 +29895,201 @@ components:
         - waiting
         - invoicesWithoutTerms
         - customers
+    FollowUpView:
+      type: object
+      properties:
+        kind:
+          type: string
+          enum:
+            - bounced-cheque
+            - overdue-firm
+            - overdue-forecast
+            - proforma-mismatch
+            - sales-invoice-mismatch
+            - receipt-mismatch
+            - cheque-mismatch
+            - return-mismatch
+            - proforma-missing
+            - undecided-return
+            - invoice-to-convert
+            - incomplete-terms
+            - invoice-without-terms
+            - unallocated-receipt
+            - expired-proforma
+            - expiring-proforma
+            - bounced-cheque-awaiting
+            - no-detail-code
+            - no-validity-date
+            - return-before-start
+          example: invoice-to-convert
+        date:
+          type: string
+          format: date
+          nullable: true
+          description: >-
+            A due date for a cheque or an obligation, a validity date for an
+            expiring or expired pro-forma, an invoice’s or a return’s own; null
+            for any other
+          example: '2026-12-23'
+        amount:
+          type: number
+          description: In Rial; 0 when what is wrong owes nothing
+          example: 20000000
+        customer:
+          nullable: true
+          description: >-
+            null for a document with no detail code, or a pro-forma Nosa no
+            longer holds
+          type: object
+          allOf:
+            - $ref: '#/components/schemas/SalesPlanCustomerView'
+        title:
+          type: string
+          description: >-
+            What it is about, by number — by reference when Nosa no longer holds
+            it
+          example: فاکتور 10347 · 1405090801
+        proformaReference:
+          type: string
+          nullable: true
+          description: >-
+            The pro-forma to open; when this and `invoiceReference` are null,
+            the customer’s account, or nothing with no customer either
+          example: in-memory-1
+        invoiceReference:
+          type: string
+          nullable: true
+          description: The invoice to open; never beside `proformaReference`
+          example: null
+      required:
+        - kind
+        - date
+        - amount
+        - customer
+        - title
+        - proformaReference
+        - invoiceReference
+    FollowUpListView:
+      type: object
+      properties:
+        items:
+          description: >-
+            By kind (in the order of the enum), date (oldest first, none last),
+            amount (largest first), then title
+          type: array
+          items:
+            $ref: '#/components/schemas/FollowUpView'
+      required:
+        - items
+    MismatchedLinesView:
+      type: object
+      properties:
+        count:
+          type: number
+          description: >-
+            The lines unlike their voucher’s cheques, those set aside not
+            counted
+          example: 1
+        amount:
+          type: number
+          description: In Rial
+          example: 4000000
+      required:
+        - count
+        - amount
+    ChequeListItemView:
+      type: object
+      properties:
+        reference:
+          type: string
+          example: chq-530-594227
+        number:
+          type: string
+          example: '594227'
+        customer:
+          $ref: '#/components/schemas/SalesPlanCustomerView'
+        receivedOn:
+          type: string
+          format: date
+          example: '2026-12-15'
+        dueDate:
+          type: string
+          format: date
+          example: '2027-01-22'
+        amount:
+          type: number
+          description: In Rial
+          example: 8000000
+        unallocated:
+          type: number
+          description: >-
+            In Rial: neither allocated nor moved to credit; 0 while a bounce is
+            in force, or set aside
+          example: 8000000
+        state:
+          type: string
+          enum:
+            - in-hand
+            - passed-on
+            - in-collection
+            - cashed
+            - bounced
+            - handed-back
+          example: passed-on
+        bouncedOn:
+          type: string
+          format: date
+          nullable: true
+          description: The day of the bounce in force; null for none
+          example: null
+        setAside:
+          type: boolean
+          description: Set aside from sales
+          example: false
+        flag:
+          type: string
+          enum:
+            - bounced-cheque
+            - bounced-cheque-awaiting
+          nullable: true
+          description: Set while a bounced cheque something was paid with is owed
+          example: null
+      required:
+        - reference
+        - number
+        - customer
+        - receivedOn
+        - dueDate
+        - amount
+        - unallocated
+        - state
+        - bouncedOn
+        - setAside
+        - flag
+    ChequeListView:
+      type: object
+      properties:
+        receivedFrom:
+          type: string
+          format: date
+          description: 'The start date: a cheque received before it is not here'
+          example: '2026-10-23'
+        today:
+          type: string
+          format: date
+          description: Today in Tehran
+          example: '2026-12-31'
+        mismatchedLines:
+          description: 'Not among the items: such a line has no due date'
+          allOf:
+            - $ref: '#/components/schemas/MismatchedLinesView'
+        items:
+          description: By due date, number, then reference, whatever their state
+          type: array
+          items:
+            $ref: '#/components/schemas/ChequeListItemView'
+      required:
+        - receivedFrom
+        - today
+        - mismatchedLines
+        - items

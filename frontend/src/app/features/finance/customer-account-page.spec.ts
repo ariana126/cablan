@@ -130,6 +130,46 @@ const ACCOUNT = {
       stillOwed: 36776000,
     },
   ],
+  // Finance area 8: the same obligation, and a forecast, which is never offered for settling.
+  statement: {
+    rows: [
+      {
+        ...OBLIGATION_REF,
+        amount: 49776000,
+        dueDate: '2026-12-13',
+        methods: ['cash', 'cheque'],
+        settled: 13000000,
+        released: 0,
+        stillOwed: 36776000,
+        kind: 'firm',
+        state: 'overdue',
+        counted: true,
+      },
+      {
+        ...OBLIGATION_REF,
+        obligationId: 'o-2',
+        title: 'قسط 1',
+        amount: 28000000,
+        dueDate: '2027-01-25',
+        methods: ['cash'],
+        settled: 0,
+        released: 0,
+        stillOwed: 28000000,
+        kind: 'forecast',
+        state: 'open',
+        counted: true,
+      },
+    ],
+    firm: {
+      amount: 49776000,
+      settled: 13000000,
+      released: 0,
+      stillOwed: 36776000,
+      overdue: 36776000,
+    },
+    forecast: { amount: 28000000, settled: 0, released: 0, stillOwed: 28000000, overdue: 0 },
+    invoicesWithoutTerms: { count: 0, amount: 0 },
+  },
   settlements: [
     {
       id: 'a-1',
@@ -186,6 +226,7 @@ const EMPTY_ACCOUNT = {
   flags: [],
   receipts: [],
   obligations: [],
+  statement: undefined,
   settlements: [],
   returns: [],
   history: [],
@@ -508,76 +549,14 @@ describe('CustomerAccountPage', () => {
     });
   });
 
-  it('says under them what the close of a pro-forma released (finance area 7b)', async () => {
-    const { answer, root } = await setUp();
-    await answer({
-      ...ACCOUNT,
-      obligations: [
-        { ...ACCOUNT.obligations[0], settled: 6000000, released: 24000000, stillOwed: 19776000 },
-      ],
-    });
-
-    expect(
-      [...root.querySelectorAll('.releases li')].map((item) => item.textContent?.trim()),
-    ).toEqual(['پیش‌پرداخت پیش‌فاکتور 1405090801 — آزادشده با مختومه شدن: ۲۴٬۰۰۰٬۰۰۰']);
-  });
-
-  it('lists the firm obligations, their settled share and what is still owed', async () => {
-    const { answer, table } = await setUp();
+  // Finance area 8: the section itself is `customer-statement.spec.ts`'s.
+  it('holds the statement of its obligations in place of the firm ones alone', async () => {
+    const { answer, region, table } = await setUp();
     await answer();
 
-    const obligations = table('تعهدات قطعی');
-    expect(obligations.headers).toEqual([
-      'پیش‌فاکتور',
-      'تعهد',
-      'مبلغ',
-      'سررسید',
-      'روش پرداخت',
-      'تسویه‌شده',
-      'باقی‌مانده',
-    ]);
-    expect(obligations.rows).toEqual([
-      [
-        '1405090801',
-        'پیش‌پرداخت',
-        '۴۹٬۷۷۶٬۰۰۰',
-        '۱۴۰۵/۰۹/۲۲',
-        'نقد/واریز، چک',
-        '۱۳٬۰۰۰٬۰۰۰',
-        '۳۶٬۷۷۶٬۰۰۰',
-      ],
-    ]);
-  });
-
-  // Finance area 3b: no pro-forma to name, so its title leads to the invoice.
-  it('shows «-» for an invoice’s obligation, its title linking to the invoice', async () => {
-    const { answer, table, root } = await setUp();
-    await answer({
-      ...ACCOUNT,
-      obligations: [
-        {
-          ...ACCOUNT.obligations[0],
-          proformaReference: null,
-          proformaNumber: null,
-          invoiceReference: 'inv-10800',
-          invoiceNumber: null,
-          title: 'قسط 1 فاکتور inv-10800',
-        },
-        ACCOUNT.obligations[0],
-      ],
-    });
-
-    expect(table('تعهدات قطعی').rows.map((row) => row.slice(0, 2))).toEqual([
-      ['-', 'قسط 1 فاکتور inv-10800'],
-      ['1405090801', 'پیش‌پرداخت'],
-    ]);
-    const links = [...root.querySelectorAll('table[aria-label="تعهدات قطعی"] tbody a')].map(
-      (link) => [text(link), link.getAttribute('href')],
-    );
-    expect(links).toEqual([
-      ['قسط 1 فاکتور inv-10800', '/finance/invoices/inv-10800'],
-      ['1405090801', '/finance/proformas/20-1405090801'],
-    ]);
+    expect(region('تعهدات قطعی')).toBeUndefined();
+    expect(region('صورت‌حساب تعهدات')).toBeDefined();
+    expect(table('صورت‌حساب تعهدات').rows.map((row) => row[1])).toEqual(['قطعی', 'پیش‌بینی']);
   });
 
   it('lists the active settlements, each with its undo', async () => {
@@ -630,12 +609,12 @@ describe('CustomerAccountPage', () => {
     const { answer, table, region, root } = await setUp();
     await answer(EMPTY_ACCOUNT);
 
-    for (const name of ['دریافت‌ها', 'مرجوعی‌ها', 'تعهدات قطعی', 'تسویه‌های فعال', 'سابقه']) {
+    for (const name of ['دریافت‌ها', 'مرجوعی‌ها', 'صورت‌حساب تعهدات', 'تسویه‌های فعال', 'سابقه']) {
       expect(table(name).element).toBeNull();
     }
     expect(text(region('دریافت‌ها'))).toContain('دریافتی از تاریخ شروع ثبت نشده است.');
     expect(text(region('مرجوعی‌ها'))).toContain('مرجوعی‌ای از تاریخ شروع ثبت نشده است.');
-    expect(text(region('تعهدات قطعی'))).toContain('تعهد قطعی‌ای ندارد.');
+    expect(text(region('صورت‌حساب تعهدات'))).toContain('تعهدی ندارد.');
     expect(text(region('تسویه‌های فعال'))).toContain('تسویه فعالی ندارد.');
     expect(text(root.querySelector('h1'))).toBe('حساب مشتری 02/5/700 (02/5/700)');
   });
@@ -912,10 +891,13 @@ describe('CustomerAccountPage', () => {
       const data = config!.data as {
         title: string;
         fact: { label: string; amount: number };
+        obligations: { obligationId: string }[];
         send: (rows: object[]) => { subscribe(): void };
       };
       expect(data.title).toBe('تخصیص دریافت سند 520');
       expect(data.fact).toEqual({ label: 'مانده دریافت (ریال)', amount: 7000000 });
+      // Finance area 8: the firm obligations alone, not the statement's forecasts.
+      expect(data.obligations.map(({ obligationId }) => obligationId)).toEqual(['o-1']);
 
       httpMock.expectOne((request) => request.url === ACCOUNT_URL).flush(ACCOUNT);
       await fixture.whenStable();

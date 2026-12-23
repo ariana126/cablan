@@ -7,8 +7,8 @@ import { CalendarDate } from './calendar-date.vo';
 import { ChequeBounce } from './cheque-standing';
 import { ProformaStatusName } from './proforma-status-name';
 import { ProformaSummary } from './proforma-summary';
-import { DOCUMENT_RETURN_FLAGS } from './return-flags';
-import { ActiveSettlement } from './settled-obligations';
+import { DOCUMENT_RETURN_FLAGS, DocumentReturnFlag } from './return-flags';
+import { ActiveSettlement, SettledObligations } from './settled-obligations';
 import { resolveSettlement, SettlementStanding } from './settlement-terms';
 
 /**
@@ -160,4 +160,48 @@ export function bouncedChequeFlags(
     ),
   );
   return BOUNCED_CHEQUE_FLAGS.filter((flag) => raised.has(flag));
+}
+
+/** What every flag of one pro-forma is computed from. */
+export interface ProformaFlagSources {
+  readonly proforma: ProformaSummary;
+  /** Its record; `null` for one nobody touched, which is awaiting. */
+  readonly record:
+    | (SettlementFlagStanding & {
+        readonly activeConversions: readonly ConvertedInvoiceStanding[];
+      })
+    | null;
+  /** The invoices the sales data links to it now. */
+  readonly linked: readonly LinkedInvoiceStanding[];
+  /** Every account's active settlements of its obligations. */
+  readonly settlements: readonly ActiveSettlement[];
+  /** The bounce in force of a receipt the sales data holds now. */
+  readonly bounceOf: (receiptReference: string) => ChequeBounce | null;
+  /** What its sales returns raise (area 7). */
+  readonly returns: readonly DocumentReturnFlag[];
+}
+
+/** Every flag of a pro-forma on `today`, in the contract's order: the one reading the list and the follow-ups share (area 8). */
+export function allProformaFlags(
+  {
+    proforma,
+    record,
+    linked,
+    settlements,
+    bounceOf,
+    returns,
+  }: ProformaFlagSources,
+  today: CalendarDate,
+): ProformaFlag[] {
+  const customerMismatch = SettledObligations.of(
+    settlements,
+  ).fromAccountOtherThan(proforma.customer?.detailCode ?? null);
+  return [
+    ...proformaFlags(proforma, record?.status ?? 'awaiting', today),
+    ...(record === null ? [] : settlementFlags(record, proforma.finalAmount)),
+    ...invoiceFlags(linked, record?.activeConversions ?? []),
+    ...(customerMismatch ? (['customer-mismatch'] as const) : []),
+    ...bouncedChequeFlags(settlements, bounceOf),
+    ...returns,
+  ];
 }

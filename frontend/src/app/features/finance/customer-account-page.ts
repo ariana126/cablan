@@ -34,7 +34,6 @@ import { formatJalaliCalendarDate } from '../../core/date/calendar-date';
 import { formatTehranJalaliDateTime } from '../../core/date/jalali-datetime';
 import {
   AppAccountEntry,
-  AppAccountObligation,
   AppAccountSeen,
   AppCustomerAccount,
   AppCustomerAccountFlag,
@@ -73,8 +72,6 @@ import {
   historyEntryText,
   moveToCreditTitle,
   NOTHING,
-  obligationName,
-  proformaNumberText,
   receiptDescriptionText,
   receiptFlagsText,
   receiptKindText,
@@ -87,9 +84,9 @@ import {
   SPEND_CREDIT,
   undoSettlementTitle,
 } from './account-labels';
-import { releasedText } from './link-labels';
 import { AccountReasonDialog, AccountReasonDialogData } from './account-reason-dialog';
 import { AccountSettleDialog, AccountSettleDialogData } from './account-settle-dialog';
+import { CustomerStatement } from './customer-statement';
 import { ReturnDecisionDialog, ReturnDecisionDialogData } from './return-decision-dialog';
 import {
   decideReturnTitle,
@@ -99,7 +96,6 @@ import {
   returnNumberText,
   undoReturnTitle,
 } from './return-labels';
-import { methodsText } from './settlement-labels';
 
 const RECEIPT_COLUMNS = [
   'date',
@@ -130,15 +126,6 @@ const RETURN_COLUMNS = [
   'flags',
   'actions',
 ];
-const OBLIGATION_COLUMNS = [
-  'proforma',
-  'title',
-  'amount',
-  'dueDate',
-  'methods',
-  'settled',
-  'stillOwed',
-];
 const SETTLEMENT_COLUMNS = ['text', 'amount', 'actions'];
 const HISTORY_COLUMNS = ['by', 'at', 'change', 'reason'];
 
@@ -152,8 +139,8 @@ type Failure = 'not-found' | 'sales-data-unavailable' | 'forbidden' | 'other';
 
 /**
  * `/finance/customer-accounts/:detailCode` — one customer's account (finance area 4, design §5.4):
- * its receipts as Nosa holds them now, its firm obligations, what Cablan settled between them, its
- * credit and the history of every write. A split cheque says what became of it, and one that bounced
+ * its receipts as Nosa holds them now, the statement of its obligations (`customer-statement.ts`, area
+ * 8), what Cablan settled between them, its credit and the history of every write. A split cheque says what became of it, and one that bounced
  * while something is settled from it asks for a decision (area 5): back to unpaid, or awaiting
  * collection. Its sales returns (area 7) are decided here too: what comes off the invoice's
  * obligations, what becomes credit, and whether the goods go back into forecast.
@@ -163,7 +150,7 @@ type Failure = 'not-found' | 'sales-data-unavailable' | 'forbidden' | 'other';
  * (ریال)», «اعتبار اولیه (ریال)», «دریافت تخصیص‌نیافته (ریال)», «تعهد قطعی باقی‌مانده (ریال)» — the
  * suite reads every `dl dt` / `dl dd` of the page in pairs, so nothing else here may hold one; the
  * region «هشدارها» only when flagged; then five regions each named by its `h2` and holding the table
- * of the same name, or a sentence instead while empty: «دریافت‌ها», «مرجوعی‌ها», «تعهدات قطعی»,
+ * of the same name, or a sentence instead while empty: «دریافت‌ها», «مرجوعی‌ها», «صورت‌حساب تعهدات»,
  * «تسویه‌های فعال», «سابقه». Every action is a button named exactly by what it does (`account-labels.ts`), offered
  * only when the API allows it, and opens a dialog of the same name; «تسویه از اعتبار» only while
  * there is credit, «ثبت اعتبار اولیه» for the System Admin alone. Every write names the account and
@@ -173,6 +160,7 @@ type Failure = 'not-found' | 'sales-data-unavailable' | 'forbidden' | 'other';
   selector: 'app-customer-account-page',
   imports: [
     AccountFlagTag,
+    CustomerStatement,
     DataSheet,
     ErrorBanner,
     Icon,
@@ -602,89 +590,7 @@ type Failure = 'not-found' | 'sales-data-unavailable' | 'forbidden' | 'other';
             <app-rows-paginator sheetFooter [rows]="pagedReturns" />
           </app-data-sheet>
 
-          <app-data-sheet heading="تعهدات قطعی">
-            @if (current.obligations.length === 0) {
-              <p class="section-empty">تعهد قطعی‌ای ندارد.</p>
-            } @else {
-              <table
-                mat-table
-                class="table--labelled-title"
-                [dataSource]="obligations()"
-                aria-label="تعهدات قطعی"
-              >
-                <ng-container matColumnDef="proforma">
-                  <th mat-header-cell *matHeaderCellDef>پیش‌فاکتور</th>
-                  <td mat-cell *matCellDef="let obligation">
-                    @if (obligation.proformaNumber) {
-                      <a
-                        class="cell-id account-link"
-                        [routerLink]="['/finance/proformas', obligation.proformaReference]"
-                        ><bdi>{{ obligation.proformaNumber }}</bdi></a
-                      >
-                    } @else {
-                      <bdi class="cell-id">{{ proformaNumber(obligation) }}</bdi>
-                    }
-                  </td>
-                </ng-container>
-                <ng-container matColumnDef="title">
-                  <th mat-header-cell *matHeaderCellDef>تعهد</th>
-                  <td mat-cell *matCellDef="let obligation">
-                    <!-- An invoice's own obligation (area 3b) has no pro-forma to link to. -->
-                    @if (obligation.invoiceReference; as invoiceReference) {
-                      <a
-                        class="account-link"
-                        [routerLink]="['/finance/invoices', invoiceReference]"
-                        >{{ obligation.title }}</a
-                      >
-                    } @else {
-                      {{ obligation.title }}
-                    }
-                  </td>
-                </ng-container>
-                <ng-container matColumnDef="amount">
-                  <th mat-header-cell *matHeaderCellDef><span class="cell-end">مبلغ</span></th>
-                  <td mat-cell *matCellDef="let obligation">
-                    <span class="cell-end">{{ obligation.amount | persianNumber }}</span>
-                  </td>
-                </ng-container>
-                <ng-container matColumnDef="dueDate">
-                  <th mat-header-cell *matHeaderCellDef><span class="cell-end">سررسید</span></th>
-                  <td mat-cell *matCellDef="let obligation">
-                    <span class="cell-end">{{ calendarDay(obligation.dueDate) }}</span>
-                  </td>
-                </ng-container>
-                <ng-container matColumnDef="methods">
-                  <th mat-header-cell *matHeaderCellDef>روش پرداخت</th>
-                  <td mat-cell *matCellDef="let obligation">{{ methods(obligation) }}</td>
-                </ng-container>
-                <ng-container matColumnDef="settled">
-                  <th mat-header-cell *matHeaderCellDef>
-                    <span class="cell-end">تسویه‌شده</span>
-                  </th>
-                  <td mat-cell *matCellDef="let obligation">
-                    <span class="cell-end">{{ obligation.settled | persianNumber }}</span>
-                  </td>
-                </ng-container>
-                <ng-container matColumnDef="stillOwed">
-                  <th mat-header-cell *matHeaderCellDef>
-                    <span class="cell-end">باقی‌مانده</span>
-                  </th>
-                  <td mat-cell *matCellDef="let obligation">
-                    <span class="cell-end">{{ obligation.stillOwed | persianNumber }}</span>
-                  </td>
-                </ng-container>
-                <tr mat-header-row *matHeaderRowDef="obligationColumns"></tr>
-                <tr mat-row *matRowDef="let obligation; columns: obligationColumns"></tr>
-              </table>
-              @if (releases().length) {
-                <ul class="releases">
-                  @for (obligation of releases(); track obligation.obligationId) {
-                    <li>{{ releasedLine(obligation) }}</li>
-                  }
-                </ul>
-              }
-            }
-          </app-data-sheet>
+          <app-customer-statement [account]="current" />
 
           <app-data-sheet heading="تسویه‌های فعال">
             @if (current.settlements.length === 0) {
@@ -780,7 +686,6 @@ export class CustomerAccountPage {
 
   protected readonly receiptColumns = RECEIPT_COLUMNS;
   protected readonly returnColumns = RETURN_COLUMNS;
-  protected readonly obligationColumns = OBLIGATION_COLUMNS;
   protected readonly settlementColumns = SETTLEMENT_COLUMNS;
   protected readonly historyColumns = HISTORY_COLUMNS;
   protected readonly nothing = NOTHING;
@@ -802,14 +707,6 @@ export class CustomerAccountPage {
   );
   protected readonly returns = computed<readonly AppReturnPart[]>(
     () => this.account()?.returns ?? [],
-  );
-  /** Area 7b: what closing a pro-forma released, which is why they owe less than what is unsettled. */
-  protected readonly releases = computed<readonly AppAccountObligation[]>(() =>
-    this.obligations().filter(({ released }) => released > 0),
-  );
-
-  protected readonly obligations = computed<readonly AppAccountObligation[]>(
-    () => this.account()?.obligations ?? [],
   );
   protected readonly settlements = computed<readonly AppSettlement[]>(
     () => this.account()?.settlements ?? [],
@@ -1138,18 +1035,6 @@ export class CustomerAccountPage {
 
   protected receiptFlags(receipt: AppReceipt): string {
     return receiptFlagsText(receipt);
-  }
-
-  protected releasedLine(obligation: AppAccountObligation): string {
-    return `${obligationName(obligation)} — ${releasedText(obligation.released)}`;
-  }
-
-  protected proformaNumber(obligation: AppAccountObligation): string {
-    return proformaNumberText(obligation);
-  }
-
-  protected methods(obligation: AppAccountObligation): string {
-    return methodsText(obligation.methods);
   }
 
   protected flagFix(flag: AppCustomerAccountFlag): string {

@@ -15,6 +15,7 @@ import {
   approvedWithBrdTerms,
   CONVERSION_PROFORMA,
 } from '@finance/application/support/conversion-fixtures';
+import { FixedClock } from '@finance/application/support/fixed-clock';
 import { FixedFinanceStartDates } from '@finance/application/support/fixed-finance-start-dates';
 import { InMemoryCustomerAccountRepository } from '@finance/application/support/in-memory-customer-account-repository';
 import { InMemoryInvoiceAgreementRepository } from '@finance/application/support/in-memory-invoice-agreement-repository';
@@ -26,6 +27,10 @@ import {
   invoiceWithTerms,
   invoiceWithTermsRemoved,
 } from '@finance/application/support/invoice-fixtures';
+import {
+  convertedProforma,
+  INVOICE_10347,
+} from '@finance/application/support/return-fixtures';
 import { StubSalesDocuments } from '@finance/application/support/stub-sales-documents';
 import { CustomerAccount } from '@finance/domain/customer-account.aggregate';
 import { CalendarDate } from '@finance/domain/value/calendar-date.vo';
@@ -42,11 +47,10 @@ const APPROVED_AT = new Date('2026-12-03T06:30:00.000Z');
 const LATER = new Date('2026-12-16T06:30:00.000Z');
 const YASHAR = { userId: 'u', name: 'یاشار' };
 
-async function makeSut() {
+async function makeSut(record = approvedWithBrdTerms(APPROVED_AT)) {
   const salesDocuments = new StubSalesDocuments();
   salesDocuments.answers(CONVERSION_PROFORMA);
   const statuses = new InMemoryProformaStatusRepository();
-  const record = approvedWithBrdTerms(APPROVED_AT);
   await statuses.save(record);
   const accounts = new InMemoryCustomerAccountRepository();
   const agreements = new InMemoryInvoiceAgreementRepository();
@@ -59,6 +63,7 @@ async function makeSut() {
     agreements,
     statuses,
     accounts,
+    new FixedClock(new Date('2026-12-31T06:30:00.000Z')),
   );
   return {
     sut,
@@ -172,6 +177,10 @@ describe('GetCustomerAccountHandler', () => {
           stillOwed: prepayment.amount,
         },
       ],
+      // The forecasts too: the statement's own tests say how.
+      statement: expect.objectContaining({
+        invoicesWithoutTerms: { count: 0, amount: 0n },
+      }) as unknown,
       settlements: [],
       history: [],
     });
@@ -534,7 +543,10 @@ describe('GetCustomerAccountHandler', () => {
         settlements: [],
         history: [],
       });
-      expect(salesDocuments.unlinkedReads).toBe(1);
+      expect(page.statement.invoicesWithoutTerms).toEqual({
+        count: 1,
+        amount: 50_000_000n,
+      });
     });
 
     it.each([
@@ -552,14 +564,14 @@ describe('GetCustomerAccountHandler', () => {
       );
     });
 
-    it('is not looked for when the customer is known already, by a record alone too', async () => {
+    it('reads that customer’s invoices once, never everyone’s', async () => {
       const { sut, salesDocuments, accounts } = await makeSut();
       salesDocuments.leavesUnlinked(INVOICE_10800);
       accounts.holds(CustomerAccount.opened(PANAHANDEH));
 
-      await sut.execute(read());
       await sut.execute(read(PANAHANDEH));
 
+      expect(salesDocuments.unlinkedReadsOfCustomer).toBe(1);
       expect(salesDocuments.unlinkedReads).toBe(0);
     });
   });
@@ -808,5 +820,228 @@ describe('GetCustomerAccountHandler after a paid pro-forma is closed (area 7b)',
       amount: 30_000_000n,
       proforma: named,
     });
+  });
+});
+
+/** Design §5.2's example: invoice 10347 converted, 13,000,000 of the prepayment paid, 7,000,000 moved to credit. */
+async function exampleSut() {
+  const record = convertedProforma(APPROVED_AT);
+  const made = await makeSut(record);
+  made.salesDocuments.links(INVOICE_10347);
+  const receipt = deposit('520', 20_000_000n);
+  made.salesDocuments.receives(receipt);
+  const account = accountSettling(
+    made.prepayment,
+    13_000_000n,
+    APPROVED_AT,
+    CUSTOMER_CODE,
+    undefined,
+    receipt,
+  );
+  account.moveToCredit(1, receipt.reference, receipt, 7_000_000n, {
+    by: YASHAR,
+    at: LATER,
+    customerName: null,
+  });
+  account.releaseEvents();
+  made.accounts.holds(account);
+  return made;
+}
+
+describe('GetCustomerAccountHandler: the statement (area 8)', () => {
+  const OTHER = { detailCode: '02/5/620', name: 'دیگری' };
+  const NO_TOTALS = {
+    amount: 0n,
+    settled: 0n,
+    released: 0n,
+    stillOwed: 0n,
+    overdue: 0n,
+  };
+
+  it('reads every active obligation, firm and forecast, with its state and the totals', async () => {
+    const { sut } = await exampleSut();
+
+    const page = await sut.execute(read());
+
+    expect(
+      page.statement.rows.map((row) => [
+        row.title,
+        row.kind,
+        row.dueDate.asString(),
+        row.amount,
+        row.settled,
+        row.stillOwed,
+        row.state,
+        row.counted,
+      ]),
+    ).toEqual([
+      [
+        'پیش‌پرداخت',
+        'firm',
+        '2026-12-06',
+        30_000_000n,
+        13_000_000n,
+        17_000_000n,
+        'overdue',
+        true,
+      ],
+      ...[
+        ['قسط 1 فاکتور 10347', 'firm', '2027-01-22', 7_000_000n],
+        ['قسط 1', 'forecast', '2027-01-25', 28_000_000n],
+        ['قسط 2 فاکتور 10347', 'firm', '2027-02-21', 7_000_000n],
+        ['قسط 2', 'forecast', '2027-02-24', 28_000_000n],
+      ].map((row) => [...row, 0n, row[3], 'open', true]),
+    ]);
+    expect(page.statement.firm).toEqual({
+      amount: 44_000_000n,
+      settled: 13_000_000n,
+      released: 0n,
+      stillOwed: 31_000_000n,
+      overdue: 17_000_000n,
+    });
+    expect(page.statement.forecast).toEqual({
+      ...NO_TOTALS,
+      amount: 56_000_000n,
+      stillOwed: 56_000_000n,
+    });
+    expect(page.creditBalance).toBe(7_000_000n);
+    expect(page.statement.firm.stillOwed).toBe(page.firmOutstanding);
+  });
+
+  it('leaves the firm obligations as they were, no forecast among them', async () => {
+    const { sut } = await exampleSut();
+
+    const page = await sut.execute(read());
+
+    expect(page.obligations.map((each) => each.title)).toEqual([
+      'پیش‌پرداخت',
+      'قسط 1 فاکتور 10347',
+      'قسط 2 فاکتور 10347',
+    ]);
+    expect(page.obligations[0]).not.toHaveProperty('state');
+  });
+
+  it('orders invoices with pro-formas, by due date, then number', async () => {
+    const { sut, agreements, salesDocuments, prepayment } = await makeSut();
+    const early = {
+      ...INVOICE_10800,
+      customer: CONVERSION_PROFORMA.customer,
+      date: prepayment.dueDate,
+    };
+    agreements.holds(invoiceWithTerms(early));
+    salesDocuments.holdsInvoices(early);
+
+    const { statement } = await sut.execute(read());
+
+    expect(
+      statement.rows.map((row) => [
+        row.title,
+        row.proformaNumber ?? row.invoiceNumber,
+      ]),
+    ).toEqual([
+      ['قسط 1 فاکتور 10800', '10800'],
+      ['پیش‌پرداخت', '1405090801'],
+      ['قسط 1', '1405090801'],
+      ['قسط 2 فاکتور 10800', '10800'],
+      ['قسط 2', '1405090801'],
+    ]);
+  });
+
+  it('shows, but counts in no total, what this account paid of another customer’s pro-forma', async () => {
+    const { sut, accounts, prepayment } = await makeSut();
+    accounts.holds(
+      accountSettling(prepayment, 13_000_000n, APPROVED_AT, OTHER.detailCode),
+    );
+
+    const settling = await sut.execute(read(OTHER.detailCode));
+    const owner = await sut.execute(read());
+
+    expect(settling.statement.rows).toEqual([
+      expect.objectContaining({
+        title: 'پیش‌پرداخت',
+        settled: 13_000_000n,
+        counted: false,
+      }),
+    ]);
+    expect(settling.statement.firm).toEqual(NO_TOTALS);
+    expect(settling.firmOutstanding).toBe(0n);
+    expect(owner.statement.rows.every((row) => row.counted)).toBe(true);
+    expect(owner.statement.firm.stillOwed).toBe(17_000_000n);
+    expect(owner.firmOutstanding).toBe(17_000_000n);
+  });
+
+  it('counts what it paid of a pro-forma gone from the sales data in no total', async () => {
+    const { sut, salesDocuments } = await exampleSut();
+    salesDocuments.answers();
+
+    const { statement } = await sut.execute(read());
+
+    expect(
+      statement.rows.map((row) => [row.title, row.proformaNumber, row.counted]),
+    ).toEqual([['پیش‌پرداخت', null, false]]);
+    expect(statement.firm).toEqual(NO_TOTALS);
+  });
+
+  it('counts the invoices without terms apart: not one with terms in force, before the start or wholly linked', async () => {
+    const { sut, agreements, salesDocuments } = await makeSut();
+    const withoutTerms = {
+      ...INVOICE_10800,
+      reference: 'inv-10900',
+      number: '10900',
+      amount: 10_000_000n,
+    };
+    agreements.holds(invoiceWithTerms());
+    salesDocuments.holdsInvoices(INVOICE_10800);
+    salesDocuments.leavesUnlinked(
+      INVOICE_10800,
+      withoutTerms,
+      { ...withoutTerms, reference: 'inv-10901', amount: 5_000_000n },
+      { ...withoutTerms, reference: 'inv-10902', amount: 0n },
+      {
+        ...withoutTerms,
+        reference: 'inv-10903',
+        date: CalendarDate.fromString('2026-10-22'),
+      },
+    );
+
+    const page = await sut.execute(read(INVOICE_CUSTOMER.detailCode));
+
+    expect(page.statement.invoicesWithoutTerms).toEqual({
+      count: 2,
+      amount: 15_000_000n,
+    });
+    expect(page.statement.firm.stillOwed).toBe(50_000_000n);
+  });
+
+  it('shows what closing released apart: a converted invoice, nothing paid', async () => {
+    const record = convertedProforma(APPROVED_AT);
+    const { sut, accounts, salesDocuments } = await makeSut(record);
+    salesDocuments.links(INVOICE_10347);
+    const account = CustomerAccount.opened(CUSTOMER_CODE);
+    const ending = record.endingBy('close', {
+      linked: [INVOICE_10347],
+      settled: SettledObligations.none(),
+      detailCode: CUSTOMER_CODE,
+      bouncedReceipts: new Set(),
+    });
+    account.freeProforma(
+      'ref-1',
+      ending,
+      'تحویل کامل',
+      { by: YASHAR, at: LATER, customerName: null },
+      '1405090801',
+    );
+    accounts.holds(account);
+
+    const page = await sut.execute(read());
+
+    expect(page.statement.firm).toEqual({
+      amount: 44_000_000n,
+      settled: 0n,
+      released: 24_000_000n,
+      stillOwed: 20_000_000n,
+      overdue: 6_000_000n,
+    });
+    expect(page.firmOutstanding).toBe(20_000_000n);
   });
 });

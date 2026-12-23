@@ -1,6 +1,5 @@
 import { CustomerAccountNotFound } from '@finance/application/exceptions';
 import { CustomerAccountReader } from '@finance/application/service/customer-account.reader';
-import { unlinkedInvoiceOf } from '@finance/application/service/customer-of-unlinked-invoice';
 import {
   InvoiceAgreementReader,
   InvoiceAgreementRow,
@@ -27,6 +26,7 @@ import {
 } from '@finance/domain/value/account-amounts';
 import { AccountEntry } from '@finance/domain/value/account-entry';
 import { receiptFlags } from '@finance/domain/value/account-flags';
+import { CalendarDate } from '@finance/domain/value/calendar-date.vo';
 import { FinanceStartDate } from '@finance/domain/value/finance-start-date.vo';
 import {
   invoiceObligationTitle,
@@ -36,6 +36,7 @@ import { bounceOf, Receipt } from '@finance/domain/value/receipt';
 import { ReturnDecisionView } from '@finance/domain/value/return-decision';
 import { SettledObligations } from '@finance/domain/value/settled-obligations';
 import { UnlinkedInvoice } from '@finance/domain/value/unlinked-invoice';
+import { Clock } from '@framework/domain';
 import { Inject } from '@nestjs/common';
 import { IQueryHandler, QueryHandler } from '@nestjs/cqrs';
 
@@ -49,6 +50,7 @@ import {
   customerNameOf,
   standingOf,
 } from '../account-standing';
+import { customerStatement } from '../account-statement';
 import {
   AccountEntryReading,
   AccountObligationReading,
@@ -69,12 +71,14 @@ import { GetCustomerAccountQuery } from './get-customer-account.query';
  * One customer's account page (area 4, the contract's
  * `GET /finance/customer-account`): known when a pro-forma (any status) or
  * a receipt of it, or (area 3b) an invoice of it with terms in force, is
- * dated on or after the start date, or it has an account record; failing all of those, when an invoice with no
- * terms names it — or (area 7) a sales return does — (`unlinkedInvoiceOf`, read only then) — else `CustomerAccountNotFound`. Reads the pro-formas, the
- * customer's receipts, the account, the invoices with terms and those the
- * account names (one read, none when there are none), every account's active
- * settlements on the documents concerned, their obligations, then — only when needed —
- * the receipts it uses that the sales data no longer holds as the
+ * dated on or after the start date, or (area 7) a sales return names it, or
+ * an invoice with no terms does, or it has an account record — else
+ * `CustomerAccountNotFound`. Reads the pro-formas, the customer's receipts,
+ * its invoices with an unlinked part (area 8, for the statement), the
+ * account, the invoices with terms and those the account names (one read,
+ * none when there are none), every account's active settlements on the
+ * documents concerned, their obligations, then — only when needed — the
+ * receipts it uses that the sales data no longer holds as the
  * customer's (by reference) and the invoices naming its obligations.
  * Reading never writes.
  */
@@ -89,6 +93,7 @@ export class GetCustomerAccountHandler implements IQueryHandler<GetCustomerAccou
     private readonly agreements: InvoiceAgreementReader,
     private readonly statuses: ProformaStatusReader,
     private readonly returnDecisions: ReturnDecisionReader,
+    private readonly clock: Clock,
   ) {}
 
   async execute(
@@ -105,6 +110,7 @@ export class GetCustomerAccountHandler implements IQueryHandler<GetCustomerAccou
       (receipt) =>
         receipt.customer.detailCode === code && start.includes(receipt.date),
     );
+    const unlinked = await this.unlinkedInvoicesOf(code, start);
     const stored = await this.accounts.find(code);
     const own = proformas.filter(
       (proforma) => proforma.customer?.detailCode === code,
@@ -151,13 +157,9 @@ export class GetCustomerAccountHandler implements IQueryHandler<GetCustomerAccou
       receipts.length > 0 ||
       own.length > 0 ||
       ownInvoices.length > 0 ||
-      returned.length > 0;
-    const unlinked = known
-      ? undefined
-      : await unlinkedInvoiceOf(this.salesDocuments, code, start);
-    if (!known && unlinked === undefined) {
-      throw new CustomerAccountNotFound(code);
-    }
+      returned.length > 0 ||
+      unlinked.length > 0;
+    if (!known) throw new CustomerAccountNotFound(code);
     const proformaReferences = [
       ...new Set([
         ...own.map((proforma) => proforma.reference),
@@ -217,9 +219,31 @@ export class GetCustomerAccountHandler implements IQueryHandler<GetCustomerAccou
         ...proformas,
         ...invoices,
         ...returned,
-        ...(unlinked === undefined ? [] : [unlinked]),
+        ...unlinked,
       ]),
     );
+    const isCustomers = (row: AccountObligationRow) =>
+      documents.customerOf(row.source) === code;
+    const isSettledHere = (row: AccountObligationRow) =>
+      settledByAccount.some(
+        (ref) =>
+          sameSource(ref.source, row.source) &&
+          ref.obligationId === row.obligationId,
+      );
+    const readingOf = (row: AccountObligationRow): AccountObligationReading => {
+      const settled = settledAll.settledOn(row.obligationId);
+      const released = settledAll.releasedOn(row.obligationId);
+      return {
+        ...names.of(row),
+        amount: row.amount,
+        dueDate: row.dueDate,
+        methods: row.methods,
+        settled: settled - released,
+        released,
+        stillOwed: stillOwed(row.amount, settled),
+      };
+    };
+    const withTerms = withTermsInForce(agreements);
     return {
       ...standing,
       version: account.version(),
@@ -228,29 +252,25 @@ export class GetCustomerAccountHandler implements IQueryHandler<GetCustomerAccou
       obligations: rows
         .filter(
           (row) =>
-            (row.active &&
-              row.kind === 'firm' &&
-              documents.customerOf(row.source) === code) ||
-            settledByAccount.some(
-              (ref) =>
-                sameSource(ref.source, row.source) &&
-                ref.obligationId === row.obligationId,
-            ),
+            (row.active && row.kind === 'firm' && isCustomers(row)) ||
+            isSettledHere(row),
         )
-        .map((row) => {
-          const settled = settledAll.settledOn(row.obligationId);
-          const released = settledAll.releasedOn(row.obligationId);
-          return {
-            ...names.of(row),
-            amount: row.amount,
-            dueDate: row.dueDate,
-            methods: row.methods,
-            settled: settled - released,
-            released,
-            stillOwed: stillOwed(row.amount, settled),
-          };
-        })
+        .map((row) => readingOf(row))
         .toSorted(byObligationOrder(rows)),
+      statement: customerStatement(
+        rows
+          .filter(
+            (row) => row.active && (isCustomers(row) || isSettledHere(row)),
+          )
+          .map((row) => ({
+            ...readingOf(row),
+            kind: row.kind,
+            counted: isCustomers(row),
+          }))
+          .toSorted(byObligationOrder(rows)),
+        unlinked.filter(({ reference }) => !withTerms.has(reference)),
+        CalendarDate.inTehranOf(this.clock.now()),
+      ),
       settlements: account
         .activeSettlements()
         .toSorted((left, right) => right.version - left.version)
@@ -276,7 +296,7 @@ export class GetCustomerAccountHandler implements IQueryHandler<GetCustomerAccou
           proformasOfCases(cases).length === 0
             ? []
             : await this.statuses.currentStatuses(),
-        withTerms: withTermsInForce(agreements),
+        withTerms,
         bounceOf: (reference) =>
           bounceOf(
             receiptsRead.find((receipt) => receipt.reference === reference) ??
@@ -308,6 +328,23 @@ export class GetCustomerAccountHandler implements IQueryHandler<GetCustomerAccou
           proforma: proformaOf(entry, documents),
         })),
     };
+  }
+
+  /** (Area 8) the customer's invoices with a part no pro-forma stands behind, terms or none. */
+  private async unlinkedInvoicesOf(
+    detailCode: string,
+    start: FinanceStartDate,
+  ): Promise<UnlinkedInvoice[]> {
+    const answered = await this.salesDocuments.invoicesWithoutProformaOf(
+      detailCode,
+      start,
+    );
+    return answered.filter(
+      (invoice) =>
+        invoice.customer?.detailCode === detailCode &&
+        invoice.amount > 0n &&
+        start.includes(invoice.date),
+    );
   }
 
   /** (Area 7) the decisions in force: the account's as it was read, then the other accounts'. */

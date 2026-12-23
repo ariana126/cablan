@@ -3,9 +3,11 @@ import {
   AccountObligationReading,
   CustomerAccountDetail,
   CustomerAccountListItem,
+  CustomerStatementReading,
   ObligationReference,
   ReceiptReading,
   SettlementReading,
+  StatementRowReading,
 } from '@finance/application/queries/customer-account.read-model';
 import {
   ACCOUNT_ACTIONS,
@@ -25,6 +27,15 @@ import {
   CHEQUE_STATES,
   type ChequeState,
 } from '@finance/domain/value/cheque-standing';
+import {
+  STATEMENT_STATES,
+  type StatementState,
+  StatementTotals,
+} from '@finance/domain/value/customer-statement';
+import {
+  OBLIGATION_KINDS,
+  type ObligationKind,
+} from '@finance/domain/value/obligation';
 import { RECEIPT_KINDS, ReceiptKind } from '@finance/domain/value/receipt';
 import {
   PAYMENT_METHODS,
@@ -395,6 +406,123 @@ export class AccountObligationView extends ObligationRefView {
   }
 }
 
+/** (Area 8) one row of the statement. */
+export class StatementRowView extends AccountObligationView {
+  @ApiProperty({ enum: [...OBLIGATION_KINDS], example: 'firm' })
+  kind: ObligationKind;
+
+  @ApiProperty({
+    enum: [...STATEMENT_STATES],
+    description:
+      'settled once nothing is owed; else overdue when due before today in Tehran',
+    example: 'overdue',
+  })
+  state: StatementState;
+
+  @ApiProperty({
+    description:
+      'Whether the totals count it: false when its document is not this customer’s now, or not in Nosa',
+    example: true,
+  })
+  counted: boolean;
+
+  static ofRow(row: StatementRowReading, account: string): StatementRowView {
+    return {
+      ...AccountObligationView.ofReading(row, account),
+      kind: row.kind,
+      state: row.state,
+      counted: row.counted,
+    };
+  }
+}
+
+/** (Area 8) the counted rows’ totals, in Rial. */
+export class StatementTotalsView {
+  @ApiProperty({
+    description: 'settled + released + stillOwed',
+    example: 44_000_000,
+  })
+  amount: number;
+
+  @ApiProperty({ example: 13_000_000 })
+  settled: number;
+
+  @ApiProperty({ example: 0 })
+  released: number;
+
+  @ApiProperty({ example: 31_000_000 })
+  stillOwed: number;
+
+  @ApiProperty({
+    description: 'The part of stillOwed due before today in Tehran',
+    example: 17_000_000,
+  })
+  overdue: number;
+
+  static of(totals: StatementTotals, account: string): StatementTotalsView {
+    return {
+      amount: exactRials(totals.amount, account),
+      settled: exactRials(totals.settled, account),
+      released: exactRials(totals.released, account),
+      stillOwed: exactRials(totals.stillOwed, account),
+      overdue: exactRials(totals.overdue, account),
+    };
+  }
+}
+
+export class StatementInvoicesWithoutTermsView {
+  @ApiProperty({
+    description:
+      'The customer’s invoices with a part no pro-forma stands behind and no settlement terms in force',
+    example: 2,
+  })
+  count: number;
+
+  @ApiProperty({
+    description: 'In Rial: those parts, in no total of the statement',
+    example: 15_000_000,
+  })
+  amount: number;
+}
+
+/** (Area 8) «صورت‌حساب تعهدات». */
+export class CustomerStatementView {
+  @ApiProperty({
+    type: StatementRowView,
+    isArray: true,
+    description:
+      'Every active obligation, paid ones too, by due date, document number, then term order',
+  })
+  rows: StatementRowView[];
+
+  @ApiProperty({
+    type: StatementTotalsView,
+    description: 'Its stillOwed is firmOutstanding',
+  })
+  firm: StatementTotalsView;
+
+  @ApiProperty({ type: StatementTotalsView })
+  forecast: StatementTotalsView;
+
+  @ApiProperty({ type: StatementInvoicesWithoutTermsView })
+  invoicesWithoutTerms: StatementInvoicesWithoutTermsView;
+
+  static of(
+    statement: CustomerStatementReading,
+    account: string,
+  ): CustomerStatementView {
+    return {
+      rows: statement.rows.map((row) => StatementRowView.ofRow(row, account)),
+      firm: StatementTotalsView.of(statement.firm, account),
+      forecast: StatementTotalsView.of(statement.forecast, account),
+      invoicesWithoutTerms: {
+        count: statement.invoicesWithoutTerms.count,
+        amount: exactRials(statement.invoicesWithoutTerms.amount, account),
+      },
+    };
+  }
+}
+
 export class SettlementView {
   @ApiProperty({ example: '9d0e3a52-1f4b-4c6e-8a7d-2b5c9e1f0a3d' })
   id: string;
@@ -541,6 +669,13 @@ export class CustomerAccountView extends CustomerAccountListItemView {
   obligations: AccountObligationView[];
 
   @ApiProperty({
+    type: CustomerStatementView,
+    description:
+      '(Area 8) every obligation, firm and forecast, with its state and totals; credit and unallocated receipts are not taken off',
+  })
+  statement: CustomerStatementView;
+
+  @ApiProperty({
     type: SettlementView,
     isArray: true,
     description: 'The active settlements, newest first',
@@ -572,6 +707,7 @@ export class CustomerAccountView extends CustomerAccountListItemView {
       obligations: detail.obligations.map((obligation) =>
         AccountObligationView.ofReading(obligation, of),
       ),
+      statement: CustomerStatementView.of(detail.statement, of),
       settlements: detail.settlements.map((settlement) =>
         SettlementView.of(settlement, of),
       ),

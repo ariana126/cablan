@@ -7,9 +7,12 @@ import {
   AccountObligationView,
   CustomerAccountListItemView,
   CustomerAccountView,
+  CustomerStatementView,
   ObligationRefView,
   ReceiptView,
   SettlementView,
+  StatementRowView,
+  StatementTotalsView,
 } from '../../api/model';
 import { AppPaymentMethod, AppProformaRef, toAppProformaRef } from './proformas-gateway';
 import { AppReceiptRef, toAppReceiptRef } from './receipt-ref';
@@ -138,6 +141,33 @@ export interface AppAccountObligation extends AppObligationRef {
   readonly stillOwed: number;
 }
 
+/** Finance area 8: an obligation as the account's statement lists it, firm or still a forecast. */
+export interface AppStatementRow extends AppAccountObligation {
+  readonly kind: 'firm' | 'forecast';
+  /** `settled` once nothing is owed; else `overdue` when it was due before today. */
+  readonly state: 'open' | 'overdue' | 'settled';
+  /** `false` when no total counts it: its document is another customer's now, or not in Nosa. */
+  readonly counted: boolean;
+}
+
+/** In Rial. */
+export interface AppStatementTotals {
+  readonly amount: number;
+  readonly settled: number;
+  readonly released: number;
+  readonly stillOwed: number;
+  readonly overdue: number;
+}
+
+/** Everything the customer owes or is expected to, by due date, the two kinds totalled apart. */
+export interface AppCustomerStatement {
+  readonly rows: readonly AppStatementRow[];
+  readonly firm: AppStatementTotals;
+  readonly forecast: AppStatementTotals;
+  /** The customer's invoices no terms were recorded for, so owed but in no row. */
+  readonly invoicesWithoutTerms: { readonly count: number; readonly amount: number };
+}
+
 /** The settlements undone one by one. */
 export type AppUndoableSettlementKind = 'allocation' | 'credit-move' | 'credit-spend';
 
@@ -220,7 +250,10 @@ export interface AppCustomerAccount extends AppCustomerAccountSummary {
   /** By date, newest first; the ones Nosa no longer holds last. */
   readonly receipts: readonly AppReceipt[];
   /** By due date, then pro-forma number. */
+  /** The firm ones: what a receipt or the credit may settle. */
   readonly obligations: readonly AppAccountObligation[];
+  /** Finance area 8. */
+  readonly statement: AppCustomerStatement;
   /** Newest first. */
   readonly settlements: readonly AppSettlement[];
   /** Area 7: newest first, those Nosa no longer holds last. */
@@ -369,6 +402,37 @@ function toAppEntry(view: Partial<AccountEntryView>): AppAccountEntry {
   };
 }
 
+function toAppStatementRow(view: StatementRowView): AppStatementRow {
+  return {
+    ...toAppAccountObligation(view),
+    kind: view.kind,
+    state: view.state,
+    counted: view.counted,
+  };
+}
+
+function toAppStatementTotals(view: Partial<StatementTotalsView> = {}): AppStatementTotals {
+  return {
+    amount: view.amount ?? 0,
+    settled: view.settled ?? 0,
+    released: view.released ?? 0,
+    stillOwed: view.stillOwed ?? 0,
+    overdue: view.overdue ?? 0,
+  };
+}
+
+function toAppStatement(view: Partial<CustomerStatementView> = {}): AppCustomerStatement {
+  return {
+    rows: (view.rows ?? []).map((row) => toAppStatementRow(row)),
+    firm: toAppStatementTotals(view.firm),
+    forecast: toAppStatementTotals(view.forecast),
+    invoicesWithoutTerms: {
+      count: view.invoicesWithoutTerms?.count ?? 0,
+      amount: view.invoicesWithoutTerms?.amount ?? 0,
+    },
+  };
+}
+
 function toAppAccount(view: Partial<CustomerAccountView>): AppCustomerAccount {
   return {
     ...toAppSummary(view),
@@ -376,6 +440,7 @@ function toAppAccount(view: Partial<CustomerAccountView>): AppCustomerAccount {
     openingCredit: view.openingCredit ?? 0,
     receipts: (view.receipts ?? []).map((receipt) => toAppReceipt(receipt)),
     obligations: (view.obligations ?? []).map((obligation) => toAppAccountObligation(obligation)),
+    statement: toAppStatement(view.statement),
     settlements: (view.settlements ?? []).map((settlement) => toAppSettlement(settlement)),
     returns: (view.returns ?? []).map((part) => toAppReturnPart(part)),
     history: (view.history ?? []).map((entry) => toAppEntry(entry)),

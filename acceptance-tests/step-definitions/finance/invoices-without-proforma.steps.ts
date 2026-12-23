@@ -40,7 +40,6 @@ import {
 import {
   allocateAsAPrecondition,
   allocateOnThePage,
-  ensureTheAccountHasNoFirmObligations,
   undoTheAllocationAsAPrecondition,
 } from '../../screenplay/finance/receipts-and-credit';
 import {
@@ -351,10 +350,6 @@ Then(
 
 Then('تعهدات فاکتور {string} تغییری نکرده باشد', (invoice: string) =>
   ensureTheInvoiceObligationsHaveNotChanged(invoice),
-);
-
-Then('تعهدات قطعی حساب مشتری {string} خالی باشد', (customer: string) =>
-  ensureTheAccountHasNoFirmObligations(customer),
 );
 
 // Refusals: the actor's last response.

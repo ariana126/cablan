@@ -39,7 +39,6 @@ import {
   EnsureTheSettlementsShownAre,
   EnsureTheVoucherLineIsShown,
   ensureTheCreditIs,
-  ensureTheFirmObligationsOfTheAccountAre,
   ensureTheProformaFlagsAre,
   ensureTheReceiptAmountsAre,
   ensureTheReceiptBalanceIs,
@@ -502,8 +501,8 @@ Then('فقط حساب‌های مشتریان زیر دیده شوند', (table:
   ),
 );
 
-// Literal, not «پیغام {string} …»: the sales cash plan (sales-cash-plan.steps.ts) and the planned
-// follow-up features define their own «پیغام "…" نشان داده شود» texts, which a {string} here would
+// Literal, not «پیغام {string} …»: the sales cash plan (sales-cash-plan.steps.ts) and area 8's
+// pages define their own «پیغام "…" نشان داده شود» texts, which a {string} here would
 // make ambiguous.
 const NO_ACCOUNT_MATCHES = 'حسابی با این نام یا کد تفصیلی یافت نشد.';
 
@@ -573,13 +572,8 @@ Then(
     ensureTheCreditIs(customer, balance, openingCredit),
 );
 
-// Facts about obligations — over the API.
-
-Then(
-  'تعهدات قطعی حساب مشتری {string} به صورت زیر باشد',
-  (customer: string, table: DataTable) =>
-    ensureTheFirmObligationsOfTheAccountAre(customer, table.hashes()),
-);
+// Facts about a pro-forma's obligations — over the API. «تعهدات قطعی حساب مشتری …» reads the account's
+// statement: customer-statement.steps.ts (area 8).
 
 Then(
   'باقی‌مانده {obligation} پیش‌فاکتور {string} {string} باشد',

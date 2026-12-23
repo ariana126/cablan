@@ -149,6 +149,8 @@ const WORK_AREAS: readonly NavigationCategory[] = [
   category('finance', 'مالی', [
     // Area 6: the overview the lists below it are followed up from, so it comes first.
     page('finance/sales-plan', 'تراز فروش', FINANCE_STAFF, [], 'finance'),
+    // Area 8: everything somebody has to act on, wherever it is put right.
+    page('finance/follow-ups', 'پیگیری‌ها', FINANCE_STAFF, [], 'finance'),
     // Area 1: a pro-forma's page, opened from its number on the list, follows the list's rule.
     page(
       'finance/proformas',
@@ -174,6 +176,8 @@ const WORK_AREAS: readonly NavigationCategory[] = [
       ['finance/customer-accounts/:detailCode'],
       'finance',
     ),
+    // Area 8: the cheques received, whoever's.
+    page('finance/cheques', 'چک‌های دریافتی', FINANCE_STAFF, [], 'finance'),
   ]),
 ];
 

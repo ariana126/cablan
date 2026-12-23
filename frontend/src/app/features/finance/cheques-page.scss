@@ -1,0 +1,92 @@
+.page {
+  max-inline-size: var(--cablan-page-width);
+  min-inline-size: 0;
+}
+
+/* Top-aligned, so an error under «سررسید تا» grows downwards and lifts nothing beside it. */
+.cheque-filters {
+  align-items: flex-start;
+}
+
+.cheque-filters__customer {
+  flex: 2 1 14rem;
+  min-inline-size: 0;
+}
+
+.cheque-filters__state {
+  flex: 1 1 10rem;
+  min-inline-size: 0;
+}
+
+/* The range and its clear button wrap as one, so a tablet never leaves a lone date on the next line. */
+.cheque-range {
+  display: flex;
+  flex: 3 1 28rem;
+  flex-wrap: wrap;
+  gap: var(--cablan-space-4);
+  align-items: flex-start;
+  min-inline-size: 0;
+}
+
+.cheque-range > app-jalali-datetime-field {
+  flex: 1 1 10rem;
+  min-inline-size: 0;
+}
+
+.cheque-totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cablan-space-2) var(--cablan-space-6);
+  margin: 0;
+  padding: var(--cablan-space-3) var(--cablan-space-4);
+  border-block-end: 1px solid var(--mat-sys-outline-variant);
+  font: var(--cablan-data);
+  font-weight: var(--cablan-weight-semibold);
+  font-variant-numeric: tabular-nums;
+  list-style: none;
+}
+
+table {
+  inline-size: 100%;
+}
+
+td {
+  overflow-wrap: anywhere;
+}
+
+/* Neither a date nor an amount ever breaks: a table too wide for its sheet scrolls inside it. */
+.cheque-date,
+.cell-end {
+  white-space: nowrap;
+}
+
+.record-link {
+  color: var(--mat-sys-primary);
+}
+
+/* What the list leaves out: a quiet line, or the attention tone for what somebody must put right. */
+.cheque-notice {
+  display: flex;
+  gap: var(--cablan-space-2);
+  align-items: flex-start;
+  margin: 0;
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--mat-sys-body-medium);
+}
+
+.cheque-notice > mat-icon {
+  flex: none;
+}
+
+.cheque-notice--attention {
+  padding: var(--cablan-space-3);
+  border-radius: var(--mat-sys-corner-medium);
+  background-color: var(--mat-sys-tertiary-container);
+  color: var(--mat-sys-on-tertiary-container);
+}
+
+/* Told from the sentence around it by its underline, in the notice's own colour. */
+.cheque-notice__link {
+  color: inherit;
+  text-decoration: underline;
+}

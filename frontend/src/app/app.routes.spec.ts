@@ -14,6 +14,9 @@ import { ACCESS_TOKEN_STORAGE_KEY } from './core/identity/access-token-storage-k
 import { SessionStore } from './core/identity/session-store';
 import { moveClock } from './core/identity/testing/clock';
 import { fakeAccessToken } from './core/identity/testing/fake-access-token';
+import { provideJalaliDateAdapter } from './core/material/jalali-date-adapter';
+import { ChequesPage } from './features/finance/cheques-page';
+import { FollowUpsPage } from './features/finance/follow-ups-page';
 import { InvoicePage } from './features/finance/invoice-page';
 import { InvoicesPage } from './features/finance/invoices-page';
 import { ProformaPage } from './features/finance/proforma-page';
@@ -46,6 +49,7 @@ describe('routes', () => {
         provideHttpClientTesting(),
         // As `app.config.ts` does: route params arrive as the pages' inputs.
         provideRouter(routes, withComponentInputBinding()),
+        provideJalaliDateAdapter(),
       ],
     });
 
@@ -410,6 +414,9 @@ describe('routes', () => {
     it.each([
       ['/finance/invoices', InvoicesPage, 'فاکتورهای بدون پیش‌فاکتور · کابلان'],
       ['/finance/invoices/inv-10800', InvoicePage, 'فاکتور بدون پیش‌فاکتور · کابلان'],
+      // Finance area 8.
+      ['/finance/follow-ups', FollowUpsPage, 'پیگیری‌ها · کابلان'],
+      ['/finance/cheques', ChequesPage, 'چک‌های دریافتی · کابلان'],
     ])('renders %s for a Sales Accountant while finance is on', async (url, page, title) => {
       session.store(fakeAccessToken());
       const harness = await RouterTestingHarness.create('/login');
@@ -447,6 +454,26 @@ describe('routes', () => {
 
       expect(harness.routeDebugElement?.componentInstance).toBeInstanceOf(NotFoundPage);
     });
+
+    // Finance area 8.
+    it.each(['/finance/follow-ups', '/finance/cheques'])(
+      'withholds %s from a Factory Manager',
+      async (url) => {
+        session.store(fakeAccessToken());
+        const harness = await RouterTestingHarness.create('/login');
+
+        const navigation = harness.navigateByUrl(url);
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        httpMock
+          .expectOne({ method: 'GET', url: '/api/users/me' })
+          .flush({ id: '1', name: 'نادری', username: 'naderi', role: Role.factory_manager });
+        await answerFeatures({ finance: true });
+        await navigation;
+        await harness.fixture.whenStable();
+
+        expect(harness.routeDebugElement?.componentInstance).toBeInstanceOf(NotFoundPage);
+      },
+    );
 
     it('sends a bookmark to a pro-forma’s page home while finance is off', async () => {
       session.store(fakeAccessToken());

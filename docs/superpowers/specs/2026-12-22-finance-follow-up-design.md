@@ -25,7 +25,9 @@ All of it is read-only. Decisions stay on the pages that already take them.
   list explains amounts, so it skips anything that owes nothing. It also has no expiring pro-formas,
   invoices to convert or unallocated receipts, and only counts invoices without terms.
 - **Some work owes nothing.** Take a pro-forma whose 100,000,000 is fully paid, then raised to 120,000,000 in
-  Nosa. Its obligations owe 0, so the تراز doesn't list it, yet 20,000,000 has no obligation.
+  Nosa. Its obligations owe 0, so the تراز doesn't list it, yet 20,000,000 has no obligation. It is
+  «شرایط تسویه ناقص» when its terms are fixed amounts that no longer add up, «مغایرت پیش‌فاکتور» when they
+  still cover the new amount (a percentage or «الباقی»), as area 2 flags it (§5.1).
 - **There is a lot of it.** Since 2026-10-01 Nosa has 612 received cheques (area 5 §2) and 92 invoices
   without a pro-forma (area 3b §2). One flat list would be unusable.
 - **The customer's account** lists firm obligations, receipts and credit. It has no forecasts and marks
@@ -99,6 +101,9 @@ In this order, which is the order of the groups *(my call)*:
 - **Items that owe nothing are added** for five kinds: the pro-forma and invoice mismatches, incomplete
   terms, and pro-formas not found. Their amount shows «—». For a bounced cheque that paid nothing there is
   still nothing to decide (area 5 §5.3), so it isn't listed.
+- **A pro-forma whose amount changed in Nosa is named as its own page and the تراز name it** (area 2 §5.4):
+  «شرایط تسویه ناقص» when its terms no longer cover the amount, «مغایرت پیش‌فاکتور» when they do but its
+  obligations don't add up to it. Agreed with the stakeholder on 2026-12-23.
 - **Returns differ on purpose.** The تراز lists what the invoice still owes, and nothing for a paid invoice.
   Here every undecided or mismatched return is an item, with the return's own amount.
 - **Unallocated money** is what the تراز counts as «تخصیص‌نیافته». A mismatched, bounced or set-aside receipt
@@ -295,6 +300,9 @@ Notes on how the scenarios read the design:
   follow-ups a zero reads «—», as the plan's UI contract says.
 - **Calls of §10** were shown to the stakeholder as assumptions open to correction and agreed unchanged.
 - Background data follow `sales-cash-plan.feature`; today is 1405/10/10.
+- **Changed after agreement (2026-12-23, by a question to the stakeholder):** «پیش‌فاکتور تمام پرداخت‌شده‌ای که
+  مبلغش در نوسا بالا رفته بی‌مبلغ می آید» expects «شرایط تسویه ناقص», not «مغایرت پیش‌فاکتور». Its terms are a
+  fixed amount, and `settlement-terms.feature` already names that case so.
 
 ## Handed over to the director
 

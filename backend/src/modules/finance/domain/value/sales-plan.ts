@@ -29,6 +29,14 @@ export const DECISION_KINDS = [
 ] as const;
 export type DecisionKind = (typeof DECISION_KINDS)[number];
 
+/** Those that need someone even when nothing is owed (area 8, design §5.1). */
+const ISSUE_KINDS: ReadonlySet<DecisionKind> = new Set([
+  'proforma-mismatch',
+  'proforma-missing',
+  'incomplete-terms',
+  'sales-invoice-mismatch',
+]);
+
 export interface PlanCustomer {
   readonly detailCode: string;
   /** `null` when the sales data names the customer nowhere now. */
@@ -136,6 +144,8 @@ export interface PlanAmounts {
 export interface SalesPlanItems {
   readonly entries: PlanEntry[];
   readonly decisions: PlanDecision[];
+  /** (Area 8) what is wrong though nothing is owed, so no amount is left out of the plan: `amount` 0, never a decision too. */
+  readonly settledIssues: readonly PlanDecision[];
 }
 
 /**
@@ -144,8 +154,10 @@ export interface SalesPlanItems {
  * is a column's or a decision's, whole; a pro-forma or an invoice out of step
  * with the sales data is one decision for all it still owes; an invoice whose
  * return is undecided or mismatched (area 7) is one for what it still owes. What owes nothing, or
- * leaves nothing to decide, is in neither. Sorted: the entries by date,
- * column, then title; the decisions by kind, due date, then title.
+ * leaves nothing to decide, is in neither; when such a document is out of
+ * step, incomplete or gone all the same, it is a settled issue (area 8).
+ * Sorted: the entries by date, column, then title; the decisions and issues
+ * by kind, due date, then title.
  */
 export function salesPlan(sources: {
   today: CalendarDate;
@@ -162,6 +174,15 @@ export function salesPlan(sources: {
       placeInvoice(invoice, sources.today),
     ),
   ];
+  const undecided = placed
+    .flatMap((item) => (item !== null && 'kind' in item ? [item] : []))
+    .toSorted(
+      (left, right) =>
+        DECISION_KINDS.indexOf(left.kind) -
+          DECISION_KINDS.indexOf(right.kind) ||
+        byDate(left.dueDate, right.dueDate) ||
+        byTitle(left, right),
+    );
   return {
     entries: placed
       .flatMap((item) => (item !== null && 'column' in item ? [item] : []))
@@ -173,16 +194,10 @@ export function salesPlan(sources: {
             PLAN_COLUMNS.indexOf(right.column) ||
           byTitle(left, right),
       ),
-    decisions: placed
-      .flatMap((item) => (item !== null && 'kind' in item ? [item] : []))
-      .filter((decision) => decision.amount > 0n)
-      .toSorted(
-        (left, right) =>
-          DECISION_KINDS.indexOf(left.kind) -
-            DECISION_KINDS.indexOf(right.kind) ||
-          byDate(left.dueDate, right.dueDate) ||
-          byTitle(left, right),
-      ),
+    decisions: undecided.filter((decision) => decision.amount > 0n),
+    settledIssues: undecided.filter(
+      ({ kind, amount }) => amount === 0n && ISSUE_KINDS.has(kind),
+    ),
   };
 }
 
@@ -253,6 +268,8 @@ function placeProforma(
   const { reference, number, customer, obligations } = proforma;
   const owed = owedOf(obligations);
   if (number === null) {
+    // No active obligation: nothing of it was ever counted on, or all is out.
+    if (obligations.length === 0) return [];
     return [
       {
         kind: 'proforma-missing',
@@ -376,12 +393,16 @@ function heldByReturns(
   });
 }
 
-function owedOf(obligations: readonly PlanObligation[]): bigint {
+/** What the obligations still owe together, in Rial. */
+export function owedOf(obligations: readonly PlanObligation[]): bigint {
   return obligations.reduce((sum, each) => sum + each.stillOwed, 0n);
 }
 
 /** Earliest first, no date last. */
-function byDate(left: CalendarDate | null, right: CalendarDate | null): number {
+export function byDate(
+  left: CalendarDate | null,
+  right: CalendarDate | null,
+): number {
   if (left === null || right === null) {
     return Number(left === null) - Number(right === null);
   }
@@ -389,6 +410,9 @@ function byDate(left: CalendarDate | null, right: CalendarDate | null): number {
   return left.isAfter(right) ? 1 : 0;
 }
 
-function byTitle(left: { title: string }, right: { title: string }): number {
+export function byTitle(
+  left: { title: string },
+  right: { title: string },
+): number {
   return left.title.localeCompare(right.title, 'fa', { numeric: true });
 }

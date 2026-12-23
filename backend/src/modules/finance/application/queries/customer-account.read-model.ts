@@ -5,6 +5,11 @@ import {
 } from '@finance/domain/value/account-flags';
 import { AccountSettlementKind } from '@finance/domain/value/account-settlement';
 import { CalendarDate } from '@finance/domain/value/calendar-date.vo';
+import {
+  StatementLine,
+  StatementState,
+  StatementTotals,
+} from '@finance/domain/value/customer-statement';
 import { ReceiptCheque, ReceiptKind } from '@finance/domain/value/receipt';
 import { PaymentMethod } from '@finance/domain/value/settlement-term';
 
@@ -48,6 +53,8 @@ export interface CustomerAccountDetail extends CustomerAccountListItem {
    * account settles — by due date, document number, then term order.
    */
   readonly obligations: readonly AccountObligationReading[];
+  /** (Area 8) the same and the forecasts, with their state and totals. */
+  readonly statement: CustomerStatementReading;
   /** The active settlements, newest first. */
   readonly settlements: readonly SettlementReading[];
   /**
@@ -116,6 +123,29 @@ export interface AccountObligationReading extends ObligationReference {
   readonly released: bigint;
   /** The amount less both. */
   readonly stillOwed: bigint;
+}
+
+/**
+ * (Area 8, design §5.2) «صورت‌حساب تعهدات»: every active obligation, firm and
+ * forecast, of the customer's pro-formas and invoices, paid ones too, then
+ * any other this account settles — by due date, document number, then term
+ * order. Credit and unallocated money are not taken off its totals.
+ */
+export interface CustomerStatementReading {
+  readonly rows: readonly StatementRowReading[];
+  readonly firm: StatementTotals;
+  readonly forecast: StatementTotals;
+  /** The customer's invoices nobody owes yet: a part of them is unlinked and has no terms. */
+  readonly invoicesWithoutTerms: {
+    readonly count: number;
+    /** In Rial: their unlinked parts. */
+    readonly amount: bigint;
+  };
+}
+
+export interface StatementRowReading
+  extends AccountObligationReading, StatementLine {
+  readonly state: StatementState;
 }
 
 /** One active settlement of the account. */

@@ -126,7 +126,14 @@
       "paths": ["acceptance-tests/screenplay/home/**", "acceptance-tests/step-definitions/home/**"],
       "areas": ["authentication", "bom-analyzing", "bom-registration", "finance", "home"]
     },
-    { "paths": ["acceptance-tests/screenplay/ui/proformas-page.ts"], "areas": ["finance"] },
+    {
+      "paths": [
+        "acceptance-tests/screenplay/ui/proformas-page.ts",
+        "acceptance-tests/screenplay/ui/follow-ups-page.ts",
+        "acceptance-tests/screenplay/ui/cheques-page.ts"
+      ],
+      "areas": ["finance"]
+    },
     { "paths": ["acceptance-tests/screenplay/ui/audit-log-page.ts"], "areas": ["audit-logging"] },
     { "paths": ["acceptance-tests/screenplay/ui/orders-page.ts"], "areas": ["planning"] },
     { "paths": ["acceptance-tests/screenplay/ui/users-page.ts"], "areas": ["authentication"] },

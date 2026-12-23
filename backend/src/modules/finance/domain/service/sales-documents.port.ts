@@ -60,6 +60,11 @@ export interface SalesDocuments {
   invoicesWithoutProformaSince(
     start: FinanceStartDate,
   ): Promise<UnlinkedInvoice[]>;
+  /** (Area 8) those of `invoicesWithoutProformaSince` whose customer has this detail code. */
+  invoicesWithoutProformaOf(
+    detailCode: string,
+    start: FinanceStartDate,
+  ): Promise<UnlinkedInvoice[]>;
   /**
    * The sales invoices with these references, whatever their date or link
    * (area 3b) — one wholly linked with an `amount` of 0. `start` decides only

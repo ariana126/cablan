@@ -117,6 +117,12 @@ function planOf(sources: {
   invoices?: PlanInvoice[];
   receipts?: PlanReceipt[];
 }) {
+  const { entries, decisions } = wholePlanOf(sources);
+  return { entries, decisions };
+}
+
+/** The same with area 8's issues that owe nothing. */
+function wholePlanOf(sources: Parameters<typeof planOf>[0]) {
   return salesPlan({
     today: TODAY,
     proformas: [],
@@ -654,6 +660,113 @@ describe('salesPlan', () => {
       ];
 
       expect(planOf({ invoices })).toEqual(NOTHING);
+    });
+  });
+
+  // Area 8: what the plan has no amount for, yet someone must look at.
+  describe('issues that owe nothing', () => {
+    const PAID = obligation({ stillOwed: 0n });
+
+    it.each<[string, Partial<PlanProforma>, Partial<PlanDecision>]>([
+      ['a mismatch', { mismatched: true }, { kind: 'proforma-mismatch' }],
+      [
+        'incomplete terms',
+        { termsIncomplete: true },
+        { kind: 'incomplete-terms' },
+      ],
+      [
+        'a pro-forma no longer held',
+        { number: null, customer: null },
+        {
+          kind: 'proforma-missing',
+          customer: null,
+          title: 'پیش‌فاکتور ref-1',
+          proformaReference: null,
+        },
+      ],
+    ])(
+      'lists %s of a paid pro-forma once, no decision',
+      (_case, facts, issue) => {
+        const plan = wholePlanOf({
+          proformas: [proforma([PAID, PAID], facts)],
+        });
+
+        expect(plan).toEqual({
+          ...NOTHING,
+          settledIssues: [decision({ amount: 0n, ...issue })],
+        });
+      },
+    );
+
+    it('lists a mismatched invoice that is paid', () => {
+      const plan = wholePlanOf({
+        invoices: [invoice([PAID], { mismatched: true })],
+      });
+
+      expect(plan).toEqual({
+        ...NOTHING,
+        settledIssues: [
+          decision({
+            kind: 'sales-invoice-mismatch',
+            amount: 0n,
+            title: 'فاکتور 10800',
+            proformaReference: null,
+            invoiceReference: 'inv-10800',
+          }),
+        ],
+      });
+    });
+
+    it('never lists one that owes something: it is a decision', () => {
+      const plan = wholePlanOf({
+        proformas: [
+          proforma([obligation()], { mismatched: true }),
+          proforma([obligation()], { termsIncomplete: true }),
+          proforma([obligation()], { number: null }),
+        ],
+        invoices: [invoice([obligation()], { mismatched: true })],
+      });
+
+      expect(plan.decisions).toHaveLength(4);
+      expect(plan.settledIssues).toEqual([]);
+    });
+
+    it.each<[string, Parameters<typeof planOf>[0]]>([
+      [
+        'a pro-forma no longer held with no active obligation',
+        { proformas: [proforma([], { number: null })] },
+      ],
+      [
+        'a bounced cheque that paid nothing',
+        { receipts: [cheque(BOUNCED, { unallocated: 0n })] },
+      ],
+      [
+        'an overdue obligation that is paid',
+        {
+          proformas: [
+            proforma([obligation({ stillOwed: 0n, dueDate: YESTERDAY })]),
+          ],
+        },
+      ],
+      [
+        'a return held by a paid invoice',
+        {
+          proformas: [
+            proforma([
+              obligation({
+                stillOwed: 0n,
+                heldByReturn: {
+                  kind: 'undecided-return',
+                  invoiceReference: 'inv-10347',
+                  invoiceNumber: '10347',
+                },
+              }),
+            ]),
+          ],
+        },
+      ],
+    ])('lists nothing for %s', (_case, sources) => {
+      expect(wholePlanOf(sources)).toEqual({ ...NOTHING, settledIssues: [] });
     });
   });
 

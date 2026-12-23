@@ -1,0 +1,191 @@
+<div class="page stack">
+  <app-page-header
+    heading="چک‌های دریافتی"
+    description="چک‌های دریافت‌شده از مشتریان به ترتیب سررسید، با وضعیت هر یک؛ مبالغ به ریال"
+  />
+
+  @if (failure() === 'sales-data-unavailable') {
+    <app-error-banner
+      message="اطلاعات نوسا در دسترس نیست."
+      detail="چک‌ها مستقیم از نوسا خوانده می‌شوند؛ کمی بعد دوباره تلاش کنید."
+      retryLabel="تلاش دوباره"
+      (retry)="chequesResource.reload()"
+    />
+  } @else {
+    @if (list()) {
+      <div class="filter-bar cheque-filters" role="group" aria-label="فیلترهای چک‌ها">
+        <app-searchable-select
+          class="cheque-filters__customer"
+          label="مشتری"
+          [field]="filterForm.customer"
+          [options]="customerOptions()"
+          [placeholder]="everyCustomer"
+          floatLabel="always"
+          subscriptSizing="dynamic"
+        />
+
+        <mat-form-field
+          class="cheque-filters__state"
+          appearance="outline"
+          subscriptSizing="dynamic"
+          floatLabel="always"
+        >
+          <mat-label>وضعیت چک</mat-label>
+          <mat-select [formField]="filterForm.state">
+            <mat-option value="">همه</mat-option>
+            @for (state of states; track state) {
+              <mat-option [value]="state">{{ stateLabel(state) }}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+
+        <div class="cheque-range">
+          <app-jalali-datetime-field
+            [field]="filterForm.range.from"
+            dateLabel="سررسید از"
+            boundName="سررسید از"
+            [withTime]="false"
+            subscriptSizing="dynamic"
+          />
+          <app-jalali-datetime-field
+            [field]="filterForm.range.to"
+            dateLabel="سررسید تا"
+            boundName="سررسید تا"
+            [withTime]="false"
+            subscriptSizing="dynamic"
+          />
+          <button matButton type="button" (click)="clearRange()">
+            <mat-icon appIcon="clear" />پاک کردن بازه
+          </button>
+        </div>
+      </div>
+    }
+
+    <app-data-sheet
+      heading="فهرست چک‌ها"
+      [loading]="chequesResource.isLoading()"
+      loadingLabel="در حال بارگذاری چک‌های دریافتی"
+    >
+      @if (failure() === 'forbidden') {
+        <app-error-banner message="شما دسترسی لازم برای مشاهده این بخش را ندارید." />
+      } @else if (failure()) {
+        <app-error-banner
+          message="چک‌های دریافتی بارگذاری نشد."
+          retryLabel="تلاش دوباره"
+          (retry)="chequesResource.reload()"
+        />
+      } @else if (list()) {
+        <!-- A change of filter is answered here, so it is announced here. -->
+        <div role="status">
+          @if (!rangeRefused()) {
+            <ul class="cheque-totals">
+              @for (total of totals(); track $index) {
+                <li>{{ total }}</li>
+              }
+            </ul>
+          }
+        </div>
+
+        @if (paged.length() === 0) {
+          <app-empty-state
+            message="چکی با این مشخصات یافت نشد."
+            [description]="outsideRange()"
+            [actionLabel]="outsideRange() ? 'پاک کردن بازه' : undefined"
+            (action)="clearRangeFromEmpty()"
+          />
+        } @else {
+          <table
+            mat-table
+            class="table--labelled-title"
+            [dataSource]="paged.pageRows()"
+            aria-label="چک‌های دریافتی"
+          >
+            <ng-container matColumnDef="dueDate">
+              <th mat-header-cell *matHeaderCellDef>سررسید</th>
+              <td mat-cell *matCellDef="let cheque">
+                <span class="cheque-date">{{ calendarDay(cheque.dueDate) }}</span>
+              </td>
+            </ng-container>
+
+            <ng-container matColumnDef="number">
+              <th mat-header-cell *matHeaderCellDef>شماره چک</th>
+              <td mat-cell *matCellDef="let cheque">
+                <bdi class="cell-id">{{ cheque.number }}</bdi>
+              </td>
+            </ng-container>
+
+            <ng-container matColumnDef="customer">
+              <th mat-header-cell *matHeaderCellDef>مشتری</th>
+              <td mat-cell *matCellDef="let cheque">
+                <a
+                  class="record-link"
+                  [routerLink]="['/finance/customer-accounts', cheque.customer.detailCode]"
+                  >{{ customerText(cheque.customer) }}</a
+                >
+              </td>
+            </ng-container>
+
+            <ng-container matColumnDef="receivedOn">
+              <th mat-header-cell *matHeaderCellDef>تاریخ دریافت</th>
+              <td mat-cell *matCellDef="let cheque">
+                <span class="cheque-date">{{ calendarDay(cheque.receivedOn) }}</span>
+              </td>
+            </ng-container>
+
+            <ng-container matColumnDef="amount">
+              <th mat-header-cell *matHeaderCellDef><span class="cell-end">مبلغ</span></th>
+              <td mat-cell *matCellDef="let cheque">
+                <span class="cell-end">{{ cheque.amount | persianNumber }}</span>
+              </td>
+            </ng-container>
+
+            <ng-container matColumnDef="unallocated">
+              <th mat-header-cell *matHeaderCellDef>
+                <span class="cell-end">تخصیص‌نیافته</span>
+              </th>
+              <td mat-cell *matCellDef="let cheque">
+                <span class="cell-end">{{ cheque.unallocated | persianNumber }}</span>
+              </td>
+            </ng-container>
+
+            <ng-container matColumnDef="state">
+              <th mat-header-cell *matHeaderCellDef>وضعیت چک</th>
+              <td mat-cell *matCellDef="let cheque">{{ stateText(cheque) }}</td>
+            </ng-container>
+
+            <ng-container matColumnDef="warnings">
+              <th mat-header-cell *matHeaderCellDef>هشدار</th>
+              <td mat-cell *matCellDef="let cheque">{{ warningsText(cheque) }}</td>
+            </ng-container>
+
+            <tr mat-header-row *matHeaderRowDef="columns"></tr>
+            <tr mat-row *matRowDef="let cheque; columns: columns"></tr>
+          </table>
+        }
+      }
+
+      <app-rows-paginator sheetFooter [rows]="paged" />
+    </app-data-sheet>
+
+    @if (list()) {
+      @if (mismatched(); as lines) {
+        <p class="cheque-notice cheque-notice--attention">
+          <mat-icon appIcon="alert" />
+          <span
+            ><a
+              class="cheque-notice__link"
+              routerLink="/finance/follow-ups"
+              [queryParams]="{ kind: 'cheque-mismatch' }"
+              >{{ lines }}</a
+            >
+            با چک‌های سند خود نمی‌خواند و در این فهرست نیست.</span
+          >
+        </p>
+      }
+      <p class="cheque-notice">
+        <mat-icon appIcon="info" />
+        <span>چک‌های دریافت‌شده پیش از {{ receivedFrom() }} در این فهرست نیست.</span>
+      </p>
+    }
+  }
+</div>

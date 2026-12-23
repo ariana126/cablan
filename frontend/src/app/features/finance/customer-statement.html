@@ -1,0 +1,135 @@
+<app-data-sheet heading="صورت‌حساب تعهدات">
+  @if (rows().length === 0) {
+    <p class="statement__empty">تعهدی ندارد.</p>
+  } @else {
+    <h3 class="statement__heading">جمع تعهدات</h3>
+    <table mat-table [dataSource]="totals()" aria-label="جمع تعهدات">
+      <ng-container matColumnDef="kind">
+        <th mat-header-cell *matHeaderCellDef>نوع</th>
+        <td mat-cell *matCellDef="let total">{{ kindText(total) }}</td>
+      </ng-container>
+      @for (figure of figures(); track figure) {
+        <ng-container [matColumnDef]="figure">
+          <th mat-header-cell *matHeaderCellDef>
+            <span class="cell-end">{{ totalLabels[figure] }}</span>
+          </th>
+          <td mat-cell *matCellDef="let total">
+            <span class="cell-end">{{ figureText(total[figure]) }}</span>
+          </td>
+        </ng-container>
+      }
+      <tr mat-header-row *matHeaderRowDef="totalColumns()"></tr>
+      <tr mat-row *matRowDef="let total; columns: totalColumns()"></tr>
+    </table>
+  }
+
+  @if (waiting(); as amounts) {
+    <div class="statement__note">
+      <ul class="statement__waiting">
+        @for (amount of amounts; track $index) {
+          <li>{{ amount }}</li>
+        }
+      </ul>
+      <p>اعتبار و دریافت تخصیص‌نیافته از این مبالغ کم نشده است.</p>
+    </div>
+  }
+  @if (withoutTerms(); as sentence) {
+    <p class="statement__note">{{ sentence }}</p>
+  }
+
+  @if (rows().length > 0) {
+    <table
+      mat-table
+      class="table--labelled-title"
+      [dataSource]="paged.pageRows()"
+      aria-label="صورت‌حساب تعهدات"
+    >
+      <ng-container matColumnDef="dueDate">
+        <th mat-header-cell *matHeaderCellDef>سررسید</th>
+        <td mat-cell *matCellDef="let row">
+          <span class="statement__date">{{ calendarDay(row.dueDate) }}</span>
+        </td>
+      </ng-container>
+
+      <ng-container matColumnDef="kind">
+        <th mat-header-cell *matHeaderCellDef>نوع</th>
+        <td mat-cell *matCellDef="let row">{{ kindText(row) }}</td>
+      </ng-container>
+
+      <ng-container matColumnDef="proforma">
+        <th mat-header-cell *matHeaderCellDef>پیش‌فاکتور</th>
+        <td mat-cell *matCellDef="let row">
+          @if (row.proformaNumber) {
+            <a
+              class="cell-id record-link"
+              [routerLink]="['/finance/proformas', row.proformaReference]"
+              ><bdi>{{ row.proformaNumber }}</bdi></a
+            >
+          } @else {
+            <bdi class="cell-id">{{ proformaNumber(row) }}</bdi>
+          }
+        </td>
+      </ng-container>
+
+      <ng-container matColumnDef="title">
+        <th mat-header-cell *matHeaderCellDef>تعهد</th>
+        <td mat-cell *matCellDef="let row">
+          <!-- An invoice's own obligation (area 3b) has no pro-forma to link to. -->
+          @if (row.invoiceReference; as invoiceReference) {
+            <a class="record-link" [routerLink]="['/finance/invoices', invoiceReference]">{{
+              row.title
+            }}</a>
+          } @else {
+            {{ row.title }}
+          }
+        </td>
+      </ng-container>
+
+      <ng-container matColumnDef="methods">
+        <th mat-header-cell *matHeaderCellDef>روش پرداخت</th>
+        <td mat-cell *matCellDef="let row">{{ methods(row) }}</td>
+      </ng-container>
+
+      <ng-container matColumnDef="amount">
+        <th mat-header-cell *matHeaderCellDef><span class="cell-end">مبلغ</span></th>
+        <td mat-cell *matCellDef="let row">
+          <span class="cell-end">{{ row.amount | persianNumber }}</span>
+        </td>
+      </ng-container>
+
+      <ng-container matColumnDef="settled">
+        <th mat-header-cell *matHeaderCellDef><span class="cell-end">تسویه‌شده</span></th>
+        <td mat-cell *matCellDef="let row">
+          <span class="cell-end">{{ row.settled | persianNumber }}</span>
+        </td>
+      </ng-container>
+
+      <ng-container matColumnDef="stillOwed">
+        <th mat-header-cell *matHeaderCellDef><span class="cell-end">باقی‌مانده</span></th>
+        <td mat-cell *matCellDef="let row">
+          <span class="cell-end">{{ row.stillOwed | persianNumber }}</span>
+        </td>
+      </ng-container>
+
+      <ng-container matColumnDef="state">
+        <th mat-header-cell *matHeaderCellDef>وضعیت</th>
+        <td mat-cell *matCellDef="let row">
+          <span [class.statement__overdue]="row.state === 'overdue'">{{ stateText(row) }}</span>
+        </td>
+      </ng-container>
+
+      <tr mat-header-row *matHeaderRowDef="columns"></tr>
+      <tr mat-row *matRowDef="let row; columns: columns"></tr>
+    </table>
+  }
+
+  @if (releases().length) {
+    <ul class="releases">
+      @for (row of releases(); track $index) {
+        <li>{{ releasedLine(row) }}</li>
+      }
+    </ul>
+  }
+
+  <app-rows-paginator sheetFooter [rows]="paged" />
+</app-data-sheet>

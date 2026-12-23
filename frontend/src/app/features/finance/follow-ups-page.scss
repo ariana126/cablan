@@ -1,0 +1,42 @@
+@use '@angular/material' as mat;
+
+.page {
+  max-inline-size: var(--cablan-page-width);
+  min-inline-size: 0;
+}
+
+.follow-ups__filter {
+  flex: 1 1 14rem;
+  min-inline-size: 0;
+}
+
+/* A header grows with its title, so a long one wraps on a phone instead of being cut off. */
+.follow-ups {
+  @include mat.expansion-overrides(
+    (
+      header-collapsed-state-height: auto,
+      header-expanded-state-height: auto,
+    )
+  );
+
+  display: block;
+  overflow: hidden;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: var(--mat-sys-corner-medium);
+}
+
+mat-expansion-panel + mat-expansion-panel {
+  border-block-start: 1px solid var(--mat-sys-outline-variant);
+}
+
+mat-expansion-panel-header {
+  min-block-size: var(--cablan-space-12);
+  padding-block: var(--cablan-space-3);
+}
+
+.follow-ups__title {
+  min-inline-size: 0;
+  font: var(--cablan-card-title);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}

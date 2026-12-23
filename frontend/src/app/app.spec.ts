@@ -82,4 +82,28 @@ describe('App route announcements', () => {
     const announcer = (fixture.nativeElement as HTMLElement).querySelector('[role="status"]');
     expect(announcer?.textContent?.trim()).toBe('Log in · cablan');
   });
+
+  // A list's filters live in its address: writing one is no new page, and must not take the focus
+  // from the filter being used.
+  it('leaves the focus where it is when only the query of the page changes', async () => {
+    const fixture = TestBed.createComponent(App);
+    const shell = fixture.nativeElement as HTMLElement;
+    document.body.append(shell);
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/');
+    await router.navigateByUrl('/login');
+    await fixture.whenStable();
+    expect(document.activeElement?.id).toBe('main-content');
+    const link = shell.querySelector<HTMLAnchorElement>('a.skip-link')!;
+    link.focus();
+
+    await router.navigateByUrl('/login?kind=a');
+    await fixture.whenStable();
+    expect(document.activeElement).toBe(link);
+
+    await router.navigateByUrl('/');
+    await fixture.whenStable();
+    expect(document.activeElement?.id).toBe('main-content');
+    shell.remove();
+  });
 });

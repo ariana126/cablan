@@ -93,6 +93,7 @@ async function makeSut(
     agreements,
     statuses,
     accounts,
+    clock,
   );
   const proformaPage = new GetProformaHandler(
     salesDocuments,

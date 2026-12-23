@@ -32,6 +32,8 @@ import {
   undoSettlementTitle,
 } from './account-labels';
 
+const NOTHING_OWED = { amount: 0, settled: 0, released: 0, stillOwed: 0, overdue: 0 };
+
 const RECEIPT: AppReceipt = {
   reference: 'rcp-520-1',
   kind: 'cash',
@@ -125,6 +127,12 @@ function account(receipts: AppReceipt[], settlements: AppSettlement[] = []): App
     openingCredit: 0,
     receipts,
     obligations: [],
+    statement: {
+      rows: [],
+      firm: NOTHING_OWED,
+      forecast: NOTHING_OWED,
+      invoicesWithoutTerms: { count: 0, amount: 0 },
+    },
     settlements,
     returns: [],
     history: [],

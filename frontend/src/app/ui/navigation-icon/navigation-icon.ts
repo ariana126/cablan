@@ -48,6 +48,9 @@ const PAGE_ICONS: Readonly<Record<string, IconName>> = {
   'finance/sales-plan': 'cash-plan',
   // Area 4: a customer's account — a card naming the person, its lines beside them.
   'finance/customer-accounts': 'account',
+  // Area 8: what to follow up, and the cheques received.
+  'finance/follow-ups': 'follow-up',
+  'finance/cheques': 'cheque',
   'audit-log': 'activity',
   users: 'users',
 };

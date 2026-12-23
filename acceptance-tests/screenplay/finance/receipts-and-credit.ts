@@ -30,7 +30,6 @@ import {
   Text,
 } from '@serenity-js/web';
 import { theFinancePageOpenedIs } from '../common/finance-page-context';
-import { isoDateToJalaliDate } from '../common/jalali-datetime';
 import {
   behindTheScenesAsTheSystemAdmin,
   performAsAnObserverOtherThanTheActor,
@@ -1349,73 +1348,6 @@ export const ensureTheCreditIs = (
         ]),
   );
 
-const methodLabel: Record<string, string> = {
-  cash: 'نقد/واریز',
-  cheque: 'چک',
-  credit: 'اعتبار حساب مشتری',
-  goods: 'تسویه کالایی',
-};
-
-const accountObligationAsWritten = (
-  obligation: AccountObligationView,
-): Record<string, string> => ({
-  // «-» for an invoice's own (area 3b). ASSUMPTION: a pro-forma Nosa lost is written as area 3 writes
-  // an invoice it lost; no scenario states it.
-  پیش‌فاکتور:
-    obligation.proformaReference === null
-      ? '-'
-      : (obligation.proformaNumber ??
-        `${obligation.proformaReference} (در نوسا یافت نشد)`),
-  تعهد: obligation.title,
-  مبلغ: rials(obligation.amount),
-  سررسید: isoDateToJalaliDate(obligation.dueDate),
-  'روش پرداخت': obligation.methods
-    .map((method) => methodLabel[method] ?? method)
-    .join('، '),
-  تسویه‌شده: rials(obligation.settled),
-  باقی‌مانده: rials(obligation.stillOwed),
-});
-
-/**
- * «تعهدات قطعی حساب مشتری "…" به صورت زیر باشد» — the account's firm obligations, exactly and in
- * the system's order (due date, pro-forma, obligation order), on the columns the Gherkin names.
- */
-export const ensureTheFirmObligationsOfTheAccountAre = (
-  customerName: string,
-  expected: readonly Record<string, string>[],
-): Promise<void> => {
-  const columns = Object.keys(expected[0] ?? {});
-  return readTheAccountFact(
-    theDetailCodeInNosaOf(customerName),
-    Ensure.that(
-      aboutTheAccount("the account's firm obligations", (account) =>
-        onTheColumns(
-          account.obligations.map(accountObligationAsWritten),
-          columns,
-        ),
-      ),
-      equals(onTheColumns(expected, columns)),
-    ),
-  );
-};
-
-/**
- * «تعهدات قطعی حساب مشتری "…" خالی باشد» — the account is there and nothing is owed on it. A customer
- * finance knows only through an invoice without terms has an account too, an empty one.
- */
-export const ensureTheAccountHasNoFirmObligations = (
-  customerName: string,
-): Promise<void> =>
-  readTheAccountFact(
-    theDetailCodeInNosaOf(customerName),
-    Ensure.that(
-      aboutTheAccount("the account's firm obligations", (account) =>
-        account.obligations.map((obligation) => obligation.title),
-      ),
-      equals<string[]>([]),
-    ),
-  );
-
 /** A pro-forma's obligation, read over the API by an observer other than the actor. */
 const readTheObligationFact = async (
   proformaNumber: string,
@@ -1654,7 +1586,7 @@ const TheAccountListHasLoaded = () =>
     },
   );
 
-const TheAccountPageHasLoaded = () =>
+export const TheAccountPageHasLoaded = () =>
   Question.about('whether the account page has loaded', async (actor) => {
     if (
       await (

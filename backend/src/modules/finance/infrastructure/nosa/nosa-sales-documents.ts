@@ -57,6 +57,7 @@ import {
 } from './sales-returns.sql';
 import {
   INVOICES_BY_REFERENCES_SQL,
+  INVOICES_WITHOUT_PROFORMA_OF_CUSTOMER_SQL,
   INVOICES_WITHOUT_PROFORMA_SINCE_SQL,
   UnlinkedInvoiceRow,
 } from './unlinked-invoices.sql';
@@ -155,6 +156,29 @@ export class NosaSalesDocuments
       toUnlinkedInvoice,
     );
     return invoices.filter((invoice) => invoice.amount > 0n);
+  }
+
+  /** (Area 8) one query, for the one customer. */
+  async invoicesWithoutProformaOf(
+    detailCode: string,
+    start: FinanceStartDate,
+  ): Promise<UnlinkedInvoice[]> {
+    const invoices = this.readInvoices(
+      await this.queryWith<UnlinkedInvoiceRow>(
+        INVOICES_WITHOUT_PROFORMA_OF_CUSTOMER_SQL,
+        (request) =>
+          request
+            .input('series', Int, PROFORMA_SERIES)
+            .input('start', VarChar(10), start.asString())
+            .input('detailCode', NVarChar(DETAIL_CODE_MAX_LENGTH), detailCode),
+      ),
+      toUnlinkedInvoice,
+    );
+    // SQL Server ignores trailing spaces in `=`: keep the exact code only.
+    return invoices.filter(
+      (invoice) =>
+        invoice.customer?.detailCode === detailCode && invoice.amount > 0n,
+    );
   }
 
   /** (Area 3b) only a key's digits name an invoice, as for `proformaByReference`; none of them asks nothing. */

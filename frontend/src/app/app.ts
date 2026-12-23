@@ -27,6 +27,9 @@ export class App {
    */
   private isFirstNavigation = true;
 
+  /** The path of the page now open, its query left out. */
+  private openPath = '';
+
   /**
    * What the live region says after a navigation. Empty for the first one — the page has only just
    * loaded, and the browser already announces that.
@@ -34,10 +37,20 @@ export class App {
   protected readonly routeAnnouncement = toSignal(
     this.router.events.pipe(
       filter((event) => event instanceof NavigationEnd),
+      // A list keeps its filters in its query: writing one there opens no page, and must not take
+      // the focus from the filter in use.
+      filter((event) => this.opensAnotherPage(event)),
       map(() => this.onNavigated()),
     ),
     { initialValue: '' },
   );
+
+  private opensAnotherPage({ urlAfterRedirects }: NavigationEnd): boolean {
+    const path = urlAfterRedirects.split(/[?#]/)[0];
+    const another = path !== this.openPath;
+    this.openPath = path;
+    return another;
+  }
 
   private onNavigated(): string {
     if (this.isFirstNavigation) {

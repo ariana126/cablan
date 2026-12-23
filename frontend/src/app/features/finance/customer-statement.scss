@@ -1,0 +1,82 @@
+:host {
+  display: block;
+  min-inline-size: 0;
+}
+
+.statement__heading {
+  margin: 0;
+  padding: var(--cablan-space-3) var(--cablan-space-4) var(--cablan-space-1);
+  font: var(--cablan-card-title);
+}
+
+table {
+  inline-size: 100%;
+}
+
+td {
+  overflow-wrap: anywhere;
+}
+
+/* Neither a date nor an amount ever breaks: a table too wide for its sheet scrolls inside it. */
+.statement__date,
+.cell-end {
+  white-space: nowrap;
+}
+
+.statement__overdue {
+  color: var(--mat-sys-error);
+}
+
+.record-link {
+  color: var(--mat-sys-primary);
+}
+
+/* What the figures leave out, between the totals and the rows and inset like their cells. */
+.statement__note {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cablan-space-2);
+  margin: 0;
+  padding: var(--cablan-space-3) var(--cablan-space-4);
+  border-block-end: 1px solid var(--mat-sys-outline-variant);
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--mat-sys-body-medium);
+}
+
+.statement__note > p {
+  max-inline-size: var(--cablan-measure);
+  margin: 0;
+}
+
+.statement__waiting {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cablan-space-2) var(--cablan-space-6);
+  margin: 0;
+  padding: 0;
+  color: var(--mat-sys-on-surface);
+  font: var(--cablan-data);
+  font-weight: var(--cablan-weight-semibold);
+  font-variant-numeric: tabular-nums;
+  list-style: none;
+}
+
+.statement__empty {
+  margin: 0;
+  padding: var(--cablan-space-4);
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--mat-sys-body-medium);
+}
+
+/* What a pro-forma's close released, under the rows and inset like their cells. */
+.releases {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cablan-space-1);
+  margin: 0;
+  padding: var(--cablan-space-3) var(--cablan-space-4);
+  border-block-start: 1px solid var(--mat-sys-outline-variant);
+  color: var(--mat-sys-on-surface-variant);
+  font-variant-numeric: tabular-nums;
+  list-style: none;
+}

@@ -184,6 +184,12 @@ export const routes: Routes = [
     title: 'تراز فروش · کابلان',
     load: () => import('./features/finance/sales-plan-page').then((m) => m.SalesPlanPage),
   }),
+  // Finance area 8: everything to act on, by kind, and further down the received cheques.
+  guardedRoute({
+    path: 'finance/follow-ups',
+    title: 'پیگیری‌ها · کابلان',
+    load: () => import('./features/finance/follow-ups-page').then((m) => m.FollowUpsPage),
+  }),
   // Finance area 0 (ADR 0012): while finance is off, a bookmark here lands home (`guardedRoute`).
   guardedRoute({
     path: 'finance/proformas',
@@ -221,6 +227,11 @@ export const routes: Routes = [
     title: 'حساب مشتری · کابلان',
     load: () =>
       import('./features/finance/customer-account-page').then((m) => m.CustomerAccountPage),
+  }),
+  guardedRoute({
+    path: 'finance/cheques',
+    title: 'چک‌های دریافتی · کابلان',
+    load: () => import('./features/finance/cheques-page').then((m) => m.ChequesPage),
   }),
   guardedRoute({
     path: 'audit-log',

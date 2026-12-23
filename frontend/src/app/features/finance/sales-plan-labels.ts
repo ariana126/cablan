@@ -80,6 +80,11 @@ export function figureText(amount: number): string {
   return amount === 0 ? NO_FIGURE : formatPersianNumber(amount);
 }
 
+/** «۷٬۰۰۰٬۰۰۰ ریال», «—» for nothing (finance area 8). */
+export function rialsOrNone(amount: number): string {
+  return amount === 0 ? NO_FIGURE : rials(amount);
+}
+
 function rials(amount: number): string {
   return `${formatPersianNumber(amount)} ریال`;
 }

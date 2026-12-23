@@ -191,6 +191,10 @@ const ICONS = {
   ],
   // Area 6: the sales cash plan — money coming in against money owed.
   'cash-plan': ['M7 4v16', 'M3 16l4 4 4-4', 'M17 20V4', 'M13 8l4-4 4 4'],
+  // Area 8: what to follow up — a list whose first line asks for something — and a cheque: a slip
+  // with its amount boxed at the end (left, RTL) and signed under it.
+  'follow-up': ['M18 5v5', 'M18 13.5h.01', 'M4 6h10M4 12h10M4 18h16'],
+  cheque: ['M3 6h18v12H3z', 'M12 10h6', 'M6 9.5h3v2H6z', 'M6 15c1-1.5 2 1.5 3 0s2 1.5 3 0'],
   camera: [
     'M4 8a2 2 0 0 1 2-2h2l2-2h4l2 2h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z',
     circle(12, 13, 3.5),

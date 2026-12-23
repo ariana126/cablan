@@ -6,6 +6,7 @@ import {
   AppCustomerAccountSummary,
   AppObligationRef,
   AppReceipt,
+  AppReceiptCheque,
   AppReceiptFlag,
   AppSettlement,
 } from '../../core/finance/customer-accounts-gateway';
@@ -129,6 +130,9 @@ export function receiptKindText(receipt: Pick<AppReceipt, 'kind'>): string {
   return receipt.kind === null ? NOTHING : RECEIPT_KIND_LABELS[receipt.kind];
 }
 
+/** In the order the cheque list offers and totals them. */
+export const CHEQUE_STATES = Object.keys(CHEQUE_STATE_LABELS) as readonly AppChequeState[];
+
 /** What became of a cheque, in a word or two — the sales cash plan's «وضعیت چک». */
 export function chequeStateLabel(state: AppChequeState): string {
   return CHEQUE_STATE_LABELS[state];
@@ -138,7 +142,11 @@ export function chequeStateLabel(state: AppChequeState): string {
  * «وضعیت چک»: what became of a split cheque, followed by the day it bounced while it is bounced or
  * handed back — «برگشتی ۱۴۰۵/۱۰/۰۲»; «-» for anything else a receipt can be.
  */
-export function chequeStateText({ cheque }: Pick<AppReceipt, 'cheque'>): string {
+export function chequeStateText({
+  cheque,
+}: {
+  readonly cheque: Pick<AppReceiptCheque, 'state' | 'bouncedOn'> | null;
+}): string {
   if (cheque === null) {
     return NOTHING;
   }

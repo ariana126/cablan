@@ -338,6 +338,47 @@ describe('InMemorySalesDocuments', () => {
       ]);
     });
 
+    it('answers one customer’s alone, by its exact code', async () => {
+      const sut = new InMemorySalesDocuments();
+      sut.replaceWith([ELECTRIC_PARS]);
+      const invoice = {
+        date: '2026-12-24',
+        totalAmount: 30_000_000n,
+        customer: CUSTOMER,
+        lines: [],
+      };
+      sut.replaceInvoicesWith([
+        {
+          ...invoice,
+          number: '10800',
+          lines: [{ proformaNumber: '1405090801', amount: 20_000_000n }],
+        },
+        { ...invoice, number: '10801', date: '2026-10-22' },
+        { ...invoice, number: '10802', customer: null },
+        {
+          ...invoice,
+          number: '10803',
+          customer: { detailCode: `${CUSTOMER.detailCode}1`, name: 'دیگری' },
+        },
+      ]);
+
+      const answered = await sut.invoicesWithoutProformaOf(
+        CUSTOMER.detailCode,
+        START,
+      );
+
+      expect(answered).toEqual([
+        {
+          reference: 'inv-10800',
+          number: '10800',
+          date: CalendarDate.fromString('2026-12-24'),
+          customer: CUSTOMER,
+          amount: 10_000_000n,
+          totalAmount: 30_000_000n,
+        },
+      ]);
+    });
+
     it.each<[string, Partial<HeldInvoice>]>([
       [
         'a fully linked invoice',

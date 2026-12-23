@@ -24,6 +24,8 @@ export class StubSalesDocuments implements SalesDocuments {
   public returnReads = 0;
   public invoiceReads = 0;
   public unlinkedReads = 0;
+  /** How often one customer's were read (area 8). */
+  public unlinkedReadsOfCustomer = 0;
   /** The references each `invoicesByReferences` asked for, in turn. */
   public readonly invoicesAsked: string[][] = [];
   private readonly aliases = new Map<string, string>();
@@ -169,6 +171,21 @@ export class StubSalesDocuments implements SalesDocuments {
     }
     this.unlinkedReads += 1;
     return Promise.resolve([...this.unlinked]);
+  }
+
+  invoicesWithoutProformaOf(detailCode: string): Promise<UnlinkedInvoice[]> {
+    this.assertNotLocked();
+    if (this.unreachable) {
+      return Promise.reject(
+        SalesDataUnavailable.because('the source is unreachable'),
+      );
+    }
+    this.unlinkedReadsOfCustomer += 1;
+    return Promise.resolve(
+      this.unlinked.filter(
+        (invoice) => invoice.customer?.detailCode === detailCode,
+      ),
+    );
   }
 
   invoicesByReferences(

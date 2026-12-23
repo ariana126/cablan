@@ -105,6 +105,26 @@ const ACCOUNT = {
       stillOwed: 17000000,
     },
   ],
+  // Finance area 8.
+  statement: {
+    rows: [
+      {
+        ...OBLIGATION_REF,
+        amount: 30000000,
+        dueDate: '2026-12-06',
+        methods: ['cash'],
+        settled: 13000000,
+        released: 0,
+        stillOwed: 17000000,
+        kind: 'firm',
+        state: 'overdue',
+        counted: false,
+      },
+    ],
+    firm: { amount: 30000000, settled: 13000000, released: 0, stillOwed: 17000000, overdue: 9 },
+    forecast: { amount: 5, settled: 0, released: 0, stillOwed: 5, overdue: 0 },
+    invoicesWithoutTerms: { count: 2, amount: 15000000 },
+  },
   settlements: [
     {
       id: 's-1',

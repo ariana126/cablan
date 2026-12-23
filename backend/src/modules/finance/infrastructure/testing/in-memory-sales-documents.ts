@@ -204,6 +204,16 @@ export class InMemorySalesDocuments implements SalesDocuments {
     );
   }
 
+  async invoicesWithoutProformaOf(
+    detailCode: string,
+    start: FinanceStartDate,
+  ): Promise<UnlinkedInvoice[]> {
+    const unlinked = await this.invoicesWithoutProformaSince(start);
+    return unlinked.filter(
+      (invoice) => invoice.customer?.detailCode === detailCode,
+    );
+  }
+
   /** (Area 3b) whatever their date or link. */
   invoicesByReferences(
     references: readonly string[],

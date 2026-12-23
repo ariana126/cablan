@@ -37,7 +37,10 @@ const proformasInNosa = (table: DataTable) => {
         series: Number(withLatinDigits(row['سری'])),
         number: row['شماره'],
         date: row['تاریخ'],
-        validUntil: row['اعتبار تا'].trim() === '' ? null : row['اعتبار تا'],
+        // follow-up.feature writes a missing validity date as «-».
+        validUntil: ['', '-'].includes(row['اعتبار تا'].trim())
+          ? null
+          : row['اعتبار تا'],
         // proforma-status.feature's 1405091001 leaves both empty: a customer matching no detail
         // account, which the seeding endpoint takes as `null` (it refuses empty strings).
         customer:

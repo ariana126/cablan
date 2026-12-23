@@ -66,9 +66,11 @@ const EVERY_PATH = [
   'pm-schedule/daily',
   'pm-schedule/overview',
   'finance/sales-plan',
+  'finance/follow-ups',
   'finance/proformas',
   'finance/invoices',
   'finance/customer-accounts',
+  'finance/cheques',
   'audit-log',
   'users',
 ];
@@ -76,9 +78,11 @@ const EVERY_PATH = [
 /** Finance's pages, which exist for no one while finance is off. */
 const FINANCE_PAGES = [
   'finance/sales-plan',
+  'finance/follow-ups',
   'finance/proformas',
   'finance/invoices',
   'finance/customer-accounts',
+  'finance/cheques',
 ];
 
 describe('navigation', () => {
@@ -195,9 +199,11 @@ describe('navigation', () => {
       '--داشبورد مدیریتی فنی',
       'مالی',
       '-تراز فروش',
+      '-پیگیری‌ها',
       '-پیش‌فاکتورها',
       '-فاکتورهای بدون پیش‌فاکتور',
       '-حساب‌های مشتریان',
+      '-چک‌های دریافتی',
       'اطلاعات پایه',
       '-روش تولید (MI)',
       '-محصولات',
@@ -319,9 +325,11 @@ describe('navigation', () => {
       expect(outline(navigationFor(role, FINANCE_ON))).toEqual([
         'مالی',
         '-تراز فروش',
+        '-پیگیری‌ها',
         '-پیش‌فاکتورها',
         '-فاکتورهای بدون پیش‌فاکتور',
         '-حساب‌های مشتریان',
+        '-چک‌های دریافتی',
       ]);
     },
   );
@@ -380,6 +388,8 @@ describe('navigation', () => {
 
   it.each([
     'finance/sales-plan',
+    'finance/follow-ups',
+    'finance/cheques',
     'finance/invoices/:reference',
     'finance/invoices/inv-10800',
     'finance/proformas/:reference',
