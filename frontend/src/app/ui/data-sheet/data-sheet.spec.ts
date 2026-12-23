@@ -1,7 +1,12 @@
-import { Component } from '@angular/core';
+import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
 
+import {
+  ListBarStickiness,
+  SheetHandle,
+  StuckSheet,
+} from '../list-bar-stickiness/list-bar-stickiness';
 import { DataSheet } from './data-sheet';
 
 @Component({
@@ -132,5 +137,118 @@ describe('DataSheet', () => {
 
     expect(root.querySelector('.data-sheet__body')?.classList).toContain('stacked-table');
     expect(root.querySelector('tbody td')?.getAttribute('data-label')).toBe('ستون');
+  });
+});
+
+describe('DataSheet under the app bar', () => {
+  /** Says which sheet is stuck, in place of the measuring jsdom can't do. */
+  class FakeStickiness {
+    readonly registered: SheetHandle[] = [];
+    readonly stuck = signal<StuckSheet | null>(null);
+    readonly actionsSize = signal<{ inlineSize: number; blockSize: number } | null>(null);
+
+    registerSheet(handle: SheetHandle): () => void {
+      this.registered.push(handle);
+      return () => this.registered.splice(this.registered.indexOf(handle), 1);
+    }
+
+    stick(handle: SheetHandle, placement: StuckSheet['placement']): void {
+      this.actionsSize.set(placement === 'none' ? null : { inlineSize: 300, blockSize: 40 });
+      this.stuck.set({
+        handle,
+        placement,
+        inlineStart: 20,
+        inlineEnd: 300,
+        inlineSize: 960,
+        naturalBarHeight: 60,
+        bandHeight: 60,
+        actionsOffset: 12,
+      });
+    }
+  }
+
+  async function renderStickable() {
+    const stickiness = new FakeStickiness();
+    TestBed.configureTestingModule({
+      providers: [{ provide: ListBarStickiness, useValue: stickiness }],
+    });
+    const fixture = TestBed.createComponent(Host);
+    await fixture.whenStable();
+    const root = fixture.nativeElement as HTMLElement;
+    return { fixture, stickiness, sheet: root.querySelector<HTMLElement>('app-data-sheet')! };
+  }
+
+  it('offers its frame and its bar for as long as it lives', async () => {
+    const { fixture, stickiness, sheet } = await renderStickable();
+
+    expect(stickiness.registered).toEqual([
+      { section: sheet.querySelector('section'), bar: sheet.querySelector('.data-sheet__bar') },
+    ]);
+
+    fixture.destroy();
+    expect(stickiness.registered).toEqual([]);
+  });
+
+  it('puts its bar where the band is, keeping the room it left', async () => {
+    const { fixture, stickiness, sheet } = await renderStickable();
+    stickiness.stick(stickiness.registered[0], 'none');
+    await fixture.whenStable();
+
+    expect(sheet.classList).toContain('data-sheet--bar-stuck');
+    expect(sheet.style.getPropertyValue('--data-sheet-stuck-inline-start')).toBe('20px');
+    expect(sheet.style.getPropertyValue('--data-sheet-stuck-inline-size')).toBe('960px');
+    expect(sheet.style.getPropertyValue('--data-sheet-bar-room')).toBe('60px');
+    expect(sheet.style.getPropertyValue('--data-sheet-actions-room')).toBe('0px');
+    expect(sheet.style.getPropertyValue('--data-sheet-actions-line')).toBe('0px');
+
+    stickiness.stuck.set(null);
+    await fixture.whenStable();
+    expect(sheet.classList).not.toContain('data-sheet--bar-stuck');
+    expect(sheet.getAttribute('style') ?? '').toBe('');
+  });
+
+  it('leaves the page’s actions the end of its line', async () => {
+    const { fixture, stickiness, sheet } = await renderStickable();
+    stickiness.stick(stickiness.registered[0], 'beside');
+    await fixture.whenStable();
+
+    expect(sheet.style.getPropertyValue('--data-sheet-actions-room')).toBe(
+      'calc(300px + var(--cablan-space-2))',
+    );
+    expect(sheet.style.getPropertyValue('--data-sheet-actions-line')).toBe('0px');
+    expect(sheet.style.getPropertyValue('--data-sheet-actions-height')).toBe('40px');
+  });
+
+  it('makes its first line tall enough for actions that share it', async () => {
+    const { fixture, stickiness, sheet } = await renderStickable();
+    stickiness.stick(stickiness.registered[0], 'first-line');
+    await fixture.whenStable();
+
+    expect(sheet.style.getPropertyValue('--data-sheet-actions-height')).toBe('40px');
+    expect(sheet.style.getPropertyValue('--data-sheet-actions-room')).toBe('0px');
+    expect(sheet.style.getPropertyValue('--data-sheet-actions-line')).toBe('0px');
+  });
+
+  it('leaves them a line above its own when they are given one', async () => {
+    const { fixture, stickiness, sheet } = await renderStickable();
+    stickiness.stick(stickiness.registered[0], 'above');
+    await fixture.whenStable();
+
+    expect(sheet.style.getPropertyValue('--data-sheet-actions-room')).toBe('0px');
+    expect(sheet.style.getPropertyValue('--data-sheet-actions-line')).toBe(
+      'calc(40px + var(--cablan-space-2))',
+    );
+    expect(sheet.style.getPropertyValue('--data-sheet-actions-height')).toBe('0px');
+  });
+
+  it('stays as it is while another sheet is stuck', async () => {
+    const { fixture, stickiness, sheet } = await renderStickable();
+    stickiness.stick(
+      { section: document.createElement('section'), bar: document.createElement('div') },
+      'none',
+    );
+    await fixture.whenStable();
+
+    expect(sheet.classList).not.toContain('data-sheet--bar-stuck');
   });
 });

@@ -1,6 +1,18 @@
-import { ChangeDetectionStrategy, Component, input } from '@angular/core';
+import {
+  afterNextRender,
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  DestroyRef,
+  ElementRef,
+  inject,
+  input,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { MatProgressBar } from '@angular/material/progress-bar';
 
+import { ListBarStickiness, SheetHandle } from '../list-bar-stickiness/list-bar-stickiness';
 import { PersianNumberPipe } from '../persian-number/persian-number-pipe';
 import { StackedTable } from '../stacked-table/stacked-table';
 
@@ -22,13 +34,18 @@ let nextSheetId = 0;
  * inside the frame rather than stretching the page — and that body is an `appStackedTable`, so on a
  * narrow screen (below 40rem of sheet width: a phone held upright) the table folds into one labelled
  * card per row instead of scrolling at all. See `ui/stacked-table/stacked-table.ts`.
+ *
+ * On a computer the bar stays under the app bar once the list has scrolled past it, for as long as
+ * the sheet is on screen (issue #182). `ListBarStickiness` says when and where; the sheet only turns
+ * its own bar `fixed` there, keeps the room the bar left, and leaves the page's actions theirs:
+ * the end of the bar's first line, or a line above it.
  */
 @Component({
   selector: 'app-data-sheet',
   imports: [MatProgressBar, PersianNumberPipe, StackedTable],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <section class="data-sheet" [attr.aria-labelledby]="headingId">
+    <section #section class="data-sheet" [attr.aria-labelledby]="headingId">
       @if (loading()) {
         <mat-progress-bar
           class="data-sheet__progress"
@@ -36,7 +53,7 @@ let nextSheetId = 0;
           [attr.aria-label]="loadingLabel()"
         />
       }
-      <div class="data-sheet__bar">
+      <div #bar class="data-sheet__bar">
         <h2 class="data-sheet__title" [id]="headingId">{{ heading() }}</h2>
         @if (count() !== null) {
           <span class="data-sheet__count" role="status">{{ count() | persianNumber }} نتیجه</span>
@@ -57,6 +74,15 @@ let nextSheetId = 0;
     </section>
   `,
   styleUrl: './data-sheet.scss',
+  host: {
+    '[class.data-sheet--bar-stuck]': 'band() !== null',
+    '[style.--data-sheet-stuck-inline-start]': 'band()?.inlineStart',
+    '[style.--data-sheet-stuck-inline-size]': 'band()?.inlineSize',
+    '[style.--data-sheet-bar-room]': 'band()?.barRoom',
+    '[style.--data-sheet-actions-room]': 'band()?.actionsRoom',
+    '[style.--data-sheet-actions-line]': 'band()?.actionsLine',
+    '[style.--data-sheet-actions-height]': 'band()?.actionsHeight',
+  },
 })
 export class DataSheet {
   readonly heading = input.required<string>();
@@ -67,4 +93,38 @@ export class DataSheet {
   readonly loadingLabel = input('در حال بارگذاری');
 
   protected readonly headingId = `data-sheet-heading-${nextSheetId++}`;
+
+  private readonly stickiness = inject(ListBarStickiness);
+  private readonly section = viewChild.required<ElementRef<HTMLElement>>('section');
+  private readonly bar = viewChild.required<ElementRef<HTMLElement>>('bar');
+  private readonly handle = signal<SheetHandle | null>(null);
+
+  /** The stuck bar's place and rooms as CSS lengths, `null` while this sheet's bar isn't stuck. */
+  protected readonly band = computed(() => {
+    const stuck = this.stickiness.stuck();
+    if (stuck === null || stuck.handle !== this.handle()) {
+      return null;
+    }
+    const { inlineSize = 0, blockSize = 0 } = this.stickiness.actionsSize() ?? {};
+    return {
+      inlineStart: `${stuck.inlineStart}px`,
+      inlineSize: `${stuck.inlineSize}px`,
+      barRoom: `${stuck.naturalBarHeight}px`,
+      actionsRoom:
+        stuck.placement === 'beside' ? `calc(${inlineSize}px + var(--cablan-space-2))` : '0px',
+      actionsLine:
+        stuck.placement === 'above' ? `calc(${blockSize}px + var(--cablan-space-2))` : '0px',
+      actionsHeight:
+        stuck.placement === 'beside' || stuck.placement === 'first-line' ? `${blockSize}px` : '0px',
+    };
+  });
+
+  constructor() {
+    const destroyRef = inject(DestroyRef);
+    afterNextRender(() => {
+      const handle = { section: this.section().nativeElement, bar: this.bar().nativeElement };
+      this.handle.set(handle);
+      destroyRef.onDestroy(this.stickiness.registerSheet(handle));
+    });
+  }
 }

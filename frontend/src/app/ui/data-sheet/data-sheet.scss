@@ -58,3 +58,37 @@
 .data-sheet__body {
   overflow-x: auto;
 }
+
+/* Stuck under the app bar (`ListBarStickiness`; the variables are the host's, set by the
+   component). Fixed, so the room it leaves becomes the frame's padding and nothing below it moves.
+   Opaque in the sheet's own tone, still over its hairline, no shadow.
+
+   `z-index: 2` puts it over what the sheets themselves lift to 1 further down the page: Material's
+   pinned columns, a loading bar. The page header's actions are at 3, over this one, because the
+   header comes before the sheet in the DOM (`page-header.scss`). Both stay inside
+   `mat-sidenav-content`'s stacking context, so under the app bar, the drawer and every overlay. */
+:host(.data-sheet--bar-stuck) {
+  .data-sheet {
+    padding-block-start: var(--data-sheet-bar-room);
+  }
+
+  .data-sheet__bar {
+    position: fixed;
+    inset-block-start: var(--cablan-app-bar-height);
+    inset-inline-start: var(--data-sheet-stuck-inline-start);
+    z-index: 2;
+    inline-size: var(--data-sheet-stuck-inline-size);
+    padding-block-start: calc(var(--cablan-space-3) + var(--data-sheet-actions-line));
+    padding-inline-end: calc(var(--cablan-space-4) + var(--data-sheet-actions-room));
+    background-color: var(--mat-sys-surface-container-lowest);
+  }
+
+  /* Makes the first line as tall as the page's actions at its end, which would otherwise hang over
+     what is under it: the filters or, past a bar of one line, the rows. It takes no width, its
+     negative margin cancelling the gap after it. */
+  .data-sheet__bar::before {
+    content: '';
+    block-size: var(--data-sheet-actions-height);
+    margin-inline-end: calc(-1 * var(--cablan-space-2));
+  }
+}

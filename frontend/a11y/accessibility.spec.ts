@@ -5081,6 +5081,447 @@ test.describe('on a wide screen, the top bar and menu stay in place', () => {
   });
 });
 
+/**
+ * Issue #182: on a wide screen a list's bar (title, count, search, filters) stays right under the app
+ * bar once the list has scrolled past it, and the page's own actions ride in the same band
+ * (`ui/list-bar-stickiness/`). Everything is one element `fixed` where it is in the DOM, so what has
+ * to be proven is geometry: nothing covers anything, nothing hangs over the rows, nothing jumps, and
+ * every control answers at its own centre.
+ */
+test.describe('on a wide screen, a list’s bar and the page’s actions stay in reach', () => {
+  const desktop = { width: 1280, height: 720 };
+  const APP_BAR = 56;
+  test.use({ viewport: desktop });
+
+  const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+  const stuckBar = (page: Page) => page.locator('.data-sheet--bar-stuck .data-sheet__bar');
+  const scrollTop = (page: Page) => page.evaluate(() => document.documentElement.scrollTop);
+
+  /** Fifty rows, the API's largest page: call it after `seedAuthenticatedPage`. */
+  async function stubLongBoms(page: Page): Promise<void> {
+    await page.route('**/api/boms/report', (route) =>
+      route.fulfill({
+        json: {
+          items: Array.from({ length: 50 }, (_, index) => ({
+            id: `long-${index + 1}`,
+            orderNumber: `SO-${1000 + index}`,
+            trackingNumber: `TN-${5000 + index}`,
+            registeredAt: '2026-06-22T04:00:00.000Z',
+            registeredBy: 'کاربر نمونه',
+            miCode: '1234',
+            brand: 'برند نمونه',
+            productName: 'محصول نمونه',
+            approvalStatus: 'rejected',
+            reviewedBy: 'کاربر نمونه',
+            managementNote: null,
+            resamplable: true,
+          })),
+          total: 50,
+        },
+      }),
+    );
+  }
+
+  async function open(page: Page, route: string): Promise<void> {
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.goto(route);
+    await expect(page.locator('main app-data-sheet').first()).toBeVisible();
+    await waitForRenderToSettle(page);
+  }
+
+  async function scrollTo(page: Page, top: number): Promise<void> {
+    await page.evaluate((to) => window.scrollTo(0, to), top);
+    await waitForRenderToSettle(page);
+  }
+
+  async function scrollToEnd(page: Page): Promise<void> {
+    await scrollTo(page, 1_000_000);
+    // The back-to-top bar's spacer has just lengthened the page: go to its new end.
+    await scrollTo(page, 1_000_000);
+    expect(await scrollTop(page), 'the page did not scroll').toBeGreaterThan(desktop.height);
+  }
+
+  async function expectHitAtCentre(locator: Locator, what: string): Promise<void> {
+    // Polled: a button's ripple or a closing overlay may lie over it for a few frames.
+    await expect
+      .poll(
+        () =>
+          locator.evaluate((element) => {
+            const box = element.getBoundingClientRect();
+            const hit = document.elementFromPoint(
+              box.left + box.width / 2,
+              box.top + box.height / 2,
+            );
+            return element.contains(hit);
+          }),
+        { message: `${what} is covered or out of view` },
+      )
+      .toBe(true);
+  }
+
+  /** Makes the sheet several screens long, whatever its page's stub holds. */
+  async function lengthenSheet(page: Page, index = 0): Promise<void> {
+    await page
+      .locator('main app-data-sheet .data-sheet__body')
+      .nth(index)
+      .evaluate((body) => {
+        const filler = document.createElement('div');
+        filler.style.blockSize = '3000px';
+        body.append(filler);
+      });
+    await waitForRenderToSettle(page);
+  }
+
+  /** Everything that must hold of the band, whatever the page and the width; `[]` when it does. */
+  async function bandDefects(page: Page): Promise<string[]> {
+    return page.evaluate((appBar) => {
+      const defects: string[] = [];
+      const stuck = document.querySelectorAll('.data-sheet--bar-stuck');
+      if (stuck.length !== 1) {
+        return [`${stuck.length} bars are stuck`];
+      }
+      const section = stuck[0].querySelector('.data-sheet') as HTMLElement;
+      const bar = stuck[0].querySelector('.data-sheet__bar') as HTMLElement;
+      const frame = section.getBoundingClientRect();
+      const band = bar.getBoundingClientRect();
+      const text = (element: Element) =>
+        `«${(element.getAttribute('aria-label') ?? element.textContent ?? '').trim()}»`;
+
+      if (Math.abs(band.top - appBar) > 1) defects.push(`the bar is at ${band.top}`);
+      if (Math.abs(band.left - frame.left) > 1.5 || Math.abs(band.right - frame.right) > 1.5) {
+        defects.push(
+          `the bar spans ${band.left}–${band.right}, its sheet ${frame.left}–${frame.right}`,
+        );
+      }
+      if (band.height > window.innerHeight / 2) defects.push(`the band is ${band.height}px tall`);
+      const padded = Number.parseFloat(
+        document.documentElement.style.getPropertyValue('--cablan-stuck-band-height'),
+      );
+      if (Math.abs(padded - band.height) > 1) {
+        defects.push(`the scroll padding counts ${padded}px for a band of ${band.height}px`);
+      }
+
+      const controls = 'button, input, select, a[href], [role="combobox"]';
+      const shown = (element: Element) => element.getClientRects().length > 0;
+      const actions = document.querySelector('.page-header__actions') as HTMLElement | null;
+      const raised = Array.from(actions?.querySelectorAll(`${controls}, p`) ?? []).filter(shown);
+      const own = [bar.querySelector('h2') as Element, ...bar.querySelectorAll(controls)].filter(
+        shown,
+      );
+      for (const element of raised) {
+        const box = element.getBoundingClientRect();
+        if (box.top < band.top || box.bottom > band.bottom + 0.5) {
+          defects.push(`${text(element)} hangs out of the band`);
+        }
+        if (box.left < band.left || box.right > band.right) {
+          defects.push(`${text(element)} runs past the band`);
+        }
+        for (const other of own) {
+          const its = other.getBoundingClientRect();
+          if (
+            box.left < its.right - 0.5 &&
+            its.left < box.right - 0.5 &&
+            box.top < its.bottom - 0.5 &&
+            its.top < box.bottom - 0.5
+          ) {
+            defects.push(`${text(element)} lies over ${text(other)}`);
+          }
+        }
+      }
+      for (const element of [...raised, ...own]) {
+        const box = element.getBoundingClientRect();
+        const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+        // A field's floating label or an icon may take the point: they belong to the same field.
+        const field = element.closest('mat-form-field') ?? element;
+        if (!field.contains(hit)) defects.push(`${text(element)} is covered`);
+      }
+      return defects;
+    }, APP_BAR);
+  }
+
+  for (const colourScheme of colourSchemes) {
+    test(`/boms at the end of its list keeps its bar and its actions (${colourScheme})`, async ({
+      page,
+    }) => {
+      await seedAuthenticatedPage(page);
+      await stubLongBoms(page);
+      await auditRoute(page, '/boms', colourScheme, async (opened) => {
+        await expect(opened.locator('tbody tr').nth(49)).toBeVisible();
+        await scrollToEnd(opened);
+      });
+
+      expect(await bandDefects(page)).toEqual([]);
+      await expectHitAtCentre(
+        page.getByRole('heading', { name: 'فهرست آنالیزها', exact: true }),
+        'the list’s title',
+      );
+      await expectHitAtCentre(
+        stuckBar(page).getByRole('button', { name: 'شماره سفارش' }),
+        'a filter',
+      );
+      await expectHitAtCentre(page.getByRole('button', { name: 'خروجی اکسل' }), 'the export');
+      const register = button(page, 'افزودن آنالیز روزانه');
+      await expectHitAtCentre(register, '«افزودن آنالیز روزانه»');
+      await expect(
+        button(page, 'اعمال بازه'),
+        'the date range is not part of the band',
+      ).not.toBeInViewport();
+
+      // Off the page's very end, which a dialog moves whatever has the focus: it hides the
+      // back-to-top bar and the room that bar keeps.
+      await scrollTo(page, (await scrollTop(page)) - 300);
+      const before = await scrollTop(page);
+      await register.click();
+      const dialog = page.getByRole('dialog', { name: 'ثبت آنالیز روزانه جدید' });
+      await expect(dialog).toBeVisible();
+      await expect
+        .poll(() => dialog.evaluate((it) => it.contains(document.activeElement)))
+        .toBe(true);
+      const box = await boxOf(stuckBar(page));
+      const onTop = await page.evaluate(
+        ([x, y]) => document.elementFromPoint(x, y)?.closest('main') === null,
+        [box.left + box.width / 2, box.top + 5] as const,
+      );
+      expect(onTop, 'the band shows over the dialog’s backdrop').toBe(true);
+      await page.keyboard.press('Escape');
+      await expect(dialog).toBeHidden();
+      await expect(register).toBeFocused();
+      expect(await scrollTop(page), 'handing focus back scrolled the page').toBe(before);
+    });
+  }
+
+  test('nothing is out of its place at the top of the page', async ({ page }) => {
+    await seedAuthenticatedPage(page);
+    await stubLongBoms(page);
+    await open(page, '/boms');
+    const heights = () =>
+      page.evaluate(() =>
+        ['.data-sheet', '.page-header'].map(
+          (selector) => document.querySelector(selector)!.getBoundingClientRect().height,
+        ),
+      );
+    const boxes = async () => [
+      await boxOf(page.locator('.data-sheet__bar')),
+      await boxOf(button(page, 'افزودن آنالیز روزانه')),
+    ];
+
+    const [atTop, heightsAtTop] = [await boxes(), await heights()];
+    await expect(page.locator('.data-sheet__bar')).toHaveCSS('position', 'static');
+    await expect(page.locator('.page-header__actions')).toHaveCSS('position', 'static');
+    const header = await boxOf(page.locator('.page-header'));
+    expect(atTop[1].top).toBeGreaterThanOrEqual(header.top);
+    expect(atTop[1].bottom).toBeLessThanOrEqual(header.bottom);
+
+    await scrollTo(page, 1500);
+    expect(await bandDefects(page)).toEqual([]);
+    const heightsStuck = await heights();
+    for (const [index, height] of heightsAtTop.entries()) {
+      expect(Math.abs(heightsStuck[index] - height), 'sticking moved the rows').toBeLessThanOrEqual(
+        1,
+      );
+    }
+
+    await scrollTo(page, 0);
+    await expect(page.locator('.data-sheet--bar-stuck, .page-header--actions-raised')).toHaveCount(
+      0,
+    );
+    expect(await boxes()).toEqual(atTop);
+  });
+
+  /*
+   * Every width from the narrowest computer up, on the pages with the most to fit: `/boms` has eight
+   * filters and the widest actions, `/materials` a hidden file input among its own.
+   */
+  for (const width of [960, 1100, 1280, 1600]) {
+    for (const route of [
+      '/boms',
+      '/standard-boms',
+      '/orders',
+      '/materials',
+      '/products',
+      '/product-classification',
+      '/audit-log',
+      '/finance/proformas',
+      '/finance/cheques',
+      '/users',
+    ]) {
+      test(`${route} fits its actions and its bar in the band at ${width}px`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 720 });
+        await seedAuthenticatedPage(page);
+        await open(page, route);
+        const sheets = page.locator('main app-data-sheet');
+        await lengthenSheet(page, (await sheets.count()) - 1);
+        const top = (await boxOf(sheets.last())).top;
+        await scrollTo(page, top + 600);
+        expect(await bandDefects(page)).toEqual([]);
+      });
+    }
+  }
+
+  test('/orders keeps its search and «تعریف سفارش», and the search still works', async ({
+    page,
+  }) => {
+    await seedAuthenticatedPage(page);
+    await open(page, '/orders');
+    await lengthenSheet(page);
+    await scrollTo(page, 1500);
+
+    const search = page.getByLabel('جست‌وجوی سفارش');
+    // The field, not the input: at rest its label lies over the input's centre, and is part of it.
+    await expectHitAtCentre(
+      stuckBar(page).locator('mat-form-field').filter({ has: search }),
+      '«جست‌وجوی سفارش»',
+    );
+    await expectHitAtCentre(button(page, 'تعریف سفارش'), '«تعریف سفارش»');
+    await search.focus();
+    expect(await scrollTop(page), 'focusing the search scrolled the page').toBe(1500);
+    await search.pressSequentially('SO-9999');
+    await expect(page.locator('.data-sheet__count')).toHaveText('۱ نتیجه');
+    expect(await bandDefects(page)).toEqual([]);
+  });
+
+  test('of several lists on a page, only the one being read keeps its bar', async ({ page }) => {
+    await seedAuthenticatedPage(page);
+    await open(page, ACCOUNT_ROUTE);
+    await lengthenSheet(page, 1);
+    const sheets = page.locator('main app-data-sheet');
+    const second = await boxOf(sheets.nth(1));
+
+    await scrollTo(page, second.top - 100);
+    await expect(sheets.nth(1)).not.toHaveClass(/data-sheet--bar-stuck/);
+
+    await scrollTo(page, second.top + 400);
+    await expect(sheets.nth(1)).toHaveClass(/data-sheet--bar-stuck/);
+    await expect(sheets.nth(0)).not.toHaveClass(/data-sheet--bar-stuck/);
+    expect(await bandDefects(page)).toEqual([]);
+  });
+
+  test('a list inside a tab keeps its bar, aligned with its sheet', async ({ page }) => {
+    await seedAuthenticatedPage(page);
+    await open(page, '/pm-plans/e1');
+    for (const tab of ['سابقه PM', 'برنامه PM']) {
+      await scrollTo(page, 0);
+      await openFolderTab(page, tab);
+      await waitForRenderToSettle(page);
+      await lengthenSheet(page);
+      await scrollTo(page, 1500);
+      expect(await bandDefects(page), tab).toEqual([]);
+    }
+  });
+
+  test('Tab backwards leaves a row’s control below the band', async ({ page }) => {
+    await seedAuthenticatedPage(page);
+    await stubLongBoms(page);
+    await open(page, '/boms');
+    await scrollTo(page, 1500);
+    const start = await scrollTop(page);
+    const rowButtons = page.locator('tbody tr button');
+    const firstClear = await rowButtons.evaluateAll((found) =>
+      found.findIndex((element) => element.getBoundingClientRect().top > 300),
+    );
+    await rowButtons.nth(firstClear).focus();
+
+    let scrolledUp = false;
+    for (let press = 0; press < 40 && !scrolledUp; press++) {
+      await page.keyboard.press('Shift+Tab');
+      scrolledUp = (await scrollTop(page)) < start - 1;
+    }
+    expect(scrolledUp, 'Tab backwards never scrolled the page up').toBe(true);
+    const band = await boxOf(stuckBar(page));
+    await expect
+      .poll(() => page.evaluate(() => document.activeElement!.getBoundingClientRect().top), {
+        message: 'the focused control is under the band',
+      })
+      .toBeGreaterThanOrEqual(band.bottom - 1);
+  });
+
+  test('the band follows its sheet when the menu closes or the window is resized', async ({
+    page,
+  }) => {
+    await seedAuthenticatedPage(page);
+    await stubLongBoms(page);
+    await open(page, '/boms');
+    await scrollTo(page, 1500);
+
+    const roomKept = () =>
+      page.evaluate(() => {
+        const section = document.querySelector('.data-sheet') as HTMLElement;
+        return Number.parseFloat(getComputedStyle(section).paddingBlockStart);
+      });
+    /** The bar's height in place, at the width the page has now. */
+    const naturalHeight = async () => {
+      const at = await scrollTop(page);
+      await scrollTo(page, 0);
+      const { height } = await boxOf(page.locator('.data-sheet__bar'));
+      await scrollTo(page, at);
+      return height;
+    };
+
+    await button(page, 'بستن منو').click();
+    await expect(page.locator('mat-sidenav')).toBeHidden();
+    await waitForRenderToSettle(page);
+    expect(await bandDefects(page), 'menu closed').toEqual([]);
+    expect(await roomKept()).toBeCloseTo(await naturalHeight(), 0);
+
+    for (const width of [1000, 1600, 1280]) {
+      await page.setViewportSize({ width, height: 720 });
+      await waitForRenderToSettle(page);
+      expect(await bandDefects(page), `${width}px`).toEqual([]);
+      const kept = await roomKept();
+      expect(kept, `the room kept at ${width}px`).toBeCloseTo(await naturalHeight(), 0);
+    }
+
+    // Settled means settled: with nothing happening, nothing is switched back and forth.
+    const changes = await page.evaluate(
+      () =>
+        new Promise<number>((resolve) => {
+          let count = 0;
+          const observer = new MutationObserver((records) => (count += records.length));
+          observer.observe(document.querySelector('main')!, { subtree: true, attributes: true });
+          setTimeout(() => resolve(count), 500);
+        }),
+    );
+    expect(changes, 'the band keeps switching').toBe(0);
+
+    await page.setViewportSize({ width: 900, height: 720 });
+    await expect(page.locator('.data-sheet--bar-stuck, .page-header--actions-raised')).toHaveCount(
+      0,
+    );
+  });
+
+  test('the next page starts without the band', async ({ page }) => {
+    await seedAuthenticatedPage(page);
+    await open(page, '/orders');
+    await lengthenSheet(page);
+    await scrollTo(page, 1500);
+    await expect(stuckBar(page)).toBeVisible();
+
+    await page.locator('mat-toolbar a.brand').click();
+    await expect(page).toHaveURL(/\/$/);
+    await expect
+      .poll(() =>
+        page.evaluate(() =>
+          document.documentElement.style.getPropertyValue('--cablan-stuck-band-height'),
+        ),
+      )
+      .toBe('');
+  });
+
+  test('on a phone nothing sticks', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await seedAuthenticatedPage(page);
+    await stubLongBoms(page);
+    await open(page, '/boms');
+    await scrollTo(page, 3000);
+
+    expect(await scrollTop(page)).toBeGreaterThan(2000);
+    await expect(page.locator('.data-sheet--bar-stuck, .page-header--actions-raised')).toHaveCount(
+      0,
+    );
+    await expect(page.locator('.data-sheet__bar')).toHaveCSS('position', 'static');
+  });
+});
+
 /** Issue #163: the phone's cards never reach a desktop — there the list is still a table. */
 test('stacked list stays a table on a desktop', async ({ page }) => {
   await seedAuthenticatedPage(page);

@@ -40,9 +40,11 @@ mat-toolbar {
    it would also apply to the bar's own controls: they lie inside that padding, so focusing one
    (Tab, the account menu handing focus back) scrolled the page up by hundreds of pixels even though
    the sticky bar was already in view — and scrolling can't move a stuck bar anyway. The same amount
-   of negative scroll margin cancels it for them. */
+   of negative scroll margin cancels it for them, a stuck list's band included. */
 mat-toolbar * {
-  scroll-margin-block-start: calc(-1 * var(--cablan-app-bar-height));
+  scroll-margin-block-start: calc(
+    -1 * (var(--cablan-app-bar-height) + var(--cablan-stuck-band-height, 0px))
+  );
 }
 
 mat-sidenav-container {

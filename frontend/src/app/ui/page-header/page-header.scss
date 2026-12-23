@@ -43,3 +43,24 @@
     display: none;
   }
 }
+
+/* In the band under the app bar while a list's bar is stuck there (`ListBarStickiness`; the
+   variables are the host's, set by the component). `z-index: 3`, one over the bar's: the header
+   comes before the data sheet in the DOM, so at the bar's own level the bar would paint over the
+   buttons. Never wider than the bar, so they wrap inside it. */
+:host(.page-header--actions-raised) {
+  .page-header__actions {
+    position: fixed;
+    inset-block-start: var(--page-header-raised-block-start);
+    inset-inline-end: var(--page-header-raised-inline-end);
+    z-index: 3;
+    max-inline-size: var(--page-header-raised-max-inline-size);
+  }
+
+  /* Holds the actions' place in the row, at any width the header wraps at. */
+  .page-header::after {
+    content: '';
+    inline-size: var(--page-header-actions-inline-size);
+    block-size: var(--page-header-actions-block-size);
+  }
+}

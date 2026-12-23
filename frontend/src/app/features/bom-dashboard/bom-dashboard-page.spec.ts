@@ -105,7 +105,10 @@ function mediaMatcherPreferring(reducedMotion: boolean): Pick<MediaMatcher, 'mat
     matchMedia: (query: string) =>
       ({
         matches: reducedMotion && query.includes('prefers-reduced-motion: reduce'),
-      }) as MediaQueryList,
+        // The CDK's `BreakpointObserver` subscribes: the page's data sheet asks if the screen is wide.
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+      }) as Partial<MediaQueryList> as MediaQueryList,
   };
 }
 

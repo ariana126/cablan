@@ -171,7 +171,16 @@ describe('ProductsPage', () => {
         provideRouter([{ path: '**', children: [] }]),
       ],
     });
-    // jsdom has no matchMedia: the page is as wide as a desktop's.
+    // jsdom has no ResizeObserver, which the data sheet's bar follows its list with on a desktop.
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        readonly observe = vi.fn();
+        readonly unobserve = vi.fn();
+        readonly disconnect = vi.fn();
+      },
+    );
+    // Nor a matchMedia: the page is as wide as a desktop's.
     vi.stubGlobal('matchMedia', (media: string) => ({
       media,
       matches: !media.includes('width <'),

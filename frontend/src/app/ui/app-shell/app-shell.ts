@@ -38,9 +38,7 @@ import { SessionStore } from '../../core/identity/session-store';
 import { BackToTop } from '../back-to-top/back-to-top';
 import { NavigationIcon } from '../navigation-icon/navigation-icon';
 import { TopBarReveal } from './top-bar-reveal';
-
-/** Below this the drawer floats over the page instead of holding a column of its own. */
-const WIDE = '(min-width: 60rem)';
+import { WIDE } from './wide';
 
 /**
  * The app bar and navigation drawer wrapped around every page.

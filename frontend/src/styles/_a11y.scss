@@ -25,10 +25,15 @@ mat-sidenav-content {
 /**
  * The app bar stays over the top of the screen (`ui/app-shell/`: always on a wide screen, and on a
  * phone back on any pull up), so a control scrolled into view — Tab backwards, a focused error, a
- * fragment, `scrollIntoView` — lands below the bar, not under it.
+ * fragment, `scrollIntoView` — lands below the bar, not under it. On a computer a list's own bar may
+ * be stuck right under it (`ui/list-bar-stickiness/`, which sets the band's height here while it
+ * is), and that band covers as much again. The band's own controls lie inside this padding, but a
+ * browser scrolls nothing to show what is `position: fixed`, so focusing one moves nothing.
  */
 html {
-  scroll-padding-block-start: var(--cablan-app-bar-height);
+  scroll-padding-block-start: calc(
+    var(--cablan-app-bar-height) + var(--cablan-stuck-band-height, 0px)
+  );
 }
 
 /**
