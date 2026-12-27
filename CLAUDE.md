@@ -106,6 +106,8 @@ and their pending steps (the design checklist below).
 - read the existing response DTOs, and mark every field that is **new**;
 - "as X already does" names the file and symbol, or says the mechanism is new;
 - for every field or endpoint removed, the acceptance preconditions that used it, and what replaces them;
+- whether it makes an architecturally significant decision (ADR 0001 has the test) or reverses one. If so,
+  write the ADR with the design, using `ariana-skills:architecture-decision-record-skill`;
 - a new audit record type or action needs its label in the frontend, even when the feature has no page;
 - for backend work, the checklist in `backend/CLAUDE.md` too.
 

@@ -1,8 +1,9 @@
 # Architecture Decision Records
 
-This folder holds the architecture decisions that shape Cablan, one file per decision, in the
-format from Richards & Ford, *Fundamentals of Software Architecture* (2nd ed., ch. 21). Each ADR
+This folder holds the architecture decisions that shape Cablan, one file per decision. Each ADR
 records **why**, not only what: you can recover *how* by reading the code, but never *why*.
+ADRs 0001–0012 share one older format and stay as they are; later ones use the template that suits
+the decision.
 
 | # | Title | Status |
 |---|---|---|
@@ -26,29 +27,18 @@ implemented (the `manufacturing-instructions` rename and the `products` merge ar
 
 ## Writing a new ADR
 
-Copy the template below into `NNNN-short-kebab-title.md`, using the next number. An ADR is never
-edited to reverse it. Instead, write a new ADR and set the old one's status to
-`Superseded by NNNN`.
+Use the `ariana-skills:architecture-decision-record-skill` skill. Pick the template that suits the
+decision from the skill's own table, without asking; when unsure, use Nygard. Whichever it is:
 
-```markdown
-# NNNN. Title — a short noun phrase
-
-- **Status:** Proposed | Accepted | Superseded by NNNN
-- **Date:** YYYY-MM-DD
-
-## Context
-The forces at play and the alternatives considered. What makes this a decision at all?
-
-## Decision
-In the commanding voice: "We will …". Give the justification, including the business one.
-
-## Consequences
-What becomes easier and what becomes harder. The trade-off analysis goes here.
-
-## Compliance
-How we will know the decision is being followed. Prefer an automated check (a fitness function)
-to a manual review.
-
-## Notes
-Author, approvals, links, and the history of changes to this record.
-```
+- **When:** only for a decision that passes [0001](0001-record-architecture-decisions.md)'s test, even
+  if another skill says to record every decision.
+- **File:** `NNNN-short-kebab-title.md` in this folder, titled `# NNNN. Title`, with the next number,
+  and a row in the table above.
+- **Always include**, adding what the template lacks:
+  - the status and its date, such as `Accepted, 2026-12-27`;
+  - the alternatives considered, and why they lost;
+  - the consequences, good and bad;
+  - how we will know the decision is being followed, preferably by an automated check
+    ([0006](0006-govern-architecture-with-fitness-functions.md)).
+- **Reversing one:** never edit an ADR to reverse it. Write a new one whose status says
+  `Supersedes NNNN`, and set the old one's to `Superseded by NNNN`.

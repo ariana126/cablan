@@ -37,13 +37,20 @@
     "bookshelf@flfl-marketplace": true,
     "handbook@flfl-marketplace": true,
     "security-guidance@claude-plugins-official": true,
-    "frontend-design@claude-plugins-official": true
+    "frontend-design@claude-plugins-official": true,
+    "ariana-skills@ariana-marketplace": true
   },
   "extraKnownMarketplaces": {
     "flfl-marketplace": {
       "source": {
         "source": "github",
         "repo": "ariana126/flfl"
+      }
+    },
+    "ariana-marketplace": {
+      "source": {
+        "source": "github",
+        "repo": "ariana126/claude-extensions"
       }
     }
   }
