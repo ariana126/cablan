@@ -3,6 +3,9 @@
 NestJS + Prisma + Postgres, DDD + CQRS. Before writing code, invoke the `handbook:architecture-guideline`,
 `handbook:oop-guideline` and `handbook:test-guideline` skills that fit.
 
+**Reviewing `domain/` or `application/` changes:** invoke `bookshelf:ddd-book` and
+`bookshelf:implementing-ddd-book` first, and say in the report that you did.
+
 This file covers the whole project. Read the narrower ones for what you touch:
 
 - [src/framework/CLAUDE.md](src/framework/CLAUDE.md): the shared base classes and ports, and their traps.

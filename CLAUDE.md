@@ -55,8 +55,8 @@ and their pending steps (the design checklist below).
 - **"The full test suite" means the Definition of done below.** Run it after the whole-branch review,
   never before: a review after a green run costs a second run. A single plan task ends on its own
   project's light checks.
-- **Reviewers of backend `domain/` and `application/` tasks** also invoke `bookshelf:ddd-book` and
-  `bookshelf:implementing-ddd-book`.
+- **A reviewer's prompt also says to read the `CLAUDE.md` files of the project under review**; they hold
+  its review rules.
 - **The text of a `.feature` file is agreed.** No agent changes it. Making agreed scenarios live is
   part of `qa-engineer`'s task: remove `@planned` and `@task-<slug>`, merge a `.planned.feature` file
   into its original, replace the pending steps (`<feature>.planned.steps.ts`) with real ones, and remove
