@@ -20,7 +20,8 @@ says where. Read those of what you touch too.
 
 Cross-cutting documents live in `docs/`: `adrs/` (architecture decisions — "ADR 0007" means
 `docs/adrs/0007-*.md`), `superpowers/specs/` and `superpowers/plans/` (each feature's design and
-plan), and `retros/` (how earlier features' runs went; no longer written).
+plan), `superpowers/runs/` (how each feature's build went; its README compares them), and `retros/` (the
+same for earlier features; no longer written).
 
 ## Orchestration and delegation
 
@@ -61,11 +62,25 @@ and their pending steps (the design checklist below).
   into its original, replace the pending steps (`<feature>.planned.steps.ts`) with real ones, and remove
   what the spec's "Scenarios" table lists as replaced or removed. If an approved text must change, say so
   in the final report and the commit body.
+- **Every feature built from a plan leaves a run record**, `docs/superpowers/runs/<plan name>.md`
+  (design: `docs/superpowers/specs/2026-12-27-run-records-design.md`):
+  1. When the final review is clean, **before the skill deletes the plan's workspace**, run
+     `make run-record PLAN=<plan file> BRANCH="<branch> …"`. Fill in "Notes from the tasks", replace any
+     secret or Nosa data in the file with `[removed]`, and commit it on the work branch.
+  2. After the green run, run it again with the same branches, write the lessons (20 lines at most),
+     `issues`, `outcome` and `fix_rounds`, run `make run-index`, and **commit both before landing**.
+
+  `BRANCH` names every branch the feature was built on, or the figures come out far too low: each `wip/…`
+  one, and the session's first branch if tasks ran there and it built only this feature. The command warns
+  about other branches in the same sessions: add this feature's, never another feature's. An abandoned
+  feature gets both steps when you give up, and only its record and index land. If
+  `runs/README.md` conflicts, run `make run-index` again.
 - **Landing.** Task commits stay on the work branch. On `main` the work is squashed into
   `docs(<feature>): design and plan` (unless already there), `feat(…)` or its like, and
-  `docs(<feature>): …` for the `CLAUDE.md` files if they changed. In the finishing skill's menu,
-  "merge" means this. The tree that lands is the one the green run checked, so it isn't tested again;
-  if `main` moved, rebase and re-run first. With a person present, show the messages before committing.
+  `docs(<feature>): …` for the run record, its index and any changed `CLAUDE.md` files. In the finishing
+  skill's menu, "merge" means this. The tree that lands is the one the green run checked, so it isn't tested
+  again, nor for the record and index finished after it; if `main` moved, rebase and re-run first. With a
+  person present, show the messages before committing.
 - **When nobody is watching** (Cablan Director's build sessions, say) and the spec and plan are agreed,
   don't stop for approval, the finishing menu or the commit messages: decide, note it in the report,
   and land on `main` as the session's own instructions say.
