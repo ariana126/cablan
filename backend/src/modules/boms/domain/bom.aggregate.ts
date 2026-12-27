@@ -61,9 +61,9 @@ export class Bom extends AggregateRoot {
     private _mi: MiClone,
     // The standard BOM it is measured against — its pin: its MI's current
     // standard BOM when it was registered, re-sampled or re-pointed, or
-    // `null` while its MI had none, until late pinning gives it the MI's
-    // first one (`StandardBomPinPropagator`). A newer standard BOM of the
-    // same MI never moves it.
+    // `null` while its MI had none, until late pinning gives it the next
+    // one registered for the MI (`StandardBomPinPropagator`). A newer
+    // standard BOM of the same MI never moves it.
     private _standardBomId: Identity | null,
     private _orderNumber: OrderNumber,
     private _trackingNumber: TrackingNumber,
@@ -560,9 +560,10 @@ export class Bom extends AggregateRoot {
 
   /**
    * Pins a daily BOM still waiting for a standard BOM to `standardBomId`,
-   * its MI's first (ADR 0011) — a late pin, not an edit: it records nothing
-   * and leaves its review and history as they are. A daily BOM already
-   * pinned is never re-pinned: only `editRepointed()` changes a pin.
+   * the next one registered for its MI (ADR 0011) — a late pin, not an
+   * edit: it records nothing and leaves its review and history as they are.
+   * A daily BOM already pinned is never re-pinned: only `editRepointed()`
+   * changes a pin.
    */
   public pinTo(standardBomId: Identity): void {
     if (this._standardBomId !== null) {

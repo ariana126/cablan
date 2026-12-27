@@ -5,7 +5,7 @@
 #
 # Installed by hand, owned by root, so that a commit can't loosen its own check:
 #   sudo install -m 755 -o root -g root deploy/staging/remote-deploy.sh /usr/local/bin/cablan-staging-deploy
-# See the root CLAUDE.md, "Branches and environments".
+# See docs/deployment.md.
 set -euo pipefail
 export LC_ALL=C
 

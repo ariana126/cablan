@@ -848,7 +848,7 @@ describe('StandardBomsPage', () => {
       expectReportRequest(httpMock).flush({ items: [row1], total: 1 });
       await fixture.whenStable();
 
-      // The list itself stays — browsing carries no role restriction; only the write actions go.
+      // The list itself stays, since this role may browse; only the write actions go.
       expect(root.textContent).toContain('1001');
       expect(findButton(root, 'خروجی اکسل')).toBeDefined();
       expect(findButton(root, 'افزودن آنالیز استاندارد')).toBeUndefined();

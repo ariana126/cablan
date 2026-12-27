@@ -225,9 +225,8 @@ export const EnsureTheNotedDailyBomsAreStillRegistered = (): Task =>
     ),
   );
 
-/** How long an absent audit entry is watched for: projection is fire-and-forget
- * (`audit-logging/audit-log-details.ts#pollForANewAuditEventId`), so "none yet" right after the
- * correction would prove nothing. */
+/** How long an absent audit entry is watched for
+ * (`audit-logging/audit-log-details.ts#pollForANewAuditEventId`). */
 const AUDIT_SETTLE_MILLISECONDS = 1_500;
 
 /** «هیچ رویداد ویرایشی برای آن آنالیز های روزانه ثبت نشده باشد» — watched for a moment, not read
@@ -302,7 +301,6 @@ const theWholeAuditLog = async (actor: Actor): Promise<AuditLogEntry[]> => {
 /**
  * Notes every audit entry, with its change lines, just before the correction — what «رویدادهای
  * قبلی تغییر نکرده باشند» compares with, and what tells the correction's own entry from older ones.
- * An entry still being projected may be missed; that only leaves it out of the comparison.
  */
 export const NoteTheAuditLogBeforeTheCorrection = (): Interaction =>
   Interaction.where(
@@ -360,8 +358,8 @@ const weightMovesIn = (change: AuditChangeRow): string[] => {
     });
 };
 
-/** The correction's own entry: `Edited`, on the standard BOM, not noted before the correction —
- * polled for, since projection is fire-and-forget. */
+/** The correction's own entry: `Edited`, on the standard BOM, not noted before the correction,
+ * polled for. */
 const TheCorrectionEntryOf = (miCode: string) =>
   Question.about(
     d`the audit entry of the correction of standard BOM "${miCode}"`,

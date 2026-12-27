@@ -21,9 +21,8 @@ export interface ConfirmDeleteProductDialogData {
 
 /**
  * A blocking decision, per the design system's dialog-vs-snackbar guidance: deleting a product is
- * destructive and has to be acknowledged, not merely undoable after the fact. Deleting a product
- * only removes its own composition rows — the master `Component`/`Material` rows it was built from
- * outlive it, per `backend/src/modules/products/CLAUDE.md`.
+ * destructive and has to be acknowledged, not merely undoable after the fact. Only the
+ * folders it leaves empty go with it: a product with an MI is refused.
  */
 @Component({
   selector: 'app-confirm-delete-product-dialog',

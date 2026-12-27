@@ -1,6 +1,6 @@
 /**
  * dependency-cruiser configuration — enforces the DDD + CQRS layer boundaries
- * described in CLAUDE.md. Run with `make npm depcruise`.
+ * described in CLAUDE.md. Run with `make lint-architecture`.
  *
  * Layer direction (per module and in `framework/`):
  *   domain  <-  application  <-  infrastructure

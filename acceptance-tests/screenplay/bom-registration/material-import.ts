@@ -40,7 +40,7 @@ import { noteTheMaterialsBefore } from './registered-materials';
  * Excel, reads the change list the system draws from it, removes the rows they don't want and
  * confirms; nothing is written before the confirmation, and then all or nothing.
  *
- * Two doors, per acceptance-tests/CLAUDE.md:
+ * Two doors, per ./CLAUDE.md:
  * - **the browser** (`…using`): `/materials`' «بارگذاری از اکسل» and the change-list dialog it
  *   opens — for the active `When`s, and for importing-materials' passive «اینکه … اکسلی بارگذاری
  *   کرده باشد که لیست تغییرات آن … است», whose following `When` removes rows from and confirms the

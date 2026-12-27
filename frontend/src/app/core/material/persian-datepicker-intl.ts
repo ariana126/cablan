@@ -6,7 +6,7 @@ import { MatDatepickerIntl } from '@angular/material/datepicker';
  * decorative: every one of them is an `aria-label` or an announcement on a control that carries no
  * visible text, so leaving them English hands a Persian screen-reader user an English calendar.
  * `make lint-accessibility` grades the rendered markup, and an accessible name in the wrong
- * language is exactly the kind of thing it cannot see — see `../../../CLAUDE.md`'s "The part no
+ * language is exactly the kind of thing it cannot see — see `../../../../CLAUDE.md`'s "The part no
  * tool checks".
  *
  * Provided by `ui/jalali-datetime-field` — the one component that renders a datepicker; its popup

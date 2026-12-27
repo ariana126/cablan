@@ -6,7 +6,7 @@ import { AuditLogEntryItem, AuditLogPage } from './audit-log.read-model';
 import { ListAuditLogQuery } from './list-audit-log.query';
 
 /**
- * `to`, per src/modules/audit-logging/CLAUDE.md's brief, is a *calendar day*
+ * `to` is a *calendar day*
  * filter, inclusive of that whole day — not a raw instant. `2026-06-24` and
  * `2026-06-24T15:30:00.000Z` mean the same thing: "through the end of 24
  * June", which this expresses as an *exclusive* lower bound on the next

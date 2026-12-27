@@ -99,8 +99,7 @@ export function toCreateInput(record: StandardBomRecord, createdAt: Date) {
  * `PrismaMaterialRepository`: a standard BOM's aggregate spans three tables
  * (`standard_bom`, `standard_bom_component`, `standard_bom_material`) — the
  * same reason `PrismaManufacturingInstructionRepository` needs one. This adapter loads/saves
- * the nested shape `StandardBomMapper` expects. See
- * `src/modules/manufacturing-instructions/CLAUDE.md`.
+ * the nested shape `StandardBomMapper` expects.
  */
 class StandardBomDelegate implements ModelDelegate<StandardBomRecord> {
   constructor(

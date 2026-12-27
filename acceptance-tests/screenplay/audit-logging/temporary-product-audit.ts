@@ -68,7 +68,7 @@ const TheEvents = (
     return events;
   });
 
-/** Projection into the log is fire-and-forget, so the entry is waited for. */
+/** The entry is waited for (`audit-log-details.ts#pollForANewAuditEventId`). */
 const EnsureTheSwitchWasRecorded = (
   action: AuditAction,
   personaName: string,

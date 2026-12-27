@@ -50,7 +50,7 @@ import { DefineOrderUnlessDefined } from '../planning/define-order';
 /**
  * Test-data setup for `viewing-audit-log.feature`'s own background — "اینکه رویدادهای زیر در سیستم
  * ثبت شده باشند:". There is no API to seed audit-log rows directly (this suite never reaches
- * around the backend's own HTTP surface — see `acceptance-tests/CLAUDE.md`'s hard boundaries), so
+ * around the backend's own HTTP surface — see `acceptance-tests/CLAUDE.md`, "What this is"), so
  * every one of the table's ten rows is produced by actually performing the real, top-level domain
  * command it names — register/edit/delete a user, product, component, material, standard BOM or
  * daily BOM — through each module's own existing endpoint, with the backend's test clock frozen to

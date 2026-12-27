@@ -800,10 +800,9 @@ export class BomController {
     return this.queryBus.execute(new ListBomsQuery());
   }
 
-  // No `@Roles()` here, deliberately, on this and the two endpoints below:
-  // this report is exactly what the "گزارشگیر" (Reporter) role — excluded
-  // from every write endpoint above — exists to read. See
-  // src/modules/boms/CLAUDE.md.
+  // Every production role, on this and the reads below: this report is
+  // exactly what the "گزارشگیر" (Reporter) role — excluded from every write
+  // endpoint above — exists to read. See src/modules/boms/CLAUDE.md.
   @Post('report')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(...PRODUCTION_ROLES)
@@ -826,8 +825,8 @@ export class BomController {
     );
   }
 
-  // No `@Roles()` here either, for the same reason as `report()` above: this
-  // is "خروجی اکسل آنالیز های روزانه", the Reporter's download. The query
+  // For the same roles as `report()` above, and the same reason: this is
+  // "خروجی اکسل آنالیز های روزانه", the Reporter's download. The query
   // returns the export set; shaping it into rows and writing the workbook is
   // presentation, so it happens here. See src/modules/boms/CLAUDE.md.
   @Post('report/export')
@@ -867,11 +866,10 @@ export class BomController {
     return this.queryBus.execute(new BomFilterOptionsQuery());
   }
 
-  // The post-registration preview ("پیش‌نمایش آنالیز روزانه"): read-only and
-  // role-free like `get()` below, and computed exactly like the dashboard's
-  // per-line deviation. Note the standard weight is the standard BOM's
-  // *current* one, and an MI code renamed since registration is a 404 here,
-  // as it is on the dashboard. See src/modules/boms/CLAUDE.md.
+  // The post-registration preview ("پیش‌نمایش آنالیز روزانه"): read-only, for
+  // the same roles as `get()` below, and computed exactly like the
+  // dashboard's per-line deviation. Note the standard weight is the pinned
+  // standard BOM's *current* one. See src/modules/boms/CLAUDE.md.
   @Get(':id/weight-differences')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(...PRODUCTION_ROLES)

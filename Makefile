@@ -145,8 +145,8 @@ run-integration-tests: ## Run the backend integration tests against the test sta
 # one after another was ~6.5 min of every CI run. Output is grouped per project, so each build's log
 # lands as one block. Start-up then stays ordered — the frontend and the suite talk to the backend
 # — and each `up --build` finds its image already built. A failed build stops here, before any start.
-# ACCEPTANCE_SHARD (optional, e.g. 2/4) runs only that share of the selected scenarios; CI splits the
-# suite into 4 parallel jobs with it. Empty runs every selected scenario.
+# ACCEPTANCE_SHARD (optional, e.g. 2/6) runs only that share of the selected scenarios; CI splits the
+# suite into 6 parallel jobs with it. Empty runs every selected scenario.
 run-acceptance-tests: ## Start the test environment if needed, then run the BDD acceptance suite
 	$(REFUSE_HEAVY)
 	@$(MAKE) -j3 --output-sync=target backend/test-build frontend/test-build acceptance-tests/build
@@ -219,7 +219,7 @@ staging/%: FORCE
 # Promotion through the environment branches (main → staging → production). The only root targets
 # with logic of their own rather than a delegation. Each pushes the *remote* tip after a fetch, so a
 # stale local branch can't be promoted, and a plain (non-force) push refuses anything that isn't a
-# fast-forward. See the root CLAUDE.md, "Branches and environments".
+# fast-forward. See docs/deployment.md.
 promote-staging: ## Fast-forward origin/staging to origin/main (triggers CI, then the staging deploy)
 	git fetch origin
 	git push origin origin/main:refs/heads/staging

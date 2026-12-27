@@ -238,8 +238,8 @@ export const changeTrackingNumberForTheAuditLog = async (
 };
 
 /** The event of `action` recorded for the baseline's daily BOM since the baseline, looked up when
- * a step asks for it (as the System Admin, since only they may read the log) — polled, since audit
- * projection is fire-and-forget (`audit-log-details.ts#pollForANewAuditEventId`). */
+ * a step asks for it (as the System Admin, since only they may read the log) — polled
+ * (`audit-log-details.ts#pollForANewAuditEventId`). */
 const theNewAuditEventOf = (
   action: AuditAction,
   description: string,

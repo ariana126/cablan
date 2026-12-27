@@ -8,8 +8,7 @@
  * clone chain — that MI code, not an id, is what actually travels in the HTTP request:
  * `RegisterBomDto`/`UpdateBomDto` (`backend/src/modules/boms/infrastructure/http/controllers/bom/
  * dto/`) take `miCode`, because `boms` resolves it to an id server-side rather than
- * accepting one from the caller (see `backend/src/modules/boms/CLAUDE.md`'s "Why the cross-module
- * query is keyed by MI code, not by id"). `standardBomId` still exists on `NewBomDetails` below —
+ * accepting one from the caller. `standardBomId` still exists on `NewBomDetails` below —
  * every registered daily BOM's read model reports it — but it is a *response*-only field; nothing
  * in this module ever sends it back to the API. Components/materials reference *existing* master
  * `components`/`materials` rows by id, cloned from the standard BOM, plus a required per-material

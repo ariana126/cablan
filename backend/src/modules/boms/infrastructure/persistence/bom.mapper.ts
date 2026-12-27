@@ -22,8 +22,7 @@ import {
 // only read — see below). Nested `id`s (the
 // `bom_component`/`bom_material` row ids) are deliberately absent: the
 // domain never tracks them, only the `componentId`/`materialId` of the
-// standalone master row each line was cloned from — see
-// src/modules/boms/CLAUDE.md.
+// standalone master row each line was cloned from.
 export interface BomMaterialRecord {
   materialId: string;
   name: string;

@@ -10,7 +10,7 @@ model Bom {
   manufacturingInstructionId String         @map("manufacturing_instruction_id")
   // Its pin: the standard BOM it is measured against — its MI's current
   // standard BOM when registered, re-sampled or re-pointed; NULL while its MI
-  // had none, until late pinning sets it to the MI's first one
+  // had none, until late pinning sets it to the next one registered for it
   // (`PrismaBomsStandardBomPinPropagator`). An ordinary save never clears or
   // replaces it (`PrismaBomRepository`): only a re-pointing does.
   standardBomId              String?        @map("standard_bom_id")

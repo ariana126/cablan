@@ -113,7 +113,7 @@ database works, with no bypass endpoint: everyone else is registered through `PO
 
 `BcryptPasswordHasher` hashes at the cost in `BCRYPT_COST` (integer 4-31, default 10), read once
 in its constructor, so a bad value fails app boot. A cost below 10 is accepted only when
-`NODE_ENV === 'test'`: `.env.test.example` sets 4 to make the acceptance suite's logins cheap,
+`NODE_ENV === 'test'`: `.env.test.example` sets 4 to make the test stack's logins cheap,
 and any other environment setting it low is refused. `compare` needs no cost (bcrypt reads it from
 the hash), so hashes made at another cost still verify.
 

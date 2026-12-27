@@ -247,7 +247,7 @@ function toAppBomDetail(item: BomControllerGet200): AppBomDetail {
 /**
  * The "گزارشگیر" (Reporter) role's own read side of the daily-BOM domain — a different endpoint
  * family from `BomsGateway`'s (`GET /boms`, register/edit/delete), which is why this is its own
- * gateway rather than another method there: browsing the report carries no role restriction at all,
+ * gateway rather than another method there: the report is open to every production role,
  * paginates and filters server-side, and never fetches or holds the full dataset.
  */
 @Injectable({ providedIn: 'root' })

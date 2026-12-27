@@ -393,9 +393,8 @@ export const EnsureToldAnEditReasonIsRequired = (): Task =>
     EnsureProblemDetail(400, 'edit-reason-required'),
   );
 
-/** How long an absent audit event is watched for. Projection is fire-and-forget
- * (`audit-log-details.ts#pollForANewAuditEventId`), so "none yet" right after the save would prove
- * nothing; an `Edited` event that never turns up within this long is taken as never recorded. */
+/** How long an absent audit event is watched for
+ * (`audit-log-details.ts#pollForANewAuditEventId`): an `Edited` event that never turns up within this long is taken as never recorded. */
 const AUDIT_SETTLE_MILLISECONDS = 1_500;
 
 /** «هیچ رویداد ویرایشی برای آن آنالیز روزانه در رویدادهای سیستم ثبت نشده باشد» — the audit log, read

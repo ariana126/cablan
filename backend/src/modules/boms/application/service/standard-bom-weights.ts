@@ -123,7 +123,7 @@ function pairKey(componentId: string, materialId: string): string {
 // lets this file import from that module — for the standard BOM a daily BOM
 // is pinned to (ADR 0011), never "the MI's current one". A standard BOM that
 // no longer exists propagates the query's `EntityNotFound`; a pinned one
-// cannot be deleted (issue #94). See src/modules/boms/CLAUDE.md.
+// cannot be deleted (issue #94).
 @Injectable()
 export class StandardBomWeights {
   constructor(private readonly queryBus: QueryBus) {}

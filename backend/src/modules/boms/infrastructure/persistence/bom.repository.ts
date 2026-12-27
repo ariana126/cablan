@@ -166,7 +166,7 @@ function asJsonColumn(value: unknown): Prisma.InputJsonValue {
  * `PrismaMaterialRepository`: a daily BOM's aggregate spans three tables
  * (`bom`, `bom_component`, `bom_material`) — the same reason
  * `PrismaStandardBomRepository` needs one. This adapter loads/saves the
- * nested shape `BomMapper` expects. See src/modules/boms/CLAUDE.md.
+ * nested shape `BomMapper` expects.
  */
 class BomDelegate implements ModelDelegate<BomRecord> {
   constructor(

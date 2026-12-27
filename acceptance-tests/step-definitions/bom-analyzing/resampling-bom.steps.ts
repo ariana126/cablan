@@ -30,7 +30,7 @@ import {
   ViewDailyBomsOfTrackingNumber,
 } from '../../screenplay/bom-analyzing/resampling-bom';
 
-// resampling-bom.feature — «نمونه گیری مجدد». Door split (acceptance-tests/CLAUDE.md's table):
+// resampling-bom.feature — «نمونه گیری مجدد». Door split (screenplay/bom-analyzing/CLAUDE.md):
 // the active «… نمونه گیری مجدد می کند» and «… را مشاهده می کند» drive the browser; the passive
 // Givens and the refused «تلاش می کند …» attempts go through the API; the outcome `Then`s read the
 // API (`POST boms/report`, `GET boms/:id`). See `screenplay/bom-analyzing/resampling-bom.ts`.

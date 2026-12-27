@@ -16,7 +16,7 @@ import {
  * record type `Proforma` («پیش‌فاکتور»), its id the Nosa reference, and only the System Admin sees
  * such entries. The moves themselves are preconditions made by the named persona
  * (`finance/proforma-status.ts#moveTheProformaAsAPrecondition`), which wait until the entry is in the
- * log — so these checks judge the list the actor viewed afterwards, never a projection on its way.
+ * log — so these checks judge the list the actor viewed afterwards.
  */
 
 interface LatestEntry {
@@ -71,7 +71,7 @@ export const EnsureTheLatestAuditEventIsOfType = (
 /**
  * «هیچ رویدادی با نوع رکورد «…» در آن نباشد» — the list the actor viewed was answered and holds no
  * entry of that record type. The precondition proved such an entry is in the log, so an empty
- * result here is the filter, not a projection still on its way.
+ * result here is the filter, not a missing entry.
  */
 export const EnsureNoAuditEventOfRecordType = (recordTypeLabel: string): Task =>
   Task.where(

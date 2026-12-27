@@ -1255,7 +1255,7 @@ describe('BomsPage', () => {
     expectReportRequest(httpMock).flush({ items: [row1], total: 1 });
     await fixture.whenStable();
 
-    // Browsing carries no role restriction, so the list, the filters and the export all stay.
+    // Every production role may browse, so the list, the filters and the export all stay.
     expect(root.textContent).toContain('ORD-2001');
     expect(findButton(root, 'خروجی اکسل')).toBeDefined();
     expect(root.querySelector('[aria-label="جزئیات ORD-2001"]')).not.toBeNull();

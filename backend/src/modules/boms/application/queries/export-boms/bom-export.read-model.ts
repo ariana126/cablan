@@ -4,7 +4,7 @@ import { ApprovalStatus } from '@boms/domain/value/approval-status';
 // filtered daily BOM, unpaginated, with its full composition. Deliberately
 // narrower than `BomDetail` — no `id`/`standardBomId`, since it only becomes
 // spreadsheet rows (`infrastructure/spreadsheet/bom-export-grid.ts`) and never
-// links back to a single BOM. See src/modules/boms/CLAUDE.md.
+// links back to a single BOM.
 // `weight` is `null` for a line never weighed (issue #136).
 export class BomExportMaterial {
   constructor(

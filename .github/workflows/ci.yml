@@ -94,7 +94,7 @@ jobs:
 
   # Temporarily disabled (2026-12-22). To re-enable, restore the condition the other gates use:
   #   if: ${{ !inputs.acceptance-only }}
-  # and follow the steps in CLAUDE.md, "Continuous integration".
+  # and follow the steps in docs/ci.md.
   accessibility:
     name: Check accessibility
     if: false

@@ -210,7 +210,7 @@ const actionOf = (label: string): AuditAction => {
 
 /**
  * The list the actor viewed holds an entry by that persona, of that record type and that action —
- * viewed again for a few seconds while the entry is projected. The label itself («ثبت روش تولید
+ * viewed again for a few seconds while it doesn't. The label itself («ثبت روش تولید
  * جدید با کد MI "MI-100"», «تغییر متراژ استاندارد از "305" به "310"») is the page's wording of the
  * entry; the API carries the record type and action it is built from, which is what is compared.
  */

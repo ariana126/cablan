@@ -25,7 +25,7 @@ import { PrismaOrderReadRepository } from './persistence/order-read.repository';
 
 // No import of `ManufacturingInstructionsModule` here, mirroring how `ManufacturingInstructionsModule`
 // itself doesn't import `ProductsModule` for the same cross-module QueryBus
-// reason (see src/modules/manufacturing-instructions/CLAUDE.md): `CqrsModule.forRoot()` is
+// reason: `CqrsModule.forRoot()` is
 // `@Global()` (see `AppModule`), and its handler discovery scans every
 // provider reachable from the root module, not just this module's own
 // `imports`. As long as `ManufacturingInstructionsModule` is mounted somewhere in the app

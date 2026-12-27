@@ -575,8 +575,8 @@ export class StandardBomsPage {
    * `core/identity/permissions.ts` is where that rule lives; the role comes from `GET /users/me`,
    * already resolved by `guardedRoute` before this page is constructed.
    *
-   * It gates the affordances only, never the list: browsing is open to every authenticated user and
-   * is served by `POST /standard-boms/report`, which carries no role restriction at all.
+   * It gates the affordances only, never the list: browsing is `POST /standard-boms/report`, which
+   * is open to every production role but the QC Inspector.
    */
   protected readonly canManage = computed(() => canManageStandardBoms(this.currentUser.role()));
 

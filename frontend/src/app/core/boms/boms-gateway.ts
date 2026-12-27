@@ -92,12 +92,12 @@ function toAppBom(item: BomControllerList200Item): AppBom {
 /**
  * QC-Inspector-, Management- and System-Admin-only access to registering, editing or deleting a
  * daily BOM — see `features/boms` for how the UI turns a 403 from those calls into an access-denied
- * state. Unlike its sibling gateways, listing carries no role restriction at all (any authenticated
- * user may browse), so there is no page-wide "forbidden" state to compute from this gateway's `list`
- * call — only from an actual register/edit/delete attempt. Registering or editing never creates a
- * `Component`/`Material` master row: the composition is always cloned server-side from the
- * referenced standard BOM's *current* composition, and this gateway only ever sends the
- * `(componentId, materialId, weight)` triples the caller picked — see `backend/src/modules/boms/CLAUDE.md`.
+ * state. Listing is open to every production role, who are all the page's visitors, so there is no
+ * page-wide "forbidden" state to compute from this gateway's `list` call — only from an actual
+ * register/edit/delete attempt. Registering or editing never creates a `Component`/`Material` master
+ * row: the composition is always cloned server-side from the MI's, and this gateway only ever sends
+ * the `(componentId, materialId, weight)` triples the caller picked — see
+ * `backend/src/modules/boms/CLAUDE.md`.
  */
 @Injectable({ providedIn: 'root' })
 export class BomsGateway {

@@ -1,8 +1,7 @@
 import { Identity } from '@framework/domain';
 
-// The finite set this module recognises, spelled out in
-// src/modules/audit-logging/CLAUDE.md's brief: every mutating event wired up
-// across the four source modules maps to exactly one of each. Stored as a
+// The finite set this module recognises: every mutating event wired up across
+// the source modules maps to exactly one of each. Stored as a
 // plain `String` column (see prisma/schema/audit-logging.prisma), the same
 // convention `app_user.role` already uses — the finite set is enforced here,
 // in the application layer, not by a Prisma enum.
@@ -246,7 +245,7 @@ export abstract class AuditLogRepository {
    * edit and the revocation it caused, written in one transaction) come
    * newest-recorded first. Never joins or selects
    * `AuditLogEntryChange` rows — that is what keeps this query "optimized"
-   * for a list, per src/modules/audit-logging/CLAUDE.md: a client viewing the
+   * for a list: a client viewing the
    * list never pays for change rows it isn't displaying.
    */
   abstract search(

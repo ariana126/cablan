@@ -196,8 +196,8 @@ function toAppStandardBomDetail(item: StandardBomDetailResponse): AppStandardBom
 /**
  * The "گزارشگیر" (Reporter) role's own read side of the standard-BOM domain — a different endpoint
  * family from `StandardBomsGateway`'s (`GET /standard-boms`, register/edit/delete). Browsing the
- * report carries no role restriction (mirrors `boms/CLAUDE.md`'s reasoning), paginates and filters
- * server-side, and never fetches or holds the full dataset.
+ * report is open to every production role but the QC Inspector, paginates and filters server-side,
+ * and never fetches or holds the full dataset.
  *
  * The reporting methods use `HttpClient` directly because the generated `StandardBomsService`
  * currently only covers the management endpoints — `POST /api/standard-boms/report`,

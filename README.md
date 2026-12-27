@@ -58,5 +58,5 @@ Environment branches, promoted by fast-forward only. Work lands on `main`, which
 `make promote-staging` moves it to `staging`: the full CI runs there, then the production images
 are built once and run on a production-like staging environment on the team server, behind its
 login. `make promote-production` moves `staging` to `production`, which ships those same images to
-Hamravesh — and refuses any commit staging never ran. See the root `CLAUDE.md`, "Branches and
-environments", and ADR 0010.
+Hamravesh — and refuses any commit staging never ran. See
+[docs/deployment.md](docs/deployment.md) and ADR 0010.

@@ -1,7 +1,7 @@
 # The staging environment: the production images deploy-staging.yml built and pushed, run on the
 # team server with their own persistent Postgres. Only the frontend is published, and only on
-# loopback — nginx on :18091 (behind Authelia) is the one way in. See the root CLAUDE.md,
-# "Branches and environments".
+# loopback — nginx on :18091 (behind Authelia) is the one way in. See
+# docs/deployment.md.
 name: cablan-staging
 
 # Docker's json-file driver keeps a container's log forever, and these containers run for days on a

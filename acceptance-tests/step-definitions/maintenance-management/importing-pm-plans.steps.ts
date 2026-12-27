@@ -26,7 +26,7 @@ import {
 } from '../../screenplay/maintenance-management/pm-plan-excel';
 import { statementsAboutPmPlansAre } from '../../screenplay/common/pm-plan-statement-context';
 
-// importing-pm-plans.feature (issue #127). Doors (acceptance-tests/CLAUDE.md): the active
+// importing-pm-plans.feature (issue #127). Doors (screenplay/maintenance-management/CLAUDE.md): the active
 // «… بارگذاری (و تایید) می کند» `When`s upload a real `.xlsx` through `/pm-plans`' «بارگذاری از
 // اکسل» and read the check dialog it opens; the «تلاش …» outline and the passive preconditions go
 // through `POST pm-plan-imports[/preview]`. What the import *reported* is read off that dialog; what

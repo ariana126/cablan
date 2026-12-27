@@ -201,7 +201,7 @@ function toAppBom(detail: AppBomDetail): AppBom {
  * and exporting are the گزارشگیر role's read side; registering, editing and deleting are the
  * کنترلگر's write side; both act on the one list. There is no separate `/boms/report`.
  *
- * Listing carries no role restriction at all (any authenticated user may browse), so the role
+ * Listing is open to every production role, who are all the page's visitors, so the role
  * decides only which *actions* the page offers, never whether it renders: `canManage()` hides
  * افزودن, ویرایش and حذف from a گزارشگیر, on the rows and on the detail card alike, and leaves the
  * table, the filters and the Excel export exactly where they are.
@@ -766,8 +766,8 @@ export class BomsPage {
    * is a *wider* set than the standard-BOM page's, which excludes the QC inspector. The role comes
    * from `GET /users/me`, already resolved by `guardedRoute` before this page is constructed.
    *
-   * It gates the affordances only, never the list: browsing is open to every authenticated user and
-   * is served by `POST /boms/report`, which carries no role restriction at all.
+   * It gates the affordances only, never the list: browsing is `POST /boms/report`, which is open to
+   * every production role.
    */
   protected readonly canManage = computed(() => canManageBoms(this.currentUser.role()));
 

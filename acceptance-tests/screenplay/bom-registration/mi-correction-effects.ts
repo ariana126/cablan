@@ -451,7 +451,7 @@ export const EnsureDailyBomComponentIsMadeOf = (
 // The audit log
 
 const AUDIT_PAGE_SIZE = 100;
-/** Projection is fire-and-forget, so an absent entry is watched for a moment. */
+/** How long an absent entry is watched for (`audit-log-details.ts#pollForANewAuditEventId`). */
 const AUDIT_SETTLE_MILLISECONDS = 1_500;
 
 const theEntriesOfRecord = async (
@@ -529,7 +529,7 @@ const TheCorrectionEntryOf = (miCode: string) =>
 
 /**
  * Every new `Edited` entry of the MI — polled for until there is one, then watched for a moment
- * more (projection is fire-and-forget), so a correction logged as two entries shows as two.
+ * more, so a correction logged as two entries shows as two.
  */
 const TheNewCorrectionEntriesOf = (miCode: string) =>
   Question.about(

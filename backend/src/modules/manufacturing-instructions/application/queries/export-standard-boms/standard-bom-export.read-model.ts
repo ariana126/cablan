@@ -3,9 +3,7 @@
 // narrower than `StandardBomDetail` — no `id`, and no `componentId`/
 // `materialId` on the composition lines, since it only becomes spreadsheet
 // rows (`infrastructure/spreadsheet/standard-bom-export-grid.ts`) and never
-// links back to a single standard BOM. See
-// src/modules/manufacturing-instructions/CLAUDE.md and `boms/CLAUDE.md`'s own
-// `BomExportItem`, which this mirrors.
+// links back to a single standard BOM. Mirrors `boms`' `BomExportItem`.
 export class StandardBomExportMaterial {
   constructor(
     public readonly name: string,

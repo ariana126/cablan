@@ -15,8 +15,7 @@ import { Identity } from '@framework/domain';
 // a scripted response, rather than asserting call-by-call on a generic spy.
 // It does not replicate `PrismaBomReportRepository`'s own filtering/
 // pagination/sorting SQL — that translation is infrastructure-specific and
-// is exercised by a real request against Postgres instead (see
-// src/modules/boms/CLAUDE.md), never by reimplementing it here.
+// is exercised against Postgres instead, never by reimplementing it here.
 export class InMemoryBomReportRepository extends BomReportRepository {
   public lastSearchCriteria: BomReportCriteria | undefined;
   public lastDetailId: Identity | undefined;

@@ -13,7 +13,7 @@
  * The conversion algorithm (`jalCal`/`g2d`/`d2g` below) is the well-known one behind the `jalaali-js`
  * package (MIT), reproduced here rather than pulled in as a dependency: this suite has no existing
  * date-library dependency to build on, and a `package.json` change means a regenerated
- * `package-lock.json` — a guarded, generated file (`acceptance-tests/CLAUDE.md`'s "Generated files
+ * `package-lock.json` — a guarded, generated file (the root `CLAUDE.md`'s "Generated files
  * are guarded") — which isn't warranted for one small, pure, unit-verifiable function. Verified by
  * hand against the well-known fact that Nowruz 1403 fell on 20 March 2024: `jalaaliToGregorian(1403,
  * 1, 1)` returns `{ gy: 2024, gm: 3, gd: 20 }`, and every date this suite's own background tables use

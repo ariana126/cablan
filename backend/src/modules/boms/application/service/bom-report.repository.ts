@@ -127,8 +127,7 @@ export interface BomDetailRecord {
 // filtered daily BOM, unpaginated, with its full composition — but no `id`,
 // since nothing downstream (the spreadsheet shaping in
 // `infrastructure/spreadsheet/`) needs it. Its `standardBomId` is the pin the
-// «اختلاف با استاندارد» cell is computed against (ADR 0011). See
-// src/modules/boms/CLAUDE.md.
+// «اختلاف با استاندارد» cell is computed against (ADR 0011).
 // The cloned `materialId`/`componentId` pair is carried so the export can
 // leave an unmeasured line's standard weight out of the comparison (issue
 // #136); neither reaches the spreadsheet.

@@ -22,7 +22,8 @@ Generated with [Angular CLI](https://github.com/angular/angular-cli) version 21.
 | `/profile` | The signed-in account, behind `authGuard`                                       |
 
 Sign-up, log-in and log-out are the app's one vertical slice, against the API's `/api/users`,
-`/api/auth/login` and `/api/users/me`. `CLAUDE.md` covers how the token is held and attached.
+`/api/auth/login` and `/api/users/me`. `src/app/core/CLAUDE.md` covers how the token is held and
+attached.
 
 ## Commands
 

@@ -65,8 +65,7 @@ const legacyRegisterRequestBody = (details: NewBomDetails) => ({
   // `RegisterBomDto` (backend/src/modules/boms/infrastructure/http/controllers/bom/dto/
   // register-bom.dto.ts) takes the standard BOM's MI code, not its id — `boms` resolves it to an
   // id server-side via `GetStandardBomByMiCodeQuery`, deliberately never importing
-  // `standard-boms`' own id-keyed lookup (see `backend/src/modules/boms/CLAUDE.md`'s "Why the
-  // cross-module query is keyed by MI code, not by id"). `standardBomId` is a real field on
+  // `standard-boms`' own id-keyed lookup. `standardBomId` is a real field on
   // `NewBomDetails`/the read model, but only ever the *response*'s shape, never the request's.
   ...(details.miCode !== '' ? { miCode: details.miCode } : {}),
   orderNumber: details.orderNumber,

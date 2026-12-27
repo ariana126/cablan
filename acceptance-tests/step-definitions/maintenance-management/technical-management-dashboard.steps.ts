@@ -39,7 +39,7 @@ import {
 } from '../../screenplay/maintenance-management/pm-dashboard-fixtures';
 
 // technical-management-dashboard.feature (issue #89, «داشبورد مدیریتی فنی»). Door split
-// (acceptance-tests/CLAUDE.md's table): every «… داشبورد مدیریتی فنی را … مشاهده می کند» opens
+// (screenplay/maintenance-management/CLAUDE.md): every «… داشبورد مدیریتی فنی را … مشاهده می کند» opens
 // `/pm-dashboard` in the browser, choosing «بازه زمانی» and «تجهیز» when the step names them (the
 // page's default, «30 روز اخیر» and «همه تجهیزات», otherwise), and every `Then` reads that page.
 // The «تلاش …» attempt is `GET pm-dashboard` over the API (403). Every `Given` is a precondition

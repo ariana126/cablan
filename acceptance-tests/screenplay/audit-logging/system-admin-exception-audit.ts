@@ -42,8 +42,7 @@ import {
  *
  * API throughout, as the rest of this feature: the correction precondition is
  * `PATCH materials/:id` with `applyToRelatedRecords: true` (`record-correction.ts`), waited on until
- * its entry is projected (projection is fire-and-forget — `audit-log-details.ts
- * #pollForANewAuditEventId`); the facts read `POST audit-log` and `GET audit-log/:id/changes`.
+ * its entry is in the log (`audit-log-details.ts#pollForANewAuditEventId`); the facts read `POST audit-log` and `GET audit-log/:id/changes`.
  */
 
 /** The audit entry each label of «رویداد «…» …» names. */
@@ -218,8 +217,8 @@ export const EnsureTheCorrectionWasLogged = (
 
 /**
  * «رویداد «…» توسط {actor} در لیست رویدادهای سیستم باشد» — the unfiltered list holds an entry of
- * that kind by that persona. The list the `When` viewed is read first; since projection is
- * fire-and-forget, it is viewed again for up to 5 s before the step gives up.
+ * that kind by that persona. The list the `When` viewed is read first; while it
+ * holds none, it is viewed again for up to 5 s before the step gives up.
  */
 export const ensureTheListHoldsAnEventLabelled = async (
   actor: Actor,

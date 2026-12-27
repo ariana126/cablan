@@ -567,7 +567,7 @@ Then(
 // API throughout, like the rest of this feature. «اینکه مواد اولیه … با کد … در محصول … استفاده
 // شده باشد» is registring-material's (it reuses the background's «مسی», registered with «M-100»);
 // «اکنون … ساعت … باشد» is step-definitions/common.steps.ts. The correction precondition waits until
-// its entry is projected (`system-admin-exception-audit.ts`).
+// its entry is in the log (`system-admin-exception-audit.ts`).
 
 Given(
   '{actorName} نام و کد مواد اولیه {string} را به {string} و {string} تغییر داده و اعمال آن در اطلاعات و سوابق مرتبط را تایید کرده باشد',
@@ -608,7 +608,7 @@ Then(
 // «فعالیت … در برنامه تجهیز … (غیرفعال شده) باشد», «انجام … برای موعد … در … ثبت شده باشد» and
 // «تجهیز … کنار گذاشته شده باشد» are maintenance-management's (step-definitions/maintenance-
 // management/). The `Then` reads the list the `When` viewed, viewing it again for a few seconds
-// while the entry is projected.
+// while the entry isn't there.
 
 // The outline's «<وضعیت پیشین>» when the action needs nothing more than the plan and its recording:
 // a statement that holds by construction, so there is nothing to set up.

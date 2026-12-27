@@ -125,7 +125,7 @@ jobs:
   # Asks the team server to deploy, over SSH. The key is forced to run one root-owned script there
   # (deploy/staging/remote-deploy.sh): it takes the commit SHA, refuses any commit that isn't on
   # staging, and runs `make staging/deploy`. The stack's secrets live in an env file on the server,
-  # outside the repo — see the root CLAUDE.md, "Branches and environments".
+  # outside the repo — see docs/deployment.md.
   deploy:
     name: Deploy to staging
     needs: [ci-passed, build-backend, build-frontend]

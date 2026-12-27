@@ -19,8 +19,8 @@ import { LastResponse } from '@serenity-js/rest';
  *
  * ASSUMPTION: every such list in this frontend renders through Angular Material's `mat-table`,
  * whose data rows carry the `.mat-mdc-row` class — distinct from the header row's own
- * `.mat-mdc-header-row` — regardless of which entity the table lists. `CLAUDE.md` confirms the
- * frontend is Angular Material 21 throughout, which is what makes one class-based assumption safe
+ * `.mat-mdc-header-row` — regardless of which entity the table lists. The
+ * frontend is Angular Material throughout, which is what makes one class-based assumption safe
  * to share across features that otherwise know nothing about each other's markup.
  */
 const CurrentListRows = () =>

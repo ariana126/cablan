@@ -228,14 +228,9 @@ const StageAnAuditEntry = (entry: StagedAuditEntry): Task =>
 
 /**
  * Polls for an `action` audit entry `AuditLogProjector` writes for `recordId` — one whose id is not
- * among `alreadyKnown` — rather than reading it after a single `ViewAuditLog.viaApiUsing` call:
- * `backend/src/modules/audit-logging/CLAUDE.md` documents projection as fire-and-forget —
- * `PrismaEntityRepository.save()` never awaits `EventBus.publishAll()`, so the HTTP response to the
- * mutation a fixture just performed can reach this suite before the corresponding audit row has
- * actually been written. Every OTHER read of the audit log in this feature (the full background's
- * own list/filter scenarios) has several further awaited HTTP calls happen first — plenty of time
- * for that write to land — so it is the fixtures acting right before a details step that need to
- * wait for it explicitly.
+ * among `alreadyKnown`. The poll, and the other waits for an entry in this suite, date from when the
+ * entry was written after the change's answer. It is now written in the change's own transaction
+ * (`backend/src/modules/audit-logging/CLAUDE.md`).
  *
  * `alreadyKnown` is what tells a new event from an older one of the same kind on the same record —
  * the edit examples edit a daily BOM the background's row 9 already edited once

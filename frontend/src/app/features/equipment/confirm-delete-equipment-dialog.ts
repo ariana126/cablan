@@ -23,9 +23,9 @@ export interface ConfirmDeleteEquipmentDialogData {
 }
 
 /**
- * The System Admin's deletion of retired equipment (issue #110) — the one cascade in the product:
- * the equipment, every plan row (active and deactivated) and every execution recorded on it go
- * together, and its name is free again. So the confirmation first reads what goes — the folder and
+ * The System Admin's deletion of retired equipment (issue #110). It cascades: the equipment,
+ * every plan row (active and deactivated) and every execution recorded on it go together, and its
+ * name is free again. So the confirmation first reads what goes — the folder and
  * its history — and says it, rows by activity and executions by count, before «حذف تجهیز» can be
  * pressed. A refusal (`equipment-not-retired`, …) is the dialog's alert; it stays open.
  */

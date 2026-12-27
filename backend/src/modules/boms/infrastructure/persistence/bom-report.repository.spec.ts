@@ -6,7 +6,7 @@ import { toExportRecord, toWhereInput } from './bom-report.repository';
 // once `components`/`materials` are included — built by hand here rather
 // than through Prisma, mirroring `bom.repository.spec.ts`'s `bomRecord()`,
 // since this transformation is the only part of `exportRecords()` that is
-// unit-testable without a real database (see src/modules/boms/CLAUDE.md and
+// unit-testable without a real database (see
 // `handbook:test-guideline`'s "Database Testing").
 function bomWithComposition(
   overrides: Partial<Parameters<typeof toExportRecord>[0]> = {},

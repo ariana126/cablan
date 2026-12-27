@@ -29,7 +29,7 @@ import {
 } from '../../screenplay/bom-registration/material-details';
 import { statementsAboutMaterialsAre } from '../../screenplay/common/material-statement-context';
 
-// Doors (acceptance-tests/CLAUDE.md): the active, non-«تلاش» `When`s drive `/materials` and its
+// Doors (screenplay/bom-registration/CLAUDE.md): the active, non-«تلاش» `When`s drive `/materials` and its
 // change-list dialog; so does the passive «اینکه … اکسلی بارگذاری کرده باشد که لیست تغییرات آن …
 // است», because the `When` after it removes rows from and confirms the dialog that upload left
 // open. The «تلاش …» attempt goes through the API. Facts about the system's materials are read over
