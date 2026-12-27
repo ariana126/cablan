@@ -1,6 +1,6 @@
 # CLAUDE.md restructure and the move to superpowers
 
-Status: awaiting approval.
+Status: approved 2026-12-27.
 
 ## Intent
 
@@ -221,6 +221,12 @@ is listed for the owner, who accepts it or not **before** the work lands.
 - The guard hook's message and code comments that point at a section which moves are updated.
 - `CLAUDE.local.md` mentions `develop-feature` step 6. It is untracked, so it is edited in the main
   checkout and is in no commit.
+
+### 7. Order against other work
+
+The restructure lands before the planned feature `finance-proforma-items`, whose plan is already adapted
+to it. No other build starts while it runs, or a merge could bring deleted text back or lose a new trap.
+If `main` gains a `CLAUDE.md` change anyway, that change is re-applied by hand to the text's new home.
 
 ## Pruning, safely
 
