@@ -162,14 +162,14 @@ opens as usual».
     read still answers.
   - The truncate hook (`FinanceTestDataReset`) clears both.
   - Reason: the third scenario needs the lines, and only the lines, to fail.
-- **Docs.** Finance's `CLAUDE.md` gains the route and a short "Pro-forma lines" section. The
-  frontend's `CLAUDE.md` gains whatever it lists for finance pages. The OpenAPI spec is regenerated
-  and synced.
+- **Docs.** The OpenAPI spec is regenerated and synced. A `CLAUDE.md` changes only for a trap or a reason
+  the code doesn't say, in the finance file of the project concerned (root `CLAUDE.md`, "Keeping these
+  files small").
 
 ## What's left to the builder
 
 - The Nosa columns and joins above. The builder writes down what they found in the SQL file's doc
-  comment and in finance's `CLAUDE.md`, marked "checked by hand on staging <date>" only once that
+  comment, and any trap in the finance `CLAUDE.md` that holds the Nosa notes, marked "checked by hand on staging <date>" only once that
   check is done.
 - If Nosa has no unit-price column at all, stop and ask a technical person. Don't derive it by
   dividing, which can round.

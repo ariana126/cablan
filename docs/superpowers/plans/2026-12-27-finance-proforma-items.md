@@ -20,8 +20,16 @@ Cucumber + Serenity/JS.
 
 **Spec:** [the design](../specs/2026-12-27-finance-proforma-items-design.md). Read it first,
 especially "Technical decisions" and "Decided by the technical person". Read
-`backend/src/modules/finance/CLAUDE.md`, `backend/CLAUDE.md`, `frontend/CLAUDE.md` and
-`acceptance-tests/CLAUDE.md` before touching each project.
+the `CLAUDE.md` of each project before touching it, and the nested ones for finance:
+`backend/src/modules/finance/`, `frontend/src/app/features/finance/` and
+`acceptance-tests/screenplay/finance/`.
+
+**Built after** [the `CLAUDE.md` restructure](../specs/2026-12-27-claude-md-restructure-design.md) has
+landed: it creates the last two of those files.
+
+**Who builds what:** Tasks 1–3 `backend-engineer`, Task 4 `frontend-engineer`, Task 5 `qa-engineer`.
+Each stays in its own project. The main session runs `make sync-api-contract` after Task 2, and Task 6
+is by hand.
 
 ## Global Constraints
 
@@ -47,8 +55,10 @@ especially "Technical decisions" and "Decided by the technical person". Read
 - The route is `FINANCE_ROLES`. Every other role gets 403.
 - Nothing is persisted: no migration, event or audit entry.
 - The list page and `PROFORMAS_SINCE_SQL` are unchanged.
-- Before calling any task done: `make run-guardrails` green (root `CLAUDE.md`, "Definition of
-  done").
+- Each task runs its own checks. The whole feature is done by root `CLAUDE.md`'s "Definition of done",
+  run once, after the whole-branch review.
+- `CLAUDE.md` files follow root's "Keeping these files small": add only a trap or a reason the code
+  and the design don't say, in the finance file of the task's own project, and nothing if there is none.
 
 ## Review Focus
 
@@ -143,7 +153,8 @@ especially "Technical decisions" and "Decided by the technical person". Read
 - Modify: `backend/src/modules/finance/infrastructure/testing/finance-testing.controller.ts`, a new
   `dto/seed-proforma-lines.dto.ts`, `finance-test-data-reset.ts`
 - Test: `backend/src/modules/finance/infrastructure/proforma-lines.http.spec.ts`
-- Regenerate: `make generate-swagger`, then `make sync-api-contract`, in that order
+- Regenerate: `make generate-swagger`. The main session then runs `make sync-api-contract` and commits
+  the frontend's copy, before Task 4.
 
 **Interfaces:**
 - Consumes: Task 1's `proformaLines`, `ProformaLine` and `proformaLinesTotal`.
@@ -180,8 +191,8 @@ especially "Technical decisions" and "Decided by the technical person". Read
     documents the 404 and 503.
   - The test doors call Task 1's methods. The reset clears the lines and sets availability back to
     true.
-- [ ] **Step 4: Run the tests again.** Expected: PASS. `make lint-swagger` and
-  `make lint-api-contract` are green.
+- [ ] **Step 4: Run the tests again.** Expected: PASS. `make lint-swagger` is green. After the
+  main session's sync, so is `make lint-api-contract`.
 - [ ] **Step 5: Commit.** `feat(finance): GET /finance/proformas/:reference/lines`
 
 ### Task 3: The Nosa adapter
@@ -189,6 +200,8 @@ especially "Technical decisions" and "Decided by the technical person". Read
 **Files:**
 - Create: `backend/src/modules/finance/infrastructure/nosa/proforma-lines.sql.ts`
 - Modify: `backend/src/modules/finance/infrastructure/nosa/nosa-sales-documents.ts`
+- Modify, only for a trap Step 1 turns up (what `prtr_TransKind` means, say) and for the "not yet checked
+  by hand on staging" status: the finance `CLAUDE.md` that holds the Nosa notes
 
 **Interfaces:**
 - Consumes: the `ProformaLine` value from Task 1.
@@ -298,7 +311,7 @@ then on staging.
   `make lint-accessibility` are green.
 - [ ] **Step 5: Commit.** `feat(frontend): a pro-forma's lines on its page`
 
-### Task 5: Automate the scenarios, and the docs
+### Task 5: Automate the scenarios
 
 **Files:**
 - Modify: `acceptance-tests/specs/finance/proforma-items.feature`: remove the
@@ -311,10 +324,6 @@ then on staging.
     `LetProformaLinesBeUnreadable()`, calling Task 2's doors
   - `ui/proforma-page.ts`: the «اقلام» table, its footer and its alert
   - a `finance/proforma-items.ts` of tasks and questions
-- Modify: `backend/src/modules/finance/CLAUDE.md` (the endpoint table row and a "Pro-forma lines"
-  section: port, SQL with its tables, test doors, verification status), `frontend/CLAUDE.md`
-  wherever it lists the pro-forma page's sections, and `acceptance-tests/CLAUDE.md` if it lists
-  the finance test doors.
 
 **Interfaces:**
 - Consumes: Tasks 2 and 4. The existing steps «اینکه تاریخ شروع مالی … باشد», «پیش‌فاکتورهای زیر
@@ -335,20 +344,19 @@ then on staging.
   - Then `'در بخش اقلام پیغام {string} نشان داده شود'`: the alert inside the «اقلام» section.
 - [ ] **Step 2: Run `make acceptance-tests/check-steps`.** Expected: every step has exactly one
   match.
-- [ ] **Step 3: Run the feature.** `make run-acceptance-tests` scoped to
-  `specs/finance/proforma-items.feature` (`acceptance-tests/CLAUDE.md`, "Commands"). Expected: 3
-  scenarios pass and none is pending. Then run `make acceptance-scope` and the finance area.
-- [ ] **Step 4: Update the docs.** Write the three `CLAUDE.md` updates listed under Files.
-- [ ] **Step 5: Run `make run-guardrails`.** Expected: green, or a green scoped CI run as root
-  `CLAUDE.md` allows.
-- [ ] **Step 6: Commit.** `feat(acceptance): a pro-forma's lines`, then
-  `docs(finance-proforma-items): update CLAUDE.md files`
+- [ ] **Step 3: Run the feature**, only `specs/finance/proforma-items.feature`
+  (`acceptance-tests/CLAUDE.md`, "Commands"). Expected: 3 scenarios pass and none is pending. Where
+  heavy checks run in CI, report it as left to the main session, which dispatches it.
+- [ ] **Step 4: Commit.** `feat(acceptance): a pro-forma's lines`
+
+After Task 5 the main session has the whole branch reviewed, then meets the Definition of done
+(`make acceptance-scope` gives the floor) and lands the work.
 
 ### Task 6: Check by hand on staging
 
 - [ ] **Step 1:** After promotion to staging, open two pro-formas: one with a discount, and one with
   an addition or deduction line if Nosa has one. Compare «اقلام» with Nosa's printed pro-forma, and
   «جمع اقلام» with «مبلغ نهایی (ریال)».
-- [ ] **Step 2:** Replace "not yet checked by hand on staging" in the SQL doc comment and in finance's
-  `CLAUDE.md` with "checked by hand on staging <date>". Commit
+- [ ] **Step 2:** Replace "not yet checked by hand on staging" in the SQL doc comment and in the
+  finance `CLAUDE.md` that holds the Nosa notes with "checked by hand on staging <date>". Commit
   `docs(finance): pro-forma lines checked on staging`.
