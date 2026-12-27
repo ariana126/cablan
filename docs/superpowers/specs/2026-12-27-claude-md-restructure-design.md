@@ -28,6 +28,8 @@ Separately, the owner wants the superpowers workflow used to its fullest instead
 - Changing how any product code behaves. Only comments that point at moved text may change.
 - Changing CI, the deploys, the guardrails or the definition of done.
 - Rewriting the existing designs, plans and retros that mention `/develop-feature`. They are history.
+- `cablan-director`. Its build sessions follow this repository's rules, and section 1 covers what they
+  need, so its prompts don't change.
 - `cablan-github-automation`. It is deprecated and won't run again, so its use of the command is left.
 
 ## What would make this a failure
@@ -79,8 +81,18 @@ delegation". This is its content; the wording may be tightened:
 >   never before: a review after a green run costs a second run.
 > - **Reviewers of backend `domain/` and `application/` tasks** also invoke `bookshelf:ddd-book` and
 >   `bookshelf:implementing-ddd-book`.
-> - **A `.feature` file is agreed input.** Agents never edit one. If an approved one must change, say so
->   in the final report and the commit body.
+> - **The text of a `.feature` file is agreed.** No agent changes it. Making agreed scenarios live is
+>   part of `qa-engineer`'s task: remove `@planned` and `@task-<slug>`, merge a `.planned.feature` file
+>   into its original, and remove what the spec's "Scenarios" table lists as replaced or removed. If an
+>   approved text must change, say so in the final report and the commit body.
+> - **Landing.** Task commits stay on the work branch. On `main` the work is squashed into
+>   `docs(<feature>): design and plan` (unless already there), `feat(…)` or its like, and
+>   `docs(<feature>): …` for the `CLAUDE.md` files if they changed. In the finishing skill's menu,
+>   "merge" means this. The tree that lands is the one the green run checked, so it isn't tested again;
+>   if `main` moved, rebase and re-run first. With a person present, show the messages before committing.
+> - **When nobody is watching** (Cablan Director's build sessions, say) and the spec and plan are agreed,
+>   don't stop for approval, the finishing menu or the commit messages: decide, note it in the report,
+>   and land on `main` as the session's own instructions say.
 
 Then a **design checklist**, one line each, for what earlier features paid for with a CI round:
 
@@ -150,6 +162,7 @@ Everything is pruned before it is moved.
 | checklist items on dependency direction, bulk writes and locks, idempotency keys, precision, optional-value filters, reads over growing tables, test-only ports | `backend/CLAUDE.md` |
 | lessons on fixtures, `When`s asserting their answer, triage from raw results | `acceptance-tests/CLAUDE.md` |
 | lessons on QA's `ASSUMPTION` locators | `acceptance-tests/CLAUDE.md` only; `frontend/` never names that project |
+| the commit sequence | root, section 1 |
 | tips on CI run IDs, `gh run watch`, follow-up branches | `CLAUDE.local.md` |
 | lost or stalled agents | root, two or three lines |
 | `--auto`, fixed steps, the retro format | deleted; existing retros stay |
@@ -165,6 +178,7 @@ Everything is pruned before it is moved.
 | each feature section | `frontend/src/app/features/<feature>/CLAUDE.md` |
 | shared maintenance rules | `features/pm-plans/CLAUDE.md` |
 | shared Production QC rules | `features/qc-executions/CLAUDE.md` |
+| text on `core/` and `ui/` that doesn't fit the project file | `frontend/src/app/core/CLAUDE.md`, `frontend/src/app/ui/CLAUDE.md` |
 | **`backend/`** | |
 | every existing file | stays where it is, pruned to its limit |
 
@@ -180,8 +194,11 @@ Everything is pruned before it is moved.
 - the definition of done, including when a scoped run counts, and that accessibility is off in CI;
 - generated files are regenerated, not edited.
 
-A backend module that can't fit in 15 KB is split by folder where a part stands alone, such as
-`finance/infrastructure/nosa/CLAUDE.md`.
+A file that can't fit its limit after pruning is split by folder where a part stands alone, such as
+`finance/infrastructure/nosa/CLAUDE.md` or a folder of `backend/src/framework/`. One that is still over
+is listed for the owner, who accepts it or not **before** the work lands.
+
+`CLAUDE.local.md` keeps its flow (wip branch, dispatched CI, squash); section 1 agrees with it.
 
 ### 5. The agents
 
@@ -190,6 +207,8 @@ A backend module that can't fit in 15 KB is split by folder where a part stands 
   file in its folder is opened with Read, so a shell `cat` doesn't bring it in.
 - "What one dispatch covers" loses the plan-only mode and the layer checkpoints, which belonged to the
   old command. A dispatch is one plan task. The order of layers within a task stays.
+- `qa-engineer`'s first boundary allows the edits that make agreed scenarios live (section 1), and still
+  forbids changing a scenario's text.
 - All three invoke `superpowers:test-driven-development`, may commit their task on the work branch, and
   may edit their own project's `CLAUDE.md` files under the split rule.
 
