@@ -53,7 +53,8 @@ review packages repeat the commits.
 
 `docs/superpowers/runs/YYYY-MM-DD-<slug>.md`, with the date and slug of the feature's plan. **One record per
 feature**, even when one session builds several: each feature has its own `wip/…` branch, and every
-transcript row names the branch it was written on.
+transcript row names the branch it was written on. A session that did the work on its first branch, before
+the wip branch existed, needs that branch named too; the script warns about branches left out.
 
 | Part | Written by | Holds |
 | --- | --- | --- |
@@ -85,7 +86,7 @@ Two root `make` targets, with their script and tests in `scripts/run-records/`, 
 
 - **`make run-record PLAN=<plan file> BRANCH="<branch> …"`** creates the record or refreshes it. Running it
   again updates the script's figures, keeps everything a person or agent wrote, and keeps the saved ledger
-  if the workspace is gone.
+  if the workspace is gone. With the same branches it never replaces a saved figure with a smaller one.
 - **`make run-index`** writes `docs/superpowers/runs/README.md`: one row per record, newest first, with a link to
   its spec (or "none"), the outcome, duration, tokens, CI rounds, how many failed, and fix rounds.
 
