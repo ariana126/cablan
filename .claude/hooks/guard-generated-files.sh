@@ -45,6 +45,8 @@ case "$rel" in
     remedy='the accessibility audit'"'"'s output, rewritten by `make lint-accessibility`. Fix the page it grades — the audit itself is frontend/a11y/accessibility.spec.ts.' ;;
   frontend/dist/*)
     remedy='frontend build output. Rebuild it with `docker compose run --rm app npm run build` from frontend/ — note `make frontend/build` is Docker'"'"'s, it rebuilds the image.' ;;
+  docs/superpowers/runs/README.md)
+    remedy='the table of run records, built from the records beside it. Run `make run-index`; if it conflicts in a rebase, run it again instead of merging by hand.' ;;
   acceptance-tests/target/*)
     remedy='Serenity output, rewritten by `make run-acceptance-tests` and `make render-living-documentation`. It accumulates across runs — `rm -rf acceptance-tests/target/` to start clean.' ;;
   # Listed before the generic rule below, which would otherwise swallow it: syncing the frontend

@@ -9,7 +9,7 @@ PROJECTS := backend frontend acceptance-tests
 # refusal names a target that exists here and nothing starts before it.
 REFUSE_HEAVY = @if [ -n "$(CABLAN_HEAVY_CHECKS_IN_CI)" ]; then echo "make $@ runs in GitHub Actions on this machine (CABLAN_HEAVY_CHECKS_IN_CI is set). Dispatch CI on your wip branch: gh workflow run ci.yml --ref wip/<slug>. To run it here anyway: CABLAN_HEAVY_CHECKS_IN_CI= make $@" >&2; exit 1; fi
 
-.PHONY: help setup up down restart build ps lint fix-lint lint-styles fix-lint-styles format fix-format lint-architecture lint-swagger generate-swagger lint-api-contract sync-api-contract lint-accessibility run-unit-tests test-acceptance-scope acceptance-scope test-board-advance board-advance run-integration-tests run-acceptance-tests run-guardrails fix-violations render-living-documentation open-living-documentation migrate reset promote-staging promote-production FORCE
+.PHONY: help setup up down restart build ps lint fix-lint lint-styles fix-lint-styles format fix-format lint-architecture lint-swagger generate-swagger lint-api-contract sync-api-contract lint-accessibility run-unit-tests test-acceptance-scope acceptance-scope test-board-advance board-advance run-record run-index test-run-records run-integration-tests run-acceptance-tests run-guardrails fix-violations render-living-documentation open-living-documentation migrate reset promote-staging promote-production FORCE
 
 help: ## Show available commands
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-28s\033[0m %s\n", $$1, $$2}'
@@ -93,6 +93,7 @@ run-unit-tests: ## Run the backend and frontend unit tests (no running stack nee
 	@$(MAKE) -C acceptance-tests setup
 	docker compose -f acceptance-tests/docker-compose.yml run --rm check node --test scripts/check-steps.test.mjs
 	@$(MAKE) test-board-advance
+	@$(MAKE) test-run-records
 
 # Scoped acceptance runs (design: docs/superpowers/specs/2026-12-09-scoped-acceptance-ci-design.md).
 # The selector lives at the root because its map names all three projects. It runs on Node's
@@ -134,6 +135,32 @@ board-advance: ## Move a deploy's cards on the board (SHA=<sha> FROM="<column>" 
 	  | docker run --rm -i -e GH_TOKEN -v "$(CURDIR)":/repo -w /repo node:24-bookworm-slim \
 	    node scripts/board-advance/board-advance.mjs --owner "$(BOARD_OWNER)" --project "$(BOARD_PROJECT)" \
 	    --repo "$(BOARD_REPO)" --from "$(FROM)" --to "$(TO)" $(if $(DRY_RUN),--dry-run)
+
+# One record per feature of how its build went (design:
+# docs/superpowers/specs/2026-12-27-run-records-design.md). `gh` runs on the host, so no token enters
+# the container. Claude Code names a project's transcript folder after the main checkout's path, which
+# holds the git folder that every worktree shares. The transcripts are mounted only when they exist
+# (Docker would create the folder as root), and --user leaves the record owned by you.
+run-record: ## Create or refresh a feature's run record (PLAN=<plan file> BRANCH="<branch> ...")
+	@if [ -z "$(PLAN)" ] || [ -z "$(strip $(BRANCH))" ]; then \
+	  echo 'usage: make run-record PLAN=<plan file> BRANCH="<branch> ..."' >&2; exit 2; fi
+	@common=$$(git rev-parse --path-format=absolute --git-common-dir) || exit 1; \
+	prefix=$$(printf '%s' "$${common%/*}" | sed 's/[^A-Za-z0-9]/-/g'); \
+	transcripts="$${CLAUDE_CONFIG_DIR:-$$HOME/.claude}/projects"; \
+	set --; if [ -d "$$transcripts" ]; then set -- -v "$$transcripts":/transcripts:ro; fi; \
+	for b in $(BRANCH); do \
+	  runs=$$(gh run list --branch "$$b" --limit 100 \
+	    --json databaseId,workflowName,conclusion,status,createdAt,startedAt,updatedAt) && printf '%s\n' "$$runs" || echo unavailable; \
+	done | docker run --rm -i --user "$$(id -u):$$(id -g)" "$$@" -v "$(CURDIR)":/repo -w /repo node:24-bookworm-slim \
+	  node scripts/run-records/run-record.mjs --plan "$(subst $(CURDIR)/,,$(PLAN))" $(foreach b,$(BRANCH),--branch "$(b)") \
+	  --transcripts /transcripts --project-prefix "$$prefix"
+
+run-index: ## Rebuild the table that compares the run records
+	@docker run --rm --user "$$(id -u):$$(id -g)" -v "$(CURDIR)":/repo -w /repo node:24-bookworm-slim \
+	  node scripts/run-records/run-index.mjs
+
+test-run-records: ## Run the run-records scripts' tests
+	@$(SCOPE_NODE) --test 'scripts/run-records/*.test.mjs'
 
 # Backend-only, like lint-architecture. Unlike the other backend checks it needs a database, so it
 # starts the backend test stack — the same one run-acceptance-tests drives — and migrates it.
