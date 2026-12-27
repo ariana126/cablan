@@ -19,6 +19,8 @@ Designs in `docs/superpowers/specs/`: `2026-12-21-phone-top-bar-returns-on-scrol
   `endAlignedColumns` (`testing/end-aligned-columns.ts`) pins it in a spec.
 - **A row that opens something does it through one button or link** whose hit area is stretched over it. Never a
   `(click)` on the `tr`, which a keyboard can't reach.
+- **A table's footer cell with nothing in it still shows its column's label in the phone's cards.** Hide
+  `td[mat-footer-cell]:empty` below 40rem (`proforma-items.scss`).
 - **`PagedRows` takes the filtered rows and the signal of what filtered them** (`restartOn`). A new search then starts at
   the first page, while an edit keeps the page. Counts and empty states stay on the whole list. A list that keeps its
   rows on screen after a failed read hides the paginator itself.

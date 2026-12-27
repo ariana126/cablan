@@ -17,6 +17,8 @@ the rest of finance sees the `SalesDocuments` port. Each `*.sql.ts` says which t
 Remove a line once it is checked.
 
 - `proformaByReference`, with the payment method and description it adds.
+- `proformaLines`: run on a dev stack only, on 2026-12-27, and never compared with Nosa's screen or printed
+  pro-forma.
 - The linked invoices of a pro-forma: run on the dev stack only, and before the invoice's total was added to the
   query, so the total is unchecked anywhere. Also `invoicesByReferences`.
 - Receipts and cheques, above all the `LIKE` over comma-joined keys of the by-reference reads, which stands in for
@@ -28,7 +30,8 @@ Remove a line once it is checked.
   was run, on 2026-12-22. No run is recorded of `RETURNS_OF_CUSTOMER_SQL`, nor of `RETURNS_BY_REFERENCES_SQL` (a
   `LIKE` over joined keys), which deciding and undoing a return read before they change a customer's credit.
 - **Open question:** whether a pro-forma's final amount is right when it has addition or deduction lines
-  (`prtr_TransKind <> 0`). Compare two with Nosa's printed pro-forma.
+  (`prtr_TransKind` 2), above all whether a deduction's price is stored as a negative. No pro-forma had one on
+  2026-12-27; compare the first two with Nosa's printed pro-forma.
 
 ## Traps in the data
 

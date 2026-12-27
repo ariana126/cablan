@@ -17,6 +17,7 @@ and HTTP contract.
 | 7 returns                            | `2026-12-22-finance-sales-returns-design.md`                                                            | `return-labels.ts`                        |
 | 7b links between pro-formas          | `2026-12-22-finance-agreement-changes-design.md`                                                        | `link-labels.ts`                          |
 | 8 follow-ups, statement, cheque list | `2026-12-22-finance-follow-up-design.md`                                                                | `follow-up-labels.ts`, `cheque-labels.ts` |
+| a pro-forma's lines                  | `2026-12-27-finance-proforma-items-design.md`                                                           | `proforma-line-labels.ts`                 |
 
 **The two invoice files are easy to mix up**: `invoice-labels.ts` words a pro-forma's own invoices,
 `sales-invoice-labels.ts` those no pro-forma stands behind.

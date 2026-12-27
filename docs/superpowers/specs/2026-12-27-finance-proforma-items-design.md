@@ -25,7 +25,7 @@ pro-forma's lines live from Nosa, the way everything else about the document is 
   of that pro-forma has a non-zero amount there**. In a column that is shown, a line with 0 reads «-».
 - Under the rows, «جمع اقلام»: the sum of the line amounts. It is computed exactly like the
   pro-forma's final amount, so it equals «مبلغ نهایی (ریال)».
-- Lines of addition or deduction (Nosa's `prtr_TransKind <> 0`, e.g. a freight charge on the whole
+- Lines of addition or deduction (Nosa's `prtr_TransKind = 2`, the only kind without goods, e.g. a freight charge on the whole
   pro-forma) are rows of their own under their own title, so the total still equals the final amount.
 - Rows come in Nosa's order.
 - When Nosa can't give the lines, the rest of the page opens as usual. Only the section shows
