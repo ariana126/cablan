@@ -10,6 +10,10 @@ import {
 import { ApiNoContentResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { SkipThrottle } from '@nestjs/throttler';
 
+import {
+  SeedProformaLinesDto,
+  SetProformaLinesAvailabilityDto,
+} from './dto/seed-proforma-lines.dto';
 import { SeedInvoicesDto, SeedProformasDto } from './dto/seed-proformas.dto';
 import { SeedReceiptsDto } from './dto/seed-receipts.dto';
 import { SeedReturnsDto } from './dto/seed-returns.dto';
@@ -55,6 +59,43 @@ export class FinanceTestingController {
         description: proforma.description ?? null,
       })),
     );
+  }
+
+  @Post('proforma-lines')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    summary: 'Replace the pro-forma lines the in-memory sales data holds',
+  })
+  @ApiNoContentResponse()
+  seedProformaLines(@Body() body: SeedProformaLinesDto): void {
+    this.salesDocuments.replaceProformaLinesWith(
+      body.lines.map((line) => ({
+        proformaNumber: line.proformaNumber,
+        kind: line.kind,
+        title: line.title,
+        goodsCode: line.goodsCode,
+        goodsName: line.goodsName,
+        quantity: line.quantity,
+        unit: line.unit,
+        unitPrice: BigInt(line.unitPrice),
+        discount: BigInt(line.discount),
+        tax: BigInt(line.tax),
+        fare: BigInt(line.fare),
+      })),
+    );
+  }
+
+  @Put('proforma-lines-availability')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    summary:
+      'Make reading the pro-forma lines, and nothing else, fail or work again',
+  })
+  @ApiNoContentResponse()
+  setProformaLinesAvailability(
+    @Body() body: SetProformaLinesAvailabilityDto,
+  ): void {
+    this.salesDocuments.makeProformaLinesAvailable(body.available);
   }
 
   @Post('invoices')

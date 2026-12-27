@@ -408,6 +408,36 @@ const SAMPLE_LINK_CANDIDATES = {
   ],
 };
 
+const SAMPLE_PROFORMA_LINES = {
+  items: [
+    {
+      kind: 'goods',
+      goodsCode: '101',
+      title: 'کابل نمونه ۲×۱٫۵',
+      quantity: '12.5',
+      unit: 'متر',
+      unitPrice: 100000,
+      discount: 50000,
+      tax: 90000,
+      fare: 10000,
+      amount: 1300000,
+    },
+    {
+      kind: 'adjustment',
+      goodsCode: null,
+      title: 'هزینه بسته‌بندی',
+      quantity: null,
+      unit: null,
+      unitPrice: null,
+      discount: 0,
+      tax: 0,
+      fare: 0,
+      amount: 250000,
+    },
+  ],
+  total: 1550000,
+};
+
 const SAMPLE_PROFORMAS: Readonly<Record<string, object>> = {
   // Awaiting approval, every flag up, a history of an approval and its step back.
   '1': {
@@ -1490,6 +1520,10 @@ async function seedAuthenticatedPage(page: Page): Promise<void> {
         })
       : route.fulfill({ json: proforma });
   });
+  // A pro-forma's lines, every adjustment column shown and an addition with no goods among them.
+  await page.route('**/api/finance/proformas/*/lines', (route) =>
+    route.fulfill({ json: SAMPLE_PROFORMA_LINES }),
+  );
   await page.route('**/api/finance/proformas/1/link-candidates', (route) =>
     route.fulfill({ json: SAMPLE_LINK_CANDIDATES }),
   );

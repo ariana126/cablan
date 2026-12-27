@@ -6,9 +6,9 @@ import { SettableFinanceStartDates } from './settable-finance-start-dates';
 
 /**
  * Part of the test stack's clean slate: after `POST /testing/truncate` no
- * pro-forma, invoice, receipt line, cheque or sales return is held and the
- * start date is
- * `FINANCE_START_DATE` again.
+ * pro-forma or line of one, invoice, receipt line, cheque or sales return is
+ * held, the lines are available, and the start date is `FINANCE_START_DATE`
+ * again.
  */
 @Injectable()
 export class FinanceTestDataReset extends PostTruncateHook {

@@ -17149,6 +17149,82 @@ paths:
         history (newest first)
       tags:
         - Finance
+  /api/finance/proformas/{reference}/lines:
+    get:
+      operationId: ProformaController_lines
+      parameters:
+        - name: reference
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProformaLinesView'
+        '401':
+          description: ''
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: about:blank
+                  title:
+                    type: string
+                    example: Unauthorized
+                  status:
+                    type: number
+                    example: 401
+        '403':
+          description: The signed-in user’s role may not do this
+        '404':
+          description: >-
+            No series-20 pro-forma dated on or after the start date has this
+            reference in the sales data now
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: https://my-api-doc.dev/problems/proforma-not-found
+                  title:
+                    type: string
+                    example: Proforma Not Found
+                  status:
+                    type: number
+                    example: 404
+                  detail:
+                    type: string
+                    example: این پیش‌فاکتور در اطلاعات فروش یافت نشد.
+        '503':
+          description: Nosa, where the sales documents are kept, cannot be read
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: https://my-api-doc.dev/problems/sales-data-unavailable
+                  title:
+                    type: string
+                    example: Sales Data Unavailable
+                  status:
+                    type: number
+                    example: 503
+                  detail:
+                    type: string
+                    example: اطلاعات نوسا در دسترس نیست
+      security:
+        - bearer: []
+      summary: One pro-forma’s line items and their total, in the sales data’s order
+      tags:
+        - Finance
   /api/finance/proformas/{reference}/approval:
     post:
       operationId: ProformaController_approve
@@ -27260,6 +27336,71 @@ components:
         - linkedFrom
         - canLink
         - termsProposal
+    ProformaLineView:
+      type: object
+      properties:
+        kind:
+          type: string
+          enum:
+            - goods
+            - adjustment
+          description: An adjustment is an addition or deduction, with no goods
+        goodsCode:
+          type: string
+          nullable: true
+          example: '101'
+        title:
+          type: string
+          description: The goods’ name, or the adjustment’s title
+        quantity:
+          type: string
+          nullable: true
+          example: '12.5'
+          description: A decimal, as a string so that it is never rounded
+        unit:
+          type: string
+          nullable: true
+          example: متر
+        unitPrice:
+          type: number
+          nullable: true
+          description: In Rial
+        discount:
+          type: number
+          description: In Rial
+        tax:
+          type: number
+          description: In Rial
+        fare:
+          type: number
+          description: In Rial
+        amount:
+          type: number
+          description: 'In Rial: the line’s price − discount + tax + fare'
+      required:
+        - kind
+        - goodsCode
+        - title
+        - quantity
+        - unit
+        - unitPrice
+        - discount
+        - tax
+        - fare
+        - amount
+    ProformaLinesView:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProformaLineView'
+        total:
+          type: number
+          description: 'In Rial: the sum of the line amounts'
+      required:
+        - items
+        - total
     ApproveProformaDto:
       type: object
       properties:

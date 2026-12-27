@@ -1,0 +1,37 @@
+table {
+  inline-size: 100%;
+}
+
+td {
+  overflow-wrap: anywhere;
+}
+
+/* An amount never breaks: a table too wide for its sheet scrolls inside it. */
+.cell-end {
+  white-space: nowrap;
+}
+
+td[mat-footer-cell] {
+  font-weight: var(--cablan-weight-semibold);
+}
+
+/* As cards, a column with no total is no line of the totals' card. */
+@container stacked-table (width < 40rem) {
+  td[mat-footer-cell]:empty {
+    display: none;
+  }
+}
+
+/* As a table, a rule sets the total apart. */
+@container stacked-table (width >= 40rem) {
+  td[mat-footer-cell] {
+    border-block-start: 1px solid var(--mat-sys-outline);
+  }
+}
+
+.items-empty {
+  margin: 0;
+  padding: var(--cablan-space-4);
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--mat-sys-body-medium);
+}

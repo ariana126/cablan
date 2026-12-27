@@ -13,6 +13,9 @@ import { PROPOSAL } from './testing/conversion-proposal';
 import { LOST_RETURN, UNDECIDED_RETURN } from './testing/return-part';
 
 const DETAIL_URL = '/api/finance/proformas/20-1405090801';
+const LINES_URL = `${DETAIL_URL}/lines`;
+/** No lines, so that «اقلام» adds no table to what the page's other tests read. */
+const NO_LINES = { items: [], total: 0 };
 
 /** 1405090801 of the Gherkin, approved on 1405/09/12 and stepped back, then approved again. */
 const PROFORMA = {
@@ -157,8 +160,28 @@ function setUp() {
 async function loaded(body: object = PROFORMA) {
   const page = setUp();
   page.httpMock.expectOne({ method: 'GET', url: DETAIL_URL }).flush(body);
+  await answerLines(page.httpMock);
   await page.fixture.whenStable();
   return page;
+}
+
+/**
+ * «اقلام» asks for its lines only once the page has the pro-forma, and a request in flight would
+ * hold `whenStable()`: so it is waited for and answered first.
+ */
+async function answerLines(
+  httpMock: HttpTestingController,
+  status = 200,
+  url = LINES_URL,
+): Promise<void> {
+  const request = await vi.waitFor(() => {
+    TestBed.inject(ApplicationRef).tick();
+    return httpMock.expectOne({ method: 'GET', url });
+  });
+  request.flush(status === 200 ? NO_LINES : null, {
+    status,
+    statusText: status === 200 ? 'OK' : 'Error',
+  });
 }
 
 /** A flushed answer resolves the submission a macrotask later; then the view settles. */
@@ -249,9 +272,30 @@ describe('ProformaPage', () => {
     expect(root.querySelector('[role="progressbar"]')).not.toBeNull();
 
     httpMock.expectOne(DETAIL_URL).flush(PROFORMA);
+    await answerLines(httpMock);
     await settle(fixture);
 
     expect(root.querySelector('[role="progressbar"]')).toBeNull();
+  });
+
+  it('keeps its facts and history when the lines cannot be read', async () => {
+    const { fixture, httpMock, root } = setUp();
+    httpMock.expectOne(DETAIL_URL).flush(PROFORMA);
+    await answerLines(httpMock, 500);
+    await settle(fixture);
+
+    expect(text(region(root, 'اقلام')?.querySelector('[role="alert"]'))).toContain(
+      'اقلام پیش‌فاکتور بارگذاری نشد.',
+    );
+    expect(facts(root)).toHaveLength(7);
+    expect(tableIn(region(root, 'سابقه تغییرات')).rows).toHaveLength(2);
+  });
+
+  it('shows «اقلام» directly after the facts, before the warnings', async () => {
+    const { root } = await loaded();
+
+    const headings = [...root.querySelectorAll('h2')].map(text);
+    expect(headings.slice(0, 3)).toEqual(['مشخصات و وضعیت', 'اقلام', 'هشدارها']);
   });
 
   it('heads the page «پیش‌فاکتور <number>», its one level-one heading', async () => {
@@ -366,6 +410,7 @@ describe('ProformaPage', () => {
     buttonNamed(alert ?? root, 'تلاش دوباره')?.click();
     TestBed.inject(ApplicationRef).tick();
     httpMock.expectOne(DETAIL_URL).flush(PROFORMA);
+    await answerLines(httpMock);
     await settle(fixture);
 
     expect(root.querySelector('[role="alert"]')).toBeNull();
@@ -469,6 +514,7 @@ describe('ProformaPage', () => {
 
       expect([...root.querySelectorAll('h2')].map(text)).toEqual([
         'مشخصات و وضعیت',
+        'اقلام',
         'هشدارها',
         'برنامه تحویل',
         'شرایط تسویه',
@@ -478,13 +524,13 @@ describe('ProformaPage', () => {
       ]);
     });
 
-    it('puts «برنامه تحویل» right after the facts when nothing needs follow-up', async () => {
+    it('puts «برنامه تحویل» right after «اقلام» when nothing needs follow-up', async () => {
       const { root } = await loaded({ ...SETTLED, flags: [] });
 
       expect([...root.querySelectorAll('h2')].map(text).slice(0, 3)).toEqual([
         'مشخصات و وضعیت',
+        'اقلام',
         'برنامه تحویل',
-        'شرایط تسویه',
       ]);
     });
 

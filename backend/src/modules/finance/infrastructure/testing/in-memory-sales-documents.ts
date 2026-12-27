@@ -1,3 +1,4 @@
+import { SalesDataUnavailable } from '@finance/domain/exceptions/sales-data-unavailable.exception';
 import { SalesDocuments } from '@finance/domain/service/sales-documents.port';
 import { CalendarDate } from '@finance/domain/value/calendar-date.vo';
 import {
@@ -7,6 +8,10 @@ import {
 } from '@finance/domain/value/cheque-standing';
 import { FinanceStartDate } from '@finance/domain/value/finance-start-date.vo';
 import { LinkedInvoice } from '@finance/domain/value/linked-invoice';
+import {
+  ProformaLine,
+  ProformaLineKind,
+} from '@finance/domain/value/proforma-line';
 import {
   ProformaCustomer,
   ProformaSummary,
@@ -29,6 +34,26 @@ export interface HeldProforma {
   readonly paymentMethod: string | null;
   /** Nosa's description of it (`pr_Desc`), `null` for none. */
   readonly description: string | null;
+}
+
+/**
+ * A line of a pro-forma as the sales source holds it, naming its pro-forma
+ * by number. A goods line unless `kind` says otherwise; of an adjustment,
+ * only `title` and the money are read, `unitPrice` as the line's price.
+ */
+export interface HeldProformaLine {
+  readonly proformaNumber: string;
+  readonly kind?: ProformaLineKind;
+  readonly title?: string;
+  readonly goodsCode: string;
+  readonly goodsName: string;
+  /** A decimal, unscaled. */
+  readonly quantity: string;
+  readonly unit: string;
+  readonly unitPrice: bigint;
+  readonly discount: bigint;
+  readonly tax: bigint;
+  readonly fare: bigint;
 }
 
 /**
@@ -101,6 +126,8 @@ export interface HeldReturn {
 }
 
 const PROFORMA_SERIES = 20;
+const WHOLE_PART = /^-?\d+$/;
+const DECIMAL_PART = /^\d+$/;
 
 /**
  * The sales documents in memory, standing in for Nosa wherever finance must
@@ -117,6 +144,11 @@ export class InMemorySalesDocuments implements SalesDocuments {
   private receiptLines: readonly HeldReceiptLine[] = [];
   private cheques: readonly HeldCheque[] = [];
   private returns: readonly HeldReturn[] = [];
+  private proformaLinesHeld: readonly {
+    readonly proformaNumber: string;
+    readonly line: ProformaLine;
+  }[] = [];
+  private proformaLinesAvailable = true;
 
   replaceWith(proformas: readonly HeldProforma[]): void {
     this.held = [...proformas];
@@ -140,12 +172,27 @@ export class InMemorySalesDocuments implements SalesDocuments {
     this.returns = [...returns];
   }
 
+  /** Replaces every held pro-forma line; they outlive a re-seed of the pro-formas. */
+  replaceProformaLinesWith(lines: readonly HeldProformaLine[]): void {
+    this.proformaLinesHeld = lines.map((held) => ({
+      proformaNumber: held.proformaNumber,
+      line: proformaLineOf(held),
+    }));
+  }
+
+  /** While unavailable `proformaLines` alone fails, every other read answers. */
+  makeProformaLinesAvailable(available: boolean): void {
+    this.proformaLinesAvailable = available;
+  }
+
   clear(): void {
     this.held = [];
     this.invoices = [];
     this.receiptLines = [];
     this.cheques = [];
     this.returns = [];
+    this.proformaLinesHeld = [];
+    this.proformaLinesAvailable = true;
   }
 
   /**
@@ -405,6 +452,26 @@ export class InMemorySalesDocuments implements SalesDocuments {
     return Promise.resolve(found?.proforma ?? null);
   }
 
+  proformaLines(
+    reference: string,
+    start: FinanceStartDate,
+  ): Promise<ProformaLine[] | null> {
+    if (!this.proformaLinesAvailable) {
+      return Promise.reject(
+        SalesDataUnavailable.because('the lines are set unavailable'),
+      );
+    }
+    const found = this.since(start).find(
+      ({ proforma }) => proforma.reference === reference,
+    );
+    if (found === undefined) return Promise.resolve(null);
+    return Promise.resolve(
+      this.proformaLinesHeld
+        .filter((held) => held.proformaNumber === found.proforma.number)
+        .map((held) => held.line),
+    );
+  }
+
   /** The series-20 pro-formas from the start on, each in full. */
   private since(start: FinanceStartDate): { proforma: ProformaSummary }[] {
     return this.held
@@ -429,6 +496,53 @@ export class InMemorySalesDocuments implements SalesDocuments {
       }))
       .filter(({ proforma }) => start.includes(proforma.date));
   }
+}
+
+function proformaLineOf(held: HeldProformaLine): ProformaLine {
+  const money = { discount: held.discount, tax: held.tax, fare: held.fare };
+  const additions = held.tax + held.fare - held.discount;
+  if (held.kind === 'adjustment') {
+    return {
+      kind: 'adjustment',
+      goods: null,
+      title: held.title ?? '',
+      quantity: null,
+      unit: null,
+      unitPrice: null,
+      ...money,
+      amount: held.unitPrice + additions,
+    };
+  }
+  return {
+    kind: 'goods',
+    goods: { code: held.goodsCode, name: held.goodsName },
+    title: held.goodsName,
+    quantity: held.quantity,
+    unit: held.unit,
+    unitPrice: held.unitPrice,
+    ...money,
+    amount: priceOf(held.quantity, held.unitPrice) + additions,
+  };
+}
+
+/** `quantity × unitPrice`, exact: a fraction of a Rial is refused. */
+function priceOf(quantity: string, unitPrice: bigint): bigint {
+  const parts = quantity.split('.');
+  const whole = parts[0];
+  const decimals = parts.slice(1).join('');
+  if (
+    parts.length > 2 ||
+    !WHOLE_PART.test(whole) ||
+    (parts.length === 2 && !DECIMAL_PART.test(decimals))
+  ) {
+    throw new Error(`Not a decimal quantity: ${quantity}`);
+  }
+  const scale = 10n ** BigInt(decimals.length);
+  const scaled = BigInt(whole + decimals) * unitPrice;
+  if (scaled % scale !== 0n) {
+    throw new Error(`${quantity} × ${unitPrice} is not whole Rials`);
+  }
+  return scaled / scale;
 }
 
 /**

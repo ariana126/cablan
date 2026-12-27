@@ -12,6 +12,7 @@ import {
   InvoiceRefView,
   ObligationView,
   ProformaInvoiceView,
+  ProformaLineView,
   ProformaDetailView,
   ProformaMoveView,
   ProformaRefView,
@@ -179,6 +180,26 @@ export type AppDueBasis = 'date' | 'after-approval' | 'after-delivery' | 'after-
 
 /** The moves that ask for a reason — every one but an approval. */
 export type AppProformaReasonMove = Exclude<AppProformaMoveKind, 'approve'>;
+
+/** One line of a pro-forma as Nosa holds it; an adjustment is an addition with no goods. */
+export interface AppProformaLine {
+  kind: 'goods' | 'adjustment';
+  goodsCode: string | null;
+  title: string;
+  /** A decimal as a string, so that it is never rounded. */
+  quantity: string | null;
+  unit: string | null;
+  unitPrice: number | null;
+  discount: number;
+  tax: number;
+  fare: number;
+  amount: number;
+}
+
+export interface AppProformaLines {
+  items: readonly AppProformaLine[];
+  total: number;
+}
 
 /** One pro-forma's customer: both halves `null` when its key matches no detail account in Nosa. */
 export interface AppProformaCustomer {
@@ -694,6 +715,21 @@ function toAppDetail(view: Partial<ProformaDetailView>): AppProformaDetail {
   };
 }
 
+function toAppLine(view: Partial<ProformaLineView>): AppProformaLine {
+  return {
+    kind: view.kind ?? 'adjustment',
+    goodsCode: view.goodsCode ?? null,
+    title: view.title ?? '',
+    quantity: view.quantity ?? null,
+    unit: view.unit ?? null,
+    unitPrice: view.unitPrice ?? null,
+    discount: view.discount ?? 0,
+    tax: view.tax ?? 0,
+    fare: view.fare ?? 0,
+    amount: view.amount ?? 0,
+  };
+}
+
 /**
  * `/api/finance/proformas/**` — the System Admin's and the two sales roles'; 403 for anyone else,
  * 404 while finance is off, 503 `sales-data-unavailable` when Nosa cannot be read. A move answers
@@ -719,6 +755,16 @@ export class ProformasGateway {
   /** 404 `proforma-not-found` when the reference is not in the sales data now. */
   get(reference: string): Observable<AppProformaDetail> {
     return this.api.proformaControllerDetail(reference).pipe(map((view) => toAppDetail(view)));
+  }
+
+  /** Read from Nosa on their own, so that the page opens when they can't be read. */
+  lines(reference: string): Observable<AppProformaLines> {
+    return this.api.proformaControllerLines(reference).pipe(
+      map((view) => ({
+        items: (view.items ?? []).map((item) => toAppLine(item)),
+        total: view.total ?? 0,
+      })),
+    );
   }
 
   /** `approvalDate` an ISO calendar date, not after today nor before the pro-forma's own date. */

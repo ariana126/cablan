@@ -518,6 +518,36 @@ export const ProformaLinks = {
     PageElement.located(By.role('main')).describedAs('page content'),
 };
 
+// ---------------------------------------------------------------------------------------------
+// «اقلام» — the pro-forma's lines as Nosa holds them (`frontend/src/app/features/finance/
+// proforma-items.ts`): an `app-data-sheet` that reads on its own request, after the page's facts.
+
+const ITEMS = 'اقلام';
+
+const itemsCells = (css: string, description: string) =>
+  PageElements.located(By.css(css))
+    .of(tableNamed(ITEMS))
+    .describedAs(description);
+
+export const ProformaItemsSection = {
+  /** a native `<table mat-table>` named «اقلام»; absent without lines and after a failed read. */
+  table: () => tableNamed(ITEMS),
+
+  /** Structural, ungated, as are the rows and the footer. */
+  headers: () => itemsCells('thead th', '«اقلام» headers'),
+  rows: () => itemsCells('tbody tr', '«اقلام» rows'),
+  /** the one footer row: «جمع اقلام» first, the total last. */
+  footerCells: () => itemsCells('tfoot td', '«اقلام» footer cells'),
+  /** a row's cells — scope with `.of(row)`. */
+  cells: () => PageElements.located(By.css('td')).describedAs('table cells'),
+
+  /** a failed read: the section's `role="alert"`, its message and «تلاش دوباره». */
+  alert: () =>
+    PageElement.located(By.role('alert'))
+      .of(sectionNamed(ITEMS))
+      .describedAs('«اقلام» alert'),
+};
+
 export const ProformaPage = {
   /** ASSUMPTION: the `<h1>` reads «پیش‌فاکتور <number>». */
   heading: (number: string) =>

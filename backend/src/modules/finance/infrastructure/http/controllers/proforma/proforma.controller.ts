@@ -7,11 +7,13 @@ import { SaveSettlementTermsCommand } from '@finance/application/commands/save-s
 import { UndoConversionCommand } from '@finance/application/commands/undo-conversion/undo-conversion.command';
 import { GetConversionProposalQuery } from '@finance/application/queries/get-conversion-proposal/get-conversion-proposal.query';
 import { GetProformaQuery } from '@finance/application/queries/get-proforma/get-proforma.query';
+import { GetProformaLinesQuery } from '@finance/application/queries/get-proforma-lines/get-proforma-lines.query';
 import { ListLinkCandidatesQuery } from '@finance/application/queries/list-link-candidates/list-link-candidates.query';
 import { ListProformasQuery } from '@finance/application/queries/list-proformas/list-proformas.query';
 import {
   ConversionProposalReading,
   ProformaDetail,
+  ProformaLinesReading,
   ProformaListItem,
 } from '@finance/application/queries/proforma.read-model';
 import { LinkCandidate } from '@finance/application/queries/proforma-link.read-model';
@@ -88,6 +90,7 @@ import {
   ProformaListView,
   ProformaView,
 } from './dto/proforma.view';
+import { ProformaLinesView } from './dto/proforma-line.view';
 import {
   LinkCandidatesView,
   LinkCandidateView,
@@ -174,6 +177,23 @@ export class ProformaController {
       ProformaDetail
     >(new GetProformaQuery(reference));
     return this.logged(() => ProformaDetailView.of(detail));
+  }
+
+  @Get(':reference/lines')
+  @ApiOperation({
+    summary:
+      'One pro-forma’s line items and their total, in the sales data’s order',
+  })
+  @ApiOkResponse({ type: ProformaLinesView })
+  @ApiNotFoundResponse(ProformaNotFoundResponse)
+  async lines(
+    @Param('reference') reference: string,
+  ): Promise<ProformaLinesView> {
+    const reading = await this.queryBus.execute<
+      GetProformaLinesQuery,
+      ProformaLinesReading
+    >(new GetProformaLinesQuery(reference));
+    return this.logged(() => ProformaLinesView.of(reading, reference));
   }
 
   @Post(':reference/approval')

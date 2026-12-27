@@ -1,5 +1,6 @@
 import { FinanceStartDate } from '@finance/domain/value/finance-start-date.vo';
 import { LinkedInvoice } from '@finance/domain/value/linked-invoice';
+import { ProformaLine } from '@finance/domain/value/proforma-line';
 import { ProformaSummary } from '@finance/domain/value/proforma-summary';
 import { Receipt } from '@finance/domain/value/receipt';
 import { ReturnPart } from '@finance/domain/value/return-part';
@@ -35,6 +36,15 @@ export interface SalesDocuments {
     reference: string,
     start: FinanceStartDate,
   ): Promise<ProformaSummary | null>;
+  /**
+   * The lines of the pro-forma `proformaByReference` would find, in the
+   * source's order: `null` when there is no such series-20 pro-forma dated on
+   * or after `start`, `[]` when it has no lines. One read.
+   */
+  proformaLines(
+    reference: string,
+    start: FinanceStartDate,
+  ): Promise<ProformaLine[] | null>;
   /**
    * Every sales invoice dated on or after `start` that the sales data links
    * to a series-20 pro-forma (area 3, design §2) — one entry per invoice and

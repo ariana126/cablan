@@ -81,6 +81,20 @@ export interface ReturnInNosa {
   }[];
 }
 
+/** One goods line of a pro-forma as Nosa holds it, on the pro-forma of this number. */
+export interface ProformaLineInNosa {
+  proformaNumber: string;
+  goodsCode: string;
+  goodsName: string;
+  /** A decimal string, as the testing endpoint takes it. */
+  quantity: string;
+  unit: string;
+  unitPrice: number;
+  discount: number;
+  tax: number;
+  fare: number;
+}
+
 /**
  * What the suite last made true of the world outside Cablan, this scenario: the start date and the
  * pro-formas in Nosa. Only for reaching a pro-forma finance can't see
@@ -93,6 +107,7 @@ let invoicesInNosa: readonly InvoiceInNosa[] = [];
 let receiptsInNosa: readonly ReceiptLineInNosa[] = [];
 let chequesInNosa: readonly ChequeInNosa[] = [];
 let returnsInNosa: readonly ReturnInNosa[] = [];
+let proformaLinesInNosa: readonly ProformaLineInNosa[] = [];
 
 export const forgetTheSalesDocuments = (): void => {
   financeStartDate = undefined;
@@ -101,6 +116,7 @@ export const forgetTheSalesDocuments = (): void => {
   receiptsInNosa = [];
   chequesInNosa = [];
   returnsInNosa = [];
+  proformaLinesInNosa = [];
 };
 
 /** The Jalali start date the scenario set, if it set one. */
@@ -615,3 +631,40 @@ export const ChangeTheReturnInNosa = (
     ),
   );
 };
+
+/**
+ * «اقلام زیر برای پیش‌فاکتورها در نوسا ثبت شده باشند» — these lines join what the scenario put in
+ * Nosa: `POST testing/finance/proforma-lines` replaces every in-memory line.
+ */
+export const AddProformaLinesInNosa = (
+  lines: readonly ProformaLineInNosa[],
+): Task => {
+  const all = [...proformaLinesInNosa, ...lines];
+  return Task.where(
+    `#actor records ${lines.length} pro-forma lines in Nosa`,
+    Send.a(
+      PostRequest.to('testing/finance/proforma-lines').with({
+        lines: all.map((line) => ({ ...line })),
+      }),
+    ),
+    EnsureTheTestStackAgreed(),
+    Interaction.where('#actor notes the pro-forma lines in Nosa', () => {
+      proformaLinesInNosa = all;
+    }),
+  );
+};
+
+/**
+ * «اقلام پیش‌فاکتورها از نوسا خوانده نشود» — only the read of the lines fails from here on; the
+ * between-scenario truncate makes it answer again.
+ */
+export const LetProformaLinesBeUnreadable = (): Task =>
+  Task.where(
+    '#actor lets the pro-forma lines be unreadable in Nosa',
+    Send.a(
+      PutRequest.to('testing/finance/proforma-lines-availability').with({
+        available: false,
+      }),
+    ),
+    EnsureTheTestStackAgreed(),
+  );

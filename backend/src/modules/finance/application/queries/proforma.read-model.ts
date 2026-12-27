@@ -4,6 +4,7 @@ import { Delivery } from '@finance/domain/value/delivery-schedule';
 import { LinkedInvoice } from '@finance/domain/value/linked-invoice';
 import { Obligation } from '@finance/domain/value/obligation';
 import { ProformaFlag } from '@finance/domain/value/proforma-flags';
+import { ProformaLine } from '@finance/domain/value/proforma-line';
 import { ProformaMove } from '@finance/domain/value/proforma-move';
 import {
   ProformaMoveName,
@@ -153,4 +154,10 @@ export interface ConversionProposalReading {
   readonly invoice: LinkedInvoice;
   readonly proposal: ConversionProposal;
   readonly version: number;
+}
+
+/** A pro-forma's lines as the sales data holds them now, in its order, and their sum. */
+export interface ProformaLinesReading {
+  readonly items: readonly ProformaLine[];
+  readonly total: bigint;
 }

@@ -56,6 +56,7 @@ import { NotFoundPage } from '../not-found/not-found-page';
 import { obligationSourceText } from './account-labels';
 import { ProformaApprovalDialog, ProformaApprovalDialogData } from './proforma-approval-dialog';
 import { ProformaFlagTag } from './proforma-flag-tag';
+import { ProformaItems } from './proforma-items';
 import { ProformaDeliveriesDialog } from './proforma-deliveries-dialog';
 import {
   conversionTitle,
@@ -137,6 +138,9 @@ type Failure = 'not-found' | 'sales-data-unavailable' | 'forbidden' | 'other';
  * first read is on its way. A reference not in the sales data (404) is the not-found page, in place;
  * Nosa unreadable (503 `sales-data-unavailable`) is the list's alert.
  *
+ * Straight after the facts, before the warnings, is «اقلام» (`ProformaItems`), with a read, an alert and
+ * a contract of its own.
+ *
  * Area 2 (design §5.4) adds three regions between the warnings and the history, each a data sheet
  * named by its `h2`: «برنامه تحویل» — «تحویل», «تاریخ», «توضیح», or «برنامه تحویل ثبت نشده است.»;
  * «شرایط تسویه» — a `<dl>` («روش پرداخت در نوسا», «توضیحات در نوسا», «وضعیت شرایط تسویه», and «جمع
@@ -197,6 +201,7 @@ type Failure = 'not-found' | 'sales-data-unavailable' | 'forbidden' | 'other';
     NotFoundPage,
     PersianNumberPipe,
     ProformaFlagTag,
+    ProformaItems,
     ProformaLinks,
     ProformaStatusBadge,
     RouterLink,
@@ -328,6 +333,8 @@ type Failure = 'not-found' | 'sales-data-unavailable' | 'forbidden' | 'other';
               </ul>
             }
           </section>
+
+          <app-proforma-items [reference]="reference()" />
 
           @if (current.flags.length) {
             <section class="warnings" aria-labelledby="proforma-warnings-heading">

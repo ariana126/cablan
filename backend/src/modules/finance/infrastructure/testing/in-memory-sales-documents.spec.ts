@@ -1,3 +1,4 @@
+import { SalesDataUnavailable } from '@finance/domain/exceptions/sales-data-unavailable.exception';
 import { CalendarDate } from '@finance/domain/value/calendar-date.vo';
 import { FinanceStartDate } from '@finance/domain/value/finance-start-date.vo';
 
@@ -5,6 +6,7 @@ import {
   HeldChequeMove,
   HeldInvoice,
   HeldProforma,
+  HeldProformaLine,
   HeldReturn,
   InMemorySalesDocuments,
 } from './in-memory-sales-documents';
@@ -873,5 +875,195 @@ describe('InMemorySalesDocuments returns (area 7)', () => {
     sut.clear();
 
     expect(await sut.returnsSince(START)).toEqual([]);
+  });
+});
+
+// The Gherkin's three lines, of the first two pro-formas.
+const AFSHAN_6: HeldProformaLine = {
+  proformaNumber: '1405091401',
+  goodsCode: '10601',
+  goodsName: 'کابل افشان ۱×۶',
+  quantity: '2000',
+  unit: 'متر',
+  unitPrice: 84_260n,
+  discount: 0n,
+  tax: 0n,
+  fare: 0n,
+};
+const AFSHAN_2_5: HeldProformaLine = {
+  proformaNumber: '1405090801',
+  goodsCode: '10203',
+  goodsName: 'کابل افشان ۱×۲٫۵',
+  quantity: '1000',
+  unit: 'متر',
+  unitPrice: 95_000n,
+  discount: 5_000_000n,
+  tax: 0n,
+  fare: 0n,
+};
+const MOFTULI_4: HeldProformaLine = {
+  proformaNumber: '1405090801',
+  goodsCode: '10401',
+  goodsName: 'کابل مفتولی ۱×۴',
+  quantity: '500',
+  unit: 'متر',
+  unitPrice: 151_840n,
+  discount: 0n,
+  tax: 0n,
+  fare: 0n,
+};
+
+function holdingLines(...lines: HeldProformaLine[]): InMemorySalesDocuments {
+  const sut = new InMemorySalesDocuments();
+  sut.replaceWith([
+    ARIAN_SIM,
+    ELECTRIC_PARS,
+    NOOR_TABAN_SERIES_10,
+    NOOR_TABAN_BEFORE_START,
+  ]);
+  sut.replaceProformaLinesWith(lines);
+  return sut;
+}
+
+describe('InMemorySalesDocuments, pro-forma lines', () => {
+  it('answers a pro-forma’s own lines in seeding order', async () => {
+    const sut = holdingLines(AFSHAN_6, AFSHAN_2_5, MOFTULI_4);
+
+    const lines = await sut.proformaLines('in-memory-2', START);
+
+    expect(lines).toEqual([
+      {
+        kind: 'goods',
+        goods: { code: '10203', name: 'کابل افشان ۱×۲٫۵' },
+        title: 'کابل افشان ۱×۲٫۵',
+        quantity: '1000',
+        unit: 'متر',
+        unitPrice: 95_000n,
+        discount: 5_000_000n,
+        tax: 0n,
+        fare: 0n,
+        amount: 90_000_000n,
+      },
+      expect.objectContaining({
+        title: 'کابل مفتولی ۱×۴',
+        amount: 75_920_000n,
+      }),
+    ]);
+  });
+
+  it('adds tax and fare to a line’s amount', async () => {
+    const sut = holdingLines({ ...AFSHAN_2_5, tax: 700n, fare: 30n });
+
+    const lines = await sut.proformaLines('in-memory-2', START);
+
+    expect(lines?.map((line) => line.amount)).toEqual([90_000_730n]);
+  });
+
+  it('keeps a decimal quantity and prices it exactly', async () => {
+    const sut = holdingLines({
+      ...MOFTULI_4,
+      quantity: '12.5',
+      unitPrice: 151_840n,
+    });
+
+    const lines = await sut.proformaLines('in-memory-2', START);
+
+    expect(lines).toEqual([
+      expect.objectContaining({ quantity: '12.5', amount: 1_898_000n }),
+    ]);
+  });
+
+  it('refuses a line that comes to a fraction of a Rial', () => {
+    expect(() =>
+      holdingLines({ ...MOFTULI_4, quantity: '0.5', unitPrice: 3n }),
+    ).toThrow('whole Rials');
+  });
+
+  it.each(['', '12.', '.5', '1.2.3', '1,000'])(
+    'refuses the quantity "%s" as not a decimal number',
+    (quantity) => {
+      expect(() => holdingLines({ ...MOFTULI_4, quantity })).toThrow(
+        'Not a decimal quantity',
+      );
+    },
+  );
+
+  it('answers an adjustment line by its title, its unit price read as the line’s', async () => {
+    const sut = holdingLines({
+      ...MOFTULI_4,
+      kind: 'adjustment',
+      title: 'کرایه حمل',
+      goodsCode: '',
+      goodsName: '',
+      quantity: '',
+      unit: '',
+      unitPrice: 2_000_000n,
+      discount: 100n,
+      tax: 20n,
+      fare: 3n,
+    });
+
+    expect(await sut.proformaLines('in-memory-2', START)).toEqual([
+      {
+        kind: 'adjustment',
+        goods: null,
+        title: 'کرایه حمل',
+        quantity: null,
+        unit: null,
+        unitPrice: null,
+        discount: 100n,
+        tax: 20n,
+        fare: 3n,
+        amount: 1_999_923n,
+      },
+    ]);
+  });
+
+  it.each([
+    ['an unknown reference', 'in-memory-9'],
+    ['a series-10 pro-forma', 'in-memory-3'],
+    ['a pro-forma dated before the start', 'in-memory-4'],
+  ])('answers null for %s', async (_case, reference) => {
+    const sut = holdingLines(
+      { ...AFSHAN_6, proformaNumber: NOOR_TABAN_SERIES_10.number },
+      { ...AFSHAN_6, proformaNumber: NOOR_TABAN_BEFORE_START.number },
+    );
+
+    expect(await sut.proformaLines(reference, START)).toBeNull();
+  });
+
+  it('answers none for a pro-forma without lines', async () => {
+    const sut = holdingLines(AFSHAN_6);
+
+    expect(await sut.proformaLines('in-memory-2', START)).toEqual([]);
+  });
+
+  it('keeps the lines when the pro-formas are replaced', async () => {
+    const sut = holdingLines(AFSHAN_2_5);
+
+    sut.replaceWith([ELECTRIC_PARS]);
+
+    expect(await sut.proformaLines('in-memory-1', START)).toHaveLength(1);
+  });
+
+  it('fails the lines alone while they are unavailable', async () => {
+    const sut = holdingLines(AFSHAN_2_5);
+
+    sut.makeProformaLinesAvailable(false);
+
+    await expect(sut.proformaLines('in-memory-2', START)).rejects.toThrow(
+      SalesDataUnavailable,
+    );
+    expect(await sut.proformaByReference('in-memory-2', START)).not.toBeNull();
+  });
+
+  it('holds no lines, and gives them again, once cleared', async () => {
+    const sut = holdingLines(AFSHAN_2_5);
+    sut.makeProformaLinesAvailable(false);
+
+    sut.clear();
+    sut.replaceWith([ELECTRIC_PARS]);
+
+    expect(await sut.proformaLines('in-memory-1', START)).toEqual([]);
   });
 });

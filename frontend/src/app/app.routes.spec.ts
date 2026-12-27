@@ -404,6 +404,12 @@ describe('routes', () => {
       httpMock
         .expectOne({ method: 'GET', url: '/api/finance/proformas/20-1405090801' })
         .flush({ reference: '20-1405090801', number: '1405090801', date: '2026-11-29' });
+      // Its «اقلام» asks for the lines only once the page has the pro-forma.
+      const lines = await vi.waitFor(() => {
+        TestBed.inject(ApplicationRef).tick();
+        return httpMock.expectOne('/api/finance/proformas/20-1405090801/lines');
+      });
+      lines.flush({ items: [], total: 0 });
       await harness.fixture.whenStable();
 
       expect(harness.routeDebugElement?.componentInstance).toBeInstanceOf(ProformaPage);

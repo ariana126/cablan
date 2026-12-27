@@ -9,6 +9,7 @@ import {
   AppLinkCandidate,
   AppProforma,
   AppProformaDetail,
+  AppProformaLines,
   ProformasGateway,
 } from './proformas-gateway';
 
@@ -39,6 +40,46 @@ describe('ProformasGateway', () => {
 
   afterEach(() => {
     httpMock.verify();
+  });
+
+  it('reads a pro-forma’s lines, filling what a response leaves out', () => {
+    let lines: AppProformaLines | undefined;
+    gateway.lines('r1').subscribe((value) => (lines = value));
+    const line = {
+      kind: 'goods',
+      goodsCode: '101',
+      title: 'کابل افشان',
+      quantity: '12.5',
+      unit: 'متر',
+      unitPrice: 100000,
+      discount: 1,
+      tax: 2,
+      fare: 3,
+      amount: 1250004,
+    };
+
+    httpMock
+      .expectOne({ method: 'GET', url: '/api/finance/proformas/r1/lines' })
+      .flush({ items: [line, { kind: 'adjustment', title: 'کرایه' }], total: 1250004 });
+
+    expect(lines).toEqual({
+      items: [
+        line,
+        {
+          kind: 'adjustment',
+          goodsCode: null,
+          title: 'کرایه',
+          quantity: null,
+          unit: null,
+          unitPrice: null,
+          discount: 0,
+          tax: 0,
+          fare: 0,
+          amount: 0,
+        },
+      ],
+      total: 1250004,
+    });
   });
 
   it('lists the pro-formas in the order the API sends them', () => {

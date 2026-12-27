@@ -4,6 +4,7 @@ import { CalendarDate } from '@finance/domain/value/calendar-date.vo';
 import { ChequeStanding } from '@finance/domain/value/cheque-standing';
 import { FinanceStartDate } from '@finance/domain/value/finance-start-date.vo';
 import { LinkedInvoice } from '@finance/domain/value/linked-invoice';
+import { ProformaLine } from '@finance/domain/value/proforma-line';
 import {
   ProformaCustomer,
   ProformaSummary,
@@ -30,6 +31,8 @@ import {
   LinkedInvoiceRow,
 } from './linked-invoices.sql';
 import { NosaConnectionSettings } from './nosa-connection-settings';
+import { toProformaLines } from './proforma-lines';
+import { PROFORMA_LINES_SQL, ProformaLinesRow } from './proforma-lines.sql';
 import {
   PROFORMA_BY_REFERENCE_SQL,
   ProformaRow,
@@ -55,6 +58,7 @@ import {
   RETURNS_OF_CUSTOMER_SQL,
   RETURNS_SINCE_SQL,
 } from './sales-returns.sql';
+import { textOrNull } from './text-or-null';
 import {
   INVOICES_BY_REFERENCES_SQL,
   INVOICES_WITHOUT_PROFORMA_OF_CUSTOMER_SQL,
@@ -119,6 +123,28 @@ export class NosaSalesDocuments
       reference,
     );
     return this.read(rows)[0] ?? null;
+  }
+
+  async proformaLines(
+    reference: string,
+    start: FinanceStartDate,
+  ): Promise<ProformaLine[] | null> {
+    // As for `proformaByReference`: only a key's digits name a pro-forma.
+    if (!REFERENCE_PATTERN.test(reference)) return null;
+    const rows = await this.query<ProformaLinesRow>(
+      PROFORMA_LINES_SQL,
+      start,
+      reference,
+    );
+    try {
+      return toProformaLines(rows);
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      this.logger.error(
+        `Nosa answered a pro-forma line finance cannot read: pro-forma ${reference}, ${reason}`,
+      );
+      throw SalesDataUnavailable.because(reason);
+    }
   }
 
   async invoicesLinkedSince(start: FinanceStartDate): Promise<LinkedInvoice[]> {
@@ -528,12 +554,6 @@ function customerOf(row: {
         name: (row.customerName ?? '').trim(),
       }
     : null;
-}
-
-/** Trimmed; blank, `NULL` or not read (the list's row) is `null`. */
-function textOrNull(value: string | null | undefined): string | null {
-  const trimmed = value?.trim() ?? '';
-  return trimmed === '' ? null : trimmed;
 }
 
 function toInvoice(row: LinkedInvoiceRow): LinkedInvoice {

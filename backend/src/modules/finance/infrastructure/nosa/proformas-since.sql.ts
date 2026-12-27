@@ -1,12 +1,15 @@
 import { inRials } from './rial-amount.sql';
 
+/** The amount of the pro-forma line `t`, in stored units. */
+export const PROFORMA_LINE_AMOUNT = `ISNULL(t.prtr_Price, 0)
+      - ISNULL(t.prtr_DirectDiscount, 0)
+      + ISNULL(t.prtr_DirectTax, 0)
+      + ISNULL(t.prtr_DirectFare, 0)`;
+
 /** The final amount of the pro-forma `p`: its lines' sum. */
 const FINAL_AMOUNT = inRials(`ISNULL((
     SELECT SUM(
-      ISNULL(t.prtr_Price, 0)
-      - ISNULL(t.prtr_DirectDiscount, 0)
-      + ISNULL(t.prtr_DirectTax, 0)
-      + ISNULL(t.prtr_DirectFare, 0))
+      ${PROFORMA_LINE_AMOUNT})
     FROM dbo._ProformaTranses AS t
     WHERE t.prtr_ProformaKey = p.pr_Key
   ), 0)`);

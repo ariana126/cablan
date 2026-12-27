@@ -1,6 +1,8 @@
 import { SalesDataUnavailable } from '@finance/domain/exceptions/sales-data-unavailable.exception';
 import { SalesDocuments } from '@finance/domain/service/sales-documents.port';
+import { FinanceStartDate } from '@finance/domain/value/finance-start-date.vo';
 import { LinkedInvoice } from '@finance/domain/value/linked-invoice';
+import { ProformaLine } from '@finance/domain/value/proforma-line';
 import { ProformaSummary } from '@finance/domain/value/proforma-summary';
 import { Receipt } from '@finance/domain/value/receipt';
 import { ReturnPart } from '@finance/domain/value/return-part';
@@ -17,6 +19,9 @@ export class StubSalesDocuments implements SalesDocuments {
   private held: UnlinkedInvoice[] | null = null;
   private receipts: Receipt[] = [];
   private returns: ReturnPart[] = [];
+  private lines: ProformaLine[] = [];
+  /** The start date each `proformaLines` asked from, in turn. */
+  public readonly linesAskedFrom: string[] = [];
   /** How often every pro-forma was read (`proformasSince`). */
   public proformaReads = 0;
   public receiptReads = 0;
@@ -74,6 +79,11 @@ export class StubSalesDocuments implements SalesDocuments {
   /** The return parts it holds (area 7), unfiltered by the start date. */
   holdsReturns(...returns: ReturnPart[]): void {
     this.returns = returns;
+  }
+
+  /** The lines it answers for any pro-forma it holds. */
+  holdsLines(...lines: ProformaLine[]): void {
+    this.lines = lines;
   }
 
   becomesUnreachable(): void {
@@ -134,6 +144,16 @@ export class StubSalesDocuments implements SalesDocuments {
     return Promise.resolve(
       this.answer.find((proforma) => proforma.reference === reference) ?? null,
     );
+  }
+
+  /** None for a pro-forma it holds, until `holdsLines`. */
+  async proformaLines(
+    asked: string,
+    start: FinanceStartDate,
+  ): Promise<ProformaLine[] | null> {
+    this.linesAskedFrom.push(start.asString());
+    const proforma = await this.proformaByReference(asked);
+    return proforma === null ? null : [...this.lines];
   }
 
   invoicesLinkedSince(): Promise<LinkedInvoice[]> {
