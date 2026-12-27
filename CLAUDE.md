@@ -160,7 +160,8 @@ edit leaves a file over. Then prune it or split it by folder; never raise the li
 owner.
 
 Finishing a feature includes this: check the files of what it touched, and prefer no change to a
-needless one.
+needless one. Each project agent does it in its own task, and its reviewer checks it. The main session does
+it for this file and `docs/`. The run record's notes name the files changed, or say "none needed".
 
 ## Records in use can't be edited or deleted
 

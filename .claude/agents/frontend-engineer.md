@@ -48,8 +48,11 @@ talks to the user.
 
 - **Order is `core/` → `features/` + `ui/`.** Write what the dispatch names in that order in the one
   run; never run ahead into a layer it did not name.
-- **You may commit your task on the work branch**, and edit your project's `CLAUDE.md` files as "Keeping
-  these files small" in the root `CLAUDE.md` says.
+- **You may commit your task on the work branch.**
+- **Before you report, check the `CLAUDE.md` files of what you touched**, as "Keeping these files small" in
+  the root `CLAUDE.md` says. This is part of every task, whether or not the dispatch names it. Fix or delete
+  every line your change made untrue; add only a trap or a reason that a later session couldn't learn from
+  the code. Name the files you changed in your report, or say "none needed".
 - **Report any departure from the contract the plan pins** (a field, a nullability, a problem type) in exact
   words: other agents build on it.
 
