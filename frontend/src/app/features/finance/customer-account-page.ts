@@ -150,7 +150,9 @@ type Failure = 'not-found' | 'sales-data-unavailable' | 'forbidden' | 'other';
  * «تسویه‌های فعال», «سابقه». Every action is a button named exactly by what it does (`account-labels.ts`), offered
  * only when the API allows it, and opens a dialog of the same name; «تسویه از اعتبار» only while
  * there is credit, «ثبت اعتبار اولیه» for the System Admin alone. Every write names the account and
- * the `version` the page read; done, the page reads the account again and focuses its `<h1>`.
+ * the `version` the page read; done, the page reads the account again and focuses its `<h1>`. The «دریافت‌ها»
+ * and «مرجوعی‌ها» tables pin their actions column with `stickyEnd`, since both are wider than their
+ * sheet on a computer, and mark its edge (`.cell-pinned`).
  */
 @Component({
   selector: 'app-customer-account-page',
@@ -359,11 +361,11 @@ type Failure = 'not-found' | 'sales-data-unavailable' | 'forbidden' | 'other';
                     {{ receiptFlags(receipt) }}
                   </td>
                 </ng-container>
-                <ng-container matColumnDef="actions">
-                  <th mat-header-cell *matHeaderCellDef>
+                <ng-container matColumnDef="actions" stickyEnd>
+                  <th mat-header-cell *matHeaderCellDef class="cell-pinned">
                     <span class="visually-hidden">اقدامات</span>
                   </th>
-                  <td mat-cell *matCellDef="let receipt">
+                  <td mat-cell *matCellDef="let receipt" class="cell-pinned">
                     <div class="cell-actions">
                       @if (receipt.canReturnToUnpaid) {
                         <button
@@ -512,10 +514,10 @@ type Failure = 'not-found' | 'sales-data-unavailable' | 'forbidden' | 'other';
                   </td>
                 </ng-container>
                 <ng-container matColumnDef="actions" stickyEnd>
-                  <th mat-header-cell *matHeaderCellDef>
+                  <th mat-header-cell *matHeaderCellDef class="cell-pinned">
                     <span class="visually-hidden">اقدامات</span>
                   </th>
-                  <td mat-cell *matCellDef="let part">
+                  <td mat-cell *matCellDef="let part" class="cell-pinned">
                     <div class="cell-actions">
                       @if (part.proposal) {
                         <button

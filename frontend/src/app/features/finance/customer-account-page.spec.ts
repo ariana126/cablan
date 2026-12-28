@@ -572,6 +572,26 @@ describe('CustomerAccountPage', () => {
     }
   });
 
+  it('keeps every receipt’s and return’s actions in view when the table is wider than its sheet', async () => {
+    const { answer, table } = await setUp();
+    await answer({ ...ACCOUNT, returns: [UNDECIDED_RETURN] });
+
+    for (const name of ['دریافت‌ها', 'مرجوعی‌ها']) {
+      const cells = [...(table(name).element?.querySelectorAll('.mat-column-actions') ?? [])];
+      expect(cells.length).toBeGreaterThan(0);
+      // Pinned to the table's inline-end edge, so a sideways-scrolled sheet never hides it.
+      expect(
+        cells.every((cell) => cell.classList.contains('mat-mdc-table-sticky')),
+        name,
+      ).toBe(true);
+      // And marked off, or a value it cuts would read as a whole one.
+      expect(
+        cells.every((cell) => cell.classList.contains('cell-pinned')),
+        name,
+      ).toBe(true);
+    }
+  });
+
   it('lists the history, newest first, «-» for no reason', async () => {
     const { answer, table } = await setUp();
     await answer();

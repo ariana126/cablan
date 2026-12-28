@@ -111,6 +111,14 @@ table {
   white-space: nowrap;
 }
 
+/* The pinned actions cover what scrolls under them: without an edge, a value cut there reads as a
+   whole one. A card has nothing passing under, so it has none. */
+@container stacked-table (width >= 40rem) {
+  .cell-pinned {
+    border-inline-start: 1px solid var(--mat-sys-outline-variant);
+  }
+}
+
 .receipt__flags {
   min-inline-size: 10rem;
 }
