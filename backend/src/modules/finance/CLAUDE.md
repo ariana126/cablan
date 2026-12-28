@@ -18,6 +18,7 @@ the plan of the same name in `docs/superpowers/plans/` pins the HTTP contract.
 | 7b changes of agreement | `2026-12-22-finance-agreement-changes-design.md` |
 | 8 follow-ups, statement, cheque list | `2026-12-22-finance-follow-up-design.md` |
 | receipt triage | `2026-12-28-finance-receipt-triage-design.md` |
+| opening obligations | `2026-12-28-finance-opening-obligations-design.md` |
 
 **Read [infrastructure/nosa/CLAUDE.md](infrastructure/nosa/CLAUDE.md) before** changing `SalesDocuments` or
 anything it answers, connecting a stack to Nosa, or looking into a wrong amount or a 503.
@@ -42,8 +43,9 @@ anything it answers, connecting a stack to Nosa, or looking into a wrong amount 
 - **Nothing is deleted**: obligations are taken out with a reason, and the rest is undone, decided again or
   removed, also with who and when. An obligation that is out never becomes active again.
 - **A list read never asks Nosa per row.** Every read hits the live accounting database.
-- **Every route is for `FINANCE_ROLES`**, except two: the opening credit is the System Admin's alone, and
-  `receipt-triage` is for `RECEIPT_TRIAGE_ROLES`, where sales has no route and which is all the treasurer reaches.
+- **Every route is for `FINANCE_ROLES`**, except: the opening credit and recording or undoing an opening
+  obligation are the System Admin's alone, and `receipt-triage` is for `RECEIPT_TRIAGE_ROLES`, where sales has no
+  route and which is all the treasurer reaches.
 - **A customer's detail code holds «/»**, so it travels in the query or the body, never in the path.
 - **A new flag that needs a person needs a follow-up kind too** (`FOLLOW_UP_KINDS`, whose order is the page's).
 - **Records in use**: nothing outside a finance record references it, so there is no `DependentsProbe`, and the
@@ -99,7 +101,10 @@ Under Read Committed, two writes that depend on each other must take the same ad
   (`invoice-has-own-terms`, `invoice-still-converted`), each checked under the invoice's lock.
 - **An obligation is never settled from two accounts.** One settled by another customer's account is refused, and
   shown as `customer-mismatch`.
-- `ObligationSource` (`{ document, reference }`) says whose obligation a settlement is. Never assume a pro-forma.
+- `ObligationSource` (`{ document, reference }`) says whose obligation a settlement is: a pro-forma's, an
+  invoice's, or `opening`, the account's own (`reference` = its detail code; nothing in Nosa stands behind it),
+  settled only from that account.
+  Switch over all three: `document === 'invoice' ? … : …` silently reads an opening one as a pro-forma's.
 
 ## Receipts, cheques and returns
 

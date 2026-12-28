@@ -80,6 +80,7 @@ receipt-triage has no number.
 - «آن» is the last pro-forma a precondition named (`rememberThatProforma`), so a new precondition calls it.
 - «سابقه آن …» reads the page that was opened last (`common/finance-page-context.ts`): every step that opens a
   page sets it.
-- **An obligation without a pro-forma is an invoice's own** («-» in a table, `SettlementRow.proformaNumber` left out).
+- **An obligation without a pro-forma is an invoice's own** («-» in a table, `SettlementRow.proformaNumber` left out),
+  **or an opening one** («حساب قبلی» in a table): named by its due date, never by a `SettlementRow`.
 - «پیش‌فاکتورهای زیر …» marks the moves as not watched in the audit log. viewing-audit-log watches them, through
   `common/proforma-audit-context.ts`, which adds a wait for the entry.

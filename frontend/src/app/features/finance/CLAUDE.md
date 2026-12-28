@@ -18,10 +18,15 @@ and HTTP contract.
 | 7b links between pro-formas          | `2026-12-22-finance-agreement-changes-design.md`                                                        | `link-labels.ts`                          |
 | 8 follow-ups, statement, cheque list | `2026-12-22-finance-follow-up-design.md`                                                                | `follow-up-labels.ts`, `cheque-labels.ts` |
 | a pro-forma's lines                  | `2026-12-27-finance-proforma-items-design.md`                                                           | `proforma-line-labels.ts`                 |
+| «تعهد اولیه», from before the start  | `2026-12-28-finance-opening-obligations-design.md`                                                      | `account-labels.ts`                       |
 | «دریافت پرداخت», the treasurer's     | `2026-12-28-finance-receipt-triage-design.md`                                                           | `receipt-triage-labels.ts`                |
 
 **The two invoice files are easy to mix up**: `invoice-labels.ts` words a pro-forma's own invoices,
 `sales-invoice-labels.ts` those no pro-forma stands behind.
+
+**Trap: a null `proformaReference` doesn't mean an invoice's obligation.** An opening one has neither reference.
+On an account ask `opening`; the sales plan's and follow-ups' records carry no flag, and lead to the customer's
+account.
 
 ## The switch
 
@@ -78,7 +83,7 @@ and HTTP contract.
   | conversion                                             | `isConversionStale`           | the proposal is read again and the rows start over; submit **stays on**                |
   | an invoice's terms and their removal                   | `isInvoiceStale`              | submit off                                                                             |
   | the same                                               | `isObligationSettled`         | the page reads again; submit **stays on**                                              |
-  | settling, moving to credit, opening credit             | `isAccountChanged`            | submit off                                                                             |
+  | settling, moving to credit, opening credit, obligation | `isAccountChanged`            | submit off                                                                             |
   | a return, and the account's writes with a reason alone | `isReturnStale`               | submit off                                                                             |
   | setting a receipt aside, or allocating it to sales     | `isReceiptDecisionStale`      | submit off; a decision sent from its row shows on the page                             |
   | adding a link                                          | `linkStaleness`               | `'target'`: the choice is cleared and the choices read again; `'proforma'`: submit off |
