@@ -13,6 +13,7 @@ import {
   paginator,
   resultCount,
 } from '../../ui/paged-rows/testing/paged-list';
+import { endAlignedColumns } from '../../ui/testing/end-aligned-columns';
 import { ProformasPage } from './proformas-page';
 
 /** The Gherkin's two series-20 pro-formas, as `GET /api/finance/proformas` answers them. */
@@ -27,6 +28,7 @@ const PROFORMAS = [
     status: 'awaiting',
     approvalDate: null,
     flags: ['no-validity-date'],
+    invoiceCount: 2,
   },
   {
     reference: 'k-2',
@@ -38,6 +40,7 @@ const PROFORMAS = [
     status: 'approved',
     approvalDate: '2026-12-01',
     flags: [],
+    invoiceCount: 0,
   },
 ];
 
@@ -113,6 +116,14 @@ describe('ProformasPage', () => {
     expect(text(headings[0])).toBe('پیش‌فاکتورها');
   });
 
+  it('says under its heading where each pro-forma’s invoices are', async () => {
+    const root = await answered({ items: PROFORMAS });
+
+    expect([...root.querySelectorAll('app-page-header p')].map(text)).toEqual([
+      'پیش‌فاکتورهای فروش نوسا از تاریخ شروع مالی، جدیدترین در بالا. فاکتورهای صادرشده‌ی هر پیش‌فاکتور در صفحه‌ی همان پیش‌فاکتور است.',
+    ]);
+  });
+
   it('shows a progress bar while the list loads, and removes it once it has answered', async () => {
     const { fixture, httpMock, root } = setUp();
 
@@ -135,6 +146,7 @@ describe('ProformasPage', () => {
       'مشتری',
       'کد تفصیلی',
       'مبلغ نهایی (ریال)',
+      'فاکتورها',
       'وضعیت',
       'هشدار',
     ]);
@@ -158,6 +170,7 @@ describe('ProformasPage', () => {
         'بازرگانی آرین سیم',
         '02/1/001',
         '۱۶۸٬۵۲۰٬۰۰۰',
+        '۲',
         'در انتظار تأیید',
         'اطلاعات ناقص: تاریخ اعتبار ثبت نشده',
       ],
@@ -168,10 +181,30 @@ describe('ProformasPage', () => {
         'الکتریک پارس',
         '02/1/002',
         '۱۶۵٬۹۲۰٬۰۰۰',
+        '-',
         'تأییدشده',
         '',
       ],
     ]);
+  });
+
+  // Both rows: between them a validity date and none, a count and none.
+  it.each(PROFORMAS)(
+    'ends the dates, amount and invoice count of $number under their headers',
+    async (proforma) => {
+      const root = await answered({ items: [proforma] });
+
+      // «تاریخ»، «اعتبار تا»، «مبلغ نهایی (ریال)» and «فاکتورها».
+      const figures = [false, true, true, false, false, true, true, false, false];
+      expect(endAlignedColumns(table(root)!)).toEqual({ headers: figures, cells: figures });
+    },
+  );
+
+  it('writes «-» as missing for a pro-forma with no invoice', async () => {
+    const root = await answered({ items: [PROFORMAS[1]] });
+
+    const cell = table(root)?.querySelector('td.mat-column-invoices');
+    expect(text(cell?.querySelector('.cell-missing'))).toBe('-');
   });
 
   // A customer key matching no detail account is listed, not dropped (area 1 will flag it).

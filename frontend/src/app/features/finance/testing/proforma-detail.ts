@@ -11,6 +11,7 @@ export const AWAITING_PROFORMA: AppProformaDetail = {
   status: 'awaiting',
   approvalDate: null,
   flags: [],
+  invoiceCount: 0,
   allowedMoves: ['approve', 'void'],
   history: [],
   version: 0,

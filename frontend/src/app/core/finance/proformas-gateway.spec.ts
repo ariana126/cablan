@@ -23,6 +23,7 @@ const PROFORMA = {
   status: 'awaiting',
   approvalDate: null,
   flags: ['no-validity-date'],
+  invoiceCount: 2,
 };
 
 describe('ProformasGateway', () => {
@@ -122,6 +123,7 @@ describe('ProformasGateway', () => {
         status: 'awaiting',
         approvalDate: null,
         flags: [],
+        invoiceCount: 0,
       },
     ]);
   });

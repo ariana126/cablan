@@ -179,6 +179,7 @@ describe('finance over HTTP', () => {
               status: 'awaiting',
               approvalDate: null,
               flags: ['no-validity-date'],
+              invoiceCount: 0,
             },
             {
               reference: ANY_REFERENCE,
@@ -190,6 +191,7 @@ describe('finance over HTTP', () => {
               status: 'awaiting',
               approvalDate: null,
               flags: [],
+              invoiceCount: 0,
             },
           ],
         });

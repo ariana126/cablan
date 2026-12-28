@@ -36937,6 +36937,12 @@
                 "return-mismatch"
               ]
             }
+          },
+          "invoiceCount": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The invoices Nosa links to it now, plus those of an active conversion it no longer links: the rows of its page’s invoices; 0 when none",
+            "example": 2
           }
         },
         "required": [
@@ -36948,7 +36954,8 @@
           "finalAmount",
           "status",
           "approvalDate",
-          "flags"
+          "flags",
+          "invoiceCount"
         ]
       },
       "ProformaListView": {
@@ -38243,6 +38250,12 @@
               ]
             }
           },
+          "invoiceCount": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The invoices Nosa links to it now, plus those of an active conversion it no longer links: the rows of its page’s invoices; 0 when none",
+            "example": 2
+          },
           "allowedMoves": {
             "type": "array",
             "description": "The moves its status allows now, in this order",
@@ -38367,6 +38380,7 @@
           "status",
           "approvalDate",
           "flags",
+          "invoiceCount",
           "allowedMoves",
           "history",
           "version",

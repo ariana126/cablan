@@ -14,6 +14,7 @@ import { CalendarDate } from '@finance/domain/value/calendar-date.vo';
 import { FinanceStartDate } from '@finance/domain/value/finance-start-date.vo';
 import { LinkedInvoice } from '@finance/domain/value/linked-invoice';
 import { allProformaFlags } from '@finance/domain/value/proforma-flags';
+import { invoiceCountOf } from '@finance/domain/value/proforma-invoice-count';
 import { bounceOf } from '@finance/domain/value/receipt';
 import {
   ActiveSettlement,
@@ -107,6 +108,10 @@ export class ListProformasHandler implements IQueryHandler<ListProformasQuery> {
               returns: returns.documentFlagsOf(returns.ofProforma(reference)),
             },
             today,
+          ),
+          invoiceCount: invoiceCountOf(
+            linked.get(reference) ?? [],
+            record?.activeConversions ?? [],
           ),
         };
       });

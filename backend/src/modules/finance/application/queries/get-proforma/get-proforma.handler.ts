@@ -173,6 +173,7 @@ export class GetProformaHandler implements IQueryHandler<GetProformaQuery> {
       close: record.endingBy('close', facts),
     };
     const others = await this.othersNamed(records, start);
+    const invoices = invoicesOf(record, proforma, linked, readings);
     return {
       proforma,
       status: record.status(),
@@ -199,7 +200,8 @@ export class GetProformaHandler implements IQueryHandler<GetProformaQuery> {
       settlement: record.resolvedSettlement(proforma.finalAmount),
       deliveries: record.deliveries().list(),
       obligations,
-      invoices: invoicesOf(record, proforma, linked, readings),
+      invoices,
+      invoiceCount: invoices.length,
       obligationInvoices: new Map(
         obligations.flatMap((obligation): [string, ObligationInvoices][] => {
           const invoice = record.invoiceOf(obligation);

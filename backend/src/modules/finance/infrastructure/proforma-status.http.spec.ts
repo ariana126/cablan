@@ -145,6 +145,7 @@ describe('pro-forma status over HTTP', () => {
         status: 'awaiting',
         approvalDate: null,
         flags: [],
+        invoiceCount: 0,
         allowedMoves: ['approve', 'void'],
         history: [],
         version: 0,

@@ -30,6 +30,8 @@ export interface ProformaListItem {
   readonly approvalDate: CalendarDate | null;
   /** As of today in Tehran and the final amount now, never stored. */
   readonly flags: ProformaFlag[];
+  /** How many invoices it has: the rows of its page's invoice section. */
+  readonly invoiceCount: number;
 }
 
 /**

@@ -21,6 +21,7 @@ import { SalesDataUnavailable } from '@finance/domain/exceptions/sales-data-unav
 import { ProformaStatus } from '@finance/domain/proforma-status.aggregate';
 import { CalendarDate } from '@finance/domain/value/calendar-date.vo';
 import { FinanceStartDate } from '@finance/domain/value/finance-start-date.vo';
+import { LinkedInvoice } from '@finance/domain/value/linked-invoice';
 import { ProformaSummary } from '@finance/domain/value/proforma-summary';
 import { Receipt } from '@finance/domain/value/receipt';
 import { SettledObligations } from '@finance/domain/value/settled-obligations';
@@ -55,6 +56,11 @@ async function listed(sut: ListProformasHandler): Promise<ProformaSummary[]> {
   return items.map((item) => item.proforma);
 }
 
+async function counted(sut: ListProformasHandler) {
+  const items = await sut.execute(new ListProformasQuery());
+  return items.map((item) => [item.proforma.reference, item.invoiceCount]);
+}
+
 function proforma(
   number: string,
   date: string,
@@ -70,6 +76,32 @@ function proforma(
     paymentTerms: { method: null, description: null },
     ...overrides,
   };
+}
+
+/** Converts `invoice` as proposed, on a record just approved with the BRD's terms. */
+function convert(record: ProformaStatus, invoice: LinkedInvoice): void {
+  const proposal = record.proposeConversion(invoice, CONVERSION_PROFORMA);
+  record.convertInvoice(
+    3,
+    invoice,
+    invoice.amountForProforma,
+    {
+      firm: proposal.firm,
+      shrinks: proposal.shrinks.map((row) => ({
+        obligationId: row.obligationId,
+        shrink: row.shrink,
+        remainderDueDate: row.remainderDueDate,
+      })),
+    },
+    null,
+    {
+      proforma: CONVERSION_PROFORMA,
+      by: { userId: 'u', name: 'یاشار' },
+      at: new Date('2026-12-07T06:30:00.000Z'),
+      settled: SettledObligations.none(),
+      invoicesWithDecidedReturns: new Set<string>(),
+    },
+  );
 }
 
 describe('ListProformasHandler', () => {
@@ -286,6 +318,53 @@ describe('ListProformasHandler', () => {
         ['no-validity-date', 'invoice-to-convert'],
       ]);
       expect(salesDocuments.invoiceReads).toBe(1);
+    });
+  });
+
+  describe('invoice count', () => {
+    it('counts each pro-forma’s linked invoices, 0 for none, without a status record', async () => {
+      const { sut, salesDocuments } = makeSut();
+      salesDocuments.answers(
+        proforma('1405090801', '2026-11-29'),
+        proforma('1405091401', '2026-12-05'),
+      );
+      salesDocuments.links(
+        linkedInvoice('10347', 500n, '2026-12-23', 'ref-1405090801'),
+        linkedInvoice('10348', 500n, '2026-12-24', 'ref-1405090801'),
+      );
+
+      expect(await counted(sut)).toEqual([
+        ['ref-1405091401', 0],
+        ['ref-1405090801', 2],
+      ]);
+    });
+
+    it('counts an invoice shared by two pro-formas once on each', async () => {
+      const { sut, salesDocuments } = makeSut();
+      salesDocuments.answers(
+        proforma('1405090801', '2026-11-29'),
+        proforma('1405091401', '2026-12-05'),
+      );
+      salesDocuments.links(
+        linkedInvoice('10347', 500n, '2026-12-23', 'ref-1405090801'),
+        linkedInvoice('10347', 300n, '2026-12-23', 'ref-1405091401'),
+      );
+
+      expect(await counted(sut)).toEqual([
+        ['ref-1405091401', 1],
+        ['ref-1405090801', 1],
+      ]);
+    });
+
+    it('counts a converted invoice no longer linked beside the linked one', async () => {
+      const { sut, salesDocuments, statuses } = makeSut();
+      salesDocuments.answers(CONVERSION_PROFORMA);
+      const record = approvedWithBrdTerms(new Date('2026-12-03T06:30:00.000Z'));
+      convert(record, linkedInvoice('10347', 20_000_000n));
+      await statuses.save(record);
+      salesDocuments.links(linkedInvoice('10412', 48_000_000n, '2026-12-29'));
+
+      expect(await counted(sut)).toEqual([['ref-1', 2]]);
     });
   });
 });

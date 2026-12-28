@@ -123,6 +123,15 @@ export class ProformaView {
   })
   flags: ProformaFlag[];
 
+  @ApiProperty({
+    type: 'integer',
+    minimum: 0,
+    description:
+      'The invoices Nosa links to it now, plus those of an active conversion it no longer links: the rows of its page’s invoices; 0 when none',
+    example: 2,
+  })
+  invoiceCount: number;
+
   static of(item: ProformaListItem): ProformaView {
     const { proforma } = item;
     return {
@@ -142,6 +151,7 @@ export class ProformaView {
       status: item.status,
       approvalDate: item.approvalDate?.asString() ?? null,
       flags: [...item.flags],
+      invoiceCount: item.invoiceCount,
     };
   }
 }

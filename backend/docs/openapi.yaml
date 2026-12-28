@@ -26329,6 +26329,14 @@ components:
               - bounced-cheque-awaiting
               - undecided-return
               - return-mismatch
+        invoiceCount:
+          type: integer
+          minimum: 0
+          description: >-
+            The invoices Nosa links to it now, plus those of an active
+            conversion it no longer links: the rows of its page’s invoices; 0
+            when none
+          example: 2
       required:
         - reference
         - number
@@ -26339,6 +26347,7 @@ components:
         - status
         - approvalDate
         - flags
+        - invoiceCount
     ProformaListView:
       type: object
       properties:
@@ -27395,6 +27404,14 @@ components:
               - bounced-cheque-awaiting
               - undecided-return
               - return-mismatch
+        invoiceCount:
+          type: integer
+          minimum: 0
+          description: >-
+            The invoices Nosa links to it now, plus those of an active
+            conversion it no longer links: the rows of its page’s invoices; 0
+            when none
+          example: 2
         allowedMoves:
           type: array
           description: The moves its status allows now, in this order
@@ -27501,6 +27518,7 @@ components:
         - status
         - approvalDate
         - flags
+        - invoiceCount
         - allowedMoves
         - history
         - version

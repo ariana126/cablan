@@ -224,6 +224,8 @@ export interface AppProforma {
   /** ISO calendar date; kept while void or closed after an approval, cleared by a step back. */
   readonly approvalDate: string | null;
   readonly flags: readonly AppProformaFlag[];
+  /** The invoices its page lists, converted ones included; 0 for none. */
+  readonly invoiceCount: number;
 }
 
 /** One move of a pro-forma's history. */
@@ -480,6 +482,7 @@ function toAppProforma(view: Partial<ProformaView>): AppProforma {
     status: view.status ?? 'awaiting',
     approvalDate: view.approvalDate ?? null,
     flags: view.flags ?? [],
+    invoiceCount: view.invoiceCount ?? 0,
   };
 }
 

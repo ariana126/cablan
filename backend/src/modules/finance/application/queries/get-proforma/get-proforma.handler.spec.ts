@@ -23,6 +23,7 @@ import { CalendarDate } from '@finance/domain/value/calendar-date.vo';
 import { DeliverySchedule } from '@finance/domain/value/delivery-schedule';
 import { FinanceStartDate } from '@finance/domain/value/finance-start-date.vo';
 import { NOTHING_FREED } from '@finance/domain/value/proforma-ending';
+import { invoiceCountOf } from '@finance/domain/value/proforma-invoice-count';
 import { ProformaSummary } from '@finance/domain/value/proforma-summary';
 import { SettledObligations } from '@finance/domain/value/settled-obligations';
 import { SettlementTerm } from '@finance/domain/value/settlement-term';
@@ -83,6 +84,7 @@ describe('GetProformaHandler', () => {
       deliveries: [],
       obligations: [],
       invoices: [],
+      invoiceCount: 0,
       obligationInvoices: new Map(),
       invoiceNumbers: new Map(),
       obligationSettlements: new Map(),
@@ -369,7 +371,7 @@ describe('GetProformaHandler', () => {
         statuses,
         new ImmediateUnitOfWork(),
       );
-      return { sut, salesDocuments };
+      return { sut, salesDocuments, statuses };
     }
 
     it('lists every linked invoice by date then number, what may be done with it, and the invoice flags', async () => {
@@ -428,6 +430,21 @@ describe('GetProformaHandler', () => {
         returns: [],
       });
       expect(detail.flags).toEqual(['invoice-to-convert', 'invoice-mismatch']);
+    });
+
+    it('counts the invoices it lists, an unlinked conversion’s included, as the list does', async () => {
+      const { sut, salesDocuments, statuses } = await withConversion();
+      const stillLinked = linkedInvoice('10412', 48_000_000n, '2026-12-29');
+      salesDocuments.links(stillLinked);
+
+      const detail = await sut.execute(new GetProformaQuery('ref-1'));
+
+      const record = await statuses.find('ref-1');
+      expect(detail.invoices).toHaveLength(2);
+      expect(detail.invoiceCount).toBe(2);
+      expect(detail.invoiceCount).toBe(
+        invoiceCountOf([stillLinked], record!.activeConversions()),
+      );
     });
 
     it('names the invoice behind each firm obligation and each forecast it shrank, and the history entry', async () => {

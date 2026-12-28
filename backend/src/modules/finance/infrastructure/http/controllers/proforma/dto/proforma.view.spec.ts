@@ -19,6 +19,7 @@ function proforma(finalAmount: bigint): ProformaListItem {
     status: 'awaiting',
     approvalDate: null,
     flags: ['no-validity-date', 'no-detail-code'],
+    invoiceCount: 0,
   };
 }
 
@@ -43,6 +44,12 @@ describe('ProformaView', () => {
       detailCode: null,
       name: null,
     });
+  });
+
+  it.each([0, 2])('carries an invoice count of %p as a number', (count) => {
+    expect(
+      ProformaView.of({ ...proforma(1n), invoiceCount: count }).invoiceCount,
+    ).toBe(count);
   });
 
   it('carries the status, the approval date as ISO and the flags', () => {

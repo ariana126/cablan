@@ -40,6 +40,7 @@ const DISPLAYED_COLUMNS = [
   'customer',
   'detailCode',
   'finalAmount',
+  'invoices',
   'status',
   'flags',
 ];
@@ -53,13 +54,14 @@ const DISPLAYED_COLUMNS = [
  * **The markup is a contract** with the acceptance suite: the `h1` «پیش‌فاکتورها»; a `mat-select`
  * labelled «وضعیت» in the sheet's filter slot; a native `<table mat-table>` named «پیش‌فاکتورها»
  * (`aria-label`) whose `thead th` name the columns — «شماره»، «تاریخ»، «اعتبار تا»، «مشتری»، «کد
- * تفصیلی»، «مبلغ نهایی (ریال)»، «وضعیت»، «هشدار» — and whose `tbody tr` / `td` are the pro-formas;
- * the number a link named by the number alone, to `/finance/proformas/:reference`; «هشدار» one tag
- * per flag in a list, empty for none; the data sheet's `mat-progress-bar` (`role="progressbar"`)
- * only while loading; «پیش‌فاکتوری یافت نشد» in a `<p>` for none (under the filter too); and
- * instead of the table a `role="alert"`:
- * «اطلاعات نوسا در دسترس نیست.» for a 503 `sales-data-unavailable`, the ordinary «فهرست پیش‌فاکتورها
- * بارگذاری نشد.» for any other failure.
+ * تفصیلی»، «مبلغ نهایی (ریال)»، «فاکتورها»، «وضعیت»، «هشدار» — and whose `tbody tr` / `td` are the
+ * pro-formas; the number a link named by the number alone, to `/finance/proformas/:reference`;
+ * «فاکتورها» the count of its invoices, «-» for none; the description says they are on the
+ * pro-forma's page; «هشدار» one tag per flag in a list, empty for none; the data sheet's
+ * `mat-progress-bar` (`role="progressbar"`) only while loading; «پیش‌فاکتوری یافت نشد» in a `<p>`
+ * for none (under the filter too); and instead of the table a `role="alert"`: «اطلاعات نوسا در
+ * دسترس نیست.» for a 503 `sales-data-unavailable`, the ordinary «فهرست پیش‌فاکتورها بارگذاری نشد.»
+ * for any other failure.
  *
  * A click anywhere on a row opens its pro-forma: the number link's hit area is stretched over the row
  * (as on `/orders`), never a click handler on the `tr`, so the link stays the row's one control. On a
@@ -99,7 +101,7 @@ const DISPLAYED_COLUMNS = [
     <div class="page stack">
       <app-page-header
         heading="پیش‌فاکتورها"
-        description="پیش‌فاکتورهای فروش نوسا از تاریخ شروع مالی، جدیدترین در بالا"
+        description="پیش‌فاکتورهای فروش نوسا از تاریخ شروع مالی، جدیدترین در بالا. فاکتورهای صادرشده‌ی هر پیش‌فاکتور در صفحه‌ی همان پیش‌فاکتور است."
       />
 
       <app-data-sheet
@@ -163,19 +165,19 @@ const DISPLAYED_COLUMNS = [
             </ng-container>
 
             <ng-container matColumnDef="date">
-              <th mat-header-cell *matHeaderCellDef>تاریخ</th>
+              <th mat-header-cell *matHeaderCellDef><span class="cell-end">تاریخ</span></th>
               <td mat-cell *matCellDef="let proforma">
                 <span class="cell-end">{{ jalali(proforma.date) }}</span>
               </td>
             </ng-container>
 
             <ng-container matColumnDef="validUntil">
-              <th mat-header-cell *matHeaderCellDef>اعتبار تا</th>
+              <th mat-header-cell *matHeaderCellDef><span class="cell-end">اعتبار تا</span></th>
               <td mat-cell *matCellDef="let proforma">
                 @if (proforma.validUntil; as validUntil) {
                   <span class="cell-end">{{ jalali(validUntil) }}</span>
                 } @else {
-                  <span class="cell-missing">ثبت نشده</span>
+                  <span class="cell-end cell-missing">ثبت نشده</span>
                 }
               </td>
             </ng-container>
@@ -203,9 +205,22 @@ const DISPLAYED_COLUMNS = [
             </ng-container>
 
             <ng-container matColumnDef="finalAmount">
-              <th mat-header-cell *matHeaderCellDef>مبلغ نهایی (ریال)</th>
+              <th mat-header-cell *matHeaderCellDef>
+                <span class="cell-end">مبلغ نهایی (ریال)</span>
+              </th>
               <td mat-cell *matCellDef="let proforma">
                 <span class="cell-end">{{ proforma.finalAmount | persianNumber }}</span>
+              </td>
+            </ng-container>
+
+            <ng-container matColumnDef="invoices">
+              <th mat-header-cell *matHeaderCellDef><span class="cell-end">فاکتورها</span></th>
+              <td mat-cell *matCellDef="let proforma">
+                @if (proforma.invoiceCount > 0) {
+                  <span class="cell-end">{{ proforma.invoiceCount | persianNumber }}</span>
+                } @else {
+                  <span class="cell-end cell-missing">-</span>
+                }
               </td>
             </ng-container>
 

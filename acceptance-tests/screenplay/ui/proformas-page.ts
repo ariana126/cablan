@@ -14,8 +14,9 @@ const PROFORMAS = 'پیش‌فاکتورها';
  * thing to check against the screenshot in the living documentation.
  *
  * The table is read **by column header** — «شماره», «تاریخ», «اعتبار تا», «مشتری», «کد تفصیلی»,
- * «مبلغ نهایی (ریال)» and, since area 1 (pro-forma status), «وضعیت» and «هشدار» — so column order
- * and any further column do not matter; header text is **not gated** by the accessibility check.
+ * «مبلغ نهایی (ریال)», «فاکتورها» and, since area 1 (pro-forma status), «وضعیت» and «هشدار» — so
+ * column order and any further column do not matter; header text is **not gated** by the
+ * accessibility check.
  */
 const table = () =>
   PageElement.located(

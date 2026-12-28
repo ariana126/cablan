@@ -336,6 +336,11 @@ Then('هشدارهای پیش‌فاکتورها به صورت زیر باشد',
   ),
 );
 
+// finance/invoice-conversion.feature states it. «-», no invoice, is the cell's own text.
+Then('تعداد فاکتورهای پیش‌فاکتورها به صورت زیر باشد', (table: DataTable) =>
+  actorInTheSpotlight().attemptsTo(EnsureTheProformaListIs(table.hashes())),
+);
+
 Then('پیش‌فاکتورهای {string} نمایش داده شوند', (numbers: string) =>
   actorInTheSpotlight().attemptsTo(
     EnsureTheProformasShownAre(listFrom(numbers, /,/)),

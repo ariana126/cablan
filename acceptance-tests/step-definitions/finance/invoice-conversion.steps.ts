@@ -56,10 +56,11 @@ import {
 // area 3's «فاکتور» column and out-reasons) and area 2's refusals «سررسید قبل از تاریخ پیش‌فاکتور»
 // and «تغییر توسط کاربر دیگر» (finance/settlement-terms.steps.ts); area 1's approvals and moves,
 // «پیش‌فاکتور … تغییر وضعیتی نداشته باشد», «… را مشاهده می کند», «اقدامات مجاز آن …», «هشدارهای آن
-// …» (which knows area 3's two flags), «هشدارهای پیش‌فاکتورها …», «وضعیت پیش‌فاکتور … همچنان …»,
-// «… را با دلیل … باطل کند» and the refusal «لزوم ذکر دلیل» (finance/proforma-status.steps.ts);
-// «امروز … باشد» (maintenance-management/common.steps.ts); «اکنون … ساعت … باشد», «… وارد سیستم شده
-// باشد» and «پیغام خطای عدم دسترسی نشان داده شود» (step-definitions/common.steps.ts).
+// …» (which knows area 3's two flags), «هشدارهای پیش‌فاکتورها …», «تعداد فاکتورهای پیش‌فاکتورها …»,
+// «وضعیت پیش‌فاکتور … همچنان …», «… را با دلیل … باطل کند» and the refusal «لزوم ذکر دلیل»
+// (finance/proforma-status.steps.ts); «امروز … باشد» (maintenance-management/common.steps.ts);
+// «اکنون … ساعت … باشد», «… وارد سیستم شده باشد» and «پیغام خطای عدم دسترسی نشان داده شود»
+// (step-definitions/common.steps.ts).
 
 Before(() => {
   forgetThatInvoice();

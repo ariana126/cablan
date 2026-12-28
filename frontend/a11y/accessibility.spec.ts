@@ -452,6 +452,7 @@ const SAMPLE_PROFORMAS: Readonly<Record<string, object>> = {
     status: 'awaiting',
     approvalDate: null,
     flags: ['expired', 'no-validity-date', 'no-detail-code'],
+    invoiceCount: 0,
     allowedMoves: ['approve', 'void'],
     version: 2,
     nosaPaymentMethod: null,
@@ -501,6 +502,7 @@ const SAMPLE_PROFORMAS: Readonly<Record<string, object>> = {
       'bounced-cheque',
       'bounced-cheque-awaiting',
     ],
+    invoiceCount: 2,
     allowedMoves: ['step-back', 'void', 'close'],
     history: [],
     // Finance area 7b: money that a void or a close moves, and a link on each side, one lost by Nosa.
@@ -1496,6 +1498,7 @@ async function seedAuthenticatedPage(page: Page): Promise<void> {
             status: 'awaiting',
             approvalDate: null,
             flags: ['no-validity-date'],
+            invoiceCount: 0,
           },
           {
             reference: '2',
@@ -1514,6 +1517,7 @@ async function seedAuthenticatedPage(page: Page): Promise<void> {
               'bounced-cheque',
               'bounced-cheque-awaiting',
             ],
+            invoiceCount: 2,
           },
           // Out of the default «باز» view; graded with «همه» chosen (`showEveryProforma`).
           {
@@ -1526,6 +1530,7 @@ async function seedAuthenticatedPage(page: Page): Promise<void> {
             status: 'void',
             approvalDate: null,
             flags: ['expired'],
+            invoiceCount: 0,
           },
           {
             reference: '4',
@@ -1537,6 +1542,7 @@ async function seedAuthenticatedPage(page: Page): Promise<void> {
             status: 'closed',
             approvalDate: '2026-09-25',
             flags: [],
+            invoiceCount: 1,
           },
         ],
       },
