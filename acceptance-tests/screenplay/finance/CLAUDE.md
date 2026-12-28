@@ -7,6 +7,7 @@ pin its HTTP and markup contract: **read it before changing that area.**
 Comments call the areas by number: 0 viewing-proformas (`proforma-list.ts`), 1 proforma-status,
 2 settlement-terms, 3 invoice-conversion, 3b invoices-without-proforma, 4 receipts-and-credit, 5 cheques,
 6 sales-cash-plan, 7 sales-returns, 7b agreement-changes, 8 follow-up, customer-statement and cheque-list.
+receipt-triage has no number.
 
 ## Doors
 
@@ -25,6 +26,14 @@ Comments call the areas by number: 0 viewing-proformas (`proforma-list.ts`), 1 p
   voucher.
 - **A customer has one name per detail code.** A record moved to another code takes that code's name, or two
   accounts share a name and «حساب مشتری "…"» can't tell them apart.
+- **«دریافت‌های زیر …» also allocates its receipts to sales**, since every feature but receipt-triage speaks of
+  receipts sales already has. «… و هنوز تعیین تکلیف نشده باشند» leaves them pending. A voucher's cheques are other
+  receipts than its line, so «چک‌های دریافتی زیر …» gives them what the voucher was seeded as
+  (`sales-documents.ts#AllocateToSalesWhatIsTheirsIn`). Never seed one voucher both ways.
+- **Every decision on a receipt moves the version of all its customer's rows**: read the list again before the
+  next, or count up. A 409 in a precondition is a bug in the step.
+- **Sales' reads don't show a receipt that isn't allocated to it**, one moved to another code included: take its
+  reference from the triage (`receipt-decisions.ts#theReceiptInTriage`).
 - The start date is set in every scenario: no endpoint reads it back, so a check of it would prove nothing.
 - **Look references up by number, and never build one.** Receipts, returns and invoices are also noted when found,
   because Nosa may drop them later and their number then reads «-».

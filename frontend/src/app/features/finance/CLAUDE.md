@@ -18,6 +18,7 @@ and HTTP contract.
 | 7b links between pro-formas          | `2026-12-22-finance-agreement-changes-design.md`                                                        | `link-labels.ts`                          |
 | 8 follow-ups, statement, cheque list | `2026-12-22-finance-follow-up-design.md`                                                                | `follow-up-labels.ts`, `cheque-labels.ts` |
 | a pro-forma's lines                  | `2026-12-27-finance-proforma-items-design.md`                                                           | `proforma-line-labels.ts`                 |
+| «دریافت پرداخت», the treasurer's     | `2026-12-28-finance-receipt-triage-design.md`                                                           | `receipt-triage-labels.ts`                |
 
 **The two invoice files are easy to mix up**: `invoice-labels.ts` words a pro-forma's own invoices,
 `sales-invoice-labels.ts` those no pro-forma stands behind.
@@ -55,8 +56,9 @@ and HTTP contract.
 - **Figures never belong to an older choice.** While a page or a dialog reads again, whatever opens on the old
   figures is off: the sales plan's figures, a pro-forma's moves and links, the link dialog's choices.
 - **A `disabledInteractive` button keeps its focus but still takes clicks**, so its handler checks for itself.
-- **Filters kept in the address** (follow-ups, cheques) go through `keepInAddress`, and are read only once the
-  answer is in: before that a value can't be told from an unknown one.
+- **Filters kept in the address** go through `keepInAddress`. Those of follow-ups and cheques are read only once
+  the answer is in: before that a value can't be told from an unknown one. «دریافت پرداخت» sends its own to the
+  API, so it reads them at once.
 - A button that clears an empty state goes with it, so move the focus to a filter first. Take a `mat-select`,
   not the customer box, which opens its list on focus.
 
@@ -78,11 +80,14 @@ and HTTP contract.
   | the same                                               | `isObligationSettled`         | the page reads again; submit **stays on**                                              |
   | settling, moving to credit, opening credit             | `isAccountChanged`            | submit off                                                                             |
   | a return, and the account's writes with a reason alone | `isReturnStale`               | submit off                                                                             |
+  | setting a receipt aside, or allocating it to sales     | `isReceiptDecisionStale`      | submit off; a decision sent from its row shows on the page                             |
   | adding a link                                          | `linkStaleness`               | `'target'`: the choice is cleared and the choices read again; `'proforma'`: submit off |
   | removing a link                                        | `linkStaleness`, either value | submit off                                                                             |
 
   A 503 or no answer is none of these: it can be sent again.
 
+- **A receipt's `version` is its customer's**, so one decision on «دریافت پرداخت» makes it old on every row of
+  that customer. No other decision is taken until the list has been read again.
 - **Refusals are worded in `server-errors.ts` by type**, as the area's plan words them. A new refusal that means
   "overtaken" also joins the right set there, or the dialog lets the old figures be sent again.
 - **Whether amounts fit and add up is the API's to judge**, with two exceptions. The conversion's dialog refuses a
@@ -103,7 +108,7 @@ and HTTP contract.
 Browser tests outside this project find these by role, name and position, and read the words in the label files
 verbatim. Each page's and dialog's class comment holds its full contract: read it before changing the markup.
 
-- **A customer account's page and an invoice's page have one `<dl>` each** (a dialog's own aside). Every `dt` and
+- **A customer account's page, an invoice's and «دریافت پرداخت» have one `<dl>` each** (a dialog's own aside). Every `dt` and
   `dd` on the page is read in pairs, so a second list breaks it. A pro-forma's page has two; its account link stays
   outside the facts' one.
 - **The account's sheets show no count**: each would be one more `role="status"` on the page.
@@ -111,7 +116,7 @@ verbatim. Each page's and dialog's class comment holds its full contract: read i
   row taller than its buttons would lose its line there.
 - An empty section of a record's page is a sentence, with no table.
 - **A row's button shows a short word, and its `aria-label` says it in full.** The dialog it opens is titled
-  exactly that name.
+  exactly that name; on «دریافت پرداخت» the name ends in the receipt and the title doesn't.
 - A list's row opens through its one link, stretched over the row, never a click handler on the `tr`. An invoice
   Nosa dropped shows «-» and is still a link, named by its reference.
 - Status and warning pills are an icon and a word, never `mat-chip`s, and their text is exactly the label.

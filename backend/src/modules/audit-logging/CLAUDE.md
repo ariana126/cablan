@@ -17,8 +17,8 @@ data.
 - **A new `AuditRecordType` or `AuditAction` needs no migration** (plain `String` columns), **but it needs a
   Persian label on the frontend.** Labels are keyed by these exact strings. Without one the log shows the raw
   value, and no backend check notices.
-- **Never remove a value from the two enums.** `ApprovalRevoked` and `Moved` are no longer written, but older
-  entries carry them, and the list must still read and filter them.
+- **Never remove a value from the two enums.** `ApprovalRevoked`, `Moved` and `ReceiptBroughtBack` are no longer
+  written, but older entries carry them, and the list must still read and filter them.
 - **Not audited, on purpose:** `UserPasswordChanged`, and the four events of materials touched by an import
   (`MaterialRegisteredByImport`, `MaterialRevisedByImport`, `MaterialWithdrawnByImport`,
   `MaterialRestoredBeforeImport`). An import is one entry, never one per material.

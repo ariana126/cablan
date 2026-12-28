@@ -273,8 +273,9 @@ in `backend/src/modules/finance/CLAUDE.md`. What every session must know:
   change to it.
 - A dev stack may read the real Nosa from a whitelisted machine. Every call then hits the live accounting
   database, so keep them light. A 503 `sales-data-unavailable` there means Nosa is unreachable, not a bug.
-- Finance is isolated from the QC and maintenance side, both ways. Only the System Admin,
-  `sales_accountant` and `sales_manager` reach it, and the two sales roles reach nothing else.
+- Finance is isolated from the QC and maintenance side, both ways. Only the System Admin, `sales_accountant`,
+  `sales_manager` and `treasurer` reach it, and those three roles reach nothing else. The treasurer gets only
+  «دریافت پرداخت», where receipts are allocated to sales; the two sales roles get all of finance but that page.
 
 ## The dependency runs one way
 

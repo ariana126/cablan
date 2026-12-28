@@ -17,6 +17,7 @@ the plan of the same name in `docs/superpowers/plans/` pins the HTTP contract.
 | 7 sales returns | `2026-12-22-finance-sales-returns-design.md` |
 | 7b changes of agreement | `2026-12-22-finance-agreement-changes-design.md` |
 | 8 follow-ups, statement, cheque list | `2026-12-22-finance-follow-up-design.md` |
+| receipt triage | `2026-12-28-finance-receipt-triage-design.md` |
 
 **Read [infrastructure/nosa/CLAUDE.md](infrastructure/nosa/CLAUDE.md) before** changing `SalesDocuments` or
 anything it answers, connecting a stack to Nosa, or looking into a wrong amount or a 503.
@@ -38,10 +39,11 @@ anything it answers, connecting a stack to Nosa, or looking into a wrong amount 
 - **"Today" is the framework clock's date in Tehran** (`CalendarDate.inTehranOf`).
 - **Reading never writes.** Flags and mismatches are computed when read, against Nosa's figures now, and never
   stored.
-- **Nothing is deleted**: obligations are taken out with a reason, and the rest is undone, brought back or
+- **Nothing is deleted**: obligations are taken out with a reason, and the rest is undone, decided again or
   removed, also with who and when. An obligation that is out never becomes active again.
 - **A list read never asks Nosa per row.** Every read hits the live accounting database.
-- **Every route is for `FINANCE_ROLES`**; the opening credit is the System Admin's alone.
+- **Every route is for `FINANCE_ROLES`**, except two: the opening credit is the System Admin's alone, and
+  `receipt-triage` is for `RECEIPT_TRIAGE_ROLES`, where sales has no route and which is all the treasurer reaches.
 - **A customer's detail code holds «/»**, so it travels in the query or the body, never in the path.
 - **A new flag that needs a person needs a follow-up kind too** (`FOLLOW_UP_KINDS`, whose order is the page's).
 - **Records in use**: nothing outside a finance record references it, so there is no `DependentsProbe`, and the
@@ -101,6 +103,22 @@ Under Read Committed, two writes that depend on each other must take the same ad
 
 ## Receipts, cheques and returns
 
+- **A receipt is `pending`, `to-sales` or `set-aside`**: the kind of its latest triage decision on the account, or
+  pending with none (`receiptStateOf`). Only one to-sales can be allocated or moved to credit (400
+  `receipt-not-to-sales`), and one with an active settlement can't be set aside. So **a spec that uses a receipt
+  allocates it to sales first** (`allocatedToSales`), which is a version of the account.
+- `CustomerAccount.fromPersistence` refuses an active settlement from a receipt not to-sales, so a data migration
+  or fixture that writes the one writes the other.
+- **Sales sees only receipts to sales, and `receiptsToSales()` is the one filter**: every read that shows or counts
+  receipts goes through it. Four things read all of them, on purpose: the treasurer's list, a customer's name, a bounce
+  looked up by reference (a cheque moved to a customer where it is pending still flags the pro-forma it paid), and the
+  label of a receipt the account already names.
+- **A triage write doesn't go through `writeOnAccount`**, which looks for the customer elsewhere in Nosa and may answer
+  `customer-account-not-found`: `writeReceiptDecision` needs the receipt alone, and its 404 is `receipt-not-found`.
+- **An account the triage alone wrote doesn't make its customer known to sales** (`hasSalesWrites`): it is not in the
+  list, and its page is a 404. Don't ask the entries: `CustomerAccountReader.all()` loads accounts without them.
+- **The account page's history leaves out the triage's entries** (`isSalesAction`): they may name a receipt sales
+  must not see. `customer_account_set_aside` is the table before triage; nothing uses it.
 - **How a voucher's lines become receipts is one rule**, `infrastructure/receipt-grouping.ts`, shared by the Nosa
   adapter and the in-memory source. A cheque is a receipt only in the voucher where it first entered the hand.
 - **`bounceOf(receipt)` is the one way to ask whether a cheque is bounced.** A bounced cheque sent out again still

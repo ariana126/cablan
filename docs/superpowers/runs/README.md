@@ -6,5 +6,6 @@ Duration is from the first to the last message on the feature's branches, waitin
 
 | Date | Feature | Spec | Outcome | Duration | Active | Output tokens | All tokens | CI rounds | CI failed | Fix rounds |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2026-12-28 | [finance-receipt-triage](2026-12-28-finance-receipt-triage.md) | [spec](../specs/2026-12-28-finance-receipt-triage-design.md) | landed | 3h 50m | 4h 16m | 484k | 68.5M | 3 | 2 | 3 |
 | 2026-12-27 | [finance-proforma-items](2026-12-27-finance-proforma-items.md) | [spec](../specs/2026-12-27-finance-proforma-items-design.md) | landed | 4h 56m | 2h 31m | 217k | 30.4M | 2 | 0 | 2 |
 | 2026-12-27 | [run-records](2026-12-27-run-records.md) | [spec](../specs/2026-12-27-run-records-design.md) | landed | 20m | 45m | 146k | 12.3M | 0 | 0 | 3 |
