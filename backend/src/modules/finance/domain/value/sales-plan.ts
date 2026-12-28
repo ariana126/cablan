@@ -91,6 +91,13 @@ export interface PlanInvoice {
   readonly obligations: readonly PlanObligation[];
 }
 
+/** (Opening obligations) what a customer still owes from before finance's start, behind no document. */
+export interface PlanOpening {
+  readonly customer: PlanCustomer;
+  /** The active ones alone, all firm. */
+  readonly obligations: readonly PlanObligation[];
+}
+
 /** What the plan reads of a receipt to sales, on the account of `customer`. */
 export interface PlanReceipt {
   readonly reference: string;
@@ -152,7 +159,8 @@ export interface SalesPlanItems {
  * (area 6, design §4.1, §4.4) — each amount in one place at most: a receipt
  * is a column's or a decision's, whole; a pro-forma or an invoice out of step
  * with the sales data is one decision for all it still owes; an invoice whose
- * return is undecided or mismatched (area 7) is one for what it still owes. What owes nothing, or
+ * return is undecided or mismatched (area 7) is one for what it still owes; an opening obligation, having
+ * no document to disagree with, is placed by its due date alone. What owes nothing, or
  * leaves nothing to decide, is in neither; when such a document is out of
  * step, incomplete or gone all the same, it is a settled issue (area 8).
  * Sorted: the entries by date, column, then title; the decisions and issues
@@ -162,6 +170,7 @@ export function salesPlan(sources: {
   today: CalendarDate;
   proformas: readonly PlanProforma[];
   invoices: readonly PlanInvoice[];
+  openings: readonly PlanOpening[];
   receipts: readonly PlanReceipt[];
 }): SalesPlanItems {
   const placed = [
@@ -171,6 +180,9 @@ export function salesPlan(sources: {
     ),
     ...sources.invoices.flatMap((invoice) =>
       placeInvoice(invoice, sources.today),
+    ),
+    ...sources.openings.flatMap((opening) =>
+      placeOpening(opening, sources.today),
     ),
   ];
   const undecided = placed
@@ -323,6 +335,21 @@ function placeInvoice(
   return placeObligations(obligations, about, title, today);
 }
 
+/** An opening obligation has no document to be out of step with: each is placed by its date, under its own title. */
+function placeOpening(
+  { customer, obligations }: PlanOpening,
+  today: CalendarDate,
+): (PlanEntry | PlanDecision)[] {
+  const about = {
+    customer,
+    proformaReference: null,
+    invoiceReference: null,
+  };
+  return obligations.map((obligation) =>
+    placeByDueDate(obligation, { ...about, title: obligation.title }, today),
+  );
+}
+
 /**
  * Those a return holds, one decision per invoice (area 7, design §5.6),
  * overdue or not; each other in its column on its due date, or overdue,
@@ -335,23 +362,35 @@ function placeObligations(
   today: CalendarDate,
 ): (PlanEntry | PlanDecision)[] {
   const free = obligations.filter((each) => each.heldByReturn === null);
-  const placed = free.map(({ kind, dueDate, stillOwed, title }) => {
-    const owed = {
-      ...about,
-      amount: stillOwed,
-      title: `${title} · ${document}`,
-    };
-    return dueDate.isBefore(today)
-      ? { ...owed, kind: `overdue-${kind}` as const, dueDate }
-      : {
-          ...owed,
-          column: kind,
-          date: dueDate,
-          unallocated: 0n,
-          chequeState: null,
-        };
-  });
+  const placed = free.map((obligation) =>
+    placeByDueDate(
+      obligation,
+      { ...about, title: `${obligation.title} · ${document}` },
+      today,
+    ),
+  );
   return [...heldByReturns(obligations, about, document), ...placed];
+}
+
+/** What an obligation still owes: in its column on its due date, or overdue. */
+function placeByDueDate(
+  { kind, dueDate, stillOwed }: PlanObligation,
+  about: Pick<
+    PlanEntry,
+    'customer' | 'proformaReference' | 'invoiceReference' | 'title'
+  >,
+  today: CalendarDate,
+): PlanEntry | PlanDecision {
+  const owed = { ...about, amount: stillOwed };
+  return dueDate.isBefore(today)
+    ? { ...owed, kind: `overdue-${kind}` as const, dueDate }
+    : {
+        ...owed,
+        column: kind,
+        date: dueDate,
+        unallocated: 0n,
+        chequeState: null,
+      };
 }
 
 /** One decision per invoice a return holds, for all its obligations still owe; it links to the customer's account, so it names no document. */

@@ -1,12 +1,16 @@
 import { SettlementRowRequest } from '@finance/application/commands/account-write';
+import { OpeningObligationRow } from '@finance/application/commands/record-opening-obligations/record-opening-obligations.command';
 import { PROFORMA_MOVE_REASON_MAX_LENGTH } from '@finance/domain/proforma-status.aggregate';
+import { ObligationSource } from '@finance/domain/value/account-amounts';
 import { CalendarDate } from '@finance/domain/value/calendar-date.vo';
+import { openingSource } from '@finance/domain/value/opening-obligation';
 import { ReturnDecisionRequest } from '@finance/domain/value/return-decision';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
   ArrayMinSize,
   IsArray,
+  IsBoolean,
   IsDefined,
   IsInt,
   IsNotEmpty,
@@ -77,13 +81,15 @@ export class CustomerAccountReasonDto extends CustomerAccountWriteDto {
 
 /**
  * One row of an allocation or a credit spend: an obligation of a pro-forma,
- * or (area 3b) of an invoice with terms of its own — exactly one of the two
- * references is given (a `null` is none).
+ * (area 3b) of an invoice with terms of its own, or an opening one of the
+ * account — exactly one of the two references and `opening: true` is given (a
+ * `null` is none, and so is `opening: false`).
  */
 export class SettlementRowDto {
   @ValidateIf(
     (row: SettlementRowDto) =>
-      isGiven(row.proformaReference) || !isGiven(row.invoiceReference),
+      isGiven(row.proformaReference) ||
+      (!isGiven(row.invoiceReference) && row.opening !== true),
   )
   @IsString()
   @IsNotEmpty()
@@ -91,7 +97,7 @@ export class SettlementRowDto {
     type: String,
     nullable: true,
     description:
-      'The obligation’s pro-forma; exactly one of proformaReference and invoiceReference is given',
+      'The obligation’s pro-forma; exactly one of proformaReference, invoiceReference and opening: true is given',
     example: 'in-memory-2',
   })
   proformaReference?: string | null;
@@ -104,10 +110,25 @@ export class SettlementRowDto {
     type: String,
     nullable: true,
     description:
-      'The invoice whose own terms made the obligation; exactly one of proformaReference and invoiceReference is given',
+      'The invoice whose own terms made the obligation; exactly one of proformaReference, invoiceReference and opening: true is given',
     example: null,
   })
   invoiceReference?: string | null;
+
+  @ValidateIf(
+    (row: SettlementRowDto) => isGiven(row.opening) && row.opening !== false,
+  )
+  @IsBoolean()
+  @IsGivenAlone('proformaReference')
+  @IsGivenAlone('invoiceReference')
+  @ApiPropertyOptional({
+    type: Boolean,
+    nullable: true,
+    description:
+      'true when obligationId is an opening obligation of this account; exactly one of proformaReference, invoiceReference and opening: true is given',
+    example: null,
+  })
+  opening?: boolean | null;
 
   @IsDefined()
   @IsString()
@@ -127,14 +148,23 @@ function isGiven<T>(value: T | null | undefined): value is T {
   return value !== undefined && value !== null;
 }
 
-function rowsOf(rows: readonly SettlementRowDto[]): SettlementRowRequest[] {
+function rowsOf(
+  rows: readonly SettlementRowDto[],
+  detailCode: string,
+): SettlementRowRequest[] {
   return rows.map((row) => ({
-    source: isGiven(row.invoiceReference)
-      ? { document: 'invoice', reference: row.invoiceReference }
-      : { document: 'proforma', reference: row.proformaReference! },
+    source: sourceOf(row, detailCode),
     obligationId: row.obligationId,
     amount: BigInt(row.amount),
   }));
+}
+
+/** Whose obligation a validated row names. */
+function sourceOf(row: SettlementRowDto, detailCode: string): ObligationSource {
+  if (row.opening === true) return openingSource(detailCode);
+  return isGiven(row.invoiceReference)
+    ? { document: 'invoice', reference: row.invoiceReference }
+    : { document: 'proforma', reference: row.proformaReference! };
 }
 
 export class AllocateReceiptDto extends CustomerAccountWriteDto {
@@ -152,7 +182,7 @@ export class AllocateReceiptDto extends CustomerAccountWriteDto {
   rows: SettlementRowDto[];
 
   settlementRows(): SettlementRowRequest[] {
-    return rowsOf(this.rows);
+    return rowsOf(this.rows, this.detailCode);
   }
 }
 
@@ -180,7 +210,7 @@ export class SpendCreditDto extends CustomerAccountWriteDto {
   rows: SettlementRowDto[];
 
   settlementRows(): SettlementRowRequest[] {
-    return rowsOf(this.rows);
+    return rowsOf(this.rows, this.detailCode);
   }
 }
 
@@ -227,6 +257,59 @@ export class SetOpeningCreditDto extends CustomerAccountReasonDto {
     example: 25_000_000,
   })
   amount: number;
+}
+
+/** One debt from before finance's start. */
+export class OpeningObligationRowDto {
+  @IsDefined()
+  @IsInt()
+  @Min(0)
+  @Max(MAX_RIALS)
+  @ApiProperty({
+    description:
+      'In Rial, a whole number ≥ 0; 0 is 400 opening-obligation-amount-zero, not a validation error',
+    example: 10_000_000,
+  })
+  amount: number;
+
+  @IsDefined()
+  @IsString()
+  @IsCalendarDate()
+  @ApiProperty({
+    format: 'date',
+    description: 'Any day: an old debt may already be overdue',
+    example: '2027-01-05',
+  })
+  dueDate: string;
+}
+
+export class RecordOpeningObligationsDto extends CustomerAccountReasonDto {
+  @IsArray()
+  @ArrayMinSize(1)
+  @ValidateNested({ each: true })
+  @Type(() => OpeningObligationRowDto)
+  @ApiProperty({
+    type: OpeningObligationRowDto,
+    isArray: true,
+    minItems: 1,
+    description: 'Each becomes a firm obligation of its own',
+  })
+  rows: OpeningObligationRowDto[];
+
+  obligationRows(): OpeningObligationRow[] {
+    return this.rows.map(({ amount, dueDate }) => ({
+      amount: BigInt(amount),
+      dueDate: CalendarDate.fromString(dueDate),
+    }));
+  }
+}
+
+export class UndoOpeningObligationDto extends CustomerAccountReasonDto {
+  @IsDefined()
+  @IsString()
+  @IsNotEmpty()
+  @ApiProperty({ example: '9d0e3a52-1f4b-4c6e-8a7d-2b5c9e1f0a3d' })
+  openingObligationId: string;
 }
 
 /** What the return takes off one obligation of its invoice. */

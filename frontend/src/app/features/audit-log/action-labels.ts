@@ -40,6 +40,8 @@ export const ACTION_LABELS: Readonly<Record<AppAuditAction, string>> = {
   // No longer written; old entries have it.
   ReceiptBroughtBack: 'بازگرداندن به فرآیند فروش',
   OpeningCreditSet: 'ثبت اعتبار اولیه',
+  OpeningObligationsRecorded: 'ثبت تعهد اولیه',
+  OpeningObligationUndone: 'برگشت تعهد اولیه',
   // Finance area 5: what was decided about a bounced cheque.
   ChequeReturnedToUnpaid: 'برگشت چک به پرداخت‌نشده',
   ChequeAwaitingCollection: 'در انتظار وصول چک',

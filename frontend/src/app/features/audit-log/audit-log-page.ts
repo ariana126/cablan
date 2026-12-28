@@ -152,6 +152,8 @@ const ACTION_KINDS: Readonly<Record<AppAuditAction, 'create' | 'update' | 'delet
   ReceiptSetAside: 'update',
   ReceiptBroughtBack: 'update',
   OpeningCreditSet: 'update',
+  OpeningObligationsRecorded: 'update',
+  OpeningObligationUndone: 'update',
   // Finance area 5: both decisions change what a bounced cheque settles or waits for.
   ChequeReturnedToUnpaid: 'update',
   ChequeAwaitingCollection: 'update',

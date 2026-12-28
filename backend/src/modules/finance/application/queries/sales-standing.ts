@@ -25,6 +25,10 @@ import { invoiceTermsFlags } from '@finance/domain/value/invoice-flags';
 import { LinkedInvoice } from '@finance/domain/value/linked-invoice';
 import { obligationTitle } from '@finance/domain/value/obligation';
 import {
+  OPENING_OBLIGATION_TITLE,
+  openingSource,
+} from '@finance/domain/value/opening-obligation';
+import {
   allProformaFlags,
   bouncedChequeFlags,
 } from '@finance/domain/value/proforma-flags';
@@ -39,6 +43,7 @@ import { ReturnPart } from '@finance/domain/value/return-part';
 import {
   HeldByReturn,
   PlanCustomer,
+  PlanOpening,
   PlanReceipt,
 } from '@finance/domain/value/sales-plan';
 import {
@@ -54,7 +59,6 @@ import { Clock } from '@framework/domain';
 import { accountObligations } from './account-obligations';
 import { bouncedChequeFlagOf, customerNameOf } from './account-standing';
 import { groupedBy } from './grouped-by';
-import { activeSettlementsOf } from './list-customer-accounts/list-customer-accounts.handler';
 import { invoiceOfCase, SalesReturns } from './sales-returns';
 
 /** What the standing is read from: the ports and readers its queries inject. */
@@ -108,6 +112,7 @@ export async function readSalesStanding(
     today,
     proformas: standingProformas(joined),
     invoices: standingInvoices(joined),
+    openings: standingOpenings(joined),
     receipts: planReceipts(read, customerOf),
     returns: standingReturns(joined, invoiceNumberOf),
     invoicesWithoutTerms: read.unlinked
@@ -226,9 +231,14 @@ function salesReturnsOf(
     decisions: sources.accounts.flatMap((account) =>
       account.returnDecisions().filter((decision) => decision.inForce),
     ),
-    obligations: accountObligations(sources.obligations, sources.agreements),
+    // No return touches an opening obligation.
+    obligations: accountObligations(
+      sources.obligations,
+      sources.agreements,
+      [],
+    ),
     settlements: sources.accounts.flatMap((account) =>
-      activeSettlementsOf(account),
+      account.activeObligationSettlements(),
     ),
   });
 }
@@ -479,6 +489,33 @@ function standingInvoices({
   });
 }
 
+/** Each account's active opening obligations: the debts from before finance's start, which only it settles. */
+function standingOpenings({
+  read: sources,
+  customerOf,
+}: JoinedSources): PlanOpening[] {
+  return sources.accounts.flatMap((account): PlanOpening[] => {
+    const openings = account.activeOpeningObligations();
+    if (openings.length === 0) return [];
+    const source = openingSource(account.detailCode());
+    return [
+      {
+        customer: customerOf(account.detailCode()),
+        obligations: openings.map(({ id, amount, dueDate }) => ({
+          title: OPENING_OBLIGATION_TITLE,
+          kind: 'firm',
+          dueDate,
+          stillOwed: stillOwed(
+            amount,
+            account.settledOn({ source, obligationId: id }),
+          ),
+          heldByReturn: null,
+        })),
+      },
+    ];
+  });
+}
+
 /** What every account settled of each document of this kind, by its reference. */
 function settledOn(
   document: ObligationSource['document'],
@@ -486,7 +523,7 @@ function settledOn(
 ): (reference: string) => SettledObligations {
   const settled = groupedBy(
     accounts
-      .flatMap((account) => activeSettlementsOf(account))
+      .flatMap((account) => account.activeObligationSettlements())
       .filter(({ source }) => source.document === document),
     ({ source }) => source.reference,
   );

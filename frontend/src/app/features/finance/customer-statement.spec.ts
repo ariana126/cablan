@@ -17,6 +17,8 @@ const PREPAYMENT: AppStatementRow = {
   invoiceNumber: null,
   obligationId: 'o-1',
   title: 'پیش‌پرداخت',
+  opening: false,
+  openingDueDate: null,
   amount: 30000000,
   dueDate: '2026-12-06',
   methods: ['cash', 'cheque'],
@@ -81,7 +83,12 @@ async function render(
       ),
     };
   };
-  return { root, rows: () => table('صورت‌حساب تعهدات'), totals: () => table('جمع تعهدات') };
+  return {
+    fixture,
+    root,
+    rows: () => table('صورت‌حساب تعهدات'),
+    totals: () => table('جمع تعهدات'),
+  };
 }
 
 describe('CustomerStatement', () => {
@@ -229,5 +236,71 @@ describe('CustomerStatement', () => {
     );
     expect(rows().element).toBeNull();
     expect(totals().element).toBeNull();
+  });
+
+  // Issue 193.
+  describe('an opening obligation', () => {
+    const OPENING: AppStatementRow = {
+      ...PREPAYMENT,
+      proformaReference: null,
+      proformaNumber: null,
+      obligationId: 'oo-1',
+      title: 'تعهد اولیه',
+      opening: true,
+      openingDueDate: '2026-12-06',
+      methods: [],
+      settled: 0,
+      stillOwed: 30000000,
+    };
+    const UNDO = 'برگشت تعهد اولیه';
+    const undoButtons = (root: HTMLElement) =>
+      [...root.querySelectorAll<HTMLButtonElement>('tbody button')].filter(
+        (button) => button.getAttribute('aria-label') === UNDO,
+      );
+
+    it('reads «حساب قبلی», «تعهد اولیه» and «—» for methods, and links nowhere', async () => {
+      const { root, rows } = await render({ rows: [OPENING] });
+
+      expect(rows().rows[0].slice(2, 5)).toEqual(['حساب قبلی', 'تعهد اولیه', '—']);
+      expect(root.querySelector('tbody a')).toBeNull();
+    });
+
+    it('offers its undo, while nothing settles it, to who may, in a column of its own', async () => {
+      const { root, rows, fixture } = await render({
+        rows: [OPENING, { ...OPENING, obligationId: 'oo-2', settled: 1 }, PREPAYMENT],
+      });
+      const undone: AppStatementRow[] = [];
+      fixture.componentInstance.undoOpening.subscribe((row) => undone.push(row));
+      fixture.componentRef.setInput('mayUndoOpening', true);
+      await fixture.whenStable();
+
+      expect(rows().headers.at(-1)).toBe('اقدامات');
+      expect(rows().rows.map((row) => row.length)).toEqual([10, 10, 10]);
+      expect(undoButtons(root)).toHaveLength(1);
+      // An empty cell is left out of a phone's card, which would otherwise draw it as a footer.
+      expect(
+        [...root.querySelectorAll('tbody td.cell-pinned')].map((cell) => cell.matches(':empty')),
+      ).toEqual([false, true, true]);
+      const [button] = undoButtons(root);
+      // Two rows may offer the same name, so each is described by its amount and due date.
+      const description = button.getAttribute('aria-describedby') ?? '';
+      expect(description.split(' ').map((id) => text(root.querySelector(`[id="${id}"]`)))).toEqual([
+        '۳۰٬۰۰۰٬۰۰۰',
+        '۱۴۰۵/۰۹/۱۵',
+      ]);
+      button.click();
+      expect(undone.map((row) => row.obligationId)).toEqual(['oo-1']);
+    });
+
+    it.each([
+      ['for one who may not', false, OPENING],
+      ['with nothing to undo', true, PREPAYMENT],
+    ])('has no actions column %s', async (_case, may, row) => {
+      const { rows, fixture } = await render({ rows: [row] });
+      fixture.componentRef.setInput('mayUndoOpening', may);
+      await fixture.whenStable();
+
+      expect(rows().headers).toHaveLength(9);
+    });
   });
 });

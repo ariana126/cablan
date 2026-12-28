@@ -21,6 +21,7 @@ function standing(overrides: Partial<SalesStanding>): SalesStanding {
     proformas: [],
     invoices: [],
     receipts: [],
+    openings: [],
     returns: [],
     invoicesWithoutTerms: [],
     ...overrides,
@@ -658,6 +659,33 @@ describe('followUps', () => {
       'فاکتور 9 · 1405090801',
       'فاکتور 10 · 1405090801',
       'فاکتور 4 · 1405090801',
+    ]);
+  });
+
+  it('follows an overdue opening obligation up like any overdue firm one, on the customer’s account', () => {
+    const dueDate = day('2026-12-06');
+
+    expect(
+      followUps(
+        standing({
+          openings: [
+            {
+              customer: CUSTOMER,
+              obligations: [obligation({ title: 'تعهد اولیه', dueDate })],
+            },
+          ],
+        }),
+      ),
+    ).toEqual([
+      {
+        kind: 'overdue-firm',
+        date: dueDate,
+        amount: 30_000_000n,
+        customer: CUSTOMER,
+        title: 'تعهد اولیه',
+        proformaReference: null,
+        invoiceReference: null,
+      },
     ]);
   });
 });

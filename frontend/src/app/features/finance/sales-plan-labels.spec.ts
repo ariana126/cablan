@@ -98,6 +98,11 @@ describe('the sales cash plan’s words', () => {
     expect(
       recordLink({ proformaReference: null, invoiceReference: null, customer: null }),
     ).toBeNull();
+    // Issue 193: an opening obligation has neither, only its customer, whose account settles it.
+    expect(recordLink({ proformaReference: null, invoiceReference: null, customer })).toEqual([
+      '/finance/customer-accounts',
+      '02/1/002',
+    ]);
     // Area 3b: an invoice's own, also once Nosa holds neither it nor its customer.
     expect(
       recordLink({ proformaReference: null, invoiceReference: 'inv-1', customer: null }),

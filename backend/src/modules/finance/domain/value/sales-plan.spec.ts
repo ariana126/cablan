@@ -7,6 +7,7 @@ import {
   PlanEntry,
   PlanInvoice,
   PlanObligation,
+  PlanOpening,
   PlanProforma,
   PlanReceipt,
   salesPlan,
@@ -115,6 +116,7 @@ function planOf(sources: {
   proformas?: PlanProforma[];
   invoices?: PlanInvoice[];
   receipts?: PlanReceipt[];
+  openings?: PlanOpening[];
 }) {
   const { entries, decisions } = wholePlanOf(sources);
   return { entries, decisions };
@@ -127,6 +129,7 @@ function wholePlanOf(sources: Parameters<typeof planOf>[0]) {
     proformas: [],
     invoices: [],
     receipts: [],
+    openings: [],
     ...sources,
   });
 }
@@ -833,6 +836,48 @@ describe('planAmounts', () => {
       firm: 0n,
       forecast: 0n,
       unallocated: 0n,
+    });
+  });
+
+  describe('opening obligations', () => {
+    const opening = (overrides: Partial<PlanObligation> = {}): PlanOpening => ({
+      customer: CUSTOMER,
+      obligations: [obligation({ title: 'تعهد اولیه', ...overrides })],
+    });
+    const about = {
+      customer: CUSTOMER,
+      title: 'تعهد اولیه',
+      proformaReference: null,
+      invoiceReference: null,
+    };
+
+    it('counts one due from today on as firm on its due date, behind no document', () => {
+      expect(planOf({ openings: [opening({ dueDate: TODAY })] })).toEqual({
+        entries: [entry({ ...about, date: TODAY })],
+        decisions: [],
+      });
+    });
+
+    it('leaves one due before today out of the firm column, to be decided on as overdue', () => {
+      expect(planOf({ openings: [opening({ dueDate: YESTERDAY })] })).toEqual({
+        entries: [],
+        decisions: [
+          decision({
+            ...about,
+            kind: 'overdue-firm',
+            dueDate: YESTERDAY,
+            amount: 14_000_000n,
+          }),
+        ],
+      });
+    });
+
+    it('holds nowhere one that owes nothing', () => {
+      expect(wholePlanOf({ openings: [opening({ stillOwed: 0n })] })).toEqual({
+        entries: [],
+        decisions: [],
+        settledIssues: [],
+      });
     });
   });
 });

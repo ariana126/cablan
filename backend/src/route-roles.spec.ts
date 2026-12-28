@@ -111,6 +111,8 @@ const OPEN_TO_EVERY_SIGNED_IN_USER = [`${UserController.name}.me`];
 /** The finance routes the System Admin alone may take (finance area 4). */
 const FINANCE_SYSTEM_ADMIN_ONLY: readonly string[] = [
   `${CustomerAccountController.name}.setOpeningCredit`,
+  `${CustomerAccountController.name}.recordOpeningObligations`,
+  `${CustomerAccountController.name}.undoOpeningObligation`,
 ];
 
 describe('route roles', () => {
@@ -443,9 +445,9 @@ describe('route roles', () => {
     );
   });
 
-  // Finance area 4: a customer's opening credit is the System Admin's alone
-  // (design R8) — the one finance route narrower than FINANCE_ROLES.
-  it('lets only the system admin set a customer’s opening credit', () => {
+  // What a customer brings from before finance's start is the System Admin's
+  // alone: its opening credit (design R8), and recording or undoing what it owed.
+  it('lets only the system admin set a customer’s opening credit, and record or undo its opening obligations', () => {
     const routes = guardedRoutes(FinanceControllers).filter((route) =>
       FINANCE_SYSTEM_ADMIN_ONLY.includes(route.name),
     );

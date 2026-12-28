@@ -9,7 +9,8 @@ import { SettledObligations } from './settled-obligations';
  */
 export interface SettleableObligation {
   readonly source: ObligationSource;
-  readonly documentNumber: string;
+  /** `null` for an opening obligation, which has no document. */
+  readonly documentNumber: string | null;
   readonly obligationId: string;
   /** Its title as read (the contract's "Obligation title"). */
   readonly title: string;

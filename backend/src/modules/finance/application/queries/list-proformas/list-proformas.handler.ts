@@ -134,7 +134,7 @@ export class ListProformasHandler implements IQueryHandler<ListProformasQuery> {
       start,
       parts,
       decisions,
-      obligations: accountObligations(obligations, []),
+      obligations: accountObligations(obligations, [], []),
       settlements,
     });
   }

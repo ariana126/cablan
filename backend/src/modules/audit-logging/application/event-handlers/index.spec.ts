@@ -32,6 +32,8 @@ import { InvoiceConvertedAuditHandler } from './finance/invoice-converted.handle
 import { InvoiceTermsChangedAuditHandler } from './finance/invoice-terms-changed.handler';
 import { InvoiceTermsRegisteredAuditHandler } from './finance/invoice-terms-registered.handler';
 import { InvoiceTermsRemovedAuditHandler } from './finance/invoice-terms-removed.handler';
+import { OpeningObligationUndoneAuditHandler } from './finance/opening-obligation-undone.handler';
+import { OpeningObligationsRecordedAuditHandler } from './finance/opening-obligations-recorded.handler';
 import { ProformaApprovedAuditHandler } from './finance/proforma-approved.handler';
 import { ProformaClosedAuditHandler } from './finance/proforma-closed.handler';
 import { ProformaDeliveriesChangedAuditHandler } from './finance/proforma-deliveries-changed.handler';
@@ -108,6 +110,15 @@ describe('EventHandlers', () => {
       expect.arrayContaining([
         ReceiptAllocatedToSalesAuditHandler,
         ReceiptSetAsideAuditHandler,
+      ]),
+    );
+  });
+
+  it('subscribes the audit trail to the opening obligations’ events', () => {
+    expect(EventHandlers).toEqual(
+      expect.arrayContaining([
+        OpeningObligationsRecordedAuditHandler,
+        OpeningObligationUndoneAuditHandler,
       ]),
     );
   });

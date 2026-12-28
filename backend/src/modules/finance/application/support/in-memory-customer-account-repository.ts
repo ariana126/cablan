@@ -1,4 +1,3 @@
-import { activeSettlementsOf } from '@finance/application/queries/list-customer-accounts/list-customer-accounts.handler';
 import { CustomerAccountReader } from '@finance/application/service/customer-account.reader';
 import {
   ReturnDecisionReader,
@@ -96,7 +95,7 @@ export class InMemoryCustomerAccountRepository
     return Promise.resolve(
       [...this.records.values()]
         .flatMap((state) =>
-          activeSettlementsOf(CustomerAccount.fromPersistence(state)),
+          CustomerAccount.fromPersistence(state).activeObligationSettlements(),
         )
         .filter((settlement) =>
           sources.some((source) => sameSource(source, settlement.source)),
@@ -149,6 +148,7 @@ export class InMemoryCustomerAccountRepository
       triageDecisions: [...account.triageDecisions()],
       chequeWaits: [...account.chequeWaits()],
       returnDecisions: [...account.returnDecisions()],
+      openingObligations: [...account.openingObligations()],
       entries: [...account.entries()],
     });
   }

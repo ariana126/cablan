@@ -6,6 +6,7 @@ import {
   CUSTOMER_CODE,
   CUSTOMER_NAME,
   deposit,
+  owingFromBefore,
   prepaymentOf,
   PROFORMA_SOURCE,
 } from '@finance/application/support/account-fixtures';
@@ -361,5 +362,70 @@ describe('ListCustomerAccountsHandler', () => {
     await sut.execute();
 
     expect(salesDocuments.invoicesAsked).toEqual([]);
+  });
+
+  describe('of a customer owing from before finance’s start', () => {
+    const OLD = { detailCode: '02/9/900', name: 'سیم‌ساز' };
+    const context = {
+      by: { userId: 'u', name: 'یاشار' },
+      at: APPROVED_AT,
+      customerName: null,
+    };
+
+    /** Two opening obligations, 3,000,000 of the first paid from receipt 520. */
+    function owing(): CustomerAccount {
+      const account = owingFromBefore(
+        allocatedToSales(CustomerAccount.opened(OLD.detailCode), 'rcp-520-1'),
+        { amount: 4_000_000n, dueDate: '2027-01-05' },
+        { amount: 6_000_000n, dueDate: '2027-02-05' },
+      );
+      const [first] = account.openingObligations();
+      account.allocate(
+        2,
+        'rcp-520-1',
+        deposit('520', 3_000_000n, { customer: OLD }),
+        [
+          {
+            amount: 3_000_000n,
+            target: {
+              found: 'obligation',
+              obligation: account.openingTarget(first.id)!,
+            },
+          },
+        ],
+        context,
+      );
+      account.releaseEvents();
+      return account;
+    }
+
+    async function itemOf(account: CustomerAccount) {
+      const made = await makeSut();
+      made.salesDocuments.receives(
+        deposit('520', 3_000_000n, { customer: OLD }),
+      );
+      made.accounts.holds(account);
+      const items = await made.sut.execute();
+      return items.find((item) => item.detailCode === OLD.detailCode);
+    }
+
+    it('counts what they still owe, and raises no flag for what paid them', async () => {
+      expect(await itemOf(owing())).toMatchObject({
+        firmOutstanding: 7_000_000n,
+        flags: [],
+      });
+    });
+
+    it('counts an undone one no longer, and still lists the customer', async () => {
+      const account = owing();
+      const [, second] = account.openingObligations();
+      account.undoOpeningObligation(3, second.id, 'اشتباه', context);
+      account.releaseEvents();
+
+      expect(await itemOf(account)).toMatchObject({
+        firmOutstanding: 1_000_000n,
+        flags: [],
+      });
+    });
   });
 });

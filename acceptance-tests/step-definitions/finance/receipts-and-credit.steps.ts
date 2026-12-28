@@ -8,6 +8,15 @@ import { theLastVersionedWriteWasOn } from '../../screenplay/common/stale-write-
 import {
   allocateAsAPrecondition,
   allocateInTheOpenDialog,
+  allocateToTheOpeningObligationAsAPrecondition,
+  allocateToTheOpeningObligationOnThePage,
+  attemptToRecordAnOpeningObligation,
+  attemptToUndoTheOpeningObligation,
+  ensureTheAccountHasNoOpeningObligation,
+  ensureTheStillOwedOfTheOpeningObligationIs,
+  recordAnOpeningObligationAsAPrecondition,
+  recordOpeningObligationsOnThePage,
+  undoTheOpeningObligationOnThePage,
   allocateOnThePage,
   attemptToAllocate,
   attemptToMoveToCredit,
@@ -568,6 +577,128 @@ Then(
     ),
 );
 
+// Opening obligations («تعهد اولیه»), named by their due date. «تعهدات قطعی حساب مشتری … به صورت زیر
+// باشد», whose «حساب قبلی» rows are these, is customer-statement.steps.ts's.
+
+Given(
+  'اینکه {actorName} تعهد اولیه حساب مشتری {string} را با دلیل {string} {string} ریال با سررسید {string} ثبت کرده باشد',
+  (
+    personaName: string,
+    customer: string,
+    reason: string,
+    amount: string,
+    dueDate: string,
+  ) =>
+    recordAnOpeningObligationAsAPrecondition(
+      personaName,
+      customer,
+      amountIn(amount),
+      dueDate,
+      reason,
+    ),
+);
+
+Given(
+  '{actorName} {int} ریال از {receipt} را به تعهد اولیه سررسید {string} حساب مشتری {string} تخصیص داده باشد',
+  (
+    personaName: string,
+    amount: number,
+    receipt: string,
+    dueDate: string,
+    customer: string,
+  ) =>
+    allocateToTheOpeningObligationAsAPrecondition(
+      personaName,
+      receipt,
+      amount,
+      dueDate,
+      customer,
+    ),
+);
+
+When(
+  '{actor} تعهد اولیه حساب مشتری {string} را با دلیل {string} به صورت زیر ثبت می کند',
+  (actor: Actor, customer: string, reason: string, table: DataTable) =>
+    recordOpeningObligationsOnThePage(actor, customer, table.hashes(), reason),
+);
+
+When(
+  '{actor} {int} ریال از {receipt} را به تعهد اولیه سررسید {string} حساب مشتری {string} تخصیص می دهد',
+  (
+    actor: Actor,
+    amount: number,
+    receipt: string,
+    dueDate: string,
+    customer: string,
+  ) =>
+    allocateToTheOpeningObligationOnThePage(
+      actor,
+      receipt,
+      amount,
+      dueDate,
+      customer,
+    ),
+);
+
+When(
+  '{actor} تعهد اولیه سررسید {string} حساب مشتری {string} را با دلیل {string} برمی گرداند',
+  (actor: Actor, dueDate: string, customer: string, reason: string) =>
+    undoTheOpeningObligationOnThePage(actor, customer, dueDate, reason),
+);
+
+When(
+  '{actor} تلاش می کند تعهد اولیه حساب مشتری {string} را بدون دلیل {string} ریال با سررسید {string} ثبت کند',
+  (actor: Actor, customer: string, amount: string, dueDate: string) =>
+    attemptToRecordAnOpeningObligation(
+      actor,
+      customer,
+      amountIn(amount),
+      dueDate,
+    ),
+);
+
+When(
+  '{actor} تلاش می کند تعهد اولیه حساب مشتری {string} را با دلیل {string} {string} ریال با سررسید {string} ثبت کند',
+  (
+    actor: Actor,
+    customer: string,
+    reason: string,
+    amount: string,
+    dueDate: string,
+  ) =>
+    attemptToRecordAnOpeningObligation(
+      actor,
+      customer,
+      amountIn(amount),
+      dueDate,
+      reason,
+    ),
+);
+
+When(
+  '{actor} تلاش می کند تعهد اولیه سررسید {string} حساب مشتری {string} را با دلیل {string} برگرداند',
+  (actor: Actor, dueDate: string, customer: string, reason: string) =>
+    attemptToUndoTheOpeningObligation(actor, customer, dueDate, reason),
+);
+
+const stillOwedOfTheOpeningObligation = (
+  dueDate: string,
+  customer: string,
+  amount: string,
+) => ensureTheStillOwedOfTheOpeningObligationIs(customer, dueDate, amount);
+Then(
+  'باقی‌مانده تعهد اولیه سررسید {string} حساب مشتری {string} {string} باشد',
+  stillOwedOfTheOpeningObligation,
+);
+Then(
+  'باقی‌مانده تعهد اولیه سررسید {string} حساب مشتری {string} همچنان {string} باشد',
+  stillOwedOfTheOpeningObligation,
+);
+
+Then('تعهدات قطعی حساب مشتری {string} تعهد اولیه نداشته باشد', (name: string) =>
+  ensureTheAccountHasNoOpeningObligation(name),
+);
+
 // Refusals — the actor's last response, the «تلاش …» just made. Reused on their own definitions:
 // «لزوم ذکر دلیل» (proforma-move-reason-required, proforma-status.steps.ts), «تغییر توسط کاربر
 // دیگر» (settlement-terms.steps.ts) and «عدم دسترسی» (common.steps.ts). «تعهد تسویه شده است» is
@@ -588,6 +719,7 @@ const REFUSALS: Record<string, { status: number; type: string }> = {
   'دریافت به فروش تخصیص نیافته': { status: 400, type: 'receipt-not-to-sales' },
   'اعتبار حساب منفی می شود': { status: 400, type: 'credit-balance-negative' },
   'تعهد تسویه شده است': { status: 409, type: 'obligation-settled' },
+  'مبلغ تعهد صفر': { status: 400, type: 'opening-obligation-amount-zero' },
   'تسویه از حساب مشتری دیگر': {
     status: 400,
     type: 'proforma-settled-from-another-account',

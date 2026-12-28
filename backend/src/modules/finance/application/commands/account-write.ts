@@ -32,9 +32,13 @@ import {
   invoiceObligationTitle,
   obligationTitle,
 } from '@finance/domain/value/obligation';
+import { OPENING_OBLIGATION_TITLE } from '@finance/domain/value/opening-obligation';
 import { ProformaSummary } from '@finance/domain/value/proforma-summary';
 import { bounceOf, Receipt, receiptLabel } from '@finance/domain/value/receipt';
-import { SettledObligations } from '@finance/domain/value/settled-obligations';
+import {
+  ActiveSettlement,
+  SettledObligations,
+} from '@finance/domain/value/settled-obligations';
 import {
   SettleableObligation,
   SettlementRow,
@@ -232,13 +236,10 @@ export async function writeOnAccount(
         },
         receipt: (reference) =>
           receipts.find((receipt) => receipt.reference === reference) ?? null,
-        targets: (rows) => facts.targets(rows),
+        targets: (rows) => facts.targets(rows, account),
         describer: described.describer,
-        documentOf: ({ document, reference }) => {
-          const held =
-            document === 'invoice'
-              ? invoices.get(reference)
-              : proformas.get(reference);
+        documentOf: (source) => {
+          const held = plannedDocument(source, proformas, invoices);
           return held === undefined
             ? null
             : {
@@ -252,6 +253,25 @@ export async function writeOnAccount(
       await followUp?.();
     },
   );
+}
+
+/** The document `source` names among those read before the lock; none stands behind an opening obligation. */
+function plannedDocument(
+  { document, reference }: ObligationSource,
+  proformas: ReadonlyMap<string, ProformaSummary>,
+  invoices: ReadonlyMap<string, UnlinkedInvoice>,
+): ProformaSummary | UnlinkedInvoice | undefined {
+  switch (document) {
+    case 'proforma': {
+      return proformas.get(reference);
+    }
+    case 'invoice': {
+      return invoices.get(reference);
+    }
+    case 'opening': {
+      return undefined;
+    }
+  }
 }
 
 /** What the last resorts call a customer nothing else names (one more read each, only then): its sales returns (area 7), else an invoice with no terms. */
@@ -383,6 +403,9 @@ interface Described {
 /** A document's obligation as its record and the sales data name it: everything of its target but what is settled of it. */
 type FoundObligation = Omit<SettleableObligation, 'settled'>;
 
+/** A document's obligation a row names, or why there is none. */
+type ObligationLookup = FoundObligation | 'no-document' | 'no-obligation';
+
 /** What an account's write reads of documents' records, with what the sales data answered before the lock. */
 class AccountFactsReader {
   constructor(
@@ -402,10 +425,12 @@ class AccountFactsReader {
   /**
    * Each row's target (design R3, §5.6), under the lock: its document (read
    * before it), its record's obligation and every active settlement of that
-   * document from any account — one read of the settlements in all.
+   * document from any account — one read of the settlements in all. An
+   * opening obligation is `account`'s own, which holds all of this.
    */
   async targets(
     rows: readonly SettlementRowRequest[],
+    account: CustomerAccount,
   ): Promise<SettlementRow[]> {
     const targets: SettlementTarget[] = [];
     const settled = await this.sources.settlements.activeOn([
@@ -418,31 +443,42 @@ class AccountFactsReader {
         reference,
       })),
     ]);
-    for (const { source, obligationId } of rows) {
-      const found =
-        source.document === 'invoice'
-          ? await this.invoiceTarget(source.reference, obligationId)
-          : await this.proformaTarget(source.reference, obligationId);
-      targets.push(
-        typeof found === 'string'
-          ? { found, source, obligationId }
-          : {
-              found: 'obligation',
-              obligation: {
-                ...found,
-                settled: SettledObligations.underLock(
-                  settled.filter((settlement) =>
-                    sameSource(settlement.source, found.source),
-                  ),
-                ),
-              },
-            },
-      );
+    for (const row of rows) {
+      targets.push(await this.targetOf(row, account, settled));
     }
     return rows.map(({ amount }, index) => ({
       amount,
       target: targets[index],
     }));
+  }
+
+  private async targetOf(
+    { source, obligationId }: SettlementRowRequest,
+    account: CustomerAccount,
+    settled: readonly ActiveSettlement[],
+  ): Promise<SettlementTarget> {
+    switch (source.document) {
+      case 'opening': {
+        const obligation = account.openingTarget(obligationId);
+        return obligation === null
+          ? { found: 'no-obligation', source, obligationId }
+          : { found: 'obligation', obligation };
+      }
+      case 'invoice': {
+        return targetAmong(
+          await this.invoiceTarget(source.reference, obligationId),
+          { source, obligationId },
+          settled,
+        );
+      }
+      case 'proforma': {
+        return targetAmong(
+          await this.proformaTarget(source.reference, obligationId),
+          { source, obligationId },
+          settled,
+        );
+      }
+    }
   }
 
   /** Reads, before the lock, what names `concern`'s receipts and obligations. */
@@ -492,7 +528,7 @@ class AccountFactsReader {
   private async proformaTarget(
     asked: string,
     obligationId: string,
-  ): Promise<FoundObligation | 'no-document' | 'no-obligation'> {
+  ): Promise<ObligationLookup> {
     const proforma = this.proformas.get(asked);
     if (proforma === undefined) return 'no-document';
     const record = await this.sources.statuses.find(proforma.reference);
@@ -521,7 +557,7 @@ class AccountFactsReader {
   private async invoiceTarget(
     reference: string,
     obligationId: string,
-  ): Promise<FoundObligation | 'no-document' | 'no-obligation'> {
+  ): Promise<ObligationLookup> {
     const invoice = this.invoices.get(reference);
     if (invoice === undefined) return 'no-document';
     const agreement = await this.sources.agreements.find(reference);
@@ -545,9 +581,21 @@ class AccountFactsReader {
   private obligationSnapshot(
     ref: SettledObligationRef,
   ): Promise<ObligationSnapshot> {
-    return ref.source.document === 'invoice'
-      ? this.invoiceSnapshot(ref)
-      : this.proformaSnapshot(ref);
+    switch (ref.source.document) {
+      case 'proforma': {
+        return this.proformaSnapshot(ref);
+      }
+      case 'invoice': {
+        return this.invoiceSnapshot(ref);
+      }
+      case 'opening': {
+        return Promise.resolve({
+          source: ref.source,
+          documentNumber: null,
+          title: OPENING_OBLIGATION_TITLE,
+        });
+      }
+    }
   }
 
   private async proformaSnapshot(
@@ -603,6 +651,26 @@ class AccountFactsReader {
           : invoiceObligationTitle(obligation.termTitle, { reference, number }),
     };
   }
+}
+
+/** A document's obligation with what is settled of it under the lock, or why there is none. */
+function targetAmong(
+  found: ObligationLookup,
+  asked: SettledObligationRef,
+  settled: readonly ActiveSettlement[],
+): SettlementTarget {
+  if (typeof found === 'string') return { found, ...asked };
+  return {
+    found: 'obligation',
+    obligation: {
+      ...found,
+      settled: SettledObligations.underLock(
+        settled.filter((settlement) =>
+          sameSource(settlement.source, found.source),
+        ),
+      ),
+    },
+  };
 }
 
 function keyOf(ref: SettledObligationRef): string {

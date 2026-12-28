@@ -10,14 +10,14 @@ import {
   AppReceiptFlag,
   AppSettlement,
 } from '../../core/finance/customer-accounts-gateway';
-import { AppObligationSettlement } from '../../core/finance/proformas-gateway';
+import { AppObligationSettlement, AppPaymentMethod } from '../../core/finance/proformas-gateway';
 import { AppReceiptRef } from '../../core/finance/receipt-ref';
 import { formatJalaliCalendarDate } from '../../core/date/calendar-date';
 import { formatPersianNumber, toLatinDigits } from '../../core/i18n/persian-numerals';
 import { invoiceName } from './invoice-labels';
 import { proformaName as linkedProformaName } from './link-labels';
 import { decideReturnTitle, RETURN_FLAG_LABELS, undoReturnTitle } from './return-labels';
-import { PREPAYMENT } from './settlement-labels';
+import { methodsText, PREPAYMENT } from './settlement-labels';
 
 /**
  * Finance area 4's words (design `2026-12-21-finance-receipts-credit-design.md` §5.4; the pinned
@@ -96,6 +96,11 @@ const RECEIPT_KIND_LABELS: Readonly<Record<NonNullable<AppReceipt['kind']>, stri
 /** The page's two account-wide actions: their buttons and their dialogs' titles. */
 export const SPEND_CREDIT = 'تسویه از اعتبار';
 export const SET_OPENING_CREDIT = 'ثبت اعتبار اولیه';
+/** A debt from before finance's start date: its recording and its undo, each button and dialog. */
+export const RECORD_OPENING_OBLIGATION = 'ثبت تعهد اولیه';
+export const UNDO_OPENING_OBLIGATION = 'برگشت تعهد اولیه';
+/** Where an opening obligation's pro-forma number would show. */
+const PREVIOUS_ACCOUNT = 'حساب قبلی';
 
 /** Where a pro-forma's settlement came from when it is the customer's credit. */
 export const FROM_CREDIT = 'اعتبار حساب مشتری';
@@ -234,19 +239,38 @@ function proformaName(obligation: AppObligationRef): string {
 
 /**
  * A table's «پیش‌فاکتور» cell: the number, or «<reference> (در نوسا یافت نشد)»; «-» for an invoice's
- * own obligation (area 3b).
+ * own obligation (area 3b); «حساب قبلی» for an opening one.
  */
 export function proformaNumberText(obligation: AppObligationRef): string {
+  if (obligation.opening) {
+    return PREVIOUS_ACCOUNT;
+  }
   if (obligation.proformaReference === null) {
     return NOTHING;
   }
   return obligation.proformaNumber ?? `${obligation.proformaReference} (${NOT_IN_NOSA})`;
 }
 
-/** «پیش‌پرداخت پیش‌فاکتور 1405090801»; an invoice's title already names it: «قسط 1 فاکتور 10800». */
+/** A table's «روش پرداخت» cell: an opening obligation was agreed with none. */
+export function obligationMethodsText(methods: readonly AppPaymentMethod[]): string {
+  return methodsText(methods) || '—';
+}
+
+function openingDue(obligation: AppObligationRef | null): string {
+  const day = obligation?.openingDueDate ?? null;
+  return `سررسید ${day === null ? NOTHING : formatJalaliCalendarDate(day)}`;
+}
+
+/**
+ * «پیش‌پرداخت پیش‌فاکتور 1405090801»; an invoice's title already names it: «قسط 1 فاکتور 10800»; an
+ * opening one, which all share a title: «تعهد اولیه حساب قبلی سررسید ۱۴۰۵/۱۰/۱۵».
+ */
 export function obligationName(obligation: AppObligationRef | null): string {
   if (obligation === null) {
     return '';
+  }
+  if (obligation.opening) {
+    return `${obligation.title} ${PREVIOUS_ACCOUNT} ${openingDue(obligation)}`;
   }
   return obligation.proformaReference === null
     ? obligation.title
@@ -317,6 +341,10 @@ export function historyEntryText(entry: AppAccountEntry): string {
       return `برگشت خرج اعتبار برای ${obligation}${amount}`;
     case 'set-opening-credit':
       return `${SET_OPENING_CREDIT}${amount}`;
+    case 'record-opening-obligation':
+      return `${RECORD_OPENING_OBLIGATION} ${openingDue(entry.obligation)}${amount}`;
+    case 'undo-opening-obligation':
+      return `${UNDO_OPENING_OBLIGATION} ${openingDue(entry.obligation)}${amount}`;
     case 'return-cheque':
       return `برگشت چک به پرداخت‌نشده: ${receipt}`;
     case 'await-cheque':

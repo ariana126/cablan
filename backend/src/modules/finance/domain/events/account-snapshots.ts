@@ -15,7 +15,7 @@ export interface ReceiptSnapshot {
 /**
  * An obligation as a customer account's event carries it, as it stood: its
  * document and that document's number (`null` when the sales data no longer
- * holds it) and its title (the contract's "Obligation title").
+ * holds it, and for an opening obligation, which has none) and its title (the contract's "Obligation title").
  */
 export interface ObligationSnapshot {
   readonly source: ObligationSource;

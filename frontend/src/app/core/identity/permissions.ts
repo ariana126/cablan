@@ -163,3 +163,10 @@ const OPENING_CREDIT_SETTERS: readonly Role[] = [Role.system_admin];
 export function canSetOpeningCredit(role: Role | null): boolean {
   return role !== null && OPENING_CREDIT_SETTERS.includes(role);
 }
+
+const OPENING_OBLIGATION_RECORDERS: readonly Role[] = [Role.system_admin];
+
+/** Whether this role may record a customer's opening obligations, and undo one. */
+export function canRecordOpeningObligations(role: Role | null): boolean {
+  return role !== null && OPENING_OBLIGATION_RECORDERS.includes(role);
+}

@@ -37,6 +37,8 @@ const OBLIGATION_REF = {
   invoiceNumber: null,
   obligationId: 'o-1',
   title: 'پیش‌پرداخت',
+  opening: false,
+  openingDueDate: null,
 };
 
 /** The account of «الکتریک پارس» with a line, a split cheque, an obligation, a settlement, history. */
@@ -334,6 +336,8 @@ describe('CustomerAccountsGateway', () => {
       invoiceNumber: '10800',
       obligationId: 'o-9',
       title: 'قسط 1 فاکتور 10800',
+      opening: false,
+      openingDueDate: null,
     };
     let account: AppCustomerAccount | undefined;
     gateway.get('02/1/002').subscribe((value) => (account = value));
@@ -429,5 +433,53 @@ describe('CustomerAccountsGateway', () => {
       reason: 'مانده از سال قبل',
     });
     request.flush(null, { status: 204, statusText: 'No Content' });
+  });
+
+  it('reads an opening obligation by its flag and due date (issue 193)', () => {
+    let account: AppCustomerAccount | undefined;
+    gateway.get('02/1/002').subscribe((read) => (account = read));
+    httpMock
+      .expectOne((request) => request.url === '/api/finance/customer-account')
+      .flush({
+        ...ACCOUNT,
+        obligations: [
+          {
+            obligationId: 'oo-1',
+            title: 'تعهد اولیه',
+            opening: true,
+            openingDueDate: '2027-01-05',
+          },
+        ],
+      });
+
+    expect(account?.obligations[0]).toMatchObject({
+      proformaReference: null,
+      invoiceReference: null,
+      opening: true,
+      openingDueDate: '2027-01-05',
+    });
+  });
+
+  it('records opening obligations, and undoes one, with the version seen and the reason', () => {
+    const rows = [{ amount: 4000000, dueDate: '2027-01-05' }];
+    gateway.recordOpeningObligations(ACCOUNT_SEEN, rows, 'بابت حساب قبلی').subscribe();
+    gateway.undoOpeningObligation(ACCOUNT_SEEN, 'oo-1', 'اشتباه بود').subscribe();
+
+    const record = httpMock.expectOne({
+      method: 'POST',
+      url: '/api/finance/customer-account/opening-obligations',
+    });
+    expect(record.request.body).toEqual({ ...ACCOUNT_SEEN, rows, reason: 'بابت حساب قبلی' });
+    record.flush(null, { status: 204, statusText: 'No Content' });
+    const undo = httpMock.expectOne({
+      method: 'POST',
+      url: '/api/finance/customer-account/opening-obligation-undo',
+    });
+    expect(undo.request.body).toEqual({
+      ...ACCOUNT_SEEN,
+      openingObligationId: 'oo-1',
+      reason: 'اشتباه بود',
+    });
+    undo.flush(null, { status: 204, statusText: 'No Content' });
   });
 });

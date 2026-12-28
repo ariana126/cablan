@@ -328,6 +328,11 @@ export const PROBLEM = {
    * version (409), the receipt (404) and whether it is allocated to sales (400). */
   customerAccountNotFound: 'https://my-api-doc.dev/problems/customer-account-not-found',
   customerAccountChanged: 'https://my-api-doc.dev/problems/customer-account-changed',
+  /** A customer's debt from before finance's start date: recorded (400) and undone (404, 400). */
+  openingObligationAmountZero: 'https://my-api-doc.dev/problems/opening-obligation-amount-zero',
+  openingObligationNotFound: 'https://my-api-doc.dev/problems/opening-obligation-not-found',
+  openingObligationAlreadyUndone:
+    'https://my-api-doc.dev/problems/opening-obligation-already-undone',
   receiptNotFound: 'https://my-api-doc.dev/problems/receipt-not-found',
   receiptNotToSales: 'https://my-api-doc.dev/problems/receipt-not-to-sales',
   /** A settlement's row: its obligation, the obligation's customer and kind, the pro-forma's account. */

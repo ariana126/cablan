@@ -1,10 +1,12 @@
 import {
   accountSettling,
+  allocatedToSales,
   bounced,
   cheque,
   CUSTOMER_CODE,
   CUSTOMER_NAME,
   deposit,
+  owingFromBefore,
   prepaymentOf,
 } from '@finance/application/support/account-fixtures';
 import {
@@ -403,5 +405,55 @@ describe('readSalesStanding', () => {
       unlinkedReads: 1,
       invoicesAsked: [],
     });
+  });
+
+  it('reads each account’s active opening obligations, with what they still owe', async () => {
+    const { salesDocuments, accounts, read } = await makeSut();
+    salesDocuments.receives(deposit('520', 30_000_000n));
+    const account = owingFromBefore(
+      allocatedToSales(CustomerAccount.opened(CUSTOMER_CODE), 'rcp-520-1'),
+      { amount: 4_000_000n, dueDate: '2027-01-05' },
+      { amount: 6_000_000n, dueDate: '2027-02-05' },
+    );
+    const [first, second] = account.openingObligations();
+    const context = {
+      by: { userId: 'u', name: 'یاشار' },
+      at: AT,
+      customerName: null,
+    };
+    account.allocate(
+      2,
+      'rcp-520-1',
+      deposit('520', 30_000_000n),
+      [
+        {
+          amount: 1_500_000n,
+          target: {
+            found: 'obligation',
+            obligation: account.openingTarget(first.id)!,
+          },
+        },
+      ],
+      context,
+    );
+    account.undoOpeningObligation(3, second.id, 'اشتباه', context);
+    await accounts.save(account);
+
+    const { openings } = await read();
+
+    expect(openings).toEqual([
+      {
+        customer: CUSTOMER,
+        obligations: [
+          {
+            title: 'تعهد اولیه',
+            kind: 'firm',
+            dueDate: day('2027-01-05'),
+            stillOwed: 2_500_000n,
+            heldByReturn: null,
+          },
+        ],
+      },
+    ]);
   });
 });

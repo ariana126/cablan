@@ -17,6 +17,7 @@ import {
   chequeStateText,
   historyEntryText,
   moveToCreditTitle,
+  obligationMethodsText,
   obligationSourceText,
   parseRialAmount,
   proformaNumberText,
@@ -91,6 +92,8 @@ const OBLIGATION_REF = {
   invoiceNumber: null,
   obligationId: 'o-1',
   title: 'پیش‌پرداخت',
+  opening: false,
+  openingDueDate: null,
 };
 
 /** Finance area 3b: an obligation of an invoice's own terms. */
@@ -101,6 +104,8 @@ const INVOICE_OBLIGATION_REF = {
   invoiceNumber: '10800',
   obligationId: 'o-9',
   title: 'قسط 1 فاکتور 10800',
+  opening: false,
+  openingDueDate: null,
 };
 
 const SALES_RETURN = {
@@ -498,6 +503,58 @@ describe('the customer account vocabulary', () => {
     const ofReturn = { ...allocation, kind: 'return', receipt: null } as const;
     expect(obligationSourceText({ ...ofReturn, returnNumber: '7811' })).toBe('مرجوعی 7811');
     expect(obligationSourceText(ofReturn)).toBe('مرجوعی (در نوسا یافت نشد)');
+  });
+
+  // Issue 193: a debt from before finance's start date, behind no pro-forma and no invoice.
+  describe('an opening obligation', () => {
+    const OPENING = {
+      proformaReference: null,
+      proformaNumber: null,
+      invoiceReference: null,
+      invoiceNumber: null,
+      obligationId: 'oo-1',
+      title: 'تعهد اولیه',
+      opening: true,
+      openingDueDate: '2027-01-05',
+    };
+    const NAME = 'تعهد اولیه حساب قبلی سررسید ۱۴۰۵/۱۰/۱۵';
+
+    it('reads «حساب قبلی» where a pro-forma number shows, and «—» for its methods', () => {
+      expect(proformaNumberText(OPENING)).toBe('حساب قبلی');
+      expect(obligationMethodsText([])).toBe('—');
+      expect(obligationMethodsText(['cash'])).toBe('نقد/واریز');
+    });
+
+    it('is named with its due date, in its amount field and its settlements', () => {
+      expect(amountFieldLabel(OPENING)).toBe(`مبلغ ${NAME}`);
+      expect(
+        settlementText({
+          kind: 'credit-spend',
+          receipt: null,
+          obligation: OPENING,
+          salesReturn: null,
+        }),
+      ).toBe(`خرج اعتبار برای ${NAME}`);
+    });
+
+    it.each([
+      ['record-opening-obligation', 'ثبت تعهد اولیه سررسید ۱۴۰۵/۱۰/۱۵: ۴٬۰۰۰٬۰۰۰'],
+      ['undo-opening-obligation', 'برگشت تعهد اولیه سررسید ۱۴۰۵/۱۰/۱۵: ۴٬۰۰۰٬۰۰۰'],
+    ] as const)('words the history of «%s» by its due date', (action, text) => {
+      expect(
+        historyEntryText({
+          action,
+          by: 'یاشار',
+          at: '2026-12-28T09:30:00.000Z',
+          reason: 'بابت حساب قبلی',
+          amount: 4000000,
+          receipt: null,
+          obligation: OPENING,
+          salesReturn: null,
+          proforma: null,
+        }),
+      ).toBe(text);
+    });
   });
 
   describe('parseRialAmount', () => {

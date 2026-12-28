@@ -899,11 +899,25 @@ const SAMPLE_RECEIPT_REF = {
   description: 'واریز به ملی 6007',
   inNosa: true,
 };
+/** A debt from before finance's start date: no pro-forma and no invoice behind it. */
+const SAMPLE_OPENING_REF = {
+  proformaReference: null,
+  proformaNumber: null,
+  invoiceReference: null,
+  invoiceNumber: null,
+  opening: true,
+  openingDueDate: '2027-01-05',
+  obligationId: 'oo-1',
+  title: 'تعهد اولیه',
+};
+
 const SAMPLE_OBLIGATION_REF = {
   proformaReference: '2',
   proformaNumber: '1405090801',
   invoiceReference: null,
   invoiceNumber: null,
+  opening: false,
+  openingDueDate: null,
   obligationId: 'o-1',
   title: 'پیش‌پرداخت',
 };
@@ -1053,6 +1067,8 @@ const SAMPLE_CUSTOMER_ACCOUNT = {
       proformaNumber: null,
       invoiceReference: 'inv-1',
       invoiceNumber: '10801',
+      opening: false,
+      openingDueDate: null,
       obligationId: 'o-9',
       title: 'قسط 1 فاکتور 10801',
       amount: 20000000,
@@ -1061,15 +1077,37 @@ const SAMPLE_CUSTOMER_ACCOUNT = {
       settled: 0,
       stillOwed: 20000000,
     },
+    {
+      ...SAMPLE_OPENING_REF,
+      amount: 4000000,
+      dueDate: '2027-01-05',
+      methods: [],
+      settled: 0,
+      stillOwed: 4000000,
+    },
   ],
   // Finance area 8: every kind and state of a statement's rows, with something released.
   statement: {
     rows: [
       {
+        ...SAMPLE_OPENING_REF,
+        amount: 4000000,
+        dueDate: '2027-01-05',
+        methods: [],
+        settled: 0,
+        released: 0,
+        stillOwed: 4000000,
+        kind: 'firm',
+        state: 'open',
+        counted: true,
+      },
+      {
         proformaReference: '20-1405090801',
         proformaNumber: '1405090801',
         invoiceReference: null,
         invoiceNumber: null,
+        opening: false,
+        openingDueDate: null,
         obligationId: 's-1',
         title: 'پیش‌پرداخت',
         amount: 49776000,
@@ -1087,6 +1125,8 @@ const SAMPLE_CUSTOMER_ACCOUNT = {
         proformaNumber: null,
         invoiceReference: 'inv-1',
         invoiceNumber: '10800',
+        opening: false,
+        openingDueDate: null,
         obligationId: 's-2',
         title: 'قسط 1 فاکتور 10800',
         amount: 20000000,
@@ -1104,6 +1144,8 @@ const SAMPLE_CUSTOMER_ACCOUNT = {
         proformaNumber: null,
         invoiceReference: null,
         invoiceNumber: null,
+        opening: false,
+        openingDueDate: null,
         obligationId: 's-3',
         title: 'قسط 1',
         amount: 28000000,
@@ -1158,6 +1200,15 @@ const SAMPLE_CUSTOMER_ACCOUNT = {
     },
   ],
   history: [
+    {
+      action: 'record-opening-obligation',
+      by: 'کاربر نمونه',
+      at: '2027-01-03T05:30:00.000Z',
+      reason: 'بابت حساب قبلی',
+      amount: 4000000,
+      receipt: null,
+      obligation: SAMPLE_OPENING_REF,
+    },
     {
       action: 'decide-return',
       by: 'کاربر نمونه',
@@ -4509,6 +4560,27 @@ for (const colourScheme of colourSchemes) {
       await dialog.getByRole('textbox', { name: 'دلیل' }).fill('اصلاح مانده');
       await dialog.getByRole('button', { name: 'ثبت', exact: true }).click();
       await expect(dialog.getByRole('alert')).toBeVisible();
+    });
+  });
+
+  test(`recording opening obligations, refused, has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
+    page,
+  }) => {
+    await seedAuthenticatedPage(page);
+    await auditRoute(page, ACCOUNT_ROUTE, colourScheme, async (opened) => {
+      const dialog = await openProformaMove(opened, 'ثبت تعهد اولیه', 'ثبت تعهد اولیه');
+      await dialog.getByRole('button', { name: 'افزودن ردیف' }).click();
+      await dialog.getByRole('button', { name: 'ثبت', exact: true }).click();
+      await expect(dialog.getByText('دلیل را بنویسید.')).toBeVisible();
+    });
+  });
+
+  test(`the undo of an opening obligation has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
+    page,
+  }) => {
+    await seedAuthenticatedPage(page);
+    await auditRoute(page, ACCOUNT_ROUTE, colourScheme, async (opened) => {
+      await openProformaMove(opened, 'برگشت تعهد اولیه', 'برگشت تعهد اولیه');
     });
   });
 

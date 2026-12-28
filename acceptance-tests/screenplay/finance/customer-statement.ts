@@ -228,7 +228,8 @@ const TheFirmObligations = (columns: readonly string[]) =>
 
 /**
  * «تعهدات قطعی حساب مشتری "…" به صورت زیر باشد» — the statement's firm rows, exactly and in the
- * page's order (due date), on the columns the Gherkin names.
+ * page's order (due date), on the columns the Gherkin names. «حساب قبلی» under «پیش‌فاکتور» is an
+ * opening obligation («تعهد اولیه»), compared as the page writes it.
  */
 export const ensureTheFirmObligationsOfTheAccountAre = (
   customerName: string,

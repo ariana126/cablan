@@ -532,6 +532,8 @@ describe('invoices’ own terms against Postgres (finance area 3b)', () => {
       invoiceNumber: '10800',
       obligationId: obligation,
       title: 'قسط 1 فاکتور 10800',
+      opening: false,
+      openingDueDate: null,
     });
     expect([detail.stillOwed, detail.canRemoveTerms]).toEqual([
       45_000_000n,

@@ -89,3 +89,48 @@ describe('InMemoryCustomerAccountRepository with a decided return (area 7)', () 
     ).toEqual([['02/5/647', 'ret-7811', 6_000_000n]]);
   });
 });
+
+describe('InMemoryCustomerAccountRepository with opening obligations', () => {
+  const context = {
+    by: { userId: 'user-1', name: 'یاشار' },
+    at: new Date('2026-12-28T06:30:00.000Z'),
+    customerName: 'اصغر',
+  };
+
+  it('keeps them, and answers what settles them', async () => {
+    const sut = new InMemoryCustomerAccountRepository();
+    const account = CustomerAccount.opened('02/5/647');
+    account.recordOpeningObligations(
+      0,
+      [{ amount: 5_000_000n, dueDate: CalendarDate.fromString('2027-01-05') }],
+      'مانده',
+      context,
+    );
+    const [made] = account.openingObligations();
+    account.setOpeningCredit(1, 2_000_000n, 'مانده', context);
+    account.spendCredit(
+      2,
+      [
+        {
+          target: {
+            found: 'obligation',
+            obligation: account.openingTarget(made.id)!,
+          },
+          amount: 2_000_000n,
+        },
+      ],
+      context,
+    );
+
+    await sut.save(account);
+
+    const stored = await sut.find('02/5/647');
+    expect(stored!.openingObligations()).toEqual([made]);
+    const settlements = await sut.activeOn([
+      { document: 'opening', reference: '02/5/647' },
+    ]);
+    expect(settlements.map((each) => [each.obligationId, each.amount])).toEqual(
+      [[made.id, 2_000_000n]],
+    );
+  });
+});

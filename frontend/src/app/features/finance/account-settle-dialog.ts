@@ -41,12 +41,12 @@ import { RialAmountInput } from '../../ui/rial-amount-input/rial-amount-input';
 import { StackedTable } from '../../ui/stacked-table/stacked-table';
 import {
   amountFieldLabel,
+  obligationMethodsText,
   parseRialAmount,
   proformaNumberText,
   rialAmountError,
 } from './account-labels';
 import { accountRefusal, isAccountChanged } from './server-errors';
-import { methodsText } from './settlement-labels';
 
 const COLUMNS = ['proforma', 'title', 'dueDate', 'stillOwed', 'methods', 'amount'];
 
@@ -71,7 +71,7 @@ export interface AccountSettleDialogData {
  * table «تعهدات قابل تخصیص» lists the active firm obligations still owed — by due date, then
  * document number — each with its payment methods (shown, never enforced) and an amount field named
  * «مبلغ <title> پیش‌فاکتور <n>» («مبلغ <title>» for an invoice's own, area 3b, which shows «-» under
- * «پیش‌فاکتور»). A blank field is not sent; a typed one is a whole Rial amount above zero; at least one
+ * «پیش‌فاکتور»; an opening one, under «حساب قبلی», names its due date). A blank field is not sent; a typed one is a whole Rial amount above zero; at least one
  * is needed. Limits are the API's: a refusal is the dialog's alert, and a stale version also has the
  * page read the account again and disables «ثبت». Closes with `true`.
  */
@@ -156,7 +156,9 @@ export interface AccountSettleDialogData {
                   <span class="cell-end">باقی‌مانده</span>
                 </th>
                 <td mat-cell *matCellDef="let obligation">
-                  <span class="cell-end">{{ obligation.stillOwed | persianNumber }}</span>
+                  <span class="cell-end" [id]="stillOwedId(obligation)">{{
+                    obligation.stillOwed | persianNumber
+                  }}</span>
                 </td>
               </ng-container>
               <ng-container matColumnDef="methods">
@@ -177,6 +179,7 @@ export interface AccountSettleDialogData {
                       inputmode="numeric"
                       appRialAmount
                       [attr.aria-label]="amountLabel(obligation)"
+                      [aria-describedby]="stillOwedId(obligation)"
                       [formField]="settleForm.rows[index].amount"
                     />
                     @if (
@@ -223,10 +226,7 @@ export class AccountSettleDialog {
   /** Still owed, by due date then the number of its pro-forma or invoice; one's terms in order. */
   protected readonly obligations: readonly AppAccountObligation[] = this.data.obligations
     .filter((obligation) => obligation.stillOwed > 0)
-    .sort(
-      (a, b) =>
-        a.dueDate.localeCompare(b.dueDate) || documentName(a).localeCompare(documentName(b)),
-    );
+    .sort((a, b) => a.dueDate.localeCompare(b.dueDate) || byDocumentName(a, b));
 
   protected readonly overtaken = signal(false);
 
@@ -287,8 +287,13 @@ export class AccountSettleDialog {
     return amountFieldLabel(obligation);
   }
 
+  /** Two opening obligations due one day share a name, so each field is described by what it owes. */
+  protected stillOwedId({ obligationId }: AppAccountObligation): string {
+    return `settle-owed-${obligationId}`;
+  }
+
   protected methods(obligation: AppAccountObligation): string {
-    return methodsText(obligation.methods);
+    return obligationMethodsText(obligation.methods);
   }
 
   protected jalali(isoDate: string): string {
@@ -307,9 +312,18 @@ function documentName(obligation: AppAccountObligation): string {
   );
 }
 
-/** What settles an obligation, naming the one document it is of. */
+/** An obligation of no document, an opening one, comes after the rest, as in the statement. */
+function byDocumentName(left: AppAccountObligation, right: AppAccountObligation): number {
+  const [leftName, rightName] = [documentName(left), documentName(right)];
+  return Number(leftName === '') - Number(rightName === '') || leftName.localeCompare(rightName);
+}
+
+/** What settles an obligation, naming the one document it is of, or that it is an opening one. */
 function settlementRow(obligation: AppAccountObligation, amount: number): AppSettlementRow {
-  const { obligationId, invoiceReference, proformaReference } = obligation;
+  const { obligationId, invoiceReference, proformaReference, opening } = obligation;
+  if (opening) {
+    return { opening: true, obligationId, amount };
+  }
   return invoiceReference === null
     ? { proformaReference: proformaReference ?? '', obligationId, amount }
     : { invoiceReference, obligationId, amount };

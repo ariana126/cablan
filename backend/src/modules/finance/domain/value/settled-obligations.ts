@@ -6,8 +6,8 @@ import {
 import { Obligation } from './obligation';
 
 /**
- * One active settlement of an obligation — a pro-forma's or an invoice's — from whichever
- * customer account it came (design §5.6, §5.7): an allocation of a receipt,
+ * One active settlement of an obligation — a pro-forma's, an invoice's or an
+ * opening one — from whichever customer account it came (design §5.6, §5.7): an allocation of a receipt,
  * a credit spend, what a sales return took off it (area 7), or what closing
  * its pro-forma released of it (area 7b). What goes to credit settles no
  * obligation and is never one.

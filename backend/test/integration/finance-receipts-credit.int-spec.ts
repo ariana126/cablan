@@ -26,6 +26,7 @@ import { CustomerAccountChanged } from '@finance/domain/exceptions/customer-acco
 import { ObligationNotFirm } from '@finance/domain/exceptions/obligation-not-firm.exception';
 import { ProformaEndingChanged } from '@finance/domain/exceptions/proforma-ending-changed.exception';
 import { CustomerAccountRepository } from '@finance/domain/service/customer-account.repository';
+import { ObligationSettlements } from '@finance/domain/service/obligation-settlements.port';
 import { SALES_DOCUMENTS } from '@finance/domain/service/sales-documents.port';
 import { CalendarDate } from '@finance/domain/value/calendar-date.vo';
 import { ProformaSummary } from '@finance/domain/value/proforma-summary';
@@ -59,7 +60,7 @@ import { allocateToSales } from './support/receipt-decisions';
 // entry in the version-guarded write's transaction (ADR 0007); its rollback;
 // two writes at one version leaving one; and the customer lock of design
 // §5.8 — an allocation and a void of the same customer's pro-forma that
-// did not see it never both committing; the treasurer's decisions on a receipt; and (area 5) the two decisions on a bounced cheque. The BRD's pro-forma of 100,000,000 approved 2026-12-03:
+// did not see it never both committing; the treasurer's decisions on a receipt; an opening obligation's round trip; and (area 5) the two decisions on a bounced cheque. The BRD's pro-forma of 100,000,000 approved 2026-12-03:
 // a firm prepayment of 30,000,000 (due 2026-12-06), forecasts after the
 // invoice of delivery 1. The sales data is a stub (no test reaches Nosa);
 // every case uses a fresh customer code and pro-forma reference and deletes
@@ -82,6 +83,7 @@ describe('customer accounts against Postgres (finance area 4)', () => {
   let queryBus: QueryBus;
   let auditLog: AuditLogRepository;
   let accounts: CustomerAccountRepository;
+  let settlements: ObligationSettlements;
   let unitOfWork: UnitOfWork;
   let jwt: JwtService;
   let actorMiddleware: ActorContextMiddleware;
@@ -370,6 +372,7 @@ describe('customer accounts against Postgres (finance area 4)', () => {
     queryBus = moduleRef.get(QueryBus, { strict: false });
     auditLog = moduleRef.get(AuditLogRepository, { strict: false });
     accounts = moduleRef.get(CustomerAccountRepository, { strict: false });
+    settlements = moduleRef.get(ObligationSettlements, { strict: false });
     unitOfWork = moduleRef.get(UnitOfWork, { strict: false });
     jwt = moduleRef.get(JwtService, { strict: false });
     actorMiddleware = moduleRef.get(ActorContextMiddleware, { strict: false });
@@ -398,6 +401,7 @@ describe('customer accounts against Postgres (finance area 4)', () => {
     await prisma.customerAccountChequeWait.deleteMany({ where: byCode });
     await prisma.customerAccountReceiptDecision.deleteMany({ where: byCode });
     await prisma.customerAccountSettlement.deleteMany({ where: byCode });
+    await prisma.customerAccountOpeningObligation.deleteMany({ where: byCode });
     await prisma.customerAccountRecord.deleteMany({ where: byCode });
     await prisma.proformaObligation.deleteMany({ where: byReference });
     await prisma.proformaSettlementTerm.deleteMany({ where: byReference });
@@ -737,6 +741,111 @@ describe('customer accounts against Postgres (finance area 4)', () => {
         stored?.activeSettlements().length,
       ]).toEqual([2, ...(allocated ? ['to-sales', 1] : ['set-aside', 0])]);
     }
+  });
+
+  describe('opening obligations', () => {
+    it('stores one recorded, settled and undone, and reads each step back', async () => {
+      const { code, receipt } = aCustomer();
+      const by = { userId: karimi.id, name: karimi.name };
+      const context = { by, at: NOW, customerName: NAME };
+      const dueDate = CalendarDate.fromString('2026-11-01');
+      const opened = CustomerAccount.opened(code);
+      opened.recordOpeningObligations(
+        0,
+        [{ amount: 5_000_000n, dueDate }],
+        'مانده از دفاتر قبلی',
+        context,
+      );
+      await accounts.save(opened);
+      const [made] = opened.openingObligations();
+      const source = { document: 'opening', reference: code } as const;
+
+      await toSales(receipt);
+      const settling = (await loadAccount(code))!;
+      settling.allocate(
+        2,
+        receipt.reference,
+        receipt,
+        [
+          {
+            target: {
+              found: 'obligation',
+              obligation: settling.openingTarget(made.id)!,
+            },
+            amount: 2_000_000n,
+          },
+        ],
+        context,
+      );
+      await accounts.save(settling);
+
+      const settled = await settlements.activeOn([source]);
+      expect(
+        settled.map((each) => [each.source, each.obligationId, each.amount]),
+      ).toEqual([[source, made.id, 2_000_000n]]);
+      const rows = await prisma.customerAccountSettlement.findMany({
+        where: { detailCode: code },
+      });
+      expect(rows).toEqual([
+        expect.objectContaining({
+          openingObligationId: made.id,
+          proformaReference: null,
+          obligationId: null,
+          invoiceReference: null,
+          invoiceObligationId: null,
+        }),
+      ]);
+      // A settlement names one obligation at most: the CHECK.
+      await expect(
+        prisma.customerAccountSettlement.update({
+          where: { id: rows[0].id },
+          data: { proformaReference: 'pf', obligationId: null },
+        }),
+      ).rejects.toThrow('customer_account_settlement_one_obligation_check');
+
+      const undoing = (await loadAccount(code))!;
+      undoing.undoSettlement(3, 'allocation', rows[0].id, 'اشتباه', context, {
+        receipt: (reference) => ({
+          reference,
+          label: reference,
+          description: null,
+        }),
+        obligation: (ref) => ({
+          source: ref.source,
+          documentNumber: null,
+          title: 'تعهد اولیه',
+        }),
+      });
+      undoing.undoOpeningObligation(4, made.id, 'دو بار ثبت شد', context);
+      await accounts.save(undoing);
+
+      const stored = (await loadAccount(code))!;
+      expect(stored.activeOpeningObligations()).toEqual([]);
+      expect(stored.openingObligations()).toEqual([
+        {
+          id: made.id,
+          amount: 5_000_000n,
+          dueDate,
+          active: false,
+          recorded: {
+            by,
+            at: NOW,
+            reason: 'مانده از دفاتر قبلی',
+            version: 1,
+          },
+          undo: { by, at: NOW, reason: 'دو بار ثبت شد', version: 5 },
+        },
+      ]);
+      expect(
+        stored.entries().map((each) => [each.action, each.obligation]),
+      ).toEqual([
+        ['record-opening-obligation', { source, obligationId: made.id }],
+        ['to-sales', null],
+        ['allocate', { source, obligationId: made.id }],
+        ['undo-allocation', { source, obligationId: made.id }],
+        ['undo-opening-obligation', { source, obligationId: made.id }],
+      ]);
+    });
   });
 
   describe('a bounced cheque (area 5)', () => {

@@ -21,6 +21,8 @@ export const ACCOUNT_ACTIONS = [
   'undo-return',
   'free-proforma',
   'undo-release',
+  'record-opening-obligation',
+  'undo-opening-obligation',
 ] as const;
 export type AccountAction = (typeof ACCOUNT_ACTIONS)[number];
 
@@ -57,9 +59,11 @@ export const SALES_ACCOUNT_ACTIONS: readonly SalesAccountAction[] =
  * (area 7) are one entry each, `amount` the return's. A pro-forma voided or
  * closed (area 7b) is one `free-proforma` entry naming it, `amount` the
  * total to credit (0 when none), then one per settlement undone or made, a
- * release's being `free-proforma` too, with its obligation. `reason` is
- * `null` where the action needs none; `amount` is the settlement's, or the
- * opening credit set (`null` for a triage decision or a decision on a bounced cheque).
+ * release's being `free-proforma` too, with its obligation. Recording
+ * opening obligations is one entry per obligation, and undoing one is one,
+ * each naming it in `obligation`, `amount` its own. `reason` is `null` where
+ * the action needs none; `amount` is the settlement's, or the opening credit
+ * set (`null` for a triage decision or a decision on a bounced cheque).
  */
 export interface AccountEntry {
   readonly action: AccountAction;
@@ -71,7 +75,7 @@ export interface AccountEntry {
   readonly amount: bigint | null;
   readonly receiptReference: string | null;
   readonly obligation: SettledObligationRef | null;
-  /** The settlement it made or undid; `null` for a triage decision, opening credit or decision on a bounced cheque or a return. */
+  /** The settlement it made or undid; `null` for a triage decision, opening credit, opening obligation or decision on a bounced cheque or a return. */
   readonly settlementId: string | null;
   /** The return decision it made or undid (area 7); absent for any other action. */
   readonly returnDecisionId?: string;

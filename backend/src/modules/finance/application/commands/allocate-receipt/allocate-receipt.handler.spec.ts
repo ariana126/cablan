@@ -6,6 +6,7 @@ import {
   CUSTOMER_CODE,
   CUSTOMER_NAME,
   deposit,
+  owingFromBefore,
   prepaymentOf,
 } from '@finance/application/support/account-fixtures';
 import {
@@ -32,6 +33,7 @@ import { InvoiceObligationNotFound } from '@finance/domain/exceptions/invoice-ob
 import { InvoiceSettledFromAnotherAccount } from '@finance/domain/exceptions/invoice-settled-from-another-account.exception';
 import { ObligationNotFound } from '@finance/domain/exceptions/obligation-not-found.exception';
 import { ObligationOfAnotherCustomer } from '@finance/domain/exceptions/obligation-of-another-customer.exception';
+import { OpeningObligationNotFound } from '@finance/domain/exceptions/opening-obligation-not-found.exception';
 import { ProformaSettledFromAnotherAccount } from '@finance/domain/exceptions/proforma-settled-from-another-account.exception';
 import { ReceiptNotFound } from '@finance/domain/exceptions/receipt-not-found.exception';
 import { ReceiptNotToSales } from '@finance/domain/exceptions/receipt-not-to-sales.exception';
@@ -442,6 +444,57 @@ describe('AllocateReceiptHandler', () => {
       );
 
       expect(salesDocuments.invoicesAsked).toEqual([['inv-10800']]);
+    });
+  });
+
+  describe('to an opening obligation', () => {
+    const OPENING: ObligationSource = {
+      document: 'opening',
+      reference: CUSTOMER_CODE,
+    };
+
+    /** Version 2: receipt 520 to sales, then 4,000,000 owed from before. */
+    async function owingSut() {
+      const made = await makeSut();
+      const account = owingFromBefore(
+        allocatedToSales(CustomerAccount.opened(CUSTOMER_CODE), 'rcp-520-1'),
+        { amount: 4_000_000n, dueDate: '2027-01-05' },
+      );
+      made.accounts.holds(account);
+      return { ...made, openingId: account.openingObligations()[0].id };
+    }
+
+    const to = (obligationId: string, amount: bigint) =>
+      allocate([{ source: OPENING, obligationId, amount }], {
+        expectedVersion: 2,
+      });
+
+    it('allocates to it from its own account, named «تعهد اولیه»', async () => {
+      const { sut, accounts, openingId } = await owingSut();
+
+      await sut.execute(to(openingId, 1_000_000n));
+
+      const stored = await accounts.find(CUSTOMER_CODE);
+      expect(
+        stored?.settledOn({ source: OPENING, obligationId: openingId }),
+      ).toBe(1_000_000n);
+      const [event] = accounts.dispatched as ReceiptAllocated[];
+      expect(event.allocations).toEqual([
+        {
+          source: OPENING,
+          documentNumber: null,
+          title: 'تعهد اولیه',
+          amount: '1000000',
+        },
+      ]);
+    });
+
+    it('refuses one the account does not hold', async () => {
+      const { sut } = await owingSut();
+
+      await expect(sut.execute(to('nothing', 1n))).rejects.toThrow(
+        OpeningObligationNotFound,
+      );
     });
   });
 });

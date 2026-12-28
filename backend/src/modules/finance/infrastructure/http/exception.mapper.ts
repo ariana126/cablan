@@ -41,6 +41,9 @@ import { ObligationNotFound } from '@finance/domain/exceptions/obligation-not-fo
 import { ObligationOfAnotherCustomer } from '@finance/domain/exceptions/obligation-of-another-customer.exception';
 import { ObligationSettled } from '@finance/domain/exceptions/obligation-settled.exception';
 import { ObligationsMismatch } from '@finance/domain/exceptions/obligations-mismatch.exception';
+import { OpeningObligationAlreadyUndone } from '@finance/domain/exceptions/opening-obligation-already-undone.exception';
+import { OpeningObligationAmountZero } from '@finance/domain/exceptions/opening-obligation-amount-zero.exception';
+import { OpeningObligationNotFound } from '@finance/domain/exceptions/opening-obligation-not-found.exception';
 import { ProformaAlreadyLinked } from '@finance/domain/exceptions/proforma-already-linked.exception';
 import { ProformaAlreadyReplaced } from '@finance/domain/exceptions/proforma-already-replaced.exception';
 import { ProformaChanged } from '@finance/domain/exceptions/proforma-changed.exception';
@@ -195,6 +198,13 @@ const PROBLEM_OF: ReadonlyArray<[ExceptionClass, FinanceProblem]> = [
   [ChequeAlreadyAwaiting, FINANCE_PROBLEMS.chequeAlreadyAwaiting],
   [CreditBalanceNegative, FINANCE_PROBLEMS.creditBalanceNegative],
   [ObligationSettled, FINANCE_PROBLEMS.obligationSettled],
+  // Opening obligations.
+  [OpeningObligationAmountZero, FINANCE_PROBLEMS.openingObligationAmountZero],
+  [OpeningObligationNotFound, FINANCE_PROBLEMS.openingObligationNotFound],
+  [
+    OpeningObligationAlreadyUndone,
+    FINANCE_PROBLEMS.openingObligationAlreadyUndone,
+  ],
   // Area 3b.
   [SalesInvoiceNotFound, FINANCE_PROBLEMS.salesInvoiceNotFound],
   [InvoiceAgreementChanged, FINANCE_PROBLEMS.invoiceAgreementChanged],

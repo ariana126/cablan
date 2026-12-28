@@ -1,6 +1,11 @@
-/** The document an obligation belongs to: a pro-forma, or (area 3b) a sales invoice with terms of its own — by the sales data's reference. */
+/**
+ * The document an obligation belongs to: a pro-forma, or (area 3b) a sales
+ * invoice with terms of its own — by the sales data's reference; or no
+ * document at all, `opening`: what a customer owed from before finance's
+ * start, referenced by the account's detail code.
+ */
 export interface ObligationSource {
-  readonly document: 'proforma' | 'invoice';
+  readonly document: 'proforma' | 'invoice' | 'opening';
   readonly reference: string;
 }
 

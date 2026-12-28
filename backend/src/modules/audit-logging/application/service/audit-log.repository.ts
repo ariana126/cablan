@@ -119,6 +119,10 @@ export enum AuditAction {
   // entries carry it.
   ReceiptBroughtBack = 'ReceiptBroughtBack',
   OpeningCreditSet = 'OpeningCreditSet',
+  // What a customer owed from before finance's start, recorded on its
+  // account, and one of those undone.
+  OpeningObligationsRecorded = 'OpeningObligationsRecorded',
+  OpeningObligationUndone = 'OpeningObligationUndone',
   // The two decisions on a bounced cheque (finance, area 5).
   ChequeReturnedToUnpaid = 'ChequeReturnedToUnpaid',
   ChequeAwaitingCollection = 'ChequeAwaitingCollection',

@@ -212,3 +212,28 @@ export function prepaymentOf(record: {
     .obligations()
     .find((each) => each.isActive() && each.termTitle === 'پیش‌پرداخت')!;
 }
+
+/**
+ * Records on `account` itself one opening obligation per row, in one write
+ * made on 2026-12-03, releases its events and returns that same account.
+ */
+export function owingFromBefore(
+  account: CustomerAccount,
+  ...rows: readonly { amount: bigint; dueDate: string }[]
+): CustomerAccount {
+  account.recordOpeningObligations(
+    account.version(),
+    rows.map(({ amount, dueDate }) => ({
+      amount,
+      dueDate: CalendarDate.fromString(dueDate),
+    })),
+    'بابت حساب قبلی',
+    {
+      by: { userId: 'u', name: 'یاشار' },
+      at: new Date('2026-12-03T06:30:00.000Z'),
+      customerName: CUSTOMER_NAME,
+    },
+  );
+  account.releaseEvents();
+  return account;
+}

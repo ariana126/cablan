@@ -11,7 +11,6 @@ import {
   type SalesDocuments,
 } from '@finance/domain/service/sales-documents.port';
 import { receiptsToSales } from '@finance/domain/value/receipts-to-sales';
-import { ActiveSettlement } from '@finance/domain/value/settled-obligations';
 import { Inject } from '@nestjs/common';
 import { IQueryHandler, QueryHandler } from '@nestjs/cqrs';
 
@@ -64,7 +63,7 @@ export class ListCustomerAccountsHandler implements IQueryHandler<ListCustomerAc
       account.returnDecisions().filter((decision) => decision.inForce),
     );
     const settlements = accounts.flatMap((account) =>
-      activeSettlementsOf(account),
+      account.activeObligationSettlements(),
     );
     const agreements = await this.agreements.withTerms();
     const allInvoices =
@@ -89,7 +88,11 @@ export class ListCustomerAccountsHandler implements IQueryHandler<ListCustomerAc
       ]),
     ]);
     const documents = new AccountDocuments(proformas, invoices);
-    const obligations = accountObligations(proformaObligations, agreements);
+    const obligations = accountObligations(
+      proformaObligations,
+      agreements,
+      accounts,
+    );
     const returns = new SalesReturns({
       start,
       parts,
@@ -136,31 +139,4 @@ export class ListCustomerAccountsHandler implements IQueryHandler<ListCustomerAc
         ),
       );
   }
-}
-
-/** An account's active allocations, credit spends and returns (area 7), as the obligation settlements answer them. */
-export function activeSettlementsOf(
-  account: CustomerAccount,
-): ActiveSettlement[] {
-  return account.activeSettlements().flatMap((settlement) =>
-    settlement.kind === 'credit-move' || settlement.kind === 'return-credit'
-      ? []
-      : [
-          {
-            id: settlement.id,
-            kind: settlement.kind,
-            accountDetailCode: account.detailCode(),
-            source: settlement.obligation!.source,
-            obligationId: settlement.obligation!.obligationId,
-            amount: settlement.amount,
-            receiptReference: settlement.receiptReference,
-            awaitedBounces:
-              settlement.receiptReference === null
-                ? []
-                : account.awaitedBounces(settlement.receiptReference),
-            returnDecisionId: settlement.returnDecisionId,
-            at: settlement.at,
-          },
-        ],
-  );
 }

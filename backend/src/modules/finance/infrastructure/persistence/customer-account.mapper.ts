@@ -12,6 +12,11 @@ import {
 } from '@finance/domain/value/account-settlement';
 import { StoredChequeWait } from '@finance/domain/value/cheque-wait';
 import {
+  OpeningObligationView,
+  openingSource,
+  StoredOpeningObligation,
+} from '@finance/domain/value/opening-obligation';
+import {
   ReturnDecisionView,
   StoredReturnDecision,
 } from '@finance/domain/value/return-decision';
@@ -30,6 +35,7 @@ export const CUSTOMER_ACCOUNT_INCLUDE = {
   receiptDecisions: { orderBy: { position: 'asc' } },
   chequeWaits: { orderBy: { position: 'asc' } },
   returnDecisions: { orderBy: { position: 'asc' } },
+  openingObligations: { orderBy: { position: 'asc' } },
   entries: { orderBy: { position: 'asc' } },
 } satisfies Prisma.CustomerAccountRecordInclude;
 
@@ -39,6 +45,7 @@ export const CUSTOMER_ACCOUNT_TOTALS_INCLUDE = {
   receiptDecisions: { orderBy: { position: 'asc' } },
   chequeWaits: { orderBy: { position: 'asc' } },
   returnDecisions: { orderBy: { position: 'asc' } },
+  openingObligations: { orderBy: { position: 'asc' } },
 } satisfies Prisma.CustomerAccountRecordInclude;
 
 type AccountRow = Prisma.CustomerAccountRecordGetPayload<{
@@ -49,6 +56,8 @@ type ReceiptDecisionRow =
   Prisma.CustomerAccountReceiptDecisionGetPayload<object>;
 type ChequeWaitRow = Prisma.CustomerAccountChequeWaitGetPayload<object>;
 type ReturnDecisionRow = Prisma.CustomerAccountReturnDecisionGetPayload<object>;
+type OpeningObligationRow =
+  Prisma.CustomerAccountOpeningObligationGetPayload<object>;
 type EntryRow = Prisma.CustomerAccountEntryGetPayload<object>;
 
 /** A stored account; its history `[]` when it was read without it. */
@@ -66,6 +75,9 @@ export function toAccountState(row: AccountRow): CustomerAccountState {
     chequeWaits: row.chequeWaits.map((wait) => toStoredChequeWait(wait)),
     returnDecisions: row.returnDecisions.map((decision) =>
       toStoredReturnDecision(decision),
+    ),
+    openingObligations: row.openingObligations.map((opening) =>
+      toStoredOpeningObligation(opening),
     ),
     entries: (row.entries ?? []).map((entry) => toEntry(entry)),
   };
@@ -86,8 +98,48 @@ function toStoredSettlement(row: SettlementRow): StoredAccountSettlement {
   };
 }
 
-/** The undo of a settlement or a return decision; its columns are set together. */
-function toUndo(row: SettlementRow | ReturnDecisionRow): SettlementUndo | null {
+function toStoredOpeningObligation(
+  row: OpeningObligationRow,
+): StoredOpeningObligation {
+  return {
+    id: row.id,
+    amount: row.amount,
+    // Never null: the column is not.
+    dueDate: fromDateColumn(row.dueDate)!,
+    recorded: {
+      by: { userId: row.byUserId, name: row.byName },
+      at: row.recordedAt,
+      reason: row.reason,
+      version: row.version,
+    },
+    undo: toUndo(row),
+  };
+}
+
+export function openingObligationRow(
+  detailCode: string,
+  opening: OpeningObligationView,
+  position: number,
+): Prisma.CustomerAccountOpeningObligationCreateManyInput {
+  return {
+    id: opening.id,
+    detailCode,
+    position,
+    amount: opening.amount,
+    dueDate: toDateColumn(opening.dueDate)!,
+    byUserId: opening.recorded.by.userId,
+    byName: opening.recorded.by.name,
+    recordedAt: opening.recorded.at,
+    reason: opening.recorded.reason,
+    version: opening.recorded.version,
+    ...undoColumns(opening.undo),
+  };
+}
+
+/** The undo of a settlement, a return decision or an opening obligation; its columns are set together. */
+function toUndo(
+  row: SettlementRow | ReturnDecisionRow | OpeningObligationRow,
+): SettlementUndo | null {
   return row.undoneAt === null
     ? null
     : {
@@ -172,10 +224,16 @@ function toEntry(row: EntryRow): AccountEntry {
   };
 }
 
-/** The obligation a row names: a pro-forma's, or (area 3b) an invoice's own. */
+/** The obligation a row names: a pro-forma's, (area 3b) an invoice's own, or one of the account's opening obligations. */
 export function obligationOf(
-  row: ObligationColumns,
+  row: ObligationColumns & { readonly detailCode: string },
 ): SettledObligationRef | null {
+  if (row.openingObligationId !== null) {
+    return {
+      source: openingSource(row.detailCode),
+      obligationId: row.openingObligationId,
+    };
+  }
   if (row.invoiceReference !== null && row.invoiceObligationId !== null) {
     return {
       source: { document: 'invoice', reference: row.invoiceReference },
@@ -195,21 +253,42 @@ interface ObligationColumns {
   readonly obligationId: string | null;
   readonly invoiceReference: string | null;
   readonly invoiceObligationId: string | null;
+  readonly openingObligationId: string | null;
 }
 
-/** One pair at most is set, by the obligation's document. */
+const NO_OBLIGATION: ObligationColumns = {
+  proformaReference: null,
+  obligationId: null,
+  invoiceReference: null,
+  invoiceObligationId: null,
+  openingObligationId: null,
+};
+
+/** One document's columns at most are set, by the obligation's document. */
 function obligationColumns(
   obligation: SettledObligationRef | null,
 ): ObligationColumns {
-  const invoices = obligation?.source.document === 'invoice';
-  const reference = obligation?.source.reference ?? null;
-  const obligationId = obligation?.obligationId ?? null;
-  return {
-    proformaReference: invoices ? null : reference,
-    obligationId: invoices ? null : obligationId,
-    invoiceReference: invoices ? reference : null,
-    invoiceObligationId: invoices ? obligationId : null,
-  };
+  if (obligation === null) return NO_OBLIGATION;
+  const {
+    source: { document, reference },
+    obligationId,
+  } = obligation;
+  switch (document) {
+    case 'proforma': {
+      return { ...NO_OBLIGATION, proformaReference: reference, obligationId };
+    }
+    case 'invoice': {
+      return {
+        ...NO_OBLIGATION,
+        invoiceReference: reference,
+        invoiceObligationId: obligationId,
+      };
+    }
+    // Its reference is the row's own detail code, so only the id is stored.
+    case 'opening': {
+      return { ...NO_OBLIGATION, openingObligationId: obligationId };
+    }
+  }
 }
 
 export function settlementRow(
@@ -258,7 +337,7 @@ export function returnDecisionRow(
   };
 }
 
-/** The undo columns of a settlement or a return decision, set together (all `null` while it stands). */
+/** The undo columns of a settlement, a return decision or an opening obligation, set together (all `null` while it stands). */
 export function undoColumns(undo: SettlementUndo | null) {
   return {
     undoneByUserId: undo?.by.userId ?? null,

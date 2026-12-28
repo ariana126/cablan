@@ -34,6 +34,9 @@ describe('fieldLabel', () => {
     ['obligation', 'تعهد'],
     ['amount', 'مبلغ'],
     ['openingCredit', 'اعتبار اولیه'],
+    // Issue 193: the opening obligations recorded, and the one undone.
+    ['openingObligations', 'تعهدهای اولیه'],
+    ['openingObligation', 'تعهد اولیه'],
     // Finance area 7: what a sales return's decision did.
     ['salesReturn', 'مرجوعی'],
     ['obligations', 'کسر از تعهد'],

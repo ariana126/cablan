@@ -123,6 +123,7 @@ export class GetInvoiceHandler implements IQueryHandler<GetInvoiceQuery> {
       obligations: accountObligations(
         await this.obligations.obligationsOf(behind),
         [{ reference, version: agreement.version(), terms, obligations }],
+        [],
       ),
       settlements,
     });

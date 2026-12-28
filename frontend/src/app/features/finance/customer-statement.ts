@@ -1,4 +1,6 @@
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import { MatButton } from '@angular/material/button';
+import { MatIcon } from '@angular/material/icon';
 import {
   MatCell,
   MatCellDef,
@@ -21,13 +23,18 @@ import {
 } from '../../core/finance/customer-accounts-gateway';
 import { formatPersianNumber } from '../../core/i18n/persian-numerals';
 import { DataSheet } from '../../ui/data-sheet/data-sheet';
+import { Icon } from '../../ui/icon/icon';
 import { PagedRows } from '../../ui/paged-rows/paged-rows';
 import { RowsPaginator } from '../../ui/paged-rows/rows-paginator';
 import { PersianNumberPipe } from '../../ui/persian-number/persian-number-pipe';
-import { obligationName, proformaNumberText } from './account-labels';
+import {
+  obligationMethodsText,
+  obligationName,
+  proformaNumberText,
+  UNDO_OPENING_OBLIGATION,
+} from './account-labels';
 import { releasedText } from './link-labels';
 import { figureText, rialsOrNone } from './sales-plan-labels';
-import { methodsText } from './settlement-labels';
 
 const KIND_LABELS: Readonly<Record<AppStatementRow['kind'], string>> = {
   firm: 'قطعی',
@@ -48,6 +55,18 @@ const TOTAL_LABELS: Readonly<Record<keyof AppStatementTotals, string>> = {
   overdue: 'سررسیدگذشته',
 };
 
+const COLUMNS = [
+  'dueDate',
+  'kind',
+  'proforma',
+  'title',
+  'methods',
+  'amount',
+  'settled',
+  'stillOwed',
+  'state',
+];
+
 /** A row of «جمع تعهدات». */
 interface KindTotals extends AppStatementTotals {
   readonly kind: AppStatementRow['kind'];
@@ -57,8 +76,10 @@ interface KindTotals extends AppStatementTotals {
  * «صورت‌حساب تعهدات» on a customer's account (finance area 8, design
  * `2026-12-22-finance-follow-up-design.md`): every active obligation, firm and forecast, by due date,
  * and what each kind comes to. Nothing received is subtracted until it settles an obligation, which
- * the section says while there is any. Read-only: settling is done from the receipts and the credit,
- * and only of the account's firm obligations.
+ * the section says while there is any. Nothing is settled here: that is done from the receipts and
+ * the credit, and only of the account's firm obligations. Its one action is the undo of an opening
+ * obligation nothing settles (`mayUndoOpening`), in a column that is there only while a row has it;
+ * two such buttons share a name, so each is described by its row's amount and due date.
  *
  * The markup is a contract: the region «صورت‌حساب تعهدات» holding the table of the same name, over it
  * the table «جمع تعهدات» («آزادشده» only once something was released), and the sentences. A zero is «۰»
@@ -68,6 +89,8 @@ interface KindTotals extends AppStatementTotals {
   selector: 'app-customer-statement',
   imports: [
     DataSheet,
+    Icon,
+    MatButton,
     MatCell,
     MatCellDef,
     MatColumnDef,
@@ -75,6 +98,7 @@ interface KindTotals extends AppStatementTotals {
     MatHeaderCellDef,
     MatHeaderRow,
     MatHeaderRowDef,
+    MatIcon,
     MatRow,
     MatRowDef,
     MatTable,
@@ -92,6 +116,12 @@ export class CustomerStatement {
       Pick<AppCustomerAccount, 'detailCode' | 'creditBalance' | 'unallocated' | 'statement'>
     >();
 
+  /** Whether this reader records opening obligations, and so may undo one. */
+  readonly mayUndoOpening = input(false);
+  readonly undoOpening = output<AppStatementRow>();
+
+  protected readonly undoLabel = UNDO_OPENING_OBLIGATION;
+
   protected readonly rows = computed(() => this.account().statement.rows);
 
   /** Another account starts from its first page; the same one read again keeps the page. */
@@ -100,17 +130,9 @@ export class CustomerStatement {
     computed(() => this.account().detailCode),
   );
 
-  protected readonly columns = [
-    'dueDate',
-    'kind',
-    'proforma',
-    'title',
-    'methods',
-    'amount',
-    'settled',
-    'stillOwed',
-    'state',
-  ];
+  protected readonly columns = computed(() =>
+    this.rows().some((row) => this.undoable(row)) ? [...COLUMNS, 'actions'] : COLUMNS,
+  );
 
   protected readonly totals = computed<readonly KindTotals[]>(() => {
     const { firm, forecast } = this.account().statement;
@@ -161,7 +183,11 @@ export class CustomerStatement {
   }
 
   protected methods(row: AppStatementRow): string {
-    return methodsText(row.methods);
+    return obligationMethodsText(row.methods);
+  }
+
+  protected undoable(row: AppStatementRow): boolean {
+    return this.mayUndoOpening() && row.opening && row.settled === 0;
   }
 
   protected releasedLine(row: AppStatementRow): string {

@@ -7,6 +7,7 @@ import {
   CUSTOMER_CODE,
   CUSTOMER_NAME,
   deposit,
+  owingFromBefore,
   prepaymentOf,
   PROFORMA_SOURCE,
   standingAt,
@@ -40,7 +41,6 @@ import { Receipt } from '@finance/domain/value/receipt';
 import { SettledObligations } from '@finance/domain/value/settled-obligations';
 
 import { ReceiptReading } from '../customer-account.read-model';
-import { activeSettlementsOf } from '../list-customer-accounts/list-customer-accounts.handler';
 import { GetCustomerAccountHandler } from './get-customer-account.handler';
 import { GetCustomerAccountQuery } from './get-customer-account.query';
 
@@ -241,6 +241,8 @@ describe('GetCustomerAccountHandler', () => {
           proformaNumber: '1405090801',
           invoiceReference: null,
           invoiceNumber: null,
+          opening: false,
+          openingDueDate: null,
           obligationId: prepayment.id.asString(),
           title: 'پیش‌پرداخت',
           amount: prepayment.amount,
@@ -374,6 +376,8 @@ describe('GetCustomerAccountHandler', () => {
         proformaNumber: '1405090801',
         invoiceReference: null,
         invoiceNumber: null,
+        opening: false,
+        openingDueDate: null,
         obligationId: prepayment.id.asString(),
         title: 'پیش‌پرداخت',
       };
@@ -711,6 +715,8 @@ describe('GetCustomerAccountHandler', () => {
           proformaNumber: null,
           invoiceReference: 'inv-10800',
           invoiceNumber: '10800',
+          opening: false,
+          openingDueDate: null,
           obligationId: agreement.obligations()[0].id.asString(),
           title: 'قسط 1 فاکتور 10800',
           amount: 20_000_000n,
@@ -773,6 +779,8 @@ describe('GetCustomerAccountHandler', () => {
       const named = {
         proformaReference: null,
         invoiceNumber: '10800',
+        opening: false,
+        openingDueDate: null,
         title: 'قسط 1 فاکتور 10800',
       };
       expect(page.settlements[0].obligation).toMatchObject(named);
@@ -789,6 +797,8 @@ describe('GetCustomerAccountHandler', () => {
         expect.objectContaining({
           invoiceReference: 'inv-10800',
           invoiceNumber: null,
+          opening: false,
+          openingDueDate: null,
           title: 'قسط 1 فاکتور inv-10800',
           stillOwed: 15_000_000n,
         }),
@@ -844,6 +854,8 @@ describe('GetCustomerAccountHandler', () => {
       expect(page.obligations).toEqual([]);
       expect(page.history[0].obligation).toMatchObject({
         invoiceNumber: '10800',
+        opening: false,
+        openingDueDate: null,
         title: 'قسط 1 فاکتور 10800',
       });
     });
@@ -858,7 +870,7 @@ describe('GetCustomerAccountHandler after a paid pro-forma is closed (area 7b)',
     const account = accountPaying(record, APPROVED_AT);
     const ending = record.endingBy('close', {
       linked: [],
-      settled: SettledObligations.of(activeSettlementsOf(account)),
+      settled: SettledObligations.of(account.activeObligationSettlements()),
       detailCode: CUSTOMER_CODE,
       bouncedReceipts: new Set(),
     });
@@ -1139,5 +1151,138 @@ describe('GetCustomerAccountHandler: the statement (area 8)', () => {
       overdue: 6_000_000n,
     });
     expect(page.firmOutstanding).toBe(20_000_000n);
+  });
+
+  describe('of opening obligations', () => {
+    const OLD = { detailCode: '02/9/900', name: 'سیم‌ساز' };
+    const context = { by: YASHAR, at: LATER, customerName: null };
+    const REF = {
+      proformaReference: null,
+      proformaNumber: null,
+      invoiceReference: null,
+      invoiceNumber: null,
+      opening: true,
+      title: 'تعهد اولیه',
+    };
+
+    /** Due 1405/11/16 and, recorded second, overdue 1405/09/15; 3,000,000 of the overdue one paid. */
+    async function owingSut() {
+      const made = await makeSut();
+      made.salesDocuments.receives(
+        deposit('520', 3_000_000n, { customer: OLD }),
+      );
+      const account = owingFromBefore(
+        allocatedToSales(CustomerAccount.opened(OLD.detailCode), 'rcp-520-1'),
+        { amount: 6_000_000n, dueDate: '2027-02-05' },
+        { amount: 4_000_000n, dueDate: '2026-12-06' },
+      );
+      const [later, overdue] = account.openingObligations();
+      account.allocate(
+        2,
+        'rcp-520-1',
+        deposit('520', 3_000_000n, { customer: OLD }),
+        [
+          {
+            amount: 3_000_000n,
+            target: {
+              found: 'obligation',
+              obligation: account.openingTarget(overdue.id)!,
+            },
+          },
+        ],
+        context,
+      );
+      account.releaseEvents();
+      made.accounts.holds(account);
+      return { ...made, account, later, overdue };
+    }
+
+    it('shows each as a firm obligation and a counted statement row, by due date', async () => {
+      const { sut, later, overdue } = await owingSut();
+
+      const page = await sut.execute(read(OLD.detailCode));
+
+      const first = {
+        ...REF,
+        openingDueDate: overdue.dueDate,
+        obligationId: overdue.id,
+        amount: 4_000_000n,
+        dueDate: overdue.dueDate,
+        methods: [],
+        settled: 3_000_000n,
+        released: 0n,
+        stillOwed: 1_000_000n,
+      };
+      const second = {
+        ...REF,
+        openingDueDate: later.dueDate,
+        obligationId: later.id,
+        amount: 6_000_000n,
+        dueDate: later.dueDate,
+        methods: [],
+        settled: 0n,
+        released: 0n,
+        stillOwed: 6_000_000n,
+      };
+      expect(page.obligations).toEqual([first, second]);
+      expect(page.statement.rows).toEqual([
+        { ...first, kind: 'firm', counted: true, state: 'overdue' },
+        { ...second, kind: 'firm', counted: true, state: 'open' },
+      ]);
+      expect(page.statement.firm).toMatchObject({
+        amount: 10_000_000n,
+        stillOwed: 7_000_000n,
+        overdue: 1_000_000n,
+      });
+      expect(page.firmOutstanding).toBe(7_000_000n);
+    });
+
+    it('raises no flag for what settled one, and names it in the settlements and the history', async () => {
+      const { sut, overdue } = await owingSut();
+
+      const page = await sut.execute(read(OLD.detailCode));
+
+      const named = {
+        ...REF,
+        openingDueDate: overdue.dueDate,
+        obligationId: overdue.id,
+      };
+      expect(page.flags).toEqual([]);
+      expect(page.settlements[0].obligation).toEqual(named);
+      expect(page.history[0]).toMatchObject({
+        action: 'allocate',
+        obligation: named,
+      });
+    });
+
+    it('drops an undone one from the page, its history still naming it and its due date', async () => {
+      const { sut, accounts, account, later } = await owingSut();
+      account.undoOpeningObligation(3, later.id, 'اشتباه', context);
+      account.releaseEvents();
+      accounts.holds(account);
+
+      const page = await sut.execute(read(OLD.detailCode));
+
+      const named = {
+        ...REF,
+        openingDueDate: later.dueDate,
+        obligationId: later.id,
+      };
+      expect(page.statement.rows).toHaveLength(1);
+      expect(page.obligations).toHaveLength(1);
+      expect(page.firmOutstanding).toBe(1_000_000n);
+      expect(
+        page.history.filter(
+          (entry) => entry.obligation?.obligationId === later.id,
+        ),
+      ).toMatchObject([
+        {
+          action: 'undo-opening-obligation',
+          amount: 6_000_000n,
+          obligation: named,
+        },
+        { action: 'record-opening-obligation', obligation: named },
+      ]);
+    });
   });
 });

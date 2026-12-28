@@ -12,6 +12,8 @@ import { CreditSpendUndone } from '@finance/domain/events/credit-spend-undone.ev
 import { CreditSpent } from '@finance/domain/events/credit-spent.event';
 import { MovedToCredit } from '@finance/domain/events/moved-to-credit.event';
 import { OpeningCreditSet } from '@finance/domain/events/opening-credit-set.event';
+import { OpeningObligationUndone } from '@finance/domain/events/opening-obligation-undone.event';
+import { OpeningObligationsRecorded } from '@finance/domain/events/opening-obligations-recorded.event';
 import { ReceiptAllocated } from '@finance/domain/events/receipt-allocated.event';
 import { ReceiptAllocatedToSales } from '@finance/domain/events/receipt-allocated-to-sales.event';
 import { ReceiptSetAside } from '@finance/domain/events/receipt-set-aside.event';
@@ -27,6 +29,8 @@ import { CreditSpendUndoneAuditHandler } from './credit-spend-undone.handler';
 import { CreditSpentAuditHandler } from './credit-spent.handler';
 import { MovedToCreditAuditHandler } from './moved-to-credit.handler';
 import { OpeningCreditSetAuditHandler } from './opening-credit-set.handler';
+import { OpeningObligationUndoneAuditHandler } from './opening-obligation-undone.handler';
+import { OpeningObligationsRecordedAuditHandler } from './opening-obligations-recorded.handler';
 import { ReceiptAllocatedAuditHandler } from './receipt-allocated.handler';
 import { ReceiptAllocatedToSalesAuditHandler } from './receipt-allocated-to-sales.handler';
 import { ReceiptSetAsideAuditHandler } from './receipt-set-aside.handler';
@@ -489,5 +493,55 @@ describe('customer account audit handlers (finance area 4)', () => {
     expect(recordTypesHiddenFrom(null)).toContain(
       AuditRecordType.CustomerAccount,
     );
+  });
+
+  describe('opening obligations', () => {
+    const ROW = { id: 'o-1', amount: '4000000', dueDate: '2027-01-05' };
+    it('records every row with its amount and due date, then the reason', async () => {
+      expect(
+        await projected(
+          OpeningObligationsRecordedAuditHandler,
+          new OpeningObligationsRecorded(CODE, NAME, 'بابت حساب قبلی', [
+            ROW,
+            { id: 'o-2', amount: '6000000', dueDate: '2027-02-04' },
+          ]),
+        ),
+      ).toEqual([
+        AuditRecordType.CustomerAccount,
+        CODE,
+        AuditAction.OpeningObligationsRecorded,
+        [
+          {
+            field: 'openingObligations',
+            previousValue: '',
+            newValue: '4,000,000، 1405/10/15؛ 6,000,000، 1405/11/15',
+          },
+          { field: 'reason', previousValue: '', newValue: 'بابت حساب قبلی' },
+        ],
+        SUBJECT,
+      ]);
+    });
+
+    it('records the undone one with its amount and due date, then the reason', async () => {
+      expect(
+        await projected(
+          OpeningObligationUndoneAuditHandler,
+          new OpeningObligationUndone(CODE, NAME, 'اشتباه ثبت شد', ROW),
+        ),
+      ).toEqual([
+        AuditRecordType.CustomerAccount,
+        CODE,
+        AuditAction.OpeningObligationUndone,
+        [
+          {
+            field: 'openingObligation',
+            previousValue: '',
+            newValue: '4,000,000، 1405/10/15',
+          },
+          REASON_LINE,
+        ],
+        SUBJECT,
+      ]);
+    });
   });
 });

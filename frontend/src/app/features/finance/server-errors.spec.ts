@@ -391,6 +391,39 @@ describe('accountRefusal', () => {
     expect(accountRefusal(problem(type, status))).toEqual({ message, onReason: false });
   });
 
+  // Issue 193.
+  it.each([
+    ['opening-obligation-amount-zero', 400, 'مبلغ هر تعهد اولیه باید بیشتر از صفر باشد.'],
+    ['opening-obligation-not-found', 404, 'این تعهد اولیه یافت نشد.'],
+    ['opening-obligation-already-undone', 400, 'این تعهد اولیه قبلاً برگشته است.'],
+  ])('words an opening obligation’s %s', (type, status, message) => {
+    expect(accountRefusal(problem(type, status))).toEqual({ message, onReason: false });
+  });
+
+  it('words a settled opening obligation without repeating the title the API names', () => {
+    const refusal = new HttpErrorResponse({
+      status: 409,
+      error: {
+        type: 'https://my-api-doc.dev/problems/obligation-settled',
+        title: 'obligation-settled',
+        status: 409,
+        obligations: ['تعهد اولیه'],
+      },
+    });
+
+    expect(accountRefusal(refusal)).toEqual({
+      message: 'این تعهد تسویه شده است؛ ابتدا تخصیص‌های آن را برگردانید.',
+      onReason: false,
+    });
+  });
+
+  it.each(['opening-obligation-not-found', 'opening-obligation-already-undone'])(
+    'takes %s for a write overtaken',
+    (type) => {
+      expect(isReturnStale(problem(type, 400))).toBe(true);
+    },
+  );
+
   it('puts a missing reason on the «دلیل» field', () => {
     expect(accountRefusal(problem('proforma-move-reason-required', 400))).toEqual({
       message: 'دلیل را بنویسید.',

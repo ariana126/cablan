@@ -34,7 +34,9 @@ import {
   behindTheScenesAsTheSystemAdmin,
   performAsAnObserverOtherThanTheActor,
 } from '../common/observer';
+import { jalaliDateToIsoDate } from '../common/jalali-datetime';
 import { withLatinDigits } from '../common/persian-digits';
+import { PickJalaliDateTime } from '../common/pick-jalali-date-time';
 import {
   LogInAsPersona,
   LogInAsPersonaUnlessLoggedIn,
@@ -127,6 +129,16 @@ interface ObligationOwnerView {
   invoiceNumber: string | null;
 }
 
+/**
+ * What an obligation is named by. `opening` marks the customer's own pre-start debt («تعهد اولیه»),
+ * which has neither pair.
+ */
+interface ObligationRefView extends ObligationOwnerView {
+  obligationId: string;
+  title: string;
+  opening: boolean;
+}
+
 interface AccountObligationView extends ObligationOwnerView {
   obligationId: string;
   title: string;
@@ -137,9 +149,11 @@ interface AccountObligationView extends ObligationOwnerView {
   stillOwed: number;
 }
 
-interface ObligationRefView extends ObligationOwnerView {
-  obligationId: string;
-  title: string;
+/** (Area 8) one row of the statement — unlike `obligations`, forecasts and paid ones too. */
+interface StatementRowView extends ObligationRefView {
+  dueDate: string;
+  kind: 'firm' | 'forecast';
+  stillOwed: number;
 }
 
 interface SettlementView {
@@ -192,6 +206,7 @@ export interface CustomerAccountView {
   unallocated: number;
   receipts: ReceiptView[];
   obligations: AccountObligationView[];
+  statement: { rows: StatementRowView[] };
   settlements: SettlementView[];
   returns: ReturnPartView[];
 }
@@ -227,6 +242,12 @@ const UNALLOCATED = 'دریافت تخصیص‌نیافته (ریال)';
 const SPEND_CREDIT = 'تسویه از اعتبار';
 const SET_OPENING_CREDIT = 'ثبت اعتبار اولیه';
 const AMOUNT = 'مبلغ (ریال)';
+const STATEMENT = 'صورت‌حساب تعهدات';
+const RECORD_OPENING_OBLIGATION = 'ثبت تعهد اولیه';
+const UNDO_OPENING_OBLIGATION = 'برگشت تعهد اولیه';
+/** What an opening obligation's row reads under «پیش‌فاکتور» and «تعهد». */
+const PREVIOUS_ACCOUNT = 'حساب قبلی';
+const OPENING_OBLIGATION = 'تعهد اولیه';
 
 /** The pro-forma flags the contracts of areas 1–5 name, by the label the Gherkin writes. */
 const PROFORMA_FLAGS: Record<string, string> = {
@@ -571,9 +592,11 @@ export const readTheAccount = (
     getAsTheAdmin<CustomerAccountView>(admin, accountPath(detailCode)),
   );
 
-/** The document a settlement row names: exactly one of the two references. */
+/** What a settlement row names its obligation through: exactly one of the three. */
 type SettledDocument =
-  { proformaReference: string } | { invoiceReference: string };
+  | { proformaReference: string }
+  | { invoiceReference: string }
+  | { opening: true };
 
 interface ResolvedRow {
   document: SettledDocument;
@@ -663,15 +686,25 @@ const findTheSettlement = (
   return found;
 };
 
+const isOfTheDocument = (
+  obligation: ObligationRefView,
+  document: SettledDocument,
+): boolean => {
+  if ('proformaReference' in document) {
+    return obligation.proformaReference === document.proformaReference;
+  }
+  if ('invoiceReference' in document) {
+    return obligation.invoiceReference === document.invoiceReference;
+  }
+  return obligation.opening;
+};
+
 const aboutTheObligation =
   (row: ResolvedRow) =>
-  (settlement: SettlementView): boolean =>
-    settlement.obligation?.obligationId === row.obligationId &&
-    ('proformaReference' in row.document
-      ? settlement.obligation.proformaReference ===
-        row.document.proformaReference
-      : settlement.obligation.invoiceReference ===
-        row.document.invoiceReference);
+  ({ obligation }: SettlementView): boolean =>
+    obligation !== null &&
+    obligation.obligationId === row.obligationId &&
+    isOfTheDocument(obligation, row.document);
 
 // ---------------------------------------------------------------------------------------------
 // The writes
@@ -684,6 +717,8 @@ type AccountWrite =
   | 'credit-spend-undo'
   | 'credit-move-undo'
   | 'opening-credit'
+  | 'opening-obligations'
+  | 'opening-obligation-undo'
   // Area 5 (cheques.ts).
   | 'cheque-returns'
   | 'cheque-waits'
@@ -799,6 +834,21 @@ export const AccountWrites = {
   openingCredit:
     (amount: number, reason?: string): WriteContent =>
     () => ({ amount, ...reasonPart(reason) }),
+
+  recordOpeningObligations:
+    (
+      rows: readonly { amount: number; dueDate: string }[],
+      reason?: string,
+    ): WriteContent =>
+    () => ({ rows, ...reasonPart(reason) }),
+
+  undoTheOpeningObligation:
+    (dueDate: string, reason: string): WriteContent =>
+    (account) => ({
+      openingObligationId: theOpeningObligationDue(account, dueDate)
+        .obligationId,
+      reason,
+    }),
 };
 
 /** What a persona noted they saw of an account (the concurrency rule's «… هر دو … دیده باشند»). */
@@ -1165,6 +1215,316 @@ export const EnsureTheAccountListWasWithheld = (): Task =>
       equals('no list'),
     ),
   );
+
+// ---------------------------------------------------------------------------------------------
+// Opening obligations («تعهد اولیه») — the customer's own debt from before the start date, named by
+// its due date (design `docs/superpowers/specs/2026-12-28-finance-opening-obligations-design.md`)
+
+const openingsOf = (account: CustomerAccountView): StatementRowView[] =>
+  account.statement.rows.filter((row) => row.opening);
+
+/** The one opening obligation due on a Jalali date — paid ones stay in the statement. */
+const theOpeningObligationDue = (
+  account: CustomerAccountView,
+  dueDate: string,
+): StatementRowView => {
+  const iso = jalaliDateToIsoDate(read(dueDate));
+  const found = openingsOf(account).filter((row) => row.dueDate === iso);
+  if (found.length !== 1) {
+    throw new Error(
+      `The account of ${account.detailCode} has ${found.length} opening obligations due ${dueDate}.`,
+    );
+  }
+  return found[0];
+};
+
+const openingObligationRows = (amount: number, dueDate: string) => [
+  { amount, dueDate: jalaliDateToIsoDate(read(dueDate)) },
+];
+
+/** «اینکه {persona} تعهد اولیه حساب مشتری "…" را با دلیل "…" "N" ریال با سررسید "D" ثبت کرده باشد». */
+export const recordAnOpeningObligationAsAPrecondition = (
+  personaName: string,
+  customerName: string,
+  amount: number,
+  dueDate: string,
+  reason: string,
+): Promise<void> =>
+  writeAsAPrecondition(
+    personaName,
+    theDetailCodeInNosaOf(customerName),
+    'opening-obligations',
+    AccountWrites.recordOpeningObligations(
+      openingObligationRows(amount, dueDate),
+      reason,
+    ),
+  );
+
+/** «… تلاش می کند تعهد اولیه … ثبت کند» — with no `reason`, none is sent. */
+export const attemptToRecordAnOpeningObligation = (
+  actor: Actor,
+  customerName: string,
+  amount: number,
+  dueDate: string,
+  reason?: string,
+): Promise<void> =>
+  attemptTheWrite(
+    actor,
+    theDetailCodeInNosaOf(customerName),
+    'opening-obligations',
+    AccountWrites.recordOpeningObligations(
+      openingObligationRows(amount, dueDate),
+      reason,
+    ),
+  );
+
+export const attemptToUndoTheOpeningObligation = (
+  actor: Actor,
+  customerName: string,
+  dueDate: string,
+  reason: string,
+): Promise<void> =>
+  attemptTheWrite(
+    actor,
+    theDetailCodeInNosaOf(customerName),
+    'opening-obligation-undo',
+    AccountWrites.undoTheOpeningObligation(dueDate, reason),
+  );
+
+const theOpeningRow = async (
+  customerName: string,
+  dueDate: string,
+  amount: number,
+): Promise<ResolvedRow> => ({
+  document: { opening: true },
+  obligationId: theOpeningObligationDue(
+    await readTheAccount(theDetailCodeInNosaOf(customerName)),
+    dueDate,
+  ).obligationId,
+  amount,
+});
+
+/** «{persona} N ریال از … را به تعهد اولیه سررسید "D" حساب مشتری "…" تخصیص داده باشد». */
+export const allocateToTheOpeningObligationAsAPrecondition = async (
+  personaName: string,
+  receiptText: string,
+  amount: number,
+  dueDate: string,
+  customerName: string,
+): Promise<void> => {
+  const receipt = receiptNamed(receiptText);
+  const row = await theOpeningRow(customerName, dueDate, amount);
+  await writeAsAPrecondition(
+    personaName,
+    theAccountHolding(receipt),
+    'allocations',
+    AccountWrites.allocate(receipt, [row]),
+  );
+};
+
+const isTheOpeningRowDue =
+  (dueDate: string) =>
+  (row: Record<string, string>): boolean =>
+    row['پیش‌فاکتور'] === read(PREVIOUS_ACCOUNT) &&
+    row['تعهد'] === read(OPENING_OBLIGATION) &&
+    row['سررسید'] === read(dueDate);
+
+/** Where the opening obligation due on `dueDate` stands among a table's rows; -1 while it isn't there. */
+const thePositionOfTheOpeningRow = (
+  rows: Answerable<Record<string, string>[]>,
+  dueDate: string,
+): QuestionAdapter<number> =>
+  Question.about(
+    d`the row of the opening obligation due ${dueDate}`,
+    async (actor) =>
+      (await actor.answer(rows)).findIndex(isTheOpeningRowDue(dueDate)),
+  );
+
+const OPENING_ROW_COLUMNS = ['پیش‌فاکتور', 'تعهد', 'سررسید'];
+
+const TheStatementRowsShown = () =>
+  RowsAtOnce(
+    CustomerAccountPage.everyHeader(STATEMENT),
+    CustomerAccountPage.everyCell(STATEMENT),
+    OPENING_ROW_COLUMNS,
+  );
+
+const TheOpeningRowsShown = () =>
+  Question.about('the opening obligations the statement shows', async (actor) =>
+    (await actor.answer(TheStatementRowsShown())).filter(
+      (row) => row['پیش‌فاکتور'] === read(PREVIOUS_ACCOUNT),
+    ),
+  );
+
+/** No table reads as no rows, so a row is gone only from a statement that still shows others. */
+const TheStatementHasAnsweredWithout = (dueDate: string) =>
+  Question.about(
+    d`whether the statement shows no opening obligation due ${dueDate}`,
+    async (actor) => {
+      const rows = await actor.answer(TheStatementRowsShown());
+      return rows.length > 0 && !rows.some(isTheOpeningRowDue(dueDate));
+    },
+  );
+
+/**
+ * «{actor} تعهد اولیه حساب مشتری "…" را با دلیل "…" به صورت زیر ثبت می کند» — «ثبت تعهد اولیه», one
+ * row of the dialog per row of the table, the reason, «ثبت»; the statement must then show as many
+ * more opening obligations.
+ */
+export const recordOpeningObligationsOnThePage = async (
+  actor: Actor,
+  customerName: string,
+  rows: readonly Record<string, string>[],
+  reason: string,
+): Promise<void> => {
+  const account = await readTheAccount(theDetailCodeInNosaOf(customerName));
+  const dialog = () => CustomerAccountPage.dialog(RECORD_OPENING_OBLIGATION);
+  await actAsTheActor(
+    actor,
+    d`#actor records the opening obligations of ${customerName} on the account page`,
+    OpenTheCustomerAccount(nameOf(account), account.detailCode),
+    ...OpenTheDialog(RECORD_OPENING_OBLIGATION),
+    ...rows.flatMap((row, index) => [
+      ...(index === 0
+        ? []
+        : [Click.on(CustomerAccountPage.addRowButton(dialog()))]),
+      ...ReplaceTheValue(
+        CustomerAccountPage.openingAmountField(dialog(), index + 1),
+        String(amountFrom(row['مبلغ'])),
+      ),
+      PickJalaliDateTime.dateOf(read(row['سررسید'])).in(
+        CustomerAccountPage.openingDueDateField(dialog(), index + 1),
+      ),
+    ]),
+    Enter.theValue(reason).into(CustomerAccountPage.reasonField(dialog())),
+    ...SubmitTheDialog(RECORD_OPENING_OBLIGATION),
+    WaitUntil(
+      TheOpeningRowsShown().as((shown) => shown.length),
+      equals(openingsOf(account).length + rows.length),
+    ),
+  );
+};
+
+/**
+ * «{actor} N ریال از … را به تعهد اولیه سررسید "D" حساب مشتری "…" تخصیص می دهد» — the allocate
+ * dialog's row «حساب قبلی · تعهد اولیه» of that date, «ثبت».
+ */
+export const allocateToTheOpeningObligationOnThePage = async (
+  actor: Actor,
+  receiptText: string,
+  amount: number,
+  dueDate: string,
+  customerName: string,
+): Promise<void> => {
+  const { receipt, account, view } = await theReceiptNow(receiptText);
+  if (account.detailCode !== theDetailCodeInNosaOf(customerName)) {
+    throw new Error(
+      `«${receipt.label}» is not on the account of ${customerName}.`,
+    );
+  }
+  const name = allocateDialogName(receipt);
+  const dialog = () => CustomerAccountPage.dialog(name);
+  const position = thePositionOfTheOpeningRow(
+    TheAllocatableObligations(dialog, OPENING_ROW_COLUMNS),
+    dueDate,
+  );
+  await actAsTheActor(
+    actor,
+    d`#actor allocates ${receipt.label} to the opening obligation due ${dueDate}`,
+    OpenTheCustomerAccount(nameOf(account), account.detailCode),
+    ...OpenTheDialog(name),
+    WaitUntil(position, isGreaterThan(-1)),
+    taskDependingOn('#actor fills the amount of that row', position, (index) =>
+      ReplaceTheValue(
+        CustomerAccountPage.amountFieldOfTheRow(
+          CustomerAccountPage.allocatableRows(dialog()).nth(index),
+        ),
+        String(amount),
+      ),
+    ),
+    ...SubmitTheDialog(name),
+    WaitUntil(
+      TheReceiptShown(receipt, 'تخصیص‌یافته'),
+      equals([rials(view.allocated + amount)]),
+    ),
+  );
+};
+
+/**
+ * «{actor} تعهد اولیه سررسید "D" حساب مشتری "…" را با دلیل "…" برمی گرداند» — that statement row's
+ * «برگشت تعهد اولیه», the reason, «ثبت»; the row must then be gone.
+ * ASSUMPTION: the dialog is named as the button.
+ */
+export const undoTheOpeningObligationOnThePage = async (
+  actor: Actor,
+  customerName: string,
+  dueDate: string,
+  reason: string,
+): Promise<void> => {
+  const account = await readTheAccount(theDetailCodeInNosaOf(customerName));
+  const dialog = () => CustomerAccountPage.dialog(UNDO_OPENING_OBLIGATION);
+  const position = thePositionOfTheOpeningRow(TheStatementRowsShown(), dueDate);
+  await actAsTheActor(
+    actor,
+    d`#actor undoes the opening obligation due ${dueDate} on the account page`,
+    OpenTheCustomerAccount(nameOf(account), account.detailCode),
+    WaitUntil(position, isGreaterThan(-1)),
+    taskDependingOn('#actor opens the undo of that row', position, (index) => [
+      Click.on(
+        CustomerAccountPage.buttonOfTheRow(
+          CustomerAccountPage.rows(STATEMENT).nth(index),
+          UNDO_OPENING_OBLIGATION,
+        ),
+      ),
+    ]),
+    WaitUntil(dialog(), isVisible()),
+    Enter.theValue(reason).into(CustomerAccountPage.reasonField(dialog())),
+    ...SubmitTheDialog(UNDO_OPENING_OBLIGATION),
+    WaitUntil(TheStatementHasAnsweredWithout(dueDate), isTrue()),
+  );
+};
+
+/** «باقی‌مانده تعهد اولیه سررسید "D" حساب مشتری "…" (همچنان) "…" باشد». */
+export const ensureTheStillOwedOfTheOpeningObligationIs = (
+  customerName: string,
+  dueDate: string,
+  amount: string,
+): Promise<void> =>
+  readTheAccountFact(
+    theDetailCodeInNosaOf(customerName),
+    Ensure.that(
+      aboutTheAccount(
+        d`what the opening obligation due ${dueDate} still owes`,
+        (account) => rials(theOpeningObligationDue(account, dueDate).stillOwed),
+      ),
+      equals(read(amount)),
+    ),
+  );
+
+/**
+ * «تعهدات قطعی حساب مشتری "…" تعهد اولیه نداشته باشد» — no row of the statement is one. There must
+ * be rows and each must say whether it is one, so an answer that knows nothing of opening
+ * obligations doesn't pass as "none".
+ */
+export const ensureTheAccountHasNoOpeningObligation = (
+  customerName: string,
+): Promise<void> => {
+  const opening = () =>
+    aboutTheAccount('whether each statement row is «تعهد اولیه»', (account) =>
+      account.statement.rows.map((row) => row.opening),
+    );
+  return readTheAccountFact(
+    theDetailCodeInNosaOf(customerName),
+    Ensure.that(
+      opening().as((rows) => rows.length),
+      isGreaterThan(0),
+    ),
+    Ensure.that(
+      opening().as((rows) => rows.filter((is) => is !== false)),
+      equals<unknown[]>([]),
+    ),
+  );
+};
 
 // ---------------------------------------------------------------------------------------------
 // Facts — over HTTP, read by an observer other than the actor
@@ -1757,6 +2117,22 @@ export const allocateInTheOpenDialog = async (
   );
 };
 
+const TheAllocatableObligations = (
+  dialog: () => Answerable<PageElement>,
+  columns: readonly string[],
+) =>
+  Question.about('the allocatable obligations', (actor) =>
+    actor.answer(
+      TheRowsOf(
+        'the allocatable obligations',
+        CustomerAccountPage.allocatableHeaders(dialog()),
+        CustomerAccountPage.allocatableRows(dialog()),
+        CustomerAccountPage.cells,
+        columns,
+      ),
+    ),
+  );
+
 /** «تعهدات قابل تخصیص به صورت زیر باشد» — the open allocate dialog's table, exactly and in order. */
 export const EnsureTheAllocatableObligationsAre = (
   expected: readonly Record<string, string>[],
@@ -1767,17 +2143,7 @@ export const EnsureTheAllocatableObligationsAre = (
   return Task.where(
     d`#actor ensures the dialog offers ${expected.length} obligations`,
     Ensure.that(
-      Question.about('the allocatable obligations', (actor) =>
-        actor.answer(
-          TheRowsOf(
-            'the allocatable obligations',
-            CustomerAccountPage.allocatableHeaders(dialog()),
-            CustomerAccountPage.allocatableRows(dialog()),
-            CustomerAccountPage.cells,
-            columns,
-          ),
-        ),
-      ),
+      TheAllocatableObligations(dialog, columns),
       equals(onTheColumns(expected, columns)),
     ),
   );

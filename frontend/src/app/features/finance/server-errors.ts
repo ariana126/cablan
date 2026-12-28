@@ -297,6 +297,10 @@ const ACCOUNT_MESSAGES: Readonly<Record<string, string>> = {
   [PROBLEM.bouncedChequeUnused]: 'از این چک تخصیص یا انتقال به اعتباری فعال نیست.',
   [PROBLEM.chequeAlreadyAwaiting]: 'این چک پیش‌تر در انتظار وصول ثبت شده است.',
   [PROBLEM.creditBalanceNegative]: 'با این مبلغ اعتبار حساب مشتری منفی می شود.',
+  // Opening obligations: their recording and undo.
+  [PROBLEM.openingObligationAmountZero]: 'مبلغ هر تعهد اولیه باید بیشتر از صفر باشد.',
+  [PROBLEM.openingObligationNotFound]: 'این تعهد اولیه یافت نشد.',
+  [PROBLEM.openingObligationAlreadyUndone]: 'این تعهد اولیه قبلاً برگشته است.',
   // Finance area 7: a return's decision and its undo.
   [PROBLEM.returnNotFound]: 'این مرجوعی یافت نشد.',
   [PROBLEM.returnAmountChanged]: 'مبلغ این مرجوعی در نوسا تغییر کرده است؛ دوباره ببینید.',
@@ -334,6 +338,10 @@ export function accountRefusal(error: unknown): ProformaMoveRefusal {
   }
   if (problem.type === PROBLEM.returnReductionMismatch) {
     return alert(reductionMismatchMessage(problem));
+  }
+  // Only an opening obligation's undo meets it here, and the one title the API names says nothing.
+  if (problem.type === PROBLEM.obligationSettled) {
+    return alert(OBLIGATION_SETTLED);
   }
   return alert(ACCOUNT_MESSAGES[problem.type] ?? SETTLEMENT_GENERIC);
 }
@@ -394,6 +402,8 @@ const RETURN_STALE: ReadonlySet<string> = new Set([
   PROBLEM.returnDecisionNotFound,
   PROBLEM.settlementAlreadyUndone,
   PROBLEM.returnedForecastConverted,
+  PROBLEM.openingObligationNotFound,
+  PROBLEM.openingObligationAlreadyUndone,
 ]);
 
 /** The page must read the account again, and the open dialog send nothing more. */

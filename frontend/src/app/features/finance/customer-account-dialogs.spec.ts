@@ -26,6 +26,8 @@ const PREPAYMENT: AppAccountObligation = {
   invoiceNumber: null,
   obligationId: 'o-1',
   title: 'پیش‌پرداخت',
+  opening: false,
+  openingDueDate: null,
   amount: 49776000,
   dueDate: '2026-12-13',
   methods: ['cash', 'cheque'],
@@ -220,6 +222,67 @@ describe('AccountSettleDialog', () => {
       { invoiceReference: 'inv-10800', obligationId: 'o-9', amount: 5000000 },
       { proformaReference: '20-1405090801', obligationId: 'o-1', amount: 1000000 },
     ]);
+  });
+
+  it('settles an opening obligation as one (issue 193)', async () => {
+    const opening: AppAccountObligation = {
+      ...OF_INVOICE,
+      invoiceReference: null,
+      invoiceNumber: null,
+      obligationId: 'oo-1',
+      title: 'تعهد اولیه',
+      opening: true,
+      openingDueDate: '2026-12-13',
+      methods: [],
+    };
+    const later = { ...opening, obligationId: 'oo-2', openingDueDate: '2027-01-04' };
+    const { root, field, type, submit, send } = allocate(undefined, [opening, later]);
+    const cells = [...root.querySelectorAll('tbody tr:first-child td')].slice(0, 5).map(text);
+
+    expect(cells).toEqual(['حساب قبلی', 'تعهد اولیه', '۱۴۰۵/۰۹/۲۲', '۲۰٬۰۰۰٬۰۰۰', '—']);
+    await type(field('مبلغ تعهد اولیه حساب قبلی سررسید ۱۴۰۵/۱۰/۱۴'), '5,000');
+    await submit();
+
+    expect(send).toHaveBeenCalledWith([{ opening: true, obligationId: 'oo-2', amount: 5000 }]);
+  });
+
+  it('tells two amount fields of one name apart by what each row still owes', async () => {
+    const opening: AppAccountObligation = {
+      ...OF_INVOICE,
+      invoiceReference: null,
+      invoiceNumber: null,
+      obligationId: 'oo-1',
+      title: 'تعهد اولیه',
+      opening: true,
+      openingDueDate: PREPAYMENT.dueDate,
+    };
+    const second = { ...opening, obligationId: 'oo-2', stillOwed: 7000000 };
+    const { root } = allocate(undefined, [opening, second]);
+
+    const described = [...root.querySelectorAll('tbody input')].map((input) =>
+      (input.getAttribute('aria-describedby') ?? '')
+        .split(' ')
+        .map((id) => text(root.querySelector(`[id="${id}"]`)))
+        .join(' '),
+    );
+    expect(described).toEqual(['۲۰٬۰۰۰٬۰۰۰', '۷٬۰۰۰٬۰۰۰']);
+  });
+
+  it('lists an opening obligation after the others due the same day, as the statement does', () => {
+    const opening: AppAccountObligation = {
+      ...OF_INVOICE,
+      invoiceReference: null,
+      invoiceNumber: null,
+      obligationId: 'oo-1',
+      title: 'تعهد اولیه',
+      opening: true,
+      openingDueDate: PREPAYMENT.dueDate,
+    };
+    const { root } = allocate(undefined, [opening, PREPAYMENT, OF_INVOICE]);
+
+    expect(
+      [...root.querySelectorAll('tbody tr')].map((row) => text(row.querySelectorAll('td')[1])),
+    ).toEqual(['قسط 1 فاکتور 10800', 'پیش‌پرداخت', 'تعهد اولیه']);
   });
 
   it('groups an allocation row as it is typed', async () => {

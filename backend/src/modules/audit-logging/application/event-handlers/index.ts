@@ -18,6 +18,8 @@ import { CreditSpentAuditHandler } from '@audit-logging/application/event-handle
 import { InvoiceConvertedAuditHandler } from '@audit-logging/application/event-handlers/finance/invoice-converted.handler';
 import { MovedToCreditAuditHandler } from '@audit-logging/application/event-handlers/finance/moved-to-credit.handler';
 import { OpeningCreditSetAuditHandler } from '@audit-logging/application/event-handlers/finance/opening-credit-set.handler';
+import { OpeningObligationUndoneAuditHandler } from '@audit-logging/application/event-handlers/finance/opening-obligation-undone.handler';
+import { OpeningObligationsRecordedAuditHandler } from '@audit-logging/application/event-handlers/finance/opening-obligations-recorded.handler';
 import { ProformaApprovedAuditHandler } from '@audit-logging/application/event-handlers/finance/proforma-approved.handler';
 import { ProformaClosedAuditHandler } from '@audit-logging/application/event-handlers/finance/proforma-closed.handler';
 import { ProformaDeliveriesChangedAuditHandler } from '@audit-logging/application/event-handlers/finance/proforma-deliveries-changed.handler';
@@ -207,6 +209,8 @@ export const EventHandlers = [
   ReturnDecisionUndoneAuditHandler,
   ReceiptAllocatedToSalesAuditHandler,
   OpeningCreditSetAuditHandler,
+  OpeningObligationsRecordedAuditHandler,
+  OpeningObligationUndoneAuditHandler,
   // finance, area 3b: an invoice's own settlement terms.
   InvoiceTermsRegisteredAuditHandler,
   InvoiceTermsChangedAuditHandler,

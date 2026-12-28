@@ -107,6 +107,7 @@ export class ListInvoicesHandler implements IQueryHandler<ListInvoicesQuery> {
       obligations: accountObligations(
         await this.obligations.obligationsOf(proformas),
         agreements,
+        [],
       ),
       settlements,
     });

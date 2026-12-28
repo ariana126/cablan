@@ -1,10 +1,15 @@
 import { InvoiceAgreementRow } from '@finance/application/service/invoice-agreement.reader';
 import { ProformaObligationRow } from '@finance/application/service/proforma-obligation.reader';
+import { CustomerAccount } from '@finance/domain/customer-account.aggregate';
 import { ObligationSource } from '@finance/domain/value/account-amounts';
+import {
+  OPENING_OBLIGATION_TITLE,
+  openingSource,
+} from '@finance/domain/value/opening-obligation';
 import { ProformaSummary } from '@finance/domain/value/proforma-summary';
 import { UnlinkedInvoice } from '@finance/domain/value/unlinked-invoice';
 
-/** An obligation as the customer accounts read it, whichever document it belongs to: a pro-forma, or (area 3b) an invoice with terms of its own. */
+/** An obligation as the customer accounts read it, whichever it belongs to: a pro-forma, (area 3b) an invoice with terms of its own, or the account itself, for a debt from before finance's start. */
 export interface AccountObligationRow extends Omit<
   ProformaObligationRow,
   'proformaReference' | 'invoiceReference'
@@ -14,10 +19,11 @@ export interface AccountObligationRow extends Omit<
   readonly convertedInvoice: string | null;
 }
 
-/** The pro-formas' obligations, then the invoices' own. */
+/** The pro-formas' obligations, then the invoices' own, then the active opening obligations of `accounts`. */
 export function accountObligations(
   proformas: readonly ProformaObligationRow[],
   invoices: readonly InvoiceAgreementRow[],
+  accounts: readonly CustomerAccount[],
 ): AccountObligationRow[] {
   return [
     ...proformas.map(({ proformaReference, invoiceReference, ...row }) => ({
@@ -37,6 +43,20 @@ export function accountObligations(
         methods: obligation.methods,
         convertedInvoice: null,
         position: obligation.termPosition,
+      })),
+    ),
+    ...accounts.flatMap((account) =>
+      account.activeOpeningObligations().map((opening, position) => ({
+        source: openingSource(account.detailCode()),
+        obligationId: opening.id,
+        termTitle: OPENING_OBLIGATION_TITLE,
+        kind: 'firm' as const,
+        active: true,
+        amount: opening.amount,
+        dueDate: opening.dueDate,
+        methods: [],
+        convertedInvoice: null,
+        position,
       })),
     ),
   ];
@@ -68,8 +88,12 @@ export class AccountDocuments {
     ]);
   }
 
-  /** The document's customer now; `null` with no detail code, or when the sales data does not hold it. */
+  /**
+   * The document's customer now; `null` with no detail code, or when the sales
+   * data does not hold it. An opening obligation is always its account's.
+   */
   customerOf(source: ObligationSource): string | null {
+    if (source.document === 'opening') return source.reference;
     return this.held.get(keyOf(source))?.customer?.detailCode ?? null;
   }
 

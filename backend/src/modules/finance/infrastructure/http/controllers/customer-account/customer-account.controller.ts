@@ -2,9 +2,11 @@ import { AllocateReceiptCommand } from '@finance/application/commands/allocate-r
 import { AwaitChequeCommand } from '@finance/application/commands/await-cheque/await-cheque.command';
 import { DecideReturnCommand } from '@finance/application/commands/decide-return/decide-return.command';
 import { MoveToCreditCommand } from '@finance/application/commands/move-to-credit/move-to-credit.command';
+import { RecordOpeningObligationsCommand } from '@finance/application/commands/record-opening-obligations/record-opening-obligations.command';
 import { ReturnChequeCommand } from '@finance/application/commands/return-cheque/return-cheque.command';
 import { SetOpeningCreditCommand } from '@finance/application/commands/set-opening-credit/set-opening-credit.command';
 import { SpendCreditCommand } from '@finance/application/commands/spend-credit/spend-credit.command';
+import { UndoOpeningObligationCommand } from '@finance/application/commands/undo-opening-obligation/undo-opening-obligation.command';
 import { UndoReturnCommand } from '@finance/application/commands/undo-return/undo-return.command';
 import { UndoSettlementCommand } from '@finance/application/commands/undo-settlement/undo-settlement.command';
 import {
@@ -20,6 +22,7 @@ import {
   accountRefusalResponse,
   CustomerAccountChangedResponse,
   CustomerAccountNotFoundResponse,
+  OpeningObligationUndoConflictResponse,
   returnConflictResponse,
   SalesDataUnavailableResponse,
 } from '@finance/infrastructure/http/finance-schemas';
@@ -69,11 +72,13 @@ import {
   DecideReturnDto,
   MoveToCreditDto,
   ReceiptReasonDto,
+  RecordOpeningObligationsDto,
   SetOpeningCreditDto,
   SpendCreditDto,
   UndoAllocationDto,
   UndoCreditMoveDto,
   UndoCreditSpendDto,
+  UndoOpeningObligationDto,
   UndoReturnDecisionDto,
 } from './dto/customer-account-writes.dto';
 
@@ -85,6 +90,7 @@ const ROW_NOT_FOUND = [
   P.salesInvoiceNotFound,
   P.obligationNotFound,
   P.invoiceObligationNotFound,
+  P.openingObligationNotFound,
 ] as const;
 const ROW_REFUSED = [
   P.obligationOfAnotherCustomer,
@@ -471,6 +477,68 @@ export class CustomerAccountController {
         body.detailCode,
         body.expectedVersion,
         BigInt(body.amount),
+        body.givenReason(),
+        actingUser.id,
+      ),
+    );
+  }
+
+  @Post('customer-account/opening-obligations')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @Roles(Role.SystemAdmin)
+  @ApiOperation({
+    summary:
+      'Record what the customer owed from before finance’s start, one firm obligation per row, with a reason (the System Admin only)',
+  })
+  @ApiNoContentResponse({ description: 'Recorded' })
+  @ApiBadRequestResponse(
+    accountRefusalResponse(
+      P.proformaMoveReasonRequired,
+      P.openingObligationAmountZero,
+    ),
+  )
+  @ApiNotFoundResponse(CustomerAccountNotFoundResponse)
+  @ApiConflictResponse(CustomerAccountChangedResponse)
+  async recordOpeningObligations(
+    @Body() body: RecordOpeningObligationsDto,
+    @CurrentUser() actingUser: AuthenticatedUser,
+  ): Promise<void> {
+    await this.commandBus.execute(
+      new RecordOpeningObligationsCommand(
+        body.detailCode,
+        body.expectedVersion,
+        body.obligationRows(),
+        body.givenReason(),
+        actingUser.id,
+      ),
+    );
+  }
+
+  @Post('customer-account/opening-obligation-undo')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @Roles(Role.SystemAdmin)
+  @ApiOperation({
+    summary:
+      'Undo an opening obligation, with a reason — while nothing settles it (the System Admin only)',
+  })
+  @ApiNoContentResponse({ description: 'Undone' })
+  @ApiBadRequestResponse(
+    accountRefusalResponse(
+      P.openingObligationAlreadyUndone,
+      P.proformaMoveReasonRequired,
+    ),
+  )
+  @ApiNotFoundResponse(accountNotFoundResponse(P.openingObligationNotFound))
+  @ApiConflictResponse(OpeningObligationUndoConflictResponse)
+  async undoOpeningObligation(
+    @Body() body: UndoOpeningObligationDto,
+    @CurrentUser() actingUser: AuthenticatedUser,
+  ): Promise<void> {
+    await this.commandBus.execute(
+      new UndoOpeningObligationCommand(
+        body.detailCode,
+        body.expectedVersion,
+        body.openingObligationId,
         body.givenReason(),
         actingUser.id,
       ),

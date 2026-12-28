@@ -107,7 +107,13 @@ const camelCased = (row: Record<string, unknown>) =>
 async function loaded(tx: Tx, code: string): Promise<CustomerAccount> {
   const accounts = await rowsOf(tx, 'customer_account');
   const row = accounts.find((each) => each.detail_code === code)!;
-  const settlements = await childrenOf(tx, 'customer_account_settlement', code);
+  const rows = await childrenOf(tx, 'customer_account_settlement', code);
+  // That schema has no opening obligations, so no column or relation of theirs
+  // answers: both are stated empty, as Prisma would answer them today.
+  const settlements = rows.map((each) => ({
+    ...each,
+    openingObligationId: null,
+  }));
   const receiptDecisions = await childrenOf(
     tx,
     'customer_account_receipt_decision',
@@ -120,6 +126,7 @@ async function loaded(tx: Tx, code: string): Promise<CustomerAccount> {
       receiptDecisions,
       chequeWaits: [],
       returnDecisions: [],
+      openingObligations: [],
     } as unknown as Parameters<typeof toAccountState>[0]),
   );
 }

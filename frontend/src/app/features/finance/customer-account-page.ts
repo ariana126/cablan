@@ -41,6 +41,7 @@ import {
   AppSettlement,
   AppUndoableSettlement,
   AppUndoableSettlementKind,
+  AppStatementRow,
   CustomerAccountsGateway,
   isUndoableSettlement,
 } from '../../core/finance/customer-accounts-gateway';
@@ -52,7 +53,7 @@ import {
 import { PROBLEM, toProblemDetails } from '../../core/http/problem-details';
 import { formatPersianNumber } from '../../core/i18n/persian-numerals';
 import { CurrentUserStore } from '../../core/identity/current-user-store';
-import { canSetOpeningCredit } from '../../core/identity/permissions';
+import { canRecordOpeningObligations, canSetOpeningCredit } from '../../core/identity/permissions';
 import { DataSheet } from '../../ui/data-sheet/data-sheet';
 import { ErrorBanner } from '../../ui/error-banner/error-banner';
 import { Icon } from '../../ui/icon/icon';
@@ -71,6 +72,7 @@ import {
   historyEntryText,
   moveToCreditTitle,
   NOTHING,
+  RECORD_OPENING_OBLIGATION,
   receiptDescriptionText,
   receiptFlagsText,
   receiptKindText,
@@ -79,11 +81,16 @@ import {
   SET_OPENING_CREDIT,
   settlementText,
   SPEND_CREDIT,
+  UNDO_OPENING_OBLIGATION,
   undoSettlementTitle,
 } from './account-labels';
 import { AccountReasonDialog, AccountReasonDialogData } from './account-reason-dialog';
 import { AccountSettleDialog, AccountSettleDialogData } from './account-settle-dialog';
 import { CustomerStatement } from './customer-statement';
+import {
+  OpeningObligationsDialog,
+  OpeningObligationsDialogData,
+} from './opening-obligations-dialog';
 import { ReturnDecisionDialog, ReturnDecisionDialogData } from './return-decision-dialog';
 import {
   decideReturnTitle,
@@ -149,7 +156,8 @@ type Failure = 'not-found' | 'sales-data-unavailable' | 'forbidden' | 'other';
  * of the same name, or a sentence instead while empty: «دریافت‌ها», «مرجوعی‌ها», «صورت‌حساب تعهدات»,
  * «تسویه‌های فعال», «سابقه». Every action is a button named exactly by what it does (`account-labels.ts`), offered
  * only when the API allows it, and opens a dialog of the same name; «تسویه از اعتبار» only while
- * there is credit, «ثبت اعتبار اولیه» for the System Admin alone. Every write names the account and
+ * there is credit; «ثبت اعتبار اولیه», «ثبت تعهد اولیه» and the statement's «برگشت تعهد اولیه» for
+ * the System Admin alone. Every write names the account and
  * the `version` the page read; done, the page reads the account again and focuses its `<h1>`. The «دریافت‌ها»
  * and «مرجوعی‌ها» tables pin their actions column with `stickyEnd`, since both are wider than their
  * sheet on a computer, and mark its edge (`.cell-pinned`).
@@ -240,7 +248,9 @@ type Failure = 'not-found' | 'sales-data-unavailable' | 'forbidden' | 'other';
               </div>
             </dl>
 
-            @if (current.creditBalance > 0 || mayRecordOpeningCredit()) {
+            @if (
+              current.creditBalance > 0 || mayRecordOpeningCredit() || mayRecordOpeningObligations()
+            ) {
               <div class="account-actions">
                 @if (current.creditBalance > 0) {
                   <button matButton="outlined" type="button" (click)="spendCredit(current)">
@@ -252,6 +262,16 @@ type Failure = 'not-found' | 'sales-data-unavailable' | 'forbidden' | 'other';
                   <button matButton="outlined" type="button" (click)="setOpeningCredit(current)">
                     <mat-icon appIcon="edit" />
                     {{ openingCreditLabel }}
+                  </button>
+                }
+                @if (mayRecordOpeningObligations()) {
+                  <button
+                    matButton="outlined"
+                    type="button"
+                    (click)="recordOpeningObligations(current)"
+                  >
+                    <mat-icon appIcon="add" />
+                    {{ openingObligationLabel }}
                   </button>
                 }
               </div>
@@ -556,7 +576,11 @@ type Failure = 'not-found' | 'sales-data-unavailable' | 'forbidden' | 'other';
             <app-rows-paginator sheetFooter [rows]="pagedReturns" />
           </app-data-sheet>
 
-          <app-customer-statement [account]="current" />
+          <app-customer-statement
+            [account]="current"
+            [mayUndoOpening]="mayRecordOpeningObligations()"
+            (undoOpening)="undoOpeningObligation(current, $event)"
+          />
 
           <app-data-sheet heading="تسویه‌های فعال">
             @if (current.settlements.length === 0) {
@@ -657,6 +681,7 @@ export class CustomerAccountPage {
   protected readonly nothing = NOTHING;
   protected readonly spendCreditLabel = SPEND_CREDIT;
   protected readonly openingCreditLabel = SET_OPENING_CREDIT;
+  protected readonly openingObligationLabel = RECORD_OPENING_OBLIGATION;
 
   protected readonly accountResource = rxResource({
     params: () => this.detailCode(),
@@ -693,6 +718,9 @@ export class CustomerAccountPage {
 
   protected readonly mayRecordOpeningCredit = computed(() =>
     canSetOpeningCredit(this.currentUser.role()),
+  );
+  protected readonly mayRecordOpeningObligations = computed(() =>
+    canRecordOpeningObligations(this.currentUser.role()),
   );
 
   protected readonly heading = computed(() => {
@@ -772,6 +800,29 @@ export class CustomerAccountPage {
       allowZero: true,
       withReason: true,
       send: (amount, reason) => this.gateway.setOpeningCredit(seen, amount, reason ?? ''),
+    });
+  }
+
+  protected recordOpeningObligations(account: AppCustomerAccount): void {
+    const seen = this.seen(account);
+    this.openWrite<OpeningObligationsDialog, OpeningObligationsDialogData>(
+      OpeningObligationsDialog,
+      {
+        ...this.context(account),
+        title: RECORD_OPENING_OBLIGATION,
+        send: (rows, reason) => this.gateway.recordOpeningObligations(seen, rows, reason),
+      },
+      { panelClass: 'dialog--wide' },
+    );
+  }
+
+  /** The intro says which one, since every opening obligation's undo has the same name. */
+  protected undoOpeningObligation(account: AppCustomerAccount, row: AppStatementRow): void {
+    const seen = this.seen(account);
+    this.openReason(account, {
+      title: UNDO_OPENING_OBLIGATION,
+      intro: `تعهد اولیه ${formatPersianNumber(row.amount)} ریال با سررسید ${formatJalaliCalendarDate(row.dueDate)} از تعهدات این مشتری کنار گذاشته می‌شود و در سابقه می‌ماند.`,
+      send: (reason) => this.gateway.undoOpeningObligation(seen, row.obligationId, reason),
     });
   }
 

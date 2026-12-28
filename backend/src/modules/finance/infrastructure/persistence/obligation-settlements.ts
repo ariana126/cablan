@@ -8,6 +8,7 @@ import { PrismaService } from '@framework/infrastructure';
 import { Injectable } from '@nestjs/common';
 import { TransactionHost } from '@nestjs-cls/transactional';
 import { TransactionalAdapterPrisma } from '@nestjs-cls/transactional-adapter-prisma';
+import { Prisma } from '@prisma/client';
 
 import { obligationOf } from './customer-account.mapper';
 import { oneOf } from './proforma-status.mapper';
@@ -20,9 +21,25 @@ const SETTLING_KINDS = [
   'release',
 ] as const;
 
+/** Which rows settle the obligations of one kind of document, by its references. */
+const SETTLING_ON: Readonly<
+  Record<
+    ObligationSource['document'],
+    (references: string[]) => Prisma.CustomerAccountSettlementWhereInput
+  >
+> = {
+  proforma: (references) => ({ proformaReference: { in: references } }),
+  invoice: (references) => ({ invoiceReference: { in: references } }),
+  // Referenced by the account's detail code, which the row already holds.
+  opening: (references) => ({
+    detailCode: { in: references },
+    openingObligationId: { not: null },
+  }),
+};
+
 /**
  * (Area 4, design §5.6–§5.8) the active allocations, credit spends, (area 7) returns and (area 7b) releases on
- * pro-formas' and (area 3b) invoices' obligations, from every customer account — what a document's
+ * pro-formas', (area 3b) invoices' and opening obligations, from every customer account — what a document's
  * write decides on, read inside its transaction (`txHost.tx`), so under the
  * customer's or invoice's lock it took it sees every settlement committed before the lock
  * was granted; outside a transaction (a page) it is a plain read.
@@ -43,10 +60,9 @@ export class PrismaObligationSettlements extends ObligationSettlements {
     if (sources.length === 0) return [];
     const rows = await this.txHost.tx.customerAccountSettlement.findMany({
       where: {
-        OR: [
-          { proformaReference: { in: referencesOf('proforma', sources) } },
-          { invoiceReference: { in: referencesOf('invoice', sources) } },
-        ],
+        OR: Object.entries(SETTLING_ON).map(([document, on]) =>
+          on(referencesOf(document as ObligationSource['document'], sources)),
+        ),
         kind: { in: [...SETTLING_KINDS] },
         undoneAt: null,
       },

@@ -12,6 +12,7 @@ import {
   chequeWaitRow,
   CUSTOMER_ACCOUNT_INCLUDE,
   entryRow,
+  openingObligationRow,
   receiptDecisionRow,
   returnDecisionRow,
   settlementRow,
@@ -23,7 +24,8 @@ import { isUniqueViolation } from './unique-violation';
 /**
  * Customer accounts (area 4) in `customer_account`, their settlements in
  * `customer_account_settlement` and their return decisions (area 7) in
- * `customer_account_return_decision` (each inserted once, then only undone),
+ * `customer_account_return_decision` and their opening obligations in
+ * `customer_account_opening_obligation` (each inserted once, then only undone),
  * what their receipts were decided to be for in
  * `customer_account_receipt_decision`, their waits for bounced cheques (area
  * 5) in `customer_account_cheque_wait` and their history in
@@ -74,6 +76,7 @@ export class PrismaCustomerAccountRepository extends CustomerAccountRepository {
       try {
         await this.writeRecord(account);
         await this.writeReturnDecisions(account);
+        await this.writeOpeningObligations(account);
         await this.writeSettlements(account);
         await this.writeReceiptDecisions(account);
         await this.writeChequeWaits(account);
@@ -147,6 +150,32 @@ export class PrismaCustomerAccountRepository extends CustomerAccountRepository {
           throw new ReturnAlreadyDecided(decision.partReference);
         }
         throw error;
+      }
+    }
+  }
+
+  /** The new ones after those stored, before the settlements and entries that name them; those undone since, only while still active in the store. */
+  private async writeOpeningObligations(
+    account: CustomerAccount,
+  ): Promise<void> {
+    const detailCode = account.detailCode();
+    const made = account.openingObligationsSinceLoad();
+    const stored = account.openingObligations().length - made.length;
+    await this.txHost.tx.customerAccountOpeningObligation.createMany({
+      data: made.map((opening, index) =>
+        openingObligationRow(detailCode, opening, stored + index),
+      ),
+    });
+    for (const opening of account.openingObligationsUndoneSinceLoad()) {
+      const { count } =
+        await this.txHost.tx.customerAccountOpeningObligation.updateMany({
+          where: { id: opening.id, detailCode, undoneAt: null },
+          data: undoColumns(opening.undo),
+        });
+      if (count === 0) {
+        throw new Error(
+          `Opening obligation ${opening.id} of account ${detailCode} was already undone in the store`,
+        );
       }
     }
   }

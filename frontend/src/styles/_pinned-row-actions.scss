@@ -1,0 +1,21 @@
+/**
+ * A wide table whose row actions are pinned with `stickyEnd`, its cells marked `.cell-pinned`. A
+ * mixin, included by the component that owns the table: a global rule would reach every table's
+ * row actions.
+ */
+
+@mixin pinned-row-actions {
+  /* The table is wider than its sheet and scrolls, so every column shrinks to its narrowest: a small
+     button's words stay on its one line, and the flags get room for more than a word a line. */
+  .cell-actions .button--small {
+    white-space: nowrap;
+  }
+
+  /* The pinned actions cover what scrolls under them: without an edge, a value cut there reads as a
+     whole one. A card has nothing passing under, so it has none. */
+  @container stacked-table (width >= 40rem) {
+    .cell-pinned {
+      border-inline-start: 1px solid var(--mat-sys-outline-variant);
+    }
+  }
+}

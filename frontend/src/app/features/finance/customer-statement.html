@@ -47,7 +47,9 @@
       <ng-container matColumnDef="dueDate">
         <th mat-header-cell *matHeaderCellDef>سررسید</th>
         <td mat-cell *matCellDef="let row">
-          <span class="statement__date">{{ calendarDay(row.dueDate) }}</span>
+          <span class="statement__date" [id]="'statement-due-' + row.obligationId">{{
+            calendarDay(row.dueDate)
+          }}</span>
         </td>
       </ng-container>
 
@@ -93,7 +95,9 @@
       <ng-container matColumnDef="amount">
         <th mat-header-cell *matHeaderCellDef><span class="cell-end">مبلغ</span></th>
         <td mat-cell *matCellDef="let row">
-          <span class="cell-end">{{ row.amount | persianNumber }}</span>
+          <span class="cell-end" [id]="'statement-amount-' + row.obligationId">{{
+            row.amount | persianNumber
+          }}</span>
         </td>
       </ng-container>
 
@@ -118,8 +122,34 @@
         </td>
       </ng-container>
 
-      <tr mat-header-row *matHeaderRowDef="columns"></tr>
-      <tr mat-row *matRowDef="let row; columns: columns"></tr>
+      <ng-container matColumnDef="actions" stickyEnd>
+        <th mat-header-cell *matHeaderCellDef class="cell-pinned">
+          <span class="visually-hidden">اقدامات</span>
+        </th>
+        <td mat-cell *matCellDef="let row" class="cell-pinned">
+          <!-- A cell with nothing to undo stays `:empty`, so a phone's card leaves it out. -->
+          @if (undoable(row)) {
+            <div class="cell-actions">
+              <button
+                matButton
+                type="button"
+                class="button--small"
+                [attr.aria-label]="undoLabel"
+                [attr.aria-describedby]="
+                  'statement-amount-' + row.obligationId + ' statement-due-' + row.obligationId
+                "
+                (click)="undoOpening.emit(row)"
+              >
+                <mat-icon appIcon="undo" />
+                برگشت
+              </button>
+            </div>
+          }
+        </td>
+      </ng-container>
+
+      <tr mat-header-row *matHeaderRowDef="columns()"></tr>
+      <tr mat-row *matRowDef="let row; columns: columns()"></tr>
     </table>
   }
 

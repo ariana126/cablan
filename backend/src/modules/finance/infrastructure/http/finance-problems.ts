@@ -380,6 +380,25 @@ export const FINANCE_PROBLEMS = {
     status: HttpStatus.CONFLICT,
     detail: 'این تعهد تسویه شده است؛ ابتدا تخصیص‌های آن را برگردانید.',
   },
+  // Opening obligations — debts from before finance's start.
+  openingObligationAmountZero: {
+    type: 'opening-obligation-amount-zero',
+    title: 'Opening Obligation Amount Zero',
+    status: HttpStatus.BAD_REQUEST,
+    detail: 'مبلغ هر تعهد اولیه باید بیشتر از صفر باشد.',
+  },
+  openingObligationNotFound: {
+    type: 'opening-obligation-not-found',
+    title: 'Opening Obligation Not Found',
+    status: HttpStatus.NOT_FOUND,
+    detail: 'این تعهد اولیه یافت نشد.',
+  },
+  openingObligationAlreadyUndone: {
+    type: 'opening-obligation-already-undone',
+    title: 'Opening Obligation Already Undone',
+    status: HttpStatus.BAD_REQUEST,
+    detail: 'این تعهد اولیه قبلاً برگشته است.',
+  },
   // Area 3b — terms of invoices without a pro-forma.
   salesInvoiceNotFound: {
     type: 'sales-invoice-not-found',

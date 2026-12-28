@@ -1,4 +1,3 @@
-import { activeSettlementsOf } from '@finance/application/queries/list-customer-accounts/list-customer-accounts.handler';
 import {
   accountSettling,
   allocatedToSales,
@@ -241,7 +240,7 @@ describe('GetSalesPlanHandler', () => {
               amount: prepayment.amount,
               customerDetailCode: CUSTOMER_CODE,
               settled: SettledObligations.underLock(
-                activeSettlementsOf(account),
+                account.activeObligationSettlements(),
               ),
             },
           },

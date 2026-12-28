@@ -13,6 +13,9 @@ import { CreditSpendUndone } from './events/credit-spend-undone.event';
 import { CreditSpent } from './events/credit-spent.event';
 import { MovedToCredit } from './events/moved-to-credit.event';
 import { OpeningCreditSet } from './events/opening-credit-set.event';
+import { OpeningObligationSnapshot } from './events/opening-obligation-snapshot';
+import { OpeningObligationUndone } from './events/opening-obligation-undone.event';
+import { OpeningObligationsRecorded } from './events/opening-obligations-recorded.event';
 import { ProformaMoneyFreed } from './events/proforma-money-freed.event';
 import { ReceiptAllocated } from './events/receipt-allocated.event';
 import { ReceiptAllocatedToSales } from './events/receipt-allocated-to-sales.event';
@@ -35,6 +38,10 @@ import { ObligationAmountExceeded } from './exceptions/obligation-amount-exceede
 import { ObligationNotFirm } from './exceptions/obligation-not-firm.exception';
 import { ObligationNotFound } from './exceptions/obligation-not-found.exception';
 import { ObligationOfAnotherCustomer } from './exceptions/obligation-of-another-customer.exception';
+import { ObligationSettled } from './exceptions/obligation-settled.exception';
+import { OpeningObligationAlreadyUndone } from './exceptions/opening-obligation-already-undone.exception';
+import { OpeningObligationAmountZero } from './exceptions/opening-obligation-amount-zero.exception';
+import { OpeningObligationNotFound } from './exceptions/opening-obligation-not-found.exception';
 import { ProformaChanged } from './exceptions/proforma-changed.exception';
 import { ProformaNotApproved } from './exceptions/proforma-not-approved.exception';
 import { ProformaSettledFromAnotherAccount } from './exceptions/proforma-settled-from-another-account.exception';
@@ -80,8 +87,16 @@ import {
   StoredAccountSettlement,
   UndoableSettlementKind,
 } from './value/account-settlement';
+import { CalendarDate } from './value/calendar-date.vo';
 import { ChequeBounce } from './value/cheque-standing';
 import { StoredChequeWait } from './value/cheque-wait';
+import {
+  OPENING_OBLIGATION_TITLE,
+  OpeningObligation,
+  OpeningObligationView,
+  openingSource,
+  StoredOpeningObligation,
+} from './value/opening-obligation';
 import { FreedSettlement, ProformaEnding } from './value/proforma-ending';
 import { bouncedChequeFlags } from './value/proforma-flags';
 import { optionalReason, requiredReason } from './value/reason';
@@ -98,6 +113,10 @@ import {
   StoredReturnDecision,
 } from './value/return-decision';
 import { ReturnPart } from './value/return-part';
+import {
+  ActiveSettlement,
+  SettledObligations,
+} from './value/settled-obligations';
 import {
   SettleableObligation,
   SettlementRow,
@@ -143,6 +162,8 @@ export interface CustomerAccountState {
   readonly chequeWaits: readonly StoredChequeWait[];
   /** (Area 7) in the order they were made, in force and undone alike; absent for none — settlements naming one left out are refused. */
   readonly returnDecisions?: readonly StoredReturnDecision[];
+  /** In the order recorded, active and undone alike; absent for none — settlements and entries naming one left out are refused. */
+  readonly openingObligations?: readonly StoredOpeningObligation[];
   /** Oldest first. */
   readonly entries: readonly AccountEntry[];
 }
@@ -191,6 +212,10 @@ export interface SettlementConcern {
  * through settlements of their own kinds that only that decision's undo
  * takes back, all together.
  *
+ * What the customer owed from before finance's start is held here too, as
+ * opening obligations: no document of the sales data stands behind one, and
+ * only this account settles it.
+ *
  * Voiding or closing a pro-forma (area 7b) gives back what had paid it as
  * credit, and closing releases what no invoice used of its prepayments: a
  * settlement that pays nothing, undone only by reopening the pro-forma.
@@ -205,6 +230,8 @@ export class CustomerAccount extends AggregateRoot {
   private readonly loadedWaits: number;
   private readonly decisionsSoFar: ReturnDecision[];
   private readonly loadedDecisions: number;
+  private readonly openingsSoFar: OpeningObligation[];
+  private readonly loadedOpenings: number;
   private readonly entriesSoFar: AccountEntry[];
   private readonly loadedEntries: number;
   private readonly versionAtLoad: number;
@@ -228,6 +255,11 @@ export class CustomerAccount extends AggregateRoot {
       ReturnDecision.fromPersistence(stored),
     );
     this.loadedDecisions = decisions.length;
+    const openings = state.openingObligations ?? [];
+    this.openingsSoFar = openings.map((stored) =>
+      OpeningObligation.fromPersistence(stored),
+    );
+    this.loadedOpenings = openings.length;
     this.entriesSoFar = [...state.entries];
     this.loadedEntries = state.entries.length;
     this.versionAtLoad = state.version;
@@ -252,7 +284,9 @@ export class CustomerAccount extends AggregateRoot {
    * breaks what every write leaves: an opening credit or a credit balance
    * below 0, a receipt decided alike twice in a row or used while not
    * allocated to sales, a return decision whose
-   * settlements are not what it applied, or history entries of a version
+   * settlements are not what it applied, an opening obligation of an amount
+   * not above 0, settled beyond it or undone while settled, a settlement or
+   * entry naming one it does not hold, or history entries of a version
    * other than writes it has had. `entries` may be left out (`[]`)
    * by a read that needs no history — the customer list's totals.
    */
@@ -273,6 +307,7 @@ export class CustomerAccount extends AggregateRoot {
     }
     account.assertTriageConsistent();
     account.assertReturnDecisionsConsistent();
+    account.assertOpeningObligationsConsistent();
     return account;
   }
 
@@ -310,6 +345,31 @@ export class CustomerAccount extends AggregateRoot {
     return this.settlementsSoFar
       .filter((settlement) => settlement.active)
       .map((settlement) => settlement.view());
+  }
+
+  /** Its active settlements of obligations, as `SettledObligations` reads them: not what only moves credit. */
+  activeObligationSettlements(): ActiveSettlement[] {
+    return this.activeSettlements().flatMap((settlement) => {
+      const { kind, obligation, receiptReference } = settlement;
+      if (kind === 'credit-move' || kind === 'return-credit') return [];
+      return [
+        {
+          id: settlement.id,
+          kind,
+          accountDetailCode: this.detailCode(),
+          source: obligation!.source,
+          obligationId: obligation!.obligationId,
+          amount: settlement.amount,
+          receiptReference,
+          awaitedBounces:
+            receiptReference === null
+              ? []
+              : this.awaitedBounces(receiptReference),
+          returnDecisionId: settlement.returnDecisionId,
+          at: settlement.at,
+        },
+      ];
+    });
   }
 
   /** What each receipt was decided to be for, in the order decided — frozen copies. */
@@ -366,6 +426,44 @@ export class CustomerAccount extends AggregateRoot {
     return (
       this.settlementsSoFar.length > 0 || this.currentVersion > triaged.size
     );
+  }
+
+  /** What the customer owed from before finance's start, in the order recorded, active and undone alike — frozen copies. */
+  openingObligations(): readonly OpeningObligationView[] {
+    return this.openingsSoFar.map((each) => each.view());
+  }
+
+  /** The opening obligations not undone — frozen copies. */
+  activeOpeningObligations(): readonly OpeningObligationView[] {
+    return this.openingObligations().filter((each) => each.active);
+  }
+
+  /**
+   * The opening obligation as a settlement needs it, for a write made under
+   * the customer's lock, or `null` when the account has no such one. Only
+   * this account settles it, so its own settlements are all there is to read.
+   */
+  openingTarget(obligationId: string): SettleableObligation | null {
+    const opening = this.openingOf(obligationId);
+    if (opening === null) return null;
+    const source = openingSource(this.detailCode());
+    return {
+      source,
+      documentNumber: null,
+      obligationId,
+      title: OPENING_OBLIGATION_TITLE,
+      kind: 'firm',
+      active: opening.active,
+      amount: opening.amount,
+      customerDetailCode: this.detailCode(),
+      settled: SettledObligations.underLock(
+        this.activeObligationSettlements().filter(
+          (settlement) =>
+            settlement.obligationId === obligationId &&
+            sameSource(settlement.source, source),
+        ),
+      ),
+    };
   }
 
   /** (Area 7) in the order they were made, in force and undone alike — frozen copies. */
@@ -464,6 +562,18 @@ export class CustomerAccount extends AggregateRoot {
   returnDecisionsUndoneSinceLoad(): readonly ReturnDecisionView[] {
     return this.returnDecisions()
       .slice(0, this.loadedDecisions)
+      .filter(({ undo }) => undo !== null && undo.version > this.versionAtLoad);
+  }
+
+  /** The opening obligations recorded since the account was loaded — what a save inserts. */
+  openingObligationsSinceLoad(): readonly OpeningObligationView[] {
+    return this.openingObligations().slice(this.loadedOpenings);
+  }
+
+  /** The loaded opening obligations a write since then undid — what a save updates. */
+  openingObligationsUndoneSinceLoad(): readonly OpeningObligationView[] {
+    return this.openingObligations()
+      .slice(0, this.loadedOpenings)
       .filter(({ undo }) => undo !== null && undo.version > this.versionAtLoad);
   }
 
@@ -740,6 +850,108 @@ export class CustomerAccount extends AggregateRoot {
         given,
         before.toString(),
         amount.toString(),
+      ),
+    );
+  }
+
+  /**
+   * Records what the customer owed from before finance's start (the System
+   * Admin's — the caller's to check), with a reason: the version, the reason,
+   * then every amount above 0. Each row is an active firm obligation of its
+   * own, all made by one write. No rows is a plain `Error` (the DTO refuses
+   * that first).
+   */
+  recordOpeningObligations(
+    expectedVersion: number,
+    rows: readonly { amount: bigint; dueDate: CalendarDate }[],
+    reason: string | null,
+    context: AccountWriteContext,
+  ): void {
+    if (rows.length === 0) {
+      throw new Error('Opening obligations are recorded by one row or more');
+    }
+    this.assertVersion(expectedVersion);
+    const given = requiredReason(reason, this.detailCode());
+    if (rows.some((row) => row.amount <= 0n)) {
+      throw new OpeningObligationAmountZero(this.detailCode());
+    }
+    const { by, at } = context;
+    const version = this.nextVersion();
+    const made = rows.map((row) =>
+      OpeningObligation.made(row.amount, row.dueDate, {
+        by,
+        at,
+        reason: given,
+        version,
+      }),
+    );
+    for (const opening of made) {
+      this.openingsSoFar.push(opening);
+      this.noteOpening(
+        'record-opening-obligation',
+        opening,
+        version,
+        given,
+        context,
+      );
+    }
+    this.recordThat(
+      new OpeningObligationsRecorded(
+        this.detailCode(),
+        context.customerName,
+        given,
+        made.map((opening) => openingSnapshot(opening)),
+      ),
+    );
+  }
+
+  /**
+   * Undoes an opening obligation recorded by mistake, with a reason: the
+   * version, the obligation, not undone already, the reason, then nothing
+   * settling it (`obligation-settled`). Kept, marked undone.
+   */
+  undoOpeningObligation(
+    expectedVersion: number,
+    openingObligationId: string,
+    reason: string | null,
+    context: AccountWriteContext,
+  ): void {
+    this.assertVersion(expectedVersion);
+    const opening = this.openingOf(openingObligationId);
+    if (opening === null) {
+      throw new OpeningObligationNotFound(
+        this.detailCode(),
+        openingObligationId,
+      );
+    }
+    if (!opening.active) {
+      throw new OpeningObligationAlreadyUndone(
+        this.detailCode(),
+        openingObligationId,
+      );
+    }
+    const given = requiredReason(reason, this.detailCode());
+    if (this.settledOnOpening(openingObligationId) > 0n) {
+      throw new ObligationSettled(this.detailCode(), [
+        { termTitle: OPENING_OBLIGATION_TITLE, invoiceReference: null },
+      ]);
+    }
+    const { by, at } = context;
+    const version = this.nextVersion();
+    opening.markUndone({ by, at, reason: given, version });
+    this.noteOpening(
+      'undo-opening-obligation',
+      opening,
+      version,
+      given,
+      context,
+    );
+    this.recordThat(
+      new OpeningObligationUndone(
+        this.detailCode(),
+        context.customerName,
+        given,
+        openingSnapshot(opening),
       ),
     );
   }
@@ -1171,6 +1383,56 @@ export class CustomerAccount extends AggregateRoot {
     }
   }
 
+  private openingOf(openingObligationId: string): OpeningObligation | null {
+    return (
+      this.openingsSoFar.find(
+        (each) => each.id.asString() === openingObligationId,
+      ) ?? null
+    );
+  }
+
+  private settledOnOpening(obligationId: string): bigint {
+    return this.settledOn({
+      source: openingSource(this.detailCode()),
+      obligationId,
+    });
+  }
+
+  /**
+   * What a stored account holds of its opening obligations: a settlement or
+   * an entry names only one it holds, and none is settled beyond its amount,
+   * nor undone while settled.
+   */
+  private assertOpeningObligationsConsistent(): void {
+    const record = `Customer account ${this.detailCode()}`;
+    const ids = new Set(this.openingsSoFar.map((each) => each.id.asString()));
+    const named = [...this.settlementsSoFar, ...this.entriesSoFar].flatMap(
+      ({ obligation }) =>
+        obligation?.source.document === 'opening' ? [obligation] : [],
+    );
+    for (const { source, obligationId } of named) {
+      if (source.reference !== this.detailCode() || !ids.has(obligationId)) {
+        throw new Error(
+          `${record} names opening obligation ${obligationId}, which it does not hold`,
+        );
+      }
+    }
+    for (const opening of this.openingsSoFar) {
+      const id = opening.id.asString();
+      const settled = this.settledOnOpening(id);
+      if (settled > opening.amount) {
+        throw new Error(
+          `${record} settles opening obligation ${id} beyond its amount`,
+        );
+      }
+      if (!opening.active && settled > 0n) {
+        throw new Error(
+          `${record} has opening obligation ${id} undone while settled`,
+        );
+      }
+    }
+  }
+
   /** The receipt, when the sales data holds it now as this customer's. */
   private assertOwnReceipt(
     receiptReference: string,
@@ -1256,9 +1518,7 @@ export class CustomerAccount extends AggregateRoot {
       );
     }
     if (settled.fromAccountOtherThan(this.detailCode())) {
-      throw source.document === 'invoice'
-        ? new InvoiceSettledFromAnotherAccount(source.reference)
-        : new ProformaSettledFromAnotherAccount(source.reference);
+      throw settledElsewhere(source);
     }
   }
 
@@ -1611,6 +1871,30 @@ export class CustomerAccount extends AggregateRoot {
     });
   }
 
+  /** The history entry of one opening obligation recorded or undone. */
+  private noteOpening(
+    action: 'record-opening-obligation' | 'undo-opening-obligation',
+    opening: OpeningObligation,
+    version: number,
+    reason: string,
+    context: AccountWriteContext,
+  ): void {
+    this.entriesSoFar.push({
+      action,
+      by: context.by,
+      at: context.at,
+      version,
+      reason,
+      amount: opening.amount,
+      receiptReference: null,
+      obligation: {
+        source: openingSource(this.detailCode()),
+        obligationId: opening.id.asString(),
+      },
+      settlementId: null,
+    });
+  }
+
   /** The one history entry of a return decision or its undo. */
   private noteReturn(
     action: 'decide-return' | 'undo-return',
@@ -1721,19 +2005,48 @@ function returnSnapshot(
   };
 }
 
+/** The refusal of a document's obligation that another account settled. */
+function settledElsewhere({ document, reference }: ObligationSource): Error {
+  switch (document) {
+    case 'proforma': {
+      return new ProformaSettledFromAnotherAccount(reference);
+    }
+    case 'invoice': {
+      return new InvoiceSettledFromAnotherAccount(reference);
+    }
+    case 'opening': {
+      // Only its own account can settle one, so no stored data reads so.
+      return new Error(
+        `The opening obligations of ${reference} are settled from another account`,
+      );
+    }
+  }
+}
+
 /** The refusal of a row whose document or obligation was not found. */
 function missing(
   target: Exclude<SettlementTarget, { found: 'obligation' }>,
 ): Error {
-  const { document, reference } = target.source;
-  if (target.found === 'no-document') {
-    return document === 'invoice'
-      ? new SalesInvoiceNotFound(reference)
-      : new SettlementProformaNotFound(reference);
+  const {
+    found,
+    source: { document, reference },
+    obligationId,
+  } = target;
+  switch (document) {
+    case 'proforma': {
+      return found === 'no-document'
+        ? new SettlementProformaNotFound(reference)
+        : new ObligationNotFound(reference, obligationId);
+    }
+    case 'invoice': {
+      return found === 'no-document'
+        ? new SalesInvoiceNotFound(reference)
+        : new InvoiceObligationNotFound(reference, obligationId);
+    }
+    case 'opening': {
+      return new OpeningObligationNotFound(reference, obligationId);
+    }
   }
-  return document === 'invoice'
-    ? new InvoiceObligationNotFound(reference, target.obligationId)
-    : new ObligationNotFound(reference, target.obligationId);
 }
 
 function refOf(obligation: SettleableObligation): SettledObligationRef {
@@ -1760,6 +2073,18 @@ function snapshotOf(receipt: Receipt): ReceiptSnapshot {
     reference: receipt.reference,
     label: receiptLabel(receipt, receipt.reference),
     description: receipt.description,
+  };
+}
+
+function openingSnapshot({
+  id,
+  amount,
+  dueDate,
+}: OpeningObligation): OpeningObligationSnapshot {
+  return {
+    id: id.asString(),
+    amount: amount.toString(),
+    dueDate: dueDate.asString(),
   };
 }
 

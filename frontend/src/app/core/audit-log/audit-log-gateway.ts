@@ -93,6 +93,9 @@ export type AppAuditAction =
   | 'ReceiptSetAside'
   | 'ReceiptBroughtBack'
   | 'OpeningCreditSet'
+  /** A customer's debt from before finance's start date, recorded or undone. */
+  | 'OpeningObligationsRecorded'
+  | 'OpeningObligationUndone'
   /** Finance area 5: a bounced cheque's settlements undone, or the cheque left awaiting collection. */
   | 'ChequeReturnedToUnpaid'
   | 'ChequeAwaitingCollection'

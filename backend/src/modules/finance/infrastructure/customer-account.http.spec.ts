@@ -97,12 +97,32 @@ const PREPAYMENT_REF: unknown = expect.objectContaining({
   proformaNumber: '1405090801',
   invoiceReference: null,
   invoiceNumber: null,
+  opening: false,
+  openingDueDate: null,
   title: 'پیش‌پرداخت',
 });
 /** The deposit as a reference to it reads. */
 const DEPOSIT_LABELLED: unknown = expect.objectContaining({
   label: 'دریافت سند 520',
 });
+
+/** An opening obligation as the page shows it with nothing paid. */
+function unpaidOpening(amount: number, dueDate: string) {
+  return {
+    opening: true,
+    openingDueDate: dueDate,
+    title: 'تعهد اولیه',
+    proformaReference: null,
+    proformaNumber: null,
+    invoiceReference: null,
+    invoiceNumber: null,
+    amount,
+    dueDate,
+    methods: [],
+    settled: 0,
+    stillOwed: amount,
+  };
+}
 
 function problem(type: string, status: number, detail?: string): unknown {
   return expect.objectContaining({
@@ -420,6 +440,8 @@ describe('customer accounts over HTTP (area 4)', () => {
       proformaNumber: '1405090801',
       invoiceReference: null,
       invoiceNumber: null,
+      opening: false,
+      openingDueDate: null,
       obligationId: expect.any(String) as unknown,
       released: 0,
       counted: true,
@@ -1163,6 +1185,8 @@ describe('customer accounts over HTTP (area 4)', () => {
         proformaNumber: null,
         invoiceReference: 'inv-10800',
         invoiceNumber: '10800',
+        opening: false,
+        openingDueDate: null,
         obligationId: instalmentId,
         title: 'قسط 1 فاکتور 10800',
       };
@@ -1265,6 +1289,221 @@ describe('customer accounts over HTTP (area 4)', () => {
           'invoice-settled-from-another-account',
           400,
           'این فاکتور تسویه‌هایی از حساب مشتری دیگری دارد؛ ابتدا آن‌ها را برگردانید.',
+        ),
+      );
+    });
+  });
+
+  /** The statement's opening rows, as the page shows them. */
+  async function openingRows() {
+    const shown = await account();
+    const rows = shown.statement.rows as {
+      opening: boolean;
+      obligationId: string;
+      stillOwed: number;
+    }[];
+    return rows.filter((row) => row.opening);
+  }
+
+  describe('opening obligations', () => {
+    const RECORD = 'customer-account/opening-obligations';
+    const UNDO = 'customer-account/opening-obligation-undo';
+    const TWO_ROWS = {
+      detailCode: CODE,
+      expectedVersion: 2,
+      rows: [
+        { amount: 4_000_000, dueDate: '2027-01-05' },
+        { amount: 6_000_000, dueDate: '2027-02-04' },
+      ],
+      reason: 'بابت حساب قبلی',
+    };
+
+    async function recorded() {
+      await saved(RECORD, TWO_ROWS, Role.SystemAdmin);
+      return openingRows();
+    }
+
+    const allocation = (row: object) => ({
+      detailCode: CODE,
+      expectedVersion: 3,
+      receiptReference: RECEIPT,
+      rows: [{ amount: 1_000_000, ...row }],
+    });
+
+    const undoing = (openingObligationId: string, expectedVersion = 3) => ({
+      detailCode: CODE,
+      expectedVersion,
+      openingObligationId,
+      reason: 'مبلغ اشتباه وارد شد',
+    });
+
+    it('records each row as a firm obligation behind no document', async () => {
+      await recorded();
+
+      const shown = await account();
+      const rows = [
+        unpaidOpening(4_000_000, '2027-01-05'),
+        unpaidOpening(6_000_000, '2027-02-04'),
+      ];
+      expect(shown.firmOutstanding).toBe(40_000_000);
+      expect(shown.obligations).toMatchObject([
+        { opening: false, openingDueDate: null, title: 'پیش‌پرداخت' },
+        ...rows,
+      ]);
+      expect(
+        (shown.statement.rows as { opening: boolean }[]).filter(
+          (each) => each.opening,
+        ),
+      ).toMatchObject(
+        rows.map((each) => ({ ...each, kind: 'firm', counted: true })),
+      );
+      expect(shown.history.slice(0, 2)).toMatchObject([
+        { action: 'record-opening-obligation', amount: 6_000_000 },
+        { action: 'record-opening-obligation', amount: 4_000_000 },
+      ]);
+    });
+
+    it.each([Role.SalesAccountant, Role.SalesManager, Role.Treasurer])(
+      'refuses %s recording and undoing one — the System Admin’s alone',
+      async (role) => {
+        const record = await send(RECORD, TWO_ROWS, role);
+        const undo = await send(UNDO, undoing('x'), role);
+
+        expect([record.status, undo.status]).toEqual([403, 403]);
+      },
+    );
+
+    it.each([
+      ['no row', { rows: [] }],
+      ['a negative amount', { rows: [{ amount: -1, dueDate: '2027-01-05' }] }],
+      ['a fraction', { rows: [{ amount: 1.5, dueDate: '2027-01-05' }] }],
+      ['no due date', { rows: [{ amount: 1 }] }],
+      [
+        'a day no calendar has',
+        { rows: [{ amount: 1, dueDate: '2027-02-30' }] },
+      ],
+    ])('refuses %s as a validation error', async (_, body) => {
+      const response = await send(
+        RECORD,
+        { ...TWO_ROWS, ...body },
+        Role.SystemAdmin,
+      );
+
+      expect(response.body).toEqual(problem('validation-error', 400));
+    });
+
+    it('refuses a blank reason, then an amount of 0', async () => {
+      const zero = { rows: [{ amount: 0, dueDate: '2027-01-05' }] };
+      const blank = await send(
+        RECORD,
+        { ...TWO_ROWS, ...zero, reason: ' ' },
+        Role.SystemAdmin,
+      );
+      const nothing = await send(
+        RECORD,
+        { ...TWO_ROWS, ...zero },
+        Role.SystemAdmin,
+      );
+
+      expect(blank.body).toEqual(problem('proforma-move-reason-required', 400));
+      expect(nothing.body).toEqual(
+        problem(
+          'opening-obligation-amount-zero',
+          400,
+          'مبلغ هر تعهد اولیه باید بیشتر از صفر باشد.',
+        ),
+      );
+    });
+
+    it('is settled from a receipt, and then is not undone', async () => {
+      const [first] = await recorded();
+      await saved(
+        'customer-account/allocations',
+        allocation({ opening: true, obligationId: first.obligationId }),
+      );
+
+      const refused = await send(
+        UNDO,
+        undoing(first.obligationId, 4),
+        Role.SystemAdmin,
+      );
+
+      const [paid] = await openingRows();
+      expect(paid.stillOwed).toBe(3_000_000);
+      const shown = await account();
+      expect(shown.settlements[0]).toMatchObject({
+        obligation: {
+          opening: true,
+          openingDueDate: '2027-01-05',
+          title: 'تعهد اولیه',
+        },
+      });
+      expect(shown.flags).not.toContain('customer-mismatch');
+      expect(refused.body).toEqual(problem('obligation-settled', 409));
+    });
+
+    it.each([
+      ['a pro-forma too', { opening: true, proformaReference: REF }],
+      ['an invoice too', { opening: true, invoiceReference: 'inv-1' }],
+      ['nothing', {}],
+      ['opening false alone', { opening: false }],
+      ['opening that is no boolean', { opening: 'yes' }],
+    ])('refuses a settlement row naming %s', async (_, row) => {
+      const response = await send(
+        'customer-account/allocations',
+        allocation({ obligationId: 'x', ...row }),
+      );
+
+      expect(response.body).toEqual(problem('validation-error', 400));
+    });
+
+    it('takes opening false beside a pro-forma', async () => {
+      const response = await send('customer-account/allocations', {
+        ...allocation({
+          opening: false,
+          proformaReference: REF,
+          obligationId: await prepaymentId(),
+        }),
+        expectedVersion: 2,
+      });
+
+      expect(response.status).toBe(204);
+    });
+
+    it('is undone with a reason, leaving every list', async () => {
+      const [first, second] = await recorded();
+
+      await saved(UNDO, undoing(first.obligationId), Role.SystemAdmin);
+      const again = await send(
+        UNDO,
+        undoing(first.obligationId, 4),
+        Role.SystemAdmin,
+      );
+      const unknown = await send(UNDO, undoing('x', 4), Role.SystemAdmin);
+
+      expect(await openingRows()).toEqual([second]);
+      const { history } = await account();
+      const undone = { opening: true, openingDueDate: '2027-01-05' };
+      expect(
+        history.filter(
+          (entry) =>
+            (entry.obligation as { obligationId: string } | null)
+              ?.obligationId === first.obligationId,
+        ),
+      ).toMatchObject([
+        { action: 'undo-opening-obligation', obligation: undone },
+        { action: 'record-opening-obligation', obligation: undone },
+      ]);
+      const shown = await account();
+      expect(shown.firmOutstanding).toBe(36_000_000);
+      expect(again.body).toEqual(
+        problem('opening-obligation-already-undone', 400),
+      );
+      expect(unknown.body).toEqual(
+        problem(
+          'opening-obligation-not-found',
+          404,
+          'این تعهد اولیه یافت نشد.',
         ),
       );
     });

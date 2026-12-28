@@ -313,6 +313,23 @@ export class ObligationRefView {
   })
   title: string;
 
+  @ApiProperty({
+    description:
+      'A debt from before finance’s start («تعهد اولیه»): behind no pro-forma or invoice, all four of their fields null',
+    example: false,
+  })
+  opening: boolean;
+
+  @ApiProperty({
+    type: String,
+    format: 'date',
+    nullable: true,
+    description:
+      'When an opening obligation is due, an undone one’s too; null for any other',
+    example: null,
+  })
+  openingDueDate: string | null;
+
   static of(obligation: ObligationReference): ObligationRefView {
     return {
       proformaReference: obligation.proformaReference,
@@ -321,6 +338,8 @@ export class ObligationRefView {
       invoiceNumber: obligation.invoiceNumber,
       obligationId: obligation.obligationId,
       title: obligation.title,
+      opening: obligation.opening,
+      openingDueDate: obligation.openingDueDate?.asString() ?? null,
     };
   }
 }

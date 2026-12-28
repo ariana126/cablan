@@ -35,6 +35,11 @@ import {
   invoiceObligationTitle,
   obligationTitle,
 } from '@finance/domain/value/obligation';
+import {
+  OPENING_OBLIGATION_TITLE,
+  OpeningObligationView,
+  openingSource,
+} from '@finance/domain/value/opening-obligation';
 import { bounceOf, Receipt } from '@finance/domain/value/receipt';
 import { receiptsToSales } from '@finance/domain/value/receipts-to-sales';
 import { ReturnDecisionView } from '@finance/domain/value/return-decision';
@@ -185,17 +190,24 @@ export class GetCustomerAccountHandler implements IQueryHandler<GetCustomerAccou
         document: 'invoice' as const,
         reference,
       })),
+      openingSource(code),
     ]);
     const settledAll = SettledObligations.of(settlements);
     const rows = accountObligations(
       await this.obligations.obligationsOf(proformaReferences),
       agreements,
+      [account],
     );
     const elsewhere = await this.receiptsElsewhere(account, receipts);
     const receiptsRead = [...receipts, ...elsewhere];
     const documents = new AccountDocuments(proformas, invoices);
     const convertedNumbers = await this.convertedInvoiceNumbers(rows, start);
-    const names = new ObligationNames(documents, rows, convertedNumbers);
+    const names = new ObligationNames(
+      documents,
+      rows,
+      convertedNumbers,
+      account.openingObligations(),
+    );
     const invoiceNumberOf = (reference: string) =>
       documents.numberOf({ document: 'invoice', reference }) ??
       convertedNumbers.get(reference) ??
@@ -465,6 +477,8 @@ class ObligationNames {
     private readonly rows: readonly AccountObligationRow[],
     /** Those converted on a pro-forma. */
     private readonly invoiceNumbers: ReadonlyMap<string, string>,
+    /** The account's, undone ones too. */
+    private readonly openings: readonly OpeningObligationView[],
   ) {}
 
   of(row: AccountObligationRow): ObligationReference {
@@ -477,7 +491,14 @@ class ObligationNames {
         sameSource(each.source, ref.source) &&
         each.obligationId === ref.obligationId,
     );
-    return row === undefined ? this.named(ref, ref.obligationId) : this.of(row);
+    if (row !== undefined) return this.of(row);
+    // An undone opening obligation is in no list, yet the history names it.
+    return this.named(
+      ref,
+      ref.source.document === 'opening'
+        ? OPENING_OBLIGATION_TITLE
+        : ref.obligationId,
+    );
   }
 
   private named(
@@ -485,15 +506,45 @@ class ObligationNames {
     title: string,
   ): ObligationReference {
     const number = this.documents.numberOf(source);
-    const invoice = source.document === 'invoice';
-    return {
-      proformaReference: invoice ? null : source.reference,
-      proformaNumber: invoice ? null : number,
-      invoiceReference: invoice ? source.reference : null,
-      invoiceNumber: invoice ? number : null,
+    const nameless = {
+      proformaReference: null,
+      proformaNumber: null,
+      invoiceReference: null,
+      invoiceNumber: null,
+      opening: false,
+      openingDueDate: null,
       obligationId,
       title,
     };
+    switch (source.document) {
+      case 'proforma': {
+        return {
+          ...nameless,
+          proformaReference: source.reference,
+          proformaNumber: number,
+        };
+      }
+      case 'invoice': {
+        return {
+          ...nameless,
+          invoiceReference: source.reference,
+          invoiceNumber: number,
+        };
+      }
+      case 'opening': {
+        return {
+          ...nameless,
+          opening: true,
+          openingDueDate: this.dueDateOfOpening(obligationId),
+        };
+      }
+    }
+  }
+
+  private dueDateOfOpening(obligationId: string): CalendarDate | null {
+    return (
+      this.openings.find((each) => each.id === obligationId)?.dueDate ?? null
+    );
   }
 
   private titleOf({
@@ -501,18 +552,25 @@ class ObligationNames {
     termTitle,
     convertedInvoice,
   }: AccountObligationRow): string {
-    if (source.document === 'invoice') {
-      return invoiceObligationTitle(termTitle, {
-        reference: source.reference,
-        number: this.documents.numberOf(source),
-      });
+    switch (source.document) {
+      case 'invoice': {
+        return invoiceObligationTitle(termTitle, {
+          reference: source.reference,
+          number: this.documents.numberOf(source),
+        });
+      }
+      case 'proforma': {
+        return obligationTitle(
+          termTitle,
+          convertedInvoice === null
+            ? null
+            : (this.invoiceNumbers.get(convertedInvoice) ?? null),
+        );
+      }
+      case 'opening': {
+        return termTitle;
+      }
     }
-    return obligationTitle(
-      termTitle,
-      convertedInvoice === null
-        ? null
-        : (this.invoiceNumbers.get(convertedInvoice) ?? null),
-    );
   }
 }
 

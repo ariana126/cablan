@@ -6,6 +6,7 @@ import { ProformaStatusName } from './proforma-status-name';
 import {
   PlanCustomer,
   PlanInvoice,
+  PlanOpening,
   PlanProforma,
   PlanReceipt,
 } from './sales-plan';
@@ -55,6 +56,8 @@ export interface SalesStanding {
   readonly proformas: readonly StandingProforma[];
   /** Those with terms in force, held or not. */
   readonly invoices: readonly StandingInvoice[];
+  /** One per account with active opening obligations. */
+  readonly openings: readonly PlanOpening[];
   readonly receipts: readonly PlanReceipt[];
   readonly returns: readonly StandingReturn[];
   readonly invoicesWithoutTerms: readonly UnlinkedInvoice[];

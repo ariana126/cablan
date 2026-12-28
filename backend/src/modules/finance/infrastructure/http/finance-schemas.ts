@@ -324,6 +324,18 @@ export function returnConflictResponse(...problems: readonly FinanceProblem[]) {
   };
 }
 
+/** The 409s of an opening obligation's undo. */
+export const OpeningObligationUndoConflictResponse = {
+  description:
+    'The account changed since the version the user saw, or something settles the obligation',
+  schema: {
+    oneOf: [
+      schemaOf(FINANCE_PROBLEMS.customerAccountChanged),
+      OBLIGATION_SETTLED_SCHEMA,
+    ],
+  },
+};
+
 /** (Areas 3b, 4) a write's 400 refusals, in the contract's order (a malformed body is the usual `validation-error`). */
 export function accountRefusalResponse(...problems: readonly FinanceProblem[]) {
   return {

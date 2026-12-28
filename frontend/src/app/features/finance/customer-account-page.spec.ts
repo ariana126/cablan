@@ -11,9 +11,13 @@ import { Role } from '../../api/model';
 import { provideJalaliDateAdapter } from '../../core/material/jalali-date-adapter';
 import { signInAs } from '../../core/identity/testing/sign-in-as';
 import { AccountAmountDialog } from './account-amount-dialog';
-import { AccountReasonDialog } from './account-reason-dialog';
+import { AccountReasonDialog, AccountReasonDialogData } from './account-reason-dialog';
 import { AccountSettleDialog } from './account-settle-dialog';
 import { CustomerAccountPage } from './customer-account-page';
+import {
+  OpeningObligationsDialog,
+  OpeningObligationsDialogData,
+} from './opening-obligations-dialog';
 import {
   BEFORE_START_RETURN,
   BLOCKED_RETURN,
@@ -633,6 +637,86 @@ describe('CustomerAccountPage', () => {
     await admin.answer(EMPTY_ACCOUNT);
     expect(admin.button('تسویه از اعتبار')).toBeUndefined();
     expect(admin.button('ثبت اعتبار اولیه')).toBeDefined();
+  });
+
+  // Issue 193.
+  describe('its opening obligations', () => {
+    const RECORD = 'ثبت تعهد اولیه';
+    const UNDO = 'برگشت تعهد اولیه';
+    const OPENING_ROW = {
+      ...ACCOUNT.statement.rows[0],
+      proformaReference: null,
+      proformaNumber: null,
+      obligationId: 'oo-1',
+      title: 'تعهد اولیه',
+      opening: true,
+      openingDueDate: '2027-01-05',
+      dueDate: '2027-01-05',
+      amount: 4000000,
+      methods: [],
+      settled: 0,
+      stillOwed: 4000000,
+      state: 'open',
+    };
+    const WITH_OPENING = {
+      ...ACCOUNT,
+      statement: { ...ACCOUNT.statement, rows: [OPENING_ROW] },
+    };
+    const openSpy = () =>
+      vi.spyOn(TestBed.inject(MatDialog), 'open').mockReturnValue({
+        afterClosed: () => of(undefined),
+      } as never);
+
+    it('offers «ثبت تعهد اولیه» and an opening row’s undo to the System Admin alone', async () => {
+      const accountant = await setUp(Role.sales_accountant);
+      await accountant.answer(WITH_OPENING);
+      expect(accountant.button(RECORD)).toBeUndefined();
+      expect(accountant.button(UNDO)).toBeUndefined();
+
+      TestBed.resetTestingModule();
+      const admin = await setUp(Role.system_admin);
+      await admin.answer(WITH_OPENING);
+      expect(admin.button(RECORD)).toBeDefined();
+      expect(admin.button(UNDO)).toBeDefined();
+    });
+
+    it('opens the dialog of that name, sending the rows with the version seen', async () => {
+      const { answer, button, httpMock } = await setUp(Role.system_admin);
+      await answer(WITH_OPENING);
+      const open = openSpy();
+
+      button(RECORD)!.click();
+
+      expect(open.mock.calls[0][0]).toBe(OpeningObligationsDialog);
+      const data = open.mock.calls[0][1]!.data as OpeningObligationsDialogData;
+      expect(data.title).toBe(RECORD);
+      data.send([{ amount: 1, dueDate: '2027-01-05' }], 'دلیل').subscribe();
+      const post = httpMock.expectOne('/api/finance/customer-account/opening-obligations');
+      expect(post.request.body).toMatchObject({ detailCode: '02/1/002', expectedVersion: 4 });
+      post.flush(null);
+    });
+
+    it('undoes one with a reason, in a dialog of that name that says which', async () => {
+      const { answer, button, httpMock } = await setUp(Role.system_admin);
+      await answer(WITH_OPENING);
+      const open = openSpy();
+
+      button(UNDO)!.click();
+
+      expect(open.mock.calls[0][0]).toBe(AccountReasonDialog);
+      const data = open.mock.calls[0][1]!.data as AccountReasonDialogData;
+      expect(data.title).toBe(UNDO);
+      expect(data.intro).toContain('۴٬۰۰۰٬۰۰۰ ریال با سررسید ۱۴۰۵/۱۰/۱۵');
+      data.send('اشتباه بود').subscribe();
+      const post = httpMock.expectOne('/api/finance/customer-account/opening-obligation-undo');
+      expect(post.request.body).toEqual({
+        detailCode: '02/1/002',
+        expectedVersion: 4,
+        openingObligationId: 'oo-1',
+        reason: 'اشتباه بود',
+      });
+      post.flush(null);
+    });
   });
 
   // Finance area 7.

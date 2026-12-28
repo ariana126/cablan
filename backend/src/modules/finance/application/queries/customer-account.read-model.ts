@@ -94,7 +94,7 @@ export interface ReceiptReading {
  * An obligation as a reference to it reads: its pro-forma, or (area 3b) the
  * invoice whose own terms made it — the other pair `null`, a converted
  * invoice's included. A number is `null` when the sales data no longer holds
- * the document.
+ * the document. An opening obligation has both pairs `null`.
  */
 export interface ObligationReference {
   readonly proformaReference: string | null;
@@ -103,6 +103,10 @@ export interface ObligationReference {
   readonly invoiceNumber: string | null;
   readonly obligationId: string;
   readonly title: string;
+  /** A debt from before finance's start, behind no document. */
+  readonly opening: boolean;
+  /** When an opening one is due, undone or not, which no list may hold; `null` for any other. */
+  readonly openingDueDate: CalendarDate | null;
 }
 
 /** One obligation on the account page, with what every account settled of it. */

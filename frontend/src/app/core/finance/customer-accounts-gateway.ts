@@ -103,8 +103,9 @@ export interface AppReceipt {
 }
 
 /**
- * A firm obligation as an account refers to it: a pro-forma's, or (area 3b) an invoice's own — one
- * of the two references is set, the other `null`.
+ * A firm obligation as an account refers to it: a pro-forma's, (area 3b) an invoice's own, or an
+ * opening one, owed from before finance's start date. One of the two references is set for the
+ * first two; an opening one has neither, so ask `opening`, never the references.
  */
 export interface AppObligationRef {
   readonly proformaReference: string | null;
@@ -116,6 +117,9 @@ export interface AppObligationRef {
   readonly obligationId: string;
   /** Its term's title, with « فاکتور <number>» when it came from an invoice. */
   readonly title: string;
+  readonly opening: boolean;
+  /** ISO calendar date, also once undone; `null` for any obligation but an opening one. */
+  readonly openingDueDate: string | null;
 }
 
 /** A firm obligation of the customer's pro-formas or invoices, and how much of it is settled. */
@@ -209,7 +213,9 @@ export type AppAccountAction =
   | 'decide-return'
   | 'undo-return'
   | 'free-proforma'
-  | 'undo-release';
+  | 'undo-release'
+  | 'record-opening-obligation'
+  | 'undo-opening-obligation';
 
 /** One row of the account's history (a write of several rows is several entries). */
 export interface AppAccountEntry {
@@ -257,15 +263,36 @@ export interface AppAccountSeen {
 
 /**
  * An amount put on one obligation, by an allocation or a credit spend. The obligation is named with
- * its document, exactly one: its pro-forma or (area 3b) its invoice.
+ * exactly one of its pro-forma, (area 3b) its invoice, or `opening`: the account's own.
  */
 export type AppSettlementRow = {
   readonly obligationId: string;
   readonly amount: number;
 } & (
-  | { readonly proformaReference: string; readonly invoiceReference?: never }
-  | { readonly invoiceReference: string; readonly proformaReference?: never }
+  | {
+      readonly proformaReference: string;
+      readonly invoiceReference?: never;
+      readonly opening?: never;
+    }
+  | {
+      readonly invoiceReference: string;
+      readonly proformaReference?: never;
+      readonly opening?: never;
+    }
+  | {
+      readonly opening: true;
+      readonly proformaReference?: never;
+      readonly invoiceReference?: never;
+    }
 );
+
+/** One debt from before finance's start date, as it is recorded. */
+export interface AppOpeningObligationInput {
+  /** In Rial, a whole number above 0. */
+  readonly amount: number;
+  /** ISO calendar date. */
+  readonly dueDate: string;
+}
 
 /** A return's decision as it is sent (area 7); a row of 0 is left out, `forecast` when none is asked. */
 export interface AppReturnDecisionInput {
@@ -338,6 +365,8 @@ function toRef(view: Partial<ObligationRefView>): AppObligationRef {
     invoiceNumber: view.invoiceNumber ?? null,
     obligationId: view.obligationId ?? '',
     title: view.title ?? '',
+    opening: view.opening ?? false,
+    openingDueDate: view.openingDueDate ?? null,
   };
 }
 
@@ -427,8 +456,8 @@ function toAppAccount(view: Partial<CustomerAccountView>): AppCustomerAccount {
 
 /**
  * `/api/finance/customer-account(s)/**` (finance area 4) — the System Admin's and the two sales
- * roles' (opening credit the System Admin's alone); 403 for anyone else, 404 while finance is off,
- * 503 `sales-data-unavailable` when Nosa cannot be read. A write answers 204 and the caller reads
+ * roles' (opening credit and obligations the System Admin's alone); 403 for anyone else, 404 while
+ * finance is off, 503 `sales-data-unavailable` when Nosa cannot be read. A write answers 204 and the caller reads
  * the account again; every write names the account by its detail code and the `version` the page
  * read, so a write someone else made meanwhile is refused (409 `customer-account-changed`) rather
  * than overtaken. Refusals are `features/finance/server-errors.ts`'.
@@ -551,5 +580,31 @@ export class CustomerAccountsGateway {
   /** The System Admin's: a whole Rial amount ≥ 0. */
   setOpeningCredit(account: AppAccountSeen, amount: number, reason: string): Observable<void> {
     return this.api.customerAccountControllerSetOpeningCredit({ ...account, amount, reason });
+  }
+
+  /** The System Admin's: each row becomes a firm obligation of its own. */
+  recordOpeningObligations(
+    account: AppAccountSeen,
+    rows: readonly AppOpeningObligationInput[],
+    reason: string,
+  ): Observable<void> {
+    return this.api.customerAccountControllerRecordOpeningObligations({
+      ...account,
+      rows: rows.map((row) => ({ ...row })),
+      reason,
+    });
+  }
+
+  /** The System Admin's, while nothing settles it: kept in the history, out of every total. */
+  undoOpeningObligation(
+    account: AppAccountSeen,
+    openingObligationId: string,
+    reason: string,
+  ): Observable<void> {
+    return this.api.customerAccountControllerUndoOpeningObligation({
+      ...account,
+      openingObligationId,
+      reason,
+    });
   }
 }

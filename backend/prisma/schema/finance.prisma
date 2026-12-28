@@ -262,6 +262,7 @@ model CustomerAccountRecord {
   setAsides     CustomerAccountSetAside[]
   chequeWaits   CustomerAccountChequeWait[]
   returnDecisions CustomerAccountReturnDecision[]
+  openingObligations CustomerAccountOpeningObligation[]
   entries       CustomerAccountEntry[]
 
   @@map("customer_account")
@@ -283,12 +284,13 @@ model CustomerAccountSettlement {
   // Nosa's key for the receipt (opaque); an allocation's and a move's.
   receiptReference  String?             @map("receipt_reference")
   // The obligation settled; an allocation's, a spend's and a return's: a pro-forma's,
-  // or (area 3b) an invoice's own — at most one of the two pairs, which a
-  // CHECK in the migration enforces.
+  // (area 3b) an invoice's own, or one of the account's opening obligations —
+  // at most one of the three, which a CHECK in the migration enforces.
   proformaReference String?             @map("proforma_reference")
   obligationId      String?             @map("obligation_id")
   invoiceReference  String?             @map("invoice_reference")
   invoiceObligationId String?           @map("invoice_obligation_id")
+  openingObligationId String?           @map("opening_obligation_id")
   // In Rial, > 0.
   amount            BigInt
   byUserId          String              @map("by_user_id")
@@ -310,6 +312,7 @@ model CustomerAccountSettlement {
   account           CustomerAccountRecord @relation(fields: [detailCode], references: [detailCode], onDelete: Restrict)
   obligation        ProformaObligation?   @relation(fields: [obligationId], references: [id], onDelete: Restrict)
   invoiceObligation InvoiceObligation?    @relation(fields: [invoiceObligationId], references: [id], onDelete: Restrict)
+  openingObligation CustomerAccountOpeningObligation? @relation(fields: [openingObligationId], references: [id], onDelete: Restrict)
 
   @@unique([detailCode, position])
   // `ObligationSettlements.activeOn`: the active settlements of pro-formas
@@ -459,7 +462,8 @@ model CustomerAccountEntry {
   // 'spend-credit' | 'undo-credit-spend' | 'to-sales' | 'set-aside' |
   // 'bring-back' (no longer written) |
   // 'set-opening-credit' | 'return-cheque' | 'await-cheque' |
-  // 'decide-return' | 'undo-return' | 'free-proforma' | 'undo-release'
+  // 'decide-return' | 'undo-return' | 'free-proforma' | 'undo-release' |
+  // 'record-opening-obligation' | 'undo-opening-obligation'
   action            String
   byUserId          String   @map("by_user_id")
   byName            String   @map("by_name")
@@ -470,12 +474,13 @@ model CustomerAccountEntry {
   // In Rial; an opening credit's is the new one.
   amount            BigInt?
   receiptReference  String?  @map("receipt_reference")
-  // Its obligation's document, as the settlement's: one pair at most. A
+  // Its obligation's document, as the settlement's: one at most. A
   // pro-forma with no obligation is the one a void or close freed (area 7b).
   proformaReference String?  @map("proforma_reference")
   obligationId      String?  @map("obligation_id")
   invoiceReference  String?  @map("invoice_reference")
   invoiceObligationId String? @map("invoice_obligation_id")
+  openingObligationId String? @map("opening_obligation_id")
   // The settlement it made or undid.
   settlementId      String?  @map("settlement_id")
   // The return decision it made or undid (area 7).
@@ -483,9 +488,43 @@ model CustomerAccountEntry {
 
   returnDecision CustomerAccountReturnDecision? @relation(fields: [returnDecisionId], references: [id], onDelete: Restrict)
   account CustomerAccountRecord @relation(fields: [detailCode], references: [detailCode], onDelete: Restrict)
+  openingObligation CustomerAccountOpeningObligation? @relation(fields: [openingObligationId], references: [id], onDelete: Restrict)
 
   @@id([detailCode, position])
   @@map("customer_account_entry")
+}
+
+// What a customer owed from before finance's start («تعهد اولیه»), recorded by
+// the System Admin, always firm: inserted once, never deleted — an undo only
+// marks it undone.
+model CustomerAccountOpeningObligation {
+  // Given by the domain when it is made.
+  id             String    @id
+  detailCode     String    @map("detail_code")
+  // 0-based, in the order made.
+  position       Int
+  // In Rial, > 0 (a CHECK).
+  amount         BigInt
+  dueDate        DateTime  @map("due_date") @db.Date
+  byUserId       String    @map("by_user_id")
+  byName         String    @map("by_name")
+  recordedAt     DateTime  @map("recorded_at") @db.Timestamptz
+  reason         String
+  // The account's version the write making it produced.
+  version        Int
+  // Set together, once, by its undo (a CHECK).
+  undoneByUserId String?   @map("undone_by_user_id")
+  undoneByName   String?   @map("undone_by_name")
+  undoneAt       DateTime? @map("undone_at") @db.Timestamptz
+  undoReason     String?   @map("undo_reason")
+  undoneVersion  Int?      @map("undone_version")
+
+  account     CustomerAccountRecord       @relation(fields: [detailCode], references: [detailCode], onDelete: Restrict)
+  settlements CustomerAccountSettlement[]
+  entries     CustomerAccountEntry[]
+
+  @@unique([detailCode, position])
+  @@map("customer_account_opening_obligation")
 }
 
 // What was agreed for the part of a sales invoice no pro-forma stands behind

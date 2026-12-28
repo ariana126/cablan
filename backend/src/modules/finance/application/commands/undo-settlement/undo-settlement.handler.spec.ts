@@ -1,7 +1,9 @@
 import {
   accountSettling,
+  allocatedToSales,
   CUSTOMER_CODE,
   deposit,
+  owingFromBefore,
   prepaymentOf,
 } from '@finance/application/support/account-fixtures';
 import {
@@ -16,6 +18,7 @@ import {
   INVOICE_10800_SOURCE,
   invoiceWithTerms,
 } from '@finance/application/support/invoice-fixtures';
+import { CustomerAccount } from '@finance/domain/customer-account.aggregate';
 import { AllocationUndone } from '@finance/domain/events/allocation-undone.event';
 import { CustomerAccountChanged } from '@finance/domain/exceptions/customer-account-changed.exception';
 import { SettlementNotFound } from '@finance/domain/exceptions/settlement-not-found.exception';
@@ -159,6 +162,55 @@ describe('UndoSettlementHandler', () => {
         documentNumber: null,
         title: 'قسط 1 فاکتور inv-10800',
       });
+    });
+  });
+
+  it('names an opening obligation it takes an allocation off', async () => {
+    const fakes = accountWriteSources();
+    const account = owingFromBefore(
+      allocatedToSales(CustomerAccount.opened(CUSTOMER_CODE), 'rcp-520-1'),
+      { amount: 4_000_000n, dueDate: '2027-01-05' },
+    );
+    const [{ id }] = account.openingObligations();
+    account.allocate(
+      2,
+      'rcp-520-1',
+      deposit('520', 1_000_000n),
+      [
+        {
+          amount: 1_000_000n,
+          target: {
+            found: 'obligation',
+            obligation: account.openingTarget(id)!,
+          },
+        },
+      ],
+      {
+        by: { userId: 'u', name: 'یاشار' },
+        at: ACCOUNT_NOW,
+        customerName: null,
+      },
+    );
+    account.releaseEvents();
+    fakes.accounts.holds(account);
+    const sut = accountHandler(UndoSettlementHandler, fakes);
+
+    await sut.execute(
+      new UndoSettlementCommand(
+        CUSTOMER_CODE,
+        3,
+        'allocation',
+        account.settlements()[0].id,
+        'اشتباه ثبت شد',
+        KARIMI,
+      ),
+    );
+
+    const [event] = fakes.accounts.dispatched as AllocationUndone[];
+    expect(event.obligation).toEqual({
+      source: { document: 'opening', reference: CUSTOMER_CODE },
+      documentNumber: null,
+      title: 'تعهد اولیه',
     });
   });
 });

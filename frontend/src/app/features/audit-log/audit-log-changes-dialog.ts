@@ -77,6 +77,8 @@ const ACTED_LABELS: Readonly<Record<AppAuditAction, string>> = {
   ReceiptSetAside: 'دریافت کنار گذاشته‌شده',
   ReceiptBroughtBack: 'به فرآیند فروش بازگشته',
   OpeningCreditSet: 'اعتبار اولیه ثبت‌شده',
+  OpeningObligationsRecorded: 'تعهد اولیه ثبت‌شده',
+  OpeningObligationUndone: 'تعهد اولیه برگشته',
   ChequeReturnedToUnpaid: 'چک به پرداخت‌نشده برگشته',
   ChequeAwaitingCollection: 'چک در انتظار وصول گذاشته‌شده',
   InvoiceTermsRegistered: 'شرایط تسویه ثبت‌شده',

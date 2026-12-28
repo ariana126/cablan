@@ -16716,6 +16716,8 @@ paths:
                             - ReceiptSetAside
                             - ReceiptBroughtBack
                             - OpeningCreditSet
+                            - OpeningObligationsRecorded
+                            - OpeningObligationUndone
                             - ChequeReturnedToUnpaid
                             - ChequeAwaitingCollection
                             - ReturnDecided
@@ -16878,6 +16880,8 @@ paths:
                         - ReceiptSetAside
                         - ReceiptBroughtBack
                         - OpeningCreditSet
+                        - OpeningObligationsRecorded
+                        - OpeningObligationUndone
                         - ChequeReturnedToUnpaid
                         - ChequeAwaitingCollection
                         - ReturnDecided
@@ -21131,6 +21135,20 @@ paths:
                       detail:
                         type: string
                         example: این تعهد در این فاکتور یافت نشد.
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/opening-obligation-not-found
+                      title:
+                        type: string
+                        example: Opening Obligation Not Found
+                      status:
+                        type: number
+                        example: 404
+                      detail:
+                        type: string
+                        example: این تعهد اولیه یافت نشد.
         '409':
           description: >-
             The account changed since the version the user saw
@@ -21598,6 +21616,20 @@ paths:
                       detail:
                         type: string
                         example: این تعهد در این فاکتور یافت نشد.
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/opening-obligation-not-found
+                      title:
+                        type: string
+                        example: Opening Obligation Not Found
+                      status:
+                        type: number
+                        example: 404
+                      detail:
+                        type: string
+                        example: این تعهد اولیه یافت نشد.
         '409':
           description: >-
             The account changed since the version the user saw
@@ -23284,6 +23316,350 @@ paths:
       security:
         - bearer: []
       summary: Set the customer’s opening credit, with a reason (the System Admin only)
+      tags:
+        - Finance
+  /api/finance/customer-account/opening-obligations:
+    post:
+      operationId: CustomerAccountController_recordOpeningObligations
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecordOpeningObligationsDto'
+      responses:
+        '204':
+          description: Recorded
+        '400':
+          description: A malformed body (validation-error), or the write is refused
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - properties:
+                      type:
+                        type: string
+                        example: https://my-api-doc.dev/problems/validation-error
+                      title:
+                        type: string
+                        example: Validation Error
+                      status:
+                        type: number
+                        example: 400
+                      detail:
+                        type: string
+                        example: One or more fields failed validation.
+                      errors:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            field:
+                              type: string
+                              example: email
+                            message:
+                              type: string
+                              example: email must be an email
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/proforma-move-reason-required
+                      title:
+                        type: string
+                        example: Proforma Move Reason Required
+                      status:
+                        type: number
+                        example: 400
+                      detail:
+                        type: string
+                        example: دلیل را بنویسید.
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/opening-obligation-amount-zero
+                      title:
+                        type: string
+                        example: Opening Obligation Amount Zero
+                      status:
+                        type: number
+                        example: 400
+                      detail:
+                        type: string
+                        example: مبلغ هر تعهد اولیه باید بیشتر از صفر باشد.
+        '401':
+          description: ''
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: about:blank
+                  title:
+                    type: string
+                    example: Unauthorized
+                  status:
+                    type: number
+                    example: 401
+        '403':
+          description: The signed-in user’s role may not do this
+        '404':
+          description: >-
+            No pro-forma, receipt, sales return or invoice with terms from the
+            start date on names this detail code, and it has no account record
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: https://my-api-doc.dev/problems/customer-account-not-found
+                  title:
+                    type: string
+                    example: Customer Account Not Found
+                  status:
+                    type: number
+                    example: 404
+                  detail:
+                    type: string
+                    example: حساب این مشتری یافت نشد.
+        '409':
+          description: >-
+            The account changed since the version the user saw
+            (`expectedVersion`), or another write won the race
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: https://my-api-doc.dev/problems/customer-account-changed
+                  title:
+                    type: string
+                    example: Customer Account Changed
+                  status:
+                    type: number
+                    example: 409
+                  detail:
+                    type: string
+                    example: این حساب را کاربر دیگری تغییر داده است؛ دوباره ببینید.
+        '503':
+          description: Nosa, where the sales documents are kept, cannot be read
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: https://my-api-doc.dev/problems/sales-data-unavailable
+                  title:
+                    type: string
+                    example: Sales Data Unavailable
+                  status:
+                    type: number
+                    example: 503
+                  detail:
+                    type: string
+                    example: اطلاعات نوسا در دسترس نیست
+      security:
+        - bearer: []
+      summary: >-
+        Record what the customer owed from before finance’s start, one firm
+        obligation per row, with a reason (the System Admin only)
+      tags:
+        - Finance
+  /api/finance/customer-account/opening-obligation-undo:
+    post:
+      operationId: CustomerAccountController_undoOpeningObligation
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UndoOpeningObligationDto'
+      responses:
+        '204':
+          description: Undone
+        '400':
+          description: A malformed body (validation-error), or the write is refused
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - properties:
+                      type:
+                        type: string
+                        example: https://my-api-doc.dev/problems/validation-error
+                      title:
+                        type: string
+                        example: Validation Error
+                      status:
+                        type: number
+                        example: 400
+                      detail:
+                        type: string
+                        example: One or more fields failed validation.
+                      errors:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            field:
+                              type: string
+                              example: email
+                            message:
+                              type: string
+                              example: email must be an email
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/opening-obligation-already-undone
+                      title:
+                        type: string
+                        example: Opening Obligation Already Undone
+                      status:
+                        type: number
+                        example: 400
+                      detail:
+                        type: string
+                        example: این تعهد اولیه قبلاً برگشته است.
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/proforma-move-reason-required
+                      title:
+                        type: string
+                        example: Proforma Move Reason Required
+                      status:
+                        type: number
+                        example: 400
+                      detail:
+                        type: string
+                        example: دلیل را بنویسید.
+        '401':
+          description: ''
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: about:blank
+                  title:
+                    type: string
+                    example: Unauthorized
+                  status:
+                    type: number
+                    example: 401
+        '403':
+          description: The signed-in user’s role may not do this
+        '404':
+          description: The customer, or what the request names of its account, is not found
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/customer-account-not-found
+                      title:
+                        type: string
+                        example: Customer Account Not Found
+                      status:
+                        type: number
+                        example: 404
+                      detail:
+                        type: string
+                        example: حساب این مشتری یافت نشد.
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/opening-obligation-not-found
+                      title:
+                        type: string
+                        example: Opening Obligation Not Found
+                      status:
+                        type: number
+                        example: 404
+                      detail:
+                        type: string
+                        example: این تعهد اولیه یافت نشد.
+        '409':
+          description: >-
+            The account changed since the version the user saw, or something
+            settles the obligation
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/customer-account-changed
+                      title:
+                        type: string
+                        example: Customer Account Changed
+                      status:
+                        type: number
+                        example: 409
+                      detail:
+                        type: string
+                        example: این حساب را کاربر دیگری تغییر داده است؛ دوباره ببینید.
+                  - properties:
+                      type:
+                        type: string
+                        example: https://my-api-doc.dev/problems/obligation-settled
+                      title:
+                        type: string
+                        example: Obligation Settled
+                      status:
+                        type: number
+                        example: 409
+                      detail:
+                        type: string
+                        example: >-
+                          این تعهد تسویه شده است؛ ابتدا تخصیص‌های آن را
+                          برگردانید.
+                      obligations:
+                        type: array
+                        items:
+                          type: string
+                        example:
+                          - پیش‌پرداخت
+                          - قسط 1 فاکتور 10347
+        '503':
+          description: Nosa, where the sales documents are kept, cannot be read
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: https://my-api-doc.dev/problems/sales-data-unavailable
+                  title:
+                    type: string
+                    example: Sales Data Unavailable
+                  status:
+                    type: number
+                    example: 503
+                  detail:
+                    type: string
+                    example: اطلاعات نوسا در دسترس نیست
+      security:
+        - bearer: []
+      summary: >-
+        Undo an opening obligation, with a reason — while nothing settles it
+        (the System Admin only)
       tags:
         - Finance
   /api/finance/sales-plan:
@@ -26210,6 +26586,8 @@ components:
               - ReceiptSetAside
               - ReceiptBroughtBack
               - OpeningCreditSet
+              - OpeningObligationsRecorded
+              - OpeningObligationUndone
               - ChequeReturnedToUnpaid
               - ChequeAwaitingCollection
               - ReturnDecided
@@ -28986,6 +29364,20 @@ components:
             invoice (its reference once Nosa no longer holds an invoice with
             terms of its own)
           example: پیش‌پرداخت
+        opening:
+          type: boolean
+          description: >-
+            A debt from before finance’s start («تعهد اولیه»): behind no
+            pro-forma or invoice, all four of their fields null
+          example: false
+        openingDueDate:
+          type: string
+          format: date
+          nullable: true
+          description: >-
+            When an opening obligation is due, an undone one’s too; null for any
+            other
+          example: null
         amount:
           type: number
           description: In Rial
@@ -29026,6 +29418,8 @@ components:
         - invoiceNumber
         - obligationId
         - title
+        - opening
+        - openingDueDate
         - amount
         - dueDate
         - methods
@@ -29071,6 +29465,20 @@ components:
             invoice (its reference once Nosa no longer holds an invoice with
             terms of its own)
           example: پیش‌پرداخت
+        opening:
+          type: boolean
+          description: >-
+            A debt from before finance’s start («تعهد اولیه»): behind no
+            pro-forma or invoice, all four of their fields null
+          example: false
+        openingDueDate:
+          type: string
+          format: date
+          nullable: true
+          description: >-
+            When an opening obligation is due, an undone one’s too; null for any
+            other
+          example: null
         amount:
           type: number
           description: In Rial
@@ -29133,6 +29541,8 @@ components:
         - invoiceNumber
         - obligationId
         - title
+        - opening
+        - openingDueDate
         - amount
         - dueDate
         - methods
@@ -29246,6 +29656,20 @@ components:
             invoice (its reference once Nosa no longer holds an invoice with
             terms of its own)
           example: پیش‌پرداخت
+        opening:
+          type: boolean
+          description: >-
+            A debt from before finance’s start («تعهد اولیه»): behind no
+            pro-forma or invoice, all four of their fields null
+          example: false
+        openingDueDate:
+          type: string
+          format: date
+          nullable: true
+          description: >-
+            When an opening obligation is due, an undone one’s too; null for any
+            other
+          example: null
       required:
         - proformaReference
         - proformaNumber
@@ -29253,6 +29677,8 @@ components:
         - invoiceNumber
         - obligationId
         - title
+        - opening
+        - openingDueDate
     SettlementView:
       type: object
       properties:
@@ -29331,6 +29757,8 @@ components:
             - undo-return
             - free-proforma
             - undo-release
+            - record-opening-obligation
+            - undo-opening-obligation
           example: allocate
         by:
           type: string
@@ -29495,15 +29923,23 @@ components:
           type: string
           nullable: true
           description: >-
-            The obligation’s pro-forma; exactly one of proformaReference and
-            invoiceReference is given
+            The obligation’s pro-forma; exactly one of proformaReference,
+            invoiceReference and opening: true is given
           example: in-memory-2
         invoiceReference:
           type: string
           nullable: true
           description: >-
             The invoice whose own terms made the obligation; exactly one of
-            proformaReference and invoiceReference is given
+            proformaReference, invoiceReference and opening: true is given
+          example: null
+        opening:
+          type: boolean
+          nullable: true
+          description: >-
+            true when obligationId is an opening obligation of this account;
+            exactly one of proformaReference, invoiceReference and opening: true
+            is given
           example: null
         obligationId:
           type: string
@@ -29863,6 +30299,86 @@ components:
         - detailCode
         - expectedVersion
         - amount
+    OpeningObligationRowDto:
+      type: object
+      properties:
+        amount:
+          type: number
+          minimum: 0
+          maximum: 9007199254740991
+          description: >-
+            In Rial, a whole number ≥ 0; 0 is 400
+            opening-obligation-amount-zero, not a validation error
+          example: 10000000
+        dueDate:
+          type: string
+          format: date
+          description: 'Any day: an old debt may already be overdue'
+          example: '2027-01-05'
+      required:
+        - amount
+        - dueDate
+    RecordOpeningObligationsDto:
+      type: object
+      properties:
+        detailCode:
+          type: string
+          description: The customer’s detail code
+          example: 02/1/002
+        expectedVersion:
+          type: number
+          minimum: 0
+          description: >-
+            The account’s version the user saw (its page’s `version`); another
+            current version is 409 customer-account-changed
+          example: 1
+        reason:
+          type: string
+          nullable: true
+          maxLength: 500
+          description: >-
+            Why; trimmed. Required and not blank (400
+            proforma-move-reason-required, after the version)
+          example: اشتباه ثبت شد
+        rows:
+          minItems: 1
+          description: Each becomes a firm obligation of its own
+          type: array
+          items:
+            $ref: '#/components/schemas/OpeningObligationRowDto'
+      required:
+        - detailCode
+        - expectedVersion
+        - rows
+    UndoOpeningObligationDto:
+      type: object
+      properties:
+        detailCode:
+          type: string
+          description: The customer’s detail code
+          example: 02/1/002
+        expectedVersion:
+          type: number
+          minimum: 0
+          description: >-
+            The account’s version the user saw (its page’s `version`); another
+            current version is 409 customer-account-changed
+          example: 1
+        reason:
+          type: string
+          nullable: true
+          maxLength: 500
+          description: >-
+            Why; trimmed. Required and not blank (400
+            proforma-move-reason-required, after the version)
+          example: اشتباه ثبت شد
+        openingObligationId:
+          type: string
+          example: 9d0e3a52-1f4b-4c6e-8a7d-2b5c9e1f0a3d
+      required:
+        - detailCode
+        - expectedVersion
+        - openingObligationId
     SalesPlanRowView:
       type: object
       properties:

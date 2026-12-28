@@ -1,6 +1,7 @@
 import { Answerable } from '@serenity-js/core';
 import { By, PageElement, PageElements } from '@serenity-js/web';
 import { xpathLiteral } from './form-field';
+import { buttonIn, groupNamed, jalaliDateIn } from './proforma-page';
 
 const REASON = 'دلیل';
 const SUBMIT = 'ثبت';
@@ -41,6 +42,9 @@ const dialogNamed = (name: string) =>
   );
 
 const ALLOCATABLE = 'تعهدات قابل تخصیص';
+
+const openingRow = (dialog: Answerable<PageElement>, position: number) =>
+  groupNamed(dialog, `ردیف ${position}`);
 
 const allocatableTable = (dialog: Answerable<PageElement>) =>
   PageElement.located(By.role('table', { name: ALLOCATABLE, exact: true }))
@@ -203,4 +207,37 @@ export const CustomerAccountPage = {
     PageElements.located(By.css('tbody tr'))
       .of(allocatableTable(dialog))
       .describedAs(`«${ALLOCATABLE}» rows`),
+
+  /**
+   * The amount input of one allocatable row, found by the row: two opening obligations share their
+   * pro-forma and title cells, so no label tells them apart. Structural, ungated.
+   */
+  amountFieldOfTheRow: (row: Answerable<PageElement>) =>
+    PageElement.located(By.css('input'))
+      .of(row)
+      .describedAs('amount field of the row'),
+
+  /**
+   * ASSUMPTION (`docs/superpowers/plans/2026-12-28-finance-opening-obligations.md`): the dialog «ثبت
+   * تعهد اولیه» opens with one row; each is a group «ردیف N» holding «مبلغ (ریال)» and the shared
+   * Jalali date field «سررسید», and «افزودن ردیف» adds the next.
+   */
+  openingAmountField: (dialog: Answerable<PageElement>, position: number) =>
+    CustomerAccountPage.amountField(
+      openingRow(dialog, position),
+      'مبلغ (ریال)',
+    ),
+
+  openingDueDateField: (dialog: Answerable<PageElement>, position: number) =>
+    jalaliDateIn(openingRow(dialog, position), 'سررسید'),
+
+  addRowButton: (dialog: Answerable<PageElement>) =>
+    buttonIn(dialog, 'افزودن ردیف'),
+
+  /**
+   * ASSUMPTION: the button of that name inside one row of a table — the statement's «برگشت تعهد
+   * اولیه», which every opening obligation's row carries under the same name.
+   */
+  buttonOfTheRow: (row: Answerable<PageElement>, name: string) =>
+    buttonIn(row, name),
 };

@@ -16,6 +16,9 @@ import { CreditSpent } from '@finance/domain/events/credit-spent.event';
 import { CustomerAccountEvent } from '@finance/domain/events/customer-account-event';
 import { MovedToCredit } from '@finance/domain/events/moved-to-credit.event';
 import { OpeningCreditSet } from '@finance/domain/events/opening-credit-set.event';
+import { OpeningObligationSnapshot } from '@finance/domain/events/opening-obligation-snapshot';
+import { OpeningObligationUndone } from '@finance/domain/events/opening-obligation-undone.event';
+import { OpeningObligationsRecorded } from '@finance/domain/events/opening-obligations-recorded.event';
 import { ProformaMoneyFreed } from '@finance/domain/events/proforma-money-freed.event';
 import { ReceiptAllocated } from '@finance/domain/events/receipt-allocated.event';
 import { ReceiptAllocatedToSales } from '@finance/domain/events/receipt-allocated-to-sales.event';
@@ -38,7 +41,9 @@ const PART_SEPARATOR = '، ';
  * `reason` (only when given). A return's (area 7): `salesReturn` («مرجوعی 7811
  * فاکتور 10347»), then what it did — `obligations` (as `allocations`),
  * `credit`, `forecast` («20,000,000، 1405/12/19»). A pro-forma ended or reopened (area 7b):
- * `proforma` (its number), `credit`, `released`. Amounts grouped with «,», digits Latin.
+ * `proforma` (its number), `credit`, `released`. Opening obligations:
+ * `openingObligations` («4,000,000، 1405/10/15؛ …»), an undone one
+ * `openingObligation`. Amounts grouped with «,», digits Latin.
  */
 
 /** «<name> (<detailCode>)», or the code alone when the sales data gave no name. */
@@ -123,6 +128,33 @@ export function openingCreditSetChanges(
     },
     ...reasonLine(event),
   ];
+}
+
+/** Each row's amount and due date, then why. */
+export function openingObligationsRecordedChanges(
+  event: OpeningObligationsRecorded,
+): AuditChange[] {
+  return [
+    added(
+      'openingObligations',
+      event.rows.map((row) => openingText(row)).join(LINE_SEPARATOR),
+    ),
+    ...reasonLine(event),
+  ];
+}
+
+export function openingObligationUndoneChanges(
+  event: OpeningObligationUndone,
+): AuditChange[] {
+  return [
+    added('openingObligation', openingText(event.openingObligation)),
+    ...reasonLine(event),
+  ];
+}
+
+/** «4,000,000، 1405/10/15»: the amount, then the due date. */
+function openingText({ amount, dueDate }: OpeningObligationSnapshot): string {
+  return `${rials(amount)}${PART_SEPARATOR}${jalaliDayOf(dueDate)}`;
 }
 
 /** What the cheque had settled and, when it brought any, the credit moved back. */
@@ -223,14 +255,23 @@ function reasonLine(event: CustomerAccountEvent): AuditChange[] {
 
 /**
  * «<title> پیش‌فاکتور <number>» — the title alone when the sales data no
- * longer holds the pro-forma, and for an invoice's own obligation (area 3b),
- * whose title names its invoice already: «قسط 1 فاکتور 10800».
+ * longer holds the pro-forma, for an invoice's own obligation (area 3b),
+ * whose title names its invoice already: «قسط 1 فاکتور 10800», and for an
+ * opening obligation, which no document stands behind.
  */
 function obligationText(obligation: ObligationSnapshot): string {
-  return obligation.source.document === 'invoice' ||
-    obligation.documentNumber === null
-    ? obligation.title
-    : `${obligation.title} پیش‌فاکتور ${obligation.documentNumber}`;
+  const { source, title, documentNumber } = obligation;
+  switch (source.document) {
+    case 'proforma': {
+      return documentNumber === null
+        ? title
+        : `${title} پیش‌فاکتور ${documentNumber}`;
+    }
+    case 'invoice':
+    case 'opening': {
+      return title;
+    }
+  }
 }
 
 function amountsLine(rows: readonly SettledAmountSnapshot[]): string {
