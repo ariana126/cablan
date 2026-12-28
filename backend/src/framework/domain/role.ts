@@ -19,6 +19,9 @@ export enum Role {
   // finance module and nothing else; the system admin reaches it too.
   SalesAccountant = 'sales_accountant',
   SalesManager = 'sales_manager',
+  // «خزانه‌دار»: reaches finance's receipt triage only, and nothing else in
+  // finance or outside it.
+  Treasurer = 'treasurer',
 }
 
 /**
@@ -47,11 +50,18 @@ export const PRODUCTION_OVERSIGHT_ROLES: readonly Role[] =
   PRODUCTION_ROLES.filter((role) => role !== Role.QcInspector);
 
 /**
- * Who reaches finance (ADR 0012): the system admin and the two sales roles,
- * who reach nothing else.
+ * Who reaches the sales side of finance (ADR 0012): the system admin and the
+ * two sales roles, who reach nothing else. Not the treasurer, whose part is
+ * `RECEIPT_TRIAGE_ROLES`.
  */
 export const FINANCE_ROLES: readonly Role[] = [
   Role.SystemAdmin,
   Role.SalesAccountant,
   Role.SalesManager,
+];
+
+/** Who decides what each customer receipt is for («دریافت پرداخت»): the system admin and the treasurer. */
+export const RECEIPT_TRIAGE_ROLES: readonly Role[] = [
+  Role.SystemAdmin,
+  Role.Treasurer,
 ];

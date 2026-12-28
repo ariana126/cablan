@@ -346,7 +346,7 @@ describe('ListProformasHandler with bounced cheques (area 5)', () => {
 
     const [undecided] = await sut.execute();
     expect(salesDocuments.receiptReads).toBe(1);
-    account.awaitCheque(1, RECEIVED.reference, bounced(RECEIVED), 'دلیل', {
+    account.awaitCheque(2, RECEIVED.reference, bounced(RECEIVED), 'دلیل', {
       by: { userId: 'u', name: 'یاشار' },
       at: AT,
       customerName: null,

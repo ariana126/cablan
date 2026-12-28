@@ -75,11 +75,14 @@ const PM_STAFF = [...TECHNICAL_MANAGERS, Role.pm_inspector] as const;
  * the assignments and reading the records is `MANAGERS`' (the API's `QC_MANAGER_ROLES`). */
 const QC_RECORDERS = [...MANAGERS, Role.qc_inspector] as const;
 /**
- * Who reaches finance (ADR 0012) — the API's finance roles: the two sales roles, who reach nothing
- * outside it (like the maintenance roles outside maintenance), and the System Admin. No other role,
- * the Factory Manager included.
+ * Who reaches sales' finance pages (ADR 0012) — the API's finance roles: the two sales roles, who reach
+ * nothing outside them (like the maintenance roles outside maintenance), and the System Admin. No other
+ * role, the Factory Manager and the treasurer included.
  */
 const FINANCE_STAFF = [Role.system_admin, Role.sales_accountant, Role.sales_manager] as const;
+/** Who decides which receipts are sales' (the API's `RECEIPT_TRIAGE_ROLES`). The treasurer reaches
+ * nothing else, sales' finance pages included, and sales never reaches the triage. */
+const RECEIPT_TRIAGERS = [Role.system_admin, Role.treasurer] as const;
 /** Every signed-in role, whatever it may reach. */
 const ANY_ROLE = Object.values(Role);
 
@@ -178,6 +181,7 @@ const WORK_AREAS: readonly NavigationCategory[] = [
     ),
     // Area 8: the cheques received, whoever's.
     page('finance/cheques', 'چک‌های دریافتی', FINANCE_STAFF, [], 'finance'),
+    page('finance/receipt-triage', 'دریافت پرداخت', RECEIPT_TRIAGERS, [], 'finance'),
   ]),
 ];
 
@@ -475,6 +479,7 @@ const SHORTCUTS: Readonly<Record<Role, readonly ShortcutRule[]>> = {
   // Finance area 0 (ADR 0012): shown only while finance is on, like the System Admin's.
   [Role.sales_accountant]: [to('finance/proformas')],
   [Role.sales_manager]: [to('finance/proformas')],
+  [Role.treasurer]: [to('finance/receipt-triage')],
   // Issue #130.
   [Role.factory_manager]: [
     to('orders'),

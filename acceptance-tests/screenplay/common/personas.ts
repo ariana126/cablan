@@ -135,6 +135,14 @@ const personas: Record<string, Persona> = {
     password: 'Karimi-P@ss1',
     role: 'مدیر فروش',
   },
+  // Finance's receipt triage: the treasurer, who reaches «دریافت پرداخت» and nothing else, in
+  // finance or outside it. The older outlines that list personas don't name him.
+  محمد: {
+    displayName: 'محمد',
+    username: 'mohammad',
+    password: 'Mohammad-P@ss1',
+    role: 'خزانه‌دار',
+  },
 };
 
 /**

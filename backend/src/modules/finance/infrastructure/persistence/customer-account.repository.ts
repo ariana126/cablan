@@ -9,12 +9,11 @@ import { TransactionHost } from '@nestjs-cls/transactional';
 import { TransactionalAdapterPrisma } from '@nestjs-cls/transactional-adapter-prisma';
 
 import {
-  broughtBackColumns,
   chequeWaitRow,
   CUSTOMER_ACCOUNT_INCLUDE,
   entryRow,
+  receiptDecisionRow,
   returnDecisionRow,
-  setAsideRow,
   settlementRow,
   toAccountState,
   undoColumns,
@@ -23,13 +22,12 @@ import { isUniqueViolation } from './unique-violation';
 
 /**
  * Customer accounts (area 4) in `customer_account`, their settlements in
- * `customer_account_settlement`, their set-asides in
- * `customer_account_set_aside` (each inserted once, then only undone or
- * brought back), their waits for bounced cheques (area 5) in
- * `customer_account_cheque_wait`, their return decisions (area 7, inserted
- * once, then only undone) in `customer_account_return_decision` and their
- * history in
- * `customer_account_entry` (both appended).
+ * `customer_account_settlement` and their return decisions (area 7) in
+ * `customer_account_return_decision` (each inserted once, then only undone),
+ * what their receipts were decided to be for in
+ * `customer_account_receipt_decision`, their waits for bounced cheques (area
+ * 5) in `customer_account_cheque_wait` and their history in
+ * `customer_account_entry` (all three appended).
  * Not a `PrismaEntityRepository`: a save is area 1's conditional write. The
  * row's `version` is its number of writes; a save inserts the row (a first
  * write) or updates it only where the version is still the one loaded —
@@ -77,7 +75,7 @@ export class PrismaCustomerAccountRepository extends CustomerAccountRepository {
         await this.writeRecord(account);
         await this.writeReturnDecisions(account);
         await this.writeSettlements(account);
-        await this.writeSetAsides(account);
+        await this.writeReceiptDecisions(account);
         await this.writeChequeWaits(account);
         const entries = account.entriesSinceLoad();
         const stored = account.entries().length - entries.length;
@@ -177,29 +175,15 @@ export class PrismaCustomerAccountRepository extends CustomerAccountRepository {
     }
   }
 
-  /** The new ones after those stored; those brought back since, only while still in force in the store. */
-  private async writeSetAsides(account: CustomerAccount): Promise<void> {
-    const detailCode = account.detailCode();
-    const made = account.setAsidesSinceLoad();
-    const stored = account.setAsides().length - made.length;
-    await this.txHost.tx.customerAccountSetAside.createMany({
-      data: made.map((setAside, index) =>
-        setAsideRow(detailCode, setAside, stored + index),
+  /** The new ones after those stored; a stored one never changes. */
+  private async writeReceiptDecisions(account: CustomerAccount): Promise<void> {
+    const made = account.decisionsSinceLoad();
+    const stored = account.triageDecisions().length - made.length;
+    await this.txHost.tx.customerAccountReceiptDecision.createMany({
+      data: made.map((decision, index) =>
+        receiptDecisionRow(account.detailCode(), decision, stored + index),
       ),
     });
-    for (const setAside of account.setAsidesBroughtBackSinceLoad()) {
-      const { count } = await this.txHost.tx.customerAccountSetAside.updateMany(
-        {
-          where: { id: setAside.id, detailCode, broughtBackAt: null },
-          data: broughtBackColumns(setAside.broughtBack),
-        },
-      );
-      if (count === 0) {
-        throw new Error(
-          `Set-aside ${setAside.id} of account ${detailCode} was already brought back in the store`,
-        );
-      }
-    }
   }
 
   /** The new ones after those stored; a stored one never changes. */

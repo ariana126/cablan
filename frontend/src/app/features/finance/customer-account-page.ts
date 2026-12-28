@@ -67,7 +67,6 @@ import {
   accountHeading,
   allocateTitle,
   awaitCollectionTitle,
-  bringBackTitle,
   chequeStateText,
   historyEntryText,
   moveToCreditTitle,
@@ -76,10 +75,8 @@ import {
   receiptFlagsText,
   receiptKindText,
   receiptLabels,
-  receiptStateText,
   returnToUnpaidTitle,
   SET_OPENING_CREDIT,
-  setAsideTitle,
   settlementText,
   SPEND_CREDIT,
   undoSettlementTitle,
@@ -110,7 +107,6 @@ const RECEIPT_COLUMNS = [
   'allocated',
   'toCredit',
   'unallocated',
-  'state',
   'flags',
   'actions',
 ];
@@ -357,10 +353,6 @@ type Failure = 'not-found' | 'sales-data-unavailable' | 'forbidden' | 'other';
                     <span class="cell-end">{{ receipt.unallocated | persianNumber }}</span>
                   </td>
                 </ng-container>
-                <ng-container matColumnDef="state">
-                  <th mat-header-cell *matHeaderCellDef>وضعیت</th>
-                  <td mat-cell *matCellDef="let receipt">{{ receiptState(receipt) }}</td>
-                </ng-container>
                 <ng-container matColumnDef="flags">
                   <th mat-header-cell *matHeaderCellDef>هشدار</th>
                   <td mat-cell *matCellDef="let receipt" class="receipt__flags">
@@ -421,39 +413,11 @@ type Failure = 'not-found' | 'sales-data-unavailable' | 'forbidden' | 'other';
                           انتقال به اعتبار
                         </button>
                       }
-                      @if (receipt.canSetAside) {
-                        <button
-                          matButton
-                          type="button"
-                          class="button--small"
-                          [attr.aria-label]="setAsideLabel(receipt)"
-                          (click)="setAside(current, receipt)"
-                        >
-                          <mat-icon appIcon="block" />
-                          خارج کردن
-                        </button>
-                      }
-                      @if (receipt.canBringBack) {
-                        <button
-                          matButton
-                          type="button"
-                          class="button--small"
-                          [attr.aria-label]="bringBackLabel(receipt)"
-                          (click)="bringBack(current, receipt)"
-                        >
-                          <mat-icon appIcon="retry" />
-                          بازگرداندن
-                        </button>
-                      }
                     </div>
                   </td>
                 </ng-container>
                 <tr mat-header-row *matHeaderRowDef="receiptColumns"></tr>
-                <tr
-                  mat-row
-                  *matRowDef="let receipt; columns: receiptColumns"
-                  [class.receipt--aside]="receipt.setAside !== null"
-                ></tr>
+                <tr mat-row *matRowDef="let receipt; columns: receiptColumns"></tr>
               </table>
             }
             <app-rows-paginator sheetFooter [rows]="pagedReceipts" />
@@ -809,24 +773,6 @@ export class CustomerAccountPage {
     });
   }
 
-  protected setAside(account: AppCustomerAccount, receipt: AppReceipt): void {
-    const seen = this.seen(account);
-    this.openReason(account, {
-      title: setAsideTitle(this.labelOf(receipt)),
-      intro: 'این دریافت در فرآیند فروش حساب نمی‌شود: نه تخصیص می‌یابد و نه به اعتبار می‌رود.',
-      send: (reason) => this.gateway.setAside(seen, receipt.reference, reason),
-    });
-  }
-
-  protected bringBack(account: AppCustomerAccount, receipt: AppReceipt): void {
-    const seen = this.seen(account);
-    this.openReason(account, {
-      title: bringBackTitle(this.labelOf(receipt)),
-      intro: 'این دریافت دوباره در فرآیند فروش حساب می‌شود.',
-      send: (reason) => this.gateway.bringBack(seen, receipt.reference, reason),
-    });
-  }
-
   protected returnToUnpaid(account: AppCustomerAccount, receipt: AppReceipt): void {
     const seen = this.seen(account);
     this.openReason(account, {
@@ -958,14 +904,6 @@ export class CustomerAccountPage {
     return moveToCreditTitle(this.labelOf(receipt));
   }
 
-  protected setAsideLabel(receipt: AppReceipt): string {
-    return setAsideTitle(this.labelOf(receipt));
-  }
-
-  protected bringBackLabel(receipt: AppReceipt): string {
-    return bringBackTitle(this.labelOf(receipt));
-  }
-
   protected returnToUnpaidLabel(receipt: AppReceipt): string {
     return returnToUnpaidTitle(this.labelOf(receipt));
   }
@@ -1027,10 +965,6 @@ export class CustomerAccountPage {
 
   protected receiptDescription(receipt: AppReceipt): string {
     return receiptDescriptionText(receipt);
-  }
-
-  protected receiptState(receipt: AppReceipt): string {
-    return receiptStateText(receipt);
   }
 
   protected receiptFlags(receipt: AppReceipt): string {

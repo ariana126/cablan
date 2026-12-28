@@ -29,6 +29,7 @@ const MAIN_MENU_TRAILS: Record<string, readonly string[]> = {
   // ASSUMPTION until the frontend draws them (area 8's pinned contract).
   پیگیری‌ها: ['مالی'],
   'چک‌های دریافتی': ['مالی'],
+  'دریافت پرداخت': ['مالی'],
 };
 
 const trailTo = (page: string): readonly string[] => {

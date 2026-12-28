@@ -10,7 +10,7 @@ const WARNINGS = 'هشدارها';
  * Lean Page Object for one customer's account page, `/finance/customer-accounts/:detailCode`
  * (finance area 4; markup contract pinned in
  * `docs/superpowers/plans/2026-12-21-finance-receipts-credit.md`, "UI markup contract"), and its
- * dialogs: allocate, move to credit, spend credit, the undos, set aside / bring back, opening credit.
+ * dialogs: allocate, move to credit, spend credit, the undos, opening credit.
  * Locates elements and reports what they say — nothing else; the behaviour lives in
  * `screenplay/finance/receipts-and-credit.ts`.
  *
@@ -135,9 +135,8 @@ export const CustomerAccountPage = {
 
   /**
    * ASSUMPTION: every action is a button named exactly — a receipt row's «تخصیص <label>», «انتقال
-   * <label> به اعتبار», «خارج کردن <label> از فرآیند فروش», «بازگرداندن <label> به فرآیند فروش»; an
-   * active settlement's «برگشت <settlement>»; the page's «تسویه از اعتبار» and (System Admin only)
-   * «ثبت اعتبار اولیه». An action not allowed has no button.
+   * <label> به اعتبار»; an active settlement's «برگشت <settlement>»; the page's «تسویه از اعتبار» and
+   * (System Admin only) «ثبت اعتبار اولیه». An action not allowed has no button.
    *
    * ASSUMPTION (area 5, `docs/superpowers/plans/2026-12-22-finance-cheques.md`): a bounced cheque's
    * row adds «برگشت <label> به پرداخت‌نشده» and «در انتظار وصول <label>».
@@ -177,7 +176,7 @@ export const CustomerAccountPage = {
       .of(dialog)
       .describedAs(`«${label}» field`),
 
-  /** ASSUMPTION: the textarea «دلیل» of the undo, set-aside, bring-back and opening-credit dialogs. */
+  /** ASSUMPTION: the textarea «دلیل» of the undo and opening-credit dialogs. */
   reasonField: (dialog: Answerable<PageElement>) =>
     PageElement.located(By.role('textbox', { name: REASON, exact: true }))
       .of(dialog)

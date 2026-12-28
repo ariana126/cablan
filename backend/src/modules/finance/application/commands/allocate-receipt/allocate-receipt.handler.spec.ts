@@ -2,6 +2,7 @@ import { CustomerAccountNotFound } from '@finance/application/exceptions';
 import { customerLockKey } from '@finance/application/service/customer-lock';
 import {
   accountSettling,
+  allocatedToSales,
   CUSTOMER_CODE,
   CUSTOMER_NAME,
   deposit,
@@ -33,6 +34,7 @@ import { ObligationNotFound } from '@finance/domain/exceptions/obligation-not-fo
 import { ObligationOfAnotherCustomer } from '@finance/domain/exceptions/obligation-of-another-customer.exception';
 import { ProformaSettledFromAnotherAccount } from '@finance/domain/exceptions/proforma-settled-from-another-account.exception';
 import { ReceiptNotFound } from '@finance/domain/exceptions/receipt-not-found.exception';
+import { ReceiptNotToSales } from '@finance/domain/exceptions/receipt-not-to-sales.exception';
 import { SalesInvoiceNotFound } from '@finance/domain/exceptions/sales-invoice-not-found.exception';
 import { SettlementProformaNotFound } from '@finance/domain/exceptions/settlement-proforma-not-found.exception';
 import { ProformaStatus } from '@finance/domain/proforma-status.aggregate';
@@ -44,8 +46,14 @@ import { AllocateReceiptHandler } from './allocate-receipt.handler';
 
 const APPROVED_AT = new Date('2026-12-03T06:30:00.000Z');
 
-async function makeSut() {
+/** Receipt 520 of the customer's, allocated to sales (version 1) unless `pending`. */
+async function makeSut({ pending = false } = {}) {
   const fakes = accountWriteSources();
+  if (!pending) {
+    fakes.accounts.holds(
+      allocatedToSales(CustomerAccount.opened(CUSTOMER_CODE), 'rcp-520-1'),
+    );
+  }
   const record = approvedWithBrdTerms(APPROVED_AT);
   await fakes.statuses.save(record);
   fakes.salesDocuments.receives(deposit('520', 30_000_000n));
@@ -68,7 +76,7 @@ function allocate(
 ): AllocateReceiptCommand {
   return new AllocateReceiptCommand(
     overrides.detailCode ?? CUSTOMER_CODE,
-    overrides.expectedVersion ?? 0,
+    overrides.expectedVersion ?? 1,
     overrides.receipt ?? 'rcp-520-1',
     rows.map((row) => ({
       source: { document: 'proforma' as const, reference: 'ref-1' },
@@ -80,6 +88,12 @@ function allocate(
 
 async function makeInvoiceSut(invoice = INVOICE_10800) {
   const made = await makeSut();
+  made.accounts.holds(
+    allocatedToSales(
+      CustomerAccount.opened(INVOICE_CUSTOMER.detailCode),
+      'rcp-520-1',
+    ),
+  );
   const agreement = invoiceWithTerms(invoice);
   made.agreements.holds(agreement);
   made.salesDocuments.holdsInvoices(invoice);
@@ -117,18 +131,18 @@ describe('AllocateReceiptHandler', () => {
     );
 
     const saved = (await accounts.find(CUSTOMER_CODE))!;
-    expect(saved.version()).toBe(1);
+    expect(saved.version()).toBe(2);
     expect(
       saved.settledOn({
         source: { document: 'proforma', reference: 'ref-1' },
         obligationId: prepaymentId,
       }),
     ).toBe(13_000_000n);
-    expect(saved.entries()[0].by).toEqual({
+    expect(saved.entries().at(-1)?.by).toEqual({
       userId: KARIMI.asString(),
       name: 'کریمی',
     });
-    expect(saved.entries()[0].at).toEqual(ACCOUNT_NOW);
+    expect(saved.entries().at(-1)?.at).toEqual(ACCOUNT_NOW);
     const [event] = accounts.dispatched as ReceiptAllocated[];
     expect(event).toBeInstanceOf(ReceiptAllocated);
     expect(event.customerName).toBe(CUSTOMER_NAME);
@@ -190,12 +204,31 @@ describe('AllocateReceiptHandler', () => {
   });
 
   it('opens the account of a customer known by a pro-forma alone, then looks for the receipt', async () => {
-    const { sut, salesDocuments, prepaymentId } = await makeSut();
+    const { sut, salesDocuments, prepaymentId } = await makeSut({
+      pending: true,
+    });
     salesDocuments.receives();
 
     await expect(
-      sut.execute(allocate([{ obligationId: prepaymentId, amount: 1n }])),
+      sut.execute(
+        allocate([{ obligationId: prepaymentId, amount: 1n }], {
+          expectedVersion: 0,
+        }),
+      ),
     ).rejects.toThrow(ReceiptNotFound);
+  });
+
+  it('refuses a receipt the treasurer has not decided on, saving nothing', async () => {
+    const { sut, accounts, prepaymentId } = await makeSut({ pending: true });
+
+    await expect(
+      sut.execute(
+        allocate([{ obligationId: prepaymentId, amount: 1n }], {
+          expectedVersion: 0,
+        }),
+      ),
+    ).rejects.toThrow(ReceiptNotToSales);
+    expect(accounts.saves).toBe(0);
   });
 
   it('refuses a receipt of the customer dated before the start date as not found', async () => {
@@ -296,8 +329,11 @@ describe('AllocateReceiptHandler', () => {
   it('refuses a save that lost the race to another write on the account', async () => {
     const { sut, accounts, prepaymentId } = await makeSut();
     accounts.commitsBeforeNextSave(() => {
-      const other = CustomerAccount.opened(CUSTOMER_CODE);
-      other.setAside(0, 'rcp-999-1', deposit('999', 1n), 'دلیل', {
+      const other = allocatedToSales(
+        CustomerAccount.opened(CUSTOMER_CODE),
+        'rcp-520-1',
+      );
+      other.setAsideReceipt(1, 'rcp-999-1', deposit('999', 1n), 'دلیل', {
         by: { userId: 'u', name: 'یاشار' },
         at: ACCOUNT_NOW,
         customerName: null,

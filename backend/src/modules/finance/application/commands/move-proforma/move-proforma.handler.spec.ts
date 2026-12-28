@@ -391,7 +391,7 @@ describe('MoveProformaHandler ending a paid pro-forma (area 7b)', () => {
     expect([saved?.status(), saved?.version()]).toEqual(['void', 4]);
     const account = await accounts.find(CUSTOMER_CODE);
     expect([account?.version(), account?.creditBalance()]).toEqual([
-      2,
+      3,
       20_000_000n,
     ]);
     expect(accounts.dispatched).toEqual([
@@ -541,7 +541,7 @@ describe('MoveProformaHandler ending a paid pro-forma (area 7b)', () => {
     const saves = statuses.saves;
     accounts.commitsBeforeNextSave(() => {
       const account = accountSettling(prepaymentOf(record), 1n, NOW);
-      account.setOpeningCredit(1, 5n, 'مانده قبلی', {
+      account.setOpeningCredit(2, 5n, 'مانده قبلی', {
         by: { userId: 'user-9', name: 'فرهادی' },
         at: NOW,
         customerName: null,
@@ -567,7 +567,7 @@ describe('MoveProformaHandler reopening (area 7b)', () => {
     expect(saved?.status()).toBe('approved');
     const account = await accounts.find(CUSTOMER_CODE);
     expect([account?.version(), account?.creditBalance()]).toEqual([
-      3,
+      4,
       20_000_000n,
     ]);
     expect(account?.activeSettlements().map((each) => each.kind)).toEqual([

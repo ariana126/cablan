@@ -14,7 +14,6 @@ import {
   allocateTitle,
   amountFieldLabel,
   awaitCollectionTitle,
-  bringBackTitle,
   chequeStateText,
   historyEntryText,
   moveToCreditTitle,
@@ -25,9 +24,7 @@ import {
   receiptFlagsText,
   receiptKindText,
   receiptLabels,
-  receiptStateText,
   returnToUnpaidTitle,
-  setAsideTitle,
   settlementText,
   undoSettlementTitle,
 } from './account-labels';
@@ -46,12 +43,9 @@ const RECEIPT: AppReceipt = {
   allocated: 0,
   toCredit: 0,
   unallocated: 20000000,
-  setAside: null,
   flags: [],
   canAllocate: true,
   canMoveToCredit: true,
-  canSetAside: true,
-  canBringBack: false,
   canReturnToUnpaid: false,
   canAwaitCollection: false,
 };
@@ -230,17 +224,13 @@ describe('the customer account vocabulary', () => {
     expect(receiptFlagsText(RECEIPT)).toBe('-');
   });
 
-  it('reads a receipt’s kind, description and state, «-» for nothing', () => {
+  it('reads a receipt’s kind and description, «-» for nothing', () => {
     expect(receiptKindText(RECEIPT)).toBe('نقد/واریز');
     expect(receiptKindText(CHEQUE)).toBe('چک');
     expect(receiptKindText(GONE)).toBe('-');
     expect(receiptDescriptionText(RECEIPT)).toBe('واریز به ملی 6007');
     expect(receiptDescriptionText(CHEQUE)).toBe('-');
     expect(receiptDescriptionText(GONE)).toBe('rcp-410-1 (در نوسا یافت نشد)');
-    expect(receiptStateText(RECEIPT)).toBe('-');
-    expect(receiptStateText({ ...RECEIPT, setAside: { by: 'فرهادی', at: '', reason: 'مس' } })).toBe(
-      'خارج از فرآیند فروش',
-    );
   });
 
   describe('receipt labels', () => {
@@ -281,8 +271,6 @@ describe('the customer account vocabulary', () => {
   it('titles the receipt dialogs exactly as their buttons are named', () => {
     expect(allocateTitle('دریافت سند 520')).toBe('تخصیص دریافت سند 520');
     expect(moveToCreditTitle('چک 594227')).toBe('انتقال چک 594227 به اعتبار');
-    expect(setAsideTitle('دریافت سند 520')).toBe('خارج کردن دریافت سند 520 از فرآیند فروش');
-    expect(bringBackTitle('دریافت سند 520')).toBe('بازگرداندن دریافت سند 520 به فرآیند فروش');
   });
 
   it('names an obligation’s amount field by its title and pro-forma', () => {
@@ -430,12 +418,6 @@ describe('the customer account vocabulary', () => {
         'undo-credit-spend',
         { receipt: null },
         'برگشت خرج اعتبار برای پیش‌پرداخت پیش‌فاکتور 1405090801: ۱۳٬۰۰۰٬۰۰۰',
-      ],
-      ['set-aside', { amount: null, obligation: null }, 'خارج کردن دریافت سند 520 از فرآیند فروش'],
-      [
-        'bring-back',
-        { amount: null, obligation: null },
-        'بازگرداندن دریافت سند 520 به فرآیند فروش',
       ],
       [
         'set-opening-credit',

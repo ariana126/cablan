@@ -13,7 +13,8 @@ export type SystemRole =
   | 'بازرس PM'
   | 'مدیر کارخانه'
   | 'حسابدار فروش'
-  | 'مدیر فروش';
+  | 'مدیر فروش'
+  | 'خزانه‌دار';
 
 const allSystemRoles: SystemRole[] = [
   'مدیر سیستم',
@@ -25,6 +26,7 @@ const allSystemRoles: SystemRole[] = [
   'مدیر کارخانه',
   'حسابدار فروش',
   'مدیر فروش',
+  'خزانه‌دار',
 ];
 
 /**
@@ -48,6 +50,8 @@ const apiRoleBySystemRole: Record<SystemRole, string> = {
   // Finance, area 0 (ADR 0012, `docs/superpowers/plans/2026-12-08-finance-shell.md`).
   'حسابدار فروش': 'sales_accountant',
   'مدیر فروش': 'sales_manager',
+  // Finance's receipt triage (`docs/superpowers/specs/2026-12-28-finance-receipt-triage-design.md`).
+  خزانه‌دار: 'treasurer',
 };
 
 export const apiRoleFor = (role: SystemRole): string =>

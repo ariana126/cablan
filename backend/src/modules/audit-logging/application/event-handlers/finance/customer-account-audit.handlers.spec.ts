@@ -13,7 +13,7 @@ import { CreditSpent } from '@finance/domain/events/credit-spent.event';
 import { MovedToCredit } from '@finance/domain/events/moved-to-credit.event';
 import { OpeningCreditSet } from '@finance/domain/events/opening-credit-set.event';
 import { ReceiptAllocated } from '@finance/domain/events/receipt-allocated.event';
-import { ReceiptBroughtBack } from '@finance/domain/events/receipt-brought-back.event';
+import { ReceiptAllocatedToSales } from '@finance/domain/events/receipt-allocated-to-sales.event';
 import { ReceiptSetAside } from '@finance/domain/events/receipt-set-aside.event';
 import { ReturnDecided } from '@finance/domain/events/return-decided.event';
 import { ReturnDecisionUndone } from '@finance/domain/events/return-decision-undone.event';
@@ -28,7 +28,7 @@ import { CreditSpentAuditHandler } from './credit-spent.handler';
 import { MovedToCreditAuditHandler } from './moved-to-credit.handler';
 import { OpeningCreditSetAuditHandler } from './opening-credit-set.handler';
 import { ReceiptAllocatedAuditHandler } from './receipt-allocated.handler';
-import { ReceiptBroughtBackAuditHandler } from './receipt-brought-back.handler';
+import { ReceiptAllocatedToSalesAuditHandler } from './receipt-allocated-to-sales.handler';
 import { ReceiptSetAsideAuditHandler } from './receipt-set-aside.handler';
 import { ReturnDecidedAuditHandler } from './return-decided.handler';
 import { ReturnDecisionUndoneAuditHandler } from './return-decision-undone.handler';
@@ -236,19 +236,40 @@ describe('customer account audit handlers (finance area 4)', () => {
     ]);
   });
 
-  it('projects a set-aside and a bring-back with the receipt and the reason', async () => {
+  it('projects a set-aside with the receipt and the reason', async () => {
     expect(
       await actionAndLines(
         ReceiptSetAsideAuditHandler,
-        new ReceiptSetAside(CODE, NAME, 'اشتباه ثبت شد', RECEIPT),
+        new ReceiptSetAside(CODE, NAME, 'اشتباه ثبت شد', RECEIPT, 'pending'),
       ),
     ).toEqual([AuditAction.ReceiptSetAside, [RECEIPT_LINE, REASON_LINE]]);
+  });
+
+  it('projects a receipt’s allocation to sales with the receipt, and the reason when it was set aside', async () => {
+    expect(
+      await projected(
+        ReceiptAllocatedToSalesAuditHandler,
+        new ReceiptAllocatedToSales(CODE, NAME, null, RECEIPT, 'pending'),
+      ),
+    ).toEqual([
+      AuditRecordType.CustomerAccount,
+      CODE,
+      'ReceiptAllocatedToSales',
+      [RECEIPT_LINE],
+      SUBJECT,
+    ]);
     expect(
       await actionAndLines(
-        ReceiptBroughtBackAuditHandler,
-        new ReceiptBroughtBack(CODE, NAME, 'اشتباه ثبت شد', RECEIPT),
+        ReceiptAllocatedToSalesAuditHandler,
+        new ReceiptAllocatedToSales(
+          CODE,
+          NAME,
+          'اشتباه ثبت شد',
+          RECEIPT,
+          'set-aside',
+        ),
       ),
-    ).toEqual([AuditAction.ReceiptBroughtBack, [RECEIPT_LINE, REASON_LINE]]);
+    ).toEqual(['ReceiptAllocatedToSales', [RECEIPT_LINE, REASON_LINE]]);
   });
 
   describe('a bounced cheque (area 5)', () => {

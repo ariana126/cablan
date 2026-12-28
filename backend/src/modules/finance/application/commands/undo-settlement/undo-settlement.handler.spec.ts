@@ -44,7 +44,7 @@ async function makeSut() {
 function undo(id: string, kind: 'allocation' | 'credit-spend' = 'allocation') {
   return new UndoSettlementCommand(
     CUSTOMER_CODE,
-    1,
+    2,
     kind,
     id,
     'اشتباه ثبت شد',

@@ -162,6 +162,40 @@ describe('readSalesStanding', () => {
       ).toEqual(flags);
     });
 
+    it('still flags the bounced cheque that paid it once Nosa moves the cheque to another customer, where it is pending', async () => {
+      const record = convertedProforma(AT);
+      const { salesDocuments, accounts, read } = await makeSut(record);
+      const received = cheque('530', '594227', 30_000_000n);
+      salesDocuments.receives({
+        ...bounced(received),
+        customer: INVOICE_CUSTOMER,
+      });
+      await accounts.save(
+        accountSettling(
+          prepaymentOf(record),
+          30_000_000n,
+          AT,
+          CUSTOMER_CODE,
+          undefined,
+          received,
+        ),
+      );
+
+      const { proformas, receipts } = await read();
+
+      expect(proformas[0].flags).toContain('bounced-cheque');
+      expect(receipts).toEqual([
+        {
+          reference: received.reference,
+          receipt: null,
+          customer: CUSTOMER,
+          used: 30_000_000n,
+          unallocated: 0n,
+          bouncedFlag: null,
+        },
+      ]);
+    });
+
     it('gives its status and validity date, awaiting without a record', async () => {
       const { salesDocuments, read } = await makeSut();
       salesDocuments.answers(CONVERSION_PROFORMA, other({ validUntil: null }));
@@ -322,6 +356,24 @@ describe('readSalesStanding', () => {
         { status: 'before-start', customer: nobody, invoice: null },
       ]);
     });
+  });
+
+  it('names a customer as a pending receipt does, though it counts nothing of it', async () => {
+    const { salesDocuments, accounts, read } = await makeSut();
+    const nobody = { detailCode: '02/9/900', name: 'سیم‌ساز' };
+    salesDocuments.receives(deposit('520', 30_000_000n, { customer: nobody }));
+    const account = CustomerAccount.opened(nobody.detailCode);
+    account.setOpeningCredit(0, 1000n, 'مانده', {
+      by: { userId: 'u', name: 'یاشار' },
+      at: AT,
+      customerName: null,
+    });
+    await accounts.save(account);
+
+    const { receipts, credits } = await read();
+
+    expect(receipts).toEqual([]);
+    expect(credits).toEqual([{ customer: nobody, balance: 1000n }]);
   });
 
   it('reads each source once, whoever the customers are', async () => {

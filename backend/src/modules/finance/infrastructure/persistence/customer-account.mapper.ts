@@ -16,10 +16,10 @@ import {
   StoredReturnDecision,
 } from '@finance/domain/value/return-decision';
 import {
-  SetAsideAct,
-  SetAsideView,
-  StoredSetAside,
-} from '@finance/domain/value/set-aside';
+  StoredTriageDecision,
+  TRIAGE_DECISION_KINDS,
+  TriageDecisionView,
+} from '@finance/domain/value/triage-decision';
 import { Prisma } from '@prisma/client';
 
 import { fromDateColumn, oneOf, toDateColumn } from './proforma-status.mapper';
@@ -27,7 +27,7 @@ import { fromDateColumn, oneOf, toDateColumn } from './proforma-status.mapper';
 /** What a customer account is read with: its children in the order they were made. */
 export const CUSTOMER_ACCOUNT_INCLUDE = {
   settlements: { orderBy: { position: 'asc' } },
-  setAsides: { orderBy: { position: 'asc' } },
+  receiptDecisions: { orderBy: { position: 'asc' } },
   chequeWaits: { orderBy: { position: 'asc' } },
   returnDecisions: { orderBy: { position: 'asc' } },
   entries: { orderBy: { position: 'asc' } },
@@ -36,7 +36,7 @@ export const CUSTOMER_ACCOUNT_INCLUDE = {
 /** The same without the history — the customer list's totals need none (`fromPersistence` reads the version off the row). */
 export const CUSTOMER_ACCOUNT_TOTALS_INCLUDE = {
   settlements: { orderBy: { position: 'asc' } },
-  setAsides: { orderBy: { position: 'asc' } },
+  receiptDecisions: { orderBy: { position: 'asc' } },
   chequeWaits: { orderBy: { position: 'asc' } },
   returnDecisions: { orderBy: { position: 'asc' } },
 } satisfies Prisma.CustomerAccountRecordInclude;
@@ -45,7 +45,8 @@ type AccountRow = Prisma.CustomerAccountRecordGetPayload<{
   include: typeof CUSTOMER_ACCOUNT_TOTALS_INCLUDE;
 }> & { entries?: Prisma.CustomerAccountEntryGetPayload<object>[] };
 type SettlementRow = Prisma.CustomerAccountSettlementGetPayload<object>;
-type SetAsideRow = Prisma.CustomerAccountSetAsideGetPayload<object>;
+type ReceiptDecisionRow =
+  Prisma.CustomerAccountReceiptDecisionGetPayload<object>;
 type ChequeWaitRow = Prisma.CustomerAccountChequeWaitGetPayload<object>;
 type ReturnDecisionRow = Prisma.CustomerAccountReturnDecisionGetPayload<object>;
 type EntryRow = Prisma.CustomerAccountEntryGetPayload<object>;
@@ -59,7 +60,9 @@ export function toAccountState(row: AccountRow): CustomerAccountState {
     settlements: row.settlements.map((settlement) =>
       toStoredSettlement(settlement),
     ),
-    setAsides: row.setAsides.map((setAside) => toStoredSetAside(setAside)),
+    triageDecisions: row.receiptDecisions.map((decision) =>
+      toStoredTriageDecision(decision),
+    ),
     chequeWaits: row.chequeWaits.map((wait) => toStoredChequeWait(wait)),
     returnDecisions: row.returnDecisions.map((decision) =>
       toStoredReturnDecision(decision),
@@ -121,28 +124,15 @@ export function toStoredReturnDecision(
   };
 }
 
-function toStoredSetAside(row: SetAsideRow): StoredSetAside {
+function toStoredTriageDecision(row: ReceiptDecisionRow): StoredTriageDecision {
   return {
     id: row.id,
     receiptReference: row.receiptReference,
-    setAside: {
-      by: { userId: row.byUserId, name: row.byName },
-      at: row.setAsideAt,
-      reason: row.reason,
-      version: row.version,
-    },
-    broughtBack:
-      row.broughtBackAt === null
-        ? null
-        : {
-            by: {
-              userId: row.broughtBackByUserId!,
-              name: row.broughtBackByName!,
-            },
-            at: row.broughtBackAt,
-            reason: row.broughtBackReason!,
-            version: row.broughtBackVersion!,
-          },
+    kind: oneOf(TRIAGE_DECISION_KINDS, row.kind, 'a triage decision'),
+    by: { userId: row.byUserId, name: row.byName },
+    at: row.madeAt,
+    reason: row.reason,
+    version: row.version,
   };
 }
 
@@ -279,33 +269,22 @@ export function undoColumns(undo: SettlementUndo | null) {
   };
 }
 
-export function setAsideRow(
+export function receiptDecisionRow(
   detailCode: string,
-  setAside: SetAsideView,
+  decision: TriageDecisionView,
   position: number,
-): Prisma.CustomerAccountSetAsideCreateManyInput {
+): Prisma.CustomerAccountReceiptDecisionCreateManyInput {
   return {
-    id: setAside.id,
+    id: decision.id,
     detailCode,
     position,
-    receiptReference: setAside.receiptReference,
-    byUserId: setAside.setAside.by.userId,
-    byName: setAside.setAside.by.name,
-    setAsideAt: setAside.setAside.at,
-    reason: setAside.setAside.reason,
-    version: setAside.setAside.version,
-    ...broughtBackColumns(setAside.broughtBack),
-  };
-}
-
-/** A set-aside's bring-back columns, set together (all `null` while in force). */
-export function broughtBackColumns(act: SetAsideAct | null) {
-  return {
-    broughtBackByUserId: act?.by.userId ?? null,
-    broughtBackByName: act?.by.name ?? null,
-    broughtBackAt: act?.at ?? null,
-    broughtBackReason: act?.reason ?? null,
-    broughtBackVersion: act?.version ?? null,
+    receiptReference: decision.receiptReference,
+    kind: decision.kind,
+    byUserId: decision.by.userId,
+    byName: decision.by.name,
+    madeAt: decision.at,
+    reason: decision.reason,
+    version: decision.version,
   };
 }
 

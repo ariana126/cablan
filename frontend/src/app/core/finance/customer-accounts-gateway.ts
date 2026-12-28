@@ -73,18 +73,10 @@ export interface AppReceiptCheque {
   readonly bouncedOn: string | null;
 }
 
-/** Who set a receipt aside from the sales process, when and why. */
-export interface AppSetAside {
-  readonly by: string;
-  /** ISO instant. */
-  readonly at: string;
-  readonly reason: string;
-}
-
 /**
- * One receipt of the account: a ledger line or a split cheque as Nosa holds it now, with what
- * Cablan settled from it. A receipt Nosa no longer holds has no kind, date, voucher, amount or
- * cheque (`inNosa: false`).
+ * One receipt of the account, allocated to sales by the triage: a ledger line or a split cheque as
+ * Nosa holds it now, with what Cablan settled from it. A receipt Nosa no longer holds has no kind,
+ * date, voucher, amount or cheque (`inNosa: false`).
  */
 export interface AppReceipt {
   readonly reference: string;
@@ -101,12 +93,9 @@ export interface AppReceipt {
   readonly allocated: number;
   readonly toCredit: number;
   readonly unallocated: number;
-  readonly setAside: AppSetAside | null;
   readonly flags: readonly AppReceiptFlag[];
   readonly canAllocate: boolean;
   readonly canMoveToCredit: boolean;
-  readonly canSetAside: boolean;
-  readonly canBringBack: boolean;
   /** A bounced cheque something is settled from (area 5): all of it can be undone at once. */
   readonly canReturnToUnpaid: boolean;
   /** The same, not yet left awaiting collection for this bounce. */
@@ -214,8 +203,6 @@ export type AppAccountAction =
   | 'undo-credit-move'
   | 'spend-credit'
   | 'undo-credit-spend'
-  | 'set-aside'
-  | 'bring-back'
   | 'set-opening-credit'
   | 'return-cheque'
   | 'await-cheque'
@@ -326,18 +313,9 @@ function toAppReceipt(view: Partial<ReceiptView>): AppReceipt {
     allocated: view.allocated ?? 0,
     toCredit: view.toCredit ?? 0,
     unallocated: view.unallocated ?? 0,
-    setAside: view.setAside
-      ? {
-          by: view.setAside.by ?? '',
-          at: view.setAside.at ?? '',
-          reason: view.setAside.reason ?? '',
-        }
-      : null,
     flags: view.flags ?? [],
     canAllocate: view.canAllocate ?? false,
     canMoveToCredit: view.canMoveToCredit ?? false,
-    canSetAside: view.canSetAside ?? false,
-    canBringBack: view.canBringBack ?? false,
     canReturnToUnpaid: view.canReturnToUnpaid ?? false,
     canAwaitCollection: view.canAwaitCollection ?? false,
   };
@@ -526,14 +504,6 @@ export class CustomerAccountsGateway {
           reason,
         });
     }
-  }
-
-  setAside(account: AppAccountSeen, receiptReference: string, reason: string): Observable<void> {
-    return this.api.customerAccountControllerSetAside({ ...account, receiptReference, reason });
-  }
-
-  bringBack(account: AppAccountSeen, receiptReference: string, reason: string): Observable<void> {
-    return this.api.customerAccountControllerBringBack({ ...account, receiptReference, reason });
   }
 
   /** A bounced cheque's every active allocation and move to credit undone, in one write (area 5). */

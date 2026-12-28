@@ -263,15 +263,15 @@ const SALES_INVOICE_NOT_FOUND = 'این فاکتور در فاکتورهای ب�
 
 /**
  * Finance area 4's refusals of a customer account's writes — allocating, moving to credit, spending
- * credit, the undos, setting aside and bringing back, the opening credit, (area 5) the two decisions
- * on a bounced cheque and (area 7) a return's decision and its undo — by problem `type`, worded as the pinned contract words them for the API. A missing reason is the «دلیل» field's error;
+ * credit, the undos, the opening credit, (area 5) the two decisions on a bounced cheque, (area 7) a
+ * return's decision and its undo, and the triage of a receipt — by problem `type`, worded as the pinned contract words them for the API. A missing reason is the «دلیل» field's error;
  * everything else the open dialog's alert.
  */
 const ACCOUNT_MESSAGES: Readonly<Record<string, string>> = {
   [PROBLEM.customerAccountNotFound]: 'حساب این مشتری یافت نشد.',
   [PROBLEM.customerAccountChanged]: 'این حساب را کاربر دیگری تغییر داده است؛ دوباره ببینید.',
   [PROBLEM.receiptNotFound]: 'این دریافت در حساب این مشتری یافت نشد.',
-  [PROBLEM.receiptSetAside]: 'این دریافت خارج از فرآیند فروش است.',
+  [PROBLEM.receiptNotToSales]: 'این دریافت به فروش تخصیص نیافته است.',
   [PROBLEM.proformaNotFound]: MESSAGES[PROBLEM.proformaNotFound],
   [PROBLEM.obligationNotFound]: OBLIGATION_NOT_FOUND,
   [PROBLEM.obligationOfAnotherCustomer]: 'این تعهد متعلق به مشتری دیگری است.',
@@ -290,8 +290,8 @@ const ACCOUNT_MESSAGES: Readonly<Record<string, string>> = {
   [PROBLEM.creditAlreadySpent]: 'این اعتبار خرج شده است؛ ابتدا مصرف آن را برگردانید.',
   [PROBLEM.receiptHasSettlements]:
     'از این دریافت تخصیص یا انتقال به اعتبار ثبت شده است؛ ابتدا آن را برگردانید.',
-  [PROBLEM.receiptAlreadySetAside]: 'این دریافت پیش‌تر از فرآیند فروش خارج شده است.',
-  [PROBLEM.receiptNotSetAside]: 'این دریافت خارج از فرآیند فروش نیست.',
+  [PROBLEM.receiptAlreadyToSales]: 'این دریافت پیش‌تر به فروش تخصیص یافته است.',
+  [PROBLEM.receiptAlreadySetAside]: 'این دریافت پیش‌تر کنار گذاشته شده است.',
   [PROBLEM.chequeBounced]: 'این چک برگشت خورده است و تا وصول نشود قابل استفاده نیست.',
   [PROBLEM.chequeNotBounced]: 'این دریافت چک برگشتی نیست.',
   [PROBLEM.bouncedChequeUnused]: 'از این چک تخصیص یا انتقال به اعتباری فعال نیست.',
@@ -352,6 +352,19 @@ function reductionMismatchMessage({ detail }: ProblemDetails): string {
 /** Someone else wrote the account since the page read it: the page must read it again. */
 export function isAccountChanged(error: unknown): boolean {
   return toProblemDetails(error)?.type === PROBLEM.customerAccountChanged;
+}
+
+/** The refusals of a receipt's triage that mean its row is old: the list must be read again. */
+const RECEIPT_DECISION_STALE: ReadonlySet<string> = new Set([
+  PROBLEM.customerAccountChanged,
+  PROBLEM.receiptNotFound,
+  PROBLEM.receiptAlreadyToSales,
+  PROBLEM.receiptAlreadySetAside,
+]);
+
+export function isReceiptDecisionStale(error: unknown): boolean {
+  const type = toProblemDetails(error)?.type;
+  return type !== undefined && RECEIPT_DECISION_STALE.has(type);
 }
 
 /**

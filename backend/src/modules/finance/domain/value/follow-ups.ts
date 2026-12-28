@@ -192,7 +192,7 @@ function withoutTerms(invoice: UnlinkedInvoice): FollowUp {
   };
 }
 
-/** One item per customer, for what the plan counts as unallocated: a mismatched, bounced or set-aside receipt is asked for elsewhere, or not at all. */
+/** One item per customer, for what the plan counts as unallocated: a mismatched or bounced receipt is asked for elsewhere, or not at all. */
 function unallocated(entries: readonly PlanEntry[]): FollowUp[] {
   const byCustomer = new Map<string, PlanEntry[]>();
   for (const entry of entries) {

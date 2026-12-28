@@ -29,10 +29,12 @@ import { InvoiceStillConverted } from '@finance/domain/exceptions/invoice-still-
 import { ObligationNotFirm } from '@finance/domain/exceptions/obligation-not-firm.exception';
 import { ObligationSettled } from '@finance/domain/exceptions/obligation-settled.exception';
 import { InvoiceAgreement } from '@finance/domain/invoice-agreement.aggregate';
+import { CustomerAccountRepository } from '@finance/domain/service/customer-account.repository';
 import { InvoiceAgreementRepository } from '@finance/domain/service/invoice-agreement.repository';
 import { SALES_DOCUMENTS } from '@finance/domain/service/sales-documents.port';
 import { CalendarDate } from '@finance/domain/value/calendar-date.vo';
 import { InvoiceTerms } from '@finance/domain/value/invoice-terms';
+import { Receipt } from '@finance/domain/value/receipt';
 import { SettledObligations } from '@finance/domain/value/settled-obligations';
 import { UnlinkedInvoice } from '@finance/domain/value/unlinked-invoice';
 import { FinanceModule } from '@finance/infrastructure/finance.module';
@@ -55,6 +57,8 @@ import { CommandBus, CqrsModule, QueryBus } from '@nestjs/cqrs';
 import { JwtService } from '@nestjs/jwt';
 import { Test, TestingModule } from '@nestjs/testing';
 import { Request, Response } from 'express';
+
+import { allocateToSales } from './support/receipt-decisions';
 
 // Finance area 3b against Postgres: an invoice's own terms stored as its row,
 // instalments, obligations and history with one `SalesInvoice` audit entry in
@@ -82,6 +86,7 @@ describe('invoices’ own terms against Postgres (finance area 3b)', () => {
   let queryBus: QueryBus;
   let auditLog: AuditLogRepository;
   let agreements: InvoiceAgreementRepository;
+  let accounts: CustomerAccountRepository;
   let conversions: InvoiceConversionReader;
   let jwt: JwtService;
   let actorMiddleware: ActorContextMiddleware;
@@ -118,12 +123,8 @@ describe('invoices’ own terms against Postgres (finance area 3b)', () => {
       amount: 50_000_000n,
       totalAmount: 50_000_000n,
     };
-    const receipt = `rcp-${randomUUID()}`;
-    salesDocuments.answers();
-    salesDocuments.links();
-    salesDocuments.leavesUnlinked(invoice);
-    salesDocuments.receives({
-      reference: receipt,
+    const receipt: Receipt = {
+      reference: `rcp-${randomUUID()}`,
       kind: 'cash',
       customer,
       date: CalendarDate.fromString('2026-12-05'),
@@ -133,7 +134,11 @@ describe('invoices’ own terms against Postgres (finance area 3b)', () => {
       cheque: null,
       amount: 30_000_000n,
       chequeMismatch: false,
-    });
+    };
+    salesDocuments.answers();
+    salesDocuments.links();
+    salesDocuments.leavesUnlinked(invoice);
+    salesDocuments.receives(receipt);
     return { code, reference, invoice, receipt };
   }
 
@@ -156,9 +161,21 @@ describe('invoices’ own terms against Postgres (finance area 3b)', () => {
     );
   }
 
+  /** The treasurer's decision on the customer's receipt: the account's version 1. */
+  function toSales(receipt: Receipt): Promise<void> {
+    return runAs(() =>
+      allocateToSales(
+        accounts,
+        receipt,
+        { userId: karimi.id, name: karimi.name },
+        NOW,
+      ),
+    );
+  }
+
   function pay(
     code: string,
-    receipt: string,
+    receipt: Receipt,
     reference: string,
     obligationId: string,
   ): Promise<void> {
@@ -166,8 +183,8 @@ describe('invoices’ own terms against Postgres (finance area 3b)', () => {
       commandBus.execute(
         new AllocateReceiptCommand(
           code,
-          0,
-          receipt,
+          1,
+          receipt.reference,
           [
             {
               source: { document: 'invoice', reference },
@@ -281,6 +298,7 @@ describe('invoices’ own terms against Postgres (finance area 3b)', () => {
     queryBus = moduleRef.get(QueryBus, { strict: false });
     auditLog = moduleRef.get(AuditLogRepository, { strict: false });
     agreements = moduleRef.get(InvoiceAgreementRepository, { strict: false });
+    accounts = moduleRef.get(CustomerAccountRepository, { strict: false });
     conversions = moduleRef.get(InvoiceConversionReader, { strict: false });
     jwt = moduleRef.get(JwtService, { strict: false });
     actorMiddleware = moduleRef.get(ActorContextMiddleware, { strict: false });
@@ -307,6 +325,7 @@ describe('invoices’ own terms against Postgres (finance area 3b)', () => {
     });
     await prisma.customerAccountEntry.deleteMany({ where: byCode });
     await prisma.customerAccountSettlement.deleteMany({ where: byCode });
+    await prisma.customerAccountReceiptDecision.deleteMany({ where: byCode });
     await prisma.customerAccountRecord.deleteMany({ where: byCode });
     await prisma.invoiceAgreementEntry.deleteMany({ where: byReference });
     await prisma.invoiceObligation.deleteMany({ where: byReference });
@@ -479,6 +498,7 @@ describe('invoices’ own terms against Postgres (finance area 3b)', () => {
     await saveTerms(reference);
     const obligation = await firstInstalment(reference);
 
+    await toSales(receipt);
     await pay(code, receipt, reference, obligation);
 
     const pair = {
@@ -494,7 +514,7 @@ describe('invoices’ own terms against Postgres (finance area 3b)', () => {
     ).toEqual([expect.objectContaining({ ...pair, amount: 5_000_000n })]);
     expect(
       await prisma.customerAccountEntry.findMany({
-        where: { detailCode: code },
+        where: { detailCode: code, action: 'allocate' },
       }),
     ).toEqual([expect.objectContaining(pair)]);
     const page = await queryBus.execute<
@@ -522,6 +542,7 @@ describe('invoices’ own terms against Postgres (finance area 3b)', () => {
   it('refuses, by its CHECK, a settlement naming both a pro-forma’s and an invoice’s obligation', async () => {
     const { code, reference, receipt } = anInvoice();
     await saveTerms(reference);
+    await toSales(receipt);
     await pay(code, receipt, reference, await firstInstalment(reference));
 
     await expect(
@@ -537,6 +558,8 @@ describe('invoices’ own terms against Postgres (finance area 3b)', () => {
       const { code, reference, receipt } = anInvoice();
       await saveTerms(reference);
       const obligation = await firstInstalment(reference);
+
+      await toSales(receipt);
 
       const [payment, change] = await Promise.allSettled([
         pay(code, receipt, reference, obligation),

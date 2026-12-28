@@ -35,7 +35,7 @@ export class ChequeListItemView {
 
   @ApiProperty({
     description:
-      'In Rial: neither allocated nor moved to credit; 0 while a bounce is in force, or set aside',
+      'In Rial: neither allocated nor moved to credit; 0 while a bounce is in force',
     example: 8_000_000,
   })
   unallocated: number;
@@ -51,9 +51,6 @@ export class ChequeListItemView {
     example: null,
   })
   bouncedOn: string | null;
-
-  @ApiProperty({ description: 'Set aside from sales', example: false })
-  setAside: boolean;
 
   @ApiProperty({
     enum: [...BOUNCED_CHEQUE_FLAGS],
@@ -75,7 +72,6 @@ export class ChequeListItemView {
       unallocated: exactRials(item.unallocated, of),
       state: item.state,
       bouncedOn: item.bouncedOn?.asString() ?? null,
-      setAside: item.setAside,
       flag: item.flag,
     };
   }
@@ -83,8 +79,7 @@ export class ChequeListItemView {
 
 export class MismatchedLinesView {
   @ApiProperty({
-    description:
-      'The lines unlike their voucher’s cheques, those set aside not counted',
+    description: 'The lines unlike their voucher’s cheques',
     example: 1,
   })
   count: number;
@@ -93,7 +88,7 @@ export class MismatchedLinesView {
   amount: number;
 }
 
-/** «چک‌های دریافتی» (area 8). */
+/** «چک‌های دریافتی» (area 8): only what is allocated to sales. */
 export class ChequeListView {
   @ApiProperty({
     format: 'date',

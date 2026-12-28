@@ -53,8 +53,7 @@ export const ACCOUNT_FLAG_LABELS: Readonly<Record<AppCustomerAccountFlag, string
 
 /** How each account flag is followed up — on this page, or in Nosa. */
 export const ACCOUNT_FLAG_FIXES: Readonly<Record<AppCustomerAccountFlag, string>> = {
-  'unallocated-receipt':
-    'دریافت را در بخش «دریافت‌ها» تخصیص دهید، به اعتبار منتقل کنید یا از فرآیند فروش خارج کنید.',
+  'unallocated-receipt': 'دریافت را در بخش «دریافت‌ها» تخصیص دهید یا به اعتبار منتقل کنید.',
   'cheque-mismatch':
     'سطرهای چک یک سند و چک‌های مشتری در آن در نوسا با هم نمی‌خوانند؛ سند را در نوسا اصلاح کنید.',
   'receipt-mismatch':
@@ -93,8 +92,6 @@ const RECEIPT_KIND_LABELS: Readonly<Record<NonNullable<AppReceipt['kind']>, stri
   cheque: 'چک',
   cash: 'نقد/واریز',
 };
-
-export const SET_ASIDE = 'خارج از فرآیند فروش';
 
 /** The page's two account-wide actions: their buttons and their dialogs' titles. */
 export const SPEND_CREDIT = 'تسویه از اعتبار';
@@ -167,10 +164,6 @@ export function receiptDescriptionText(
   return receipt.description ?? NOTHING;
 }
 
-export function receiptStateText(receipt: Pick<AppReceipt, 'setAside'>): string {
-  return receipt.setAside === null ? NOTHING : SET_ASIDE;
-}
-
 /**
  * Every receipt's label (the contract's "Receipt label"): the server's own wherever a settlement or
  * a history entry names the receipt, else built by the same rule — «چک <number>» for a split cheque,
@@ -223,14 +216,6 @@ export function allocateTitle(label: string): string {
 
 export function moveToCreditTitle(label: string): string {
   return `انتقال ${label} به اعتبار`;
-}
-
-export function setAsideTitle(label: string): string {
-  return `خارج کردن ${label} از فرآیند فروش`;
-}
-
-export function bringBackTitle(label: string): string {
-  return `بازگرداندن ${label} به فرآیند فروش`;
 }
 
 /** The two decisions on a bounced cheque (area 5): each its button's name and its dialog's title. */
@@ -330,10 +315,6 @@ export function historyEntryText(entry: AppAccountEntry): string {
       return `خرج اعتبار برای ${obligation}${amount}`;
     case 'undo-credit-spend':
       return `برگشت خرج اعتبار برای ${obligation}${amount}`;
-    case 'set-aside':
-      return setAsideTitle(receipt);
-    case 'bring-back':
-      return bringBackTitle(receipt);
     case 'set-opening-credit':
       return `${SET_OPENING_CREDIT}${amount}`;
     case 'return-cheque':

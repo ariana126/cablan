@@ -6,21 +6,22 @@ import { ChequeListItemView, ChequeListView } from '../../api/model';
 import { AppBouncedChequeFlag, AppChequeState } from './customer-accounts-gateway';
 import { AppSalesPlanCustomer } from './sales-plan-gateway';
 
-/** A cheque received from a customer since the start date (finance area 8). Dates are ISO calendar dates. */
+/**
+ * A customer's cheque, received since the start date and allocated to sales (finance area 8). Dates are
+ * ISO calendar dates.
+ */
 export interface AppCheque {
   readonly reference: string;
   readonly number: string;
   readonly customer: AppSalesPlanCustomer;
   readonly receivedOn: string;
   readonly dueDate: string;
-  /** In Rial, as is `unallocated`: the part that settles nothing yet, 0 for one set aside. */
+  /** In Rial, as is `unallocated`: the part that settles nothing yet. */
   readonly amount: number;
   readonly unallocated: number;
   readonly state: AppChequeState;
   /** The day it last bounced, also once it has been sent out again. */
   readonly bouncedOn: string | null;
-  /** Taken out of the sales process on the customer's account. */
-  readonly setAside: boolean;
   /** Set while a bounced one still settles something. */
   readonly flag: AppBouncedChequeFlag | null;
 }
@@ -69,7 +70,6 @@ function toAppCheque(view: ChequeListItemView): AppCheque {
     unallocated: view.unallocated ?? 0,
     state: view.state,
     bouncedOn: view.bouncedOn ?? null,
-    setAside: view.setAside ?? false,
     flag: view.flag ?? null,
   };
 }

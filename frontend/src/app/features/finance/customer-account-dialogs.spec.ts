@@ -384,12 +384,12 @@ describe('AccountAmountDialog', () => {
   it('shows a refusal in its alert', async () => {
     const { submit, alert, close } = amountDialog(
       {},
-      vi.fn(() => refusal('receipt-set-aside', 400)),
+      vi.fn(() => refusal('receipt-not-to-sales', 400)),
     );
 
     await submit();
 
-    expect(alert()).toBe('این دریافت خارج از فرآیند فروش است.');
+    expect(alert()).toBe('این دریافت به فروش تخصیص نیافته است.');
     expect(close).not.toHaveBeenCalled();
   });
 

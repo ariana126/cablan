@@ -1,5 +1,6 @@
 import {
   accountSettling,
+  allocatedToSales,
   bounced,
   cheque,
   CUSTOMER_CODE,
@@ -94,14 +95,14 @@ describe('ListCustomerAccountsHandler', () => {
       customerName: null,
     };
     account.moveToCredit(
-      1,
+      2,
       'rcp-520-1',
       deposit('520', 30_000_000n),
       2_000_000n,
       ctx,
     );
-    account.setAside(
-      2,
+    account.setAsideReceipt(
+      3,
       'rcp-513-1',
       deposit('513', 4_305_000n),
       'تعدیل مس',
@@ -119,7 +120,7 @@ describe('ListCustomerAccountsHandler', () => {
     expect(item.flags).toEqual(['unallocated-receipt']);
   });
 
-  it('lists every customer of a receipt or an account by detail code, each named as the sales data names it', async () => {
+  it('lists every customer of a receipt to sales or an account sales acted on by detail code, each named as the sales data names it', async () => {
     const { sut, salesDocuments, accounts } = await makeSut();
     salesDocuments.receives(
       cheque('600', '771', 5_000_000n, {
@@ -127,7 +128,17 @@ describe('ListCustomerAccountsHandler', () => {
         chequeMismatch: true,
       }),
     );
-    accounts.holds(CustomerAccount.opened('02/9/900'));
+    accounts.holds(
+      allocatedToSales(CustomerAccount.opened('02/0/100'), 'chq-600-771'),
+    );
+    const credited = CustomerAccount.opened('02/9/900');
+    credited.setOpeningCredit(0, 1000n, 'مانده', {
+      by: { userId: 'u', name: 'یاشار' },
+      at: APPROVED_AT,
+      customerName: null,
+    });
+    credited.releaseEvents();
+    accounts.holds(credited);
 
     const items = await sut.execute();
 
@@ -140,13 +151,81 @@ describe('ListCustomerAccountsHandler', () => {
     ]);
   });
 
+  describe('a customer whose receipts are not to sales', () => {
+    const SIMGOSTAR = { detailCode: '02/0/100', name: 'سیم‌گستر' };
+    const RECEIPT = deposit('600', 5_000_000n, { customer: SIMGOSTAR });
+    const CONTEXT = {
+      by: { userId: 'user-9', name: 'محمد' },
+      at: APPROVED_AT,
+      customerName: SIMGOSTAR.name,
+    };
+
+    it('leaves out a customer whose only receipt is pending', async () => {
+      const { sut, salesDocuments } = await makeSut();
+      salesDocuments.receives(RECEIPT);
+
+      const items = await sut.execute();
+
+      expect(items.map((item) => item.detailCode)).toEqual([CUSTOMER_CODE]);
+    });
+
+    it('leaves out a customer whose only receipt is set aside, though it has a record', async () => {
+      const { sut, salesDocuments, accounts } = await makeSut();
+      salesDocuments.receives(RECEIPT);
+      const account = CustomerAccount.opened(SIMGOSTAR.detailCode);
+      account.setAsideReceipt(
+        0,
+        RECEIPT.reference,
+        RECEIPT,
+        'تعدیل مس',
+        CONTEXT,
+      );
+      account.releaseEvents();
+      accounts.holds(account);
+
+      const items = await sut.execute();
+
+      expect(items.map((item) => item.detailCode)).toEqual([CUSTOMER_CODE]);
+    });
+
+    it('counts and flags nothing of a pending receipt of a customer it lists', async () => {
+      const { sut, salesDocuments } = await makeSut();
+      salesDocuments.receives(
+        deposit('520', 30_000_000n, { chequeMismatch: true }),
+      );
+
+      const [item] = await sut.execute();
+
+      expect(item).toMatchObject({ unallocated: 0n, flags: [] });
+    });
+
+    it('takes a receipt moved by Nosa to another customer as pending there', async () => {
+      const { sut, salesDocuments, accounts, record } = await makeSut();
+      salesDocuments.receives(
+        deposit('520', 13_000_000n, { customer: SIMGOSTAR }),
+      );
+      accounts.holds(
+        accountSettling(prepaymentOf(record), 13_000_000n, APPROVED_AT),
+      );
+
+      const items = await sut.execute();
+
+      expect(items.map((item) => [item.detailCode, item.flags])).toEqual([
+        [CUSTOMER_CODE, ['receipt-mismatch']],
+      ]);
+    });
+  });
+
   it('leaves out a receipt dated before the start date', async () => {
-    const { sut, salesDocuments } = await makeSut();
+    const { sut, salesDocuments, accounts } = await makeSut();
     salesDocuments.receives(
       deposit('100', 1n, {
         customer: { detailCode: '02/0/100', name: 'سیم‌گستر' },
         date: CalendarDate.fromString('2026-10-22'),
       }),
+    );
+    accounts.holds(
+      allocatedToSales(CustomerAccount.opened('02/0/100'), 'rcp-100-1'),
     );
 
     const items = await sut.execute();
@@ -207,7 +286,7 @@ describe('ListCustomerAccountsHandler', () => {
     accounts.holds(account);
 
     const [undecided] = await sut.execute();
-    account.awaitCheque(1, received.reference, bounced(received), 'دلیل', {
+    account.awaitCheque(2, received.reference, bounced(received), 'دلیل', {
       by: { userId: 'u', name: 'یاشار' },
       at: APPROVED_AT,
       customerName: null,
@@ -222,8 +301,11 @@ describe('ListCustomerAccountsHandler', () => {
   });
 
   it('flags nothing on a bounced cheque nothing is used of, and counts none of it', async () => {
-    const { sut, salesDocuments } = await makeSut();
+    const { sut, salesDocuments, accounts } = await makeSut();
     salesDocuments.receives(bounced(cheque('530', '594227', 8_000_000n)));
+    accounts.holds(
+      allocatedToSales(CustomerAccount.opened(CUSTOMER_CODE), 'chq-530-594227'),
+    );
 
     const [item] = await sut.execute();
 

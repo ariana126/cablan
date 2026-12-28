@@ -15,7 +15,7 @@ import {
 /**
  * (Area 4) customer accounts for the read side. The list
  * reads every account **without its history** — only the row, its
- * settlements, set-asides, cheque waits and return decisions, what the totals and flags need — so its cost
+ * settlements, triage decisions, cheque waits and return decisions, what the totals and flags need — so its cost
  * does not grow with the history; a page reads one account whole.
  *
  * An account's rows come from several queries, and it refuses settlements

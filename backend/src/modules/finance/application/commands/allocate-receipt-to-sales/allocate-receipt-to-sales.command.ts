@@ -1,7 +1,9 @@
 import { Identity } from '@framework/domain';
 
-/** A receipt set aside brought back into the sales process (area 4, design R6), with a reason, by the signed-in user. */
-export class BringBackReceiptCommand {
+import { ReceiptDecisionRequest } from '../receipt-decision-write';
+
+/** Allocates a receipt to sales («تخصیص به فروش»), by the signed-in user. */
+export class AllocateReceiptToSalesCommand implements ReceiptDecisionRequest {
   constructor(
     public readonly detailCode: string,
     public readonly expectedVersion: number,

@@ -1,4 +1,4 @@
-import { AccountAction } from '@finance/domain/value/account-entry';
+import { SalesAccountAction } from '@finance/domain/value/account-entry';
 import {
   CustomerAccountFlag,
   ReceiptFlag,
@@ -29,7 +29,7 @@ export interface CustomerAccountListItem {
   readonly detailCode: string;
   /** As the sales data names the customer now; `null` when it names it nowhere. */
   readonly name: string | null;
-  /** The customer's receipts' unallocated amounts (set aside or a bounced cheque, not counted). */
+  /** The customer's receipts' unallocated amounts (only those allocated to sales; a bounced cheque's not counted). */
   readonly unallocated: bigint;
   readonly creditBalance: bigint;
   /** What the active firm obligations of its pro-formas and invoices (its customer now) still owe. */
@@ -42,9 +42,9 @@ export interface CustomerAccountDetail extends CustomerAccountListItem {
   readonly version: number;
   readonly openingCredit: bigint;
   /**
-   * The customer's receipts in the sales data now, then each with an active
-   * settlement or set-aside of this account the sales data no longer holds
-   * as the customer's — by date (newest first), voucher number (highest
+   * The customer's receipts allocated to sales in the sales data now, then
+   * each with an active settlement of this account the sales data no longer
+   * holds as the customer's — by date (newest first), voucher number (highest
    * first), cheque number; those it no longer holds at all last.
    */
   readonly receipts: readonly ReceiptReading[];
@@ -63,7 +63,7 @@ export interface CustomerAccountDetail extends CustomerAccountListItem {
    * data no longer holds last.
    */
   readonly returns: readonly ReturnPartReading[];
-  /** Newest first, one per row of a write. */
+  /** Newest first, one per row of a write; without what the treasurer decided. */
   readonly history: readonly AccountEntryReading[];
 }
 
@@ -81,17 +81,9 @@ export interface ReceiptReading {
   readonly allocated: bigint;
   readonly toCredit: bigint;
   readonly unallocated: bigint;
-  /** Who set it aside, when, why (the name as it stood); `null` when it is not set aside. */
-  readonly setAside: {
-    readonly by: string;
-    readonly at: Date;
-    readonly reason: string;
-  } | null;
   readonly flags: ReceiptFlag[];
   readonly canAllocate: boolean;
   readonly canMoveToCredit: boolean;
-  readonly canSetAside: boolean;
-  readonly canBringBack: boolean;
   /** (Area 5) a bounced cheque something is used of, still this customer's. */
   readonly canReturnToUnpaid: boolean;
   /** (Area 5) the same, not yet awaiting collection for this bounce. */
@@ -164,7 +156,7 @@ export interface SettlementReading {
 
 /** One entry of the account's history. */
 export interface AccountEntryReading {
-  readonly action: AccountAction;
+  readonly action: SalesAccountAction;
   /** The name as it stood. */
   readonly by: string;
   readonly at: Date;

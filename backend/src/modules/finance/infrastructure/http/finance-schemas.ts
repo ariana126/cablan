@@ -281,6 +281,35 @@ export function accountNotFoundResponse(
   };
 }
 
+/** (Receipt triage) a read's 400: nothing but its query can be wrong. */
+export const MalformedQueryResponse = {
+  description: 'A malformed query (validation-error)',
+  schema: ValidationErrorSchema,
+};
+
+/** (Receipt triage) a decision's 404: the customer has no such receipt in Nosa now, known to finance or not. */
+export const ReceiptNotFoundResponse = {
+  description:
+    'Nosa holds no such receipt of this customer from the start date on',
+  schema: schemaOf(FINANCE_PROBLEMS.receiptNotFound),
+};
+
+/** (Receipt triage) a decision's 409s, in the contract's order. */
+export function receiptDecisionConflictResponse(
+  alreadyDecided: FinanceProblem,
+) {
+  return {
+    description:
+      'The account changed since the version the user saw (`version`), another write won the race, or the receipt is already so',
+    schema: {
+      oneOf: [
+        schemaOf(FINANCE_PROBLEMS.customerAccountChanged),
+        schemaOf(alreadyDecided),
+      ],
+    },
+  };
+}
+
 /** (Area 7) the 409s of a return's decision or its undo beyond the account's own, in the contract's order. */
 export function returnConflictResponse(...problems: readonly FinanceProblem[]) {
   return {

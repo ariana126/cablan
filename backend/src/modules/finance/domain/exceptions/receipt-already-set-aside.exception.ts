@@ -1,6 +1,6 @@
 import { DomainException } from '@framework/domain';
 
-/** The receipt is set aside already. 400 `receipt-already-set-aside`. */
+/** The receipt is set aside already. 409 `receipt-already-set-aside`. */
 export class ReceiptAlreadySetAside extends DomainException {
   constructor(
     public readonly detailCode: string,

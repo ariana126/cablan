@@ -22,7 +22,7 @@ import { AwaitChequeHandler } from './await-cheque.handler';
 
 const RECEIVED = cheque('530', '594227', 8_000_000n);
 
-/** The customer's cheque 594227 of 8,000,000, 5,000,000 of it allocated to the prepayment before it bounced (version 1). */
+/** The customer's cheque 594227 of 8,000,000, 5,000,000 of it allocated to the prepayment before it bounced (version 2). */
 async function makeSut() {
   const fakes = accountWriteSources();
   fakes.salesDocuments.receives(bounced(RECEIVED));
@@ -41,7 +41,7 @@ async function makeSut() {
   return { sut: accountHandler(AwaitChequeHandler, fakes), ...fakes };
 }
 
-function awaited(version = 1) {
+function awaited(version = 2) {
   return new AwaitChequeCommand(
     CUSTOMER_CODE,
     version,
@@ -71,10 +71,10 @@ describe('AwaitChequeHandler', () => {
     const { sut, salesDocuments } = await makeSut();
     await sut.execute(awaited());
 
-    await expect(sut.execute(awaited(2))).rejects.toThrow(
+    await expect(sut.execute(awaited(3))).rejects.toThrow(
       ChequeAlreadyAwaiting,
     );
     salesDocuments.receives(bounced(RECEIVED, 'mv-7'));
-    await expect(sut.execute(awaited(2))).resolves.toBeUndefined();
+    await expect(sut.execute(awaited(3))).resolves.toBeUndefined();
   });
 });

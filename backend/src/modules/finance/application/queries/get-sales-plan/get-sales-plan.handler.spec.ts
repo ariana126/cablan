@@ -1,6 +1,7 @@
 import { activeSettlementsOf } from '@finance/application/queries/list-customer-accounts/list-customer-accounts.handler';
 import {
   accountSettling,
+  allocatedToSales,
   bounced,
   cheque,
   CUSTOMER_CODE,
@@ -79,6 +80,9 @@ function converted(): ProformaStatus {
   return record;
 }
 
+const RECEIPTS = [DEPOSIT, ...CHEQUES].map(({ reference }) => reference);
+
+/** The deposit and both cheques allocated to sales. */
 async function makeSut(record: ProformaStatus = converted()) {
   const salesDocuments = new StubSalesDocuments();
   salesDocuments.answers(CONVERSION_PROFORMA);
@@ -87,6 +91,9 @@ async function makeSut(record: ProformaStatus = converted()) {
   const statuses = new InMemoryProformaStatusRepository();
   await statuses.save(record);
   const accounts = new InMemoryCustomerAccountRepository();
+  accounts.holds(
+    allocatedToSales(CustomerAccount.opened(CUSTOMER_CODE), ...RECEIPTS),
+  );
   const agreements = new InMemoryInvoiceAgreementRepository();
   const sut = new GetSalesPlanHandler(
     salesDocuments,
@@ -216,9 +223,10 @@ describe('GetSalesPlanHandler', () => {
       PROFORMA_SOURCE,
       DEPOSIT,
     );
-    account.moveToCredit(1, DEPOSIT.reference, DEPOSIT, 7_000_000n, CONTEXT);
+    allocatedToSales(account, ...RECEIPTS.slice(1));
+    account.moveToCredit(4, DEPOSIT.reference, DEPOSIT, 7_000_000n, CONTEXT);
     account.spendCredit(
-      2,
+      5,
       [
         {
           target: {
@@ -260,7 +268,7 @@ describe('GetSalesPlanHandler', () => {
     ]);
   });
 
-  it('counts a receipt moved to another customer once', async () => {
+  it('counts a receipt moved to another customer once: a mismatch where it was used, and a receipt there only once it is to sales there', async () => {
     const { sut, salesDocuments, accounts, record } = await makeSut();
     accounts.holds(
       accountSettling(
@@ -274,8 +282,18 @@ describe('GetSalesPlanHandler', () => {
     );
     salesDocuments.receives({ ...DEPOSIT, customer: OTHER });
 
+    const pending = await sut.execute(wholeStory());
+    accounts.holds(
+      allocatedToSales(
+        CustomerAccount.opened(OTHER.detailCode),
+        DEPOSIT.reference,
+      ),
+    );
     const plan = await sut.execute(wholeStory());
 
+    expect(pending.totals.received).toBe(0n);
+    expect(pending.waiting.unallocated).toBe(0n);
+    expect(listed(pending)).toEqual(listed(plan));
     expect(
       plan.entries
         .filter((each) => each.column === 'received')
@@ -287,10 +305,38 @@ describe('GetSalesPlanHandler', () => {
     ]);
   });
 
+  it('counts no pending receipt, waiting included', async () => {
+    const { sut, accounts } = await makeSut();
+    accounts.holds(
+      allocatedToSales(
+        CustomerAccount.opened(CUSTOMER_CODE),
+        DEPOSIT.reference,
+      ),
+    );
+
+    const plan = await sut.execute(wholeStory());
+
+    expect(plan.totals).toMatchObject({
+      received: 20_000_000n,
+      cheques: 0n,
+      unallocated: 20_000_000n,
+    });
+    expect(plan.waiting.unallocated).toBe(20_000_000n);
+  });
+
   it('counts a receipt set aside nowhere, waiting included', async () => {
     const { sut, accounts } = await makeSut();
-    const account = CustomerAccount.opened(CUSTOMER_CODE);
-    account.setAside(0, DEPOSIT.reference, DEPOSIT, 'بابت خرید مس', CONTEXT);
+    const account = allocatedToSales(
+      CustomerAccount.opened(CUSTOMER_CODE),
+      ...RECEIPTS,
+    );
+    account.setAsideReceipt(
+      3,
+      DEPOSIT.reference,
+      DEPOSIT,
+      'بابت خرید مس',
+      CONTEXT,
+    );
     account.releaseEvents();
     accounts.holds(account);
 
@@ -319,7 +365,7 @@ describe('GetSalesPlanHandler', () => {
 
     const undecided = await sut.execute(wholeStory());
     account.awaitCheque(
-      1,
+      2,
       received.reference,
       bounced(received),
       'دلیل',
@@ -509,6 +555,12 @@ describe('GetSalesPlanHandler', () => {
       account.releaseEvents();
       made.accounts.holds(account);
       made.accounts.holds(CustomerAccount.opened('02/9/901'));
+      made.accounts.holds(
+        allocatedToSales(
+          CustomerAccount.opened(PANAHANDEH.detailCode),
+          'rcp-550-1',
+        ),
+      );
       return made;
     }
 

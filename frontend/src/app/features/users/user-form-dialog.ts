@@ -38,6 +38,7 @@ const ROLE_OPTIONS: readonly Role[] = [
   Role.technical_manager,
   Role.sales_accountant,
   Role.sales_manager,
+  Role.treasurer,
   Role.management,
   Role.factory_manager,
   Role.system_admin,

@@ -1,0 +1,24 @@
+/* Four columns need more room than a detail dialog: opened with `panelClass: 'dialog--wide'`. */
+:host {
+  display: block;
+  inline-size: 48rem;
+  max-inline-size: 100%;
+}
+
+table {
+  inline-size: 100%;
+}
+
+td {
+  overflow-wrap: anywhere;
+}
+
+.history-time {
+  white-space: nowrap;
+}
+
+p {
+  margin: 0;
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--mat-sys-body-medium);
+}

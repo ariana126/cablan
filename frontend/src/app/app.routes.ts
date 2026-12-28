@@ -234,6 +234,11 @@ export const routes: Routes = [
     load: () => import('./features/finance/cheques-page').then((m) => m.ChequesPage),
   }),
   guardedRoute({
+    path: 'finance/receipt-triage',
+    title: 'دریافت پرداخت · کابلان',
+    load: () => import('./features/finance/receipt-triage-page').then((m) => m.ReceiptTriagePage),
+  }),
+  guardedRoute({
     path: 'audit-log',
     title: 'رویداد های سیستم · کابلان',
     load: () => import('./features/audit-log/audit-log-page').then((m) => m.AuditLogPage),

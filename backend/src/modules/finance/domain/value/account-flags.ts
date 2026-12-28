@@ -77,7 +77,7 @@ export function receiptFlags(
 
 /** Which of an account's flags hold. */
 export interface AccountFlagFacts {
-  /** A receipt the sales data holds as the customer's, not set aside, has something unallocated. */
+  /** A receipt to sales the sales data holds as the customer's has something unallocated. */
   readonly unallocatedReceipt: boolean;
   readonly chequeMismatch: boolean;
   readonly receiptMismatch: boolean;

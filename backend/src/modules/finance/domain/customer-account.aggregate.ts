@@ -15,7 +15,7 @@ import { MovedToCredit } from './events/moved-to-credit.event';
 import { OpeningCreditSet } from './events/opening-credit-set.event';
 import { ProformaMoneyFreed } from './events/proforma-money-freed.event';
 import { ReceiptAllocated } from './events/receipt-allocated.event';
-import { ReceiptBroughtBack } from './events/receipt-brought-back.event';
+import { ReceiptAllocatedToSales } from './events/receipt-allocated-to-sales.event';
 import { ReceiptSetAside } from './events/receipt-set-aside.event';
 import { ReleaseUndone } from './events/release-undone.event';
 import { ReturnDecided } from './events/return-decided.event';
@@ -39,11 +39,11 @@ import { ProformaChanged } from './exceptions/proforma-changed.exception';
 import { ProformaNotApproved } from './exceptions/proforma-not-approved.exception';
 import { ProformaSettledFromAnotherAccount } from './exceptions/proforma-settled-from-another-account.exception';
 import { ReceiptAlreadySetAside } from './exceptions/receipt-already-set-aside.exception';
+import { ReceiptAlreadyToSales } from './exceptions/receipt-already-to-sales.exception';
 import { ReceiptAmountExceeded } from './exceptions/receipt-amount-exceeded.exception';
 import { ReceiptHasSettlements } from './exceptions/receipt-has-settlements.exception';
-import { ReceiptIsSetAside } from './exceptions/receipt-is-set-aside.exception';
 import { ReceiptNotFound } from './exceptions/receipt-not-found.exception';
-import { ReceiptNotSetAside } from './exceptions/receipt-not-set-aside.exception';
+import { ReceiptNotToSales } from './exceptions/receipt-not-to-sales.exception';
 import { ReturnAlreadyDecided } from './exceptions/return-already-decided.exception';
 import { ReturnAmountChanged } from './exceptions/return-amount-changed.exception';
 import { ReturnBeforeStart } from './exceptions/return-before-start.exception';
@@ -84,7 +84,7 @@ import { ChequeBounce } from './value/cheque-standing';
 import { StoredChequeWait } from './value/cheque-wait';
 import { FreedSettlement, ProformaEnding } from './value/proforma-ending';
 import { bouncedChequeFlags } from './value/proforma-flags';
-import { requiredReason } from './value/reason';
+import { optionalReason, requiredReason } from './value/reason';
 import { bounceOf, Receipt, receiptLabel } from './value/receipt';
 import {
   ReturnDecision,
@@ -98,12 +98,18 @@ import {
   StoredReturnDecision,
 } from './value/return-decision';
 import { ReturnPart } from './value/return-part';
-import { SetAside, SetAsideView, StoredSetAside } from './value/set-aside';
 import {
   SettleableObligation,
   SettlementRow,
   SettlementTarget,
 } from './value/settlement-target';
+import {
+  ReceiptState,
+  StoredTriageDecision,
+  TriageDecision,
+  TriageDecisionKind,
+  TriageDecisionView,
+} from './value/triage-decision';
 
 /** Who writes on an account, when, and the customer's name the sales data gives now (the audit entry's subject). */
 export interface AccountWriteContext {
@@ -114,7 +120,7 @@ export interface AccountWriteContext {
 }
 
 /**
- * How an undo or a bring-back names what it concerns in its event, as the
+ * How an undo names what it concerns in its event, as the
  * sales data has it now: a receipt by reference (labelled by reference when
  * the sales data no longer holds it), an obligation by document and id.
  */
@@ -131,8 +137,8 @@ export interface CustomerAccountState {
   readonly version: number;
   /** In the order they were made, active and undone alike. */
   readonly settlements: readonly StoredAccountSettlement[];
-  /** In the order they were made, in force and brought back alike. */
-  readonly setAsides: readonly StoredSetAside[];
+  /** What each receipt was decided to be for, in the order decided. */
+  readonly triageDecisions: readonly StoredTriageDecision[];
   /** (Area 5) in the order they were made. */
   readonly chequeWaits: readonly StoredChequeWait[];
   /** (Area 7) in the order they were made, in force and undone alike; absent for none — settlements naming one left out are refused. */
@@ -149,11 +155,17 @@ export interface SettlementConcern {
 
 /**
  * A customer's account in Cablan (area 4, design §6 approach A), keyed by
- * the customer's detail code: the receipts set aside, the allocations of
- * receipts to obligations, the moves of receipts' surplus to credit, the
+ * the customer's detail code: what each receipt was decided to be for, the
+ * allocations of receipts to obligations, the moves of receipts' surplus to credit, the
  * credit spent on obligations and the opening credit — every settlement
  * undoable with a reason, never deleted (R7) — and its history. A customer
  * nobody has acted on has no record (`opened`); its first write creates one.
+ *
+ * A receipt is **pending** until the treasurer allocates it to sales or sets
+ * it aside (receipt triage); its latest decision says which. Only what is
+ * allocated to sales is allocated or moved to credit, and it can't be set
+ * aside while anything active is taken from it: both sides of that rule are
+ * here, so they commit under one version and one customer's lock.
  *
  * It keeps the two invariants of design §6 inside it: **no receipt is used
  * beyond its amount** (allocated + to credit ≤ the amount the sales data
@@ -187,8 +199,8 @@ export class CustomerAccount extends AggregateRoot {
   private opening: bigint;
   private readonly settlementsSoFar: AccountSettlement[];
   private readonly loadedSettlements: number;
-  private readonly setAsidesSoFar: SetAside[];
-  private readonly loadedSetAsides: number;
+  private readonly triageSoFar: TriageDecision[];
+  private readonly loadedTriage: number;
   private readonly waitsSoFar: StoredChequeWait[];
   private readonly loadedWaits: number;
   private readonly decisionsSoFar: ReturnDecision[];
@@ -205,10 +217,10 @@ export class CustomerAccount extends AggregateRoot {
       AccountSettlement.fromPersistence(stored),
     );
     this.loadedSettlements = state.settlements.length;
-    this.setAsidesSoFar = state.setAsides.map((stored) =>
-      SetAside.fromPersistence(stored),
+    this.triageSoFar = state.triageDecisions.map((stored) =>
+      TriageDecision.fromPersistence(stored),
     );
-    this.loadedSetAsides = state.setAsides.length;
+    this.loadedTriage = state.triageDecisions.length;
     this.waitsSoFar = [...state.chequeWaits];
     this.loadedWaits = state.chequeWaits.length;
     const decisions = state.returnDecisions ?? [];
@@ -229,7 +241,7 @@ export class CustomerAccount extends AggregateRoot {
       openingCredit: 0n,
       version: 0,
       settlements: [],
-      setAsides: [],
+      triageDecisions: [],
       chequeWaits: [],
       entries: [],
     });
@@ -238,7 +250,8 @@ export class CustomerAccount extends AggregateRoot {
   /**
    * A stored account, refused loudly (a plain `Error`, so a 500) when it
    * breaks what every write leaves: an opening credit or a credit balance
-   * below 0, a receipt set aside twice at once, a return decision whose
+   * below 0, a receipt decided alike twice in a row or used while not
+   * allocated to sales, a return decision whose
    * settlements are not what it applied, or history entries of a version
    * other than writes it has had. `entries` may be left out (`[]`)
    * by a read that needs no history — the customer list's totals.
@@ -258,12 +271,7 @@ export class CustomerAccount extends AggregateRoot {
         `${record} is at version ${state.version} but its history at ${latest}`,
       );
     }
-    const inForce = state.setAsides
-      .filter((setAside) => setAside.broughtBack === null)
-      .map((setAside) => setAside.receiptReference);
-    if (new Set(inForce).size < inForce.length) {
-      throw new Error(`${record} has a receipt set aside twice at once`);
-    }
+    account.assertTriageConsistent();
     account.assertReturnDecisionsConsistent();
     return account;
   }
@@ -304,9 +312,25 @@ export class CustomerAccount extends AggregateRoot {
       .map((settlement) => settlement.view());
   }
 
-  /** In the order they were made, in force and brought back alike — frozen copies. */
-  setAsides(): readonly SetAsideView[] {
-    return this.setAsidesSoFar.map((setAside) => setAside.view());
+  /** What each receipt was decided to be for, in the order decided — frozen copies. */
+  triageDecisions(): readonly TriageDecisionView[] {
+    return this.triageSoFar.map((decision) => decision.view());
+  }
+
+  /** The decisions on one receipt, oldest first — frozen copies. */
+  decisionsOf(receiptReference: string): readonly TriageDecisionView[] {
+    return this.triageSoFar
+      .filter((decision) => decision.receiptReference === receiptReference)
+      .map((decision) => decision.view());
+  }
+
+  /** Its latest decision's kind on this account; `pending` when it has none. */
+  receiptStateOf(receiptReference: string): ReceiptState {
+    return (
+      this.triageSoFar.findLast(
+        (decision) => decision.receiptReference === receiptReference,
+      )?.kind ?? 'pending'
+    );
   }
 
   /** (Area 5) every wait for a bounced cheque's collection, in the order they were made. */
@@ -331,18 +355,22 @@ export class CustomerAccount extends AggregateRoot {
     return [...this.entriesSoFar];
   }
 
+  /**
+   * Whether anything but the treasurer's triage was ever done on it: a record
+   * the triage alone made says nothing to sales. Told without the entries,
+   * which the list's reads leave out: a settlement, or more writes than the
+   * triage's (the migration gave a receipt's decision its settlement's version).
+   */
+  hasSalesWrites(): boolean {
+    const triaged = new Set(this.triageDecisions().map((each) => each.version));
+    return (
+      this.settlementsSoFar.length > 0 || this.currentVersion > triaged.size
+    );
+  }
+
   /** (Area 7) in the order they were made, in force and undone alike — frozen copies. */
   returnDecisions(): readonly ReturnDecisionView[] {
     return this.decisionsSoFar.map((each) => each.view(this.detailCode()));
-  }
-
-  /** The set-aside of `receiptReference` in force (a frozen copy), `null` when it is not set aside. */
-  setAsideOf(receiptReference: string): SetAsideView | null {
-    return this.setAsideInForce(receiptReference)?.view() ?? null;
-  }
-
-  isSetAside(receiptReference: string): boolean {
-    return this.setAsideInForce(receiptReference) !== null;
   }
 
   /**
@@ -389,7 +417,7 @@ export class CustomerAccount extends AggregateRoot {
       receiptReference,
       amount,
       this.settlementsSoFar,
-      bounced || this.isSetAside(receiptReference),
+      bounced,
     );
   }
 
@@ -417,23 +445,9 @@ export class CustomerAccount extends AggregateRoot {
       .map((settlement) => settlement.view());
   }
 
-  /** The set-asides made since the account was loaded — what a save inserts. */
-  setAsidesSinceLoad(): readonly SetAsideView[] {
-    return this.setAsidesSoFar
-      .slice(this.loadedSetAsides)
-      .map((setAside) => setAside.view());
-  }
-
-  /** The loaded set-asides a write since then brought back — what a save updates. */
-  setAsidesBroughtBackSinceLoad(): readonly SetAsideView[] {
-    return this.setAsidesSoFar
-      .slice(0, this.loadedSetAsides)
-      .filter(
-        (setAside) =>
-          setAside.broughtBack !== null &&
-          setAside.broughtBack.version > this.versionAtLoad,
-      )
-      .map((setAside) => setAside.view());
+  /** The triage decisions made since the account was loaded — what a save inserts. */
+  decisionsSinceLoad(): readonly TriageDecisionView[] {
+    return this.triageDecisions().slice(this.loadedTriage);
   }
 
   /** The cheque waits made since the account was loaded — what a save inserts. */
@@ -462,7 +476,7 @@ export class CustomerAccount extends AggregateRoot {
    * Allocates `receipt` (the customer's receipt `receiptReference` as the
    * sales data holds it now, `null` when it holds no such receipt of this
    * customer) to the rows' obligations (design R3), checked in the
-   * contract's order: the version, the receipt, not set aside, not bounced, each row
+   * contract's order: the version, the receipt, allocated to sales, not bounced, each row
    * (`assertSettleable`), the amounts above 0, their total within what the
    * receipt has unallocated, then each obligation's rows within what it
    * still owes.
@@ -476,7 +490,7 @@ export class CustomerAccount extends AggregateRoot {
   ): void {
     this.assertVersion(expectedVersion);
     const found = this.assertOwnReceipt(receiptReference, receipt);
-    this.assertNotSetAside(receiptReference);
+    this.assertToSales(receiptReference);
     this.assertNotBounced(found);
     const targets = rows.map((row) => this.assertSettleable(row));
     this.assertAmountsAboveZero(rows.map((row) => row.amount));
@@ -512,7 +526,7 @@ export class CustomerAccount extends AggregateRoot {
 
   /**
    * Moves `amount` of `receipt` to the customer's credit (design R4):
-   * the version, the receipt, not set aside, not bounced, the amount above 0 and within
+   * the version, the receipt, allocated to sales, not bounced, the amount above 0 and within
    * what the receipt has unallocated.
    */
   moveToCredit(
@@ -524,7 +538,7 @@ export class CustomerAccount extends AggregateRoot {
   ): void {
     this.assertVersion(expectedVersion);
     const found = this.assertOwnReceipt(receiptReference, receipt);
-    this.assertNotSetAside(receiptReference);
+    this.assertToSales(receiptReference);
     this.assertNotBounced(found);
     this.assertAmountsAboveZero([amount]);
     if (
@@ -622,11 +636,11 @@ export class CustomerAccount extends AggregateRoot {
   }
 
   /**
-   * Sets `receipt` aside, with a reason (design R6): the version, the
-   * receipt, nothing allocated or moved to credit from it, not set aside
-   * already, then the reason.
+   * Allocates `receipt` to sales («تخصیص به فروش»): the version, the receipt,
+   * not to sales already, then — only from set aside — the reason. From
+   * pending a reason isn't asked for, and is kept when given.
    */
-  setAside(
+  allocateToSales(
     expectedVersion: number,
     receiptReference: string,
     receipt: Receipt | null,
@@ -635,65 +649,56 @@ export class CustomerAccount extends AggregateRoot {
   ): void {
     this.assertVersion(expectedVersion);
     const found = this.assertOwnReceipt(receiptReference, receipt);
+    const from = this.receiptStateOf(receiptReference);
+    if (from === 'to-sales') {
+      throw new ReceiptAlreadyToSales(this.detailCode(), receiptReference);
+    }
+    const given =
+      from === 'set-aside'
+        ? requiredReason(reason, this.detailCode())
+        : optionalReason(reason);
+    this.decide('to-sales', receiptReference, given, context);
+    this.recordThat(
+      new ReceiptAllocatedToSales(
+        this.detailCode(),
+        context.customerName,
+        given,
+        snapshotOf(found),
+        from,
+      ),
+    );
+  }
+
+  /**
+   * Sets `receipt` aside («کنار گذاشتن»), with a reason: the version, the
+   * receipt, not set aside already, nothing active allocated or moved to
+   * credit from it, then the reason.
+   */
+  setAsideReceipt(
+    expectedVersion: number,
+    receiptReference: string,
+    receipt: Receipt | null,
+    reason: string | null,
+    context: AccountWriteContext,
+  ): void {
+    this.assertVersion(expectedVersion);
+    const found = this.assertOwnReceipt(receiptReference, receipt);
+    const from = this.receiptStateOf(receiptReference);
+    if (from === 'set-aside') {
+      throw new ReceiptAlreadySetAside(this.detailCode(), receiptReference);
+    }
     if (this.activeFrom(receiptReference).length > 0) {
       throw new ReceiptHasSettlements(this.detailCode(), receiptReference);
     }
-    if (this.isSetAside(receiptReference)) {
-      throw new ReceiptAlreadySetAside(this.detailCode(), receiptReference);
-    }
     const given = requiredReason(reason, this.detailCode());
-    const version = this.nextVersion();
-    this.setAsidesSoFar.push(
-      SetAside.made(receiptReference, {
-        by: context.by,
-        at: context.at,
-        reason: given,
-        version,
-      }),
-    );
-    this.note('set-aside', version, given, null, receiptReference, context);
+    this.decide('set-aside', receiptReference, given, context);
     this.recordThat(
       new ReceiptSetAside(
         this.detailCode(),
         context.customerName,
         given,
         snapshotOf(found),
-      ),
-    );
-  }
-
-  /**
-   * Brings a receipt set aside back into the sales process, with a reason
-   * (design R6): the version, set aside now, then the reason. The sales
-   * data need not hold it any more.
-   */
-  bringBack(
-    expectedVersion: number,
-    receiptReference: string,
-    reason: string | null,
-    context: AccountWriteContext,
-    describer: AccountDescriber,
-  ): void {
-    this.assertVersion(expectedVersion);
-    const setAside = this.setAsideInForce(receiptReference);
-    if (setAside === null) {
-      throw new ReceiptNotSetAside(this.detailCode(), receiptReference);
-    }
-    const given = requiredReason(reason, this.detailCode());
-    const version = this.nextVersion();
-    setAside.bringBack({
-      by: context.by,
-      at: context.at,
-      reason: given,
-      version,
-    });
-    this.note('bring-back', version, given, null, receiptReference, context);
-    this.recordThat(
-      new ReceiptBroughtBack(
-        this.detailCode(),
-        context.customerName,
-        given,
-        describer.receipt(receiptReference),
+        from,
       ),
     );
   }
@@ -1181,9 +1186,9 @@ export class CustomerAccount extends AggregateRoot {
     return receipt;
   }
 
-  private assertNotSetAside(receiptReference: string): void {
-    if (this.isSetAside(receiptReference)) {
-      throw new ReceiptIsSetAside(this.detailCode(), receiptReference);
+  private assertToSales(receiptReference: string): void {
+    if (this.receiptStateOf(receiptReference) !== 'to-sales') {
+      throw new ReceiptNotToSales(this.detailCode(), receiptReference);
     }
   }
 
@@ -1374,6 +1379,33 @@ export class CustomerAccount extends AggregateRoot {
   }
 
   /**
+   * What a stored account holds of its triage: a decision always changes the
+   * receipt's state, and whatever is active from a receipt is from one
+   * allocated to sales.
+   */
+  private assertTriageConsistent(): void {
+    const record = `Customer account ${this.detailCode()}`;
+    const states = new Map<string, TriageDecisionKind>();
+    for (const { receiptReference, kind } of this.triageSoFar) {
+      if (states.get(receiptReference) === kind) {
+        throw new Error(
+          `${record} has receipt ${receiptReference} decided ${kind} twice in a row`,
+        );
+      }
+      states.set(receiptReference, kind);
+    }
+    for (const { active, receiptReference } of this.settlementsSoFar) {
+      if (!active || receiptReference === null) continue;
+      const state = states.get(receiptReference) ?? 'pending';
+      if (state !== 'to-sales') {
+        throw new Error(
+          `${record} uses receipt ${receiptReference}, which is ${state}`,
+        );
+      }
+    }
+  }
+
+  /**
    * What a stored account holds of its return decisions: a return decided
    * once at a time, and each decision in force applying exactly what it
    * says, by settlements that name it.
@@ -1483,13 +1515,19 @@ export class CustomerAccount extends AggregateRoot {
     );
   }
 
-  private setAsideInForce(receiptReference: string): SetAside | null {
-    return (
-      this.setAsidesSoFar.find(
-        (setAside) =>
-          setAside.inForce() && setAside.receiptReference === receiptReference,
-      ) ?? null
+  /** Makes a triage decision and its history entry, one version for both. */
+  private decide(
+    kind: TriageDecisionKind,
+    receiptReference: string,
+    reason: string | null,
+    context: AccountWriteContext,
+  ): void {
+    const { by, at } = context;
+    const version = this.nextVersion();
+    this.triageSoFar.push(
+      TriageDecision.made({ receiptReference, kind, by, at, reason, version }),
     );
+    this.note(kind, version, reason, null, receiptReference, context);
   }
 
   private nextVersion(): number {
@@ -1555,7 +1593,7 @@ export class CustomerAccount extends AggregateRoot {
   private note(
     action: AccountAction,
     version: number,
-    reason: string,
+    reason: string | null,
     amount: bigint | null,
     receiptReference: string | null,
     context: AccountWriteContext,

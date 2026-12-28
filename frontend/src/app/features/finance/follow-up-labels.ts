@@ -36,7 +36,7 @@ const CLOSINGS: Readonly<Record<AppFollowUpKind, string>> = {
   'invoice-to-convert': 'در صفحه پیش‌فاکتور، فاکتور را به تعهد قطعی تبدیل کنید.',
   'incomplete-terms': 'شرایط تسویه پیش‌فاکتور را کامل کنید.',
   'invoice-without-terms': 'شرایط تسویه فاکتور را ثبت کنید.',
-  'unallocated-receipt': 'در حساب مشتری تخصیص دهید، به اعتبار ببرید یا از فرآیند فروش خارج کنید.',
+  'unallocated-receipt': 'در حساب مشتری تخصیص دهید یا به اعتبار ببرید.',
   'expired-proforma': 'پیش‌فاکتور تازه صادر و جایگزین کنید، یا این یکی را باطل کنید.',
   'expiring-proforma': 'تأیید مشتری را بگیرید، یا پیش‌فاکتور تازه صادر کنید.',
   'bounced-cheque-awaiting':

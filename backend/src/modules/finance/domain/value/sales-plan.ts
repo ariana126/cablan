@@ -91,7 +91,7 @@ export interface PlanInvoice {
   readonly obligations: readonly PlanObligation[];
 }
 
-/** What the plan reads of a receipt, on the account of `customer`. */
+/** What the plan reads of a receipt to sales, on the account of `customer`. */
 export interface PlanReceipt {
   readonly reference: string;
   /** `null`: the sales data does not hold it as this customer's from the start date on. */
@@ -100,7 +100,6 @@ export interface PlanReceipt {
   /** In Rial: allocated and moved to credit. */
   readonly used: bigint;
   readonly unallocated: bigint;
-  readonly setAside: boolean;
   /** Set when it is a bounced cheque something is used of. */
   readonly bouncedFlag: BouncedChequeFlag | null;
 }
@@ -216,10 +215,9 @@ export function planAmounts(entries: readonly PlanEntry[]): PlanAmounts {
   };
 }
 
-/** Design §4.4's order for a receipt: set aside, no longer what was used, unlike its cheques, bounced, then a column. */
+/** Design §4.4's order for a receipt: no longer what was used, unlike its cheques, bounced, then a column. */
 function placeReceipt(item: PlanReceipt): PlanEntry | PlanDecision | null {
   const { receipt, used, customer } = item;
-  if (item.setAside) return null;
   const about = {
     customer,
     title: receiptTitle(receipt, item.reference),

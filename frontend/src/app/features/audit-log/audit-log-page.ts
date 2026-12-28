@@ -148,6 +148,7 @@ const ACTION_KINDS: Readonly<Record<AppAuditAction, 'create' | 'update' | 'delet
   CreditMoveUndone: 'update',
   CreditSpent: 'create',
   CreditSpendUndone: 'update',
+  ReceiptAllocatedToSales: 'update',
   ReceiptSetAside: 'update',
   ReceiptBroughtBack: 'update',
   OpeningCreditSet: 'update',

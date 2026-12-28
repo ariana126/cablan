@@ -12,4 +12,5 @@ export const ROLE_LABELS: Readonly<Record<Role, string>> = {
   // Finance area 0 (ADR 0012): they reach nothing outside «مالی».
   [Role.sales_accountant]: 'حسابدار فروش',
   [Role.sales_manager]: 'مدیر فروش',
+  [Role.treasurer]: 'خزانه‌دار',
 };

@@ -18,7 +18,7 @@ import { MovedToCredit } from '@finance/domain/events/moved-to-credit.event';
 import { OpeningCreditSet } from '@finance/domain/events/opening-credit-set.event';
 import { ProformaMoneyFreed } from '@finance/domain/events/proforma-money-freed.event';
 import { ReceiptAllocated } from '@finance/domain/events/receipt-allocated.event';
-import { ReceiptBroughtBack } from '@finance/domain/events/receipt-brought-back.event';
+import { ReceiptAllocatedToSales } from '@finance/domain/events/receipt-allocated-to-sales.event';
 import { ReceiptSetAside } from '@finance/domain/events/receipt-set-aside.event';
 import { ReleaseUndone } from '@finance/domain/events/release-undone.event';
 import { ReturnDecided } from '@finance/domain/events/return-decided.event';
@@ -106,8 +106,8 @@ export function receiptSetAsideChanges(event: ReceiptSetAside): AuditChange[] {
   return [receiptLine(event.receipt), ...reasonLine(event)];
 }
 
-export function receiptBroughtBackChanges(
-  event: ReceiptBroughtBack,
+export function receiptAllocatedToSalesChanges(
+  event: ReceiptAllocatedToSales,
 ): AuditChange[] {
   return [receiptLine(event.receipt), ...reasonLine(event)];
 }

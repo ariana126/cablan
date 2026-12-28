@@ -52,6 +52,7 @@ import { ProformaSettlements } from '../ui/proforma-page';
 import { invoicePath, referenceOfTheInvoice } from './invoice-references';
 import { asTheGherkinWritesIt } from './proforma-list';
 import { detailPath, referenceOfTheProforma } from './proforma-status';
+import { theReceiptInTriage } from './receipt-decisions';
 import {
   ChangeTheProformaInNosa,
   ChangeTheReceiptLineInNosa,
@@ -112,7 +113,6 @@ interface ReceiptView {
   allocated: number;
   toCredit: number;
   unallocated: number;
-  setAside: { by: string; at: string; reason: string } | null;
   flags: ReceiptFlag[];
 }
 
@@ -217,8 +217,6 @@ export const read = (text: string): string =>
 
 const amountFrom = (text: string): number =>
   Number(read(text).replace(/,/g, ''));
-
-const SET_ASIDE = 'خارج از فرآیند فروش';
 
 const RECEIPTS = 'دریافت‌ها';
 const ACTIVE_SETTLEMENTS = 'تسویه‌های فعال';
@@ -685,8 +683,6 @@ type AccountWrite =
   | 'allocation-undo'
   | 'credit-spend-undo'
   | 'credit-move-undo'
-  | 'set-asides'
-  | 'bring-backs'
   | 'opening-credit'
   // Area 5 (cheques.ts).
   | 'cheque-returns'
@@ -726,9 +722,14 @@ const reasonPart = (reason?: string): { reason?: string } =>
 /** What each write sends besides the account and its version. */
 export const AccountWrites = {
   allocate:
-    (receipt: ReceiptName, rows: readonly ResolvedRow[]): WriteContent =>
+    (
+      receipt: ReceiptName,
+      rows: readonly ResolvedRow[],
+      unseenReference?: string,
+    ): WriteContent =>
     (account) => ({
-      receiptReference: findTheReceipt(account, receipt).reference,
+      receiptReference:
+        unseenReference ?? findTheReceipt(account, receipt).reference,
       rows: rowsBody(rows),
     }),
 
@@ -787,7 +788,7 @@ export const AccountWrites = {
       };
     },
 
-  /** A set-aside, or either decision on a bounced cheque (area 5): the receipt and a reason. */
+  /** Either decision on a bounced cheque (area 5): the receipt and a reason. */
   aboutTheReceipt:
     (receipt: ReceiptName, reason?: string): WriteContent =>
     (account) => ({
@@ -988,21 +989,6 @@ export const undoTheCreditSpendAsAPrecondition = async (
   );
 };
 
-/** «{persona} … را با دلیل … از فرآیند فروش خارج کرده باشد». */
-export const setAsideAsAPrecondition = (
-  personaName: string,
-  receiptText: string,
-  reason: string,
-): Promise<void> => {
-  const receipt = receiptNamed(receiptText);
-  return writeAsAPrecondition(
-    personaName,
-    theAccountHolding(receipt),
-    'set-asides',
-    AccountWrites.aboutTheReceipt(receipt, reason),
-  );
-};
-
 /** «{persona} اعتبار اولیه حساب مشتری "…" را با دلیل "…" "N" ریال ثبت کرده باشد». */
 export const setTheOpeningCreditAsAPrecondition = (
   personaName: string,
@@ -1049,6 +1035,11 @@ export const seeTheAccountAsAPrecondition = async (
 // ---------------------------------------------------------------------------------------------
 // «تلاش …» — over the API as the actor
 
+/**
+ * A receipt not allocated to sales isn't on the account, so its reference comes from the triage. One
+ * that is there is still looked up on the account, since that look notes the reference
+ * «مانده … تغییری نکرده باشد» compares by.
+ */
 export const attemptToAllocate = async (
   actor: Actor,
   receiptText: string,
@@ -1056,11 +1047,16 @@ export const attemptToAllocate = async (
 ): Promise<void> => {
   const receipt = receiptNamed(receiptText);
   const resolved = await resolveTheRows(rows);
+  const { state, receipt: reference } = await theReceiptInTriage(receipt);
   await attemptTheWrite(
     actor,
     theAccountHolding(receipt),
     'allocations',
-    AccountWrites.allocate(receipt, resolved),
+    AccountWrites.allocate(
+      receipt,
+      resolved,
+      state === 'to-sales' ? undefined : reference,
+    ),
   );
 };
 
@@ -1120,21 +1116,6 @@ export const attemptToUndoTheCreditMove = (
     theAccountHolding(receipt),
     'credit-move-undo',
     AccountWrites.undoTheCreditMove(receipt, reason),
-  );
-};
-
-/** «… را (با دلیل … / بدون دلیل) از فرآیند فروش خارج کند» — «بدون دلیل» sends none. */
-export const attemptToSetAside = (
-  actor: Actor,
-  receiptText: string,
-  reason?: string,
-): Promise<void> => {
-  const receipt = receiptNamed(receiptText);
-  return attemptTheWrite(
-    actor,
-    theAccountHolding(receipt),
-    'set-asides',
-    AccountWrites.aboutTheReceipt(receipt, reason),
   );
 };
 
@@ -1283,17 +1264,6 @@ export const ensureTheReceiptAmountsAre = (
       'به اعتبار': read(toCredit),
       مانده: read(unallocated),
     },
-  );
-
-/** «… "خارج از فرآیند فروش" باشد» — set aside. */
-export const ensureTheReceiptIsSetAside = (
-  receiptText: string,
-): Promise<void> =>
-  readTheReceiptFact(
-    receiptText,
-    'whether it is set aside',
-    (receipt) => (receipt.setAside === null ? 'در فرآیند فروش' : SET_ASIDE),
-    SET_ASIDE,
   );
 
 /** «اینکه دریافت سند … تخصیصی نداشته باشد» — checked, never arranged. */
@@ -1974,36 +1944,6 @@ export const undoTheCreditMoveOnThePage = async (
     ...UndoOnThePage(`انتقال ${receipt.label} به اعتبار`, reason),
   );
 };
-
-/**
- * «{actor} … را با دلیل … از فرآیند فروش خارج می کند» / «… به فرآیند فروش برمی گرداند» — the
- * receipt's button, the reason, «ثبت»; its «وضعیت» must then read «خارج از فرآیند فروش» / «-».
- */
-const setAsideOrBringBack =
-  (setAside: boolean) =>
-  async (actor: Actor, receiptText: string, reason: string): Promise<void> => {
-    const { receipt, account } = await theReceiptNow(receiptText);
-    const name = setAside
-      ? `خارج کردن ${receipt.label} از فرآیند فروش`
-      : `بازگرداندن ${receipt.label} به فرآیند فروش`;
-    await actAsTheActor(
-      actor,
-      d`#actor ${setAside ? 'sets aside' : 'brings back'} ${receipt.label} on the account page`,
-      OpenTheCustomerAccount(nameOf(account), account.detailCode),
-      ...OpenTheDialog(name),
-      Enter.theValue(reason).into(
-        CustomerAccountPage.reasonField(CustomerAccountPage.dialog(name)),
-      ),
-      ...SubmitTheDialog(name),
-      WaitUntil(
-        TheReceiptShown(receipt, 'وضعیت'),
-        equals([setAside ? read(SET_ASIDE) : '-']),
-      ),
-    );
-  };
-
-export const setAsideOnThePage = setAsideOrBringBack(true);
-export const bringBackOnThePage = setAsideOrBringBack(false);
 
 /** «{actor} حساب مشتری "…" را مشاهده می کند» — the account page, open for the `Then`s to read. */
 export const viewTheCustomerAccount = async (

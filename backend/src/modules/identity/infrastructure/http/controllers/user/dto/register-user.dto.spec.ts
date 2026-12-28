@@ -21,6 +21,10 @@ describe('RegisterUserDto role', () => {
     expect(await invalidFields('factory_manager')).toEqual([]);
   });
 
+  it('accepts the treasurer', async () => {
+    expect(await invalidFields('treasurer')).toEqual([]);
+  });
+
   it('rejects a role the system does not know', async () => {
     expect(await invalidFields('plant_owner')).toEqual(['role']);
   });

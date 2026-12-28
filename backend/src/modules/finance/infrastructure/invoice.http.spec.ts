@@ -5,12 +5,14 @@ import { ProformaLinkReader } from '@finance/application/service/proforma-link.r
 import { ProformaObligationReader } from '@finance/application/service/proforma-obligation.reader';
 import { ProformaStatusReader } from '@finance/application/service/proforma-status.reader';
 import { ReturnDecisionReader } from '@finance/application/service/return-decision.reader';
+import { allocatedToSales } from '@finance/application/support/account-fixtures';
 import { FixedClock } from '@finance/application/support/fixed-clock';
 import { InMemoryCustomerAccountRepository } from '@finance/application/support/in-memory-customer-account-repository';
 import { InMemoryInvoiceAgreementRepository } from '@finance/application/support/in-memory-invoice-agreement-repository';
 import { InMemoryProformaStatusRepository } from '@finance/application/support/in-memory-proforma-status-repository';
 import { INVOICE_CUSTOMER } from '@finance/application/support/invoice-fixtures';
 import { StubSalesDocuments } from '@finance/application/support/stub-sales-documents';
+import { CustomerAccount } from '@finance/domain/customer-account.aggregate';
 import { CustomerAccountRepository } from '@finance/domain/service/customer-account.repository';
 import { InvoiceAgreementRepository } from '@finance/domain/service/invoice-agreement.repository';
 import { ObligationSettlements } from '@finance/domain/service/obligation-settlements.port';
@@ -104,13 +106,14 @@ interface Detail {
 
 describe('invoices without a pro-forma over HTTP (area 3b)', () => {
   let sut: SignedInTestApp;
+  let accounts: InMemoryCustomerAccountRepository;
 
   async function started(
     ...overrides: { token: unknown; useValue: unknown }[]
   ): Promise<SignedInTestApp> {
     const finance: DynamicModule = FinanceModule.register(TEST_STACK);
     const statuses = new InMemoryProformaStatusRepository();
-    const accounts = new InMemoryCustomerAccountRepository();
+    accounts = new InMemoryCustomerAccountRepository();
     const agreements = new InMemoryInvoiceAgreementRepository();
     return signedInTestApp(
       [CqrsModule.forRoot(), finance, FinanceTestingModule.register(finance)],
@@ -201,12 +204,18 @@ describe('invoices without a pro-forma over HTTP (area 3b)', () => {
       cheques: [],
     });
     const { obligations } = await detail();
+    accounts.holds(
+      allocatedToSales(
+        CustomerAccount.opened(INVOICE_CUSTOMER.detailCode),
+        'rcp-520-1',
+      ),
+    );
     await request(sut.app.getHttpServer())
       .post('/api/finance/customer-account/allocations')
       .set('Authorization', await sut.bearerFor(Role.SalesAccountant))
       .send({
         detailCode: INVOICE_CUSTOMER.detailCode,
-        expectedVersion: 0,
+        expectedVersion: 1,
         receiptReference: 'rcp-520-1',
         rows: [
           {

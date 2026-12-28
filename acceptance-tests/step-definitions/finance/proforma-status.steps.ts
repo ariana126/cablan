@@ -3,6 +3,7 @@ import { Actor, actorInTheSpotlight } from '@serenity-js/core';
 import { theFinancePageOpened } from '../../screenplay/common/finance-page-context';
 import { proformaMovesAre } from '../../screenplay/common/proforma-audit-context';
 import { EnsureTheInvoiceHistoryIs } from '../../screenplay/finance/invoices-without-proforma';
+import { EnsureTheReceiptHistoryIs } from '../../screenplay/finance/receipt-triage';
 import { EnsureTheAccountHistoryIs } from '../../screenplay/finance/receipts-and-credit';
 import { forgetTheSalesDocuments } from '../../screenplay/finance/sales-documents';
 import {
@@ -292,12 +293,13 @@ Then('هشدارهای آن {string} باشد', (labels: string) =>
   actorInTheSpotlight().attemptsTo(EnsureTheWarningsAre(listFrom(labels, /،/))),
 );
 
-// Said of a pro-forma's page, of a customer's account page (area 4) and of an invoice's page (area
-// 3b) alike: the history of the page the scenario last opened (`common/finance-page-context.ts`).
+// Said of a pro-forma's page, of a customer's account page (area 4), of an invoice's page (area 3b)
+// and of a receipt on «دریافت پرداخت» alike: the history of the page the scenario last opened (`common/finance-page-context.ts`).
 const HISTORY_CHECKS = {
   proforma: EnsureTheHistoryIs,
   'customer-account': EnsureTheAccountHistoryIs,
   invoice: EnsureTheInvoiceHistoryIs,
+  'receipt-triage': EnsureTheReceiptHistoryIs,
 };
 
 Then(

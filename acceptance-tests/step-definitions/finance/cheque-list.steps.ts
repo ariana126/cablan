@@ -2,7 +2,6 @@ import { DataTable, Then, When } from '@cucumber/cucumber';
 import { Actor, actorInTheSpotlight } from '@serenity-js/core';
 import {
   attemptToViewTheCheques,
-  EnsureTheChequeIsMarked,
   EnsureTheChequeIsNotListed,
   EnsureTheChequeListSays,
   EnsureTheChequeNumbersAre,
@@ -57,14 +56,6 @@ Then('شماره چک‌ها به ترتیب {string} باشد', (numbers: strin
   actorInTheSpotlight().attemptsTo(EnsureTheChequeNumbersAre(numbers)),
 );
 
-Then(
-  'چک {string} با نشان {string} و تخصیص‌نیافته {string} در فهرست باشد',
-  (number: string, mark: string, unallocated: string) =>
-    actorInTheSpotlight().attemptsTo(
-      EnsureTheChequeIsMarked(number, mark, unallocated),
-    ),
-);
-
 Then('چک {string} در فهرست نباشد', (number: string) =>
   actorInTheSpotlight().attemptsTo(EnsureTheChequeIsNotListed(number)),
 );
@@ -80,12 +71,6 @@ Then(
       EnsureTheTotalOf(first, firstTotal),
       EnsureTheTotalOf(second, secondTotal),
     ),
-);
-
-Then('جمع "خارج از فرآیند فروش" {string} باشد', (total: string) =>
-  actorInTheSpotlight().attemptsTo(
-    EnsureTheTotalOf('خارج از فرآیند فروش', total),
-  ),
 );
 
 Then(

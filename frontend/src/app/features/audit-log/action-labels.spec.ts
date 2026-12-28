@@ -44,7 +44,8 @@ describe('ACTION_LABELS', () => {
     ['CreditMoveUndone', 'برگشت انتقال به اعتبار'],
     ['CreditSpent', 'خرج اعتبار'],
     ['CreditSpendUndone', 'برگشت خرج اعتبار'],
-    ['ReceiptSetAside', 'خارج کردن از فرآیند فروش'],
+    ['ReceiptAllocatedToSales', 'تخصیص دریافت به فروش'],
+    ['ReceiptSetAside', 'کنار گذاشتن دریافت'],
     ['ReceiptBroughtBack', 'بازگرداندن به فرآیند فروش'],
     ['OpeningCreditSet', 'ثبت اعتبار اولیه'],
     // Finance area 5: what was decided about a bounced cheque.

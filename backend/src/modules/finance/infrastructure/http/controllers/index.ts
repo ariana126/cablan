@@ -3,6 +3,7 @@ import { CustomerAccountController } from '@finance/infrastructure/http/controll
 import { FollowUpController } from '@finance/infrastructure/http/controllers/follow-up/follow-up.controller';
 import { InvoiceController } from '@finance/infrastructure/http/controllers/invoice/invoice.controller';
 import { ProformaController } from '@finance/infrastructure/http/controllers/proforma/proforma.controller';
+import { ReceiptTriageController } from '@finance/infrastructure/http/controllers/receipt-triage/receipt-triage.controller';
 import { SalesPlanController } from '@finance/infrastructure/http/controllers/sales-plan/sales-plan.controller';
 
 export const Controllers = [
@@ -12,4 +13,5 @@ export const Controllers = [
   SalesPlanController,
   FollowUpController,
   ChequeController,
+  ReceiptTriageController,
 ];

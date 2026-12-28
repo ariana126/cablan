@@ -84,7 +84,6 @@ function deposit(
     customer: CUSTOMER,
     used: 0n,
     unallocated: amount,
-    setAside: false,
     bouncedFlag: null,
     ...overrides,
   };
@@ -231,21 +230,6 @@ describe('salesPlan', () => {
         ],
         decisions: [],
       });
-    });
-
-    it.each<[string, PlanReceipt]>([
-      ['a deposit', deposit(4_300_000n, { setAside: true, unallocated: 0n })],
-      [
-        'a line that doesn’t match its cheques',
-        deposit(
-          4_300_000n,
-          { setAside: true, unallocated: 0n },
-          { kind: 'cheque', chequeMismatch: true },
-        ),
-      ],
-      ['a bounced cheque', cheque(BOUNCED, { setAside: true })],
-    ])('counts a set-aside receipt nowhere: %s', (_case, receipt) => {
-      expect(planOf({ receipts: [receipt] })).toEqual(NOTHING);
     });
 
     it.each(['bounced-cheque', 'bounced-cheque-awaiting'] as const)(

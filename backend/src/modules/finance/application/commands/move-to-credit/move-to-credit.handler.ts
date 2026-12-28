@@ -21,7 +21,7 @@ import { MoveToCreditCommand } from './move-to-credit.command';
 
 /**
  * Moves part of a receipt to the customer's credit (area 4, design R4),
- * holding the customer's lock (§5.8): version, receipt, set aside, amount,
+ * holding the customer's lock (§5.8): version, receipt, to sales, amount,
  * the receipt's room.
  */
 @CommandHandler(MoveToCreditCommand)

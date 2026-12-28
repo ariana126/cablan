@@ -30,6 +30,7 @@ import {
 } from '@finance/domain/value/proforma-flags';
 import { ProformaSummary } from '@finance/domain/value/proforma-summary';
 import { bounceOf, Receipt } from '@finance/domain/value/receipt';
+import { receiptsToSales } from '@finance/domain/value/receipts-to-sales';
 import {
   documentReturnFlags,
   ReturnFlag,
@@ -52,6 +53,7 @@ import { Clock } from '@framework/domain';
 
 import { accountObligations } from './account-obligations';
 import { bouncedChequeFlagOf, customerNameOf } from './account-standing';
+import { groupedBy } from './grouped-by';
 import { activeSettlementsOf } from './list-customer-accounts/list-customer-accounts.handler';
 import { invoiceOfCase, SalesReturns } from './sales-returns';
 
@@ -135,6 +137,7 @@ export async function readSalesStanding(
 interface ReadSources {
   readonly proformas: readonly ProformaSummary[];
   readonly invoices: readonly LinkedInvoice[];
+  /** Every one, pending and set aside too: they name customers and tell bounces. What counts is `planReceipts`. */
   readonly receipts: readonly Receipt[];
   readonly unlinked: readonly UnlinkedInvoice[];
   /** The invoices with terms in force that are not among `unlinked`. */
@@ -490,36 +493,28 @@ function settledOn(
   return (reference) => SettledObligations.of(settled.get(reference) ?? []);
 }
 
-/** Every receipt held, on its customer's account; then each one an account uses that is not held as that customer's. */
+/** Every receipt held and allocated to sales, on its customer's account; then each one the account uses that is not held as that customer's. */
 function planReceipts(
   sources: ReadSources,
   customerOf: CustomerOf,
 ): PlanReceipt[] {
-  const accounts = new Map(
-    sources.accounts.map((account) => [account.detailCode(), account]),
-  );
   const heldBy = groupedBy(
     sources.receipts,
     (receipt) => receipt.customer.detailCode,
   );
-  const held = [...heldBy].flatMap(([detailCode, receipts]) => {
-    const account =
-      accounts.get(detailCode) ?? CustomerAccount.opened(detailCode);
-    return receipts.map(
+  return sources.accounts.flatMap((account) => {
+    const detailCode = account.detailCode();
+    const customer = customerOf(detailCode);
+    const toSales = receiptsToSales(heldBy.get(detailCode) ?? [], account);
+    const held = toSales.map(
       (receipt): PlanReceipt => ({
         ...usedOf(account, receipt.reference, receipt),
         receipt,
-        customer: customerOf(detailCode),
-        setAside: account.isSetAside(receipt.reference),
+        customer,
         bouncedFlag: bouncedChequeFlagOf(account, receipt),
       }),
     );
-  });
-  const elsewhere = sources.accounts.flatMap((account) => {
-    const detailCode = account.detailCode();
-    const own = new Set(
-      (heldBy.get(detailCode) ?? []).map(({ reference }) => reference),
-    );
+    const own = new Set(toSales.map(({ reference }) => reference));
     const used = new Set(
       account
         .activeSettlements()
@@ -529,17 +524,16 @@ function planReceipts(
             : [receiptReference],
         ),
     );
-    return [...used].map(
+    const elsewhere = [...used].map(
       (reference): PlanReceipt => ({
         ...usedOf(account, reference, null),
         receipt: null,
-        customer: customerOf(detailCode),
-        setAside: false,
+        customer,
         bouncedFlag: null,
       }),
     );
+    return [...held, ...elsewhere];
   });
-  return [...held, ...elsewhere];
 }
 
 function usedOf(
@@ -553,17 +547,4 @@ function usedOf(
     bounceOf(receipt) !== null,
   );
   return { reference, used: allocated + toCredit, unallocated };
-}
-
-function groupedBy<Item>(
-  items: readonly Item[],
-  keyOf: (item: Item) => string,
-): Map<string, Item[]> {
-  const groups = new Map<string, Item[]>();
-  for (const item of items) {
-    const group = groups.get(keyOf(item));
-    if (group === undefined) groups.set(keyOf(item), [item]);
-    else group.push(item);
-  }
-  return groups;
 }

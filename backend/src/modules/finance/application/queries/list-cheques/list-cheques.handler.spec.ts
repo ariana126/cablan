@@ -1,5 +1,6 @@
 import {
   accountSettling,
+  allocatedToSales,
   bounced,
   cheque,
   CUSTOMER_CODE,
@@ -29,6 +30,7 @@ const CONTEXT = {
   at: AT,
   customerName: CUSTOMER_NAME,
 };
+const PANAHANDEH = { detailCode: '02/5/700', name: 'پناهنده' };
 const RECEIVED = cheque('530', '594227', 8_000_000n);
 
 const dueOn = (receipt: Receipt, due: string): Receipt => ({
@@ -40,10 +42,17 @@ const dueOn = (receipt: Receipt, due: string): Receipt => ({
 const mismatched = (voucher: string, amount: bigint) =>
   deposit(voucher, amount, { kind: 'cheque', chequeMismatch: true });
 
+/** The receipts in the sales data, each allocated to sales on the customer's account. */
 function makeSut(...receipts: Receipt[]) {
   const salesDocuments = new StubSalesDocuments();
   salesDocuments.receives(...receipts);
   const accounts = new InMemoryCustomerAccountRepository();
+  accounts.holds(
+    allocatedToSales(
+      CustomerAccount.opened(CUSTOMER_CODE),
+      ...receipts.map(({ reference }) => reference),
+    ),
+  );
   const sut = new ListChequesHandler(
     salesDocuments,
     new FixedFinanceStartDates(FinanceStartDate.fromString('2026-10-23')),
@@ -65,6 +74,27 @@ function accountUsing(receipt: Receipt): CustomerAccount {
   );
 }
 
+/** The customer's account with the cheque and `toSales` allocated to sales, `receipt` set aside. */
+function accountSettingAside(
+  receipt: Receipt,
+  ...toSales: string[]
+): CustomerAccount {
+  const account = allocatedToSales(
+    CustomerAccount.opened(CUSTOMER_CODE),
+    RECEIVED.reference,
+    ...toSales,
+  );
+  account.setAsideReceipt(
+    account.version(),
+    receipt.reference,
+    receipt,
+    'تعدیل مس',
+    CONTEXT,
+  );
+  account.releaseEvents();
+  return account;
+}
+
 describe('ListChequesHandler', () => {
   it('lists the cheques alone, with the start date and today in Tehran', async () => {
     const { sut } = makeSut(deposit('520', 20_000_000n), RECEIVED);
@@ -84,7 +114,6 @@ describe('ListChequesHandler', () => {
           unallocated: 8_000_000n,
           state: 'in-hand',
           bouncedOn: null,
-          setAside: false,
           flag: null,
         },
       ],
@@ -140,7 +169,7 @@ describe('ListChequesHandler', () => {
   it('takes what is allocated and moved to credit off the unallocated', async () => {
     const { sut, accounts } = makeSut(RECEIVED);
     const account = accountUsing(RECEIVED);
-    account.moveToCredit(1, RECEIVED.reference, RECEIVED, 1_000_000n, CONTEXT);
+    account.moveToCredit(2, RECEIVED.reference, RECEIVED, 1_000_000n, CONTEXT);
     accounts.holds(account);
 
     const { items } = await sut.execute();
@@ -150,16 +179,34 @@ describe('ListChequesHandler', () => {
     ]);
   });
 
-  it('marks one set aside, nothing of it unallocated', async () => {
-    const { sut, accounts } = makeSut(RECEIVED);
-    const account = CustomerAccount.opened(CUSTOMER_CODE);
-    account.setAside(0, RECEIVED.reference, RECEIVED, 'تعدیل مس', CONTEXT);
-    accounts.holds(account);
+  it('leaves out pending and set-aside cheques', async () => {
+    const setAside = cheque('531', '594228', 7_000_000n);
+    const pending = cheque('532', '594229', 6_000_000n);
+    const { sut, salesDocuments, accounts } = makeSut();
+    salesDocuments.receives(RECEIVED, setAside, pending);
+    accounts.holds(accountSettingAside(setAside));
 
     const { items } = await sut.execute();
 
-    expect(items).toMatchObject([
-      { setAside: true, unallocated: 0n, amount: 8_000_000n },
+    expect(items.map((item) => item.reference)).toEqual([RECEIVED.reference]);
+  });
+
+  it('leaves out a cheque moved by Nosa to another customer until it is to sales there', async () => {
+    const moved = { ...RECEIVED, customer: PANAHANDEH };
+    const { sut, accounts } = makeSut(moved);
+
+    const { items: pending } = await sut.execute();
+    accounts.holds(
+      allocatedToSales(
+        CustomerAccount.opened(PANAHANDEH.detailCode),
+        moved.reference,
+      ),
+    );
+    const { items: decided } = await sut.execute();
+
+    expect(pending).toEqual([]);
+    expect(decided).toMatchObject([
+      { reference: moved.reference, customer: PANAHANDEH },
     ]);
   });
 
@@ -170,7 +217,7 @@ describe('ListChequesHandler', () => {
 
     const undecided = await sut.execute();
     account.awaitCheque(
-      1,
+      2,
       RECEIVED.reference,
       bounced(RECEIVED),
       'دلیل',
@@ -185,16 +232,16 @@ describe('ListChequesHandler', () => {
     expect(awaiting.items).toMatchObject([{ flag: 'bounced-cheque-awaiting' }]);
   });
 
-  it('counts the mismatched lines instead of listing them, but not one set aside', async () => {
+  it('counts the mismatched lines instead of listing them, none that is pending or set aside', async () => {
     const setAside = mismatched('542', 9_000_000n);
-    const { sut, accounts } = makeSut(
+    const { sut, salesDocuments, accounts } = makeSut();
+    accounts.holds(accountSettingAside(setAside, 'rcp-540-1', 'rcp-541-1'));
+    salesDocuments.receives(
       mismatched('540', 4_000_000n),
       mismatched('541', 3_000_000n),
       setAside,
+      mismatched('543', 1_000_000n),
     );
-    const account = CustomerAccount.opened(CUSTOMER_CODE);
-    account.setAside(0, setAside.reference, setAside, 'تعدیل مس', CONTEXT);
-    accounts.holds(account);
 
     expect(await sut.execute()).toMatchObject({
       mismatchedLines: { count: 2, amount: 7_000_000n },
@@ -219,9 +266,7 @@ describe('ListChequesHandler', () => {
   it('reads the receipts and the accounts once each, and nothing else', async () => {
     const { sut, salesDocuments, accounts } = makeSut(
       RECEIVED,
-      cheque('531', '594228', 1n, {
-        customer: { detailCode: '02/5/700', name: 'پناهنده' },
-      }),
+      cheque('531', '594228', 1n, { customer: PANAHANDEH }),
     );
     const all = jest.spyOn(accounts, 'all');
 

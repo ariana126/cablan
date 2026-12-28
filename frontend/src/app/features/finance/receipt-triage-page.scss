@@ -1,0 +1,93 @@
+.page {
+  max-inline-size: var(--cablan-page-width);
+  min-inline-size: 0;
+}
+
+.triage-filters__state {
+  flex: 1 1 12rem;
+  min-inline-size: 0;
+}
+
+/* The day and its clear button wrap as one. */
+.triage-day {
+  display: flex;
+  flex: 2 1 20rem;
+  flex-wrap: wrap;
+  gap: var(--cablan-space-4);
+  align-items: center;
+  min-inline-size: 0;
+}
+
+.triage-day > app-jalali-datetime-field {
+  flex: 1 1 14rem;
+  min-inline-size: 0;
+}
+
+.triage-refusal {
+  display: block;
+}
+
+.triage-total {
+  margin: 0;
+  padding: var(--cablan-space-3) var(--cablan-space-4);
+  border-block-end: 1px solid var(--mat-sys-outline-variant);
+}
+
+.triage-total > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cablan-space-1) var(--cablan-space-3);
+  align-items: baseline;
+}
+
+.triage-total dt {
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--cablan-table-header);
+}
+
+.triage-total dd {
+  margin: 0;
+  font: var(--cablan-data);
+  font-weight: var(--cablan-weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+table {
+  inline-size: 100%;
+}
+
+/* Not `anywhere`: with ten columns that would let one shrink to a letter a line. */
+td {
+  overflow-wrap: break-word;
+}
+
+/* None of these ever breaks: a table too wide for its sheet scrolls inside it, its actions in view. */
+.triage-date,
+.triage-number,
+.triage-kind,
+.cell-end,
+.cell-actions .button--small {
+  white-space: nowrap;
+}
+
+/* One above the other, or the pinned column would cover the state beside it. */
+.cell-actions {
+  flex-direction: column;
+  align-items: flex-start;
+  padding-block: var(--cablan-space-1);
+}
+
+/* On a phone they are the card's footer, and flow from its start. */
+@container stacked-table (width < 40rem) {
+  .cell-actions {
+    flex-flow: row wrap;
+    justify-content: flex-start;
+  }
+}
+
+.triage-reason {
+  display: block;
+  margin-block-start: var(--cablan-space-1);
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--mat-sys-body-small);
+}

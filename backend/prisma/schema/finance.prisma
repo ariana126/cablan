@@ -245,8 +245,8 @@ model ProformaConversionShrink {
 
 // A customer's account in Cablan (area 4), keyed by the customer's detail
 // code: its opening credit and how many writes it has had. Its settlements,
-// set-asides and history are child tables. Created by its first write, never
-// deleted. A customer without a row has an empty account (version 0). It
+// receipt decisions and history are child tables. Created by its first write,
+// never deleted. A customer without a row has an empty account (version 0). It
 // holds receipt references, never a receipt's amount, date or name (D4).
 model CustomerAccountRecord {
   detailCode    String                      @id @map("detail_code")
@@ -257,6 +257,8 @@ model CustomerAccountRecord {
   // write committed in between refuses the later one (no lost update).
   version       Int
   settlements   CustomerAccountSettlement[]
+  receiptDecisions CustomerAccountReceiptDecision[]
+  // Nothing reads or writes these: see the model.
   setAsides     CustomerAccountSetAside[]
   chequeWaits   CustomerAccountChequeWait[]
   returnDecisions CustomerAccountReturnDecision[]
@@ -317,8 +319,37 @@ model CustomerAccountSettlement {
   @@map("customer_account_settlement")
 }
 
-// A receipt set aside («خارج از فرآیند فروش», R6) and, once, brought back:
-// inserted once, never deleted.
+// What the treasurer decided a receipt is for (receipt triage): inserted once,
+// never changed or deleted. A receipt's latest decision is its state; with
+// none it is pending.
+model CustomerAccountReceiptDecision {
+  // Given by the domain when it is made.
+  id               String   @id
+  detailCode       String   @map("detail_code")
+  // 0-based, in the order made.
+  position         Int
+  // Nosa's key for the receipt (opaque).
+  receiptReference String   @map("receipt_reference")
+  // 'to-sales' | 'set-aside' (a CHECK).
+  kind             String
+  byUserId         String   @map("by_user_id")
+  byName           String   @map("by_name")
+  madeAt           DateTime @map("made_at") @db.Timestamptz
+  // Null only for a pending receipt allocated to sales.
+  reason           String?
+  // The account's version the write produced.
+  version          Int
+
+  account CustomerAccountRecord @relation(fields: [detailCode], references: [detailCode], onDelete: Restrict)
+
+  @@unique([detailCode, position])
+  @@map("customer_account_receipt_decision")
+}
+
+// Before receipt triage, a receipt set aside («خارج از فرآیند فروش», R6) and,
+// once, brought back. Nothing reads or writes it any more: the migration
+// `finance_receipt_triage` copied it into the decisions above. Kept so that
+// rolling the code back finds its data; a later cleanup drops it.
 model CustomerAccountSetAside {
   id                  String    @id
   detailCode          String    @map("detail_code")
@@ -425,7 +456,8 @@ model CustomerAccountEntry {
   // 0-based, in the order made.
   position          Int
   // 'allocate' | 'undo-allocation' | 'move-to-credit' | 'undo-credit-move' |
-  // 'spend-credit' | 'undo-credit-spend' | 'set-aside' | 'bring-back' |
+  // 'spend-credit' | 'undo-credit-spend' | 'to-sales' | 'set-aside' |
+  // 'bring-back' (no longer written) |
   // 'set-opening-credit' | 'return-cheque' | 'await-cheque' |
   // 'decide-return' | 'undo-return' | 'free-proforma' | 'undo-release'
   action            String

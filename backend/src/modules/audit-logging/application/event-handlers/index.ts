@@ -28,7 +28,7 @@ import { ProformaTermsChangedAuditHandler } from '@audit-logging/application/eve
 import { ProformaTermsRegisteredAuditHandler } from '@audit-logging/application/event-handlers/finance/proforma-terms-registered.handler';
 import { ProformaVoidedAuditHandler } from '@audit-logging/application/event-handlers/finance/proforma-voided.handler';
 import { ReceiptAllocatedAuditHandler } from '@audit-logging/application/event-handlers/finance/receipt-allocated.handler';
-import { ReceiptBroughtBackAuditHandler } from '@audit-logging/application/event-handlers/finance/receipt-brought-back.handler';
+import { ReceiptAllocatedToSalesAuditHandler } from '@audit-logging/application/event-handlers/finance/receipt-allocated-to-sales.handler';
 import { ReceiptSetAsideAuditHandler } from '@audit-logging/application/event-handlers/finance/receipt-set-aside.handler';
 import { ReturnDecidedAuditHandler } from '@audit-logging/application/event-handlers/finance/return-decided.handler';
 import { ReturnDecisionUndoneAuditHandler } from '@audit-logging/application/event-handlers/finance/return-decision-undone.handler';
@@ -205,7 +205,7 @@ export const EventHandlers = [
   ChequeAwaitingCollectionAuditHandler,
   ReturnDecidedAuditHandler,
   ReturnDecisionUndoneAuditHandler,
-  ReceiptBroughtBackAuditHandler,
+  ReceiptAllocatedToSalesAuditHandler,
   OpeningCreditSetAuditHandler,
   // finance, area 3b: an invoice's own settlement terms.
   InvoiceTermsRegisteredAuditHandler,

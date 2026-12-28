@@ -1,6 +1,6 @@
 import { AllocateReceiptHandler } from '@finance/application/commands/allocate-receipt/allocate-receipt.handler';
+import { AllocateReceiptToSalesHandler } from '@finance/application/commands/allocate-receipt-to-sales/allocate-receipt-to-sales.handler';
 import { AwaitChequeHandler } from '@finance/application/commands/await-cheque/await-cheque.handler';
-import { BringBackReceiptHandler } from '@finance/application/commands/bring-back-receipt/bring-back-receipt.handler';
 import { ConvertInvoiceHandler } from '@finance/application/commands/convert-invoice/convert-invoice.handler';
 import { DecideReturnHandler } from '@finance/application/commands/decide-return/decide-return.handler';
 import { LinkProformaHandler } from '@finance/application/commands/link-proforma/link-proforma.handler';
@@ -29,8 +29,6 @@ export const CommandHandlers = [
   MoveToCreditHandler,
   SpendCreditHandler,
   UndoSettlementHandler,
-  SetAsideReceiptHandler,
-  BringBackReceiptHandler,
   SetOpeningCreditHandler,
   ReturnChequeHandler,
   AwaitChequeHandler,
@@ -40,4 +38,6 @@ export const CommandHandlers = [
   UndoReturnHandler,
   LinkProformaHandler,
   RemoveProformaLinkHandler,
+  AllocateReceiptToSalesHandler,
+  SetAsideReceiptHandler,
 ];

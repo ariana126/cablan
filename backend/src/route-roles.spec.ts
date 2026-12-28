@@ -6,7 +6,13 @@ import { BomDashboardController } from '@boms/infrastructure/http/controllers/bo
 import { OrderController } from '@boms/infrastructure/http/controllers/order/order.controller';
 import { Controllers as FinanceControllers } from '@finance/infrastructure/http/controllers';
 import { CustomerAccountController } from '@finance/infrastructure/http/controllers/customer-account/customer-account.controller';
-import { FINANCE_ROLES, PRODUCTION_ROLES, Role } from '@framework/domain';
+import { ReceiptTriageController } from '@finance/infrastructure/http/controllers/receipt-triage/receipt-triage.controller';
+import {
+  FINANCE_ROLES,
+  PRODUCTION_ROLES,
+  RECEIPT_TRIAGE_ROLES,
+  Role,
+} from '@framework/domain';
 import { JwtAuthGuard, ROLES_KEY } from '@framework/infrastructure';
 import { FeaturesController } from '@framework/infrastructure/http/features/features.controller';
 import { Controllers as IdentityControllers } from '@identity/infrastructure/http/controllers';
@@ -414,15 +420,27 @@ describe('route roles', () => {
 
   // ADR 0012: finance is the system admin's and the two sales roles', who
   // reach nothing else — no route outside finance names a sales role.
-  it('restricts every finance route to the system admin and the two sales roles', () => {
-    const routes = guardedRoutes(FinanceControllers).filter(
-      (route) => !FINANCE_SYSTEM_ADMIN_ONLY.includes(route.name),
-    );
+  it('restricts every finance route but the receipt triage to the system admin and the two sales roles', () => {
+    const routes = guardedRoutes(
+      (FinanceControllers as ControllerClass[]).filter(
+        (controller) => controller !== ReceiptTriageController,
+      ),
+    ).filter((route) => !FINANCE_SYSTEM_ADMIN_ONLY.includes(route.name));
 
     expect(routes.length).toBeGreaterThan(0);
     for (const route of routes) {
       expect([route.name, route.roles]).toEqual([route.name, FINANCE_ROLES]);
     }
+  });
+
+  // What a receipt is for is the treasurer's to decide, never sales'.
+  it('opens the receipt triage to the system admin and the treasurer alone', () => {
+    expect(guardedRoutes([ReceiptTriageController])).toEqual(
+      ['list', 'history', 'allocateToSales', 'setAside'].map((method) => ({
+        name: `${ReceiptTriageController.name}.${method}`,
+        roles: RECEIPT_TRIAGE_ROLES,
+      })),
+    );
   });
 
   // Finance area 4: a customer's opening credit is the System Admin's alone
@@ -437,15 +455,19 @@ describe('route roles', () => {
     );
   });
 
-  it('opens no route outside finance to a sales role', () => {
-    const salesRoles = new Set([Role.SalesAccountant, Role.SalesManager]);
+  it('opens no route outside finance to a role of finance', () => {
+    const financeOnly = new Set([
+      Role.SalesAccountant,
+      Role.SalesManager,
+      Role.Treasurer,
+    ]);
 
     const reachable = guardedRoutes([
       ...OUTSIDE_MAINTENANCE,
       ...(MaintenanceControllers as ControllerClass[]),
     ])
       .filter((route) =>
-        (route.roles ?? []).some((role) => salesRoles.has(role)),
+        (route.roles ?? []).some((role) => financeOnly.has(role)),
       )
       .map((route) => route.name);
 

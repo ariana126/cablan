@@ -119,7 +119,6 @@ function cash(
     customer: CUSTOMER,
     used: 0n,
     unallocated: amount,
-    setAside: false,
     bouncedFlag: null,
     ...overrides,
   };
@@ -506,14 +505,11 @@ describe('followUps', () => {
       ]);
     });
 
-    it('asks nothing for set-aside or bounced money', () => {
+    it('asks nothing for bounced money', () => {
       expect(
         followUps(
           standing({
-            receipts: [
-              cash('520', 20_000_000n, { setAside: true }),
-              bouncedCheque('594227', 8_000_000n, null),
-            ],
+            receipts: [bouncedCheque('594227', 8_000_000n, null)],
           }),
         ),
       ).toEqual([]);

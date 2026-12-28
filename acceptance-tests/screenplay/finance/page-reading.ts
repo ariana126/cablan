@@ -20,7 +20,10 @@ import { LogInAsPersona } from '../common/personas';
 import { escapedForARegExp } from '../common/text-patterns';
 import { read } from './receipts-and-credit';
 
-/** What finance area 8's three pages (follow-ups, statement, cheque list) are read and refused by. */
+/**
+ * What finance area 8's three pages (follow-ups, statement, cheque list) are read and refused by, and
+ * the receipt triage refused by.
+ */
 
 export type Row = Record<string, string>;
 
@@ -85,8 +88,9 @@ export const EnsureTheListWasWithheld = (): Task =>
     '#actor ensures the list was withheld',
     Ensure.that(LastResponse.status(), isGreaterThan(399)),
     Ensure.that(
-      LastResponse.body<{ items?: unknown } | undefined>().as((body) =>
-        body?.items === undefined ? 'no list' : 'a list',
+      LastResponse.body<{ items?: unknown; rows?: unknown } | undefined>().as(
+        (body) =>
+          (body?.items ?? body?.rows) === undefined ? 'no list' : 'a list',
       ),
       equals('no list'),
     ),

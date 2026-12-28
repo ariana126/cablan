@@ -10,8 +10,8 @@ import {
   StatementRowReading,
 } from '@finance/application/queries/customer-account.read-model';
 import {
-  ACCOUNT_ACTIONS,
-  type AccountAction,
+  SALES_ACCOUNT_ACTIONS,
+  type SalesAccountAction,
 } from '@finance/domain/value/account-entry';
 import {
   CUSTOMER_ACCOUNT_FLAGS,
@@ -139,17 +139,6 @@ export class ReceiptChequeView {
   bouncedOn: string | null;
 }
 
-export class SetAsideView {
-  @ApiProperty({ description: 'The name as it stood', example: 'کریمی' })
-  by: string;
-
-  @ApiProperty({ format: 'date-time', example: '2026-12-21T06:30:00.000Z' })
-  at: string;
-
-  @ApiProperty({ example: 'پرداخت بابت قرارداد دیگر' })
-  reason: string;
-}
-
 export class ReceiptView {
   @ApiProperty({
     description: 'Nosa’s key for the receipt — opaque, never parsed',
@@ -214,18 +203,10 @@ export class ReceiptView {
 
   @ApiProperty({
     description:
-      'In Rial: max(0, amount − allocated − toCredit); 0 when set aside, a bounced cheque or not in Nosa',
+      'In Rial: max(0, amount − allocated − toCredit); 0 for a bounced cheque or one not in Nosa',
     example: 17_000_000,
   })
   unallocated: number;
-
-  @ApiProperty({
-    type: SetAsideView,
-    nullable: true,
-    description: 'Who set it aside, when and why; null when it is not',
-    example: null,
-  })
-  setAside: SetAsideView | null;
 
   @ApiProperty({
     enum: [...RECEIPT_FLAGS],
@@ -240,12 +221,6 @@ export class ReceiptView {
 
   @ApiProperty({ example: true })
   canMoveToCredit: boolean;
-
-  @ApiProperty({ example: false })
-  canSetAside: boolean;
-
-  @ApiProperty({ example: false })
-  canBringBack: boolean;
 
   @ApiProperty({
     description:
@@ -283,19 +258,9 @@ export class ReceiptView {
       allocated: exactRials(receipt.allocated, account),
       toCredit: exactRials(receipt.toCredit, account),
       unallocated: exactRials(receipt.unallocated, account),
-      setAside:
-        receipt.setAside === null
-          ? null
-          : {
-              by: receipt.setAside.by,
-              at: receipt.setAside.at.toISOString(),
-              reason: receipt.setAside.reason,
-            },
       flags: [...receipt.flags],
       canAllocate: receipt.canAllocate,
       canMoveToCredit: receipt.canMoveToCredit,
-      canSetAside: receipt.canSetAside,
-      canBringBack: receipt.canBringBack,
       canReturnToUnpaid: receipt.canReturnToUnpaid,
       canAwaitCollection: receipt.canAwaitCollection,
     };
@@ -583,8 +548,8 @@ export class SettlementView {
 }
 
 export class AccountEntryView {
-  @ApiProperty({ enum: [...ACCOUNT_ACTIONS], example: 'allocate' })
-  action: AccountAction;
+  @ApiProperty({ enum: [...SALES_ACCOUNT_ACTIONS], example: 'allocate' })
+  action: SalesAccountAction;
 
   @ApiProperty({ description: 'The name as it stood', example: 'کریمی' })
   by: string;

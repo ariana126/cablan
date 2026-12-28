@@ -180,6 +180,7 @@ paths:
                         - factory_manager
                         - sales_accountant
                         - sales_manager
+                        - treasurer
         '401':
           description: ''
           content:
@@ -421,6 +422,7 @@ paths:
                       - factory_manager
                       - sales_accountant
                       - sales_manager
+                      - treasurer
         '401':
           description: ''
           content:
@@ -16710,6 +16712,7 @@ paths:
                             - CreditMoveUndone
                             - CreditSpent
                             - CreditSpendUndone
+                            - ReceiptAllocatedToSales
                             - ReceiptSetAside
                             - ReceiptBroughtBack
                             - OpeningCreditSet
@@ -16871,6 +16874,7 @@ paths:
                         - CreditMoveUndone
                         - CreditSpent
                         - CreditSpendUndone
+                        - ReceiptAllocatedToSales
                         - ReceiptSetAside
                         - ReceiptBroughtBack
                         - OpeningCreditSet
@@ -20767,9 +20771,10 @@ paths:
       security:
         - bearer: []
       summary: >-
-        Every customer of a pro-forma, a receipt, a sales return or an invoice
-        with terms from the start date on, or with an account record — by detail
-        code, with its totals and flags
+        Every customer of a pro-forma, a receipt allocated to sales, a sales
+        return or an invoice with terms from the start date on, or whose account
+        holds anything but the treasurer’s decisions — by detail code, with its
+        totals and flags
       tags:
         - Finance
   /api/finance/customer-account:
@@ -20848,8 +20853,8 @@ paths:
       security:
         - bearer: []
       summary: >-
-        One customer’s account: its totals, receipts, firm obligations, active
-        settlements, sales returns and history
+        One customer’s account: its totals, receipts allocated to sales, firm
+        obligations, active settlements, sales returns and history
       tags:
         - Finance
   /api/finance/customer-account/allocations:
@@ -20898,16 +20903,16 @@ paths:
                   - properties:
                       type:
                         type: string
-                        example: https://my-api-doc.dev/problems/receipt-set-aside
+                        example: https://my-api-doc.dev/problems/receipt-not-to-sales
                       title:
                         type: string
-                        example: Receipt Set Aside
+                        example: Receipt Not To Sales
                       status:
                         type: number
                         example: 400
                       detail:
                         type: string
-                        example: این دریافت خارج از فرآیند فروش است.
+                        example: این دریافت به فروش تخصیص نیافته است.
                   - properties:
                       type:
                         type: string
@@ -21215,16 +21220,16 @@ paths:
                   - properties:
                       type:
                         type: string
-                        example: https://my-api-doc.dev/problems/receipt-set-aside
+                        example: https://my-api-doc.dev/problems/receipt-not-to-sales
                       title:
                         type: string
-                        example: Receipt Set Aside
+                        example: Receipt Not To Sales
                       status:
                         type: number
                         example: 400
                       detail:
                         type: string
-                        example: این دریافت خارج از فرآیند فروش است.
+                        example: این دریافت به فروش تخصیص نیافته است.
                   - properties:
                       type:
                         type: string
@@ -22141,336 +22146,6 @@ paths:
       summary: >-
         Move credit back to its receipt, with a reason — while the balance still
         holds it
-      tags:
-        - Finance
-  /api/finance/customer-account/set-asides:
-    post:
-      operationId: CustomerAccountController_setAside
-      parameters: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/ReceiptReasonDto'
-      responses:
-        '204':
-          description: Set aside
-        '400':
-          description: A malformed body (validation-error), or the write is refused
-          content:
-            application/json:
-              schema:
-                oneOf:
-                  - properties:
-                      type:
-                        type: string
-                        example: https://my-api-doc.dev/problems/validation-error
-                      title:
-                        type: string
-                        example: Validation Error
-                      status:
-                        type: number
-                        example: 400
-                      detail:
-                        type: string
-                        example: One or more fields failed validation.
-                      errors:
-                        type: array
-                        items:
-                          type: object
-                          properties:
-                            field:
-                              type: string
-                              example: email
-                            message:
-                              type: string
-                              example: email must be an email
-                  - properties:
-                      type:
-                        type: string
-                        example: >-
-                          https://my-api-doc.dev/problems/receipt-has-settlements
-                      title:
-                        type: string
-                        example: Receipt Has Settlements
-                      status:
-                        type: number
-                        example: 400
-                      detail:
-                        type: string
-                        example: >-
-                          از این دریافت تخصیص یا انتقال به اعتبار ثبت شده است؛
-                          ابتدا آن را برگردانید.
-                  - properties:
-                      type:
-                        type: string
-                        example: >-
-                          https://my-api-doc.dev/problems/receipt-already-set-aside
-                      title:
-                        type: string
-                        example: Receipt Already Set Aside
-                      status:
-                        type: number
-                        example: 400
-                      detail:
-                        type: string
-                        example: این دریافت پیش‌تر از فرآیند فروش خارج شده است.
-                  - properties:
-                      type:
-                        type: string
-                        example: >-
-                          https://my-api-doc.dev/problems/proforma-move-reason-required
-                      title:
-                        type: string
-                        example: Proforma Move Reason Required
-                      status:
-                        type: number
-                        example: 400
-                      detail:
-                        type: string
-                        example: دلیل را بنویسید.
-        '401':
-          description: ''
-          content:
-            application/json:
-              schema:
-                properties:
-                  type:
-                    type: string
-                    example: about:blank
-                  title:
-                    type: string
-                    example: Unauthorized
-                  status:
-                    type: number
-                    example: 401
-        '403':
-          description: The signed-in user’s role may not do this
-        '404':
-          description: The customer, or what the request names of its account, is not found
-          content:
-            application/json:
-              schema:
-                oneOf:
-                  - properties:
-                      type:
-                        type: string
-                        example: >-
-                          https://my-api-doc.dev/problems/customer-account-not-found
-                      title:
-                        type: string
-                        example: Customer Account Not Found
-                      status:
-                        type: number
-                        example: 404
-                      detail:
-                        type: string
-                        example: حساب این مشتری یافت نشد.
-                  - properties:
-                      type:
-                        type: string
-                        example: https://my-api-doc.dev/problems/receipt-not-found
-                      title:
-                        type: string
-                        example: Receipt Not Found
-                      status:
-                        type: number
-                        example: 404
-                      detail:
-                        type: string
-                        example: این دریافت در حساب این مشتری یافت نشد.
-        '409':
-          description: >-
-            The account changed since the version the user saw
-            (`expectedVersion`), or another write won the race
-          content:
-            application/json:
-              schema:
-                properties:
-                  type:
-                    type: string
-                    example: https://my-api-doc.dev/problems/customer-account-changed
-                  title:
-                    type: string
-                    example: Customer Account Changed
-                  status:
-                    type: number
-                    example: 409
-                  detail:
-                    type: string
-                    example: این حساب را کاربر دیگری تغییر داده است؛ دوباره ببینید.
-        '503':
-          description: Nosa, where the sales documents are kept, cannot be read
-          content:
-            application/json:
-              schema:
-                properties:
-                  type:
-                    type: string
-                    example: https://my-api-doc.dev/problems/sales-data-unavailable
-                  title:
-                    type: string
-                    example: Sales Data Unavailable
-                  status:
-                    type: number
-                    example: 503
-                  detail:
-                    type: string
-                    example: اطلاعات نوسا در دسترس نیست
-      security:
-        - bearer: []
-      summary: Set a receipt aside from the sales process, with a reason
-      tags:
-        - Finance
-  /api/finance/customer-account/bring-backs:
-    post:
-      operationId: CustomerAccountController_bringBack
-      parameters: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/ReceiptReasonDto'
-      responses:
-        '204':
-          description: Brought back
-        '400':
-          description: A malformed body (validation-error), or the write is refused
-          content:
-            application/json:
-              schema:
-                oneOf:
-                  - properties:
-                      type:
-                        type: string
-                        example: https://my-api-doc.dev/problems/validation-error
-                      title:
-                        type: string
-                        example: Validation Error
-                      status:
-                        type: number
-                        example: 400
-                      detail:
-                        type: string
-                        example: One or more fields failed validation.
-                      errors:
-                        type: array
-                        items:
-                          type: object
-                          properties:
-                            field:
-                              type: string
-                              example: email
-                            message:
-                              type: string
-                              example: email must be an email
-                  - properties:
-                      type:
-                        type: string
-                        example: https://my-api-doc.dev/problems/receipt-not-set-aside
-                      title:
-                        type: string
-                        example: Receipt Not Set Aside
-                      status:
-                        type: number
-                        example: 400
-                      detail:
-                        type: string
-                        example: این دریافت خارج از فرآیند فروش نیست.
-                  - properties:
-                      type:
-                        type: string
-                        example: >-
-                          https://my-api-doc.dev/problems/proforma-move-reason-required
-                      title:
-                        type: string
-                        example: Proforma Move Reason Required
-                      status:
-                        type: number
-                        example: 400
-                      detail:
-                        type: string
-                        example: دلیل را بنویسید.
-        '401':
-          description: ''
-          content:
-            application/json:
-              schema:
-                properties:
-                  type:
-                    type: string
-                    example: about:blank
-                  title:
-                    type: string
-                    example: Unauthorized
-                  status:
-                    type: number
-                    example: 401
-        '403':
-          description: The signed-in user’s role may not do this
-        '404':
-          description: >-
-            No pro-forma, receipt, sales return or invoice with terms from the
-            start date on names this detail code, and it has no account record
-          content:
-            application/json:
-              schema:
-                properties:
-                  type:
-                    type: string
-                    example: https://my-api-doc.dev/problems/customer-account-not-found
-                  title:
-                    type: string
-                    example: Customer Account Not Found
-                  status:
-                    type: number
-                    example: 404
-                  detail:
-                    type: string
-                    example: حساب این مشتری یافت نشد.
-        '409':
-          description: >-
-            The account changed since the version the user saw
-            (`expectedVersion`), or another write won the race
-          content:
-            application/json:
-              schema:
-                properties:
-                  type:
-                    type: string
-                    example: https://my-api-doc.dev/problems/customer-account-changed
-                  title:
-                    type: string
-                    example: Customer Account Changed
-                  status:
-                    type: number
-                    example: 409
-                  detail:
-                    type: string
-                    example: این حساب را کاربر دیگری تغییر داده است؛ دوباره ببینید.
-        '503':
-          description: Nosa, where the sales documents are kept, cannot be read
-          content:
-            application/json:
-              schema:
-                properties:
-                  type:
-                    type: string
-                    example: https://my-api-doc.dev/problems/sales-data-unavailable
-                  title:
-                    type: string
-                    example: Sales Data Unavailable
-                  status:
-                    type: number
-                    example: 503
-                  detail:
-                    type: string
-                    example: اطلاعات نوسا در دسترس نیست
-      security:
-        - bearer: []
-      summary: Bring a receipt set aside back into the sales process, with a reason
       tags:
         - Finance
   /api/finance/customer-account/cheque-returns:
@@ -23863,6 +23538,508 @@ paths:
       summary: The cheques received from the start date on, by due date
       tags:
         - Finance
+  /api/finance/receipt-triage:
+    get:
+      operationId: ReceiptTriageController_list
+      parameters:
+        - name: state
+          required: false
+          in: query
+          description: Only the receipts in this state; all for every one
+          schema:
+            default: pending
+            type: string
+            enum:
+              - pending
+              - to-sales
+              - set-aside
+              - all
+        - name: date
+          required: false
+          in: query
+          description: Only the receipts of this day (YYYY-MM-DD); absent for any day
+          schema:
+            format: date
+            example: '2026-12-17'
+            type: string
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReceiptTriageListView'
+        '400':
+          description: A malformed query (validation-error)
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: https://my-api-doc.dev/problems/validation-error
+                  title:
+                    type: string
+                    example: Validation Error
+                  status:
+                    type: number
+                    example: 400
+                  detail:
+                    type: string
+                    example: One or more fields failed validation.
+                  errors:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        field:
+                          type: string
+                          example: email
+                        message:
+                          type: string
+                          example: email must be an email
+        '401':
+          description: ''
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: about:blank
+                  title:
+                    type: string
+                    example: Unauthorized
+                  status:
+                    type: number
+                    example: 401
+        '403':
+          description: The signed-in user’s role may not do this
+        '503':
+          description: Nosa, where the sales documents are kept, cannot be read
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: https://my-api-doc.dev/problems/sales-data-unavailable
+                  title:
+                    type: string
+                    example: Sales Data Unavailable
+                  status:
+                    type: number
+                    example: 503
+                  detail:
+                    type: string
+                    example: اطلاعات نوسا در دسترس نیست
+      security:
+        - bearer: []
+      summary: >-
+        The customers’ receipts from the start date on, with where their triage
+        stands, newest first
+      tags:
+        - Finance
+  /api/finance/receipt-triage/history:
+    get:
+      operationId: ReceiptTriageController_history
+      parameters:
+        - name: detailCode
+          required: true
+          in: query
+          description: The customer’s detail code
+          schema:
+            example: 02/1/002
+            type: string
+        - name: receipt
+          required: true
+          in: query
+          description: The row’s `receipt`
+          schema:
+            example: ln-884213
+            type: string
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ReceiptTriageHistoryEntryView'
+        '400':
+          description: A malformed query (validation-error)
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: https://my-api-doc.dev/problems/validation-error
+                  title:
+                    type: string
+                    example: Validation Error
+                  status:
+                    type: number
+                    example: 400
+                  detail:
+                    type: string
+                    example: One or more fields failed validation.
+                  errors:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        field:
+                          type: string
+                          example: email
+                        message:
+                          type: string
+                          example: email must be an email
+        '401':
+          description: ''
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: about:blank
+                  title:
+                    type: string
+                    example: Unauthorized
+                  status:
+                    type: number
+                    example: 401
+        '403':
+          description: The signed-in user’s role may not do this
+      security:
+        - bearer: []
+      summary: >-
+        The decisions made on one receipt, newest first; none for one never
+        decided on
+      tags:
+        - Finance
+  /api/finance/receipt-triage/to-sales:
+    post:
+      operationId: ReceiptTriageController_allocateToSales
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReceiptDecisionDto'
+      responses:
+        '204':
+          description: Allocated to sales
+        '400':
+          description: A malformed body (validation-error), or the write is refused
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - properties:
+                      type:
+                        type: string
+                        example: https://my-api-doc.dev/problems/validation-error
+                      title:
+                        type: string
+                        example: Validation Error
+                      status:
+                        type: number
+                        example: 400
+                      detail:
+                        type: string
+                        example: One or more fields failed validation.
+                      errors:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            field:
+                              type: string
+                              example: email
+                            message:
+                              type: string
+                              example: email must be an email
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/proforma-move-reason-required
+                      title:
+                        type: string
+                        example: Proforma Move Reason Required
+                      status:
+                        type: number
+                        example: 400
+                      detail:
+                        type: string
+                        example: دلیل را بنویسید.
+        '401':
+          description: ''
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: about:blank
+                  title:
+                    type: string
+                    example: Unauthorized
+                  status:
+                    type: number
+                    example: 401
+        '403':
+          description: The signed-in user’s role may not do this
+        '404':
+          description: Nosa holds no such receipt of this customer from the start date on
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: https://my-api-doc.dev/problems/receipt-not-found
+                  title:
+                    type: string
+                    example: Receipt Not Found
+                  status:
+                    type: number
+                    example: 404
+                  detail:
+                    type: string
+                    example: این دریافت در حساب این مشتری یافت نشد.
+        '409':
+          description: >-
+            The account changed since the version the user saw (`version`),
+            another write won the race, or the receipt is already so
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/customer-account-changed
+                      title:
+                        type: string
+                        example: Customer Account Changed
+                      status:
+                        type: number
+                        example: 409
+                      detail:
+                        type: string
+                        example: این حساب را کاربر دیگری تغییر داده است؛ دوباره ببینید.
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/receipt-already-to-sales
+                      title:
+                        type: string
+                        example: Receipt Already To Sales
+                      status:
+                        type: number
+                        example: 409
+                      detail:
+                        type: string
+                        example: این دریافت پیش‌تر به فروش تخصیص یافته است.
+        '503':
+          description: Nosa, where the sales documents are kept, cannot be read
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: https://my-api-doc.dev/problems/sales-data-unavailable
+                  title:
+                    type: string
+                    example: Sales Data Unavailable
+                  status:
+                    type: number
+                    example: 503
+                  detail:
+                    type: string
+                    example: اطلاعات نوسا در دسترس نیست
+      security:
+        - bearer: []
+      summary: Allocate a receipt to sales — with a reason when it was set aside
+      tags:
+        - Finance
+  /api/finance/receipt-triage/set-aside:
+    post:
+      operationId: ReceiptTriageController_setAside
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReceiptDecisionDto'
+      responses:
+        '204':
+          description: Set aside
+        '400':
+          description: A malformed body (validation-error), or the write is refused
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - properties:
+                      type:
+                        type: string
+                        example: https://my-api-doc.dev/problems/validation-error
+                      title:
+                        type: string
+                        example: Validation Error
+                      status:
+                        type: number
+                        example: 400
+                      detail:
+                        type: string
+                        example: One or more fields failed validation.
+                      errors:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            field:
+                              type: string
+                              example: email
+                            message:
+                              type: string
+                              example: email must be an email
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/receipt-has-settlements
+                      title:
+                        type: string
+                        example: Receipt Has Settlements
+                      status:
+                        type: number
+                        example: 400
+                      detail:
+                        type: string
+                        example: >-
+                          از این دریافت تخصیص یا انتقال به اعتبار ثبت شده است؛
+                          ابتدا آن را برگردانید.
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/proforma-move-reason-required
+                      title:
+                        type: string
+                        example: Proforma Move Reason Required
+                      status:
+                        type: number
+                        example: 400
+                      detail:
+                        type: string
+                        example: دلیل را بنویسید.
+        '401':
+          description: ''
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: about:blank
+                  title:
+                    type: string
+                    example: Unauthorized
+                  status:
+                    type: number
+                    example: 401
+        '403':
+          description: The signed-in user’s role may not do this
+        '404':
+          description: Nosa holds no such receipt of this customer from the start date on
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: https://my-api-doc.dev/problems/receipt-not-found
+                  title:
+                    type: string
+                    example: Receipt Not Found
+                  status:
+                    type: number
+                    example: 404
+                  detail:
+                    type: string
+                    example: این دریافت در حساب این مشتری یافت نشد.
+        '409':
+          description: >-
+            The account changed since the version the user saw (`version`),
+            another write won the race, or the receipt is already so
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/customer-account-changed
+                      title:
+                        type: string
+                        example: Customer Account Changed
+                      status:
+                        type: number
+                        example: 409
+                      detail:
+                        type: string
+                        example: این حساب را کاربر دیگری تغییر داده است؛ دوباره ببینید.
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/receipt-already-set-aside
+                      title:
+                        type: string
+                        example: Receipt Already Set Aside
+                      status:
+                        type: number
+                        example: 409
+                      detail:
+                        type: string
+                        example: این دریافت پیش‌تر کنار گذاشته شده است.
+        '503':
+          description: Nosa, where the sales documents are kept, cannot be read
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: https://my-api-doc.dev/problems/sales-data-unavailable
+                  title:
+                    type: string
+                    example: Sales Data Unavailable
+                  status:
+                    type: number
+                    example: 503
+                  detail:
+                    type: string
+                    example: اطلاعات نوسا در دسترس نیست
+      security:
+        - bearer: []
+      summary: >-
+        Set a receipt aside, with a reason — while sales has allocated nothing
+        from it nor moved any to credit
+      tags:
+        - Finance
 info:
   title: API
   description: ''
@@ -23897,6 +24074,7 @@ components:
         - factory_manager
         - sales_accountant
         - sales_manager
+        - treasurer
     RegisterUserDto:
       type: object
       properties:
@@ -26028,6 +26206,7 @@ components:
               - CreditMoveUndone
               - CreditSpent
               - CreditSpendUndone
+              - ReceiptAllocatedToSales
               - ReceiptSetAside
               - ReceiptBroughtBack
               - OpeningCreditSet
@@ -28650,24 +28829,6 @@ components:
         - dueDate
         - state
         - bouncedOn
-    SetAsideView:
-      type: object
-      properties:
-        by:
-          type: string
-          description: The name as it stood
-          example: کریمی
-        at:
-          type: string
-          format: date-time
-          example: '2026-12-21T06:30:00.000Z'
-        reason:
-          type: string
-          example: پرداخت بابت قرارداد دیگر
-      required:
-        - by
-        - at
-        - reason
     ReceiptView:
       type: object
       properties:
@@ -28723,16 +28884,9 @@ components:
         unallocated:
           type: number
           description: >-
-            In Rial: max(0, amount − allocated − toCredit); 0 when set aside, a
-            bounced cheque or not in Nosa
+            In Rial: max(0, amount − allocated − toCredit); 0 for a bounced
+            cheque or one not in Nosa
           example: 17000000
-        setAside:
-          nullable: true
-          description: Who set it aside, when and why; null when it is not
-          example: null
-          type: object
-          allOf:
-            - $ref: '#/components/schemas/SetAsideView'
         flags:
           type: array
           description: In this fixed order
@@ -28750,12 +28904,6 @@ components:
         canMoveToCredit:
           type: boolean
           example: true
-        canSetAside:
-          type: boolean
-          example: false
-        canBringBack:
-          type: boolean
-          example: false
         canReturnToUnpaid:
           type: boolean
           description: A bounced cheque of this customer with something active from it
@@ -28776,12 +28924,9 @@ components:
         - allocated
         - toCredit
         - unallocated
-        - setAside
         - flags
         - canAllocate
         - canMoveToCredit
-        - canSetAside
-        - canBringBack
         - canReturnToUnpaid
         - canAwaitCollection
     AccountObligationView:
@@ -29161,8 +29306,6 @@ components:
             - undo-credit-move
             - spend-credit
             - undo-credit-spend
-            - set-aside
-            - bring-back
             - set-opening-credit
             - return-cheque
             - await-cheque
@@ -30127,9 +30270,7 @@ components:
       properties:
         count:
           type: number
-          description: >-
-            The lines unlike their voucher’s cheques, those set aside not
-            counted
+          description: The lines unlike their voucher’s cheques
           example: 1
         amount:
           type: number
@@ -30165,7 +30306,7 @@ components:
           type: number
           description: >-
             In Rial: neither allocated nor moved to credit; 0 while a bounce is
-            in force, or set aside
+            in force
           example: 8000000
         state:
           type: string
@@ -30183,10 +30324,6 @@ components:
           nullable: true
           description: The day of the bounce in force; null for none
           example: null
-        setAside:
-          type: boolean
-          description: Set aside from sales
-          example: false
         flag:
           type: string
           enum:
@@ -30205,7 +30342,6 @@ components:
         - unallocated
         - state
         - bouncedOn
-        - setAside
         - flag
     ChequeListView:
       type: object
@@ -30234,3 +30370,173 @@ components:
         - today
         - mismatchedLines
         - items
+    ReceiptTriageRowView:
+      type: object
+      properties:
+        receipt:
+          type: string
+          description: >-
+            Nosa’s key for the receipt — opaque, never parsed; sent back in a
+            decision
+          example: ln-884213
+        voucherNumber:
+          type: string
+          example: '520'
+        date:
+          type: string
+          format: date
+          description: The voucher’s; the day a cheque was received
+          example: '2026-12-15'
+        detailCode:
+          type: string
+          description: The customer’s detail code; sent back in a decision
+          example: 02/1/002
+        customerName:
+          type: string
+          example: الکتریک پارس
+        kind:
+          type: string
+          enum:
+            - cheque
+            - cash
+          example: cash
+        description:
+          type: string
+          nullable: true
+          description: Nosa’s; null for a split cheque, or none
+          example: واریز به ملی 6007
+        chequeNumber:
+          type: string
+          nullable: true
+          description: >-
+            A split cheque’s; null for cash, and for a cheque line unlike its
+            voucher’s cheques
+          example: null
+        chequeDueDate:
+          type: string
+          format: date
+          nullable: true
+          description: Null when chequeNumber is
+          example: null
+        amount:
+          type: number
+          description: In Rial
+          example: 20000000
+        state:
+          type: string
+          enum:
+            - pending
+            - to-sales
+            - set-aside
+          example: pending
+        reason:
+          type: string
+          nullable: true
+          description: The latest decision’s; null for none, or while pending
+          example: null
+        version:
+          type: number
+          description: >-
+            The customer’s account’s, sent back in a decision; 0 while it has no
+            record. Every decision on any of the customer’s receipts moves it
+          example: 0
+      required:
+        - receipt
+        - voucherNumber
+        - date
+        - detailCode
+        - customerName
+        - kind
+        - description
+        - chequeNumber
+        - chequeDueDate
+        - amount
+        - state
+        - reason
+        - version
+    PendingReceiptsTotalView:
+      type: object
+      properties:
+        count:
+          type: number
+          example: 3
+        amount:
+          type: number
+          description: In Rial
+          example: 35000000
+      required:
+        - count
+        - amount
+    ReceiptTriageListView:
+      type: object
+      properties:
+        rows:
+          description: By date and voucher, newest first, then by cheque number; no paging
+          type: array
+          items:
+            $ref: '#/components/schemas/ReceiptTriageRowView'
+        pendingTotal:
+          description: Of the pending receipts among `rows`
+          allOf:
+            - $ref: '#/components/schemas/PendingReceiptsTotalView'
+      required:
+        - rows
+        - pendingTotal
+    ReceiptTriageHistoryEntryView:
+      type: object
+      properties:
+        by:
+          type: string
+          description: The name as it stood
+          example: محمد
+        at:
+          type: string
+          format: date-time
+          example: '2026-12-31T05:30:00.000Z'
+        kind:
+          type: string
+          enum:
+            - to-sales
+            - set-aside
+          example: set-aside
+        reason:
+          type: string
+          nullable: true
+          description: Null only for a pending receipt allocated to sales
+          example: واریز وام شریک است
+      required:
+        - by
+        - at
+        - kind
+        - reason
+    ReceiptDecisionDto:
+      type: object
+      properties:
+        detailCode:
+          type: string
+          description: The customer’s detail code
+          example: 02/1/002
+        receipt:
+          type: string
+          description: The row’s `receipt`
+          example: ln-884213
+        reason:
+          type: string
+          nullable: true
+          maxLength: 500
+          description: >-
+            Why; trimmed. Required and not blank to set a receipt aside, and to
+            allocate to sales one set aside (400 proforma-move-reason-required,
+            the last refusal); kept when given for a pending one
+          example: واریز وام شریک است
+        version:
+          type: number
+          minimum: 0
+          description: >-
+            The row’s `version` as the user saw it; another current version is
+            409 customer-account-changed
+          example: 0
+      required:
+        - detailCode
+        - receipt
+        - version

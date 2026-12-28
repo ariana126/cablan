@@ -36,9 +36,6 @@ import { onTheColumns } from './settlement-terms';
  */
 
 const NUMBER = 'شماره چک';
-const UNALLOCATED = 'تخصیص‌نیافته';
-const STATE = 'وضعیت چک';
-const FLAGS = 'هشدار';
 
 const TheChequesShown = (columns: readonly string[]) =>
   RowsAtOnce(ChequesPage.everyHeader(), ChequesPage.everyCell(), columns);
@@ -156,43 +153,6 @@ export const EnsureTheChequeNumbersAre = (numbers: string): Task =>
     ),
   );
 
-/**
- * «چک "…" با نشان "…" و تخصیص‌نیافته "…" در فهرست باشد».
- *
- * ASSUMPTION: the mark stands in «وضعیت چک» or «هشدار»; the contract doesn't say which.
- */
-export const EnsureTheChequeIsMarked = (
-  number: string,
-  mark: string,
-  unallocated: string,
-): Task => {
-  const columns = [NUMBER, UNALLOCATED, STATE, FLAGS];
-  const theCheque = Question.about(d`cheque ${number}`, async (actor) =>
-    (await actor.answer(TheChequesShown(columns))).filter(
-      (row) => row[NUMBER] === read(number),
-    ),
-  );
-  return Task.where(
-    d`#actor ensures cheque ${number} is marked «${mark}»`,
-    Ensure.that(
-      Question.about(d`what is unallocated of cheque ${number}`, (actor) =>
-        actor
-          .answer(theCheque)
-          .then((rows) => rows.map((row) => row[UNALLOCATED])),
-      ),
-      equals([read(unallocated)]),
-    ),
-    Ensure.that(
-      Question.about(d`the marks of cheque ${number}`, async (actor) =>
-        (await actor.answer(theCheque))
-          .map((row) => `${row[STATE]} / ${row[FLAGS]}`)
-          .join(),
-      ),
-      includes(read(mark)),
-    ),
-  );
-};
-
 /** «چک "…" در فهرست نباشد» — of a list that has answered, on one page. */
 export const EnsureTheChequeIsNotListed = (number: string): Task =>
   Task.where(
@@ -222,7 +182,7 @@ export const EnsureTheTotalIs = (total: string): Task =>
     ),
   );
 
-/** «جمع وضعیت "…" "…"», «جمع "خارج از فرآیند فروش" "…"» — `<label>: <count> چک، <amount> ریال`. */
+/** «جمع وضعیت "…" "…"» — `<label>: <count> چک، <amount> ریال`. */
 export const EnsureTheTotalOf = (label: string, total: string): Task =>
   Task.where(
     d`#actor ensures the cheques «${label}» add up to ${total}`,

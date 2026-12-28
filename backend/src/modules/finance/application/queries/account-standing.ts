@@ -27,7 +27,7 @@ import { CustomerAccountListItem } from './customer-account.read-model';
  */
 export interface StandingSources {
   readonly documents: AccountDocuments;
-  /** The customer's receipts in the sales data now, from the start date on. */
+  /** The customer's receipts allocated to sales, in the sales data now, from the start date on (`receiptsToSales`). */
   readonly receipts: readonly Receipt[];
   readonly account: CustomerAccount;
   readonly obligations: readonly AccountObligationRow[];

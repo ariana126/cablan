@@ -1,5 +1,6 @@
 import { customerLockKey } from '@finance/application/service/customer-lock';
 import {
+  allocatedToSales,
   CUSTOMER_CODE,
   deposit,
 } from '@finance/application/support/account-fixtures';
@@ -8,6 +9,7 @@ import {
   accountWriteSources,
   KARIMI,
 } from '@finance/application/support/account-write-sources';
+import { CustomerAccount } from '@finance/domain/customer-account.aggregate';
 import { MovedToCredit } from '@finance/domain/events/moved-to-credit.event';
 import { ReceiptAmountExceeded } from '@finance/domain/exceptions/receipt-amount-exceeded.exception';
 
@@ -16,12 +18,15 @@ import { MoveToCreditHandler } from './move-to-credit.handler';
 
 function makeSut() {
   const fakes = accountWriteSources();
+  fakes.accounts.holds(
+    allocatedToSales(CustomerAccount.opened(CUSTOMER_CODE), 'rcp-520-1'),
+  );
   fakes.salesDocuments.receives(deposit('520', 30_000_000n));
   return { sut: accountHandler(MoveToCreditHandler, fakes), ...fakes };
 }
 
 function move(amount: bigint): MoveToCreditCommand {
-  return new MoveToCreditCommand(CUSTOMER_CODE, 0, 'rcp-520-1', amount, KARIMI);
+  return new MoveToCreditCommand(CUSTOMER_CODE, 1, 'rcp-520-1', amount, KARIMI);
 }
 
 describe('MoveToCreditHandler', () => {

@@ -9,6 +9,7 @@ export {
   FINANCE_ROLES,
   PRODUCTION_OVERSIGHT_ROLES,
   PRODUCTION_ROLES,
+  RECEIPT_TRIAGE_ROLES,
   Role,
 } from './role';
 export { ActorContext } from './service/actor-context';

@@ -79,8 +79,38 @@ export function bounced(
 }
 
 /**
+ * `account` after the treasurer allocated each receipt of `references` to
+ * sales, one write each, events released: what any settlement from a receipt
+ * starts from.
+ */
+export function allocatedToSales(
+  account: CustomerAccount,
+  ...references: string[]
+): CustomerAccount {
+  for (const reference of references) {
+    account.allocateToSales(
+      account.version(),
+      reference,
+      deposit('520', 1n, {
+        reference,
+        customer: { detailCode: account.detailCode(), name: CUSTOMER_NAME },
+      }),
+      null,
+      {
+        by: { userId: 'user-9', name: 'محمد' },
+        at: new Date('2026-12-15T06:30:00.000Z'),
+        customerName: CUSTOMER_NAME,
+      },
+    );
+  }
+  account.releaseEvents();
+  return account;
+}
+
+/**
  * The account of `detailCode` with `amount` of `receipt` allocated to
- * `obligation` of `source` (version 1), events released — as if
+ * `obligation` of `source` (version 2: the receipt was allocated to sales
+ * first), events released — as if
  * that customer settled it when the document was theirs.
  */
 export function accountSettling(
@@ -91,9 +121,12 @@ export function accountSettling(
   source: ObligationSource = PROFORMA_SOURCE,
   receipt: Receipt = deposit('520', amount),
 ): CustomerAccount {
-  const account = CustomerAccount.opened(detailCode);
+  const account = allocatedToSales(
+    CustomerAccount.opened(detailCode),
+    receipt.reference,
+  );
   account.allocate(
-    0,
+    1,
     receipt.reference,
     { ...receipt, customer: { ...receipt.customer, detailCode } },
     [
@@ -127,22 +160,25 @@ export function accountSettling(
 
 /**
  * The customer's account that moved the whole of `receipt` to credit and
- * spent it on `obligation` of `ref-1` (version 2), events released.
+ * spent it on `obligation` of `ref-1` (version 3), events released.
  */
 export function accountSpendingCreditOf(
   receipt: Receipt,
   obligation: Obligation,
   at: Date,
 ): CustomerAccount {
-  const account = CustomerAccount.opened(CUSTOMER_CODE);
+  const account = allocatedToSales(
+    CustomerAccount.opened(CUSTOMER_CODE),
+    receipt.reference,
+  );
   const context = {
     by: { userId: 'user-0', name: 'یاشار' },
     at,
     customerName: CUSTOMER_NAME,
   };
-  account.moveToCredit(0, receipt.reference, receipt, receipt.amount, context);
+  account.moveToCredit(1, receipt.reference, receipt, receipt.amount, context);
   account.spendCredit(
-    1,
+    2,
     [
       {
         target: {

@@ -74,6 +74,8 @@ const authenticatedRoutes: string[] = [
   // Finance area 8: what to follow up, its first group open; and the cheques due from today on.
   '/finance/follow-ups',
   '/finance/cheques',
+  // The triage of receipts, one in each state.
+  '/finance/receipt-triage',
   // Finance area 0 (ADR 0012), with finance switched on by the `/api/features` stub: a pro-forma
   // with no validity date and one whose customer matches no detail account are among its rows.
   // Area 1 added the «وضعیت» filter and the status and flag pills to it, and a pro-forma's page:
@@ -93,7 +95,7 @@ const authenticatedRoutes: string[] = [
   // Area 7: one wholly of pro-formas, with a page only for what was returned of it.
   '/finance/invoices/inv-5',
   // Area 4: the customer accounts, and one account with every section filled — a line, a split
-  // cheque, a receipt Nosa no longer holds set aside, a return in each state (area 7), an obligation,
+  // cheque, a receipt Nosa no longer holds, a return in each state (area 7), an obligation,
   // an allocation, a history — its flags up and credit to spend. Pro-forma 2's prepayment shows what settles it.
   '/finance/customer-accounts',
   '/finance/customer-accounts/02%2F1%2F002',
@@ -942,12 +944,9 @@ const SAMPLE_CUSTOMER_ACCOUNT = {
       allocated: 0,
       toCredit: 0,
       unallocated: 20000000,
-      setAside: null,
       flags: ['cheque-mismatch'],
       canAllocate: true,
       canMoveToCredit: true,
-      canSetAside: true,
-      canBringBack: false,
       canReturnToUnpaid: false,
       canAwaitCollection: false,
     },
@@ -963,12 +962,9 @@ const SAMPLE_CUSTOMER_ACCOUNT = {
       allocated: 13000000,
       toCredit: 0,
       unallocated: 7000000,
-      setAside: null,
       flags: [],
       canAllocate: true,
       canMoveToCredit: true,
-      canSetAside: false,
-      canBringBack: false,
       canReturnToUnpaid: false,
       canAwaitCollection: false,
     },
@@ -991,12 +987,9 @@ const SAMPLE_CUSTOMER_ACCOUNT = {
       allocated: 8000000,
       toCredit: 0,
       unallocated: 0,
-      setAside: null,
       flags: ['bounced-cheque'],
       canAllocate: false,
       canMoveToCredit: false,
-      canSetAside: false,
-      canBringBack: false,
       canReturnToUnpaid: true,
       canAwaitCollection: true,
     },
@@ -1018,12 +1011,9 @@ const SAMPLE_CUSTOMER_ACCOUNT = {
       allocated: 8000000,
       toCredit: 0,
       unallocated: 0,
-      setAside: null,
       flags: ['bounced-cheque-awaiting'],
       canAllocate: false,
       canMoveToCredit: false,
-      canSetAside: false,
-      canBringBack: false,
       canReturnToUnpaid: true,
       canAwaitCollection: false,
     },
@@ -1039,12 +1029,9 @@ const SAMPLE_CUSTOMER_ACCOUNT = {
       allocated: 0,
       toCredit: 0,
       unallocated: 0,
-      setAside: { by: 'کاربر نمونه', at: '2026-12-17T08:00:00.000Z', reason: 'بازپرداخت وام' },
       flags: ['receipt-mismatch'],
       canAllocate: false,
       canMoveToCredit: false,
-      canSetAside: false,
-      canBringBack: true,
       canReturnToUnpaid: false,
       canAwaitCollection: false,
     },
@@ -1274,7 +1261,7 @@ const SAMPLE_FOLLOW_UPS = {
   ],
 };
 
-/** Finance area 8: `GET /api/finance/cheques`, one bounced and awaiting, one set aside, one overdue. */
+/** Finance area 8: `GET /api/finance/cheques`, one bounced and awaiting, one in hand, one overdue. */
 const SAMPLE_CHEQUE = {
   reference: 'chq-1',
   number: '594227',
@@ -1285,7 +1272,6 @@ const SAMPLE_CHEQUE = {
   unallocated: 0,
   state: 'bounced',
   bouncedOn: '2026-12-27',
-  setAside: false,
   flag: 'bounced-cheque-awaiting',
 };
 const SAMPLE_CHEQUES = {
@@ -1303,11 +1289,60 @@ const SAMPLE_CHEQUES = {
       dueDate: '2027-02-21',
       state: 'in-hand',
       bouncedOn: null,
-      setAside: true,
       flag: null,
     },
   ],
 };
+
+/** `GET /api/finance/receipt-triage`, a receipt in each state, one of them with its reason. */
+const SAMPLE_TRIAGE_RECEIPT = {
+  receipt: 'chq-1',
+  voucherNumber: '530',
+  date: '2026-12-17',
+  detailCode: '02/1/002',
+  customerName: 'الکتریک نمونه',
+  kind: 'cheque',
+  description: null,
+  chequeNumber: '594227',
+  chequeDueDate: '2027-01-22',
+  amount: 8000000,
+  state: 'pending',
+  reason: null,
+  version: 3,
+};
+const SAMPLE_TRIAGE = {
+  rows: [
+    SAMPLE_TRIAGE_RECEIPT,
+    {
+      ...SAMPLE_TRIAGE_RECEIPT,
+      receipt: 'rcp-1',
+      voucherNumber: '520',
+      kind: 'cash',
+      description: 'واریز به ملی 6007',
+      chequeNumber: null,
+      chequeDueDate: null,
+      amount: 20000000,
+      state: 'set-aside',
+      reason: 'بابت خرید مس از مشتری است و به فروش ربطی ندارد',
+    },
+    {
+      ...SAMPLE_TRIAGE_RECEIPT,
+      receipt: 'rcp-2',
+      voucherNumber: '550',
+      kind: 'cash',
+      description: 'واریز به ملت',
+      chequeNumber: null,
+      chequeDueDate: null,
+      amount: 5000000,
+      state: 'to-sales',
+    },
+  ],
+  pendingTotal: { count: 1, amount: 8000000 },
+};
+const SAMPLE_TRIAGE_HISTORY = [
+  { by: 'کاربر نمونه', at: '2026-12-31T08:00:00.000Z', kind: 'to-sales', reason: null },
+  { by: 'خزانه‌دار نمونه', at: '2026-12-31T05:30:00.000Z', kind: 'set-aside', reason: 'وام شریک' },
+];
 
 /** Finance area 6: the sales cash plan, `GET /api/finance/sales-plan`, with every state on it. */
 const SALES_PLAN_CUSTOMER = { detailCode: '02/1/002', name: 'الکتریک نمونه' };
@@ -1597,6 +1632,14 @@ async function seedAuthenticatedPage(page: Page): Promise<void> {
     route.fulfill({ json: SAMPLE_FOLLOW_UPS }),
   );
   await page.route('**/api/finance/cheques', (route) => route.fulfill({ json: SAMPLE_CHEQUES }));
+  await page.route(
+    (url) => url.pathname === '/api/finance/receipt-triage',
+    (route) => route.fulfill({ json: SAMPLE_TRIAGE }),
+  );
+  await page.route(
+    (url) => url.pathname === '/api/finance/receipt-triage/history',
+    (route) => route.fulfill({ json: SAMPLE_TRIAGE_HISTORY }),
+  );
   await page.route('**/api/materials', (route) =>
     route.fulfill({ json: [{ id: '1', name: 'مادهٔ اولیهٔ نمونه', code: 'RM-001' }] }),
   );
@@ -3948,6 +3991,31 @@ async function showNoCheque(page: Page): Promise<void> {
   await expect(page.getByText('۱ چک با این وضعیت بیرون بازه است.')).toBeVisible();
 }
 
+const TRIAGE_ROUTE = '/finance/receipt-triage';
+
+/** A receipt's decisions, one with a reason and one without. */
+async function openTriageHistory(page: Page): Promise<void> {
+  const dialog = await openProformaMove(page, 'سابقه: دریافت سند 550', 'سابقه دریافت');
+  await expect(dialog.getByRole('table', { name: 'سابقه دریافت', exact: true })).toBeVisible();
+}
+
+/** A receipt set aside without a reason: the field's error is shown. */
+async function setAsideWithoutReason(page: Page): Promise<void> {
+  const dialog = await openProformaMove(page, 'کنار گذاشتن: چک 594227', 'کنار گذاشتن دریافت');
+  await dialog.getByRole('button', { name: 'ثبت', exact: true }).click();
+  await expect(dialog.getByText('دلیل را بنویسید.')).toBeVisible();
+}
+
+/** The signed-in user a treasurer, who reaches one page. */
+async function seedTreasurer(page: Page): Promise<void> {
+  await seedAuthenticatedPage(page);
+  await page.route('**/api/users/me', (route) =>
+    route.fulfill({
+      json: { id: '2', name: 'خزانه‌دار نمونه', username: 'treasurer', role: 'treasurer' },
+    }),
+  );
+}
+
 /** Finance area 4: the account list searched for a customer it does not hold. */
 async function searchForNoAccount(page: Page): Promise<void> {
   await page.getByRole('searchbox', { name: 'جستجوی نام یا کد تفصیلی', exact: true }).fill('تهران');
@@ -4217,6 +4285,65 @@ for (const colourScheme of colourSchemes) {
       showNoCheque,
     );
   });
+
+  // The triage of receipts: a refusal on the page, its dialogs, and the treasurer's two pages.
+  test(`a receipt's allocation to sales refused has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
+    page,
+  }) => {
+    await seedAuthenticatedPage(page);
+    await refuse(page, '**/api/finance/receipt-triage/to-sales', {
+      type: `${PROBLEMS}/customer-account-changed`,
+    });
+    await auditRoute(page, TRIAGE_ROUTE, colourScheme, async (opened) => {
+      await opened.getByRole('button', { name: 'تخصیص به فروش: چک 594227', exact: true }).click();
+      await expect(opened.getByRole('alert')).toBeVisible();
+      await expect(opened.getByRole('heading', { level: 1 })).toBeFocused();
+    });
+  });
+
+  test(`a receipt set aside without a reason has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
+    page,
+  }) => {
+    await seedAuthenticatedPage(page);
+    await auditRoute(page, TRIAGE_ROUTE, colourScheme, setAsideWithoutReason);
+  });
+
+  test(`a set-aside receipt's allocation to sales refused has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
+    page,
+  }) => {
+    await seedAuthenticatedPage(page);
+    await refuse(page, '**/api/finance/receipt-triage/to-sales', {
+      type: `${PROBLEMS}/receipt-already-to-sales`,
+    });
+    await auditRoute(page, TRIAGE_ROUTE, colourScheme, async (opened) => {
+      const dialog = await openProformaMove(
+        opened,
+        'تخصیص به فروش: دریافت سند 520',
+        'تخصیص دریافت به فروش',
+      );
+      await dialog.getByRole('textbox', { name: 'دلیل' }).fill('واریز بابت فروش بود');
+      await dialog.getByRole('button', { name: 'ثبت', exact: true }).click();
+      await expect(dialog.getByRole('alert')).toBeVisible();
+    });
+  });
+
+  test(`a receipt's history has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
+    page,
+  }) => {
+    await seedAuthenticatedPage(page);
+    await auditRoute(page, TRIAGE_ROUTE, colourScheme, openTriageHistory);
+  });
+
+  for (const route of ['/', TRIAGE_ROUTE]) {
+    test(`${route} for the treasurer has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
+      page,
+    }) => {
+      await seedTreasurer(page);
+      await auditRoute(page, route, colourScheme, async (opened) => {
+        await expect(opened.getByRole('heading', { level: 1 })).toBeVisible();
+      });
+    });
+  }
 
   // Finance area 3b: the whole list, and the dialogs of an invoice's own terms.
   test(`/finance/invoices with every invoice shown has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
@@ -5377,6 +5504,7 @@ test.describe('on a wide screen, a list’s bar and the page’s actions stay in
       '/audit-log',
       '/finance/proformas',
       '/finance/cheques',
+      '/finance/receipt-triage',
       '/users',
     ]) {
       test(`${route} fits its actions and its bar in the band at ${width}px`, async ({ page }) => {
@@ -6073,6 +6201,19 @@ test.describe('on a phone, portrait', () => {
       await auditRoute(page, '/finance/sales-plan', colourScheme, openSalesPlanFigure);
       await expectNoSidewaysScroll(page);
     });
+
+    for (const [state, reach] of [
+      ['set aside without a reason', setAsideWithoutReason],
+      ['history', openTriageHistory],
+    ] as const) {
+      test(`a receipt's dialog (${state}) has no violations and no sideways scroll at ${phone.width}px (${colourScheme})`, async ({
+        page,
+      }) => {
+        await seedAuthenticatedPage(page);
+        await auditRoute(page, TRIAGE_ROUTE, colourScheme, reach);
+        await expectNoSidewaysScroll(page);
+      });
+    }
 
     for (const { invoice, links } of PAID_ELSEWHERE) {
       test(`/finance/invoices/${invoice}'s links to the accounts that paid it have no violations and no sideways scroll at ${phone.width}px (${colourScheme})`, async ({

@@ -23,7 +23,7 @@ import { AllocateReceiptCommand } from './allocate-receipt.command';
  * Allocates a receipt to the customer's firm obligations (area 4, design
  * R3): the account (`CustomerAccountNotFound`), then — holding the lock of
  * the customer and of each named pro-forma's customer now (§5.8) — the
- * account's checks in the contract's order: version, receipt, set aside,
+ * account's checks in the contract's order: version, receipt, to sales,
  * each row, amounts, the receipt's and each obligation's room. The
  * allocation and its audit entry commit together.
  */

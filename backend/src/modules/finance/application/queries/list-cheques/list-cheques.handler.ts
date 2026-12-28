@@ -10,6 +10,7 @@ import {
 } from '@finance/domain/service/sales-documents.port';
 import { CalendarDate } from '@finance/domain/value/calendar-date.vo';
 import { bounceOf, Receipt } from '@finance/domain/value/receipt';
+import { receiptsToSales } from '@finance/domain/value/receipts-to-sales';
 import { byDate } from '@finance/domain/value/sales-plan';
 import { Clock } from '@framework/domain';
 import { Inject } from '@nestjs/common';
@@ -17,12 +18,13 @@ import { IQueryHandler, QueryHandler } from '@nestjs/cqrs';
 
 import { bouncedChequeFlagOf } from '../account-standing';
 import { ChequeList, ChequeListItem } from '../cheque.read-model';
+import { groupedBy } from '../grouped-by';
 import { ListChequesQuery } from './list-cheques.query';
 
 /**
  * «چک‌های دریافتی» (area 8, design §5.3): every split cheque received from
- * the start date on, whatever its state, with what its customer's account
- * has left of it. One read of the receipts and one of the accounts. Reading
+ * the start date on and allocated to sales, whatever its state, with what its
+ * customer's account has left of it. One read of the receipts and one of the accounts. Reading
  * never writes. `SalesDataUnavailable` propagates.
  */
 @QueryHandler(ListChequesQuery)
@@ -38,18 +40,16 @@ export class ListChequesHandler implements IQueryHandler<ListChequesQuery> {
     const start = this.startDates.current();
     const answered = await this.salesDocuments.receiptsSince(start);
     const receipts = answered.filter(({ date }) => start.includes(date));
+    const heldBy = groupedBy(receipts, ({ customer }) => customer.detailCode);
     const stored = await this.accounts.all();
-    const accounts = new Map(
-      stored.map((account) => [account.detailCode(), account]),
+    const toSales = stored.flatMap((account) =>
+      receiptsToSales(heldBy.get(account.detailCode()) ?? [], account).map(
+        (receipt) => ({ receipt, account }),
+      ),
     );
-    const accountOf = ({ customer }: Receipt) =>
-      accounts.get(customer.detailCode) ??
-      CustomerAccount.opened(customer.detailCode);
-    const mismatched = receipts.filter(
-      (receipt) =>
-        receipt.chequeMismatch &&
-        !accountOf(receipt).isSetAside(receipt.reference),
-    );
+    const mismatched = toSales
+      .map(({ receipt }) => receipt)
+      .filter(({ chequeMismatch }) => chequeMismatch);
     return {
       receivedFrom: CalendarDate.fromString(start.asString()),
       today: CalendarDate.inTehranOf(this.clock.now()),
@@ -57,8 +57,8 @@ export class ListChequesHandler implements IQueryHandler<ListChequesQuery> {
         count: mismatched.length,
         amount: mismatched.reduce((sum, { amount }) => sum + amount, 0n),
       },
-      items: receipts
-        .flatMap((receipt) => chequeItem(receipt, accountOf(receipt)))
+      items: toSales
+        .flatMap(({ receipt, account }) => chequeItem(receipt, account))
         .toSorted(byDueDate),
     };
   }
@@ -84,7 +84,6 @@ function chequeItem(
         .unallocated,
       state: cheque.standing.state,
       bouncedOn: bounce?.on ?? null,
-      setAside: account.isSetAside(reference),
       flag: bouncedChequeFlagOf(account, receipt),
     },
   ];

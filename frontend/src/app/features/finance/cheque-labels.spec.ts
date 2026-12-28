@@ -12,7 +12,7 @@ import {
 import { CHEQUES } from './testing/cheques';
 
 const LIST = CHEQUES as AppChequeList;
-const [BOUNCED, DUE_TODAY, , AWAITING, SET_ASIDE] = LIST.items;
+const [BOUNCED, DUE_TODAY, , AWAITING] = LIST.items;
 const TODAY = new Date(2026, 11, 31);
 
 const filter = (changes: Partial<ChequeFilter> = {}): ChequeFilter => ({
@@ -88,29 +88,23 @@ describe('the cheque list’s filters', () => {
 });
 
 describe('the cheque list’s totals', () => {
-  it('counts all, then each state present, the set-aside ones only apart', () => {
+  it('counts all, then each state present', () => {
     expect(chequeTotals(LIST.items)).toEqual([
-      '۴ چک، ۲۸٬۰۰۰٬۰۰۰ ریال',
-      'نزد صندوق: ۱ چک، ۵٬۰۰۰٬۰۰۰ ریال',
+      '۵ چک، ۳۵٬۰۰۰٬۰۰۰ ریال',
+      'نزد صندوق: ۲ چک، ۱۲٬۰۰۰٬۰۰۰ ریال',
       'واگذارشده: ۱ چک، ۸٬۰۰۰٬۰۰۰ ریال',
       'برگشتی: ۲ چک، ۱۵٬۰۰۰٬۰۰۰ ریال',
-      'خارج از فرآیند فروش: ۱ چک، ۷٬۰۰۰٬۰۰۰ ریال',
     ]);
   });
 
   it('says «—» for an amount of nothing', () => {
     expect(chequeTotals([])).toEqual(['۰ چک، —']);
-    expect(chequeTotals([SET_ASIDE])).toEqual([
-      '۰ چک، —',
-      'خارج از فرآیند فروش: ۱ چک، ۷٬۰۰۰٬۰۰۰ ریال',
-    ]);
   });
 });
 
 it.each<[AppCheque, string]>([
   [BOUNCED, 'چک برگشتی'],
   [AWAITING, 'چک برگشتی در انتظار وصول'],
-  [SET_ASIDE, 'خارج از فرآیند فروش'],
   [DUE_TODAY, '-'],
 ])('warns of what a cheque needs (%#)', (cheque, text) => {
   expect(chequeWarningsText(cheque)).toBe(text);

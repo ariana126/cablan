@@ -125,14 +125,6 @@ describe('receiptAmounts', () => {
     ).toEqual({ allocated: 13_000_000n, toCredit: 0n, unallocated: 0n });
   });
 
-  it('reads nothing unallocated for a receipt set aside', () => {
-    expect(receiptAmounts('rcp-520-1', 4_305_000n, [], true)).toEqual({
-      allocated: 0n,
-      toCredit: 0n,
-      unallocated: 0n,
-    });
-  });
-
   it('reads nothing unallocated for a bounced cheque, keeping what is used', () => {
     expect(
       receiptAmounts(

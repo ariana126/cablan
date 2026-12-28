@@ -11,14 +11,12 @@ import {
   allocateOnThePage,
   attemptToAllocate,
   attemptToMoveToCredit,
-  attemptToSetAside,
   attemptToSetTheOpeningCredit,
   attemptToSpendCredit,
   attemptToUndoTheAllocation,
   attemptToUndoTheCreditMove,
   attemptToViewTheAccountList,
   beginToAllocateOnThePage,
-  bringBackOnThePage,
   ChangeTheProformaCustomerInNosa,
   ChangeTheReceiptAmountInNosa,
   chequeFromGherkin,
@@ -44,7 +42,6 @@ import {
   ensureTheReceiptBalanceIs,
   ensureTheReceiptHasNoAllocation,
   ensureTheReceiptHasNotChanged,
-  ensureTheReceiptIsSetAside,
   ensureTheSettledIs,
   ensureTheStillOwedIs,
   ensureTheUnallocatedOfTheAccountIs,
@@ -56,8 +53,6 @@ import {
   RedateTheReceiptInNosa,
   searchTheAccountList,
   seeTheAccountAsAPrecondition,
-  setAsideAsAPrecondition,
-  setAsideOnThePage,
   setTheOpeningCreditAsAPrecondition,
   setTheOpeningCreditOnThePage,
   settlementRowFromGherkin,
@@ -113,7 +108,9 @@ const oneRow = (proformaNumber: string, obligation: string, amount = 0) => ({
   amount,
 });
 
-// Receipts and cheques in Nosa — added to what the scenario put there, the whole set resent.
+// Receipts and cheques in Nosa — added to what the scenario put there, the whole set resent, and
+// allocated to sales (sales-documents.ts). «… و هنوز تعیین تکلیف نشده باشند» is
+// receipt-triage.steps.ts's.
 
 const receiptsInNosa = (table: DataTable) =>
   performAsTheSystemAdmin(
@@ -160,7 +157,7 @@ Given(
     ),
 );
 
-// Allocations, credit and set-asides already made — over the API, as the persona named.
+// Allocations and credit already made — over the API, as the persona named.
 
 Given(
   '(اینکه ){actorName} {int} ریال از {receipt} را به {obligation} پیش‌فاکتور {string} تخصیص داده باشد',
@@ -223,12 +220,6 @@ Given(
     ),
 );
 
-Given(
-  '(اینکه ){actorName} {receipt} را با دلیل {string} از فرآیند فروش خارج کرده باشد',
-  (personaName: string, receipt: string, reason: string) =>
-    setAsideAsAPrecondition(personaName, receipt, reason),
-);
-
 // Checked, not arranged: the truncated database holds no allocation.
 Given('(اینکه ){receipt} تخصیصی نداشته باشد', (receipt: string) =>
   ensureTheReceiptHasNoAllocation(receipt),
@@ -272,7 +263,7 @@ When('{actor} جستجو را پاک کند', (actor: Actor) =>
   actor.attemptsTo(ClearTheAccountSearch()),
 );
 
-// Allocating, moving to credit, spending, undoing, setting aside — through the account page.
+// Allocating, moving to credit, spending, undoing — through the account page.
 
 When(
   '{actor} {int} ریال از {receipt} را به {obligation} پیش‌فاکتور {string} تخصیص می دهد',
@@ -353,18 +344,6 @@ When(
     undoTheCreditMoveOnThePage(actor, receipt, reason),
 );
 
-When(
-  '{actor} {receipt} را با دلیل {string} از فرآیند فروش خارج می کند',
-  (actor: Actor, receipt: string, reason: string) =>
-    setAsideOnThePage(actor, receipt, reason),
-);
-
-When(
-  '{actor} {receipt} را با دلیل {string} به فرآیند فروش برمی گرداند',
-  (actor: Actor, receipt: string, reason: string) =>
-    bringBackOnThePage(actor, receipt, reason),
-);
-
 // «تلاش …» — over the API as the actor, logged in afresh; the step requires a 4xx, «پیغام خطای …»
 // says which.
 
@@ -413,17 +392,6 @@ When(
   '{actor} تلاش می کند تخصیص {receipt} به {obligation} پیش‌فاکتور {string} را بدون دلیل برگرداند',
   (actor: Actor, receipt: string, obligation: string, number: string) =>
     attemptToUndoTheAllocation(actor, receipt, oneRow(number, obligation)),
-);
-
-When(
-  '{actor} تلاش می کند {receipt} را با دلیل {string} از فرآیند فروش خارج کند',
-  (actor: Actor, receipt: string, reason: string) =>
-    attemptToSetAside(actor, receipt, reason),
-);
-
-When(
-  '{actor} تلاش می کند {receipt} را بدون دلیل از فرآیند فروش خارج کند',
-  (actor: Actor, receipt: string) => attemptToSetAside(actor, receipt),
 );
 
 When(
@@ -549,10 +517,6 @@ Then(
     ensureTheReceiptAmountsAre(receipt, allocated, toCredit, unallocated),
 );
 
-Then('{receipt} "خارج از فرآیند فروش" باشد', (receipt: string) =>
-  ensureTheReceiptIsSetAside(receipt),
-);
-
 Then(
   'دریافت تخصیص‌نیافته حساب مشتری {string} {string} باشد',
   (customer: string, amount: string) =>
@@ -621,7 +585,7 @@ const REFUSALS: Record<string, { status: number; type: string }> = {
   'مبلغ بیش از اعتبار حساب': { status: 400, type: 'credit-balance-exceeded' },
   'اعتبار خرج شده است': { status: 400, type: 'credit-already-spent' },
   'دریافت دارای تخصیص': { status: 400, type: 'receipt-has-settlements' },
-  'دریافت خارج از فرآیند فروش': { status: 400, type: 'receipt-set-aside' },
+  'دریافت به فروش تخصیص نیافته': { status: 400, type: 'receipt-not-to-sales' },
   'اعتبار حساب منفی می شود': { status: 400, type: 'credit-balance-negative' },
   'تعهد تسویه شده است': { status: 409, type: 'obligation-settled' },
   'تسویه از حساب مشتری دیگر': {

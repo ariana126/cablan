@@ -5,10 +5,12 @@ import { ProformaLinkReader } from '@finance/application/service/proforma-link.r
 import { ProformaObligationReader } from '@finance/application/service/proforma-obligation.reader';
 import { ProformaStatusReader } from '@finance/application/service/proforma-status.reader';
 import { ReturnDecisionReader } from '@finance/application/service/return-decision.reader';
+import { allocatedToSales } from '@finance/application/support/account-fixtures';
 import { FixedClock } from '@finance/application/support/fixed-clock';
 import { InMemoryCustomerAccountRepository } from '@finance/application/support/in-memory-customer-account-repository';
 import { InMemoryInvoiceAgreementRepository } from '@finance/application/support/in-memory-invoice-agreement-repository';
 import { InMemoryProformaStatusRepository } from '@finance/application/support/in-memory-proforma-status-repository';
+import { CustomerAccount } from '@finance/domain/customer-account.aggregate';
 import { SalesDataUnavailable } from '@finance/domain/exceptions/sales-data-unavailable.exception';
 import { CustomerAccountRepository } from '@finance/domain/service/customer-account.repository';
 import { InvoiceAgreementRepository } from '@finance/domain/service/invoice-agreement.repository';
@@ -66,11 +68,12 @@ const term = (prepayment: boolean, amount: number | null, dueDays: number) => ({
 
 describe('the sales plan over HTTP (area 6)', () => {
   let sut: SignedInTestApp;
+  let accounts: InMemoryCustomerAccountRepository;
 
   beforeEach(async () => {
     const finance: DynamicModule = FinanceModule.register(TEST_STACK);
     const statuses = new InMemoryProformaStatusRepository();
-    const accounts = new InMemoryCustomerAccountRepository();
+    accounts = new InMemoryCustomerAccountRepository();
     const agreements = new InMemoryInvoiceAgreementRepository();
     sut = await signedInTestApp(
       [CqrsModule.forRoot(), finance, FinanceTestingModule.register(finance)],
@@ -150,6 +153,12 @@ describe('the sales plan over HTTP (area 6)', () => {
         },
       ],
     });
+    accounts.holds(
+      allocatedToSales(
+        CustomerAccount.opened(CUSTOMER.detailCode),
+        'chq-530-594227',
+      ),
+    );
     await seed('invoices', {
       invoices: [
         {
@@ -382,9 +391,15 @@ describe('the sales plan over HTTP (area 6)', () => {
         ],
         cheques: [],
       });
+      accounts.holds(
+        allocatedToSales(
+          CustomerAccount.opened(CUSTOMER.detailCode),
+          'rcp-520-1',
+        ),
+      );
       await saved('customer-account/allocations', {
         detailCode: CUSTOMER.detailCode,
-        expectedVersion: 0,
+        expectedVersion: 1,
         receiptReference: 'rcp-520-1',
         rows: [
           {
@@ -490,9 +505,15 @@ describe('the sales plan over HTTP (area 6)', () => {
       const invoice = await read<{ obligations: { id: string }[] }>(
         'invoices/inv-10800',
       );
+      accounts.holds(
+        allocatedToSales(
+          CustomerAccount.opened(CUSTOMER.detailCode),
+          'rcp-520-1',
+        ),
+      );
       await saved('customer-account/allocations', {
         detailCode: CUSTOMER.detailCode,
-        expectedVersion: 0,
+        expectedVersion: 1,
         receiptReference: 'rcp-520-1',
         rows: [
           {
@@ -524,14 +545,14 @@ describe('the sales plan over HTTP (area 6)', () => {
       );
       await saved('customer-account/return-decisions', {
         detailCode: CUSTOMER.detailCode,
-        expectedVersion: 1,
+        expectedVersion: 2,
         partReference: returns[0].reference,
         expectedAmount: 5_000_000,
         rows: [],
       });
       await saved('customer-account/credit-spends', {
         detailCode: CUSTOMER.detailCode,
-        expectedVersion: 2,
+        expectedVersion: 3,
         rows: [
           {
             proformaReference: REF,

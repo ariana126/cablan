@@ -70,7 +70,7 @@ export interface SettlementRowRequest {
 /**
  * What a write on an account will name, known before the lock so every read
  * of the sales data is made before it (design §5.8): the documents its rows
- * name, and — for an undo or a bring-back — the receipts and obligations its
+ * name, and — for an undo — the receipts and obligations its
  * event describes, from the account as it stands (`concerns`, asked of the
  * account read before the lock and again under it).
  */

@@ -2,6 +2,7 @@ import {
   FINANCE_ROLES,
   PRODUCTION_OVERSIGHT_ROLES,
   PRODUCTION_ROLES,
+  RECEIPT_TRIAGE_ROLES,
   Role,
 } from './role';
 
@@ -24,6 +25,17 @@ describe('Role', () => {
       ),
     ).toEqual([]);
   });
+
+  it('knows the treasurer, by the name stored and sent, and keeps them out of the sales side of finance and every production section', () => {
+    expect(Role.Treasurer).toBe('treasurer');
+    expect(
+      [
+        ...PRODUCTION_ROLES,
+        ...PRODUCTION_OVERSIGHT_ROLES,
+        ...FINANCE_ROLES,
+      ].filter((role) => role === Role.Treasurer),
+    ).toEqual([]);
+  });
 });
 
 describe('FINANCE_ROLES', () => {
@@ -33,5 +45,11 @@ describe('FINANCE_ROLES', () => {
       Role.SalesAccountant,
       Role.SalesManager,
     ]);
+  });
+});
+
+describe('RECEIPT_TRIAGE_ROLES', () => {
+  it('is the system admin and the treasurer', () => {
+    expect(RECEIPT_TRIAGE_ROLES).toEqual([Role.SystemAdmin, Role.Treasurer]);
   });
 });

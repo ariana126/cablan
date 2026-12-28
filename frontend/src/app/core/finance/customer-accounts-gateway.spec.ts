@@ -63,12 +63,9 @@ const ACCOUNT = {
       allocated: 0,
       toCredit: 0,
       unallocated: 8000000,
-      setAside: null,
       flags: [],
       canAllocate: true,
       canMoveToCredit: true,
-      canSetAside: true,
-      canBringBack: false,
       canReturnToUnpaid: true,
       canAwaitCollection: true,
     },
@@ -84,12 +81,9 @@ const ACCOUNT = {
       allocated: 13000000,
       toCredit: 0,
       unallocated: 7000000,
-      setAside: null,
       flags: [],
       canAllocate: true,
       canMoveToCredit: true,
-      canSetAside: false,
-      canBringBack: false,
       canReturnToUnpaid: false,
       canAwaitCollection: false,
     },
@@ -223,12 +217,9 @@ describe('CustomerAccountsGateway', () => {
       allocated: 9000000,
       toCredit: 0,
       unallocated: 0,
-      setAside: null,
       flags: ['receipt-mismatch'],
       canAllocate: false,
       canMoveToCredit: false,
-      canSetAside: false,
-      canBringBack: false,
       canReturnToUnpaid: false,
       canAwaitCollection: false,
     };
@@ -405,32 +396,6 @@ describe('CustomerAccountsGateway', () => {
       reason: 'مبلغ اشتباه وارد شد',
     });
     request.flush(null, { status: 204, statusText: 'No Content' });
-  });
-
-  it('sets a receipt aside, and brings it back, with the reason', () => {
-    gateway.setAside(ACCOUNT_SEEN, 'rcp-520-1', 'بابت خرید مس است').subscribe();
-    gateway.bringBack(ACCOUNT_SEEN, 'rcp-520-1', 'اشتباه بود').subscribe();
-
-    const setAside = httpMock.expectOne({
-      method: 'POST',
-      url: '/api/finance/customer-account/set-asides',
-    });
-    expect(setAside.request.body).toEqual({
-      ...ACCOUNT_SEEN,
-      receiptReference: 'rcp-520-1',
-      reason: 'بابت خرید مس است',
-    });
-    setAside.flush(null, { status: 204, statusText: 'No Content' });
-    const bringBack = httpMock.expectOne({
-      method: 'POST',
-      url: '/api/finance/customer-account/bring-backs',
-    });
-    expect(bringBack.request.body).toEqual({
-      ...ACCOUNT_SEEN,
-      receiptReference: 'rcp-520-1',
-      reason: 'اشتباه بود',
-    });
-    bringBack.flush(null, { status: 204, statusText: 'No Content' });
   });
 
   it('returns a bounced cheque to unpaid, and leaves one awaiting collection, with the reason', () => {

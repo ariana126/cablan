@@ -61,11 +61,11 @@ import { ProformaVoid } from '@finance/domain/exceptions/proforma-void.exception
 import { ProformaWithoutDetailCode } from '@finance/domain/exceptions/proforma-without-detail-code.exception';
 import { ReasonRequired } from '@finance/domain/exceptions/reason-required.exception';
 import { ReceiptAlreadySetAside } from '@finance/domain/exceptions/receipt-already-set-aside.exception';
+import { ReceiptAlreadyToSales } from '@finance/domain/exceptions/receipt-already-to-sales.exception';
 import { ReceiptAmountExceeded } from '@finance/domain/exceptions/receipt-amount-exceeded.exception';
 import { ReceiptHasSettlements } from '@finance/domain/exceptions/receipt-has-settlements.exception';
-import { ReceiptIsSetAside } from '@finance/domain/exceptions/receipt-is-set-aside.exception';
 import { ReceiptNotFound } from '@finance/domain/exceptions/receipt-not-found.exception';
-import { ReceiptNotSetAside } from '@finance/domain/exceptions/receipt-not-set-aside.exception';
+import { ReceiptNotToSales } from '@finance/domain/exceptions/receipt-not-to-sales.exception';
 import { ReturnAlreadyDecided } from '@finance/domain/exceptions/return-already-decided.exception';
 import { ReturnAmountChanged } from '@finance/domain/exceptions/return-amount-changed.exception';
 import { ReturnBeforeStart } from '@finance/domain/exceptions/return-before-start.exception';
@@ -166,7 +166,7 @@ const PROBLEM_OF: ReadonlyArray<[ExceptionClass, FinanceProblem]> = [
   [CustomerAccountNotFound, FINANCE_PROBLEMS.customerAccountNotFound],
   [CustomerAccountChanged, FINANCE_PROBLEMS.customerAccountChanged],
   [ReceiptNotFound, FINANCE_PROBLEMS.receiptNotFound],
-  [ReceiptIsSetAside, FINANCE_PROBLEMS.receiptSetAside],
+  [ReceiptNotToSales, FINANCE_PROBLEMS.receiptNotToSales],
   [ObligationNotFound, FINANCE_PROBLEMS.obligationNotFound],
   [InvoiceObligationNotFound, FINANCE_PROBLEMS.invoiceObligationNotFound],
   [
@@ -188,7 +188,7 @@ const PROBLEM_OF: ReadonlyArray<[ExceptionClass, FinanceProblem]> = [
   [CreditAlreadySpent, FINANCE_PROBLEMS.creditAlreadySpent],
   [ReceiptHasSettlements, FINANCE_PROBLEMS.receiptHasSettlements],
   [ReceiptAlreadySetAside, FINANCE_PROBLEMS.receiptAlreadySetAside],
-  [ReceiptNotSetAside, FINANCE_PROBLEMS.receiptNotSetAside],
+  [ReceiptAlreadyToSales, FINANCE_PROBLEMS.receiptAlreadyToSales],
   [ChequeIsBounced, FINANCE_PROBLEMS.chequeBounced],
   [ChequeNotBounced, FINANCE_PROBLEMS.chequeNotBounced],
   [BouncedChequeUnused, FINANCE_PROBLEMS.bouncedChequeUnused],

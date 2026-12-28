@@ -1,6 +1,6 @@
 /**
  * `GET /api/finance/cheques` (finance area 8), today 1405/10/10: one that bounced before today, one
- * due today, two ahead, one of them awaiting collection, and one set aside from the sales process.
+ * due today, and three ahead, one of them awaiting collection.
  */
 const PARS = { detailCode: '02/1/002', name: 'الکتریک پارس' };
 const PANAHANDEH = { detailCode: '02/5/700', name: 'پناهنده' };
@@ -10,7 +10,6 @@ const CHEQUE = {
   unallocated: 0,
   state: 'in-hand',
   bouncedOn: null as string | null,
-  setAside: false,
   flag: null as string | null,
 };
 
@@ -67,7 +66,6 @@ export const CHEQUES = {
       customer: PARS,
       dueDate: '2027-02-21',
       amount: 7000000,
-      setAside: true,
     },
   ],
 };

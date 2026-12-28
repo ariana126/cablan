@@ -54,7 +54,7 @@ export interface CountedSettlement {
 export interface ReceiptAmounts {
   readonly allocated: bigint;
   readonly toCredit: bigint;
-  /** Never negative; 0 for a receipt set aside, a bounced cheque, or one not in the sales data. */
+  /** Never negative; 0 for a bounced cheque, or a receipt not in the sales data. */
   readonly unallocated: bigint;
 }
 
@@ -62,15 +62,15 @@ export interface ReceiptAmounts {
  * A receipt's amounts (design §5.2, the contract's "Amounts"): its active
  * allocations, its active moves to credit, and what is left of `amount` —
  * never below 0, even when the sales data lowered it below what is used
- * (the `receipt-mismatch` flag says so); 0 when it is `unusable` — set
- * aside, or a cheque whose bounce is in force (area 5) — or when the sales
- * data no longer holds it (`amount` `null`).
+ * (the `receipt-mismatch` flag says so); 0 when it is `bounced`, a cheque
+ * whose bounce is in force (area 5), or when the sales data no longer holds
+ * it (`amount` `null`).
  */
 export function receiptAmounts(
   receiptReference: string,
   amount: bigint | null,
   settlements: readonly CountedSettlement[],
-  unusable: boolean,
+  bounced: boolean,
 ): ReceiptAmounts {
   const own = settlements.filter(
     (settlement) =>
@@ -78,7 +78,7 @@ export function receiptAmounts(
   );
   const allocated = sum(own.filter((each) => each.kind === 'allocation'));
   const toCredit = sum(own.filter((each) => each.kind === 'credit-move'));
-  if (unusable || amount === null) {
+  if (bounced || amount === null) {
     return { allocated, toCredit, unallocated: 0n };
   }
   const left = amount - allocated - toCredit;

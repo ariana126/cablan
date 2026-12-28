@@ -112,7 +112,11 @@ export enum AuditAction {
   CreditMoveUndone = 'CreditMoveUndone',
   CreditSpent = 'CreditSpent',
   CreditSpendUndone = 'CreditSpendUndone',
+  // What the treasurer decided a receipt is for (receipt triage).
+  ReceiptAllocatedToSales = 'ReceiptAllocatedToSales',
   ReceiptSetAside = 'ReceiptSetAside',
+  // No longer written: a set-aside undone before receipt triage. Older
+  // entries carry it.
   ReceiptBroughtBack = 'ReceiptBroughtBack',
   OpeningCreditSet = 'OpeningCreditSet',
   // The two decisions on a bounced cheque (finance, area 5).

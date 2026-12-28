@@ -23,7 +23,7 @@ import { ReturnChequeHandler } from './return-cheque.handler';
 
 const RECEIVED = cheque('530', '594227', 8_000_000n);
 
-/** The customer's cheque 594227 of 8,000,000, 5,000,000 of it allocated to the prepayment before it bounced (version 1). */
+/** The customer's cheque 594227 of 8,000,000, 5,000,000 of it allocated to the prepayment before it bounced (version 2). */
 async function makeSut() {
   const fakes = accountWriteSources();
   fakes.salesDocuments.receives(bounced(RECEIVED));
@@ -45,7 +45,7 @@ async function makeSut() {
 function returned(reason = 'برگشت خورد') {
   return new ReturnChequeCommand(
     CUSTOMER_CODE,
-    1,
+    2,
     'chq-530-594227',
     reason,
     KARIMI,
@@ -60,7 +60,7 @@ describe('ReturnChequeHandler', () => {
 
     const stored = await accounts.find(CUSTOMER_CODE);
     expect(stored?.activeSettlements()).toEqual([]);
-    expect(stored?.version()).toBe(2);
+    expect(stored?.version()).toBe(3);
     expect(unitOfWork.lockKeysTaken()).toEqual([
       customerLockKey(CUSTOMER_CODE),
     ]);

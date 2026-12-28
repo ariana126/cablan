@@ -41,6 +41,8 @@ import { ProformaSteppedBackAuditHandler } from './finance/proforma-stepped-back
 import { ProformaTermsChangedAuditHandler } from './finance/proforma-terms-changed.handler';
 import { ProformaTermsRegisteredAuditHandler } from './finance/proforma-terms-registered.handler';
 import { ProformaVoidedAuditHandler } from './finance/proforma-voided.handler';
+import { ReceiptAllocatedToSalesAuditHandler } from './finance/receipt-allocated-to-sales.handler';
+import { ReceiptSetAsideAuditHandler } from './finance/receipt-set-aside.handler';
 import { EquipmentDeletedAuditHandler } from './maintenance/equipment-deleted.handler';
 import { EquipmentReactivatedAuditHandler } from './maintenance/equipment-reactivated.handler';
 import { EquipmentRegisteredAuditHandler } from './maintenance/equipment-registered.handler';
@@ -97,6 +99,15 @@ describe('EventHandlers', () => {
         OrderMiCodeAddedAuditHandler,
         OrderEditedAuditHandler,
         OrderDeletedAuditHandler,
+      ]),
+    );
+  });
+
+  it('subscribes the audit trail to what a receipt is decided to be for', () => {
+    expect(EventHandlers).toEqual(
+      expect.arrayContaining([
+        ReceiptAllocatedToSalesAuditHandler,
+        ReceiptSetAsideAuditHandler,
       ]),
     );
   });

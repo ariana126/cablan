@@ -3,15 +3,14 @@ import { CalendarDate } from '@finance/domain/value/calendar-date.vo';
 import { ChequeState } from '@finance/domain/value/cheque-standing';
 import { ReceiptCustomer } from '@finance/domain/value/receipt';
 
-/** «چک‌های دریافتی» (area 8, design §5.3), as of the sales data now. */
+/** «چک‌های دریافتی» (area 8, design §5.3), as of the sales data now: only what the treasurer allocated to sales, `mismatchedLines` included. */
 export interface ChequeList {
   /** The start date: a cheque received before it is not here. */
   readonly receivedFrom: CalendarDate;
   readonly today: CalendarDate;
   /**
    * The lines that do not match their voucher's cheques, so have no due date
-   * and are not among `items`. One set aside is not counted: nothing is asked
-   * about it, as in the follow-ups.
+   * and are not among `items`.
    */
   readonly mismatchedLines: {
     readonly count: number;
@@ -30,12 +29,10 @@ export interface ChequeListItem {
   readonly dueDate: CalendarDate;
   /** In Rial. */
   readonly amount: bigint;
-  /** In Rial: neither allocated nor moved to credit; 0 while a bounce is in force, or set aside. */
+  /** In Rial: neither allocated nor moved to credit; 0 while a bounce is in force. */
   readonly unallocated: bigint;
   readonly state: ChequeState;
   /** The day of the bounce in force. */
   readonly bouncedOn: CalendarDate | null;
-  /** Set aside from sales («خارج از فرآیند فروش»). */
-  readonly setAside: boolean;
   readonly flag: BouncedChequeFlag | null;
 }

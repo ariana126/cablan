@@ -3,7 +3,7 @@ import {
   AuditRecordType,
 } from '@audit-logging/application/service/audit-log.repository';
 import { AuditLogProjector } from '@audit-logging/application/service/audit-log-projector.service';
-import { ReceiptBroughtBack } from '@finance/domain/events/receipt-brought-back.event';
+import { ReceiptAllocatedToSales } from '@finance/domain/events/receipt-allocated-to-sales.event';
 import {
   DomainEventHandler,
   DomainEventHandlerOf,
@@ -11,19 +11,19 @@ import {
 
 import {
   customerAccountSubject,
-  receiptBroughtBackChanges,
+  receiptAllocatedToSalesChanges,
 } from './customer-account-audit-lines';
 
-@DomainEventHandler(ReceiptBroughtBack)
-export class ReceiptBroughtBackAuditHandler implements DomainEventHandlerOf<ReceiptBroughtBack> {
+@DomainEventHandler(ReceiptAllocatedToSales)
+export class ReceiptAllocatedToSalesAuditHandler implements DomainEventHandlerOf<ReceiptAllocatedToSales> {
   constructor(private readonly projector: AuditLogProjector) {}
 
-  async handle(event: ReceiptBroughtBack): Promise<void> {
+  async handle(event: ReceiptAllocatedToSales): Promise<void> {
     await this.projector.project(
       AuditRecordType.CustomerAccount,
       event.detailCode,
-      AuditAction.ReceiptBroughtBack,
-      receiptBroughtBackChanges(event),
+      AuditAction.ReceiptAllocatedToSales,
+      receiptAllocatedToSalesChanges(event),
       customerAccountSubject(event),
     );
   }

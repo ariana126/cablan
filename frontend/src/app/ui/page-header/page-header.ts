@@ -38,7 +38,7 @@ import { ListBarStickiness } from '../list-bar-stickiness/list-bar-stickiness';
   template: `
     <header class="page-header">
       <div class="stack stack--hair">
-        <h1 class="page-header__title" tabindex="-1">{{ heading() }}</h1>
+        <h1 #title class="page-header__title" tabindex="-1">{{ heading() }}</h1>
         @if (description(); as text) {
           <!-- The interpolation in its own container: the whitespace-only text around it is then
                dropped, so the detail follows the description with no space between them. -->
@@ -72,6 +72,7 @@ export class PageHeader {
   readonly descriptionDetail = input<string>();
 
   private readonly stickiness = inject(ListBarStickiness);
+  private readonly title = viewChild.required<ElementRef<HTMLElement>>('title');
   private readonly actions = viewChild.required<ElementRef<HTMLElement>>('actions');
 
   /** The raised actions' place in the band and the size to keep for them here, as CSS lengths. */
@@ -89,6 +90,11 @@ export class PageHeader {
       blockSize: `${size.blockSize}px`,
     };
   });
+
+  /** For a page whose content was read again and took the focused element with it. */
+  focusHeading(): void {
+    this.title().nativeElement.focus();
+  }
 
   constructor() {
     const destroyRef = inject(DestroyRef);

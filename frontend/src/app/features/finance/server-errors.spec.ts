@@ -11,6 +11,7 @@ import {
   isProformaChanged,
   isProformaStatusChanged,
   isProformaMoveStale,
+  isReceiptDecisionStale,
   isReturnStale,
   linkRefusal,
   linkStaleness,
@@ -294,12 +295,30 @@ describe('area 4’s refusal of the area 1–3 writes that would take a settled 
   });
 });
 
+describe('isReceiptDecisionStale', () => {
+  it.each([
+    'customer-account-changed',
+    'receipt-not-found',
+    'receipt-already-to-sales',
+    'receipt-already-set-aside',
+  ])('takes %s to mean that the row on screen is old', (type) => {
+    expect(isReceiptDecisionStale(problem(type, 409))).toBe(true);
+  });
+
+  it.each(['receipt-has-settlements', 'proforma-move-reason-required', 'sales-data-unavailable'])(
+    'does not take %s for that',
+    (type) => {
+      expect(isReceiptDecisionStale(problem(type, 400))).toBe(false);
+    },
+  );
+});
+
 describe('accountRefusal', () => {
   it.each([
     ['customer-account-not-found', 404, 'حساب این مشتری یافت نشد.'],
     ['customer-account-changed', 409, 'این حساب را کاربر دیگری تغییر داده است؛ دوباره ببینید.'],
     ['receipt-not-found', 404, 'این دریافت در حساب این مشتری یافت نشد.'],
-    ['receipt-set-aside', 400, 'این دریافت خارج از فرآیند فروش است.'],
+    ['receipt-not-to-sales', 400, 'این دریافت به فروش تخصیص نیافته است.'],
     ['proforma-not-found', 404, 'این پیش‌فاکتور دیگر در پیش‌فاکتورهای فروش نوسا نیست.'],
     // The same type for a pro-forma's obligation and (area 3b) an invoice's.
     ['obligation-not-found', 404, 'این تعهد یافت نشد.'],
@@ -328,8 +347,8 @@ describe('accountRefusal', () => {
       400,
       'از این دریافت تخصیص یا انتقال به اعتبار ثبت شده است؛ ابتدا آن را برگردانید.',
     ],
-    ['receipt-already-set-aside', 400, 'این دریافت پیش‌تر از فرآیند فروش خارج شده است.'],
-    ['receipt-not-set-aside', 400, 'این دریافت خارج از فرآیند فروش نیست.'],
+    ['receipt-already-to-sales', 409, 'این دریافت پیش‌تر به فروش تخصیص یافته است.'],
+    ['receipt-already-set-aside', 409, 'این دریافت پیش‌تر کنار گذاشته شده است.'],
     ['cheque-not-bounced', 400, 'این دریافت چک برگشتی نیست.'],
     ['bounced-cheque-unused', 400, 'از این چک تخصیص یا انتقال به اعتباری فعال نیست.'],
     ['cheque-already-awaiting', 400, 'این چک پیش‌تر در انتظار وصول ثبت شده است.'],

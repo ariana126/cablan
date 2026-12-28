@@ -204,6 +204,13 @@ describe('HomePage', () => {
     },
   );
 
+  it('offers a treasurer exactly «مالی › دریافت پرداخت» while finance is on', async () => {
+    const { page } = await openHomeAs(Role.treasurer, { finance: true });
+
+    expect(shortcutLines(page)).toEqual(['مالی: دریافت پرداخت']);
+    expect(shortcut(page, 'دریافت پرداخت').getAttribute('href')).toBe('/finance/receipt-triage');
+  });
+
   it.each([Role.system_admin, Role.sales_accountant])(
     'offers a %s no finance shortcut while finance is off',
     async (role) => {

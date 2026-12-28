@@ -63,6 +63,8 @@ import { JwtService } from '@nestjs/jwt';
 import { Test, TestingModule } from '@nestjs/testing';
 import { Request, Response } from 'express';
 
+import { allocateToSales } from './support/receipt-decisions';
+
 // Finance area 7b against Postgres: a replacement written on three records at
 // once (the old pro-forma ended, its customer's account, the new pro-forma's
 // link), all or none; its races with another replacement, a payment and a
@@ -140,7 +142,7 @@ describe('agreement changes against Postgres (finance area 7b)', () => {
     };
   }
 
-  /** The old one approved with the BRD's terms (version 3), nothing paid. */
+  /** The old one approved with the BRD's terms (version 3), nothing paid; the receipt allocated to sales (the account's version 1). */
   async function aDeal(): Promise<Deal> {
     const code = `int-${randomUUID()}`;
     codes.push(code);
@@ -191,6 +193,7 @@ describe('agreement changes against Postgres (finance area 7b)', () => {
     ]) {
       await runAs(() => commandBus.execute(command));
     }
+    await runAs(() => allocateToSales(accounts, deal.receipt, by(), NOW));
     return deal;
   }
 
@@ -198,7 +201,7 @@ describe('agreement changes against Postgres (finance area 7b)', () => {
     return prepaymentOf(await load(old)).id.asString();
   }
 
-  /** Receipt 520 whole on the prepayment: the account's version 1. */
+  /** Receipt 520 whole on the prepayment: the account's version 2. */
   async function pay(deal: Deal): Promise<void> {
     await payOn(await prepaymentIdOf(deal), deal);
   }
@@ -211,7 +214,7 @@ describe('agreement changes against Postgres (finance area 7b)', () => {
       commandBus.execute(
         new AllocateReceiptCommand(
           code,
-          0,
+          1,
           receipt.reference,
           [
             {
@@ -462,6 +465,7 @@ describe('agreement changes against Postgres (finance area 7b)', () => {
     });
     await prisma.customerAccountEntry.deleteMany({ where: byCode });
     await prisma.customerAccountSettlement.deleteMany({ where: byCode });
+    await prisma.customerAccountReceiptDecision.deleteMany({ where: byCode });
     await prisma.customerAccountRecord.deleteMany({ where: byCode });
     await prisma.proformaLinkRecord.deleteMany({ where: byReference });
     await prisma.proformaObligation.deleteMany({ where: byReference });
@@ -512,7 +516,7 @@ describe('agreement changes against Postgres (finance area 7b)', () => {
     ).toEqual([]);
 
     const account = await loadAccount(code);
-    expect(account.version()).toBe(2);
+    expect(account.version()).toBe(3);
     expect(account.creditBalance()).toBe(14_000_000n);
     expect(
       account
@@ -547,7 +551,7 @@ describe('agreement changes against Postgres (finance area 7b)', () => {
     expect(
       account
         .entries()
-        .slice(1)
+        .slice(2)
         .map(({ action, amount, obligation, proformaReference }) => [
           action,
           amount,
@@ -630,7 +634,7 @@ describe('agreement changes against Postgres (finance area 7b)', () => {
     const kept = await load(old);
     expect([kept.status(), kept.version()]).toEqual(['approved', 3]);
     const account = await loadAccount(code);
-    expect([account.version(), account.creditBalance()]).toEqual([1, 0n]);
+    expect([account.version(), account.creditBalance()]).toEqual([2, 0n]);
     expect(await proformas.find(next.reference)).toBeNull();
     expect(await linksInForceOf(deal)).toEqual([]);
     expect(
@@ -695,7 +699,7 @@ describe('agreement changes against Postgres (finance area 7b)', () => {
     expect(settled.settledOn(prepayment)).toBe(6_000_000n);
     const account = await loadAccount(code);
     expect([account.version(), account.creditBalance()]).toEqual([
-      3,
+      4,
       14_000_000n,
     ]);
     expect(await audited(deal, AuditAction.ReleaseUndone)).toEqual([
@@ -716,7 +720,7 @@ describe('agreement changes against Postgres (finance area 7b)', () => {
     expect(reasonsOf(outcomes)).toEqual([expect.any(ProformaStatusChanged)]);
     expect(await linksInForceOf(deal)).toHaveLength(1);
     const account = await loadAccount(code);
-    expect([account.version(), account.creditBalance()]).toEqual([2, PAID]);
+    expect([account.version(), account.creditBalance()]).toEqual([3, PAID]);
   });
 
   it('refuses, by its index alone, a second replacement of one pro-forma', async () => {

@@ -3,13 +3,7 @@ import { DateRangeFormModel } from '../../core/date/date-range-form';
 import { AppCheque, AppChequeList } from '../../core/finance/cheques-gateway';
 import { AppChequeState } from '../../core/finance/customer-accounts-gateway';
 import { formatPersianNumber } from '../../core/i18n/persian-numerals';
-import {
-  ACCOUNT_FLAG_LABELS,
-  CHEQUE_STATES,
-  chequeStateLabel,
-  NOTHING,
-  SET_ASIDE,
-} from './account-labels';
+import { ACCOUNT_FLAG_LABELS, CHEQUE_STATES, chequeStateLabel, NOTHING } from './account-labels';
 import { rialsOrNone } from './sales-plan-labels';
 
 /**
@@ -80,31 +74,22 @@ export function admitsCheque(
 }
 
 /**
- * «۲ چک، ۱۵٬۰۰۰٬۰۰۰ ریال» over all of them, then «واگذارشده: …» for each state present. One set
- * aside from the sales process pays nothing here, so it is counted only in its own line, the last.
+ * «۲ چک، ۱۵٬۰۰۰٬۰۰۰ ریال» over all of them, then «واگذارشده: …» for each state present.
  */
 export function chequeTotals(cheques: readonly AppCheque[]): string[] {
-  const counted = cheques.filter(({ setAside }) => !setAside);
-  const labelled = [
-    ...CHEQUE_STATES.map((state) => ({
-      label: chequeStateLabel(state),
-      cheques: counted.filter((cheque) => cheque.state === state),
-    })),
-    { label: SET_ASIDE, cheques: cheques.filter(({ setAside }) => setAside) },
-  ].filter((group) => group.cheques.length > 0);
+  const byState = CHEQUE_STATES.map((state) => ({
+    label: chequeStateLabel(state),
+    cheques: cheques.filter((cheque) => cheque.state === state),
+  })).filter((group) => group.cheques.length > 0);
   return [
-    totalText(counted),
-    ...labelled.map((group) => `${group.label}: ${totalText(group.cheques)}`),
+    totalText(cheques),
+    ...byState.map((group) => `${group.label}: ${totalText(group.cheques)}`),
   ];
 }
 
-/** «هشدار»: a bounced one that still settles something, one set aside; «-» for neither. */
-export function chequeWarningsText({ flag, setAside }: AppCheque): string {
-  const warnings = [
-    ...(flag === null ? [] : [ACCOUNT_FLAG_LABELS[flag]]),
-    ...(setAside ? [SET_ASIDE] : []),
-  ];
-  return warnings.length === 0 ? NOTHING : warnings.join('، ');
+/** «هشدار»: a bounced one that still settles something; «-» for any other. */
+export function chequeWarningsText({ flag }: Pick<AppCheque, 'flag'>): string {
+  return flag === null ? NOTHING : ACCOUNT_FLAG_LABELS[flag];
 }
 
 function totalText(cheques: readonly AppCheque[]): string {

@@ -10,6 +10,7 @@ import {
   SALES_DOCUMENTS,
   type SalesDocuments,
 } from '@finance/domain/service/sales-documents.port';
+import { receiptsToSales } from '@finance/domain/value/receipts-to-sales';
 import { ActiveSettlement } from '@finance/domain/value/settled-obligations';
 import { Inject } from '@nestjs/common';
 import { IQueryHandler, QueryHandler } from '@nestjs/cqrs';
@@ -17,14 +18,17 @@ import { IQueryHandler, QueryHandler } from '@nestjs/cqrs';
 import { AccountDocuments, accountObligations } from '../account-obligations';
 import { customerNameOf, standingOf } from '../account-standing';
 import { CustomerAccountListItem } from '../customer-account.read-model';
+import { groupedBy } from '../grouped-by';
 import { SalesReturns } from '../sales-returns';
 import { ListCustomerAccountsQuery } from './list-customer-accounts.query';
 
 /**
  * The customers finance knows (area 4, the contract's
  * `GET /finance/customer-accounts`): every detail code of a pro-forma (any
- * status), a receipt or (area 3b) an invoice with terms in force dated on or
- * after the start date, or (area 7) a sales return, and every one with an account record — by detail code, each with its totals and flags
+ * status), a receipt allocated to sales or (area 3b) an invoice with terms in
+ * force dated on or after the start date, or (area 7) a sales return, and
+ * every one whose account holds anything but the treasurer's triage
+ * (`hasSalesWrites`) — by detail code, each with its totals and flags
  * (`standingOf`). One read of the pro-formas, one of every customer's
  * receipts (never one per customer), one of every sales return, one of the invoices with terms (none
  * when none has), one of the accounts and one of the obligations concerned. Reading never writes.
@@ -49,8 +53,13 @@ export class ListCustomerAccountsHandler implements IQueryHandler<ListCustomerAc
     const receipts = allReceipts.filter((receipt) =>
       start.includes(receipt.date),
     );
+    const heldBy = groupedBy(receipts, ({ customer }) => customer.detailCode);
+    const receiptsOf = (code: string) => heldBy.get(code) ?? [];
     const parts = await this.salesDocuments.returnsSince(start);
     const accounts = await this.accounts.all();
+    const accountOf = new Map(
+      accounts.map((account) => [account.detailCode(), account]),
+    );
     const decisions = accounts.flatMap((account) =>
       account.returnDecisions().filter((decision) => decision.inForce),
     );
@@ -93,8 +102,14 @@ export class ListCustomerAccountsHandler implements IQueryHandler<ListCustomerAc
       ...[...proformas, ...invoices, ...returned].flatMap(({ customer }) =>
         customer === null ? [] : [customer.detailCode],
       ),
-      ...receipts.map((receipt) => receipt.customer.detailCode),
-      ...accounts.map((account) => account.detailCode()),
+      ...accounts
+        .filter(
+          (account) =>
+            account.hasSalesWrites() ||
+            receiptsToSales(receiptsOf(account.detailCode()), account).length >
+              0,
+        )
+        .map((account) => account.detailCode()),
     ]);
     return [...codes]
       .toSorted((left, right) => left.localeCompare(right, 'en'))
@@ -102,19 +117,18 @@ export class ListCustomerAccountsHandler implements IQueryHandler<ListCustomerAc
         standingOf(
           {
             documents,
-            receipts: receipts.filter(
-              (receipt) => receipt.customer.detailCode === code,
+            receipts: receiptsToSales(
+              receiptsOf(code),
+              accountOf.get(code) ?? null,
             ),
-            account:
-              accounts.find((account) => account.detailCode() === code) ??
-              CustomerAccount.opened(code),
+            account: accountOf.get(code) ?? CustomerAccount.opened(code),
             obligations,
             settlements,
             returns: returns
               .ofAccount(code)
               .flatMap((each) => returns.flagsOf(each)),
           },
-          customerNameOf(code, receipts, [
+          customerNameOf(code, receiptsOf(code), [
             ...proformas,
             ...invoices,
             ...returned,

@@ -63,6 +63,8 @@ import { JwtService } from '@nestjs/jwt';
 import { Test, TestingModule } from '@nestjs/testing';
 import { Request, Response } from 'express';
 
+import { allocateToSales } from './support/receipt-decisions';
+
 // Finance area 7 against Postgres: a return decision stored on the customer's
 // account and, with a forecast, on the pro-forma; both or neither committed;
 // an undo keeping every row; one decision in force per return, whichever
@@ -528,6 +530,7 @@ describe('sales returns against Postgres (finance area 7)', () => {
     });
     await prisma.customerAccountEntry.deleteMany({ where: byCode });
     await prisma.customerAccountSettlement.deleteMany({ where: byCode });
+    await prisma.customerAccountReceiptDecision.deleteMany({ where: byCode });
     await prisma.proformaObligation.deleteMany({ where: byReference });
     await prisma.proformaStatusMove.deleteMany({ where: byReference });
     await prisma.customerAccountReturnDecision.deleteMany({ where: byCode });
@@ -850,13 +853,21 @@ describe('sales returns against Postgres (finance area 7)', () => {
         chequeMismatch: false,
       };
       salesDocuments.receives(receipt);
+      await runAs(() =>
+        allocateToSales(
+          accounts,
+          receipt,
+          { userId: karimi.id, name: karimi.name },
+          NOW,
+        ),
+      );
 
       const [payment, decision] = await Promise.allSettled([
         runAs(() =>
           commandBus.execute(
             new AllocateReceiptCommand(
               code,
-              0,
+              1,
               receipt.reference,
               [
                 {

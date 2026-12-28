@@ -1,7 +1,8 @@
 import { SettledObligationRef } from './account-amounts';
 import { AccountActor } from './account-settlement';
+import { TRIAGE_DECISION_KINDS, TriageDecisionKind } from './triage-decision';
 
-/** What one entry of a customer account's history records (the contract's `AccountEntryView.action`). */
+/** What one entry of a customer account's history records. */
 export const ACCOUNT_ACTIONS = [
   'allocate',
   'undo-allocation',
@@ -9,7 +10,9 @@ export const ACCOUNT_ACTIONS = [
   'undo-credit-move',
   'spend-credit',
   'undo-credit-spend',
+  'to-sales',
   'set-aside',
+  // No longer written: a set-aside undone before receipt triage. Stored entries have it.
   'bring-back',
   'set-opening-credit',
   'return-cheque',
@@ -22,6 +25,30 @@ export const ACCOUNT_ACTIONS = [
 export type AccountAction = (typeof ACCOUNT_ACTIONS)[number];
 
 /**
+ * What the sales side reads of an account's history: not what the treasurer
+ * decided a receipt is for, which may be a receipt sales never sees. The
+ * triage's own page shows that. The contract's `AccountEntryView.action`.
+ */
+export type SalesAccountAction = Exclude<
+  AccountAction,
+  TriageDecisionKind | 'bring-back'
+>;
+
+const TRIAGE_ACTIONS: ReadonlySet<AccountAction> = new Set([
+  ...TRIAGE_DECISION_KINDS,
+  'bring-back',
+]);
+
+export function isSalesAction(
+  action: AccountAction,
+): action is SalesAccountAction {
+  return !TRIAGE_ACTIONS.has(action);
+}
+
+export const SALES_ACCOUNT_ACTIONS: readonly SalesAccountAction[] =
+  ACCOUNT_ACTIONS.filter((action) => isSalesAction(action));
+
+/**
  * One entry of a customer account's history — never edited, never deleted:
  * one per row of a write (an allocation of two rows is two entries, one
  * `version`), so the account's version is the last entry's. A cheque
@@ -32,7 +59,7 @@ export type AccountAction = (typeof ACCOUNT_ACTIONS)[number];
  * total to credit (0 when none), then one per settlement undone or made, a
  * release's being `free-proforma` too, with its obligation. `reason` is
  * `null` where the action needs none; `amount` is the settlement's, or the
- * opening credit set (`null` for a set-aside, a bring-back or a decision on a bounced cheque).
+ * opening credit set (`null` for a triage decision or a decision on a bounced cheque).
  */
 export interface AccountEntry {
   readonly action: AccountAction;
@@ -44,7 +71,7 @@ export interface AccountEntry {
   readonly amount: bigint | null;
   readonly receiptReference: string | null;
   readonly obligation: SettledObligationRef | null;
-  /** The settlement it made or undid; `null` for a set-aside, bring-back, opening credit or decision on a bounced cheque or a return. */
+  /** The settlement it made or undid; `null` for a triage decision, opening credit or decision on a bounced cheque or a return. */
   readonly settlementId: string | null;
   /** The return decision it made or undid (area 7); absent for any other action. */
   readonly returnDecisionId?: string;

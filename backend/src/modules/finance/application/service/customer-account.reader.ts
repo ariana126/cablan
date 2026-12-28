@@ -6,6 +6,7 @@ import { CustomerAccount } from '@finance/domain/customer-account.aggregate';
  * and one account by the customer's detail code, for its page.
  */
 export abstract class CustomerAccountReader {
+  /** Without their history: `entries()` is empty. */
   abstract all(): Promise<CustomerAccount[]>;
   /** `null` while nobody has acted on the customer's account. */
   abstract find(detailCode: string): Promise<CustomerAccount | null>;

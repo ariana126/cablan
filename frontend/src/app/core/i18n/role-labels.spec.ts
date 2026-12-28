@@ -20,6 +20,10 @@ describe('ROLE_LABELS', () => {
     expect(ROLE_LABELS[Role.sales_manager]).toBe('مدیر فروش');
   });
 
+  it('names the treasurer in Persian', () => {
+    expect(ROLE_LABELS[Role.treasurer]).toBe('خزانه‌دار');
+  });
+
   it('labels every role the API knows about', () => {
     for (const role of Object.values(Role)) {
       expect(ROLE_LABELS[role]).toBeTruthy();

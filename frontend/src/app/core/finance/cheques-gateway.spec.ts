@@ -20,7 +20,6 @@ const LIST: AppChequeList = {
       unallocated: 0,
       state: 'bounced',
       bouncedOn: '2026-12-23',
-      setAside: false,
       flag: 'bounced-cheque',
     },
   ],

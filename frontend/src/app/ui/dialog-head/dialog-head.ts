@@ -26,7 +26,13 @@ import { MatIcon } from '@angular/material/icon';
         }
       </div>
       @if (showClose()) {
-        <button matIconButton type="button" mat-dialog-close [aria-label]="closeLabel()">
+        <button
+          matIconButton
+          type="button"
+          mat-dialog-close
+          [disabled]="closeDisabled()"
+          [aria-label]="closeLabel()"
+        >
           <mat-icon>
             <svg
               viewBox="0 0 24 24"
@@ -49,5 +55,7 @@ export class DialogHead {
   readonly heading = input.required<string>();
   readonly subtitle = input<string>();
   readonly showClose = input(true);
+  /** While the dialog must stay, as during a write: its `disableClose` doesn't reach this button. */
+  readonly closeDisabled = input(false);
   readonly closeLabel = input('بستن');
 }

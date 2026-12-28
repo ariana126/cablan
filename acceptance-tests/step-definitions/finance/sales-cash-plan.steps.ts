@@ -30,9 +30,9 @@ import {
 // finance/sales-cash-plan.feature (finance area 6, issue #184). Every other precondition is an
 // earlier area's: pro-formas, «اینکه …» included (viewing-proformas.steps.ts), terms and Nosa's final
 // amount (settlement-terms.steps.ts), approvals (proforma-status.steps.ts), deliveries, invoices and
-// their conversion (invoice-conversion.steps.ts), receipts, cheques, allocations, credit and
-// set-asides (receipts-and-credit.steps.ts), «گردش چک …» (cheques.steps.ts); the logins and «پیغام
-// خطای عدم دسترسی …» are step-definitions/common.steps.ts's.
+// their conversion (invoice-conversion.steps.ts), receipts, cheques, allocations and credit
+// (receipts-and-credit.steps.ts), the treasurer's decisions (receipt-triage.steps.ts), «گردش چک …»
+// (cheques.steps.ts); the logins and «پیغام خطای عدم دسترسی …» are step-definitions/common.steps.ts's.
 
 Given(
   '(اینکه ){actorName} {receipt} را به صورت زیر تخصیص داده باشد',

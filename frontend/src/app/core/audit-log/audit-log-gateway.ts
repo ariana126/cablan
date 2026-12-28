@@ -88,6 +88,8 @@ export type AppAuditAction =
   | 'CreditMoveUndone'
   | 'CreditSpent'
   | 'CreditSpendUndone'
+  /** The triage of a receipt; `ReceiptBroughtBack` is in old entries only. */
+  | 'ReceiptAllocatedToSales'
   | 'ReceiptSetAside'
   | 'ReceiptBroughtBack'
   | 'OpeningCreditSet'

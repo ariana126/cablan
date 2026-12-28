@@ -20,7 +20,6 @@ import {
   AccountSettlementView,
   StoredAccountSettlement,
 } from '@finance/domain/value/account-settlement';
-import { SetAsideView, StoredSetAside } from '@finance/domain/value/set-aside';
 import { ActiveSettlement } from '@finance/domain/value/settled-obligations';
 import { DomainEvent } from '@framework/domain';
 
@@ -84,10 +83,11 @@ export class InMemoryCustomerAccountRepository
     return Promise.resolve();
   }
 
+  /** Without their history, as the Prisma reader answers them. */
   all(): Promise<CustomerAccount[]> {
     return Promise.resolve(
       [...this.records.values()].map((state) =>
-        CustomerAccount.fromPersistence(state),
+        CustomerAccount.fromPersistence({ ...state, entries: [] }),
       ),
     );
   }
@@ -146,7 +146,7 @@ export class InMemoryCustomerAccountRepository
       openingCredit: account.openingCredit(),
       version: account.version(),
       settlements: account.settlements().map((view) => storedSettlement(view)),
-      setAsides: account.setAsides().map((view) => storedSetAside(view)),
+      triageDecisions: [...account.triageDecisions()],
       chequeWaits: [...account.chequeWaits()],
       returnDecisions: [...account.returnDecisions()],
       entries: [...account.entries()],
@@ -169,14 +169,5 @@ function storedSettlement(
     version: view.version,
     returnDecisionId: view.returnDecisionId,
     undo: view.undo,
-  };
-}
-
-function storedSetAside(view: SetAsideView): StoredSetAside {
-  return {
-    id: view.id,
-    receiptReference: view.receiptReference,
-    setAside: view.setAside,
-    broughtBack: view.broughtBack,
   };
 }

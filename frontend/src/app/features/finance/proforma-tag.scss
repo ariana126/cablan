@@ -28,12 +28,14 @@
   color: var(--mat-sys-on-surface-variant);
 }
 
-.proforma-tag--approved {
+.proforma-tag--approved,
+.proforma-tag--to-sales {
   background-color: var(--mat-sys-primary-container);
   color: var(--mat-sys-on-primary-container);
 }
 
-.proforma-tag--void {
+.proforma-tag--void,
+.proforma-tag--set-aside {
   background-color: var(--mat-sys-surface-container-highest);
   color: var(--mat-sys-on-surface);
 }
@@ -48,7 +50,8 @@
 .proforma-tag--invoice-to-convert,
 .proforma-tag--unallocated-receipt,
 .proforma-tag--bounced-cheque-awaiting,
-.proforma-tag--undecided-return {
+.proforma-tag--undecided-return,
+.proforma-tag--pending {
   background-color: var(--mat-sys-tertiary-container);
   color: var(--mat-sys-on-tertiary-container);
 }

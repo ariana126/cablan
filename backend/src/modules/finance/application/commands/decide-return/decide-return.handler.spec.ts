@@ -376,7 +376,7 @@ describe('DecideReturnHandler', () => {
               rows: rowsOn([second], 7_000_000n),
             },
             CUSTOMER_CODE,
-            1,
+            2,
           ),
         ),
       ).rejects.toBeInstanceOf(ReturnChequeUndecided);

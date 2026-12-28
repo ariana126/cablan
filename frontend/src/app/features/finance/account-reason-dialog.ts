@@ -22,25 +22,28 @@ import { accountRefusal, isReturnStale, REASON_REQUIRED } from './server-errors'
 
 /** What a reason-only write of a customer account needs: its title, and how it is sent. */
 export interface AccountReasonDialogData {
-  /** Exactly its button's name — the dialog's accessible name. */
+  /** The dialog's accessible name: on the account's page, exactly its button's. */
   readonly title: string;
-  /** The account, «حساب مشتری <name> (<detail code>)». */
+  /** What is written on: «حساب مشتری <name> (<detail code>)», or the receipt. */
   readonly subtitle: string;
   /** One sentence on what the write does. */
   readonly intro: string;
   /** The write, the reason trimmed; it carries the account's detail code and the version seen. */
   readonly send: (reason: string) => Observable<void>;
-  /** The write was overtaken (`isReturnStale`): the page reads the account again. */
+  /** Which refusals mean the write was overtaken; `isReturnStale` unless given. */
+  readonly isStale?: (error: unknown) => boolean;
+  /** The write was overtaken: the page reads again. */
   readonly changed: () => void;
 }
 
 /**
- * Finance area 4's writes that take a reason alone — the three undos («برگشت <settlement>»),
- * setting a receipt aside and bringing it back — area 5's two decisions on a bounced cheque, and the
- * undo of a return's decision (area 7). Titled by `app-dialog-head`, one required textarea «دلیل»
- * (≤ 500, spaces are blank), «انصراف» / «ثبت». A refusal is the dialog's alert (a missing reason the
- * field's error); a write already overtaken (`isReturnStale`: a stale version, something
- * undone already) also has the page read the account again and disables «ثبت». Closes with `true` once written.
+ * Finance area 4's writes that take a reason alone — the three undos («برگشت <settlement>») — area 5's
+ * two decisions on a bounced cheque, the undo of a return's decision (area 7), and the triage of a
+ * receipt («دریافت پرداخت»). Titled by `app-dialog-head`, one required textarea «دلیل» (≤ 500, spaces
+ * are blank), «انصراف» / «ثبت». A refusal is the dialog's alert (a missing reason the field's error);
+ * a write already overtaken (a stale version, something undone already) also has the page read again
+ * and disables «ثبت». Closes with `true` once written, and can't be closed while it is sent: the page
+ * would miss the answer.
  */
 @Component({
   selector: 'app-account-reason-dialog',
@@ -63,7 +66,11 @@ export interface AccountReasonDialogData {
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-dialog-head [heading]="data.title" [subtitle]="data.subtitle" />
+    <app-dialog-head
+      [heading]="data.title"
+      [subtitle]="data.subtitle"
+      [closeDisabled]="reasonForm().submitting()"
+    />
 
     <form
       [appRevealFormErrors]="reasonForm"
@@ -88,7 +95,7 @@ export interface AccountReasonDialogData {
       </mat-dialog-content>
 
       <mat-dialog-actions class="dialog-footer">
-        <button matButton type="button" mat-dialog-close>
+        <button matButton type="button" mat-dialog-close [disabled]="reasonForm().submitting()">
           <mat-icon appIcon="cancel" />انصراف
         </button>
         <button
@@ -121,12 +128,14 @@ export class AccountReasonDialog {
 
   protected onSubmit(): Promise<boolean> {
     return submitOrRetry(this.reasonForm, async () => {
+      this.dialogRef.disableClose = true;
       try {
         await firstValueFrom(this.data.send(this.model().reason.trim()), {
           defaultValue: undefined,
         });
       } catch (error) {
-        if (isReturnStale(error)) {
+        this.dialogRef.disableClose = false;
+        if ((this.data.isStale ?? isReturnStale)(error)) {
           this.overtaken.set(true);
           this.data.changed();
         }

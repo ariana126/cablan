@@ -120,6 +120,15 @@ function allocate(
   amount: bigint,
   target = PREPAYMENT,
 ): void {
+  if (account.receiptStateOf(RECEIPT) !== 'to-sales') {
+    account.allocateToSales(
+      account.version(),
+      RECEIPT,
+      receipt(),
+      null,
+      context(1),
+    );
+  }
   account.allocate(
     account.version(),
     RECEIPT,

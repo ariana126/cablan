@@ -1,5 +1,6 @@
 import { customerLockKey } from '@finance/application/service/customer-lock';
 import {
+  allocatedToSales,
   CUSTOMER_CODE,
   deposit,
   prepaymentOf,
@@ -22,9 +23,12 @@ async function makeSut() {
   const fakes = accountWriteSources();
   const record = approvedWithBrdTerms(new Date('2026-12-03T06:30:00.000Z'));
   await fakes.statuses.save(record);
-  const account = CustomerAccount.opened(CUSTOMER_CODE);
+  const account = allocatedToSales(
+    CustomerAccount.opened(CUSTOMER_CODE),
+    'rcp-520-1',
+  );
   account.moveToCredit(
-    0,
+    1,
     'rcp-520-1',
     deposit('520', 30_000_000n),
     12_000_000n,
@@ -43,7 +47,7 @@ async function makeSut() {
 function spend(obligationId: string, amount: bigint): SpendCreditCommand {
   return new SpendCreditCommand(
     CUSTOMER_CODE,
-    1,
+    2,
     [
       {
         source: { document: 'proforma', reference: 'ref-1' },

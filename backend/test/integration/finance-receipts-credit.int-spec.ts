@@ -13,6 +13,10 @@ import { CustomerAccountDetail } from '@finance/application/queries/customer-acc
 import { GetCustomerAccountQuery } from '@finance/application/queries/get-customer-account/get-customer-account.query';
 import { GetProformaQuery } from '@finance/application/queries/get-proforma/get-proforma.query';
 import { ProformaDetail } from '@finance/application/queries/proforma.read-model';
+import {
+  customerLockKey,
+  exclusively,
+} from '@finance/application/service/customer-lock';
 import { bounced } from '@finance/application/support/account-fixtures';
 import { BRD_TERMS } from '@finance/application/support/conversion-fixtures';
 import { FixedClock } from '@finance/application/support/fixed-clock';
@@ -28,6 +32,7 @@ import { ProformaSummary } from '@finance/domain/value/proforma-summary';
 import { Receipt } from '@finance/domain/value/receipt';
 import { FinanceModule } from '@finance/infrastructure/finance.module';
 import { FinanceSettings } from '@finance/infrastructure/finance-settings';
+import { UnitOfWork } from '@framework/application';
 import { Clock, Identity, Role } from '@framework/domain';
 import {
   ActorContextMiddleware,
@@ -47,12 +52,14 @@ import { JwtService } from '@nestjs/jwt';
 import { Test, TestingModule } from '@nestjs/testing';
 import { Request, Response } from 'express';
 
+import { allocateToSales } from './support/receipt-decisions';
+
 // Finance area 4 against Postgres: a customer account's allocation stored as
 // its row, settlement and history entry with one `CustomerAccount` audit
 // entry in the version-guarded write's transaction (ADR 0007); its rollback;
 // two writes at one version leaving one; and the customer lock of design
 // §5.8 — an allocation and a void of the same customer's pro-forma that
-// did not see it never both committing; and (area 5) the two decisions on a bounced cheque. The BRD's pro-forma of 100,000,000 approved 2026-12-03:
+// did not see it never both committing; the treasurer's decisions on a receipt; and (area 5) the two decisions on a bounced cheque. The BRD's pro-forma of 100,000,000 approved 2026-12-03:
 // a firm prepayment of 30,000,000 (due 2026-12-06), forecasts after the
 // invoice of delivery 1. The sales data is a stub (no test reaches Nosa);
 // every case uses a fresh customer code and pro-forma reference and deletes
@@ -75,6 +82,7 @@ describe('customer accounts against Postgres (finance area 4)', () => {
   let queryBus: QueryBus;
   let auditLog: AuditLogRepository;
   let accounts: CustomerAccountRepository;
+  let unitOfWork: UnitOfWork;
   let jwt: JwtService;
   let actorMiddleware: ActorContextMiddleware;
   const salesDocuments = new StubSalesDocuments();
@@ -180,13 +188,25 @@ describe('customer accounts against Postgres (finance area 4)', () => {
     return prepayment.id;
   }
 
+  /** The treasurer's decision on the customer's receipt: the account's version 1. */
+  function toSales(receipt: Receipt): Promise<void> {
+    return runAs(() =>
+      allocateToSales(
+        accounts,
+        receipt,
+        { userId: karimi.id, name: karimi.name },
+        NOW,
+      ),
+    );
+  }
+
   function allocate(
     code: string,
     receipt: Receipt,
     reference: string,
     obligationId: string,
     amount: bigint,
-    expectedVersion = 0,
+    expectedVersion = 1,
   ): Promise<void> {
     return runAs(() =>
       commandBus.execute(
@@ -207,6 +227,26 @@ describe('customer accounts against Postgres (finance area 4)', () => {
     );
   }
 
+  /** The treasurer's set-aside of the customer's receipt, made on the account shown at `expectedVersion`. */
+  async function setAside(
+    receipt: Receipt,
+    expectedVersion: number,
+  ): Promise<void> {
+    const account = (await loadAccount(receipt.customer.detailCode))!;
+    account.setAsideReceipt(
+      expectedVersion,
+      receipt.reference,
+      receipt,
+      'تعدیل مس',
+      {
+        by: { userId: karimi.id, name: karimi.name },
+        at: NOW,
+        customerName: NAME,
+      },
+    );
+    await accounts.save(account);
+  }
+
   function voidProforma(reference: string): Promise<void> {
     return runAs(() =>
       commandBus.execute(
@@ -224,7 +264,7 @@ describe('customer accounts against Postgres (finance area 4)', () => {
 
   /**
    * A customer whose cheque 594227 of 8,000,000 settled 5,000,000 of the
-   * prepayment and brought 3,000,000 of credit (version 2), then bounced as
+   * prepayment and brought 3,000,000 of credit (version 3), then bounced as
    * `mv-3` on 2026-12-06.
    */
   async function aBouncedCheque() {
@@ -243,10 +283,11 @@ describe('customer accounts against Postgres (finance area 4)', () => {
     };
     salesDocuments.receives(held);
     const prepayment = await approvedWithBrdTerms(proforma.reference);
+    await toSales(held);
     await allocate(code, held, proforma.reference, prepayment, 5_000_000n);
     await runAs(() =>
       commandBus.execute(
-        new MoveToCreditCommand(code, 1, held.reference, 3_000_000n, actor()),
+        new MoveToCreditCommand(code, 2, held.reference, 3_000_000n, actor()),
       ),
     );
     salesDocuments.receives(bounced(held, 'mv-3', '2026-12-06'));
@@ -256,7 +297,7 @@ describe('customer accounts against Postgres (finance area 4)', () => {
   function returnToUnpaid(code: string, cheque: string): Promise<void> {
     return runAs(() =>
       commandBus.execute(
-        new ReturnChequeCommand(code, 2, cheque, 'برگشت خورد', actor()),
+        new ReturnChequeCommand(code, 3, cheque, 'برگشت خورد', actor()),
       ),
     );
   }
@@ -266,7 +307,7 @@ describe('customer accounts against Postgres (finance area 4)', () => {
       commandBus.execute(
         new AwaitChequeCommand(
           code,
-          2,
+          3,
           cheque,
           'دوباره واگذار می‌شود',
           actor(),
@@ -329,6 +370,7 @@ describe('customer accounts against Postgres (finance area 4)', () => {
     queryBus = moduleRef.get(QueryBus, { strict: false });
     auditLog = moduleRef.get(AuditLogRepository, { strict: false });
     accounts = moduleRef.get(CustomerAccountRepository, { strict: false });
+    unitOfWork = moduleRef.get(UnitOfWork, { strict: false });
     jwt = moduleRef.get(JwtService, { strict: false });
     actorMiddleware = moduleRef.get(ActorContextMiddleware, { strict: false });
 
@@ -354,7 +396,7 @@ describe('customer accounts against Postgres (finance area 4)', () => {
     });
     await prisma.customerAccountEntry.deleteMany({ where: byCode });
     await prisma.customerAccountChequeWait.deleteMany({ where: byCode });
-    await prisma.customerAccountSetAside.deleteMany({ where: byCode });
+    await prisma.customerAccountReceiptDecision.deleteMany({ where: byCode });
     await prisma.customerAccountSettlement.deleteMany({ where: byCode });
     await prisma.customerAccountRecord.deleteMany({ where: byCode });
     await prisma.proformaObligation.deleteMany({ where: byReference });
@@ -374,6 +416,7 @@ describe('customer accounts against Postgres (finance area 4)', () => {
   it('stores an allocation as the account row, its settlement and its history entry, with one CustomerAccount audit entry', async () => {
     const { code, proforma, receipt } = aCustomer();
     const prepayment = await approvedWithBrdTerms(proforma.reference);
+    await toSales(receipt);
 
     await allocate(code, receipt, proforma.reference, prepayment, 13_000_000n);
 
@@ -381,7 +424,7 @@ describe('customer accounts against Postgres (finance area 4)', () => {
       await prisma.customerAccountRecord.findUniqueOrThrow({
         where: { detailCode: code },
       }),
-    ).toEqual({ detailCode: code, openingCredit: 0n, version: 1 });
+    ).toEqual({ detailCode: code, openingCredit: 0n, version: 2 });
     expect(
       await prisma.customerAccountSettlement.findMany({
         where: { detailCode: code },
@@ -398,21 +441,30 @@ describe('customer accounts against Postgres (finance area 4)', () => {
         byUserId: karimi.id,
         byName: karimi.name,
         madeAt: NOW,
-        version: 1,
+        version: 2,
         undoneAt: null,
       }),
     ]);
     expect(
       await prisma.customerAccountEntry.findMany({
         where: { detailCode: code },
+        orderBy: { position: 'asc' },
       }),
     ).toEqual([
       expect.objectContaining({
         position: 0,
+        action: 'to-sales',
+        version: 1,
+        reason: null,
+        amount: null,
+        receiptReference: receipt.reference,
+      }),
+      expect.objectContaining({
+        position: 1,
         action: 'allocate',
         byName: karimi.name,
         occurredAt: NOW,
-        version: 1,
+        version: 2,
         reason: null,
         amount: 13_000_000n,
         receiptReference: receipt.reference,
@@ -431,12 +483,21 @@ describe('customer accounts against Postgres (finance area 4)', () => {
     ).toEqual([
       [
         'CustomerAccount',
+        'ReceiptAllocatedToSales',
+        'customerAccount',
+        `${NAME} (${code})`,
+      ],
+      [
+        'CustomerAccount',
         'ReceiptAllocated',
         'customerAccount',
         `${NAME} (${code})`,
       ],
     ]);
     expect(linesOf(entries[0])).toEqual([
+      ['receipt', '', 'دریافت سند 520 (واریز به ملی 6007)'],
+    ]);
+    expect(linesOf(entries[1])).toEqual([
       ['receipt', '', 'دریافت سند 520 (واریز به ملی 6007)'],
       ['allocations', '', 'پیش‌پرداخت پیش‌فاکتور 1405090801: 13,000,000'],
     ]);
@@ -445,6 +506,7 @@ describe('customer accounts against Postgres (finance area 4)', () => {
   it('reads it back: the account’s page and the pro-forma’s obligation', async () => {
     const { code, proforma, receipt } = aCustomer();
     const prepayment = await approvedWithBrdTerms(proforma.reference);
+    await toSales(receipt);
     await allocate(code, receipt, proforma.reference, prepayment, 13_000_000n);
 
     const page = await queryBus.execute<
@@ -457,7 +519,7 @@ describe('customer accounts against Postgres (finance area 4)', () => {
 
     expect(page).toEqual(
       expect.objectContaining({
-        version: 1,
+        version: 2,
         unallocated: 17_000_000n,
         creditBalance: 0n,
         firmOutstanding: 17_000_000n,
@@ -472,6 +534,7 @@ describe('customer accounts against Postgres (finance area 4)', () => {
   it('rolls the allocation back when its audit entry cannot be written', async () => {
     const { code, proforma, receipt } = aCustomer();
     const prepayment = await approvedWithBrdTerms(proforma.reference);
+    await toSales(receipt);
     jest
       .spyOn(auditLog, 'record')
       .mockRejectedValueOnce(new Error('audit store unavailable'));
@@ -480,9 +543,8 @@ describe('customer accounts against Postgres (finance area 4)', () => {
       allocate(code, receipt, proforma.reference, prepayment, 13_000_000n),
     ).rejects.toThrow('audit store unavailable');
 
-    expect(
-      await prisma.customerAccountRecord.count({ where: { detailCode: code } }),
-    ).toBe(0);
+    const kept = await loadAccount(code);
+    expect(kept?.version()).toBe(1);
     expect(
       await prisma.customerAccountSettlement.count({
         where: { detailCode: code },
@@ -490,12 +552,13 @@ describe('customer accounts against Postgres (finance area 4)', () => {
     ).toBe(0);
     expect(
       await prisma.customerAccountEntry.count({ where: { detailCode: code } }),
-    ).toBe(0);
+    ).toBe(1);
   });
 
   it('lets exactly one of two allocations at one version through, refusing the other as customer-account-changed', async () => {
     const { code, proforma, receipt } = aCustomer();
     const prepayment = await approvedWithBrdTerms(proforma.reference);
+    await toSales(receipt);
 
     const outcomes = await Promise.allSettled([
       allocate(code, receipt, proforma.reference, prepayment, 10_000_000n),
@@ -515,7 +578,10 @@ describe('customer accounts against Postgres (finance area 4)', () => {
       }),
     ).toBe(1);
     const entries = await auditEntriesFor(code);
-    expect(entries.map((entry) => entry.action)).toEqual(['ReceiptAllocated']);
+    expect(entries.map((entry) => entry.action)).toEqual([
+      'ReceiptAllocatedToSales',
+      'ReceiptAllocated',
+    ]);
   });
 
   it('refuses, by its conditional write alone, the later save of two accounts loaded at one version', async () => {
@@ -555,6 +621,7 @@ describe('customer accounts against Postgres (finance area 4)', () => {
       const { code, proforma, receipt } = aCustomer();
       const { reference } = proforma;
       const prepayment = await approvedWithBrdTerms(reference);
+      await toSales(receipt);
 
       const [allocation, voiding] = await Promise.allSettled([
         allocate(code, receipt, reference, prepayment, 13_000_000n),
@@ -585,13 +652,16 @@ describe('customer accounts against Postgres (finance area 4)', () => {
         );
         expect([status, version]).toEqual(['approved', 3]);
         expect([state, outReason]).toEqual(['active', null]);
-        expect([account?.version(), account?.creditBalance()]).toEqual([1, 0n]);
+        expect([account?.version(), account?.creditBalance()]).toEqual([2, 0n]);
         expect(
           account
             ?.settlements()
             .map(({ kind, amount, active }) => [kind, amount, active]),
         ).toEqual([['allocation', 13_000_000n, true]]);
-        expect(audited.account).toEqual(['ReceiptAllocated']);
+        expect(audited.account).toEqual([
+          'ReceiptAllocatedToSales',
+          'ReceiptAllocated',
+        ]);
         expect(audited.proforma).not.toContain('Voided');
       } else {
         // The void committed first: the allocation saw the obligation out.
@@ -599,10 +669,73 @@ describe('customer accounts against Postgres (finance area 4)', () => {
         expect(allocation.reason).toBeInstanceOf(ObligationNotFirm);
         expect([status, version]).toEqual(['void', 4]);
         expect([state, outReason]).toEqual(['out', 'voided']);
-        expect(account).toBeNull();
-        expect(audited.account).toEqual([]);
+        expect([account?.version(), account?.settlements()]).toEqual([1, []]);
+        expect(audited.account).toEqual(['ReceiptAllocatedToSales']);
         expect(audited.proforma.at(-1)).toBe('Voided');
       }
+    }
+  });
+
+  it('stores what the treasurer decided of a receipt, oldest first, and reads its state back', async () => {
+    const { code, receipt } = aCustomer();
+    await toSales(receipt);
+
+    await runAs(() => setAside(receipt, 1));
+
+    expect(
+      await prisma.customerAccountReceiptDecision.findMany({
+        where: { detailCode: code },
+        orderBy: { position: 'asc' },
+      }),
+    ).toEqual(
+      [
+        { position: 0, kind: 'to-sales', reason: null, version: 1 },
+        { position: 1, kind: 'set-aside', reason: 'تعدیل مس', version: 2 },
+      ].map((decision) => ({
+        id: expect.any(String) as unknown,
+        detailCode: code,
+        receiptReference: receipt.reference,
+        byUserId: karimi.id,
+        byName: karimi.name,
+        madeAt: NOW,
+        ...decision,
+      })),
+    );
+    const stored = await loadAccount(code);
+    expect(stored?.receiptStateOf(receipt.reference)).toBe('set-aside');
+    const entries = await auditEntriesFor(code);
+    expect(entries.map((entry) => entry.action)).toEqual([
+      'ReceiptAllocatedToSales',
+      'ReceiptSetAside',
+    ]);
+  });
+
+  it('two writes racing on one receipt (sales allocation, treasurer set-aside) leave exactly one committed and refuse the other with customer-account-changed', async () => {
+    for (let round = 0; round < 3; round += 1) {
+      const { code, proforma, receipt } = aCustomer();
+      const prepayment = await approvedWithBrdTerms(proforma.reference);
+      await toSales(receipt);
+
+      const [allocation, settingAside] = await Promise.allSettled([
+        allocate(code, receipt, proforma.reference, prepayment, 13_000_000n),
+        runAs(() =>
+          exclusively(unitOfWork, [customerLockKey(code)], () =>
+            setAside(receipt, 1),
+          ),
+        ),
+      ]);
+
+      const refused = [allocation, settingAside].flatMap((each) =>
+        each.status === 'rejected' ? [each.reason as unknown] : [],
+      );
+      expect(refused).toEqual([expect.any(CustomerAccountChanged)]);
+      const stored = await loadAccount(code);
+      const allocated = allocation.status === 'fulfilled';
+      expect([
+        stored?.version(),
+        stored?.receiptStateOf(receipt.reference),
+        stored?.activeSettlements().length,
+      ]).toEqual([2, ...(allocated ? ['to-sales', 1] : ['set-aside', 0])]);
     }
   });
 
@@ -627,16 +760,17 @@ describe('customer accounts against Postgres (finance area 4)', () => {
           byName: karimi.name,
           awaitedAt: NOW,
           reason: 'دوباره واگذار می‌شود',
-          version: 3,
+          version: 4,
         },
       ]);
       const entries = await auditEntriesFor(code);
       expect(entries.map((entry) => entry.action)).toEqual([
+        'ReceiptAllocatedToSales',
         'ReceiptAllocated',
         'MovedToCredit',
         'ChequeAwaitingCollection',
       ]);
-      expect(linesOf(entries[2])).toEqual([
+      expect(linesOf(entries[3])).toEqual([
         ['receipt', '', 'چک 594227'],
         ['reason', '', 'دوباره واگذار می‌شود'],
       ]);
@@ -667,7 +801,7 @@ describe('customer accounts against Postgres (finance area 4)', () => {
         }),
       ).toBe(0);
       const account = await runAs(() => loadAccount(code));
-      expect(account?.version()).toBe(2);
+      expect(account?.version()).toBe(3);
     });
 
     it('returns a cheque to unpaid: both settlements undone with one audit entry', async () => {
@@ -683,16 +817,17 @@ describe('customer accounts against Postgres (finance area 4)', () => {
       expect(
         undone.map((each) => [each.kind, each.undoReason, each.undoneVersion]),
       ).toEqual([
-        ['allocation', 'برگشت خورد', 3],
-        ['credit-move', 'برگشت خورد', 3],
+        ['allocation', 'برگشت خورد', 4],
+        ['credit-move', 'برگشت خورد', 4],
       ]);
       const entries = await auditEntriesFor(code);
       expect(entries.map((entry) => entry.action)).toEqual([
+        'ReceiptAllocatedToSales',
         'ReceiptAllocated',
         'MovedToCredit',
         'ChequeReturnedToUnpaid',
       ]);
-      expect(linesOf(entries[2])).toEqual([
+      expect(linesOf(entries[3])).toEqual([
         ['receipt', '', 'چک 594227'],
         ['allocations', '', 'پیش‌پرداخت پیش‌فاکتور 1405090801: 5,000,000'],
         ['amount', '', '3,000,000'],

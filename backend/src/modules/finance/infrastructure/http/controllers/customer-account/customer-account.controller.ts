@@ -1,10 +1,8 @@
 import { AllocateReceiptCommand } from '@finance/application/commands/allocate-receipt/allocate-receipt.command';
 import { AwaitChequeCommand } from '@finance/application/commands/await-cheque/await-cheque.command';
-import { BringBackReceiptCommand } from '@finance/application/commands/bring-back-receipt/bring-back-receipt.command';
 import { DecideReturnCommand } from '@finance/application/commands/decide-return/decide-return.command';
 import { MoveToCreditCommand } from '@finance/application/commands/move-to-credit/move-to-credit.command';
 import { ReturnChequeCommand } from '@finance/application/commands/return-cheque/return-cheque.command';
-import { SetAsideReceiptCommand } from '@finance/application/commands/set-aside-receipt/set-aside-receipt.command';
 import { SetOpeningCreditCommand } from '@finance/application/commands/set-opening-credit/set-opening-credit.command';
 import { SpendCreditCommand } from '@finance/application/commands/spend-credit/spend-credit.command';
 import { UndoReturnCommand } from '@finance/application/commands/undo-return/undo-return.command';
@@ -103,8 +101,7 @@ const REASON_AND_UNDONE = [
 /**
  * «حساب‌های مشتریان» (finance area 4): each customer's account — its
  * receipts read live from Nosa, their allocation to the firm obligations of
- * its pro-formas and invoices, its credit, the receipts set aside and
- * (area 5) the decisions on its bounced cheques, and (area 7) on its sales
+ * its pro-formas and invoices, its credit, and (area 5) the decisions on its bounced cheques, and (area 7) on its sales
  * returns. A customer is its
  * detail code, sent in the query or the body (it holds a «/»). Every write
  * carries the account's `expectedVersion` and answers 204; the client then
@@ -131,7 +128,7 @@ export class CustomerAccountController {
   @Get('customer-accounts')
   @ApiOperation({
     summary:
-      'Every customer of a pro-forma, a receipt, a sales return or an invoice with terms from the start date on, or with an account record — by detail code, with its totals and flags',
+      'Every customer of a pro-forma, a receipt allocated to sales, a sales return or an invoice with terms from the start date on, or whose account holds anything but the treasurer’s decisions — by detail code, with its totals and flags',
   })
   @ApiOkResponse({ type: CustomerAccountListView })
   async list(): Promise<CustomerAccountListView> {
@@ -149,7 +146,7 @@ export class CustomerAccountController {
   @Get('customer-account')
   @ApiOperation({
     summary:
-      'One customer’s account: its totals, receipts, firm obligations, active settlements, sales returns and history',
+      'One customer’s account: its totals, receipts allocated to sales, firm obligations, active settlements, sales returns and history',
   })
   @ApiOkResponse({ type: CustomerAccountView })
   @ApiNotFoundResponse(CustomerAccountNotFoundResponse)
@@ -171,7 +168,7 @@ export class CustomerAccountController {
   @ApiNoContentResponse({ description: 'Allocated' })
   @ApiBadRequestResponse(
     accountRefusalResponse(
-      P.receiptSetAside,
+      P.receiptNotToSales,
       P.chequeBounced,
       ...ROW_REFUSED,
       P.settlementAmountZero,
@@ -206,7 +203,7 @@ export class CustomerAccountController {
   @ApiNoContentResponse({ description: 'Moved to credit' })
   @ApiBadRequestResponse(
     accountRefusalResponse(
-      P.receiptSetAside,
+      P.receiptNotToSales,
       P.chequeBounced,
       P.settlementAmountZero,
       P.receiptAmountExceeded,
@@ -304,63 +301,6 @@ export class CustomerAccountController {
     @CurrentUser() actingUser: AuthenticatedUser,
   ): Promise<void> {
     await this.undo(body, 'credit-move', body.creditMoveId, actingUser);
-  }
-
-  @Post('customer-account/set-asides')
-  @HttpCode(HttpStatus.NO_CONTENT)
-  @ApiOperation({
-    summary: 'Set a receipt aside from the sales process, with a reason',
-  })
-  @ApiNoContentResponse({ description: 'Set aside' })
-  @ApiBadRequestResponse(
-    accountRefusalResponse(
-      P.receiptHasSettlements,
-      P.receiptAlreadySetAside,
-      P.proformaMoveReasonRequired,
-    ),
-  )
-  @ApiNotFoundResponse(accountNotFoundResponse(P.receiptNotFound))
-  @ApiConflictResponse(CustomerAccountChangedResponse)
-  async setAside(
-    @Body() body: ReceiptReasonDto,
-    @CurrentUser() actingUser: AuthenticatedUser,
-  ): Promise<void> {
-    await this.commandBus.execute(
-      new SetAsideReceiptCommand(
-        body.detailCode,
-        body.expectedVersion,
-        body.receiptReference,
-        body.givenReason(),
-        actingUser.id,
-      ),
-    );
-  }
-
-  @Post('customer-account/bring-backs')
-  @HttpCode(HttpStatus.NO_CONTENT)
-  @ApiOperation({
-    summary:
-      'Bring a receipt set aside back into the sales process, with a reason',
-  })
-  @ApiNoContentResponse({ description: 'Brought back' })
-  @ApiBadRequestResponse(
-    accountRefusalResponse(P.receiptNotSetAside, P.proformaMoveReasonRequired),
-  )
-  @ApiNotFoundResponse(CustomerAccountNotFoundResponse)
-  @ApiConflictResponse(CustomerAccountChangedResponse)
-  async bringBack(
-    @Body() body: ReceiptReasonDto,
-    @CurrentUser() actingUser: AuthenticatedUser,
-  ): Promise<void> {
-    await this.commandBus.execute(
-      new BringBackReceiptCommand(
-        body.detailCode,
-        body.expectedVersion,
-        body.receiptReference,
-        body.givenReason(),
-        actingUser.id,
-      ),
-    );
   }
 
   @Post('customer-account/cheque-returns')

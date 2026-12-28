@@ -208,7 +208,7 @@ export class UndoCreditMoveDto extends CustomerAccountReasonDto {
   creditMoveId: string;
 }
 
-/** A set-aside or a bring-back of a receipt, or a decision on a bounced cheque. */
+/** A decision on a bounced cheque. */
 export class ReceiptReasonDto extends CustomerAccountReasonDto {
   @IsDefined()
   @IsString()

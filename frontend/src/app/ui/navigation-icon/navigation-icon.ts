@@ -51,6 +51,7 @@ const PAGE_ICONS: Readonly<Record<string, IconName>> = {
   // Area 8: what to follow up, and the cheques received.
   'finance/follow-ups': 'follow-up',
   'finance/cheques': 'cheque',
+  'finance/receipt-triage': 'triage',
   'audit-log': 'activity',
   users: 'users',
 };

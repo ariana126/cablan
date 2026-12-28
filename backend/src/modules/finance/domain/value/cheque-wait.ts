@@ -1,4 +1,13 @@
-import { SetAsideAct } from './set-aside';
+import { AccountActor } from './account-settlement';
+
+/** Who left the cheque to be collected, when, why, and by which write of the account. */
+export interface ChequeWaitAct {
+  readonly by: AccountActor;
+  readonly at: Date;
+  readonly reason: string;
+  /** The account's version the write produced. */
+  readonly version: number;
+}
 
 /**
  * A bounced cheque left to be collected again («در انتظار وصول», area 5) —
@@ -11,5 +20,5 @@ export interface StoredChequeWait {
   readonly receiptReference: string;
   /** The source's reference of the bounce (`ChequeBounce.reference`). */
   readonly bounceReference: string;
-  readonly act: SetAsideAct;
+  readonly act: ChequeWaitAct;
 }

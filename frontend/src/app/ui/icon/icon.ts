@@ -195,6 +195,14 @@ const ICONS = {
   // with its amount boxed at the end (left, RTL) and signed under it.
   'follow-up': ['M18 5v5', 'M18 13.5h.01', 'M4 6h10M4 12h10M4 18h16'],
   cheque: ['M3 6h18v12H3z', 'M12 10h6', 'M6 9.5h3v2H6z', 'M6 15c1-1.5 2 1.5 3 0s2 1.5 3 0'],
+  // The triage of receipts: what comes in goes one of two ways.
+  triage: [
+    'M12 3v7',
+    'M12 10l-6 6v4',
+    'M12 10l6 6v4',
+    'M3.5 18L6 20.5 8.5 18',
+    'M15.5 18l2.5 2.5 2.5-2.5',
+  ],
   camera: [
     'M4 8a2 2 0 0 1 2-2h2l2-2h4l2 2h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z',
     circle(12, 13, 3.5),

@@ -325,11 +325,11 @@ export const PROBLEM = {
    * obligation with an active settlement (409); `obligations` names them. */
   obligationSettled: 'https://my-api-doc.dev/problems/obligation-settled',
   /** The customer accounts' writes, in the order the API checks them: the account (404), its
-   * version (409), the receipt (404) and whether it is set aside (400). */
+   * version (409), the receipt (404) and whether it is allocated to sales (400). */
   customerAccountNotFound: 'https://my-api-doc.dev/problems/customer-account-not-found',
   customerAccountChanged: 'https://my-api-doc.dev/problems/customer-account-changed',
   receiptNotFound: 'https://my-api-doc.dev/problems/receipt-not-found',
-  receiptSetAside: 'https://my-api-doc.dev/problems/receipt-set-aside',
+  receiptNotToSales: 'https://my-api-doc.dev/problems/receipt-not-to-sales',
   /** A settlement's row: its obligation, the obligation's customer and kind, the pro-forma's account. */
   // Finance area 3b: the terms of an invoice without a pro-forma.
   salesInvoiceNotFound: 'https://my-api-doc.dev/problems/sales-invoice-not-found',
@@ -377,10 +377,10 @@ export const PROBLEM = {
   returnedForecastConverted: 'https://my-api-doc.dev/problems/returned-forecast-converted',
   /** A conversion's undo, or a write of an invoice's terms, while a return of it is decided. */
   invoiceReturnDecided: 'https://my-api-doc.dev/problems/invoice-return-decided',
-  /** Setting a receipt aside and bringing it back. */
+  /** The triage of a receipt: allocated to sales, or set aside. */
   receiptHasSettlements: 'https://my-api-doc.dev/problems/receipt-has-settlements',
   receiptAlreadySetAside: 'https://my-api-doc.dev/problems/receipt-already-set-aside',
-  receiptNotSetAside: 'https://my-api-doc.dev/problems/receipt-not-set-aside',
+  receiptAlreadyToSales: 'https://my-api-doc.dev/problems/receipt-already-to-sales',
   /** Finance area 5 — a bounced cheque: allocated or moved to credit while the bounce is in force
    * (`chequeBounced`); decided on when it did not bounce, when nothing active comes from it, or
    * when this bounce already awaits collection. */

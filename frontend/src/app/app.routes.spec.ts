@@ -21,6 +21,7 @@ import { InvoicePage } from './features/finance/invoice-page';
 import { InvoicesPage } from './features/finance/invoices-page';
 import { ProformaPage } from './features/finance/proforma-page';
 import { ProformasPage } from './features/finance/proformas-page';
+import { ReceiptTriagePage } from './features/finance/receipt-triage-page';
 import { HomePage } from './features/home/home-page';
 import { LoginPage } from './features/login/login-page';
 import { NotFoundPage } from './features/not-found/not-found-page';
@@ -414,6 +415,33 @@ describe('routes', () => {
 
       expect(harness.routeDebugElement?.componentInstance).toBeInstanceOf(ProformaPage);
       expect(TestBed.inject(Title).getTitle()).toBe('پیش‌فاکتور · کابلان');
+    });
+
+    it('renders «دریافت پرداخت» for the treasurer, and not-found for the rest of finance', async () => {
+      session.store(fakeAccessToken());
+      const harness = await RouterTestingHarness.create('/login');
+
+      const navigation = harness.navigateByUrl('/finance/receipt-triage');
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      httpMock
+        .expectOne({ method: 'GET', url: '/api/users/me' })
+        .flush({ id: '1', name: 'محمد', username: 'mohammad', role: Role.treasurer });
+      await answerFeatures({ finance: true });
+      await navigation;
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      TestBed.inject(ApplicationRef).tick();
+      httpMock
+        .expectOne(({ url }) => url === '/api/finance/receipt-triage')
+        .flush({ rows: [], pendingTotal: { count: 0, amount: 0 } });
+      await harness.fixture.whenStable();
+
+      expect(harness.routeDebugElement?.componentInstance).toBeInstanceOf(ReceiptTriagePage);
+      expect(TestBed.inject(Title).getTitle()).toBe('دریافت پرداخت · کابلان');
+
+      for (const url of ['/finance/customer-accounts', '/finance/cheques']) {
+        await harness.navigateByUrl(url);
+        expect(harness.routeDebugElement?.componentInstance).toBeInstanceOf(NotFoundPage);
+      }
     });
 
     // Finance area 3b.

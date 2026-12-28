@@ -237,11 +237,11 @@ export const FINANCE_PROBLEMS = {
     status: HttpStatus.NOT_FOUND,
     detail: 'این دریافت در حساب این مشتری یافت نشد.',
   },
-  receiptSetAside: {
-    type: 'receipt-set-aside',
-    title: 'Receipt Set Aside',
+  receiptNotToSales: {
+    type: 'receipt-not-to-sales',
+    title: 'Receipt Not To Sales',
     status: HttpStatus.BAD_REQUEST,
-    detail: 'این دریافت خارج از فرآیند فروش است.',
+    detail: 'این دریافت به فروش تخصیص نیافته است.',
   },
   obligationNotFound: {
     type: 'obligation-not-found',
@@ -334,14 +334,14 @@ export const FINANCE_PROBLEMS = {
   receiptAlreadySetAside: {
     type: 'receipt-already-set-aside',
     title: 'Receipt Already Set Aside',
-    status: HttpStatus.BAD_REQUEST,
-    detail: 'این دریافت پیش‌تر از فرآیند فروش خارج شده است.',
+    status: HttpStatus.CONFLICT,
+    detail: 'این دریافت پیش‌تر کنار گذاشته شده است.',
   },
-  receiptNotSetAside: {
-    type: 'receipt-not-set-aside',
-    title: 'Receipt Not Set Aside',
-    status: HttpStatus.BAD_REQUEST,
-    detail: 'این دریافت خارج از فرآیند فروش نیست.',
+  receiptAlreadyToSales: {
+    type: 'receipt-already-to-sales',
+    title: 'Receipt Already To Sales',
+    status: HttpStatus.CONFLICT,
+    detail: 'این دریافت پیش‌تر به فروش تخصیص یافته است.',
   },
   // Area 5 (cheques): a bounced cheque.
   chequeBounced: {

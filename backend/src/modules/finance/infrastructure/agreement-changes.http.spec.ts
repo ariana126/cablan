@@ -5,10 +5,12 @@ import { ProformaLinkReader } from '@finance/application/service/proforma-link.r
 import { ProformaObligationReader } from '@finance/application/service/proforma-obligation.reader';
 import { ProformaStatusReader } from '@finance/application/service/proforma-status.reader';
 import { ReturnDecisionReader } from '@finance/application/service/return-decision.reader';
+import { allocatedToSales } from '@finance/application/support/account-fixtures';
 import { FixedClock } from '@finance/application/support/fixed-clock';
 import { InMemoryCustomerAccountRepository } from '@finance/application/support/in-memory-customer-account-repository';
 import { InMemoryInvoiceAgreementRepository } from '@finance/application/support/in-memory-invoice-agreement-repository';
 import { InMemoryProformaStatusRepository } from '@finance/application/support/in-memory-proforma-status-repository';
+import { CustomerAccount } from '@finance/domain/customer-account.aggregate';
 import { SalesDataUnavailable } from '@finance/domain/exceptions/sales-data-unavailable.exception';
 import { CustomerAccountRepository } from '@finance/domain/service/customer-account.repository';
 import { InvoiceAgreementRepository } from '@finance/domain/service/invoice-agreement.repository';
@@ -181,11 +183,12 @@ const replacing = (overrides: object = {}) => ({
 
 describe('changes of agreement over HTTP (area 7b)', () => {
   let sut: SignedInTestApp;
+  let accounts: InMemoryCustomerAccountRepository;
 
   beforeEach(async () => {
     const finance: DynamicModule = FinanceModule.register(TEST_STACK);
     const statuses = new InMemoryProformaStatusRepository();
-    const accounts = new InMemoryCustomerAccountRepository();
+    accounts = new InMemoryCustomerAccountRepository();
     const agreements = new InMemoryInvoiceAgreementRepository();
     sut = await signedInTestApp(
       [CqrsModule.forRoot(), finance, FinanceTestingModule.register(finance)],
@@ -277,9 +280,12 @@ describe('changes of agreement over HTTP (area 7b)', () => {
   }
 
   async function pay(receiptReference = 'rcp-520-1', amount = 20_000_000) {
+    accounts.holds(
+      allocatedToSales(CustomerAccount.opened(CODE), receiptReference),
+    );
     await saved('customer-account/allocations', {
       detailCode: CODE,
-      expectedVersion: 0,
+      expectedVersion: 1,
       receiptReference,
       rows: [
         { proformaReference: OLD, obligationId: await prepaymentId(), amount },
@@ -342,7 +348,7 @@ describe('changes of agreement over HTTP (area 7b)', () => {
         endings: { void: null, close: null },
       });
       expect(await account()).toMatchObject({
-        version: 2,
+        version: 3,
         creditBalance: 20_000_000,
       });
     });

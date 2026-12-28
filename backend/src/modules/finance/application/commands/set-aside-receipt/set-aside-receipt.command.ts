@@ -1,7 +1,9 @@
 import { Identity } from '@framework/domain';
 
-/** A receipt set aside («خارج از فرآیند فروش», area 4, design R6), with a reason, by the signed-in user. */
-export class SetAsideReceiptCommand {
+import { ReceiptDecisionRequest } from '../receipt-decision-write';
+
+/** Sets a receipt aside («کنار گذاشتن»), by the signed-in user. */
+export class SetAsideReceiptCommand implements ReceiptDecisionRequest {
   constructor(
     public readonly detailCode: string,
     public readonly expectedVersion: number,

@@ -5,10 +5,12 @@ import { ProformaLinkReader } from '@finance/application/service/proforma-link.r
 import { ProformaObligationReader } from '@finance/application/service/proforma-obligation.reader';
 import { ProformaStatusReader } from '@finance/application/service/proforma-status.reader';
 import { ReturnDecisionReader } from '@finance/application/service/return-decision.reader';
+import { allocatedToSales } from '@finance/application/support/account-fixtures';
 import { FixedClock } from '@finance/application/support/fixed-clock';
 import { InMemoryCustomerAccountRepository } from '@finance/application/support/in-memory-customer-account-repository';
 import { InMemoryInvoiceAgreementRepository } from '@finance/application/support/in-memory-invoice-agreement-repository';
 import { InMemoryProformaStatusRepository } from '@finance/application/support/in-memory-proforma-status-repository';
+import { CustomerAccount } from '@finance/domain/customer-account.aggregate';
 import { SalesDataUnavailable } from '@finance/domain/exceptions/sales-data-unavailable.exception';
 import { CustomerAccountRepository } from '@finance/domain/service/customer-account.repository';
 import { InvoiceAgreementRepository } from '@finance/domain/service/invoice-agreement.repository';
@@ -45,11 +47,12 @@ const NON_FINANCE_ROLES = Object.values(Role).filter(
 
 describe('the follow-ups and the received cheques over HTTP (area 8)', () => {
   let sut: SignedInTestApp;
+  let accounts: InMemoryCustomerAccountRepository;
 
   beforeEach(async () => {
     const finance: DynamicModule = FinanceModule.register(TEST_STACK);
     const statuses = new InMemoryProformaStatusRepository();
-    const accounts = new InMemoryCustomerAccountRepository();
+    accounts = new InMemoryCustomerAccountRepository();
     const agreements = new InMemoryInvoiceAgreementRepository();
     sut = await signedInTestApp(
       [CqrsModule.forRoot(), finance, FinanceTestingModule.register(finance)],
@@ -104,6 +107,17 @@ describe('the follow-ups and the received cheques over HTTP (area 8)', () => {
     });
   }
 
+  /** The treasurer's decisions: each receipt to sales. */
+  function toSales(...references: string[]) {
+    accounts.holds(
+      allocatedToSales(
+        CustomerAccount.opened(CUSTOMER.detailCode),
+        ...references,
+      ),
+    );
+  }
+
+  /** Both to sales: cheque 594227, and a line unlike its voucher's cheque. */
   async function seedReceipts() {
     const line = {
       voucherNumber: '530',
@@ -125,6 +139,7 @@ describe('the follow-ups and the received cheques over HTTP (area 8)', () => {
       receipts: [line, { ...line, voucherNumber: '531', amount: 4_000_000 }],
       cheques: [cheque, { ...cheque, voucherNumber: '531', number: '594228' }],
     });
+    toSales('chq-530-594227', 'rcp-531-1');
   }
 
   it.each(FINANCE_ROLES)('answers the follow-ups to the %s', async (role) => {
@@ -233,7 +248,6 @@ describe('the follow-ups and the received cheques over HTTP (area 8)', () => {
           unallocated: 8_000_000,
           state: 'passed-on',
           bouncedOn: null,
-          setAside: false,
           flag: null,
         },
       ],
@@ -296,6 +310,7 @@ describe('the follow-ups and the received cheques over HTTP (area 8)', () => {
           { ...cheque, voucherNumber: '2', number: '2' },
         ],
       });
+      toSales('rcp-1-1', 'rcp-2-1', 'rcp-3-1', 'rcp-4-1');
 
       const response = await read(path);
 

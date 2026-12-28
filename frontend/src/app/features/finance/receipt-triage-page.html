@@ -1,0 +1,215 @@
+<div class="page stack">
+  <app-page-header
+    heading="دریافت پرداخت"
+    description="دریافت‌های مشتریان از نوسا، هر چک جدا؛ هر یک را به فروش تخصیص دهید یا با ذکر دلیل کنار بگذارید"
+  />
+
+  <div class="filter-bar triage-filters" role="group" aria-label="فیلترهای دریافت‌ها">
+    <mat-form-field
+      class="triage-filters__state"
+      appearance="outline"
+      subscriptSizing="dynamic"
+      floatLabel="always"
+    >
+      <mat-label>وضعیت</mat-label>
+      <mat-select [formField]="filterForm.state">
+        @for (option of stateOptions; track option.value) {
+          <mat-option [value]="option.value">{{ option.label }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+
+    <div class="triage-day">
+      <app-jalali-datetime-field
+        [field]="filterForm.date"
+        dateLabel="تاریخ دریافت"
+        boundName="روز دریافت"
+        [withTime]="false"
+        subscriptSizing="dynamic"
+      />
+      <button matButton type="button" (click)="clearDate()">
+        <mat-icon appIcon="clear" />پاک کردن تاریخ
+      </button>
+    </div>
+  </div>
+
+  @if (refusal(); as message) {
+    <app-error-banner class="triage-refusal" [message]="message" />
+  }
+
+  <app-data-sheet
+    heading="فهرست دریافت‌ها"
+    [loading]="triageResource.isLoading()"
+    loadingLabel="در حال بارگذاری دریافت‌ها"
+  >
+    @if (failure() === 'sales-data-unavailable') {
+      <app-error-banner
+        message="اطلاعات نوسا در دسترس نیست."
+        detail="دریافت‌ها مستقیم از نوسا خوانده می‌شوند؛ کمی بعد دوباره تلاش کنید."
+        retryLabel="تلاش دوباره"
+        (retry)="triageResource.reload()"
+      />
+    } @else if (failure() === 'forbidden') {
+      <app-error-banner message="شما دسترسی لازم برای مشاهده این بخش را ندارید." />
+    } @else if (failure()) {
+      <app-error-banner
+        message="دریافت‌ها بارگذاری نشد."
+        retryLabel="تلاش دوباره"
+        (retry)="triageResource.reload()"
+      />
+    }
+
+    <!-- A change of filter or a decision is answered here, so it is announced here. -->
+    <div role="status">
+      @if (paged.length() > 0) {
+        <span class="visually-hidden">{{ paged.length() | persianNumber }} دریافت در فهرست</span>
+      }
+      @if (pendingTotal(); as total) {
+        <dl class="triage-total">
+          <div>
+            <dt>{{ pendingLabel }}</dt>
+            <dd>{{ total }}</dd>
+          </div>
+        </dl>
+      }
+    </div>
+
+    @if (triage()) {
+      @if (paged.length() === 0) {
+        <app-empty-state [message]="emptyMessage()" />
+      } @else {
+        <table
+          mat-table
+          class="table--labelled-title"
+          [dataSource]="paged.pageRows()"
+          aria-label="دریافت‌ها"
+        >
+          <ng-container matColumnDef="date">
+            <th mat-header-cell *matHeaderCellDef>تاریخ</th>
+            <td mat-cell *matCellDef="let receipt">
+              <span class="triage-date">{{ calendarDay(receipt.date) }}</span>
+            </td>
+          </ng-container>
+
+          <ng-container matColumnDef="voucher">
+            <th mat-header-cell *matHeaderCellDef>سند</th>
+            <td mat-cell *matCellDef="let receipt">
+              <span class="triage-number"
+                ><bdi class="cell-id">{{ receipt.voucherNumber }}</bdi></span
+              >
+            </td>
+          </ng-container>
+
+          <ng-container matColumnDef="customer">
+            <th mat-header-cell *matHeaderCellDef>مشتری</th>
+            <td mat-cell *matCellDef="let receipt">{{ receipt.customerName }}</td>
+          </ng-container>
+
+          <ng-container matColumnDef="kind">
+            <th mat-header-cell *matHeaderCellDef>نوع</th>
+            <td mat-cell *matCellDef="let receipt">
+              <span class="triage-kind">{{ kindText(receipt) }}</span>
+            </td>
+          </ng-container>
+
+          <ng-container matColumnDef="description">
+            <th mat-header-cell *matHeaderCellDef>شرح</th>
+            <td mat-cell *matCellDef="let receipt">{{ receipt.description ?? nothing }}</td>
+          </ng-container>
+
+          <ng-container matColumnDef="chequeNumber">
+            <th mat-header-cell *matHeaderCellDef>شماره چک</th>
+            <td mat-cell *matCellDef="let receipt">
+              @if (receipt.chequeNumber; as number) {
+                <span class="triage-number"
+                  ><bdi class="cell-id">{{ number }}</bdi></span
+                >
+              } @else {
+                {{ nothing }}
+              }
+            </td>
+          </ng-container>
+
+          <ng-container matColumnDef="chequeDue">
+            <th mat-header-cell *matHeaderCellDef>سررسید چک</th>
+            <td mat-cell *matCellDef="let receipt">
+              <span class="triage-date">{{ calendarDay(receipt.chequeDueDate) }}</span>
+            </td>
+          </ng-container>
+
+          <ng-container matColumnDef="amount">
+            <th mat-header-cell *matHeaderCellDef><span class="cell-end">مبلغ</span></th>
+            <td mat-cell *matCellDef="let receipt">
+              <span class="cell-end">{{ receipt.amount | persianNumber }}</span>
+            </td>
+          </ng-container>
+
+          <ng-container matColumnDef="state">
+            <th mat-header-cell *matHeaderCellDef>وضعیت</th>
+            <td mat-cell *matCellDef="let receipt">
+              <app-receipt-triage-state [state]="receipt.state" />
+              @if (receipt.state === 'set-aside' && receipt.reason) {
+                <span class="triage-reason">{{ receipt.reason }}</span>
+              }
+            </td>
+          </ng-container>
+
+          <ng-container matColumnDef="actions" stickyEnd>
+            <th mat-header-cell *matHeaderCellDef>
+              <span class="visually-hidden">اقدامات</span>
+            </th>
+            <td mat-cell *matCellDef="let receipt">
+              <div class="cell-actions">
+                @if (receipt.state !== 'to-sales') {
+                  <button
+                    matButton="outlined"
+                    type="button"
+                    class="button--small"
+                    disabledInteractive
+                    [disabled]="busy()"
+                    [attr.aria-label]="actionName(decisionLabels['to-sales'], receipt)"
+                    (click)="allocateToSales(receipt)"
+                  >
+                    <mat-icon appIcon="check" />
+                    {{ decisionLabels['to-sales'] }}
+                  </button>
+                }
+                @if (receipt.state !== 'set-aside') {
+                  <button
+                    matButton
+                    type="button"
+                    class="button--small"
+                    disabledInteractive
+                    [disabled]="busy()"
+                    [attr.aria-label]="actionName(decisionLabels['set-aside'], receipt)"
+                    (click)="setAside(receipt)"
+                  >
+                    <mat-icon appIcon="block" />
+                    {{ decisionLabels['set-aside'] }}
+                  </button>
+                }
+                @if (receipt.state !== 'pending') {
+                  <button
+                    matButton
+                    type="button"
+                    class="button--small"
+                    [attr.aria-label]="actionName(historyLabel, receipt)"
+                    (click)="showHistory(receipt)"
+                  >
+                    <mat-icon appIcon="history" />
+                    {{ historyLabel }}
+                  </button>
+                }
+              </div>
+            </td>
+          </ng-container>
+
+          <tr mat-header-row *matHeaderRowDef="columns"></tr>
+          <tr mat-row *matRowDef="let receipt; columns: columns"></tr>
+        </table>
+      }
+    }
+
+    <app-rows-paginator sheetFooter [rows]="paged" />
+  </app-data-sheet>
+</div>

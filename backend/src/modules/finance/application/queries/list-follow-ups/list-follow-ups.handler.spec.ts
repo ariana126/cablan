@@ -1,5 +1,6 @@
 import {
   accountSettling,
+  allocatedToSales,
   bounced,
   cheque,
   CUSTOMER_CODE,
@@ -25,6 +26,7 @@ import {
   RETURN_7811,
 } from '@finance/application/support/return-fixtures';
 import { StubSalesDocuments } from '@finance/application/support/stub-sales-documents';
+import { CustomerAccount } from '@finance/domain/customer-account.aggregate';
 import { SalesDataUnavailable } from '@finance/domain/exceptions/sales-data-unavailable.exception';
 import { FinanceStartDate } from '@finance/domain/value/finance-start-date.vo';
 
@@ -88,13 +90,16 @@ describe('ListFollowUpsHandler', () => {
     );
     salesDocuments.holdsReturns(RETURN_7811);
     accounts.holds(
-      accountSettling(
-        prepaymentOf(record),
-        8_000_000n,
-        AT,
-        CUSTOMER_CODE,
-        undefined,
-        received,
+      allocatedToSales(
+        accountSettling(
+          prepaymentOf(record),
+          8_000_000n,
+          AT,
+          CUSTOMER_CODE,
+          undefined,
+          received,
+        ),
+        'rcp-540-1',
       ),
     );
 
@@ -121,10 +126,13 @@ describe('ListFollowUpsHandler', () => {
   });
 
   it('adds what the plan has no word for', async () => {
-    const { sut, salesDocuments } = await makeSut();
+    const { sut, salesDocuments, accounts } = await makeSut();
     salesDocuments.links(INVOICE_10347, linkedInvoice('10350', 5_000_000n));
     salesDocuments.leavesUnlinked(INVOICE_10800);
     salesDocuments.receives(deposit('520', 20_000_000n));
+    accounts.holds(
+      allocatedToSales(CustomerAccount.opened(CUSTOMER_CODE), 'rcp-520-1'),
+    );
 
     const items = await sut.execute();
 
@@ -134,6 +142,19 @@ describe('ListFollowUpsHandler', () => {
       ['invoice-without-terms', 50_000_000n],
       ['unallocated-receipt', 20_000_000n],
     ]);
+  });
+
+  it('asks nothing about a pending receipt, one unlike its cheques included', async () => {
+    const { sut, salesDocuments } = await makeSut();
+    salesDocuments.receives(
+      deposit('520', 20_000_000n),
+      cheque('530', '594227', 8_000_000n),
+      deposit('540', 4_000_000n, { kind: 'cheque', chequeMismatch: true }),
+    );
+
+    const items = await sut.execute();
+
+    expect(items.map(({ kind }) => kind)).toEqual(['overdue-firm']);
   });
 
   it('fails when the sales data cannot be read', async () => {

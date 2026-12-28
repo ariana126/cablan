@@ -62,12 +62,9 @@ const ACCOUNT = {
       allocated: 13000000,
       toCredit: 0,
       unallocated: 7000000,
-      setAside: null,
       flags: [],
       canAllocate: true,
       canMoveToCredit: true,
-      canSetAside: false,
-      canBringBack: false,
       canReturnToUnpaid: false,
       canAwaitCollection: false,
     },
@@ -89,12 +86,9 @@ const ACCOUNT = {
       allocated: 0,
       toCredit: 0,
       unallocated: 20000000,
-      setAside: null,
       flags: [],
       canAllocate: true,
       canMoveToCredit: true,
-      canSetAside: true,
-      canBringBack: false,
       canReturnToUnpaid: false,
       canAwaitCollection: false,
     },
@@ -110,12 +104,9 @@ const ACCOUNT = {
       allocated: 0,
       toCredit: 0,
       unallocated: 0,
-      setAside: { by: 'فرهادی', at: '2026-12-17T08:00:00.000Z', reason: 'مس' },
       flags: ['receipt-mismatch'],
       canAllocate: false,
       canMoveToCredit: false,
-      canSetAside: false,
-      canBringBack: true,
       canReturnToUnpaid: false,
       canAwaitCollection: false,
     },
@@ -209,7 +200,6 @@ const BOUNCED_CHEQUE = {
   flags: ['bounced-cheque'],
   canAllocate: false,
   canMoveToCredit: false,
-  canSetAside: false,
   canReturnToUnpaid: true,
   canAwaitCollection: true,
 };
@@ -357,11 +347,10 @@ describe('CustomerAccountPage', () => {
       'تخصیص‌یافته',
       'به اعتبار',
       'مانده',
-      'وضعیت',
       'هشدار',
       'اقدامات',
     ]);
-    expect(receipts.rows.map((row) => row.slice(0, 14))).toEqual([
+    expect(receipts.rows.map((row) => row.slice(0, 13))).toEqual([
       [
         '۱۴۰۵/۰۹/۲۴',
         'نقد/واریز',
@@ -375,7 +364,6 @@ describe('CustomerAccountPage', () => {
         '۱۳٬۰۰۰٬۰۰۰',
         '۰',
         '۷٬۰۰۰٬۰۰۰',
-        '-',
         '-',
       ],
       [
@@ -392,7 +380,6 @@ describe('CustomerAccountPage', () => {
         '۰',
         '۲۰٬۰۰۰٬۰۰۰',
         '-',
-        '-',
       ],
       [
         '-',
@@ -407,7 +394,6 @@ describe('CustomerAccountPage', () => {
         '۰',
         '۰',
         '۰',
-        'خارج از فرآیند فروش',
         'مغایرت دریافت — در نوسا یافت نشد',
       ],
     ]);
@@ -419,9 +405,6 @@ describe('CustomerAccountPage', () => {
 
     expect(button('تخصیص دریافت سند 520')).toBeDefined();
     expect(button('انتقال دریافت سند 520 به اعتبار')).toBeDefined();
-    expect(button('خارج کردن دریافت سند 520 از فرآیند فروش')).toBeUndefined();
-    expect(button('خارج کردن چک 594227 از فرآیند فروش')).toBeDefined();
-    expect(button('بازگرداندن دریافت rcp-410-1 به فرآیند فروش')).toBeDefined();
     expect(button('تخصیص دریافت rcp-410-1')).toBeUndefined();
   });
 
@@ -917,8 +900,6 @@ describe('CustomerAccountPage', () => {
 
     it.each([
       ['انتقال دریافت سند 520 به اعتبار', AccountAmountDialog],
-      ['خارج کردن چک 594227 از فرآیند فروش', AccountReasonDialog],
-      ['بازگرداندن دریافت rcp-410-1 به فرآیند فروش', AccountReasonDialog],
       ['برگشت تخصیص دریافت سند 520 به پیش‌پرداخت پیش‌فاکتور 1405090801', AccountReasonDialog],
       ['تسویه از اعتبار', AccountSettleDialog],
     ])('opens «%s» titled as its button', async (name, dialog) => {

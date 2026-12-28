@@ -1,12 +1,34 @@
-import { d, Interaction, Task } from '@serenity-js/core';
+import {
+  Activity,
+  AnswersQuestions,
+  d,
+  Interaction,
+  PerformsActivities,
+  Task,
+  UsesAbilities,
+} from '@serenity-js/core';
 import {
   and,
   Ensure,
+  equals,
   isGreaterThan,
   isLessThan,
 } from '@serenity-js/assertions';
-import { LastResponse, PostRequest, PutRequest, Send } from '@serenity-js/rest';
+import {
+  GetRequest,
+  LastResponse,
+  PostRequest,
+  PutRequest,
+  Send,
+} from '@serenity-js/rest';
 import { jalaliDateToIsoDate } from '../common/jalali-datetime';
+import { taskDependingOn } from '../common/task-depending-on';
+import {
+  SendTheDecision,
+  TRIAGE,
+  TriageList,
+  TriageRow,
+} from './receipt-decisions';
 
 /** One pro-forma as Nosa holds it, in the Gherkin's terms — the series included. */
 export interface ProformaInNosa {
@@ -109,6 +131,9 @@ let chequesInNosa: readonly ChequeInNosa[] = [];
 let returnsInNosa: readonly ReturnInNosa[] = [];
 let proformaLinesInNosa: readonly ProformaLineInNosa[] = [];
 
+/** Each customer's part of a voucher the scenario put in Nosa, and whether its receipts go to sales. */
+const goesToSales = new Map<string, boolean>();
+
 export const forgetTheSalesDocuments = (): void => {
   financeStartDate = undefined;
   proformasInNosa = [];
@@ -117,6 +142,7 @@ export const forgetTheSalesDocuments = (): void => {
   chequesInNosa = [];
   returnsInNosa = [];
   proformaLinesInNosa = [];
+  goesToSales.clear();
 };
 
 /** The Jalali start date the scenario set, if it set one. */
@@ -502,18 +528,180 @@ const RecordReceiptsInNosa = (
     }),
   );
 
+interface VoucherPart {
+  voucherNumber: string;
+  detailCode: string;
+}
+
+const keyOf = ({ voucherNumber, detailCode }: VoucherPart): string =>
+  `${voucherNumber} | ${detailCode}`;
+
+const partOf = (line: ReceiptLineInNosa): VoucherPart => ({
+  voucherNumber: line.voucherNumber,
+  detailCode: line.customer.detailCode,
+});
+
+const NoteWhoseTheReceiptsAre = (
+  receipts: readonly ReceiptLineInNosa[],
+  toSales: boolean,
+): Interaction =>
+  Interaction.where(
+    `#actor notes that the receipts ${toSales ? 'go to sales' : 'stay undecided'}`,
+    () => {
+      for (const key of receipts.map(partOf).map(keyOf)) {
+        if (goesToSales.get(key) === !toSales) {
+          throw new Error(
+            `Voucher ${key} was put in Nosa both for sales and undecided: which its cheques are ` +
+              "can't be told.",
+          );
+        }
+        goesToSales.set(key, toSales);
+      }
+    },
+  );
+
+/** One customer's decisions each move the version of all their rows, so it is counted up. */
+const allocationsToSales = (rows: readonly TriageRow[]): Activity[] => {
+  const versions = new Map<string, number>();
+  return rows.flatMap((row) => {
+    const version = versions.get(row.detailCode) ?? row.version;
+    versions.set(row.detailCode, version + 1);
+    return [
+      SendTheDecision('to-sales', { ...row, version }),
+      Ensure.that(LastResponse.status(), equals(204)),
+    ];
+  });
+};
+
+/**
+ * The activities with the finance start date moved back to `earliest()` where that is before it, and
+ * put back whatever happens. Without a start date noted there is none to put back, so none is moved.
+ */
+class ReachingBackTo extends Task {
+  constructor(
+    private readonly earliest: () => string | undefined,
+    private readonly activities: readonly Activity[],
+  ) {
+    super('#actor reaches back to the earliest of the receipts');
+  }
+
+  async performAs(
+    actor: PerformsActivities & UsesAbilities & AnswersQuestions,
+  ): Promise<void> {
+    const start = theFinanceStartDate();
+    const earliest = this.earliest();
+    // Jalali «YYYY/MM/DD» in Latin digits, so they compare as text.
+    if (!start || !earliest || earliest >= start) {
+      await actor.attemptsTo(...this.activities);
+      return;
+    }
+    try {
+      await actor.attemptsTo(
+        PutTheFinanceStartDate(earliest),
+        ...this.activities,
+      );
+    } finally {
+      await actor.attemptsTo(PutTheFinanceStartDate(start));
+    }
+  }
+}
+
+/** Fails for a voucher seeded for sales that the triage lists nothing of. */
+const ensureNoneIsMissing = (
+  keys: ReadonlySet<string>,
+  rows: readonly TriageRow[],
+): void => {
+  const listed = new Set(rows.map(keyOf));
+  const missing = [...keys].filter((key) => !listed.has(key));
+  if (missing.length > 0) {
+    throw new Error(
+      `The receipt triage lists no receipt of ${missing.join(', ')}, so what was seeded for sales ` +
+        "can't be allocated to it.",
+    );
+  }
+};
+
+/**
+ * What these vouchers hold for sales, allocated to it as the System Admin, who performs this.
+ *
+ * Every feature but receipt-triage speaks of receipts sales already has, so «دریافت‌های زیر …» does
+ * this after seeding. «چک‌های دریافتی زیر …» does too: it turns a voucher's line into its cheques,
+ * which are other receipts, undecided. They follow what their voucher's line was seeded as, noted in
+ * `goesToSales`, in whichever order the two steps come. The decision on a line that later became
+ * cheques stays on a reference nobody sees.
+ *
+ * Only the vouchers of the step's own table are looked at, and only what is pending there: a decision
+ * the scenario made meanwhile stands. Each voucher must be listed, though, by its line or by the
+ * cheques that replaced it. The triage neither lists nor decides a receipt before the start date, so
+ * the date is moved back meanwhile: left pending, such a receipt would be hidden from sales for that
+ * reason, and not for its date.
+ */
+const AllocateToSalesWhatIsTheirsIn = (parts: readonly VoucherPart[]): Task => {
+  const ofTheTable = new Set(parts.map(keyOf));
+  const isTheirs = (part: VoucherPart): boolean =>
+    ofTheTable.has(keyOf(part)) && goesToSales.get(keyOf(part)) === true;
+  const theirLines = () =>
+    receiptsInNosa.filter((line) => isTheirs(partOf(line)));
+  return Task.where(
+    '#actor allocates the receipts seeded for sales to it',
+    new ReachingBackTo(
+      () =>
+        theirLines()
+          .map((line) => line.date)
+          .sort()[0],
+      [
+        Send.a(GetRequest.to(`${TRIAGE}?state=all`)),
+        Ensure.that(LastResponse.status(), equals(200)),
+        taskDependingOn(
+          '#actor allocates each of them',
+          LastResponse.body<TriageList>(),
+          ({ rows }) => {
+            ensureNoneIsMissing(
+              new Set(theirLines().map(partOf).map(keyOf)),
+              rows,
+            );
+            return allocationsToSales(
+              rows.filter((row) => row.state === 'pending' && isTheirs(row)),
+            );
+          },
+        ),
+      ],
+    ),
+  );
+};
+
 /**
  * «دریافت‌های زیر در نوسا ثبت شده باشند» — these lines join what the scenario put in Nosa (the
- * background's 520 and 530, then a scenario's own): the whole set is sent again with them added.
+ * background's 520 and 530, then a scenario's own): the whole set is sent again with them added. They
+ * are then allocated to sales.
  */
 export const AddReceiptLinesInNosa = (
   receipts: readonly ReceiptLineInNosa[],
 ): Task =>
-  RecordReceiptsInNosa([...receiptsInNosa, ...receipts], chequesInNosa);
+  Task.where(
+    `#actor adds ${receipts.length} receipts of sales in Nosa`,
+    NoteWhoseTheReceiptsAre(receipts, true),
+    RecordReceiptsInNosa([...receiptsInNosa, ...receipts], chequesInNosa),
+    AllocateToSalesWhatIsTheirsIn(receipts.map(partOf)),
+  );
 
-/** «چک‌های دریافتی زیر در نوسا ثبت شده باشند» — likewise, for cheques. */
+/** «دریافت‌های زیر در نوسا ثبت شده باشند و هنوز تعیین تکلیف نشده باشند» — likewise, left pending. */
+export const AddUndecidedReceiptLinesInNosa = (
+  receipts: readonly ReceiptLineInNosa[],
+): Task =>
+  Task.where(
+    `#actor adds ${receipts.length} undecided receipts in Nosa`,
+    NoteWhoseTheReceiptsAre(receipts, false),
+    RecordReceiptsInNosa([...receiptsInNosa, ...receipts], chequesInNosa),
+  );
+
+/** «چک‌های دریافتی زیر در نوسا ثبت شده باشند» — likewise, each going where its voucher's line does. */
 export const AddChequesInNosa = (cheques: readonly ChequeInNosa[]): Task =>
-  RecordReceiptsInNosa(receiptsInNosa, [...chequesInNosa, ...cheques]);
+  Task.where(
+    `#actor adds ${cheques.length} cheques in Nosa`,
+    RecordReceiptsInNosa(receiptsInNosa, [...chequesInNosa, ...cheques]),
+    AllocateToSalesWhatIsTheirsIn(cheques),
+  );
 
 /**
  * One voucher's receipt line changed in Nosa (area 4's «مغایرت دریافت»): the same lists sent again,

@@ -5,6 +5,10 @@ import { ProformaLinkReader } from '@finance/application/service/proforma-link.r
 import { ProformaObligationReader } from '@finance/application/service/proforma-obligation.reader';
 import { ProformaStatusReader } from '@finance/application/service/proforma-status.reader';
 import { ReturnDecisionReader } from '@finance/application/service/return-decision.reader';
+import {
+  allocatedToSales,
+  deposit,
+} from '@finance/application/support/account-fixtures';
 import { FixedClock } from '@finance/application/support/fixed-clock';
 import { InMemoryCustomerAccountRepository } from '@finance/application/support/in-memory-customer-account-repository';
 import { InMemoryInvoiceAgreementRepository } from '@finance/application/support/in-memory-invoice-agreement-repository';
@@ -13,6 +17,7 @@ import {
   INVOICE_CUSTOMER,
   invoiceWithTerms,
 } from '@finance/application/support/invoice-fixtures';
+import { CustomerAccount } from '@finance/domain/customer-account.aggregate';
 import { CustomerAccountRepository } from '@finance/domain/service/customer-account.repository';
 import { InvoiceAgreementRepository } from '@finance/domain/service/invoice-agreement.repository';
 import { ObligationSettlements } from '@finance/domain/service/obligation-settlements.port';
@@ -130,12 +135,17 @@ interface Account {
 
 describe('customer accounts over HTTP (area 4)', () => {
   let sut: SignedInTestApp;
+  let accounts: InMemoryCustomerAccountRepository;
   let agreements: InMemoryInvoiceAgreementRepository;
 
   beforeEach(async () => {
     const finance: DynamicModule = FinanceModule.register(TEST_STACK);
     const statuses = new InMemoryProformaStatusRepository();
-    const accounts = new InMemoryCustomerAccountRepository();
+    accounts = new InMemoryCustomerAccountRepository();
+    // The treasurer's decisions before each test: version 2.
+    accounts.holds(
+      allocatedToSales(CustomerAccount.opened(CODE), RECEIPT, 'chq-530-594227'),
+    );
     agreements = new InMemoryInvoiceAgreementRepository();
     sut = await signedInTestApp(
       [CqrsModule.forRoot(), finance, FinanceTestingModule.register(finance)],
@@ -218,7 +228,7 @@ describe('customer accounts over HTTP (area 4)', () => {
     return shown.find((each) => each.kind === 'firm')!.id;
   }
 
-  async function allocate(amount: number, expectedVersion = 0) {
+  async function allocate(amount: number, expectedVersion = 2) {
     return send('customer-account/allocations', {
       detailCode: CODE,
       expectedVersion,
@@ -303,7 +313,7 @@ describe('customer accounts over HTTP (area 4)', () => {
     expect(shown).toEqual(
       expect.objectContaining({
         detailCode: CODE,
-        version: 1,
+        version: 3,
         openingCredit: 0,
         creditBalance: 0,
         unallocated: 17_000_000,
@@ -323,12 +333,9 @@ describe('customer accounts over HTTP (area 4)', () => {
         allocated: 13_000_000,
         toCredit: 0,
         unallocated: 17_000_000,
-        setAside: null,
         flags: [],
         canAllocate: true,
         canMoveToCredit: true,
-        canSetAside: false,
-        canBringBack: false,
         canReturnToUnpaid: false,
         canAwaitCollection: false,
       },
@@ -384,7 +391,7 @@ describe('customer accounts over HTTP (area 4)', () => {
   it('states every obligation, firm and forecast, with its state and the totals (area 8)', async () => {
     await saved('customer-account/allocations', {
       detailCode: CODE,
-      expectedVersion: 0,
+      expectedVersion: 2,
       receiptReference: RECEIPT,
       rows: [
         {
@@ -507,11 +514,11 @@ describe('customer accounts over HTTP (area 4)', () => {
       .get('/api/finance/customer-account')
       .query({ detailCode: '02/9/999' })
       .set('Authorization', await sut.bearerFor(Role.SalesManager));
-    const write = await send('customer-account/set-asides', {
+    const write = await send('customer-account/credit-moves', {
       detailCode: '02/9/999',
       expectedVersion: 0,
       receiptReference: RECEIPT,
-      reason: 'دلیل',
+      amount: 1,
     });
 
     for (const response of [page, write]) {
@@ -524,7 +531,7 @@ describe('customer accounts over HTTP (area 4)', () => {
   it('refuses a receipt that is not the customer’s as receipt-not-found', async () => {
     const response = await send('customer-account/credit-moves', {
       detailCode: CODE,
-      expectedVersion: 0,
+      expectedVersion: 2,
       receiptReference: 'rcp-999-1',
       amount: 1,
     });
@@ -541,13 +548,13 @@ describe('customer accounts over HTTP (area 4)', () => {
   it('moves to credit, spends it, undoes the spend and the move with reasons', async () => {
     await saved('customer-account/credit-moves', {
       detailCode: CODE,
-      expectedVersion: 0,
+      expectedVersion: 2,
       receiptReference: RECEIPT,
       amount: 12_000_000,
     });
     await saved('customer-account/credit-spends', {
       detailCode: CODE,
-      expectedVersion: 1,
+      expectedVersion: 3,
       rows: [
         {
           proformaReference: REF,
@@ -565,7 +572,7 @@ describe('customer accounts over HTTP (area 4)', () => {
 
     const early = await send('customer-account/credit-move-undo', {
       detailCode: CODE,
-      expectedVersion: 2,
+      expectedVersion: 4,
       creditMoveId: move.id,
       reason: 'اشتباه',
     });
@@ -578,20 +585,20 @@ describe('customer accounts over HTTP (area 4)', () => {
     );
     await saved('customer-account/credit-spend-undo', {
       detailCode: CODE,
-      expectedVersion: 2,
+      expectedVersion: 4,
       creditSpendId: spend.id,
       reason: 'اشتباه',
     });
     await saved('customer-account/credit-move-undo', {
       detailCode: CODE,
-      expectedVersion: 3,
+      expectedVersion: 5,
       creditMoveId: move.id,
       reason: 'اشتباه',
     });
 
     const undone = await account();
     expect([undone.version, undone.creditBalance, undone.settlements]).toEqual([
-      4,
+      6,
       0,
       [],
     ]);
@@ -604,13 +611,13 @@ describe('customer accounts over HTTP (area 4)', () => {
 
     const missing = await send('customer-account/allocation-undo', {
       detailCode: CODE,
-      expectedVersion: 1,
+      expectedVersion: 3,
       allocationId: allocation.id,
       reason: ' '.repeat(3),
     });
     const tooLong = await send('customer-account/allocation-undo', {
       detailCode: CODE,
-      expectedVersion: 1,
+      expectedVersion: 3,
       allocationId: allocation.id,
       reason: 'ب'.repeat(501),
     });
@@ -621,39 +628,60 @@ describe('customer accounts over HTTP (area 4)', () => {
     expect(tooLong.body).toEqual(problem('validation-error', 400));
   });
 
-  it('sets a receipt aside and brings it back', async () => {
-    await saved('customer-account/set-asides', {
-      detailCode: CODE,
-      expectedVersion: 0,
-      receiptReference: RECEIPT,
-      reason: 'پرداخت بابت قرارداد دیگر',
-    });
-    const aside = await account();
-    expect(aside.receipts[0]).toEqual(
-      expect.objectContaining({
-        unallocated: 0,
-        setAside: {
-          by: 'user sales_accountant',
-          at: NOW.toISOString(),
-          reason: 'پرداخت بابت قرارداد دیگر',
-        },
-        canBringBack: true,
-      }),
+  it('shows nothing of a receipt set aside, and refuses to use it as receipt-not-to-sales', async () => {
+    const account520 = CustomerAccount.opened(CODE);
+    account520.setAsideReceipt(
+      0,
+      RECEIPT,
+      deposit('520', 30_000_000n),
+      'پرداخت بابت قرارداد دیگر',
+      {
+        by: { userId: 'user-9', name: 'خزانه‌دار' },
+        at: NOW,
+        customerName: null,
+      },
     );
-    const refused = await allocate(1);
-    expect(refused.body).toEqual(problem('customer-account-changed', 409));
+    account520.releaseEvents();
+    accounts.holds(account520);
 
-    await saved('customer-account/bring-backs', {
-      detailCode: CODE,
-      expectedVersion: 1,
-      receiptReference: RECEIPT,
-      reason: 'اشتباه',
-    });
-    const back = await account();
-    expect(back.receipts[0]).toEqual(
-      expect.objectContaining({ setAside: null, unallocated: 30_000_000 }),
-    );
+    const shown = await account();
+    const refused = [
+      await allocate(1, 1),
+      await send('customer-account/credit-moves', {
+        detailCode: CODE,
+        expectedVersion: 1,
+        receiptReference: RECEIPT,
+        amount: 1,
+      }),
+    ];
+
+    expect(shown).toMatchObject({ receipts: [], unallocated: 0, flags: [] });
+    expect(shown.history).toEqual([]);
+    for (const response of refused) {
+      expect(response.status).toBe(400);
+      expect(response.body).toEqual(
+        problem(
+          'receipt-not-to-sales',
+          400,
+          'این دریافت به فروش تخصیص نیافته است.',
+        ),
+      );
+    }
   });
+
+  it.each(['set-asides', 'bring-backs'])(
+    'gives sales no %s route any more',
+    async (route) => {
+      const response = await send(`customer-account/${route}`, {
+        detailCode: CODE,
+        expectedVersion: 2,
+        receiptReference: RECEIPT,
+        reason: 'دلیل',
+      });
+
+      expect(response.status).toBe(404);
+    },
+  );
 
   it('refuses a step back of the pro-forma while an obligation is settled, naming it in obligations', async () => {
     await allocate(13_000_000);
@@ -677,11 +705,11 @@ describe('customer accounts over HTTP (area 4)', () => {
     const CHEQUE = 'chq-530-594227';
     const BOUNCED = [{ to: 'bounced', date: '2026-12-06' }];
 
-    /** 5,000,000 of the cheque allocated to the prepayment and 3,000,000 moved to credit (version 2), then bounced. */
+    /** 5,000,000 of the cheque allocated to the prepayment and 3,000,000 moved to credit (version 4), then bounced. */
     async function usedThenBounced() {
       await chequeAfter();
       await saved('customer-account/allocations', {
-        ...onCheque(0),
+        ...onCheque(2),
         rows: [
           {
             proformaReference: REF,
@@ -691,7 +719,7 @@ describe('customer accounts over HTTP (area 4)', () => {
         ],
       });
       await saved('customer-account/credit-moves', {
-        ...onCheque(1),
+        ...onCheque(3),
         amount: 3_000_000,
       });
       await chequeAfter(BOUNCED);
@@ -757,13 +785,13 @@ describe('customer accounts over HTTP (area 4)', () => {
       await usedThenBounced();
 
       await saved('customer-account/cheque-returns', {
-        ...onCheque(2),
+        ...onCheque(4),
         reason: 'چک برگشت خورد',
       });
 
       const shown = await account();
       expect([shown.version, shown.creditBalance, shown.settlements]).toEqual([
-        3,
+        5,
         0,
         [],
       ]);
@@ -778,7 +806,7 @@ describe('customer accounts over HTTP (area 4)', () => {
         ['return-cheque', null, 'چک برگشت خورد'],
       ]);
       const again = await send('customer-account/cheque-returns', {
-        ...onCheque(3),
+        ...onCheque(5),
         reason: 'دلیل',
       });
       expect(again.body).toEqual(
@@ -794,7 +822,7 @@ describe('customer accounts over HTTP (area 4)', () => {
       await usedThenBounced();
 
       await saved('customer-account/cheque-waits', {
-        ...onCheque(2),
+        ...onCheque(4),
         reason: 'دوباره واگذار می‌شود',
       });
 
@@ -807,7 +835,7 @@ describe('customer accounts over HTTP (area 4)', () => {
       );
       expect(await prepaymentSettled()).toBe(5_000_000);
       const again = await send('customer-account/cheque-waits', {
-        ...onCheque(3),
+        ...onCheque(5),
         reason: 'دلیل',
       });
       expect(again.status).toBe(400);
@@ -836,17 +864,17 @@ describe('customer accounts over HTTP (area 4)', () => {
       async (route) => {
         const path = `customer-account/${route}`;
         await chequeAfter();
-        const notBounced = await send(path, { ...onCheque(0), reason: 'دلیل' });
+        const notBounced = await send(path, { ...onCheque(2), reason: 'دلیل' });
         expect(notBounced.status).toBe(400);
         expect(notBounced.body).toEqual(
           problem('cheque-not-bounced', 400, 'این دریافت چک برگشتی نیست.'),
         );
         await usedThenBounced();
 
-        const unreasoned = await send(path, onCheque(2));
-        const stale = await send(path, { ...onCheque(1), reason: 'دلیل' });
+        const unreasoned = await send(path, onCheque(4));
+        const stale = await send(path, { ...onCheque(3), reason: 'دلیل' });
         const unknown = await send(path, {
-          ...onCheque(2),
+          ...onCheque(4),
           receiptReference: 'chq-9-9',
           reason: 'دلیل',
         });
@@ -863,7 +891,7 @@ describe('customer accounts over HTTP (area 4)', () => {
       await usedThenBounced();
       await saved('customer-account/credit-spends', {
         detailCode: CODE,
-        expectedVersion: 2,
+        expectedVersion: 4,
         rows: [
           {
             proformaReference: REF,
@@ -875,7 +903,7 @@ describe('customer accounts over HTTP (area 4)', () => {
       const before = await account();
 
       const refused = await send('customer-account/cheque-returns', {
-        ...onCheque(3),
+        ...onCheque(5),
         reason: 'دلیل',
       });
 
@@ -895,7 +923,7 @@ describe('customer accounts over HTTP (area 4)', () => {
 
       const refused = [
         await send('customer-account/allocations', {
-          ...onCheque(0),
+          ...onCheque(2),
           rows: [
             {
               proformaReference: REF,
@@ -905,7 +933,7 @@ describe('customer accounts over HTTP (area 4)', () => {
           ],
         }),
         await send('customer-account/credit-moves', {
-          ...onCheque(0),
+          ...onCheque(2),
           amount: 1,
         }),
       ];
@@ -946,12 +974,12 @@ describe('customer accounts over HTTP (area 4)', () => {
       }
       await saved(
         'customer-account/cheque-waits',
-        { ...onCheque(2), reason: 'دلیل' },
+        { ...onCheque(4), reason: 'دلیل' },
         Role.SalesManager,
       );
       await saved(
         'customer-account/cheque-returns',
-        { ...onCheque(3), reason: 'دلیل' },
+        { ...onCheque(5), reason: 'دلیل' },
         Role.SystemAdmin,
       );
     });
@@ -967,7 +995,7 @@ describe('customer accounts over HTTP (area 4)', () => {
 
         expect(list.status).toBe(200);
         const page = await account(role);
-        expect(page.version).toBe(0);
+        expect(page.version).toBe(2);
       },
     );
 
@@ -1002,7 +1030,7 @@ describe('customer accounts over HTTP (area 4)', () => {
       async (role) => {
         const response = await send(
           'customer-account/opening-credit',
-          { detailCode: CODE, expectedVersion: 0, amount: 1, reason: 'دلیل' },
+          { detailCode: CODE, expectedVersion: 2, amount: 1, reason: 'دلیل' },
           role,
         );
 
@@ -1015,7 +1043,7 @@ describe('customer accounts over HTTP (area 4)', () => {
         'customer-account/opening-credit',
         {
           detailCode: CODE,
-          expectedVersion: 0,
+          expectedVersion: 2,
           amount: 25_000_000,
           reason: 'مانده از دفاتر قبلی',
         },
@@ -1023,7 +1051,7 @@ describe('customer accounts over HTTP (area 4)', () => {
       );
       const negative = await send(
         'customer-account/opening-credit',
-        { detailCode: CODE, expectedVersion: 1, amount: -1, reason: 'دلیل' },
+        { detailCode: CODE, expectedVersion: 3, amount: -1, reason: 'دلیل' },
         Role.SystemAdmin,
       );
 
@@ -1086,6 +1114,9 @@ describe('customer accounts over HTTP (area 4)', () => {
     beforeEach(async () => {
       const agreement = invoiceWithTerms();
       agreements.holds(agreement);
+      accounts.holds(
+        allocatedToSales(CustomerAccount.opened(PANAHANDEH), RECEIPT),
+      );
       instalmentId = agreement.obligations()[0].id.asString();
       await seed('/api/testing/finance/invoices', {
         invoices: [
@@ -1106,7 +1137,7 @@ describe('customer accounts over HTTP (area 4)', () => {
 
     const allocation = (row: object) => ({
       detailCode: PANAHANDEH,
-      expectedVersion: 0,
+      expectedVersion: 1,
       receiptReference: RECEIPT,
       rows: [{ obligationId: instalmentId, amount: 5_000_000, ...row }],
     });
@@ -1226,6 +1257,7 @@ describe('customer accounts over HTTP (area 4)', () => {
       const response = await send('customer-account/allocations', {
         ...allocation({ invoiceReference: 'inv-10800' }),
         detailCode: CODE,
+        expectedVersion: 2,
       });
 
       expect(response.body).toEqual(

@@ -71,6 +71,7 @@ const EVERY_PATH = [
   'finance/invoices',
   'finance/customer-accounts',
   'finance/cheques',
+  'finance/receipt-triage',
   'audit-log',
   'users',
 ];
@@ -84,6 +85,9 @@ const FINANCE_PAGES = [
   'finance/customer-accounts',
   'finance/cheques',
 ];
+/** The treasurer's own (and the System Admin's): sales never reaches it. */
+const TRIAGE_PAGE = 'finance/receipt-triage';
+const SWITCHED_PAGES = [...FINANCE_PAGES, TRIAGE_PAGE];
 
 describe('navigation', () => {
   // Issue #78: whatever categories come and go, «مدیریت سیستم» closes the menu and «اطلاعات پایه»
@@ -204,6 +208,7 @@ describe('navigation', () => {
       '-فاکتورهای بدون پیش‌فاکتور',
       '-حساب‌های مشتریان',
       '-چک‌های دریافتی',
+      '-دریافت پرداخت',
       'اطلاعات پایه',
       '-روش تولید (MI)',
       '-محصولات',
@@ -340,12 +345,30 @@ describe('navigation', () => {
     expect(outline(navigationFor(role))).not.toContain('مالی');
   });
 
-  it('offers «مالی» to exactly the System Admin and the two sales roles while finance is on', () => {
+  it('offers the treasurer only «مالی › دریافت پرداخت» while finance is on', () => {
+    expect(outline(navigationFor(Role.treasurer, FINANCE_ON))).toEqual(['مالی', '-دریافت پرداخت']);
+  });
+
+  it('offers the System Admin every finance page, the triage last', () => {
+    const finance = category(navigationFor(Role.system_admin, FINANCE_ON), 'finance');
+
+    expect(pagesIn(finance).map((page) => page.path)).toEqual([...FINANCE_PAGES, TRIAGE_PAGE]);
+  });
+
+  it('lets exactly the System Admin and the treasurer reach the triage, while finance is on', () => {
+    const reaching = (features: AppFeatures) =>
+      Object.values(Role).filter((role) => canReach(TRIAGE_PAGE, role, features));
+
+    expect(reaching(FINANCE_ON)).toEqual([Role.system_admin, Role.treasurer]);
+    expect(reaching(NO_FEATURES)).toEqual([]);
+  });
+
+  it('offers «مالی» to exactly the System Admin, sales and the treasurer while finance is on', () => {
     expect(
       Object.values(Role).filter((role) =>
         outline(navigationFor(role, FINANCE_ON)).includes('مالی'),
       ),
-    ).toEqual([Role.system_admin, Role.sales_accountant, Role.sales_manager]);
+    ).toEqual([Role.system_admin, Role.sales_accountant, Role.sales_manager, Role.treasurer]);
   });
 
   it('leads from home through «مالی» to the pro-formas', () => {
@@ -492,6 +515,7 @@ describe('navigation', () => {
       // Finance area 0.
       [Role.sales_accountant]: ['مالی: پیش‌فاکتورها'],
       [Role.sales_manager]: ['مالی: پیش‌فاکتورها'],
+      [Role.treasurer]: ['مالی: دریافت پرداخت'],
     };
 
     for (const role of Object.values(Role)) {
@@ -622,12 +646,14 @@ describe('navigation', () => {
       [Role.qc_inspector]: ['', 'boms', 'qc-inspection'],
       // Issue #130: every page but the users — and finance, which is no factory role's.
       [Role.factory_manager]: EVERY_PATH.filter(
-        (path) => path !== 'users' && !FINANCE_PAGES.includes(path),
+        (path) => path !== 'users' && !SWITCHED_PAGES.includes(path),
       ),
       [Role.reporter]: ['', 'orders', 'boms', 'standard-boms', 'boms/dashboard'],
       // Finance area 0: the sales roles reach nothing outside «مالی».
       [Role.sales_accountant]: ['', ...FINANCE_PAGES],
       [Role.sales_manager]: ['', ...FINANCE_PAGES],
+      // Nothing of sales' finance pages, nor of anything outside «مالی».
+      [Role.treasurer]: ['', TRIAGE_PAGE],
     };
 
     for (const role of Object.values(Role)) {
@@ -639,7 +665,7 @@ describe('navigation', () => {
 
       it(`lets ${role} reach no finance page while finance is off`, () => {
         expect(EVERY_PATH.filter((path) => canReach(path, role))).toEqual(
-          expected[role].filter((path) => !FINANCE_PAGES.includes(path)),
+          expected[role].filter((path) => !SWITCHED_PAGES.includes(path)),
         );
       });
     }

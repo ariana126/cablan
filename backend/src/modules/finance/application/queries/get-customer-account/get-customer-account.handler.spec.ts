@@ -1,6 +1,7 @@
 import { CustomerAccountNotFound } from '@finance/application/exceptions';
 import {
   accountSettling,
+  allocatedToSales,
   bounced,
   cheque,
   CUSTOMER_CODE,
@@ -89,9 +90,13 @@ async function settledSut() {
       date: CalendarDate.fromString('2026-12-15'),
     }),
   );
-  const account = accountSettling(made.prepayment, 13_000_000n, APPROVED_AT);
+  // Cheque 771 stays pending.
+  const account = allocatedToSales(
+    accountSettling(made.prepayment, 13_000_000n, APPROVED_AT),
+    'rcp-530-1',
+  );
   account.moveToCredit(
-    1,
+    3,
     'rcp-520-1',
     deposit('520', 30_000_000n),
     2_000_000n,
@@ -101,11 +106,13 @@ async function settledSut() {
       customerName: null,
     },
   );
-  account.setAside(2, 'rcp-513-1', deposit('513', 4_305_000n), 'تعدیل مس', {
-    by: YASHAR,
-    at: LATER,
-    customerName: null,
-  });
+  account.setAsideReceipt(
+    4,
+    'rcp-513-1',
+    deposit('513', 4_305_000n),
+    'تعدیل مس',
+    { by: YASHAR, at: LATER, customerName: null },
+  );
   account.releaseEvents();
   made.accounts.holds(account);
   return { ...made, account };
@@ -115,7 +122,6 @@ function whatMayBeDone(receipt: ReceiptReading) {
   return {
     canAllocate: receipt.canAllocate,
     canMoveToCredit: receipt.canMoveToCredit,
-    canSetAside: receipt.canSetAside,
     canReturnToUnpaid: receipt.canReturnToUnpaid,
     canAwaitCollection: receipt.canAwaitCollection,
   };
@@ -130,16 +136,84 @@ describe('GetCustomerAccountHandler', () => {
     );
   });
 
-  it('reads an account with a record alone, named by nothing', async () => {
+  describe('of a customer known by receipts alone', () => {
+    const OTHER = { detailCode: '02/5/620', name: 'دیگری' };
+    const RECEIPT = deposit('520', 30_000_000n, { customer: OTHER });
+
+    it('does not find one whose only receipt is pending', async () => {
+      const { sut, salesDocuments } = await makeSut();
+      salesDocuments.receives(RECEIPT);
+
+      await expect(sut.execute(read(OTHER.detailCode))).rejects.toThrow(
+        CustomerAccountNotFound,
+      );
+    });
+
+    it('does not find one whose only receipt is set aside, though it has a record', async () => {
+      const { sut, salesDocuments, accounts } = await makeSut();
+      salesDocuments.receives(RECEIPT);
+      const account = CustomerAccount.opened(OTHER.detailCode);
+      account.setAsideReceipt(0, RECEIPT.reference, RECEIPT, 'تعدیل مس', {
+        by: YASHAR,
+        at: LATER,
+        customerName: OTHER.name,
+      });
+      account.releaseEvents();
+      accounts.holds(account);
+
+      await expect(sut.execute(read(OTHER.detailCode))).rejects.toThrow(
+        CustomerAccountNotFound,
+      );
+    });
+
+    it('finds one with a receipt allocated to sales', async () => {
+      const { sut, salesDocuments, accounts } = await makeSut();
+      salesDocuments.receives(RECEIPT);
+      accounts.holds(
+        allocatedToSales(
+          CustomerAccount.opened(OTHER.detailCode),
+          RECEIPT.reference,
+        ),
+      );
+
+      const page = await sut.execute(read(OTHER.detailCode));
+
+      expect(page).toMatchObject({ name: 'دیگری', unallocated: 30_000_000n });
+    });
+
+    it('takes one moved by Nosa to it as pending, and keeps it where it was used', async () => {
+      const { sut, salesDocuments, accounts, prepayment } = await makeSut();
+      salesDocuments.receives(RECEIPT);
+      accounts.holds(accountSettling(prepayment, 13_000_000n, APPROVED_AT));
+
+      const page = await sut.execute(read());
+
+      expect(page.receipts.map((receipt) => receipt.reference)).toEqual([
+        RECEIPT.reference,
+      ]);
+      await expect(sut.execute(read(OTHER.detailCode))).rejects.toThrow(
+        CustomerAccountNotFound,
+      );
+    });
+  });
+
+  it('reads an account with an opening credit alone, named by nothing', async () => {
     const { sut, accounts } = await makeSut();
-    accounts.holds(CustomerAccount.opened('02/9/900'));
+    const account = CustomerAccount.opened('02/9/900');
+    account.setOpeningCredit(0, 1000n, 'مانده', {
+      by: YASHAR,
+      at: LATER,
+      customerName: null,
+    });
+    account.releaseEvents();
+    accounts.holds(account);
 
     const page = await sut.execute(read('02/9/900'));
 
     expect(page).toMatchObject({
       detailCode: '02/9/900',
       name: null,
-      version: 0,
+      version: 1,
       receipts: [],
       returns: [],
     });
@@ -192,16 +266,14 @@ describe('GetCustomerAccountHandler', () => {
 
       const page = await sut.execute(read());
 
-      expect(page.version).toBe(3);
+      expect(page.version).toBe(5);
       expect(page.creditBalance).toBe(2_000_000n);
-      expect(page.unallocated).toBe(15_000_000n + 5_000_000n + 1_000_000n);
+      expect(page.unallocated).toBe(15_000_000n + 1_000_000n);
       expect(page.firmOutstanding).toBe(prepayment.amount - 13_000_000n);
       expect(page.flags).toEqual(['unallocated-receipt']);
       expect(page.receipts.map((receipt) => receipt.reference)).toEqual([
         'rcp-530-1',
         'rcp-520-1',
-        'chq-520-771',
-        'rcp-513-1',
       ]);
     });
 
@@ -225,32 +297,59 @@ describe('GetCustomerAccountHandler', () => {
         allocated: 13_000_000n,
         toCredit: 2_000_000n,
         unallocated: 15_000_000n,
-        setAside: null,
         flags: [],
         canAllocate: true,
         canMoveToCredit: true,
-        canSetAside: false,
-        canBringBack: false,
-        canReturnToUnpaid: false,
-        canAwaitCollection: false,
-      });
-      expect(byReference.get('rcp-513-1')).toMatchObject({
-        unallocated: 0n,
-        setAside: { by: 'یاشار', at: LATER, reason: 'تعدیل مس' },
-        canAllocate: false,
-        canMoveToCredit: false,
-        canSetAside: false,
-        canBringBack: true,
         canReturnToUnpaid: false,
         canAwaitCollection: false,
       });
       expect(byReference.get('rcp-530-1')).toMatchObject({
         canAllocate: true,
-        canSetAside: true,
-        canBringBack: false,
+        canMoveToCredit: true,
         canReturnToUnpaid: false,
         canAwaitCollection: false,
       });
+    });
+
+    it('names neither the pending cheque nor the receipt set aside anywhere, and asks for neither again', async () => {
+      const { sut, salesDocuments } = await settledSut();
+      const byReferences = jest.spyOn(salesDocuments, 'receiptsByReferences');
+
+      const page = await sut.execute(read());
+
+      const shown = JSON.stringify(page, (_, value: unknown) =>
+        typeof value === 'bigint' ? String(value) : value,
+      );
+      expect(shown).toContain('rcp-520-1');
+      expect(shown).not.toContain('chq-520-771');
+      expect(shown).not.toContain('rcp-513-1');
+      expect(byReferences).not.toHaveBeenCalled();
+    });
+
+    it('leaves what the treasurer decided out of the history, a bring-back from before triage too', async () => {
+      const { sut, accounts, account } = await settledSut();
+      accounts.holds(
+        CustomerAccount.fromPersistence({
+          detailCode: CUSTOMER_CODE,
+          openingCredit: 0n,
+          version: 6,
+          settlements: account.settlements(),
+          triageDecisions: account.triageDecisions(),
+          chequeWaits: [],
+          entries: [
+            ...account.entries(),
+            { ...account.entries().at(-1)!, action: 'bring-back', version: 6 },
+          ],
+        }),
+      );
+
+      const page = await sut.execute(read());
+
+      expect(page.version).toBe(6);
+      expect(page.history.map((entry) => entry.action)).toEqual([
+        'move-to-credit',
+        'allocate',
+      ]);
     });
 
     it('reads the obligations with what is settled, and the settlements and history newest first', async () => {
@@ -299,22 +398,16 @@ describe('GetCustomerAccountHandler', () => {
         },
       ]);
       expect(page.history.map((entry) => entry.action)).toEqual([
-        'set-aside',
         'move-to-credit',
         'allocate',
       ]);
       expect(page.history[0]).toEqual({
-        action: 'set-aside',
+        action: 'move-to-credit',
         by: 'یاشار',
         at: LATER,
-        reason: 'تعدیل مس',
-        amount: null,
-        receipt: {
-          reference: 'rcp-513-1',
-          label: 'دریافت سند 513',
-          description: 'واریز به ملی 6007',
-          inNosa: true,
-        },
+        reason: null,
+        amount: 2_000_000n,
+        receipt: receipt520,
         obligation: null,
         salesReturn: null,
         proforma: null,
@@ -325,7 +418,12 @@ describe('GetCustomerAccountHandler', () => {
   it('lists a used receipt the sales data no longer holds last, flagged, nothing to be done but undo', async () => {
     const { sut, salesDocuments, accounts, prepayment } = await makeSut();
     salesDocuments.receives(deposit('530', 1_000_000n));
-    accounts.holds(accountSettling(prepayment, 13_000_000n, APPROVED_AT));
+    accounts.holds(
+      allocatedToSales(
+        accountSettling(prepayment, 13_000_000n, APPROVED_AT),
+        'rcp-530-1',
+      ),
+    );
 
     const page = await sut.execute(read());
 
@@ -345,12 +443,9 @@ describe('GetCustomerAccountHandler', () => {
       allocated: 13_000_000n,
       toCredit: 0n,
       unallocated: 0n,
-      setAside: null,
       flags: ['receipt-mismatch'],
       canAllocate: false,
       canMoveToCredit: false,
-      canSetAside: false,
-      canBringBack: false,
       canReturnToUnpaid: false,
       canAwaitCollection: false,
     });
@@ -376,7 +471,6 @@ describe('GetCustomerAccountHandler', () => {
       unallocated: 0n,
       flags: ['receipt-mismatch'],
       canAllocate: false,
-      canSetAside: false,
     });
   });
 
@@ -421,7 +515,7 @@ describe('GetCustomerAccountHandler', () => {
         RECEIVED,
       );
       if (awaited !== null) {
-        account.awaitCheque(1, RECEIVED.reference, awaited, 'دلیل', {
+        account.awaitCheque(2, RECEIVED.reference, awaited, 'دلیل', {
           by: YASHAR,
           at: LATER,
           customerName: null,
@@ -436,7 +530,6 @@ describe('GetCustomerAccountHandler', () => {
     const NOTHING = {
       canAllocate: false,
       canMoveToCredit: false,
-      canSetAside: false,
       canReturnToUnpaid: false,
       canAwaitCollection: false,
     };
@@ -499,16 +592,19 @@ describe('GetCustomerAccountHandler', () => {
     });
 
     it('offers no decision on a bounced cheque nothing is used of', async () => {
-      const { sut, salesDocuments } = await makeSut();
+      const { sut, salesDocuments, accounts } = await makeSut();
       salesDocuments.receives(bounced(RECEIVED));
+      accounts.holds(
+        allocatedToSales(
+          CustomerAccount.opened(CUSTOMER_CODE),
+          RECEIVED.reference,
+        ),
+      );
 
       const page = await sut.execute(read());
 
       expect(page.receipts[0].flags).toEqual([]);
-      expect(whatMayBeDone(page.receipts[0])).toEqual({
-        ...NOTHING,
-        canSetAside: true,
-      });
+      expect(whatMayBeDone(page.receipts[0])).toEqual(NOTHING);
     });
 
     it('offers no decision on a bounced cheque that is now another customer’s', async () => {
@@ -713,7 +809,7 @@ describe('GetCustomerAccountHandler', () => {
         await paidInvoiceSut();
       const [allocation] = account.activeSettlements();
       account.undoSettlement(
-        1,
+        2,
         'allocation',
         allocation.id,
         'اشتباه ثبت شد',
@@ -838,7 +934,7 @@ async function exampleSut() {
     undefined,
     receipt,
   );
-  account.moveToCredit(1, receipt.reference, receipt, 7_000_000n, {
+  account.moveToCredit(2, receipt.reference, receipt, 7_000_000n, {
     by: YASHAR,
     at: LATER,
     customerName: null,

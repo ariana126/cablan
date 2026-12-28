@@ -238,6 +238,15 @@ function pay(
   if (from === 'credit') {
     account.spendCredit(account.version(), rows, context());
   } else {
+    if (account.receiptStateOf('rcp-520-1') !== 'to-sales') {
+      account.allocateToSales(
+        account.version(),
+        'rcp-520-1',
+        cash(30_000_000n),
+        null,
+        context(),
+      );
+    }
     account.allocate(
       account.version(),
       'rcp-520-1',
@@ -389,7 +398,7 @@ describe('deciding a sales return', () => {
     pay(sut, 'receipt', 'ob-2', 7_000_000n);
 
     const decision = sut.decideReturn(
-      2,
+      3,
       request({ rows: [] }),
       facts(sut),
       context(),
@@ -414,7 +423,7 @@ describe('deciding a sales return', () => {
     pay(sut, 'receipt', 'ob-2', 2_000_000n);
 
     const decision = sut.decideReturn(
-      2,
+      3,
       request({ expectedAmount: 5_000_000n, rows }),
       facts(sut, { part: part({ amount: 5_000_000n }) }),
       context(),
@@ -450,7 +459,7 @@ describe('deciding a sales return', () => {
     const before = sut.receiptAmounts('rcp-520-1', 30_000_000n, false);
 
     sut.decideReturn(
-      1,
+      2,
       request({
         rows: [
           { obligationId: 'ob-1', amount: 4_000_000n },
@@ -1189,7 +1198,7 @@ function stored(account: CustomerAccount) {
     openingCredit: 0n,
     version: account.version(),
     settlements: account.settlements(),
-    setAsides: [],
+    triageDecisions: [],
     chequeWaits: [],
     returnDecisions: account.returnDecisions(),
     entries: account.entries(),

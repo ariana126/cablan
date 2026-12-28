@@ -148,8 +148,3 @@ table {
   color: var(--mat-sys-on-surface-variant);
   font: var(--mat-sys-body-medium);
 }
-
-/* A receipt set aside from the sales process is out of the reckoning: muted, its state saying so. */
-.receipt--aside {
-  color: var(--mat-sys-on-surface-variant);
-}
