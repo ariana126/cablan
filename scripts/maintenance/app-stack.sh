@@ -10,13 +10,14 @@
 # one running. What a build adds to Docker's build cache stays: that is shared with every other build here, so it
 # isn't pruned.
 #
+# Only this machine can reach it: it has the example passwords, which are public, and a development server.
+#
 # It never builds under the usual image names, which are shared with the stacks of features being built.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 
 BACKEND=cablan-backend-maintenance
 FRONTEND=cablan-frontend-maintenance
-export POSTGRES_PORT=5490 STUDIO_PORT=5590
 API_PORT=3190
 WEB_PORT=4290
 OUT=.tmp/maintenance
@@ -112,23 +113,37 @@ start() {
   fi
 
   mkdir -p "$OUT"
-  # `environment` wins over the .env. Without the proxy's target the app would use the owner's own backend.
+  # `environment` wins over the .env. Without the proxy's target the app would use the owner's own backend. A port
+  # published on 127.0.0.1 can't be reached from another container, so the frontend joins the backend's network.
   cat >"$OUT/app-stack-backend.yml" <<EOF
 services:
   app:
     image: $BACKEND
     environment:
       SALES_DATA_SOURCE: in-memory
+    ports: !override
+      - "127.0.0.1:$API_PORT:$API_PORT"
+    networks:
+      default:
+        aliases: [maintenance-api]
+  db:
+    ports: !reset []
 EOF
   cat >"$OUT/app-stack-frontend.yml" <<EOF
 services:
   app:
     image: $FRONTEND
     environment:
-      API_PROXY_TARGET: http://host.docker.internal:$API_PORT
+      API_PROXY_TARGET: http://maintenance-api:$API_PORT
+    ports: !override
+      - "127.0.0.1:$WEB_PORT:4200"
     healthcheck:
       # The first Angular build is slow while a round's agents work. The time limit of \`up\` still holds.
       start_period: 300s
+networks:
+  default:
+    name: ${BACKEND}_default
+    external: true
 EOF
   # A second signal may not stop the removal.
   trap 'trap "" INT TERM; echo "app-stack: it did not start, so it is removed again" >&2; remove' EXIT
